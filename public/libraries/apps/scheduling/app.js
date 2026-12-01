@@ -242,14 +242,14 @@
     .dash-view-only-note:focus-visible,.dash-mobile-view-only:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
     .dash-title-status{box-sizing:border-box;height:26px;padding:4px;margin:-4px;max-width:calc(100% + 8px);pointer-events:none}.dash-title-status>*{pointer-events:auto}
     .dash-view-only-note{position:relative}
-    body:has(.dash-body){--fm-toast-compact-width:266px}body:has(.dash-body.schedule-mode){--fm-toast-compact-width:320px}
+    body.dash-open{--fm-toast-compact-width:266px}body.dash-open.dash-schedule-mode{--fm-toast-compact-width:320px}
     .dash-refreshing{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:18px;color:#667085;font-size:10.5px;font-weight:850;white-space:nowrap;animation:dash-refreshing-in .2s ease 1.2s both}.dash-refreshing i{font-size:9.5px}
     @keyframes dash-refreshing-in{from{opacity:0}to{opacity:1}}
     /* Only the spinner shows (the text is for screen readers and the tooltip)
      * so the filter pills never lose width to it. */
     .dash-refreshing-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
     @media(pointer:coarse){.dash-title-status{height:34px;padding:8px;margin:-8px;max-width:calc(100% + 16px)}.dash-view-only-note::after{content:"";position:absolute;inset:-8px -4px}}
-    ${appWidthCss('narrow', 'max-width:1100px', `.dash-title-status:has(.dash-filter-indicator) .dash-view-only-note{font-size:0;gap:0;padding:0 6px}`)}
+    ${appWidthCss('narrow', 'max-width:1100px', `.dash-title-status.has-filter .dash-view-only-note{font-size:0;gap:0;padding:0 6px}`)}
     .dash-mobile-view-only{flex:0 0 auto;height:30px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;font:inherit;font-size:11px;font-weight:900;cursor:pointer}
     .dash-filter-indicator{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:18px;padding:0 3px 0 8px;border:1px solid rgba(var(--primary-rgb,217,48,37),.28);border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:950;white-space:nowrap}
     .dash-filter-indicator span{overflow:hidden;text-overflow:ellipsis}
@@ -626,7 +626,7 @@
     .dash-event-type-btn{flex:1 1 auto;height:32px;min-width:64px;max-width:100%;padding:0 10px;border:1px solid rgba(15,23,42,.10);border-radius:10px;background:#f8fafc;color:#344054;font-size:11px;font-weight:950;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .dash-event-type-btn:hover{border-color:rgba(15,23,42,.22);background:#fff}
     .dash-event-type-btn.active{border-color:var(--primary,#d93025);box-shadow:inset 0 0 0 1px var(--primary,#d93025);background:rgba(var(--primary-rgb),.07);color:#101828}
-    .dash-event-project-picker{position:relative;z-index:3}.dash-event-project-picker:has(.dash-event-project-list:not([hidden])){z-index:7}.dash-event-project-picker-row{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:7px}.dash-event-project-create{width:38px;height:38px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;color:#475467;display:grid;place-items:center;cursor:pointer}.dash-event-project-create:hover,.dash-event-project-create:focus-visible{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb),.06);color:var(--primary,#d93025);outline:none}.dash-event-search{width:100%;height:38px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:10px;padding:0 10px;font-size:12px;font-weight:850;color:#101828;outline:none}
+    .dash-event-project-picker{position:relative;z-index:3}.dash-event-project-picker:has(>.dash-event-project-list:not([hidden])){z-index:7}.dash-event-project-picker-row{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:7px}.dash-event-project-create{width:38px;height:38px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;color:#475467;display:grid;place-items:center;cursor:pointer}.dash-event-project-create:hover,.dash-event-project-create:focus-visible{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb),.06);color:var(--primary,#d93025);outline:none}.dash-event-search{width:100%;height:38px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:10px;padding:0 10px;font-size:12px;font-weight:850;color:#101828;outline:none}
     .dash-event-search:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb),.10)}
     .dash-event-desc{min-height:74px;resize:vertical;border:1px solid rgba(15,23,42,.12);border-radius:10px;padding:9px 10px;font-size:12px;font-weight:850;color:#101828;outline:none;font-family:inherit}
     .dash-event-desc:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb),.10)}
@@ -647,7 +647,7 @@
     .dash-event-notice{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:10px;font-size:11px;font-weight:850;line-height:1.4;border:1px solid #d0d5dd;background:#f8fafc;color:#475467}.dash-event-notice i{margin-top:2px}.dash-event-notice.locked{border-color:#fedf89;background:#fffaeb;color:#93370d}.dash-event-notice.error{border-color:#fda29b;background:#fef3f2;color:#b42318}.dash-event-notice ul{margin:4px 0 0;padding-left:16px}
     .dash-event-popover.read-only input:disabled,.dash-event-popover.read-only textarea:disabled,.dash-event-popover.read-only select:disabled,.dash-event-popover .dash-event-time-field input:disabled{background:#f8fafc;color:#475467;cursor:default}
     .dash-event-popover.read-only [data-event-assign-add],.dash-event-popover.read-only [data-event-assign-remove],.dash-event-popover.read-only [data-event-equipment-remove],.dash-event-popover.read-only [data-event-equipment-require-remove]{display:none}.dash-event-popover.read-only button:disabled{opacity:.5;cursor:default}
-    .dash-event-popover .dash-event-switch input:disabled+.dash-event-switch-track{opacity:.5}.dash-event-popover .dash-event-switch:has(input:disabled){cursor:default}
+    .dash-event-popover .dash-event-switch input:disabled+.dash-event-switch-track{opacity:.5}.dash-event-popover .dash-event-switch:has(>input:disabled){cursor:default}
     .dash-event-title-input.invalid,.dash-event-title-input.invalid:focus{border-color:#d92d20;background:#fef3f2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23d92d20'/%3E%3Cpath d='M8 4v5' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='11.6' r='1' fill='%23fff'/%3E%3C/svg%3E") no-repeat right 10px center/15px;padding-right:32px;box-shadow:0 0 0 3px rgba(217,45,32,.18)}
     .dash-event-title-input.invalid::placeholder{color:#b42318}
     #dashEventCalendarView .prs-work-chip.dash-dep-conflict{box-shadow:inset 0 0 0 1.5px #d92d20}
@@ -742,7 +742,7 @@
       .dash-shell .prs-mobile-toolbar{flex:0 0 50px;gap:2px}
       /* The month label is as wide as its text and only truncates when the
        * toolbar runs out of room (FM-471). */
-      .dash-shell .prs-mobile-menu:has(.month){flex:0 1 auto;min-width:58px}
+      .dash-shell .prs-mobile-menu:has(>.month){flex:0 1 auto;min-width:58px}
       .dash-shell .prs-mobile-control.month{width:100%;max-width:none;min-width:0;padding:0 4px;box-sizing:border-box}
       .dash-shell .prs-mobile-control.today,.dash-shell .prs-mobile-control.nav{flex-shrink:0}
       .dash-shell .dash-mobile-appointment{display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;height:40px;padding:0;margin-left:2px;border-radius:10px;font-size:20px;line-height:1}
@@ -11111,7 +11111,7 @@
     return `
       ${String(mobileToolbarMarkup)}<div class="dash-toolbar" data-app-header>
         ${!isMobileScheduleLayout() ? appointmentButton : ''}
-        <div class="dash-title-wrap"><h2 class="dash-title" title="${escapeHtml(visibleTitle())}">${String(escapeHtml(visibleTitle()))}</h2>${viewOnlyNote || filterIndicator || refreshingNote ? `<div class="dash-title-status">${viewOnlyNote}${filterIndicator}${refreshingNote}</div>` : ''}</div>
+        <div class="dash-title-wrap"><h2 class="dash-title" title="${escapeHtml(visibleTitle())}">${String(escapeHtml(visibleTitle()))}</h2>${viewOnlyNote || filterIndicator || refreshingNote ? `<div class="dash-title-status${filterIndicator ? ' has-filter' : ''}">${viewOnlyNote}${filterIndicator}${refreshingNote}</div>` : ''}</div>
         <div class="dash-controls">
           <span class="dash-segmented dash-nav-group">
             <button type="button" data-dash-nav="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button>
@@ -11902,6 +11902,14 @@
       : `<aside class="dash-right">${railHtml}</aside>`;
     return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${['appointment_schedule','gantt'].includes(viewMode) ? 'schedule-mode' : ''} ${viewMode === 'gantt' ? 'gantt-mode' : ''} ${!['appointment_schedule','gantt'].includes(viewMode) && calendarDisplayMode === 'events' ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
   }
+  /* The page's own state for rules outside the app (the compact toast's width): classes on <body>, not
+   * body:has(.dash-body), which makes every style recalculation in the document slower (GP-440). */
+  function syncDocumentClasses(){
+    const body = rootEl?.isConnected ? rootEl.querySelector(':scope > .dash-shell > .dash-body') : null;
+    const page = (rootEl?.ownerDocument || document).body;
+    page.classList.toggle('dash-open', !!body);
+    page.classList.toggle('dash-schedule-mode', !!body?.classList.contains('schedule-mode'));
+  }
   function render(){
     if (!rootEl) return;
     syncAppWidth();
@@ -11916,6 +11924,7 @@
     const shellHtml = scheduleShellHtml();
     rootEl.innerHTML = shellHtml;
     appliedSchedule = { html:shellHtml, data:loadedScheduleKey, view:scheduleViewKey() };
+    syncDocumentClasses();
     watchAppWidth();
     if (!showLoading) {
       if (viewMode === 'appointment_schedule') renderScheduleLibraryView();
@@ -12126,6 +12135,7 @@
     const mountsBefore = new Set(mounts());
     const { added } = window.PlatformUI.patchChildren(rootEl, html, { key:schedulePatchKey });
     appliedSchedule = { html, data:loadedScheduleKey, view };
+    syncDocumentClasses();
     const redraw = surfaceChanged || mounts().some((mount) => !mountsBefore.has(mount));
     if (redraw) refreshActiveScheduleSurface();
     else if (viewMode === 'appointment_schedule') fitRoutingScheduleHeights();

@@ -84,6 +84,7 @@ export const hasRules = (text) => {
       if (ch === '{') { ok = true; break; }
       if (ch === '}' || ch === ';' || ch === '`' || ch === ')' || ch === "'" || ch === '"') break;
       if (ch === '$' && text[end + 1] === '{') break;
+      if ((ch === '*' || ch === '/') && text[end + 1] === '/') break; // the :has() was inside a comment
       end++;
     }
     if (ok) {
@@ -185,6 +186,8 @@ test('the scanner tells a narrow :has() from a broad one', () => {
   assert.deepEqual(hasRules(`x.innerHTML = '<style>.a:has(.b){color:red}.c{}</style>'; el.querySelector('.d:has(> .e)');`), ['.a:has(.b)']);
   assert.deepEqual(hasRules('`\n  .a,\n  .b:has(> .c) .d {\n  color: red; }`'), ['.a, .b:has(> .c) .d']);
   assert.deepEqual(hasRules(`'.a:has(.b) ' + '.c{x}'`), [], 'a selector split across concatenated strings is not read');
+  assert.deepEqual(hasRules('/* not body:has(.x), which is slow */\nfunction f(){}'), [], 'a :has() in a comment is not a rule');
+  assert.deepEqual(hasRules('// a class, not :has(), which is slow\nfunction f(){}'), [], 'nor in a line comment');
 });
 
 test('no new broad :has() rules in public/**', () => {

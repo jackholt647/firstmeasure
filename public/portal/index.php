@@ -1193,7 +1193,7 @@ session_write_close();
       .mobile-topbar .ptb-menu--sheet[data-placement=top] .ptb-sheet-grip{display:none}
       .mobile-topbar .ptb-menu--sheet[data-placement=top] .ptb-more-item{min-height:50px;font-size:15px}
       .mobile-topbar .ptb-sheet-group{display:flex;flex-direction:column;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.05)}
-      .mobile-topbar .ptb-sheet-group:not(:has(.ptb-more-item:not([hidden]))){display:none}
+      .mobile-topbar .ptb-sheet-group:not(:has(>.ptb-more-item:not([hidden]))){display:none}
       .mobile-topbar .ptb-more-item{position:relative;display:flex;align-items:center;gap:14px;width:100%;min-height:58px;border:0;background:#fff;padding:9px 16px;font:inherit;font-size:16px;font-weight:700;color:#101828;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;transition:background-color .12s ease}
       .mobile-topbar .ptb-more-item[hidden]{display:none}
       .mobile-topbar .ptb-more-item:active{background:#f2f4f7}

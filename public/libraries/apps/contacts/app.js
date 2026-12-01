@@ -575,9 +575,11 @@
         </div>`;
       state.root.querySelector('[data-ct-workspace-back]')?.addEventListener('click', closeWorkspace);
       state.settingsHandle = mountSettings(state.root.querySelector('[data-ct-settings-host]'));
+      syncWorkspaceClass();
       return;
     }
     const visibleCount = sortedContacts().length;
+    queueMicrotask(() => syncWorkspaceClass());
     state.root.innerHTML = `
       <div class="ct-shell">
         <header class="ct-top" data-app-header>
@@ -624,6 +626,12 @@
   const CONTACTS_SLOT = 'contacts.header.end';
   const CONTACTS_PARTS = [['.ct-mobile-count', 'count'], ['.ct-segment', 'views'], ['[data-contact-type-filter]', 'type_filter'], ['.ct-type-filter', 'type_filter'],
     ['[data-ct-open-import]', 'import'], ['[data-ct-manage]', 'manage_view'], ['[data-ct-new-contact]', 'new_contact']];
+  // The portal tab's phone rules for the settings and import workspace: a class on the tab, not
+  // `#tab_contacts:has(.ct-workspace-body)`, which slows every style recalculation in the portal (GP-440).
+  function syncWorkspaceClass(){
+    const tab = document.getElementById('tab_contacts');
+    if (tab) tab.classList.toggle('ct-workspace-open', !!tab.querySelector('.ct-workspace-body'));
+  }
   function mountContactsSlot(){
     const slots = window.AppSlots;
     const row = state.root?.querySelector?.('.ct-top > .ct-tools');
@@ -1040,8 +1048,8 @@
       .ct-shell :is(.ct-mobile-count,.ct-row-quick,.ct-row-meta,.ct-sheet-head){display:none}
       /* Phone: the portal's mobile top bar carries the title, so the content starts with one compact control row. */
       @media(max-width:820px){
-        .main-panels:has(#tab_contacts.active .ct-workspace-body){padding:0;background:#fff}
-        #tab_contacts:has(.ct-workspace-body){background:#fff}
+        .main-panels:has(>#tab_contacts.active.ct-workspace-open){padding:0;background:#fff}
+        #tab_contacts.ct-workspace-open{background:#fff}
         .ct-shell .ct-top{flex-direction:row;align-items:center;gap:8px;padding:2px 0 12px}
         .ct-shell .ct-title{display:none}
         .ct-shell .ct-tools{display:flex;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:8px;width:100%}
@@ -1102,7 +1110,7 @@
         .ct-shell .ct-open-contact{width:40px;height:40px;border-radius:12px}
         .ct-shell .ct-project-list{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:64px}
         .ct-shell .ct-project-slot.empty{display:none}
-        .ct-shell .ct-project-list:not(:has(.ct-project-row,.ct-more)){display:none}
+        .ct-shell .ct-project-list:not(:has(>.ct-project-row,>.ct-more)){display:none}
         .ct-shell .ct-workspace-head{padding:8px 12px;gap:10px;background:#fff;border:0}
         .ct-shell .ct-workspace-body{background:#fff;padding:0 0 env(safe-area-inset-bottom,0px)}
         .ct-shell .ct-workspace-body>[data-ct-settings-host]{padding:0;border:0;border-radius:0;background:transparent}

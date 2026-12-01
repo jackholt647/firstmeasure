@@ -1084,7 +1084,7 @@
     app-tab-strip.app-tabstrip>button>i{flex:none;font-size:13px;margin:0}
     app-tab-strip .app-tab-label{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
     app-tab-strip .app-tab-short{display:none}
-    app-tab-strip[data-fit=short] .app-tab-label:has(.app-tab-short)>.app-tab-long{display:none}
+    app-tab-strip[data-fit=short] .app-tab-label:has(>.app-tab-short)>.app-tab-long{display:none}
     app-tab-strip[data-fit=short] .app-tab-short{display:inline}
     app-tab-strip.app-tabstrip[data-fit=icons]>button:has(>i){gap:0;min-width:44px;padding:0 13px}
     app-tab-strip[data-fit=icons]>button:has(>i) .app-tab-label{display:none}
@@ -1098,7 +1098,7 @@
        control like My Projects' and My Contacts' views (right-aligned in a header); on a phone it stays the
        full-width row under the title. */
     [data-app-header="shared"]>.app-header-strip{display:flex;flex:1 1 0;min-width:0}
-    [data-app-header="shared"]>.app-header-strip:not(:has(app-tab-strip)){display:none}
+    [data-app-header="shared"]>.app-header-strip:not(:has(>app-tab-strip,>*>app-tab-strip)){display:none}
     [data-app-header="shared"]>.app-header-strip>*{flex:1 1 auto;min-width:0}
     [data-app-header="shared"]>.app-header-strip+.app-header-tools:empty{display:none}
     @media(min-width:801px){
@@ -1116,7 +1116,7 @@
     }
     @media(max-width:800px){[data-app-header="shared"]>.app-header-strip{order:1;flex:0 0 calc(100% + 28px);margin:2px -14px -14px}}
     [data-app-tab-row]{padding:10px 22px;border-bottom:1px solid #e7eaf0;background:white;flex:none}
-    @media(max-width:800px){[data-app-header="shared"]{padding:14px!important;gap:12px!important}.app-header-tools{width:100%;margin:0;flex-wrap:nowrap}.app-header-tools .app-tabs{flex:1;min-width:0}.app-header-tools:not(:has(.app-tabs)){width:auto;margin-left:auto}[data-app-header="shared"] :is(h1,h2,strong){font-size:20px!important}}
+    @media(max-width:800px){[data-app-header="shared"]{padding:14px!important;gap:12px!important}.app-header-tools{width:100%;margin:0;flex-wrap:nowrap}.app-header-tools .app-tabs{flex:1;min-width:0}.app-header-tools:not(:has(>.app-tabs)){width:auto;margin-left:auto}[data-app-header="shared"] :is(h1,h2,strong){font-size:20px!important}}
       :where(app-slot){display:flex;align-items:center;gap:var(--fm-slot-gap,8px);min-width:0;flex-wrap:nowrap}
       :where(app-slot.fm-slot > *){flex:none}
       :where(app-slot.fm-slot-fills){container-type:inline-size;width:100%}
@@ -1141,7 +1141,7 @@
       :where(app-slot select.fm-slot-item,app-slot .fm-slot-date){font:inherit;font-size:var(--fm-slot-fs,12px);min-height:var(--fm-slot-h,34px);padding:0 10px;border:1px solid var(--border,#d0d5dd);border-radius:var(--fm-slot-r,8px);background:var(--panel,#fff);color:#344054}
       :where(app-slot .fm-slot-date_range){display:inline-flex;align-items:center;gap:6px;cursor:default;padding:0;border:0;background:transparent}
       :where(app-slot .fm-slot-status){display:inline-flex;align-items:center;gap:6px;color:#667085;font-size:var(--fm-slot-fs,12px);font-weight:var(--fm-slot-fw,600);white-space:nowrap;cursor:default;border:0;background:transparent;padding:0}
-      :where(app-slot[data-fit=icons] :has(> i) > .fm-slot-label,app-slot [data-slot-show=icon] :has(> i) > .fm-slot-label,app-slot [data-slot-show=icon]:has(> i) > .fm-slot-label){display:none}
+      :where(app-slot[data-fit=icons] :is(i ~ .fm-slot-label,.fm-slot-label:has(~ i)),app-slot [data-slot-show=icon] :is(i ~ .fm-slot-label,.fm-slot-label:has(~ i))){display:none}
       :where(app-slot :is(button,input,select):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
       :where(app-slot .fm-slot-menu-wrap){position:relative}
       :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}

@@ -305,7 +305,7 @@
 .fmo-slot[data-host=project]{flex:0 0 auto;gap:6px;margin-left:2px}
 .fmo-slot[data-host=project] .fmo-pill{min-height:24px;padding:2px 9px}
 .fmo-slot[data-host=project][data-size=tiny] .fmo-pill{min-width:24px;min-height:24px;padding:2px 8px}
-.fmo-slot[data-host=project][data-size=tiny] .fmo-pill:has(.fmo-t:empty){width:24px;padding:0}
+.fmo-slot[data-host=project][data-size=tiny] .fmo-pill:has(>:where(.fmo-text)>.fmo-t:empty){width:24px;padding:0}
 .fmo-slot[data-host=project] .fmo-pill .fmo-ico{font-size:11px}
 .fmo-slot[data-host=float]{position:fixed;left:12px;bottom:12px;z-index:${Z - 1}}
 .fmo-pill{appearance:none;display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:30px;box-sizing:border-box;margin:0;padding:5px 12px;border:1px solid rgba(15,23,42,.12);border-radius:999px;background:#fff;color:#344054;font-size:inherit;font-weight:inherit;line-height:inherit;text-align:left;cursor:pointer;white-space:nowrap;--fmo-cut:#fff}
@@ -329,8 +329,8 @@
 .fmo-slot[data-size=tiny] .fmo-pill{min-width:28px;min-height:28px;padding:4px 9px;gap:5px;justify-content:center}
 .fmo-slot[data-size=tiny] .fmo-s,.fmo-slot[data-size=tiny] .fmo-bar,.fmo-slot[data-size=tiny] .fmo-t:empty{display:none}
 .fmo-slot[data-size=tiny] .fmo-t{display:inline}
-.fmo-slot[data-size=tiny] .fmo-pill:has(.fmo-t:empty){width:28px;padding:0}
-.fmo-slot[data-size=tiny] .fmo-pill:has(.fmo-t:empty) .fmo-text{display:none}
+.fmo-slot[data-size=tiny] .fmo-pill:has(>:where(.fmo-text)>.fmo-t:empty){width:28px;padding:0}
+.fmo-slot[data-size=tiny] .fmo-pill:has(>:where(.fmo-text)>.fmo-t:empty) .fmo-text{display:none}
 @container fmo-slot (min-width:540px){.fmo-pill .fmo-s{display:none}.fmo-pill .fmo-l{display:inline}}
 @container fmo-slot (max-width:110px){.fmo-slot .fmo-pill{justify-content:center!important;width:32px!important;height:32px;min-height:0;padding:0;margin:0 auto;display:flex}.fmo-pill .fmo-text,.fmo-pill .fmo-bar{display:none}}
 
@@ -425,8 +425,8 @@
 .fmo-side{position:relative;display:block;min-width:0;padding:9px 10px 10px 34px;border:1px solid rgba(15,23,42,.14);border-radius:12px;background:#fff;cursor:pointer}
 .fmo-side:hover{border-color:rgba(15,23,42,.3)}
 .fmo-side input{position:absolute;left:10px;top:10px;width:16px;height:16px;margin:0;accent-color:var(--primary,#d93025)}
-.fmo-side:has(input:checked){border-color:var(--primary,#d93025);box-shadow:inset 0 0 0 1px var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.04)}
-.fmo-side:has(input:focus-visible){outline:2px solid var(--primary,#d93025);outline-offset:2px}
+.fmo-side:has(>input:checked){border-color:var(--primary,#d93025);box-shadow:inset 0 0 0 1px var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.04)}
+.fmo-side:has(>input:focus-visible){outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .fmo-side b{display:block;font-size:11px;font-weight:800;color:#667085}
 .fmo-value{display:block;margin-top:2px;max-height:9.5em;overflow:auto;font-size:13px;font-weight:600;color:#101828;white-space:pre-wrap;overflow-wrap:anywhere}
 .fmo-value[data-empty]{font-weight:500;font-style:italic;color:#98a2b3}
@@ -495,8 +495,8 @@
 .fmo-seg label small{margin:0;font-size:11px;font-weight:500;color:#667085}
 @container fmo-set (max-width:520px){.fmo-seg label{min-width:0}}
 .fmo-seg input{position:absolute;opacity:0;pointer-events:none}
-.fmo-seg label:has(input:checked){border-color:var(--primary,#d93025);box-shadow:inset 0 0 0 1px var(--primary,#d93025);color:#101828;background:rgba(var(--primary-rgb,217,48,37),.05)}
-.fmo-seg label:has(input:focus-visible){outline:2px solid var(--primary,#d93025);outline-offset:2px}
+.fmo-seg label:has(>input:checked){border-color:var(--primary,#d93025);box-shadow:inset 0 0 0 1px var(--primary,#d93025);color:#101828;background:rgba(var(--primary-rgb,217,48,37),.05)}
+.fmo-seg label:has(>input:focus-visible){outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .fmo-switch{position:relative;display:inline-block;width:40px;height:24px;flex:none}
 .fmo-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .fmo-switch span{position:absolute;inset:0;border-radius:999px;background:#d0d5dd;transition:background-color .15s ease;pointer-events:none}

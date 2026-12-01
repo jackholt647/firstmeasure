@@ -253,9 +253,9 @@
       .r-schedule-left-status.r-schedule-view-only{border-color:rgba(15,23,42,.1);background:#f8fafc;color:#475467}
       #rSchedulePanel .prs-mobile-control.month{width:auto;max-width:none;min-width:0;flex:0 1 auto}
       .r-schedule-left-status strong{display:block;color:#101828;font-size:12px;font-weight:1000;margin-bottom:2px}
-      .r-schedule-panel:has(.r-schedule-placement-banner) :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview){opacity:.38;filter:saturate(.55);transition:opacity .18s ease,filter .18s ease}
-      .r-schedule-panel:has(.r-schedule-placement-banner) :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview):hover{opacity:.8;filter:none}
-      @media (prefers-reduced-motion: reduce){.r-schedule-panel:has(.r-schedule-placement-banner) :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item){transition:none}}
+      .r-schedule-panel.is-placing :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview){opacity:.38;filter:saturate(.55);transition:opacity .18s ease,filter .18s ease}
+      .r-schedule-panel.is-placing :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview):hover{opacity:.8;filter:none}
+      @media (prefers-reduced-motion: reduce){.r-schedule-panel.is-placing :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item){transition:none}}
       .r-schedule-panel.hover-preview :is(.psv-appt.draft,.prs-work-chip.draft,.prs-month-bar.draft,.prs-month-bar.live-preview){opacity:.72}
       .r-schedule-placement-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px 8px 12px;border:1px solid rgba(37,99,235,.24);border-radius:12px;background:#eff6ff;color:#1e3a8a;font-size:12px;font-weight:850;line-height:1.35}.r-schedule-placement-banner>i{color:#2563eb}.r-schedule-placement-banner>span{flex:1 1 200px;min-width:0}.r-schedule-placement-banner strong{font-weight:1000;color:#172554}.r-schedule-placement-banner .warn{display:block;color:#b45309;font-weight:900}.r-schedule-placement-cancel{flex:0 0 auto;height:30px;border:1px solid rgba(37,99,235,.28);border-radius:9px;background:#fff;color:#1d4ed8;padding:0 10px;font:inherit;font-size:11px;font-weight:1000;cursor:pointer}.r-schedule-placement-cancel:hover{background:#dbeafe}.r-schedule-placement-cancel kbd{font:inherit;font-size:10px;opacity:.7}
       .r-schedule-panel.work-mode.scheduling-mode .r-schedule-placement-banner{margin:8px 12px 0}.r-schedule-panel:not(.work-mode) .r-schedule-placement-banner{margin:0 0 10px}
@@ -1979,6 +1979,7 @@
       if (next) { strip.replaceWith(next); bindScheduleWaitingStrip(panel); bindSchedulePlacementBanner(panel); }
       else strip.remove();
       if (!schedulePlacingInStrip()) panel.querySelector('.r-schedule-placement-banner:not(.is-compact)')?.remove();
+      syncSchedulePlacing(panel);
       return;
     }
     const html = schedulePlacementBannerHtml();
@@ -1991,7 +1992,13 @@
     else panel.querySelector('.r-schedule-calendar')?.before(next);
     bindSchedulePlacementBanner(panel);
   }
+  // While something is being placed (a banner, or the strip's hidden marker, is drawn) the calendar's other items
+  // fade: a class on the panel, not :has(), which slows every style recalculation in the project window (GP-440).
+  function syncSchedulePlacing(panel){
+    panel?.classList?.toggle('is-placing', !!panel.querySelector('.r-schedule-placement-banner'));
+  }
   function bindSchedulePlacementBanner(rootEl){
+    syncSchedulePlacing(rootEl);
     rootEl?.querySelector('[data-schedule-placement-cancel]')?.addEventListener('click', (event) => {
       event.preventDefault();
       cancelSchedulePlacement();
