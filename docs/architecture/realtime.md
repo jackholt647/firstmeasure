@@ -30,6 +30,8 @@ with `publishRealtimeEvent({ organization_id, topic, user_ids?, payload })` in
 after a reconnect, and fall back to polling. A page receives them with
 `PlatformRealtime.subscribe(orgId, topicPrefix, handler, { onResync })`.
 Use this for "something changed, refresh what you show".
+What the handler then changes on screen is only what changed: it diffs the data and
+patches rows, never redraws the list or panel ([incremental refresh](incremental-refresh.md)).
 
 **Channels** are live state the server keeps *for this page while it watches*:
 who is viewing a project, the other people editing a document. A page asks for
