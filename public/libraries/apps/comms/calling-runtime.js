@@ -178,7 +178,7 @@
   }
   function flowMarkup(c,readOnly,saved){
     const runId=c.metadata?.flow_run_id;
-    if(runId&&!readOnly)return `<section class="fmcp-script fmcp-flow" data-flow-slot aria-label="${esc(flowText('call_script','Call script'))}"></section>`;
+    if(runId&&!readOnly)return `<section class="fmcp-script fmcp-flow" data-flow-slot data-patch-opaque aria-label="${esc(flowText('call_script','Call script'))}"></section>`;
     if(runId){
       const run=state.detail?.flow_run;if(!run)return '';
       const status=run.outcome?.label||(run.status==='open'?flowText('script_open','In progress'):label(run.status));
@@ -197,7 +197,7 @@
       closeFlow();const host=document.createElement('div');host.className='fmcp-flow-host';
       state.flowPlayer={runId,host,player:window.FirstMateFlows.mount(host,{runId,surface:'call',onDone:()=>void flowFinished(runId)})};
     }
-    slot.append(state.flowPlayer.host);
+    if(state.flowPlayer.host.parentNode!==slot)slot.append(state.flowPlayer.host);
   }
   /** The run ended: its outcome is on the call now. Take the call as the server has it so the wrap-up is pre-filled. */
   async function flowFinished(runId){
@@ -214,7 +214,14 @@
     const result=await request(callPath('/flow'),body);state.call=result.call;
     state.detail=await request(callPath()).catch(()=>state.detail);render();changed();
   }
+  // GP-401: the call panel is patched, not rebuilt (PlatformUI.patchChildren, docs/architecture/incremental-refresh.md):
+  // what did not change stays the same node, so a playing recording, an open details, the notes' caret and the script
+  // player (its slot is data-patch-opaque) survive a poll or a phone update. Clicks are delegated from the panel.
+  function paintPanel(el,html){const patch=window.PlatformUI?.patchChildren;if(!patch||!el.querySelector(':scope>.fmcp-body')){el.innerHTML=html;return;}patch(el,html);}
+  // What the panel draws from the phone connection (Answer while it rings, Mute once there is a call on this device).
+  const sdkKey=()=>`${!!state.sdkCall}:${state.sdkCall?.state==='ringing'}`;
   function render(){
+    state.drawnSdk=sdkKey();
     const current=(state.panel?.ownerDocument||document).activeElement,focused=state.panel?.contains(current)?current:null;
     const inFlow=!!focused?.closest?.('.fmf'),focusName=inFlow?'':focused?.name,caret=focused?.selectionStart,caretEnd=focused?.selectionEnd;
     if(state.panel?.querySelector('.fmcp-analysis'))state.analysisOpen=state.panel.querySelector('.fmcp-analysis').open;
@@ -232,7 +239,7 @@
     const number=c?.customer_number||p.customer_number||state.entry?.phone||'';
     const capture=c?.metadata?.capture?.state;
     const nextSteps=[['none','Keep open — no work completed'],['complete','Complete selected work'],...(c?.project_id?[['scheduled','Link booked appointment']]:[]),...(state.followupOptions?.follow_up_node_ids?.length?(state.followupOptions.outcomes||[]).filter(o=>o.action==='lost').map(o=>[`outcome:${o.id}`,o.label]):[])];
-    el.innerHTML=`<header class="fmcp-header"><div class="fmcm-avatar">${String(icon('phone'))}</div><div><strong>${String(esc(title))}</strong><small>${String(esc(number))}${String(number?' · ':'')}<span data-call-status>${String(esc(c?`${label(c.state)}${c.mode==='external'?' · External phone':''}`:'Ready when you are'))}</span></small></div><button data-phone="minimize" aria-label="${((v5) => globalThis.PlatformLanguage?.htmlText("comms","m_21406d49c2fdb5",`${v5} call`,{v5}) ?? `${v5} call`)(state.minimized?'Expand':'Minimize')}">${String(icon(state.minimized?'expand':'minus'))}</button><button data-phone="close" aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_314202e0941af2","Close call workspace") ?? "Close call workspace")}">${String(icon('xmark'))}</button></header>
+    paintPanel(el,`<header class="fmcp-header"><div class="fmcm-avatar">${String(icon('phone'))}</div><div><strong>${String(esc(title))}</strong><small>${String(esc(number))}${String(number?' · ':'')}<span data-call-status>${String(esc(c?`${label(c.state)}${c.mode==='external'?' · External phone':''}`:'Ready when you are'))}</span></small></div><button data-phone="minimize" aria-label="${((v5) => globalThis.PlatformLanguage?.htmlText("comms","m_21406d49c2fdb5",`${v5} call`,{v5}) ?? `${v5} call`)(state.minimized?'Expand':'Minimize')}">${String(icon(state.minimized?'expand':'minus'))}</button><button data-phone="close" aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_314202e0941af2","Close call workspace") ?? "Close call workspace")}">${String(icon('xmark'))}</button></header>
       <div class="fmcp-body">${c&&(terminal.has(c.state)||c.mode==='external')&&(saved||!state.status?.settings?.require_disposition)?'<button data-phone="new-call">New call</button>':''}${String(state.error?`<div data-phone-error class="fmcm-error" role="alert">${esc(state.error)}</div>`:'')}
       ${state.deviceCheckRequired&&!c?`<section data-phone-readiness role="status"><p class="fmcm-help">${esc(state.checkMessage||'Run the microphone and network check before calling on this device. Your call details will stay here.')}</p><button data-phone="diagnose" class="fmcm-primary">${state.busy?'Checking microphone and network…':'Run checks'}</button></section>`:''}
       ${state.deviceChecked&&state.checkMessage&&!c?`<p data-phone-check-success class="fmcm-help" role="status">${esc(state.checkMessage)} Click Start call when you are ready.</p>`:''}
@@ -259,7 +266,7 @@
       ${String(saved?`<p><span class="fmcm-pill good">${icon('check')} ${esc(label(c.result?.disposition))}</span>${flowOutcome?.label?` <span class="fmcm-pill">${esc(flowOutcome.label)}</span>`:''} <span class="fmcm-help">${esc(date(c.ended_at))}</span></p>`:'')}
       ${String(processing?`<p class="fmcm-help" role="status">${(globalThis.PlatformLanguage?.htmlText("comms","m_aa5c78e69f24d8","Saving the outcome and updating linked work…") ?? "Saving the outcome and updating linked work…")}</p>`:'')}
       ${String(c?`<div data-artifacts>${mediaMarkup()}</div>${analysisMarkup()}`:'')}</div>
-      <footer class="fmcp-footer"><span class="fmcm-help">${String(c?`${c.direction==='inbound'?'Incoming':'Outgoing'} call`:'Communications')}</span><div class="fmcm-actions">${String(!c&&state.entry?`<button data-phone="skip">${(globalThis.PlatformLanguage?.htmlText("comms","m_80ad5d823ed757","Skip for now") ?? "Skip for now")}</button>`:'')}${String(c&&!active&&!saved&&!processing&&state.status?.settings?.require_disposition?`<button class="fmcm-primary" data-phone="wrap">${(globalThis.PlatformLanguage?.htmlText("comms","m_6b7aea73ef8d46","Save outcome") ?? "Save outcome")}</button>`:'')}${String(saved&&state.entry?`<button class="fmcm-primary" data-phone="next">${(globalThis.PlatformLanguage?.htmlText("comms","m_db479b7b19a749","Next contact") ?? "Next contact")}</button>`:'')}${String(c&&!active?`<button data-phone="artifacts">${(globalThis.PlatformLanguage?.htmlText("comms","m_f15ce71ba3db6f","Recording & transcript") ?? "Recording & transcript")}</button>`:'')}</div></footer>`;
+      <footer class="fmcp-footer"><span class="fmcm-help">${String(c?`${c.direction==='inbound'?'Incoming':'Outgoing'} call`:'Communications')}</span><div class="fmcm-actions">${String(!c&&state.entry?`<button data-phone="skip">${(globalThis.PlatformLanguage?.htmlText("comms","m_80ad5d823ed757","Skip for now") ?? "Skip for now")}</button>`:'')}${String(c&&!active&&!saved&&!processing&&state.status?.settings?.require_disposition?`<button class="fmcm-primary" data-phone="wrap">${(globalThis.PlatformLanguage?.htmlText("comms","m_6b7aea73ef8d46","Save outcome") ?? "Save outcome")}</button>`:'')}${String(saved&&state.entry?`<button class="fmcm-primary" data-phone="next">${(globalThis.PlatformLanguage?.htmlText("comms","m_db479b7b19a749","Next contact") ?? "Next contact")}</button>`:'')}${String(c&&!active?`<button data-phone="artifacts">${(globalThis.PlatformLanguage?.htmlText("comms","m_f15ce71ba3db6f","Recording & transcript") ?? "Recording & transcript")}</button>`:'')}</div></footer>`);
     el.querySelectorAll('[data-phone]').forEach(b=>{if(state.busy&&!['minimize','close','pause-dialer'].includes(b.dataset.phone))b.disabled=true;});
     if(observer||guest){el.querySelectorAll('[name], [data-source]').forEach(e=>e.disabled=true);el.querySelectorAll('[data-phone]').forEach(b=>{if(!['minimize','close','project','schedule','message','artifacts','supervise','analysis-generate','analysis-load','analysis-ask',...(consultation||supervising?['answer','decline']:[]),...(guest?['answer','decline','mute','hangup']:[])].includes(b.dataset.phone))b.disabled=true;});}
     if(!callPermission('record'))el.querySelectorAll('[data-phone^="record"]').forEach(b=>b.hidden=true);
@@ -363,7 +370,7 @@
     // Preserve the user's caret and unsaved form values; redraw only a call-state transition.
     if(prior.state!==state.call.state||prior.wrap_up_state!==state.call.wrap_up_state||prior.metadata?.flow_run_id!==state.call.metadata?.flow_run_id||JSON.stringify(prior.result?.flow_outcome)!==JSON.stringify(state.call.result?.flow_outcome)||JSON.stringify(prior.metadata?.capture)!==JSON.stringify(state.call.metadata?.capture)||JSON.stringify(prior.metadata?.transfer)!==JSON.stringify(state.call.metadata?.transfer)||JSON.stringify(prior.metadata?.customer_hold_state)!==JSON.stringify(state.call.metadata?.customer_hold_state)||priorParticipants!==JSON.stringify(state.detail?.participants)||JSON.stringify(priorPermissions)!==JSON.stringify(state.detail?.permissions)||JSON.stringify(state.lastSupervision)!==JSON.stringify(state.detail?.supervision))render();
     state.lastSupervision=state.detail?.supervision;
-    if((callPermission('analyze')||callPermission('analysis_read'))&&state.analysis&&(state.analysisOpen||state.analysis.notes?.some(n=>['pending','running'].includes(n.state)))){const analysis=await request(`calls/${encodeURIComponent(id)}/analysis`);if(state.call?.id!==id)return;state.analysis=analysis;render();}
+    if((callPermission('analyze')||callPermission('analysis_read'))&&state.analysis&&(state.analysisOpen||state.analysis.notes?.some(n=>['pending','running'].includes(n.state)))){const analysis=await request(`calls/${encodeURIComponent(id)}/analysis`);if(state.call?.id!==id)return;const drawn=analysisMarkup();state.analysis=analysis;if(analysisMarkup()!==drawn)render();}// GP-401: only a change it draws
     changed();updateTransferDialog();
   }
   function schedulePoll(){clearTimeout(state.poll);state.poll=setTimeout(async()=>{try{await poll();}catch(error){state.error=error.message;}finally{if(state.call)schedulePoll();}},document.hidden?10000:2000);}
@@ -556,9 +563,10 @@
           if(state.diagnosing&&state.diagnosticId&&callTag===state.diagnosticId){void call.answer({remoteElement:audio});return;}
           // Staff-first outbound leg is auto-answered only after this tab's explicit Start action.
           if(state.call?.direction==='outbound'&&state.call.metadata?.device_id===deviceId&&callTag===state.call.id)void call.answer({remoteElement:audio});
-          else {void heartbeat();if(state.call)render();}
+          else {void heartbeat();if(state.call&&state.drawnSdk!==sdkKey())render();}
         }
-        if(['hangup','destroy'].includes(call.state)){state.sdkCall=null;state.muted=false;void poll().catch(()=>{});}else if(state.call)render();
+        // GP-401: a callUpdate redraws only when what the panel shows of the connection changed.
+        if(['hangup','destroy'].includes(call.state)){state.sdkCall=null;state.muted=false;void poll().catch(()=>{});}else if(state.call&&state.drawnSdk!==sdkKey())render();
       });
       client.on('telnyx.error',error=>{if(!valid())return;if(dialer.active)pauseDialer('Phone disconnected. Automatic dialing paused.');state.error=error?.message||'Phone connection failed. Try your call again.';state.registered=false;state.available=false;connectionChanged();});
       const dialerConnectionLost=()=>{if(!valid())return;if(dialer.active)pauseDialer('Phone disconnected. Automatic dialing paused.');state.error='Phone disconnected. Check your network connection.';state.registered=false;state.available=false;connectionChanged();};
