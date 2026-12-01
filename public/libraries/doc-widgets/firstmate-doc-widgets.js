@@ -1633,7 +1633,7 @@
 @keyframes fmdocSignNudge{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 /* Phones: the dialog is the whole screen, and the disclosure slides over it from the right. */
 @media (max-width:640px){
-  .fmdoc-modal-overlay:has(.fmdoc-sign-modal){padding:0}
+  .fmdoc-modal-overlay:has(>.fmdoc-sign-modal){padding:0}
   .fmdoc-modal.fmdoc-sign-modal,.fmdoc-modal.fmdoc-sign-modal.with-disclosure{position:relative;width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
   .fmdoc-sign-main{width:100%;max-height:100dvh}
   .fmdoc-sign-aside,.fmdoc-sign-modal:not(.with-disclosure) .fmdoc-sign-aside{position:absolute;inset:0;width:auto;max-height:none;visibility:visible;border:0;opacity:1;transform:translateX(100%);transition:transform .3s cubic-bezier(.2,.8,.2,1);z-index:2}

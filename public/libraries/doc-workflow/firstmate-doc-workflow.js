@@ -5519,7 +5519,7 @@
 .fmdw-lir-col-head .fmdw-lir-name{min-height:0}
 .fmdw-lir-col-head strong{font-size:13px;font-weight:1000}
 .fmdw-lir-col .fmdw-lir-desc{height:auto;opacity:1;white-space:normal}
-.fmdw-lir-col .fmdw-lir-name-line,.fmdw-lir-col .fmdw-lir-name:has(.fmdw-lir-desc) .fmdw-lir-name-line{transform:none}
+.fmdw-lir-col .fmdw-lir-name-line,.fmdw-lir-col .fmdw-lir-name:has(>.fmdw-lir-desc) .fmdw-lir-name-line{transform:none}
 .fmdw-lir-col-total{font-size:17px;font-weight:1000;font-variant-numeric:tabular-nums}
 .fmdw-lir-col:not(.on) .fmdw-lir-col-total{color:#667085}
 .fmdw-lir-col-lines{list-style:none;margin:0;padding:8px 0 0;border-top:1px solid #f0f2f7;display:flex;flex-direction:column;gap:5px}
@@ -5588,7 +5588,7 @@
 /* one line in a row: the text ellipsizes and its pen stays in view after it */
 .fmdw-lir-row .fmdw-lir-desc{display:flex;align-items:center;min-width:0}
 .fmdw-lir-row .fmdw-lir-desc-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.fmdw-lir-name:has(.fmdw-lir-desc) .fmdw-lir-name-line{transform:translateY(7px);transition:transform .14s ease}
+.fmdw-lir-name:has(>.fmdw-lir-desc) .fmdw-lir-name-line{transform:translateY(7px);transition:transform .14s ease}
 .fmdw-lir-row:hover .fmdw-lir-desc,.fmdw-lir-row:focus-within .fmdw-lir-desc{opacity:1}
 .fmdw-lir-row:hover .fmdw-lir-name-line,.fmdw-lir-row:focus-within .fmdw-lir-name-line{transform:none}
 .fmdw-lir-mod{--fmdw-mod:#e8a317;flex:none;width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;font-size:8.5px;font-weight:1000;font-style:normal;line-height:1;background:color-mix(in srgb,var(--fmdw-mod) 16%,#fff);color:color-mix(in srgb,var(--fmdw-mod) 72%,#000);border:1px solid color-mix(in srgb,var(--fmdw-mod) 45%,#fff);cursor:help}
@@ -5752,7 +5752,7 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
 /* payment schedule */
 .fmdw-sched{container-type:inline-size}
 .fmdw-sched-row{position:relative;display:grid;grid-template-columns:auto minmax(0,1.3fr) auto minmax(0,1fr) auto auto;align-items:center;gap:8px;min-width:0}
-.fmdw-sched-row:has([data-fmdw-sched-date]){grid-template-columns:auto minmax(0,1.3fr) auto minmax(0,1fr) auto auto auto}
+.fmdw-sched-row:has(>[data-fmdw-sched-date]){grid-template-columns:auto minmax(0,1.3fr) auto minmax(0,1fr) auto auto auto}
 .fmdw-sched-grip{border:0;background:transparent;color:#b3bac7;width:18px;height:34px;padding:0;cursor:grab;display:grid;place-items:center;font-size:12px;border-radius:6px;touch-action:none}
 .fmdw-sched-grip:hover,.fmdw-sched-grip:focus-visible{color:var(--fmdw-primary);background:#f2f4f7;outline:none}
 .fmdw-sched-grip:active{cursor:grabbing}
@@ -5786,7 +5786,7 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
 .fmdw-pay-callout-copy .fmdw-step-info{font-size:14px;font-weight:400}
 .fmdw-pay-callout-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 @container (max-width:560px){
-  .fmdw-sched-row,.fmdw-sched-row:has([data-fmdw-sched-date]){grid-template-columns:auto minmax(0,1fr) auto auto;padding-bottom:8px;border-bottom:1px solid #f0f2f7}
+  .fmdw-sched-row,.fmdw-sched-row:has(>[data-fmdw-sched-date]){grid-template-columns:auto minmax(0,1fr) auto auto;padding-bottom:8px;border-bottom:1px solid #f0f2f7}
   .fmdw-sched-label{grid-column:2 / -2}
   .fmdw-sched-due{grid-column:1 / 3}
 }
@@ -6015,7 +6015,7 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
   /* The host shows the step's title in its own bar (onStepTitle): only the step's actions stay here. */
   .fmdw.fmdw-host-title .fmdw-step-heading{display:none}
   .fmdw.fmdw-host-title .fmdw-step-head{padding:10px 14px 0;justify-content:flex-end}
-  .fmdw.fmdw-host-title .fmdw-step-head:not(:has(.fmdw-step-actions:not(:empty))){display:none}
+  .fmdw.fmdw-host-title .fmdw-step-head:not(:has(>.fmdw-step-actions:not(:empty))){display:none}
   .fmdw.fmdw-host-title .fmdw-item-sole>.fmdw-field>.fmdw-field-label{display:none}
   /* phoneSteps 'bottom': the step numbers in one row at the bottom, under the questions and the preview. */
   .fmdw.fmdw-steps-bottom .fmdw-rail{order:9;border-bottom:0;border-top:1px solid var(--fmdw-line)}

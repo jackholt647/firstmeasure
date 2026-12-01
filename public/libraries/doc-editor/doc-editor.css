@@ -391,7 +391,7 @@
 .fmde-mode-doc .fmdoc-widget.fmde-doc-object { position: relative; cursor: move; }
 .fmde-mode-doc .fmdoc-page-content,
 .fmde-mode-doc [data-chain],
-.fmde-mode-doc .fmdoc-text:has(.fmdoc-widget) { overflow: visible !important; }
+.fmde-mode-doc .fmdoc-text:has(> .fmdoc-widget, > .fmdoc-block > .fmdoc-widget) { overflow: visible !important; }
 .fmde-mode-doc .fmdoc-widget.fmde-doc-object.fmde-doc-object-dragging { pointer-events: none; opacity: .86; }
 .fmde-doc-object-chrome { position: absolute; z-index: 9000; border: 2px solid var(--fmde-selection-color, var(--fmde-accent)); box-shadow: 0 0 0 1px var(--fmde-selection-halo, transparent); pointer-events: none; }
 .fmde-doc-object-chrome-member { border-style: dashed; box-shadow: none; filter: drop-shadow(0 0 1px var(--fmde-selection-halo, rgba(255, 255, 255, .8))); }

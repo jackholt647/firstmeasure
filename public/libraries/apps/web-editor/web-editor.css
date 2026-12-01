@@ -604,10 +604,10 @@
 .fmwe-new-page-modal > h2 { grid-column: 1; grid-row: 1; align-self: end; margin-bottom: 10px; }
 .fmwe-new-page-modal > h2 i { display: none; }
 .fmwe-new-page-modal > p.hint { grid-column: 1; grid-row: 2; margin: 0 0 18px; }
-.fmwe-new-page-modal > label:has([data-np-title]),
-.fmwe-new-page-modal > label:has([data-np-slug]) { grid-column: 1; align-self: start; width: 100%; margin: 0 0 12px; }
-.fmwe-new-page-modal > label:has([data-np-title]) { grid-row: 3; }
-.fmwe-new-page-modal > label:has([data-np-slug]) { grid-row: 4; }
+.fmwe-new-page-modal > label:has(> [data-np-title]),
+.fmwe-new-page-modal > label:has(> [data-np-slug]) { grid-column: 1; align-self: start; width: 100%; margin: 0 0 12px; }
+.fmwe-new-page-modal > label:has(> [data-np-title]) { grid-row: 3; }
+.fmwe-new-page-modal > label:has(> [data-np-slug]) { grid-row: 4; }
 .fmwe-new-page-modal > .fmwe-modal-foot { grid-column: 1; grid-row: 6; align-self: end; justify-content: stretch; margin: 0; }
 .fmwe-new-page-modal > .fmwe-modal-foot .fmwe-btn { width: 100%; justify-content: center; }
 .fmwe-new-template-head {
@@ -679,7 +679,7 @@
 .fmwe-new-template-thumb > i { font-size: 24px; }
 @media (max-width: 760px) {
   .fmwe-modal.wide.fmwe-new-page-modal { display: block; width: min(620px, 100%); height: auto; max-height: 90vh; overflow-y: auto; }
-  .fmwe-new-page-modal > label:has([data-np-title]), .fmwe-new-page-modal > label:has([data-np-slug]) { width: auto; margin-bottom: 12px; }
+  .fmwe-new-page-modal > label:has(> [data-np-title]), .fmwe-new-page-modal > label:has(> [data-np-slug]) { width: auto; margin-bottom: 12px; }
   .fmwe-new-page-modal > .fmwe-new-template-head { margin: 18px 0 9px; padding-right: 0; }
   .fmwe-new-page-modal > .fmwe-new-template-grid { overflow: visible; padding: 0; }
   .fmwe-new-page-modal > .fmwe-modal-foot { margin-top: 18px; }
@@ -1077,7 +1077,7 @@
 /* The global assistant drawer (z 1400) must paint ABOVE the fullscreen
    editor (z 2147483300) when opened from the section pill's Ask button —
    but below app drawers (…360) and modals (…380). */
-body:has(.fmwe-editor.fullscreen) .fma-drawer { z-index: 2147483350; }
+body.fmwe-editor-open .fma-drawer { z-index: 2147483350; }
 
 .fmwe-summary-editor-note {
   flex: 0 0 auto;

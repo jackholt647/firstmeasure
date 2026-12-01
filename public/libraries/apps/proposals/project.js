@@ -8213,7 +8213,7 @@
            Send the dock below it rather than letting it cover the active field. */
         #rProposalPreview .r-builder-mobile-shell.keyboard-active .r-builder-mobile-footer,
         #rProposalPreview .r-builder-mobile-shell.keyboard-active .r-builder-mobile-picker-footer{opacity:0;pointer-events:none;transform:translateY(calc(100% + env(safe-area-inset-bottom,0px)));transition:opacity .12s ease,transform .16s ease}
-        #rProposalPreview .r-builder-mobile-shell:has(.r-builder-mobile-picker-footer) .r-builder-mobile-content{padding-bottom:190px}
+        #rProposalPreview .r-builder-mobile-shell:has(>.r-builder-mobile-picker-footer) .r-builder-mobile-content{padding-bottom:190px}
         #rProposalPreview .r-builder-mobile-shell.keyboard-active .r-builder-mobile-content{padding-bottom:18px}
         #rProposalPreview .r-builder-mobile-step-nav{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:0 0 10px}
         #rProposalPreview .r-builder-mobile-step{position:relative;flex:1 1 0;min-width:0;height:30px;padding:0;border:0;background:transparent;color:#98a2b3;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -8226,7 +8226,7 @@
         #rProposalPreview .r-builder-mobile-footer .r-builder-main-actions{position:static;margin:0;padding:0;background:transparent;display:grid;grid-template-columns:1fr 1.35fr;gap:8px}
         #rProposalPreview .r-builder-mobile-footer .r-builder-main-actions .r-proposal-template-action{width:100%;min-width:0;min-height:42px}
         #rProposalPreview .r-builder-mobile-content .r-proposal-settings{margin:0}
-        #rProposalPreview .r-builder-mobile-content:has(.r-builder-picker-shell){overflow:hidden;padding-bottom:14px}
+        #rProposalPreview .r-builder-mobile-content:has(>.r-builder-picker-shell){overflow:hidden;padding-bottom:14px}
         #rProposalPreview .r-builder-mobile-content .r-builder-picker-shell{height:auto;flex:1 1 auto;min-height:0;overflow:hidden}
         #rProposalPreview .r-builder-mobile-content .r-builder-template-scroll{padding:14px 6px 18px;min-height:0;overflow:auto}
         #rProposalPreview .r-builder-mobile-content .r-builder-project-type-tile{min-height:92px;border-radius:12px}
