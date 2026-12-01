@@ -37,11 +37,12 @@
       },
       "icon": "fa-paper-plane",
       "group": "actions",
-      "priority": 250,
+      "priority": 310,
       "action": {
         "type": "handler",
         "id": "checklists.send"
-      }
+      },
+      "emphasis": "primary"
     },
     {
       "id": "download",
@@ -52,11 +53,12 @@
       },
       "icon": "fa-download",
       "group": "actions",
-      "priority": 260,
+      "priority": 320,
       "action": {
         "type": "handler",
         "id": "checklists.download"
-      }
+      },
+      "emphasis": "primary"
     },
     {
       "id": "new_checklist",
