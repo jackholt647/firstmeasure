@@ -554,6 +554,19 @@ test('the project window offers to keep a project offline, and lists mark saved 
   await tab.waitForFunction(() => /You chose to keep/.test(document.querySelector('.fmo-pop')?.innerText || ''));
   await tab.keyboard.press('Escape');
 
+  // The ring spins only while a download runs (GP-449): a kept project whose first download failed or was cut off is
+  // not saved yet and offers Keep again; a worker that does not say `downloading` is read as before.
+  const ring = async (pin) => {
+    await tab.frames()[1].evaluate((pin) => { window.fake.pins([{ org: 'org_1', project: 'p1', auto: false, at: Date.now(), reads: 0, media: 0, ...pin }]); window.dispatchEvent(new CustomEvent('fm:project-modal:hydrated', { detail: { projectId: 'p1' } })); }, pin);
+    await tab.waitForFunction((want) => document.querySelector('#projectFrame').contentDocument.querySelector('.fmo-proj').dataset.state === want, pin.want);
+    return button.evaluate((node) => !!node.querySelector('.fmo-spin'));
+  };
+  assert.equal(await ring({ refreshedAt: null, downloading: true, want: 'downloading' }), true, 'a first download that runs spins');
+  assert.equal(await ring({ refreshedAt: null, downloading: false, want: 'none' }), false, 'one that stopped does not');
+  assert.equal(await ring({ refreshedAt: Date.now(), downloading: true, want: 'saved' }), false, 'a refresh of a saved project keeps its check');
+  assert.equal(await ring({ refreshedAt: null, want: 'downloading' }), true, 'an older worker: as before');
+  await ring({ refreshedAt: Date.now(), auto: false, want: 'saved' });
+
   // The indicator shows in the window's own header, since the window covers the page's.
   await tab.frames()[1].evaluate(() => window.fake.set({ online: false }));
   assert.equal(await frame.locator('.fmo-pill .fmo-s').innerText(), 'Offline');

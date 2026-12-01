@@ -1022,6 +1022,26 @@ test('the ten most recently opened projects stay pinned automatically; a pin the
   assert.equal(await t.FM.pins.pin(ME, 'auto13', { auto: true }), null);
 });
 
+// GP-449: the project window's ring spins while a download runs, not while a pin lacks refreshedAt (a download that
+// failed, or one a worker restart cut off, left it spinning for good).
+test('a kept project says whether its download is running now; one that failed is not still downloading', async () => {
+  const t = engine();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  t.server.on('GET /v1/', () => ({ json: { notes: [] } }));
+  t.server.on('GET /v1/projects/slow', async () => { await gate; return { json: { project: { id: 'slow' }, notes: [] } }; });
+  const pinning = t.FM.pins.pin(ME, 'slow');
+  await sleep(5);
+  eq((await t.FM.pins.list(ME)).map((pin) => [pin.project, pin.downloading, pin.refreshedAt]), [['slow', true, null]]);
+  release();
+  const pinned = await pinning;
+  eq([pinned.downloading, !!pinned.refreshedAt], [false, true], 'what pin() answers is after its download');
+  t.server.down = true;
+  await t.FM.pins.pin(ME, 'offline');
+  const failed = (await t.FM.pins.list(ME)).find((pin) => pin.project === 'offline');
+  eq([failed.downloading, failed.refreshedAt], [false, null], 'kept, not saved, and no longer downloading');
+});
+
 test('state and storage report what is on the device', async () => {
   const t = engine();
   t.server.on('GET /v1/projects/p1', () => ({ json: { project: { id: 'p1' } } }));

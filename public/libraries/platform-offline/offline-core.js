@@ -1286,6 +1286,15 @@
   // ---------------------------------------------------------------------------------------------------------
 
   const pinCache = new Map();
+  // The project downloads running now ('user|org|project' -> how many): a pin without refreshedAt is not one, its
+  // download may have failed or been cut off by a worker restart (GP-449: the page's ring spun for good).
+  const pinsRunning = new Map();
+  const runningKey = (identity, project) => ownerKey(identity) + '|' + String(project);
+  async function whileRunning(identity, project, run) {
+    const key = runningKey(identity, project);
+    pinsRunning.set(key, (pinsRunning.get(key) || 0) + 1);
+    try { return await run(); } finally { const left = pinsRunning.get(key) - 1; if (left > 0) pinsRunning.set(key, left); else pinsRunning.delete(key); }
+  }
 
   const pins = {
     /** { [project]: { at, auto, reads: [keys], media: [urlKeys], files: [urls a page named], refreshedAt } } for one person. */
@@ -1302,22 +1311,24 @@
       return false;
     },
     async list(identity) {
-      return Object.entries(await pins.load(identity)).map(([project, pin]) => ({ org: identity.org, project, auto: !!pin.auto, at: pin.at, refreshedAt: pin.refreshedAt || null, reads: (pin.reads || []).length, media: (pin.media || []).length }));
+      return Object.entries(await pins.load(identity)).map(([project, pin]) => ({ org: identity.org, project, auto: !!pin.auto, at: pin.at, refreshedAt: pin.refreshedAt || null, downloading: pinsRunning.has(runningKey(identity, project)), reads: (pin.reads || []).length, media: (pin.media || []).length }));
     },
 
     /** Keeps a project on the device. `auto` pins are the ten most recently opened; older ones are let go. */
     async pin(identity, project, options) {
       const auto = !!(options && options.auto);
       if (auto && !(await settings.get('autoPinRecent'))) return null;
-      const all = Object.assign({}, await pins.load(identity));
-      const existing = all[project];
-      all[project] = Object.assign({ reads: [], media: [] }, existing, { at: config.now(), auto: existing ? existing.auto && auto : auto });
-      await pins.save(identity, all);
-      if (auto) {
-        const autos = Object.entries(all).filter(([, pin]) => pin.auto).sort((a, b) => b[1].at - a[1].at);
-        for (const [old] of autos.slice(limits.autoPins)) await pins.unpin(identity, old);
-      }
-      await pins.prefetch(identity, project).catch(() => {});
+      await whileRunning(identity, project, async () => {
+        const all = Object.assign({}, await pins.load(identity));
+        const existing = all[project];
+        all[project] = Object.assign({ reads: [], media: [] }, existing, { at: config.now(), auto: existing ? existing.auto && auto : auto });
+        await pins.save(identity, all);
+        if (auto) {
+          const autos = Object.entries(all).filter(([, pin]) => pin.auto).sort((a, b) => b[1].at - a[1].at);
+          for (const [old] of autos.slice(limits.autoPins)) await pins.unpin(identity, old);
+        }
+        await pins.prefetch(identity, project).catch(() => {});
+      });
       return (await pins.list(identity)).find((pin) => pin.project === String(project)) || null;
     },
 
@@ -1369,7 +1380,8 @@
     },
 
     /** Downloads everything the contracts' `prefetch` entries name for the project. */
-    async prefetch(identity, project) {
+    prefetch(identity, project) { return whileRunning(identity, project, () => pins.download(identity, project)); },
+    async download(identity, project) {
       const ctx = { org: identity.org, project: String(project), user: identity.user };
       const named = ((await pins.load(identity))[project] || {}).files || [];       // what a page named (pins.files)
       const { readKeys, mediaKeys, failed } = await download(identity, ctx, contracts.prefetch().map(({ item }) => item), named, true);
