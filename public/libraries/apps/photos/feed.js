@@ -5904,7 +5904,7 @@
       const body = panel.querySelector('[data-photo-feed-dynamic]');
       if (!body) return renderLocal();
       const scrollTop = panel.querySelector('[data-feed-scroll]')?.scrollTop || 0;
-      body.innerHTML = bodyHtml();
+      body.innerHTML = local.renderedBody = bodyHtml();
       restoreScroll(scrollTop);
       bindBody();
       bindThumbLoading(panel);
@@ -6075,11 +6075,14 @@
       if (reducedMotion()) return;
       panel.querySelector(`[data-photo-feed-id="${CSS.escape(id)}"]`)?.classList.add('pf-pop');
     };
+    // Each control is bound once: setItems moves kept tiles into place and binds only the ones it put in (GP-408).
+    const bound = new WeakSet();
+    const unbound = (selector) => [...panel.querySelectorAll(selector)].filter((node) => !bound.has(node) && bound.add(node));
     const bindBody = () => {
       const empty = panel.querySelector('.pf-empty');
       if (empty && !local.emptyShown && !reducedMotion()) empty.classList.add('pf-appear');
       local.emptyShown = !!empty;
-      panel.querySelectorAll('[data-photo-select]').forEach((box) => box.addEventListener('click', (event) => {
+      unbound('[data-photo-select]').forEach((box) => box.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         if (local.suppressClickId === box.dataset.photoSelect) {
@@ -6090,7 +6093,7 @@
         renderLocal();
         popTile(box.dataset.photoSelect);
       }));
-      panel.querySelectorAll('[data-photo-feed-id]').forEach((btn) => {
+      unbound('[data-photo-feed-id]').forEach((btn) => {
         btn.addEventListener('pointerdown', (event) => {
           if (options.selectionEnabled === false) return;
           if (!btn.dataset.photoFeedId || event.button > 0) return;
@@ -6159,7 +6162,7 @@
           openLocalViewerAt(index, { origin: btn });
         });
       });
-      panel.querySelectorAll('[data-photo-project-open]').forEach((btn) => btn.addEventListener('click', (event) => {
+      unbound('[data-photo-project-open]').forEach((btn) => btn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         const key = btn.dataset.photoProjectOpen || '';
@@ -6173,7 +6176,7 @@
           showToast?.((globalThis.PlatformLanguage?.text("photos","m_3d2585ab4e8b80","Project issue") ?? "Project issue"), error?.message || 'Could not open that project.', false);
         });
       }));
-      panel.querySelectorAll('[data-photo-user-open]').forEach((btn) => btn.addEventListener('click', (event) => {
+      unbound('[data-photo-user-open]').forEach((btn) => btn.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         if (!userModalsEnabled()) return;
@@ -6255,9 +6258,12 @@
         if (typeof action?.onClick === 'function') action.onClick({ render:renderLocal, items:filtered() });
       }
     };
-    function renderLocal(){
+    const itemCountLabel = () => {
       const itemNoun = cleanText(options.itemNoun || 'media item');
-      const countLabel = `${local.items.length} ${itemNoun}${local.items.length === 1 ? '' : 's'}`;
+      return `${local.items.length} ${itemNoun}${local.items.length === 1 ? '' : 's'}`;
+    };
+    function renderLocal(){
+      const countLabel = itemCountLabel();
       const titleLabel = options.title === '' ? countLabel : (options.title || (globalThis.PlatformLanguage?.text("photos","m_eae44a163f8a5a","Project Photos") ?? "Project Photos"));
       const subtitleLabel = options.title === '' ? '' : countLabel;
       const icon = options.icon || 'fa-images';
@@ -6270,6 +6276,7 @@
         return `<button type="button" class="pf-toolbar-action${action.active ? ' active' : ''}" data-gallery-toolbar-action="${escapeHtml(id)}" data-fm-tooltip="${escapeHtml(action.tooltip || label)}">${iconName ? `<i class="fas ${escapeHtml(iconName)}"></i>` : ''}${action.showLabel ? ` <span>${escapeHtml(label)}</span>` : ''}</button>`;
       }).join('');
       const scrollTop = panel.querySelector('[data-feed-scroll]')?.scrollTop || 0;
+      const bodyMarkup = local.renderedBody = bodyHtml();
       panel.innerHTML = `
         <div class="pf-wrap${String(local.selectionMode ? ' selection-mode' : '')}" data-density="${String(escapeHtml(local.density))}"${options.mobileGrid === 'dense' ? ' data-mobile-grid="dense"' : ''}>
           <div class="pf-toolbar" data-app-header>
@@ -6292,9 +6299,9 @@
           </div>
           ${String(options.layoutAsideHtml ? `<div class="pf-content-layout">
             ${String(typeof options.layoutTabsHtml === 'function' ? options.layoutTabsHtml() : options.layoutTabsHtml || '')}
-            <div data-photo-feed-dynamic>${String(bodyHtml())}</div>
+            <div data-photo-feed-dynamic>${String(bodyMarkup)}</div>
             <aside class="pf-content-aside">${String(typeof options.layoutAsideHtml === 'function' ? options.layoutAsideHtml() : options.layoutAsideHtml)}</aside>
-          </div>` : `<div data-photo-feed-dynamic>${String(bodyHtml())}</div>`)}
+          </div>` : `<div data-photo-feed-dynamic>${String(bodyMarkup)}</div>`)}
         </div>`;
       // The toolbar's tools as the slot (before the binders below, which then bind the parts the slot drew).
       const galleryKey = galleryKeyFor(panel, galleryApi);
@@ -6377,8 +6384,71 @@
       local.items.forEach((item) => { item.search = searchableText(item); });
       if (cleanText(local.query)) renderBody();
     });
+    // GP-408: a host that read its items again in the background hands them over here instead of mounting the
+    // gallery again (docs/architecture/incremental-refresh.md). When no tile would draw differently nothing on screen
+    // changes; a tile that draws differently is swapped alone; added or removed tiles rebuild only the day and group
+    // frames around the tiles kept, which are moved, not drawn again. Search, scroll, density, selection, loaded
+    // thumbnails and anything the host drew into a tile (document covers) stay. next: the options the host's read
+    // changed (emptyTitle, emptyMessage, includeReceipts). Returns the tiles put in.
+    const setItems = (photos = [], next = {}) => {
+      if (!panel.isConnected) return [];
+      Object.assign(options, next);
+      scopedProject.photos = Array.isArray(photos) ? photos : [];
+      local.items = buildItems(sourceProjects, { includeReceipts:options.includeReceipts === true });
+      const ids = new Set(local.items.map((item) => item.id));
+      local.selected.forEach((id) => { if (!ids.has(id)) local.selected.delete(id); });
+      if (local.selectionMode && !local.selected.size) clearLocalSelection();
+      const html = bodyHtml();
+      const scroller = panel.querySelector('[data-photo-feed-dynamic] > [data-feed-scroll]');
+      const heading = panel.querySelector('.pf-toolbar .pf-title');
+      const count = options.title === '' ? heading?.querySelector('strong') : heading?.querySelector('span');
+      if (count && count.textContent !== itemCountLabel()) count.textContent = itemCountLabel();
+      panel.querySelector('.pf-wrap')?.classList.toggle('selection-mode', local.selectionMode);
+      if (scroller && html === local.renderedBody) return [];
+      const parse = (markup) => { const template = document.createElement('template'); template.innerHTML = markup || ''; return template.content.querySelector('[data-feed-scroll]'); };
+      const tiles = (root) => [...(root?.querySelectorAll('[data-photo-feed-id]') || [])];
+      // A tile whose markup differs only by a URL's signature (a fresh signed thumbnail) is not drawn again.
+      const markup = (tile) => tile.outerHTML.replace(/((?:src|href)=")([^"?]*)\?[^"]*"/g, '$1$2"');
+      const before = parse(local.renderedBody);
+      const after = parse(html);
+      const nextTiles = tiles(after);
+      const live = new Map(tiles(scroller).map((tile) => [tile.dataset.photoFeedId, tile]));
+      const frame = (root) => { const copy = root.cloneNode(true); tiles(copy).forEach((tile) => tile.replaceWith(document.createComment(tile.dataset.photoFeedId))); return copy.innerHTML; };
+      const sameFrame = !!(before && after) && frame(before) === frame(after);
+      if (!scroller || !before || !after || new Set(nextTiles.map((tile) => tile.dataset.photoFeedId)).size !== nextTiles.length
+        || (sameFrame && nextTiles.some((tile) => !live.has(tile.dataset.photoFeedId)))) {
+        renderBody();
+        return tiles(panel);
+      }
+      local.renderedBody = html;
+      const drawn = new Map(tiles(before).map((tile) => [tile.dataset.photoFeedId, markup(tile)]));
+      const put = [];
+      if (sameFrame) {
+        nextTiles.forEach((tile) => {
+          const id = tile.dataset.photoFeedId;
+          if (drawn.get(id) === markup(tile)) return;
+          live.get(id).replaceWith(tile);
+          put.push(tile);
+        });
+        if (!put.length) return put;
+      } else {
+        nextTiles.forEach((tile) => {
+          const kept = live.get(tile.dataset.photoFeedId);
+          if (kept && drawn.get(tile.dataset.photoFeedId) === markup(tile)) tile.replaceWith(kept);
+          else put.push(tile);
+        });
+        const scrollTop = scroller.scrollTop;
+        scroller.replaceChildren(...after.childNodes);
+        restoreScroll(scrollTop);
+        syncNotch();
+      }
+      bindBody();
+      put.forEach((tile) => bindThumbLoading(tile));
+      syncDock();
+      return put;
+    };
     // The host redraws the gallery in place after it changes what options read (a pin), keeping scroll and selection.
-    return { refresh: () => { if (panel.isConnected) renderBody(); } };
+    return { refresh: () => { if (panel.isConnected) renderBody(); }, setItems };
   }
   function register(){
     if (registered || !featureEnabled() || !window.Portal?.apps?.registerPortalApp) return;
