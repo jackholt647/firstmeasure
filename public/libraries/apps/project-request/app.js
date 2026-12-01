@@ -5531,11 +5531,15 @@ window.PlatformCommerce.onReady(async function(){
     if(!projectId || !orgId || !window.FirstMatePriorityFields || !window.PlatformAPI?.publication)return null;
     const key=orgId+':'+projectId,configKey=JSON.stringify(branchProjectConfig),signature=JSON.stringify([project?.updated_at,project?.revision,project?.work_projection]);
     let state=priorityFieldStates.get(key);
-    if(state && state.configKey===configKey && state.signature===signature && (state.pending || Date.now()-state.loadedAt<10000))return state;
+    // GP-403: an event marks the pills stale and keeps them on screen until the new read lands (no empty bar in between).
+    if(state && !state.stale && state.configKey===configKey && state.signature===signature && (state.pending || Date.now()-state.loadedAt<10000))return state;
     state={configKey,signature,pending:true,items:state?.configKey===configKey?state.items:null,loadedAt:Date.now()};priorityFieldStates.set(key,state);
+    const previousItems=state.items;
     window.FirstMatePriorityFields.resolve(orgId,projectId).then(items=>{
       if(priorityFieldStates.get(key)!==state)return;
       state.items=items;state.pending=false;state.loadedAt=Date.now();
+      // GP-403: the 10 s re-read redraws only when the resolved pills differ from what is on screen.
+      if(previousItems && JSON.stringify(previousItems)===JSON.stringify(items))return;
       if(projectIdentity(activeBaseProject)===projectId)renderProjectStageBar();
       window.dispatchEvent(new CustomEvent('fm:priority-fields:resolved',{detail:{projectId}}));
     }).catch(()=>{if(priorityFieldStates.get(key)===state){state.items=[];state.pending=false;state.loadedAt=Date.now();if(projectIdentity(activeBaseProject)===projectId)renderProjectStageBar();}});
@@ -5578,22 +5582,40 @@ window.PlatformCommerce.onReady(async function(){
     return fields.map((field) => projectHeaderPillHtml(field, project, board)).filter(Boolean).join('');
   }
 
+  // GP-398 GP-403: the 10 s timer, focus and fm:* events all land here, so the pills are patched, never rebuilt: an
+  // unchanged pill stays the same node (scroll, focus, the open property-type menu and stage popover keep their
+  // anchor). A menu closes only when its pill is gone. docs/architecture/incremental-refresh.md
+  function patchProjectStageBar(bar, html){
+    if (!window.PlatformUI?.patchChildren) { if (bar.innerHTML !== html) bar.innerHTML = html; }
+    else window.PlatformUI.patchChildren(bar, html);
+    if (headerPropertyTypeMenu?.trigger) {
+      const { trigger } = headerPropertyTypeMenu;
+      if (!trigger.isConnected) closeHeaderPropertyTypeMenu();
+      else { trigger.setAttribute('aria-expanded', 'true'); trigger.closest('.property-type')?.classList.add('menu-open'); }
+    }
+    const stagePopover = document.querySelector('.r-header-stage-popover');
+    if (stagePopover?.__trigger && bar.contains(stagePopover.__trigger)) stagePopover.__trigger.setAttribute('aria-expanded', 'true');
+    else if (stagePopover?.__trigger && !stagePopover.__trigger.isConnected) {
+      stagePopover.__trigger = bar.querySelector('[data-manual-stage-trigger]') || stagePopover.__trigger;
+      stagePopover.__trigger.setAttribute?.('aria-expanded', 'true');
+    }
+  }
+
   function renderProjectStageBar(){
-    closeHeaderPropertyTypeMenu();
     const bar = document.getElementById('rProjectStageBar');
-    if (!bar) return;
+    if (!bar) { closeHeaderPropertyTypeMenu(); return; }
     const identity=document.querySelector('#rOverlay .r-window-identity');
     if(identity && bar.parentElement!==identity)identity.append(bar);
     if (!expandedPlatformEnabled() || !shouldRenderDefaultProjectInfo() || !activeBaseProject) {
       bar.hidden = true;
-      bar.innerHTML = '';
+      patchProjectStageBar(bar, '');
       return;
     }
     loadProjectTagBoards().catch(() => null);
     const pills = projectHeaderPillsHtml(activeBaseProject);
-    if (!pills) { bar.hidden = true; bar.innerHTML = ''; return; }
+    if (!pills) { bar.hidden = true; patchProjectStageBar(bar, ''); return; }
     bar.hidden = false;
-    bar.innerHTML = ("\n      <div class=\"r-project-tags\" aria-label=\"" + (globalThis.PlatformLanguage?.htmlText("project-request","m_12e617b6b10c5c","Project details") ?? "Project details") + "\">\n        " + String(pills) + "\n      </div>\n    ");
+    patchProjectStageBar(bar, "<div class=\"r-project-tags\" aria-label=\"" + (globalThis.PlatformLanguage?.htmlText("project-request","m_12e617b6b10c5c","Project details") ?? "Project details") + "\">" + String(pills) + "</div>");
     bindProjectStageBarWheel();
   }
 
@@ -12899,7 +12921,7 @@ window.PlatformCommerce.onReady(async function(){
   });
 
   window.addEventListener('fm:perms:updated', updateButtonVisibility);
-  for(const type of ['fm:perms:updated','fm:platform-session:updated','fm:projects:refresh','fm:custom-fields:definitions-updated','fm:priority-fields:updated','fm:app-flags:updated'])window.addEventListener(type,()=>{priorityFieldStates.clear();renderProjectStageBar();});
+  for(const type of ['fm:perms:updated','fm:platform-session:updated','fm:projects:refresh','fm:custom-fields:definitions-updated','fm:priority-fields:updated','fm:app-flags:updated'])window.addEventListener(type,()=>{priorityFieldStates.forEach(state=>{state.stale=true;});renderProjectStageBar();});
   window.setInterval(()=>{if(!document.hidden && document.getElementById('rOverlay')?.classList.contains('active'))renderProjectStageBar();},10000);
   window.addEventListener('fm:custom-fields:definitions-loaded', () => {
     if ($('#rOverlay')?.classList.contains('active')) renderProjectCustomFields();
