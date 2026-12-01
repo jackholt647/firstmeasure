@@ -776,7 +776,7 @@
       .pai-row.pai-completed{--pai-tone-color:#7a828e;color:#7a828e;cursor:default}
       .pai-row.pai-completed:hover{background:rgba(107,114,128,.07)}
       .pai-row.pai-completed .pai-text{text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:rgba(107,114,128,.7)}
-      .pai-row.pai-completing{max-height:0;opacity:0;transform:translateY(-6px);padding-top:0;padding-bottom:0;margin-top:-6px;border-width:0}
+      .pai-row.pai-completing{max-height:0;min-height:0;opacity:0;transform:translateY(-6px);padding-top:0;padding-bottom:0;margin-top:-6px;border-width:0}
       .pai-row.pai-row-enter{animation:paiRowEnter .22s ease both}
       .pai-row.pai-snoozing{transform:translateX(28px);opacity:0}
       .pai-snoozed-line{display:flex;align-items:center;gap:7px;min-height:34px;box-sizing:border-box;padding:3px 3px 3px 10px;border-radius:7px;background:#f2f4f7;color:#475467;font-size:10.5px;font-weight:850;animation:paiRowEnter .22s ease both}
