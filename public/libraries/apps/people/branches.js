@@ -237,6 +237,7 @@
         ${data.gate(actions, 'branch-row').map((action) => `<button type="button" class="pp-icon-btn ${action.tone === 'danger' ? 'danger' : ''}" data-br-action="${esc(action.id)}" aria-label="${esc(action.label)}"${tip(action.label)}><i class="fas ${esc(action.icon)}" aria-hidden="true"></i></button>`).join('')}
       </div>`;
     }
+    const branchesKey = (node) => node.dataset?.branchRow ?? node.dataset?.brSection ?? null;
     const section = (key, title, icon, rows, tools = '', extra = '') => `<section class="pp-br-section${extra}" data-br-section="${esc(key)}"><h4><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(title)}</span><span class="pp-spacer"></span>${tools}</h4><div class="pp-types" role="list">${rows}</div></section>`;
     function draw(){
       if (!host) return;
@@ -261,8 +262,9 @@
         data.allows('regions.edit') ? `<button type="button" class="pp-btn" data-br-new-region><i class="fas fa-map-location-dot" aria-hidden="true"></i>${esc(bt('new_region', 'New {w_region}'))}</button>` : '',
         data.allows('branches.add') ? `<button type="button" class="pp-btn primary" data-br-new-branch><i class="fas fa-plus" aria-hidden="true"></i>${esc(bt('new_branch', 'New {w_branch}'))}</button>` : ''
       ].join('');
-      host.innerHTML = `<div class="pp-tab-bar"><strong>${esc(kit.countPhrase([[active.length, bt('branch_one', '{w_branch}'), bt('branch_many', '{w_branches}')], [regions.filter((entry) => text(entry.status, 'active') !== 'archived').length, bt('region_one', '{w_region}'), bt('region_many', '{w_regions}')]]))}</strong>${kit.info(bt('branches_tip', 'Each {w_branch} has its own departments and settings, and most people see only their own. A {w_region} groups {w_branches}. With one {w_branch} none of this shows anywhere else.'))}<span class="pp-spacer"></span>${newButtons}</div>
-        <div class="pp-br">${regionSections}${loose.length || !regions.length ? section('none', regions.length ? bt('not_in_region', 'Not in a {w_region}') : branchWord(), 'fa-location-dot', loose.map(branchRow).join('')) : ''}${archivedBranches.length ? section('archived', t('archived', 'Archived'), 'fa-box-archive', archivedBranches.map(branchRow).join(''), '', ' archived') : ''}</div>`;
+      // GP-409: drawn again on every store update, so it is patched (kit.patch): only changed rows change.
+      kit.patch(host, `<div class="pp-tab-bar"><strong>${esc(kit.countPhrase([[active.length, bt('branch_one', '{w_branch}'), bt('branch_many', '{w_branches}')], [regions.filter((entry) => text(entry.status, 'active') !== 'archived').length, bt('region_one', '{w_region}'), bt('region_many', '{w_regions}')]]))}</strong>${kit.info(bt('branches_tip', 'Each {w_branch} has its own departments and settings, and most people see only their own. A {w_region} groups {w_branches}. With one {w_branch} none of this shows anywhere else.'))}<span class="pp-spacer"></span>${newButtons}</div>
+        <div class="pp-br">${regionSections}${loose.length || !regions.length ? section('none', regions.length ? bt('not_in_region', 'Not in a {w_region}') : branchWord(), 'fa-location-dot', loose.map(branchRow).join('')) : ''}${archivedBranches.length ? section('archived', t('archived', 'Archived'), 'fa-box-archive', archivedBranches.map(branchRow).join(''), '', ' archived') : ''}</div>`, { key:branchesKey });
     }
     const modal = People.entityModal.open({
       label:branchWord(), opener:options.opener, footer:false,
@@ -370,10 +372,12 @@
         button = host.querySelector('[data-branch-filter]');
         button.addEventListener('click', () => (layer ? layer.close() : openPanel(button)));
       }
-      button.querySelector('b').textContent = title;
-      button.querySelector('small').textContent = sub;
-      button.setAttribute('aria-label', name);
-      button.setAttribute('data-fm-tooltip', `${title}: ${sub}`);
+      // A store update usually changes none of this: only what differs is written.
+      const write = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+      write(button.querySelector('b'), title);
+      write(button.querySelector('small'), sub);
+      if (button.getAttribute('aria-label') !== name) button.setAttribute('aria-label', name);
+      if (button.getAttribute('data-fm-tooltip') !== `${title}: ${sub}`) button.setAttribute('data-fm-tooltip', `${title}: ${sub}`);
       button.classList.toggle('narrowed', selection.mode !== 'mine');
       if (layer) drawPanel(layer.panel);
     }
@@ -397,9 +401,10 @@
         regionAllowed() ? { id:'region', label:bt('my_region', 'My {w_region}') } : null,
         { id:'all', label:t('all', 'All') }
       ].filter(Boolean);
-      panel.innerHTML = `<div class="pp-bf-quick" role="group" aria-label="${esc(t('quick_choices', 'Quick choices'))}">${quick.map((item) => `<button type="button" data-bf-quick="${item.id}" aria-pressed="${selection.mode === item.id}">${esc(item.label)}</button>`).join('')}</div>
+      // GP-409: the open panel is drawn again on store updates and choices: patched, so focus and checkboxes stay put.
+      kit.patch(panel, `<div class="pp-bf-quick" role="group" aria-label="${esc(t('quick_choices', 'Quick choices'))}">${quick.map((item) => `<button type="button" data-bf-quick="${item.id}" aria-pressed="${selection.mode === item.id}">${esc(item.label)}</button>`).join('')}</div>
         <ul class="pp-bf-tree" role="list">${regionHtml}${loose.length ? `${regions.length ? `<li class="pp-bf-heading">${esc(bt('not_in_region', 'Not in a {w_region}'))}</li>` : ''}<li><ul class="pp-bf-branches loose">${loose.map(branchItem).join('')}</ul></li>` : ''}</ul>
-        <div class="pp-bf-foot">${options.bulk && canSetMembership(options.bulk.kind) ? `<button type="button" class="pp-bf-bulk" data-bf-bulk>${esc(bt('set_branches_shown', 'Set {w_branches} of those shown'))}</button>` : ''}<button type="button" data-bf-select-all>${esc(t('select_all', 'Select all'))}</button><button type="button" data-bf-none>${esc(t('select_none', 'None'))}</button></div>`;
+        <div class="pp-bf-foot">${options.bulk && canSetMembership(options.bulk.kind) ? `<button type="button" class="pp-bf-bulk" data-bf-bulk>${esc(bt('set_branches_shown', 'Set {w_branches} of those shown'))}</button>` : ''}<button type="button" data-bf-select-all>${esc(t('select_all', 'Select all'))}</button><button type="button" data-bf-none>${esc(t('select_none', 'None'))}</button></div>`, { key:(node) => node.dataset?.bfRegion ?? null });
     }
     function openPanel(button){
       const panel = document.createElement('div');

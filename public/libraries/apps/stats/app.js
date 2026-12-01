@@ -557,14 +557,19 @@
       }
     }
 
-    async function loadWidgetData(){
+    // GP-409 (docs/architecture/incremental-refresh.md): a background read (the warehouse poll, another app's refresh
+    // event, the host's refresh) shows no "Loading…" first; the one renderMain after it patches only the cards whose
+    // numbers changed, and touches nothing when none did.
+    async function loadWidgetData(options = {}){
       const view = activeView();
       if (!view) { state.widgetData = {}; return; }
       const { queries, mapping } = widgetQueries(view, currentRange());
       if (!mapping.length) { state.widgetData = {}; return; }
       const token = ++state.loadToken;
-      state.loading = true;
-      renderMain();
+      if (!options.background) {
+        state.loading = true;
+        renderMain();
+      }
       try {
         const result = await api.query(state.orgId, queries);
         if (state.destroyed || token !== state.loadToken) return;
@@ -592,7 +597,7 @@
       if (state.sync && state.sync.backfill_done === false && !state.destroyed) {
         state.syncPollTimer = setTimeout(async () => {
           await loadSchema();
-          await loadWidgetData();
+          await loadWidgetData({ background:true });
         }, 5000);
       }
     }
@@ -765,33 +770,55 @@
       widthObserver.observe(main);
     }
 
+    // GP-409: the dashboard is patched, never replaced: blocks and cards are matched by key, a card carries a
+    // signature of its markup and is opaque to the patch, so an unchanged chart stays the same node and a changed one
+    // is swapped whole. When the markup is what was drawn last, nothing is touched.
+    let drawnMain = null;
+    const mainKey = (node) => node.dataset?.widgetId ?? node.dataset?.stBlock ?? null;
+    const signature = (html) => {
+      let hash = 5381;
+      for (let index = 0; index < html.length; index += 1) hash = ((hash << 5) + hash + html.charCodeAt(index)) | 0;
+      return `${(hash >>> 0).toString(36)}${html.length.toString(36)}`;
+    };
+    function drawMain(main, html){
+      const held = drawnMain && drawnMain.main === main && drawnMain.first === main.firstChild;
+      if (held && drawnMain.html === html) return;
+      const patch = window.PlatformUI?.patchChildren;
+      if (held && patch) patch(main, html, { key: mainKey });
+      else main.innerHTML = html;
+      drawnMain = { main, html, first: main.firstChild };
+    }
+
     function renderMain(){
       const main = root.querySelector('[data-st="main"]');
       if (!main) return;
       const view = activeView();
       const banner = state.sync && state.sync.backfill_done === false
-        ? `<div class="st-banner"><i class="fas fa-rotate fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("stats","m_254672ac54bfa8"," Building your stats warehouse — numbers may be incomplete for a minute…") ?? " Building your stats warehouse — numbers may be incomplete for a minute…")}</div>`
+        ? `<div class="st-banner" data-st-block="banner"><i class="fas fa-rotate fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("stats","m_254672ac54bfa8"," Building your stats warehouse — numbers may be incomplete for a minute…") ?? " Building your stats warehouse — numbers may be incomplete for a minute…")}</div>`
         : '';
       if (!view) {
-        main.innerHTML = (String(banner) + "<div class=\"st-empty-view\"><h3>" + (globalThis.PlatformLanguage?.htmlText("stats","m_cd4d9d5b397b33","No stats views yet") ?? "No stats views yet") + "</h3><p>" + (globalThis.PlatformLanguage?.htmlText("stats","m_e7c73800d52870","Create a view or ask the assistant to build one for you.") ?? "Create a view or ask the assistant to build one for you.") + "</p></div>");
+        drawMain(main, String(banner) + "<div class=\"st-empty-view\"><h3>" + (globalThis.PlatformLanguage?.htmlText("stats","m_cd4d9d5b397b33","No stats views yet") ?? "No stats views yet") + "</h3><p>" + (globalThis.PlatformLanguage?.htmlText("stats","m_e7c73800d52870","Create a view or ask the assistant to build one for you.") ?? "Create a view or ask the assistant to build one for you.") + "</p></div>");
         return;
       }
       const widgets = array(object(view.definition).widgets);
       if (!widgets.length) {
-        main.innerHTML = (String(banner) + "<div class=\"st-empty-view\"><h3>" + ((v1) => globalThis.PlatformLanguage?.htmlText("stats","m_02ca24837389af",`${v1} is empty`,{v1}) ?? `${v1} is empty`)(esc(view.title)) + "</h3>")
-          + `<p>${(globalThis.PlatformLanguage?.htmlText("stats","m_c52e1e28af7e4e","Open the assistant and describe what you want to see — it will build the widgets for you.") ?? "Open the assistant and describe what you want to see — it will build the widgets for you.")}</p></div>`;
+        drawMain(main, (String(banner) + "<div class=\"st-empty-view\"><h3>" + ((v1) => globalThis.PlatformLanguage?.htmlText("stats","m_02ca24837389af",`${v1} is empty`,{v1}) ?? `${v1} is empty`)(esc(view.title)) + "</h3>")
+          + `<p>${(globalThis.PlatformLanguage?.htmlText("stats","m_c52e1e28af7e4e","Open the assistant and describe what you want to see — it will build the widgets for you.") ?? "Open the assistant and describe what you want to see — it will build the widgets for you.")}</p></div>`);
         return;
       }
       // The width a chart gets: the dashboard's, less its padding, shared by the cards in its row, less a card's padding.
       drawnWidth = main.clientWidth;
       const style = getComputedStyle(main);
       const inner = main.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      // A card's key is its widget's id (its place in the view when it has none).
+      const cardKey = (widget) => clean(widget.id) || `#${widgets.indexOf(widget)}`;
       const cardHtml = (widget, perRow = 1) => {
         const data = object(state.widgetData[clean(widget.id)]);
         const body = state.loading && !Object.keys(data).length
           ? `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_d2da77452877dd","Loading…") ?? "Loading…")}</div>`
           : renderWidgetBody(widget, data, state.labels, inner > 0 ? (inner - (perRow - 1) * 20) / perRow - 44 : 0);
-        return `<div class="st-card ${esc(clean(widget.size) || 'md')}"><div class="st-card-title"><span>${esc(widget.title || '')}</span></div>${body}</div>`;
+        const content = `<div class="st-card-title"><span>${esc(widget.title || '')}</span></div>${body}`;
+        return `<div class="st-card ${esc(clean(widget.size) || 'md')}" data-widget-id="${esc(cardKey(widget))}" data-card-sig="${signature(content)}" data-patch-opaque>${content}</div>`;
       };
       // Group consecutive sm/md widgets into shared auto-fit rows; lg/xl
       // widgets each take their own full-width block.
@@ -811,9 +838,9 @@
         }
         run.items.push(widget);
       });
-      main.innerHTML = `${banner}<div class="st-grid">${blocks.map((block) => block.tier === 'full'
+      drawMain(main, `${banner}<div class="st-grid" data-st-block="grid">${blocks.map((block) => block.tier === 'full'
         ? cardHtml(block.items[0])
-        : `<div class="st-row-${block.tier}">${block.items.map((widget) => cardHtml(widget, Math.max(1, Math.min(block.items.length, Math.floor((inner + 20) / (block.tier === 'sm' ? 200 : 360)))))).join('')}</div>`).join('')}</div>`;
+        : `<div class="st-row-${block.tier}" data-st-block="row:${esc(cardKey(block.items[0]))}">${block.items.map((widget) => cardHtml(widget, Math.max(1, Math.min(block.items.length, Math.floor((inner + 20) / (block.tier === 'sm' ? 200 : 360)))))).join('')}</div>`).join('')}</div>`);
     }
 
     // ── View modal ─────────────────────────────────────────────────────────
@@ -1046,7 +1073,7 @@
     const onExternalRefresh = () => {
       if (state.destroyed || !state.active) return;
       if (refreshTimer) clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => loadWidgetData(), 1200);
+      refreshTimer = setTimeout(() => loadWidgetData({ background:true }), 1200);
     };
     refreshEvents.forEach((name) => window.addEventListener(name, onExternalRefresh));
 
@@ -1109,7 +1136,7 @@
           reloadAll();
         }
       },
-      refresh(){ return loadWidgetData(); }
+      refresh(){ return loadWidgetData({ background:true }); }
     };
   }
 

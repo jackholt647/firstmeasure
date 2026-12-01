@@ -295,8 +295,7 @@
         : `<span class="pp-row-photo">${photo}</span>`;
       const rowActions = gate(model.actions, 'row');
       model.actions = rowActions;
-      return `<div class="pp-row${model.dimmed ? ' dimmed' : ''}" role="listitem" data-row-key="${esc(key)}"${sectionKey != null ? ` data-row-section="${esc(sectionKey)}"` : ''}>
-        ${photoHtml}
+      const inner = `${photoHtml}
         <div class="pp-row-main"${model.hover ? ` data-people-hover="${esc(model.hover)}"` : ''}>
           <div class="pp-row-title"><button type="button" class="pp-row-name" data-row-open>${esc(model.title || '')}</button>${(model.marks || []).map(kit.mark).join('')}${(model.pills || []).map(kit.pill).join('')}</div>
           ${model.secondary ? `<div class="pp-row-secondary">${esc(model.secondary)}</div>` : ''}
@@ -304,11 +303,28 @@
         ${model.aside ? `<div class="pp-row-aside">${model.aside}</div>` : ''}
         <div class="pp-row-chips">${(model.chipGroups || []).map((group) => (group.chips || []).length ? `<div class="pp-chip-run" data-chip-run>${group.chips.slice(0, 8).map(kit.chip).join('')}<span class="pp-chip more ${esc(group.tone || 'muted')}" data-chip-more data-chip-labels="${esc(JSON.stringify(group.chips.map((chip) => chip.label)))}" hidden></span></div>` : '').join('')}</div>
         ${rowActions.length ? `<div class="pp-row-actions">${rowActions.map((action) => `<button type="button" class="pp-icon-btn ${action.tone === 'danger' ? 'danger' : ''}" data-row-action="${esc(action.id)}" aria-label="${esc(action.label)}"${tip(action.label)} ${action.disabled ? 'disabled' : ''}><i class="fas ${esc(action.icon)}" aria-hidden="true"></i></button>`).join('')}</div>
-        <button type="button" class="pp-icon-btn pp-row-more" data-row-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('actions', 'Actions'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` : ''}
+        <button type="button" class="pp-icon-btn pp-row-more" data-row-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('actions', 'Actions'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` : ''}`;
+      /* GP-409: a row carries a signature of its markup and is opaque to the patch: a row whose markup is unchanged is left
+         exactly as it is (its fitted chips, presence dot, focus and open menu), a changed one is swapped whole. */
+      return `<div class="pp-row${model.dimmed ? ' dimmed' : ''}" role="listitem" data-row-key="${esc(key)}"${sectionKey != null ? ` data-row-section="${esc(sectionKey)}"` : ''} data-row-sig="${rowSignature(inner)}" data-patch-opaque>
+        ${inner}
       </div>`;
     };
+    function rowSignature(html){
+      let hash = 5381;
+      for (let index = 0; index < html.length; index += 1) hash = ((hash << 5) + hash + html.charCodeAt(index)) | 0;
+      return `${(hash >>> 0).toString(36)}${html.length.toString(36)}`;
+    }
     const skeleton = () => Array.from({ length:10 }, (_, index) => `<div class="pp-skeleton" aria-hidden="true"><i></i><span><b style="width:${38 + (index * 17) % 30}%"></b><b style="width:${52 + (index * 11) % 26}%"></b></span></div>`).join('');
 
+    /*
+     * GP-409 (docs/architecture/incremental-refresh.md): a page calls setItems from its store subscription and its
+     * visibility refetch, so most calls draw what is already there. The list compares the markup it would draw with
+     * what it last drew: nothing changed, nothing touched. Rows that are shown both times are patched by key
+     * (PlatformUI.patchChildren): only new, removed and changed rows change, and only those are fitted and painted.
+     */
+    let drawn = null;
+    const patchKey = (node) => node.dataset?.rowKey != null ? `row:${node.dataset.rowKey}:${node.dataset.rowSection ?? ''}` : node.dataset?.listSection != null ? `section:${node.dataset.listSection}` : null;
     function render(){
       const focusedRow = document.activeElement?.closest?.('.pp-row');
       const focused = focusedRow?.dataset.rowKey;
@@ -317,24 +333,35 @@
       models = new Map();
       byKey = new Map();
       sectionCache = null;
-      body.setAttribute('aria-busy', String(state === 'loading'));
-      if (state === 'loading') body.innerHTML = skeleton();
-      else if (state === 'error') body.innerHTML = `<div class="pp-list-state" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>${esc(error?.message || t('load_failed', 'Could not load'))}</strong>${error?.retry ? `<button type="button" class="pp-btn" data-list-retry>${esc(t('try_again', 'Try again'))}</button>` : ''}</div>`;
-      else if (!items.length) body.innerHTML = `<div class="pp-list-state"><i class="fas ${esc(options.empty?.icon || options.icon || 'fa-users')}" aria-hidden="true"></i><strong>${esc(options.empty?.title || t('nothing_here', 'Nothing here yet'))}</strong>${options.empty?.action ? `<button type="button" class="pp-btn" data-list-empty-action>${esc(options.empty.action.label)}</button>` : ''}</div>`;
+      let html;
+      let mode = state;
+      if (state === 'loading') html = skeleton();
+      else if (state === 'error') html = `<div class="pp-list-state" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>${esc(error?.message || t('load_failed', 'Could not load'))}</strong>${error?.retry ? `<button type="button" class="pp-btn" data-list-retry>${esc(t('try_again', 'Try again'))}</button>` : ''}</div>`;
+      else if (!items.length) { mode = 'empty'; html = `<div class="pp-list-state"><i class="fas ${esc(options.empty?.icon || options.icon || 'fa-users')}" aria-hidden="true"></i><strong>${esc(options.empty?.title || t('nothing_here', 'Nothing here yet'))}</strong>${options.empty?.action ? `<button type="button" class="pp-btn" data-list-empty-action>${esc(options.empty.action.label)}</button>` : ''}</div>`; }
       else if (sectionList()) {
         // Each section is its own grid of rows, its rows in the order its sort says.
-        body.innerHTML = sectionList().map((section) => `<section class="pp-list-section${isCollapsed(section.key) ? ' collapsed' : ''}" data-list-section="${esc(section.key)}"><div class="pp-list-section-head"><h3 class="pp-list-section-title"${tip(section.tooltip)}><button type="button" class="pp-list-section-toggle" data-section-toggle="${esc(section.key)}" aria-expanded="${!isCollapsed(section.key)}" aria-controls="${esc(`${listId}-${section.key}`)}"><i class="fas fa-chevron-down pp-list-section-chevron" aria-hidden="true"></i>${sectionMark(section)}<span class="pp-list-section-name">${esc(section.title)}</span><span class="pp-list-section-count">${section.items.length.toLocaleString()}</span></button></h3>${isCollapsed(section.key) ? '' : sortControls(section)}</div><div class="pp-list-grid${columns && section.items.length > 1 ? ' two' : ''}" id="${esc(`${listId}-${section.key}`)}" ${isCollapsed(section.key) ? 'hidden' : ''} role="list" aria-label="${esc(section.title)}" style="--pp-rows:${Math.ceil(section.items.length / 2)}">${sortedItems(section).map((item) => rowHtml(item, section.key)).join('')}</div></section>`).join('');
+        mode = 'sections';
+        html = sectionList().map((section) => `<section class="pp-list-section${isCollapsed(section.key) ? ' collapsed' : ''}" data-list-section="${esc(section.key)}"><div class="pp-list-section-head"><h3 class="pp-list-section-title"${tip(section.tooltip)}><button type="button" class="pp-list-section-toggle" data-section-toggle="${esc(section.key)}" aria-expanded="${!isCollapsed(section.key)}" aria-controls="${esc(`${listId}-${section.key}`)}"><i class="fas fa-chevron-down pp-list-section-chevron" aria-hidden="true"></i>${sectionMark(section)}<span class="pp-list-section-name">${esc(section.title)}</span><span class="pp-list-section-count">${section.items.length.toLocaleString()}</span></button></h3>${isCollapsed(section.key) ? '' : sortControls(section)}</div><div class="pp-list-grid${columns && section.items.length > 1 ? ' two' : ''}" id="${esc(`${listId}-${section.key}`)}" ${isCollapsed(section.key) ? 'hidden' : ''} role="list" aria-label="${esc(section.title)}" style="--pp-rows:${Math.ceil(section.items.length / 2)}">${sortedItems(section).map((item) => rowHtml(item, section.key)).join('')}</div></section>`).join('');
       }
-      else body.innerHTML = items.map((item) => rowHtml(item)).join('');
-      const sectioned = state === 'ready' && items.length > 0 && !!sectionList();
+      else { mode = 'rows'; html = items.map((item) => rowHtml(item)).join(''); }
+      if (drawn && drawn.mode === mode && drawn.html === html) return;
+      const patch = window.PlatformUI?.patchChildren;
+      let fresh = null;
+      if (patch && drawn && drawn.mode === mode && (mode === 'rows' || mode === 'sections')) {
+        fresh = [];
+        patch(body, html, { key:patchKey, added:(node) => { if (node.nodeType === 1) fresh.push(...(node.matches('.pp-row') ? [node] : node.querySelectorAll('.pp-row'))); } });
+      } else body.innerHTML = html;
+      drawn = { mode, html };
+      const sectioned = mode === 'sections';
       const count = sectioned ? 0 : state === 'loading' ? 10 : state === 'ready' ? items.length : 0;
+      body.setAttribute('aria-busy', String(state === 'loading'));
       body.classList.toggle('sectioned', sectioned);
       body.setAttribute('role', sectioned ? 'presentation' : 'list');
       body.classList.toggle('two', columns && count > 1);
       body.style.setProperty('--pp-rows', String(Math.max(1, Math.ceil(count / 2))));
-      kit.presence.paint(body);
-      fit();
-      if (focused && focusedSelector) {
+      if (fresh) { fresh.forEach((row) => kit.presence.paint(row)); fit(fresh); }
+      else { kit.presence.paint(body); fit(); }
+      if (focused && focusedSelector && !body.contains(document.activeElement)) {
         const inSection = focusedSection != null ? body.querySelector(`[data-row-key="${CSS.escape(focused)}"][data-row-section="${CSS.escape(focusedSection)}"] ${focusedSelector}`) : null;
         (inSection || body.querySelector(`[data-row-key="${CSS.escape(focused)}"] ${focusedSelector}`))?.focus({ preventScroll:true });
       }
@@ -346,7 +373,8 @@
      */
     function fit(only){
       if (!body.clientWidth) return;
-      const rows = only ? [only] : Array.from(body.querySelectorAll('.pp-row'));
+      const rows = only ? (Array.isArray(only) ? only : [only]) : Array.from(body.querySelectorAll('.pp-row'));
+      if (!rows.length) return;
       rows.forEach((row) => row.querySelectorAll('[data-chip-run]').forEach((run) => {
         run.hidden = false;
         run.querySelectorAll('.pp-chip').forEach((chip) => { chip.hidden = chip.hasAttribute('data-chip-more'); chip.classList.remove('squeeze'); });
@@ -450,7 +478,8 @@
     function drawFilters(items){
       const host = root.querySelector('[data-list-filters]');
       if (!host) return;
-      host.innerHTML = (items || options.filters.items).filter(Boolean).map((item) => `<button type="button" data-list-filter="${esc(item.id)}" aria-pressed="${item.id === filterValue}"${tip(item.tooltip)}>${esc(item.label)}${item.count ? `<span class="pp-seg-count">${esc(item.count)}</span>` : ''}</button>`).join('');
+      // Pages set the chips again on every store update: only chips whose label, count or state changed are touched.
+      kit.patch(host, (items || options.filters.items).filter(Boolean).map((item) => `<button type="button" data-list-filter="${esc(item.id)}" aria-pressed="${item.id === filterValue}"${tip(item.tooltip)}>${esc(item.label)}${item.count ? `<span class="pp-seg-count">${esc(item.count)}</span>` : ''}</button>`).join(''), { key:(node) => node.dataset?.listFilter ?? null });
     }
     if (options.filters) drawFilters();
     root.querySelector('.pp-list-tools').addEventListener('click', (event) => {
@@ -467,7 +496,7 @@
       setItems(next){ items = Array.isArray(next) ? next : []; state = 'ready'; error = null; render(); },
       setLoading(loading = true){ state = loading ? 'loading' : 'ready'; render(); },
       setError(message, retry){ state = 'error'; error = { message, retry }; render(); },
-      setSubtitle(text){ root.querySelector('.pp-list-sub').textContent = text || ''; },
+      setSubtitle(text){ const sub = root.querySelector('.pp-list-sub'); if (sub.textContent !== (text || '')) sub.textContent = text || ''; },
       setFilters(items, value){ if (value !== undefined) filterValue = value; drawFilters(items); },
       filter:() => filterValue,
       refreshRow(key, next){
