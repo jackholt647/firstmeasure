@@ -8619,9 +8619,9 @@
   async function openLaborChecklist(lists){
     const api = orderingAPI();
     if (!api?.createShoppingList) throw new Error('Checklists are not available here.');
-    const place = cleanText(state.project?.address || state.project?.title) || 'project';
     const assignees = projectAssignees().filter((entry) => entry.kind && entry.id).map((entry) => ({ kind: entry.kind, id: cleanText(entry.id), name: cleanText(entry.name) }));
-    const result = await api.createShoppingList(orgId(), projectId(), { kind: 'labor', title: `Work order for ${place}`, list_ids: lists.map((list) => cleanText(list.id)), groups: [{ supplier: '', address: '', items: lists.flatMap((list) => listItems(list).map((item) => ({ name: cleanText(item.name) || 'Task', quantity: Math.max(0, Number(item.quantity) || 0), unit: cleanText(item.unit), material_list_id: cleanText(list.id), material_item_id: cleanText(item.id) }))) }], assignees });
+    // The server makes it from the lists (one group per list) and assigns it to their own assignees (GP-406).
+    const result = await api.createShoppingList(orgId(), projectId(), { kind: 'labor', list_ids: lists.map((list) => cleanText(list.id)), ...(assignees.length ? { assignees } : {}) });
     showToast('Checklist saved', assignees.length ? 'It is in the crew\'s checklists on this project.' : 'It is in this project\'s Checklists.', true);
     callHost('setActivePreviewTab', 'checklists');
     return result;
