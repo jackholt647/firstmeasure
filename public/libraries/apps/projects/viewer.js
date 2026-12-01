@@ -8657,11 +8657,14 @@
     }
     setView(viewMode, { syncUrl:false, followDefault:!viewModeChosen }); syncSortDropdown();
     fetchProjects(true);
-    pollTimer = setInterval(()=>{
+    const pollProjects = ()=>{
       if (document.hidden) return;
       fetchProjects(false);
       if (viewMode === 'stages' || viewMode === 'list' || viewMode === 'map') loadWorkBoards({ refresh:true }).catch(() => null);
-    }, 120000);
+    };
+    // Paused while nobody sees this document (the portal under a project window, GP-441); seen again, it catches up.
+    if (pollTimer?.stop) pollTimer.stop(); else clearInterval(pollTimer);
+    pollTimer = window.PlatformAttention ? window.PlatformAttention.every(120000, pollProjects) : setInterval(pollProjects, 120000);
   }
 
   window.Portal.instantReports = {

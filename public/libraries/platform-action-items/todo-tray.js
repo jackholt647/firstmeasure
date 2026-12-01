@@ -82,7 +82,8 @@
   // GP-398: a background reload; the list patches only the rows that changed and leaves a row in use alone.
   const reload=()=>{if(visible&&document.visibilityState!=='hidden')controller?.load?.({quiet:true,background:true})?.catch(()=>null);};
   window.addEventListener('fm:work:updated',reload);window.addEventListener('focus',reload);
-  document.addEventListener('visibilitychange',reload);setInterval(reload,30000);
+  // Paused while nobody sees this document (GP-441); shown again, it reloads once.
+  if(window.PlatformAttention)window.PlatformAttention.every(30000,reload,{onShow:true});else{document.addEventListener('visibilitychange',reload);setInterval(reload,30000);}
   Portal.TodoTray={toggle,close,refresh:install};
   for(const name of ['fm:capabilities:updated','fm:platform-topbar-visibility','fm:branch-module:updated'])window.addEventListener(name,install);
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&visible)close();});

@@ -236,6 +236,7 @@
       .mn-app *{box-sizing:border-box}
       .mn-app [hidden]{display:none!important}
       .mn-shell{height:100%;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px 18px;background:#f8fafc}
+      .mn-app[data-money-inactive] .fa-spin{animation-play-state:paused}
       .mn-state{flex:1;min-height:120px;display:flex;align-items:center;justify-content:center;gap:8px;color:#667085;font-size:13px;font-weight:700}
       .mn-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex:none;min-width:0}
       .mn-title{display:flex;align-items:center;gap:11px;min-width:0}
@@ -3228,14 +3229,19 @@
     state.active = context.active !== false;
     const route = rootWindow.Portal?.navigation?.read?.() || {};
     if (route.moneyView) state.ledgerFilter = filterForView(route.moneyView);
-    rootNode();
+    pauseWhenHidden();
     if (state.active) loadData();
     return api;
   }
 
+  // A tab mounted but not shown (Finance under Ops) keeps its loading spinner still: it would keep the project's
+  // document producing frames for nothing (GP-441).
+  function pauseWhenHidden(){ rootNode()?.toggleAttribute('data-money-inactive', !state.active); }
+
   function setActive(active, context = null){
     if (context) mount({ ...state.context, ...context, active });
     state.active = !!active;
+    pauseWhenHidden();
     if (state.active) loadData();
     else {
       state.receiptViewer?.close?.({ fromRoute:true });

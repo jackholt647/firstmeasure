@@ -12597,7 +12597,8 @@
   }
   window.addEventListener('focus', () => refreshScheduleIfStale());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshScheduleIfStale(); });
-  setInterval(() => refreshScheduleIfStale(110000), 30000);
+  // Paused while nobody sees this document (GP-441); shown again, it catches up once.
+  if (window.PlatformAttention) window.PlatformAttention.every(30000, () => refreshScheduleIfStale(110000)); else setInterval(() => refreshScheduleIfStale(110000), 30000);
   window.addEventListener('fm:calendar:refresh', () => backgroundScheduleLoad());
   window.addEventListener('fm:dashboard:refresh', () => backgroundScheduleLoad());
   window.addEventListener('fm:projects:refresh', () => backgroundScheduleLoad());

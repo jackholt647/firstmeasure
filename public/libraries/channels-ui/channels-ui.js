@@ -1329,7 +1329,8 @@
   }
   const formatBars=new Set();
   const formatResize=new ResizeObserver(entries=>{for(const entry of entries)entry.target._fitFormatting?.();});
-  new MutationObserver(()=>{for(const bar of formatBars){if(bar.isConnected)bar._wasConnected=true;else if(bar._wasConnected){formatResize.unobserve(bar);formatBars.delete(bar);}}}).observe(document.documentElement,{childList:true,subtree:true});
+  // Watches the document only while a format bar exists (GP-441: every DOM change of every page ran it).
+  const formatGone=new MutationObserver(()=>{for(const bar of formatBars){if(bar.isConnected)bar._wasConnected=true;else if(bar._wasConnected){formatResize.unobserve(bar);formatBars.delete(bar);}}if(!formatBars.size)formatGone.disconnect();});
   function responsiveFormatBar(bar,editor){
     const commands=[...bar.children].filter(node=>node.tagName==='BUTTON');
     const more=el('button','fm-ch-format-more','⋯');more.type='button';more.title='See more formatting';more.setAttribute('aria-label',more.title);more.setAttribute('aria-haspopup','menu');
@@ -1348,6 +1349,7 @@
       let used=more.getBoundingClientRect().width+gap,overflow=false;
       commands.forEach((button,index)=>{if(overflow || used+widths[index]>available){button.hidden=true;overflow=true;}else used+=widths[index];});
     };
+    if(!formatBars.size)formatGone.observe(document.documentElement,{childList:true,subtree:true});
     formatBars.add(bar);formatResize.observe(bar);
     new MutationObserver(()=>bar._fitFormatting()).observe(bar.querySelector('.fm-ch-table-controls'),{attributes:true,attributeFilter:['hidden']});
     requestAnimationFrame(bar._fitFormatting);

@@ -496,8 +496,9 @@
     }
     ensureUI();
     refreshStatus();
-    clearInterval(statusTimer);
-    statusTimer = setInterval(refreshStatus, 60000);
+    if (statusTimer?.stop) statusTimer.stop(); else clearInterval(statusTimer);
+    // Paused while nobody sees this document (GP-441); seen again, it catches up once.
+    statusTimer = window.PlatformAttention ? window.PlatformAttention.every(60000, refreshStatus) : setInterval(refreshStatus, 60000);
     window.addEventListener('fm:modal:open', event => {
       const isProject = !!event?.detail?.open && event?.detail?.id !== 'referral';
       document.body.classList.toggle('promo-project-open', isProject);

@@ -12935,7 +12935,9 @@ window.PlatformCommerce.onReady(async function(){
 
   window.addEventListener('fm:perms:updated', updateButtonVisibility);
   for(const type of ['fm:perms:updated','fm:platform-session:updated','fm:projects:refresh','fm:custom-fields:definitions-updated','fm:priority-fields:updated','fm:app-flags:updated'])window.addEventListener(type,()=>{priorityFieldStates.forEach(state=>{state.stale=true;});renderProjectStageBar();});
-  window.setInterval(()=>{if(!document.hidden && document.getElementById('rOverlay')?.classList.contains('active'))renderProjectStageBar();},10000);
+  const stageBarTick=()=>{if(!document.hidden && document.getElementById('rOverlay')?.classList.contains('active'))renderProjectStageBar();};
+  // Paused while nobody sees this document (GP-441).
+  if(window.PlatformAttention)window.PlatformAttention.every(10000,stageBarTick);else window.setInterval(stageBarTick,10000);
   window.addEventListener('fm:custom-fields:definitions-loaded', () => {
     if ($('#rOverlay')?.classList.contains('active')) renderProjectCustomFields();
   });
