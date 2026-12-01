@@ -1019,6 +1019,14 @@
       .mt-list-more-menu button:hover:not(:disabled){background:#f2f4f7}.mt-list-more-menu button:disabled{opacity:.45;cursor:default}
       .mt-list-more-menu button i{width:14px;text-align:center;color:#667085}.mt-list-more-menu button .mt-menu-check{margin-left:auto;color:var(--primary-readable,var(--primary,#d93025))}
       .mt-list-total{flex:none;padding:0 3px;font-size:11px;font-variant-numeric:tabular-nums;color:#475467}
+      .mt-list-head button.mt-list-waste,.mt-resource-column .mt-list-head button.mt-list-waste{flex:none;width:auto;min-width:0;height:20px;padding:0 7px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;font:inherit;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+      .mt-list-head button.mt-list-waste[aria-expanded=true]{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025))}
+      .mt-phone-lists .mt-list-head button.mt-list-waste{width:auto;height:28px;padding:0 10px;font-size:12px}
+      .mt-waste-pop{position:fixed;z-index:2147482600;width:240px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:10px 12px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;box-shadow:0 12px 28px rgba(16,24,40,.16);color:#344054;font-size:12px}
+      .mt-waste-pop>strong{display:block;font-size:13px;color:#101828}.mt-waste-pop p{margin:4px 0 8px;line-height:1.4;color:#475467}.mt-waste-pop .mt-waste-note{margin:8px 0 0;font-size:11px;color:#667085}
+      .mt-waste-pop form{display:flex;align-items:center;gap:8px;margin:0}.mt-waste-pop label{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+      .mt-waste-pop input{width:64px;height:32px;box-sizing:border-box;padding:0 8px;border:1px solid #d0d5dd;border-radius:6px;font:inherit;font-size:16px;text-align:right}
+      .mt-waste-pop button{margin-left:auto;height:32px;padding:0 14px;border:0;border-radius:6px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
       .mt-list-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:3px 0 1px}
       .mt-resource-column .mt-list-tools .mt-list-secondary{flex:0 1 auto;flex-wrap:wrap;gap:4px;min-height:0;margin:0;padding:0;border:0;background:transparent}
       .mt-resource-column .mt-list-tools .mt-list-secondary button{display:inline-flex;align-items:center;gap:4px;height:22px;min-height:22px;padding:0 7px;border-color:#e4e7ec;border-radius:4px;font-size:10px;font-weight:600}
@@ -2059,6 +2067,55 @@
     const packaging = orderPackagingForLine(item);
     if (!packaging || !pb?.computeOrderQuantity) return null;
     return pb.computeOrderQuantity(packaging, number(quantity, 0));
+  }
+
+  // GP-420: a material's amount is always shown in whole units, rounded up; what is stored stays the measured amount,
+  // decimals and all, so nothing is lost to the rounding.
+  function shownQuantity(item, type = 'material'){
+    return type === 'material' ? integerQuantity(item?.quantity, 0) : preciseQuantity(item?.quantity, 0);
+  }
+
+  // GP-420: the measured amount that buys exactly `count` packages. Typing a package count never stores a package count:
+  // it stores this measurement, unrounded, which both this page (pricebook computeOrderQuantity) and the ledger
+  // (materials/calculus.ts orderQuantity) read back as the count typed.
+  function quantityForOrderCount(item, count){
+    const packaging = orderPackagingForLine(item);
+    const packages = Math.max(0, Math.round(number(count, 0)));
+    if (!packaging || !(packages > 0)) return packages > 0 ? null : 0;
+    const perUnit = number(packaging.packages_per_unit ?? packaging.packagesPerUnit, 0);
+    const perPackage = number(packaging.units_per_package ?? packaging.unitsPerPackage, 0);
+    if (!(perUnit > 0) && !(perPackage > 0)) return null;
+    const quantity = perUnit > 0 ? packages / perUnit : packages * perPackage;
+    if (orderInfoForLine(item, quantity)?.order_quantity === packages) return quantity;
+    // Float error on a reciprocal: step just under the boundary rather than over it.
+    const below = quantity * (1 - 1e-9);
+    return orderInfoForLine(item, below)?.order_quantity === packages ? below : quantity;
+  }
+
+  // GP-420: the waste a line's quantity already carries, and whether it is the list's waste. A generated line says so
+  // in its explanation ("+ 12% waste (roof waste ...)"); one whose rule fixed its own waste keeps it; a line typed by
+  // hand takes the list's. A change from the list's waste pill is recorded on the line (metadata.waste_percent).
+  function lineWaste(item){
+    const meta = item?.metadata || {};
+    const recorded = meta.waste_percent == null || meta.waste_percent === '' ? NaN : Number(meta.waste_percent);
+    if (Number.isFinite(recorded)) return { percent: recorded, list: true };
+    if (meta.calculus_line_id) {
+      const explanation = cleanText(meta.explanation);
+      const match = explanation.match(/\+\s*(\d+(?:\.\d+)?)%\s*waste/i);
+      return { percent: match ? Number(match[1]) : 0, list: /roof waste/i.test(explanation) };
+    }
+    return { percent: null, list: true };
+  }
+
+  // The list's waste is what its lines that take the list's waste carry; a list with none of those keeps the last
+  // waste chosen for it in its metadata.
+  function listWastePercent(list){
+    for (const item of listItems(list)) {
+      const waste = lineWaste(item);
+      if (waste.list && waste.percent != null) return waste.percent;
+    }
+    const stored = list?.metadata?.waste_percent;
+    return stored != null && stored !== '' && Number.isFinite(Number(stored)) ? Number(stored) : 0;
   }
 
   function orderFieldsForLine(item, quantity = item?.quantity){
@@ -3793,23 +3850,26 @@
     }
   }
 
-  async function updateItem(itemId, patch, listId = state.activeListId){
-    const targetList = materialListById(listId) || state.activeList;
-    const discreteMaterial = resourceType(targetList) === 'material';
-    const laborItem = resourceType(targetList) === 'labor';
-    const baseItems = listItems(targetList);
-    const current = baseItems.find((item) => item.id === itemId);
-    if (!current) return;
-    const wholeUnits = discreteMaterial && !current.metadata?.calculus_line_id;
-    const quantity = patch.quantity != null
-      ? (wholeUnits ? integerQuantity(patch.quantity, current.quantity) : preciseQuantity(patch.quantity, current.quantity))
-      : (wholeUnits ? integerQuantity(current.quantity, 0) : preciseQuantity(current.quantity, 0));
+  // The whole saved form of one line after `patch`: its quantity, order fields and projected total.
+  function linePatch(targetList, current, patch, options = {}){
+    const material = resourceType(targetList) === 'material';
+    const itemId = current.id;
+    // GP-420: a material keeps its measured amount as stored, decimals included (it is shown rounded up). A typed amount
+    // is kept to four places; one worked back from a package count (`exact`) is kept unrounded, so it still buys exactly
+    // the packages typed.
+    const stored = (value) => { const parsed = Number(value); return Number.isFinite(parsed) && parsed > 0 ? parsed : 0; };
+    const quantity = !material
+      ? preciseQuantity(patch.quantity != null ? patch.quantity : current.quantity, patch.quantity != null ? current.quantity : 0)
+      : patch.quantity == null ? stored(current.quantity)
+      : options.exact ? stored(patch.quantity) : preciseQuantity(patch.quantity, current.quantity);
     const unitPrice = patch.projected_unit_price != null ? number(patch.projected_unit_price, current.projected_unit_price) : number(current.projected_unit_price, NaN);
-    const orderFields = discreteMaterial ? orderFieldsForLine({ ...current, ...patch }, quantity) : {};
-    // A generated packaged line costs the whole packages bought, as the ledger totals it (calculus-native.js lineCost).
+    const orderFields = material ? orderFieldsForLine({ ...current, ...patch }, quantity) : {};
+    // A generated packaged line costs the whole packages bought, as the ledger totals it (calculus-native.js lineCost);
+    // a line typed by hand is bought in the whole units it shows.
     const perPackage = number(current.order_packaging?.units_per_package, 0);
-    const pricedQuantity = current.metadata?.calculus_line_id && perPackage > 0 && orderFields.order_quantity != null ? orderFields.order_quantity * perPackage : quantity;
-    const nextPatch = {
+    const pricedQuantity = current.metadata?.calculus_line_id && perPackage > 0 && orderFields.order_quantity != null ? orderFields.order_quantity * perPackage
+      : material && !current.metadata?.calculus_line_id ? integerQuantity(quantity, 0) : quantity;
+    return {
       ...patch,
       id: itemId,
       ...(patch.name != null || patch.metadata ? { metadata: { ...(current.metadata || {}), ...(patch.metadata || {}), ...(patch.name != null ? { name_overridden: true } : {}) } } : {}),
@@ -3818,6 +3878,15 @@
       projected_unit_price: Number.isFinite(unitPrice) ? unitPrice : undefined,
       projected_total: Number.isFinite(unitPrice) ? Math.round(pricedQuantity * unitPrice * 100) / 100 : current.projected_total
     };
+  }
+
+  async function updateItem(itemId, patch, listId = state.activeListId, options = {}){
+    const targetList = materialListById(listId) || state.activeList;
+    const laborItem = resourceType(targetList) === 'labor';
+    const baseItems = listItems(targetList);
+    const current = baseItems.find((item) => item.id === itemId);
+    if (!current) return;
+    const nextPatch = linePatch(targetList, current, patch, options);
     replaceListItems(targetList.id, baseItems.map((item) => item.id === itemId ? { ...item, ...nextPatch } : item));
     syncLineRow(itemId, targetList.id);
     syncFooterTotals();
@@ -4139,7 +4208,7 @@
     if (addNext && last && (suggestion || renamed)) { addItem(null, resourceType(list) === 'material' ? 'accessories' : resourceType(list), listId); return; }
     // Enter on typed text stays in the name. Tab and a picked suggestion go on to this row's count, found after the row was redrawn above.
     if (addNext && !suggestion) return;
-    const count = findByData(materialRoot(), '[data-mt-item-qty]', 'mtItemQty', itemId);
+    const count = findByData(materialRoot(), '[data-mt-item-qty]', 'mtItemQty', itemId) || findByData(materialRoot(), '[data-mt-item-order-qty]', 'mtItemOrderQty', itemId);
     count?.focus?.();
     count?.select?.();
   }
@@ -5237,10 +5306,11 @@
     const secondary = materialSecondaryText(item, variants.length > 1);
     const listId = cleanText(item.__material_list_id || state.activeListId);
     const type = cleanText(item.__resource_type || resourceType(materialListById(listId))) || 'material';
-    const quantity = type === 'material' && !item.metadata?.calculus_line_id ? integerQuantity(item.quantity, 0) : preciseQuantity(item.quantity, 0);
+    // GP-420: shown rounded up to a whole unit; the order is worked out from the stored measurement.
+    const quantity = shownQuantity(item, type);
     const material = type === 'material';
     const labor = type === 'labor';
-    const orderInfo = material && state.unitsMode === 'order' ? orderInfoForLine(item, quantity) : null;
+    const orderInfo = material && state.unitsMode === 'order' ? orderInfoForLine(item) : null;
     const unitPrice = item.projected_unit_price == null || item.projected_unit_price === '' ? NaN : Number(item.projected_unit_price);
     const lineTotal = item.projected_total != null ? Number(item.projected_total) : quantity * unitPrice;
     const meta = material ? `${renderVariantControl(item, variants)}${secondary ? `<span>${escapeHtml(secondary)}</span>` : ''}`.trim() : '';
@@ -5258,7 +5328,8 @@
     const priceText = Number.isFinite(unitPrice) ? unitPrice.toLocaleString('en-US', unitPrice < 100 && !Number.isInteger(unitPrice) ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }) : '';
     const estimated = item.metadata?.quantity_estimated === true && number(item.quantity, 0) === number(item.metadata.estimated_quantity, NaN);
     const warnings = lineWarnings(listId, item.id);
-    const orderTooltip = orderInfo ? `Measured: ${quantity} ${cleanText(item.unit || 'ea')}${orderInfo.covered_quantity !== quantity ? ` · ${orderInfo.order_quantity} ${orderInfo.order_unit} covers ${orderInfo.covered_quantity} ${cleanText(item.unit || 'ea')}` : ''}${orderInfo.packaging?.description ? ` · ${orderInfo.packaging.description}` : ''}` : '';
+    const covered = orderInfo ? integerQuantity(orderInfo.covered_quantity, 0) : 0;
+    const orderTooltip = orderInfo ? `Measured: ${quantity} ${cleanText(item.unit || 'ea')}${covered !== quantity ? ` · ${orderInfo.order_quantity} ${orderInfo.order_unit} covers ${covered} ${cleanText(item.unit || 'ea')}` : ''}${orderInfo.packaging?.description ? ` · ${orderInfo.packaging.description}` : ''}` : '';
     return `
       <tr class="mt-list-row${state.expandedItemIds?.has(cleanText(item.id)) ? ' is-expanded' : ''}${item.metadata?.unresolved === true ? ' is-unresolved' : ''}${item.metadata?.quantity_needed === true && !(number(item.quantity, 0) > 0) ? ' needs-quantity' : ''}${item.metadata?.equipment === true ? ' is-brought' : ''}${estimated ? ' is-estimated' : ''}" data-resource-kind="${escapeHtml(type)}" data-mt-item-row="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="${escapeHtml(item.metadata?.unresolved === true ? `${item.name}: not priced yet. ${cleanText(item.metadata.unresolved_reason)}` : item.metadata?.quantity_needed === true && !(number(item.quantity, 0) > 0) ? `${item.name}: enter ${cleanText(item.metadata.quantity_label || 'the quantity').toLowerCase()} to price this line.` : item.metadata?.projection_only === true ? `${summary}\nCost rate: this projects what their time costs. They are paid by salary, not from this line.` : estimated ? `${summary}\nEstimated from the work this job requires and the hours on their pay sheet. Type the hours you expect to replace the estimate.` : item.metadata?.equipment === true ? `${summary}\nThey bring this${item.metadata?.equipment_included ? ' at no charge' : ''}. There is nothing to reserve.` : summary)}">
         <td class="mt-c-drag"><span class="mt-drag" role="button" tabindex="0" draggable="true" data-mt-list-trigger="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" title="Drag to reorder or move to another list. Click to choose a list." aria-label="${((v8) => globalThis.PlatformLanguage?.htmlText("materials","m_790adaaf81ef83",`Change list for ${v8}`,{v8}) ?? `Change list for ${v8}`)(escapeHtml(name))}" aria-expanded="${String(state.listMenu?.itemId === item.id ? 'true' : 'false')}"><i class="fas fa-grip-vertical" aria-hidden="true"></i></span></td>
@@ -5266,9 +5337,9 @@
         ${String(material ? `<td class="mt-c-color">${renderColorControl(item)}</td>` : '')}
         ${warnings.length ? `<td class="mt-c-warn" title="${escapeHtml(warnings.map((warning) => cleanText(warning.message)).join('\n'))}" aria-label="${escapeHtml(warnings.map((warning) => cleanText(warning.message)).join(' '))}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></td>` : ''}
         ${String(orderInfo ? `
-        <td class="mt-c-qty"><div class="mt-order-qty-cell" data-fm-tooltip="${escapeHtml(orderTooltip)}"><strong>${escapeHtml(orderInfo.order_quantity)}</strong><span>${escapeHtml(`${quantity} ${cleanText(item.unit || 'ea')}`)}</span></div></td>
+        <td class="mt-c-qty"><div class="mt-order-qty-cell" data-fm-tooltip="${escapeHtml(orderTooltip)}"><input class="mt-input mt-cell-input mt-number" aria-label="${escapeHtml(`Quantity in ${cleanText(orderInfo.packaging?.order_unit_plural || orderInfo.order_unit) || 'packages'}`)}" placeholder="0" ${fit(orderInfo.order_quantity || '', 3)} data-mt-item-order-qty="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" type="number" inputmode="numeric" min="0" step="1" value="${escapeHtml(orderInfo.order_quantity || '')}" ${state.saving ? 'disabled' : ''}><span>${escapeHtml(`${quantity} ${cleanText(item.unit || 'ea')}`)}</span></div></td>
         <td class="mt-c-unit"><div class="mt-order-qty-cell" data-fm-tooltip="${escapeHtml(orderTooltip)}"><strong>${escapeHtml(orderInfo.order_unit)}</strong>${orderInfo.packaging?.description ? `<span>${escapeHtml(orderInfo.packaging.description)}</span>` : ''}</div></td>` : `
-        <td class="mt-c-qty"><input class="mt-input mt-cell-input mt-number" aria-label="Quantity" placeholder="0" ${fit(quantity || '', 3)} data-mt-item-qty="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" type="number" min="0" step="${type === 'material' && !item.metadata?.calculus_line_id ? '1' : '0.01'}" value="${escapeHtml(quantity || '')}" ${state.saving ? 'disabled' : ''}></td>
+        <td class="mt-c-qty"><input class="mt-input mt-cell-input mt-number" aria-label="Quantity" placeholder="0" ${fit(quantity || '', 3)} data-mt-item-qty="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" type="number"${material ? ' inputmode="numeric"' : ''} min="0" step="${material ? '1' : '0.01'}" value="${escapeHtml(quantity || '')}" ${state.saving ? 'disabled' : ''}></td>
         <td class="mt-c-unit"><input class="mt-input mt-cell-input" aria-label="Unit" placeholder="unit" ${fit(unit, 2)} data-mt-item-unit="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" value="${escapeHtml(item.unit || '')}" ${state.saving ? 'disabled' : ''}></td>`)}
         ${prices ? `<td class="mt-c-total">${Number.isFinite(lineTotal) ? `$${Math.round(lineTotal).toLocaleString('en-US')}` : ''}</td>` : ''}
         <td class="mt-c-expand"><button type="button" class="mt-expand" data-mt-expand-item="${escapeHtml(item.id)}" aria-expanded="${state.expandedItemIds?.has(cleanText(item.id)) ? 'true' : 'false'}" title="${prices ? `${labor ? 'Rate' : 'Unit price'} and remove` : 'Remove'}" aria-label="${prices ? `Show ${labor ? 'rate' : 'unit price'} and remove` : 'Show remove'} for ${escapeHtml(name)}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></td>
@@ -5507,7 +5578,7 @@
 
   function setWorkspaceSaving(saving){
     const root = materialRoot();
-    const selector = '[data-mt-add-section],[data-mt-item-variant],[data-mt-list-trigger],[data-mt-item-name],[data-mt-item-qty],[data-mt-item-unit],[data-mt-item-price],[data-mt-remove]';
+    const selector = '[data-mt-add-section],[data-mt-item-variant],[data-mt-list-trigger],[data-mt-item-name],[data-mt-item-qty],[data-mt-item-order-qty],[data-mt-item-unit],[data-mt-item-price],[data-mt-remove]';
     root?.querySelectorAll?.(selector)?.forEach((control) => { control.disabled = !!saving; });
     root?.classList?.toggle('is-saving', !!saving);
     syncTopBar();
@@ -5523,7 +5594,7 @@
     const next = holder.firstElementChild;
     if (!next) return false;
     const active = existing.contains(document.activeElement) ? document.activeElement : null;
-    const focusKey = active ? ['mtItemName', 'mtItemQty', 'mtItemUnit', 'mtItemPrice'].find((key) => active.dataset?.[key]) : '';
+    const focusKey = active ? ['mtItemName', 'mtItemQty', 'mtItemOrderQty', 'mtItemUnit', 'mtItemPrice'].find((key) => active.dataset?.[key]) : '';
     existing.replaceWith(next);
     bindLineControls(next);
     if (focusKey) Array.from(next.querySelectorAll('input')).find((input) => input.dataset[focusKey])?.focus?.();
@@ -5833,10 +5904,10 @@
       addDetail('Notes', item.notes);
       const measuredQuantity = integerQuantity(item.quantity, 0);
       const measuredUnit = cleanText(item.unit || 'ea');
-      const orderInfo = orderInfoForLine(item, measuredQuantity);
+      const orderInfo = orderInfoForLine(item);
       if (orderInfo) {
         if (orderInfo.packaging?.description) addDetail('Package', orderInfo.packaging.description);
-        addDetail('Covers', `${orderInfo.covered_quantity} ${measuredUnit} (measured ${measuredQuantity} ${measuredUnit})`);
+        addDetail('Covers', `${integerQuantity(orderInfo.covered_quantity, 0)} ${measuredUnit} (measured ${measuredQuantity} ${measuredUnit})`);
       }
       return {
         name: materialPrimaryName(item),
@@ -6860,7 +6931,7 @@
         // would land on a control that the rename's row redraw then replaces, and be lost.
         if (event.key === 'Tab' && !event.shiftKey) {
           const suggestion = open && open.index >= 0 ? open.matches[open.index] : null;
-          if (!suggestion && !findByData(materialRoot(), '[data-mt-item-qty]', 'mtItemQty', input.dataset.mtItemName)) return;
+          if (!suggestion && !findByData(materialRoot(), '[data-mt-item-qty]', 'mtItemQty', input.dataset.mtItemName) && !findByData(materialRoot(), '[data-mt-item-order-qty]', 'mtItemOrderQty', input.dataset.mtItemName)) return;
           event.preventDefault();
           commitItemName(input, suggestion, false);
           return;
@@ -6889,11 +6960,11 @@
       input.addEventListener('focus', () => { input.value = input.dataset.mtRaw; fit(); input.select(); });
       input.addEventListener('blur', () => { if (input.value === input.dataset.mtRaw) { input.value = shown; fit(); } });
     });
-    root.querySelectorAll('[data-mt-item-name],[data-mt-item-qty],[data-mt-item-unit],[data-mt-item-price]').forEach((input) => {
+    root.querySelectorAll('[data-mt-item-name],[data-mt-item-qty],[data-mt-item-order-qty],[data-mt-item-unit],[data-mt-item-price]').forEach((input) => {
       if (!input.dataset.mtItemName) input.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter') return;
         event.preventDefault();
-        const itemId = input.dataset.mtItemQty || input.dataset.mtItemUnit || input.dataset.mtItemPrice;
+        const itemId = input.dataset.mtItemQty || input.dataset.mtItemOrderQty || input.dataset.mtItemUnit || input.dataset.mtItemPrice;
         const list = materialListById(input.dataset.mtListId);
         const last = cleanText(listItems(list).at(-1)?.id) === cleanText(itemId);
         input.blur();
@@ -6901,6 +6972,15 @@
       });
       input.addEventListener('change', () => {
         if (input.dataset.mtCommitted) return;
+        // GP-420: a package count is saved as the measurement that buys exactly that many packages.
+        if (input.dataset.mtItemOrderQty) {
+          const listId = input.dataset.mtListId;
+          const current = listItems(materialListById(listId)).find((item) => cleanText(item.id) === cleanText(input.dataset.mtItemOrderQty));
+          const quantity = current ? quantityForOrderCount(current, input.value) : null;
+          if (quantity == null) { if (current) syncLineRow(current.id, listId); return; }
+          updateItem(current.id, { quantity }, listId, { exact: true });
+          return;
+        }
         const itemId = input.dataset.mtItemName || input.dataset.mtItemQty || input.dataset.mtItemUnit || input.dataset.mtItemPrice;
         const patch = {};
         if (input.dataset.mtItemName) patch.name = input.value;
@@ -7666,7 +7746,10 @@
       : type === 'material'
         ? [!pending && orderingOn() ? button('send', ordered ? 'Sent' : 'Send', ordered ? 'fa-circle-check' : 'fa-paper-plane', `data-mt-list-order="${escapeHtml(id)}"`, ordered ? 'class="is-done"' : '', ordered ? 'Sent: send it again' : 'Send this list') : '', schedule, pricebook, remove]
         : [schedule, remove];
-    return `${items.filter(Boolean).join('')}<button type="button" class="mt-list-more" data-mt-list-more="${escapeHtml(id)}" hidden aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More for this list"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>`;
+    // GP-420: a material list's waste, a whole percentage left of the ⋮; tapping it says what it is and changes it.
+    const waste = type === 'material' && !pending ? Math.round(listWastePercent(list)) : null;
+    const wastePill = waste == null ? '' : `<button type="button" class="mt-list-waste" data-mt-list-waste="${escapeHtml(id)}" aria-haspopup="dialog" aria-expanded="false" aria-label="Waste ${waste}%">${waste}%</button>`;
+    return `${items.filter(Boolean).join('')}${wastePill}<button type="button" class="mt-list-more" data-mt-list-more="${escapeHtml(id)}" hidden aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More for this list"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>`;
   }
   // GP-399: a list's own actions are always in its ⋯ menu (send, schedule, price book, ...), never a row of icons; the
   // ⋯ shows when it holds something.
@@ -7734,6 +7817,81 @@
     }));
     document.addEventListener('pointerdown', listMoreDismiss, true);
     window.addEventListener('keydown', listMoreDismiss, true);
+  }
+
+  function closeListWaste(){
+    document.querySelectorAll('[data-mt-waste-pop]').forEach((node) => node.remove());
+    document.removeEventListener('pointerdown', listWasteDismiss, true);
+    window.removeEventListener('keydown', listWasteDismiss, true);
+    materialRoot()?.querySelectorAll?.('[data-mt-list-waste][aria-expanded="true"]')?.forEach((button) => button.setAttribute('aria-expanded', 'false'));
+  }
+  function listWasteDismiss(event){
+    if (event.type === 'keydown' && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); closeListWaste(); return; }
+    if (event.type !== 'keydown' && !event.target?.closest?.('[data-mt-waste-pop],[data-mt-list-waste]')) closeListWaste();
+  }
+  // GP-420: what the pill is (waste, what it is added to and which lines take it), and a whole percentage to change it.
+  function openListWaste(button){
+    const open = button.getAttribute('aria-expanded') === 'true';
+    closeListWaste();
+    closeListMore();
+    if (open) return;
+    const list = materialListById(button.dataset.mtListWaste);
+    if (!list) return;
+    const items = listItems(list), taking = items.filter((item) => lineWaste(item).list).length;
+    const waste = Math.round(listWastePercent(list));
+    const pop = document.createElement('div');
+    pop.className = 'mt-waste-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Waste'); pop.dataset.mtWastePop = '';
+    pop.innerHTML = `<strong>Waste</strong><p>Extra added to the measured amounts for cuts, overlaps and breakage.</p>
+      <form><label><input type="number" inputmode="numeric" min="0" max="100" step="1" value="${waste}" aria-label="Waste percentage"><span>%</span></label><button type="submit">Save</button></form>
+      ${taking < items.length ? `<p class="mt-waste-note">${taking ? `Changes ${taking} of ${items.length} materials; the others keep the waste their rule sets.` : 'None of these materials take the list\'s waste; each keeps the waste its rule sets.'}</p>` : ''}`;
+    colorPortalHost(materialRoot()).appendChild(pop);
+    const rect = button.getBoundingClientRect(), width = pop.offsetWidth || 240;
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width))}px`;
+    pop.style.top = `${Math.max(8, Math.min(window.innerHeight - pop.offsetHeight - 8, rect.bottom + 4))}px`;
+    button.setAttribute('aria-expanded', 'true');
+    const input = pop.querySelector('input');
+    pop.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = input.value;
+      closeListWaste();
+      setListWaste(list.id, value);
+    });
+    document.addEventListener('pointerdown', listWasteDismiss, true);
+    window.addEventListener('keydown', listWasteDismiss, true);
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+  // Every line that takes the list's waste is rescaled from the waste it carries to the new one and records it.
+  async function setListWaste(listId, value){
+    const list = materialListById(listId);
+    if (!list || state.saving || String(value ?? '').trim() === '') return;
+    const next = Math.max(0, Math.min(100, Math.round(number(value, 0))));
+    const before = listWastePercent(list);
+    if (next === before) return;
+    const baseItems = listItems(list);
+    const updates = baseItems.filter((item) => lineWaste(item).list).map((item) => {
+      const from = lineWaste(item).percent ?? before;
+      const quantity = number(item.quantity, 0) * (1 + next / 100) / (1 + from / 100);
+      return linePatch(list, item, { quantity, metadata: { waste_percent: next } });
+    });
+    const byId = new Map(updates.map((patch) => [patch.id, patch]));
+    const operation = captureProjectOperation(list.id);
+    state.saving = true;
+    setWorkspaceSaving(true);
+    replaceListItems(list.id, baseItems.map((item) => byId.has(item.id) ? { ...item, ...byId.get(item.id) } : item));
+    syncMaterialsGrid();
+    syncFooterTotals();
+    try {
+      if (updates.length) await persistVersion({ reason: 'revision', update_items: updates }, { list, baseItems });
+      else await patchScopeResourceList(list.id, { metadata: { ...(list.metadata || {}), waste_percent: next } }, operation);
+    } catch (error) {
+      if (materialListById(list.id)) replaceListItems(list.id, baseItems);
+      showToast('Could not change the waste', error?.message || 'Please try again.', false);
+    } finally {
+      state.saving = false;
+      setWorkspaceSaving(false);
+      if (projectOperationIsCurrent(operation)) { syncMaterialsGrid(); syncFooterTotals(); }
+    }
   }
 
   function renderListActionControls(list, type, ordered){
@@ -8632,7 +8790,7 @@
     const price = (value) => (value == null || value === '' || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value)));
     const shown = lists.map((list) => ({ title: cleanText(list.title).slice(0, 200), items: orderableItems(list).map((item) => {
       const quantity = Math.max(0, number(item.quantity, 0)), info = state.unitsMode === 'order' ? orderInfoForLine(item, quantity) : null;
-      return { name: (materialPrimaryName(item) || cleanText(item.name) || 'Material').slice(0, 500), quantity: info ? Math.max(0, number(info.order_quantity, 0)) : Math.round(quantity * 10000) / 10000, unit: cleanText(info ? info.order_unit : item.unit).slice(0, 60), sku: cleanText(item.code || item.sku).slice(0, 120), unit_price: info ? null : price(item.projected_unit_price), total: price(item.projected_total) };
+      return { name: (materialPrimaryName(item) || cleanText(item.name) || 'Material').slice(0, 500), quantity: info ? Math.max(0, number(info.order_quantity, 0)) : integerQuantity(quantity, 0), unit: cleanText(info ? info.order_unit : item.unit).slice(0, 60), sku: cleanText(item.code || item.sku).slice(0, 120), unit_price: info ? null : price(item.projected_unit_price), total: price(item.projected_total) };
     }) })).filter((list) => list.items.length);
     if (!shown.length) throw new Error('There are no materials on these lists yet.');
     return api.shownMaterialListPdf(orgId(), projectId(), { lists: shown });
@@ -9241,6 +9399,7 @@
       });
     });
     root.querySelectorAll('[data-mt-list-more]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openListMore(button); }));
+    root.querySelectorAll('[data-mt-list-waste]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openListWaste(button); }));
     fitListActions(root);
     fitWorkspaceHeader(root);
     watchListActionFit();
