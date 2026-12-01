@@ -8632,7 +8632,10 @@
     if (!api?.createShoppingList) throw new Error('Checklists are not available here.');
     const assignees = projectAssignees().filter((entry) => entry.kind && entry.id).map((entry) => ({ kind: entry.kind, id: cleanText(entry.id), name: cleanText(entry.name) }));
     // The server makes it from the lists (one group per list) and assigns it to their own assignees (GP-406).
-    const result = await api.createShoppingList(orgId(), projectId(), { kind: 'labor', list_ids: lists.map((list) => cleanText(list.id)), ...(assignees.length ? { assignees } : {}) });
+    // The crew's tasks are the labor lists' lines; equipment is not a task.
+    const laborIds = lists.filter((list) => resourceType(list) === 'labor').map((list) => cleanText(list.id));
+    if (!laborIds.length) throw new Error('Pick at least one labor line for the checklist.');
+    const result = await api.createShoppingList(orgId(), projectId(), { kind: 'labor', list_ids: laborIds, ...(assignees.length ? { assignees } : {}) });
     showToast('Checklist saved', assignees.length ? 'It is in the crew\'s checklists on this project.' : 'It is in this project\'s Checklists.', true);
     callHost('setActivePreviewTab', 'checklists');
     return result;
