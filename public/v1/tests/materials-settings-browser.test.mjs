@@ -129,7 +129,8 @@ async function openTab(page){
     const project = window.activeProject;
     window.handle = window.mtApp.mount({ project, projectId: project.id, entityId: project.id, orgId: 'org', active: true, panelRoot: document.getElementById('main'), sidebarRoot: document.querySelector('aside'), overlayRoot: document.getElementById('rOverlay'), host: window.host, projectWorkspace: window.host });
   });
-  await page.locator('[data-mt-new-category-list="material"]').waitFor();
+  // The column's own New sublist (on a phone the column heading is hidden: the header names the list on screen, GP-399).
+  await page.locator('.mt-resource-column [data-mt-new-category-list="material"]').waitFor({ state: 'attached' });
 }
 
 const visiblePane = (page) => page.evaluate(() => [...document.querySelectorAll('[data-mts-pane]')].filter((pane) => !pane.hidden).map((pane) => pane.dataset.mtsPane));

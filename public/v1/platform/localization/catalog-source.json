@@ -3237,7 +3237,9 @@
     "m_66d65252ff471e": "Proposal builder widgets (documents app)",
     "m_d53b0d8c69718c": "Proposal tools (server)",
     "m_01c46992f2600b": "Agentic flows (server)",
-    "m_d0a4c0f6093a4c": "Documents setup tool (server)"
+    "m_d0a4c0f6093a4c": "Documents setup tool (server)",
+    "m_3597c92ce46e3c": "Document flows (server)",
+    "m_3fd1d51fc02cf9": "Invoice flow (server)"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -5425,7 +5427,60 @@
     "m_cce7e16face3ef": "Could not save the order email",
     "m_671afa3f35ed71": "Edit the purchase order",
     "slot_units_toggle": "Units",
-    "slot_regenerate": "Regenerate"
+    "slot_regenerate": "Regenerate",
+    "slot_send": "Send",
+    "slot_download": "Download PDF",
+    "slot_new_sublist": "New sublist",
+    "slot_edit_formulas": "Edit formulas",
+    "m_5f236d03c538ce": "Ops configuration editor (browser)",
+    "m_b06e2116b779d6": "Workflow tab (browser)",
+    "m_9491a9d6e33439": "Ops configuration flow: guide, checklist, brand answer (server)",
+    "m_acd252fe1449ab": "material_calculations_* tools (server)",
+    "m_93c3256ec10201": "Price book",
+    "m_61d7b11f8e2411": "Regenerate",
+    "m_981f1fefdce73a": "Only items with a SKU",
+    "m_77c61600d8428d": "Remove column",
+    "m_871659bb2df660": "Download",
+    "m_865cc49c50c5da": "Units",
+    "m_b05b0b4b3290f1": "Measured units",
+    "m_abefa6e1c579a6": "Order units",
+    "m_34b852d21e255b": "Edit formulas",
+    "m_0944a3ed8165f6": "New sublist",
+    "m_9068275787de77": {
+      "message": "More for {v4}",
+      "format": "icu"
+    },
+    "m_b3ddfde4f12900": {
+      "message": "More for {v10}",
+      "format": "icu"
+    },
+    "m_13bfa7f9dcf09b": {
+      "message": "More for {v11}",
+      "format": "icu"
+    },
+    "m_db0a65f4477579": {
+      "message": "New sublist in {v13}",
+      "format": "icu"
+    },
+    "m_9f47068e9f8161": {
+      "message": "Minimize {v15}",
+      "format": "icu"
+    },
+    "m_d80e80658c3e67": {
+      "message": "Minimize {v16}",
+      "format": "icu"
+    },
+    "m_d80b51e9829655": "Send materials",
+    "m_885d7faadbacca": "Send materials list",
+    "m_b38bc87db6b13f": "Send work order",
+    "m_dbc87c14212ce1": {
+      "message": "Work order for {v0}",
+      "format": "icu"
+    },
+    "m_3293d13e444aad": "Checklist saved",
+    "m_22c5484f7849e0": "Could not open Send",
+    "m_b40961d298af26": "Could not download the PDF",
+    "m_64d68bb6aa5428": "Operations settings"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -21670,7 +21725,13 @@
     "flow_action_nothing": "Nothing is ready for this yet.",
     "flow_action_row_missing": "This is no longer here. Reload it.",
     "stats_user": "Sign in to talk about stats.",
-    "stats_permission": "Stats need permission to view stats."
+    "stats_permission": "Stats need permission to view stats.",
+    "document_flow_user": "A signed-in user is required to work on a document.",
+    "document_flow_permission": "Working on documents needs access to projects.",
+    "invoice_flow_user": "A signed-in user is required to make an invoice.",
+    "invoice_flow_permission": "Making invoices needs project management access.",
+    "document_style_user": "A signed-in user is required to change a document's style.",
+    "document_style_permission": "Changing a document's style needs access to projects."
   },
   "notifications": {
     "document_greeting": {
@@ -23572,7 +23633,8 @@
     "m_5e03a7c216f500": "Next",
     "m_2ba8f5c071ca3d": "Create event",
     "m_8cb6b086a0e69c": "Done",
-    "m_f1ecaac8c52705": "Close appointment booking"
+    "m_f1ecaac8c52705": "Close appointment booking",
+    "m_2780de7b9bd16a": "customer@example.com"
   },
   "app-host": {
     "m_19c26fa692ea35": "That request is too large.",
