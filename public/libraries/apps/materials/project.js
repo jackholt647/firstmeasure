@@ -2078,16 +2078,23 @@
     return state.pricebookItems.filter((entry) => cleanText(entry.itemTypeId) === typeId);
   }
 
+  // Generic and the old 'unbranded' group are one group, Generic (GP-424).
+  function variantGroupId(variant){
+    const id = cleanText(variant?.variantGroupId || variant?.variant_group_id || variant?.variantGroup?.id || variant?.manufacturer || variant?.variantRole || 'other');
+    return id === 'unbranded' ? 'generic' : id;
+  }
+
   function variantGroupName(variant){
+    if (variantGroupId(variant) === 'generic') return pricebook()?.manufacturerLabel?.('generic') || 'Generic';
     return cleanText(variant?.variantGroupName || variant?.variant_group_name || variant?.variantGroup?.name || variant?.product_selection?.variant_group_name)
       || titleFromKey(cleanText(variant?.manufacturer && variant.manufacturer !== 'generic' ? variant.manufacturer : ''))
-      || (variant?.variantRole === 'generic' ? 'Unbranded' : 'Other');
+      || 'Other';
   }
 
   function groupedVariantsForLine(item){
     const groups = new Map();
     variantsForLine(item).forEach((variant) => {
-      const groupId = cleanText(variant.variantGroupId || variant.variant_group_id || variant.variantGroup?.id || variant.manufacturer || variant.variantRole || 'other');
+      const groupId = variantGroupId(variant);
       const groupName = variantGroupName(variant);
       const key = `${groupId}:${groupName}`;
       if (!groups.has(key)) groups.set(key, { id: groupId, name: groupName, variants: [] });

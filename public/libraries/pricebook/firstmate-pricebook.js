@@ -411,21 +411,21 @@
   };
 
   const VARIATION_OVERRIDES = {
-    laminated_shingles: { itemTypeId: 'field_shingles', itemTypeName: 'Shingles', variantId: 'generic_architectural', variantName: 'Architectural', variantGroupId: 'unbranded', variantGroupName: 'Unbranded', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'shingle_color' },
+    laminated_shingles: { itemTypeId: 'field_shingles', itemTypeName: 'Shingles', variantId: 'generic_architectural', variantName: 'Architectural', variantGroupId: 'generic', variantGroupName: 'Generic', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'shingle_color' },
     gaf_hd: { itemTypeId: 'field_shingles', itemTypeName: 'Shingles', variantId: 'gaf_timberline_hdz', variantName: 'Timberline HDZ', variantGroupId: 'gaf', variantGroupName: 'GAF', variantRole: 'branded', isDefaultVariant: false, optionPreset: 'shingle_color' },
     owens_duration: { itemTypeId: 'field_shingles', itemTypeName: 'Shingles', variantId: 'owens_corning_duration', variantName: 'Duration', variantGroupId: 'owens_corning', variantGroupName: 'Owens Corning', variantRole: 'branded', isDefaultVariant: false, optionPreset: 'shingle_color' },
     malarkey_vista: { itemTypeId: 'field_shingles', itemTypeName: 'Shingles', variantId: 'malarkey_vista', variantName: 'Vista', variantGroupId: 'malarkey', variantGroupName: 'Malarkey', variantRole: 'branded', isDefaultVariant: false, optionPreset: 'shingle_color' },
-    starter: { itemTypeId: 'starter', itemTypeName: 'Starter Strip', variantId: 'generic', variantName: 'Starter Strip', variantGroupId: 'unbranded', variantGroupName: 'Unbranded', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'starter_color' },
-    ridge_cap: { itemTypeId: 'ridge_cap', itemTypeName: 'Ridge Cap', variantId: 'generic', variantName: 'Ridge Cap', variantGroupId: 'unbranded', variantGroupName: 'Unbranded', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'shingle_color' },
-    ice_water: { itemTypeId: 'leak_barrier', itemTypeName: 'Leak Barrier', variantId: 'generic', variantName: 'Ice & Water Shield', variantGroupId: 'unbranded', variantGroupName: 'Unbranded', variantRole: 'generic', isDefaultVariant: true },
+    starter: { itemTypeId: 'starter', itemTypeName: 'Starter Strip', variantId: 'generic', variantName: 'Starter Strip', variantGroupId: 'generic', variantGroupName: 'Generic', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'starter_color' },
+    ridge_cap: { itemTypeId: 'ridge_cap', itemTypeName: 'Ridge Cap', variantId: 'generic', variantName: 'Ridge Cap', variantGroupId: 'generic', variantGroupName: 'Generic', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'shingle_color' },
+    ice_water: { itemTypeId: 'leak_barrier', itemTypeName: 'Leak Barrier', variantId: 'generic', variantName: 'Ice & Water Shield', variantGroupId: 'generic', variantGroupName: 'Generic', variantRole: 'generic', isDefaultVariant: true },
     gaf_weatherwatch: { itemTypeId: 'leak_barrier', itemTypeName: 'Leak Barrier', variantId: 'gaf_weatherwatch', variantName: 'WeatherWatch', variantGroupId: 'gaf', variantGroupName: 'GAF', variantRole: 'branded', isDefaultVariant: false },
     owens_weatherlock: { itemTypeId: 'leak_barrier', itemTypeName: 'Leak Barrier', variantId: 'owens_corning_weatherlock', variantName: 'WeatherLock', variantGroupId: 'owens_corning', variantGroupName: 'Owens Corning', variantRole: 'branded', isDefaultVariant: false },
-    underlayment: { itemTypeId: 'underlayment', itemTypeName: 'Underlayment', variantId: 'generic', variantName: 'Underlayment', variantGroupId: 'unbranded', variantGroupName: 'Unbranded', variantRole: 'generic', isDefaultVariant: true },
+    underlayment: { itemTypeId: 'underlayment', itemTypeName: 'Underlayment', variantId: 'generic', variantName: 'Underlayment', variantGroupId: 'generic', variantGroupName: 'Generic', variantRole: 'generic', isDefaultVariant: true },
     gaf_shinglemate: { itemTypeId: 'underlayment', itemTypeName: 'Underlayment', variantId: 'gaf_shinglemate', variantName: 'ShingleMate', variantGroupId: 'gaf', variantGroupName: 'GAF', variantRole: 'branded', isDefaultVariant: false },
     gaf_feltbuster: { itemTypeId: 'underlayment', itemTypeName: 'Underlayment', variantId: 'gaf_feltbuster', variantName: 'FeltBuster', variantGroupId: 'gaf', variantGroupName: 'GAF', variantRole: 'branded', isDefaultVariant: false },
     gaf_tiger_paw: { itemTypeId: 'underlayment', itemTypeName: 'Underlayment', variantId: 'gaf_tiger_paw', variantName: 'Tiger Paw', variantGroupId: 'gaf', variantGroupName: 'GAF', variantRole: 'branded', isDefaultVariant: false },
-    valley_metal: { itemTypeId: 'valley_metal', itemTypeName: 'Valley Metal', variantId: 'generic', variantName: 'Valley Metal', variantGroupId: 'unbranded', variantGroupName: 'Unbranded', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'metal_color' },
-    drip_edge: { itemTypeId: 'drip_edge', itemTypeName: 'Drip Edge', variantId: 'generic', variantName: 'Drip Edge', variantGroupId: 'unbranded', variantGroupName: 'Unbranded', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'metal_color' },
+    valley_metal: { itemTypeId: 'valley_metal', itemTypeName: 'Valley Metal', variantId: 'generic', variantName: 'Valley Metal', variantGroupId: 'generic', variantGroupName: 'Generic', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'metal_color' },
+    drip_edge: { itemTypeId: 'drip_edge', itemTypeName: 'Drip Edge', variantId: 'generic', variantName: 'Drip Edge', variantGroupId: 'generic', variantGroupName: 'Generic', variantRole: 'generic', isDefaultVariant: true, optionPreset: 'metal_color' },
     tpo_membrane: { itemTypeId: 'flat_roof_membrane', itemTypeName: 'Flat Roof Membrane', variantId: 'tpo_membrane', variantName: 'TPO Membrane', variantGroupId: 'single_ply', variantGroupName: 'Single Ply', variantRole: 'standard', isDefaultVariant: true, optionPreset: 'membrane_color' },
     torch_down: { itemTypeId: 'flat_roof_membrane', itemTypeName: 'Flat Roof Membrane', variantId: 'torch_down', variantName: 'Torch Down Roofing', variantGroupId: 'modified_bitumen', variantGroupName: 'Modified Bitumen', variantRole: 'standard', isDefaultVariant: false }
   };
@@ -806,8 +806,8 @@
       itemTypeName: cleanText(item?.itemTypeName || item?.item_type_name || item?.itemType?.label || item?.itemType?.name || item?.name) || titleFromKey(typeId),
       variantId: slug(item?.variantId || item?.variant_id || item?.variant?.id || item?.manufacturer || 'generic', 'generic'),
       variantName: cleanText(item?.variantName || item?.variant_name || item?.variant?.label || item?.variant?.name || item?.name) || titleFromKey(typeId),
-      variantGroupId: slug(item?.variantGroupId || item?.variant_group_id || item?.variantGroup?.id || item?.manufacturer || ((item?.manufacturer || 'generic') === 'generic' ? 'unbranded' : 'other'), 'unbranded'),
-      variantGroupName: cleanText(item?.variantGroupName || item?.variant_group_name || item?.variantGroup?.label || item?.variantGroup?.name || getBrandLabel(item?.manufacturer || 'generic')) || 'Unbranded',
+      variantGroupId: slug(item?.variantGroupId || item?.variant_group_id || item?.variantGroup?.id || item?.manufacturer || 'generic', 'generic'),
+      variantGroupName: cleanText(item?.variantGroupName || item?.variant_group_name || item?.variantGroup?.label || item?.variantGroup?.name || getBrandLabel(item?.manufacturer || 'generic')) || getBrandLabel('generic'),
       variantRole: cleanText(item?.variantRole || item?.variant_role || item?.variant?.role || ((item?.manufacturer || 'generic') === 'generic' ? 'generic' : 'standard')) || 'standard',
       isDefaultVariant: item?.isDefaultVariant === true || item?.is_default_variant === true || item?.variant?.isDefault === true
     };
@@ -830,7 +830,9 @@
     );
     const itemTypeId = slug(item.itemTypeId || item.item_type_id || itemType.id || override.itemTypeId || normalized.id, normalized.id);
     const variantId = slug(item.variantId || item.variant_id || variant.id || override.variantId || normalized.manufacturer || 'generic', 'generic');
-    const variantGroupId = slug(item.variantGroupId || item.variant_group_id || variant.groupId || variant.group_id || variant.group?.id || override.variantGroupId || normalized.manufacturer || 'unbranded', 'unbranded');
+    // 'unbranded' is the old name of the generic group: price books saved before GP-424 still say it.
+    const storedGroupId = slug(item.variantGroupId || item.variant_group_id || variant.groupId || variant.group_id || variant.group?.id || override.variantGroupId || normalized.manufacturer || 'generic', 'generic');
+    const variantGroupId = storedGroupId === 'unbranded' ? 'generic' : storedGroupId;
     const isDefaultVariant = item.isDefaultVariant != null
       ? item.isDefaultVariant === true
       : item.is_default_variant != null
@@ -844,7 +846,9 @@
       variantId,
       variantName: cleanText(item.variantName || item.variant_name || variant.label || variant.name || override.variantName) || normalized.name || titleFromKey(variantId),
       variantGroupId,
-      variantGroupName: cleanText(item.variantGroupName || item.variant_group_name || variant.groupName || variant.group_name || variant.group?.label || variant.group?.name || override.variantGroupName) || titleFromKey(variantGroupId),
+      variantGroupName: variantGroupId === 'generic'
+        ? getBrandLabel('generic')
+        : cleanText(item.variantGroupName || item.variant_group_name || variant.groupName || variant.group_name || variant.group?.label || variant.group?.name || override.variantGroupName) || titleFromKey(variantGroupId),
       variantRole: cleanText(item.variantRole || item.variant_role || variant.role || override.variantRole) || 'standard',
       isDefaultVariant,
       optionDefinitions,

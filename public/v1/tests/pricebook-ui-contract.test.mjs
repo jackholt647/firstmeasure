@@ -34,3 +34,33 @@ test('summary and variants share one full-height editor surface with a fixed tab
   assert.match(pricebook, /pb-editor-header-actions[^]*data-pb-add-dimension/);
   assert.doesNotMatch(pricebook, /<h3>Dimensions<\/h3>/);
 });
+
+test('generic and the old unbranded variant group are one Generic group, with Presidential in it (GP-424)', async () => {
+  const vm = await import('node:vm');
+  const defaults = JSON.parse(await readFile(new URL('../../libraries/pricebook/default-pricebook.json', import.meta.url), 'utf8'));
+  // An organization's saved book: one item still in the old 'unbranded' group, one generic item with no group.
+  const saved = { items: [
+    { id: 'laminated_shingles', name: 'Architectural Shingles', manufacturer: 'generic', itemTypeId: 'field_shingles', variantGroupId: 'unbranded', variantGroupName: 'Unbranded' },
+    { id: 'three_tab_shingles', name: 'Three-Tab Shingles', manufacturer: 'generic', itemTypeId: 'field_shingles' }
+  ] };
+  const storage = new Map();
+  const win = {
+    document: { currentScript: null, getElementById: () => null, head: { appendChild() {} }, createElement: () => ({}), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] },
+    addEventListener() {}, setTimeout, clearTimeout, URL,
+    localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem() {} },
+    fetch: async () => ({ ok: true, json: async () => defaults }),
+    PlatformAPI: { request: async () => ({ pricebook: { manifest: { revision: 1, id: 'pb' }, catalog: saved } }) },
+    Portal: { state: { organizationId: 'org_test' }, util: {} }
+  };
+  win.window = win;
+  vm.runInContext(pricebook, vm.createContext(win));
+  await win.FirstMatePricebook.loadState(true);
+  const shingles = win.FirstMatePricebook.getState().items.filter((item) => item.itemTypeId === 'field_shingles');
+  const groupOf = (id) => shingles.find((item) => item.id === id);
+  for (const id of ['laminated_shingles', 'three_tab_shingles', 'presidential_shingles']) {
+    assert.equal(groupOf(id)?.variantGroupId, 'generic', id);
+    assert.equal(groupOf(id)?.variantGroupName, 'Generic', id);
+  }
+  assert.equal(groupOf('presidential_shingles').variantName, 'Presidential');
+  assert.ok(!shingles.some((item) => item.variantGroupId === 'unbranded' || item.variantGroupName === 'Unbranded'));
+});

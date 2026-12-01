@@ -316,8 +316,8 @@
       "itemTypeName": "Shingles",
       "variantId": "generic_architectural",
       "variantName": "Architectural",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "generic",
       "isDefaultVariant": true,
       "optionDefinitions": [
@@ -387,8 +387,8 @@
       "itemTypeName": "Shingles",
       "variantId": "generic_three_tab",
       "variantName": "Three-Tab",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "standard",
       "isDefaultVariant": false,
       "optionDefinitions": [
@@ -434,6 +434,44 @@
         "order_unit_plural": "bundles",
         "packages_per_unit": 3,
         "description": "3 bundles per square"
+      }
+    },
+    {
+      "id": "presidential_shingles",
+      "name": "Presidential Shingles",
+      "category": "shingle_roofs",
+      "manufacturer": "generic",
+      "unit": "sq",
+      "unitPrice": 560,
+      "formulaConfig": {
+        "tokens": [
+          {
+            "type": "measurement",
+            "value": "shingleSquares"
+          }
+        ],
+        "includeWaste": true
+      },
+      "autoAdd": false,
+      "description": "Designer shake-style laminated shingle",
+      "itemTypeId": "field_shingles",
+      "itemTypeName": "Shingles",
+      "variantId": "generic_presidential",
+      "variantName": "Presidential",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
+      "variantRole": "designer",
+      "isDefaultVariant": false,
+      "optionDefinitions": [],
+      "defaultOptions": {},
+      "variation_set_refs": [
+        "shingle_color"
+      ],
+      "order_packaging": {
+        "order_unit": "bundle",
+        "order_unit_plural": "bundles",
+        "packages_per_unit": 5,
+        "description": "5 bundles per square"
       }
     },
     {
@@ -928,8 +966,8 @@
       "itemTypeName": "Starter Strip",
       "variantId": "generic",
       "variantName": "Starter Strip",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "generic",
       "isDefaultVariant": true,
       "optionDefinitions": [],
@@ -971,8 +1009,8 @@
       "itemTypeName": "Ridge Cap",
       "variantId": "generic",
       "variantName": "Ridge Cap",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "generic",
       "isDefaultVariant": true,
       "optionDefinitions": [
@@ -1039,8 +1077,8 @@
       "itemTypeName": "Underlayment",
       "variantId": "generic",
       "variantName": "Underlayment",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "generic",
       "isDefaultVariant": true,
       "optionDefinitions": [],
@@ -1262,8 +1300,8 @@
       "itemTypeName": "Leak Barrier",
       "variantId": "generic",
       "variantName": "Ice & Water Shield",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "generic",
       "isDefaultVariant": true,
       "optionDefinitions": [],
@@ -1375,8 +1413,8 @@
       "itemTypeName": "Drip Edge",
       "variantId": "generic",
       "variantName": "Drip Edge",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "generic",
       "isDefaultVariant": true,
       "optionDefinitions": [
@@ -1431,8 +1469,8 @@
       "itemTypeName": "Valley Metal",
       "variantId": "generic",
       "variantName": "Valley Metal",
-      "variantGroupId": "unbranded",
-      "variantGroupName": "Unbranded",
+      "variantGroupId": "generic",
+      "variantGroupName": "Generic",
       "variantRole": "generic",
       "isDefaultVariant": true,
       "optionDefinitions": [
