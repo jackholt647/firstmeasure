@@ -29,6 +29,36 @@
       "control": "platform.adopted"
     },
     {
+      "id": "send",
+      "kind": "button",
+      "label": {
+        "key": "checklists.slot_send",
+        "fallback": "Send"
+      },
+      "icon": "fa-paper-plane",
+      "group": "actions",
+      "priority": 250,
+      "action": {
+        "type": "handler",
+        "id": "checklists.send"
+      }
+    },
+    {
+      "id": "download",
+      "kind": "button",
+      "label": {
+        "key": "checklists.slot_download",
+        "fallback": "Download PDF"
+      },
+      "icon": "fa-download",
+      "group": "actions",
+      "priority": 260,
+      "action": {
+        "type": "handler",
+        "id": "checklists.download"
+      }
+    },
+    {
       "id": "new_checklist",
       "kind": "button",
       "group": "actions",

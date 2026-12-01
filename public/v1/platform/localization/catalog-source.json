@@ -487,7 +487,14 @@
     "m_4fc089007391b2": "Camera",
     "m_d4ddf28b6201c9": "Attachment",
     "m_198a6682f7940c": "Comment",
-    "m_fd0f574164b88e": "Item actions"
+    "m_fd0f574164b88e": "Item actions",
+    "slot_send": "Send",
+    "slot_download": "Download PDF",
+    "m_c23a056552a09f": "Send",
+    "m_4944e59816b60a": "Download PDF",
+    "m_8cf67173c2dbd0": "Share",
+    "m_53c8eaf4c128ad": "The PDF is ready",
+    "m_430c500be8ce19": "Tap Send, then Share again to share it."
   },
   "comms": {
     "m_3ec5c7fbb09941": "Call from this device",
@@ -1419,7 +1426,15 @@
     "slot_icon": "Comms",
     "slot_channels": "Channels",
     "slot_spacer": "Space",
-    "slot_search": "Search all communications"
+    "slot_search": "Search all communications",
+    "m_1f503aea1c7f0d": {
+      "message": "Open {v7}",
+      "format": "icu"
+    },
+    "m_fe7877001f80e6": {
+      "message": "{v2} ready · {v3} total leads",
+      "format": "icu"
+    }
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -5484,7 +5499,49 @@
     "m_3293d13e444aad": "Checklist saved",
     "m_22c5484f7849e0": "Could not open Send",
     "m_b40961d298af26": "Could not download the PDF",
-    "m_64d68bb6aa5428": "Operations settings"
+    "m_64d68bb6aa5428": "Operations settings",
+    "m_1a160eb29edb48": "Material pickup",
+    "m_9ffe0ac335e3c4": {
+      "message": "Waste {v1}%",
+      "format": "icu"
+    },
+    "m_c9111123c18496": "Waste",
+    "m_7a5839388648a2": "Extra added to the measured amounts for cuts, overlaps and breakage.",
+    "m_764bc73443432d": "Waste percentage",
+    "m_897851017023f0": "Could not change the waste",
+    "m_acabd126665b54": "Shopping list saved",
+    "m_5dcdf8dc504246": "It is in this project's Checklists.",
+    "m_a0542654b25ca8": "Attached",
+    "m_2fbb4b11eb7b6f": "Email address",
+    "m_8ea15c3c9b6b15": "Send to",
+    "m_ee7c3c2186e90c": "Suggested",
+    "m_a16cfd85cfd122": "Message",
+    "m_c66b529dddd811": {
+      "message": "Nothing on this {v0} yet.",
+      "format": "icu"
+    },
+    "m_4dcb00235ab114": "Could not update the email",
+    "m_3468b446cb1456": "Sent",
+    "m_1d29264c003747": "Could not send",
+    "m_53c8eaf4c128ad": "The PDF is ready",
+    "m_559d564015a78e": "Tap Share again to share it.",
+    "m_16841202d17c7c": "Copied",
+    "m_64c355b3596d2c": "Paste it into your own email.",
+    "m_898e41e10f9732": "Nothing picked",
+    "m_d7d282a12a23ed": "Pick at least one item first.",
+    "m_c23a056552a09f": "Send",
+    "m_5c4bc906c56dd3": "Set up",
+    "m_1028a9eb61e4f3": "Open the PDF",
+    "m_f3ad10eaad3ccf": " Download",
+    "m_d3333509b4da32": " Open checklist",
+    "m_31136fc241abf1": "What to send",
+    "m_b7c79acf95ac3b": "Resize the lists and the email",
+    "m_bfec3267431418": "Set up email so this can be sent from here",
+    "m_754ebfb1878b6b": "Pick at least one item.",
+    "m_175029a0d83d50": {
+      "message": "Show the {v0} PDF",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -15604,7 +15661,11 @@
     "m_09433ffb5eaccb": "This is taking longer than usual. Still trying…",
     "slot_more": "More",
     "slot_date_from": "From",
-    "slot_date_to": "To"
+    "slot_date_to": "To",
+    "m_2e77ea4e37ddd0": {
+      "message": "{v1} {v2} to your message",
+      "format": "icu"
+    }
   },
   "channels-ui": {
     "m_aa20efe27f3230": "Office",
@@ -18743,7 +18804,14 @@
       "format": "icu"
     },
     "m_9417f96a1856fa": "Apply",
-    "offline_needs_connection": "This needs a connection. It is not saved on this device."
+    "offline_needs_connection": "This needs a connection. It is not saved on this device.",
+    "m_d04a56af717fc9": "Filter by author",
+    "m_65046f5dd815ba": "Select all",
+    "m_6b4089bbd8591a": "Search authors…",
+    "m_d59ad925afe6c4": {
+      "message": "No authors match “{v0}”.",
+      "format": "icu"
+    }
   },
   "settings-pages": {
     "m_a446c433a4d6f0": {
@@ -21749,7 +21817,8 @@
     "invoice_flow_user": "A signed-in user is required to make an invoice.",
     "invoice_flow_permission": "Making invoices needs project management access.",
     "document_style_user": "A signed-in user is required to change a document's style.",
-    "document_style_permission": "Changing a document's style needs access to projects."
+    "document_style_permission": "Changing a document's style needs access to projects.",
+    "material_lists_empty": "There are no materials on these lists yet."
   },
   "notifications": {
     "document_greeting": {
