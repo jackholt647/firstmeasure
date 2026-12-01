@@ -3765,6 +3765,11 @@
         </div>
       </div>`;
     panel.innerHTML = headerHtml;
+    // GP-446: the page says which category is open (and, below, the lead intake pane and the credit-fit billing view)
+    // on the tab itself, so page-wide rules (connections.js, billing) key on it rather than searching the whole page.
+    const markActivePane = () => { panel.dataset.csTab = $('.cs-main>.cs-card>.cs-pane.active', panel)?.dataset.settingsPane || ''; };
+    markActivePane();
+    panel.classList.remove('cs-credit-fit', 'cs-lead-email');
     window.FirstMateSettingsPages?.installAutosave?.(panel, { source:'company-settings', inputDelay:350 });
     // Grab references
     const paneMySettings = $('#csPaneMySettings', panel);
@@ -5483,11 +5488,11 @@
         .money-bank-manual-page-close{position:absolute;top:30px;right:30px;width:38px;height:38px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#344054;font-size:24px;line-height:1;cursor:pointer}.money-bank-manual-page-inner{width:100%;max-width:450px;margin:0 auto;padding:64px 38px;box-sizing:border-box}.money-bank-manual-kicker{color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.money-bank-manual-page h3{margin:10px 0 8px;color:#101828;font-size:25px}.money-bank-manual-page p{margin:0 0 24px;color:#667085;font-size:13px;line-height:1.5}.money-bank-manual-page form{display:grid;grid-template-columns:1fr 1fr;gap:15px}.money-bank-manual-page label{display:grid;gap:6px;color:#475467;font-size:11px;font-weight:850}.money-bank-manual-page label:first-child,.money-bank-manual-page label:nth-child(4),.money-bank-manual-actions{grid-column:1/-1}.money-bank-manual-page input,.money-bank-manual-page select{width:100%;height:40px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:9px;background:#fff;padding:0 11px;color:#101828;font:700 13px/1 inherit}.money-bank-manual-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:9px}.money-bank-manual-actions button{height:38px;padding:0 16px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font-weight:850;cursor:pointer}.money-bank-manual-actions button[type="submit"]{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));color:#fff}
         .money-settings-status{min-height:220px;display:grid;place-content:center;grid-auto-flow:column;gap:9px;align-items:center;color:#667085;font-size:13px;font-weight:850}
         .money-settings-error{min-height:220px;display:grid;place-content:center;justify-items:center;gap:12px;color:#667085;text-align:center;font-size:13px;font-weight:850}
-        .cs-main>.cs-card:has(#csPaneMoney.active){width:550px;min-width:550px;max-width:550px;padding:0;overflow:hidden}
-        .cs-main>.cs-card:not(.money-payments-view):has(#csPaneMoney.active){border-radius:16px;isolation:isolate}
-        .cs-main>.cs-card.money-payments-view:has(#csPaneMoney.active){width:100%;min-width:0;max-width:none;padding:18px;overflow-x:hidden;overflow-y:auto}
-        .cs-main>.cs-card.money-full-portal-view:has(#csPaneMoney.active){width:100%;min-width:0;max-width:none}
-        .cs-main>.cs-card.money-widget-view:has(#csPaneMoney.active){width:100%;min-width:0;max-width:1120px;padding:18px;overflow-x:hidden;overflow-y:auto}
+        .cs-main>.cs-card:has(>#csPaneMoney.active){width:550px;min-width:550px;max-width:550px;padding:0;overflow:hidden}
+        .cs-main>.cs-card:not(.money-payments-view):has(>#csPaneMoney.active){border-radius:16px;isolation:isolate}
+        .cs-main>.cs-card.money-payments-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:none;padding:18px;overflow-x:hidden;overflow-y:auto}
+        .cs-main>.cs-card.money-full-portal-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:none}
+        .cs-main>.cs-card.money-widget-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:1120px;padding:18px;overflow-x:hidden;overflow-y:auto}
         #csPaneMoney[data-money-active-view="payouts"],#csPaneMoney[data-money-active-view="disputes"],#csPaneMoney[data-money-active-view="payouts"] .money-settings-shell,#csPaneMoney[data-money-active-view="disputes"] .money-settings-shell,#csPaneMoney .money-settings-view[data-money-view-pane="payouts"],#csPaneMoney .money-settings-view[data-money-view-pane="disputes"]{height:auto;min-height:0;overflow:visible}
         #csPaneMoney .money-settings-view[data-money-view-pane="payouts"],#csPaneMoney .money-settings-view[data-money-view-pane="disputes"]{padding-top:12px}
         #csPaneMoney[data-money-active-view="payments"],#csPaneMoney[data-money-active-view="payments"] .money-settings-shell,#csPaneMoney[data-money-active-view="payments"] .money-settings-view[data-money-view-pane="payments"]{height:auto;min-height:0;overflow:visible}
@@ -5497,7 +5502,7 @@
           #csPaneMoney.active{height:100%;min-height:0}
           #csPaneMoney .money-settings-shell,#csPaneMoney .money-settings-view,#csPaneMoney .money-settings-frame{height:100%;min-height:0}
         }
-        @media(max-width:820px){.money-settings-shell,.money-settings-view,.money-settings-frame{min-height:520px}.cs-main>.cs-card.money-payments-view:has(#csPaneMoney.active){padding:16px}}
+        @media(max-width:820px){.money-settings-shell,.money-settings-view,.money-settings-frame{min-height:520px}.cs-main>.cs-card.money-payments-view:has(>#csPaneMoney.active){padding:16px}}
       `);
       const moneySubtabs = window.FirstMateSettingsPages?.subTabs?.({
         id:'money',
@@ -9874,6 +9879,7 @@
         button.setAttribute('aria-selected', String(selected));
       });
       panel.querySelectorAll('[data-settings-pane]').forEach((pane) => pane.classList.toggle('active', pane.dataset.settingsPane === which));
+      markActivePane();
       const selectedSection = navSection(sectionFor(which));
       const titleNode = panel.querySelector('[data-settings-title]');
       if (titleNode) {
@@ -10934,6 +10940,7 @@
     async function renderForms(){
       const leadPane = paneForms;
       if (!leadPane) return;
+      panel.classList.remove('cs-lead-email');
       leadPane._leadSourcesController?.destroy();
       const orgId = String(window.__APP?.userOrgId || '').trim();
       const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
@@ -10967,6 +10974,7 @@
         leadPane.querySelectorAll('[data-li-pane]').forEach((button) => button.classList.toggle('active', button.dataset.liPane === pane));
         if (panelForms) panelForms.classList.toggle('active', pane === 'forms');
         if (panelEmail) panelEmail.classList.toggle('active', pane === 'email');
+        panel.classList.toggle('cs-lead-email', !!panelEmail && pane === 'email');
         if (options.updateRoute !== false) writeRoute();
       };
       leadPane.querySelectorAll('[data-li-pane]').forEach((button) => button.addEventListener('click', () => setLeadPane(button.dataset.liPane || 'forms')));
@@ -11289,9 +11297,10 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
     // The FirstMeasure workspace has one scroll owner: its history list.
     if (canBilling && !canPlatformBilling && paneBilling) {
       (billingRoot || paneBilling).classList.add('fm-credit-fit');
+      panel.classList.add('cs-credit-fit');
       injectCSS('billing_viewport_fit', `
-        #tab_company_settings:has(.fm-credit-fit.active),.cs-wrap:has(.fm-credit-fit.active),.cs-layout:has(.fm-credit-fit.active),.cs-main:has(.fm-credit-fit.active){height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
-        .cs-main>.cs-card:has(.fm-credit-fit.active){height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
+        #tab_company_settings.cs-credit-fit[data-cs-tab=billing],.cs-credit-fit[data-cs-tab=billing]>.cs-wrap,.cs-credit-fit[data-cs-tab=billing] .cs-layout,.cs-credit-fit[data-cs-tab=billing] .cs-main{height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
+        .cs-main>.cs-card:has(>.fm-credit-fit.active){height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
         #csPaneBilling.fm-credit-fit.active{height:100%;min-height:0;overflow:hidden}
         #csPaneBilling.fm-credit-fit.active{display:flex;flex-direction:column}
         #csPaneBilling.fm-credit-fit>[data-billing-view-pane]{flex:1;min-height:0}
@@ -11336,14 +11345,14 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
           #csPaneBilling.fm-credit-fit .bh-sub{display:none}
         }
         @media(max-width:1100px){
-          .cs-layout:has(.fm-credit-fit.active){display:flex;flex-direction:column;gap:0}
-          .cs-layout:has(.fm-credit-fit.active)>.cs-heading,.cs-layout:has(.fm-credit-fit.active)>.cs-sidebar{flex:0 0 auto}
-          .cs-main:has(.fm-credit-fit.active){flex:1;min-height:0;height:auto}
+          .cs-credit-fit[data-cs-tab=billing] .cs-layout{display:flex;flex-direction:column;gap:0}
+          .cs-credit-fit[data-cs-tab=billing] .cs-layout>.cs-heading,.cs-credit-fit[data-cs-tab=billing] .cs-layout>.cs-sidebar{flex:0 0 auto}
+          .cs-credit-fit[data-cs-tab=billing] .cs-main{flex:1;min-height:0;height:auto}
         }
         @media(max-width:820px){
           /* The mobile shell bleeds across its parent's 12px padding. Do not clip it. */
-          #tab_company_settings:has(.fm-credit-fit.active){overflow:visible}
-          .cs-wrap:has(.fm-credit-fit.active){height:calc(100% + 24px)}
+          #tab_company_settings.cs-credit-fit[data-cs-tab=billing]{overflow:visible}
+          .cs-credit-fit[data-cs-tab=billing]>.cs-wrap{height:calc(100% + 24px)}
         }
         @media(max-width:600px){
           #csPaneBilling.fm-credit-fit .bl-wrap>.bl-card{padding:8px}

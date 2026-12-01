@@ -198,7 +198,7 @@ test('the scanner tells a narrow :has() from a broad one', () => {
 
 test('no new broad :has() rules in public/**', () => {
   const allow = loadAllow();
-  for (const entry of [...allow.directories, ...allow.rules]) assert.ok(entry.reason && entry.reason.length > 10, `allow-list entry needs a reason: ${JSON.stringify(entry)}`);
+  for (const entry of [...allow.directories, ...allow.rules]) assert.ok(entry.reason && entry.reason.length > 30 && !/not replaced yet/i.test(entry.reason), `allow-list entry needs a real reason: ${JSON.stringify(entry)}`);
   const broad = scan();
   const extra = broad.filter((item) => !allowed(allow, item));
   assert.deepEqual(extra.map((item) => `${item.file} :: ${item.selector}  [${item.why}]`), [],
