@@ -144,16 +144,46 @@ export async function openModuleInstances(organizationId, projectId, selectedMod
   const el = key => dialog.querySelector(`[data-${key}]`);
   let instance, handle, busy = false, commandKey, edited = false;
   let workflowValues = null;
-  const perform = async task => { if (busy) return; busy = true; el('status').textContent = (globalThis.PlatformLanguage?.text("documents","m_0d8180a62bfe82","Working…") ?? "Working…"); try { await task(); el('status').textContent = instance?.frozen ? 'Frozen result · retained values and source versions.' : 'Up to date.'; } catch(error) { if(instance && !edited) { try {show(await request(path()));if(instance.lastAttempt?.status==='failed')commandKey=null;}catch{} } el('status').textContent = error.message; } finally { busy = false; } };
+  // options.quiet: the background freshness tick (GP-408) says nothing while it works and writes the status only when it changes.
+  const status = text => { if (el('status').textContent !== text) el('status').textContent = text; };
+  const perform = async (task, { quiet = false } = {}) => { if (busy) return; busy = true; if (!quiet) el('status').textContent = (globalThis.PlatformLanguage?.text("documents","m_0d8180a62bfe82","Working…") ?? "Working…"); try { await task(); status(instance?.frozen ? 'Frozen result · retained values and source versions.' : 'Up to date.'); } catch(error) { if(instance && !edited) { try {show(await request(path()),{background:quiet});if(instance.lastAttempt?.status==='failed')commandKey=null;}catch{} } status(error.message); } finally { busy = false; } };
   const path = () => { if (!instance) throw new Error('Create or select an instance first.'); return `/instances/${encodeURIComponent(instance.id)}`; };
   const values = () => {
     if (workflowValues) return clone(workflowValues);
     return readControls(el('inputs'),instance?.inputs || {});
   };
-  const show = result => {
-    instance = result.instance; edited = false; workflowValues = null;
-    el('attempt').textContent=instance.lastAttempt?.error ? `Last command: ${instance.lastAttempt.status}. ${instance.lastAttempt.error}` : '';
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const locked = i => !!(i.frozen || i.uncertainExecution || !i.canEdit);
+  // A background read (the freshness tick) of the same instance, drawn from the same workflow or view and inputs schema,
+  // patches (GP-408): the mounted workflow gets the new values, a static view is rebuilt only when it changed, the
+  // inputs are patched in place, and nothing else is touched. docs/architecture/incremental-refresh.md
+  const patchShown = previous => {
+    if (instance.workflow) {
+      workflowValues = clone(instance.inputs || {});
+      if (!same(previous.inputs, instance.inputs) || !same(previous.exports, instance.exports)) handle?.refresh?.({ params:workflowValues, outputs:instance.exports });
+    } else {
+      workflowValues = null;
+      if (!same(previous.inputs, instance.inputs)) {
+        const html = schemaControls(instance.inputSchema,instance.inputs);
+        if (window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(el('inputs'), html); else el('inputs').innerHTML = html;
+        for(const control of el('inputs').querySelectorAll('input,select,textarea'))control.disabled=locked(instance);
+      }
+      if (!same(previous.view, instance.view)) handle?.update?.({ document:instance.view });
+    }
+    const bindings = JSON.stringify(instance.bindings||{},null,2);
+    if (el('bindings').value !== bindings && document.activeElement !== el('bindings')) el('bindings').value = bindings;
+    const output = JSON.stringify(instance.exports,null,2);
+    if (el('output').textContent !== output) el('output').textContent = output;
+  };
+  const show = (result, { background = false } = {}) => {
+    const previous = instance;
+    instance = result.instance; edited = false;
+    const attempt = instance.lastAttempt?.error ? `Last command: ${instance.lastAttempt.status}. ${instance.lastAttempt.error}` : '';
+    if (el('attempt').textContent !== attempt) el('attempt').textContent = attempt;
     el('review').hidden=!(instance.uncertainExecution && instance.canReconcile);
+    if (background && previous && previous.id === instance.id && locked(previous) === locked(instance) && same(previous.workflow, instance.workflow)
+      && same(previous.inputSchema, instance.inputSchema) && !!previous.view === !!instance.view && !!handle === !!(instance.workflow || instance.view)) { patchShown(previous); showActions(); return; }
+    workflowValues = null;
     handle?.destroy?.(); handle = null; el('preview').replaceChildren();
     el('inputs').innerHTML = schemaControls(instance.inputSchema,instance.inputs);
     el('inputs').oninput = () => { edited = true; };
@@ -166,12 +196,15 @@ export async function openModuleInstances(organizationId, projectId, selectedMod
         onComplete() { void perform(save); } });
     } else { el('inputs').hidden = false; if (instance.view && window.FMDocRenderer?.render) handle = window.FMDocRenderer.render(el('preview'), { document:instance.view,mode:'static',readonly:true,widgetData:{} }); }
     el('output').textContent = JSON.stringify(instance.exports,null,2);
+    showActions();
+  };
+  const showActions = () => {
     for(const name of ['save','refresh','command','freeze']) el(name).disabled = instance.frozen || !!instance.uncertainExecution || !instance.canEdit;
     el('command').disabled ||= !Object.values(instance.bindings||{}).some(b=>b.kind==='action');
     el('document').disabled = !instance.canEdit || !!instance.uncertainExecution || instance.kind !== 'document' || !instance.lastExecutionId;
   };
   const reloadList = async () => { const data=await request(`/instances?projectId=${encodeURIComponent(projectId)}`); el('instances').replaceChildren(new Option('Select an instance','')); for(const i of data.instances) el('instances').add(new Option(`${i.kind} · ${i.moduleId} · ${i.id.slice(-8)}${i.frozen?' · frozen':''}`,i.id)); if(instance) el('instances').value=instance.id; };
-  const refresh = async () => show(await request(`${path()}/refresh`,'POST',{expectedRevision:instance.revision}));
+  const refresh = async (options = {}) => show(await request(`${path()}/refresh`,'POST',{expectedRevision:instance.revision}), options);
   const save = async () => { const input=values(),bindings=JSON.parse(el('bindings').value); if(JSON.stringify(bindings)!==JSON.stringify(instance.bindings)) { instance=(await request(`${path()}/bindings`,'PATCH',{bindings,expectedRevision:instance.revision})).instance; } show(await request(path(),'PATCH',{inputs:input,expectedRevision:instance.revision})); commandKey=null; await refresh(); };
   el('create').onclick = () => perform(async()=>{ if(!el('modules').value)throw new Error('Publish a design in the builder first.'); const module=(await request(`/modules/${encodeURIComponent(el('modules').value)}`)).module; const inputs=await initialInputs(module.definition.inputSchema);if(inputs===null)return;
     show(await request('/instances','POST',{moduleId:el('modules').value,codePolicy:el('code').value,projectId,inputs})); await reloadList(); await refresh(); });
@@ -181,7 +214,7 @@ export async function openModuleInstances(organizationId, projectId, selectedMod
   el('freeze').onclick=()=>perform(async()=>{if(edited) await save(); else await refresh(); show(await request(`${path()}/freeze`,'POST',{expectedRevision:instance.revision}));});
   el('reconcile').onclick=()=>perform(async()=>{const note=el('review-note').value.trim();if(note.length<10)throw new Error('Describe the review before unlocking this command.');show(await request(`${path()}/reconcile`,'POST',{expectedRevision:instance.revision,executionId:instance.uncertainExecution,note}));commandKey=null;});
   el('document').onclick=()=>perform(async()=>{const result=await request(`${path()}/document`,'POST',{}); el('output').textContent=((v0) => globalThis.PlatformLanguage?.text("documents","m_1caafc386fd960",`Portal document created: ${v0}`,{v0}) ?? `Portal document created: ${v0}`)(result.document.id);});
-  const timer=setInterval(()=>{if(!instance||!instance.canEdit||instance.frozen||instance.uncertainExecution||busy||edited||document.hidden)return; void perform(async()=>{if((await request(`${path()}/freshness`)).stale)await refresh();});},10000);
+  const timer=setInterval(()=>{if(!instance||!instance.canEdit||instance.frozen||instance.uncertainExecution||busy||edited||document.hidden)return; void perform(async()=>{if((await request(`${path()}/freshness`)).stale)await refresh({background:true});},{quiet:true});},10000);
   dialog.addEventListener('close',()=>{clearInterval(timer);handle?.destroy?.();dialog.remove();});
   await perform(async()=>{const {modules}=await request('/modules'); for(const m of modules)el('modules').add(new Option(`${m.name} (${m.kind})`,m.id)); if(selectedModuleId)el('modules').value=selectedModuleId; await reloadList(); if(selectedInstanceId)show(await request(`/instances/${encodeURIComponent(selectedInstanceId)}`));});
 }
