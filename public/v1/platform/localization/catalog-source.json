@@ -16109,7 +16109,11 @@
     "m_4f9d237d6a773d": "Manual to-do",
     "m_6d3d932a0459b4": "To Do",
     "m_3146cd07b0aa71": "To Do tabs",
-    "m_23929ba4ba84dd": "Today"
+    "m_23929ba4ba84dd": "Today",
+    "m_c807a71e1c06f5": "Add",
+    "m_28f36da5fa2631": "Snoozed until tomorrow",
+    "m_4004b71744b54e": "Undo",
+    "m_54fe29d1908de6": "Dismiss"
   },
   "platform-schedule-view": {
     "m_e36c5a08a12e11": "Confirm and save appointment",
