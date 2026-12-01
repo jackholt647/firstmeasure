@@ -57,14 +57,13 @@
       if (destroyed) return;
       const loaded = data.state.loaded;
       const counts = loaded ? data.counts() : {};
-      const online = loaded ? data.state.users.filter((user) => kit.presence.status(user.id)).length : 0;
       /* One line per thing worth a look, from what is already loaded; pay is asked of payroll only when it is there. */
       const names = { users:[t('user_one', 'user'), t('user_many', 'users')], groups:[(labels().singular || t('group', 'Group')).toLowerCase(), (labels().plural || t('groups', 'Groups')).toLowerCase()], subcontractors:[(labels().connectionSingular || t('subcontractor', 'Subcontractor')).toLowerCase(), (labels().connectionPlural || t('subcontractors', 'Subcontractors')).toLowerCase()] };
       attention = loaded ? [...data.attention().map((item) => ({ ...item, text:`${Number(item.count) === 1 ? names[item.view][0] : names[item.view][1]} ${item.label}` })), ...(unresolvedPay ? [{ id:'pay', icon:kit.ICONS.compensation, view:'payroll', count:unresolvedPay, text:t('attention_pay', 'earnings that could not be worked out') }] : [])] : [];
       const shown = (view) => ({ users:data.allows('users.view'), groups:data.allows('groups.view'), departments:data.allows('departments.view'), subcontractors:data.allows('companies.view'), payroll:data.allows('compensation') })[view] === true;
       attention = attention.filter((item) => shown(item.view));
       const cards = [
-        { id:'users', icon:kit.ICONS.users, title:t('users', 'Users'), count:counts.users, note:[online ? `${online} ${t('online_count', 'online')}` : '', counts.neverSignedIn ? `${counts.neverSignedIn} ${t('never_signed_in_count', 'never signed in')}` : ''].filter(Boolean).join(', ') },
+        { id:'users', icon:kit.ICONS.users, title:t('users', 'Users'), count:counts.users, note:loaded ? usersNote(counts) : '' },
         { id:'groups', icon:kit.ICONS.group, title:t('user_groups', 'User Groups'), count:counts.groups, note:counts.groupTypes ? kit.countPhrase([[counts.groupTypes, t('type_one', 'type'), t('type_many', 'types')]]) : '' },
         { id:'departments', icon:kit.ICONS.department, title:(loaded && labels().departmentPlural) || t('departments', 'Departments'), count:counts.departments, note:'' },
         { id:'subcontractors', icon:kit.ICONS.company, title:(loaded && labels().connectionPlural) || kit.term('workforce.organization_connection_plural', t('subcontractors', 'Subcontractors')), count:counts.companies, note:counts.linked ? `${counts.linked} ${t('linked_count', 'linked')}` : '' }
@@ -72,11 +71,23 @@
       const visibleCards = cards.filter((card) => shown(card.id));
       const wordingShown = !!People.lists?.wordingRows?.().length;
       const branchesShown = !!People.branches && data.allows('branches.view');
-      host.innerHTML = `<div class="pp pp-home" data-settings-autosave="off">
+      /* GP-409: drawn again on every store update, so it is patched: an unchanged page is not touched. */
+      kit.patch(host, `<div class="pp pp-home" data-settings-autosave="off">
         <header class="pp-list-head" style="position:static"><div class="pp-list-heading"><i class="fas ${kit.ICONS.group}" aria-hidden="true"></i><div><h2>${esc(t('people', 'People'))}</h2><p class="pp-list-sub">${loaded ? esc(kit.countPhrase([[counts.users, t('user_one', 'user'), t('user_many', 'users')]])) : ''}</p></div></div>${loaded && (wordingShown || branchesShown) ? `<div class="pp-list-tools">${branchesShown ? `<button type="button" class="pp-btn" data-home-branches${kit.tip(data.bt('branches_button_tip', 'Name your {w_branch}, add {w_branches} and {w_regions}'))}><i class="fas fa-location-dot" aria-hidden="true"></i><span class="pp-btn-label">${esc(data.bt('branches', '{w_Branches}'))}</span></button>` : ''}${wordingShown ? `<button type="button" class="pp-btn" data-home-wording${kit.tip(t('wording_tip', 'What your organization calls a group, its members, an outside company and a department'))}><i class="fas fa-spell-check" aria-hidden="true"></i><span class="pp-btn-label">${esc(t('wording', 'Wording'))}</span></button>` : ''}</div>` : ''}</header>
-        <div class="pp-home-cards">${visibleCards.map((card) => `<button type="button" class="pp-card${loaded ? '' : ' loading'}" data-home-card="${card.id}"><i class="fas ${card.icon} pp-card-icon" aria-hidden="true"></i><strong>${esc(card.title)}</strong><span class="pp-card-count"><b>${loaded ? Number(card.count || 0).toLocaleString() : '0'}</b><span>${esc(card.note)}</span></span><i class="fas fa-arrow-right pp-card-go" aria-hidden="true"></i></button>`).join('')}</div>
+        <div class="pp-home-cards">${visibleCards.map((card) => `<button type="button" class="pp-card${loaded ? '' : ' loading'}" data-home-card="${card.id}"><i class="fas ${card.icon} pp-card-icon" aria-hidden="true"></i><strong>${esc(card.title)}</strong><span class="pp-card-count"><b>${loaded ? Number(card.count || 0).toLocaleString() : '0'}</b><span${card.id === 'users' ? ' data-home-users-note' : ''}>${esc(card.note)}</span></span><i class="fas fa-arrow-right pp-card-go" aria-hidden="true"></i></button>`).join('')}</div>
         ${attention.length ? `<section class="pp-attention" aria-label="${esc(t('needs_attention', 'Needs attention'))}"><h3>${esc(t('needs_attention', 'Needs attention'))}</h3>${attention.map((item) => `<button type="button" class="pp-attention-row" data-home-attention="${esc(item.id)}"><i class="fas ${esc(item.icon)}" aria-hidden="true"></i><b>${esc(Number(item.count).toLocaleString())}</b><span>${esc(item.text)}</span><i class="fas fa-chevron-right pp-attention-go" aria-hidden="true"></i></button>`).join('')}</section>` : ''}
-      </div>`;
+      </div>`, { key:(node) => node.dataset?.homeCard ?? node.dataset?.homeAttention ?? null });
+    }
+    /* The Users card's note carries "N online"; a presence change rewrites only that text, and only when it differs. */
+    function usersNote(counts){
+      const online = data.state.users.filter((user) => kit.presence.status(user.id)).length;
+      return [online ? `${online} ${t('online_count', 'online')}` : '', counts.neverSignedIn ? `${counts.neverSignedIn} ${t('never_signed_in_count', 'never signed in')}` : ''].filter(Boolean).join(', ');
+    }
+    function paintOnline(){
+      if (destroyed || !data.state.loaded) return;
+      const note = host.querySelector('[data-home-users-note]');
+      const next = usersNote(data.counts());
+      if (note && note.textContent !== next) note.textContent = next;
     }
     const onClick = (event) => {
       const card = event.target.closest('[data-home-card]');
@@ -94,7 +105,7 @@
     host.addEventListener('click', onClick);
     const unsubscribe = data.subscribe(draw);
     const stopPresence = kit.presence.watch(data.orgId());
-    const offPresence = kit.presence.onChange(draw);
+    const offPresence = kit.presence.onChange(paintOnline);
     draw();
     /* Unresolved pay is a number payroll already reports; nothing is asked for when payroll is off or refuses. */
     const payroll = window.PayrollAPI?.pay?.unresolved || window.PayrollAPI?.pay?.listUnresolved;
