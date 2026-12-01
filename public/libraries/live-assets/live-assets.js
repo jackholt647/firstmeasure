@@ -552,6 +552,15 @@ export function createReleaseWatch(win, { offer = (release) => offerRefresh({ re
 }
 let releaseWatch = null;
 
+/**
+ * The portal's service worker answers a `?v=<hash>` file from its copy of the release without asking the network
+ * (docs/architecture/offline.md, "Serving"). A layer file has other bytes under the same `?v=`, so the worker is
+ * told which files the layer serves now and asks the network for those.
+ */
+function tellWorker() {
+  try { navigator.serviceWorker?.controller?.postMessage({ fm: 'offline', type: 'live', paths: [...known.keys()].map((path) => encodeURI('/' + path)) }); } catch { /* no worker */ }
+}
+
 export function receive(event, data) { return enqueue(() => receiveEvent(event, data)); }
 
 async function receiveEvent(event, data) {
@@ -564,6 +573,7 @@ async function receiveEvent(event, data) {
     const removed = [...known.keys()].filter((path) => !Object.hasOwn(data?.files || {}, path)).map((path) => ({ path, sha: null }));
     known.clear();
     for (const [path, sha] of Object.entries(data?.files || {})) known.set(path, sha);
+    tellWorker();
     window.FirstMateLiveAssets = { files: () => Object.fromEntries(known), apply, frames, loadedUrls, pendingRefresh, diagnostics: () => recent.map((entry) => ({ ...entry })) };
     window.dispatchEvent(new CustomEvent('fm:live-assets', { detail: { event } }));
     if (removed.length) await applyChanges(removed);
@@ -573,6 +583,7 @@ async function receiveEvent(event, data) {
   }
   if (event !== 'changed' || !Array.isArray(data?.files)) return;
   for (const { path, sha } of data.files) { if (sha) known.set(path, sha); else known.delete(path); }
+  tellWorker();
   // The dev console's Live layer section redraws on this.
   window.dispatchEvent(new CustomEvent('fm:live-assets', { detail: { event, files: data.files } }));
   await applyChanges(data.files);
