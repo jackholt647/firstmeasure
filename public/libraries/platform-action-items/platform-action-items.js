@@ -715,14 +715,16 @@
       .pai-deferred-panel-inner{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:3px}
       .pai-deferred-panel.is-open .pai-deferred-panel-inner{padding-bottom:4px}
       .pai-today-list.pai-docked-deferred.has-open-deferred .pai-deferred-spacer{flex-grow:0;flex-basis:0;min-height:0}
-      .pai-composer{display:grid;grid-template-columns:20px minmax(0,1fr) 26px 26px 26px;align-items:center;gap:7px;border:1px solid rgba(15,23,42,.10);border-left:3px solid var(--primary-readable, var(--primary, #d93025));border-radius:8px;background:#fff;padding:7px;margin-bottom:7px}
+      .pai-composer{display:grid;grid-template-columns:20px minmax(0,1fr) 26px 26px auto;align-items:center;gap:7px;border:1px solid rgba(15,23,42,.10);border-left:3px solid var(--primary-readable, var(--primary, #d93025));border-radius:8px;background:#fff;padding:7px;margin-bottom:7px}
       .pai-composer-icon{width:18px;height:18px;border-radius:999px;border:1.5px solid rgba(15,23,42,.22);display:grid;place-items:center;color:#6b7280;font-size:10px}
       .pai-composer input{width:100%;border:0;outline:none;background:transparent;color:#202124;font-size:11px;font-weight:850;line-height:1.2;min-width:0}
       .pai-composer input::placeholder{color:#8b95a1}
-      .pai-add,.pai-schedule-toggle,.pai-assign-toggle{width:26px;height:26px;min-width:26px;min-height:26px;aspect-ratio:1;border:1px solid currentColor;border-radius:50%;background:color-mix(in srgb, var(--primary-readable, var(--primary, #d93025)) 8%, #fff);color:var(--primary-readable, var(--primary, #d93025));display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:.16s ease;padding:0;line-height:1}
-      .pai-schedule-toggle,.pai-assign-toggle{background:#fff;color:#64748b}
-      .pai-add:hover,.pai-schedule-toggle:hover,.pai-schedule-toggle.active,.pai-assign-toggle:hover,.pai-assign-toggle.active{background:var(--primary-readable, var(--primary, #d93025));border-color:var(--primary-readable, var(--primary, #d93025));color:#fff}
-      .pai-add i,.pai-schedule-toggle i,.pai-assign-toggle i{font-size:11px;line-height:1;display:block;width:1em;text-align:center}
+      .pai-schedule-toggle,.pai-assign-toggle{width:26px;height:26px;min-width:26px;min-height:26px;aspect-ratio:1;border:1px solid currentColor;border-radius:50%;background:#fff;color:#64748b;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:.16s ease;padding:0;line-height:1}
+      .pai-schedule-toggle:hover,.pai-schedule-toggle.active,.pai-assign-toggle:hover,.pai-assign-toggle.active{background:var(--primary-readable, var(--primary, #d93025));border-color:var(--primary-readable, var(--primary, #d93025));color:#fff}
+      .pai-schedule-toggle i,.pai-assign-toggle i{font-size:11px;line-height:1;display:block;width:1em;text-align:center}
+      .pai-add{height:26px;min-height:26px;min-width:48px;border:1px solid var(--primary-readable, var(--primary, #d93025));border-radius:999px;background:var(--primary-readable, var(--primary, #d93025));color:#fff;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;font:inherit;font-size:11px;font-weight:900;line-height:1;white-space:nowrap;cursor:pointer;transition:opacity .16s ease,filter .16s ease}
+      .pai-add:hover:not(:disabled){filter:brightness(.92)}
+      .pai-add:disabled{opacity:.38;cursor:default}
       .pai-schedule-panel{grid-column:1/-1;display:grid;gap:7px;padding:8px 2px 2px}
       .pai-schedule-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:22px}
       .pai-schedule-fields{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px}
@@ -776,6 +778,15 @@
       .pai-row.pai-completed .pai-text{text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:rgba(107,114,128,.7)}
       .pai-row.pai-completing{max-height:0;opacity:0;transform:translateY(-6px);padding-top:0;padding-bottom:0;margin-top:-6px;border-width:0}
       .pai-row.pai-row-enter{animation:paiRowEnter .22s ease both}
+      .pai-row.pai-snoozing{transform:translateX(28px);opacity:0}
+      .pai-snoozed-line{display:flex;align-items:center;gap:7px;min-height:34px;box-sizing:border-box;padding:3px 3px 3px 10px;border-radius:7px;background:#f2f4f7;color:#475467;font-size:10.5px;font-weight:850;animation:paiRowEnter .22s ease both}
+      .pai-snoozed-line>i{color:#667085;font-size:11px}
+      .pai-snoozed-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pai-snoozed-text b{font-weight:1000;color:#344054}
+      .pai-snoozed-undo{flex:0 0 auto;border:0;border-radius:999px;background:transparent;color:var(--primary-readable, var(--primary, #d93025));font:inherit;font-size:11px;font-weight:1000;padding:6px 10px;cursor:pointer}
+      .pai-snoozed-undo:hover{background:color-mix(in srgb, var(--primary-readable, var(--primary, #d93025)) 10%, transparent)}
+      .pai-snoozed-dismiss{flex:0 0 auto;width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:#98a2b3;display:grid;place-items:center;cursor:pointer;padding:0}
+      .pai-snoozed-dismiss:hover{background:rgba(15,23,42,.06);color:#475467}
       @keyframes paiRowEnter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
       .pai-check-zone{align-self:center;min-height:34px;height:34px;border:0;background:transparent;border-radius:6px;display:grid;place-items:center;cursor:pointer;transition:background .14s ease;padding:0}
       .pai-row:not(.pai-completed) .pai-check-zone:hover{background:color-mix(in srgb, var(--pai-tone-color) 11%, transparent)}
@@ -886,6 +897,8 @@
     let completedOpen = options.completedOpen !== false;
     let futureOpen = options.futureOpen === true;
     let lastItems = [];
+    // GP-427: the last snoozed item, drawn as one "Snoozed … Undo" line where it was. A new snooze replaces it.
+    let snoozedNotice = null;
     let loading = false;
     let followUpConfig = null;
     let savingDraft = false;
@@ -952,7 +965,7 @@
         <input type="text" autocomplete="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_99aa399be5ef57","Add to-do...") ?? "Add to-do...")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_0fbb6615830f2d","Add manual to-do") ?? "Add manual to-do")}">
         <button type="button" class="pai-assign-toggle" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_becde4a265e4c2","Assignment and priority") ?? "Assignment and priority")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_becde4a265e4c2","Assignment and priority") ?? "Assignment and priority")}"><i class="fas fa-sliders"></i></button>
         <button type="button" class="pai-schedule-toggle" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_84435836397992","Schedule to-do") ?? "Schedule to-do")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_84435836397992","Schedule to-do") ?? "Schedule to-do")}"><i class="fas fa-calendar-days"></i></button>
-        <button type="submit" class="pai-add" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_5736de5170b8a5","Add to-do") ?? "Add to-do")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_5736de5170b8a5","Add to-do") ?? "Add to-do")}"><i class="fas fa-arrow-up"></i></button>
+        <button type="submit" class="pai-add" disabled aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_5736de5170b8a5","Add to-do") ?? "Add to-do")}">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_c807a71e1c06f5","Add") ?? "Add")}</button>
         <div class="pai-assign-panel" hidden>
           <div>
             <div class="pai-assign-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_6484e03a4531ae","Priority") ?? "Priority")}</div>
@@ -1003,6 +1016,11 @@
         </div>
       `;
       const scheduleToggle = form.querySelector('.pai-schedule-toggle');
+      const textInput = form.querySelector('input');
+      const addButton = form.querySelector('.pai-add');
+      // GP-427: the submit stays dimmed until there is something to add.
+      const syncAddButton = () => { if (addButton) addButton.disabled = !cleanText(textInput?.value); };
+      textInput?.addEventListener('input', syncAddButton);
       const schedulePanel = form.querySelector('.pai-schedule-panel');
       const dueDateInput = schedulePanel?.querySelector('[data-due-date]');
       const dueTimeInput = schedulePanel?.querySelector('[data-due-time]');
@@ -1251,6 +1269,7 @@
           });
           if (input) input.value = '';
           clearSchedule();
+          syncAddButton();
           composerState.priority = 0;
           clearAssignments();
           form.querySelectorAll('[data-priority]').forEach((button) => {
@@ -1486,6 +1505,7 @@
       upcomingSection.className = 'pai-section pai-upcoming';
       appendRows(upcomingSection, prepared.upcoming);
       if (prepared.upcoming.length && options.showUpcoming !== false) activeMount.appendChild(upcomingSection);
+      placeSnoozedLine(activeMount);
 
       if (!dockDeferred && prepared.future.length && options.showFuture === true) {
         const futureLabel = document.createElement('div');
@@ -1583,6 +1603,38 @@
       }
       el.replaceChildren(shell);
       shell.querySelectorAll('.pai-row').forEach((row) => row.classList.add('pai-row-enter'));
+    }
+
+    function snoozedLine(notice){
+      const line = document.createElement('div');
+      line.className = 'pai-snoozed-line';
+      line.dataset.snoozedId = notice.id;
+      line.setAttribute('role', 'status');
+      line.innerHTML = `<i class="fas fa-clock" aria-hidden="true"></i><span class="pai-snoozed-text"><b>${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_28f36da5fa2631","Snoozed until tomorrow") ?? "Snoozed until tomorrow")}</b> · ${escapeHtml(notice.label)}</span><button type="button" class="pai-snoozed-undo">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_4004b71744b54e","Undo") ?? "Undo")}</button><button type="button" class="pai-snoozed-dismiss" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_54fe29d1908de6","Dismiss") ?? "Dismiss")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_54fe29d1908de6","Dismiss") ?? "Dismiss")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
+      line.querySelector('.pai-snoozed-undo').addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void undoSnooze(notice).catch(() => null);
+      });
+      line.querySelector('.pai-snoozed-dismiss').addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (snoozedNotice === notice) snoozedNotice = null;
+        line.remove();
+      });
+      return line;
+    }
+
+    // The line goes where the snoozed item was: before the item that followed it, or after the active rows.
+    function placeSnoozedLine(activeMount){
+      const notice = snoozedNotice;
+      if (!notice) return;
+      const line = snoozedLine(notice);
+      const anchor = notice.beforeId
+        ? [...activeMount.querySelectorAll('.pai-item-stack')].find((stack) => stack.dataset.actionItemId === notice.beforeId)
+        : null;
+      if (anchor) anchor.parentNode.insertBefore(line, anchor);
+      else activeMount.appendChild(line);
     }
 
     function drawnShell(){
@@ -1688,21 +1740,30 @@
       const previousDueAt = cleanText(item?.due_at);
       const nextDueAt = tomorrowDueValue(item);
       const label = itemTitle(item);
+      const stack = row.closest('.pai-item-stack');
+      const stacks = [...(stack?.closest('.pai-active-items, .pai-items')?.querySelectorAll('.pai-item-stack') || [])];
+      const following = stacks[stacks.indexOf(stack) + 1];
+      const previousNotice = snoozedNotice;
+      const notice = { id, label, previousDueAt, nextDueAt, beforeId: following?.dataset.actionItemId || '' };
+      // GP-427: the row slides away and one "Snoozed … Undo" line takes its place (replacing any earlier one).
+      row.classList.remove('pai-row-enter'); // its fill-mode would hold the row in place
+      row.classList.add('pai-snoozing');
+      await new Promise((resolve) => setTimeout(resolve, 160));
       row.classList.add('pai-completing');
-      await new Promise((resolve) => setTimeout(resolve, 140));
+      drawnShell()?.querySelectorAll('.pai-snoozed-line').forEach((line) => line.remove());
+      snoozedNotice = notice;
+      stack?.parentNode?.insertBefore(snoozedLine(notice), stack);
       await patch(orgId, id, { due_at:nextDueAt }, { ...queryOptions(), reload: false }).catch((error) => {
-        row.classList.remove('pai-completing');
+        snoozedNotice = previousNotice;
+        drawnShell()?.querySelectorAll('.pai-snoozed-line').forEach((line) => line.remove());
+        row.classList.remove('pai-completing', 'pai-snoozing');
         throw error;
       });
       root.PlatformUndo?.record?.({
         label: ((v0) => globalThis.PlatformLanguage?.text("platform-action-items","m_8c439bc025de60",`rescheduling “${v0}”`,{v0}) ?? `rescheduling “${v0}”`)(label),
         scope: `work:${orgId}`,
         metadata: { entityType:'work_node', entityId:id, action:'reschedule' },
-        undo: async () => {
-          const result = await patch(orgId, id, { due_at:previousDueAt }, { ...queryOptions(), reload:false });
-          await controller.load({ quiet:true });
-          return result;
-        },
+        undo: async () => await undoSnooze(notice),
         redo: async () => {
           const result = await patch(orgId, id, { due_at:nextDueAt }, { ...queryOptions(), reload:false });
           await controller.load({ quiet:true });
@@ -1710,6 +1771,14 @@
         }
       });
       await controller.load({ quiet: true });
+    }
+
+    async function undoSnooze(notice){
+      if (snoozedNotice?.id === notice.id) snoozedNotice = null;
+      drawnShell()?.querySelectorAll(`.pai-snoozed-line[data-snoozed-id="${CSS.escape(notice.id)}"]`).forEach((line) => line.remove());
+      const result = await patch(orgId, notice.id, { due_at:notice.previousDueAt }, { ...queryOptions(), reload:false });
+      await controller.load({ quiet:true });
+      return result;
     }
 
     const controller = {
