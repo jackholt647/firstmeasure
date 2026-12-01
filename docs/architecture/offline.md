@@ -215,8 +215,8 @@ A **set** is one release's files plus the person's shells, in the cache
 
 A set that cannot be completed (connection lost, session expired) leaves the
 active set as it is and is resumed at the next check. Requests match set
-entries by path only: `?v=` values are ignored, because the same file is
-requested under several of them.
+entries by path: the same file is requested under several `?v=` values. Only
+a versioned request (below) also compares the stored bytes' hash.
 
 - The page fetches the manifest and hands it to the worker with the check;
   the worker fetches it itself when it is given none. Checks run one after
@@ -238,7 +238,8 @@ requested under several of them.
 | Request | With a connection | Without |
 |---|---|---|
 | Navigation to a shell (`/portal/`, `/portal/index.php`, with any query) | network; the answer replaces the stored shell when it is a 200 for the release of the active set (`X-FirstMate-Release` header) | the stored shell, when someone is signed in on this device; otherwise the built-in "connect once" page |
-| File in the set | network, falling back to the set if the request fails | the set first, then the network |
+| File in the set, versioned (`?v=<sha256 prefix>` alone, or a content-hashed name) | the set, without the network, when a set holds exactly those bytes; otherwise as below | the set first, then the network |
+| File in the set, any other URL | network, falling back to the set if the request fails | the set first, then the network |
 | Listed external file (fonts, icon CSS) | cache, refreshed in the background | cache |
 | Loose file (another lane's script a portal page loads) | network, kept as served | its copy |
 | Anything else | not answered by the worker | - |
@@ -251,6 +252,25 @@ mode** for its lifetime: its files come from the set without waiting for the
 network. Which pages are in offline mode is kept in the `meta` store by
 client id, so it survives the worker being stopped; a frame opened by such a
 page (a project window) is served from the same set.
+
+**Versioned files come from the set** (GP-443). `portalAssetVersion` writes
+`?v=` as the first 16 hex of the file's sha256, and each stored file carries
+the sha256 of its bytes (`X-FM-Sha`), so a request whose only parameter is a
+hex `v` is answered from the active or previous set when the stored hash
+starts with it (header `X-FM-Cache: set`), with no request to the server. That
+proves the bytes: a new `?v=` (a release whose set is still downloading) or a
+hand-written one (`?v=20261201-fix`) misses and goes to the network as
+before. A language catalog's name carries its hash
+(`<name>.<16 hex>.json`) and is served the same way. These always go to the
+network:
+
+- a request past the cache (`cache: 'reload'`, `'no-cache'`, `'no-store'`):
+  the live layer refetches changed files that way;
+- a file the dev [live layer](live-layer.md) serves now, whose bytes differ
+  from the release's under the same `?v=`. The worker learns it from an
+  answer with `X-FirstMate-Live: 1` and from `live-assets.js`, which sends the
+  layer's list (`{ type: 'live', paths }`) on every `hello` and `changed`;
+  only that list takes a file off again. The list is kept in `meta` (`live`).
 
 `index.php` and `mobile/index.php` send two headers (`portal/offline-shell.php`)
 and load `platform-offline.js` first, right after `window.__APP`:

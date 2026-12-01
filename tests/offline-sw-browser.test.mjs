@@ -759,6 +759,55 @@ test('loose files, which another release lane ships, are kept as served: the net
   });
 });
 
+test('a file whose ?v= names its bytes is answered from the set without the network; a new ?v=, a hand-written one, a reload and a live file are not', async () => {
+  await withBrowser(async (s, context) => {
+    const page = await openPortal(context, s);
+    await check(page);
+    const path = '/libraries/demo/app.js';
+    const v = (text) => sha(Buffer.from(text)).slice(0, 16);           // what portalAssetVersion writes
+    const r1 = "window.demo = 'app r1';";
+    const load = (url, cache = 'default') => page.evaluate(async ([url, cache]) => { const response = await fetch(url, { cache }); return { text: await response.text(), cached: response.headers.get('x-fm-cache'), offline: response.headers.get('x-fm-offline') }; }, [url, cache]);
+    const asked = async (url, cache) => { const mark = s.log.length; const answer = await load(url, cache); return Object.assign(answer, { network: s.requests('GET', path, mark).length }); };
+
+    // The release's bytes, by their hash: from the set, twice, and the server never hears of it.
+    assert.deepEqual(await asked(`${path}?v=${v(r1)}`), { text: r1, cached: 'set', offline: null, network: 0 });
+    assert.deepEqual(await asked(`${path}?v=${v(r1)}`), { text: r1, cached: 'set', offline: null, network: 0 });
+    // A new release's bytes under a new ?v=, before its set is downloaded: the network's, never the older copy.
+    const r2 = "window.demo = 'app r2';";
+    s.files[path] = r2;
+    assert.deepEqual(await asked(`${path}?v=${v(r2)}`), { text: r2, cached: null, offline: null, network: 1 });
+    // A hand-written ?v= or one with another parameter proves nothing: network first, as before.
+    assert.deepEqual(await asked(`${path}?v=20261201-fix`), { text: r2, cached: null, offline: null, network: 1 });
+    assert.deepEqual(await asked(`${path}?v=${v(r1)}&live=abc`), { text: r2, cached: null, offline: null, network: 1 });
+    // A request past the cache (the live layer refetches with `reload`) goes to the network.
+    assert.equal((await asked(`${path}?v=${v(r1)}`, 'reload')).network, 1);
+    // The set's copy follows the new release once it is active.
+    assert.deepEqual(await check(page), { release: 'r1', status: 'ready', progress: 1 });
+    s.release = 'r2';
+    assert.deepEqual(await check(page), { release: 'r2', status: 'ready', progress: 1 });
+    assert.deepEqual(await asked(`${path}?v=${v(r2)}`), { text: r2, cached: 'set', offline: null, network: 0 });
+
+    // The dev live layer serves other bytes under the release's ?v=: once the network has said so, always the network.
+    const live = "window.demo = 'app live';";
+    s.files[path] = live; s.live.add(path);
+    assert.deepEqual(await asked(`${path}?v=${v(r2)}`, 'reload'), { text: live, cached: null, offline: null, network: 1 });
+    assert.deepEqual(await asked(`${path}?v=${v(r2)}`), { text: live, cached: null, offline: null, network: 1 });
+    // The layer's own list (live-assets.js tells the worker on every hello and change) is what takes a file off again.
+    const tell = (paths) => page.evaluate((paths) => new Promise((resolve) => {
+      const id = 'live-' + Math.random();
+      const listen = (event) => { if (event.data && event.data.re === id) { navigator.serviceWorker.removeEventListener('message', listen); resolve(event.data.result); } };
+      navigator.serviceWorker.addEventListener('message', listen);
+      navigator.serviceWorker.controller.postMessage({ fm: 'offline', id, type: 'live', paths });
+    }), paths);
+    assert.equal(await tell([]), 0);
+    s.files[path] = r2; s.live.delete(path);
+    assert.deepEqual(await asked(`${path}?v=${v(r2)}`), { text: r2, cached: 'set', offline: null, network: 0 });
+    assert.equal(await tell([path]), 1);
+    assert.equal((await asked(`${path}?v=${v(r2)}`)).network, 1, 'a file the layer lists is asked of the network');
+    assert.deepEqual((await device(page)).meta.live, [path], 'kept for the next start of the worker');
+  });
+});
+
 test('the kill switch: enabled false removes the caches and the worker, from the worker and from the page', async () => {
   await withBrowser(async (s, context) => {
     s.api = (request) => (request.path === '/v1/projects/p1' ? { json: { project: { id: 'p1' } } } : null);
