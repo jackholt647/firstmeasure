@@ -16113,7 +16113,13 @@
     "m_c807a71e1c06f5": "Add",
     "m_28f36da5fa2631": "Snoozed until tomorrow",
     "m_4004b71744b54e": "Undo",
-    "m_54fe29d1908de6": "Dismiss"
+    "m_54fe29d1908de6": "Dismiss",
+    "m_30ba130d2fab2a": "Tomorrow",
+    "m_d9cb8275dfb52b": "Next week",
+    "m_38d3e41f9e3654": "Due date",
+    "m_448cd56f471fb4": "Pick a date",
+    "m_fc2b6a381eb7dd": "Add a time (optional)",
+    "m_e0e35c2dc9e04c": "Due time (optional)"
   },
   "platform-schedule-view": {
     "m_e36c5a08a12e11": "Confirm and save appointment",
