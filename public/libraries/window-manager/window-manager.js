@@ -9,14 +9,25 @@
     const candidates = new Set();
     const selector = '[data-fm-window-backdrop],[data-fm-modal-id],dialog,[class*="overlay"],[class*="backdrop"],[class*="modal"]';
     const preference = root.matchMedia('(prefers-reduced-transparency: reduce)');
+    let phone = root.matchMedia('(max-width: 760px)');
+    try { phone = root.top.matchMedia('(max-width: 760px)'); } catch (_) {}
     let scheduled = false, graphics = null, override = 'auto', serial = 0;
     const nativeOrder = new WeakMap();
+    // What an overlay paints before our styling hides it, read while it carried none and kept while its class and
+    // inline paint stay the same: measuring never has to strip and restyle a marked overlay first (GP-438).
+    const paints = new WeakMap();
+    // What a change can matter to. `marks`: the candidates. `edge` (a child document): what is under its left edge.
+    // `holders`: elements a candidate sits in (a class change there can make it an overlay); `shows`: elements an
+    // overlay sits in (a style or hidden change there can show, hide or resize it); `edgeChain`: the edge's elements.
+    let marks = true, edge = true, holders = new Set(), shows = new Set(), edgeChain = new Set(), foremost = null, topDialog = null;
+    let sleeping = null;
+    const inFrame = (() => { try { return !!root.frameElement; } catch (_) { return false; } })();
     try { override = root.localStorage.getItem('fm-backdrop-effect') || 'auto'; } catch (_) {}
     const style = document.createElement('style'); style.id = 'fm-backdrop-styles';
     style.textContent = `
 [data-fm-backdrop]{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 [data-fm-backdrop="active"],dialog[data-fm-native-backdrop="active"]::backdrop{background:rgba(11,16,24,.58)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-html[data-fm-backdrop-effect="blur"] [data-fm-backdrop="active"],html[data-fm-backdrop-effect="blur"] dialog[data-fm-native-backdrop="active"]::backdrop{background:rgba(11,16,24,.58)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important}
+html[data-fm-backdrop-effect="blur"] [data-fm-backdrop="active"]:not([data-fm-window-cover]),html[data-fm-backdrop-effect="blur"] dialog[data-fm-native-backdrop="active"]::backdrop{background:rgba(11,16,24,.58)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important}
 [data-fm-child-backdrop="on"],[data-fm-child-backdrop="fading"]{transition:border-color .3s,background-color .3s}
 [data-fm-child-backdrop="on"]{border-color:var(--fm-child-backdrop)!important;background-color:var(--fm-child-backdrop)!important}
 [data-fm-child-backdrop="on"]>iframe{opacity:.999}
@@ -28,6 +39,8 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       if (preference.matches || override === 'dim') return 'dim';
       if (!root.CSS?.supports?.('backdrop-filter','blur(8px)') && !root.CSS?.supports?.('-webkit-backdrop-filter','blur(8px)')) return 'dim';
       if (override === 'blur') return 'blur';
+      // A phone dims: a blurred layer the size of the screen costs its GPU on every frame (GP-438).
+      if (phone.matches) return 'dim';
       // CSS support alone says nothing about graphics performance. Refuse
       // known software renderers and major caveats, and immediately free the
       // probe. This is a conservative hint, not a CSS GPU capability API.
@@ -46,47 +59,97 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       }
       return graphics ? 'blur' : 'dim';
     }
+    // Whether `node` (or anything in it) is a candidate; new ones are kept.
     function collect(node){
-      if (!(node instanceof root.Element)) return;
-      if (node.matches(selector)) candidates.add(node);
-      node.querySelectorAll(selector).forEach(el => candidates.add(el));
+      if (!(node instanceof root.Element)) return false;
+      let found = false;
+      if (node.matches(selector)) { candidates.add(node); found = true; }
+      if (node.firstElementChild) node.querySelectorAll(selector).forEach(el => { candidates.add(el); found = true; });
+      return found;
     }
-    function refresh(){
-      scheduled = false;
-      const overlays = [], dialogs = [];
+    // An attribute names only its own element: whether it became a candidate.
+    function adopt(el){ if (!el.matches(selector)) return false; candidates.add(el); return true; }
+    // What can change an overlay's own paint. Anything else in its inline style (a drag's transform) does not.
+    function paintKey(el){
+      const inline = el.style;
+      return `${el.getAttribute('class') || ''}\n${inline.backgroundColor}\n${inline.backdropFilter}\n${inline.background}\n${/--|var\(/.test(inline.cssText) ? inline.cssText : ''}`;
+    }
+    function translucentOf(color){
+      const alpha = String(color).match(/rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/);
+      return !!alpha && Number(alpha[1]) > 0 && Number(alpha[1]) < 1;
+    }
+    function climb(el, into){ for (let node = el.parentElement; node && !into.has(node); node = node.parentElement) into.add(node); }
+    // Reads first, then writes: one style and layout pass for the whole document, never one per overlay.
+    function mark(){
+      const overlays = [], dialogs = [], wanted = new Map(), nextHolders = new Set(), nextShows = new Set();
+      // A marked overlay whose own class or paint changed is measured bare again; all of them are stripped together.
+      const stale = [];
       for (const el of candidates) {
         if (!el.isConnected) { candidates.delete(el); continue; }
+        if (el.localName !== 'dialog' && el.hasAttribute('data-fm-backdrop') && (el.dataset.fmWindowBackdrop === 'off' || paints.get(el)?.key !== paintKey(el))) stale.push(el);
+      }
+      stale.forEach(el => el.removeAttribute('data-fm-backdrop'));
+      for (const el of candidates) {
+        climb(el, nextHolders);
         if (el.localName === 'dialog') {
           if (el.matches(':modal')) {
             if (!nativeOrder.has(el)) nativeOrder.set(el, ++serial);
             dialogs.push(el);
-          } else { nativeOrder.delete(el); el.removeAttribute('data-fm-native-backdrop'); }
+          } else { nativeOrder.delete(el); wanted.set(el, null); }
           continue;
         }
-        // Remove our styling before measuring the app's original semantics.
         // Only translucent viewport overlays qualify; menus, cards and sheets
         // that do not cover the document retain their own visual treatment.
-        el.removeAttribute('data-fm-backdrop');
-        if (el.dataset.fmWindowBackdrop === 'off') continue;
+        if (el.dataset.fmWindowBackdrop === 'off') { wanted.set(el, null); continue; }
         const css = root.getComputedStyle(el), box = el.getBoundingClientRect();
-        const visible = css.display !== 'none' && css.visibility !== 'hidden' && !el.hidden && box.width > 0 && box.height > 0;
-        const alpha = css.backgroundColor.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/);
-        const translucent = alpha && Number(alpha[1]) > 0 && Number(alpha[1]) < 1;
-        const filtered = css.backdropFilter && css.backdropFilter !== 'none';
-        const covers = box.width >= root.innerWidth * .85 && box.height >= root.innerHeight * .85;
+        let paint = el.hasAttribute('data-fm-backdrop') ? paints.get(el) : null;
+        if (!paint) { paint = {key:paintKey(el), translucent:translucentOf(css.backgroundColor), filtered:!!css.backdropFilter && css.backdropFilter !== 'none'}; paints.set(el, paint); }
         const managed = el.hasAttribute('data-fm-modal-id') || el.dataset.fmWindowBackdrop === 'modal';
-        if (visible && covers && ['fixed','absolute'].includes(css.position) && (managed || (css.pointerEvents !== 'none' && (translucent || filtered)))) {
-          overlays.push({el,z:Number(css.zIndex) || 0});
-        }
+        const overlay = ['fixed','absolute'].includes(css.position) && (managed || paint.translucent || paint.filtered);
+        wanted.set(el, null);
+        if (!overlay) continue;
+        nextShows.add(el); climb(el, nextShows);
+        const visible = css.display !== 'none' && css.visibility !== 'hidden' && !el.hidden && box.width > 0 && box.height > 0;
+        const covers = box.width >= root.innerWidth * .85 && box.height >= root.innerHeight * .85;
+        if (visible && covers && (managed || css.pointerEvents !== 'none')) overlays.push({el,z:Number(css.zIndex) || 0});
       }
+      holders = nextHolders; shows = nextShows;
       overlays.sort((a,b) => a.z-b.z || (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-      const foremost = dialogs.length ? null : overlays.at(-1)?.el;
-      overlays.forEach(({el}) => el.dataset.fmBackdrop = el === foremost ? 'active' : 'inactive');
+      foremost = dialogs.length ? null : overlays.at(-1)?.el || null;
+      overlays.forEach(({el}) => wanted.set(el, el === foremost ? 'active' : 'inactive'));
       dialogs.sort((a,b) => nativeOrder.get(a)-nativeOrder.get(b));
-      dialogs.forEach(el => el.dataset.fmNativeBackdrop = el === dialogs.at(-1) ? 'active' : 'inactive');
-      if (overlays.length || dialogs.length) document.documentElement.dataset.fmBackdropEffect = effect();
+      topDialog = dialogs.at(-1) || null;
+      const fx = overlays.length || dialogs.length ? effect() : null;
+      for (const [el, value] of wanted) {
+        const name = el.localName === 'dialog' ? 'data-fm-native-backdrop' : 'data-fm-backdrop';
+        if (el.getAttribute(name) !== value) { if (value === null) el.removeAttribute(name); else el.setAttribute(name, value); }
+      }
+      dialogs.forEach(el => { const value = el === topDialog ? 'active' : 'inactive'; if (el.dataset.fmNativeBackdrop !== value) el.dataset.fmNativeBackdrop = value; });
+      if (fx && document.documentElement.dataset.fmBackdropEffect !== fx) document.documentElement.dataset.fmBackdropEffect = fx;
+    }
+    // A hidden frame (the spare, a minimized project window) draws nothing: it waits until it is shown (GP-438).
+    function frameHidden(){
+      let frame = null;
+      try { frame = root.frameElement; } catch (_) {}
+      return !!frame && (frame.style.visibility === 'hidden' || !!frame.closest('[hidden],.fm-project-spare'));
+    }
+    function sleep(){
+      if (sleeping) return;
+      // Asleep it takes no records at all (a spare boots its whole portal meanwhile); awake, it looks again.
+      observer.disconnect();
+      sleeping = new MutationObserver(() => { if (frameHidden()) return; sleeping.disconnect(); sleeping = null; watch(); });
+      try { for (let node = root.frameElement; node && node.localName !== 'html'; node = node.parentElement) sleeping.observe(node, {attributes:true, attributeFilter:['style','class','hidden']}); } catch (_) {}
+    }
+    function refresh(){
+      scheduled = false;
+      if (sleeping) return;
+      if (inFrame && frameHidden()) { sleep(); return; }
+      const changed = marks;
+      if (marks) { marks = false; mark(); }
+      if (!inFrame || !(changed || edge)) { edge = false; return; }
+      edge = false;
       const host = ownerHost();
-      if (host) { const edge = edgeTint(dialogs.at(-1), foremost); tellOwner(host, edge.tint, edge.fading); }
+      if (host) { const next = edgeTint(topDialog, foremost); tellOwner(host, next.tint, next.fading); }
     }
     // A child document's backdrop stops at its own viewport, so the owner's frame around the iframe (a project
     // window's border and background) would stay bright around a dimmed workspace (FM-609). Tell the owner the
@@ -117,11 +180,14 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
     // {tint, fading}: fading when the layer on the edge is fading out, so the frame fades back with it rather than
     // after it.
     function edgeTint(dialog, foremost){
+      edgeChain = new Set();
       if (dialog) return {tint:onWhite(root.getComputedStyle(dialog,'::backdrop').backgroundColor), fading:false};
       let fading = false;
       for (let el = document.elementFromPoint(0, root.innerHeight / 2); el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
         const css = root.getComputedStyle(el), box = el.getBoundingClientRect();
         if (!['fixed','absolute'].includes(css.position) || box.width < root.innerWidth * .85 || box.height < root.innerHeight * .85) continue;
+        // A change to this layer or what holds it (its opacity) changes the edge; one to what lies in it does not.
+        if (!edgeChain.has(el)) { edgeChain.add(el); climb(el, edgeChain); }
         const alpha = css.backgroundColor.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/);
         if (!alpha || !(Number(alpha[1]) > 0 && Number(alpha[1]) < 1)) continue;
         const tint = onWhite(css.backgroundColor, opacityOf(el));
@@ -138,35 +204,54 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       host.setAttribute('data-fm-child-backdrop', tint ? 'on' : fading ? 'fading' : 'off');
       if (tint) host.style.setProperty('--fm-child-backdrop', tint); else host.style.removeProperty('--fm-child-backdrop');
     }
-    function schedule(){ if (!scheduled) { scheduled = true; root.requestAnimationFrame(refresh); } }
+    function schedule(){ if (!scheduled && !sleeping) { scheduled = true; root.requestAnimationFrame(refresh); } }
+    function all(){ marks = edge = true; schedule(); }
+    // A change that might put a new layer on a child document's edge (an app's own scrim, shown by a class or
+    // inserted) is checked when the page is idle, not on every frame of a gesture.
+    let idle = 0;
+    function soon(){
+      if (idle) return;
+      const run = () => { idle = 0; edge = true; schedule(); };
+      idle = root.requestIdleCallback ? root.requestIdleCallback(run, {timeout:250}) : root.setTimeout(run, 120);
+    }
+    // Only changes that can make, remove, show or hide an overlay (or change what a child document's edge shows)
+    // refresh. A drag's inline style or a spinner's class anywhere else costs nothing (GP-438).
     const observer = new MutationObserver(records => {
-      let changed = false;
       for (const record of records) {
-        if (record.type === 'childList') { record.addedNodes.forEach(collect); changed = true; }
-        else {
-          if(record.attributeName === 'open' && record.target.localName === 'dialog') {
-            if(record.target.matches(':modal'))nativeOrder.set(record.target,++serial);
-            else nativeOrder.delete(record.target);
-          }
-          collect(record.target); changed = true;
+        const target = record.target, name = record.attributeName;
+        if (record.type === 'childList') {
+          for (const node of record.addedNodes) if (collect(node)) marks = true; else if (inFrame && node.nodeType === 1) soon();
+          for (const node of record.removedNodes) if (node.nodeType === 1) { if (candidates.has(node) || holders.has(node)) marks = true; else if (edgeChain.has(node)) edge = true; else if (inFrame) soon(); }
+          continue;
         }
+        if (name === 'open' && target.localName === 'dialog') {
+          if (target.matches(':modal')) nativeOrder.set(target, ++serial); else nativeOrder.delete(target);
+          marks = true; continue;
+        }
+        if (candidates.has(target) || (name === 'class' ? holders.has(target) : shows.has(target)) || (name !== 'style' && name !== 'hidden' && adopt(target))) { marks = true; continue; }
+        if (edgeChain.has(target)) edge = true; else if (inFrame && name !== 'style') soon();
       }
-      if (changed) schedule();
+      if (marks || edge) schedule();
     });
-    function start(){ collect(document.body); observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','open','data-fm-modal-id','data-fm-window-backdrop']}); schedule(); }
-    if (document.body) start(); else document.addEventListener('DOMContentLoaded',start,{once:true});
-    root.addEventListener('fm:modal-stack:changed',schedule);
-    root.addEventListener('resize',schedule);
+    function watch(){
+      if (sleeping) return;
+      if (!document.body) { document.addEventListener('DOMContentLoaded',watch,{once:true}); return; }
+      collect(document.body); observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','open','data-fm-modal-id','data-fm-window-backdrop']}); all();
+    }
+    watch();
+    root.addEventListener('fm:modal-stack:changed',all);
+    root.addEventListener('resize',all);
     root.addEventListener('pagehide',() => { const host = ownerHost(); if (host) tellOwner(host, ''); });
-    preference.addEventListener('change',schedule);
-    root.addEventListener('storage',event => { if (event.key === 'fm-backdrop-effect') { override = event.newValue || 'auto'; schedule(); } });
-    return {refresh:schedule, setEffect(value){
+    preference.addEventListener('change',all);
+    phone.addEventListener?.('change',all);
+    root.addEventListener('storage',event => { if (event.key === 'fm-backdrop-effect') { override = event.newValue || 'auto'; all(); } });
+    return {refresh:all, setEffect(value){
       if (!['auto','blur','dim'].includes(value)) throw new Error('Unknown backdrop effect');
       override = value;
       try { root.localStorage.setItem('fm-backdrop-effect',value); } catch (_) {}
       // Same-origin embedded workspaces use the same preference immediately.
       document.querySelectorAll('iframe').forEach(frame => { try { frame.contentWindow.FirstMateWindows?.backdrops?.setEffect(value); } catch (_) {} });
-      schedule();
+      all();
     }};
   }
   // A minimized bar's tooltip (GP-153): its name, and under a divider what else identifies it (a project's
@@ -560,6 +645,9 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       const modal=win.visible && ['modal','fullscreen'].includes(win.mode);
       const target=win.ownedBackdrop || win.stackElement;
       if(target && target.dataset.fmWindowBackdrop !== (modal?'modal':'off'))target.dataset.fmWindowBackdrop=modal?'modal':'off';
+      // A window that fills the screen hides its backdrop: it dims (for the moment it slides in) but is never blurred (GP-438).
+      const cover=modal && win.mode==='fullscreen' && !win.sheet();
+      if(target && target.hasAttribute('data-fm-window-cover')!==cover)target.toggleAttribute('data-fm-window-cover',cover);
       if(win.ownedBackdrop)win.ownedBackdrop.hidden=!modal;
       announceCovering();
     }
