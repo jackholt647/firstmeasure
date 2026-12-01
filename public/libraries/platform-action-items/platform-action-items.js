@@ -1184,16 +1184,11 @@
         const time = cleanText(dueTimeInput?.value);
         const dateText = schedulePanel?.querySelector('[data-due-date-text]');
         const timeText = schedulePanel?.querySelector('[data-due-time-text]');
-        const today = todayDateValue();
         const day = parseDue(date).date;
         if (dateText) {
-          dateText.textContent = !day
-            ? (globalThis.PlatformLanguage?.text("platform-action-items","m_448cd56f471fb4","Pick a date") ?? "Pick a date")
-            : date === today
-              ? (globalThis.PlatformLanguage?.text("platform-action-items","m_23929ba4ba84dd","Today") ?? "Today")
-              : date === todayDateValue(addDays(new Date(), 1))
-                ? (globalThis.PlatformLanguage?.text("platform-action-items","m_30ba130d2fab2a","Tomorrow") ?? "Tomorrow")
-                : day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+          dateText.textContent = day
+            ? day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+            : (globalThis.PlatformLanguage?.text("platform-action-items","m_448cd56f471fb4","Pick a date") ?? "Pick a date");
           dateText.closest('.pai-schedule-field')?.classList.toggle('has-value', !!day);
         }
         if (timeText) {
@@ -1266,6 +1261,8 @@
           syncAssignToggle();
           if (schedulePanel) schedulePanel.hidden = true;
           if (assignPanel) assignPanel.hidden = true;
+          // The list is patched, not redrawn (GP-398), so this form stays: take it out of saving.
+          form.classList.remove('is-saving');
           await controller.load({ quiet: true });
         } catch (error) {
           form.classList.remove('is-saving');
