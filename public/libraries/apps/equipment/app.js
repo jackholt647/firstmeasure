@@ -546,10 +546,28 @@
     // facilities. The fleet view shows it at once; another view reads it when it next opens the fleet.
     const onEquipmentChanged = () => {
       if (destroyed) return;
-      state.types = null; state.categories = null; state.yards = null;
-      if (state.view === 'fleet') void loadFleet({ force:true });
+      // The fleet view reads its types and facilities again in the same read, keeping the drawn ones if it fails.
+      if (state.view === 'fleet') void loadFleet({ force:true, background:true, catalog:true });
+      else { state.types = null; state.categories = null; state.yards = null; }
     };
     window.addEventListener('fm:equipment:changed', onEquipmentChanged);
+
+    // GP-404: a background reload of the fleet (fm:equipment:changed) shows no loading state and compares what it read
+    // with what is drawn; it patches only the cards and filters that changed in the fleet body, never the app, and
+    // leaves an open drawer, manager or editor as it is (docs/architecture/incremental-refresh.md). Photo links are
+    // compared without their signature.
+    const fleetKey = () => JSON.stringify([state.units, state.types, state.categories, state.yards, state.departmentContext],
+      (key, value) => typeof value === 'string' && /^https?:\/\//.test(value) ? value.split('?')[0] : value);
+    const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
+    function patchFleet(){
+      if (destroyed) return;
+      const body = root.querySelector('.eq-body');
+      const patch = window.PlatformUI?.patchChildren;
+      if (state.view !== 'fleet' || !body || !patch) { render(); return; }
+      if (fleetKey() === state.fleetKey) return;
+      patch(body, fleetHtml(), { key:(node) => node.dataset?.eqOpen || null, added:(node) => { if (node.nodeType === 1) bindEvents(bindingRoot(node)); } });
+      state.fleetKey = fleetKey();
+    }
 
     const writeRoute = (history, patch, options = {}) => {
       if (!routed || Portal.navigation?.applying) return;
@@ -568,8 +586,9 @@
       void loadFunctions();
       if (state.loading && !options.force) return;
       if (state.drawer && !state.drawer.loading) preserveDrawerDraft();
+      const background = options.background === true && Array.isArray(state.units) && !!root.querySelector('.eq-body .eq-filters');
       state.loading = true;
-      render();
+      if (!background) render();
       try {
         const [unitsResult, typesResult, categoriesResult, yardsResult] = await Promise.all([
           window.EquipmentAPI.units(organizationId, {
@@ -577,9 +596,9 @@
             status: state.filters.status,
             query: state.filters.query,departmentId:state.filters.departmentId
           }),
-          state.types ? { types: state.types } : window.EquipmentAPI.types(organizationId),
-          state.categories ? { categories: state.categories } : window.EquipmentAPI.categories(organizationId),
-          state.yards ? { yards: state.yards } : window.EquipmentAPI.yards(organizationId)
+          state.types && !options.catalog ? { types: state.types } : window.EquipmentAPI.types(organizationId),
+          state.categories && !options.catalog ? { categories: state.categories } : window.EquipmentAPI.categories(organizationId),
+          state.yards && !options.catalog ? { yards: state.yards } : window.EquipmentAPI.yards(organizationId)
         ]);
         if (destroyed) return;
         if (state.drawer && state.drawer.mode !== 'view') preserveDrawerDraft();
@@ -594,11 +613,14 @@
         }
       } catch (error) {
         if (destroyed) return;
-        state.units = [];
-        showToast((globalThis.PlatformLanguage?.text("equipment","m_2813f320a63b94","Equipment") ?? "Equipment"), statusError(error, 'The fleet could not be loaded.'), false);
+        // A background reload that fails keeps the fleet that is drawn.
+        if (!background) {
+          state.units = [];
+          showToast((globalThis.PlatformLanguage?.text("equipment","m_2813f320a63b94","Equipment") ?? "Equipment"), statusError(error, 'The fleet could not be loaded.'), false);
+        }
       }
       state.loading = false;
-      render();
+      if (background) patchFleet(); else render();
     }
 
     async function loadUtilization(){
@@ -1891,6 +1913,7 @@
           ${cropHtml()}
         </div>`;
 
+      if (state.view === 'fleet') state.fleetKey = fleetKey();
       bindEvents();
       if (searchFocus) {
         const nextSearch = root.querySelector('[data-eq-filter="query"]');
@@ -1918,8 +1941,8 @@
       }
     }
 
-    function bindEvents(){
-      root.querySelectorAll('[data-eq-view]').forEach((button) => button.addEventListener('click', () => {
+    function bindEvents(scope = root){
+      scope.querySelectorAll('[data-eq-view]').forEach((button) => button.addEventListener('click', () => {
         const view = clean(button.dataset.eqView);
         if (view === state.view) return;
         state.view = view;
@@ -1931,7 +1954,7 @@
           render();
         }
       }));
-      root.querySelectorAll('[data-eq-filter]').forEach((input) => {
+      scope.querySelectorAll('[data-eq-filter]').forEach((input) => {
         const apply = () => {
           state.filters[input.dataset.eqFilter] = clean(input.value);
           void loadFleet({ force:true });
@@ -1945,15 +1968,15 @@
           });
         }
       });
-      root.querySelector('[data-eq-filters-toggle]')?.addEventListener('click', () => {
+      scope.querySelector('[data-eq-filters-toggle]')?.addEventListener('click', () => {
         state.filtersOpen = !state.filtersOpen;
         render();
       });
-      root.querySelectorAll('[data-eq-filters-clear]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-eq-filters-clear]').forEach((button) => button.addEventListener('click', () => {
         state.filters = { query:'', typeId:'', categoryId:'', status:'', departmentId:'' };
         void loadFleet({ force:true });
       }));
-      root.querySelectorAll('[data-eq-open]').forEach((card) => {
+      scope.querySelectorAll('[data-eq-open]').forEach((card) => {
         card.addEventListener('click', (event) => {
           void openUnit(card.dataset.eqOpen, { push:true });
         });
@@ -1963,18 +1986,18 @@
           void openUnit(card.dataset.eqOpen, { push:true });
         });
       });
-      root.querySelectorAll('[data-eq-add-unit]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-eq-add-unit]').forEach((button) => button.addEventListener('click', () => {
         state.drawer = { mode:'create', unit:{ status:'available', ownership:'owned' }, loading:false };
         render();
       }));
-      const drawerBack = root.querySelector('[data-eq-drawer-back]');
+      const drawerBack = scope.querySelector('[data-eq-drawer-back]');
       drawerBack?.addEventListener('mousedown', (event) => { if (event.target === drawerBack) closeDrawer(); });
-      root.querySelector('[data-eq-drawer-close]')?.addEventListener('click', () => closeDrawer());
-      root.querySelector('[data-eq-drawer-cancel]')?.addEventListener('click', () => {
+      scope.querySelector('[data-eq-drawer-close]')?.addEventListener('click', () => closeDrawer());
+      scope.querySelector('[data-eq-drawer-cancel]')?.addEventListener('click', () => {
         if (state.drawer?.mode === 'create') closeDrawer();
         else { state.drawer.mode = 'view'; render(); }
       });
-      root.querySelector('[data-eq-drawer-checkout]')?.addEventListener('click', async () => {
+      scope.querySelector('[data-eq-drawer-checkout]')?.addEventListener('click', async () => {
         const unit = state.drawer?.unit;
         if (!unit) return;
         try {
@@ -1987,7 +2010,7 @@
           showToast((globalThis.PlatformLanguage?.text("equipment","m_2813f320a63b94","Equipment") ?? "Equipment"), statusError(error, 'The unit could not be checked out.'), false);
         }
       });
-      root.querySelector('[data-eq-drawer-checkin]')?.addEventListener('click', async () => {
+      scope.querySelector('[data-eq-drawer-checkin]')?.addEventListener('click', async () => {
         const unit = state.drawer?.unit;
         if (!unit) return;
         try {
@@ -2000,17 +2023,17 @@
           showToast((globalThis.PlatformLanguage?.text("equipment","m_2813f320a63b94","Equipment") ?? "Equipment"), statusError(error, 'The unit could not be checked in.'), false);
         }
       });
-      root.querySelector('[data-eq-drawer-save]')?.addEventListener('click', () => void saveDrawer(root));
-      root.querySelector('[data-eq-drawer-archive]')?.addEventListener('click', () => void archiveDrawerUnit());
-      root.querySelectorAll('[data-eq-input]').forEach((input) => input.addEventListener('input', () => {
+      scope.querySelector('[data-eq-drawer-save]')?.addEventListener('click', () => void saveDrawer(root));
+      scope.querySelector('[data-eq-drawer-archive]')?.addEventListener('click', () => void archiveDrawerUnit());
+      scope.querySelectorAll('[data-eq-input]').forEach((input) => input.addEventListener('input', () => {
         const field = input.closest('.eq-field');
         field?.classList.remove('invalid');
         field?.querySelector('[data-eq-unit-field-error]')?.classList.remove('show');
         input.removeAttribute('aria-invalid');
         root.querySelector('[data-eq-unit-form-error]')?.classList.remove('show');
       }));
-      root.querySelector('[data-eq-input="ownership"]')?.addEventListener('change', () => { preserveDrawerDraft(); render(); });
-      root.querySelector('[data-eq-input="type_id"]')?.addEventListener('change', (event) => {
+      scope.querySelector('[data-eq-input="ownership"]')?.addEventListener('change', () => { preserveDrawerDraft(); render(); });
+      scope.querySelector('[data-eq-input="type_id"]')?.addEventListener('change', (event) => {
         preserveDrawerDraft();
         if (event.currentTarget.value === '__new__') {
           state.drawer.unit.type_id = '';
@@ -2019,7 +2042,7 @@
           render();
         }
       });
-      root.querySelector('[data-eq-input="yard_id"]')?.addEventListener('change', (event) => {
+      scope.querySelector('[data-eq-input="yard_id"]')?.addEventListener('change', (event) => {
         preserveDrawerDraft();
         if (event.currentTarget.value === '__new__') {
           openCatalogEditor('yard', 'drawer');
@@ -2027,7 +2050,7 @@
           render();
         }
       });
-      const photoTile = root.querySelector('[data-eq-photo-pick]');
+      const photoTile = scope.querySelector('[data-eq-photo-pick]');
       photoTile?.addEventListener('click', (event) => {
         if (event.target.closest?.('[data-eq-photo-crop]')) return;
         window.clearTimeout(state.photoClickTimer);
@@ -2045,22 +2068,22 @@
         state.photoClickTimer = null;
         void recropUnitPhoto();
       });
-      root.querySelector('[data-eq-photo-crop]')?.addEventListener('click', (event) => {
+      scope.querySelector('[data-eq-photo-crop]')?.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
         window.clearTimeout(state.photoClickTimer);
         state.photoClickTimer = null;
         void recropUnitPhoto();
       });
-      root.querySelector('[data-eq-pickup-note-add]')?.addEventListener('click', () => {
+      scope.querySelector('[data-eq-pickup-note-add]')?.addEventListener('click', () => {
         preserveDrawerDraft(); const acquisition = obj(state.drawer.unit.acquisition); const pickup = obj(acquisition.pickup_condition);
         state.drawer.unit.acquisition = { ...acquisition, pickup_condition:{ ...pickup, notes:[...arr(pickup.notes), ''] } }; render();
       });
-      root.querySelectorAll('[data-eq-pickup-note-remove]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-eq-pickup-note-remove]').forEach((button) => button.addEventListener('click', () => {
         preserveDrawerDraft(); const acquisition = obj(state.drawer.unit.acquisition); const pickup = obj(acquisition.pickup_condition); const notes = arr(pickup.notes).slice(); notes.splice(Number(button.dataset.eqPickupNoteRemove), 1);
         state.drawer.unit.acquisition = { ...acquisition, pickup_condition:{ ...pickup, notes } }; render(); queueUnitAutosave(true);
       }));
-      root.querySelector('[data-eq-pickup-media-add]')?.addEventListener('click', () => {
+      scope.querySelector('[data-eq-pickup-media-add]')?.addEventListener('click', () => {
         preserveDrawerDraft(); const picker = document.createElement('input'); picker.type = 'file'; picker.accept = 'image/*,video/*'; picker.multiple = true;
         picker.addEventListener('change', async () => {
           const files = [...(picker.files || [])]; if (!files.length) return;
@@ -2079,53 +2102,53 @@
           } catch (error) { showToast('Pickup condition', statusError(error, 'The condition media could not be uploaded.'), false); } finally { drawer.uploading = false; }
         }); picker.click();
       });
-      root.querySelectorAll('[data-eq-pickup-media-remove]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-eq-pickup-media-remove]').forEach((button) => button.addEventListener('click', () => {
         preserveDrawerDraft(); const acquisition = obj(state.drawer.unit.acquisition); const pickup = obj(acquisition.pickup_condition); const media = arr(pickup.media).slice(); media.splice(Number(button.dataset.eqPickupMediaRemove), 1);
         state.drawer.unit.acquisition = { ...acquisition, pickup_condition:{ ...pickup, media } }; render(); queueUnitAutosave(true);
       }));
 
-      root.querySelectorAll('[data-eq-crop-close]').forEach((button) => button.addEventListener('click', closePhotoCrop));
-      root.querySelector('[data-eq-crop-apply]')?.addEventListener('click', () => void applyPhotoCrop());
-      root.querySelector('[data-eq-crop-zoom]')?.addEventListener('input', (event) => { if (state.crop) { state.crop.zoom = Number(event.currentTarget.value) || 1; drawPhotoCrop(); } });
-      const cropStage = root.querySelector('[data-eq-crop-stage]');
+      scope.querySelectorAll('[data-eq-crop-close]').forEach((button) => button.addEventListener('click', closePhotoCrop));
+      scope.querySelector('[data-eq-crop-apply]')?.addEventListener('click', () => void applyPhotoCrop());
+      scope.querySelector('[data-eq-crop-zoom]')?.addEventListener('input', (event) => { if (state.crop) { state.crop.zoom = Number(event.currentTarget.value) || 1; drawPhotoCrop(); } });
+      const cropStage = scope.querySelector('[data-eq-crop-stage]');
       cropStage?.addEventListener('pointerdown', (event) => { if (!state.crop) return; state.crop.dragging = true; state.crop.lastX = event.clientX; state.crop.lastY = event.clientY; cropStage.setPointerCapture?.(event.pointerId); });
       cropStage?.addEventListener('pointermove', (event) => { if (!state.crop?.dragging) return; const dx = event.clientX - state.crop.lastX; const dy = event.clientY - state.crop.lastY; state.crop.lastX = event.clientX; state.crop.lastY = event.clientY; state.crop.focusX = Math.max(0, Math.min(1, state.crop.focusX - dx / 240)); state.crop.focusY = Math.max(0, Math.min(1, state.crop.focusY - dy / 180)); drawPhotoCrop(); });
       cropStage?.addEventListener('pointerup', () => { if (state.crop) state.crop.dragging = false; });
 
-      root.querySelectorAll('[data-eq-types-open]').forEach((button) => button.addEventListener('click', () => { state.typesOpen = true; state.typesShowArchived = false; render(); }));
-      const typesBack = root.querySelector('[data-eq-types-back]');
+      scope.querySelectorAll('[data-eq-types-open]').forEach((button) => button.addEventListener('click', () => { state.typesOpen = true; state.typesShowArchived = false; render(); }));
+      const typesBack = scope.querySelector('[data-eq-types-back]');
       typesBack?.addEventListener('mousedown', (event) => { if (event.target === typesBack) { state.typesOpen = false; render(); } });
-      root.querySelector('[data-eq-types-close]')?.addEventListener('click', () => { state.typesOpen = false; render(); });
-      root.querySelector('[data-eq-type-add]')?.addEventListener('click', () => openCatalogEditor('type', 'types'));
-      root.querySelectorAll('[data-eq-type-edit]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelector('[data-eq-types-close]')?.addEventListener('click', () => { state.typesOpen = false; render(); });
+      scope.querySelector('[data-eq-type-add]')?.addEventListener('click', () => openCatalogEditor('type', 'types'));
+      scope.querySelectorAll('[data-eq-type-edit]').forEach((button) => button.addEventListener('click', () => {
         const type = arr(state.types).find((entry) => clean(entry.id) === button.dataset.eqTypeEdit);
         if (!type) return;
         openCatalogEditor('type', 'types', type);
       }));
-      root.querySelectorAll('[data-eq-type-archive]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-eq-type-archive]').forEach((button) => button.addEventListener('click', () => {
         const type = arr(state.types).find((entry) => clean(entry.id) === button.dataset.eqTypeArchive);
         if (!type) return;
         openArchiveConfirm('type', type);
       }));
-      root.querySelector('[data-eq-types-archive-view]')?.addEventListener('click', () => void showCatalogArchive('type'));
-      root.querySelector('[data-eq-types-active]')?.addEventListener('click', () => { state.typesShowArchived = false; render(); });
-      root.querySelectorAll('[data-eq-type-restore]').forEach((button) => button.addEventListener('click', () => { const type = arr(state.types).find((entry) => clean(entry.id) === button.dataset.eqTypeRestore); if (type) void restoreCatalogEntity('type', type); }));
-      root.querySelectorAll('[data-eq-yards-open]').forEach((button) => button.addEventListener('click', () => { state.yardsOpen = true; state.yardsShowArchived = false; render(); }));
-      const yardsBack = root.querySelector('[data-eq-yards-back]');
+      scope.querySelector('[data-eq-types-archive-view]')?.addEventListener('click', () => void showCatalogArchive('type'));
+      scope.querySelector('[data-eq-types-active]')?.addEventListener('click', () => { state.typesShowArchived = false; render(); });
+      scope.querySelectorAll('[data-eq-type-restore]').forEach((button) => button.addEventListener('click', () => { const type = arr(state.types).find((entry) => clean(entry.id) === button.dataset.eqTypeRestore); if (type) void restoreCatalogEntity('type', type); }));
+      scope.querySelectorAll('[data-eq-yards-open]').forEach((button) => button.addEventListener('click', () => { state.yardsOpen = true; state.yardsShowArchived = false; render(); }));
+      const yardsBack = scope.querySelector('[data-eq-yards-back]');
       yardsBack?.addEventListener('mousedown', (event) => { if (event.target === yardsBack) { state.yardsOpen = false; render(); } });
-      root.querySelector('[data-eq-yards-close]')?.addEventListener('click', () => { state.yardsOpen = false; render(); });
-      root.querySelector('[data-eq-yard-add]')?.addEventListener('click', () => openCatalogEditor('yard', 'yards'));
-      root.querySelectorAll('[data-eq-yard-edit]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelector('[data-eq-yards-close]')?.addEventListener('click', () => { state.yardsOpen = false; render(); });
+      scope.querySelector('[data-eq-yard-add]')?.addEventListener('click', () => openCatalogEditor('yard', 'yards'));
+      scope.querySelectorAll('[data-eq-yard-edit]').forEach((button) => button.addEventListener('click', () => {
         const yard = arr(state.yards).find((entry) => clean(entry.id) === button.dataset.eqYardEdit); if (!yard) return;
         openCatalogEditor('yard', 'yards', yard);
       }));
-      root.querySelectorAll('[data-eq-yard-archive]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-eq-yard-archive]').forEach((button) => button.addEventListener('click', () => {
         const yard = arr(state.yards).find((entry) => clean(entry.id) === button.dataset.eqYardArchive); if (!yard) return;
         openArchiveConfirm('yard', yard);
       }));
-      root.querySelector('[data-eq-yards-archive-view]')?.addEventListener('click', () => void showCatalogArchive('yard'));
-      root.querySelector('[data-eq-yards-active]')?.addEventListener('click', () => { state.yardsShowArchived = false; render(); });
-      root.querySelectorAll('[data-eq-yard-restore]').forEach((button) => button.addEventListener('click', () => { const yard = arr(state.yards).find((entry) => clean(entry.id) === button.dataset.eqYardRestore); if (yard) void restoreCatalogEntity('yard', yard); }));
+      scope.querySelector('[data-eq-yards-archive-view]')?.addEventListener('click', () => void showCatalogArchive('yard'));
+      scope.querySelector('[data-eq-yards-active]')?.addEventListener('click', () => { state.yardsShowArchived = false; render(); });
+      scope.querySelectorAll('[data-eq-yard-restore]').forEach((button) => button.addEventListener('click', () => { const yard = arr(state.yards).find((entry) => clean(entry.id) === button.dataset.eqYardRestore); if (yard) void restoreCatalogEntity('yard', yard); }));
     }
 
     const handle = {

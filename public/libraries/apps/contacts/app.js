@@ -505,20 +505,47 @@
   function renderResults(){
     const root = state.root?.querySelector('[data-ct-results]');
     if (!root) return;
+    root.innerHTML = resultsHtml();
+    state.drawnKey = drawnKey();
+    bindResultActions(root);
+  }
+
+  // GP-404: a background reload (fm:projects:refresh on every project window close, fm:contact-tags:updated) shows
+  // no loading state and compares what it read with what is drawn; it patches only the contact rows and cards that
+  // changed and the counts in the header, never the app (docs/architecture/incremental-refresh.md).
+  const drawnKey = () => JSON.stringify([state.contacts, state.tagCatalog, state.projects.length],
+    (key, value) => typeof value === 'string' && /^https?:\/\//.test(value) ? value.split('?')[0] : value);
+  const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
+  function patchResults(){
+    const root = state.root?.querySelector('[data-ct-results]');
+    if (!root) return;
+    if (drawnKey() === state.drawnKey) return;
+    const patch = window.PlatformUI?.patchChildren;
+    if (!patch) { renderResults(); return; }
+    patch(root, resultsHtml(), { key:(node) => node.dataset?.ctContact || null, added:(node) => { if (node.nodeType === 1) bindResultActions(bindingRoot(node)); } });
+    state.drawnKey = drawnKey();
+    const visibleCount = sortedContacts().length;
+    const caption = state.root.querySelector('.ct-title span');
+    const captionText = sharingView()?.incoming.length ? `${visibleCount} contact${visibleCount===1?'':'s'}`
+      : (globalThis.PlatformLanguage?.text("contacts","m_afe03e23d17afb",`${visibleCount} contact${visibleCount === 1 ? '' : 's'} from ${state.projects.length} project${state.projects.length === 1 ? '' : 's'}`,{v0:String(visibleCount),v1:visibleCount === 1 ? '' : 's',v2:String(state.projects.length),v3:state.projects.length === 1 ? '' : 's'}) ?? `${visibleCount} contact${visibleCount === 1 ? '' : 's'} from ${state.projects.length} project${state.projects.length === 1 ? '' : 's'}`);
+    if (caption && caption.textContent !== captionText) caption.textContent = captionText;
+    const mobileCount = state.root.querySelector('.ct-mobile-count');
+    const mobileText = globalThis.PlatformLanguage?.text("contacts","contacts_mobile_count",`${visibleCount} contact${visibleCount === 1 ? '' : 's'}`,{v0:String(visibleCount),v1:visibleCount === 1 ? '' : 's'}) ?? `${visibleCount} contact${visibleCount === 1 ? '' : 's'}`;
+    if (mobileCount && mobileCount.textContent !== mobileText) mobileCount.textContent = mobileText;
+  }
+
+  function resultsHtml(){
     if (state.loading) {
-      root.innerHTML = `<div class="ct-state"><i class="fas fa-circle-notch fa-spin"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_88be2693eb38c7","Loading contacts...") ?? "Loading contacts...")}</span></div>`;
-      return;
+      return `<div class="ct-state"><i class="fas fa-circle-notch fa-spin"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_88be2693eb38c7","Loading contacts...") ?? "Loading contacts...")}</span></div>`;
     }
     if (state.error) {
-      root.innerHTML = `<div class="ct-state error"><i class="fas fa-triangle-exclamation"></i><span>${escapeHtml(state.error)}</span></div>`;
-      return;
+      return `<div class="ct-state error"><i class="fas fa-triangle-exclamation"></i><span>${escapeHtml(state.error)}</span></div>`;
     }
     const contacts = sortedContacts();
     if (!contacts.length) {
-      root.innerHTML = `<div class="ct-state"><i class="fas fa-address-book"></i><span>${sharingView()?.filtered?'No contacts match these sharing filters.':'No contacts found yet.'}</span></div>`;
-      return;
+      return `<div class="ct-state"><i class="fas fa-address-book"></i><span>${sharingView()?.filtered?'No contacts match these sharing filters.':'No contacts found yet.'}</span></div>`;
     }
-    root.innerHTML = state.view === 'list'
+    return state.view === 'list'
       ? `
         <div class="ct-table">
           <div class="ct-table-head">
@@ -528,7 +555,6 @@
         </div>
       `
       : `<div class="ct-grid">${contacts.map(renderTile).join('')}</div>`;
-    bindResultActions(root);
   }
 
   function render(){
@@ -854,6 +880,8 @@
   async function loadData(options = {}){
     const force = options.force === true;
     if (state.loading) return;
+    // A background reload of a list already drawn shows no loading state and patches what changed (GP-404).
+    const background = options.background === true && state.drawnKey != null && !state.error;
     if (!force && state.loadedAt && Date.now() - state.loadedAt < 30000) {
       render();
       return;
@@ -868,7 +896,7 @@
     }
     state.loading = true;
     state.error = '';
-    render();
+    if (!background) render();
     try {
       const [result, stored, kinds] = await Promise.all([window.PlatformAPI.projects.list(oid), window.PlatformAPI.contacts.listAll(oid), ContactTypes()?.load(oid, { fresh:force }) || null]);
       if (kinds) { state.tagCatalog = kinds.tags; state.suppliers = kinds.suppliers; }
@@ -883,12 +911,15 @@
       state.loadedAt = Date.now();
     } catch (error) {
       console.warn('My Contacts load failed', error);
-      state.error = error?.message || 'Could not load contacts.';
-      state.projects = [];
-      state.contacts = [];
+      // A background reload that fails keeps the list that is drawn.
+      if (!background) {
+        state.error = error?.message || 'Could not load contacts.';
+        state.projects = [];
+        state.contacts = [];
+      }
     } finally {
       state.loading = false;
-      render();
+      if (background) patchResults(); else render();
       restoreContactRoute();
     }
   }
@@ -1229,9 +1260,9 @@
   window.addEventListener('fm:app-flags:updated', () => queueSync());
   window.addEventListener('fm:projects:refresh', () => {
     state.loadedAt = 0;
-    if (state.root) loadData({ force: true }).catch(() => null);
+    if (state.root) loadData({ force: true, background: true }).catch(() => null);
   });
-  window.addEventListener('fm:contact-tags:updated',()=>{if(state.root)loadData({force:true}).catch(()=>null);});
+  window.addEventListener('fm:contact-tags:updated',()=>{if(state.root)loadData({force:true,background:true}).catch(()=>null);});
   document.addEventListener('DOMContentLoaded', () => queueSync());
   queueSync();
 })();
