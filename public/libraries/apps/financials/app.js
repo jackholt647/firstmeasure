@@ -1025,11 +1025,12 @@
     // --- Payouts and Disputes: the shared payments widgets (GP-76) -----------
 
     // One widget element per view, kept across renders so its state survives.
-    function widgetHtml(){ return `<div class="fn-widget-host" data-fn-widget="${esc(state.view)}"></div>`; }
+    // The widget draws itself inside its host; a background patch keeps the host and the widget in it (GP-404).
+    function widgetHtml(){ return `<div class="fn-widget-host" data-fn-widget="${esc(state.view)}" data-patch-opaque></div>`; }
 
     function mountWidget(){
       const host = root.querySelector('[data-fn-widget]');
-      if (!host) return;
+      if (!host || (state.widget && host.firstElementChild === state.widget.element && state.widget.view === state.view && state.widget.orgId === state.orgId)) return;
       const widgets = window.FirstMatePaymentsWidgets;
       if (!widgets) { host.innerHTML = `<div class="fn-empty"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_0243634a51f011","Payments are unavailable right now.") ?? "Payments are unavailable right now.")}</strong></div>`; return; }
       if (!state.widget || state.widget.view !== state.view || state.widget.orgId !== state.orgId) {
@@ -1040,7 +1041,7 @@
           : widgets.mountPayouts(element, { orgId:state.orgId, onOpenProject:openProject, onOpenInvoice:openInvoice, onOpenDisputes:() => switchView('disputes'), phoneCards:true });
         state.widget = { view:state.view, orgId:state.orgId, element, instance };
       }
-      host.replaceWith(state.widget.element);
+      host.replaceChildren(state.widget.element);
     }
 
     function switchView(view){
@@ -1118,13 +1119,37 @@
       if(!state.view){root.innerHTML=`<div class="fn-shell">${window.AppChrome.header({title:'Financials',icon:'fa-chart-line',actions:'<button data-app-layout-open="financials">App layout</button>'})}<p>${(globalThis.PlatformLanguage?.htmlText("financials","m_830502e22b2140","No accessible apps in this group.") ?? "No accessible apps in this group.")}</p></div>`;return;}
       if (state.destroyed) return;
       if (!state.data && (state.loading || state.error)) { renderState(); bind(); return; }
-      const transactions = modelTransactions();
       const focused = document.activeElement?.closest?.('[data-fn-filter-panel]') ? clean(document.activeElement.name) : '';
-      const body = state.view === 'cashflow' ? cashflowHtml(transactions) : state.view === 'payouts' ? payoutsHtml() : state.view === 'receipts' ? receiptsHtml() : state.view === 'disputes' ? widgetHtml() : profitabilityHtml();
-      root.innerHTML = `<div class="fn-shell">${headerHtml()}${body}</div></div>${state.settingsOpen ? settingsModalHtml() : ''}`;
+      const body = viewBodyHtml();
+      root.innerHTML = appHtml(body);
+      state.drawnKey = drawnKey();
       bind();
       mountWidget();
       if (focused) root.querySelector(`[data-fn-filter-panel] [name="${focused}"]`)?.focus();
+    }
+
+    function appHtml(body){ return `<div class="fn-shell">${headerHtml()}${body}</div></div>${state.settingsOpen ? settingsModalHtml() : ''}`; }
+    function viewBodyHtml(){
+      const transactions = modelTransactions();
+      return state.view === 'cashflow' ? cashflowHtml(transactions) : state.view === 'payouts' ? payoutsHtml() : state.view === 'receipts' ? receiptsHtml() : state.view === 'disputes' ? widgetHtml() : profitabilityHtml();
+    }
+
+    // GP-404: a background refresh (the 30 s tick, the fm:* refresh events, coming back to the tab) compares what it
+    // read with what is drawn and patches only the rows, cards and figures that changed; it never redraws the app
+    // (docs/architecture/incremental-refresh.md). The read time is not drawn. While settings, the filter panel or a
+    // hover card is open it waits: the next tick still finds the difference, because the key is of what is drawn.
+    const drawnKey = () => JSON.stringify(state.data, (key, value) => key === 'asOf' ? undefined : value);
+    const patchKey = (node) => node.dataset?.fnTransaction || node.dataset?.fnReceipt || node.dataset?.projectId || null;
+    const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
+    const refreshBusy = () => state.settingsOpen || state.filtersOpen || !!root.querySelector('[data-fn-tooltip].show,[data-fn-transaction-tooltip].show');
+    function refreshInPlace(){
+      if (state.destroyed || !state.view || !state.data) return;
+      if (drawnKey() === state.drawnKey || refreshBusy()) return;
+      const patch = window.PlatformUI?.patchChildren;
+      if (!patch || !root.querySelector('.fn-shell')) { render(); return; }
+      patch(root, appHtml(viewBodyHtml()), { key:patchKey, added:(node) => { if (node.nodeType === 1) bind(bindingRoot(node)); } });
+      state.drawnKey = drawnKey();
+      mountWidget();
     }
 
     function clearCashHighlights(){
@@ -1247,15 +1272,15 @@
       else root.querySelector('[data-fn-settings]')?.focus();
     }
 
-    function bind(){
-      root.querySelector('[data-fn-action="refresh"]')?.addEventListener('click', () => load());
-      root.querySelector('[data-fn-filters-toggle]')?.addEventListener('click', () => {
+    function bind(scope = root){
+      scope.querySelector('[data-fn-action="refresh"]')?.addEventListener('click', () => load());
+      scope.querySelector('[data-fn-filters-toggle]')?.addEventListener('click', () => {
         state.filtersOpen = !state.filtersOpen;
         render();
         // A phone's keyboard would cover the panel; only the receipt search row opens straight into typing.
         if (state.filtersOpen && (!isPhone() || state.view === 'receipts')) root.querySelector('[data-fn-filter-panel] input, [data-fn-filter-panel] select')?.focus();
       });
-      const panel = root.querySelector('[data-fn-filter-panel]');
+      const panel = scope.querySelector('[data-fn-filter-panel]');
       panel?.addEventListener('change', (event) => { if (event.target.name && event.target.name !== 'q') setFilters({ [event.target.name]:event.target.value }); });
       panel?.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -1270,27 +1295,27 @@
         render();
         root.querySelector('[data-fn-filters-toggle]')?.focus();
       });
-      root.querySelectorAll('[data-fn-filters-clear]').forEach((button) => button.addEventListener('click', () => {
+      scope.querySelectorAll('[data-fn-filters-clear]').forEach((button) => button.addEventListener('click', () => {
         setFilters(Object.fromEntries(viewFilters().map((name) => [name, ''])));
       }));
-      root.querySelectorAll('[data-fn-filter-remove]').forEach((button) => button.addEventListener('click', () => setFilters({ [button.dataset.fnFilterRemove]:'' })));
-      root.querySelectorAll('[data-fn-review-filter]').forEach((button) => button.addEventListener('click', () => setFilters({ review:button.dataset.fnReviewFilter })));
-      root.querySelectorAll('[data-fn-open-receipt]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openReceipt(button.dataset.fnOpenReceipt); }));
-      root.querySelectorAll('[data-fn-receipt]').forEach((row) => {
+      scope.querySelectorAll('[data-fn-filter-remove]').forEach((button) => button.addEventListener('click', () => setFilters({ [button.dataset.fnFilterRemove]:'' })));
+      scope.querySelectorAll('[data-fn-review-filter]').forEach((button) => button.addEventListener('click', () => setFilters({ review:button.dataset.fnReviewFilter })));
+      scope.querySelectorAll('[data-fn-open-receipt]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openReceipt(button.dataset.fnOpenReceipt); }));
+      scope.querySelectorAll('[data-fn-receipt]').forEach((row) => {
         row.addEventListener('click', () => openReceipt(row.dataset.fnReceipt));
         row.addEventListener('keydown', (event) => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openReceipt(row.dataset.fnReceipt); } });
       });
-      root.querySelector('[data-fn-settings]')?.addEventListener('click', () => openSettings(true));
-      root.querySelectorAll('[data-fn-settings-close]').forEach((button) => button.addEventListener('click', () => openSettings(false)));
-      const shade = root.querySelector('[data-fn-settings-shade]');
+      scope.querySelector('[data-fn-settings]')?.addEventListener('click', () => openSettings(true));
+      scope.querySelectorAll('[data-fn-settings-close]').forEach((button) => button.addEventListener('click', () => openSettings(false)));
+      const shade = scope.querySelector('[data-fn-settings-shade]');
       shade?.addEventListener('click', (event) => { if (event.target === shade) openSettings(false); });
       shade?.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.stopPropagation(); openSettings(false); } });
-      root.querySelector('[data-fn-open-money-settings]')?.addEventListener('click', () => {
+      scope.querySelector('[data-fn-open-money-settings]')?.addEventListener('click', () => {
         state.settingsOpen = false;
         render();
         window.Portal?.navigation?.push?.({ tab:'company_settings', sub:'money' }, { source:'financials-settings', ownedKeys:['sub'] });
       });
-      root.querySelector('[data-fn-settings-form]')?.addEventListener('submit', (event) => {
+      scope.querySelector('[data-fn-settings-form]')?.addEventListener('submit', (event) => {
         event.preventDefault();
         const form = event.target;
         const dollars = Number(String(form.elements.opening?.value || '').replace(/[^0-9.-]/g, ''));
@@ -1304,8 +1329,8 @@
         if (DATED_VIEWS.includes(state.view)) load({ silent:true }); else render();
         root.querySelector('[data-fn-settings]')?.focus();
       });
-      root.querySelectorAll('[data-fn-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.fnView)));
-      root.querySelectorAll('[data-fn-open-invoice]').forEach((button) => {
+      scope.querySelectorAll('[data-fn-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.fnView)));
+      scope.querySelectorAll('[data-fn-open-invoice]').forEach((button) => {
         button.addEventListener('click', (event) => { event.stopPropagation(); openInvoice(button.dataset.fnOpenInvoice); });
       });
       const setGrain = (grain) => {
@@ -1314,17 +1339,17 @@
         routePatch({ financialGrain:grain, financialDate:dateKey(state.anchor) });
         load({ silent:true });
       };
-      root.querySelectorAll('[data-fn-grain]').forEach((button) => button.addEventListener('click', () => setGrain(button.dataset.fnGrain)));
-      root.querySelector('[data-fn-grain-select]')?.addEventListener('change', (event) => setGrain(event.target.value));
-      root.querySelector('[data-fn-action="previous"]')?.addEventListener('click', () => { state.anchor = shiftAnchor(state.grain, state.anchor, -1); routePatch({ financialDate:dateKey(state.anchor) }); load({ silent:true }); });
-      root.querySelector('[data-fn-action="next"]')?.addEventListener('click', () => { state.anchor = shiftAnchor(state.grain, state.anchor, 1); routePatch({ financialDate:dateKey(state.anchor) }); load({ silent:true }); });
-      root.querySelector('[data-fn-action="today"]')?.addEventListener('click', () => { state.anchor = dayStart(new Date()); routePatch({ financialDate:dateKey(state.anchor) }); load({ silent:true }); });
-      root.querySelector('[data-fn-action="load-more"]')?.addEventListener('click', () => load({ append:true, silent:true }));
-      root.querySelectorAll('[data-project-id]').forEach((row) => {
+      scope.querySelectorAll('[data-fn-grain]').forEach((button) => button.addEventListener('click', () => setGrain(button.dataset.fnGrain)));
+      scope.querySelector('[data-fn-grain-select]')?.addEventListener('change', (event) => setGrain(event.target.value));
+      scope.querySelector('[data-fn-action="previous"]')?.addEventListener('click', () => { state.anchor = shiftAnchor(state.grain, state.anchor, -1); routePatch({ financialDate:dateKey(state.anchor) }); load({ silent:true }); });
+      scope.querySelector('[data-fn-action="next"]')?.addEventListener('click', () => { state.anchor = shiftAnchor(state.grain, state.anchor, 1); routePatch({ financialDate:dateKey(state.anchor) }); load({ silent:true }); });
+      scope.querySelector('[data-fn-action="today"]')?.addEventListener('click', () => { state.anchor = dayStart(new Date()); routePatch({ financialDate:dateKey(state.anchor) }); load({ silent:true }); });
+      scope.querySelector('[data-fn-action="load-more"]')?.addEventListener('click', () => load({ append:true, silent:true }));
+      scope.querySelectorAll('[data-project-id]').forEach((row) => {
         row.addEventListener('click', () => openProject(row.dataset.projectId));
         row.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openProject(row.dataset.projectId); } });
       });
-      root.querySelectorAll('[data-fn-open-project]').forEach((button) => {
+      scope.querySelectorAll('[data-fn-open-project]').forEach((button) => {
         button.addEventListener('click', (event) => { event.stopPropagation(); openProject(button.dataset.fnOpenProject); });
       });
       const reconcileAction = (paymentId, action) => {
@@ -1337,31 +1362,30 @@
           .catch((error) => { state.error = error; })
           .finally(() => { state.loading = false; load({ silent:true }); });
       };
-      root.querySelectorAll('[data-fn-clear-payment]').forEach((button) => {
+      scope.querySelectorAll('[data-fn-clear-payment]').forEach((button) => {
         button.addEventListener('click', () => reconcileAction(button.dataset.fnClearPayment, 'clear'));
       });
-      root.querySelectorAll('[data-fn-unclear-payment]').forEach((button) => {
+      scope.querySelectorAll('[data-fn-unclear-payment]').forEach((button) => {
         button.addEventListener('click', () => reconcileAction(button.dataset.fnUnclearPayment, 'unclear'));
       });
-      root.querySelectorAll('[data-fn-node]').forEach((node) => {
+      scope.querySelectorAll('[data-fn-node]').forEach((node) => {
         node.addEventListener('mouseenter', () => showNode(node));
         node.addEventListener('mouseleave', hideNode);
         node.addEventListener('focus', () => showNode(node));
         node.addEventListener('blur', hideNode);
       });
-      const transactions = modelTransactions();
-      const byId = new Map(transactions.map((item) => [item.id, item]));
+      // A row outlives a background refresh (GP-404), so it reads its transaction when used, not when bound.
+      const transactionOf = (row) => modelTransactions().find((item) => item.id === row.dataset.fnTransaction);
       // A phone row already shows its state and date; a tap opens the project rather than a hover card.
       const phone = isPhone();
-      root.querySelectorAll('[data-fn-transaction]').forEach((row) => {
-        const transaction = byId.get(row.dataset.fnTransaction);
+      scope.querySelectorAll('[data-fn-transaction]').forEach((row) => {
         if (!phone) {
-          row.addEventListener('mouseenter', () => showTransactionDetail(row, transaction));
+          row.addEventListener('mouseenter', () => showTransactionDetail(row, transactionOf(row)));
           row.addEventListener('mouseleave', hideTransactionDetail);
-          row.addEventListener('focus', () => showTransactionDetail(row, transaction));
+          row.addEventListener('focus', () => showTransactionDetail(row, transactionOf(row)));
           row.addEventListener('blur', hideTransactionDetail);
         }
-        row.addEventListener('click', () => { if (transaction?.projectId) openProject(transaction.projectId); });
+        row.addEventListener('click', () => { const transaction = transactionOf(row); if (transaction?.projectId) openProject(transaction.projectId); });
       });
     }
 
@@ -1450,7 +1474,8 @@
         if (state.destroyed || token !== state.loadToken) return;
         state.error = error;
       } finally {
-        if (!state.destroyed && token === state.loadToken) { state.loading = false; render(); }
+        // A background read that fails keeps what is drawn; the next tick tries again.
+        if (!state.destroyed && token === state.loadToken) { state.loading = false; if (options.background && state.data) { state.error = null; refreshInPlace(); } else render(); }
       }
     }
 
@@ -1471,7 +1496,7 @@
     });
 
     const refreshEvents = ['fm:projects:refresh','fm:calendar:refresh','fm:dashboard:refresh','fm:payroll:updated','fm:money:updated'];
-    const scheduleRefresh = () => { if (state.active && !state.loading) load({ silent:true }); };
+    const scheduleRefresh = () => { if (state.active && !state.loading) load({ silent:true, background:!!state.data }); };
     const onLayout=()=>{if(context.params?.standalone)return;const next=normalizeView(window.AppChrome.resolve('financials',legacyView(window.Portal?.navigation?.read?.().financialView),context));if(next!==state.view){state.view=next;state.data=null;void load();}else render();};
     window.addEventListener('fm:app-placements:updated',onLayout);
     const refreshTimer=setInterval(()=>{if(!document.hidden && !root.contains(document.activeElement))scheduleRefresh();},30000);
@@ -1501,7 +1526,7 @@
 
     return {
       destroy(){ state.widget?.instance?.destroy?.(); state.widget = null; window.removeEventListener('fm:app-placements:updated',onLayout); clearInterval(refreshTimer); state.destroyed = true; state.loadToken++; unregisterRoute?.(); refreshEvents.forEach((name) => window.removeEventListener(name, scheduleRefresh)); window.removeEventListener('fm:capabilities:updated', onCapabilitiesUpdated); document.removeEventListener('pointerdown', onPointerDown, true); phoneQuery?.removeEventListener?.('change', onPhoneChange); root.innerHTML = ''; },
-      setActive(active){ state.active = !!active; if (active && Date.now() - state.loadedAt > 60_000 && !state.loading) load({ silent:!!state.data }); },
+      setActive(active){ state.active = !!active; if (active && Date.now() - state.loadedAt > 60_000 && !state.loading) load({ silent:!!state.data, background:!!state.data }); },
       update(nextContext = {}){ const nextOrg = clean(nextContext.orgId || nextContext.currentUser?.organization_id); if (nextOrg && nextOrg !== state.orgId) { state.orgId = nextOrg; state.data = null; load(); } },
       refresh(){ return load(); }
     };
