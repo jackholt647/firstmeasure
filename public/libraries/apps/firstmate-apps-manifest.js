@@ -372,7 +372,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261124-gp212-grow'), versionedBundle('measurements/holiday-lights.js', '20261112-lights-toggle'), versionedBundle('measurements/project.js', '20261201-gp403-patch')]
+      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261124-gp212-grow'), versionedBundle('measurements/holiday-lights.js', '20261112-lights-toggle'), versionedBundle('measurements/project.js', '20261201-gp442')]
     },
     {
       id: 'project.checklists',

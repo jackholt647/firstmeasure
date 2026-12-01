@@ -80,6 +80,10 @@ portalOfflineShellHeaders($_SESSION['platform_user_id'] ?? '', $userOrgId ?? '')
 
 session_write_close();
 
+// A project window or pane leaves out the portal's own apps (GP-442, project-document.php).
+require_once __DIR__ . '/project-document.php';
+if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
