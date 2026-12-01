@@ -4715,7 +4715,7 @@
       @media(prefers-reduced-motion:reduce){.fm-advanced-apps-overlay,.fm-advanced-apps-panel,.sidebar-advanced-apps-open .fm-sidebar-app-pin,.fm-advanced-apps-overlay.is-editing .fm-advanced-app-tile,.fm-advanced-app-pin.is-pop{animation:none}.fm-advanced-app-tile,.fm-advanced-app-icon,.fm-advanced-app-pin{transition:none}}
       @keyframes fmMoreAppsOpen{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
       @keyframes fmMoreAppsClose{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(8px) scale(.94)}}
-      .sidebar:has(>:where(.sidebar-scroll>#sidebarBottomLinks)>.fm-more-apps-popover:not([hidden])),.sidebar-scroll:has(>:where(#sidebarBottomLinks)>.fm-more-apps-popover:not([hidden])){overflow:visible}
+      .sidebar:has(>:where(.sidebar-scroll)>:where(#sidebarBottomLinks)>.fm-more-apps-popover:not([hidden])),.sidebar-scroll:has(>:where(#sidebarBottomLinks)>.fm-more-apps-popover:not([hidden])){overflow:visible}
       .fm-more-apps-popover{position:absolute;z-index:2600;left:0;bottom:calc(100% + 8px);width:340px;border:1px solid #dfe3e8;border-radius:14px;background:#fff;box-shadow:0 16px 38px rgba(15,23,42,.18);padding:15px;transform-origin:75% 100%}
       .fm-more-apps-popover:not([hidden]){animation:fmMoreAppsOpen .2s cubic-bezier(.2,.8,.2,1)}
       .fm-more-apps-popover.closing{animation:fmMoreAppsClose .18s cubic-bezier(.4,0,1,1) forwards}

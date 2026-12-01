@@ -1196,7 +1196,7 @@
       .v-wrap{column-gap:8px}
       .v-title{display:none}
       .v-head{grid-column:1 / -1;grid-row:1;justify-content:flex-end;padding:0;min-width:0}
-      .v-chrome:has(>:where(.v-bar>.v-leftbar)>.v-stages-summary.visible)>.v-head{grid-column:2}
+      .v-chrome:has(>:where(.v-bar)>:where(.v-leftbar)>.v-stages-summary.visible)>.v-head{grid-column:2}
       .v-wrap .v-stages-summary.visible{grid-column:1;grid-row:1;width:auto;min-width:0;height:38px;margin:0}
       .v-actions{gap:6px;flex-wrap:nowrap;margin-left:auto}
       .v-actions .v-btn{height:38px;font-size:12px}

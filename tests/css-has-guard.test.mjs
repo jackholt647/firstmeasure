@@ -132,6 +132,10 @@ export const broadReason = (selector) => {
               else if (c === ' ' && !depth) { reasons.push(`descendant argument ${relative}`); break; }
             }
             if (relative.includes(':has(')) visit(rel.replace(/^[>+~]/, ''));
+            // `:has(> :where(.a > .b) > .c)` is a mistake: :where(.a > .b) matches one element (a .b), not a path.
+            for (const group of rel.matchAll(/:(?:where|is)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g)) {
+              if (splitTop(group[1]).some((inner) => /[\s>+~]/.test(inner.replace(/\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]/g, '').trim()))) reasons.push(`a path inside ${group[0]} matches one element, not a path: use one :where() per level`);
+            }
           }
         } else if (inside.includes(':has(')) {
           for (const inner of splitTop(inside)) if (inner.includes(':has(')) visit(inner, singleCompound(inner) ? compound : '');
@@ -182,6 +186,8 @@ test('the scanner tells a narrow :has() from a broad one', () => {
   assert.match(broadReason('#rOverlay .r-project-body:not(:has(.fm-project-content))'), /descendant argument/);
   assert.match(broadReason('.a :has(> .b)'), /no anchor/);
   assert.match(broadReason('.a:has(> .b .c)'), /descendant argument/);
+  assert.match(broadReason('.a:has(>:where(.b>.c)>.d)'), /one :where\(\) per level/);
+  assert.equal(broadReason('.a:has(>:where(.b)>:where(.c)>.d)'), '');
   assert.match(broadReason(':is(.a, .b):has(> .c)'), /^$/);
   assert.deepEqual(hasRules(`x.innerHTML = '<style>.a:has(.b){color:red}.c{}</style>'; el.querySelector('.d:has(> .e)');`), ['.a:has(.b)']);
   assert.deepEqual(hasRules('`\n  .a,\n  .b:has(> .c) .d {\n  color: red; }`'), ['.a, .b:has(> .c) .d']);

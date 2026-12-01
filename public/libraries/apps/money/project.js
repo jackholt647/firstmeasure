@@ -375,8 +375,8 @@
       .mn-intake-modal{width:min(940px,100%);padding:18px;overflow:auto}
       .mn-intake-modal>.mn-btn.icon{position:absolute;right:14px;top:14px;z-index:2}
       /* Leading to payment setup, the close is a guided setup's (.gxs-close, GP-156). */
-      .mn-intake-modal:has(>:where([data-money-payment-intake]>*>.fmpi-modal)>.fmpi-setup-head)>.mn-btn.icon{width:36px;height:36px;top:12px;right:12px;border-color:transparent;border-radius:10px;background:rgba(255,255,255,.9);color:#475467;font-size:16px}
-      .mn-intake-modal:has(>:where([data-money-payment-intake]>*>.fmpi-modal)>.fmpi-setup-head)>.mn-btn.icon:hover{background:#f2f4f7;color:#101828}
+      .mn-intake-modal:has(>:where([data-money-payment-intake])>*>:where(.fmpi-modal)>.fmpi-setup-head)>.mn-btn.icon{width:36px;height:36px;top:12px;right:12px;border-color:transparent;border-radius:10px;background:rgba(255,255,255,.9);color:#475467;font-size:16px}
+      .mn-intake-modal:has(>:where([data-money-payment-intake])>*>:where(.fmpi-modal)>.fmpi-setup-head)>.mn-btn.icon:hover{background:#f2f4f7;color:#101828}
       .mn-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
       .mn-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:#344054;min-width:0}
       .mn-form .wide{grid-column:1/-1}

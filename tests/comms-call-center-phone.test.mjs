@@ -49,7 +49,7 @@ test('a phone shows no second or third title', () => {
   const phone = phoneBlock();
   for (const piece of [
     '.fmcm>[data-app-header] .app-heading{display:none}',
-    '.fmcm>[data-app-header]:not(:has(>.app-header-tools>*,>:where(.app-header-strip)>app-tab-strip,>:where(.app-header-strip>.fmcm-subtabs)>app-tab-strip)){display:none!important}',
+    '.fmcm>[data-app-header]:not(:has(>.app-header-tools>*,>:where(.app-header-strip)>app-tab-strip,>:where(.app-header-strip)>:where(.fmcm-subtabs)>app-tab-strip)){display:none!important}',
   ]) assert.ok(phone.includes(piece), `phone block lacks ${piece}`);
 });
 
