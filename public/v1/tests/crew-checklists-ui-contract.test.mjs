@@ -49,3 +49,12 @@ test('crew voice-explanation requirements use the inline recorder instead of a f
   assert.doesNotMatch(audioNotes, /Review voice explanation/);
   assert.match(audioNotes, /index % 3 === 0/);
 });
+
+test('checklist settings: no shopping lists description, header fits on phones (GP-436)', async () => {
+  const source = await readFile(new URL('libraries/apps/checklists/app.js', root), 'utf8');
+  const row = source.slice(source.indexOf('const shoppingSettingHtml'), source.indexOf('const shoppingSettingHtml') + 800);
+  assert.match(row, /Show shopping lists<\/strong><\/span>/);
+  assert.doesNotMatch(row, /<small>/);
+  assert.match(source, /\.fmcl-settings \.fmcl-def-advanced span\{display:none\}/);
+  assert.match(source, /data-fmcl-advanced aria-label=/);
+});
