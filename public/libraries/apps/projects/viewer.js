@@ -422,7 +422,7 @@
     .v-manage-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
     .v-manage-columns label{display:flex;align-items:center;gap:7px;min-height:38px;box-sizing:border-box;padding:7px 9px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;font-size:11px;font-weight:900;color:#475467;cursor:pointer}
     .v-manage-columns label:hover{background:#f8fafc}
-    .v-manage-columns label:has(input:checked){border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}
+    .v-manage-columns label:has(>input:checked){border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}
     .v-manage-columns input{width:16px;height:16px;margin:0;flex:0 0 auto;accent-color:var(--primary,#d93025)}
     .v-manage-panel .v-btn{height:38px;padding:0 12px;border:1px solid #d0d5dd;border-radius:10px;font-size:12px;box-shadow:none}
     .v-manage-note{font-size:11px;color:#667085;line-height:1.35}
@@ -797,8 +797,8 @@
         display:none;
       }
       #vResults{grid-column:1 / -1;grid-row:5;min-height:0}
-      #vResults:has(.v-grid),
-      #vResults:has(.v-list){padding-top:8px;box-sizing:border-box}
+      #vResults:has(>.v-grid),
+      #vResults:has(>.v-list){padding-top:8px;box-sizing:border-box}
       .v-pagination{grid-column:1 / -1;grid-row:6}
 
       /* --- Tile grid: single column on small phones, 2 col on wider --- */
@@ -1196,7 +1196,7 @@
       .v-wrap{column-gap:8px}
       .v-title{display:none}
       .v-head{grid-column:1 / -1;grid-row:1;justify-content:flex-end;padding:0;min-width:0}
-      .v-wrap:has(.v-stages-summary.visible) .v-head{grid-column:2}
+      .v-chrome:has(>:where(.v-bar)>:where(.v-leftbar)>.v-stages-summary.visible)>.v-head{grid-column:2}
       .v-wrap .v-stages-summary.visible{grid-column:1;grid-row:1;width:auto;min-width:0;height:38px;margin:0}
       .v-actions{gap:6px;flex-wrap:nowrap;margin-left:auto}
       .v-actions .v-btn{height:38px;font-size:12px}
@@ -1205,7 +1205,7 @@
       .v-view-switch .v-btn .btn-label,#vManageView .btn-label{display:none}
       .v-actions #vManageView{width:38px;padding:0;justify-content:center;font-size:14px;border-radius:11px}
       .v-manage-panel{top:44px;width:min(390px,calc(100cqw - 8px))}
-      #vResults:has(.v-stages-shell){padding-top:10px;box-sizing:border-box}
+      #vResults:has(>.v-stages-shell){padding-top:10px;box-sizing:border-box}
       .v-mobile-stage-option{min-height:34px;padding:6px 10px;border-radius:10px}
       .v-stages-shell{gap:8px}
       /* List: dense rows that read top to bottom; empty cells say nothing. */

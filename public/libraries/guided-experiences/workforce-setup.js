@@ -268,8 +268,8 @@ const css = `
    width (the step's side padding, --gxw-px, guided-setup.js .gxs-step) so nothing shows beside it and takes over the
    step's bottom padding (--gxw-pb; a sticky bar stays inside the page, so the room under the buttons is the bar's), and
    a message about the page (a missing name) is said on it, in view. The step's fade at the bottom would fade the bar. */
-.gxs-step:has(.gxw){--gxw-px:28px;--gxw-pb:24px;padding-bottom:0;justify-content:flex-start;scroll-padding-bottom:96px}
-.gxs-step.gxs-more-below:has(.gxw){-webkit-mask-image:none;mask-image:none}
+.gxs-step.gxw-pane{--gxw-px:28px;--gxw-pb:24px;padding-bottom:0;justify-content:flex-start;scroll-padding-bottom:96px}
+.gxs-step.gxs-more-below.gxw-pane{-webkit-mask-image:none;mask-image:none}
 .gxs-body:has(>.gxw){display:flex;flex-direction:column;flex:1 0 auto}
 .gxs-body>.gxw{flex:1 0 auto;padding-bottom:0}
 .gxw>.gxw-actions{position:sticky;bottom:0;z-index:5;margin:auto calc(-1 * var(--gxw-px,0px)) 0;padding:14px var(--gxw-px,0px) var(--gxw-pb,0px);background:#fff;box-shadow:0 -1px 0 #eaecf0}
@@ -286,7 +286,7 @@ const css = `
 @media(max-width:560px){.gxw-track,.gxw-track[data-more]{grid-auto-columns:86%;gap:12px}.gxw-card{padding:14px;gap:12px}.gxw-nav{display:none}.gxw-actions .gxw-btn{flex:1 1 auto}.gxw-sees{grid-template-columns:minmax(0,1fr)}.gxw-suggest{margin-left:8px}.gxw-do-tags{padding-left:12px}}
 /* A phone (GP-143, as the appointment setup's pages, GP-137): the step's padding is the phone's (guided-setup.js), and
    the buttons share the bar's width in reach of the thumb. */
-@media(max-width:760px){.gxs-step:has(.gxw){--gxw-px:16px;--gxw-pb:20px}}
+@media(max-width:760px){.gxs-step.gxw-pane{--gxw-px:16px;--gxw-pb:20px}}
 @media(max-width:560px){
   .gxw>.gxw-actions{padding-top:10px}
   .gxw>.gxw-actions .gxw-spacer{display:none}
@@ -496,6 +496,8 @@ export async function applies(id, ctx, direction = 1){
 
 export function mount(el, ctx, lifted = ''){
   installStyle();
+  // GP-446: every page of this module is a .gxw in this step; the pane says so for the rules on the step (.gxw-pane).
+  el.closest('.gxs-step')?.classList.add('gxw-pane');
   const { esc } = ctx;
   const L = (key, fallback, values) => { let text = ctx.L(key, fallback); for (const [name, value] of Object.entries(values || {})) text = text.split(`{${name}}`).join(String(value)); return text; };
   const copy = (entry) => typeof entry === 'string' ? entry : clean(ctx.L(entry, object(entry).text)) || clean(object(entry).text);

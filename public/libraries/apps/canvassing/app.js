@@ -67,7 +67,7 @@
       .canvassing-settings{border-top:1px solid #e5e7eb;padding-top:12px;margin-top:12px}
       .canvassing-status-grid{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
       @media(max-width:900px){.canvassing-shell{grid-template-columns:1fr}.canvassing-side{height:45vh;border-right:0;border-bottom:1px solid var(--border,#dadce0)}.canvassing-map-wrap{height:55vh}}
-      @media(max-width:820px){body:has(.mobile-topbar.has-tab-title) .canvassing-head h2,body:has(.mobile-topbar.has-tab-title) .canvassing-head p{display:none}.canvassing-head{padding-top:12px}}
+      @media(max-width:820px){body.fm-mobile-tab-title .canvassing-head h2,body.fm-mobile-tab-title .canvassing-head p{display:none}.canvassing-head{padding-top:12px}}
     `;
     if (util.injectCSS) util.injectCSS('canvassing_tab', css);
     else {

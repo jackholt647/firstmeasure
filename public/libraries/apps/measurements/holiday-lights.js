@@ -200,7 +200,7 @@
       .fm-hl-section{display:flex;flex-direction:column;gap:6px}
       .fm-hl-section h4{margin:0 0 2px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#667085}
       .fm-hl-edge{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e4e7ec;border-radius:8px;cursor:pointer;font-size:13px}
-      .fm-hl-edge:has(input:checked){border-color:#98a2b3;background:#f9fafb}
+      .fm-hl-edge:has(>input:checked){border-color:#98a2b3;background:#f9fafb}
       .fm-hl-edge input{margin:0;width:16px;height:16px;accent-color:#344054}
       .fm-hl-edge small{display:block;font-size:11px;color:#667085;margin-top:1px}
       .fm-hl-edge b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -596,7 +596,7 @@
       .pp-sum-edit{position:absolute;right:-6px;top:-10px}
       .pp-sum-photo{position:relative;display:inline-grid;padding:0;border:0;border-radius:50%;background:transparent;cursor:default}
       button.pp-sum-photo{cursor:pointer}
-      .pp-sum-photo:has(.pp-avatar.square) .pp-sum-camera{border-radius:21px}
+      .pp-sum-photo:has(>.pp-avatar.square) .pp-sum-camera{border-radius:21px}
       .pp-sum-camera{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:rgba(16,24,40,.5);color:#fff;font-size:18px;opacity:0;transition:opacity .14s ease}
       button.pp-sum-photo:hover .pp-sum-camera,button.pp-sum-photo:focus-visible .pp-sum-camera{opacity:1}
       .pp-sum-id{display:grid;gap:3px;justify-items:center;min-width:0;max-width:100%}

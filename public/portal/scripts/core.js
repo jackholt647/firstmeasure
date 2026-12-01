@@ -3090,6 +3090,8 @@
       actions.closest('.mob-logo')?.classList.toggle('has-tab-actions', !!node);
     }
     topbar.classList.toggle('has-tab-title', !!text);
+    // Also on <body>, for apps' rules about the top bar (no body:has(.mobile-topbar.has-tab-title): GP-440).
+    document.body.classList.toggle('fm-mobile-tab-title', !!text);
   }
 
   function updateMobileTabTitle(tab){
@@ -4588,6 +4590,8 @@
       setRouteState({ projectTab: currentRoute.tab, tab: null });
     }
 
+    // While impersonating, the banner's offset (a class, not body:has(#impersonationBanner): GP-440).
+    document.body.classList.toggle('fm-impersonating', !!document.getElementById('impersonationBanner'));
     injectCSS('sidebar_links', `
       .fm-global-app-new{display:inline-block;margin-left:7px;padding:2px 6px;border-radius:99px;background:#e8f5ee;color:#0f6b3a;font-size:9px;font-weight:800;line-height:1.4;vertical-align:middle}
       .fm-global-app-new.fm-global-app-pill--setup{background:#fff0cb;color:#794c00}
@@ -4624,7 +4628,7 @@
         position:relative;
       }
       #sidebarBottomLinks.sidebar-launchers-split{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr) 1px;align-items:center;gap:0}
-      .sidebar-scroll:has(#sidebarBottomLinks.sidebar-launchers-integrated){padding-bottom:var(--fm-sidebar-safe-bottom,env(safe-area-inset-bottom,0px))}
+      .sidebar-scroll:has(>#sidebarBottomLinks.sidebar-launchers-integrated){padding-bottom:var(--fm-sidebar-safe-bottom,env(safe-area-inset-bottom,0px))}
       #sidebarBottomLinks.sidebar-launchers-integrated{display:flex;flex-direction:row;align-items:center;gap:0;border-top:1px solid rgba(0,0,0,.06);padding:7px 0}
       #sidebarBottomLinks.sidebar-launchers-integrated>.sidebar-launcher-icon{flex:1 1 0;width:auto}
       #sidebarBottomLinks.sidebar-launchers-single{flex-direction:column;align-items:stretch}
@@ -4691,7 +4695,7 @@
       .fm-sidebar-app-pin:disabled{opacity:.45;cursor:wait}
       .fm-advanced-apps-overlay{position:fixed;z-index:2147483003;inset:0 0 0 var(--fm-advanced-sidebar-edge,var(--sidebar));display:block;padding:clamp(20px,2.5vw,40px);box-sizing:border-box;background:rgba(3,8,18,.86);animation:fmAdvancedAppsReveal .2s ease both}
       body.has-attention-topbar .fm-advanced-apps-overlay{top:var(--attention-topbar-offset,48px)}
-      body:has(#impersonationBanner) .fm-advanced-apps-overlay{top:max(44px,var(--attention-topbar-offset,0px))}
+      html body.fm-impersonating .fm-advanced-apps-overlay{top:max(44px,var(--attention-topbar-offset,0px))}
       .fm-advanced-apps-overlay.closing{pointer-events:none;animation:fmAdvancedAppsDismiss .2s ease both}
       .fm-advanced-apps-panel{position:relative;width:100%;height:100%;min-height:0;display:block;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;animation:fmAdvancedAppsPanelIn .32s cubic-bezier(.16,1,.3,1) both}
       .fm-advanced-apps-close{position:absolute;z-index:3;top:calc(-1 * clamp(10px,1.5vw,24px));right:calc(-1 * clamp(10px,1.5vw,24px));width:40px;height:40px;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.08);color:rgba(255,255,255,.82);cursor:pointer;transition:transform .18s ease,background .18s ease,color .18s ease}.fm-advanced-apps-close:hover,.fm-advanced-apps-close:focus-visible{background:rgba(255,255,255,.18);color:#fff;transform:rotate(5deg) scale(1.06);outline:none}
@@ -4711,7 +4715,7 @@
       @media(prefers-reduced-motion:reduce){.fm-advanced-apps-overlay,.fm-advanced-apps-panel,.sidebar-advanced-apps-open .fm-sidebar-app-pin,.fm-advanced-apps-overlay.is-editing .fm-advanced-app-tile,.fm-advanced-app-pin.is-pop{animation:none}.fm-advanced-app-tile,.fm-advanced-app-icon,.fm-advanced-app-pin{transition:none}}
       @keyframes fmMoreAppsOpen{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
       @keyframes fmMoreAppsClose{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(8px) scale(.94)}}
-      .sidebar:has(.fm-more-apps-popover:not([hidden])),.sidebar-scroll:has(.fm-more-apps-popover:not([hidden])){overflow:visible}
+      .sidebar:has(>:where(.sidebar-scroll)>:where(#sidebarBottomLinks)>.fm-more-apps-popover:not([hidden])),.sidebar-scroll:has(>:where(#sidebarBottomLinks)>.fm-more-apps-popover:not([hidden])){overflow:visible}
       .fm-more-apps-popover{position:absolute;z-index:2600;left:0;bottom:calc(100% + 8px);width:340px;border:1px solid #dfe3e8;border-radius:14px;background:#fff;box-shadow:0 16px 38px rgba(15,23,42,.18);padding:15px;transform-origin:75% 100%}
       .fm-more-apps-popover:not([hidden]){animation:fmMoreAppsOpen .2s cubic-bezier(.2,.8,.2,1)}
       .fm-more-apps-popover.closing{animation:fmMoreAppsClose .18s cubic-bezier(.4,0,1,1) forwards}

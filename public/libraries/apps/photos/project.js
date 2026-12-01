@@ -1447,9 +1447,9 @@
       @media(max-width:760px){
         #rPhotoGallery.r-photo-wrap{padding:0;background:#fff}
         .fmc-host>#rPhotoGallery .pf-scroll{padding-bottom:68px}
-        .r-overlay:has([data-tray-camera]) .fmc-host>.fmc-bar{display:none}
-        .r-overlay:has([data-tray-camera]) .fmc-host>#rPhotoGallery .pf-scroll{padding-bottom:12px}
-        .fmc-host:is(:has(.pf-has-seldock),:has(.pf-shown-menu))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
+        .fm-project-content:has(~ * > [data-tray-camera]) .fmc-host>.fmc-bar{display:none}
+        .fm-project-content:has(~ * > [data-tray-camera]) .fmc-host>#rPhotoGallery .pf-scroll{padding-bottom:12px}
+        .fmc-host:is(:has(> :where(#rPhotoGallery) > .pf-has-seldock),:has(> :where(#rPhotoGallery) > :where(.pf-gallery-host) > :where(.pf-wrap) > :where(.pf-toolbar).pf-menu-open))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
         .r-pinned{margin:0;padding:10px 0 4px;border-bottom:1px solid #f2f4f7}
         .r-pinned-strip{flex-wrap:nowrap;gap:8px;overflow-x:auto;padding:0 12px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
         .r-pinned-strip::-webkit-scrollbar{display:none}

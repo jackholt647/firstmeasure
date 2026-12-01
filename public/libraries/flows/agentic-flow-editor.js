@@ -34,7 +34,7 @@ const REPO = 'https://github.com/jackholt647/firstmeasure/blob/codex/consolidate
 const CATALOG = '/libraries/platform-widgets/catalog.json';
 // Drawn with the dev console's classes: mounted anywhere else (the agentic workspace's Edit agent, GP-343) it loads the
 // console's stylesheet into its own document and wears .fm-dc-scope for the console's colours and form defaults.
-const STYLES = '../dev-console/dev-console.css?v=20261130-gp363';
+const STYLES = '../dev-console/dev-console.css?v=20261201-gp440';
 // `chat` is a tab only on a narrow panel; a wide one shows the conversation beside the tabs.
 const TABS = [['chat', 'dc_af_tab_chat', 'Chat'], ['agent', 'dc_af_tab_agent', 'Agent'], ['beginning', 'dc_af_tab_beginning', 'Beginning'], ['steps', 'dc_af_tab_steps', 'Steps'], ['widgets', 'dc_af_tab_widgets', 'Widgets'], ['code', 'dc_af_tab_code', 'Code'], ['json', 'dc_af_tab_json', 'JSON']];
 const WIDE = 760;

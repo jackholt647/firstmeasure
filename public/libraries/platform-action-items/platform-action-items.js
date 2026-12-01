@@ -754,8 +754,8 @@
       .pai-chip-icon,.pai-chip-detail,.pai-chip-check,.pai-assign-foot{display:none}
       @media (max-width:760px){
         .pai-assign-panel{gap:0;padding:4px 0 0;max-height:70vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-        .pai-items-scroll:has(.pai-assign-panel:not([hidden])) > .pai-items{display:none}
-        .pai-items-scroll > .pai-composer:has(.pai-assign-panel:not([hidden])){flex:0 1 auto;min-height:0;grid-template-rows:auto minmax(0,1fr)}
+        .pai-items-scroll:has(>:where(.pai-composer)>.pai-assign-panel:not([hidden])) > .pai-items{display:none}
+        .pai-items-scroll > .pai-composer:has(>.pai-assign-panel:not([hidden])){flex:0 1 auto;min-height:0;grid-template-rows:auto minmax(0,1fr)}
         .pai-items-scroll .pai-assign-panel{max-height:none;min-height:0;align-self:stretch}
         .pai-assign-panel .pai-assign-section{display:flex;flex-direction:column;gap:8px;padding:12px 0}
         .pai-assign-panel .pai-assign-section + .pai-assign-section{border-top:1px solid #eaecf0}

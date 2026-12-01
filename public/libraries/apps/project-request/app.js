@@ -2,8 +2,8 @@
  * Staged request workflow with optional roof-report ordering.
  */
 (function(){
-  const contactsModuleUrl = new URL('../contacts/modal.js?v=20261101-prod-sync', document.currentScript.src);
-  const registryUrl = new URL('../../window-manager/project-windows.js?v=20261201-gp444-camera', document.currentScript.src);
+  const contactsModuleUrl = new URL('../contacts/modal.js?v=20261201-gp440', document.currentScript.src);
+  const registryUrl = new URL('../../window-manager/project-windows.js?v=20261201-gp440', document.currentScript.src);
   const layoutUrl = new URL('../../window-manager/project-layout.js?v=20261119-gp19-order-pane', document.currentScript.src);
   const shellUrl = new URL('../../window-manager/window-shell.js?v=20261026-phone-tab-labels', document.currentScript.src);
   const registryReady = Promise.all([window.FirstMateWindowShell ? Promise.resolve() : import(shellUrl.href), window.FirstMateProjectWindows ? Promise.resolve() : import(registryUrl.href), window.FirstMateProjectLayout ? Promise.resolve() : import(layoutUrl.href)]);
@@ -707,7 +707,7 @@ window.PlatformCommerce.onReady(async function(){
     #rInstantDevelopmentReport{position:relative;margin:0;white-space:nowrap}
     #rInstantDevelopmentReport[hidden]{display:none!important}
     #rInstantDevelopmentCheck{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-    #rInstantDevelopmentReport:has(input:focus-visible){outline:2px solid var(--primary,#d93025);outline-offset:2px}
+    #rInstantDevelopmentReport:has(> input:focus-visible){outline:2px solid var(--primary,#d93025);outline-offset:2px}
     .r-addon-info-card h4{margin:0 0 7px;font-size:15px;font-weight:1000;color:#101828}
     .r-addon-info-card p{margin:0 0 10px;font-size:12px;font-weight:800;line-height:1.5;color:#475467}
     .r-addon-info-card ul{margin:0;padding-left:18px;display:grid;gap:5px;font-size:12px;font-weight:850;line-height:1.4;color:#344054}
@@ -746,7 +746,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-bottom-notes-head{min-height:18px;display:flex;align-items:center;justify-content:space-between;gap:8px}.r-bottom-notes-head label{min-width:0;font-size:10px;line-height:1.15}.r-note-visibility-control{display:flex;align-items:center;justify-content:flex-end;gap:9px;min-width:0;white-space:nowrap}.r-note-visibility-disclaimer{font-size:8px;font-weight:800;color:#98a2b3}.r-note-visibility-choice{min-width:0;display:inline-flex;align-items:center;justify-content:flex-end;gap:2px;color:#667085;cursor:pointer;transition:color .16s ease,transform .16s ease}.r-note-visibility-choice strong{max-width:112px;overflow:hidden;text-overflow:ellipsis;font-size:9px;font-weight:950;color:currentColor}.r-note-visibility-choice i{width:14px;height:18px;display:grid;place-items:center;font-size:10px;flex:0 0 auto}.r-note-visibility-choice:hover,.r-note-visibility-choice[aria-expanded="true"]{color:var(--primary-readable,var(--primary,#d93025));transform:translateY(-1px)}
     .r-note-input-wrap{position:relative;min-height:56px}.r-note-input-wrap textarea{display:block;width:100%}.r-bottom-notes textarea{position:relative;z-index:2;box-sizing:border-box;min-height:56px;max-height:180px;resize:none!important;overflow-y:hidden;font-family:inherit;font-size:12px;line-height:1.42;transition:height .16s ease,border-color .16s ease,box-shadow .16s ease}.r-note-input-wrap.has-mentions textarea{background:transparent;color:transparent;caret-color:#101828}.r-note-input-wrap.has-mentions textarea::selection{color:transparent;background:rgba(59,130,246,.3)}.r-note-input-highlights{position:absolute;z-index:1;inset:0;box-sizing:border-box;overflow:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word;padding:10px 12px;border:1px solid transparent;border-radius:inherit;background:#fff;font-family:inherit;font-size:12px;line-height:1.42;color:#101828}.r-note-input-highlights .r-note-compose-mention{display:inline;border-radius:4px;background:rgba(var(--primary-rgb,217,48,37),.1);box-shadow:0 0 0 1px rgba(var(--primary-rgb,217,48,37),.22);color:var(--primary-readable,var(--primary,#d93025));box-decoration-break:clone;-webkit-box-decoration-break:clone}
     /* FirstMeasure's saved note stays independent of the Channels history layout. */
-    .r-overview-details.notes-panel-ready:has(.r-firstmeasure-notes){padding-bottom:18px}
+    .r-overview-details.notes-panel-ready.has-simple-notes{padding-bottom:18px}
     .r-firstmeasure-notes{display:flex;flex-direction:column;gap:6px}
     .r-firstmeasure-notes .r-bottom-notes-head{min-height:26px}
     .r-firstmeasure-notes .r-bottom-notes-head label{margin:0;color:#667085;font-size:10px;letter-spacing:.04em}
@@ -764,7 +764,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-note-compose-right{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}.r-note-compose-right>span{font-size:9px;font-weight:900;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r-note-compose-actions button{box-sizing:border-box;height:29px;border:0;border-radius:8px;background:#111827;color:#fff;padding:0 9px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:10px;font-weight:950;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}.r-note-compose-actions button:hover{transform:translateY(-1px);box-shadow:0 7px 16px rgba(15,23,42,.16)}.r-note-compose-actions button:disabled{opacity:.45;cursor:default}
     .r-note-history-deck{position:relative;isolation:isolate;box-sizing:border-box;min-height:0;height:0;margin-bottom:-6px;padding:0 0 0;border-bottom:1px solid transparent;visibility:hidden;overflow:visible;display:flex;flex-direction:column;gap:7px;transition:visibility 0s linear .5s}.r-bottom-notes.expanded .r-note-history-deck{height:auto;margin-bottom:0;padding:10px 0 9px;border-bottom-color:rgba(15,23,42,.14);visibility:visible;transition:visibility 0s}.r-note-history-deck::before{content:'';position:absolute;z-index:-1;inset:0 -18px -9px;background:#fff;border-top:1px solid rgba(15,23,42,.18);box-shadow:none;clip-path:inset(-40px 0 0);transform:scaleY(0);transform-origin:center bottom;transition:transform .5s cubic-bezier(.45,0,.55,1);will-change:transform}.r-bottom-notes.expanded .r-note-history-deck::before{transform:scaleY(1)}.r-bottom-notes.opening .r-note-history-deck::before,.r-bottom-notes.closing .r-note-history-deck::before{transform:scaleY(0)}.r-note-history-tools,.r-note-history{position:relative;z-index:1;opacity:0;transition:opacity .14s ease}.r-bottom-notes.expanded:not(.opening):not(.closing) .r-note-history-tools,.r-bottom-notes.expanded:not(.opening):not(.closing) .r-note-history{opacity:1;transition:opacity .2s ease .28s}
     .r-note-history-tools{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.r-note-history-tools input,.r-note-history-tools select{min-width:0;height:28px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;padding:0 7px;font:inherit;font-size:10px;color:#344054}.r-note-history{flex:1 1 auto;min-height:52px;overflow:auto;display:flex;flex-direction:column;gap:7px;padding-right:2px}.r-note-card{border:1px solid rgba(15,23,42,.08);border-radius:9px;background:#f8fafc;padding:8px;display:flex;flex-direction:column;gap:5px}.r-note-card p{margin:0;white-space:pre-wrap;font-size:11px;line-height:1.55;color:#344054}.r-note-mention{position:relative;display:inline-flex;align-items:center;vertical-align:baseline;margin:0 1px;padding:1px 5px;border:1px solid rgba(var(--primary-rgb,217,48,37),.2);border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025));font-weight:750;line-height:1.25;white-space:nowrap;cursor:pointer}.r-note-mention::before{content:'@';font-weight:800;opacity:.82}.r-note-mention-card{position:fixed;left:0;top:0;z-index:2147483646;width:max-content;min-width:220px;max-width:280px;padding:10px;border:1px solid rgba(15,23,42,.1);border-radius:14px;background:#fff;color:#101828;box-shadow:0 18px 38px rgba(15,23,42,.18);display:none;grid-template-columns:34px minmax(0,1fr);gap:9px;white-space:normal;pointer-events:none}.r-note-mention-card.visible{display:grid}.r-note-mention-avatar{width:34px;height:34px;border-radius:999px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:13px;font-weight:1000}.r-note-mention-avatar img{width:100%;height:100%;object-fit:cover}.r-note-mention-name{display:block;font-size:13px;font-weight:1000;line-height:1.15;color:#101828}.r-note-mention-email{display:block;margin-top:3px;font-size:11px;font-weight:700;color:#667085}.r-note-card-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:9px;font-weight:850;color:#667085}.r-note-card-meta span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r-note-card-actions{display:flex;gap:2px}.r-note-card-actions button{border:0;background:transparent;color:#98a2b3;width:22px;height:22px;padding:0;cursor:pointer}.r-note-card-actions button:hover{color:#344054}.r-note-empty{flex:1 1 auto;width:100%;min-height:180px;box-sizing:border-box;border:1px dashed rgba(15,23,42,.1);border-radius:9px;background:#fafbfc;padding:24px 14px;display:grid;place-items:center;text-align:center;color:#98a2b3;font-size:12px;font-weight:900}
-    .r-overview-details.notes-panel-ready{position:relative;padding-bottom:5px}.r-overlay.proposal-workspace .r-bottom-notes{gap:6px}.r-overview-details.notes-history-expanded .r-left-bottom,.r-overview-details:has(.r-bottom-notes.expanded) .r-left-bottom{position:absolute;z-index:45;left:0;right:0;bottom:0;box-sizing:border-box;height:80%;min-height:0;margin:0;padding:12px 18px 5px;border-top-color:transparent;background:transparent;box-shadow:none}.r-overview-details.notes-history-expanded .r-left-bottom::before,.r-overview-details:has(.r-bottom-notes.expanded) .r-left-bottom::before{display:none}.r-overview-details.notes-history-expanded .r-left-bottom>:not(.r-bottom-notes),.r-overview-details:has(.r-bottom-notes.expanded) .r-left-bottom>:not(.r-bottom-notes){display:none!important}.r-bottom-notes.expanded{height:100%;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:6px}
+    .r-overview-details.notes-panel-ready{position:relative;padding-bottom:5px}.r-overlay.proposal-workspace .r-bottom-notes{gap:6px}.r-overview-details.notes-history-expanded .r-left-bottom{position:absolute;z-index:45;left:0;right:0;bottom:0;box-sizing:border-box;height:80%;min-height:0;margin:0;padding:12px 18px 5px;border-top-color:transparent;background:transparent;box-shadow:none}.r-overview-details.notes-history-expanded .r-left-bottom::before{display:none}.r-overview-details.notes-history-expanded .r-left-bottom>:not(.r-bottom-notes){display:none!important}.r-bottom-notes.expanded{height:100%;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:6px}
     .r-note-card{scroll-margin:14px;transition:border-color .22s ease,box-shadow .22s ease,background .22s ease}.r-note-card.notification-target{border-color:rgba(var(--primary-rgb,217,48,37),.55);background:rgba(var(--primary-rgb,217,48,37),.07);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
     .r-overlay.proposal-workspace.proposal-edit-mode .r-proposal-agent{border-bottom:1px solid rgba(15,23,42,.1);border-radius:0;background:transparent;padding:0 0 14px;box-shadow:none}
     .r-overlay.proposal-workspace.proposal-edit-mode .r-bottom-notes:not(.expanded){display:flex;flex-direction:column}
@@ -944,7 +944,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-details-tray :is(#rProjectCustomFields,#rCustomerPortalLinkMount,#rInlineNotesMount):empty{display:none}
     /* Photo custom fields (the cover photo among them) are pinned photos in the Photos tab, not tray fields. They stay
        in the form, only hidden, so saving the other fields keeps their values. */
-    .r-details-tray [data-custom-field-path]:has([data-fm-cf-type="photo"]){display:none!important}
+    .r-details-tray [data-custom-field-path]:has(> * > [data-fm-cf-type="photo"]){display:none!important}
     .r-details-tray #rProjectCustomFields.r-fields-photos-only{display:none!important}
     .r-tray-measurements{margin:6px 0 6px;padding-top:14px;border-top:1px solid #eaecf0}
     .r-tray-measurements[hidden]{display:none!important}
@@ -956,8 +956,8 @@ window.PlatformCommerce.onReady(async function(){
     .r-tray-measure-root{position:relative;display:flex;flex-direction:column;flex:1 1 0;height:auto;min-height:280px;border:1px solid #eaecf0;border-radius:12px;overflow:hidden;background:#f8fafc}
     /* The start (order or enter by hand) and a draft's empty state are as tall as their content. Read from what the
        widget shows, not a class set when it mounted: "Add measurements manually" swaps the start for the editor. */
-    .r-tray-measurements:has([data-scope-measurement-start]:not([hidden]),[data-scope-draft-empty]) .r-tray-measure-root{flex:none;height:auto;min-height:220px;background:#fff}
-    #rOverlay .r-details-tray .r-scroll>.r-tray-measurements:has([data-scope-measurement-start]:not([hidden]),[data-scope-draft-empty]){flex:none}
+    .r-tray-measurements:has(> * > * > [data-scope-measurement-start]:not([hidden]),> * > * > * > [data-scope-draft-empty]) .r-tray-measure-root{flex:none;height:auto;min-height:220px;background:#fff}
+    #rOverlay .r-details-tray .r-scroll>.r-tray-measurements:has(> * > * > [data-scope-measurement-start]:not([hidden]),> * > * > * > [data-scope-draft-empty]){flex:none}
     .r-tray-measure-root .sw-viewport{position:relative;flex:1;min-height:0;overflow:hidden}
     .r-tray-measure-root .sw-panel{position:absolute;inset:0;overflow:hidden}.r-tray-measure-root .sw-panel[hidden]{display:none}
     .r-tray-measure-root .sw-viewport:has(>[data-scope-measurement-start]:not([hidden])){overflow:visible}.r-tray-measure-root [data-scope-measurement-start]{position:relative;inset:auto}
@@ -967,7 +967,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-tray-measure-root .sw-viewport:has(>.sw-manual:not([hidden])){flex:1 0 auto;display:flex;flex-direction:column;overflow:visible}
     .r-tray-measure-root .sw-viewport>.sw-panel.sw-manual{position:relative;inset:auto;flex:1 0 auto;overflow:visible}
     /* The editor has its own Measurements heading; the section's label above it would say it twice (GP-216). */
-    .r-tray-measurements:has(.sw-viewport>.sw-manual:not([hidden]))>header{display:none}
+    .r-tray-measurements:has(> * > .sw-viewport > .sw-manual:not([hidden]))>header{display:none}
     .r-tray-measure-root .sw-viewport>.sw-panel.fm-widget{position:absolute;inset:0;height:100%;min-height:0;aspect-ratio:auto}
     .r-tray-measure-root .sw-doc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:#667085;font-size:12px}
     .r-tray-measure-root .sw-doc-empty i{font-size:24px;color:#c0c8d4}.r-tray-measure-root .sw-doc-empty strong{font-size:13px;color:#475467}
@@ -995,7 +995,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-measure-order-manual{align-self:center;margin-top:2px;border:0;background:none;padding:4px 6px;font:inherit;font-size:12px;font-weight:600;color:var(--primary-readable,var(--primary,#d93025));cursor:pointer;border-radius:6px}
     .r-measure-order-manual:hover{text-decoration:underline}
     .r-measure-order-manual:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
-    .r-tray-measure-root [data-scope-measurement-start]:has([data-measure-order-status]){overflow:auto}
+    .r-tray-measure-root [data-scope-measurement-start]:has(> [data-measure-order-status]){overflow:auto}
     /* Phones: a full-height sheet from the left over the window, closed by its control or the dimmed window. */
     #rOverlay.details-tray-sheet{--r-details-tray-w:min(420px,calc(100% - 44px))}
     #rOverlay.details-tray-sheet .r-details-tray{top:0;z-index:2147483300;box-shadow:0 0 40px rgba(16,24,40,.22);border-right:0}
@@ -1037,7 +1037,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-overview-details #rStepCustomer>.r-step-shell>.r-step-inner>.r-step-body{gap:14px}
     .r-overview-details #rStepCustomer>.r-step-shell>.r-step-inner>.r-step-body>.r-group{margin:0}
     .r-overview-details .r-contact-list{gap:14px}
-    .r-overlay:has(.r-window-bar[data-window-mobile=false]):not(.firstmeasure-unordered-overview) .r-overview-details:has(.r-contact-card) #rStepAddress{border-top:0!important;padding-top:20px!important}
+    .r-overlay.window-managed:not(.window-mobile):not(.firstmeasure-unordered-overview) .r-overview-details.has-contact-card #rStepAddress{border-top:0!important;padding-top:20px!important}
     .r-overlay :is(.r-project-identity-popover,.r-overview-details) .r-contact-list .r-contact-card{padding-left:0;padding-right:0}
     .r-overlay :is(.r-project-identity-popover,.r-overview-details) .r-contact-card .r-inp{box-sizing:border-box;height:32px;min-height:32px;padding:5px 8px;line-height:20px;font-size:12px;font-weight:600}
     .r-overlay :is(.r-overview-details,.r-project-identity-popover) :is(.r-contact-primary,.r-contact-menu-btn){width:30px;height:30px;min-width:30px;border-radius:9px;font-size:11px}
@@ -1045,7 +1045,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-overlay :is(.r-overview-details,.r-project-identity-popover) .r-contact-card+.r-contact-card .r-contact-actions{top:16px}
     .r-overlay :is(.r-overview-details,.r-project-identity-popover) .r-contact-card::before{min-height:34px;display:flex;align-items:center;font-size:12px;margin-bottom:9px}
 
-    .r-overview-details:has(.r-overview-initial-actions:not([hidden])) #rOrderMeasurements{display:none!important}
+    .r-overview-details.has-initial-actions #rOrderMeasurements{display:none!important}
     .r-overlay.firstmeasure-unordered-overview .r-overview-details :is(#rStepCustomer,.r-left-bottom,#rInlineNotesMount,#rCustomerPortalLinkMount,#rProjectCustomFields,#rWorkflowDock,#rAfterHours,#rProjectionCard,#rViewerSummary){display:none!important}
     .r-overlay.firstmeasure-unordered-overview .r-overview-details #rStepAddress{border-top:0!important;padding-top:0!important}
     .r-overview-initial-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:12px 0}.r-overview-initial-actions .r-toggle-btn{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-width:0;min-height:40px;padding:9px 10px;border-radius:8px;text-align:left;white-space:normal;font-size:12px;line-height:1.35}.r-overview-initial-actions .r-toggle-btn i{display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;font-size:13px;line-height:1;color:inherit}.r-overview-initial-actions[hidden]{display:none!important}
@@ -1118,7 +1118,8 @@ window.PlatformCommerce.onReady(async function(){
     .r-measure-tabs::-webkit-scrollbar{display:none}
     .r-overlay.report-tabs-in-header .r-modal-header .r-measure-tabs{position:static;display:flex;flex:1 1 auto;min-width:0;height:auto;box-sizing:border-box;border-bottom:0}
     .r-overlay.report-tabs-in-header .r-measure-body{inset:0}
-    .r-overlay.report-tabs-in-header:not(:has(.r-preview-panel[data-panel="measurements"].active)) .r-modal-header .r-measure-tabs{display:none}
+    /* The class is repeated to keep the weight this rule had: it must still beat the phone strip's display:grid (GP-445). */
+    .r-overlay.report-tabs-in-header:not(.measurements-panel-active.measurements-panel-active.measurements-panel-active) .r-modal-header .r-measure-tabs{display:none}
 
     .r-measure-tab{appearance:none;border:1px solid transparent;display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;background:transparent;color:#526071;font-size:11px;font-weight:950;white-space:nowrap;cursor:pointer;transition:.18s ease}
     .r-measure-tab:hover:not(:disabled):not(.active){background:#fff;border-color:rgba(15,23,42,.08);color:#344054}
@@ -1139,8 +1140,8 @@ window.PlatformCommerce.onReady(async function(){
        other apps) has nothing else the tray pushes, so the project body moves beside the tray instead; otherwise
        its panes (the report pages, the order map, the Full Exterior walkthrough) run underneath it. With project
        trays the wrapper is the body's parent and already moves, so the body itself must not move again. */
-    #rOverlay .r-project-body:not(:has(.fm-project-content),.fm-project-content *){transition:margin-left .34s var(--r-details-tray-ease)}
-    #rOverlay.details-tray-open:not(.details-tray-sheet) .r-project-body:not(:has(.fm-project-content),.fm-project-content *){margin-left:var(--r-details-tray-w)}
+    #rOverlay .r-project-body:not(.fm-project-content *){transition:margin-left .34s var(--r-details-tray-ease)}
+    #rOverlay.details-tray-open:not(.details-tray-sheet) .r-project-body:not(.fm-project-content *){margin-left:var(--r-details-tray-w)}
 
     .r-measure-body{position:absolute;inset:46px 0 0;background:#eef2f6}
     .r-measure-pane{position:absolute;inset:0;display:none}
@@ -1163,20 +1164,20 @@ window.PlatformCommerce.onReady(async function(){
     .r-pending-detail .r-pending-detail-note{font-size:11.5px;font-weight:500;color:#667085}
 
     /* Mobile processing uses the whole tab; short screens scroll instead of clipping controls. */
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending{box-sizing:border-box;width:100%;height:100%;padding:clamp(24px,6vw,36px);background:#fff;overflow:auto;align-items:flex-start}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card{box-sizing:border-box;flex-shrink:0;width:min(100%,360px);max-height:none;margin:auto;padding:0;gap:16px;overflow:visible;border:0;border-radius:0;box-shadow:none;background:transparent}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card i{font-size:26px}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card h3{font-size:18px;line-height:1.35}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card p{font-size:13px;line-height:1.55}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail{padding:12px 14px;gap:5px;font-size:12px;border-radius:12px}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail strong{font-size:10px}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-actions{gap:12px;margin-top:4px}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-row{gap:12px;grid-template-columns:minmax(0,1fr)}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) :is(.r-pending-action,.r-pending-cancel,.r-pending-reorder,.r-pending-expedite-confirm){padding:12px;font-size:12px;line-height:1.3;border-radius:12px}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-price{font-size:20px}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy strong{font-size:12px;line-height:1.3}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy span{font-size:11px;line-height:1.4}
-    .r-overlay:has(.r-window-bar[data-window-mobile=true]) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-note{font-size:11px;line-height:1.5}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending{box-sizing:border-box;width:100%;height:100%;padding:clamp(24px,6vw,36px);background:#fff;overflow:auto;align-items:flex-start}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card{box-sizing:border-box;flex-shrink:0;width:min(100%,360px);max-height:none;margin:auto;padding:0;gap:16px;overflow:visible;border:0;border-radius:0;box-shadow:none;background:transparent}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card i{font-size:26px}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card h3{font-size:18px;line-height:1.35}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card p{font-size:13px;line-height:1.55}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail{padding:12px 14px;gap:5px;font-size:12px;border-radius:12px}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail strong{font-size:10px}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-actions{gap:12px;margin-top:4px}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-row{gap:12px;grid-template-columns:minmax(0,1fr)}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) :is(.r-pending-action,.r-pending-cancel,.r-pending-reorder,.r-pending-expedite-confirm){padding:12px;font-size:12px;line-height:1.3;border-radius:12px}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-price{font-size:20px}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy strong{font-size:12px;line-height:1.3}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy span{font-size:11px;line-height:1.4}
+    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-note{font-size:11px;line-height:1.5}
     .r-report-refund-note{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#fff8e1;border:1px solid rgba(245,158,11,.28);color:#7a4a00;text-align:left;font-size:12px;line-height:1.45}
     .r-report-refund-note>i{font-size:17px;color:#f59e0b;margin-top:1px;flex:0 0 auto}
     .r-report-refund-note strong{display:block;color:#3f2a00;font-size:12px;margin-bottom:2px}
@@ -1993,7 +1994,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-proposal-variation-menu button span{display:inline-flex;align-items:center;gap:6px;min-width:0}
     .r-proposal-variation-menu button:hover{background:rgba(15,23,42,.055);color:#111827}
     .r-proposal-choice-grid-row{display:grid;grid-template-columns:repeat(var(--choice-cols,3),minmax(0,1fr));gap:6px;padding:6px 0 8px calc(var(--proposal-depth,0) * 18px);background:linear-gradient(to right,transparent 0 calc(var(--proposal-depth,0) * 18px),rgba(15,23,42,.06) calc(var(--proposal-depth,0) * 18px) 100%) left bottom/100% 1px no-repeat;position:relative;z-index:3}
-    .r-proposal-choice-grid-row:has(.r-proposal-choice-mini:hover){z-index:3300}
+    .r-proposal-choice-grid-row:has(> .r-proposal-choice-mini:hover){z-index:3300}
     .r-proposal-choice-mini{position:relative;min-width:0;border:1px solid rgba(15,23,42,.1);border-radius:10px;background:#fff;padding:6px 7px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:2px 6px;align-items:center;color:#344054;cursor:pointer;transition:border-color .16s ease,background .16s ease,box-shadow .16s ease,transform .16s ease}
     .r-proposal-choice-mini.has-logo,.r-proposal-choice-mini:has(> img){grid-template-columns:22px minmax(0,1fr)}
     .r-proposal-choice-mini:hover{border-color:rgba(var(--primary-rgb,217,48,37),.28);box-shadow:0 10px 20px rgba(15,23,42,.08);transform:translateY(-1px);z-index:7}
@@ -2309,8 +2310,8 @@ window.PlatformCommerce.onReady(async function(){
       .r-overlay.mobile-info-navigation:not(.mobile-order) .r-win{width:var(--fm-visual-vw,100vw);height:calc(var(--fm-visual-vh,100dvh) - 20px);max-height:calc(var(--fm-visual-vh,100dvh) - 20px);border-radius:18px 18px 0 0;box-shadow:0 -9px 28px rgba(15,23,42,.30);animation:rMobileProjectTrayIn .36s cubic-bezier(.22,1,.36,1)}
       .r-overlay.mobile-info-navigation.route-initial-open:not(.mobile-order) .r-win{animation:none}
       .r-overview-details{padding:12px;gap:8px;max-height:48%;flex-basis:auto}
-      .r-overview-details.notes-panel-ready:has(.r-firstmeasure-notes){padding-bottom:12px}
-      .r-overview-details.notes-history-expanded .r-left-bottom,.r-overview-details:has(.r-bottom-notes.expanded) .r-left-bottom{margin:0;padding-left:12px;padding-right:12px;padding-bottom:5px}
+      .r-overview-details.notes-panel-ready.has-simple-notes{padding-bottom:12px}
+      .r-overview-details.notes-history-expanded .r-left-bottom{margin:0;padding-left:12px;padding-right:12px;padding-bottom:5px}
       .r-top{padding-bottom:4px}
       .r-title{font-size:18px}
       .r-stagebar{margin:-1px 0 1px}
@@ -2442,7 +2443,7 @@ window.PlatformCommerce.onReady(async function(){
       .r-overlay.mobile-order .r-preview{padding:0}
       .r-overlay.mobile-order .r-preview-stage{border:0;border-radius:0;box-shadow:none;background:transparent;overflow:hidden}
       .r-overlay.mobile-order .r-preview-panel{border:0;border-radius:0;box-shadow:none}
-      .r-overlay.mobile-order [data-panel="measurements"]:has(#rMeasurementMap){display:flex!important}
+      .r-overlay.mobile-order [data-panel="measurements"]:has(> .r-measure-body > .r-measure-pane > #rMeasurementMap,> .r-tab-content > .r-tab-main > .r-measure-body > .r-measure-pane > #rMeasurementMap){display:flex!important}
       .r-overlay.mobile-order #rMeasureTabs{display:none!important}
       .r-overlay.mobile-order .r-measure-body{inset:0}
       .r-overlay.mobile-order [data-measure-pane="map"]{display:block!important}
@@ -2495,7 +2496,7 @@ window.PlatformCommerce.onReady(async function(){
       .r-overlay.mobile-order.mobile-order-location #rStepType.is-condensed #rTypePill{display:flex!important}
       .r-overlay.mobile-order.mobile-order-location #rTypePill .r-order-select{height:28px;box-sizing:border-box;border-radius:999px}
       .r-overlay.mobile-order.mobile-order-location #rStepType.is-condensed #rTypePill.has-confirmed-pin{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:stretch;width:100%}
-      .r-overlay.mobile-order.mobile-order-location #rStepType.is-condensed #rTypePill.has-confirmed-pin:has(#rScopeSelect){grid-template-columns:repeat(3,minmax(0,1fr))}
+      .r-overlay.mobile-order.mobile-order-location #rStepType.is-condensed #rTypePill.has-confirmed-pin:has(> #rScopeSelect){grid-template-columns:repeat(3,minmax(0,1fr))}
       .r-overlay.mobile-order.mobile-order-location #rTypePill.has-confirmed-pin .r-order-select{width:100%}
       .r-overlay.mobile-order.mobile-order-location #rTypePill.has-confirmed-pin .r-order-select select{width:100%;padding-left:23px;padding-right:18px;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
       .r-overlay.mobile-order.mobile-order-location #rTypePill #rConfirm{width:100%;height:28px;min-width:0;box-sizing:border-box;margin:0;padding:0 7px;border-radius:999px;gap:5px;white-space:nowrap}
@@ -3281,10 +3282,10 @@ window.PlatformCommerce.onReady(async function(){
       .r-overlay.window-managed .r-tabbar{flex:1 1 0;display:flex;min-width:0;overflow-x:auto}
       .r-overlay.window-managed .r-tabbar.single-tab{display:none}
       .r-overlay.window-managed .r-tab{flex:0 0 auto;min-height:47px}
-      .r-overlay.window-managed .r-tabbar.r-header-icons .r-tab:has(i){font-size:0;gap:0;min-width:36px;padding:0 10px}
-      .r-overlay.window-managed .r-header-icons .r-tab:has(i) .pv-tab-label{display:none}
+      .r-overlay.window-managed .r-tabbar.r-header-icons .r-tab:has(> * > i){font-size:0;gap:0;min-width:36px;padding:0 10px}
+      .r-overlay.window-managed .r-header-icons .r-tab:has(> * > i) .pv-tab-label{display:none}
       .r-overlay.window-managed .r-header-icons .r-tab i{font-size:15px}
-      .r-overlay.window-managed .r-tabbar.r-header-short .pv-tab-label:has(.pv-tab-short)>.pv-tab-long{display:none}
+      .r-overlay.window-managed .r-tabbar.r-header-short .pv-tab-label:has(> .pv-tab-short)>.pv-tab-long{display:none}
       .r-overlay.window-managed .r-tabbar.r-header-short .pv-tab-short{display:inline}
       .r-overlay.window-managed .modal-shell-actions{position:static;flex:0 0 auto}
       .r-tabbar.r-tabbar-fit-probe{position:fixed!important;visibility:hidden!important;pointer-events:none!important;inset:0 auto auto 0!important;width:max-content!important;max-width:none!important;display:flex!important;flex:none!important}
@@ -3317,17 +3318,17 @@ window.PlatformCommerce.onReady(async function(){
     `);
     // Phone only: the window manager marks the header data-window-mobile on a phone, never on a desktop or a narrow dock.
     injectCSS('project-window-phone', `
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]).report-ordered:not(.mobile-order) .r-measure-tabs{height:40px}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]).report-ordered:not(.mobile-order) .r-measure-tab{min-height:40px;flex-direction:column;gap:2px}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]).report-ordered:not(.mobile-order) .r-measure-tab i{font-size:14px}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]).report-ordered:not(.mobile-order) .r-measure-tab .pv-tab-label{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:12px;font-weight:600}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]).report-ordered:not(.mobile-order) .r-measure-body{inset:40px 0 0}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]).report-tabs-in-header.report-ordered:not(.mobile-order) .r-measure-body{inset:0}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]) .r-overview-details .r-overview-initial-actions:not(:has(*)){display:none}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]) .r-overview-details #rStepCustomer .r-step-body{padding-bottom:0}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]) .r-overview-details .r-left-bottom{padding-top:0;border-top:0}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]) :is(.r-overview-details,.r-project-identity-popover) [data-contact-shortcut]{min-width:36px;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-size:15px}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]) .r-overview-details{padding-top:7px}
+      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tabs{height:40px}
+      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tab{min-height:40px;flex-direction:column;gap:2px}
+      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tab i{font-size:14px}
+      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tab .pv-tab-label{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:12px;font-weight:600}
+      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-body{inset:40px 0 0}
+      .r-overlay.window-managed.window-mobile.report-tabs-in-header.report-ordered:not(.mobile-order) .r-measure-body{inset:0}
+      .r-overlay.window-managed.window-mobile .r-overview-details .r-overview-initial-actions:not(:has(> *)){display:none}
+      .r-overlay.window-managed.window-mobile .r-overview-details #rStepCustomer .r-step-body{padding-bottom:0}
+      .r-overlay.window-managed.window-mobile .r-overview-details .r-left-bottom{padding-top:0;border-top:0}
+      .r-overlay.window-managed.window-mobile :is(.r-overview-details,.r-project-identity-popover) [data-contact-shortcut]{min-width:36px;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-size:15px}
+      .r-overlay.window-managed.window-mobile .r-overview-details{padding-top:7px}
       .r-project-identity-popover.r-project-identity-sheet{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:min(72vh,calc(100% - 96px))!important;border-width:1px 0 0;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 0 0 100vmax rgba(16,24,40,.32),0 -12px 34px rgba(16,24,40,.18);animation:rIdentitySheetIn .26s cubic-bezier(.16,1,.3,1);outline:none}
       .r-project-identity-popover.r-project-identity-sheet>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 16px;background:#fff;border-bottom:1px solid #f2f4f7}
       .r-project-identity-popover.r-project-identity-sheet>header strong{font-size:14px;font-weight:700;color:#101828;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3339,6 +3340,12 @@ window.PlatformCommerce.onReady(async function(){
     `);
     if (projectWindowBridge) { document.documentElement.classList.add('project-window-embedded'); element.classList.add('fm-window'); element.dataset.window='modal'; }
     overlay.classList.add('window-managed');
+    // The window manager marks the header on a phone (in a project frame only the header: the window element is the
+    // parent page's). The overlay carries it as .window-mobile so the window's phone rules stay cheap to restyle (GP-445).
+    const windowBar = element.querySelector('.r-window-bar');
+    const syncWindowMobile = () => overlay.classList.toggle('window-mobile', windowBar?.dataset.windowMobile === 'true');
+    if (windowBar) new MutationObserver(syncWindowMobile).observe(windowBar, {attributes:true, attributeFilter:['data-window-mobile']});
+    syncWindowMobile();
     observeProjectHeaderFit(overlay);
     overlay.dataset.windowMode = 'modal';
     projectLayout = window.FirstMateProjectLayout?.mount({ overlay, pane:projectContentPane, getProject:() => activeBaseProject, getTab:() => activePreviewTab, setTab:tab => setActivePreviewTab(tab) });
@@ -4056,6 +4063,7 @@ window.PlatformCommerce.onReady(async function(){
     const cards = [...list.querySelectorAll('.r-contact-card')];
     if (primaryContactIndex >= cards.length) primaryContactIndex = 0;
     list.classList.toggle('has-multiple', cards.length > 1);
+    list.closest('.r-overview-details')?.classList.toggle('has-contact-card', cards.length > 0);
     decorateProjectContactActions(list);
     list.querySelectorAll('.r-contact-email-row.has-add').forEach((row) => row.classList.remove('has-add'));
     cards.forEach((card) => card.classList.remove('has-inline-add'));
@@ -7846,6 +7854,7 @@ window.PlatformCommerce.onReady(async function(){
     document.querySelectorAll('.r-preview-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.dataset.panel === activePreviewTab);
     });
+    syncMeasurementsPanelActive();
     // The mobile title is derived from the active tab, so update the shared
     // viewer chrome whenever a tab changes instead of only during a full render.
     syncProjectViewerTabs();
@@ -8417,6 +8426,12 @@ window.PlatformCommerce.onReady(async function(){
       panel.innerHTML = projectModalPanelHtml(app, context);
       stage.appendChild(panel);
     });
+    syncMeasurementsPanelActive();
+  }
+  // The overlay says whether the Reports panel is the one showing, for the report strip in its header (GP-445).
+  function syncMeasurementsPanelActive(){
+    const overlay = $('#rOverlay');
+    overlay?.classList.toggle('measurements-panel-active', !!overlay.querySelector('.r-preview-panel[data-panel="measurements"].active'));
   }
 
   function pruneStaleProjectModalAppPanels(){
@@ -8431,6 +8446,7 @@ window.PlatformCommerce.onReady(async function(){
         panel.remove();
       }
     });
+    syncMeasurementsPanelActive();
   }
 
   function resetProjectModalAppPanels(){
@@ -8446,6 +8462,7 @@ window.PlatformCommerce.onReady(async function(){
     const pager=document.getElementById('rMobilePager');
     if(pager)document.getElementById('rOverviewDetailsStore')?.append(pager);
     stage.innerHTML = projectModalAppPanelsHtml();
+    syncMeasurementsPanelActive();
     ensureOverviewDetails();
   }
 
@@ -9573,7 +9590,8 @@ window.PlatformCommerce.onReady(async function(){
     const notesRoot = history.closest('.r-bottom-notes');
     notesRoot?.classList.toggle('expanded', expanded);
     notesRoot?.classList.toggle('closing', projectNoteHistoryClosing);
-    notesRoot?.closest('.r-overview-details')?.classList.toggle('notes-history-expanded', expanded);
+    // The details that hold the open history are marked (and no others, after the notes move) (GP-445).
+    document.querySelectorAll('#rOverlay .r-overview-details').forEach((details) => details.classList.toggle('notes-history-expanded', expanded && !!notesRoot && details.contains(notesRoot)));
     const search = ($('#rProjectNoteSearch')?.value || '').trim().toLowerCase();
     const oldest = $('#rProjectNoteSort')?.value === 'oldest';
     const notes = (activeBaseProject ? (search ? api.visible(activeBaseProject) : (api.timeline?.(activeBaseProject) || api.visible(activeBaseProject))) : []).filter((note) => !search || `${note.text} ${note.created_by?.name || ''} ${note.created_by?.email || ''} ${(api.typeTags(note) || []).map((tag) => tag.label).join(' ')}`.toLowerCase().includes(search)).sort((a,b) => (oldest ? 1 : -1) * String(a.created_at).localeCompare(String(b.created_at)));
@@ -9825,6 +9843,7 @@ window.PlatformCommerce.onReady(async function(){
     const target = mobileNotesMount || (mobileOrderDetails ? (mobileDetailMount || bottomMount) : mobileInline ? (mobileDetailMount || inlineMount) : bottomMount);
     if (notes.parentElement !== target) target.appendChild(notes);
     notes.closest('.r-overview-details')?.classList.add('notes-panel-ready');
+    document.querySelectorAll('#rOverlay .r-overview-details').forEach((details) => details.classList.toggle('has-simple-notes', !!details.querySelector('.r-firstmeasure-notes')));
     if (agent) {
       const agentTarget = proposalEditMode && agentRailMount ? agentRailMount : bottomMount;
       if (agent.parentElement !== agentTarget) agentTarget.prepend(agent);
@@ -10784,6 +10803,7 @@ window.PlatformCommerce.onReady(async function(){
     if(actionAnchor && actionAnchor.nextElementSibling!==actions)actionAnchor.after(actions);
     overlay.classList.toggle('firstmeasure-unordered-overview',requestedWorkflow==='project' && !expandedPlatformEnabled() && !hasReportOrdered());
     actions.hidden=requestedWorkflow!=='project' || !addressSelected || !selectedType;
+    details.classList.toggle('has-initial-actions',!actions.hidden && details.contains(actions));
     // Nothing starts from here any more: a report order starts from the measurement ordering widget beneath these
     // fields, appointments are booked in the Schedule tab (FM-382) and proposals in the Proposals tab (FM-410; the
     // old "Build proposal" here opened the order form's retired proposal workspace).
@@ -11138,6 +11158,7 @@ window.PlatformCommerce.onReady(async function(){
         </div>
       </div>`;
     document.body.appendChild(el);
+    syncMeasurementsPanelActive();
     syncContactsFeatureState();
     bindProjectModalCloseControls();
     bindProjectStageBarWheel();

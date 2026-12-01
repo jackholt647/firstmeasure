@@ -367,6 +367,8 @@
       overlay.className = 'fmaf-overlay';
       overlay.append(frame);
       document.body.appendChild(overlay);
+      // GP-446: the page says an agentic flow is open over it (agentic-order-widgets.js lifts the top-up dialog above it).
+      document.body.classList.add('fmaf-overlay-open');
       requestAnimationFrame(() => overlay.classList.add('is-open'));
     } else container.append(frame);
     const outer = overlay || frame;
@@ -1096,7 +1098,7 @@
       panel.querySelector('[data-fmaf-editor-close]').addEventListener('click', done);
       agentEditor = { destroy(){} };
       try {
-        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js?v=20261130-gp363', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
+        const { mountAgenticFlowEditor } = await import(new URL('agentic-flow-editor.js?v=20261201-gp440', SCRIPT_SRC || `${location.origin}/libraries/flows/agentic.js`).href);
         const csrf = () => { const name = text(root.__APP?.platformSessionCookieName) || 'fm_platform_session'; const prefix = `${encodeURIComponent(`${name}_csrf`)}=`; let jar = ''; try { jar = document.cookie; } catch (_) {} const cookie = jar.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix)); try { return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : ''; } catch (_) { return ''; } };
         const api = async (path, opts = {}) => {
           const method = (opts.method || 'GET').toUpperCase();
@@ -1189,7 +1191,11 @@
       state.panes.clear();
       composeWatch?.disconnect(); headWatch?.disconnect(); grew?.disconnect();
       if (phone) phoneOpened(false);
-      const remove = () => { try { state.assistant?.destroy?.(); } catch (_) {} outer.remove(); };
+      const remove = () => {
+        try { state.assistant?.destroy?.(); } catch (_) {}
+        outer.remove();
+        if (overlay) document.body.classList.toggle('fmaf-overlay-open', !!document.querySelector('body>.fmaf-overlay'));
+      };
       if (overlay && !quiet && !reduced()) { overlay.classList.add('is-closing'); overlay.classList.remove('is-open'); setTimeout(remove, 220); } else remove();
       if (container?.__fmAgenticFlow === api) delete container.__fmAgenticFlow;
       try { options.onClose?.(); } catch (_) {}

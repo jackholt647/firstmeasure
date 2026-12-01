@@ -104,7 +104,7 @@
       @container (min-width:628px){.pp-list.embedded :is(.pp-list-body,.pp-list-grid).two{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(var(--pp-rows,1),auto)}.pp-list.embedded :is(.pp-list-body,.pp-list-grid).two::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--pp-line-soft)}}
       .pp-row{position:relative;display:flex;align-items:center;gap:10px;min-width:0;height:44px;padding:0 8px;border-radius:9px;break-inside:avoid;cursor:pointer;transition:background .1s ease}
       .pp-row:hover,.pp-row:focus-within{background:var(--pp-soft)}
-      .pp-row:has(.pp-row-name:focus-visible){box-shadow:inset 0 0 0 2px var(--pp-accent)}
+      .pp-row:has(>:where(.pp-row-main)>:where(.pp-row-title)>.pp-row-name:focus-visible){box-shadow:inset 0 0 0 2px var(--pp-accent)}
       .pp-row.dimmed .pp-row-main,.pp-row.dimmed .pp-row-chips,.pp-row.dimmed .pp-avatar{opacity:.55}
       .pp-row-photo{position:relative;display:inline-grid;flex:none;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer}
       span.pp-row-photo{cursor:inherit}

@@ -225,7 +225,7 @@
       @media(max-width:800px){
         .fn-shell>[data-app-header="shared"]{padding:0!important;min-height:0;gap:0!important;background:var(--panel,#fff)}
         .fn-shell>[data-app-header="shared"] .app-heading,.fn-shell>[data-app-header="shared"]>.app-header-tools:empty{display:none}
-        .fn-shell>[data-app-header="shared"]:not(:has(app-tab-strip)){display:none!important}
+        .fn-shell>[data-app-header="shared"]:not(:has(>:where(.app-header-strip)>app-tab-strip)){display:none!important}
         .fn-shell>[data-app-header="shared"]>.app-header-strip{flex-basis:100%;margin:0}
         .fn-shell>[data-app-header="shared"] app-tab-strip{border-top:0}
         .fn-pbar{position:relative;flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--panel,#fff);border-bottom:1px solid #e4e7ec}

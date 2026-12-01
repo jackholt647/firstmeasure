@@ -1085,10 +1085,10 @@
       .fm-doc-status-badge.tone-bad{background:#fee4e2;color:#b42318}
       .fm-doc-amount-pill{position:absolute;left:7px;bottom:7px;z-index:2;border-radius:999px;padding:4px 8px;background:rgba(16,24,40,.78);color:#fff;font-size:11px;font-weight:900}
       /* The card already says what the hover caption would. */
-      .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-thumb:has(.fm-doc-card) .pf-thumb-meta{display:none}
+      .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-thumb:has(>.fm-doc-card) .pf-thumb-meta{display:none}
       /* Narrow tiles (compact): the status speaks for the type, details drop. */
       @container (max-width: 170px){
-        .fm-doc-badges .fm-doc-status-badge ~ *,.fm-doc-badges:has(.fm-doc-status-badge) .fm-doc-type-badge{display:none}
+        .fm-doc-badges .fm-doc-status-badge ~ *,.fm-doc-badges:has(>.fm-doc-status-badge) .fm-doc-type-badge{display:none}
         .fm-doc-card{padding:30px 9px 9px}
         .fm-doc-card-title{-webkit-line-clamp:2}
       }
@@ -1200,7 +1200,7 @@
       html[data-fm-doc-phone] .fm-docs-gallery .pf-title>div{display:none}
       html[data-fm-doc-phone] .fm-docs-gallery .pf-title i{width:32px;height:32px}
       html[data-fm-doc-phone] .fm-docs-gallery .pf-tools{position:static;flex:1 1 auto;flex-wrap:nowrap;justify-content:flex-end;gap:6px;min-width:0}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-density,html[data-fm-doc-phone] .fm-docs-gallery .pf-tools:has([data-gallery-toolbar-action="new_document"]) .pf-upload{display:none}
+      html[data-fm-doc-phone] .fm-docs-gallery .pf-density,html[data-fm-doc-phone] .fm-docs-gallery .pf-tools:has(>[data-gallery-toolbar-action="new_document"]) .pf-upload{display:none}
       /* Search sizing and expansion are shared with Photos in photos/feed.js. */
       html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar-action{height:36px;min-width:36px;padding:0 10px;justify-content:center}
       html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar-action:not([data-gallery-toolbar-action="new_document"]) span{display:none}
@@ -1257,7 +1257,7 @@
       .fm-doc-folder-more{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}
       .fm-doc-folder-more:hover{background:#f2f4f7;color:#101828}
       :is(.fm-doc-folder,.fm-doc-crumb,.fm-doc-crumb-back).drop-over{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.25)}
-      .fm-docs-gallery .pf-scroll:has(.fm-doc-folder-grid)>.pf-empty{display:none}
+      .fm-docs-gallery .pf-scroll:has(>.fm-doc-folders>.fm-doc-folder-grid)>.pf-empty{display:none}
       .fm-doc-menu{position:absolute;z-index:45;min-width:180px;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 50px rgba(15,23,42,.2)}
       .fm-doc-menu-item{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
       .fm-doc-menu-item i{width:18px;text-align:center;color:#667085}

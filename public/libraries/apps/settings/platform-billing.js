@@ -259,9 +259,9 @@
       .pbx-plan{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:14px;border:1.5px solid #e4e7ec;border-radius:14px;background:#fff;padding:16px 18px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
       .pbx-plan:hover{border-color:#d0d5dd;box-shadow:0 4px 14px rgba(15,23,42,.06)}
       .pbx-plan.selected{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.1)}
-      .pbx-plan.current{cursor:default;background:#f8fafc}.pbx-plan:has(input:disabled):not(.current){cursor:default}
+      .pbx-plan.current{cursor:default;background:#f8fafc}.pbx-plan:has(>input:disabled):not(.current){cursor:default}
       .pbx-plan input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-      .pbx-plan:has(input:focus-visible){outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
+      .pbx-plan:has(>input:focus-visible){outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
       .pbx-radio{display:grid;place-items:center;width:20px;height:20px;margin-top:2px;border:1.5px solid #d0d5dd;border-radius:999px;background:#fff}
       .pbx-plan.selected .pbx-radio{border-color:var(--primary-readable,var(--primary,#d93025))}
       .pbx-plan.selected .pbx-radio::after{content:"";width:10px;height:10px;border-radius:999px;background:var(--primary-readable,var(--primary,#d93025))}

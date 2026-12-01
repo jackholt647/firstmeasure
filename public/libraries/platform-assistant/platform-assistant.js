@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261201-gp397', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261201-gp440', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
@@ -326,7 +326,7 @@
       .fma-dock-col{padding:4px 4px 0 0;}
       .fma-dock-col .fma-composer{padding-bottom:4px;}
       /* One set of suggestions: while the greeting's questions show, the tab's suggested questions wait. */
-      :is(.fma-dock-col .fma-drawer,.fma-drawer.fma-docked):has([data-fma-opener]) .gx-faqs-wrap{display:none!important;}
+      :is(.fma-dock-col .fma-drawer,.fma-drawer.fma-docked)[data-fma-opener-shown] .gx-faqs-wrap{display:none!important;}
       /* A long question wraps, left-aligned like the rest of the conversation. */
       :is(.fma-dock-col,.fma-drawer.fma-docked) .fma-opener-replies .fma-action{text-align:left;}
       .fma-dock-col .fma-body,.fma-dock-col .fma-content,.fma-dock-col .fma-main,.fma-dock-col .fma-stage,.fma-dock-col .fma-msgs,.fma-dock-col .fma-composer{background:transparent;}
@@ -1370,6 +1370,10 @@
       input: q('input'),
       send: q('send')
     };
+    // GP-446: while the greeting shows, the drawer says so (data-fma-opener-shown) for the rule that holds back the tab's
+    // suggested questions; the greeting is only ever added or taken away as one of the messages' own children.
+    const opened = els.msgs;
+    if (opened) new MutationObserver(() => drawer.toggleAttribute('data-fma-opener-shown', !!opened.querySelector('[data-fma-opener]'))).observe(opened, { childList: true });
 
     attachSurfaceWindow(host);
     // Suggested questions for the open tab (docs/architecture/guided-experiences.md).

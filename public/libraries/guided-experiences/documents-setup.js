@@ -257,8 +257,9 @@ const css = `
 .gxd-copy-view [data-node-id].gxd-copy-mark{outline:2px solid var(--primary,#d93025);outline-offset:3px;border-radius:2px}
 .gxd-copy-view [data-node-id].gxd-copy-pick{cursor:pointer}
 .gxd-copy-view [data-node-id].gxd-copy-pick:hover:not(.gxd-copy-mark){outline:1px dashed color-mix(in srgb,var(--primary,#d93025) 55%,transparent);outline-offset:3px;border-radius:2px}
-/* Advanced: a link beside the step's title, only when the organization has the template editor (GP-13). */
-.gxs-titlebar:has(.gxd-studio-link) h2{flex:0 1 auto}
+/* Advanced: a link beside the step's title (in its .gxs-title-actions), only when the organization has the template
+   editor (GP-13). */
+.gxs-titlebar:has(>*>.gxd-studio-link) h2{flex:0 1 auto}
 .gxd-studio-link{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px;border:0;border-radius:7px;background:none;font:inherit;font-size:13px;font-weight:600;color:#475467;cursor:pointer}
 .gxd-studio-link:hover{background:#f2f4f7;color:#101828}
 .gxd-studio-link:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
