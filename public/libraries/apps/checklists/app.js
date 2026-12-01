@@ -391,6 +391,22 @@
       .fmcl-tabs.at-bottom .fmcl-tab.active{background:var(--primary,#d93025);color:var(--on-primary,#fff);box-shadow:0 4px 12px rgba(var(--primary-rgb,217,48,37),.24)}
       .fmcl-tabs.at-bottom .fmcl-tab i{font-size:11px}
     }
+    /* Phone (GP-461), like Ops lists: the list on screen sits on a track between its neighbours (inert peeks one gap to
+       either side) and a sideways drag moves the track with translate. The list scrolls only up and down, so the
+       drag is never taken over by the browser (GP-437). */
+    @media(max-width:760px){
+      .fmcl-swipe{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;touch-action:pan-y}
+      .fmcl-swipe-track{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;transition:translate .34s cubic-bezier(.22,1,.36,1)}
+      .fmcl-swipe-track>.fmcl-content{flex:1 1 auto;touch-action:pan-y}
+      .fmcl-swipe.is-dragging .fmcl-swipe-track{transition:none}.fmcl-swipe.is-dragging{user-select:none;-webkit-user-select:none}
+      .fmcl-peek{position:absolute;top:0;bottom:0;width:100%;box-sizing:border-box;overflow:hidden;display:grid;align-content:start;padding:8px 12px 18px;pointer-events:none}
+      .fmcl-peek.before{right:100%}.fmcl-peek.after{left:100%}
+      /* With the list's title in the header there is little above the list: the header, the gap under it and the top of
+         the card are trimmed; the first row's own padding is the card's top. */
+      .fmcl-head.has-list{padding-bottom:4px}
+      .fmcl-swipe-track>.fmcl-content{padding-top:8px;scroll-padding-top:8px}
+      .fmcl-card.no-head{padding-top:4px}
+    }
   `;
   Portal.util?.injectCSS?.('checklists_app', css);
 
@@ -450,6 +466,13 @@
     let scrollNewChecklistToTop = false;
     // The view whose tab the strip last showed: a re-render keeps the strip where it was and scrolls it only when the view changes (GP-454).
     let tabsShownView = '';
+    // Phone swipe between lists (GP-461): the finger's drag, and where the next render starts the list it brings on
+    // screen (px from rest) so it glides on from where the finger left it.
+    let swipeDrag = null;
+    let swipeGlide = null;
+    let swipeFrame = 0;
+    let swipeSuppressUntil = 0;
+    let swipeSettleUntil = 0;
     let resizeTimer = 0;
     let activeView = clean(Portal.navigation?.read?.()?.checklistView) || 'all';
     const noteState = {};
@@ -1365,6 +1388,124 @@
       }
     };
 
+    const showView = (next, glide = null) => {
+      if (next === activeView) return;
+      activeView = next;
+      swipeGlide = glide;
+      render();
+      if (!Portal.navigation?.applying) {
+        Portal.navigation?.push?.(
+          { checklistView:next === 'all' ? null : next },
+          { source:'project-checklist-view', ownedKeys:['checklistView'] }
+        );
+      }
+    };
+
+    // ---- Phone: swiping between lists (GP-461), the Ops lists' drag (materials/project.js bindPhoneLists) ----------
+    // A mostly sideways drag over the list moves it and its neighbours with the finger; letting go past a quarter of
+    // the width, or with a flick, rolls on to the neighbour. An upward or downward drag is left to the list's scrolling.
+    // A drag only writes: the track's own translate and the strip's scroll, from tab positions measured once when the
+    // drag starts, at most once a frame (docs/architecture/frontend-performance.md).
+    const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
+    // Where the strip scrolls to bring a tab to its middle, kept within what it can scroll.
+    const swipeStripLeft = (strip, tab) => {
+      const box = strip.getBoundingClientRect();
+      const rect = tab.getBoundingClientRect();
+      const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      return Math.max(0, Math.min(max, rect.left - box.left + strip.scrollLeft + rect.width / 2 - strip.clientWidth / 2));
+    };
+    const paintSwipe = () => {
+      swipeFrame = 0;
+      const drag = swipeDrag;
+      if (drag?.axis !== 'x') return;
+      const track = root.querySelector('.fmcl-swipe-track');
+      if (track) track.style.translate = `${drag.offset}px 0`;
+      if (!drag.strip?.isConnected) return;
+      const progress = Math.max(-1, Math.min(1, -drag.offset / drag.width));
+      const neighbour = progress < 0 ? drag.stripBefore : progress > 0 ? drag.stripAfter : drag.stripFrom;
+      drag.strip.scrollLeft = drag.stripFrom + Math.abs(progress) * (neighbour - drag.stripFrom);
+    };
+    // After a render: a drag still under the finger keeps its place on the new track; a list brought on by a swipe or
+    // a tap starts where the finger left it (or one width to its side) and glides to rest. `glide` is { from, centerTab }.
+    const paintSwipeAfterRender = (glide) => {
+      const swipe = root.querySelector('[data-fmcl-swipe]');
+      const track = swipe?.firstElementChild;
+      if (!track) return;
+      if (swipeDrag?.axis === 'x') {
+        swipe.classList.add('is-dragging');
+        track.style.translate = `${swipeDrag.offset}px 0`;
+        swipeDrag.strip = root.querySelector('.fmcl-tabs');
+        return;
+      }
+      if (!glide || reducedMotion()) return;
+      swipe.classList.add('is-dragging');
+      track.style.translate = `${glide.from}px 0`;
+      void track.offsetWidth;
+      swipe.classList.remove('is-dragging');
+      track.style.translate = '';
+      swipeSettleUntil = performance.now() + 340;
+    };
+    const onSwipeDown = (event) => {
+      swipeDrag = null;
+      if (!event.isPrimary || event.button > 0 || performance.now() < swipeSettleUntil || !(event.target instanceof Element)) return;
+      const swipe = event.target.closest('[data-fmcl-swipe]');
+      if (!swipe || !narrow() || event.target.closest('input,textarea,select,canvas,[contenteditable],.fmcl-note-editor,.fmcl-sign,.fmcl-item-menu,.fmcl-more-menu,.fmcl-assignment,.fmcl-customer,[data-fmcl-no-swipe]')) return;
+      swipeDrag = { id:event.pointerId, x:event.clientX, y:event.clientY, width:swipe.clientWidth || 1, axis:'', offset:0, samples:[[event.timeStamp, event.clientX]] };
+    };
+    const onSwipeMove = (event) => {
+      const drag = swipeDrag;
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.axis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) <= Math.abs(dy) * 1.2) { swipeDrag = null; return; }
+        drag.axis = 'x';
+        drag.before = !!root.querySelector('.fmcl-peek.before');
+        drag.after = !!root.querySelector('.fmcl-peek.after');
+        const strip = root.querySelector('.fmcl-tabs');
+        const tab = strip?.querySelector('.fmcl-tab.active');
+        if (tab) {
+          drag.strip = strip;
+          drag.stripFrom = strip.scrollLeft;
+          drag.stripBefore = drag.before && tab.previousElementSibling ? swipeStripLeft(strip, tab.previousElementSibling) : drag.stripFrom;
+          drag.stripAfter = drag.after && tab.nextElementSibling ? swipeStripLeft(strip, tab.nextElementSibling) : drag.stripFrom;
+        }
+        root.querySelector('[data-fmcl-swipe]')?.classList.add('is-dragging');
+        try { root.setPointerCapture(event.pointerId); } catch (_) {}
+      }
+      // Past the first or last list the drag only gives a little.
+      drag.offset = (dx > 0 && !drag.before) || (dx < 0 && !drag.after) ? dx * 0.3 : dx;
+      drag.samples.push([event.timeStamp, event.clientX]);
+      if (drag.samples.length > 8) drag.samples.shift();
+      if (!swipeFrame) swipeFrame = requestAnimationFrame(paintSwipe);
+    };
+    const onSwipeEnd = (event) => {
+      const drag = swipeDrag;
+      if (!drag || event.pointerId !== drag.id) return;
+      swipeDrag = null;
+      if (swipeFrame) { cancelAnimationFrame(swipeFrame); swipeFrame = 0; }
+      if (drag.axis !== 'x') return;
+      swipeSuppressUntil = performance.now() + 400;
+      let step = 0;
+      if (event.type !== 'pointercancel') {
+        const [time, x] = drag.samples.find(([t]) => event.timeStamp - t < 120) || drag.samples[0];
+        const velocity = (event.clientX - x) / Math.max(1, event.timeStamp - time);
+        if (Math.abs(velocity) > 0.35 && Math.sign(velocity) === Math.sign(drag.offset)) step = velocity < 0 ? 1 : -1;
+        else if (Math.abs(drag.offset) > drag.width * 0.25) step = drag.offset < 0 ? 1 : -1;
+      }
+      const next = step ? clean(root.querySelector(`.fmcl-peek.${step > 0 ? 'after' : 'before'} [data-fmcl-list]`)?.dataset.fmclList) : '';
+      if (next) return showView(next, { from:drag.offset + step * drag.width, centerTab:true });
+      // Not far enough: the list rolls back.
+      const swipe = root.querySelector('[data-fmcl-swipe]');
+      swipe?.classList.remove('is-dragging');
+      if (swipe?.firstElementChild) swipe.firstElementChild.style.translate = '';
+    };
+    // A drag that started on a button is not a tap on it.
+    const onSwipeClick = (event) => {
+      if (performance.now() < swipeSuppressUntil) { event.preventDefault(); event.stopImmediatePropagation(); }
+    };
+
     const render = () => {
       if (activeView === 'settings' && canManageDefaults()) {
         tabsShownView = '';
@@ -1393,13 +1534,20 @@
         .filter(([, input]) => input && (input.value || input === document.activeElement))
         .map(([id, input]) => ({ id, value:input.value, focused:input === document.activeElement }));
       // The strip of lists: under the header on a desktop, at the bottom on a phone like Ops lists (GP-459).
+      // Phone (GP-461): the lists either side of the one on screen are drawn beside it, inert, so a sideways swipe
+      // brings them in with the finger like Ops lists. Every render draws them, so a refresh keeps the peek.
+      const swipeIndex = headList ? lists.indexOf(headList) : -1;
+      const peekHtml = (checklist, side) => checklist ? `<div class="fmcl-peek ${side}" inert aria-hidden="true"><div class="fmcl-grid detail"><div class="fmcl-masonry-source">${checklistHtml(checklist, true, 0, false, true)}</div></div></div>` : '';
+      const viewChanged = effectiveView !== tabsShownView;
+      const glide = swipeGlide;
+      swipeGlide = null;
       const listStrip = `<nav class="fmcl-tabs ${phone ? 'at-bottom' : ''}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_93a4e0ee487531","Checklist views") ?? "Checklist views")}">${phone ? '' : `<button class="fmcl-tab ${String(effectiveView === 'all' ? 'active' : '')}" type="button" data-fmcl-view="all"><i class="fas fa-border-all"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_d47c4b894a4794","All checklists") ?? "All checklists")}</span></button>`}${String(lists.map((checklist) => `<button class="fmcl-tab ${effectiveView === checklist.id ? 'active' : ''}" type="button" data-fmcl-view="${esc(checklist.id)}" title="${esc(checklist.title)}"><i class="fas fa-list-check"></i><span>${esc(checklist.title)}</span></button>`).join(''))}${deletedLists.length ? `<button class="fmcl-tab ${String(effectiveView === 'deleted' ? 'active' : '')}" type="button" data-fmcl-view="deleted"><i class="fas fa-trash-can"></i><span>${((v5) => globalThis.PlatformLanguage?.htmlText("checklists","m_97f3e87e187ab6",`Deleted${v5}`,{v5}) ?? `Deleted${v5}`)(` (${deletedLists.length})`)}</span></button>` : ''}</nav>`;
       root.innerHTML = `<div class="fmcl-shell"><div class="fmcl-page">
         <header class="fmcl-head ${headList ? 'has-list' : ''}">${headList ? headListHtml(headList) : `<div class="fmcl-head-title"><i class="fas fa-list-check"></i><strong>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("checklists","m_4d94794c7ce022",`${v0} checklist${v1}`,{v0,v1}) ?? `${v0} checklist${v1}`)(lists.length,lists.length === 1 ? '' : 's')}</strong></div>`}<div class="fmcl-head-actions">${canManageDefaults() && !headList ? `<button class="fmcl-btn fmcl-settings-btn" type="button" data-fmcl-settings-open title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}${data?.department_context?.show_selector ? `<select class="fmcl-btn" aria-label="${esc(data.department_context.department_label || 'Department')}" data-fmcl-department><option value="">${esc('All available ' + (data.department_context.departments_label || 'departments'))}</option>${arr(data.department_context.departments).map(d => `<option value="${esc(d.id)}" ${d.id === departmentId ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>` : ''}${canSend ? `<button class="fmcl-btn primary fmcl-send-btn" type="button" data-fmcl-send aria-haspopup="menu" aria-expanded="false" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_c23a056552a09f","Send") ?? "Send")}"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>` : ''}${canDownload ? `<button class="fmcl-btn primary fmcl-download-btn" type="button" data-fmcl-download title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4944e59816b60a","Download PDF") ?? "Download PDF")}"><i class="fas fa-download" aria-hidden="true"></i></button>` : ''}<button class="fmcl-btn primary new-checklist" type="button" data-fmcl-new-toggle title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_00fcd79c65b45e"," New checklist") ?? " New checklist").trim()}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>${headList ? phoneMoreHtml(headList) : ''}</header>
         ${phone ? '' : listStrip}
-        <div class="fmcl-content">
+        ${swipeIndex >= 0 ? `<div class="fmcl-swipe" data-fmcl-swipe><div class="fmcl-swipe-track">${peekHtml(lists[swipeIndex - 1], 'before')}` : ''}<div class="fmcl-content">
           ${String(visibleLists.length ? `<div class="fmcl-grid ${selectedChecklist ? 'detail' : ''}"><div class="fmcl-masonry-source">${selectedChecklist ? checklistHtml(selectedChecklist, true, 0, false, !!headList) : visibleLists.map((checklist, index) => checklistHtml(checklist, false, index, deletedView)).join('')}</div></div>` : stateHtml('empty', deletedView ? 'No deleted checklists.' : 'No checklists yet. Create the first one.'))}
-        </div>
+        </div>${swipeIndex >= 0 ? `${peekHtml(lists[swipeIndex + 1], 'after')}</div></div>` : ''}
         ${phone ? listStrip : ''}
       </div></div>`;
       mountChecklistsSlot();
@@ -1412,15 +1560,18 @@
         if (draft.focused) input.focus({ preventScroll:true });
       });
       const content = root.querySelector('.fmcl-content');
-      if (content) content.scrollTop = scrollNewChecklistToTop ? 0 : scrollTop;
+      // Another list on a phone starts at its top, as its peek showed it.
+      if (content) content.scrollTop = scrollNewChecklistToTop || (phone && viewChanged) ? 0 : scrollTop;
       scrollNewChecklistToTop = false;
       const tabs = root.querySelector('.fmcl-tabs');
       if (tabs) {
         tabs.scrollLeft = tabsScrollLeft;
         // A newly picked list's tab is brought fully into view by scrolling the strip alone (never scrollIntoView,
         // which also moves the page and the project window), clear of the phone strip's right-edge fade.
-        const activeTab = effectiveView !== tabsShownView ? tabs.querySelector('.fmcl-tab.active') : null;
-        if (activeTab) {
+        const activeTab = viewChanged ? tabs.querySelector('.fmcl-tab.active') : null;
+        // A swipe rolls the strip on to centre the list's tab, as the drag was taking it there.
+        if (activeTab && glide?.centerTab) tabs.scrollTo({ left:swipeStripLeft(tabs, activeTab), behavior:reducedMotion() ? 'auto' : 'smooth' });
+        else if (activeTab) {
           const strip = tabs.getBoundingClientRect();
           const tab = activeTab.getBoundingClientRect();
           const fade = phone ? 28 : 0;
@@ -1429,6 +1580,7 @@
         }
         tabsShownView = effectiveView;
       }
+      paintSwipeAfterRender(glide);
       const focused = Object.entries(noteState).find(([, value]) => value.focus);
       if (focused) {
         const node = root.querySelector(`[data-fmcl-item$="::${focused[0]}"] [data-fmcl-note]`);
@@ -1554,17 +1706,14 @@
       root.querySelector('[data-fmcl-department]')?.addEventListener('change', event => { departmentId = event.target.value; activeView = 'all'; render(); });
       root.querySelectorAll('[data-fmcl-view]').forEach((button) => button.addEventListener('click', () => {
         const next = clean(button.dataset.fmclView) || 'all';
-        if (next === activeView) return;
-        activeView = next;
-        render();
-        if (!Portal.navigation?.applying) {
-          Portal.navigation?.push?.(
-            { checklistView:next === 'all' ? null : next },
-            { source:'project-checklist-view', ownedKeys:['checklistView'] }
-          );
-        }
+        // On a phone a tapped list slides in from its side of the strip (GP-461).
+        const tabs = [...root.querySelectorAll('.fmcl-tabs [data-fmcl-view]')];
+        const step = Math.sign(tabs.indexOf(button) - tabs.findIndex((tab) => tab.classList.contains('active')));
+        const width = root.querySelector('[data-fmcl-swipe]')?.clientWidth || 0;
+        showView(next, width && step && next !== 'deleted' ? { from:step * width } : null);
       }));
-      root.querySelectorAll('[data-fmcl-list]').forEach((section) => {
+      // The lists beside the one on screen are only its peek (GP-461): nothing in them is bound.
+      root.querySelectorAll('[data-fmcl-list]:not(.fmcl-peek *)').forEach((section) => {
         const checklistId = section.dataset.fmclList;
         // On a phone the list's head is the tab's header (GP-459): its controls are bound from there.
         const head = [...root.querySelectorAll('[data-fmcl-head-of]')].find((node) => node.dataset.fmclHeadOf === checklistId) || section;
@@ -2155,7 +2304,12 @@
     const onTap = (event) => {
       if (event.target instanceof Element && event.target.closest('button, select, input[type="checkbox"], [data-fmcl-note-open]')) haptic();
     };
+    root.addEventListener('click', onSwipeClick, true);
     root.addEventListener('click', onTap, true);
+    root.addEventListener('pointerdown', onSwipeDown);
+    root.addEventListener('pointermove', onSwipeMove);
+    root.addEventListener('pointerup', onSwipeEnd);
+    root.addEventListener('pointercancel', onSwipeEnd);
     let wasNarrow = narrow();
     const onResize = () => {
       window.clearTimeout(resizeTimer);
@@ -2197,7 +2351,7 @@
     document.addEventListener('pointerdown', onDocumentPointerDown);
     document.addEventListener('keydown', onDocumentKeyDown);
     load();
-    return { destroy(){ destroyed = true; root.removeEventListener('click', onTap, true); guideWindows.forEach((target) => { try { target.removeEventListener('fm:guides:ended', onGuideEnded); target.removeEventListener('fm:guides:playing', onGuideEnded); } catch (_) {} }); window.clearTimeout(resizeTimer); window.removeEventListener('resize', onResize); document.removeEventListener('pointerdown', onDocumentPointerDown); document.removeEventListener('keydown', onDocumentKeyDown); if (typeof unregisterRoute === 'function') unregisterRoute(); root.innerHTML = ''; } };
+    return { destroy(){ destroyed = true; root.removeEventListener('click', onTap, true); root.removeEventListener('click', onSwipeClick, true); root.removeEventListener('pointerdown', onSwipeDown); root.removeEventListener('pointermove', onSwipeMove); root.removeEventListener('pointerup', onSwipeEnd); root.removeEventListener('pointercancel', onSwipeEnd); if (swipeFrame) cancelAnimationFrame(swipeFrame); guideWindows.forEach((target) => { try { target.removeEventListener('fm:guides:ended', onGuideEnded); target.removeEventListener('fm:guides:playing', onGuideEnded); } catch (_) {} }); window.clearTimeout(resizeTimer); window.removeEventListener('resize', onResize); document.removeEventListener('pointerdown', onDocumentPointerDown); document.removeEventListener('keydown', onDocumentKeyDown); if (typeof unregisterRoute === 'function') unregisterRoute(); root.innerHTML = ''; } };
   }
 
   runtime.registerApp({
