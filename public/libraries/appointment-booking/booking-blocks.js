@@ -197,6 +197,8 @@ function createSession(hub){
   let advanceTimer = 0, sheetAdvances = false, advanced = null, advancedButton = null, typeSheet = null, typeEditor = null, savingType = false;
   let projectControl = null, eventId = newEventId();
   const newEvent = () => { eventId = newEventId(); };
+  // The project popover greys out while its search is disabled (a class instead of a rule that searches the popover for a disabled input, GP-447).
+  const setProjectDisabled = (disabled) => { select?.setDisabled(disabled); projectControl?.classList.toggle('fm-ap-project-disabled', !!disabled); };
   const projectId = () => lockedProject || select?.value || '';
   const chosen = () => !!(projectId() || addressOverride || noProject);
   /* A type that needs a project (FM-557) offers neither No project nor a bare address. */
@@ -339,7 +341,7 @@ function createSession(hub){
   /* Books the chosen time through the appointments writer, with the type's configuration. */
   async function book(){
     if (saving || !selected || (!page && !chosen())) return false;
-    saving = true; select?.setDisabled(true);
+    saving = true; setProjectDisabled(true);
     const configHost = els.type?.querySelector('[data-configuration]');
     const stage = page ? els.when : els.when.closest('[data-stage]') || els.when;
     stage.inert = true; if (configHost) configHost.inert = true; advancedButton?.disabled(true); sync();
@@ -354,7 +356,7 @@ function createSession(hub){
       picker?.destroy(); picker = null;
       if (page) {
         els.when.querySelector('.fm-availability').innerHTML = `<div class="fm-booking-created fm-booking-created-inline"><p role="status">Event created.</p>${details}</div>`;
-        select?.setDisabled(true);
+        setProjectDisabled(true);
         sync();
         return true;
       }
@@ -363,7 +365,7 @@ function createSession(hub){
     } catch (error) {
       saving = false; stage.inert = false; advancedButton?.disabled(false);
       if (configHost) configHost.inert = false;
-      select?.setDisabled(page ? !!options.lockProject : false);
+      setProjectDisabled(page ? !!options.lockProject : false);
       frame.status(error.message || 'Could not create this event.');
       picker?.refresh(); sync();
       return false;
@@ -391,7 +393,7 @@ function createSession(hub){
           } });
       }
       if (!dialog.isConnected) { configuration.destroy(); configuration = null; return; }
-      if (page) { select?.setDisabled(!!options.lockProject); refresh(); }
+      if (page) { setProjectDisabled(!!options.lockProject); refresh(); }
       sync();
     } catch (error) { frame.status(error.message || 'Could not load appointment settings.'); }
     finally { hub.ready?.(); }

@@ -175,7 +175,7 @@
 .crm-nv-kinds{display:flex;flex-direction:column;gap:2px;border:0;padding:0;margin:12px 0 0;min-width:0}
 .crm-nv-kinds legend{padding:0;margin-bottom:4px;font-size:12px;font-weight:700;color:var(--crm-soft)}
 .crm-nv-kind{align-items:flex-start;border:1px solid transparent}
-.crm-nv-kind:has(input:checked){border-color:var(--crm-line-strong);background:var(--crm-hover)}
+.crm-nv-kind:has(> input:checked){border-color:var(--crm-line-strong);background:var(--crm-hover)}
 .crm-nv-kind input{margin-top:3px}
 .crm-nv-kind>i{width:16px;margin-top:3px;text-align:center;color:var(--crm-muted)}
 .crm-nv-kind>span{display:flex;flex-direction:column;min-width:0}

@@ -163,12 +163,12 @@
   background: #fcfcfd;
 }
 
-.cho-choice:has(input:checked) {
+.cho-choice:has(> input:checked) {
   border-color: color-mix(in srgb, var(--primary, #c82127) 40%, #e4e7ec);
   background: color-mix(in srgb, var(--primary, #c82127) 3%, #fff);
 }
 
-.cho-choice:has(input:disabled) {
+.cho-choice:has(> input:disabled) {
   cursor: not-allowed;
   opacity: .58;
 }

@@ -239,6 +239,14 @@
 
   const PORTAL_BUILTIN_TABS = ['Summary', 'Schedule', 'Photos', 'Proposals', 'Payments'];
 
+  // Roots showing the fullscreen page editor. body.fmwe-editor-open lifts the assistant drawer above the editor
+  // (a class instead of a body rule that searches the page for the editor, GP-447).
+  const editorOpenRoots = new Set();
+  function markEditorOpen(root, open){
+    if (open) editorOpenRoots.add(root); else editorOpenRoots.delete(root);
+    document.body?.classList.toggle('fmwe-editor-open', editorOpenRoots.size > 0);
+  }
+
   // =========================================================================
   function mountWebEditor(context = {}){
     ensureStyles();
@@ -763,6 +771,7 @@
           </header>
           <div class="fmwe-body" data-we-body></div>
         </div>`;
+      markEditorOpen(root, false);
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
       root.querySelector('[data-we-new-site]')?.addEventListener('click', () => openNewSiteModal());
       root.querySelector('[data-we-add-domain]')?.addEventListener('click', gotoDomains);
@@ -820,6 +829,7 @@
           </header>
           <div class="fmwe-body" data-we-domains></div>
         </div>`;
+      markEditorOpen(root, false);
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
       root.querySelector('[data-we-back]')?.addEventListener('click', gotoSites);
       const pane = root.querySelector('[data-we-domains]');
@@ -921,6 +931,7 @@
           </header>
           <div class="fmwe-body" data-we-body></div>
         </div>`;
+      markEditorOpen(root, false);
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
       root.querySelector('[data-we-back]')?.addEventListener('click', () => gotoSites());
       root.querySelector('[data-we-settings]')?.addEventListener('click', () => openSiteSettings());
@@ -1559,6 +1570,7 @@
             </div>
           </div>
         </div>`;
+      markEditorOpen(root, true);
       state.editorHeader = root.querySelector('.fmwe-editor-top');
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
       updateSaveChip();
@@ -2520,6 +2532,7 @@
         destroyEditor();
         destroyThumbs();
         root.innerHTML = '';
+        markEditorOpen(root, false);
       }
     };
   }

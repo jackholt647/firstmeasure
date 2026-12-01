@@ -179,7 +179,7 @@ input[type="search"]:focus, select:focus { border-color: var(--accent); }
 .rr-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-bottom: 6px; }
 .rr-mode-option { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; cursor: pointer; }
 .rr-mode-option > span { display: flex; flex-direction: column; gap: 3px; }
-.rr-mode-option:has(input:checked) { border-color: var(--accent); background: var(--panel-2); }
+.rr-mode-option:has(> input:checked) { border-color: var(--accent); background: var(--panel-2); }
 .rr-mode-meta { min-height: 16px; margin-bottom: 4px; }
 .rr-results h4 { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 4px; }
 .rr-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
