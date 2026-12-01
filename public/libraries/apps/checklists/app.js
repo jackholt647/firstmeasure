@@ -302,7 +302,7 @@
     /* Phone (GP-276): one header row, a three-button checklist head (dictate, More, options), the who-completes and
        customer-access row behind the options button, and larger type and touch targets. */
     @media(max-width:760px){
-      .fmcl-head{flex-wrap:nowrap;gap:8px;padding:10px 12px}.fmcl-head-title>i{width:32px;height:32px;font-size:14px}.fmcl-head-title strong{font-size:16px;white-space:nowrap}.fmcl-head:has(>:where(.fmcl-head-actions,app-slot)>[data-fmcl-department]) .fmcl-head-title{display:none}
+      .fmcl-head{flex-wrap:nowrap;gap:8px;padding:10px 12px}.fmcl-head-title>i{width:32px;height:32px;font-size:14px}.fmcl-head-title strong{font-size:16px;white-space:nowrap}.fmcl-head:not(.has-list):has(>:where(.fmcl-head-actions,app-slot)>[data-fmcl-department]) .fmcl-head-title{display:none}
       .fmcl-head-actions{flex:1;min-width:0;flex-wrap:nowrap;justify-content:flex-end;gap:7px}.fmcl-head-actions .fmcl-btn{min-height:40px}.fmcl-head-actions .fmcl-settings-btn,.fmcl-head-actions .new-checklist,.fmcl-head-actions .new-audio{width:40px;flex:none}.fmcl-head-actions .new-audio{font-size:15px}
       /* Checklist settings (GP-436): the title and subtitle shrink with an ellipsis and See Advanced Controls is its
          icon, so the header never runs under the button. */
@@ -382,6 +382,7 @@
       .fmcl-head.has-list .fmcl-head-actions{flex:none;gap:5px}
       .fmcl-head.has-list :is(.fmcl-icon-btn,.fmcl-head-actions .fmcl-btn){width:38px;height:38px;min-height:38px;padding:0;border-radius:11px;font-size:15px}
       .fmcl-head.has-list .fmcl-icon-btn.voice-update{width:38px;height:38px}
+      .fmcl-head.has-list .fmcl-btn[data-fmcl-department]{order:0;flex:0 1 64px;width:64px;min-width:44px;max-width:64px;padding:0 6px;font-size:12px}
       .fmcl-card.no-head .fmcl-card-actions{margin-top:0;padding-top:0;border-top:0}.fmcl-card.no-head .fmcl-items{margin-top:0}
       .fmcl-tabs.at-bottom{margin:auto 0 0;padding:6px 24px 6px 10px;gap:4px;border-top:1px solid #eaecf0;background:#fff}
       .fmcl-tabs.at-bottom .fmcl-tab{height:32px;border:0;border-radius:999px;background:#f2f4f7;color:#667085;padding:0 12px;font-size:12px;font-weight:800}
