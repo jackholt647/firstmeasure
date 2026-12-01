@@ -35,7 +35,7 @@ const strip = (page) => page.evaluate(() => {
   const tabs = document.querySelector('.fmcl-tabs');
   const box = tabs.getBoundingClientRect();
   const active = tabs.querySelector('.fmcl-tab.active').getBoundingClientRect();
-  return { scrollLeft: tabs.scrollLeft, overflow: tabs.scrollWidth > tabs.clientWidth, left: active.left - box.left, right: box.right - active.right, pageX: window.scrollX };
+  return { scrollLeft: tabs.scrollLeft, atEnd: tabs.scrollLeft >= tabs.scrollWidth - tabs.clientWidth - 1, overflow: tabs.scrollWidth > tabs.clientWidth, left: active.left - box.left, right: box.right - active.right, pageX: window.scrollX };
 });
 
 test('picking a list keeps the tab strip scrolled and the picked tab in view', async () => {
@@ -67,7 +67,7 @@ test('picking a list keeps the tab strip scrolled and the picked tab in view', a
     await page.waitForSelector('[data-fmcl-list="cl_4"]');
     const last = await strip(page);
     assert.ok(last.scrollLeft > 0, 'the strip scrolled to the picked tab');
-    assert.ok(last.left >= 0 && last.right >= 28, `the picked tab is clear of both edges (${last.left}, ${last.right})`);
+    assert.ok(last.left >= 0 && (last.right >= 28 || last.atEnd), `the picked tab is clear of both edges, or the strip is at its end (${last.left}, ${last.right})`);
     assert.equal(last.pageX, 0);
 
     // A re-render that does not change the view (a background refresh) leaves the strip where the person put it.
