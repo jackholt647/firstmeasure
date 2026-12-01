@@ -43,8 +43,6 @@ const css = `
 [aria-pressed=true]>.gxk-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
 [aria-pressed=true]>.gxk-tick svg{opacity:1}
 .gxk-note{margin:2px 0 0;font-size:13px;color:#667085;line-height:1.45}
-.gxk-all{height:32px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap}
-.gxk-all:hover{background:#f9fafb}
 /* A default checklist being made: the list as the Checklists tab shows it, with Dictate beside it. */
 .gxk-lead{margin:0;font-size:14px;color:#475467;line-height:1.5}
 .gxk-tag{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:11px;font-weight:700;letter-spacing:.01em;vertical-align:2px}
@@ -145,7 +143,7 @@ function definitionsFor(useCases, picked, selections){
 }
 
 function mountPick(el, ctx){
-  const { L, esc, change, actions } = ctx;
+  const { L, esc, change } = ctx;
   const text = (copy, fallback) => copyText(L, copy, fallback);
   const useCases = array(ctx.options?.use_cases).map(object).filter((entry) => clean(entry.id) && Object.keys(object(entry.checklist)).length);
   const known = new Set(useCases.map((entry) => entry.id));
@@ -182,21 +180,12 @@ function mountPick(el, ctx){
     sync();
   };
   el.addEventListener('click', onClick);
-  let allButton = null;
-  if (actions && useCases.length > 1) {
-    allButton = document.createElement('button');
-    allButton.type = 'button';
-    allButton.className = 'gxk-all';
-    allButton.textContent = L('gx_cl_setup_all', 'Select all');
-    allButton.addEventListener('click', () => { useCases.forEach((entry) => picked.add(entry.id)); sync(); });
-    actions.appendChild(allButton);
-  }
   sync();
   return {
     valid: () => picked.size > 0,
     hint: () => L('gx_cl_setup_hint', 'Pick at least one checklist to start with.'),
     summary,
-    destroy(){ el.removeEventListener('click', onClick); allButton?.remove(); }
+    destroy(){ el.removeEventListener('click', onClick); }
   };
 }
 

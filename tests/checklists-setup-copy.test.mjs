@@ -12,3 +12,8 @@ test('the edit page has one lead and no always-on dictation copy', () => {
   const tip = source.slice(source.indexOf('const tipHtml = () => {'), source.indexOf('const itemsHtml'));
   assert.ok(tip.indexOf("if (!recording) return '';") > 0 && tip.indexOf("if (!recording) return '';") < tip.indexOf('gx_cl_setup_tip_1'), 'the steps show only while recording');
 });
+
+// GP-417: the pick step lets people choose tiles one by one; it adds no "Select all" to the footer.
+test('the pick step has no Select all button', () => {
+  assert.doesNotMatch(source, /gx_cl_setup_all|gxk-all|actions\.appendChild/);
+});
