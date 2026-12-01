@@ -49,8 +49,19 @@
     if (ready) return ready;
     let host = window;
     try { if (window.top !== window && window.top.Portal) host = window.top; } catch (_) {}
+    // The portal includes the navigator with defer: wait for it rather than run the file a second time (GP-449),
+    // and share the tag another document's assistant already added.
+    if (host.document.readyState === 'loading') await new Promise((resolve) => host.document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+    if (navigatorNow()) return navigatorNow();
     await (navigatorLoading ||= new Promise((resolve, reject) => {
+      const pending = host.document.querySelector('script[data-platform-navigator]');
+      if (pending) {
+        pending.addEventListener('load', resolve, { once: true });
+        pending.addEventListener('error', () => { navigatorLoading = null; reject(new Error('Could not load navigation.')); }, { once: true });
+        return;
+      }
       const script = host.document.createElement('script'); script.src = navigatorScriptUrl;
+      script.dataset.platformNavigator = '';
       script.onload = resolve;
       script.onerror = () => { navigatorLoading = null; script.remove(); reject(new Error('Could not load navigation.')); };
       host.document.head.append(script);
