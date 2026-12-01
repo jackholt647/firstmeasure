@@ -121,6 +121,50 @@ test('a phone shows the lists alone, as a carousel: one at a time, a strip of na
   } finally { await browser.close(); server.close(); }
 });
 
+// GP-437: a sideways drag that starts on a list row follows the finger to the next list. Each list scrolls up and down
+// on its own, and a scroller turns sideways panning back on unless it says otherwise: the browser then took the gesture
+// after two moves (pointercancel) and the list snapped back. While dragging, only the grid moves (its own translate): an
+// inherited custom property on the root restyled every element in the lists on each move.
+test('on a phone a sideways touch drag over a list row is never cancelled, moves only the grid, and switches the list', async () => {
+  const server = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(page); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true });
+    const tab = await context.newPage();
+    const errors = []; tab.on('pageerror', (error) => errors.push(error.message));
+    await tab.goto(`http://127.0.0.1:${server.address().port}`);
+    const row = await tab.evaluate(() => {
+      t.syncPhoneLists();
+      const root = document.querySelector('[data-materials-root]');
+      window.seen = { move: 0, cancel: 0 };
+      root.addEventListener('pointermove', () => { window.seen.move++; });
+      root.addEventListener('pointercancel', () => { window.seen.cancel++; });
+      const box = document.querySelector('[data-resource-type="material"] .mt-resource-scroll').getBoundingClientRect();
+      return { x: Math.round(box.left + box.width * 0.8), y: Math.round(box.top + 60) };
+    });
+    const cdp = await context.newCDPSession(tab);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: row.x, y: row.y }] });
+    for (let step = 1; step <= 20; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: row.x - 10 * step, y: row.y + (step % 3) }] });
+    await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const mid = await tab.evaluate(() => {
+      const root = document.querySelector('[data-materials-root]'), grid = document.querySelector('[data-mt-material-grid]');
+      return { ...window.seen, rootDrag: root.style.getPropertyValue('--mt-phone-drag'), translate: grid.style.translate, dragging: root.classList.contains('is-phone-dragging') };
+    });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await tab.waitForTimeout(500);
+    const after = await tab.evaluate(() => ({ ...window.seen, current: document.querySelector('[data-mt-carousel-to][aria-current="true"]')?.textContent.trim(), translate: document.querySelector('[data-mt-material-grid]').style.translate }));
+    assert.equal(mid.cancel, 0, `the browser did not take the drag: ${JSON.stringify(mid)}`);
+    assert.ok(mid.move >= 18, `every move reached the carousel: ${JSON.stringify(mid)}`);
+    assert.ok(mid.dragging && /^-\d+(\.\d+)?px/.test(mid.translate), `the grid follows the finger with its own translate: ${JSON.stringify(mid)}`);
+    assert.equal(mid.rootDrag, '', 'nothing is written on the root while dragging');
+    assert.deepEqual([after.cancel, after.current, after.translate], [0, 'Work order', ''], 'letting go rolls on to the next list');
+    // Materials draws no :has() rules: each one is re-checked on changes far from it, and the window's every element was an anchor.
+    assert.doesNotMatch(source.slice(source.indexOf('  function css(){'), source.indexOf('\n  }\n', source.indexOf('  function css(){'))), /:has\(/, 'Materials CSS has no :has()');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+});
+
 // GP-414: a long list's Add button is pinned to the bottom of the column while the list runs on below it, and sits after
 // its last row at the end, so it is always in reach and never covers a row.
 test('on a phone a long list keeps its Add button pinned to the bottom of the column, after its last row at the end', async () => {
