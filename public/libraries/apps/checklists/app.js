@@ -1648,12 +1648,17 @@
             button?.classList.toggle('open', open);
             button?.setAttribute('aria-expanded', String(open));
             itemMenu?.classList.toggle('open', open);
-            // Near the bottom of the list the menu opens upwards.
+            // The list's scroll box ends under its last card and clips the menu: near its bottom the menu opens
+            // upwards, or, with no room above either, scrolls into view.
             itemMenu?.classList.remove('up');
             if (open && itemMenu) {
-              const scroller = row.closest('.fmcl-content');
-              const bottom = Math.min(window.innerHeight, scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight);
-              if (itemMenu.getBoundingClientRect().bottom > bottom - 8 && row.getBoundingClientRect().top - itemMenu.offsetHeight > 70) itemMenu.classList.add('up');
+              const box = (row.closest('.fmcl-content') || document.documentElement).getBoundingClientRect();
+              const bottom = Math.min(window.innerHeight, box.bottom), top = Math.max(0, box.top);
+              const buttonTop = (button?.getBoundingClientRect().top ?? row.getBoundingClientRect().top);
+              if (itemMenu.getBoundingClientRect().bottom > bottom - 8) {
+                if (buttonTop - itemMenu.offsetHeight - 6 >= top + 8) itemMenu.classList.add('up');
+                else itemMenu.scrollIntoView({ block:'nearest' });
+              }
             }
           };
           row.querySelector('[data-fmcl-item-more]')?.addEventListener('click', () => {
