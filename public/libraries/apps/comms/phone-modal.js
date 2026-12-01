@@ -17,7 +17,7 @@
   const shortDate=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
   const label=value=>ui.label(value||'');
   const showNotice=(message,error=false)=>{if(!notice)return;notice.textContent=message||'';notice.hidden=!message;notice.classList.toggle('error',!!error);};
-  const listMessage=text=>{const list=left?.querySelector('.fmpm-list-items');if(!list)return;list.removeAttribute('aria-busy');list.setAttribute('role','status');list.textContent=text;};
+  const listMessage=text=>{const list=left?.querySelector('.fmpm-list-items');if(!list)return;list.removeAttribute('aria-busy');list.setAttribute('role','status');list.fmRecentHtml='';list.textContent=text;};
   const empty=(symbol,title,detail)=>`<div class="fmpm-empty">${icon(symbol)}<strong>${esc(title)}</strong><span>${esc(detail)}</span></div>`;
   const callName=call=>call.customer_name||formatNumber(call.customer_number)||'Unknown caller';
   const callDuration=call=>{const start=Date.parse(call.connected_at||''),end=Date.parse(call.ended_at||'');if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return '';const seconds=Math.round((end-start)/1000);return `${Math.floor(seconds/60)}m ${String(seconds%60).padStart(2,'0')}s`;};
@@ -162,10 +162,15 @@
     await refreshRecent(ticket);
   }
   async function refreshRecent(ticket,{background=false}={}){try{const params=new URLSearchParams({limit:'40'});if(state.recentSearch)params.set('query',state.recentSearch);const result=await request(`calls?${params}`);if(ticket!==state.ticket||state.tab!=='call')return;state.recent=result.calls||[];
-      const list=left.querySelector('.fmpm-list-items');list.removeAttribute('role');list.innerHTML=state.recent.map(call=>callRow(call,'recent')).join('')||empty('phone','No recent calls',state.recentSearch?'Try another name or number.':'Calls will appear here after they are made.');
+      // GP-401: the list is patched (PlatformUI.patchChildren): the 15-second refresh changes only the calls that changed,
+      // matched by id, and does nothing when none did. Clicks are delegated from the list.
+      const list=left.querySelector('.fmpm-list-items'),html=state.recent.map(call=>callRow(call,'recent')).join('')||empty('phone','No recent calls',state.recentSearch?'Try another name or number.':'Calls will appear here after they are made.'),patch=window.PlatformUI?.patchChildren;
+      if(list.hasAttribute('role'))list.removeAttribute('role');
+      if(!patch)list.innerHTML=html;else if(list.fmRecentHtml!==html)patch(list,html,{key:node=>node.dataset?.recent||null});
+      list.fmRecentHtml=html;
       list.onclick=event=>{const row=event.target.closest('[data-recent]');if(row)void openCallDetail(row.dataset.recent,ticket);};
       if(!background&&state.recent.length)void openCallDetail(state.recent.find(call=>call.id===state.recentId)?.id||state.recent[0].id,ticket);else if(!background)right.innerHTML=empty('phone','No recent calls','Completed and missed calls will appear here.');
-    }catch(error){if(ticket===state.ticket)listMessage(error.message);}}
+    }catch(error){if(ticket===state.ticket&&!background)listMessage(error.message);}}// a background refresh that fails keeps the list
   function callRow(call,kind){const missed=['no_answer','busy','rejected'].includes(call.state),detail=[label(call.direction),ui.callStatus(call)].filter(Boolean).join(' · ');return `<button type="button" class="fmpm-row" data-${kind}="${esc(call.id)}" aria-selected="${kind==='history'?state.historyId===call.id:state.recentId===call.id}"><span class="fmpm-row-icon ${missed?'missed':''}">${icon(missed?'phone-slash':call.direction==='inbound'?'phone-volume':'phone')}</span><span class="fmpm-row-main"><strong>${esc(callName(call))}</strong><small>${esc(detail)}</small><span>${esc(formatNumber(call.customer_number))}</span></span><span class="fmpm-row-meta">${call.unread_count?'<i class="fmpm-unread" aria-label="Unread"></i>':''}${esc(shortDate(call.created_at))}</span></button>`;}
   function historyParams(){const filters=state.filters,params=new URLSearchParams({limit:'50'});for(const key of ['query','direction','state','wrap_up_state'])if(filters[key])params.set(key,filters[key]);if(filters.mine)params.set('owner_user_id',ui.user());
     if(filters.from){const stamp=new Date(`${filters.from}T00:00:00`);if(Number.isFinite(stamp.getTime()))params.set('created_after',stamp.toISOString());}
