@@ -47,3 +47,19 @@ test('the row reads units, New sublist, then Send and Download (template and slo
 test('Send, Download and New sublist are 36 px squares on a phone (border-box)', () => {
   assert.match(source, /\.mt-phone-lists \.mt-workspace-actions :is\(\.mt-download,\.mt-phone-new-list,\.mt-header-action\)\{box-sizing:border-box;width:36px;height:36px;/);
 });
+
+// GP-462: the header's buttons flickered as they came and went. The markup carried the animation (is-entering /
+// is-leaving from state.headerActions), so every redraw changed the slot's parts and swapped its buttons mid-way, and
+// keyframes on max-width made the slot fit (and rebuild its More menu) every frame. The same state now always draws the
+// same row; syncResourceHeader animates a real change, with transform and opacity alone.
+test('the header carries no animation state; its buttons move by transform and opacity only', () => {
+  const render = source.slice(source.indexOf('function renderResourceHeader(){'), source.indexOf('function renderPhoneTitle('));
+  assert.doesNotMatch(render, /is-entering|is-leaving|headerActions|setTimeout/);
+  assert.doesNotMatch(source, /@keyframes mt-action-(in|out)/);
+  const sync = source.slice(source.indexOf('function syncResourceHeader(){'), source.indexOf('function columnWeights(){'));
+  assert.match(sync, /const before=headerActionBoxes\(header\)/);
+  assert.match(sync, /animateHeaderActions\(header,before\)/);
+  const keyframes = [...sync.matchAll(/\.animate\(\[([^\]]*)\]/g)].map((match) => match[1]);
+  assert.ok(keyframes.length >= 3, 'came, moved and went');
+  for (const frames of keyframes) assert.deepEqual([...frames.matchAll(/([a-z][\w-]*)\s*:/gi)].map((match) => match[1]).filter((key) => !['opacity', 'transform'].includes(key)), [], frames);
+});

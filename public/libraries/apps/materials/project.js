@@ -110,7 +110,6 @@
     orderCollapsedKeys: new Set(),
     orderShopping: null,
     suppliers: null,
-    headerActions: null,
     suppliersLoading: false,
     orderSupplierMenu: null,
     pricebookListId: '',
@@ -901,7 +900,7 @@
       @keyframes mt-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.mt-req-skeleton span,.mt-rail-state .mt-spin{animation:none}}
 
       .mt-workspace-header{display:flex;align-items:center;gap:8px;flex:0 0 auto;min-height:26px}.mt-workspace-actions{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto}.mt-workspace-actions button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-      .mt-icon-toggles{align-self:stretch;display:inline-flex;align-items:stretch;gap:3px}.mt-workspace-actions .mt-icon-toggles button{width:30px;min-height:26px;padding:0;justify-content:center}.mt-workspace-header .mt-units-seg{display:inline-flex;align-items:stretch;border:1px solid #d0d5dd;border-radius:6px;background:#fff;overflow:hidden}.mt-workspace-header .mt-units-seg button{border:0;border-radius:0;background:transparent;color:#667085}.mt-workspace-header .mt-units-seg button+button{border-left:1px solid #d0d5dd}.mt-workspace-header .mt-units-seg button:hover{color:#344054;background:#f9fafb}.mt-workspace-header .mt-units-seg button[aria-pressed=true]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}.mt-workspace-actions .mt-download,.mt-workspace-actions .mt-phone-new-list{width:30px;min-height:26px;padding:0;justify-content:center;align-self:stretch}.mt-workspace-actions .mt-download>span,.mt-workspace-actions .mt-edit-formulas>span{display:none}.mt-workspace-actions .mt-edit-formulas{align-self:stretch;width:30px;padding:0;justify-content:center}.mt-workspace-actions .mt-phone-new-list i+i{font-size:7px;margin-left:1px}.mt-workspace-actions .mt-download.is-entering{animation:mt-action-in .24s ease-out}.mt-workspace-actions .mt-download.is-leaving{animation:mt-action-out .24s ease-in forwards}.mt-phone-title,.mt-phone-new-list{display:none}.mt-column-divider{flex:0 0 10px;align-self:stretch;position:relative;padding:0;border:0;background:transparent;cursor:col-resize;touch-action:none}.mt-column-divider::after{content:'';position:absolute;top:8px;bottom:8px;left:4px;width:2px;border-radius:2px;background:transparent;transition:background .12s}.mt-column-divider:hover::after,.mt-column-divider:focus-visible::after,.mt-column-divider.is-dragging::after{background:var(--primary,#d93025)}.mt-column-divider:focus-visible{outline:none}.mt-minimize-ghost{position:fixed;z-index:2147482650;box-sizing:border-box;display:flex;overflow:hidden;border-radius:8px;box-shadow:0 12px 32px rgba(15,23,42,.2);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111827;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;animation:mt-suck-in .24s linear forwards}.mt-minimize-ghost.is-restoring{animation:mt-suck-out .36s cubic-bezier(.15,.65,.3,1) forwards}.mt-minimize-ghost>.mt-resource-column{flex:1 1 auto!important;width:100%;height:100%}@keyframes mt-suck-in{to{transform:translate(var(--dx),var(--dy)) scale(var(--sx),var(--sy));opacity:.15}}@keyframes mt-suck-out{from{transform:translate(var(--dx),var(--dy)) scale(var(--sx),var(--sy));opacity:.15}to{transform:none;opacity:1}}@keyframes mt-tab-pop{from{transform:scale(1.2)}to{transform:scale(1)}}.mt-collapsed-pills button[data-mt-restore-type]{border-color:color-mix(in srgb,var(--tab-color,#667085) 35%,#fff);background:color-mix(in srgb,var(--tab-color,#667085) 10%,#fff);color:color-mix(in srgb,var(--tab-color,#667085) 85%,#101828)}.mt-collapsed-pills button[data-mt-restore-type] i{color:var(--tab-color,#667085)}.mt-collapsed-pills button.is-receiving{animation:mt-tab-pop .24s ease-out}.mt-collapsed-pills button.mt-setup-tab{position:relative;margin:0 14px 0 0;border-color:color-mix(in srgb,var(--tab-color,#667085) 35%,#fff);background:color-mix(in srgb,var(--tab-color,#667085) 10%,#fff);color:color-mix(in srgb,var(--tab-color,#667085) 85%,#101828)}.mt-collapsed-pills button.mt-setup-tab i{color:var(--tab-color,#667085)}.mt-collapsed-pills button.mt-setup-tab:disabled{opacity:1;cursor:wait}.mt-collapsed-pills .mt-setup-tab .mt-setup-badge{position:absolute;top:-9px;right:-16px;border:1px solid #f2ca72;border-radius:20px;background:#fff0cb;color:#794c00;padding:0 5px;font-size:9px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 2px rgba(16,24,40,.12)}.mt-collapsed-pills .mt-setup-tab .mt-setup-badge i{color:#794c00;font-size:8px}.mt-workspace-header button,.mt-list-head button{border:1px solid #d0d5dd;border-radius:6px;background:#fff;padding:6px 9px;font-size:11px;color:#475467;cursor:pointer}.mt-collapsed-pills{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}.mt-collapsed-pills button{border-radius:20px;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}.mt-list-pane{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .22s ease,opacity .22s ease;flex-shrink:0}.mt-list-pane.is-collapsing{grid-template-rows:0fr;opacity:0}.mt-list-pane-inner{min-height:0;overflow:hidden}.mt-list-head{display:flex;align-items:center;gap:5px;padding:8px 2px}.mt-list-head strong{flex:1;font-size:12px;overflow-wrap:anywhere}.mt-list-head button{padding:4px 6px}.mt-list-pane .mt-list-secondary{margin-bottom:8px}.mt-list-pane .mt-section{min-width:350px}.mt-list-add-item{margin:8px 0}.mt-resource-scroll>.mt-list-pane{min-width:0}@media(prefers-reduced-motion:reduce){.mt-list-pane{transition:none}}
+      .mt-icon-toggles{align-self:stretch;display:inline-flex;align-items:stretch;gap:3px}.mt-workspace-actions .mt-icon-toggles button{width:30px;min-height:26px;padding:0;justify-content:center}.mt-workspace-header .mt-units-seg{display:inline-flex;align-items:stretch;border:1px solid #d0d5dd;border-radius:6px;background:#fff;overflow:hidden}.mt-workspace-header .mt-units-seg button{border:0;border-radius:0;background:transparent;color:#667085}.mt-workspace-header .mt-units-seg button+button{border-left:1px solid #d0d5dd}.mt-workspace-header .mt-units-seg button:hover{color:#344054;background:#f9fafb}.mt-workspace-header .mt-units-seg button[aria-pressed=true]{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}.mt-workspace-actions .mt-download,.mt-workspace-actions .mt-phone-new-list{width:30px;min-height:26px;padding:0;justify-content:center;align-self:stretch}.mt-workspace-actions .mt-download>span,.mt-workspace-actions .mt-edit-formulas>span{display:none}.mt-workspace-actions .mt-edit-formulas{align-self:stretch;width:30px;padding:0;justify-content:center}.mt-workspace-actions .mt-phone-new-list i+i{font-size:7px;margin-left:1px}.mt-phone-title,.mt-phone-new-list{display:none}.mt-column-divider{flex:0 0 10px;align-self:stretch;position:relative;padding:0;border:0;background:transparent;cursor:col-resize;touch-action:none}.mt-column-divider::after{content:'';position:absolute;top:8px;bottom:8px;left:4px;width:2px;border-radius:2px;background:transparent;transition:background .12s}.mt-column-divider:hover::after,.mt-column-divider:focus-visible::after,.mt-column-divider.is-dragging::after{background:var(--primary,#d93025)}.mt-column-divider:focus-visible{outline:none}.mt-minimize-ghost{position:fixed;z-index:2147482650;box-sizing:border-box;display:flex;overflow:hidden;border-radius:8px;box-shadow:0 12px 32px rgba(15,23,42,.2);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111827;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;animation:mt-suck-in .24s linear forwards}.mt-minimize-ghost.is-restoring{animation:mt-suck-out .36s cubic-bezier(.15,.65,.3,1) forwards}.mt-minimize-ghost>.mt-resource-column{flex:1 1 auto!important;width:100%;height:100%}@keyframes mt-suck-in{to{transform:translate(var(--dx),var(--dy)) scale(var(--sx),var(--sy));opacity:.15}}@keyframes mt-suck-out{from{transform:translate(var(--dx),var(--dy)) scale(var(--sx),var(--sy));opacity:.15}to{transform:none;opacity:1}}@keyframes mt-tab-pop{from{transform:scale(1.2)}to{transform:scale(1)}}.mt-collapsed-pills button[data-mt-restore-type]{border-color:color-mix(in srgb,var(--tab-color,#667085) 35%,#fff);background:color-mix(in srgb,var(--tab-color,#667085) 10%,#fff);color:color-mix(in srgb,var(--tab-color,#667085) 85%,#101828)}.mt-collapsed-pills button[data-mt-restore-type] i{color:var(--tab-color,#667085)}.mt-collapsed-pills button.is-receiving{animation:mt-tab-pop .24s ease-out}.mt-collapsed-pills button.mt-setup-tab{position:relative;margin:0 14px 0 0;border-color:color-mix(in srgb,var(--tab-color,#667085) 35%,#fff);background:color-mix(in srgb,var(--tab-color,#667085) 10%,#fff);color:color-mix(in srgb,var(--tab-color,#667085) 85%,#101828)}.mt-collapsed-pills button.mt-setup-tab i{color:var(--tab-color,#667085)}.mt-collapsed-pills button.mt-setup-tab:disabled{opacity:1;cursor:wait}.mt-collapsed-pills .mt-setup-tab .mt-setup-badge{position:absolute;top:-9px;right:-16px;border:1px solid #f2ca72;border-radius:20px;background:#fff0cb;color:#794c00;padding:0 5px;font-size:9px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 2px rgba(16,24,40,.12)}.mt-collapsed-pills .mt-setup-tab .mt-setup-badge i{color:#794c00;font-size:8px}.mt-workspace-header button,.mt-list-head button{border:1px solid #d0d5dd;border-radius:6px;background:#fff;padding:6px 9px;font-size:11px;color:#475467;cursor:pointer}.mt-collapsed-pills{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}.mt-collapsed-pills button{border-radius:20px;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}.mt-list-pane{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .22s ease,opacity .22s ease;flex-shrink:0}.mt-list-pane.is-collapsing{grid-template-rows:0fr;opacity:0}.mt-list-pane-inner{min-height:0;overflow:hidden}.mt-list-head{display:flex;align-items:center;gap:5px;padding:8px 2px}.mt-list-head strong{flex:1;font-size:12px;overflow-wrap:anywhere}.mt-list-head button{padding:4px 6px}.mt-list-pane .mt-list-secondary{margin-bottom:8px}.mt-list-pane .mt-section{min-width:350px}.mt-list-add-item{margin:8px 0}.mt-resource-scroll>.mt-list-pane{min-width:0}@media(prefers-reduced-motion:reduce){.mt-list-pane{transition:none}}
       .sw-back{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:8px 12px;cursor:pointer;margin-bottom:20px;color:#263349}.sw-detail h2{font-size:22px;line-height:1.3;margin:8px 0 16px;overflow-wrap:anywhere}.sw-detail header>small{color:#52739a}.sw-detail header p{font-size:12px;color:#667085}
       .sw-table-wrap{overflow:auto}.sw-detail table{border-collapse:collapse;width:100%;font-size:12px;background:#fff}.sw-detail th{text-align:left;color:#667085;background:#eff3f8;font-size:11px}.sw-detail td,.sw-detail th{padding:10px;border-bottom:1px solid #e4e9ef;vertical-align:top}.sw-detail td small,.sw-source-id{display:block;font-size:10px;color:#667085;margin-top:4px;overflow-wrap:anywhere}.sw-document-stage{width:100%;min-height:120px;overflow:hidden;background:white}.sw-list-tools{margin-top:24px;font-size:12px}.sw-list-tools>summary{cursor:pointer;padding:10px 0;color:#52647e}
 
@@ -1183,10 +1182,7 @@
       @media (min-width:901px){.mt-order-content.manual,.mt-order-content.manual.calendar-mode{grid-template-columns:var(--order-left,330px) 14px minmax(0,1fr);gap:0}}
       .mt-order-divider{position:relative;align-self:stretch;padding:0;border:0;background:transparent;cursor:col-resize;touch-action:none}.mt-order-divider::after{content:'';position:absolute;top:6px;bottom:6px;left:6px;width:2px;border-radius:2px;background:#e4e7ec;transition:background .12s}.mt-order-divider:hover::after,.mt-order-divider:focus-visible::after,.mt-order-divider.is-dragging::after{background:var(--primary,#d93025)}.mt-order-divider:focus-visible{outline:none}
       .mt-projected-total{flex:none;display:flex;flex-direction:column;justify-content:center;gap:1px;padding-right:10px;margin-right:2px;border-right:1px solid #e4e7ec;line-height:1.1}.mt-projected-total span{font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#98a2b3}.mt-projected-total strong{font-size:14px;font-variant-numeric:tabular-nums;color:#101828}
-      .mt-header-action{overflow:hidden;max-width:40px}.mt-header-action.is-entering{animation:mt-action-in .3s cubic-bezier(.2,.7,.3,1) both}.mt-header-action.is-leaving{pointer-events:none;animation:mt-action-out .28s cubic-bezier(.5,0,.8,.4) both}
-      @keyframes mt-action-in{from{opacity:0;max-width:0;padding-left:0;padding-right:0;margin-left:-6px;border-width:0;transform:translateX(36px)}to{opacity:1;max-width:40px;transform:none}}
-      @keyframes mt-action-out{from{opacity:1;max-width:40px;transform:none}to{opacity:0;max-width:0;padding-left:0;padding-right:0;margin-left:-6px;border-width:0;transform:translateX(36px)}}
-      @media(prefers-reduced-motion:reduce){.mt-header-action.is-entering,.mt-header-action.is-leaving{animation:none}.mt-header-action.is-leaving{display:none}}
+      .mt-header-action{overflow:hidden;max-width:40px}.mt-workspace-header{position:relative}
       .mt-assign-block{display:flex;flex-direction:column;gap:6px;margin:8px;padding:10px;border:1px dashed #d0d5dd;border-radius:8px;background:#f9fafb}.mt-assign-block>strong{margin-bottom:2px;font-size:13px;color:#101828}.mt-assign-block>strong i{margin-left:3px;font-size:10px;color:#98a2b3}.mt-assign-block>em{font-size:11px;font-style:normal;color:#667085}
       .mt-assign-block button{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;padding:9px 10px;border:1px solid #e4e7ec;border-radius:7px;background:#fff;text-align:left;color:#344054;cursor:pointer}.mt-assign-block button:hover{border-color:var(--primary,#d93025)}.mt-assign-block.is-busy button{opacity:.6;cursor:progress}.mt-assign-block.is-busy button:hover{border-color:#e4e7ec}
       .mt-assign-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:6px 8px;border-radius:6px;background:#f2f4f7;color:#475467;font-size:11px;line-height:1.4}.mt-assign-note.is-error{background:#fef3f2;color:#b42318}.mt-assign-block .mt-assign-note button,.mt-assign-note button{display:inline-flex;flex-direction:row;width:auto;padding:2px 8px;border:1px solid currentColor;border-radius:999px;background:#fff;color:inherit;font-size:11px;font-weight:600;cursor:pointer}.mt-labor-portal .mt-assign-note{margin:6px 8px}
@@ -5244,20 +5240,16 @@
   }
   function renderResourceHeader(){
     const order=state.unitsMode==='order';
-    // An action exists only while it has something to act on. It slides in when the first item arrives and out when the last goes.
+    // An action exists only while it has something to act on. Its coming and going is animated by syncResourceHeader
+    // (GP-462), never by the markup: the same state always draws the same row.
     const targets=headerTargets();
-    const want={send:targets.send.length>0,download:targets.download.length>0},shown=state.headerActions||want;
     // Send turns green with a check once every material list it would send is sent (materials alone).
     const done=headerDone(),sendDone=targets.send.length===1&&targets.send[0]==='material'&&done.material;
-    const slide=key=>`${want[key]?(shown[key]?'':' is-entering'):' is-leaving'}`;
     const sendLabel=targets.send.length===1?(targets.send[0]==='material'?'Send the materials list':'Send the work order'):'Send';
     const downloadLabel=targets.download.length===1?(targets.download[0]==='material'?'Download the materials list PDF':'Download the work order PDF'):'Download PDF';
-    const send=want.send||shown.send?`<button type="button" class="mt-header-action mt-order-all${sendDone?' is-done':''}${slide('send')}" data-mt-order-all data-mt-send-kinds="${escapeHtml(targets.send.join(','))}" data-fm-tooltip="${escapeHtml(sendDone?'Sent. Send it again':sendLabel)}" aria-label="${escapeHtml(sendLabel)}"><i class="fas ${sendDone?'fa-check':'fa-paper-plane'}"></i></button>`:'';
-    const download=want.download||shown.download?`<button type="button" class="mt-download${slide('download')}" data-mt-download data-mt-download-kinds="${escapeHtml(targets.download.join(','))}" data-fm-tooltip="${escapeHtml(downloadLabel)}" aria-label="${escapeHtml(downloadLabel)}"><i class="fas ${state.downloadBusy?'fa-circle-notch fa-spin':'fa-download'}" aria-hidden="true"></i><span>Download</span></button>`:'';
+    const send=targets.send.length?`<button type="button" class="mt-header-action mt-order-all${sendDone?' is-done':''}" data-mt-order-all data-mt-send-kinds="${escapeHtml(targets.send.join(','))}" data-fm-tooltip="${escapeHtml(sendDone?'Sent. Send it again':sendLabel)}" aria-label="${escapeHtml(sendLabel)}"><i class="fas ${sendDone?'fa-check':'fa-paper-plane'}"></i></button>`:'';
+    const download=targets.download.length?`<button type="button" class="mt-download" data-mt-download data-mt-download-kinds="${escapeHtml(targets.download.join(','))}" data-fm-tooltip="${escapeHtml(downloadLabel)}" aria-label="${escapeHtml(downloadLabel)}"><i class="fas ${state.downloadBusy?'fa-circle-notch fa-spin':'fa-download'}" aria-hidden="true"></i><span>Download</span></button>`:'';
     const headerButton=(key,label,icon,attrs='',extra='',title=label)=>`<button type="button" class="mt-header-action mt-work-order-action" ${attrs} ${extra} data-fm-tooltip="${escapeHtml(title)}" aria-label="${escapeHtml(label)}"><i class="fas ${icon}"></i></button>`;
-    const leaving=Object.keys(want).some(key=>shown[key]&&!want[key]);
-    state.headerActions=want;
-    if(leaving)setTimeout(()=>syncResourceHeader(),300);
     // A real toggle: the two units side by side, the one in use pressed (GP-399).
     const units=`<span class="mt-icon-toggles"><span class="mt-units-seg" role="group" aria-label="Units"><button type="button" data-mt-units="measured" aria-pressed="${!order}" data-fm-tooltip="Measured units (squares, feet)" aria-label="Measured units"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button><button type="button" data-mt-units="order" aria-pressed="${order}" data-fm-tooltip="Order units (bundles, boxes)" aria-label="Order units"><i class="fas fa-boxes-stacked" aria-hidden="true"></i></button></span><button type="button" data-mt-generate-materials data-fm-tooltip="Regenerate: build the lists and their work order again from the measurements" aria-label="Regenerate lists from the measurements" ${state.generatingMaterials||state.saving?'disabled':''}><i class="fas ${state.generatingMaterials?'fa-rotate mt-spin':GENERATE_ICON}"></i></button></span>`;
     const formulas=canManageSuppliers()?'<button type="button" class="mt-edit-formulas" data-mt-edit-formulas data-fm-tooltip="Edit formulas: what every new work order gets from its measurements" aria-label="Edit formulas"><i class="fas fa-calculator" aria-hidden="true"></i><span>Edit formulas</span></button>':'';
@@ -5275,7 +5267,7 @@
   }
   function syncResourceHeader(){
     const header=materialRoot()?.querySelector('.mt-workspace-header');
-    if(!header)return;const holder=document.createElement('div');holder.innerHTML=renderResourceHeader();const next=holder.firstElementChild;
+    if(!header)return;const before=headerActionBoxes(header);const holder=document.createElement('div');holder.innerHTML=renderResourceHeader();const next=holder.firstElementChild;
     // GP-398: patched, not replaced. GP-449: the slot (which replaced the actions row) stays mounted and takes the new
     // parts with update(): a slot mounted again needs a full fit, and the parts change on every phone swipe.
     if(patchAvailable()&&next){
@@ -5289,11 +5281,92 @@
         actions.remove();
         if(changed)changed=context;
       }
-      patchAttributesOf(header,next);patchRegion(header,next.innerHTML,(node)=>{mountOperationsSlot(node);bindLeft(node);bindResourceActions(node);},{keep:(node)=>keepSlot&&node===slot});
+      patchAttributesOf(header,next);patchRegion(header,next.innerHTML,(node)=>{mountOperationsSlot(node);bindLeft(node);bindResourceActions(node);},{keep:(node)=>(keepSlot&&node===slot)||node.matches?.('[data-mt-header-ghosts]')});
       if(changed)state.operationsSlot.update(changed);
+      animateHeaderActions(header,before);
       return;
     }
     header.replaceWith(next);mountOperationsSlot(next);bindLeft(next);bindResourceActions(next);
+    animateHeaderActions(next,before);
+  }
+  // GP-462: the header's buttons come and go (Send and Download with the lists they act on, New sublist with the phone's
+  // list) and the row opens or closes up. Animated only when the row really changed, and with transform and opacity
+  // alone: each button visible before the redraw is measured, then again once the slot has fitted the new row (its fit
+  // is a frame callback queued before this one), and moved from where it was (FLIP). A button that came grows out of
+  // where the row opened (its next neighbour's old place); one that went shrinks into where it closed, as a copy, so the
+  // row moves as one. Redraws of an unchanged row animate nothing, and the markup carries no animation state, so a
+  // redraw mid-way keeps the slot's elements (the old is-entering/is-leaving classes swapped them, and keyframes on
+  // max-width made the slot fit again every frame; a phone's 36 px min-width kept the row from closing at all).
+  function headerActionBoxes(header){
+    const boxes = new Map();
+    const row = header.querySelector(':scope > app-slot, :scope > .mt-workspace-actions');
+    if (!row || !header.offsetParent || rootWindow.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return boxes;
+    for (const node of row.children) {
+      const id = node.matches('.fm-slot-more') ? 'more' : node.dataset.slotItem || node.dataset.fmSlotItem || operationsPartId(node);
+      if (!id || node.hidden) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.width) boxes.set(id, { node, rect });
+    }
+    return boxes;
+  }
+  /** Where a button that is only in `from` sits in `to`'s layout: at the left of the next button both have (else just
+      right of the one before it). */
+  function headerActionAnchor(id, from, to){
+    const ids = [...from.keys()], at = ids.indexOf(id);
+    const next = ids.slice(at + 1).find((key) => to.has(key));
+    if (next) return to.get(next).rect.left;
+    const previous = ids.slice(0, at).reverse().find((key) => to.has(key));
+    return previous ? to.get(previous).rect.right + 4 : null;
+  }
+  function animateHeaderActions(header, before){
+    if (!before.size) return;
+    requestAnimationFrame(() => {
+      if (!header.isConnected) return;
+      const after = headerActionBoxes(header);
+      const gone = [...before].filter(([id]) => !after.has(id));
+      if (!gone.length && [...after].every(([id, { rect }]) => before.has(id) && Math.abs(before.get(id).rect.left - rect.left) < 1)) return;
+      const timing = { duration: 260, easing: 'cubic-bezier(.2,.7,.3,1)' };
+      const shrunk = (dx) => `translateX(${dx}px) scale(.5)`;
+      const row = header.querySelector(':scope > app-slot, :scope > .mt-workspace-actions'), running = [];
+      for (const [id, { node, rect }] of after) {
+        const was = before.get(id);
+        if (!was) {
+          const anchor = headerActionAnchor(id, after, before);
+          running.push(node.animate([{ opacity: 0, transform: shrunk(anchor == null ? 14 : anchor - rect.left) }, { opacity: 1, transform: 'none' }], timing));
+        } else if (Math.abs(was.rect.left - rect.left) >= 1) running.push(node.animate([{ transform: `translateX(${was.rect.left - rect.left}px)` }, { transform: 'none' }], timing));
+      }
+      // A phone's row scrolls sideways when it must (overflow-x), which would clip a button sliding in from where the
+      // row began: visible while its buttons move.
+      if (row && running.length) {
+        row.__mtMoving = (row.__mtMoving || 0) + 1;
+        row.style.overflow = 'visible';
+        Promise.allSettled(running.map((animation) => animation.finished)).then(() => { if (!--row.__mtMoving) row.style.removeProperty('overflow'); });
+      }
+      if (!gone.length) return;
+      let layer = header.querySelector(':scope > [data-mt-header-ghosts]');
+      if (!layer) {
+        // The copies take the row's classes, so they look as they did in it; the layer is out of the row and the slot.
+        layer = document.createElement('div');
+        layer.dataset.mtHeaderGhosts = '';
+        layer.setAttribute('aria-hidden', 'true');
+        layer.inert = true;
+        layer.style.cssText = 'position:absolute;inset:0;margin:0;padding:0;border:0;pointer-events:none;overflow:hidden;display:block';
+        header.appendChild(layer);
+      }
+      layer.className = row?.className || 'mt-workspace-actions';
+      const origin = layer.getBoundingClientRect();
+      for (const [id, { node, rect }] of gone) {
+        const ghost = node.cloneNode(true);
+        for (const element of [ghost, ...ghost.querySelectorAll('*')]) {
+          for (const { name } of [...element.attributes]) if (name === 'id' || name === 'hidden' || name.startsWith('data-')) element.removeAttribute(name);
+        }
+        ghost.style.cssText += `;position:absolute;margin:0;left:${rect.left - origin.left}px;top:${rect.top - origin.top}px;width:${rect.width}px;height:${rect.height}px`;
+        layer.appendChild(ghost);
+        const anchor = headerActionAnchor(id, before, after);
+        const done = () => { ghost.remove(); if (!layer.childElementCount) layer.remove(); };
+        ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: shrunk(anchor == null ? 14 : anchor - rect.left) }], { ...timing, fill: 'forwards' }).finished.then(done, done);
+      }
+    });
   }
   function columnWeights(){
     if(!state.columnWeights){state.columnWeights={};try{Object.assign(state.columnWeights,JSON.parse(rootWindow.localStorage?.getItem?.('fm_scope_column_weights')||'{}'));}catch(_){}}

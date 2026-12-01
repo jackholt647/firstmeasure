@@ -55,7 +55,7 @@ async function mountOperations({ slots, width, state, overlays = {}, migrated = 
     const order = []; window.calls = order;
     Object.assign(window, {
       state: { lists: spec.lists, resourceTypes: [{ id: 'material', name: 'Materials', icon: 'fa-boxes-stacked', color: '#2e90fa' }, { id: 'labor', name: 'Labor', icon: 'fa-helmet-safety', color: '#f79009' }, { id: 'equipment', name: 'Equipment', icon: 'fa-truck-pickup', color: '#7a5af8' }],
-        visibleListIds: new Set(spec.lists.map((list) => list.id)), minimizedTypes: new Set(), unitsMode: 'measured', headerActions: null },
+        visibleListIds: new Set(spec.lists.map((list) => list.id)), minimizedTypes: new Set(), unitsMode: 'measured' },
       cleanText: (value) => String(value ?? '').trim(),
       escapeHtml: (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
       money: (value) => '$' + Number(value || 0).toFixed(2), projectProjected: () => 10474, pricesOn: () => true, orderingOn: () => true, schedulingOn: () => true,
