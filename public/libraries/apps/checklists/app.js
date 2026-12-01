@@ -339,16 +339,18 @@
       .fmcl-content{overflow-x:hidden;scrollbar-gutter:auto;scroll-padding-top:12px}
       .fmcl-tabs{padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
       .fmcl-shop-group{align-items:flex-start;margin:8px 2px 2px}.fmcl-shop-group i{margin-top:3px}.fmcl-shop-group span{white-space:normal;line-height:1.35}
-      /* Shopping lists (GP-431): full-width rows split by thin lines instead of a bordered card each, a small picture,
-         the amount as one plain line under the name (the material's details stay off the phone) and the item's
-         actions button (GP-435). */
-      .fmcl-items:has(>.fmcl-shop-item){gap:0;margin-top:6px}
-      .fmcl-shop-item{border:0;border-bottom:1px solid #eaecf0;border-radius:0;background:transparent}.fmcl-shop-item:last-child{border-bottom:0}.fmcl-shop-item.done{background:transparent}
+      /* Every checklist (GP-431, GP-452): full-width rows split by thin lines instead of a bordered card each, the
+         check and the actions button on the card's edges. The settings item editor keeps its rows. */
+      .fmcl-items:not(.fmcl-def-items){gap:0;margin-top:6px}
+      .fmcl-item:not(.fmcl-def-item){border:0;border-bottom:1px solid #eaecf0;border-radius:0;background:transparent}.fmcl-item:not(.fmcl-def-item):last-child{border-bottom:0}
+      .fmcl-item.is-todo:not(.fmcl-def-item)>.fmcl-item-main{padding:8px 0}.fmcl-item:not(.fmcl-def-item) .fmcl-drawer-inner{padding:2px 0 12px}.fmcl-item:not(.fmcl-def-item) .fmcl-evidence-drawer{margin-bottom:10px;border:0;border-radius:12px}
+      /* Shopping lists (GP-431): a small picture, the amount as one plain line under the name (the material's details
+         stay off the phone) and the item's actions button (GP-435). */
       .fmcl-shop-item .fmcl-item-main{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"check thumb copy tools" "check thumb qty tools";column-gap:0;row-gap:1px;min-height:0;padding:8px 0}
       .fmcl-shop-item .fmcl-check{grid-area:check;margin-right:11px}.fmcl-shop-item .fmcl-shop-thumb{grid-area:thumb;width:28px;height:28px;margin:0 10px 0 0;border-radius:7px;font-size:11px}.fmcl-shop-item .fmcl-item-copy{grid-area:copy;align-self:end;margin-right:4px}.fmcl-shop-item .fmcl-item-tools{grid-area:tools}
       .fmcl-shop-item .fmcl-item-copy small.fmcl-shop-details{display:none}.fmcl-shop-item .fmcl-item-action{width:32px}
       .fmcl-shop-item .fmcl-shop-qty{grid-area:qty;justify-self:start;align-self:start;max-width:100%;margin-right:4px;padding:0;color:#475467;font-size:13px;font-weight:750;line-height:1.3}
-      .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"copy tools" "rate rate";column-gap:6px;row-gap:8px;padding:9px 6px 10px 12px}
+      .fmcl-item:not(.is-todo)>.fmcl-item-main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"copy tools" "rate rate";column-gap:6px;row-gap:8px;padding:9px 6px 10px 12px}.fmcl-item:not(.is-todo,.fmcl-def-item)>.fmcl-item-main{padding:9px 0 10px}
       .fmcl-item:not(.is-todo) .fmcl-item-copy{grid-area:copy}.fmcl-item:not(.is-todo) .fmcl-item-tools{grid-area:tools}
       .fmcl-item:not(.is-todo) .fmcl-rate{grid-area:rate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:12px;padding:2px;gap:2px}.fmcl-item:not(.is-todo) .fmcl-rate button{width:auto;height:38px;border-radius:10px;font-size:15px}
       .fmcl-drawer-inner{padding:2px 10px 12px}
