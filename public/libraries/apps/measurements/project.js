@@ -1795,8 +1795,8 @@ window.PlatformCommerce.onReady(function(){
       .r-report-summary-download i{color:currentColor}
       .r-report-summary-phone-icon{display:none}
       /* Phone: Refresh reads as a button (icon, centred, tinted), not a text field. */
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]) .r-report-summary-download[data-import-project-measurements]{justify-content:center;gap:8px;min-height:40px;padding:8px 14px;border-radius:10px;border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025));font-size:13px}
-      .r-overlay:has(.r-modal-header[data-window-mobile=true]) .r-report-summary-download[data-import-project-measurements] .r-report-summary-phone-icon{display:inline-block}
+      .r-overlay.window-managed.window-mobile .r-report-summary-download[data-import-project-measurements]{justify-content:center;gap:8px;min-height:40px;padding:8px 14px;border-radius:10px;border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025));font-size:13px}
+      .r-overlay.window-managed.window-mobile .r-report-summary-download[data-import-project-measurements] .r-report-summary-phone-icon{display:inline-block}
       .r-report-summary-list{display:grid}
       .r-report-summary-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 15px;border-top:1px solid rgba(15,23,42,.06)}
       .r-report-summary-row:first-child{border-top:0}

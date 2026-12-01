@@ -40,8 +40,8 @@ const css = `
 @container(max-width:370px){.faw-wrap{padding:19px 17px}.fm-app-welcome h1{font-size:31px}.faw-benefits li{font-size:11px}.faw-free{font-size:9px;padding:6px 8px}.faw-start{width:100%}.faw-art{padding:22px}}
 /* An advertisement is one page: the host's side rail for the app (the project window keeps one for Operations, Money and
    Proposals) is empty until the app is started, so it is hidden while the welcome shows and the welcome takes the width. */
-.r-tab-content:has(.fm-app-welcome-host)>.r-tab-sidebar{display:none!important}
-.r-tab-content:has(.fm-app-welcome-host)>.r-tab-main{flex:1 1 auto!important;width:100%!important;max-width:none!important;min-width:0}
+.r-tab-content>.r-tab-sidebar:has(~ .fm-app-welcome-host){display:none!important}
+.r-tab-content>.r-tab-main.fm-app-welcome-host{flex:1 1 auto!important;width:100%!important;max-width:none!important;min-width:0}
 /* On a phone the portal tab is the advertisement, edge to edge: no shell padding around it and one scroller, its own (FM-481). */
 @media(max-width:820px){.main-panels:has(>.fm-tabpanel.active.fm-app-welcome-host){padding:0;overflow:hidden}}
 /* layout: page. One full-width page: the copy centred on top, the benefits side by side, the illustration as a wide band below. */
