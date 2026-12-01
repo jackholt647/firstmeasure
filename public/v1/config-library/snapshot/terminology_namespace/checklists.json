@@ -1,11 +1,11 @@
 {
   "kind": "terminology_namespace",
   "id": "checklists",
-  "revision": 1,
-  "sha256": "2fa8b2d91c6ac63f3ef437f0aae4c4e92205dc655acf109370d9ff9aba0b047f",
+  "revision": 2,
+  "sha256": "d24e4b04151a3afeb32c37d3fac3a94a20a47d537df7128369b8c18d7be24945",
   "title": "Checklists",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-01T16:07:28.809Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "title": "Checklists",
     "note": "Field project checklist navigation and records.",
@@ -14,6 +14,11 @@
       {
         "key": "crew_project_tab",
         "label": "Checklists",
+        "kind": "navigation"
+      },
+      {
+        "key": "crew_project_tab_short",
+        "label": "Lists",
         "kind": "navigation"
       },
       {
@@ -39,6 +44,11 @@
       {
         "key": "project_tab",
         "label": "Checklists",
+        "kind": "navigation"
+      },
+      {
+        "key": "project_tab_short",
+        "label": "Lists",
         "kind": "navigation"
       }
     ]
