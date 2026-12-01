@@ -89,3 +89,10 @@ test('shopping list add row has no Task/Rating toggle', () => {
   assert.match(row[1], /^\$\{String\(isShoppingList\(checklist\) \? '' : `<div class="fmcl-item-type-toggle"/, 'toggle drawn only for other lists');
   assert.match(source, /\[data-fmcl-new-item-type\]\.on'\)\?\.dataset\.fmclNewItemType \|\| 'todo'/, 'no toggle adds a task');
 });
+
+// GP-453: a shopping list's head has no "Shopping list" pill, and a single supplier heading ("Materials") is not drawn
+// above the list; headings only split lists that have more than one supplier.
+test('shopping list head: no pill, supplier headings only for several suppliers', () => {
+  assert.doesNotMatch(source, /fmcl-shop-tag/, 'no Shopping list pill or its CSS');
+  assert.match(source, /isShoppingList\(checklist\) && shoppingSuppliers\(items\) > 1/, 'one supplier draws no heading');
+});
