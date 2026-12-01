@@ -16,6 +16,9 @@ test('the background refresh never redraws the workspace', () => {
   assert.doesNotMatch(refresh, /\brender\(/, 'no full render');
   assert.doesNotMatch(refresh, /innerHTML/, 'no innerHTML');
   assert.match(refresh, /workspaceHasOpenMenu\(\)/, 'waits while a menu is open');
+  // Every menu the tab opens counts: each close*Menu() portal and state flag is in workspaceHasOpenMenu.
+  const busy = body('workspaceHasOpenMenu');
+  for (const [, portal] of project.matchAll(/querySelectorAll\?\.\('\[(data-mt-[a-z-]*(?:portal|pop))\]'\)\?\.forEach\(\(node\) => node\.remove\(\)\)/g)) assert.ok(busy.includes(portal), `${portal} counts as an open menu`);
   assert.match(refresh, /if \(!changedLists\.length && !removedLists\.length && !categoriesChanged && !documentsChanged\) return;/, 'nothing changed, nothing touched');
   assert.match(refresh, /syncMaterialsGrid\(\)/, 'patches the grid');
 });

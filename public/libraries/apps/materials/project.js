@@ -2447,8 +2447,8 @@
 
   // GP-398: a menu, popover or sheet the person has open is in use; the background refresh waits until it closes.
   function workspaceHasOpenMenu(){
-    return !!(state.listMenu || state.colorMenu || state.sourcesMenu || state.laborMenu || state.orderSupplierMenu || state.autofill
-      || document.querySelector?.('[data-mt-list-portal],[data-mt-color-portal],[data-mt-sources-portal],[data-mt-labor-portal],[data-mt-order-supplier-portal],[data-mt-generate-portal],[data-mt-list-more-menu]')
+    return !!(state.listMenu || state.colorMenu || state.sourcesMenu || state.laborMenu || state.orderSupplierMenu || state.columnMenu || state.autofill
+      || document.querySelector?.('[data-mt-list-portal],[data-mt-color-portal],[data-mt-sources-portal],[data-mt-labor-portal],[data-mt-order-supplier-portal],[data-mt-generate-portal],[data-mt-list-more-menu],[data-mt-column-menu-pop]')
       || [state.panelRoot, state.sidebarRoot].some((root) => root?.querySelector?.('[aria-expanded="true"]:is([aria-haspopup],app-slot *)'))
       || window.FirstMateMaterialsSettings?.isOpen?.());
   }
