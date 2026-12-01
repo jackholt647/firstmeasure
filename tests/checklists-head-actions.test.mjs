@@ -96,3 +96,19 @@ test('shopping list head: no pill, supplier headings only for several suppliers'
   assert.doesNotMatch(source, /fmcl-shop-tag/, 'no Shopping list pill or its CSS');
   assert.match(source, /isShoppingList\(checklist\) && shoppingSuppliers\(items\) > 1/, 'one supplier draws no heading');
 });
+
+// GP-458: a rating item's Good/Okay/Needs work control is three small circles in the title row, just left of the
+// item's actions button, faintly tinted until chosen and filled when chosen; on a phone too (no second row).
+test('rating control is three small tinted circles beside the actions button', () => {
+  const itemHtml = source.match(/const itemHtml = [\s\S]*?\n    };/)[0];
+  assert.ok(itemHtml.indexOf('${String(control)}') < itemHtml.indexOf('${String(itemMenuHtml('), 'circles sit before the actions button');
+  assert.match(source, /\.fmcl-rate button\{width:20px;height:20px;[^}]*border-radius:50%/, 'desktop circles');
+  for (const value of ['good', 'neutral', 'bad']) {
+    assert.match(source, new RegExp(`\\.fmcl-rate button\\[data-fmcl-rate=${value}\\]\\{background:#[0-9a-f]{6};color:#[0-9a-f]{6}\\}`), `${value} tinted when not chosen`);
+    assert.match(source, new RegExp(`\\.fmcl-rate button\\.on\\[data-fmcl-rate=${value}\\]\\{background:#[0-9a-f]{6};color:#fff\\}`), `${value} filled when chosen`);
+  }
+  const phone = source.match(/\/\* Phone \(GP-418\)[\s\S]*?\n    \}\n/)[0];
+  assert.match(phone, /\.fmcl-item:not\(\.is-todo\)>\.fmcl-item-main\{[^}]*grid-template-areas:"copy rate tools"/, 'one row on a phone');
+  assert.doesNotMatch(phone, /"rate rate"/, 'no full-width rating row');
+  assert.match(source, /\.fmcl-rate\{gap:6px\}\.fmcl-rate button\{width:26px;height:26px;/, 'phone circles');
+});
