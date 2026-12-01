@@ -17,6 +17,14 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&
 const clean = (value) => String(value ?? '').trim();
 const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 const addresses = (value) => clean(value).split(/[,;]+/).map(clean).filter(Boolean);
+// Checklists off, or offered and not started yet (GP-416): its button stays in place but cannot be used.
+const CHECKLISTS_OFF = 'Turn on Checklists to make a checklist from this';
+function checklistUsable(host, button) {
+  if (host.canChecklist !== false || !button) return;
+  button.disabled = true;
+  button.title = CHECKLISTS_OFF;
+  button.setAttribute('aria-disabled', 'true');
+}
 const quantity = (item) => [item.quantity ?? item.qty, item.unit].map(clean).filter(Boolean).join(' ');
 
 function styles(doc) {
@@ -419,6 +427,7 @@ function backControl(win, back, close) {
  *   subject, text, compose(selection) -> { subject, text },         // selection = { listIds, itemIds }
  *   canEmail, setupEmail(), sendEmail({ to, subject, text, selection }) -> Promise,
  *   pdf(selection) -> Promise<{ blob, fileName }>, openPdf(selection), openChecklist(selection),
+ *   canChecklist,                                                     // false: Checklists is off or not started (GP-416)
  *   toast(title, message, ok), container, fileName?: string | (selection) => string, onClose?()
  * }
  * After setupEmail() the host sets host.canEmail = true; the sheet reads it again. The sheet toasts "Sent" itself.
@@ -484,6 +493,7 @@ export function openSendSheet(host = {}) {
     share: (button) => sheetDraft.guarded(button, 'Could not share', () => sheetDraft.share())
   };
   element.querySelectorAll('[data-fmss-action]').forEach((button) => button.addEventListener('click', () => run[button.dataset.fmssAction](button)));
+  checklistUsable(host, $('[data-fmss-action="checklist"]'));
   $('[data-fmss-file]').title = 'Open the PDF';
   $('[data-fmss-file]').addEventListener('click', (event) => run.pdf(event.currentTarget));
   back.depth(1);
@@ -603,6 +613,7 @@ export function openSendDialog(host = {}) {
     await dialogDraft.download(result.blob, clean(result.fileName) || dialogDraft.fileName());
   }));
   $('[data-ms-open-checklist]').addEventListener('click', (event) => dialogDraft.guarded(event.currentTarget, 'Could not open the checklist', () => host.openChecklist?.(dialogDraft.selection())));
+  checklistUsable(host, $('[data-ms-open-checklist]'));
   $('[data-ms-close]').addEventListener('click', close);
   $('[data-ms-backdrop]').addEventListener('click', close);
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
