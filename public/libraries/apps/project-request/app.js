@@ -1394,6 +1394,8 @@ window.PlatformCommerce.onReady(async function(){
     .r-preview-stage{position:relative;height:100%;border-radius:24px;overflow:visible;border:1px solid rgba(255,255,255,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 30px 70px rgba(15,23,42,.12);background:rgba(255,255,255,.22)}
     .r-preview-panel{position:absolute;inset:0;opacity:0;pointer-events:none;transform:translateY(14px) scale(.985);transition:opacity .28s ease,transform .28s cubic-bezier(.22,1,.36,1)}
     .r-preview-panel.active{opacity:1;pointer-events:auto;transform:translateY(0) scale(1)}
+    /* A tab that is not shown keeps its loaders still: they run again the moment it is (GP-449). */
+    .r-preview-panel:not(.active) :is(.fa-spin,.fa-pulse,.mt-spin,.mt-req-skeleton span){animation-play-state:paused}
     .r-settings-panel{height:100%;min-height:0;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 24px 52px rgba(15,23,42,.12);display:flex;flex-direction:column}
     .r-settings-panel-head{height:58px;flex:0 0 auto;border-bottom:1px solid rgba(15,23,42,.08);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px}
     .r-settings-panel-head strong{font-size:14px;font-weight:1000;color:#111827}

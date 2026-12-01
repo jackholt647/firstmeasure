@@ -94,6 +94,30 @@ test('mount, conditions, dispatch, handler state, and Settings last', async () =
   } finally { await browser.close(); }
 });
 
+// GP-449: an app whose buttons change with what is on screen (Operations on a phone, per swipe) keeps its slot and
+// calls update(): a slot mounted again starts with a full fit; a kept one redraws only the item whose state changed.
+test('update() on a kept slot redraws only the item whose handler state changed; the slot and its other elements stay', async () => {
+  const { browser, tab, errors } = await page();
+  try {
+    await boot(tab);
+    await tab.evaluate(() => {
+      window.part = 'a';
+      window.AppSlots.handler('demo.order', { run: () => {}, state: () => ({ part: window.part }), content: () => `<span>Order ${window.part}</span>` });
+      window.slot.update({});
+      window.before = { host: document.querySelector('app-slot'), instance: document.querySelector('app-slot').__appSlot, regenerate: document.querySelector('[data-slot-item=regenerate]'), order: document.querySelector('[data-slot-item=order]') };
+      window.part = 'b';
+      window.slot.update({ project: { labor_line_count: 0 } });
+    });
+    const after = await tab.evaluate(() => {
+      const host = document.querySelector('app-slot');
+      return { host: host === window.before.host, instance: host.__appSlot === window.before.instance, regenerate: document.querySelector('[data-slot-item=regenerate]') === window.before.regenerate,
+        order: document.querySelector('[data-slot-item=order]') === window.before.order, text: document.querySelector('[data-slot-item=order]').textContent.trim() };
+    });
+    assert.deepEqual(after, { host: true, instance: true, regenerate: true, order: false, text: 'Order b' });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('redraw by item id keeps the focused element; a menu works by keyboard', async () => {
   const { browser, tab } = await page();
   try {

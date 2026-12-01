@@ -810,28 +810,37 @@
     }, payload);
   }
 
-  function scriptAlreadyPresent(src){
-    if (!src) return false;
+  // A script is one file whatever its ?v=: index.php versions by content hash, the apps manifest by a release tag,
+  // so comparing full URLs ran every library the page already had a second time (GP-449). Only `v` is ignored;
+  // any other query parameter still makes a different script.
+  function bundleKey(src){
     try {
-      const absolute = new URL(src, document.baseURI).href;
-      return Array.from(document.querySelectorAll('script[src]')).some((script) => {
-        try { return new URL(script.src, document.baseURI).href === absolute; }
-        catch (_) { return script.src === src; }
-      });
+      const url = new URL(src, document.baseURI);
+      url.searchParams.delete('v');
+      url.hash = '';
+      return url.href;
     } catch (_) {
-      return !!document.querySelector(`script[src="${CSS.escape(src)}"]`);
+      return String(src || '').replace(/([?&])v=[^&#]*&?/, '$1').replace(/[?&#]$/, '');
     }
+  }
+
+  function presentScript(key){
+    return Array.from(document.querySelectorAll('script[src]')).find((script) => bundleKey(script.src) === key) || null;
   }
 
   async function ensureBundle(src){
     const bundle = cleanText(src);
-    if (!bundle || loadedBundles.has(bundle)) return true;
-    if (scriptAlreadyPresent(bundle) && !document.querySelector(`script[data-embeddable-app-bundle="${CSS.escape(bundle)}"]`)) {
-      loadedBundles.add(bundle);
+    if (!bundle) return true;
+    const key = bundleKey(bundle);
+    if (loadedBundles.has(key)) return true;
+    const existing = presentScript(key);
+    if (existing && existing.dataset.embeddableAppBundle == null) {
+      // The page's own tag: parser-inserted scripts (defer included) have all run by DOMContentLoaded.
+      if (document.readyState === 'loading') await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+      loadedBundles.add(key);
       return true;
     }
     await new Promise((resolve, reject) => {
-      const existing = document.querySelector(`script[data-embeddable-app-bundle="${CSS.escape(bundle)}"]`);
       if (existing) {
         existing.addEventListener('load', resolve, { once: true });
         existing.addEventListener('error', reject, { once: true });
@@ -840,12 +849,12 @@
       const script = document.createElement('script');
       script.src = bundle;
       script.async = false;
-      script.dataset.embeddableAppBundle = bundle;
+      script.dataset.embeddableAppBundle = key;
       script.onload = resolve;
       script.onerror = (error) => { script.remove(); reject(error); };
       document.head.appendChild(script);
     });
-    loadedBundles.add(bundle);
+    loadedBundles.add(key);
     return true;
   }
 

@@ -36,7 +36,9 @@
     const k=key(def.id,def.version);if(definitions.has(k))throw Error('Duplicate widget: '+k);
     definitions.set(k,Object.freeze(clone(def)));if(renderer)renderers.set(k,renderer);
   }
-  function loadScript(path){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=new URL(path,base);script.onload=resolve;script.onerror=()=>reject(Error('Widget dependency unavailable'));document.head.append(script);});}
+  // A file the page already included (with its own ?v=) is not run again (GP-449).
+  const pathOf=(src)=>{const url=new URL(src,base);url.search='';url.hash='';return url.href;};
+  function loadScript(path){const want=pathOf(path);if([...document.querySelectorAll('script[src]')].some(script=>pathOf(script.src)===want))return document.readyState==='loading'?new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true})):Promise.resolve();return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=new URL(path,base);script.onload=resolve;script.onerror=()=>reject(Error('Widget dependency unavailable'));document.head.append(script);});}
   let typeGraph;
   const typeReady=Promise.all([fetch(new URL('types.json?v=20261009',base)).then(r=>{if(!r.ok)throw Error('Widget types unavailable');return r.json();}),loadScript('types.js?v=20261009')]).then(([rows])=>{typeGraph=global.FirstMateWidgetTypes.create(rows);});
   const catalogReady=fetch(new URL('catalog.json?v=20261015-payroll-views',base),{credentials:'same-origin',cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Widget catalog unavailable');return r.json();}).then(rows=>rows.forEach(def=>register(def)));

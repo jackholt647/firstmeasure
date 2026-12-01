@@ -1260,8 +1260,10 @@
     const id = currentProject();
     if (!id) return { id: '', state: 'none' };
     const pin = pins.find((item) => String(item.project) === id && (!item.org || String(item.org) === orgId()));
-    if (projectBusy === 'keep' || (pin && !pin.refreshedAt)) return { id, pin, state: 'downloading' };
-    return { id, pin, state: pin ? 'saved' : 'none' };
+    // A first download, only while it runs (GP-449; a worker that does not say `downloading` is taken at its word
+    // as before). A kept project whose download failed or was cut off is not saved yet: Keep tries again.
+    if (projectBusy === 'keep' || (pin && !pin.refreshedAt && pin.downloading !== false)) return { id, pin, state: 'downloading' };
+    return { id, pin, state: pin && pin.refreshedAt ? 'saved' : 'none' };
   }
   /** The control's name says the state: "Available offline" only once the project is (being) saved here. */
   function projectTitle(now) {
