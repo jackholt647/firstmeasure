@@ -72,3 +72,12 @@ test('item actions are one three-dots menu: Camera on phones, Attachment, Commen
   assert.doesNotMatch(itemHtml, /fmcl-icon-btn fmcl-item-action" type="button" data-fmcl-note-open/, 'no separate comment button');
   assert.ok(source.includes('checklistId, itemId, file, clean(media?.id))'), 'camera photos are item evidence');
 });
+
+// GP-455: the Deleted tab shows only while the project has deleted checklists, and an emptied or stale Deleted view
+// (?checklistView=deleted with nothing deleted) falls back to the lists.
+test('Deleted tab only when something is deleted', () => {
+  const nav = source.match(/<nav class="fmcl-tabs"[\s\S]*?<\/nav>/);
+  assert.ok(nav, 'tab strip markup found');
+  assert.match(nav[0], /\$\{deletedLists\.length \? `<button class="fmcl-tab [^`]*data-fmcl-view="deleted"/, 'Deleted tab is drawn only with deleted lists');
+  assert.match(source, /const deletedView = activeView === 'deleted' && deletedLists\.length > 0;/, 'empty Deleted view falls back');
+});
