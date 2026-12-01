@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261130-gp392', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261201-gp397', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
@@ -1552,12 +1552,67 @@
       if(window.FirstMateWidgets?.visibleInstances?.().some(entry=>entry.instance_id===render.instance_id))void window.FirstMateWidgets.refreshInstance(render.instance_id);
     }
   }
-  function replaceMessages(html){
-    const key=el=>(el.closest('[data-panel-id]')?.dataset.panelId||'legacy')+':'+el.getAttribute('reference');
-    const mounted=new Map();for(const el of els.msgs.querySelectorAll('fm-platform-widget')){const k=key(el);if(!mounted.has(k))mounted.set(k,[]);mounted.get(k).push(el);}
-    const template=document.createElement('template');template.innerHTML=html;
-    for(const el of template.content.querySelectorAll('fm-platform-widget')){const prior=mounted.get(key(el))?.shift();if(prior)el.replaceWith(prior);}
-    els.msgs.replaceChildren(template.content);
+  /*
+   * Redraws the conversation in place (GP-397): a node already drawn with the same markup is kept (its widgets, its
+   * scroll, its finished animation), only what is new or changed goes in, so a redraw never flickers the column. Each
+   * part names whose it is (a message id): a part changed after it was drawn comes in without its entrance animation,
+   * which only a message never drawn before plays. Nodes a surface put in (an agentic flow's widgets) stay where they are.
+   */
+  const ANIMATIONS = /\s(?:fma-anim|fma-pop-after|fma-pop)(?=[\s"])/g;
+  const drawnParts = new WeakMap();
+  function replaceMessages(parts){
+    const box = els.msgs;
+    const pools = new Map(), seen = new Set();
+    for (const node of box.children) {
+      const mark = drawnParts.get(node);
+      if (!mark) continue;
+      seen.add(mark.key);
+      const id = `${mark.key}\u0000${mark.sig}`;
+      if (!pools.has(id)) pools.set(id, []);
+      pools.get(id).push(node);
+    }
+    const next = [], fresh = [];
+    for (const [key, html] of parts) {
+      const template = document.createElement('template'); template.innerHTML = html;
+      for (const node of [...template.content.childNodes]) {
+        if (node.nodeType !== 1) { if (node.textContent.trim()) next.push(node); continue; }
+        if (node.dataset.fma === 'voiceAnchor') { next.push(els.voiceLog); continue; }
+        const sig = node.outerHTML.replace(ANIMATIONS, '');
+        const prior = pools.get(`${key}\u0000${sig}`)?.shift();
+        if (prior) { next.push(prior); continue; }
+        if (key && seen.has(key)) for (const el of [node, ...node.querySelectorAll('.fma-anim,.fma-pop,.fma-pop-after')]) el.classList.remove('fma-anim', 'fma-pop', 'fma-pop-after');
+        drawnParts.set(node, { key, sig });
+        next.push(node); fresh.push(node);
+      }
+    }
+    next.push(els.voiceStatus, els.voicePlay);
+    const keep = new Set(next);
+    // A mounted platform widget in a part that goes moves into its new copy, never drawn again.
+    const widgetKey = el => (el.closest('[data-panel-id]')?.dataset.panelId || 'legacy') + ':' + el.getAttribute('reference');
+    const mounted = new Map();
+    for (const node of box.children) if (drawnParts.has(node) && !keep.has(node)) for (const el of node.querySelectorAll('fm-platform-widget')) { const k = widgetKey(el); if (!mounted.has(k)) mounted.set(k, []); mounted.get(k).push(el); }
+    for (const node of fresh) for (const el of node.querySelectorAll('fm-platform-widget')) { const prior = mounted.get(widgetKey(el))?.shift(); if (prior) el.replaceWith(prior); }
+    // What a surface drew in (not a part) stays before the kept node it was before, else after the conversation.
+    const before = new Map(), trailing = [];
+    for (const node of [...box.children]) {
+      if (keep.has(node) || drawnParts.has(node)) continue;
+      let after = node.nextElementSibling;
+      while (after && !keep.has(after)) after = after.nextElementSibling;
+      if (after && after !== els.voiceStatus && after !== els.voicePlay) { if (!before.has(after)) before.set(after, []); before.get(after).push(node); }
+      else trailing.push(node);
+    }
+    const order = [];
+    for (const node of next) {
+      if (node === els.voiceStatus) order.push(...trailing);
+      order.push(...(before.get(node) || []), node);
+    }
+    const placed = new Set(order);
+    for (const node of [...box.childNodes]) if (!placed.has(node)) node.remove();
+    let cursor = box.firstChild;
+    for (const node of order) {
+      if (node === cursor) { cursor = cursor.nextSibling; continue; }
+      box.insertBefore(node, cursor);
+    }
   }
 
   function widgetRenders(){
@@ -1913,8 +1968,8 @@
     const sessions = [...(voiceArchives.get(state.threadId) || []), ...(live ? [live] : [])];
     let liveInserted = false;
     const insertVoice = index => sessions.filter(chat => chat.startIndex === index).forEach(chat => {
-      if (chat === live) { parts.push('<div data-fma="voiceAnchor"></div>'); liveInserted = true; }
-      else parts.push(chat.entries.map(entry => messageHtml(entry,false)).join(''));
+      if (chat === live) { parts.push(['voice', '<div data-fma="voiceAnchor"></div>']); liveInserted = true; }
+      else chat.entries.forEach((entry, at) => parts.push([`voice:${clean(entry.id) || `${chat.startIndex}:${at}`}`, messageHtml(entry,false)]));
     });
     // Assistant messages not drawn before pop in, with a sound, once the conversation has loaded (surface.intro).
     popNow.clear();
@@ -1924,12 +1979,12 @@
       popSeen.add(id);
       if (popLive && !voiceCall) popNow.add(id);
     }
-    if (state.view === 'agent' && state.agentDetail) parts.push(agentViewHtml(state.agentDetail));
-    if (state.view === 'agent' && !state.agentDetail) parts.push('<p class="fma-empty">Loading agent…</p>');
+    if (state.view === 'agent' && state.agentDetail) parts.push(['agent', agentViewHtml(state.agentDetail)]);
+    if (state.view === 'agent' && !state.agentDetail) parts.push(['agent', '<p class="fma-empty">Loading agent…</p>']);
     if (state.view !== 'agent' && !state.messages.length && !state.pending && !state.threadId && state.booting) {
-      parts.push('<p class="fma-empty">Loading…</p>');
+      parts.push(['loading', '<p class="fma-empty">Loading…</p>']);
     } else if (state.view !== 'agent' && !state.messages.length && !state.pending && !introPlaying) {
-      if (!sessions.some(chat => chat.entries.length) && !voiceCall) parts.push(welcomeHtml());
+      if (!sessions.some(chat => chat.entries.length) && !voiceCall) parts.push(['welcome', welcomeHtml()]);
     } else {
       // A scripted workflow line is shown once, even when an older conversation stored it twice.
       const scripted = new Set();
@@ -1940,32 +1995,35 @@
         if (lineKey) scripted.add(lineKey);
         const channelThread = state.threads.some(thread => clean(thread.id) === clean(state.threadId) && clean(thread.subject_id).startsWith('channel:'));
         if (clean(message.role) === 'user' && (object(message.data).automatic_channel_recap === true || (channelThread && index === 0 && message.content === 'Summarize the recent conversation in this channel, including decisions, open questions, and action items with their owners.'))) return;
+        const key = clean(message.id) || `index:${index}`;
         if (sessions.some(chat => chat.hiddenIndexes.has(index))) {
-          parts.push(widgetsHtml(object(message.data).renders));
-          if (!boardOpen()) parts.push(panelsOf(message).map(panel => panelCardHtml(panel,{inline:true})).join(''));
+          parts.push([key, widgetsHtml(object(message.data).renders)]);
+          if (!boardOpen()) parts.push([key, panelsOf(message).map(panel => panelCardHtml(panel,{inline:true})).join('')]);
           return;
         }
-        parts.push(messageHtml(message, options.animateLast && index >= state.messages.length - 2, index === state.messages.length - 1 && !state.pending && !state.scriptTyping));
+        parts.push([key, messageHtml(message, options.animateLast && index >= state.messages.length - 2, index === state.messages.length - 1 && !state.pending && !state.scriptTyping)]);
       });
     }
     insertVoice(state.messages.length);
-    if (!liveInserted) parts.push('<div data-fma="voiceAnchor"></div>');
+    if (!liveInserted) parts.push(['voice', '<div data-fma="voiceAnchor"></div>']);
     // Waiting on a reply: the typing dots a workflow shows, on every surface (GP-348).
     if ((state.pending || state.scriptTyping) && !voiceCall) {
-      parts.push(`<div class="fma-msg assistant fma-typing fma-anim" role="status" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","assistant_typing","Typing") ?? "Typing")}"><span></span><span></span><span></span></div>`);
+      parts.push(['typing', `<div class="fma-msg assistant fma-typing fma-anim" role="status" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","assistant_typing","Typing") ?? "Typing")}"><span></span><span></span><span></span></div>`]);
     }
     reportActivity((state.pending || state.scriptTyping) && !voiceCall);
-    replaceMessages(parts.join(''));
+    replaceMessages(parts);
     // What the surface draws into the messages itself (an agentic flow's widgets on a phone, GP-366) goes back in.
     try { surface.onRender?.(els.msgs); } catch (error) { console.warn('[assistant] render hook failed', error); }
     if (popNow.size) playPop();
-    for(const host of els.msgs.querySelectorAll('[data-connection-credential]')) {
+    // A credential form already drawn (a kept message, GP-397) is not loaded again.
+    for(const host of els.msgs.querySelectorAll('[data-connection-credential]:not([data-connection-mounted])')) {
+      host.dataset.connectionMounted='';
       const mount=()=>window.FirstMateConnections?.mountCredential(host,orgId(),host.dataset.connectionCredential);
       if(window.FirstMateConnections) mount();
       else {let script=document.querySelector('script[data-connections-ui]');if(!script){script=document.createElement('script');script.dataset.connectionsUi='1';script.src='/libraries/apps/settings/connections.js';document.head.append(script);}script.addEventListener('load',mount,{once:true});}
     }
-    els.msgs.querySelector('[data-fma="voiceAnchor"]').replaceWith(els.voiceLog);
-    els.msgs.append(els.voiceStatus, els.voicePlay);
+    els.msgs.querySelector('[data-fma="voiceAnchor"]')?.replaceWith(els.voiceLog);
+    if (els.msgs.lastChild !== els.voicePlay || els.voicePlay.previousSibling !== els.voiceStatus) els.msgs.append(els.voiceStatus, els.voicePlay);
     renderVoiceChat();
     fitPanels(els.msgs);
     syncVisualsToggle();

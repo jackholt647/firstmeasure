@@ -155,6 +155,53 @@ test('in a container: the title, the opening widget, an inline card, a reply tha
   });
 });
 
+test('a redraw keeps what is already drawn: only the new messages go in, and a phone\'s widget stays where it is (GP-397)', async () => {
+  const watch = (page) => page.evaluate(() => {
+    const msgs = document.querySelector('[data-fma="msgs"]');
+    window.__kept = [...msgs.querySelectorAll(':scope > .fma-msg.assistant, :scope > .fma-wcard, .fmaf-live')];
+    window.__live = document.querySelector('.fmaf-live');
+    window.__liveParent = window.__live?.parentElement || null;
+    window.__removed = [];
+    new MutationObserver((records) => { for (const record of records) for (const node of record.removedNodes) if (node.nodeType === 1) window.__removed.push(node); }).observe(msgs, { childList: true, subtree: true });
+  });
+  const after = (page) => page.evaluate(() => ({
+    kept: window.__kept.every((node) => node.isConnected),
+    removed: window.__removed.filter((node) => !node.isConnected && !node.matches('.fma-typing, .fma-replies')).map((node) => node.className),
+    moved: window.__removed.filter((node) => node.isConnected).map((node) => node.className),
+    liveStayed: !window.__live || window.__live.parentElement === window.__liveParent
+  }));
+  // A desktop: a reply and a refresh redraw the conversation; the opening message and its card are the same nodes.
+  await withPage({ width: 1400, height: 820 }, async (page) => {
+    await openInHost(page);
+    await page.waitForSelector('.fma-wcard[data-fma-widget-open="measurements"]');
+    await watch(page);
+    await reply(page, { id: 'msg_2', role: 'assistant', content: 'Here are the photos.', data: { renders: [{ type: 'agentic_widget', widget: 'photos', open: true }] } });
+    await send(page, 'Show me the photos.');
+    await page.waitForSelector('.fmaf-pane[data-fmaf-pane="photos"] .stub-platform');
+    await page.waitForFunction(() => !document.querySelector('[data-fma="msgs"] .fma-typing'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForTimeout(150);
+    const result = await after(page);
+    assert.equal(result.kept, true, 'the messages drawn before are the same nodes');
+    assert.deepEqual(result.removed, [], 'nothing but the typing dots and the old answers to tap was taken out');
+    assert.deepEqual(result.moved, [], 'nothing was taken out and put back');
+    assert.equal(await page.locator('[data-fma="msgs"] > .fma-msg.user.fma-anim').count(), 1, 'the new message comes in');
+  });
+  // A phone: the widget drawn in the conversation is never taken out of its card by a redraw.
+  await withPage({ width: 390, height: 800 }, async (page) => {
+    await openInHost(page);
+    await page.waitForSelector('.fmaf-slot.is-live .fmaf-live .stub-measurements');
+    await watch(page);
+    await reply(page, { id: 'msg_2', role: 'assistant', content: 'Noted.', data: {} });
+    await send(page, 'It is a shingle roof.');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-fma="msgs"] > .fma-msg.assistant')].some((node) => node.textContent.includes('Noted.')));
+    const result = await after(page);
+    assert.equal(result.kept, true, 'the messages and the live widget are the same nodes');
+    assert.equal(result.liveStayed, true, 'the live widget stays in its card');
+    assert.deepEqual(result.moved, [], 'nothing was taken out and put back');
+  });
+});
+
 test('opened again, the widgets its replies opened are back in the header', async () => {
   await withPage({ width: 1400, height: 820 }, async (page) => {
     await page.evaluate(() => { window.__messages.push({ id: 'u1', role: 'user', content: 'Photos', data: {} }, { id: 'msg_2', role: 'assistant', content: 'Here.', data: { renders: [{ type: 'agentic_widget', widget: 'photos', open: true }] } }); });
