@@ -229,6 +229,7 @@
         this.sendTyping();
       });
       document.addEventListener('visibilitychange', () => this.schedulePoll());
+      this.wireBody();
       this.renderHeader();
       this.renderBody();
     }
@@ -341,7 +342,7 @@
       if (!this.session) {
         try { await this.ensureSession(); } catch { this.renderNote('Chat is unavailable right now. Please try again later.'); return; }
       }
-      this.renderBody();
+      this.renderBody({ toEnd: true });
       this.schedulePoll();
       setTimeout(() => this.input?.focus(), 220);
     }
@@ -372,60 +373,113 @@
 
     // --- Rendering ---------------------------------------------------------
 
-    renderBody(){
+    // GP-398: every render (a poll tick included) patches the body by key: a message, the typing dots or a form
+    // whose markup is unchanged stays the same node, so what the visitor types in a form, a playing audio note and
+    // their scroll survive. It scrolls to the end only when the visitor was already at the end, sent a message, or
+    // opened another conversation (docs/architecture/incremental-refresh.md).
+    renderBody(options = {}){
       if (!this.body) return;
       const config = this.config;
       const online = this.isAvailableNow();
       const parts = [];
+      const part = (key, html) => parts.push([key, html]);
 
       if (!this.conversationId) {
-        parts.push(`<div class="fmce-greeting">${esc(config.copy.greeting)}</div>`);
-        if (!online) parts.push(`<div class="fmce-offline-banner">${esc(config.copy.offline_message)}</div>`);
-        if (this.needsPreChat()) parts.push(this.preChatForm());
+        part('greeting', `<div class="fmce-greeting">${esc(config.copy.greeting)}</div>`);
+        if (!online) part('offline-banner', `<div class="fmce-offline-banner">${esc(config.copy.offline_message)}</div>`);
+        if (this.needsPreChat()) part('form:pre-chat', this.preChatForm());
         const closed = (this.session?.conversations || []).filter((item) => item.status === 'closed');
         if (config.history_visible && closed.length) {
-          parts.push(`<div class="fmce-section-title">${(globalThis.PlatformLanguage?.htmlText("chat-embed","m_a418e0fa2c0fa0","Previous conversations") ?? "Previous conversations")}</div>`);
-          parts.push(`<div class="fmce-history">${closed.slice(0, 5).map((item) => `
+          part('history-title', `<div class="fmce-section-title">${(globalThis.PlatformLanguage?.htmlText("chat-embed","m_a418e0fa2c0fa0","Previous conversations") ?? "Previous conversations")}</div>`);
+          part('history', `<div class="fmce-history">${closed.slice(0, 5).map((item) => `
             <button type="button" class="fmce-history-item" data-history-id="${String(esc(item.id))}">
               ${String(esc((item.last_message?.text || 'Conversation').slice(0, 70)))}
               <small>${((v2,v3) => globalThis.PlatformLanguage?.htmlText("chat-embed","m_e0dc03a4a52948",`${v2} • ${v3} messages`,{v2,v3}) ?? `${v2} • ${v3} messages`)(esc(new Date(item.created_at).toLocaleDateString(globalThis.PlatformLanguage?.formatLocale?.())),item.message_count)}</small>
             </button>`).join('')}</div>`);
         }
       } else {
-        parts.push(this.messagesHtml());
-        if (this.agentTyping) parts.push('<div class="fmce-typing"><i></i><i></i><i></i></div>');
+        this.messageParts().forEach(([key, html]) => part(key, html));
+        if (this.agentTyping) part('typing', '<div class="fmce-typing"><i></i><i></i><i></i></div>');
         if (this.conversationClosed) {
-          parts.push(`<div class="fmce-note">${(globalThis.PlatformLanguage?.htmlText("chat-embed","m_52ad0207a8dd5a","This conversation has ended.") ?? "This conversation has ended.")}</div>`);
-          parts.push(`<button type="button" class="fmce-btn ghost" data-action="new-chat">${(globalThis.PlatformLanguage?.htmlText("chat-embed","m_d5f9696cb48cf7","Start a new chat") ?? "Start a new chat")}</button>`);
+          part('closed', `<div class="fmce-note">${(globalThis.PlatformLanguage?.htmlText("chat-embed","m_52ad0207a8dd5a","This conversation has ended.") ?? "This conversation has ended.")}</div>`);
+          part('new-chat', `<button type="button" class="fmce-btn ghost" data-action="new-chat">${(globalThis.PlatformLanguage?.htmlText("chat-embed","m_d5f9696cb48cf7","Start a new chat") ?? "Start a new chat")}</button>`);
         } else if (!online && !this.detailsSubmitted && this.shouldOfferDetails()) {
-          parts.push(this.offlineDetailsForm());
+          part('form:details', this.offlineDetailsForm());
         }
       }
-      this.body.innerHTML = parts.join('');
-      root.FirstMateAudioNotes?.hydrate?.(this.body);
-      this.wireBody();
-      this.scrollToEnd();
+      const body = this.body;
+      const switched = this.renderedConversationId !== this.conversationId;
+      this.renderedConversationId = this.conversationId;
+      const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 48;
+      // Notes (renderNote) belong to the conversation they were written in.
+      if (switched) [...body.childNodes].forEach((node) => { if (!node.dataset?.fmceKey) node.remove(); });
+      const changed = this.patchBody(parts);
+      if (changed) root.FirstMateAudioNotes?.hydrate?.(body);
+      if (options.toEnd || switched || (changed && atEnd)) this.scrollToEnd();
       const composerHidden = this.conversationClosed || (!this.conversationId && this.needsPreChat());
       this.host.querySelector('.fmce-composer').style.display = composerHidden ? 'none' : 'flex';
     }
 
-    messagesHtml(){
+    patchBody(parts){
+      const body = this.body;
+      const template = document.createElement('template');
+      const parse = (html) => { template.innerHTML = html; return template.content.firstElementChild; };
+      const wanted = new Set(parts.map(([key]) => key));
+      const existing = new Map();
+      let changed = 0;
+      [...body.children].forEach((node) => {
+        const key = node.dataset.fmceKey;
+        if (!key) return;
+        if (wanted.has(key) && !existing.has(key)) existing.set(key, node);
+        else { node.remove(); changed += 1; }
+      });
+      let previous = null;
+      for (const [key, rawHtml] of parts) {
+        const html = String(rawHtml).trim().replace(/^<([a-z0-9-]+)/i, `<$1 data-fmce-key="${esc(key)}"`);
+        let node = existing.get(key);
+        if (node && node.__fmceHtml !== html) {
+          const was = parse(node.__fmceHtml);
+          const next = parse(html);
+          if (!next || next.nodeName !== node.nodeName) { node.replaceWith(next); node = next; }
+          else {
+            [...node.attributes].forEach(({ name }) => { if (!next.hasAttribute(name)) node.removeAttribute(name); });
+            [...next.attributes].forEach(({ name, value }) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); });
+            if (was?.innerHTML !== next.innerHTML) node.innerHTML = next.innerHTML;
+          }
+          node.__fmceHtml = html;
+          changed += 1;
+        } else if (!node) {
+          node = parse(html);
+          node.__fmceHtml = html;
+          changed += 1;
+        }
+        // Keyed nodes keep their order; notes in between (renderNote) stay where they were written.
+        let at = previous ? previous.nextSibling : body.firstChild;
+        while (at && !at.dataset?.fmceKey) at = at.nextSibling;
+        if (at !== node) body.insertBefore(node, at);
+        previous = node;
+      }
+      return changed;
+    }
+
+    messageParts(){
       const out = [];
       let lastDay = '';
       for (const message of this.messages) {
         const day = new Date(message.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' });
-        if (day !== lastDay) { out.push(`<div class="fmce-day">${esc(day)}</div>`); lastDay = day; }
+        if (day !== lastDay) { out.push([`day:${day}`, `<div class="fmce-day">${esc(day)}</div>`]); lastDay = day; }
+        const key = message.local_key || message.id;
         const mine = message.direction === 'inbound';
         const cls = mine ? 'visitor' : 'agent';
         const note = message.metadata?.audio_note;
         const audio = note?.public_url && root.FirstMateAudioNotes
           ? `<div class="fmce-msg-audio">${root.FirstMateAudioNotes.playerHtml({ url:note.public_url, duration:note.duration_seconds, peaks:note.peaks })}</div>`
           : '';
-        out.push(`<div class="fmce-msg ${cls} ${message.pending ? 'pending' : ''}">${esc(message.text)}${audio}</div>`);
+        out.push([`msg:${key}`, `<div class="fmce-msg ${cls} ${message.pending ? 'pending' : ''}">${esc(message.text)}${audio}</div>`]);
         const label = mine ? timeLabel(message.created_at) : [message.sender?.name, timeLabel(message.created_at)].filter(Boolean).join(' • ');
-        if (label) out.push(`<div class="fmce-meta ${cls}">${esc(label)}</div>`);
+        if (label) out.push([`meta:${key}`, `<div class="fmce-meta ${cls}">${esc(label)}</div>`]);
       }
-      return out.join('');
+      return out;
     }
 
     needsPreChat(){
@@ -457,35 +511,13 @@
       </form>`;
     }
 
+    // Bound once on the body: its children are patched, so a control bound one by one would be bound again.
     wireBody(){
-      this.body.querySelectorAll('[data-history-id]').forEach((el) => {
-        el.addEventListener('click', () => this.openHistory(el.dataset.historyId));
-      });
-      const preChat = this.body.querySelector('[data-form="pre-chat"]');
-      if (preChat) preChat.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const data = Object.fromEntries(new FormData(preChat).entries());
-        this.identity = data;
-        this.preChatDone = true;
-        this.persist();
-        this.renderBody();
-        this.input?.focus();
-      });
-      const details = this.body.querySelector('[data-form="details"]');
-      if (details) details.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const data = Object.fromEntries(new FormData(details).entries());
-        try {
-          await this.fetchJson(`public/widgets/${encodeURIComponent(this.widgetKey)}/conversations/${encodeURIComponent(this.conversationId)}/details`, {
-            method: 'POST', body: JSON.stringify(data)
-          });
-          this.detailsSubmitted = true;
-          this.renderBody();
-          this.renderNote('Thanks! We’ll be in touch soon.');
-        } catch {}
-      });
-      const newChat = this.body.querySelector('[data-action="new-chat"]');
-      if (newChat) newChat.addEventListener('click', async () => {
+      this.body.addEventListener('click', async (event) => {
+        const history = event.target.closest?.('[data-history-id]');
+        if (history && this.body.contains(history)) { this.openHistory(history.dataset.historyId); return; }
+        const newChat = event.target.closest?.('[data-action="new-chat"]');
+        if (!newChat || !this.body.contains(newChat)) return;
         this.conversationId = '';
         this.messages = [];
         this.cursor = '';
@@ -500,6 +532,29 @@
         // "Previous conversations" without a page reload.
         try { await this.ensureSession(); } catch {}
         this.renderBody();
+      });
+      this.body.addEventListener('submit', async (event) => {
+        const form = event.target.closest?.('[data-form]');
+        if (!form) return;
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(form).entries());
+        if (form.dataset.form === 'pre-chat') {
+          this.identity = data;
+          this.preChatDone = true;
+          this.persist();
+          this.renderBody();
+          this.input?.focus();
+          return;
+        }
+        if (form.dataset.form !== 'details') return;
+        try {
+          await this.fetchJson(`public/widgets/${encodeURIComponent(this.widgetKey)}/conversations/${encodeURIComponent(this.conversationId)}/details`, {
+            method: 'POST', body: JSON.stringify(data)
+          });
+          this.detailsSubmitted = true;
+          this.renderBody();
+          this.renderNote('Thanks! We’ll be in touch soon.');
+        } catch {}
       });
     }
 
@@ -610,7 +665,7 @@
         pending: true
       };
       this.messages.push(pending);
-      this.renderBody();
+      this.renderBody({ toEnd: true });
       try {
         const pageContext = await this.pageContext();
         if (!this.conversationId) {
@@ -664,8 +719,10 @@
 
     replacePending(pendingId, message){
       const index = this.messages.findIndex((item) => item.id === pendingId);
-      if (index >= 0 && message) {
-        this.messages[index] = message;
+      if (index >= 0 && message && this.messages.some((item) => item.id === message.id)) this.messages.splice(index, 1);
+      else if (index >= 0 && message) {
+        // Keeps the pending message's key, so the bubble the visitor just sent stays the same node.
+        this.messages[index] = { ...message, local_key: pendingId };
         if (message.cursor && message.cursor > this.cursor) this.cursor = message.cursor;
       }
       this.renderBody();
@@ -695,9 +752,11 @@
       const fresh = data.messages || [];
       if (initial) this.messages = [];
       let newAgentMessages = 0;
+      let added = 0;
       for (const message of fresh) {
         if (this.messages.some((item) => item.id === message.id)) continue;
         this.messages.push(message);
+        added += 1;
         if (message.direction === 'outbound' && !initial) newAgentMessages += 1;
       }
       if (data.cursor && data.cursor > (this.cursor || '')) this.cursor = data.cursor;
@@ -714,7 +773,7 @@
         || wasHandling !== this.conversationHandling
         || wasTeamPresent !== this.conversationTeamPresent;
       if (availabilityChanged) this.renderHeader();
-      if (fresh.length || this.agentTyping !== this.lastAgentTyping || wasClosed !== this.conversationClosed || availabilityChanged) {
+      if (added || initial || this.agentTyping !== this.lastAgentTyping || wasClosed !== this.conversationClosed || availabilityChanged) {
         this.lastAgentTyping = this.agentTyping;
         if (this.open) this.renderBody();
       }
