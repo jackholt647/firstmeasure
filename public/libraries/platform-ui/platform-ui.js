@@ -622,22 +622,24 @@
   // whole. Every node inserted or swapped in is passed to options.added(node) after it is in the page, so the app
   // binds its controls; nothing already bound is bound again. Custom elements (app-slot, widgets) draw their own
   // content: they are kept or swapped, never filled. options.keep(node) leaves a node the html does not have (a menu
-  // the app opened inside target) where it is. docs/architecture/incremental-refresh.md
+  // the app opened inside target) where it is. options.preserve lists attributes the app sets itself after drawing
+  // (inert, a carousel's position): they are neither part of a node's identity nor reset. docs/architecture/incremental-refresh.md
   const PATCH_IGNORED_DATA = /^data-fm-(tooltip|native-title)/;
-  function patchIdentity(node){
+  function patchIdentity(node, preserve){
     if (node.nodeType !== 1) return `#${node.nodeType}`;
-    const data = [...node.attributes].filter((attribute) => attribute.name.startsWith('data-') && !PATCH_IGNORED_DATA.test(attribute.name))
+    const data = [...node.attributes].filter((attribute) => attribute.name.startsWith('data-') && !PATCH_IGNORED_DATA.test(attribute.name) && !preserve.includes(attribute.name))
       .map((attribute) => `${attribute.name}=${attribute.value}`).sort();
     return `${node.nodeName}|${data.join('|')}`;
   }
-  function patchAttributes(from, to){
+  function patchAttributes(from, to, preserve){
     const adoptedTitle = from.getAttribute('data-fm-native-title');
     for (const { name, value } of [...to.attributes]) {
+      if (preserve.includes(name)) continue;
       if (name === 'title' && !from.hasAttribute('title') && adoptedTitle === value) continue;
       if (from.getAttribute(name) !== value) from.setAttribute(name, value);
     }
     for (const { name } of [...from.attributes]) {
-      if (to.hasAttribute(name)) continue;
+      if (to.hasAttribute(name) || preserve.includes(name)) continue;
       if (PATCH_IGNORED_DATA.test(name) && adoptedTitle != null && adoptedTitle === to.getAttribute('title')) continue;
       from.removeAttribute(name);
     }
@@ -653,15 +655,16 @@
       if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
       return from;
     }
+    const preserve = options.preserve || [];
     const opaque = from.nodeName.includes('-') || from.hasAttribute('data-patch-opaque');
     const attributesEqual = from.attributes.length === to.attributes.length && [...to.attributes].every(({ name, value }) => from.getAttribute(name) === value);
     if (opaque && attributesEqual) return from;
-    if (opaque || patchIdentity(from) !== patchIdentity(to) || options.replace?.(from, to)) {
+    if (opaque || patchIdentity(from, preserve) !== patchIdentity(to, preserve) || options.replace?.(from, to)) {
       from.replaceWith(to);
       added.push(to);
       return to;
     }
-    patchAttributes(from, to);
+    patchAttributes(from, to, preserve);
     patchChildList(from, to, options, added);
     if (from.nodeName === 'TEXTAREA' && from.ownerDocument.activeElement !== from) from.value = to.textContent;
     if (from.nodeName === 'SELECT') {

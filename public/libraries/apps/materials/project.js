@@ -5446,7 +5446,8 @@
   function patchRegion(target, html, bind, options = {}){
     const patch = patchHelper();
     if (!patch) { target.innerHTML = html; bind(target); return; }
-    patch(target, html, { ...options, key:patchKey, added:(node) => { if (node.nodeType === 1) bind(bindingRoot(node)); } });
+    // The phone carousel marks its lists itself (syncPhoneLists): those marks are not a change.
+    patch(target, html, { ...options, key:patchKey, preserve:['data-mt-phone-item', 'inert', 'aria-hidden'], added:(node) => { if (node.nodeType === 1) bind(bindingRoot(node)); } });
   }
   function patchAttributesOf(target, next){
     [...target.attributes].forEach(({ name }) => { if (!next.hasAttribute(name)) target.removeAttribute(name); });
