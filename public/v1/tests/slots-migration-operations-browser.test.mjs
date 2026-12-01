@@ -71,7 +71,7 @@ async function mountOperations({ slots, width, state, overlays = {}, migrated = 
       selectMaterialList: async () => {}, initializeOrderComposer: () => {}, materialListOrdered: () => false, syncOrderDialog: () => order.push('order_materials'),
       phoneLayout: () => phone, phoneActiveType: () => (phone ? 'material' : ''), laborSendAvailable: () => true, canManageSuppliers: () => true, draftText: (key, fallback) => fallback,
       sendFromHeader: () => order.push('send'), downloadFromHeader: () => order.push('download'), openCalculationsEditor: () => order.push('edit_formulas'), createInlineList: (type) => order.push(`new_sublist:${type}`),
-      GENERATE_ICON: 'fa-list-ul mt-gen-icon', draftProject: () => false, saveDraftProject: async () => true, markGenerateButtonLoading: () => {}, regenerateMaterialListsFromScope: () => order.push('regenerate')
+      GENERATE_ICON: 'fa-list-ul mt-gen-icon', NEW_LIST_ICON: 'fa-list mt-new-list-icon', draftProject: () => false, saveDraftProject: async () => true, markGenerateButtonLoading: () => {}, regenerateMaterialListsFromScope: () => order.push('regenerate')
     });
     (0, eval)(`${code}\nObject.assign(window,{renderResourceHeader,mountOperationsSlot,css});`);
     const style = document.createElement('style'); style.textContent = window.css(); document.head.appendChild(style);
@@ -121,7 +121,8 @@ test('Operations header (P25): items in each state, Closeout by its condition, o
   // GP-376/GP-399: the row keeps Send, the units toggle, Download (and on a phone New sublist) and the organization's own
   // buttons; everything else (the work order document, Regenerate, Category, Reserve Equipment, Schedule, Edit formulas,
   // Closeout and Settings) is in the More menu.
-  const rowFor = (width) => ['order_materials', 'icon_toggles', 'download', ...(width === 'phone' ? ['new_sublist'] : []), 'more'];
+  // GP-413: the units toggle, New sublist (phone), then Send and Download on the right.
+  const rowFor = (width) => ['icon_toggles', ...(width === 'phone' ? ['new_sublist'] : []), 'order_materials', 'download', 'more'];
   const expected = {
     materials_only: [rowFor, ['new_category', 'regenerate', 'schedule_job', 'edit_formulas', 'settings']],
     work_order_to_generate: [rowFor, ['new_category', 'regenerate', 'work_order_generate', 'schedule_job', 'edit_formulas', 'closeout', 'settings']],
@@ -142,7 +143,7 @@ test('Operations header (P25): items in each state, Closeout by its condition, o
     changes: { order_materials: { hidden: true }, closeout: { label: 'Wrap up', presentation: [] }, settings: { priority: 10 }, work_order_generate: { presentation: [] } } } };
   const { context, page, errors } = await mountOperations({ slots: true, width: 'desktop', state: 'work_order_to_generate', overlays });
   try {
-    assert.deepEqual(await ids(page), ['icon_toggles', 'download', 'work_order_generate', 'closeout', 'org:walkthrough', 'more'], 'added before More; hidden gone; taken out of More: back in the row');
+    assert.deepEqual(await ids(page), ['icon_toggles', 'work_order_generate', 'download', 'closeout', 'org:walkthrough', 'more'], 'added before More; hidden gone; taken out of More: back in the row');
     assert.deepEqual(await menu(page), ['new_category', 'regenerate', 'schedule_job', 'edit_formulas', 'settings'], 'the gear stays last, in More');
     assert.equal(await page.locator('[data-mt-closeout]').innerText(), 'Wrap up');
     assert.equal(await page.getAttribute('[data-mt-closeout]', 'aria-label'), 'Wrap up');
