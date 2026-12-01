@@ -320,6 +320,9 @@
     if (!host() || !root.FirstMateWindows) return null;
     const camera = options.camera;
     if (camera) { options = {...options, tab:'photos'}; delete options.camera; }
+    // GP-444: with the window already loaded (or a loaded spare to open it in), the camera's stream is asked for now,
+    // in the tap, and the window's camera takes it; a window that must boot first asks itself, once it is there.
+    if (camera && (spare?.api || [...records.values()].some(record=>record.api && record.projectId===identity(project)))) root.FirstMateCamera?.prestart?.();
     // A window put back after a reload beside the routed one opens behind it and leaves the address alone.
     const background = options.background === true;
     if ('background' in options) { options = {...options}; delete options.background; }

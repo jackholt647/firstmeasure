@@ -3,7 +3,7 @@
  */
 (function(){
   const contactsModuleUrl = new URL('../contacts/modal.js?v=20261101-prod-sync', document.currentScript.src);
-  const registryUrl = new URL('../../window-manager/project-windows.js?v=20261201-gp430', document.currentScript.src);
+  const registryUrl = new URL('../../window-manager/project-windows.js?v=20261201-gp444-camera', document.currentScript.src);
   const layoutUrl = new URL('../../window-manager/project-layout.js?v=20261119-gp19-order-pane', document.currentScript.src);
   const shellUrl = new URL('../../window-manager/window-shell.js?v=20261026-phone-tab-labels', document.currentScript.src);
   const registryReady = Promise.all([window.FirstMateWindowShell ? Promise.resolve() : import(shellUrl.href), window.FirstMateProjectWindows ? Promise.resolve() : import(registryUrl.href), window.FirstMateProjectLayout ? Promise.resolve() : import(layoutUrl.href)]);
@@ -9717,20 +9717,31 @@ window.PlatformCommerce.onReady(async function(){
   // The camera lives in the Photos tab, so another tab hands over to it while the camera is open and gets the window
   // back the moment it closes (Jack, GP-259: a quick photo from any tab stays in that tab).
   let cameraReturnTab = '';
+  // GP-444: the camera's stream is asked for first, in the tap itself (iOS needs the gesture), so it starts while the
+  // window switches to Photos; the Photos tab is waited for by its mount or its ready event, never polled.
   async function openProjectCamera(){
+    window.FirstMateCamera?.prestart?.();
     setProjectCameraMode(true);
+    window.Portal?.ProjectPhotosTab?.expectCamera?.();
     if (activePreviewTab !== 'photos') {
       cameraReturnTab = activePreviewTab;
       setActivePreviewTab('photos', { source:'project-tab' });
     }
-    let opened = false;
-    for (let i = 0; i < 40 && !opened; i++) {
-      const tab = window.Portal?.ProjectPhotosTab;
-      if (tab?.openCamera) { opened = await tab.openCamera(); break; }
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    const tab = await projectPhotosTabReady();
+    const opened = tab?.openCamera ? await tab.openCamera() : false;
+    if (!opened) window.FirstMateCamera?.cancelPrestart?.();
     if (!opened && !window.Portal?.ProjectPhotosTab?.cameraOpen?.()) { setProjectCameraMode(false); returnFromCamera(); }
     return opened;
+  }
+  function projectPhotosTabReady(){
+    const loaded = () => (window.Portal?.ProjectPhotosTab?.openCamera ? window.Portal.ProjectPhotosTab : null);
+    if (loaded()) return Promise.resolve(loaded());
+    return new Promise((resolve) => {
+      const finish = () => { clearTimeout(timer); window.removeEventListener('fm:project-photos-tab:ready', finish); resolve(loaded()); };
+      const timer = setTimeout(finish, 2000);
+      window.addEventListener('fm:project-photos-tab:ready', finish);
+      projectModalAppMounts.get('project.photos')?.then(finish, finish);
+    });
   }
   function returnFromCamera(){
     const back = cameraReturnTab;
