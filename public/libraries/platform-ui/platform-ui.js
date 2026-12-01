@@ -657,7 +657,8 @@
     }
     const preserve = options.preserve || [];
     const opaque = from.nodeName.includes('-') || from.hasAttribute('data-patch-opaque');
-    const attributesEqual = from.attributes.length === to.attributes.length && [...to.attributes].every(({ name, value }) => from.getAttribute(name) === value);
+    const own = (node) => [...node.attributes].filter(({ name }) => !preserve.includes(name));
+    const attributesEqual = own(from).length === own(to).length && own(to).every(({ name, value }) => from.getAttribute(name) === value);
     if (opaque && attributesEqual) return from;
     if (opaque || patchIdentity(from, preserve) !== patchIdentity(to, preserve) || options.replace?.(from, to)) {
       from.replaceWith(to);

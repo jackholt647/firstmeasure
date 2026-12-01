@@ -190,7 +190,9 @@ export function mountSidebar(root,documents,error,contextKey,options={}) {
   const roofStage=root.querySelector('[data-scope-panel="roof"]');
   if(reportKey!=='[]'&&reportKey!==state.reportKey&&!options.reportModel&&roofStage?.querySelector(':scope > div > .fm-widget-status')){state.reportKey=reportKey;state.widgets.roof?.refresh?.();}
   const loading=!options.draft && !error && options.documentsLoaded!==true && !loadedDocumentLists.has(documents);
-  const fingerprint=JSON.stringify([documents,error,loading,options.measurementOverrides,options.canOrderMeasurements,options.reportPending]);
+  // GP-398: a link's signature is new on every read; it is not a change, so a background read that brought nothing new
+  // draws nothing (docs/architecture/incremental-refresh.md).
+  const fingerprint=JSON.stringify([documents,error,loading,options.measurementOverrides,options.canOrderMeasurements,options.reportPending],(key,value)=>typeof value==='string'&&/^https?:\/\//.test(value)?value.split('?')[0]:value);
   if(state.fingerprint===fingerprint)return;
   state.fingerprint=fingerprint;state.documents=documents;state.error=error;state.loading=loading;
   // Documents: the selected accepted document fills the viewer and every accepted document sits in the strip beneath it.
@@ -324,7 +326,10 @@ function showViews(root,state,manualChanged=false){
   state.shown=state.view;root.dataset.scopeShown=state.view;
   root.querySelectorAll('[data-scope-view]').forEach(tab=>{const active=tab.dataset.scopeView===state.view;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});
   for(const [key,widget] of Object.entries(state.widgets))widget?.setVisible?.(state.visible&&state.view===key&&!(key==='roof'&&(manualOn||startOn)));
-  window.dispatchEvent(new Event('resize'));
+  // Widgets that size to their box are told once what is shown changed; the same views again (a background redraw) are
+  // not a resize, which would close every menu that closes on one (GP-398).
+  const layout=JSON.stringify([state.view,state.visible,manualOn,startOn]);
+  if(state.layoutKey!==layout){state.layoutKey=layout;window.dispatchEvent(new Event('resize'));}
 }
 export function disposeSidebar(root){const state=sidebars.get(root);state?.observer?.disconnect();state?.tabsObserver?.disconnect();state?.stageObserver?.disconnect();state?.handle?.destroy?.();state?.manualHandle?.destroy?.();if(state)for(const widget of Object.values(state.widgets))widget?.destroy?.();sidebars.delete(root);}
 /** Shows one of the rail's views, as if its tab had been chosen. */
