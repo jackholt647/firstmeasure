@@ -2862,6 +2862,11 @@
         || photos.find(photo => !photo.in_trash && !photo.trashed_at && mediaKind(photo) !== 'video')
         || null;
     },
+    // A tile shown while its file uploads (a blob URL, no media record): it lives only on the device that made it.
+    isUploadPlaceholder(photo) {
+      if (!photo || typeof photo !== 'object' || firstText(photo.media_id, photo.mediaId)) return false;
+      return /^(local|uploading)_/.test(firstText(photo.id, photo.photo_id)) || cleanText(photo.src).startsWith('blob:');
+    },
     hydrateProjectPhotos(project = {}, options = {}) {
       const thumbnail = projectMedia.primaryPhoto(project, options);
       const photos = projectMedia.ensureThumbnail(projectMedia.withFirstMeasureTopDown(project, options), photoIdentity(thumbnail));
@@ -2877,7 +2882,9 @@
     },
     // Writes only the photo list, in one conditional server write (never the whole project from this copy): the photos
     // this copy took out leave, its photos are stored, and photos another writer added since it was read are kept.
-    async savePhotos(orgId, projectId, project, photos, metadata = {}){
+    // An upload's placeholder tile (GP-463) is never sent: one stored earlier is named in `remove` instead.
+    async savePhotos(orgId, projectId, project, savedPhotos, metadata = {}){
+      const photos = (Array.isArray(savedPhotos) ? savedPhotos : []).filter((photo) => !projectMedia.isUploadPlaceholder(photo));
       const thumbnail = projectMedia.primaryPhoto({...project, photos}, {orgId});
       const normalized = projectMedia.ensureThumbnail(photos, photoIdentity(thumbnail));
       const kept = new Set([...(Array.isArray(photos) ? photos : []), ...normalized].map((photo) => photoIdentity(photo)).filter(Boolean));
