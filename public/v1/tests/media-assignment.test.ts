@@ -297,6 +297,29 @@ test("a stale whole-project save cannot drop a photo paired meanwhile, nor put b
   assert.ok((await photoIds()).includes("satellite_race"));
 });
 
+test("an upload's placeholder tile is never stored in a project's photos (GP-463)", async () => {
+  const { client, orgId, media } = await registerOwner();
+  const { upsertDocument, readDocument } = await import("../platform/storage.js");
+  const ghost = { id: "uploading_1796251610315_1_i37dnh", photo_id: "uploading_1796251610315_1_i37dnh", kind: "external_image", src: "blob:https://dev.1m8.ai/x", uploading: true, media_type: "image" };
+  await upsertDocument(orgId, "projects", { id: "ghost_project", data: { title: "Ghost project", branch_id: "default", photos: [ghost] } });
+  const projectUrl = `/v1/platform/organizations/${orgId}/projects/ghost_project`;
+  const photoIds = async () => (((await readDocument(orgId, "projects", "ghost_project")).data as Json).photos as Json[]).map((p) => p.media_id || p.id);
+  const uploaded = (await client.request("POST", media, upload({ owner_type: "project", owner_id: "ghost_project", slot: "photos" }))).media;
+  const reference = { id: uploaded.id, media_id: uploaded.id, kind: "media_reference", media_type: "image" };
+  // A page that still holds the placeholder sends it back with the uploaded photo; a new placeholder comes along too.
+  const fresh = { id: "uploading_2_0_abcdef", src: "blob:https://dev.1m8.ai/y", uploading: true };
+  const saved = await client.request("POST", `${projectUrl}/photos`, { photos: [ghost, reference, fresh], remove: [] });
+  assert.deepEqual(saved.photos.map((p: Json) => p.media_id || p.id), [uploaded.id], "the list endpoint keeps only the photo");
+  await upsertDocument(orgId, "projects", { id: "ghost_project", data: { ...(await readDocument(orgId, "projects", "ghost_project")).data as Json, photos: [ghost, reference] } });
+  await client.request("PATCH", projectUrl, { data: { photos: [ghost, reference] }, metadata: {} });
+  assert.deepEqual(await photoIds(), [uploaded.id], "so does a whole-project save, and it drops a stored one");
+  // A photo waiting on a device carries its media id: it is kept even while its tile shows the local file.
+  const waiting = { id: "media_waiting_1", media_id: "media_waiting_1", src: "blob:https://dev.1m8.ai/z", media_type: "image" };
+  const { mergeProjectPhotos } = await import("../projects/media-assignment.js");
+  const merged = await mergeProjectPhotos(orgId, "ghost_project", [], [waiting, ghost]);
+  assert.deepEqual(merged.photos.map((p: Json) => p.id), ["media_waiting_1"]);
+});
+
 test("the derived thumbnail follows the browser's order", async () => {
   const { withDerivedThumbnail } = await import("../projects/media-assignment.js");
   const photo = (id: string, extra: Json = {}) => ({ id, media_id: id, media_type: "image", ...extra });

@@ -59,9 +59,24 @@
 
   function projectPhotosList(){
     const hosted = callHost('getPhotos');
-    if (Array.isArray(hosted)) return hosted.filter((photo) => !isReceiptPhoto(photo));
-    if (Array.isArray(state.model?.state?.projectPhotos)) return state.model.state.projectPhotos.filter((photo) => !isReceiptPhoto(photo));
-    return Array.isArray(window.projectPhotos) ? window.projectPhotos.filter((photo) => !isReceiptPhoto(photo)) : [];
+    const listed = Array.isArray(hosted) ? hosted
+      : Array.isArray(state.model?.state?.projectPhotos) ? state.model.state.projectPhotos
+        : Array.isArray(window.projectPhotos) ? window.projectPhotos : [];
+    return listed.filter((photo) => !isReceiptPhoto(photo) && !isStrayUploadPlaceholder(photo));
+  }
+
+  // The tiles this page shows while their files upload, by placeholder id: `done` settles with the uploaded photo's
+  // media id ('' when the upload failed), so a viewer still holding the tile saves to the real record (GP-463).
+  const uploadPlaceholders = new Map();
+  // A placeholder another page (or an earlier one) saved into the list: its file is not here and it has no media
+  // record, so it is not a photo.
+  function isStrayUploadPlaceholder(photo){
+    const id = String(photo?.id || '').trim();
+    return !!photo?.uploading && id.startsWith('uploading_') && !String(photo.media_id || '').trim() && !uploadPlaceholders.get(id)?.uploading;
+  }
+  async function uploadedMediaId(id){
+    const placeholder = uploadPlaceholders.get(id);
+    return placeholder ? placeholder.done : id;
   }
 
   function setProjectPhotosList(photos){
@@ -446,8 +461,11 @@
   function uploadPlaceholderPhoto(file, index){
     const src = URL.createObjectURL(file);
     const mediaType = projectMediaKind({}, file);
+    const id = `uploading_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`;
+    let settle = null;
+    uploadPlaceholders.set(id, { uploading: true, done: new Promise((resolve) => { settle = resolve; }), settle });
     return {
-      id: `uploading_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`,
+      id,
       media_type: mediaType,
       mime_type: file.type || '',
       src,
@@ -462,6 +480,8 @@
   function replaceUploadPlaceholder(placeholderId, photo){
     const nextPhoto = photo && typeof photo === 'object' ? { ...photo, uploading: false } : null;
     if (!nextPhoto) return;
+    const placeholder = uploadPlaceholders.get(placeholderId);
+    if (placeholder) { placeholder.uploading = false; placeholder.settle(projectPhotoId(nextPhoto)); }
     setProjectPhotosList(projectPhotosList().map((entry) => entry?.id === placeholderId ? nextPhoto : entry));
     window.dispatchEvent(new CustomEvent('fm:project-media-upload-resolved', {
       detail: {
@@ -474,6 +494,8 @@
   }
 
   function removeUploadPlaceholder(placeholderId){
+    uploadPlaceholders.get(placeholderId)?.settle('');
+    uploadPlaceholders.delete(placeholderId);
     setProjectPhotosList(projectPhotosList().filter((entry) => entry?.id !== placeholderId));
   }
 
@@ -1177,7 +1199,9 @@
   }
 
   // A photo's tags, saved on its media record and kept on the project's photo list.
-  async function saveProjectPhotoTags(mediaId, tags){
+  async function saveProjectPhotoTags(photoId, tags){
+    const mediaId = await uploadedMediaId(photoId);
+    if (photoId && !mediaId) throw new Error(globalThis.PlatformLanguage?.text("photos","camera_not_uploaded","This photo was not uploaded.") ?? "This photo was not uploaded.");
     if (!mediaId || typeof window.PlatformAPI?.media?.updateTags !== 'function') throw new Error('Media tagging is not available.');
     const result = await window.PlatformAPI.media.updateTags(firstMeasurePhotoOptions().orgId, mediaId, tags);
     const next = projectPhotosList().map((entry) => projectPhotoId(entry) === mediaId ? {
