@@ -193,8 +193,9 @@ async function uploadMissing(orgId: string, photo: Obj) {
 
 /**
  * The photo list a write leaves: the writer's photos in its order (each replaces the stored photo with its identity),
- * then every stored photo it did not mention, except those in `remove`. `changed` says whether that differs from
- * what the writer sent. `options.uploadedOnly` (a list save that waited on a device, docs/architecture/offline.md):
+ * then every stored photo it did not mention, except those in `remove`. An upload placeholder (`isTransientPhoto`
+ * with no media record) is never stored, sent or already stored. `changed` says whether that differs from what the
+ * writer sent. `options.uploadedOnly` (a list save that waited on a device, docs/architecture/offline.md):
  * a photo it would add is left out when its upload has not arrived, so a photo that failed or was discarded on the
  * device never becomes an entry without a file.
  */
@@ -207,6 +208,8 @@ export async function mergeProjectPhotos(orgId: string, projectId: string, store
   const photos: Obj[] = [];
   for (const photo of incoming) {
     const id = identity(photo);
+    // A tile shown while its file uploads lives only on that device (a blob URL, no media record): never stored (GP-463).
+    if (isTransientPhoto(photo) && !clean(photo.media_id)) continue;
     if (id && (seen.has(id) || remove.has(id))) continue;
     if (id && !storedIds.has(id) && await leftThisProject(orgId, projectId, photo)) continue;
     if (options.uploadedOnly && id && !storedIds.has(id) && await uploadMissing(orgId, photo)) continue;
