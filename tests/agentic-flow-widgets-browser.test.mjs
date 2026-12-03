@@ -15,7 +15,10 @@ const file = (path) => readFile(new URL(`../public/${path}`, import.meta.url), '
 const copy = (text) => ({ key: 'gx_test_label', text });
 const CATALOG = {
   company_types: [{ id: 'roofing_contractor', label: copy('Roofing contractor'), terms: ['roofer', 'roofing'], services: ['re_roof'] }, { id: 'general_contractor', label: copy('General contractor'), terms: ['gc'], services: [] }],
-  services: [{ id: 're_roof', label: copy('Re-roofs') }]
+  services: [{ id: 're_roof', label: copy('Re-roofs') }],
+  sales_teams: [['just_me', 'Just me', 'I meet the customers and sell the work myself.'], ['small_team', 'A small sales team', 'A few salespeople run the appointments.'],
+    ['managed_team', 'A sales team with managers', 'Salespeople, and managers who oversee them.'], ['no_sales', 'We don’t do sales appointments', 'Work comes to us already sold, or by phone.']]
+    .map(([id, label, hint]) => ({ id, label: copy(label), hint: copy(hint) }))
 };
 const COMPANY_TYPE = { id: 'company.type', version: 1, widget: 'company_type', title: { key: 'gx_step_company_type_title', text: 'What kind of company are you?' },
   ui: { widget: 'module', module: '/libraries/setup-steps/company-profile.js?v=test' }, options: { part: 'type' }, writes: { action: 'company-profile.save', target: 'organization' }, answered: false, ensured: true };
@@ -159,6 +162,32 @@ test('a setup step as a widget: drawn by its own module, Done saves it with its 
     // A setup step this person does not answer (not in the conversation's setup steps) is not drawn.
     await mount(page, 'setup_step', { widget: { id: 'services', source: 'setup_step', setup_step: 'company.services' }, conversation });
     assert.match(await page.locator('#w .fmafw-state').innerText(), /don’t answer this/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// GP-465: a setup step's choices are every setup's choice row (.gxs-choices, flows/blocks/core.js). The widget loaded only
+// the module family, so the row had no layout and the four "Who sells" answers lay one per line, each as wide as its
+// words. A desktop shows the four as a 2x2 of square tiles; a phone stacks them, one as wide as the next.
+const SALES_TEAM = { ...COMPANY_TYPE, id: 'company.sales_team', widget: 'sales_team', title: { key: 'gx_step_company_sales_team_title', text: 'Who does the sales in your company?' }, options: { part: 'sales_team' } };
+test('a setup step with four answers: a 2x2 of square tiles on a desktop, stacked on a phone', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const { page, errors } = await load(browser);
+    await mount(page, 'setup_step', { widget: { id: 'sales_team', source: 'setup_step', setup_step: 'company.sales_team', show_title: false }, conversation: { run: null, setup_steps: [SALES_TEAM] } });
+    await page.waitForSelector('#w .gxs-choices > .gxs-choice[data-team="no_sales"]');
+    await page.waitForTimeout(400);
+    const boxes = () => page.$$eval('#w .gxs-choice', (tiles) => tiles.map((tile) => { const r = tile.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }));
+    const desk = await boxes();
+    await shot(page, 'gp465-desktop');
+    assert.equal(desk.length, 4);
+    assert.deepEqual([desk[0].y === desk[1].y, desk[2].y === desk[3].y, desk[2].y > desk[0].y + desk[0].h, desk[0].x === desk[2].x, desk[1].x === desk[3].x], [true, true, true, true, true], `two rows of two: ${JSON.stringify(desk)}`);
+    for (const box of desk) assert.ok(Math.abs(box.w - box.h) <= 1 && box.w >= 180, `square tiles: ${JSON.stringify(box)}`);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.waitForTimeout(400);
+    const phone = await boxes();
+    await shot(page, 'gp465-phone');
+    assert.ok(phone.every((box, i) => box.x === phone[0].x && box.w === phone[0].w && (!i || box.y > phone[i - 1].y)), `stacked on a phone: ${JSON.stringify(phone)}`);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
