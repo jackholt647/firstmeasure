@@ -248,11 +248,11 @@
       /* Room under the last message (Jack, GP-366): it shows the thread ends there. About an inch; half on a phone; none
          under a phone's pane, where the mini chat has no room to spare. */
       .fmaf-ws .fma-msgs{--fmaf-room:96px;padding-bottom:var(--fmaf-room)}
-      /* Roll back to a message (GP-466, development tools audience): beside the bubble (on the side with room), on hover or
-         after a tap on a phone. */
+      /* Roll back to a message (GP-466, development tools audience): beside the bubble (the person's, on the right, has it on
+         its left), on hover or after a tap on a phone. */
       .fmaf-ws .fma-msg[data-fmaf-rb]{position:relative}
       .fmaf-rb{position:absolute;top:0;left:100%;width:32px;height:28px;padding:0 0 0 6px;border:0;background:none;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s ease;white-space:normal}
-      .fmaf-rb.is-before{left:auto;right:100%;padding:0 6px 0 0}
+      .fma-msg.user>.fmaf-rb{left:auto;right:100%;padding:0 6px 0 0}
       .fmaf-rb>span{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#475467;font-size:11px;box-shadow:0 0 0 1px #d0d5dd,0 1px 2px rgba(16,24,40,.08)}
       .fmaf-rb:hover>span,.fmaf-rb:focus-visible>span{color:#b42318;box-shadow:0 0 0 1px #fda29b,0 1px 2px rgba(16,24,40,.08)}
       .fmaf-rb.is-busy>span>i{animation:fa-spin 1s linear infinite}
@@ -1201,9 +1201,7 @@
         if (bubble === last || bubble.hasAttribute('data-fmaf-rb')) continue;
         bubble.setAttribute('data-fmaf-rb', '');
         const label = t('agentic_rollback', 'Roll back to here');
-        // A bubble against the right edge (the person's, on that side) has it on its left.
-        const before = /end/.test(getComputedStyle(bubble).alignSelf);
-        bubble.insertAdjacentHTML('beforeend', `<button type="button" class="fmaf-rb${before ? ' is-before' : ''}" data-fmaf-rollback data-fmr-ignore title="${esc(label)}" aria-label="${esc(label)}"><span><i class="fas fa-rotate-left" aria-hidden="true"></i></span></button>`);
+        bubble.insertAdjacentHTML('beforeend', `<button type="button" class="fmaf-rb" data-fmaf-rollback data-fmr-ignore title="${esc(label)}" aria-label="${esc(label)}"><span><i class="fas fa-rotate-left" aria-hidden="true"></i></span></button>`);
       }
     }
     // The dev console mounts after the page: its buttons come then.
