@@ -106,6 +106,12 @@ export const registerFlowsApi: FastifyPluginAsync = async (app) => {
     const { ensureEditorConversation } = await import("./agentic-editor.js");
     return { ok: true, ...(await ensureEditorConversation(await auth(request), param(request, "flowId"), input)) };
   });
+  // Roll the conversation back to a message (GP-466, flows.md "Dev mode"): later messages go and the flow run goes back.
+  app.post("/organizations/:orgId/agentic/:flowId/rollback", access, async (request) => {
+    const input = z.object({ thread_id: z.string().trim().min(1).max(160), message_id: z.string().trim().min(1).max(160) }).strict().parse(request.body ?? {});
+    const { rollbackAgenticConversation } = await import("./agentic-editor.js");
+    return { ok: true, ...(await rollbackAgenticConversation(await auth(request), param(request, "flowId"), input)) };
+  });
   app.get("/organizations/:orgId/agentic/:flowId/beginning", access, async (request) => {
     const ctx = await auth(request);
     const about = Object.fromEntries(["document_id", "project_id", "contact_id"].map((key) => [key, query(request, key).slice(0, 160)]).filter(([, value]) => value));

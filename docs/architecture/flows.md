@@ -898,11 +898,21 @@ audience only (`guidedDevAccess`, as the dev console; everyone else gets 404 or 
   one with the opening; the workspace's `restart()` (announced with `fm:agentic-flow:open` beside `reload` and
   `subject`) opens it in place. Answers already saved (setup steps, a run's step answers) are the organization's data
   and stay.
+- **Roll back to a message** (GP-466): in an open workspace every stored message but the last has a small button beside
+  it (on hover; after a tap on the message on a phone), for the development tools audience (the dev console is on the
+  page). `POST …/agentic/:flowId/rollback { thread_id, message_id }` (`rollbackAgenticConversation`, development tools
+  audience) makes that message the last one: the conversation's flow run (`agenticRunId`) goes back to its last event
+  at or before the message through `rollbackRun` (effects with `undo` undone, the rest listed as kept; refused past a
+  signature, a payment or an outcome, and then nothing is deleted), and the later messages are deleted. The workspace
+  then opens the flow again in place, so every widget is drawn again from the server. Setup steps answered through
+  their published actions stay, as with Restart; a hand-off to another flow or project among the later messages is
+  refused (Restart instead). Message bubbles carry their stored id (`data-fma-mid`, platform-assistant.js).
 - A Claude model was asked for: dev web has no Anthropic key and the agent runtime speaks the OpenAI Responses API, so
   the chat runs on the assistant's model until a provider is added there.
 
 Run `tests/agentic-flow-editor-browser.test.mjs` in `public/v1` (`--import tsx`) for changes to the editor, its chat or
-the section, and `tests/agentic-flow-editor-agent.test.ts` for the editor's conversation, tools, beginning and Restart.
+the section, `tests/agentic-flow-editor-agent.test.ts` for the editor's conversation, tools, beginning and Restart, and
+`tests/agentic-flow-rollback.test.ts` for rolling back to a message.
 
 ## Launch points (GP-320)
 

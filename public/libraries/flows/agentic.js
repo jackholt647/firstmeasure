@@ -66,6 +66,12 @@
  * (the opener's, plus any `onNext` returns) and conversation, whose opening plays on. The old flow's widgets are
  * destroyed; the dev console hears fm:agentic-flow:close, then :open.
  *
+ * Roll back (GP-466, flows.md "Dev mode"): for the development tools audience (the dev console is on the page), every
+ * stored message but the last has a small button beside it, shown on hover (a tap on the message on a phone). It makes
+ * that message the last one: POST …/agentic/:flowId/rollback { thread_id, message_id } deletes the later messages and
+ * takes the conversation's flow run back to that point, and the flow opens again in place (as Restart does), so every
+ * widget is drawn again from the server.
+ *
  * A flow that ensures a project (GP-342, `agent.ensure: ["project"]`) opens without one from the global assistant or a
  * contact (`subject.contact_id`). Once the project picker picks one (ctx.setProject) or the agent finds it (a render
  * { type: "agentic_flow_project", project_id }), the same flow opens about that project in place, the conversation going on.
@@ -73,7 +79,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261203-gp465';
+  const VERSION = '20261203-gp466';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -83,6 +89,8 @@
   const ICON = /^fa-[a-z0-9-]+$/;
   // A phone (GP-366): the same width the workspace switches to one side at a time.
   const isPhone = () => !!root.matchMedia?.('(max-width: 900px)').matches;
+  // The development tools audience (GP-466): the dev console mounted on this page or the portal around its frame.
+  const devTools = () => { try { return !!(root.FirstMateDevConsole || (root.top !== root && root.top.FirstMateDevConsole)); } catch (_) { return !!root.FirstMateDevConsole; } };
   // Phone workspaces open now: while there is one, <html data-fmaf-phone> tells the page's bottom bar to step aside.
   let phonesOpen = 0;
   const phoneOpened = (on) => {
@@ -240,6 +248,16 @@
       /* Room under the last message (Jack, GP-366): it shows the thread ends there. About an inch; half on a phone; none
          under a phone's pane, where the mini chat has no room to spare. */
       .fmaf-ws .fma-msgs{--fmaf-room:96px;padding-bottom:var(--fmaf-room)}
+      /* Roll back to a message (GP-466, development tools audience): beside the bubble (on the side with room), on hover or
+         after a tap on a phone. */
+      .fmaf-ws .fma-msg[data-fmaf-rb]{position:relative}
+      .fmaf-rb{position:absolute;top:0;left:100%;width:32px;height:28px;padding:0 0 0 6px;border:0;background:none;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s ease;white-space:normal}
+      .fmaf-rb.is-before{left:auto;right:100%;padding:0 6px 0 0}
+      .fmaf-rb>span{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#475467;font-size:11px;box-shadow:0 0 0 1px #d0d5dd,0 1px 2px rgba(16,24,40,.08)}
+      .fmaf-rb:hover>span,.fmaf-rb:focus-visible>span{color:#b42318;box-shadow:0 0 0 1px #fda29b,0 1px 2px rgba(16,24,40,.08)}
+      .fmaf-rb.is-busy>span>i{animation:fa-spin 1s linear infinite}
+      @media(hover:hover){.fma-msg:hover>.fmaf-rb{opacity:1;pointer-events:auto}}
+      .fma-msg.fmaf-rb-on>.fmaf-rb,.fmaf-rb:focus-visible,.fmaf-rb.is-busy{opacity:1;pointer-events:auto}
       .fmaf.is-phone .fmaf-ws .fma-msgs{--fmaf-room:48px}
       .fmaf.is-phone[data-view=pane] .fmaf-ws .fma-msgs{--fmaf-room:0px}
       /* The answers to tap are fixed to the message box (Jack): drawn in a slot just above it, out of the scrolling
@@ -1014,7 +1032,7 @@
           // A phone (GP-366): every widget a reply shows is drawn in the conversation, and a question's options are its answers to tap.
           inChat,
           // After the assistant's own scroll to the bottom: the conversation follows the newest message (GP-366).
-          onRender:(msgs) => { placeReplies(msgs); placeOpening(msgs); placeLive(msgs); watch(msgs); requestAnimationFrame(() => follow(msgs)); },
+          onRender:(msgs) => { placeReplies(msgs); placeOpening(msgs); placeLive(msgs); watch(msgs); rollbackButtons(msgs); requestAnimationFrame(() => follow(msgs)); },
           onWidgetOpen:(id, render) => { show(id, render, { reveal:true }); }
         });
         const mounted = state.assistant;
@@ -1035,6 +1053,14 @@
       const paneButton = event.target.closest('[data-fmaf-pane-action]');
       if (paneButton) { paneAction(paneButton.dataset.fmafPaneAction); return; }
       if (event.target.closest('[data-fmaf-edit-agent]')) { void openAgentEditor(); return; }
+      const rollback = event.target.closest('[data-fmaf-rollback]');
+      if (rollback) { event.preventDefault(); event.stopPropagation(); void rollbackTo(rollback); return; }
+      // No hover on a phone: a tap on a message shows its button (and hides the others).
+      const bubble = event.target.closest('.fma-msg[data-fmaf-rb]');
+      if (!root.matchMedia?.('(hover:hover)').matches && !event.target.closest('a,button,input,textarea,select')) {
+        for (const other of frame.querySelectorAll('.fma-msg.fmaf-rb-on')) if (other !== bubble) other.classList.remove('fmaf-rb-on');
+        bubble?.classList.toggle('fmaf-rb-on');
+      }
       const action = event.target.closest('[data-fmaf-action]');
       if (action) { try { actions[Number(action.dataset.fmafAction)]?.run(); } catch (error) { console.warn('[agentic-flow] action failed', error); } return; }
       const chip = event.target.closest('[data-fmaf-widget]');
@@ -1164,6 +1190,47 @@
         return false;
       } finally { state.handing = false; }
     }
+    // ---- Roll back to a message (GP-466): development tools audience; the server checks it again.
+    function rollbackButtons(msgs){
+      if (!msgs) return;
+      const on = devTools() && !state.closed && !msgs.querySelector('.fma-typing');
+      const bubbles = on ? [...msgs.querySelectorAll(':scope > .fma-msg[data-fma-mid]')] : [];
+      const last = bubbles.at(-1);
+      for (const bubble of msgs.querySelectorAll(':scope > .fma-msg[data-fmaf-rb]')) if (!bubbles.includes(bubble) || bubble === last) { bubble.querySelector(':scope > .fmaf-rb')?.remove(); bubble.removeAttribute('data-fmaf-rb'); bubble.classList.remove('fmaf-rb-on'); }
+      for (const bubble of bubbles) {
+        if (bubble === last || bubble.hasAttribute('data-fmaf-rb')) continue;
+        bubble.setAttribute('data-fmaf-rb', '');
+        const label = t('agentic_rollback', 'Roll back to here');
+        // A bubble against the right edge (the person's, on that side) has it on its left.
+        const before = /end/.test(getComputedStyle(bubble).alignSelf);
+        bubble.insertAdjacentHTML('beforeend', `<button type="button" class="fmaf-rb${before ? ' is-before' : ''}" data-fmaf-rollback data-fmr-ignore title="${esc(label)}" aria-label="${esc(label)}"><span><i class="fas fa-rotate-left" aria-hidden="true"></i></span></button>`);
+      }
+    }
+    // The dev console mounts after the page: its buttons come then.
+    const devReady = () => { const msgs = msgsOf(); if (msgs) rollbackButtons(msgs); };
+    root.addEventListener('fm:dev-console:ready', devReady);
+    try { if (root.top !== root) root.top.addEventListener('fm:dev-console:ready', devReady); } catch (_) {}
+    async function rollbackTo(button){
+      const messageId = text(button.closest('[data-fma-mid]')?.dataset.fmaMid), threadId = text(state.thread?.id);
+      if (!messageId || !threadId || state.closed || state.handing) return;
+      const toast = (message, tone) => (root.Portal?.ui?.showToast || ((m) => console.info(m)))(message, tone);
+      state.handing = true;
+      button.classList.add('is-busy');
+      try {
+        const answer = await request(`organizations/${encodeURIComponent(orgId)}/agentic/${encodeURIComponent(flowId)}/rollback`, { method:'POST', body:{ thread_id:threadId, message_id:messageId } });
+        if (state.closed) return;
+        const opened = await conversationOf(flowId, { ...subject, continue_thread:threadId });
+        if (state.closed) return;
+        state.handing = false;
+        switchTo(flowId, subject, hostWidgets, opened);
+        const kept = Array.isArray(answer?.run?.kept) ? answer.run.kept.length : 0;
+        toast(kept ? t('agentic_rolled_back_kept', 'Rolled back. {count} change(s) without an undo were kept.', { count:kept }) : t('agentic_rolled_back', 'Rolled back.'), kept ? 'warning' : 'success');
+      } catch (error) {
+        console.warn('[agentic-flow] could not roll back', error);
+        toast(text(error?.message) || t('agentic_rollback_failed', 'This could not be rolled back.'), 'error');
+      } finally { state.handing = false; button.classList.remove('is-busy'); }
+    }
+
     function switchTo(to, about, widgets, answer){
       root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} entry.pane?.remove(); }
@@ -1185,6 +1252,8 @@
       if (state.closed) return;
       state.closed = true;
       root.removeEventListener('fm:agentic-flow:query', announce);
+      root.removeEventListener('fm:dev-console:ready', devReady);
+      try { if (root.top !== root) root.top.removeEventListener('fm:dev-console:ready', devReady); } catch (_) {}
       try { (typeof offEdit === 'function' ? offEdit : offEdit?.off)?.call?.(null); } catch (_) {}
       root.dispatchEvent(new CustomEvent('fm:agentic-flow:close', { detail:{ key, flowId } }));
       for (const entry of state.panes.values()) { try { entry.handle?.destroy?.(); } catch (_) {} }

@@ -15,22 +15,23 @@
 // whether they are answered, the flow it chains into, and the flow's part of the agent's prompt. Restarting a
 // workspace's conversation (`restartAgenticConversation`) retires the conversation (kept, under another subject) so
 // the next open starts again from the opening; answers already saved (setup steps, a run's step answers) are the
-// organization's data and stay.
+// organization's data and stay. Rolling it back to a message (`rollbackAgenticConversation`, GP-466) makes that message
+// the last one: the later messages are deleted and the conversation's flow run goes back to where it was then.
 
 import { appendAgentMessage, createAgentThread, getAgentsDatabase, listAgentMessages } from "../agents/storage.js";
 import type { AgentProgressEvent, AgentRun, AgentTool } from "../agents/types.js";
 import { cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
 import { requireCapability, type PlatformAuthContext } from "../platform/auth.js";
-import { badRequest, forbidden, notFound } from "../platform/errors.js";
+import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { publishRealtimeEvent } from "../platform/realtime.js";
 import { libraryEntry } from "../config-library/library.js";
 import { libraryDevEnvironment } from "../config-library/access.js";
 import { guidedDevAccess } from "../guided-experiences/dev.js";
 import { findSharedThread, sharedThreadLock } from "../assistant/shared-conversations.js";
-import { agenticFlowConversationContext, agenticOpeningLines, agenticSetupSteps, agenticSubject } from "./agentic.js";
+import { agenticFlowConversationContext, agenticOpeningLines, agenticRunId, agenticSetupSteps, agenticSubject, parseAgenticSubject, personalParts } from "./agentic.js";
 import { flowDefinitionSchema } from "./contracts.js";
-import { FLOW_TEMPLATE_KIND, readFlow, saveFlow } from "./service.js";
-import { readHead } from "./storage.js";
+import { FLOW_TEMPLATE_KIND, readFlow, rollbackRun, saveFlow } from "./service.js";
+import { listRunEvents, readHead, readRun } from "./storage.js";
 
 export const EDITOR_SUBJECT = "agentic-editor:";
 const ID = /^[A-Za-z0-9_.-]{1,80}$/;
@@ -189,6 +190,53 @@ export async function restartAgenticConversation(ctx: PlatformAuthContext, flowI
     if (!chained) return "";
     return cleanText((await createAgentThread({ agent_id: "assistant", organization_id: ctx.orgId, branch_id: ctx.branchId || "default", subject_id: chained, title: cleanText(existing!.title) }) as JsonObject).id);
   }, sharedThreadLock(ctx.orgId, subjectId));
+}
+
+/**
+ * Roll back to a message (GP-466, flows.md "Dev mode"): the message becomes the conversation's last one. The messages
+ * after it are deleted, and the conversation's flow run (agenticRunId: its position and step answers) goes back to its
+ * last event at or before the message, through `rollbackRun` (effects that declare `undo` are undone, the rest listed
+ * as kept; it refuses past a signature, a payment or an outcome, and then nothing is deleted). Setup steps answered
+ * through their published actions are the organization's data and stay, as with Restart. A hand-off to another flow or
+ * project among the later messages moved the conversation to that one's subject: that is refused (Restart instead).
+ */
+export async function rollbackAgenticConversation(ctx: PlatformAuthContext, flowId: string, input: { thread_id: string; message_id: string }) {
+  await requireAgenticEditor(ctx);
+  const database = getAgentsDatabase();
+  const thread = object(await database.prepare("SELECT * FROM agent_threads WHERE id=? AND agent_id=? AND organization_id=? AND (created_by_user_id=? OR COALESCE(created_by_user_id,'')='')")
+    .get(cleanText(input.thread_id), "assistant", ctx.orgId, ctx.userId));
+  const conversation = cleanText(thread.subject_id), about = parseAgenticSubject(conversation);
+  const owner = about ? personalParts(about.record) : null;
+  if (!cleanText(thread.id) || !about || about.flowId !== flowId || (owner && owner.userId !== ctx.userId)) throw notFound("agentic_conversation_not_found", "This conversation was not found.");
+  if (cleanText(thread.status) === "working") throw conflict("agent_thread_busy", "The agent is still answering; roll back once it has.");
+  const messages = await listAgentMessages("assistant", ctx.orgId, cleanText(thread.id), { limit: 500 }) as JsonObject[];
+  const at = messages.findIndex((message) => cleanText(message.id) === cleanText(input.message_id));
+  if (at < 0) throw notFound("agentic_message_not_found", "This message is not in the conversation.");
+  const target = messages[at]!, later = messages.slice(at + 1);
+  if (!later.length) return { thread_id: cleanText(thread.id), dropped: 0, run: null };
+  const handOff = later.some((message) => (Array.isArray(object(message.data).renders) ? object(message.data).renders as unknown[] : []).map(object)
+    .some((render) => render.type === "agentic_flow_next" || render.type === "agentic_flow_project"));
+  if (handOff) throw conflict("agentic_rollback_handoff", "After this message the conversation went on into another flow or project, so it cannot go back there. Roll back to a later message, or Restart.");
+  // The run first: it may refuse, and then the conversation stays as it is.
+  let run: JsonObject | null = null;
+  const stored = await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, conversation));
+  if (stored) {
+    const all = await listRunEvents(ctx.orgId, stored.id), events = all.filter((event) => cleanText(object(event.state).step_id));
+    const cutoff = cleanText(target.created_at);
+    // The run starts just after the opening lines are written: a message before it goes back to its start.
+    const point = events.filter((event) => event.at <= cutoff).at(-1) || events[0];
+    const latest = all.at(-1);
+    if (point && latest && point.seq !== latest.seq) {
+      if (stored.status !== "open") throw conflict("flow_rollback_finished", "This conversation's flow has ended; its outcome is not rolled back. Restart instead.");
+      const result = object(await rollbackRun(ctx, stored.id, { to_event: point.seq, reason: `Rolled back to message ${cleanText(target.id)} (dev)` }));
+      run = { id: stored.id, to_event: point.seq, step_id: cleanText(object(result.run).step_id), ...object(result.rollback) };
+    }
+  }
+  await database.transaction(async (tx) => {
+    for (const message of later) await tx.prepare("DELETE FROM agent_messages WHERE id=? AND thread_id=? AND organization_id=?").run(cleanText(message.id), cleanText(thread.id), ctx.orgId);
+    await tx.prepare("UPDATE agent_threads SET updated_at=? WHERE id=?").run(new Date().toISOString(), cleanText(thread.id));
+  }, sharedThreadLock(ctx.orgId, conversation));
+  return { thread_id: cleanText(thread.id), dropped: later.length, run };
 }
 
 // ── The editor's conversation ────────────────────────────────────────────────
