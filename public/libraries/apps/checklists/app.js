@@ -1599,6 +1599,7 @@
         return showToast((globalThis.PlatformLanguage?.text("checklists","m_47ee337f6aeaeb","Checklist voice") ?? "Checklist voice"), (globalThis.PlatformLanguage?.text("checklists","m_67d159766a452e","The structured audio library is not available.") ?? "The structured audio library is not available."), false);
       }
       try {
+        await ensureProjectSaved();
         const result = await window.FirstMateAudioStructure.recordAndProcess({
           mount,
           url:window.CrewAPI.projects.voiceChecklistUrl(orgId(context), projectId(context)),
@@ -1624,6 +1625,7 @@
     const createBlankChecklist = async (startVoice = false, button = null) => {
       const done = busy(button);
       try {
+        await ensureProjectSaved();
         const result = await window.CrewAPI.projects.createChecklist(orgId(context), projectId(context), {
           title:(globalThis.PlatformLanguage?.text("checklists","m_fe7779543e8858","Untitled checklist") ?? "Untitled checklist"),
           audience:'crew',
@@ -2278,13 +2280,28 @@
       });
     };
 
+    // A new project that is not saved yet (GP-468): the server has nothing for it, so the tab opens on an empty list
+    // and the first write saves the project through the project window's first-write hook (host.ensureProject).
+    const draftData = () => ({ ok:true, draft:true, project_id:projectId(context), management:false, permissions:{ view:true, complete:true, supervise:false, manage:true, crew_send:false }, checklists:[], deleted_checklists:[] });
+    const projectHost = () => context.projectWorkspace || context.host || {};
+    const ensureProjectSaved = async () => {
+      if (projectId(context) && data?.draft !== true) return;
+      const ensure = projectHost().ensureProject || window.ensureActiveProject;
+      if (typeof ensure !== 'function') throw new Error((globalThis.PlatformLanguage?.text("project-request","project_save_failed","Project could not be saved.") ?? "Project could not be saved."));
+      const project = await ensure();
+      const id = clean(project?.id || projectHost().getProject?.()?.id);
+      if (!id) throw new Error((globalThis.PlatformLanguage?.text("project-request","project_save_failed","Project could not be saved.") ?? "Project could not be saved."));
+      context.projectId = id;
+      if (data) data = { ...data, draft:false, project_id:id };
+    };
     const load = async () => {
       try {
-        data = await window.CrewAPI.projects.checklists(orgId(context), projectId(context));
+        data = projectId(context) && data?.draft !== true ? await window.CrewAPI.projects.checklists(orgId(context), projectId(context)) : draftData();
         keepChoices();
         if (activeView === 'settings' && canManageDefaults() && !defaults.value && !defaults.loading) void loadDefaults();
         if (!destroyed) render();
       } catch (error) {
+        if (error?.status === 404 && clean(error?.data?.code || error?.data?.error) === 'project_not_found') { data = draftData(); if (!destroyed) render(); return; }
         if (!destroyed) root.innerHTML = `<div class="fmcl-shell">${stateHtml('error', statusError(error, 'Could not load checklists.'))}</div>`;
       }
     };
