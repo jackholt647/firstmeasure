@@ -934,6 +934,27 @@ test('a covering panel holds the tab tour; its own tour plays over it, then clos
   } finally { await browser.close(); }
 });
 
+// GP-467: a new project has no id until it is saved. Its window frame still plays the tray's tour when the tray opens,
+// while a project window frame that shows nothing yet (the warm spare, GP-448) reads no list.
+test('a new project with no id yet plays the tray tour in its window frame; a frame showing nothing reads no list', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await panelPage(browser, () => {
+      window.FirstMateProjectDocument = { frame: true };
+      window.Portal.navigation.read = () => ({ projectTab: 'photos' });
+      window.lists = 0;
+      const fetch = window.fetch;
+      window.fetch = (url, options) => { if (String(url).includes('/experiences?')) lists += 1; return fetch(url, options); };
+    });
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => lists), 0, 'the spare frame reads no list');
+    await page.evaluate(() => setTray(true, false));
+    await tourStep(page, 'Your details');
+    assert.ok(await page.evaluate(() => events.includes('project.details_tutorial:start')));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 // GP-88: on a desktop the details tray is a column beside the tab, announced just after the window's first tab. Its tour
 // (`covering: false`) goes first and the tab's tour follows it, rather than the tab's tour starting at once.
 test('a column panel tour still to play goes before the tab tour announced just ahead of it', async () => {
