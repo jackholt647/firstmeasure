@@ -90,6 +90,13 @@
     .fmafw-pay-frame>iframe{display:block;width:100%;height:100%;border:0;background:#fff}
     .fmafw-pay-state{position:relative;margin:auto;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px;font-size:14px}
     .fmafw-pay-state p{margin:0}
+    /* A setup's choice row (.gxs-choices, flows/blocks/core.js, loaded with every setup page below) with four answers
+       (Who sells, who does the work) is a 2x2 of square tiles on a desktop (GP-465): four across leave the words three
+       lines deep. A phone keeps the shared row, the answers stacked. */
+    @media(min-width:641px){
+      .fmafw .gxs-choices:is([style*="--gxs-n:4"],[style*="--gxs-n: 4"]){grid-template-columns:repeat(2,minmax(0,220px));justify-content:center;gap:16px;padding:8px 0 4px}
+      .fmafw .gxs-choices:is([style*="--gxs-n:4"],[style*="--gxs-n: 4"])>.gxs-choice{aspect-ratio:1;min-height:auto;justify-content:center;gap:12px;padding:20px 18px}
+    }
     /* In the conversation on a phone (GP-366, agentic.js .fmaf-live): the card is the frame, the form its width. */
     .fmaf-live .fmafw{padding:0;gap:10px;max-width:none}
     .fmaf-live .fmafw-head h3{font-size:15px}
@@ -203,6 +210,10 @@
     }
   };
 
+  /** What a setup page needs loaded: its module, and the choice row its own choices are drawn in (GP-465: without the
+   *  `core` family the row has no layout and the answers lie one per line, each as wide as its words). */
+  const SETUP_PAGE = { blocks: [{ kind:'module' }, { kind:'choice' }] };
+
   // ---- source: setup_step. A setup step, drawn by its own module and saved with its published action.
   async function readData(orgId, provider, exportName, extra = {}){
     if (!orgId || !root.PlatformAPI?.publication?.read) throw new Error(t('agentic_unavailable', 'This is not available here. Reload the page and try again.'));
@@ -239,7 +250,7 @@
         finally { busy = false; if (alive) { ui.done.disabled = !handle || handle.valid?.() === false; } }
       }
       ui.done.addEventListener('click', () => submit());
-      F.prepareStep({ blocks: [{ kind:'module' }] }).then(() => {
+      F.prepareStep(SETUP_PAGE).then(() => {
         if (!alive) return;
         const renderer = F.blockRenderer('module');
         if (!renderer) { ui.unavailable(); return; }
@@ -405,7 +416,7 @@
         step = (experience.steps || []).find((entry) => text(entry.id) === stepId) || null;
         if (!step) throw new Error(t('agentic_guided_step_missing', 'This part of the setup is not available here.'));
         if (step.each && typeof step.each === 'object') { const rows = await eachRows(orgId, step.each); items = rows.length ? rows : [null]; }
-        await F.prepareStep({ blocks: [{ kind: 'module' }] });
+        await F.prepareStep(SETUP_PAGE);
         if (!alive) return;
         // A page that does not apply now (the business phone offer when no text was asked for, or texting is ready) is
         // passed, as the setup passes it: the person says so and the widget goes.
