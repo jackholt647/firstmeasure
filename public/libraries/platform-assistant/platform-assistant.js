@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261203-gp465', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261203-gp466', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   async function ensureBookingWidget(){
     if (window.FirstMateBooking) return;
@@ -1784,9 +1784,12 @@
     const data = object(message.data);
     const popped = popNow.has(clean(message.id));
     const anim = popped ? ' fma-pop-after' : animate ? ' fma-anim' : '';
+    // The stored message's id on its bubble (GP-466: an agentic flow's dev rollback); a message only on this page has none.
+    const stored = clean(message.stored_id || message.id);
+    const mid = stored && !/^(local|voice)_/.test(stored) ? ` data-fma-mid="${esc(stored)}"` : '';
     if (clean(message.role) === 'user') {
       const attachments = array(data.attachments).map((item) => clean(object(item).file_name)).filter(Boolean);
-      return `<div class="fma-msg user${anim}">${esc(message.content)}${attachments.length ? `<div>${attachments.map((name) => `📎 ${esc(name)}`).join('<br>')}</div>` : ''}</div>`;
+      return `<div class="fma-msg user${anim}"${mid}>${esc(message.content)}${attachments.length ? `<div>${attachments.map((name) => `📎 ${esc(name)}`).join('<br>')}</div>` : ''}</div>`;
     }
     const failed = clean(data.status) === 'failed';
     let html = '';
@@ -1794,7 +1797,7 @@
       html += `<button type="button" class="fma-msg-source${anim}" data-open-agent="${esc(data.agent_id)}"><i class="fas fa-clock" aria-hidden="true"></i>${esc(data.agent_title || 'Agent')}${data.manual ? ' · test run' : ''}${message.created_at ? ` · ${esc(relativeTime(message.created_at))}` : ''}</button>`;
     }
     // A workflow line names its copy key, so a development editor can change it in place (guided experiences).
-    html += `<div class="fma-msg assistant${popped ? ' fma-pop' : anim}${failed ? ' failed' : ''}"${clean(data.copy_key) && window.FirstMateGuides?.isDevEditor?.() ? ` data-gx-copy="${esc(clean(data.copy_key))}"` : ''}>${renderMarkdown(message.content)}`;
+    html += `<div class="fma-msg assistant${popped ? ' fma-pop' : anim}${failed ? ' failed' : ''}"${mid}${clean(data.copy_key) && window.FirstMateGuides?.isDevEditor?.() ? ` data-gx-copy="${esc(clean(data.copy_key))}"` : ''}>${renderMarkdown(message.content)}`;
     const changes = array(data.changes).map(clean).filter(Boolean);
     if (changes.length) {
       html += `<div class="fma-msg-changes"><div class="label">${(globalThis.PlatformLanguage?.htmlText("platform-assistant","m_c46a636ed38aee","What changed") ?? "What changed")}</div>${String(changes.map((entry) => `<div class="row"><i class="fas fa-check" style="font-size:10px;color:#12b76a;"></i><span>${esc(entry)}</span></div>`).join(''))}</div>`;
@@ -3173,7 +3176,8 @@
     const agentId = state.view === 'agent' ? state.agentId : '';
     if (!channelRecap && !widgetAnswer) { els.input.value = ''; state.attachments = []; }
     renderAttachments();
-    state.messages.push({ id:`local_${Date.now()}`, role:'user', content:[text, ...files.map((file) => `📎 ${file.name}`)].filter(Boolean).join('\n'), data:channelRecap ? {automatic_channel_recap:true,channel_source_revision:channelRevision} : {} });
+    const sent = { id:`local_${Date.now()}`, role:'user', content:[text, ...files.map((file) => `📎 ${file.name}`)].filter(Boolean).join('\n'), data:channelRecap ? {automatic_channel_recap:true,channel_source_revision:channelRevision} : {} };
+    state.messages.push(sent);
     state.pending = true; sendsStarted++;
     els.send.disabled = true;
     renderMessages({ animateLast:true });
@@ -3201,6 +3205,8 @@
       // until they have played; "Working" stays meanwhile. Nothing else passes it.
       if (surface.holdReply) { try { await surface.holdReply(result); } catch (error) { console.warn('[assistant] hold hook failed', error); } }
       const assistantMessage = object(result.assistant_message);
+      // The sent message keeps its key on the page and learns its stored id.
+      if (clean(object(result.user_message).id)) sent.stored_id = clean(object(result.user_message).id);
       for(const action of array(result.actions))if(action.kind==='project_tray')runNavigationAction(action);
       const updatedThread = object(result.thread);
       if (threadId === clean(state.mainThread?.id)) state.mainThread = { ...state.mainThread, ...updatedThread };
