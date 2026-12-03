@@ -135,7 +135,7 @@
 
   // ── State ──────────────────────────────────────────────────────────────
   // `visit`: the project tab this frame shows now (see onTabOpened); `current`: the experience playing in this frame.
-  const state = { reveals: null, experiences: new Map(), faqs: new Map(), loaded: '', loading: null, playing: null, bypass: new WeakSet(), tabTimers: new Set(), windowTourHold: null, columnless: false,
+  const state = { reveals: null, experiences: new Map(), faqs: new Map(), loaded: '', loading: null, playing: null, bypass: new WeakSet(), tabTimers: new Set(), windowTourHold: null, columnless: false, showing: false,
     visit: { key: '', tab: '', projectId: '', generation: 0, armed: false, isActive: null }, current: null, skipped: null, paused: [] };
   const kinds = new Map();
 
@@ -164,8 +164,9 @@
     if (!orgId() || !root.fetch) return null;
     const here = where();
     // A project window frame with no project yet (the warm spare, a window before its project arrives) shows nothing
-    // to guide, and its list (~500 KB, every experience) would be read again for the project (GP-448).
-    if (!force && !here.projectId && root.FirstMateProjectDocument?.frame) return null;
+    // to guide, and its list (~500 KB, every experience) would be read again for the project (GP-448). A new project
+    // has no id either, but its window announced a tab or a panel: it is showing, and its tours play (GP-467).
+    if (!force && !here.projectId && root.FirstMateProjectDocument?.frame && !state.showing) return null;
     const key = `${here.tab}|${here.projectId}`;
     if (!force && state.loaded === key) return state;
     if (state.loading && !force) return state.loading;
@@ -666,6 +667,7 @@
   function onTabOpened(event){
     const tab = clean(event?.detail?.appId);
     if (!tab) return;
+    state.showing = true;
     settleSurfaces();
     const projectId = where().projectId, key = `${projectId}|${tab}`;
     const isActive = typeof event.detail?.isActive === 'function' ? event.detail.isActive : null;
@@ -901,6 +903,7 @@
   root.addEventListener?.('fm:project-panel:opened', (event) => {
     const detail = object(event?.detail), panel = clean(detail.panel);
     if (!panel) return;
+    state.showing = true;
     const isOpen = typeof detail.isOpen === 'function' ? detail.isOpen : () => true;
     const covering = typeof detail.covering === 'function' ? detail.covering : () => !!detail.covers && isOpen();
     const fn = (value) => (typeof value === 'function' ? value : null);
