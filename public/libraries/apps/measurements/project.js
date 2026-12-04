@@ -1307,7 +1307,7 @@ window.PlatformCommerce.onReady(function(){
     return `
       <div class="r-report-pending">
         <div class="r-report-pending-card" data-report-file-unavailable>
-          <i class="fas fa-file-circle-exclamation" aria-hidden="true"></i>
+          <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
           <h3>${String(escapeHtml(title))}</h3>
           <p>${(globalThis.PlatformLanguage?.htmlText("measurements","report_file_unavailable_body","This order has no report file we can show yet. We check again every minute; if it does not appear, contact support.") ?? "This order has no report file we can show yet. We check again every minute; if it does not appear, contact support.")}</p>
         </div>
