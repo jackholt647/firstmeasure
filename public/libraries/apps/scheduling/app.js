@@ -77,8 +77,11 @@
   let mobileTrayCloseTimer = null;
   let mobileScheduleMenuOpen = false;
   let mobileLayout = null;
-  // GP-354: the person opened the rail while nothing was waiting (it folds to a button otherwise).
-  let railShownWhenEmpty = false;
+  // GP-479: the person opened (true) or folded (false) the waiting column from the header; null follows
+  // GP-354 (folded while nothing waits).
+  let railChoice = null;
+  // The calendar range the Calendar button goes back to from Routing or Timeline.
+  let lastCalendarView = 'week';
   // GP-354: the app's own width (px), measured from the page, not the window.
   let appWidth = 0;
   let appWidthObserver = null;
@@ -224,23 +227,11 @@
 
   const css = `
     .dash-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#eef2f6;color:#101828}
-    .dash-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border-bottom:1px solid rgba(15,23,42,.08);background:#f8fafc}
-    .dash-toolbar>.dash-title-wrap{flex:0 1 250px;min-width:min(210px,34%)}
-    .dash-controls{flex:1 1 auto}
-    /* GP-354: a toolbar narrowed by the docked assistant wraps its controls
-     * onto their own row instead of cutting them off (only when even their
-     * narrowest arrangement does not fit beside the title). */
-    .dash-toolbar{flex-wrap:wrap;row-gap:10px}.dash-toolbar>.dash-controls{flex-basis:0}
-    .dash-type-chips{flex-wrap:wrap;height:auto;min-height:36px;row-gap:4px;justify-content:flex-end}
-    .dash-title{margin:0;font-size:22px;font-weight:1000;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
-    .dash-title-wrap:focus-visible{outline:none}
-    .dash-title-wrap{position:relative;min-width:0}
-    .dash-title-status{position:absolute;left:0;top:100%;display:flex;align-items:center;gap:6px;max-width:100%;min-width:0;height:18px;overflow:hidden}
+    /* GP-479: the header is PlatformScheduleHeader's (schedule-header.js), shared with the project window's Schedule tab. */
     .dash-view-only-note{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:18px;padding:0 8px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;font-size:10.5px;font-weight:950;white-space:nowrap;cursor:default}
     .dash-view-only-note{font-family:inherit;line-height:1;cursor:help}
     .dash-view-only-note i{font-size:10.5px}
     .dash-view-only-note:focus-visible,.dash-mobile-view-only:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-    .dash-title-status{box-sizing:border-box;height:26px;padding:4px;margin:-4px;max-width:calc(100% + 8px);pointer-events:none}.dash-title-status>*{pointer-events:auto}
     .dash-view-only-note{position:relative}
     body.dash-open{--fm-toast-compact-width:266px}body.dash-open.dash-schedule-mode{--fm-toast-compact-width:320px}
     .dash-refreshing{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:18px;color:#667085;font-size:10.5px;font-weight:850;white-space:nowrap;animation:dash-refreshing-in .2s ease 1.2s both}.dash-refreshing i{font-size:9.5px}
@@ -248,8 +239,8 @@
     /* Only the spinner shows (the text is for screen readers and the tooltip)
      * so the filter pills never lose width to it. */
     .dash-refreshing-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-    @media(pointer:coarse){.dash-title-status{height:34px;padding:8px;margin:-8px;max-width:calc(100% + 16px)}.dash-view-only-note::after{content:"";position:absolute;inset:-8px -4px}}
-    ${appWidthCss('narrow', 'max-width:1100px', `.dash-title-status.has-filter .dash-view-only-note{font-size:0;gap:0;padding:0 6px}`)}
+    @media(pointer:coarse){.dash-view-only-note::after{content:"";position:absolute;inset:-8px -4px}}
+    ${appWidthCss('narrow', 'max-width:1100px', `.psh-status:has(>.dash-filter-indicator) .dash-view-only-note{font-size:0;gap:0;padding:0 6px}`)}
     .dash-mobile-view-only{flex:0 0 auto;height:30px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;font:inherit;font-size:11px;font-weight:900;cursor:pointer}
     .dash-filter-indicator{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:18px;padding:0 3px 0 8px;border:1px solid rgba(var(--primary-rgb,217,48,37),.28);border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:950;white-space:nowrap}
     .dash-filter-indicator span{overflow:hidden;text-overflow:ellipsis}
@@ -308,21 +299,15 @@
       .dash-segmented>button.has-icon{padding:0 9px}
       .dash-type-chips>.dash-control-label{display:none}
       .dash-type-chip{padding:0 9px 0 5px}
-      .dash-toolbar{gap:12px}
     `)}
     .dash-body.schedule-mode.gantt-mode .dash-right{display:none}
-    .dash-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 266px;gap:16px;padding:14px 18px 18px;overflow:hidden}
+    /* GP-479: the calendar fills the body edge to edge (no gutter); what waits to be placed is a column at the
+     * right edge, opened and folded from the header (GP-354's folded rail took a grey column of its own). */
+    .dash-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:0;padding:0;overflow:hidden;background:#fff}
     .dash-body.schedule-mode{grid-template-columns:minmax(0,1fr) 320px}
-    /* GP-354: nothing waiting: the rail folds to a button that opens it. */
-    .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr) 32px;gap:10px}
-    .dash-right.folded{overflow:visible}
-    .dash-rail-reopen,.dash-rail-hide{width:32px;height:32px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;color:#475467;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0;font:inherit;font-size:12px;font-weight:950;cursor:pointer;box-sizing:border-box}
-    .dash-rail-reopen:hover,.dash-rail-hide:hover{border-color:rgba(15,23,42,.24);background:#f8fafc;color:#101828}
-    .dash-rail-reopen:focus-visible,.dash-rail-hide:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-    .dash-rail-reopen-label{display:none}
-    .dash-rail-title:has(>.dash-rail-hide){display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .dash-rail-hide{width:26px;height:26px;flex:0 0 auto;font-size:11px;letter-spacing:0}
-    .dash-mobile-tray .dash-rail-hide{display:none}
+    .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr)}
+    .dash-right{padding:10px 10px 14px;border-left:1px solid rgba(15,23,42,.08);background:#f8fafc;box-sizing:border-box}
+    .dash-left{padding:0}
     /* GP-354: the week and day grids fit the calendar's column at every
      * desktop width (the shared view's 920px minimum is for wide hosts), so
      * the calendar never scrolls sideways; narrower apps get the phone layout. */
@@ -703,33 +688,19 @@
       /* The shell keeps the tab's height: the toolbar stays put, the calendar
        * fills the visible body and scrolls inside itself, and the waiting rail
        * sits below it, reached by scrolling the body. */
-      .dash-body,.dash-body.schedule-mode{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(360px,calc(100% - 4px)) auto;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
-      .dash-body.schedule-mode.gantt-mode{grid-template-rows:minmax(0,1fr)}
-      .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow-y:hidden}
-      .dash-right.folded{display:flex;justify-content:flex-end}
-      .dash-right.folded .dash-rail-reopen{width:auto;padding:0 12px}
-      .dash-right.folded .dash-rail-reopen-label{display:inline}
-      .dash-right,.dash-body.schedule-mode .dash-right{overflow:visible;min-height:0}
-      .dash-body.schedule-mode .dash-right>.dash-groups{height:auto}
-      .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group{flex:0 0 auto}
-      .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group>.dash-group-body{max-height:420px}
+      /* A narrower tab keeps the column at the right, only slimmer. */
+      .dash-body{grid-template-columns:minmax(0,1fr) 250px}
+      .dash-body.schedule-mode{grid-template-columns:minmax(0,1fr) 270px}
       .dash-left{overflow:hidden;min-height:0}
-      .dash-title{font-size:19px}.dash-toolbar{gap:12px}
-      .dash-toolbar{justify-content:flex-start}.dash-toolbar>.dash-controls{flex-basis:100%}
       .dash-stats-row{grid-template-columns:var(--dash-mode-col) minmax(126px,var(--dash-filter-col)) repeat(var(--dash-stat-count),minmax(92px,1fr));overflow-x:auto;padding-bottom:2px}
       .dash-filter-menu{left:calc(var(--dash-mode-col) + var(--dash-stat-gap));right:auto;width:650px}
     `)}
       .dash-new-appointment{background:var(--primary,#d93025)!important;color:var(--on-primary,#fff)!important;border:0!important;border-radius:8px;padding:9px 13px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
     /* GP-58: the Setup tag while Scheduling's setup is to do (the same tag as Operations' Labor/Equipment and Money's). */
-    .dash-new-appointment[data-setup-pending]{position:relative;overflow:visible}
-    .dash-new-appointment .dash-setup-pill{position:absolute;top:-9px;right:-8px;border:1px solid #f2ca72;border-radius:20px;background:#fff0cb;color:#794c00;padding:0 5px;font-size:9px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 2px rgba(16,24,40,.12)}
-    .dash-mobile-appointment .dash-setup-pill{top:-6px;right:-6px}
+    :is(.dash-new-appointment,.psh-new,.psh-phone-new)[data-setup-pending]{position:relative;overflow:visible}
+    :is(.dash-new-appointment,.psh-new,.psh-phone-new) .dash-setup-pill{position:absolute;top:-9px;right:-8px;border:1px solid #f2ca72;border-radius:20px;background:#fff0cb;color:#794c00;padding:0 5px;font-size:9px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+    :is(.dash-mobile-appointment,.psh-phone-new) .dash-setup-pill{top:-6px;right:-6px}
     .dash-mobile-toolbar{display:none}
-    /* The phone tray's motion, outside the phone rules so their app-width copy has it too. */
-    @keyframes dash-tray-fade-in{from{opacity:0}to{opacity:1}}
-    @keyframes dash-tray-fade-out{from{opacity:1}to{opacity:0}}
-    @keyframes dash-tray-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
-    @keyframes dash-tray-slide-out{from{transform:translateX(0)}to{transform:translateX(100%)}}
     ${appWidthCss('phone', 'max-width:720px', `
       /* Phone Routing lanes: the person's name gets the full label width and
        * the lane actions sit on a line below it instead of truncating it. */
@@ -738,7 +709,8 @@
       .dash-schedule-view .psv-resource-label-actions:empty{display:none}
       /* Timeline "Items shown" opens toward the screen's middle. */
       .dash-gantt-shown-menu{left:auto;right:0}
-      .dash-toolbar{display:none}
+      .dash-shell>.dash-toolbar{display:none}
+      .psh-sheet .dash-rail-title{display:none}
       .dash-shell .prs-mobile-toolbar{flex:0 0 50px;gap:2px}
       /* The month label is as wide as its text and only truncates when the
        * toolbar runs out of room (FM-471). */
@@ -776,13 +748,6 @@
       .dash-shell{height:100%;background:#fff}
       .dash-left,.dash-body.events-mode .dash-left{overflow:hidden}
       .dash-right{display:none}
-      .dash-mobile-tray-backdrop{position:fixed;z-index:90;inset:0;background:rgba(15,23,42,.24);animation:dash-tray-fade-in .22s ease-out both}
-      .dash-mobile-tray-backdrop.closing{animation:dash-tray-fade-out .2s ease-in both}
-      .dash-mobile-tray{position:absolute;z-index:91;top:0;right:0;width:min(340px,calc(100vw - 28px));height:100%;padding:12px 10px 20px;background:#fff;box-shadow:-16px 0 42px rgba(15,23,42,.18);overflow:auto;box-sizing:border-box;animation:dash-tray-slide-in .24s cubic-bezier(.2,.8,.2,1) both}
-      .dash-mobile-tray-backdrop.closing .dash-mobile-tray{animation:dash-tray-slide-out .2s ease-in both}
-      .dash-mobile-tray-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 4px 10px;color:#101828}
-      .dash-mobile-tray-head strong{font-size:14px;font-weight:1000}
-      .dash-mobile-tray-close{width:32px;height:32px;border:0;border-radius:8px;background:#f2f4f7;color:#475467;cursor:pointer}
       .dash-card,.dash-schedule-card{border:0;border-radius:0;box-shadow:none}
       .dash-body.events-mode .dash-schedule-card{min-height:0}
       .dash-schedule-view,.dash-schedule-view .prs-wrap{min-height:0;min-width:0}
@@ -1434,6 +1399,15 @@
     if(!departmentFiltersOffered())return '';
     const button=(id,label)=>`<button type="button" class="dash-type-chip ${departmentVisible(id)?'active':''}" data-appointment-department="${escapeHtml(id)}" aria-pressed="${departmentVisible(id)}">${escapeHtml(label)}</button>`;
     return schedulingDepartments().map(d=>button(d.id,d.label)).join('')+(noDepartmentFilterOffered()?button('other',(globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department")):'')+(schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" class="dash-btn" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
+  }
+  // The same filters as data for the shared header (GP-479): it draws them as toggles or as one menu.
+  function departmentFilterItems(){
+    if(!departmentFiltersOffered())return [];
+    const item=(id,label)=>({label,on:departmentVisible(id),attrs:`data-appointment-department="${escapeHtml(id)}"`});
+    return [...schedulingDepartments().map(d=>item(d.id,d.label)),...(noDepartmentFilterOffered()?[item('other',(globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department"))]:[])];
+  }
+  function departmentGroupButtonsHtml(){
+    return (schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
   }
   function eventMatchesMode(event){
     const departments=eventDepartments(event);
@@ -3446,10 +3420,22 @@
     if (scheduleTypeActive('production') && (unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event) || isMaterialEvent(event)).length || unscheduledProductionProjects().length)) return false;
     return true;
   }
+  // How many things the column lists (the header's count beside its toggle).
+  function schedulingRailCount(){
+    if (scheduleInitialLoading()) return 0;
+    let count = 0;
+    if (scheduleTypeActive('sales')) count += scheduleAppointmentItems().length;
+    if (scheduleTypeActive('production')) count += unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event) || isMaterialEvent(event)).length + unscheduledProductionProjects().length;
+    return count;
+  }
+  // The column is folded when the person folded it, or (until they choose) when nothing waits.
+  function schedulingRailFolded(){
+    if (!dataLoaded || viewMode === 'gantt' || isMobileScheduleLayout()) return false;
+    return railChoice === null ? schedulingRailEmpty() : !railChoice;
+  }
   function renderSchedulingRail(){
-    const hideLabel = (globalThis.PlatformLanguage?.htmlText("scheduling","m_rail_hide","Hide waiting to be scheduled") ?? "Hide waiting to be scheduled");
-    const hideButton = !scheduleInitialLoading() && schedulingRailEmpty() ? `<button type="button" class="dash-rail-hide" data-rail-hide aria-label="${hideLabel}" title="${hideLabel}"><i class="fas fa-angles-right" aria-hidden="true"></i></button>` : '';
-    const title = `<div class="dash-rail-title"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span>${hideButton}</div>`;
+    const title = window.PlatformScheduleHeader?.columnHeadHtml?.({ className:'dash-rail-title', title:(globalThis.PlatformLanguage?.text("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled") })
+      || `<div class="dash-rail-title"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span></div>`;
     if (scheduleInitialLoading()) return `<div class="dash-groups">${title}<div class="dash-rail-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Loading waiting work…</div></div>`;
     const chunks = [];
     if (scheduleTypeActive('sales')) chunks.push(renderScheduleGroups());
@@ -11048,7 +11034,6 @@
     // switch, and shown in every view so the header never shifts.
     const typeChip = (type, label, on) => `<button type="button" class="dash-type-chip ${type} ${on ? 'active' : ''}" data-schedule-type-toggle="${type}" aria-pressed="${on ? 'true' : 'false'}"><span class="dash-type-chip-box" aria-hidden="true"><i class="fas fa-check"></i></span>${escapeHtml(label)}</button>`;
     const departmentChips=departmentFiltersHtml();
-    const modeButtons=departmentChips?`<span class="dash-type-chips" role="group" aria-label="Departments">${departmentChips}</span>`:'';
     const displayButtons = ENABLE_CALENDAR_DISPLAY_SWITCH ? `
       <span class="dash-control-group">
         <span class="dash-control-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b8e4c9b866e80","View") ?? "View")}</span>
@@ -11064,11 +11049,19 @@
       ['month', window.Portal?.terminology?.get?.('scheduling.month_view', 'Month') || 'Month', 'fa-calendar-days']
     ];
     const setupPending = appointmentSetupPending();
-    const setupAttrs = setupPending ? ` data-setup-pending data-fm-tooltip="${escapeHtml(appointmentSetupText())}"` : '';
-    const appointmentButton = canEditSchedule() && window.Portal?.appFlags?.has?.('scheduling', 'appointment_slots') !== false ? `<button type="button" class="dash-new-appointment" data-new-appointment${setupAttrs}><i class="fas fa-plus" aria-hidden="true"></i> Appointment${setupPending ? appointmentSetupTagHtml() : ''}</button>` : '';
+    const appointmentButton = canEditSchedule() && window.Portal?.appFlags?.has?.('scheduling', 'appointment_slots') !== false;
     const settingsLabel = escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings");
     const settingsButton = canOpenSchedulingSettings() ? `<span class="dash-segmented dash-settings-group"><button type="button" class="has-icon" data-schedule-settings aria-label="${settingsLabel}" title="${settingsLabel}"><i class="fas fa-gear" aria-hidden="true"></i></button></span>` : '';
-    const mobileToolbarExtras = `${canOpenSchedulingSettings() ? `<button type="button" class="dash-mobile-control" data-schedule-settings aria-label="${settingsLabel}" title="${settingsLabel}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}${canEditSchedule() ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}${departmentChips ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}<button type="button" class="dash-mobile-control dash-mobile-type" data-mobile-tray-open aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_858d2ae4d1a804","Open projects to schedule") ?? "Open projects to schedule")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8f66eeaac51322","Projects to schedule") ?? "Projects to schedule")}"><i class="fas fa-inbox"></i></button>`;
+    // GP-479: the phone form of the shared header: the same controls after the phone toolbar, in the same order.
+    const mobileViewOnly = `${canEditSchedule() ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
+    const mobileDepartments = `${departmentChips ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
+    const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
+      departmentsHtml:mobileDepartments,
+      extraHtml:mobileViewOnly,
+      column:{ open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
+      settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
+      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null
+    }) || '';
     const mobileToolbar = window.PlatformScheduleView?.mobileCalendarToolbarHtml?.({
       view: viewMode,
       date: anchorDate,
@@ -11078,7 +11071,7 @@
       pickerMonth: mobilePickerMonth,
       pickerYear: mobilePickerYear,
       years: mobileYearChoices(),
-      trailingHtml: mobileToolbarExtras + (appointmentButton ? `<button type="button" class="dash-new-appointment dash-mobile-appointment" data-new-appointment aria-label="New appointment"${setupPending ? `${setupAttrs}` : ' title="New appointment"'}><i class="fas fa-plus" aria-hidden="true"></i>${setupPending ? appointmentSetupTagHtml() : ''}</button>` : ''),
+      trailingHtml: mobileToolbarExtras,
       attributes: {
         viewMenu:'data-mobile-view-menu',
         view:'data-dash-view',
@@ -11108,34 +11101,37 @@
     const filterIndicator = breakdownValue !== 'all'
       ? `<span class="dash-filter-indicator" role="status" title="${escapeHtml(filterText)}"><span>${escapeHtml(filterText)}</span><button type="button" data-clear-schedule-filter aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_clear_filter","Clear filter") ?? "Clear filter")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_clear_filter","Clear filter") ?? "Clear filter")}"><i class="fas fa-xmark"></i></button></span>`
       : '';
-    return `
-      ${String(mobileToolbarMarkup)}<div class="dash-toolbar" data-app-header>
-        ${!isMobileScheduleLayout() ? appointmentButton : ''}
-        <div class="dash-title-wrap"><h2 class="dash-title" title="${escapeHtml(visibleTitle())}">${String(escapeHtml(visibleTitle()))}</h2>${viewOnlyNote || filterIndicator || refreshingNote ? `<div class="dash-title-status${filterIndicator ? ' has-filter' : ''}">${viewOnlyNote}${filterIndicator}${refreshingNote}</div>` : ''}</div>
-        <div class="dash-controls">
-          <span class="dash-segmented dash-nav-group">
-            <button type="button" data-dash-nav="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button>
-            <button type="button" data-dash-today>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_23929ba4ba84dd","Today") ?? "Today")}</button>
-            <button type="button" data-dash-nav="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button>
-          </span>
-          ${[
-            [
-              ['day',window.Portal?.terminology?.get?.('scheduling.day_view', 'Day') || 'Day'],
-              ['4day',window.Portal?.terminology?.get?.('scheduling.four_day_view', '4 Day') || '4 Day'],
-              ['week',window.Portal?.terminology?.get?.('scheduling.week_view', 'Week') || 'Week'],
-              ['month',window.Portal?.terminology?.get?.('scheduling.month_view', 'Month') || 'Month']
-            ],
-            [
-              ...(routingViewEnabled() ? [['appointment_schedule',routingLabel, 'fa-route']] : []),
-              ...(ganttViewEnabled() ? [['gantt', window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline', 'fa-chart-gantt']] : [])
-            ]
-          ].filter((group) => group.length).map((group) => `<span class="dash-segmented" role="group">${group.map(([mode, label, icon]) => `<button type="button" class="${viewMode === mode ? 'active' : ''} ${icon ? 'has-icon' : ''}" data-dash-view="${mode}" aria-pressed="${viewMode === mode ? 'true' : 'false'}"${icon ? ` aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"` : ''}>${icon ? `<i class="fas ${icon}" aria-hidden="true"></i>` : ''}<span class="dash-view-label">${escapeHtml(label)}</span></button>`).join('')}</span>`).join('')}
-          ${settingsButton}
-          ${String(modeButtons)}
-          ${String(viewMode !== 'appointment_schedule' ? displayButtons : '')}
-        </div>
-      </div>
-    `;
+    // GP-479: one header for this tab and the project window's Schedule tab (PlatformScheduleHeader). Every
+    // control keeps its data attribute, bound below as before.
+    const terminology = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
+    const calendarViews = ['day', '4day', 'week', 'month'];
+    if (calendarViews.includes(viewMode)) lastCalendarView = viewMode;
+    const surfaces = [
+      { id:'calendar', label:terminology('scheduling.calendar_view', 'Calendar'), icon:'fa-calendar-days', active:calendarViews.includes(viewMode), attrs:`data-dash-view="${escapeHtml(lastCalendarView)}"` },
+      ...(routingViewEnabled() ? [{ id:'routing', label:routingLabel, icon:'fa-route', active:viewMode === 'appointment_schedule', attrs:'data-dash-view="appointment_schedule"' }] : []),
+      ...(ganttViewEnabled() ? [{ id:'gantt', label:terminology('scheduling.gantt_view', 'Timeline'), icon:'fa-chart-gantt', active:viewMode === 'gantt', attrs:'data-dash-view="gantt"' }] : [])
+    ];
+    const headerHtml = window.PlatformScheduleHeader?.html?.({
+      className:'dash-toolbar',
+      attributes:'data-app-header',
+      title:visibleTitle(),
+      titleClass:'dash-title',
+      statusHtml:`${viewOnlyNote}${filterIndicator}${refreshingNote}`,
+      nav:{ prev:'data-dash-nav="-1"', today:'data-dash-today', next:'data-dash-nav="1"' },
+      views:[
+        ['day', terminology('scheduling.day_view', 'Day'), 'D'],
+        ['4day', terminology('scheduling.four_day_view', '4 Day'), '4D'],
+        ['week', terminology('scheduling.week_view', 'Week'), 'W'],
+        ['month', terminology('scheduling.month_view', 'Month'), 'M']
+      ].map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
+      extraHtml:viewMode !== 'appointment_schedule' ? displayButtons : '',
+      surfaces,
+      departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
+      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
+      column:viewMode !== 'gantt' ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
+      settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
+    }) || '';
+    return `${String(mobileToolbarMarkup)}${headerHtml}`;
   }
   function openDayModal(dayIso, options = {}){
     const day = new Date(dayIso);
@@ -11312,8 +11308,7 @@
   }
   function bind(scopes = null){
     const bound = bindingScope(scopes);
-    bound.one('[data-rail-reopen]')?.addEventListener('click', () => { railShownWhenEmpty = true; render(); rootEl?.querySelector('.dash-right [data-rail-hide]')?.focus(); });
-    bound.all('.dash-right [data-rail-hide]').forEach((button) => button.addEventListener('click', () => { railShownWhenEmpty = false; render(); rootEl?.querySelector('[data-rail-reopen]')?.focus(); }));
+    bound.one('[data-rail-toggle]')?.addEventListener('click', () => { railChoice = schedulingRailFolded(); render(); });
     const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
     if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml();
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
@@ -11893,13 +11888,19 @@
     // Calendar views explain an empty grid when every Show chip is off
     // (Routing and Timeline render their own empty messages).
     const calendarHint = ['appointment_schedule', 'gantt'].includes(viewMode) ? '' : hiddenHint;
-    const mobileTray = mobileTrayOpen ? `<div class="dash-mobile-tray-backdrop ${String(mobileTrayClosing ? 'closing' : '')}" data-mobile-tray-backdrop><aside class="dash-mobile-tray" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8f66eeaac51322","Projects to schedule") ?? "Projects to schedule")}"><div class="dash-mobile-tray-head"><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e9f71e12236d72","Projects to Schedule") ?? "Projects to Schedule")}</strong><button type="button" class="dash-mobile-tray-close" data-mobile-tray-close aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d957e47b7fba31","Close projects to schedule") ?? "Close projects to schedule")}"><i class="fas fa-xmark"></i></button></div>${String(railHtml)}</aside></div>` : '';
-    // GP-354: with nothing waiting the rail folds to a button that opens it.
-    const railFolded = !showLoading && viewMode !== 'gantt' && !isMobileScheduleLayout() && !railShownWhenEmpty && schedulingRailEmpty();
-    const railShowLabel = (globalThis.PlatformLanguage?.htmlText("scheduling","m_rail_show","Show waiting to be scheduled") ?? "Show waiting to be scheduled");
-    const railAside = railFolded
-      ? `<aside class="dash-right folded"><button type="button" class="dash-rail-reopen" data-rail-reopen aria-label="${railShowLabel}" title="${railShowLabel}"><i class="fas fa-angles-left" aria-hidden="true"></i><span class="dash-rail-reopen-label" aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_waiting_title","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span></button></aside>`
-      : `<aside class="dash-right">${railHtml}</aside>`;
+    // GP-479: the phone's waiting list is the shared bottom sheet (the project window's Schedule tab uses it too).
+    const mobileTray = mobileTrayOpen ? (window.PlatformScheduleHeader?.sheetHtml?.({
+      closing:mobileTrayClosing,
+      className:'dash-mobile-tray',
+      title:(globalThis.PlatformLanguage?.text("scheduling","m_e9f71e12236d72","Projects to Schedule") ?? "Projects to Schedule"),
+      label:(globalThis.PlatformLanguage?.text("scheduling","m_8f66eeaac51322","Projects to schedule") ?? "Projects to schedule"),
+      backdropAttrs:'data-mobile-tray-backdrop',
+      closeAttrs:'data-mobile-tray-close',
+      body:railHtml
+    }) || '') : '';
+    // GP-479: a folded column takes no width; it opens again from the header's toggle.
+    const railFolded = schedulingRailFolded();
+    const railAside = railFolded ? '' : `<aside class="dash-right">${railHtml}</aside>`;
     return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${['appointment_schedule','gantt'].includes(viewMode) ? 'schedule-mode' : ''} ${viewMode === 'gantt' ? 'gantt-mode' : ''} ${!['appointment_schedule','gantt'].includes(viewMode) && calendarDisplayMode === 'events' ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
   }
   /* The page's own state for rules outside the app (the compact toast's width): classes on <body>, not
