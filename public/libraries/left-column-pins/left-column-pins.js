@@ -853,10 +853,40 @@
 
   const rowsOf = (card) => [...(card?.querySelectorAll('.fm-advanced-subview[data-pin-drag-subview]') || [])];
   const rowKeys = (card) => rowsOf(card).map((row) => row.dataset.pinDragSubview);
+  const SLIDE = { duration:220, easing:'cubic-bezier(.2,.9,.2,1)' };
+
+  // Rows that change places slide there (GP-511), so a move is seen even out of the corner of an eye: each row's
+  // place is read, `change` moves them, and each is drawn from where it was to where it is now with a transform
+  // only (FLIP; docs/architecture/frontend-performance.md). `skip` is a row that draws itself (the dragged one).
+  function slideRows(card, change, skip = null){
+    const rows = rowsOf(card).filter((node) => node !== skip);
+    if (reducedMotion() || !rows.length || typeof rows[0].animate !== 'function') { change(); return; }
+    const first = rows.map((node) => node.getBoundingClientRect().top);
+    rows.forEach((node) => node.__fmSlide?.cancel());
+    change();
+    const last = rows.map((node) => node.getBoundingClientRect().top);
+    rows.forEach((node, index) => {
+      const dy = Math.round(first[index] - last[index]);
+      if (Math.abs(dy) < 1) return;
+      node.__fmSlide = node.animate([{ transform:`translateY(${dy}px)` }, { transform:'none' }], SLIDE);
+      node.__fmSlide.onfinish = node.__fmSlide.oncancel = function(){ if (node.__fmSlide === this) node.__fmSlide = null; };
+    });
+  }
+
+  // The dragged row stays under the pointer, within its list.
+  function followPointer(clientY){
+    const { row, card } = drag;
+    row.style.transform = 'none';
+    const rect = row.getBoundingClientRect();
+    const bounds = card.getBoundingClientRect();
+    const offset = Math.min(Math.max(clientY - drag.grabY - rect.top, bounds.top + 4 - rect.top), bounds.bottom - 4 - rect.bottom);
+    row.style.transform = `translateY(${Math.round(offset)}px)`;
+  }
 
   function startReorder(){
     drag.reordering = true;
     drag.before = rowsOf(drag.card);
+    drag.grabY = drag.startY - drag.row.getBoundingClientRect().top;
     root.getSelection?.()?.removeAllRanges?.();
     drag.row.classList.add('is-reordering');
     drag.card.classList.add('is-reordering');
@@ -872,8 +902,9 @@
       const rect = node.getBoundingClientRect();
       return event.clientY < rect.top + rect.height / 2;
     });
-    if (before) { if (row.nextElementSibling !== before) card.insertBefore(row, before); }
-    else if (card.lastElementChild !== row) card.appendChild(row);
+    if (before) { if (row.nextElementSibling !== before) slideRows(card, () => card.insertBefore(row, before), row); }
+    else if (card.lastElementChild !== row) slideRows(card, () => card.appendChild(row), row);
+    followPointer(event.clientY);
   }
 
   // Ends a reorder; `cancel` puts the rows back. Returns the subview ids in their order now.
@@ -881,11 +912,16 @@
     if (!drag?.reordering) return [];
     const { row, card, before } = drag;
     drag.reordering = false;
-    row.classList.remove('is-reordering');
+    // The dropped row glides into its place (or every row back to where it was), while transitions are still off.
+    slideRows(card, () => {
+      row.style.removeProperty('transform');
+      if (cancel) before.forEach((node) => card.appendChild(node));
+    });
+    const settled = () => { if (!(drag?.reordering && drag.row === row)) row.classList.remove('is-reordering'); };
+    if (row.__fmSlide) row.__fmSlide.finished.then(settled, settled); else settled();
     card.classList.remove('is-reordering');
     document.body.classList.remove('fm-pin-dragging');
     root.removeEventListener('keydown', onDragKey, true);
-    if (cancel) before.forEach((node) => card.appendChild(node));
     return rowKeys(card);
   }
 
@@ -900,7 +936,7 @@
     }).catch((error) => {
       // The list goes back to the saved order.
       const order = subviews(appId).map((subview) => subview.key);
-      rowsOf(card).sort((a, b) => order.indexOf(a.dataset.pinDragSubview) - order.indexOf(b.dataset.pinDragSubview)).forEach((node) => card.appendChild(node));
+      slideRows(card, () => rowsOf(card).sort((a, b) => order.indexOf(a.dataset.pinDragSubview) - order.indexOf(b.dataset.pinDragSubview)).forEach((node) => card.appendChild(node)));
       toast(error?.message || (globalThis.PlatformLanguage?.text("left-column-pins","lcp_save_failed","Could not update the left column.") ?? "Could not update the left column."));
     });
   }
@@ -916,7 +952,7 @@
     const sibling = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
     if (!sibling) return true;
     const focused = document.activeElement;
-    if (event.key === 'ArrowUp') sibling.before(row); else sibling.after(row);
+    slideRows(card, () => { if (event.key === 'ArrowUp') sibling.before(row); else sibling.after(row); });
     focused?.focus?.({ preventScroll:true });
     saveRowOrder(card, rowKeys(card));
     return true;
@@ -1076,8 +1112,8 @@
       .fm-advanced-app-subviews-card{display:grid;gap:2px;padding:6px;border:1px solid #eaecf0;border-radius:12px;background:#fff;box-shadow:0 18px 38px rgba(0,0,0,.3)}
       .fm-advanced-subview{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:2px;border-radius:9px;opacity:0;transform:translateY(-4px);transition:opacity .16s ease,transform .22s cubic-bezier(.2,.9,.2,1),background .14s ease}
       .fm-advanced-subview:hover,.fm-advanced-subview:focus-within{background:#f2f4f7}
-      .fm-advanced-app-subviews-card.is-reordering .fm-advanced-subview{transition:none}
-      .fm-advanced-subview.is-reordering{position:relative;z-index:1;background:#fff;box-shadow:0 6px 16px rgba(15,23,42,.2),0 0 0 1px rgba(16,24,40,.06)}
+      .fm-advanced-app-subviews-card.is-reordering .fm-advanced-subview{transition:opacity .16s ease,background .14s ease}
+      .fm-advanced-subview.is-reordering{position:relative;z-index:1;cursor:grabbing;background:#fff;box-shadow:0 6px 16px rgba(15,23,42,.2),0 0 0 1px rgba(16,24,40,.06)}
       .fm-link-subview.is-reordering{z-index:3;cursor:grabbing;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.18)}
       .sidebar-advanced-apps-open .fm-link-subview{cursor:grab}
       .fm-advanced-subview-pin{display:grid;place-items:center;width:26px;height:26px;margin-left:2px;padding:0;border:0;border-radius:7px;background:transparent;color:#98a2b3;font-size:11px;cursor:pointer;transform:rotate(-12deg);transition:transform .18s cubic-bezier(.2,.9,.2,1),background .16s ease,color .16s ease,box-shadow .16s ease}
