@@ -675,7 +675,8 @@ test('on a phone the preview is compact: one-line banner, a one-row header, tabs
   assert.ok(facts.tabs.bottom<=150,`the content starts within 150px of the frame top ${seen}`);
   assert.equal(facts.tabsTop,facts.banner.height+'px','the tabs stick just under the banner '+seen);
   await portalFrame.evaluate(()=>window.scrollTo(0,600));
-  await portalFrame.waitForFunction(()=>window.scrollY>=300);
+  // Past the header is enough for the banner and tabs to stick (an empty Documents widget no longer pads the page, GP-470).
+  await portalFrame.waitForFunction(()=>window.scrollY>=120);
   const scrolled=await portalFrame.evaluate(portalFacts);
   assert.ok(scrolled.banner.top===0&&scrolled.tabs.top===scrolled.banner.height,`scrolled, the banner then the tabs stay on top ${JSON.stringify({...scrolled,text:undefined})}`);
   assert.deepEqual(errors,[]);

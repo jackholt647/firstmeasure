@@ -102,7 +102,14 @@ async function registerOrg(client: ReturnType<typeof createSessionClient>) {
     company: "Portal V2 Test Org",
     organization_id: `org_portal_v2_${suffix}`
   });
-  await enableExpandedPlatformFixture(data.organization.id);
+  // The apps behind the portal's Schedule, Photos and Payments tabs (GP-470).
+  await enableExpandedPlatformFixture(data.organization.id, {
+    "platform.customer_portal": true,
+    "platform.scheduling": true,
+    "platform.project_photos": true,
+    "platform.customer_portal_media": true,
+    "platform.money": true
+  });
   return { orgId: data.organization.id as string };
 }
 
@@ -405,6 +412,19 @@ test("guest links are hashed, scoped, read-only, revocable, and never expose own
   const updatesGuest = await client.request("GET", `/v1/platform/customer-portals/${updatesToken}`);
   assert.deepEqual(updatesGuest.tabs.map((tab:Json) => tab.id), ["schedule", "photos"], "project updates excludes the full overview and checklists");
   await client.request("DELETE", `/v1/platform/customer-portals/${portal.public_uuid}/shares/${updates.share.id}`);
+});
+
+test("an organization's apps that are off drop their empty portal tabs (GP-470)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await registerOrg(client);
+  await seedProject(orgId, "proj_tabs_apps_off");
+  const portal = await portalFor(client, orgId, "proj_tabs_apps_off");
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "platform.scheduling": false, "platform.customer_portal_media": false, "platform.money": false });
+
+  const payload = await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}`);
+  assert.deepEqual(payload.tabs.map((tab: Json) => tab.id), ["summary"], "no Schedule, Photos or Payments tab without their apps");
+  assert.deepEqual(payload.media, [], "no shared media without Customer Portal Media");
 });
 
 test("org tab config renames, reorders, and hides blessed tabs", async () => {
@@ -938,8 +958,9 @@ test("portal next steps ask for a payment due and never call the documents compl
   const from = source.indexOf("  function documentStep(");
   const to = source.indexOf("  function overviewPanel(", from);
   assert.ok(from > 0 && to > from, "next-steps source found");
-  const run = (docs: Json[], payload: Json) => {
+  const run = (docs: Json[], payload: Json, tabIds = ["summary", "schedule", "documents"]) => {
     const ctx = vm.createContext({
+      hasTab: (id: string) => tabIds.includes(id),
       Math, Number, Object, Array,
       state: { payload },
       cleanText: (value: unknown) => (value == null ? "" : String(value).trim()),
@@ -979,4 +1000,10 @@ test("portal next steps ask for a payment due and never call the documents compl
   const settled = run([{ ...signed, payment_due: null }], { online_payments: true });
   assert.equal(settled.some((step) => step.id.startsWith("payment:")), false);
   assert.equal(settled.some((step) => step.id === "documents_complete"), true);
+  assert.equal(settled[0]?.id, "appointment", "a portal with a Schedule tab asks for the appointment");
+
+  // GP-470: an organization without Scheduling has no Schedule tab, and its customers are not asked for an appointment.
+  const unscheduled = run([owing], { online_payments: true }, ["summary", "documents"]);
+  assert.equal(unscheduled.some((step) => step.id === "appointment"), false);
+  assert.equal(unscheduled[0]?.id, "document:doc_1", "the document leads");
 });
