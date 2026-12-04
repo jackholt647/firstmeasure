@@ -363,6 +363,10 @@ button, input { font: inherit; }
   scrollbar-width: none;
 }
 .cp-tabs-list::-webkit-scrollbar { display: none; }
+/* More tabs off an edge: that edge fades (bindTabStrip in customer_portal.js sets the classes). */
+.cp-tabs-list.more-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+.cp-tabs-list.more-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px); mask-image: linear-gradient(to right, transparent, #000 36px); }
+.cp-tabs-list.more-start.more-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .cp-tabs-list button {
   border: 0;
   border-radius: 6px;
@@ -406,6 +410,8 @@ button, input { font: inherit; }
   gap: 20px;
   align-items: start;
 }
+/* No photos or documents offered: the next steps alone, at a readable width. */
+.cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 560px); }
 .cp-overview {
   position: sticky;
   top: 18px;
@@ -516,6 +522,7 @@ button, input { font: inherit; }
   gap: 18px;
   align-items: start;
 }
+.cp-widget-grid > :only-child { grid-column: 1 / -1; }
 .cp-widget {
   min-width: 0;
 }
@@ -883,7 +890,7 @@ button, input { font: inherit; }
 }
 .cp-modal-inner {
   position: relative;
-  width: min(1120px, 96vw);
+  width: min(1120px, 100%);
   height: min(760px, 92vh);
   border-radius: 10px;
   background: #0f172a;
@@ -1073,7 +1080,7 @@ button, input { font: inherit; }
 }
 @media (max-width: 760px) {
   .cp-header { border-bottom-width: 0; }
-  .cp-header-inner { align-items: flex-start; padding: 14px 16px; }
+  .cp-header-inner { align-items: flex-start; }
   .cp-wrap {
     max-width: none;
     padding: 0 0 40px;
@@ -1085,20 +1092,7 @@ button, input { font: inherit; }
   .cp-project-tabs button {
     flex-basis: min(240px, 78vw);
   }
-  .cp-project-summary {
-    display: block;
-    padding: 20px 16px 0;
-  }
-  .cp-project-summary .cp-title {
-    font-size: 30px;
-    line-height: 1.05;
-  }
-  .cp-project-summary .cp-address {
-    font-size: 15px;
-  }
-  .cp-project-summary .cp-customer-card {
-    margin-top: 14px;
-  }
+  .cp-project-summary { display: block; }
   .cp-tabs {
     position: sticky;
     top: 0;
@@ -1123,7 +1117,7 @@ button, input { font: inherit; }
     margin-right: 2px;
   }
   .cp-tab-panel { padding: 0 16px; }
-  .cp-schedule-page { padding-top: 16px; }
+  .cp-schedule-page { padding-top: 0; }
   .cp-schedule-header { padding: 0; }
   .cp-schedule-header h1 { font-size: 28px; }
   .cp-schedule-event { grid-template-columns: 56px 20px minmax(0, 1fr); min-height: 144px; }
@@ -2277,8 +2271,40 @@ button, input { font: inherit; }
   .cp-logo-fallback { width: 34px; height: 34px; border-radius: 9px; font-size: 14px; }
   .cp-brand strong { font-size: 15px; }
   .cp-brand span { font-size: 12px; }
-  .cp-project-summary { padding: 16px 0 0; margin-bottom: 16px; }
+  .cp-project-summary { padding: 0; margin-bottom: 16px; }
   .cp-project-summary .cp-title { font-size: 22px; line-height: 1.2; }
   .cp-project-summary .cp-address { margin-top: 4px; font-size: 14px; }
   .cp-project-summary .cp-customer-card { margin-top: 12px; padding: 10px 12px; }
+
+  /* GP-470: every tab starts the same distance below the sticky tab bar (a section head's own
+     larger margin still collapses into this one). */
+  .cp-tab-panel > :first-child { margin-top: 16px; }
+  .cp-summary-layout.no-widgets { grid-template-columns: 1fr; }
+  /* Fields at 16px: iOS zooms the whole page into any smaller field on focus. */
+  .cp-shell input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .cp-shell textarea,
+  .cp-shell select,
+  .cp-modal input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .cp-modal textarea { font-size: 16px; }
+  .cp-checklist-note textarea { height: auto; min-height: 44px; }
+  /* Document picker: a sideways row of cards that fill the width when there are few; the active card
+     is marked by its border, as a shadow would be cut off by the scrolling row. */
+  .cp-doc-list { gap: 8px; }
+  .cp-doc-card { flex: 1 0 min(240px, 78%); min-width: 0; }
+  .cp-doc-card.active { box-shadow: inset 0 0 0 1px var(--cp-primary); }
+  /* Photo viewer: the whole screen, controls large enough for a thumb. */
+  .cp-modal { padding: 0; }
+  .cp-modal-inner { width: 100%; height: 100%; height: 100dvh; border-radius: 0; }
+  .cp-modal .cp-icon-btn { width: 44px; height: 44px; font-size: 18px; }
+  .cp-modal .cp-close { top: 10px; right: 10px; z-index: 3; background: rgba(15, 23, 42, .62); }
+  .cp-modal .cp-nav { z-index: 3; background: rgba(15, 23, 42, .62); }
+  .cp-modal .cp-nav.prev { left: 8px; }
+  .cp-modal .cp-nav.next { right: 8px; }
+  /* Checklist labels and chips were sized for a desktop pointer. */
+  .cp-checklist-copy span, .cp-checklist-item-copy span { font-size: 12px; }
+  .cp-checklist-item-copy strong { font-size: 14px; }
+  .cp-checklist-permission, .cp-checklist-evidence button, .cp-checklist-evidence span { font-size: 11px; }
+  .cp-checklist-rating button { padding: 9px 10px; font-size: 12px; }
+  .cp-checklist-voice-btn { padding: 10px 12px; font-size: 13px; }
+  .cp-checklist-small-btn { width: 36px; height: 36px; }
 }
