@@ -588,17 +588,24 @@
     let searchTimer = 0;
     function onInput(event){
       const t = event.target;
+      if (t.closest?.('.crm-drawer-pane')) return;
       if (t.matches('[data-search]')) { state.search = t.value; clearTimeout(searchTimer); searchTimer = setTimeout(() => query(), 220); }
       if (t.matches('[data-pop-filter]')) { const q = t.value.toLowerCase(); state.pop?.el.querySelectorAll('[data-pick-field]').forEach((b) => { b.hidden = !b.textContent.toLowerCase().includes(q); }); }
     }
     function onChange(event){
       const t = event.target;
+      if (t.closest?.('.crm-drawer-pane')) return;
       if (t.matches('[data-select]')) { t.checked ? state.selected.add(t.dataset.select) : state.selected.delete(t.dataset.select); t.closest('tr')?.setAttribute('aria-selected', String(t.checked)); renderBulkbar(); return; }
       if (t.matches('[data-select-all]')) { for (const r of arr(state.result?.rows)) t.checked ? state.selected.add(r.id) : state.selected.delete(r.id); renderView(); return; }
     }
     function onKey(event){
       const t = event.target;
-      if (event.key === 'Escape') { if (closeTips()) return; if (state.pop) { closePop(); return; } if (host.classList.contains('rail-open')) { setRailOpen(false); host.querySelector('.crm-view-pick')?.focus({ preventScroll:true }); return; } if (!host.querySelector('.crm-worklist').hidden) { closeWorklist(); return; } if (state.drawer) { closeDrawer(); return; } }
+      if (event.key === 'Escape') { if (event.defaultPrevented && t.closest?.('.crm-drawer-pane')) return; if (closeTips()) return; if (state.pop) { closePop(); return; } if (host.classList.contains('rail-open')) { setRailOpen(false); host.querySelector('.crm-view-pick')?.focus({ preventScroll:true }); return; } if (!host.querySelector('.crm-worklist').hidden) { closeWorklist(); return; } if (state.drawer) { closeDrawer(); return; } }
+      if (t.closest?.('.crm-drawer-pane')) return;
+      if (['ArrowLeft', 'ArrowRight'].includes(event.key) && t.matches?.('[data-drawer-tab]')) {
+        const tabs = [...host.querySelectorAll('[data-drawer-tab]')], next = tabs[(tabs.indexOf(t) + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        event.preventDefault(); showDrawerTab(next.dataset.drawerTab); next.focus(); return;
+      }
       if ((event.key === 'Enter' || event.key === ' ') && t.matches('[data-edit-filter], .crm-card, .crm-agenda-item')) { event.preventDefault(); t.click(); return; }
       if (host.classList.contains('rail-open') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (t.closest?.('.crm-rail') || t.matches?.('.crm-view-pick'))) { event.preventDefault(); stepRail(event.key); return; }
       if (t.matches('input, textarea, select, [contenteditable]')) return;
@@ -643,6 +650,8 @@
     async function onClick(event){
       // The views menu closes on a click anywhere else (onOutside closes it for clicks outside the CRM).
       if (host.classList.contains('rail-open') && !event.target.closest('.crm-rail, [data-rail-toggle]')) setRailOpen(false);
+      // The drawer's Notes and History are other libraries' widgets: their clicks are theirs.
+      if (event.target.closest?.('.crm-drawer-pane')) return;
       const t = event.target.closest('button, [data-row], [data-edit-filter], [role="button"]');
       if (!t || !host.contains(t)) return;
       const d = t.dataset;
@@ -668,6 +677,7 @@
       if (d.clearSelection !== undefined) { state.selected.clear(); return renderView(); }
       if (d.closeDrawer !== undefined) return closeDrawer();
       if (d.drawerAction) return drawerAction(d.drawerAction, t);
+      if (d.drawerTab) return showDrawerTab(d.drawerTab);
       if (d.row && !event.target.closest('input, .crm-check')) return openDrawer(d.row);
     }
 
@@ -1042,27 +1052,79 @@
         contactId ? window.PlatformAPI.contacts.get(orgId, contactId).then((r) => ({ ...obj(r.contact || r), project_ids: arr(r.project_ids) })).catch(() => null) : null,
         projectId ? api().projectResults(orgId, projectId).then((r) => arr(r.results)).catch(() => []) : []
       ]);
+      // A lead row may not name its contact: the project's projection does (primary_contact_id).
+      const linkedId = !contact && project ? text(project.primary_contact_id || project.contact_id || arr(project.contact_ids)[0]) : '';
+      const linked = linkedId ? await window.PlatformAPI.contacts.get(orgId, linkedId).then((r) => ({ ...obj(r.contact || r), project_ids: arr(r.project_ids) })).catch(() => null) : null;
+      if (linked) return { row, project, contact: linked, results, contactProjects: [] };
       let contactProjects = [];
       if (contact && !projectId && contact.project_ids?.length) contactProjects = (await Promise.all(contact.project_ids.slice(0, 12).map((id) => window.PlatformAPI.projects.get(orgId, id).then((r) => ({ id, ...obj(r.document?.data) })).catch(() => null)))).filter(Boolean);
       return { row, project, contact, results, contactProjects };
     }
     async function openDrawer(rowId){
       const row = rowById(rowId); if (!row) return;
+      const drawer = host.querySelector('.crm-drawer');
+      // The same record again (after a result, a booking, a scope): read it again and redraw in place, keeping the
+      // open tab and its Notes and History; another record starts from its loading state.
+      const same = state.openRow === rowId && !drawer.hidden && state.drawer;
       state.openRow = rowId;
       host.querySelectorAll('.crm-row-open').forEach((el) => el.classList.remove('crm-row-open'));
       host.querySelector(`tr[data-row="${CSS.escape(rowId)}"]`)?.classList.add('crm-row-open');
-      const drawer = host.querySelector('.crm-drawer'); drawer.hidden = false;
-      drawer.innerHTML = `<div class="crm-drawer-head"><span class="crm-avatar">${esc(initials(row.contact_name || row.name || row.title))}</span><div style="flex:1;min-width:0"><h3>${esc(row.contact_name || row.name || row.title || '')}</h3><div class="crm-sub">${esc(L('loading', 'Loading…'))}</div></div><button type="button" class="crm-btn icon ghost" data-close-drawer aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button></div><div class="crm-loading"></div>`;
+      drawer.hidden = false;
+      if (!same) {
+        destroyDrawerPanes(); state.drawerTab = 'details';
+        drawer.innerHTML = `<div class="crm-drawer-head"><span class="crm-avatar">${esc(initials(row.contact_name || row.name || row.title))}</span><div class="crm-drawer-who"><h3>${esc(row.contact_name || row.name || row.title || '')}</h3><div class="crm-sub">${esc(L('loading', 'Loading…'))}</div></div><button type="button" class="crm-btn icon ghost" data-close-drawer aria-label="${esc(L('close', 'Close'))}" data-fm-tooltip="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button></div><div class="crm-loading"></div>`;
+      }
       const ticket = (state.drawerTicket = (state.drawerTicket || 0) + 1);
-      try { state.drawer = await loadRecord(row); } catch (error) { state.drawer = { row, error: error?.message }; }
+      let record;
+      try { record = await loadRecord(row); } catch (error) { record = { row, error: error?.message }; }
       if (ticket !== state.drawerTicket || drawer.hidden) return;
+      state.drawer = record;
       renderDrawer();
     }
     function closeDrawer(focus = true){
       const drawer = host.querySelector('.crm-drawer'); if (!drawer) return;
+      destroyDrawerPanes();
       drawer.hidden = true; drawer.innerHTML = ''; state.drawer = null;
       if (state.openRow) { const el = host.querySelector(`[data-row="${CSS.escape(state.openRow)}"]`); el?.classList.remove('crm-row-open'); if (focus) el?.focus?.(); }
       state.openRow = '';
+    }
+    // Notes and History are the project window's own widgets (FirstMateProjectTrays: the standard notes UI and the
+    // project's Activity), mounted once per record and kept across redraws of the drawer.
+    function destroyDrawerPanes(){
+      for (const pane of Object.values(obj(state.drawerPanes?.panes))) { try { pane.handle?.destroy?.(); } catch (error) { /* already gone */ } pane.node.remove(); }
+      state.drawerPanes = null;
+    }
+    function drawerPaneKey(record){ return record?.project?.id ? `project:${record.project.id}` : ''; }
+    function drawerTabs(record){
+      const trays = window.FirstMateProjectTrays;
+      const has = (id) => !!record?.project?.id && !!trays?.mountWidget && arr(trays.definitions?.()).some((d) => d.id === id);
+      return [['details', 'fa-address-card', L('details', 'Details')], ...(has('notes') ? [['notes', 'fa-note-sticky', L('notes', 'Notes')]] : []), ...(record?.project ? [['history', 'fa-clock-rotate-left', L('history', 'History')]] : [])];
+    }
+    function showDrawerTab(tab){
+      const drawer = host.querySelector('.crm-drawer'); const record = state.drawer; if (!record || drawer.hidden) return;
+      if (!drawerTabs(record).some(([id]) => id === tab)) tab = 'details';
+      state.drawerTab = tab;
+      drawer.querySelectorAll('[data-drawer-tab]').forEach((b) => { const on = b.dataset.drawerTab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+      drawer.querySelector('.crm-drawer-body').hidden = tab !== 'details';
+      const key = drawerPaneKey(record);
+      if (state.drawerPanes && state.drawerPanes.key !== key) destroyDrawerPanes();
+      for (const [id, pane] of Object.entries(obj(state.drawerPanes?.panes))) { pane.node.hidden = id !== tab; pane.handle?.setVisible?.(id === tab); }
+      if (tab === 'details') return;
+      if (!key) { if (tab === 'history') mountDrawerPane(tab, (node) => { node.classList.add('crm-drawer-history'); node.innerHTML = timelineHtml(record); }); return; }
+      if (state.drawerPanes?.panes?.[tab]) return;
+      const project = record.project;
+      mountDrawerPane(tab, (node) => window.FirstMateProjectTrays.mountWidget(node, tab === 'history' ? 'activity' : 'notes', { orgId, projectId: project.id, getProject: () => state.drawer?.project?.id === project.id ? state.drawer.project : project }));
+    }
+    function mountDrawerPane(tab, mount){
+      const drawer = host.querySelector('.crm-drawer'); const record = state.drawer;
+      state.drawerPanes ||= { key: drawerPaneKey(record), panes: {} };
+      const node = document.createElement('div'); node.className = 'crm-drawer-pane'; node.dataset.drawerPane = tab; node.setAttribute('role', 'tabpanel');
+      drawer.append(node);
+      const pane = (state.drawerPanes.panes[tab] = { node, handle: null });
+      Promise.resolve().then(() => mount(node)).then((handle) => {
+        if (state.drawerPanes?.panes?.[tab] !== pane) { handle?.destroy?.(); return; }
+        pane.handle = handle || null; pane.handle?.setVisible?.(state.drawerTab === tab);
+      }).catch((error) => { if (state.drawerPanes?.panes?.[tab] === pane) node.innerHTML = `<p class="crm-dim crm-drawer-pane-error">${esc(error?.message || L('failed', 'That did not work.'))}</p>`; });
     }
     function phonesOf(contact, row){ return [...new Set([...arr(contact?.phones).map((p) => p.value || p), contact?.phone, row?.contact_phone, row?.phone].map(text).filter(Boolean))]; }
     function emailsOf(contact, row){ return [...new Set([...arr(contact?.emails).map((p) => p.value || p), contact?.email, row?.contact_email, row?.email].map(text).filter(Boolean))]; }
@@ -1103,42 +1165,54 @@
       const stateOpt = (key, value) => arr(fieldByKey(key)?.options).find((o) => o.value === value);
       const leadState = stateOpt('state', row.state);
       const fieldsList = overviewFields(project);
+      const canOpenContact = !!(contact?.id && window.Portal?.modules?.contacts?.open);
+      // GP-522: one row of icon buttons, each named by its tooltip, so nothing is squeezed or spills out of the tray.
+      // A phone has no hover, so there the label shows under the icon.
+      const action = (id, icon, label, extra = '') => `<button type="button" class="crm-dact" data-drawer-action="${id}" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"${extra}><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-dact-label" aria-hidden="true">${esc(label)}</span></button>`;
+      const tabs = drawerTabs(record);
+      if (!tabs.some(([id]) => id === state.drawerTab)) state.drawerTab = 'details';
+      const kept = Object.values(obj(state.drawerPanes?.key === drawerPaneKey(record) ? state.drawerPanes.panes : {})).map((pane) => pane.node);
+      kept.forEach((node) => node.remove());
       drawer.innerHTML = `
-        <div class="crm-drawer-head"><span class="crm-avatar">${esc(initials(name))}</span><div style="flex:1;min-width:0"><h3>${esc(name || L('unnamed', 'Unnamed'))}</h3><div class="crm-sub">${esc([phones[0], emails[0]].filter(Boolean).join(' · ') || project?.address || '')}</div>${leadState ? `<div style="margin-top:6px"><span class="crm-pill" style="color:${esc(leadState.color || '#344054')};background:${esc(leadState.color || '#344054')}14"><span class="dot"></span>${esc(leadState.label)}</span></div>` : ''}</div><button type="button" class="crm-btn icon ghost" data-close-drawer aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button></div>
-        <div class="crm-drawer-actions">
-          ${phones.length ? `<button type="button" class="crm-btn small" data-drawer-action="call"><i class="fas fa-phone"></i>${esc(L('call', 'Call'))}</button>` : ''}
-          ${project ? `<button type="button" class="crm-btn small" data-drawer-action="text"><i class="fas fa-comment"></i>${esc(L('text', 'Text'))}</button>` : ''}
-          ${emails.length ? `<a class="crm-btn small" href="mailto:${esc(emails[0])}"><i class="fas fa-envelope"></i>${esc(L('email', 'Email'))}</a>` : ''}
-          ${project && feature('appointment_slots') && window.FirstMateBooking?.open ? `<button type="button" class="crm-btn small" data-drawer-action="book"><i class="fas fa-calendar-plus"></i>${esc(L('set_appointment', 'Set appointment'))}</button>` : ''}
-          ${project ? `<button type="button" class="crm-btn small" data-drawer-action="result"><i class="fas fa-check-to-slot"></i>${esc(term('crm.disposition', 'Result'))}</button>` : ''}
-          ${project ? `<button type="button" class="crm-btn small" data-drawer-action="open"><i class="fas fa-arrow-up-right-from-square"></i>${esc(L('open_project', 'Open project'))}</button>` : contact ? `<button type="button" class="crm-btn small" data-drawer-action="open_contact"><i class="fas fa-arrow-up-right-from-square"></i>${esc(L('open_contact', 'Open contact'))}</button>` : ''}
-          ${project ? `<button type="button" class="crm-btn small" data-drawer-action="more"><i class="fas fa-ellipsis"></i>${esc(L('more', 'More'))}</button>` : ''}
+        <div class="crm-drawer-head"><span class="crm-avatar">${esc(initials(name))}</span><div class="crm-drawer-who">${canOpenContact ? `<h3><button type="button" class="crm-drawer-name" data-drawer-action="open_contact" data-fm-tooltip="${esc(L('open_contact', 'Open contact'))}">${esc(name || L('unnamed', 'Unnamed'))}</button></h3>` : `<h3>${esc(name || L('unnamed', 'Unnamed'))}</h3>`}<div class="crm-sub">${esc([phones[0], emails[0]].filter(Boolean).join(' · ') || project?.address || '')}</div>${leadState || instances[0]?.stage_title ? `<div class="crm-drawer-pills">${leadState ? `<span class="crm-pill" style="color:${esc(leadState.color || '#344054')};background:${esc(leadState.color || '#344054')}14"><span class="dot"></span>${esc(leadState.label)}</span>` : ''}${instances[0]?.stage_title ? `<span class="crm-pill">${esc(instances[0].stage_title)}</span>` : ''}</div>` : ''}</div><button type="button" class="crm-btn icon ghost" data-close-drawer aria-label="${esc(L('close', 'Close'))}" data-fm-tooltip="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button></div>
+        <div class="crm-drawer-actions" role="toolbar" aria-label="${esc(L('actions', 'Actions'))}">
+          ${phones.length ? action('call', 'fa-phone', L('call', 'Call')) : ''}
+          ${project ? action('text', 'fa-comment', L('text', 'Text')) : ''}
+          ${emails.length ? `<a class="crm-dact" href="mailto:${esc(emails[0])}" aria-label="${esc(L('email', 'Email'))}" data-fm-tooltip="${esc(L('email', 'Email'))}"><i class="fas fa-envelope" aria-hidden="true"></i><span class="crm-dact-label" aria-hidden="true">${esc(L('email', 'Email'))}</span></a>` : ''}
+          ${project && feature('appointment_slots') && window.FirstMateBooking?.open ? action('book', 'fa-calendar-plus', L('set_appointment', 'Set appointment')) : ''}
+          ${project ? action('result', 'fa-check-to-slot', term('crm.disposition', 'Result')) : ''}
+          <span class="crm-dact-gap"></span>
+          ${canOpenContact ? action('open_contact', 'fa-address-card', L('open_contact', 'Open contact')) : ''}
+          ${project ? action('open', 'fa-arrow-up-right-from-square', L('open_project', 'Open project')) : ''}
+          ${project ? action('more', 'fa-ellipsis', L('more', 'More'), ' aria-haspopup="menu"') : ''}
         </div>
-        <div class="crm-drawer-body">
+        ${tabs.length > 1 ? `<div class="crm-drawer-tabs" role="tablist" aria-label="${esc(L('record', 'Record'))}">${tabs.map(([id, icon, label]) => `<button type="button" role="tab" data-drawer-tab="${id}" aria-selected="${state.drawerTab === id}" tabindex="${state.drawerTab === id ? 0 : -1}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>` : ''}
+        <div class="crm-drawer-body" role="tabpanel" ${state.drawerTab === 'details' ? '' : 'hidden'}>
           ${row.rescission_until && Date.parse(row.rescission_until) > Date.now() ? `<div class="crm-callout"><i class="fas fa-hourglass-half"></i><div style="flex:1">${esc(L('in_window', 'Sold. The customer can cancel until {when}.', { when: fullDate(row.rescission_until) }))}</div>${feature('rescission') ? `<button type="button" class="crm-btn small" data-drawer-action="cancel_sale">${esc(L('customer_cancelled', 'Customer cancelled'))}</button>` : ''}</div>` : ''}
           <div data-result-slot></div>
+          ${contact ? `<div class="crm-section"><h4>${esc(term('contacts.contact', 'Contact'))}</h4><dl class="crm-kv">
+            ${phones.map((p) => `<div class="crm-f"><dt>${esc(L('phone', 'Phone'))}</dt><dd><a href="tel:${esc(p)}" data-fm-customer-call="${esc(p)}" data-contact-id="${esc(contact.id || row.contact_id || '')}" data-project-id="${esc(project?.id || '')}" data-customer-name="${esc(contact.name || row.contact_name || '')}">${esc(p)}</a></dd></div>`).join('')}
+            ${emails.map((e) => `<div class="crm-f wide"><dt>${esc(L('email', 'Email'))}</dt><dd><a href="mailto:${esc(e)}">${esc(e)}</a></dd></div>`).join('')}
+            ${contact.address ? `<div class="crm-f wide"><dt>${esc(L('address', 'Address'))}</dt><dd>${esc(contact.address)}</dd></div>` : ''}
+            ${arr(contact.tags).length ? `<div class="crm-f wide"><dt>${esc(L('tags', 'Tags'))}</dt><dd>${arr(contact.tags).map((t) => `<span class="crm-tag">${esc(t)}</span>`).join('')}</dd></div>` : ''}
+          </dl></div>` : ''}
           ${project ? `<div class="crm-section"><h4>${esc(term('crm.opportunity', 'Opportunity'))}</h4>
             ${instances.length ? instances.map((i) => `<div class="crm-opp"><div class="crm-opp-head"><span>${esc(i.title || i.template_id)}</span>${i.stage_title ? `<span class="crm-pill">${esc(i.stage_title)}</span>` : ''}</div><div class="crm-dim" style="margin-top:4px">${esc([i.sales ? (i.outcome === 'won' ? L('won', 'Won') : i.outcome === 'lost' ? L('lost', 'Lost') : L('open', 'Open')) : L('production', 'Work'), i.started_at ? L('started_when', 'started {when}', { when: when(i.started_at) }) : ''].filter(Boolean).join(' · '))}</div></div>`).join('') : `<div class="crm-opp"><div class="crm-opp-head"><span>${esc(term('crm.new_lead', 'New lead'))}</span></div><div class="crm-dim" style="margin-top:4px">${esc(L('no_scope_yet', 'No scope yet. Start the scope it needs, or close it if it is not a lead.'))}</div><div style="margin-top:8px"><button type="button" class="crm-btn small" data-drawer-action="start_scope"><i class="fas fa-play"></i>${esc(L('start_scope', 'Start a scope'))}</button></div></div>`}
             <dl class="crm-kv">
-              ${row.source_id || project.lead_source ? `<dt>${esc(term('crm.source', 'Source'))}</dt><dd>${esc(text(project.lead_source?.source_path) || text(project.lead_source?.provider || project.lead_source?.kind || project.source).replace(/_/g, ' ') || '—')}</dd>` : ''}
-              ${row.value_cents ? `<dt>${esc(L('value', 'Value'))}</dt><dd>${esc(money(row.value_cents))}</dd>` : ''}
-              ${row.next_appointment_at ? `<dt>${esc(term('crm.next_appointment', 'Next appointment'))}</dt><dd>${esc(fullDate(row.next_appointment_at))}</dd>` : ''}
-              ${row.next_follow_up_at ? `<dt>${esc(L('next_follow_up', 'Next follow-up'))}</dt><dd>${esc(when(row.next_follow_up_at))}</dd>` : ''}
-              ${life.sold_at ? `<dt>${esc(L('won', 'Won'))}</dt><dd>${esc(fullDate(life.sold_at))}</dd>` : ''}
-              ${row.feedback_rating != null && row.feedback_rating !== '' ? `<dt>${esc(term('feedback.rating', 'Rating'))}</dt><dd><span class="crm-stars" aria-label="${esc(L('rating_of', '{n} out of 5', { n: row.feedback_rating }))}">${'★'.repeat(Math.max(0, Math.min(5, Math.round(Number(row.feedback_rating) || 0))))}${'☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(Number(row.feedback_rating) || 0))))}</span></dd>` : ''}
-              ${project.address ? `<dt>${esc(L('address', 'Address'))}</dt><dd>${esc(project.address)}</dd>` : ''}
-              ${project.created_at ? `<dt>${esc(L('created', 'Created'))}</dt><dd>${esc(fullDate(project.created_at))}</dd>` : ''}
+              ${row.source_id || project.lead_source ? `<div class="crm-f"><dt>${esc(term('crm.source', 'Source'))}</dt><dd>${esc(text(project.lead_source?.source_path) || text(project.lead_source?.provider || project.lead_source?.kind || project.source).replace(/_/g, ' ') || '—')}</dd></div>` : ''}
+              ${row.value_cents ? `<div class="crm-f"><dt>${esc(L('value', 'Value'))}</dt><dd>${esc(money(row.value_cents))}</dd></div>` : ''}
+              ${row.next_appointment_at ? `<div class="crm-f"><dt>${esc(term('crm.next_appointment', 'Next appointment'))}</dt><dd>${esc(fullDate(row.next_appointment_at))}</dd></div>` : ''}
+              ${row.next_follow_up_at ? `<div class="crm-f"><dt>${esc(L('next_follow_up', 'Next follow-up'))}</dt><dd>${esc(when(row.next_follow_up_at))}</dd></div>` : ''}
+              ${life.sold_at ? `<div class="crm-f"><dt>${esc(L('won', 'Won'))}</dt><dd>${esc(fullDate(life.sold_at))}</dd></div>` : ''}
+              ${row.feedback_rating != null && row.feedback_rating !== '' ? `<div class="crm-f"><dt>${esc(term('feedback.rating', 'Rating'))}</dt><dd><span class="crm-stars" aria-label="${esc(L('rating_of', '{n} out of 5', { n: row.feedback_rating }))}">${'★'.repeat(Math.max(0, Math.min(5, Math.round(Number(row.feedback_rating) || 0))))}${'☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(Number(row.feedback_rating) || 0))))}</span></dd></div>` : ''}
+              ${project.address && project.address !== contact?.address ? `<div class="crm-f wide"><dt>${esc(L('address', 'Address'))}</dt><dd>${esc(project.address)}</dd></div>` : ''}
+              ${project.created_at ? `<div class="crm-f"><dt>${esc(L('created', 'Created'))}</dt><dd>${esc(fullDate(project.created_at))}</dd></div>` : ''}
             </dl></div>` : ''}
-          ${fieldsList.length ? `<div class="crm-section"><h4>${esc(L('details', 'Details'))}</h4><dl class="crm-kv">${fieldsList.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>` : ''}
-          ${contact ? `<div class="crm-section"><h4>${esc(term('contacts.contact', 'Contact'))}</h4><dl class="crm-kv">
-            ${phones.map((p) => `<dt>${esc(L('phone', 'Phone'))}</dt><dd><a href="tel:${esc(p)}" data-fm-customer-call="${esc(p)}" data-contact-id="${esc(contact.id || row.contact_id || '')}" data-project-id="${esc(project?.id || '')}" data-customer-name="${esc(contact.name || row.contact_name || '')}">${esc(p)}</a></dd>`).join('')}
-            ${emails.map((e) => `<dt>${esc(L('email', 'Email'))}</dt><dd><a href="mailto:${esc(e)}">${esc(e)}</a></dd>`).join('')}
-            ${contact.address ? `<dt>${esc(L('address', 'Address'))}</dt><dd>${esc(contact.address)}</dd>` : ''}
-            ${arr(contact.tags).length ? `<dt>${esc(L('tags', 'Tags'))}</dt><dd>${arr(contact.tags).map((t) => `<span class="crm-tag">${esc(t)}</span>`).join('')}</dd>` : ''}
-          </dl></div>` : ''}
+          ${fieldsList.length ? `<div class="crm-section"><h4>${esc(L('details', 'Details'))}</h4><dl class="crm-kv">${fieldsList.map(([k, v]) => `<div class="crm-f${String(v).length > 26 ? ' wide' : ''}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>` : ''}
           ${record.contactProjects?.length ? `<div class="crm-section"><h4>${esc(term('projects.projects', 'Projects'))}</h4>${record.contactProjects.map((p) => `<div class="crm-opp"><div class="crm-opp-head"><span>${esc(p.title || p.address || p.id)}</span><span class="crm-pill">${esc(arr(fieldByKey('state')?.options).find((o) => o.value === (p.lifecycle?.new_lead ? 'new_lead' : p.lifecycle?.sold_at ? 'customer' : 'lead'))?.label || '')}</span></div></div>`).join('')}</div>` : ''}
-          ${project ? `<div class="crm-section"><h4>${esc(L('history', 'History'))}</h4>${timelineHtml(record)}</div>` : ''}
         </div>`;
+      drawer.append(...kept);
+      showDrawerTab(state.drawerTab);
     }
     async function drawerAction(action, anchor){
       const record = state.drawer; if (!record) return;
@@ -1154,7 +1228,7 @@
       if (action === 'open') return openProjectWindow(project);
       if (action === 'open_contact') return window.Portal?.modules?.contacts?.open?.(contact);
       if (action === 'book') return window.FirstMateBooking.open({ orgId, projectId: project.id, lockProject: true, onBooked: () => { toast(L('booked', 'Booked')); query(); openDrawer(row.id); } });
-      if (action === 'result') { const slot = host.querySelector('.crm-drawer [data-result-slot]'); if (slot) mountResultForm(slot, row, project, contact, { onDone: () => { query(); openDrawer(row.id); } }); return; }
+      if (action === 'result') { if (state.drawerTab !== 'details') showDrawerTab('details'); const slot = host.querySelector('.crm-drawer [data-result-slot]'); if (slot) mountResultForm(slot, row, project, contact, { onDone: () => { query(); openDrawer(row.id); } }); return; }
       if (action === 'start_scope') return bulkStartScope(anchor, [row], () => { query(); openDrawer(row.id); });
       if (action === 'cancel_sale') {
         const reason = await promptDialog(L('cancel_reason', 'What did the customer say?'), '', { title: L('customer_cancelled', 'Customer cancelled') });
