@@ -754,18 +754,21 @@
     const date = parseDate(`${key}T12:00:00`);
     return date ? date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : key;
   }
+  // When the photo was added: the app's send time (metadata.uploaded_at), so a photo that waited on the device without a
+  // connection is listed when it was added, not when it arrived; else when the server got it. Lists sort and group by
+  // this, never by the file's own date: pictures from a computer carry dates from years ago (GP-499).
   function photoUploadedAt(photo = {}){
     const meta = photo.metadata && typeof photo.metadata === 'object' ? photo.metadata : {};
-    return cleanText(photo.uploaded_at || photo.created_at || meta.uploaded_at || meta.created_at || photo.updated_at || meta.updated_at || new Date(0).toISOString());
+    return cleanText(photo.uploaded_at || meta.uploaded_at || photo.created_at || meta.created_at || photo.updated_at || meta.updated_at || new Date(0).toISOString());
   }
-  // When the photo was taken (metadata.taken_at, sent with the upload); the upload time for older photos. A photo
-  // that waited on the device without a connection is listed under the day it was taken, not the day it arrived.
+  // When the photo was taken (metadata.taken_at, sent with the upload: camera time or the file's own date); the upload
+  // time for older photos. Shown in a photo's details, never used to order a list.
   function photoTakenAt(photo = {}){
     const meta = photo.metadata && typeof photo.metadata === 'object' ? photo.metadata : {};
     return cleanText(photo.taken_at || meta.taken_at) || photoUploadedAt(photo);
   }
   function uploader(photo = {}){
-    return window.FirstMateMarkup?.uploader?.(photo) || { name: '', email: '', at: photoTakenAt(photo) };
+    return window.FirstMateMarkup?.uploader?.(photo) || { name: '', email: '', at: photoUploadedAt(photo), takenAt: photoTakenAt(photo) };
   }
   // ── Photos waiting on this device (docs/architecture/offline.md, "Photos and files") ──
   // A photo taken without a connection is in the grid at once, from the file the device holds. Its tile carries a
@@ -1300,7 +1303,7 @@
     return projects.flatMap((project) => normalizePhotos(project)
       .filter((photo) => options.includeReceipts === true || !isReceiptMedia(photo))
       .map((photo, index) => {
-      const uploadedAt = photoTakenAt(photo);
+      const uploadedAt = photoUploadedAt(photo);
       return {
         id: `${project.id || 'project'}::${photo.media_id || photo.id || photo.src || index}`,
         project,
@@ -2663,7 +2666,7 @@
       projectId: '',
       projectTitle: '',
       projectAddress: '',
-      uploadedAt: cleanText(normalized.taken_at || normalized.metadata?.taken_at) || normalized.uploaded_at || normalized.created_at || '',
+      uploadedAt: photoUploadedAt(normalized),
       photo: {
         ...normalized,
         id,
@@ -3948,7 +3951,7 @@
       .filter((photo) => !isPhotoTrashed(photo))
       .map((photo) => {
         const mediaId = firstText(photo.media_id, photo.id);
-        const uploadedAt = photoTakenAt(photo);
+        const uploadedAt = photoUploadedAt(photo);
         const item = { id:`unassigned::${mediaId}`, unassigned:true, mediaId, project:{}, projectId:'', projectTitle:feedText('feed_unassigned_title','Unassigned'), projectAddress:'', projectSubtitle:'', photo, uploadedAt, dateKey:dateKey(uploadedAt), batchKey:unassignedBatchKey(photo), departmentIds:departments.get(mediaId) || [], search:'' };
         return { ...item, search:searchableText(item) };
       })
