@@ -142,7 +142,7 @@
       sort:{ id:'name', dir:'asc' }, sortStore:'departments',
       icon:kit.ICONS.department, title:plural(), subtitle:'',
       search:{ placeholder:t('search', 'Search'), onInput(value){ query = value.trim().toLowerCase(); renderList(); } },
-      actions:canManage() ? [{ id:'new', needs:'departments.edit', label:t('new_department', 'New {department}', { department:singular().toLowerCase() }), icon:'fa-plus', primary:true, onClick:create }] : [],
+      actions:canManage() ? [{ id:'new', needs:'departments.edit', label:t('new', 'New'), name:t('new_department', 'New {department}', { department:singular().toLowerCase() }), tooltip:t('new_department', 'New {department}', { department:singular().toLowerCase() }), icon:'fa-plus', primary:true, onClick:create }] : [],
       empty:{ icon:kit.ICONS.department, title:t('no_departments_yet', 'No {departments} yet', { departments:plural().toLowerCase() }) },
       row:rowModel,
       onOpen:(department, row) => openDepartment(department.id, { opener:row.querySelector('[data-row-open]') }),
