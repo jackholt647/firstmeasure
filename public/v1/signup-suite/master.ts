@@ -304,3 +304,22 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
 export function isMasterRecord(record: JsonObject) {
   return Object.keys(object(object(record.suite).master)).length > 0;
 }
+
+/**
+ * A dry run of copying a master: the whole copy runs in its transaction and is rolled back, recording every refusal
+ * (a repeated key, a missing rule) instead of stopping at the first. Nothing is written and no file is copied.
+ */
+export async function checkMasterCopy(instanceId = "") {
+  if (env.isProduction || !copySupported()) throw new Error("Copies are checked on development with PostgreSQL only.");
+  const { masters } = await masterStatus();
+  let master = instanceId ? masters.find((entry) => entry.id === instanceId) : null;
+  if (!master) {
+    for (const target of await masterTargets()) { master = pickReady(masters.filter((entry) => entry.key === target.key)); if (master) break; }
+  }
+  if (!master?.org_id) throw new Error("There is no ready master to check.");
+  const { copyOrganization } = await import("../platform/org-copy/copy.js");
+  const record = await sandboxStore.readTestOrg(master.id);
+  const result = await copyOrganization(master.org_id, { dryRun: true, ownerIdentityId: String(record?.identity_id || ""),
+    login: (person) => ({ email: person.isOwner ? `check-${randomUUID()}@signup-sandbox.test` : person.email.replace("@", "+check@"), password_hash: "x", password_algo: "bcrypt" }) });
+  return { master: master.id, org_id: master.org_id, ms: result.ms, timings: result.timings, rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), problems: result.problems || [], keys: result.keys || [] };
+}
