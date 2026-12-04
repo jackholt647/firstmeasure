@@ -73,6 +73,13 @@ export async function connectSharedSandboxAccount(orgId: string, options: Connec
   const ownerForward = owner && !owner.config.forward.shared_account ? owner.config.forward : null;
   if (ownerForward?.gateway_mid && !gatewayMid) gatewayMid = ownerForward.gateway_mid;
   const display = options.display || {};
+  // The plan's own name when Forward lists it (partner plans often are not listed).
+  const planId = ownerForward?.processing_plan_id || "";
+  let forwardPlanName = "";
+  if (planId && forwardEnvironment() === "sandbox") {
+    const plans = await createForwardBoardingAdapter({ accountId }).listProcessingPlans().catch(() => []);
+    forwardPlanName = plans.find((plan) => plan.id === planId)?.name || "";
+  }
   await saveCapabilityValues(orgId, SWITCHES);
   const now = new Date().toISOString();
   await upsertMerchantConfig(orgId, {
@@ -86,14 +93,15 @@ export async function connectSharedSandboxAccount(orgId: string, options: Connec
       gateway_mid: gatewayMid,
       // Forward reports BOARDING until the gateway is set up; a MID means it is.
       gateway_updated_at: ownerForward?.gateway_updated_at || (gatewayMid ? now : ""),
-      processing_plan_id: ownerForward?.processing_plan_id || "",
+      processing_plan_id: planId,
       // Card and bank on, as a merchant who finished setup has them.
       enabled_rails: { card: true, bank: true },
       shared_account: true,
       merchant_portal_hidden: options.hideMerchantPortal === true,
       display: {
         account_label: String(display.account_label || ""),
-        plan_name: String(display.plan_name || ""),
+        plan_name: forwardPlanName || String(display.plan_name || ""),
+        gateway_label: String(display.gateway_label || ""),
         bank_name: String(display.bank_name || ""),
         bank_account_type: String(display.bank_account_type || ""),
         bank_last4: String(display.bank_last4 || "")
