@@ -179,49 +179,67 @@ by hand until the website sends it (a tracking token later).
   "Setting up the company…" before the history's own progress. A setup lost
   to a restart is judged failed after 30 minutes. This replaced a launch that
   did the setup inside the request and timed out (504) under load.
-  **Ready demo companies** (`signup-suite/pool.ts`). So a Fully set up launch
-  does not wait an hour, the Suite keeps finished demo companies ready: for
-  each target (now one, the preset tagged `default` at the `configured`
-  layer, with the default profile and every trade on), `size` of them (default
-  2, 0 to 5, a setting stored with the pool). The pool is the platform
-  configuration document `signup_suite_pool` (entries by instance id with the
-  target's key and when each was built or claimed, and a lease), changed only
-  through `mutatePlatformConfiguration`, which is locked.
-  - *Matching.* A launch's key (`poolKey`) is a hash of what its organization
-    is made of: workflow, incoming and signup data, setups, steps, and the
-    synthetic company, categories, profile and trades, normalized so the
-    Suite page's body and the bare preset agree. Organization name, logo,
-    colors and label are not in it. Only a launch whose key matches a target
-    claims; any other choice is built live, and the summary beside Launch says
-    which ("a ready company: opens in about a minute" or "no ready company for
-    this choice, building: about an hour").
-  - *Claim.* `claimPoolOrganization` takes the oldest ready entry inside the
-    lock, so two launches never get the same company. The launch then applies
-    only its own choices: the organization name (`patchOrganization`, which
-    everything reads live, documents included), logo and colors, the launch
-    time, and signs in as its owner (already John Doe, Owner, in every
-    department). It then starts a refill in the background. Known limit:
-    signed document versions are stored whole and keep the name the company
-    was built with.
-  - *One build at a time.* `refillPool` (the restart sweep runs it every two
-    minutes; Refill in the Suite runs it at once) holds a lease, removes
-    expired, failed and vanished entries (deleting their organizations) and
-    claimed entries older than a week, and starts one build only when no pool
-    build is running and no other Suite demo history is running. A launch
-    that does not match is never made to wait for the pool.
-  - *Age.* A ready company older than 24 hours (from its history's start) is
-    expired: never handed out, deleted and rebuilt. Rebuilding was chosen over
-    shifting its dates because the dates live in append-only and sealed
-    stores (document revisions, signed versions, project history, ledgers)
-    that are never edited.
-  - *Visibility.* A pool company is nobody's launch: it is left out of
-    Instances and recent launches until claimed, then listed as launched at
-    the claim. The Launch rail's "Ready demo companies" card shows each
-    target's ready and building counts (with the build's progress), the size
-    (Keep) and Refill: `GET /pool`, `POST /pool/refill`, `POST /pool/size
-    { size }`; `/state` carries the same summary as `pool`, and `POST
-    /launch/plan`'s `preview.pool` says how many are ready for that choice.
-    The card polls `/pool` every 30 s only while something builds.
+  **Master company and copies** (`signup-suite/master.ts`). So a Fully set up
+  launch does not wait an hour, the Suite keeps one finished **master**
+  company per target and every matching launch is a **copy** of it, made in
+  bulk in about a minute ([Copying an organization](#copying-an-organization)).
+  The one target today is the preset tagged `default` at the `configured`
+  layer, with the default profile and every trade on. The masters are the
+  platform configuration document `signup_suite_master` (entries by instance
+  id with the target's key and the generator version, the last sweep's
+  outcome and a lease), changed only through `mutatePlatformConfiguration`.
+  Copies need PostgreSQL (`copySupported`); elsewhere every launch builds
+  live.
+  - *Matching.* A launch's key (`masterKey`) is a hash of what its
+    organization is made of: workflow, incoming and signup data, setups,
+    steps, and the synthetic company, categories, profile and trades,
+    normalized so the Suite page's body and the bare preset agree.
+    Organization name, logo, colors and label are not in it. Only a launch
+    whose key matches a ready master is copied; any other choice (other
+    presets, trade mixes) is built live, and the summary beside Launch says
+    which ("copies the master: opens in about a minute" or "no master for this
+    choice, building: about an hour"; `POST /launch/plan`'s `preview.copy`).
+  - *The copy.* `launchCopy` records the instance at once (`suite.copy` names
+    the master, `suite.setup` is `running`), copies the master's organization
+    with `copyOrganization` (a new org id, a new owner login with the
+    instance's sandbox email, every other person a new unique email), then
+    applies only the launch's choices: the name (`patchOrganization`, which
+    everything reads live) and the logo and colors. Dates stay as built. The
+    owner is already John Doe, Owner, in every department, as the master was
+    built. A copy that fails is deleted. `POST /launch` answers at once with
+    `copied: true` and no session; the holding tab says "Copying the master
+    company…" and, when `setup` is `complete`, signs in through `POST
+    /instances/:id/open` (which refuses a copy still being made and every
+    master) and opens the portal. The copy's time is kept on the instance
+    (`suite.copy.ms`, `rows`, `objects`, `seconds`).
+  - *Known limit.* Signed documents keep the name the master was built with:
+    a signed version and its PDFs are what was sealed and are copied as
+    signed (see the copy's signing rule). Live documents show the new name.
+  - *Building and rebuilding.* `ensureMasters` (the restart sweep runs it
+    every two minutes; Rebuild in the Suite runs it at once with `force` and
+    answers with the outcome) holds a lease, removes failed and vanished
+    masters (deleting their organizations), and starts one build when a
+    target has no ready master, its master was built by another generator
+    version (`generatorVersion`, a hash of the demo-company, demo-history,
+    demo-payments and demo-reports code and the company profiles), or it was
+    built before the last 03:00 America/New_York. It builds only when no
+    other Suite demo build is running, through the ordinary Fully set up
+    launch (`launch(input, { master })`, about an hour). The previous master
+    is copied meanwhile and retired 30 minutes after the new one is ready.
+    Each sweep records what it did (`last_sweep`), so the Suite can say why
+    nothing builds. A master is never opened and never written to after its
+    build.
+  - *Visibility.* A master is nobody's launch: it is left out of Instances
+    and recent launches, and `/open` refuses it. The Launch rail's "Master
+    companies" card shows each target's master (when built, whether by the
+    current generator), the build in progress, the last check's outcome and
+    Rebuild: `GET /master`, `POST /master/rebuild`; `/state` carries the same
+    summary as `masters`. The card polls `/master` every 60 s only while a
+    master builds.
+  - *Why not a pool.* The pool of ready companies (built one at a time,
+    each claimed once) it replaced needed an hour of building per launch, so
+    it could not keep up with a launch every ten minutes; its refill also
+    answered before deciding and swallowed the reason it did nothing.
 - **Instances** (`GET /v1/signup-suite/instances[/:id]`): each launched
   organization with its journey, its setups and its flags now;
   `POST /instances/:id/snapshot` saves what it went through as a preset at a
@@ -235,4 +253,63 @@ by hand until the website sends it (a tracking token later).
 
 The Suite's routes are development-only and guarded like the sandbox's
 (`signup-suite/api.ts`). Run `tests/signup-journey.test.ts` and
-`tests/signup-suite.test.ts` for changes here.
+`tests/signup-suite.test.ts` for changes here, and
+`tests/signup-suite-master-postgres.test.ts` for masters and copies.
+
+## Copying an organization
+
+`platform/org-copy/` copies an organization's data exactly into a new
+organization. Development only (`copyOrganization` refuses production); the
+Signup Suite's master company is its first user.
+
+- **Clone rules** (`platform/org-copy/rules.ts`) are data in one place: one
+  rule per SQL table (`TABLE_RULES`) and per document collection
+  (`COLLECTION_RULES`). A rule is `copy` (the default: every row of the
+  organization, optionally a `where` that finds them, fresh values for named
+  fields), `skip` with why (sessions, tokens, push devices, public links,
+  saved cards and autopay, provider and integration state, outboxes, agent
+  jobs and schedules, realtime, AI usage and billing, session replay, live
+  calls), `unsupported` with why (a store the copy cannot place yet: the
+  copy fails while the organization has rows there, today FirstMeasure
+  orders and their catalog) or `global` (not an organization's data). A table
+  with no rule stops the copy before anything is written, and
+  `tests/org-copy-rules.test.ts` fails for any table the code creates or any
+  registered collection without a rule, and for a skip without a why. Object
+  storage prefixes the copy brings along are `OBJECT_PREFIXES` (media and call
+  recordings). Add a rule with every new store.
+- **The copy** is one `REPEATABLE READ` transaction of bulk statements. The
+  schema is read from the catalog, tables are copied in foreign-key order in
+  batches of 4,000 rows (`INSERT ... SELECT FROM unnest(...)`), and every
+  value passes one rewriter: the organization id becomes the new one, each
+  person's login (identity id, email) becomes theirs, and ids that are keyed
+  globally (a table's primary key without the organization, public uuids)
+  get fresh ones, derived from the new organization so the same value maps
+  the same way in every table and document. Ids scoped to the organization
+  stay as they are: two organizations may share them and share nothing.
+  Serial ids are renumbered; generated columns are recomputed.
+- **Logins.** Every person gets a new identity with the email and password
+  hash the caller gives (`login`), a membership in the new organization only,
+  and `metadata.org_copy`. Sessions, tokens, credentials, push devices and
+  phone numbers are never copied.
+- **Revisions and signatures.** Document revisions are rewritten payload by
+  payload and their checksums recomputed, so every head still rebuilds and
+  verifies. A signing package whose sealed content would change keeps its
+  content, hashes and PDFs exactly as signed (its receipts still verify), and
+  the signing ledger gets the copy's entries appended at the end of the
+  chain, under the ledger's lock, so the chain verifies.
+- **Media.** Objects under the organization's prefixes are copied
+  server-side into the new organization's own prefix (`copySharedObjectPrefix`
+  in Spaces, a file copy locally, rewriting the organization id inside JSON
+  sidecars), so a copy never writes the source's objects.
+- **Merchant accounts** are copied only when they are the simulator or the
+  shared Forward sandbox account; any other is the source's own.
+- **Deleting a copy** (`deleteOrganizationData`) removes every row the rules
+  copy, children first, the identities the copy made with their sessions,
+  and its objects. The signing ledger's entries stay: it is one append-only
+  chain.
+- **Time.** A 120-project demo company (about 18,000 rows, 2,900 documents,
+  144 media objects) copies in about 13 seconds on embedded PostgreSQL; the
+  full demo company is about three times that. Run
+  `node tests/run-embedded-postgres.mjs tests/org-copy-postgres.test.ts`
+  (`DEMO_LIMIT` sets the size) and
+  `tests/signup-suite-master-postgres.test.ts` for changes here.

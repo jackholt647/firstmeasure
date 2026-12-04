@@ -1,0 +1,484 @@
+/**
+ * Copying an organization (docs/architecture/signup-journey.md, "Copying an organization"). Development only.
+ *
+ * One PostgreSQL transaction (repeatable read, so the source is read as of one moment) copies every store the clone
+ * rules (rules.ts) say to copy, in bulk: each table is read in batches and written back with one statement per batch,
+ * never through the domain writers. A store with no rule, a collection with no rule, or an `unsupported` store the
+ * source uses stops the copy before anything is written.
+ *
+ * Ids: the organization id, and every value in a column that is a key of a whole table (not of one organization), gets
+ * a new value, and one mapping rewrites every reference to them in every copied text and JSON value. Values are
+ * derived from the new organization id and the old value, so the same id always maps the same way. Everything else
+ * (record ids scoped by organization, dates, amounts) is copied exactly. Document revision chains are rewritten and
+ * their checksums recomputed; signing ledger entries are appended to the shared chain; stored files are copied to the
+ * new organization's own prefix after the rows commit. Logins are new: every person gets a new identity and email.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { cp, readdir, readFile, rm, writeFile, stat } from "node:fs/promises";
+import path from "node:path";
+import type { PoolClient } from "pg";
+import { env } from "../../src/config/env.js";
+import { isFirstMeasurePostgresEnabled, withPostgresClient } from "../../src/database/postgres.js";
+import { COLLECTION_RULES, OBJECT_PREFIXES, TABLE_RULES, type TableRule } from "./rules.js";
+
+type Json = Record<string, unknown>;
+type Column = { name: string; type: string; udt: string; hasDefault: boolean; serial: boolean };
+type Table = { name: string; columns: Column[]; unique: Array<{ primary: boolean; cols: string[] }>; references: Set<string> };
+type Plan = { table: Table; rule: Extract<TableRule, { copy: "copy" }>; where: string; orgColumn: string; fresh: string[]; renumber: string[] };
+
+export type CopyIdentity = { id: string; email: string; name: string; isOwner: boolean };
+export type CopyOptions = {
+  /** The new organization's id (made here when left out). */
+  targetOrgId?: string;
+  /** The new login of each person: an email nobody else has and a password hash (the owner's is the launch's). */
+  login: (identity: CopyIdentity) => { email: string; password_hash: string; password_algo?: string };
+  /** Other values to map everywhere (the copier's own records naming the source, such as a sandbox instance id). */
+  also?: Record<string, string>;
+  /** Who the owner is in the source (their identity id), for `login`. */
+  ownerIdentityId?: string;
+  onProgress?: (step: string, detail?: Json) => void;
+};
+export type CopyResult = { org_id: string; ms: number; rows: Record<string, number>; objects: number; identities: Array<{ source: string; id: string; email: string; owner: boolean }>; timings: Record<string, number> };
+
+const ORG_COLUMNS = ["organization_id", "org_id", "owner_org_id"];
+const BATCH = 4000;
+const REWRITTEN = new Set(["text", "character varying", "character", "json", "jsonb", "ARRAY"]);
+const q = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+export class OrgCopyError extends Error {
+  code = "org_copy_refused";
+  statusCode = 409;
+  constructor(message: string, public details: Json = {}) { super(message); }
+}
+
+/** A new value for an id that is unique across every organization: same shape (prefix, separators, alphabet), derived from the new organization. */
+export function freshId(value: string, salt: string) {
+  const match = /^(.*?[_:.])?([A-Za-z0-9-]+)$/.exec(value);
+  const prefix = match ? match[1] || "" : "";
+  const tail = match ? match[2]! : value;
+  const hex = /^[0-9a-f-]+$/.test(tail), upper = /[A-Z]/.test(tail);
+  const alphabet = hex ? "0123456789abcdef" : upper ? "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" : "0123456789abcdefghijklmnopqrstuvwxyz";
+  let pool = createHash("sha256").update(`${salt}\0${value}`).digest();
+  let at = 0, out = "";
+  for (const ch of tail) {
+    if (ch === "-") { out += ch; continue; }
+    if (at >= pool.length) { pool = createHash("sha256").update(pool).digest(); at = 0; }
+    out += alphabet[pool[at++]! % alphabet.length];
+  }
+  return prefix + out;
+}
+
+/** The mapping applied to every copied text value: the organization id anywhere, then whole ids and emails. */
+class Rewriter {
+  tokens = new Map<string, string>();
+  exact = new Map<string, string>();
+  private exactPattern: RegExp | null = null;
+  constructor(public from: string, public to: string) {}
+  add(value: string, next: string) {
+    if (!value || value === next) return;
+    if (/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value)) this.tokens.set(value, next);
+    else { this.exact.set(value, next); this.exactPattern = null; }
+  }
+  rewrite(text: string) {
+    let out = text.includes(this.from) ? text.split(this.from).join(this.to) : text;
+    if (this.exact.size) {
+      this.exactPattern ??= new RegExp([...this.exact.keys()].sort((a, b) => b.length - a.length).map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+      out = out.replace(this.exactPattern, (found) => this.exact.get(found) ?? found);
+    }
+    if (this.tokens.size) out = out.replace(/[A-Za-z0-9][A-Za-z0-9_-]*/g, (token) => this.tokens.get(token) ?? token);
+    return out;
+  }
+}
+
+async function readSchema(client: PoolClient) {
+  const tables = new Map<string, Table>();
+  const columns = await client.query(`SELECT c.relname AS table, a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, t.typname AS udt, a.atthasdef AS has_default, a.attgenerated <> '' AS generated, a.attidentity <> '' AS identity,
+      COALESCE(pg_get_expr(d.adbin, d.adrelid), '') AS default_expr
+    FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_type t ON t.oid = a.atttypid
+    LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+    WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped AND NOT c.relispartition
+    ORDER BY c.relname, a.attnum`);
+  for (const row of columns.rows) {
+    if (row.generated) continue;
+    const table: Table = tables.get(row.table) || { name: row.table, columns: [], unique: [], references: new Set<string>() };
+    const type = String(row.type);
+    table.columns.push({ name: row.name, type, udt: String(row.udt), hasDefault: !!row.has_default, serial: !!row.identity || /nextval\(/.test(String(row.default_expr)) || /^(bigserial|serial)/.test(type) });
+    tables.set(row.table, table);
+  }
+  const unique = await client.query(`SELECT c.relname AS table, i.indisprimary AS primary, array_agg(a.attname::text ORDER BY k.ord) AS cols, bool_or(k.attnum = 0) AS expression
+    FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord) LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+    WHERE n.nspname = current_schema() AND i.indisunique GROUP BY c.relname, i.indexrelid, i.indisprimary`);
+  for (const row of unique.rows) if (!row.expression && tables.has(row.table)) tables.get(row.table)!.unique.push({ primary: !!row.primary, cols: (row.cols as string[]).filter(Boolean) });
+  const references = await client.query(`SELECT cl.relname AS table, rc.relname AS referenced FROM pg_constraint con
+    JOIN pg_class cl ON cl.oid = con.conrelid JOIN pg_class rc ON rc.oid = con.confrelid JOIN pg_namespace n ON n.oid = cl.relnamespace
+    WHERE con.contype = 'f' AND n.nspname = current_schema()`);
+  for (const row of references.rows) if (row.table !== row.referenced) tables.get(row.table)?.references.add(row.referenced);
+  return tables;
+}
+
+/** Referenced tables before the tables that reference them. */
+function ordered(plans: Plan[]) {
+  const byName = new Map(plans.map((plan) => [plan.table.name, plan]));
+  const out: Plan[] = [], seen = new Set<string>();
+  const visit = (plan: Plan) => {
+    if (seen.has(plan.table.name)) return;
+    seen.add(plan.table.name);
+    for (const name of plan.table.references) { const ref = byName.get(name); if (ref) visit(ref); }
+    out.push(plan);
+  };
+  for (const plan of plans) visit(plan);
+  return out;
+}
+
+function placeholders(sql: string) {
+  const out = sql.replace(/:org\b/g, "$1::text").replace(/:rollout\b/g, "$2::text");
+  // Every statement is given the source organization as $1, used or not.
+  return out.includes("$1") ? out : `$1::text IS NOT NULL AND (${out})`;
+}
+
+/** What the copy will do with each table of this database; refuses on any table without a rule. */
+function planTables(tables: Map<string, Table>) {
+  const missing: string[] = [], plans: Plan[] = [];
+  for (const table of tables.values()) {
+    const rule = TABLE_RULES[table.name];
+    if (!rule) { missing.push(table.name); continue; }
+    if (rule.copy !== "copy") continue;
+    const names = new Set(table.columns.map((column) => column.name));
+    const orgColumn = ORG_COLUMNS.find((name) => names.has(name)) || "";
+    if (!rule.where && !orgColumn) { missing.push(`${table.name} (no organization column and no where)`); continue; }
+    const where = rule.where ? placeholders(rule.where) : `${q(orgColumn)} = $1`;
+    const fresh = new Set<string>(), renumber = new Set<string>();
+    for (const key of table.unique) {
+      if (orgColumn && key.cols.includes(orgColumn)) continue;
+      if (key.cols.length !== 1) continue;
+      const column = table.columns.find((item) => item.name === key.cols[0])!;
+      if (column.serial) renumber.add(column.name);
+      else if (REWRITTEN.has(column.type.replace(/\(.*$/, "")) || column.type === "text") fresh.add(column.name);
+    }
+    plans.push({ table, rule, where, orgColumn, fresh: [...fresh], renumber: [...renumber] });
+  }
+  if (missing.length) throw new OrgCopyError(`These tables have no clone rule (platform/org-copy/rules.ts): ${missing.sort().join(", ")}.`, { missing });
+  return ordered(plans);
+}
+
+function selectList(table: Table, skip: string[] = []) {
+  return table.columns.filter((column) => !skip.includes(column.name)).map((column) => column.type === "bytea" ? `encode(${q(column.name)}, 'hex')` : `${q(column.name)}::text`).join(", ");
+}
+
+/** Writes rows (every value as text, bytea as hex) with one statement per batch. */
+async function insertRows(client: PoolClient, table: Table, columns: Column[], rows: Array<Array<string | null>>) {
+  if (!rows.length) return;
+  const arrays = columns.map((_, index) => rows.map((row) => row[index] ?? null));
+  const casts = columns.map((column, index) => column.type === "bytea" ? `decode(u.c${index}, 'hex')` : `u.c${index}::${column.type}`);
+  await client.query(`INSERT INTO ${q(table.name)} (${columns.map((column) => q(column.name)).join(", ")})
+    SELECT ${casts.join(", ")} FROM unnest(${columns.map((_, index) => `$${index + 1}::text[]`).join(", ")}) AS u(${columns.map((_, index) => `c${index}`).join(", ")})`, arrays);
+}
+
+async function* batches(client: PoolClient, sql: string, values: unknown[]) {
+  const cursor = `org_copy_${randomBytes(4).toString("hex")}`;
+  await client.query(`DECLARE ${cursor} NO SCROLL CURSOR FOR ${sql}`, values);
+  try {
+    for (;;) {
+      const result = await client.query({ text: `FETCH ${BATCH} FROM ${cursor}`, rowMode: "array" });
+      if (!result.rows.length) break;
+      yield result.rows as Array<Array<string | null>>;
+    }
+  } finally { await client.query(`CLOSE ${cursor}`).catch(() => undefined); }
+}
+
+/**
+ * Copies one organization into a new one. Throws before writing anything if a store has no rule. The new
+ * organization's record keeps the source's name; the caller names it.
+ */
+export async function copyOrganization(sourceOrgId: string, options: CopyOptions): Promise<CopyResult> {
+  if (env.isProduction) throw new OrgCopyError("Organizations are copied on development only.");
+  if (!isFirstMeasurePostgresEnabled()) throw new OrgCopyError("Copying an organization needs PostgreSQL storage.");
+  const started = Date.now();
+  const timings: Record<string, number> = {};
+  let mark = Date.now();
+  const lap = (name: string) => { timings[name] = Date.now() - mark; mark = Date.now(); options.onProgress?.(name, { ms: timings[name] }); };
+  const target = options.targetOrgId || `org_${randomBytes(8).toString("hex")}`;
+  const salt = target;
+  const { platformRolloutConfigurationKey } = await import("../capabilities.js");
+  const rollout = platformRolloutConfigurationKey(sourceOrgId);
+  const map = new Rewriter(sourceOrgId, target);
+  map.add(rollout, platformRolloutConfigurationKey(target));
+  for (const [from, to] of Object.entries(options.also || {})) map.add(from, to);
+  const rows: Record<string, number> = {};
+  const identities: CopyResult["identities"] = [];
+
+  await withPostgresClient(async (client) => {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
+    try {
+      await client.query("SET LOCAL statement_timeout = 0");
+      const tables = await readSchema(client);
+      const plans = planTables(tables);
+      const exists = await client.query("SELECT document FROM platform_organizations WHERE id = $1", [sourceOrgId]);
+      if (!exists.rows[0]) throw new OrgCopyError(`There is no organization ${sourceOrgId} to copy.`);
+      if ((await client.query("SELECT 1 FROM platform_organizations WHERE id = $1", [target])).rows[0]) throw new OrgCopyError(`Organization ${target} already exists.`);
+
+      // Collections: each needs a rule.
+      const collections = (await client.query("SELECT collection, count(*)::int AS n FROM platform_documents WHERE organization_id = $1 GROUP BY collection", [sourceOrgId])).rows as Array<{ collection: string; n: number }>;
+      const unknown = collections.filter((row) => !COLLECTION_RULES[row.collection]).map((row) => row.collection);
+      if (unknown.length) throw new OrgCopyError(`These collections have no clone rule (platform/org-copy/rules.ts): ${unknown.join(", ")}.`, { missing: unknown });
+      const plain = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && !rule.only).map(([name]) => name);
+      const filtered = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && rule.only) as Array<[string, { only: string }]>;
+      const documents = plans.find((plan) => plan.table.name === "platform_documents");
+      if (documents) documents.where = `organization_id = $1 AND (collection = ANY('{${plain.join(",")}}'::text[])${filtered.map(([name, rule]) => ` OR (collection = '${name}' AND (${rule.only}))`).join("")})`;
+
+      // Stores the copy cannot place: refused if the source uses them.
+      for (const [name, rule] of Object.entries(TABLE_RULES)) {
+        if (rule.copy !== "unsupported" || !tables.has(name)) continue;
+        const columns = new Set(tables.get(name)!.columns.map((column) => column.name));
+        const where = rule.where ? placeholders(rule.where) : columns.has("organization_id") ? "organization_id = $1" : "";
+        if (!where) continue;
+        const used = await client.query(`SELECT 1 FROM ${q(name)} WHERE ${where} LIMIT 1`, where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId]);
+        if (used.rows[0]) throw new OrgCopyError(`The organization has rows in ${name}, which a copy does not support: ${rule.why}`, { table: name });
+      }
+      lap("plan");
+
+      // The mapping: logins, then every id that is unique across organizations, then fresh public ids.
+      const people = await client.query(`SELECT id, email, document FROM platform_identities WHERE ${placeholders(String((TABLE_RULES.platform_identities as { where: string }).where))}`, [sourceOrgId]);
+      const logins = new Map<string, { email: string; password_hash: string; password_algo?: string }>();
+      for (const person of people.rows) {
+        const doc = person.document as Json;
+        const id = freshId(String(person.id), salt);
+        const login = options.login({ id: String(person.id), email: String(person.email), name: String(doc.name || ""), isOwner: person.id === options.ownerIdentityId });
+        logins.set(String(person.id), login);
+        map.add(String(person.id), id);
+        map.add(String(person.email), login.email);
+        identities.push({ source: String(person.id), id, email: login.email, owner: person.id === options.ownerIdentityId });
+      }
+      for (const plan of plans) {
+        if (["platform_identities", "platform_organizations", "document_signing_ledger"].includes(plan.table.name)) continue;
+        for (const column of plan.fresh) {
+          const values = await client.query({ text: `SELECT DISTINCT ${q(column)}::text FROM ${q(plan.table.name)} WHERE ${plan.where}`, values: plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId], rowMode: "array" });
+          for (const [value] of values.rows as Array<[string | null]>) {
+            if (!value || value === sourceOrgId || map.tokens.has(value) || map.exact.has(value)) continue;
+            if (value.length < 10 || /^[a-z]+$/.test(value)) throw new OrgCopyError(`${plan.table.name}.${column} holds '${value}', too short or plain to rewrite safely as an id; give the table a rule.`, { table: plan.table.name, column });
+            map.add(value, freshId(value, salt));
+          }
+        }
+      }
+      for (const [collection, rule] of Object.entries(COLLECTION_RULES)) {
+        if (rule.copy !== "copy" || !rule.fresh?.length) continue;
+        for (const field of rule.fresh) {
+          const values = await client.query({ text: "SELECT DISTINCT document->'data'->>$3 FROM platform_documents WHERE organization_id = $1 AND collection = $2", values: [sourceOrgId, collection, field], rowMode: "array" });
+          for (const [value] of values.rows as Array<[string | null]>) if (value && value.length >= 10) map.add(value, freshId(value, salt));
+        }
+      }
+      lap("map");
+
+      const { digest } = await import("../../documents/signing/model.js");
+      for (const plan of plans) {
+        const table = plan.table;
+        const params = plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId];
+        if (table.name === "document_signing_ledger") continue;
+        const columns = table.columns.filter((column) => !plan.renumber.includes(column.name));
+        const rewritten = columns.map((column) => REWRITTEN.has(column.type.replace(/\(.*$/, "")) || column.type.endsWith("[]") && /^(text|character)/.test(column.type));
+        const order = plan.rule.then === "document_revisions" ? " ORDER BY subject_type, subject_id, seq" : "";
+        let count = 0;
+        const revisions = plan.rule.then === "document_revisions" ? await revisionRewriter(columns, map) : null;
+        const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, map) : null;
+        for await (const batch of batches(client, `SELECT ${selectList(table, plan.renumber)} FROM ${q(table.name)} WHERE ${plan.where}${order}`, params)) {
+          const out = batch.map((row) => {
+            const next = row.map((value, index) => value !== null && rewritten[index] ? map.rewrite(value) : value);
+            if (table.name === "platform_identities") identityRow(columns, next, logins, sourceOrgId, target, map);
+            if (table.name === "document_signing_packages") keepSealed(columns, row, next, digest);
+            revisions?.(next);
+            heads?.(next);
+            return next;
+          });
+          await insertRows(client, table, columns, out);
+          count += out.length;
+        }
+        if (count) rows[table.name] = count;
+      }
+      lap("rows");
+
+      // The signing ledger last, so its lock is held only for the moment before commit.
+      const ledger = plans.find((plan) => plan.table.name === "document_signing_ledger");
+      if (ledger) rows.document_signing_ledger = await appendLedger(client, sourceOrgId, target, map);
+      await client.query("COMMIT");
+      lap("commit");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    }
+  });
+
+  let objects = 0;
+  try { objects = await copyObjects(sourceOrgId, target, map); }
+  catch (error) { await deleteOrganizationData(target).catch(() => undefined); throw error; }
+  lap("objects");
+  return { org_id: target, ms: Date.now() - started, rows, objects, identities, timings };
+}
+
+/** A person's new login: their new email and password, no phone, only this organization's membership. */
+function identityRow(columns: Column[], row: Array<string | null>, logins: Map<string, { email: string; password_hash: string; password_algo?: string }>, source: string, target: string, map: Rewriter) {
+  const at = (name: string) => columns.findIndex((column) => column.name === name);
+  const doc = JSON.parse(String(row[at("document")])) as Json;
+  const sourceId = [...map.tokens.entries()].find(([, next]) => next === row[at("id")])?.[0] || "";
+  const login = logins.get(sourceId);
+  if (!login) throw new OrgCopyError(`No new login for ${sourceId}.`);
+  const memberships = (Array.isArray(doc.memberships) ? doc.memberships : []).filter((entry) => (entry as Json).organization_id === target);
+  Object.assign(doc, { email: login.email, email_normalized: login.email, password_hash: login.password_hash, password_algo: login.password_algo || doc.password_algo, phone: "", phone_normalized: "", memberships, last_login_at: null,
+    metadata: { ...(doc.metadata as Json || {}), org_copy: { source_organization_id: source, organization_id: target, source_identity_id: sourceId } } });
+  row[at("document")] = JSON.stringify(doc);
+  if (at("email") >= 0) row[at("email")] = login.email;
+  if (at("phone_normalized") >= 0) row[at("phone_normalized")] = "";
+}
+
+/**
+ * A signing package's sealed parts (what was signed, its hashes, the PDFs) stay exactly as signed when rewriting them
+ * would change the accepted content hash: the copy's signatures then verify against what was really signed, which
+ * shows the source's name where the signed pages printed it.
+ */
+function keepSealed(columns: Column[], original: Array<string | null>, row: Array<string | null>, digest: (value: unknown) => string) {
+  const at = columns.findIndex((column) => column.name === "value_json");
+  if (at < 0 || original[at] === null) return;
+  const before = JSON.parse(String(original[at])) as Json, after = JSON.parse(String(row[at])) as Json;
+  if (!before.content_hash || digest({ content: after.content, signers: after.signers, fields: after.fields, disclosure: after.disclosure }) === before.content_hash) return;
+  for (const key of ["content", "content_hash", "source_hash", "source", "signers", "fields", "disclosure", "review_pdf", "final_pdf", "final_pdf_hash", "receipts", "seal"]) if (key in before) after[key] = before[key];
+  row[at] = JSON.stringify(after);
+}
+
+/** Revision payloads rewritten with the copy's ids and their checksums recomputed over the rebuilt state, in chain order. */
+async function revisionRewriter(columns: Column[], map: Rewriter) {
+  const { decodePayload, encodePayload } = await import("../../documents/versions/codec.js");
+  const { applyPatch } = await import("../../documents/versions/patch.js");
+  const { stateChecksum } = await import("../../documents/versions/history.js");
+  const at = (name: string) => columns.findIndex((column) => column.name === name);
+  let subject = "", state: unknown = null, chain = 0;
+  return (row: Array<string | null>) => {
+    const key = `${row[at("subject_type")]}\0${row[at("subject_id")]}`;
+    if (key !== subject) { subject = key; state = null; chain = 0; }
+    const encoding = String(row[at("encoding")]);
+    const value = JSON.parse(map.rewrite(JSON.stringify(decodePayload(Buffer.from(String(row[at("payload")]), "hex"), encoding))));
+    const checkpoint = row[at("kind")] === "checkpoint";
+    state = checkpoint ? value : applyPatch(state, value);
+    const payload = encodePayload(value, encoding as never);
+    chain = checkpoint ? 0 : chain + payload.length;
+    row[at("payload")] = payload.toString("hex");
+    row[at("checksum")] = stateChecksum(state);
+    row[at("state_bytes")] = String(Buffer.byteLength(JSON.stringify(state), "utf8"));
+    row[at("stored_bytes")] = String(payload.length);
+    if (at("chain_bytes") >= 0) row[at("chain_bytes")] = String(chain);
+  };
+}
+
+async function headRewriter(columns: Column[], map: Rewriter) {
+  const { decodePayload, encodePayload } = await import("../../documents/versions/codec.js");
+  const at = (name: string) => columns.findIndex((column) => column.name === name);
+  return (row: Array<string | null>) => {
+    const encoding = String(row[at("encoding")]);
+    for (const name of ["state", "parent_state"]) {
+      const value = row[at(name)];
+      if (value === null || value === undefined) continue;
+      row[at(name)] = encodePayload(JSON.parse(map.rewrite(JSON.stringify(decodePayload(Buffer.from(value, "hex"), encoding)))), encoding as never).toString("hex");
+    }
+  };
+}
+
+/** The source's ledger entries, appended to the head of the one chain as the copy's own, under the ledger's lock. */
+async function appendLedger(client: PoolClient, source: string, target: string, map: Rewriter) {
+  const { ledgerEntryHash, GENESIS } = await import("../../documents/signing/ledger.js");
+  const entries = (await client.query("SELECT * FROM document_signing_ledger WHERE organization_id = $1 ORDER BY seq", [source])).rows;
+  if (!entries.length) return 0;
+  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["platform-store:document_signing:ledger"]);
+  const head = (await client.query("SELECT seq, entry_hash FROM document_signing_ledger ORDER BY seq DESC LIMIT 1")).rows[0];
+  let seq = head ? Number(head.seq) : 0, prev = head ? String(head.entry_hash) : GENESIS;
+  const rows: Array<Array<string>> = [];
+  for (const entry of entries) {
+    const base = { seq: ++seq, organization_id: target, package_id: map.rewrite(String(entry.package_id)), kind: entry.kind, subject_hash: String(entry.subject_hash),
+      payload: JSON.parse(map.rewrite(String(entry.payload_json))), created_at: String(entry.created_at), prev_hash: prev };
+    const hash = ledgerEntryHash(base);
+    rows.push([String(base.seq), target, base.package_id, base.kind, base.subject_hash, JSON.stringify(base.payload), base.created_at, prev, hash]);
+    prev = hash;
+  }
+  const names = ["seq", "organization_id", "package_id", "kind", "subject_hash", "payload_json", "created_at", "prev_hash", "entry_hash"];
+  const cols = names.map((name, index) => rows.map((row) => row[index]));
+  await client.query(`INSERT INTO document_signing_ledger (${names.join(", ")}) SELECT u.c0::integer, ${names.slice(1).map((_, index) => `u.c${index + 1}`).join(", ")} FROM unnest(${names.map((_, index) => `$${index + 1}::text[]`).join(", ")}) AS u(${names.map((_, index) => `c${index}`).join(", ")})`, cols);
+  return rows.length;
+}
+
+function localRoot(kind: string) {
+  return kind === "messaging" ? env.messagingStorageRoot : env.platformStorageRoot;
+}
+
+/** Stored files: server-side copies in object storage, or file copies under the storage roots (metadata rewritten). */
+async function copyObjects(source: string, target: string, map: Rewriter) {
+  const { isSpacesArtifactStorageEnabled, copySharedObjectPrefix } = await import("../../src/storage/project_artifacts.js");
+  let copied = 0;
+  for (const prefix of OBJECT_PREFIXES) {
+    if (isSpacesArtifactStorageEnabled()) {
+      copied += await copySharedObjectPrefix(prefix.key.replace(":org", source).replace(/\/$/, ""), prefix.key.replace(":org", target).replace(/\/$/, ""));
+      continue;
+    }
+    const kind = prefix.local.slice(0, prefix.local.indexOf(":")), relative = prefix.local.slice(prefix.local.indexOf(":") + 1);
+    const from = path.resolve(localRoot(kind), relative.replace(":org", source));
+    const to = path.resolve(localRoot(kind), relative.replace(":org", target));
+    if (!(await stat(from).catch(() => null))) continue;
+    await cp(from, to, { recursive: true, errorOnExist: false });
+    copied += await rewriteJsonFiles(to, map);
+  }
+  return copied;
+}
+
+async function rewriteJsonFiles(dir: string, map: Rewriter): Promise<number> {
+  let files = 0;
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files += await rewriteJsonFiles(full, map);
+    else { files += 1; if (entry.name.endsWith(".json")) await writeFile(full, map.rewrite(await readFile(full, "utf8"))); }
+  }
+  return files;
+}
+
+/**
+ * Removes every row an organization has in the stores the clone rules know (copied and skipped alike), the logins a
+ * copy made for it, and its stored files. For copied organizations and other development organizations; the
+ * organization record goes last.
+ */
+export async function deleteOrganizationData(orgId: string) {
+  if (env.isProduction) throw new OrgCopyError("Organizations are removed this way on development only.");
+  if (!isFirstMeasurePostgresEnabled()) return { rows: 0 };
+  let removed = 0;
+  await withPostgresClient(async (client) => {
+    await client.query("BEGIN");
+    try {
+      const tables = await readSchema(client);
+      const rollout = (await import("../capabilities.js")).platformRolloutConfigurationKey(orgId);
+      const plans = [...tables.values()].map((table) => {
+        const rule = TABLE_RULES[table.name];
+        if (!rule || rule.copy === "global" || rule.copy === "unsupported") return null;
+        const names = new Set(table.columns.map((column) => column.name));
+        if (["platform_identities", "platform_sessions", "platform_organizations"].includes(table.name)) return null;
+        const where = rule.copy === "copy" && rule.where ? placeholders(rule.where) : ORG_COLUMNS.filter((name) => names.has(name)).map((name) => `${q(name)} = $1`).join(" OR ");
+        return where ? { table, where } : null;
+      }).filter(Boolean) as Array<{ table: Table; where: string }>;
+      // Children first.
+      const order = ordered(plans.map((plan) => ({ table: plan.table, rule: { copy: "copy" }, where: plan.where, orgColumn: "", fresh: [], renumber: [] }) as Plan)).reverse();
+      for (const plan of order) {
+        if (plan.table.name === "document_signing_ledger") continue;
+        const result = await client.query(`DELETE FROM ${q(plan.table.name)} WHERE ${plan.where}`, plan.where.includes("$2") ? [orgId, rollout] : [orgId]);
+        removed += result.rowCount || 0;
+      }
+      const made = await client.query("SELECT id FROM platform_identities WHERE document->'metadata'->'org_copy'->>'organization_id' = $1", [orgId]);
+      const ids = made.rows.map((row) => String(row.id));
+      if (ids.length) {
+        await client.query("DELETE FROM platform_sessions WHERE identity_id = ANY($1::text[])", [ids]);
+        removed += (await client.query("DELETE FROM platform_identities WHERE id = ANY($1::text[])", [ids])).rowCount || 0;
+      }
+      await client.query("DELETE FROM platform_organizations WHERE id = $1", [orgId]);
+      await client.query("COMMIT");
+    } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+  });
+  const { isSpacesArtifactStorageEnabled, deleteSharedObjectPrefix } = await import("../../src/storage/project_artifacts.js");
+  for (const prefix of OBJECT_PREFIXES) {
+    if (isSpacesArtifactStorageEnabled()) await deleteSharedObjectPrefix(prefix.key.replace(":org", orgId).replace(/\/$/, "")).catch(() => 0);
+    else { const kind = prefix.local.slice(0, prefix.local.indexOf(":")), relative = prefix.local.slice(prefix.local.indexOf(":") + 1); await rm(path.resolve(localRoot(kind), relative.replace(":org", orgId)), { recursive: true, force: true }); }
+  }
+  return { rows: removed };
+}

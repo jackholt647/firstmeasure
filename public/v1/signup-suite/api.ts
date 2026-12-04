@@ -35,9 +35,9 @@ export async function resumeStoppedSuiteHistories() {
 
 function scheduleStoppedHistoryResume(app: FastifyInstance) {
   if (env.isProduction || env.isTest) return;
-  // Then the pool of ready demo companies is kept full, one build at a time (pool.ts).
+  // Then each master demo company is kept current, one build at a time (master.ts).
   const sweep = () => { void resumeStoppedSuiteHistories().then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Demo histories resumed after a restart"); }, (error) => app.log.warn(error, "Demo history resume sweep failed; it runs again"))
-    .then(() => import("./pool.js")).then((pool) => pool.refillPool()).then((refill) => { if (refill && (refill.started || refill.removed.length)) app.log.info({ refill }, "Signup Suite demo pool refilled"); }, (error) => app.log.warn(error, "Signup Suite demo pool refill failed; it runs again")); };
+    .then(() => import("./master.js")).then((masters) => masters.ensureMasters()).then((result) => { if (result && (result.started || result.removed.length || result.error)) app.log.info({ result }, "Signup Suite master companies"); }, (error) => app.log.warn(error, "Signup Suite master sweep failed; it runs again")); };
   // A worker stopped by this restart is judged gone once its heartbeat is stale (90 s), so the first look waits for that.
   const first = setTimeout(sweep, 100_000), every = setInterval(sweep, 120_000);
   first.unref(); every.unref();
@@ -87,7 +87,7 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
       trades: TRADES,
       logo_max_bytes: LOGO_MAX_BYTES,
       instances: await listInstances(),
-      pool: await import("./pool.js").then((pool) => pool.poolSummary()).catch(() => null),
+      masters: await import("./master.js").then((masters) => masters.masterSummary()).catch(() => null),
       csrf_cookie: `${env.platformSessionCookieName}_csrf`
     };
   });
@@ -97,13 +97,15 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   // { layer: "signup" | "org" | "configured", preset_id?, workflow_id?, incoming?, signup?, setup?, label?, organization? }
   // A logo comes in the body (base64, at most 4 MB), hence the larger limit.
   app.post("/launch", { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
-    // Answers once the organization exists (or a ready demo company is claimed); a Fully set up setup goes on in the
-    // background and its progress is read from /instances/:id/demo-history.
+    // Answers once the launch is recorded; a Fully set up setup, or a copy of a master company, goes on in the background
+    // and its progress is read from /instances/:id/demo-history. A copy signs in through /instances/:id/open when done.
     const result = await launch(body(request), { background: true });
-    setPlatformAuthCookies(request, reply, result.authContext.sessionId, result.authContext.csrfToken);
-    await rememberPlatformAccount(request, reply, result.authContext);
-    const { password: _password, ...instance } = result.testOrg;
-    return { ok: true, instance, redirect: result.redirect, setup_report: result.setup_report, claimed: result.claimed === true, ...(result.setup ? { setup: result.setup } : {}), ...(result.org_name ? { org_name: result.org_name, name_suffixed: result.name_suffixed } : {}), auth: publicAuthContext(result.authContext) };
+    if (result.authContext) {
+      setPlatformAuthCookies(request, reply, result.authContext.sessionId, result.authContext.csrfToken);
+      await rememberPlatformAccount(request, reply, result.authContext);
+    }
+    const { password: _password, ...instance } = result.testOrg as Record<string, unknown>;
+    return { ok: true, instance, redirect: result.redirect, setup_report: result.setup_report, copied: result.copied === true, ...(result.setup ? { setup: result.setup } : {}), ...(result.org_name ? { org_name: result.org_name, name_suffixed: result.name_suffixed } : {}), ...(result.authContext ? { auth: publicAuthContext(result.authContext) } : {}) };
   });
   app.get("/instances", async () => ({ ok: true, instances: await listInstances() }));
   app.get("/instances/:id", async (request) => ({ ok: true, ...(await readInstance(param(request, "id"))) }));
@@ -112,19 +114,22 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   app.get("/instances/:id/demo-history", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request, reply) => {
     const record = await sandboxStore.readTestOrg(param(request, "id"));
     if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
-    // While the launch's setup runs in the background (the demo company, before its history starts), say so.
-    const setup = (record.suite as Record<string, any>).setup || {};
-    return { ok: true, history: await (await import("../development/demo-history/index.js")).demoHistoryStatus(String(record.org_id)), ...(setup.status ? { setup: { status: setup.status, started_at: setup.started_at || "", ...(setup.error ? { error: setup.error } : {}) } } : {}) };
+    // While the launch's setup runs in the background (the demo company before its history starts, or a copy of the
+    // master), say so; a copy's history is the master's, read once the copy is done.
+    const suite = record.suite as Record<string, any>;
+    const setup = suite.setup || {};
+    const copying = suite.copy && setup.status !== "complete";
+    const history = copying ? { status: "idle", done: 0, total: 0, started_at: "", finished_at: "" } : await (await import("../development/demo-history/index.js")).demoHistoryStatus(String(record.org_id));
+    return { ok: true, history, ...(setup.status ? { setup: { status: setup.status, started_at: setup.started_at || "", ...(setup.finished_at ? { finished_at: setup.finished_at } : {}), ...(setup.error ? { error: setup.error } : {}), ...(suite.copy ? { copy: true, seconds: suite.copy.seconds || 0 } : {}) } } : {}) };
   });
-  // The pool of ready demo companies (pool.ts): how many are ready and building, Refill, and its size.
-  app.get("/pool", async () => ({ ok: true, pool: await (await import("./pool.js")).poolSummary() }));
-  app.post("/pool/refill", async () => {
-    const pool = await import("./pool.js");
-    // Starting a build creates an organization (seconds): it goes on after the answer.
-    void pool.refillPool().catch(() => null);
-    return { ok: true, pool: await pool.poolSummary() };
+  // The master demo companies (master.ts): the one each launch copies, the one building, and Rebuild. Rebuild answers
+  // with what the sweep did (started, waiting for another build, busy) so the Suite can say why nothing builds.
+  app.get("/master", async () => ({ ok: true, masters: await (await import("./master.js")).masterSummary() }));
+  app.post("/master/rebuild", async () => {
+    const masters = await import("./master.js");
+    const result = await masters.ensureMasters({ force: true });
+    return { ok: true, result, masters: await masters.masterSummary() };
   });
-  app.post("/pool/size", async (request) => ({ ok: true, pool: await (await import("./pool.js")).setPoolSize(body(request).size) }));
   // Resume a Fully set up launch's demo history that stopped, as the organization's owner.
   app.post("/instances/:id/demo-history/resume", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request, reply) => {
     const record = await sandboxStore.readTestOrg(param(request, "id"));
@@ -143,6 +148,9 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   app.post("/instances/:id/open", async (request, reply) => {
     const record = await sandboxStore.readTestOrg(param(request, "id"));
     if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
+    // A master is only ever copied; a copy still being made has nothing to open yet.
+    if ((record.suite as Record<string, any>).master) return reply.code(409).send({ ok: false, error: "The master company is never opened; launch a copy of it." });
+    if ((record.suite as Record<string, any>).copy && (record.suite as Record<string, any>).setup?.status !== "complete") return reply.code(409).send({ ok: false, error: "This company is still being copied." });
     const ctx = await loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: String(record.org_id), metadata: { source: "signup_suite_open", sandbox_instance_id: record.id } });
     setPlatformAuthCookies(request, reply, ctx.sessionId, ctx.csrfToken);
     await rememberPlatformAccount(request, reply, ctx);

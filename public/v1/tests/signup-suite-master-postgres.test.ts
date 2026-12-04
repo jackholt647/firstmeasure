@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+// docs/architecture/signup-journey.md, "Master company and copies": a Fully set up launch that matches a ready master
+// is a copy of it, with the launch's name and logo and its own owner login; the master is never listed or opened, and
+// deleting the copy leaves the master whole. A stand-in master (an org launch marked finished) keeps this quick; the
+// copy itself is checked in depth by org-copy-postgres.test.ts. PostgreSQL only:
+//   node tests/run-embedded-postgres.mjs tests/signup-suite-master-postgres.test.ts
+test("a Fully set up launch copies the ready master, takes the launch's name and logo, and never shows the master", { skip: !process.env.TEST_POSTGRES_URL, timeout: 600_000 }, async () => {
+  const url = String(process.env.TEST_POSTGRES_URL);
+  const root = await mkdtemp(path.join(os.tmpdir(), "suite-master-pg-"));
+  Object.assign(process.env, Object.fromEntries(["PLATFORM", "PRICEBOOK", "SIGNUP_SANDBOX", "MESSAGING", "CHANNELS", "CALLS"].map((key) => [key + "_STORAGE_ROOT", path.join(root, key.toLowerCase())])));
+  Object.assign(process.env, { FIRSTMATE_ENV: "development", NODE_ENV: "test", FIRSTMEASURE_DATA_ENVIRONMENT: "development", PLATFORM_HEARTBEAT_DISABLED: "1", EMAIL_OUTBOUND_DISABLED: "1", PLATFORM_SESSION_SECRET: "suite-master-test-secret", FIRSTMEASURE_STORAGE_ROOT: path.join(root, "fm"), INTERNAL_STORAGE_ROOT: path.join(root, "internal"),
+    FIRSTMEASURE_DATABASE_MODE: "postgres", DATABASE_URL: url, DATABASE_ADMIN_URL: url, POSTGRES_POOL_MAX: "8", POSTGRES_AUTO_MIGRATE: "true", POSTGRES_ALLOW_EMPTY_IMPORT: "true", FIRSTMEASURE_JOB_WORKERS: "0" });
+  await import("../platform/capability_defs.js");
+  await import("../platform/widgets/catalog.js");
+  const { saveLibraryEntry } = await import("../platform/capability-library.js");
+  const suite = await import("../signup-suite/service.js");
+  const masters = await import("../signup-suite/master.js");
+  const { sandboxStore } = await import("../signup-sandbox/storage.js");
+  const { saveStatus } = await import("../development/demo-history/status.js");
+  const storage = await import("../platform/storage.js");
+  const home = process.cwd();
+  process.chdir(root);
+  try {
+    const author = { kind: "person" as const, id: "operator@1m8.test" };
+    await saveLibraryEntry("signup_suite_preset", "test_master_org", { title: "Org", layer: "signup", signup: { variables: {}, app_flags: {}, settings: {} } }, author);
+    await saveLibraryEntry("signup_suite_preset", "test_demo_default", { title: "Demo company", layer: "configured", tags: ["default"], signup: { variables: {}, app_flags: {}, settings: {} }, setup: { synthetic: { company: "roofing", categories: { projects: true } } } }, author);
+    const [target] = await masters.masterTargets();
+    assert.ok(target, "the default Fully set up preset is a master target");
+    assert.equal(target!.id, "test_demo_default");
+
+    // No master yet: the launch would build live, and the preview says so.
+    const plan = (await suite.planLaunch(target!.input)).plan as unknown as Record<string, unknown>;
+    assert.equal(await masters.readyMaster(plan as never), null);
+    assert.equal((await masters.masterAvailability(plan as never))?.ready, 0);
+
+    // The sweep builds the master (a stand-in: an org launch with a finished history, as a real build ends).
+    let builtOrg = "";
+    const swept = await masters.ensureMasters({ build: async () => {
+      const launched = await suite.launch({ layer: "org", preset_id: "test_master_org", organization: { name: "Master Roofing" } });
+      const record = (await sandboxStore.readTestOrg(String(launched.testOrg.id)))!;
+      await sandboxStore.saveTestOrg({ ...record, suite: { ...(record.suite as Record<string, unknown>), master: { key: target!.key, target: target!.id }, setup: { status: "complete" } } });
+      builtOrg = String(record.org_id);
+      const at = new Date().toISOString();
+      await saveStatus(builtOrg, { status: "complete", done: 1, total: 1, started_at: at, finished_at: at });
+      await storage.upsertDocument(builtOrg, "projects", { id: "project_master_one", data: { title: "Master project" } });
+      return String(record.id);
+    } });
+    assert.ok(swept.started, JSON.stringify(swept));
+    const ready = await masters.readyMaster(plan as never);
+    assert.equal(ready?.org_id, builtOrg);
+    assert.deepEqual(await masters.ensureMasters({ build: async () => { throw new Error("nothing is due"); } }), { removed: [], fresh: true }, "a fresh master is not rebuilt");
+    const summary = await masters.masterSummary();
+    assert.equal(summary.targets[0]?.master?.id, ready?.id);
+    assert.match(String(summary.last_sweep?.result || ""), /\S/, "the sweep says what it did");
+
+    // The launch copies it: the launch's name and logo, its own owner login, the master's data.
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const launched = await suite.launch({ ...target!.input, organization: { name: "Copy Roofing", logo: { filename: "logo.png", content_type: "image/png", data_base64: png } } });
+    assert.equal(launched.copied, true);
+    assert.equal(launched.setup, "complete");
+    assert.equal(launched.org_name, "Copy Roofing");
+    const copyOrg = String(launched.testOrg.org_id);
+    assert.notEqual(copyOrg, builtOrg);
+    assert.equal(launched.authContext?.orgId, copyOrg, "the owner signs in to the copy");
+    assert.equal((await storage.readOrganization(copyOrg) as Record<string, unknown>).name, "Copy Roofing");
+    assert.match(String(((await storage.readGlobal(copyOrg)).data as Record<string, any>).branding?.logo || ""), /\/media\/.+\/logo\?rev=/);
+    assert.equal(((await storage.readDocument(copyOrg, "projects", "project_master_one")).data as Record<string, unknown>).title, "Master project");
+    assert.equal((await storage.readOrganization(builtOrg) as Record<string, unknown>).name, "Master Roofing", "the master keeps its name");
+    const suiteRecord = (await sandboxStore.readTestOrg(String(launched.testOrg.id)))!.suite as Record<string, any>;
+    assert.equal(suiteRecord.copy.master, ready?.id);
+    assert.ok(suiteRecord.copy.ms >= 0 && suiteRecord.copy.rows > 0, JSON.stringify(suiteRecord.copy));
+
+    // The master is nobody's launch.
+    const listed = (await suite.listInstances()).map((entry) => entry.id);
+    assert.ok(listed.includes(String(launched.testOrg.id)));
+    assert.equal(listed.includes(String(ready?.id)), false, "the master is not listed");
+
+    // Deleting the copy removes its data and leaves the master.
+    await suite.deleteInstance(String(launched.testOrg.id));
+    assert.equal(await storage.readDocument(copyOrg, "projects", "project_master_one").catch(() => null), null);
+    assert.equal(((await storage.readDocument(builtOrg, "projects", "project_master_one")).data as Record<string, unknown>).title, "Master project");
+  } finally { process.chdir(home); }
+});

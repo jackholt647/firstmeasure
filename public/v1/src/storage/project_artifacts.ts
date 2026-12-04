@@ -1,6 +1,7 @@
 import { recordStorageOperation } from "./storage_metrics.js";
 import { beginArtifactWrite, finishArtifactWrite, catalogState, reconcileArtifactCatalog, catalogReadsEnabled } from "./artifact_catalog.js";
 import {
+  CopyObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
@@ -586,4 +587,45 @@ export async function deleteSharedObject(keyValue: string) {
   const match = /^projects\/([^/]+)\/(.+)$/.exec(keyValue);
   if (!match) return deleteSharedObjectRaw(keyValue);
   return catalogWrite(match[1]!, match[2]!, () => deleteSharedObjectRaw(keyValue), () => null);
+}
+
+/**
+ * Every shared object under one logical prefix (`platform/organizations/<org>/media/`), copied server-side to another
+ * prefix: copying an organization (platform/org-copy). The source objects are only read. Returns how many were copied.
+ */
+export async function copySharedObjectPrefix(fromPrefix: string, toPrefix: string, concurrency = 24) {
+  const from = objectKeyForPrefix(sharedPrefix(), fromPrefix) + "/";
+  const to = objectKeyForPrefix(sharedPrefix(), toPrefix) + "/";
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+  do {
+    const response = await client().send(new ListObjectsV2Command({ Bucket: env.spacesBucket, Prefix: from, ContinuationToken: continuationToken }));
+    for (const object of response.Contents ?? []) if (object.Key) keys.push(object.Key);
+    continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+  } while (continuationToken);
+  let next = 0;
+  const worker = async () => {
+    while (next < keys.length) {
+      const key = keys[next++]!;
+      await client().send(new CopyObjectCommand({ Bucket: env.spacesBucket, CopySource: `${env.spacesBucket}/${key.split("/").map(encodeURIComponent).join("/")}`, Key: to + key.slice(from.length) }));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, keys.length) }, worker));
+  return keys.length;
+}
+
+/** Every shared object under one logical prefix, deleted (a copied organization being removed). */
+export async function deleteSharedObjectPrefix(prefixValue: string, concurrency = 24) {
+  const prefix = objectKeyForPrefix(sharedPrefix(), prefixValue) + "/";
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+  do {
+    const response = await client().send(new ListObjectsV2Command({ Bucket: env.spacesBucket, Prefix: prefix, ContinuationToken: continuationToken }));
+    for (const object of response.Contents ?? []) if (object.Key) keys.push(object.Key);
+    continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+  } while (continuationToken);
+  let next = 0;
+  const worker = async () => { while (next < keys.length) await client().send(new DeleteObjectCommand({ Bucket: env.spacesBucket, Key: keys[next++]! })); };
+  await Promise.all(Array.from({ length: Math.min(concurrency, keys.length) }, worker));
+  return keys.length;
 }
