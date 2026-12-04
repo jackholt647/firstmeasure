@@ -10,21 +10,6 @@
   var cfg = root.__CUSTOMER_PORTAL || {};
   var mount = document.getElementById('customerPortalApp');
   if (!mount) return;
-  // Style variants to compare (GP-478): ?v=1..5 layers variants/vN.css and vN.js over the portal. No v, or v=0, is
-  // the portal as it is. The page's v is not the ?v= on its asset URLs.
-  var variant = (/^[1-5]$/.exec(new URLSearchParams(location.search).get('v') || '') || [''])[0];
-  if (variant) {
-    var variantBase = new URL('variants/v' + variant, (document.currentScript && document.currentScript.src) || location.href).href;
-    var bust = '?t=' + Date.now();
-    document.documentElement.setAttribute('data-cp-variant', variant);
-    var variantCss = document.createElement('link');
-    variantCss.rel = 'stylesheet';
-    variantCss.href = variantBase + '.css' + bust;
-    document.head.appendChild(variantCss);
-    var variantJs = document.createElement('script');
-    variantJs.src = variantBase + '.js' + bust;
-    document.head.appendChild(variantJs);
-  }
   var preview = cfg.preview === true || cfg.preview === 'true';
   var portalId = String(cfg.id || '');
   var cacheKey = 'fm_cp_brand:' + portalId;

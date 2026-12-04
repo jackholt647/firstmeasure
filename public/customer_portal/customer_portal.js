@@ -1144,7 +1144,7 @@
             ${cached?.workflow?.customer_complete === true && cleanText(cached.workflow.completion_message) ? '<div class="cp-doc-complete-note" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>' + escapeHtml(cached.workflow.completion_message) + '</span></div>' : ''}
             <div class="cp-doc-toolbar-actions">
               ${mode === 'hybrid' && phase === 'document' && documentHasWorkflowSelections(activeToken, active) ? `<button type="button" class="cp-doc-change-step" data-document-show-workflow="${escapeHtml(activeToken)}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_b6143b01996f97","Change selections") ?? "Change selections")}</span></button>` : ''}
-              ${pdfUrl ? `<a class="cp-doc-icon-btn" href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener" aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" title="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_4944e59816b60a","Download PDF") ?? "Download PDF")}"><i class="fa-solid fa-download" aria-hidden="true"></i></a>` : ''}
+              ${pdfUrl ? `<a class="cp-doc-icon-btn" href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener" aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_4944e59816b60a","Download PDF") ?? "Download PDF")}"><i class="fa-solid fa-download" aria-hidden="true"></i></a>` : ''}
             </div>
           </div>
           ${phase === 'workflow' ? `<section class="cp-doc-workflow-inline" data-inline-document-workflow="${escapeHtml(activeToken)}"><div class="cp-loading">${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_1552b0ceca5d2f","Loading your next step...") ?? "Loading your next step...")}</div></section>` : ''}
@@ -3211,14 +3211,13 @@
       </section>
     `;
   }
-  function projectSummaryHeader(displayName, address, contactRows){
+  function projectSummaryHeader(displayName, address){
     return `
       <section class="cp-project-summary">
         <div>
           <h1 class="cp-title">${escapeHtml(displayName)}</h1>
           ${address && !sameText(address, displayName) ? `<div class="cp-address">${escapeHtml(address)}</div>` : ''}
         </div>
-        ${contactRows ? `<aside class="cp-customer-card">${contactRows}</aside>` : ''}
       </section>
     `;
   }
@@ -3499,10 +3498,11 @@
         documentList(payload).length || tabList.some((tab) => tab.id === 'documents' || tab.sourceType === 'document_group') ? documentsWidget(payload, { compact: true }) : ''
       ].join('');
       return `
-        ${projectSummaryHeader(displayName, address, contactRows)}
+        ${projectSummaryHeader(displayName, address)}
         ${feedbackCard(payload)}
         <div class="cp-summary-layout${summaryWidgets ? '' : ' no-widgets'}">
           ${overviewPanel(payload, orgName)}
+          ${contactRows ? `<aside class="cp-customer-card">${contactRows}</aside>` : ''}
           ${summaryWidgets ? `<div class="cp-widget-grid">${summaryWidgets}</div>` : ''}
         </div>
         ${summaryExtensionPanel(cleanText(activeDescriptor.extensionPageId))}
@@ -3691,8 +3691,21 @@
     bindShareManager();
     // Idempotent: only starts the widget on the first render that has a grant.
     syncPortalChat();
-    // A style variant (?v=1..5, GP-478; boot.js loads it) may adjust the markup after each render.
-    try { root.CustomerPortalVariant?.afterRender?.(mount); } catch (error) {}
+    markPortalLayout();
+  }
+  // What the stylesheet cannot read cheaply (no broad :has()), set again after every render because render() resets
+  // the mount's className: whether the header names the project, whether the Summary shows, whether the contact card
+  // sits under the next steps, and how far through the next steps the customer is (GP-478).
+  function markPortalLayout(){
+    const layout = mount.querySelector('.cp-tab-panel > .cp-summary-layout');
+    mount.classList.toggle('cp-names-project', !!mount.querySelector('.cp-header .cp-project-id'));
+    mount.classList.toggle('cp-on-summary', !!layout);
+    mount.classList.toggle('cp-contact-in-layout', !!layout?.querySelector(':scope > .cp-customer-card'));
+    const overview = mount.querySelector('.cp-overview');
+    if (!overview) return;
+    const steps = overview.querySelectorAll('.cp-step').length;
+    const done = overview.querySelectorAll('.cp-step.complete').length;
+    overview.style.setProperty('--cp-ui-progress', String(steps ? Math.round(done / steps * 1000) / 1000 : 0));
   }
   // Phones: the tab strip scrolls sideways. A redraw keeps where it was, and the
   // active tab is brought fully into view, so a tapped tab is never left cut off

@@ -29,7 +29,7 @@ function payload(){
   };
 }
 
-async function openDocument(browser,workflow,{variant=''}={}){
+async function openDocument(browser,workflow){
   const page=await browser.newPage({viewport:{width:1280,height:860}});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   const boot=`window.__CUSTOMER_PORTAL={id:'prev-1',preview:true};
@@ -47,7 +47,7 @@ async function openDocument(browser,workflow,{variant=''}={}){
     if(pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/customer_portal/customer_portal.css"><script>${boot}</script><script defer src="/customer_portal/customer_portal.js"></script></head><body><main id="customerPortalApp" class="cp-shell preview"></main><script src="/customer_portal/boot.js"></script></body></html>`});
     return route.fulfill({status:404,body:''});
   });
-  await page.goto(`http://cp.test/${variant?`?v=${variant}`:''}`);
+  await page.goto('http://cp.test/');
   await page.locator('.cp-tabs-list button',{hasText:'Documents'}).click();
   // The steps arrive after the first draw; choosing the document draws it again with them.
   await page.waitForTimeout(100);
@@ -76,10 +76,10 @@ test('a document whose steps ask for a choice offers "Change selections", which 
   }finally{await browser.close();}
 });
 
-test('v5 on a computer: the actions are a rail of icons beside the document, each labelled on hover', async()=>{
+test('on a computer the actions are a rail of icons beside the document, each labelled on hover', async()=>{
   const browser=await chromium.launch({executablePath:chrome});
   try{
-    const {page,errors}=await openDocument(browser,WITH_CHOICE,{variant:5});
+    const {page,errors}=await openDocument(browser,WITH_CHOICE);
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.cp-doc-toolbar-actions')).flexDirection==='column');
     const rail=await page.locator('.cp-doc-toolbar-actions').boundingBox();
     const viewer=await page.locator('.cp-doc-viewer').boundingBox();
