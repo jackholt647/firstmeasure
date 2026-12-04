@@ -2045,13 +2045,19 @@
 
   /* -> { crews:[{kind,id,name,unit_id?}], people:[{id,name}] } for an event:
    * the groups and companies doing the work, and the people (assigned_user_ids
-   * plus anyone listed as a crew-role resource). */
-  function eventWorkAssignees(event = {}){
+   * plus anyone listed as a crew-role resource).
+   * `membersOf(groupId)` (the host's group members, user ids) leaves out
+   * people already on the event through one of its groups: a group is one
+   * assignee, never shown again as its members (GP-491). */
+  function eventWorkAssignees(event = {}, { membersOf = null } = {}){
     const value = objectValue(event);
     const assignees = eventAssignees(value).filter((ref) => ref.role === 'crew');
     const personRefs = assignees.filter((ref) => ref.kind === 'organization_user');
     const users = arrayValue(value.assigned_users).map(objectValue);
-    const people = unique([...eventAssignedUserIds(value), ...personRefs.map((ref) => ref.id)]).map((id) => {
+    const covered = new Set(typeof membersOf === 'function'
+      ? assignees.filter((ref) => ref.kind === 'resource_group').flatMap((ref) => arrayValue(membersOf(ref.id)).map(cleanText))
+      : []);
+    const people = unique([...eventAssignedUserIds(value), ...personRefs.map((ref) => ref.id)]).filter((id) => !covered.has(id)).map((id) => {
       const user = users.find((candidate) => cleanText(candidate.id || candidate.user_id) === id);
       const ref = personRefs.find((candidate) => candidate.id === id);
       return { id, name:cleanText(user?.name || user?.email || ref?.name || (id === cleanText(value.assigned_user_id) ? value.assigned_user_name : '')) };
