@@ -210,6 +210,7 @@ export async function demoPayments(ctx: DemoPaymentsContext, options: { hideMerc
         display: {
           account_label: `••••${digits("account")}`,
           plan_name: "Flat rate",
+          gateway_label: "Boarded",
           bank_account_type: "checking",
           bank_last4: digits("bank"),
           ...options.display
