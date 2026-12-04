@@ -66,6 +66,10 @@
     .psh-new>i{font-size:11px}
     .psh-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#f2f4f7;color:#344054;font-size:10.5px;font-weight:700}
     .psh-btn[aria-pressed="true"] .psh-count{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    /* How many wait to be placed: a yellow badge on the toggle's top-right corner, so the button keeps its size and place (GP-496). */
+    .psh-column-toggle{position:relative}
+    :is(.psh,.psh-phone-tools) .psh-column-toggle .psh-count{position:absolute;z-index:1;top:-7px;right:-7px;min-width:17px;height:17px;padding:0 4px;background:#fdb022;color:#1d2939;font-size:10px;line-height:1;box-shadow:0 0 0 2px #fff;pointer-events:none}
+    .psh-phone-tools .psh-column-toggle .psh-count{top:-3px;right:-3px}
     .psh-check{display:inline-grid;place-items:center;width:14px;height:14px;border:1.5px solid #98a2b3;border-radius:4px;background:#fff;color:#fff;font-size:8px}
     .psh-check>i{opacity:0;font-size:8px!important}
     [aria-pressed="true"]>.psh-check,[aria-checked="true"]>.psh-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025)}
@@ -84,14 +88,13 @@
     .psh-view-short{display:none}
     /* The header narrows with its pane (a docked assistant, a project window): words give way to short forms, then to icons. */
     @container psh (max-width:1180px){.psh-view-long{display:none}.psh-view-short{display:inline}}
-    @container psh (max-width:980px){.psh-label{display:none}.psh-menu>summary .fa-chevron-down{display:none}:is(.psh-btn,.psh-menu>summary).labelled{width:32px;padding:0}.psh-btn.labelled .psh-count{position:absolute;top:-5px;right:-6px;min-width:16px;height:16px;padding:0 4px;font-size:9.5px}.psh-btn.labelled{position:relative}}
+    @container psh (max-width:980px){.psh-label{display:none}.psh-menu>summary .fa-chevron-down{display:none}:is(.psh-btn,.psh-menu>summary).labelled{width:32px;padding:0}}
     @container psh (max-width:900px){.psh-new .psh-new-label{display:none}.psh-new{width:32px;padding:0}.psh-heading{flex-basis:160px}}
     @container psh (max-width:760px){.psh-title{font-size:16px}}
     /* Phone: the same controls after the shared phone toolbar. */
     .psh-phone-tools{display:inline-flex;align-items:center;gap:2px;flex:none}
     .psh-phone-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .psh-phone-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025))}
-    .psh-phone-btn .psh-count{position:absolute;top:1px;right:0;min-width:15px;height:15px;padding:0 4px;font-size:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .psh-phone-new{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-left:2px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:14px;cursor:pointer}
     /* The right-hand column's head and the phone sheet. */
     .psh-column-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;padding:0 2px 0 4px;color:#667085;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}

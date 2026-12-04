@@ -318,6 +318,12 @@
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-item{justify-content:flex-start;width:100%;max-width:none;height:30px;border-radius:9px;touch-action:pan-y}
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-item.is-child{height:26px;max-width:none}
       .r-schedule-place-sheet .r-schedule-waiting-item{height:40px;font-size:12.5px}.r-schedule-place-sheet .r-schedule-waiting-item.is-child{height:34px}
+      .r-schedule-waiting-section{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;color:#667085;font-size:11px;font-weight:800;white-space:nowrap}
+      .r-schedule-waiting-section-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#dcfae6;color:#067647;font-size:10.5px;font-weight:700}
+      .r-schedule-waiting-none{flex:0 0 auto;margin:0;color:#667085;font-size:12px;font-weight:600}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-section{margin-top:6px;padding:8px 2px 0 4px;border-top:1px solid rgba(15,23,42,.08);letter-spacing:.04em;text-transform:uppercase}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-section-count{text-transform:none;letter-spacing:0}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-none{padding:6px 4px}
       @media(max-width:720px){.r-schedule-panel.work-mode:not(.scheduling-mode)>.psh,.r-schedule-panel:not(.work-mode)>.psh{display:none}.r-schedule-panel>.r-schedule-place{display:none}}
       .r-schedule-panel.r-schedule-saving{cursor:progress}.r-schedule-panel.r-schedule-saving [data-prs-confirm],.r-schedule-panel.r-schedule-saving [data-psv-draft-confirm],.r-schedule-panel.r-schedule-saving [data-schedule-draft-confirm]{pointer-events:none;opacity:.5}
       .r-schedule-panel.r-schedule-view-only .prs-assignee{cursor:default}.r-schedule-panel.r-schedule-view-only .prs-assignee:after{display:none}.r-schedule-panel.r-schedule-view-only .prs-assignee:hover{background:transparent}
@@ -1557,9 +1563,16 @@
       const button = `<button type="button" class="r-schedule-waiting-item ${state}${span ? ' is-job' : ''}${parent ? ' is-child' : ''}${daysPill ? ' has-days' : ''}" data-schedule-waiting="${escapeHtml(id)}" data-schedule-waiting-kind="${kind}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(title)}</span></button>`;
       return `${parent ? '<span class="r-schedule-waiting-branch" aria-hidden="true"></span>' : ''}${daysPill ? `<span class="r-schedule-waiting-entry">${button}${daysPill}</span>` : button}`;
     };
-    return `<div class="r-schedule-waiting" role="group" aria-label="This project's work">${families.map(({ event, children }) => children.length
+    const family = ({ event, children }) => children.length
       ? `<div class="r-schedule-waiting-family" role="group" data-schedule-waiting-family="${escapeHtml(String(event.id || ''))}" aria-label="${escapeHtml(scheduleWaitingTitle(event))}">${chip(event)}${children.map((child) => chip(child, event)).join('')}</div>`
-      : chip(event)).join('')}${placing ? '<span class="r-schedule-placement-banner is-compact" hidden aria-hidden="true"></span>' : ''}</div>`;
+      : chip(event);
+    // Two sections (GP-496): what still waits to be placed first, then what is already on the schedule
+    // (green, checked, still movable). A job with anything left to place stays in the first.
+    const waiting = families.filter(({ event, children }) => [event, ...children].some((item) => !materialEventIsScheduled(item)));
+    const placed = families.filter((entry) => !waiting.includes(entry));
+    const none = window.PlatformScheduleHeader?.words?.nothingToPlace?.() || 'Nothing waiting to be placed';
+    const placedHead = placed.length ? `<div class="r-schedule-waiting-section" role="heading" aria-level="3" data-schedule-waiting-section="placed"><span>Already placed</span><span class="r-schedule-waiting-section-count">${placed.length}</span></div>` : '';
+    return `<div class="r-schedule-waiting" role="group" aria-label="This project's work">${waiting.length ? waiting.map(family).join('') : `<p class="r-schedule-waiting-none">${escapeHtml(none)}</p>`}${placedHead}${placed.map(family).join('')}${placing ? '<span class="r-schedule-placement-banner is-compact" hidden aria-hidden="true"></span>' : ''}</div>`;
   }
   /* How many days a strip item runs: its range once it is on the calendar,
    * its planned length before. 0 for an item placed at a time of day. */
