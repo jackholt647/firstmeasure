@@ -183,7 +183,9 @@
       /* The title and Preview stay put; the link, media, documents and history scroll under them (GP-242). */
       .cpo-wrap{height:100%;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;max-width:1500px;margin:0 auto}
       .cpo-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;margin:18px 18px 12px}
-      .cpo-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:2px 18px 18px}
+      /* The body answers to its own width (GP-504): a docked agent pushes .cpo-scroll over with a margin while the panel
+         keeps its width, so the body's breakpoints are on the scroll, 36px (its padding) under the panel's. */
+      .cpo-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:2px 18px 18px;container:cpo-body / inline-size}
       .cpo-title{display:flex;align-items:center;gap:11px;min-width:0}
       .cpo-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:15px}
       .cpo-title strong{font-size:18px;line-height:1.15;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -340,19 +342,21 @@
       .cpo-event-copy span{font-size:11px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .cpo-tag{display:inline-block;margin-left:5px;padding:0 6px;border-radius:999px;background:#f4ebff;color:#6941c6;font-size:10px;font-weight:1000;vertical-align:1px}
       .cpo-more{margin:6px auto 0;display:flex}
-      @container cpo (max-width: 900px){
+      @container cpo-body (max-width: 864px){
         .cpo-body{grid-template-columns:minmax(0,1fr) 260px}
       }
       @container cpo (max-width: 760px){
         .cpo-head{margin:12px 12px 10px}
         .cpo-scroll{padding:2px 12px 12px}
+      }
+      @container cpo-body (max-width: 724px){
         .cpo-body{grid-template-columns:minmax(0,1fr)}
         .cpo-history{position:static;max-height:none}
         .cpo-timeline{max-height:420px}
         .cpo-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
         .cpo-doc-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
       }
-      @container cpo (max-width: 600px){
+      @container cpo-body (max-width: 564px){
         .cpo-link-row{flex-wrap:wrap}
         .cpo-link-field{flex:1 1 0}
         .cpo-link-actions{flex:1 1 100%}
@@ -363,6 +367,8 @@
         .cpo-head-tools{flex:0 0 auto;gap:6px}
         .cpo-sync{width:28px;padding:0;justify-content:center}
         .cpo-sync span{display:none}
+      }
+      @container cpo-body (max-width: 384px){
         .cpo-link-actions .cpo-btn i{display:none}
         .cpo-link-actions .cpo-btn{padding:0 8px}
         .cpo-seg button{padding:0 8px}
