@@ -93,6 +93,8 @@ export type ForwardMerchantConfig = {
 export type MerchantDisplay = {
   account_label: string;
   plan_name: string;
+  /** Gateway state to show (the shared account's own boarding is its owner's business). */
+  gateway_label: string;
   bank_name: string;
   bank_account_type: string;
   bank_last4: string;
@@ -103,6 +105,7 @@ function normalizeDisplay(value: unknown): MerchantDisplay {
   return {
     account_label: cleanText(display.account_label),
     plan_name: cleanText(display.plan_name),
+    gateway_label: cleanText(display.gateway_label),
     bank_name: cleanText(display.bank_name),
     bank_account_type: cleanText(display.bank_account_type),
     bank_last4: cleanText(display.bank_last4).replace(/\D/g, "").slice(-4)

@@ -77,6 +77,10 @@ before(async () => {
   process.env.FIRSTMEASURE_INDEX_DB_PATH = path.join(storageRoot, "firstmeasure", "projects_index.sqlite");
   process.env.PRICEBOOK_STORAGE_ROOT = path.join(storageRoot, "pricebook");
   process.env.EMAIL_OUTBOUND_DISABLED = "1";
+  // No background workers: the file must exit on its own under a plain `node --test`.
+  process.env.FIRSTMEASURE_JOB_WORKERS = "0";
+  process.env.WORK_SCHEDULER_DISABLED = "1";
+  process.env.CUSTOMER_CALL_WORKER_DISABLED = "1";
   process.env.OPENAI_API_KEY = "";
   process.env.V1_LOG_LEVEL = "error";
   process.env.FORWARD_API_BASE = API;
@@ -185,6 +189,8 @@ test("a demo organization connected to the shared sandbox account is ready, from
   assert.equal(config.forward.gateway_updated_at, "2026-09-01T00:00:00.000Z");
   assert.equal(config.forward.enabled_rails.card && config.forward.enabled_rails.bank, true);
   assert.match(config.forward.display.account_label, /^••••\d{4}$/);
+  assert.equal(config.forward.display.plan_name, "Flat rate", "Forward does not list the owner's plan here");
+  assert.equal(config.forward.display.gateway_label, "Boarded");
   assert.doesNotMatch(config.forward.display.account_label, new RegExp(SHARED));
   const banks = await clientA.request("GET", `/v1/payments/organizations/${demoA.orgId}/merchant-boarding/bank-accounts`);
   assert.equal(banks.count, 1);
