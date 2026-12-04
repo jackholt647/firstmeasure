@@ -198,7 +198,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('docs/project.js', '20261204-one-invoice-tile')]
+      bundles: [versionedBundle('docs/project.js', '20261204-gp511-kind-views')]
     },
     {
       id: 'project.documents',
@@ -513,10 +513,19 @@
       placement: 'more',
       placementWithoutAppsMenu: 'settings',
       fullBleed: true,
+      // Its categories are views a person can pin to the left column, each the gallery of that one kind (GP-511).
+      // Proposals and reports read the organization's terms when they are listed.
+      subviews: [
+        { id: 'proposals', get label(){ return globalThis.PlatformTerminology?.get?.('proposals.proposals', 'Proposals') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_proposals","Proposals") ?? "Proposals"); }, icon: 'fa-file-signature', route: { documentsKind: 'proposal' } },
+        { id: 'reports', get label(){ return globalThis.PlatformTerminology?.get?.('reports.reports', 'Reports') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_reports","Reports") ?? "Reports"); }, icon: 'fa-file-lines', route: { documentsKind: 'report' } },
+        { id: 'receipts', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_receipts","Receipts") ?? "Receipts"), icon: 'fa-receipt', route: { documentsKind: 'receipt' } },
+        { id: 'invoices', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_invoices","Invoices") ?? "Invoices"), icon: 'fa-file-invoice-dollar', route: { documentsKind: 'invoice' } }
+      ],
       bundles: [
         versionedBundle('../documents-api/documents-api.js', '20261119-gp69'),
+        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
-        versionedBundle('documents/company.js', '20261119-gp112')
+        versionedBundle('documents/company.js', '20261204-gp511-kind-views')
       ]
     },
     {
@@ -1063,7 +1072,7 @@
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     money: { moneyView:{ default:'overview', values:['overview','ledger','payments','invoices','recurring','expenses','receipts','take_payment','new_invoice'], history:'push' }, receipt:{ history:'push' } },
     receipts: { receipt:{ history:'push' } },
-    documents: { doc:{ history:'push' }, documentsKind:{ history:'replace' } },
+    documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report','receipt','invoice'], history:'push' } },
     invoices: { invoicesView:{ default:'outstanding', values:['outstanding','needs_invoicing','history'], history:'push' }, invoice:{ history:'push' }, invoicesStatus:{ history:'replace' } },
     docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' }, documentFolder:{ history:'push' } },
     materials: { materialList:{ history:'push' }, materialSection:{ default:'all', history:'replace' } },
