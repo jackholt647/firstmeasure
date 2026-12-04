@@ -8,7 +8,9 @@ export const CONTACT_DEFAULT_FIELDS: JsonObject[] = [
  {entity:"contact",path:"profile_photo",key:"profile_photo",type:"photo",label:"Profile photo",required:false,enabled:true,location:"overview",order:2,builtin:true},
  {entity:"contact",path:"secondary_phone",key:"secondary_phone",type:"phone",label:"Secondary Phone",required:false,enabled:true,location:"overview",order:3,builtin:true},
  {entity:"contact",path:"primary_phone_label",key:"primary_phone_label",type:"select",label:"Primary Phone Label",options:["home","cell","work","other"],required:false,enabled:true,location:"overview",order:4,builtin:true},
- {entity:"contact",path:"secondary_phone_label",key:"secondary_phone_label",type:"select",label:"Secondary Phone Label",options:["home","cell","work","other"],required:false,enabled:true,location:"overview",order:5,builtin:true}
+ {entity:"contact",path:"secondary_phone_label",key:"secondary_phone_label",type:"select",label:"Secondary Phone Label",options:["home","cell","work","other"],required:false,enabled:true,location:"overview",order:5,builtin:true},
+ // GP-510: any other relationship, each a linked contact with the person's own word for it ("Brother", "Accountant").
+ {entity:"contact",path:"relationships.other",key:"relationships.other",type:"array",schema:{type:"array",maxItems:50,items:{type:"object",required:["contact_id","label"],properties:{contact_id:{type:"string",minLength:1,maxLength:180},label:{type:"string",minLength:1,maxLength:80}},additionalProperties:false}},label:"Other relationships",required:false,enabled:true,location:"overview",order:6,builtin:true}
 ];
 export const asObject = (v:unknown):JsonObject => v && typeof v === "object" && !Array.isArray(v) ? v as JsonObject : {};
 export const text = (v:unknown) => String(v ?? "").trim();
