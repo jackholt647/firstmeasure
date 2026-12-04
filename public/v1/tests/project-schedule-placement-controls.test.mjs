@@ -59,3 +59,16 @@ test('other projects show faded and read only, and can be hidden', () => {
   // Global Scheduling fades what is already placed while choosing a day.
   assert.match(view, /\.prs-wrap\.placement-active \.prs-work-chip:not\(/);
 });
+
+// GP-490: choosing an item on the open Schedule tab never switches to that tab again (a whole-window redraw and
+// a server re-read on a large project), the hover preview is the calendar's own (no panel redraw per day), a drag
+// while placing replaces it, and the item is named without the project.
+test('placing stays quick: no tab switch, no redraw per hovered day, the item named as in the strip', () => {
+  const focus = fn(panel, 'focusMaterialDelivery');
+  assert.match(focus, /if \(!scheduleIsWidget\(\) && !state\.active\) setActivePreviewTab\('schedule'\);/);
+  const hover = fn(panel, 'bindPlacementHover');
+  assert.match(hover, /if \(schedulePlacementHoverLive\(\)\) \{[\s\S]{0,120}previewScheduleWaitingDrop\(materialScheduleEventId, start\);\n\s+return;/);
+  assert.match(panel, /placementDragPreview: materialScheduleModeActive && !!materialEvent,/);
+  assert.match(panel, /title: isMaterialDeliveryEvent\(materialEvent\) \? materialDeliveryTitle\(materialEvent\) : \(scheduleTitleWithoutProject\(materialEvent\)/);
+  assert.match(view, /const previewTitle = \(activeDrag = drag\) => \(activeDrag\?\.item\?\.title \? titleWithoutProject\(activeDrag\.item\)/);
+});
