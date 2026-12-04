@@ -191,9 +191,9 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       scope_template_id: text(plan?.template_id), scope_name: text(plan?.template_id) ? (scopes.get(text(plan?.template_id)) || text(plan?.title)) : "",
       stage_id: text(plan?.template_id) && text(instance.stage_id) ? `${text(plan?.template_id)}:${text(instance.stage_id)}` : "",
       stage_title: text(instance.stage_title), plan_id: text(plan?.id),
-      // In its stage since the plan reached it (the work projection) or, with no scope yet, since it came in.
+      // In its stage since the plan reached it or, with no stage yet, since it came in.
       // A stage set by hand counts from when it was set; otherwise from the stage node (stageEntered) or the projection.
-      stage_entered_at: text(plan?.template_id) ? text(instance.manually_set_at || extras.stageEntered?.get(`${text(plan?.id)}:${text(instance.stage_id)}`) || instance.stage_entered_at) : text(project.created_at),
+      stage_entered_at: text(plan?.template_id) && text(instance.stage_id) ? text(instance.manually_set_at || extras.stageEntered?.get(`${text(plan?.id)}:${text(instance.stage_id)}`) || instance.stage_entered_at) : text(project.created_at),
       source_kind: text(lead.kind || project.source), source_provider: text(lead.provider),
       source_id: sourceId, source_channel: text(source?.channel), referrer_contact_id: text(lead.referrer_contact_id),
       value_cents: proposalValue(project),
