@@ -132,6 +132,12 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
     const ctx = await loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: String(record.org_id), metadata: { source: "signup_suite_demo_history_resume", sandbox_instance_id: record.id } });
     return { ok: true, history: await (await import("../development/demo-history/index.js")).resumeDemoHistory(ctx) };
   });
+  // Stop a Fully set up launch's running demo history (it keeps what it made; Resume continues it).
+  app.post("/instances/:id/demo-history/stop", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request, reply) => {
+    const record = await sandboxStore.readTestOrg(param(request, "id"));
+    if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
+    return { ok: true, history: await (await import("../development/demo-history/index.js")).stopDemoHistory(String(record.org_id)) };
+  });
   app.delete("/instances/:id", async (request) => ({ ok: true, ...(await deleteInstance(param(request, "id"))) }));
   // Open a launched organization again (sign in as its owner).
   app.post("/instances/:id/open", async (request, reply) => {

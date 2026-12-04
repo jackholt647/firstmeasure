@@ -110,6 +110,31 @@ export async function resumeDemoHistory(ctx: PlatformAuthContext) {
   return startDemoHistory(ctx, { profile: prior.profile || undefined, trades: (prior.trades || {}) as never, repair });
 }
 
+/** What a run stopped by a person says; not a "worker stopped" message, so the Suite's sweep never resumes it. */
+export const STOPPED_BY_PERSON = 'Stopped from the Signup Suite. Resume it to continue.';
+
+/**
+ * Stops a running history for a person (the Suite's Stop). Its worker holds the run's lease (`run_id`) and exits
+ * at its next write (every few seconds) once another run id is recorded, so this takes the lease with an id no worker
+ * has, and records the run as failed and not `stopped`: the sweep leaves it, and Resume continues from its checkpoints
+ * at the same launch time. A worker write already in flight can land after this one, so it is written again until the
+ * worker has had time to see it.
+ */
+export async function stopDemoHistory(orgId: string, options: { settleMs?: number } = {}) {
+  const prior = await readStatus(orgId);
+  if (prior.status !== 'running') return publicStatus(prior);
+  const stopped = { ...prior, status: 'failed' as const, stopped: false, run_id: `stopped_${randomUUID()}`, error: STOPPED_BY_PERSON, finished_at: new Date().toISOString() };
+  await saveStatus(orgId, stopped);
+  const settle = options.settleMs ?? 6_000;
+  for (let i = 0; i < 2 && settle > 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, settle));
+    const now = await readStatus(orgId);
+    if (now.run_id === stopped.run_id) break;
+    await saveStatus(orgId, { ...now, ...stopped, done: Math.max(now.done, stopped.done), checkpoints: now.checkpoints || stopped.checkpoints });
+  }
+  return publicStatus(await readStatus(orgId));
+}
+
 /**
  * A run whose worker went away rather than failing on its own: still "running" with a stale heartbeat, or marked failed
  * by the web process (or by a reader) because its worker stopped or exited. Runs stopped before `stopped` was recorded
