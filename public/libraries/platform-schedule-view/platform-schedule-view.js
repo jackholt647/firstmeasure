@@ -985,7 +985,7 @@
       .prs-wrap.placement-active .prs-work-chip:not(.draft,.preview,.drag-preview,.live-preview,.is-background):not(.live-preview *){opacity:.42;filter:saturate(.55);transition:opacity .18s ease,filter .18s ease}
       .prs-wrap.placement-active .prs-work-chip:not(.draft,.preview,.drag-preview,.live-preview,.is-background):not(.live-preview *):hover{opacity:.8;filter:none}
       @media (prefers-reduced-motion: reduce){.prs-wrap.placement-active .prs-work-chip{transition:none}}
-      .prs-days-menu{position:fixed;z-index:2147483600;display:flex;flex-direction:column;gap:1px;min-width:92px;max-height:min(320px,70vh);overflow-y:auto;padding:4px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.18);font-family:inherit}
+      .prs-days-menu{position:fixed;z-index:2147483600;display:flex;flex-direction:column;gap:1px;min-width:92px;max-height:min(320px,70vh);overflow-y:auto;padding:4px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.18)}
       .prs-days-option{display:block;width:100%;padding:6px 10px;border:0;border-radius:7px;background:none;color:#344054;font:inherit;font-size:12px;font-weight:700;text-align:left;white-space:nowrap;cursor:pointer}
       .prs-days-option:hover,.prs-days-option:focus-visible{background:#f2f4f7;color:#101828;outline:none}
       .prs-days-option.is-current{color:var(--primary,#d93025);font-weight:900}
@@ -2163,9 +2163,11 @@
     menu.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("platform-schedule-view","m_a7e16b714f986f","How many days") ?? "How many days"));
     const counts = Array.from(new Set([1, 2, 3, 4, 5, 6, 7, 10, 14, Number(current) || 1])).sort((a, b) => a - b);
     menu.innerHTML = counts.map((count) => `<button type="button" role="option" class="prs-days-option${count === Number(current) ? ' is-current' : ''}" data-prs-days-option="${count}" aria-selected="${count === Number(current) ? 'true' : 'false'}">${esc(dayCountLabel(count))}</button>`).join('');
+    const view = doc.defaultView || window;
+    // The menu lives on body, whose font is not the app's (GP-492): take the pill's own font.
+    menu.style.fontFamily = view.getComputedStyle(anchor).fontFamily;
     doc.body.appendChild(menu);
     const box = anchor.getBoundingClientRect();
-    const view = doc.defaultView || window;
     const width = menu.offsetWidth, height = menu.offsetHeight;
     menu.style.left = `${Math.max(6, Math.min(box.left, view.innerWidth - width - 6))}px`;
     menu.style.top = `${box.bottom + 4 + height > view.innerHeight - 6 ? Math.max(6, box.top - height - 4) : box.bottom + 4}px`;
