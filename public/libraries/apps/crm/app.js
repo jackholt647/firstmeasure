@@ -459,7 +459,9 @@
     function cardHtml(r, collection){
       const draggable = collection === 'opportunities';
       const title = collection === 'contacts' ? r.name : collection === 'follow_ups' || collection === 'appointments' ? (r.contact_name || r.title) : (r.contact_name || r.title);
-      const sub = collection === 'opportunities' ? (r.title !== r.contact_name ? r.title : r.address) : collection === 'contacts' ? (r.phone || r.email) : (r.project_title || r.title);
+      const second = collection === 'opportunities' ? (r.title !== r.contact_name ? r.title : r.address) : collection === 'contacts' ? (r.phone || r.email) : (r.project_title || r.title);
+      // A lead named by its address does not repeat the address under it.
+      const sub = [second, collection === 'opportunities' ? r.address : ''].map(text).find((v) => v && v !== text(title)) || '';
       const meta = [];
       if (r.value_cents) meta.push(`<span><i class="fas fa-dollar-sign" aria-hidden="true"></i>${esc(money(r.value_cents).replace('$', ''))}</span>`);
       if (r.next_appointment_at) meta.push(`<span title="${esc(fullDate(r.next_appointment_at))}"><i class="far fa-calendar" aria-hidden="true"></i>${esc(when(r.next_appointment_at))}</span>`);
