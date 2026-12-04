@@ -1,0 +1,557 @@
+/**
+ * Development-only: turns the demo history plan into an organization's records, through the
+ * domain writers, each step at its own time (`clock.ts`). Nothing is sent: no email, text,
+ * push or processor charge leaves the platform (documents go out with no portal link or PDF,
+ * executed copies are not mailed, appointment confirmations are off, payments are recorded
+ * offline or on the development simulator).
+ */
+import { createHash } from 'node:crypto';
+import type { PlatformAuthContext } from '../../platform/auth.js';
+import type { JsonObject } from '../../platform/storage.js';
+import { atTime, prepareDemoClock, realTime } from './clock.js';
+import { planDemoHistory, summarizePlan, type ProjectPlan, type PlanTouch, type Trade } from './plan.js';
+import { loadCompany, loadPayments, loadReports, type HistoryCompany, type StageKey } from './adapters.js';
+
+const text = (value: unknown) => String(value ?? '').trim();
+const object = (value: unknown): JsonObject => value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : {};
+const MIN = 60_000;
+const plus = (iso: string, ms: number) => new Date(+new Date(iso) + ms).toISOString();
+
+export interface HistoryInput {
+  profile?: string;
+  trades?: Partial<Record<Trade, boolean>>;
+  /** The launch time every date is relative to (default: now). */
+  now?: number;
+  /** Projects written at once. */
+  concurrency?: number;
+  /** For tests: only the first N projects of the plan. */
+  limit?: number;
+  onProgress?: (done: number, total: number, checkpoints: Record<string, string[]>) => void;
+  /** Phases finished by an earlier run of this history (resume). */
+  checkpoints?: Record<string, string[]>;
+}
+
+export interface HistoryResult {
+  created: number;
+  skipped: number;
+  plan: ReturnType<typeof summarizePlan>;
+  timings_ms: Record<string, number>;
+  step_counts: Record<string, number>;
+  failures: Record<string, { count: number; first: string }>;
+  adapters: { company: boolean; reports: boolean; payments: boolean };
+  seconds: number;
+}
+
+/** A stable id in this organization for a demo record. */
+export const demoId = (org: string, key: string) => 'demo_' + createHash('sha256').update(`${org}:demo-history:${key}`).digest('hex').slice(0, 24);
+
+export async function generateDemoHistory(ctx: PlatformAuthContext, input: HistoryInput = {}): Promise<HistoryResult> {
+  await prepareDemoClock();
+  const started = realTime();
+  const now = input.now ?? started;
+  const company = await loadCompany(ctx, { profile: input.profile, trades: input.trades });
+  const reports = await loadReports(ctx);
+  const payments = await loadPayments(ctx, now);
+  let plans = planDemoHistory({ now, addresses: reports.addresses, trades: input.trades });
+  const summary = summarizePlan(plans, now);
+  if (input.limit) plans = plans.slice(0, input.limit);
+  const run = new HistoryRun(ctx, company, reports, payments, now);
+  run.checkpoints = { ...(input.checkpoints || {}) };
+  if (payments.warning) run.failures['payments.ready'] = { count: 1, first: payments.warning };
+  await run.prepare();
+  let done = 0, created = 0, skipped = 0;
+  const queue = [...plans];
+  const worker = async () => {
+    for (let plan = queue.shift(); plan; plan = queue.shift()) {
+      if (await run.project(plan)) created++; else skipped++;
+      input.onProgress?.(++done, plans.length, run.checkpoints);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, input.concurrency ?? 4) }, worker));
+  await run.step('payments.finish', () => payments.finish());
+  await run.step('channels', () => atTime(now - 3 * 3_600_000, () => run.companyChannels(plans)));
+  return { created, skipped, plan: summary, timings_ms: run.timings, step_counts: run.counts, failures: run.failures, adapters: { company: company.real, reports: reports.real, payments: payments.real }, seconds: Math.round((realTime() - started) / 100) / 10 };
+}
+
+class HistoryRun {
+  timings: Record<string, number> = {};
+  /** Project key -> phases finished (`all` when the project is done). */
+  checkpoints: Record<string, string[]> = {};
+  counts: Record<string, number> = {};
+  failures: Record<string, { count: number; first: string }> = {};
+  private personas = new Map<string, PlatformAuthContext>();
+  private templates: Partial<Record<Trade, string>> = {};
+  private stageIds: Partial<Record<StageKey, string>> = {};
+  private photos: Buffer[] = [];
+  private invitations = new Map<string, string>();
+  readonly org: string;
+  readonly branch: string;
+
+  constructor(readonly ctx: PlatformAuthContext, readonly company: HistoryCompany, readonly reports: Awaited<ReturnType<typeof loadReports>>, readonly payments: Awaited<ReturnType<typeof loadPayments>>, readonly now: number) {
+    this.org = ctx.orgId; this.branch = ctx.branchId || 'default';
+  }
+
+  async step<T>(name: string, run: () => Promise<T>): Promise<T | undefined> {
+    const t = realTime();
+    try { return await run(); }
+    catch (error: any) {
+      const entry = this.failures[name] ||= { count: 0, first: '' };
+      entry.count++; if (!entry.first) entry.first = (text(error?.code ? `${error.code}: ${error.message}` : error?.message || error) + (error?.details ? ` ${JSON.stringify(error.details)}` : '')).slice(0, 600);
+      return undefined;
+    } finally { this.timings[name] = (this.timings[name] || 0) + realTime() - t; this.counts[name] = (this.counts[name] || 0) + 1; }
+  }
+
+  async prepare() {
+    // Templates: the company's proposal templates per trade, else the library's roofing pack.
+    this.templates = { ...this.company.templates.proposal };
+    if (!this.templates.roofing) {
+      const { ensureDefaultDocumentAssets } = await import('../../documents/library-copies.js');
+      await this.step('templates', () => ensureDefaultDocumentAssets(this.org, this.ctx, { refresh: false }));
+      const { listDocuments } = await import('../../platform/storage.js');
+      const ids = (await listDocuments(this.org, 'document_templates')).map(t => text(t.id));
+      const fallback = ids.find(id => id === 'tpl_instant_roofing_detailed') || ids.find(id => id.startsWith('tpl_instant_roofing_')) || '';
+      for (const trade of ['roofing', 'gutters', 'siding'] as Trade[]) this.templates[trade] ||= fallback;
+    }
+    for (const trade of ['gutters', 'siding'] as Trade[]) this.templates[trade] ||= this.templates.roofing;
+    // Stages: the company's keys, else the board's stages in order.
+    this.stageIds = { ...this.company.stages };
+    if (!Object.keys(this.stageIds).length && this.company.boardId) {
+      const { readScopeTemplate } = await import('../../scopes/storage.js');
+      const template = await readScopeTemplate(this.org, this.branch, this.company.boardId).catch(() => null) as JsonObject | null;
+      const stages = ((object(object(template?.definition).work_plan).root_nodes as JsonObject[] | undefined)?.[0]?.children as JsonObject[] | undefined || []).map(s => text(s.id));
+      const keys: StageKey[] = ['first_call', 'appointment', 'proposal', 'signed', 'scheduled', 'in_production', 'completed'];
+      keys.forEach((key, i) => { const id = stages[Math.min(stages.length - 1, Math.round(i * (stages.length - 1) / (keys.length - 1)))]; if (id) this.stageIds[key] = id; });
+    }
+    const { readFile } = await import('node:fs/promises');
+    const { fileURLToPath } = await import('node:url');
+    const dir = fileURLToPath(new URL('../../../portal/samples/full-exterior/', import.meta.url));
+    for (const name of ['front.jpg', 'back.jpg', 'front-left.jpg', 'back-right.jpg', 'left.jpg', 'front-right.jpg']) {
+      const bytes = await readFile(dir + name).catch(() => null);
+      if (bytes) this.photos.push(bytes);
+    }
+  }
+
+  /** Writes as a member of the company. Sub-users have no login: the owner's access, their name. */
+  async persona(userId: string) {
+    if (!userId || userId === this.ctx.userId) return this.ctx;
+    let found = this.personas.get(userId);
+    if (!found) {
+      const { readDocument } = await import('../../platform/storage.js');
+      const user = await readDocument(this.org, 'users', userId).catch(() => null);
+      const data = object(user?.data);
+      found = { ...this.ctx, userId, user: { ...object(this.ctx.user), ...data, id: userId }, identity: { ...object(this.ctx.identity), email: text(data.email), name: text(data.name) } } as PlatformAuthContext;
+      this.personas.set(userId, found);
+    }
+    return found;
+  }
+
+  who(plan: ProjectPlan, by: PlanTouch['by']) {
+    const c = this.company;
+    switch (by) {
+      case 'rep': return plan.kind === 'repair' ? c.serviceTech || c.salesReps[0]! : c.salesReps[plan.rep % c.salesReps.length] || c.ownerId;
+      case 'office': return c.officeManagerId || c.ownerId;
+      case 'production': return c.productionManager || c.ownerId;
+      case 'owner': return c.gmId || c.ownerId;
+      case 'tech': return c.serviceTech || c.ownerId;
+      case 'crew': { const w = plan.work.find(w => w.assignee.kind === 'crew'); return w && w.assignee.kind === 'crew' ? this.company.crews[w.assignee.index]?.leadId || c.productionManager : c.productionManager || c.ownerId; }
+      default: return c.ownerId;
+    }
+  }
+
+  /**
+   * One project, in phases. A phase that finished is recorded (`checkpoints`), so a run that
+   * stopped part-way (the process died) picks the project up at its next phase.
+   */
+  async project(plan: ProjectPlan): Promise<boolean> {
+    const { readDocument } = await import('../../platform/storage.js');
+    const projectId = demoId(this.org, plan.key);
+    const done = new Set(this.checkpoints[plan.key] || []);
+    if (done.has('all')) return false;
+    const exists = !!(await readDocument(this.org, 'projects', projectId).catch(() => null));
+    // Made by a run that stopped before recording it: carry on after the lead.
+    if (exists && !done.size) done.add('lead');
+    const phase = async (name: string, run: () => Promise<unknown>) => {
+      if (done.has(name)) return;
+      await run();
+      done.add(name);
+      this.checkpoints[plan.key] = [...done];
+    };
+    const rep = this.who(plan, 'rep');
+    const name = `${plan.customer.first} ${plan.customer.last}`;
+    const scope = plan.kind === 'repair' ? 'Roof repair' : plan.trades.length === 1 ? { roofing: 'Roof replacement', gutters: 'Gutters', siding: 'Siding' }[plan.trades[0]!] : plan.trades.map(t => ({ roofing: 'Roof', gutters: 'gutters', siding: 'siding' })[t]).join(' + ');
+    const street = plan.address.address.split(',')[0];
+    let created = false;
+
+    // 1. The lead arrives.
+    await phase('lead', async () => {
+      const lead = await this.step('lead', () => atTime(plan.lead_at, async () => {
+        const { receiveLead } = await import('../../leads/receive.js');
+        return receiveLead(this.org, {
+          branch_id: this.branch, project_id: projectId,
+          source: { kind: plan.source, label: SOURCE_LABELS[plan.source] || plan.source },
+          contacts: [{ first_name: plan.customer.first, last_name: plan.customer.last, name, email: plan.customer.email, phone: plan.customer.phone }],
+          address: plan.address.address, title: `${plan.customer.last} — ${scope}`,
+          summary: plan.kind === 'repair' ? 'Roof leak / repair request' : `${scope} estimate request`,
+          project_data: { assigned_user_id: rep, sales_rep_id: rep, project_type: 'residential', property_type: 'residential', estimated_value: plan.total, tags: [plan.kind === 'repair' ? 'Repair' : 'Replacement', ...plan.trades.map(t => t[0]!.toUpperCase() + t.slice(1))], demo_history: { key: plan.key, stage: plan.stage } },
+          notification: false
+        });
+      }));
+      if (!lead) throw new Error('lead');
+      created = true;
+    }).catch(() => null);
+    if (!done.has('lead')) return false;
+    const planId = await this.boardPlan(projectId);
+    const stage = (key: StageKey, at: string, by: string) => this.step('stage', () => atTime(at, async () => {
+      const id = this.stageIds[key]; if (!planId || !id) return;
+      // Earlier stages are done (stats and the board read the first active stage), then the card moves.
+      await this.completeStagesBefore(planId, id, by);
+      const { setManualPlanStage } = await import('../../work/service.js');
+      await setManualPlanStage(this.org, planId, id, { actor_user_id: by, reason: 'Moved on the board' });
+    }));
+
+    // 2. First call and the appointment.
+    await phase('front', async () => {
+      await stage('first_call', plan.lead_at, this.company.officeManagerId || rep);
+      if (plan.contacted_at) await this.step('call', () => atTime(plan.contacted_at!, () => this.call(plan, projectId, rep, name, '', 'first')));
+      if (plan.appointment_at) {
+        await this.step('appointment', () => atTime(plan.contacted_at!, () => this.event(projectId, {
+          id: demoId(this.org, `${plan.key}:appointment`), title: plan.kind === 'repair' ? `Repair visit — ${plan.customer.last}` : `Inspection — ${plan.customer.last}`,
+          event_type_default_id: 'sales_appointment', start_at: plan.appointment_at, end_at: plus(plan.appointment_at!, 90 * MIN),
+          assigned_user_ids: [rep], resource_refs: [{ kind: 'user', id: rep, role: 'assignee' }], customer_visible: true,
+          confirmation: { required: false }, notes: `Meet ${plan.customer.first} at ${street}.`
+        }, plan.appointment_at! < new Date(this.now).toISOString())));
+        await stage('appointment', plan.contacted_at!, rep);
+      }
+    });
+    // 3. Inspection: the measurement report.
+    await phase('report', async () => {
+      if (!plan.report || !plan.address.key || plan.address.key.startsWith('fallback')) return;
+      // Upcoming appointments have their report already (ordered ahead of the visit).
+      const when = plan.inspected_at || plus(plan.contacted_at || plan.lead_at, 3 * 3_600_000);
+      const repUser = object((await this.persona(rep)).user);
+      await this.step('report', () => atTime(when, () => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } })));
+    });
+    // 4. Proposal, presented or sent; signed or lost.
+    const documentId = plan.proposal_at ? demoId(this.org, `${plan.key}:proposal`) : '';
+    await phase('proposal', async () => {
+      if (!plan.proposal_at) return;
+      await this.step('proposal', () => atTime(plan.proposal_at!, () => this.proposal(plan, projectId, rep, name)));
+      await stage('proposal', plan.proposal_at, rep);
+    });
+    await phase('outcome', async () => {
+      if (plan.signed_at && documentId) await this.step('sign', () => atTime(plan.signed_at!, () => this.sign(plan, documentId, rep, name)));
+      if (plan.signed_at) {
+        await this.step('won', () => atTime(plan.signed_at!, async () => {
+          const { setOpportunityOutcome } = await import('../../work/opportunities.js');
+          await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'won', actor_user_id: rep });
+        }));
+        await stage('signed', plan.signed_at, rep);
+      }
+      if (plan.lost_at) {
+        await this.step('lost', () => atTime(plan.lost_at!, async () => {
+          const { setOpportunityOutcome } = await import('../../work/opportunities.js');
+          await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'lost', reason: plan.lost_reason || '', actor_user_id: rep });
+        }));
+      }
+    });
+    // 5. Production: hand-off, materials, checklist, schedule, portal, completion.
+    await phase('production', async () => {
+      if (!plan.handed_at) return;
+      await this.step('materials', () => atTime(plan.materials_at!, () => this.materials(plan, projectId)));
+      await this.step('checklist', () => atTime(plan.materials_at!, () => this.checklist(plan, projectId)));
+      for (const [i, work] of plan.work.entries()) {
+        await this.step('schedule', () => atTime(plan.scheduled_at!, () => this.event(projectId, {
+          id: demoId(this.org, `${plan.key}:work:${i}`), title: `${{ roofing: plan.kind === 'repair' ? 'Roof repair' : 'Roof replacement', gutters: 'Gutter install', siding: 'Siding install' }[work.trade]} — ${plan.customer.last}`,
+          event_type_default_id: 'project_work', start_at: work.start_at, end_at: work.end_at, customer_visible: true, customer_show_crew: true,
+          ...this.assignee(work.assignee)
+        }, work.end_at < new Date(this.now).toISOString())));
+      }
+      await stage('scheduled', plan.scheduled_at!, this.company.productionManager || rep);
+      if (plan.portal_at) await this.step('portal', () => atTime(plan.portal_at!, () => this.portal(plan, projectId, name)));
+      const start = plan.work[0]?.start_at;
+      if (start && +new Date(start) <= this.now) await stage('in_production', start, this.company.productionManager || rep);
+    });
+    await phase('complete', async () => {
+      if (!plan.completed_at) return;
+      await this.step('complete', () => atTime(plan.completed_at!, () => this.complete(plan, projectId)));
+      await stage('completed', plan.completed_at, this.company.productionManager || rep);
+      // The job is done: its board finishes too, so its completion date is a fact stats and the assistant read.
+      if (planId) await this.step('finish', () => atTime(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, this.company.productionManager || rep)));
+    });
+    // 6. Money: invoices on the schedule, payments when they came in.
+    await phase('money', async () => {
+      if (plan.invoices.length && documentId) await this.step('receivables', () => this.money(plan, projectId, name));
+    });
+    // 7. Notes, follow-ups and to-dos along the way.
+    await phase('touches', async () => {
+      for (const [i, touch] of plan.touches.entries()) {
+        if (touch.kind === 'todo') await this.step('todo', () => atTime(+new Date(touch.at) > this.now ? this.now - 3_600_000 : touch.at, () => this.todo(plan, projectId, touch)));
+        else if (touch.kind === 'note') await this.step('note', () => atTime(touch.at, () => this.note(projectId, this.who(plan, touch.by), touch.text)));
+        else if (touch.kind === 'call' && touch.at !== plan.contacted_at) await this.step('call', () => atTime(touch.at, () => this.call(plan, projectId, this.who(plan, touch.by), name, touch.text, String(i))));
+      }
+    });
+    done.add('all');
+    this.checkpoints[plan.key] = ['all'];
+    return created || exists;
+  }
+
+  async boardPlan(projectId: string) {
+    const { listPlanRecords } = await import('../../work/storage.js');
+    const plans = await listPlanRecords(this.org, { project_id: projectId });
+    const board = plans.find(p => text(p.template_id) === this.company.boardId) || plans.find(p => p.sales === true) || plans[0];
+    return text(board?.id);
+  }
+
+  async completeStagesBefore(planId: string, stageId: string, by: string) {
+    const { listNodeRecords } = await import('../../work/storage.js');
+    const { transitionWorkNode } = await import('../../work/service.js');
+    const nodes = (await listNodeRecords(this.org, { plan_id: planId })).filter(n => text(n.terminology_key).endsWith('stage'));
+    const order = Object.values(this.stageIds);
+    const target = order.indexOf(stageId);
+    const key = (node: JsonObject) => text(node.template_node_id || node.id);
+    for (const node of nodes.sort((a, b) => order.indexOf(key(a)) - order.indexOf(key(b)))) {
+      const at = order.indexOf(key(node));
+      if (at < 0 || at >= target || ['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
+      await transitionWorkNode(this.org, text(node.id), 'completed', { actor_user_id: by, reason: 'Moved on the board' });
+    }
+  }
+
+  async finishPlan(planId: string, by: string) {
+    const { listNodeRecords } = await import('../../work/storage.js');
+    const { transitionWorkNode } = await import('../../work/service.js');
+    const nodes = await listNodeRecords(this.org, { plan_id: planId });
+    // Stages in board order; the phase above them completes with its last child.
+    for (const node of nodes.filter(n => text(n.terminology_key).endsWith('stage')).sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0))) {
+      if (['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
+      await transitionWorkNode(this.org, text(node.id), 'completed', { actor_user_id: by, reason: 'Job complete' }).catch(async () => transitionWorkNode(this.org, text(node.id), 'skipped', { actor_user_id: by, reason: 'Job complete' }));
+    }
+  }
+
+  assignee(a: ProjectPlan['work'][number]['assignee']): JsonObject {
+    if (a.kind === 'crew') {
+      const crew = this.company.crews[a.index % Math.max(1, this.company.crews.length)];
+      return crew ? { resource_refs: [{ kind: 'resource_group', id: crew.id, name: crew.name, role: 'crew' }], assigned_user_ids: crew.memberIds } : {};
+    }
+    if (a.kind === 'sub') {
+      const ids = this.company.subs[a.trade];
+      const id = ids[a.index % Math.max(1, ids.length)];
+      return id ? { resource_refs: [{ kind: 'organization_connection', id, role: 'crew' }] } : {};
+    }
+    const tech = this.company.serviceTech;
+    return tech ? { resource_refs: [{ kind: 'user', id: tech, role: 'assignee' }], assigned_user_ids: [tech] } : {};
+  }
+
+  async event(projectId: string, event: JsonObject, past: boolean) {
+    const { saveProjectScheduleEvent } = await import('../../platform/api.js');
+    // A past event is already done: no lifecycle notices or confirmations fire for it later.
+    const body = past ? { ...event, status: 'completed', completed_at: event.end_at, completed_emitted_at: event.end_at } : event;
+    try {
+      return await saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: body });
+    } catch (error: any) {
+      // An assignee the event type's policy refuses (a fallback company without the sales role, say)
+      // falls back to the owner, then to unassigned, and the run notes it.
+      if (error?.code !== 'event_assignment_not_allowed') throw error;
+      const note = this.failures[`event.assignee_refused.${text(body.event_type_default_id)}`] ||= { count: 0, first: text(JSON.stringify({ rejected: error.details?.rejected, rules: error.details?.policy?.rules })).slice(0, 500) };
+      note.count++;
+      try { return await saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: { ...body, assigned_user_ids: [this.ctx.userId], resource_refs: [{ kind: 'user', id: this.ctx.userId, role: 'assignee' }] } }); }
+      catch { return saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: { ...body, assigned_user_ids: [], resource_refs: [] } }); }
+    }
+  }
+
+  async call(plan: ProjectPlan, projectId: string, userId: string, name: string, notes = '', which = 'first') {
+    const store = await import('../../comms/calls/storage.js');
+    const id = demoId(this.org, `${plan.key}:call:${which}`);
+    if (await store.readCall(this.org, id).catch(() => null)) return;
+    const connected = new Date(Date.now() + 20_000).toISOString(), ended = new Date(Date.now() + (3 + plan.index % 9) * MIN).toISOString();
+    await store.insertCall({ id, organization_id: this.org, branch_id: this.branch, project_id: projectId, owner_user_id: userId, mode: 'external', direction: 'outbound', state: 'ended', customer_number: plan.customer.phone, customer_name: name, metadata: { purpose: 'Customer call', demo_history: true } });
+    await store.patchCall(this.org, id, { notes: notes || plan.touches.find(t => t.kind === 'call')?.text || 'Spoke with the homeowner.', connected_at: connected, ended_at: ended, wrap_up_state: 'saved' });
+  }
+
+  async note(projectId: string, userId: string, body: string) {
+    const channels = await import('../../channels/storage.js');
+    const { ensureProjectChannelRecord, postMessage } = await import('../../channels/service.js');
+    const channel = await ensureProjectChannelRecord(this.org, projectId, '', this.ctx.userId);
+    await channels.upsertChannelMember({ organization_id: this.org, channel_id: channel.id, user_id: userId, role: 'member' });
+    await postMessage(await this.persona(userId), channel.id, { text: body, project_note: true, client_msg_id: demoId(this.org, `${projectId}:note:${body}`) });
+  }
+
+  async todo(plan: ProjectPlan, projectId: string, touch: PlanTouch) {
+    const { createTodo } = await import('../../work/todos.js');
+    const userId = this.who(plan, touch.by);
+    const due = +new Date(touch.at) > this.now ? touch.at : new Date(this.now + 86_400_000).toISOString();
+    const result = await createTodo(this.org, { id: demoId(this.org, `${plan.key}:todo:${touch.text}`), project_id: projectId, title: touch.text, assigned_user_ids: [userId], due_at: due }, await this.persona(userId));
+    // Production to-dos for finished jobs were done before the install.
+    const nodeId = text(object(result.todo).id);
+    if (plan.completed_at && nodeId) {
+      const { transitionWorkNode } = await import('../../work/service.js');
+      await atTime(plus(plan.work[0]?.start_at || plan.completed_at, -20 * 3_600_000), () => transitionWorkNode(this.org, nodeId, 'completed', { actor_user_id: userId, reason: 'Done' }));
+    }
+  }
+
+  async proposal(plan: ProjectPlan, projectId: string, rep: string, name: string) {
+    const { createDocumentInstance, sendDocument } = await import('../../documents/service.js');
+    const ctx = await this.persona(rep);
+    const main = plan.trades.includes('roofing') ? 'roofing' : plan.trades[0]!;
+    const template = this.templates[main] || this.templates.roofing;
+    if (!template) throw new Error('No proposal template.');
+    const id = demoId(this.org, `${plan.key}:proposal`);
+    const { readDocumentInstance } = await import('../../documents/storage.js');
+    if (await readDocumentInstance(this.org, id).catch(() => null)) return id; // a resumed run: already made
+    const book = this.company.pricebook;
+    const items = plan.lines.map((l, i) => {
+      // The company's own price book item for the line; siding is sold per square (100 ft²).
+      const key = (plan.kind === 'repair' ? ['demo_repair_flashing', 'demo_repair_service_call'] : PRICEBOOK_KEYS[l.trade]).find(k => book[l.trade]?.[k]);
+      const perSquare = l.unit === 'sqft' && key && !key.includes('removal');
+      const quantity = perSquare ? Math.round(l.quantity / 10) / 10 : l.quantity, unit = perSquare ? 'sq' : l.unit, unit_price = perSquare ? Math.round(l.total / quantity * 100) / 100 : l.unit_price;
+      return { id: `${l.trade}_${i}`, name: l.label, quantity, unit, unit_price, ...(key ? { pricebook_ref: { item_id: book[l.trade]![key] } } : {}) };
+    });
+    // Replacements use the template's own deposit schedule (40 / 30 / 30); a repair is due when done.
+    const schedule = plan.kind === 'repair' ? [{ id: 'full_1', label: 'Due on completion', kind: 'percent', percent: 100, payment_kind: 'final', due_rule: 'project_completion' }]
+      : this.company.paymentSchedule;
+    await createDocumentInstance(this.org, projectId, { id, document_type: 'proposal', template_id: template, title: `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`, params: { scope_items: items, payment_schedule: schedule }, metadata: { demo_history: true } }, ctx, { createOnly: true });
+    // Out to the customer with no portal link and no PDF: the history sends nothing.
+    const sent = await sendDocument(this.org, id, { recipients: [{ name, email: plan.customer.email, role: 'customer', signer_id: 'customer' }], include_portal: false, include_pdf: false, expires_at: new Date(Date.now() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
+    const token = text((sent.signing?.invitations || []).map(i => object(i).token).find(Boolean));
+    if (token) this.invitations.set(id, token);
+    return id;
+  }
+
+  async sign(plan: ProjectPlan, documentId: string, rep: string, name: string) {
+    const signing = await import('../../documents/signing/service.js');
+    const { signingStore } = await import('../../documents/signing/store.js');
+    const { readDocumentInstance } = await import('../../documents/storage.js');
+    const doc = await readDocumentInstance(this.org, documentId);
+    void doc;
+    // In person, witnessed by the rep; otherwise the customer's own invitation, as their portal link carries it.
+    const token = this.invitations.get(documentId);
+    let access = plan.presented || !token ? await signing.presentedSigningAccess(this.org, documentId, '', await this.persona(rep)) : await signing.publicSigningAccess(token);
+    const witnessed = access.authentication === 'presenter_witnessed_in_person';
+    for (const field of access.signer.fields) {
+      const prep = await signing.prepareSigning(access);
+      await signing.acceptSigning(access, field, {
+        value: { type: 'typed', signer_name: name }, content_hash: prep.content_hash, challenge: prep.challenge,
+        consent: { intent: true, electronic_records: true, can_access_and_retain: true, disclosure_hash: prep.disclosure.hash, ...(witnessed ? { presenter_witnessed: true } : {}) }
+      }, { ip_address: '', user_agent: 'demo history', request_id: demoId(this.org, `${documentId}:sign:${field}`) }, { deferOutbox: true });
+      access = { ...access, pkg: (await (await import('../../documents/signing/store.js')).readPackage(access.pkg.id))! };
+    }
+    // Executed copies are mailed by the outbox; the history mails nothing.
+    await signingStore().prepare("UPDATE document_signing_outbox SET delivered=1 WHERE package_id=? AND event_type='document.signing.deliver_copy'").run(access.pkg.id);
+    await signing.drainSigningOutboxFor(this.org);
+    const { ensureReceivablesForSignedDocument } = await import('../../documents/receivables.js');
+    const signed = await readDocumentInstance(this.org, documentId);
+    await ensureReceivablesForSignedDocument(this.org, documentId, text(object(signed.delivery).current_snapshot_id), { signed_at: plan.signed_at });
+  }
+
+  async materials(plan: ProjectPlan, projectId: string) {
+    const { listProjectMaterialLists, createMaterialList } = await import('../../materials/storage.js');
+    const existing = await listProjectMaterialLists(this.org, projectId).catch(() => [] as JsonObject[]);
+    if ((existing as unknown[]).length) return;
+    // Signing publishes the template's material recipes; a template without one gets a list from the scope.
+    const items = plan.lines.flatMap((l, i) => MATERIALS[l.trade]?.(l.quantity, plan.kind).map((m, j) => ({ id: `${l.trade}_${i}_${j}`, ...m })) || []);
+    if (!items.length) return;
+    await createMaterialList(this.org, projectId, { id: demoId(this.org, `${plan.key}:materials`), title: plan.kind === 'repair' ? 'Repair materials' : 'Job materials', items, metadata: { demo_history: true } }, await this.persona(this.company.productionManager));
+  }
+
+  async checklist(plan: ProjectPlan, projectId: string) {
+    const { createProjectChecklist, listProjectChecklists } = await import('../../workforce/crew_storage.js');
+    // The company's default checklists start with the job; only a company without any gets this one.
+    const existing = await listProjectChecklists(this.org, projectId);
+    if (existing.length) return existing;
+    const items = plan.kind === 'repair' ? ['Photograph the damage before work', 'Complete the repair', 'Water test', 'Photograph the finished repair']
+      : ['Confirm material delivery', 'Dumpster on site', 'Protect landscaping and siding', 'Tear-off and deck inspection', 'Ice and water shield at eaves and valleys', 'Install shingles and ridge', 'Magnetic sweep of the yard', 'Final photos', 'Customer walkthrough'];
+    return [await createProjectChecklist(this.org, projectId, { id: demoId(this.org, `${plan.key}:checklist`), title: plan.kind === 'repair' ? 'Repair checklist' : 'Installation checklist', kind: 'work', items: items.map(title => ({ title })) }, this.company.productionManager || this.ctx.userId)];
+  }
+
+  async portal(plan: ProjectPlan, projectId: string, name: string) {
+    const { ensureCustomerPortalRecord } = await import('../../platform/api.js');
+    await ensureCustomerPortalRecord(this.org, projectId, {}, '');
+    await this.note(projectId, this.company.officeManagerId || this.ctx.userId, `Sent ${name.split(' ')[0]} the customer portal link: schedule, documents and payments in one place.`);
+  }
+
+  async complete(plan: ProjectPlan, projectId: string) {
+    const crew = this.who(plan, 'crew');
+    const { listProjectChecklists, patchProjectChecklistItem } = await import('../../workforce/crew_storage.js');
+    for (const list of await listProjectChecklists(this.org, projectId)) {
+      for (const item of (Array.isArray(list.items) ? list.items : []).map(object)) {
+        if (item.completed === true) continue;
+        await this.step('checklist.item', () => patchProjectChecklistItem(this.org, projectId, text(item.id), { completed: true }, crew, true));
+      }
+    }
+    if (!this.photos.length) return;
+    const { storeMediaUpload } = await import('../../platform/storage.js');
+    const { saveProjectPhotoList, projectPhotoReference } = await import('../../projects/media-assignment.js');
+    const ids: JsonObject[] = [];
+    for (let i = 0; i < 2; i++) {
+      const bytes = this.photos[(plan.index + i) % this.photos.length]!;
+      const id = demoId(this.org, `${plan.key}:photo:${i}`);
+      const who = object((await this.persona(crew)).user);
+      const stored = await storeMediaUpload(this.org, { id, ownerType: 'project', ownerId: projectId, collection: 'photos', fileName: i ? 'finished-roof.jpg' : 'completed-front.jpg', contentType: 'image/jpeg', bytes, metadata: { project_id: projectId, uploaded_at: new Date().toISOString(), uploaded_by_user_id: crew, uploaded_by_name: text(who.name), label: i ? 'Finished roof' : 'Completed job', demo_history: true } } as any);
+      ids.push(projectPhotoReference(stored, projectId));
+    }
+    await saveProjectPhotoList(await this.persona(crew), projectId, ids, []);
+  }
+
+  async money(plan: ProjectPlan, projectId: string, name: string) {
+    const { listProjectObligations } = await import('../../payments/storage.js');
+    const { createInvoice, markInvoiceDue } = await import('../../payments/invoices.js');
+    const obligations = (await listProjectObligations(this.org, projectId, { skipFlag: true })).sort((a, b) => text(a.created_at).localeCompare(text(b.created_at)) || Number(a.sequence ?? 0) - Number(b.sequence ?? 0));
+    if (!obligations.length) throw new Error('The signed proposal made no payment schedule.');
+    const office = await this.persona(this.company.officeManagerId || this.ctx.userId);
+    // A resumed run leaves what an earlier run already invoiced or recorded.
+    const { listProjectInvoices } = await import('../../payments/invoices.js');
+    const invoiced = new Set((await listProjectInvoices(this.org, projectId).catch(() => [] as JsonObject[])).flatMap(v => (Array.isArray(v.obligation_ids) ? v.obligation_ids : []).map(text)));
+    for (const [i, inv] of plan.invoices.entries()) {
+      const obligation = obligations[Math.min(i, obligations.length - 1)]!;
+      if (invoiced.has(text(obligation.id))) continue;
+      const invoice = await this.step('invoice', () => atTime(inv.issued_at, async () => {
+        const made = await createInvoice(this.org, projectId, { obligation_ids: [text(obligation.id)], issue_date: inv.issued_at.slice(0, 10), due_date: inv.due_at.slice(0, 10), notes: inv.label }, office);
+        return markInvoiceDue(this.org, text(made.id), { due_at: inv.due_at }, office);
+      }));
+      void invoice;
+      if (inv.paid_at) await this.step('payment', () => atTime(inv.paid_at!, () => this.payments.record({ projectId, obligationId: text(obligation.id), amountCents: Math.round(Number(obligation.amount_cents) || inv.amount * 100), at: inv.paid_at!, method: inv.method || 'check', payer: { name, email: plan.customer.email }, reference: demoId(this.org, `${plan.key}:${inv.key}`) })));
+    }
+  }
+
+  /** The company's shared channels, with a few weeks of talk about real jobs. */
+  async companyChannels(plans: ProjectPlan[]) {
+    const channels = await import('../../channels/storage.js');
+    const existing = await channels.listChannelRecords(this.org, { includeArchived: true });
+    const people = [this.company.gmId, this.company.officeManagerId, this.company.productionManager, ...this.company.salesReps, ...this.company.crews.map(c => c.leadId)].filter((v, i, a) => v && a.indexOf(v) === i);
+    const upcoming = plans.filter(p => p.work.some(w => +new Date(w.start_at) > this.now - 7 * 86_400_000)).slice(0, 6);
+    const recent = plans.filter(p => p.completed_at && +new Date(p.completed_at) > this.now - 21 * 86_400_000).slice(0, 4);
+    const lines: [string, string, number][] = [];
+    for (const [i, p] of recent.entries()) lines.push(['production', `${p.customer.last} on ${street(p)} is finished. Final photos are on the job.`, +new Date(p.completed_at!) + 3_600_000 + i]);
+    for (const [i, p] of upcoming.entries()) lines.push(['production', `${p.customer.last} (${street(p)}) is on the schedule ${new Date(p.work[0]!.start_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}. Materials confirmed.`, Math.min(this.now - 3_600_000, +new Date(p.scheduled_at!)) + i]);
+    lines.push(['sales', 'Reminder: log every call on the job so production sees the history.', this.now - 6 * 86_400_000]);
+    lines.push(['sales', `${plans.filter(p => p.stage === 'proposal').length} proposals are out. Let's follow up on anything older than a week before Friday.`, this.now - 2 * 86_400_000]);
+    lines.push(['general', 'Safety meeting at the yard Monday 7:00. Harnesses and ladder inspections.', this.now - 4 * 86_400_000]);
+    let posted = 0;
+    for (const [key, topic] of [['general', 'Company-wide updates'], ['sales', 'Leads, appointments and proposals'], ['production', 'Crews, materials and the schedule']]) {
+      let channel = existing.find(c => object(c.settings).demo_history_key === key) || existing.find(c => c.type === 'public' && c.name === key && !c.archived_at);
+      if (!channel) channel = await channels.createChannelRecord({ organization_id: this.org, type: 'public', name: key!, topic: topic!, created_by: this.ctx.userId, settings: { demo_history_key: key } });
+      for (const id of [this.ctx.userId, ...people]) await channels.upsertChannelMember({ organization_id: this.org, channel_id: channel.id, user_id: id, role: id === this.ctx.userId ? 'owner' : 'member' });
+      for (const [i, [k, body, at]] of lines.entries()) {
+        if (k !== key) continue;
+        const author = people[i % people.length] || this.ctx.userId;
+        const client = demoId(this.org, `channel:${key}:${i}`);
+        if (await channels.findMessageByClientId(channel.id, author, client)) continue;
+        await channels.createMessageRecord({ organization_id: this.org, channel_id: channel.id, author_id: author, client_msg_id: client, parent_id: null, text: body, language_code: 'en', language_confidence: 1, tags: [], metadata: { demo_history: true }, created_at: new Date(at).toISOString() });
+        posted++;
+      }
+    }
+    return { posted };
+  }
+}
+
+const street = (plan: ProjectPlan) => plan.address.address.split(',')[0]!;
+
+const SOURCE_LABELS: Record<string, string> = { referral: 'Referral', google: 'Google', website: 'Website form', canvass: 'Door knocking', angi: 'Angi', facebook: 'Facebook', storm: 'Storm / insurance', yard_sign: 'Yard sign', repeat: 'Repeat customer' };
+
+const PRICEBOOK_KEYS: Record<Trade, string[]> = { roofing: ['gaf_hd', 'gaf_uhdz', 'owens_duration'], gutters: ['demo_gutter_6in', 'gutter_replace'], siding: ['siding_panel', 'demo_siding_fiber_cement'] };
+
+const MATERIALS: Partial<Record<Trade, (qty: number, kind: string) => JsonObject[]>> = {
+  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle' }, { name: 'Pipe boot', quantity: 1, unit: 'ea' }, { name: 'Roofing sealant', quantity: 2, unit: 'tube' }]
+    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle' }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll' }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll' }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle' }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle' }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc' }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box' }],
+  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf' }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf' }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea' }],
+  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq' }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll' }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc' }]
+};

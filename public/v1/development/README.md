@@ -110,6 +110,48 @@ preserved for that older API. Prior generated projects are not deleted or reset;
 the project viewer's No board group exposes records with no workflow, and No stage
 exposes cards missing a stage. Additional sample batches preserve user edits.
 
+## Demo history (`demo-history/`)
+
+A `profile` in the synthetic-data request (the Signup Suite's "Fully set up" launch) builds a demo
+company instead of the fixtures: `demo-company/` makes the people, board and settings, and
+`demo-history/` writes about eighteen months of a roofing company's jobs into it.
+
+- `plan.ts` is the history as data, pure and deterministic: ~300 projects placed relative to the
+  launch time (new leads, upcoming appointments, proposals out, signed, in production, ~135
+  completed, ~240 lost with reasons, for a close rate of ~48% of inspected leads), lead sources, trade mix, seasonality, ticket sizes, a
+  crew calendar with no double-booking, the 40 / 30 / 30 invoices and when each was paid. Prices
+  come from each address's measured roof and are scaled so the trailing twelve months invoice
+  about $1.6M. A trade turned off drops its jobs. `summarizePlan` reports the numbers.
+- `run.ts` writes each project through the domain writers, stopping at its stage: `receiveLead`
+  with its source, the first call, the appointment, the measurement report (`demo-reports/`),
+  a proposal from the company's template sent with no portal link and signed through the real
+  acceptance path (in person when presented on the spot), receivables, material list, checklist,
+  crew or subcontractor on the schedule, customer portal, invoices and payments, completion with
+  photos, lost outcomes with reasons, notes, calls and to-dos by the company's people, and the
+  shared channels. Finished jobs complete their board so stats has a completion date.
+- `clock.ts` gives every write its time. No writer takes a caller time, so `atTime(when, run)`
+  shifts `Date.now()` / `new Date()` for that work only (AsyncLocalStorage). It installs only in
+  the history's own worker process (`worker.ts`) or a test, never in a web or platform worker. Database
+  `now()` columns (sync watermarks) stay real, so incremental syncs still see the records.
+- Nothing is sent: no portal link or PDF email, executed copies are not mailed, appointment
+  confirmations are off, payments are recorded check/cash (or the payments simulator when it
+  exists), never a processor charge.
+- `index.ts` (`startDemoHistory`) forks `worker.ts` and returns: the worker is a cluster member
+  with its own role, so it serves nothing, drains no shared queue (work events are recorded and
+  left for the platform worker; signing events are delivered for this organization only with
+  `drainSigningOutboxFor`). Progress and per-project phase checkpoints are
+  `onboarding_events/development_demo_history` (`status.ts`, `demoHistoryStatus`); a worker that
+  died is marked failed, and starting again resumes at the same launch time, each project at its
+  next unfinished phase. Read it at `GET /v1/signup-sandbox/development/demo-history` (the dev
+  console's Synthetic data section) and `GET /v1/signup-suite/instances/:id/demo-history` (the
+  Suite's instance view); both poll, no streams.
+- `features.ts` turns on the apps it writes into and starts pending app offers as the owner.
+
+Tests: `tests/demo-history.test.ts` (plan, clock, a small generation); the whole history on PostgreSQL, timed, with
+the stats the assistant reads: `DEMO_FULL=1 node tests/run-embedded-postgres.mjs tests/demo-history-postgres.test.ts`
+(about 15 minutes at 6 projects at a time).
+||||||| cf2f05e7e
+
 ## Demo company (`demo-company/`)
 
 `demoCompany(ctx, { profile, trades })` sets up the company a Signup Suite "Fully
