@@ -25,7 +25,9 @@ test("the contract: the report order's sources, and only a flow about a project 
   const { flowDefinitionSchema } = await import("../flows/contracts.js");
   assert.ok(flowDefinitionSchema.safeParse(order()).success);
   const none = (flowDefinitionSchema.safeParse(order({ subject: "none" })) as any).error.issues.map((issue: any) => issue.message);
-  assert.ok(none.some((message: string) => /Only a flow about a project ensures "project"/.test(message)));
+  assert.ok(none.some((message: string) => /Only a flow about a project or a document ensures "project"/.test(message)));
+  // A document flow may ensure one too (GP-512): Documents' New starts it with no document.
+  assert.ok(flowDefinitionSchema.safeParse(order({ subject: "document" })).success);
 });
 
 test("a flow that ensures a project: opened without one, the project found, the conversation carried on", async () => {
@@ -108,6 +110,57 @@ test("a flow that ensures a project: opened without one, the project found, the 
   assert.equal((await agentic.pushNextRender(named, "strict_it"))?.id, "strict_it");
   assert.deepEqual(named.renders, [{ type: "agentic_flow_next", flow: "strict_it" }]);
   assert.equal(await agentic.pushNextRender(run(owner, String(carried.thread.subject_id)), "nothing_here"), null);
+});
+
+test("a document flow that ensures a project (GP-512): opened with no document, the project first, then its draft", async () => {
+  const owner = person("owner");
+  const { saveFlow } = await import("../flows/service.js");
+  const agentic = await import("../flows/agentic.js");
+  const { getAgentsDatabase } = await import("../agents/storage.js");
+  const draft = (agent: Record<string, unknown> = {}): any => ({ schema_version: 2, name: "Generate Thing", kind: "agentic", start: "details", steps: [{ id: "details", title: "Details", blocks: [] }],
+    agent: { title: "Generate Thing", instructions: "Make the thing.", subject: "document", ensure: ["project"], opening: [{ content: "What should I know about it?" }], widgets: [{ id: "preview", label: "Document", source: "host" }], ...agent } });
+  await saveFlow(owner, { id: "thing_generate", definition: draft(), publish: true });
+  await saveFlow(owner, { id: "thing_strict", definition: draft({ ensure: [] }), publish: true });
+  agentic.registerAgenticSwitch({ flow: "thing_generate", label: "thing", about: "a test document", document_type: "thing", host: true });
+  // A canned answer about the document is never tried before there is one.
+  agentic.registerAgenticPresets("thing_generate", async () => ({ content: "About the document." }));
+
+  // No document: the person's own conversation, whose opening asks which project, with the picker the flow did not declare.
+  await assert.rejects(agentic.ensureAgenticFlowConversation(owner, "thing_strict", {}), /works on a document/);
+  const mine = await agentic.ensureAgenticFlowConversation(owner, "thing_generate", {});
+  assert.equal(String(mine.thread.subject_id), "agentic-flow:thing_generate:~owner");
+  assert.ok(mine.flow.agent.widgets.some((widget: any) => widget.id === "project_picker" && widget.source === "project_picker"));
+  const said = await getAgentsDatabase().prepare("SELECT content, data_json FROM agent_messages WHERE thread_id=? ORDER BY created_at").all(String(mine.thread.id)) as any[];
+  assert.equal(said.length, 1);
+  assert.match(String(said[0].content), /^Let's make a new thing\. Which project is it for\?/);
+  assert.deepEqual(JSON.parse(said[0].data_json).renders, [{ type: "agentic_widget", widget: "project_picker", inline: true }]);
+  const prompt = await agentic.agenticFlowConversationContext(owner, String(mine.thread.subject_id));
+  assert.match(prompt, /does not have one yet/);
+  assert.match(prompt, /it makes the document on it/);
+  assert.doesNotMatch(prompt, /This conversation is about the document/);
+  const previous = { role: "assistant", content: String(said[0].content), data: { suggested_replies: ["It's a new one"] } };
+  assert.equal(await agentic.agenticFlowPresetReply(run(owner, String(mine.thread.subject_id)), "It's a new one", previous), null);
+
+  // The project is picked: the workspace's host makes the draft and carries the conversation on to the document's.
+  const platform = await import("../platform/storage.js");
+  await platform.upsertDocument(ORG, "projects", { id: "project_thing", data: { title: "Thing roof", address: "3 Oak St, Springfield" } });
+  const setProject = agentic.agenticFlowTools.find((tool) => tool.name === "agentic_flow_set_project")!;
+  const picking = run(owner, String(mine.thread.subject_id));
+  await setProject.execute(picking, { project_id: "project_thing" }, "d1");
+  assert.deepEqual(picking.renders, [{ type: "agentic_flow_project", project_id: "project_thing", title: "Thing roof" }]);
+  const carried = await agentic.ensureAgenticFlowConversation(owner, "thing_generate", { document_id: "doc_thing_1", continue_thread: String(mine.thread.id) });
+  assert.equal(String(carried.thread.id), String(mine.thread.id));
+  assert.equal(String(carried.thread.subject_id), "agentic-flow:thing_generate:doc_thing_1");
+  // The document's own opening plays on in it.
+  const after = await getAgentsDatabase().prepare("SELECT content FROM agent_messages WHERE thread_id=? ORDER BY created_at").all(String(mine.thread.id)) as any[];
+  assert.equal(String(after.at(-1).content), "What should I know about it?");
+  const aboutDocument = await agentic.agenticFlowConversationContext(owner, String(carried.thread.subject_id));
+  assert.match(aboutDocument, /about the document doc_thing_1/);
+  assert.doesNotMatch(aboutDocument, /does not have one yet|project_picker/);
+  assert.match(JSON.stringify(await setProject.execute(run(owner, String(carried.thread.subject_id)), { project_id: "project_thing" }, "d2")), /already has its project/);
+  // Opened from a document as before, it is that document's conversation and never asks for a project.
+  const fromDocument = await agentic.ensureAgenticFlowConversation(owner, "thing_generate", { document_id: "doc_thing_2" });
+  assert.equal(String(fromDocument.thread.subject_id), "agentic-flow:thing_generate:doc_thing_2");
 });
 
 test("the report order answers its own parts at once (GP-364): the next part, no model", async () => {

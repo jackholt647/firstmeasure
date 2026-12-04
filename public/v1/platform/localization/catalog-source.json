@@ -3306,7 +3306,21 @@
     "docs_kind_ready": "Ready",
     "docs_kind_applied": "Applied",
     "docs_kind_filter_type": "Type",
-    "docs_kind_all_documents": "All documents"
+    "docs_kind_all_documents": "All documents",
+    "docs_new": "New",
+    "docs_new_tooltip": "New document",
+    "docs_new_title": "New document",
+    "docs_new_which": "What document type do you want to create?",
+    "docs_new_cancel": "Cancel",
+    "docs_new_failed": "This could not be opened. Try again.",
+    "docs_new_engine_failed": "Documents could not be opened for that project.",
+    "docs_new_draft_failed": "The document could not be made on that project.",
+    "docs_new_proposal": "Proposal",
+    "docs_new_invoice": "Invoice",
+    "docs_new_report": "Measurement report",
+    "docs_new_change_order": "Change order",
+    "docs_new_completion_certificate": "Completion certificate",
+    "m_637fd6fb8fdc32": "Documents app (New)"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",

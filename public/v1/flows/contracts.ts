@@ -206,6 +206,8 @@ export const agentSchema = z.object({
    * Setup steps the flow needs answered (a setup's `requires`): while one is unanswered the agent asks it by showing it
    * as a widget (`setup_step`), never by switching to another flow. `"project"` (GP-342, a flow about a project): the
    * project itself, so the flow also opens without one (the global assistant, a contact) and the agent finds it first.
+   * A flow about a document may ensure it too (GP-512, Documents' New): opened with no document, the project is picked
+   * first and the host then makes the draft on it, the conversation going on.
    */
   ensure: z.array(z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i)).max(12).default([]),
   /**
@@ -281,7 +283,8 @@ export const flowSchemaV2 = z.object({
         issue(`Widget "${widget.id}" needs the guided setup and its step it shows (config.experience, config.step).`, ["agent", "widgets", w, "config"]);
     });
     const named = (value: string | undefined, path: Array<string | number>) => { if (value && !widgets.has(value)) issue(`"${value}" is not one of this flow's widgets.`, path); };
-    if (flow.agent.ensure.includes("project") && flow.agent.subject !== "project") issue(`Only a flow about a project ensures "project": set subject to project.`, ["agent", "ensure"]);
+    // A document flow ensures one too (GP-512): started with no document, its project is picked first, then its draft made.
+    if (flow.agent.ensure.includes("project") && flow.agent.subject !== "project" && flow.agent.subject !== "document") issue(`Only a flow about a project or a document ensures "project": set subject to project or document.`, ["agent", "ensure"]);
     named(flow.agent.open, ["agent", "open"]);
     flow.agent.opening.forEach((line, l) => (line.widgets || []).forEach((widget, w) => named(widget, ["agent", "opening", l, "widgets", w])));
     flow.steps.forEach((step, s) => (step.agent?.widgets || []).forEach((widget, w) => named(widget, ["steps", s, "agent", "widgets", w])));

@@ -14,6 +14,7 @@
  *     inChat?: true,         // a desktop draws the widgets in the conversation too, as a phone does; a pane widget
  *       (`phone: 'pane'`) still opens on the other side (GP-379: the Ops configuration's groups, a piece at a time)
  *     onNext?({ flow, from, render }) -> Promise<{ document_id?, project_id? } | { subject, widgets? } | null>,
+ *     onProjectPicked?({ projectId, flowId, thread }) -> Promise<true | { subject, widgets? } | null>,   // GP-512, below
  *     onClose?(),            // the person closed the workspace (never a handoff to the next flow)
  *     thread?                // the conversation to open again (GP-377: a chained one, back from the checkout)
  *   }) -> { show(widgetId), refresh(widgetId?), close(), restart(), assistant, flow, flowId, element }
@@ -75,11 +76,14 @@
  * A flow that ensures a project (GP-342, `agent.ensure: ["project"]`) opens without one from the global assistant or a
  * contact (`subject.contact_id`). Once the project picker picks one (ctx.setProject) or the agent finds it (a render
  * { type: "agentic_flow_project", project_id }), the same flow opens about that project in place, the conversation going on.
+ * A document flow that ensures one (GP-512, Documents' New) has no document yet: `onProjectPicked` makes the draft on the
+ * project and gives its subject (the flow goes on about it in place), or opens it itself carrying `thread` (true: this
+ * workspace closes quietly). Without the hook a document flow's pick is refused.
  */
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261203-gp466';
+  const VERSION = '20261204-gp512';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -878,7 +882,7 @@
         if (render?.type !== 'agentic_widget' || !render.open || !refOf(text(render.widget))) continue;
         const id = text(render.widget);
         // The project picker's work is done once the flow has its project (GP-342): carried on, it is not shown again.
-        if (subject.project_id && text(refOf(id)?.source) === 'project_picker') continue;
+        if ((subject.project_id || subject.document_id) && text(refOf(id)?.source) === 'project_picker') continue;
         if (restoring) { if (!state.opened.includes(id)) state.opened.push(id); continue; }
         const was = state.panes.has(id);
         show(id, render, { reveal:true });
@@ -1179,10 +1183,21 @@
       if (state.closed || state.handing || !projectId || subject.project_id === projectId) return false;
       state.handing = true;
       try {
-        const about = { project_id:projectId };
+        let about = { project_id:projectId }, widgets = hostWidgets;
+        // A document flow (GP-512): its host makes the draft on the project, then goes on about it here or opens it itself.
+        const documentFlow = text(state.flow?.agent?.subject) === 'document';
+        if (documentFlow || typeof options.onProjectPicked === 'function') {
+          const given = typeof options.onProjectPicked === 'function' ? await options.onProjectPicked({ projectId, flowId, thread:text(state.thread?.id) }) : null;
+          if (state.closed) return given === true;
+          if (given === true) { state.handing = false; close({ quiet:true }); return true; }
+          if (given && typeof given === 'object') {
+            about = subjectOf(given.subject && typeof given.subject === 'object' ? given.subject : given);
+            if (given.widgets && typeof given.widgets === 'object') widgets = { ...baseWidgets, ...given.widgets };
+          } else if (documentFlow) return false;
+        }
         const answer = await conversationOf(flowId, { ...about, ...inThread() });
         if (state.closed) return false;
-        switchTo(flowId, about, hostWidgets, answer);
+        switchTo(flowId, about, widgets, answer);
         try { options.onProject?.(projectId); } catch (_) {}
         return true;
       } catch (error) {
