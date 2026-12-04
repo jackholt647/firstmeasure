@@ -9540,7 +9540,17 @@
     "m_125c945f2583c5": {
       "message": "{v0} Delivery",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 day",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} days",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} runs {v2}. Change how many days",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Unlock this item before changing how long it runs."
   },
   "settings": {
     "m_a54bc20fe42cea": " Loading your board…",
