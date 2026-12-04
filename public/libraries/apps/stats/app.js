@@ -25,8 +25,19 @@
   const VIEW_COLORS = ['#175cd3', '#067647', '#6941c6', '#b42318', '#b54708', '#0e7090', '#344054', '#c11574'];
   // The periods offered for the dashboard and for each card (GP-487): the server's time presets (stats/metrics.ts).
   // "Last N months" are whole calendar months, so a monthly chart shows exactly N.
-  const PERIODS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_3_months', 'this_quarter', 'last_6_months',
-    'this_year', 'last_12_months', 'last_year', 'all_time'];
+  // The menu groups them (GP-514): this and last week, month, quarter and year side by side, then the recent months,
+  // then all time.
+  const PERIOD_PAIRS = [['this_week', 'last_week'], ['this_month', 'last_month'], ['this_quarter', 'last_quarter'], ['this_year', 'last_year']];
+  const RECENT_PERIODS = ['last_3_months', 'last_6_months', 'last_12_months'];
+  const PERIODS = [...PERIOD_PAIRS.flat(), ...RECENT_PERIODS, 'all_time'];
+  function recentLabel(key){
+    switch (key) {
+      case 'last_3_months': return (globalThis.PlatformLanguage?.text("stats","m_85984126c4b1a2","3 months") ?? "3 months");
+      case 'last_6_months': return (globalThis.PlatformLanguage?.text("stats","m_6fdfbc2f933786","6 months") ?? "6 months");
+      case 'last_12_months': return (globalThis.PlatformLanguage?.text("stats","m_3a0338940710cb","12 months") ?? "12 months");
+      default: return periodLabel(key);
+    }
+  }
   function periodLabel(key){
     switch (clean(key)) {
       case 'today': return (globalThis.PlatformLanguage?.text("stats","m_23929ba4ba84dd","Today") ?? "Today");
@@ -139,6 +150,14 @@
       .st-period-pop .st-mi-name{flex:1 0 auto;}
       .st-period-pop .st-mi-sub{flex:none;color:#98a2b3;font-weight:600;font-size:12px;}
       .st-period-pop .st-mi-sub + .st-mi-check{margin-left:0;}
+      /* Grouped (GP-514): this and last side by side, the recent months in one row; the chosen one is tinted. */
+      .st-period-pop .st-pp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px;}
+      .st-period-pop .st-pp-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+      .st-period-pop .st-menu-label{padding:6px 10px 3px;}
+      .st-period-pop .st-pp-cell{min-width:0;}
+      .st-period-pop .st-pp-cell .st-mi-name{flex:1 1 auto;}
+      .st-period-pop .st-pp-row .st-pp-cell{justify-content:center;text-align:center;}
+      .st-period-pop .st-menu-item[aria-checked="true"]{background:color-mix(in srgb, var(--primary, #175cd3) 10%, #fff);color:var(--primary-readable, var(--primary, #175cd3));}
       .st-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,transform .12s ease;}
       .st-btn:hover{background:#f9fafb;border-color:#98a2b3;}
       .st-btn:active{transform:scale(.96);}
@@ -643,7 +662,8 @@
 
     function currentRange(){
       const view = activeView();
-      return state.range || clean(object(view?.definition).time_default) || 'this_month';
+      // A view saved over the last 365 days (the demo dashboards) shows the last 12 months, as a remembered one does.
+      return storedRange(state.range || clean(object(view?.definition).time_default)) || 'this_month';
     }
 
     // ── Data loading ───────────────────────────────────────────────────────
@@ -756,7 +776,7 @@
         openPeriodMenu(anchor, { current: currentRange(), onPick: (key) => {
           state.range = key;
           localStorage.setItem('fm_stats_range', state.range);
-          renderRangeSelect();
+          renderRangeSelect(anchor);
           renderMain();
           loadWidgetData();
         } });
@@ -876,9 +896,14 @@
       }
     }
 
-    function renderRangeSelect(){
-      const name = root.querySelector('[data-st="range"] .st-pick-name');
-      if (name) name.textContent = periodLabel(currentRange());
+    // Every period button the dashboard has, and the one just pressed, say the period its numbers are for (GP-514).
+    function renderRangeSelect(anchor){
+      const label = periodLabel(currentRange());
+      new Set([...root.querySelectorAll('[data-st="range"]'), ...(anchor ? [anchor] : [])]).forEach((button) => {
+        const name = button.querySelector('.st-pick-name');
+        if (name && name.textContent !== label) name.textContent = label;
+        button.title = label;
+      });
     }
 
     // ── Period menu (GP-487) ───────────────────────────────────────────────
@@ -898,15 +923,23 @@
       closePeriodMenu();
       const shell = root.querySelector('.st-shell');
       if (!shell) return;
-      const item = (key, label, extra = '') => `<button type="button" class="st-menu-item" role="menuitemradio" data-period="${esc(key)}" aria-checked="${String(key === current)}">`
-        + `<span class="st-mi-name">${esc(label)}</span>${extra}${key === current ? '<i class="fas fa-check st-mi-check"></i>' : ''}</button>`;
+      // A choice in a group (a cell) is marked by its colour; a row of its own also has the check.
+      const item = (key, label, { extra = '', cell = false } = {}) => `<button type="button" class="st-menu-item${cell ? ' st-pp-cell' : ''}" role="menuitemradio" data-period="${esc(key)}" aria-checked="${String(key === current)}"${label !== periodLabel(key) ? ` aria-label="${esc(periodLabel(key))}"` : ''}>`
+        + `<span class="st-mi-name">${esc(label)}</span>${extra}${key === current && !cell ? '<i class="fas fa-check st-mi-check"></i>' : ''}</button>`;
+      const head = (label) => `<div class="st-menu-label" aria-hidden="true">${esc(label)}</div>`;
       const el = document.createElement('div');
       el.className = 'st-menu-pop st-period-pop';
       el.setAttribute('role', 'menu');
       el.innerHTML = (dashboard
-        ? item('view', (globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard"), `<span class="st-mi-sub">${esc(periodLabel(dashboard))}</span>`) + '<div class="st-menu-sep"></div>'
+        ? item('view', (globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard"), { extra: `<span class="st-mi-sub">${esc(periodLabel(dashboard))}</span>` }) + '<div class="st-menu-sep"></div>'
         : '')
-        + PERIODS.map((key) => item(key, periodLabel(key))).join('')
+        + `<div class="st-pp-grid">${head((globalThis.PlatformLanguage?.text("stats","m_e17f9eaa3f43a2","Current") ?? "Current"))}${head((globalThis.PlatformLanguage?.text("stats","m_bb31fd73cbfe3b","Previous") ?? "Previous"))}`
+        + PERIOD_PAIRS.flat().map((key) => item(key, periodLabel(key), { cell: true })).join('') + '</div>'
+        + '<div class="st-menu-sep"></div>'
+        + head((globalThis.PlatformLanguage?.text("stats","m_fec172c2f71d24","Recent") ?? "Recent"))
+        + `<div class="st-pp-row">${RECENT_PERIODS.map((key) => item(key, recentLabel(key), { cell: true })).join('')}</div>`
+        + '<div class="st-menu-sep"></div>'
+        + item('all_time', periodLabel('all_time'))
         + (current && current !== 'view' && !PERIODS.includes(current) ? item(current, periodLabel(current)) : '');
       shell.appendChild(el);
       // Under the button, its right edges lined up, inside the shell; above it when there is more room there.
