@@ -46,9 +46,9 @@
     if (h.status === 'running') {
       const left = minutesLeft(h);
       return [{
-        ...base, id: 'attention_demo_history_running', tone: 'primary',
+        ...base, id: 'attention_demo_history_running', tone: 'primary', state: 'waiting',
         title: T('dh_notice_running_title', "Still building sample data, don't edit yet"),
-        body: fill(left == null ? T('dh_notice_running_body_first', '{done} of {total} projects written, estimating time left…')
+        body: fill(left == null ? (h.total ? T('dh_notice_running_body_first', '{done} of {total} projects written, estimating time left…') : T('dh_notice_running_body_start', 'Planning the projects…'))
           : T('dh_notice_running_body', '{done} of {total} projects written, about {minutes} min left'), { done: h.done, total: h.total || '…', minutes: left })
       }];
     }
