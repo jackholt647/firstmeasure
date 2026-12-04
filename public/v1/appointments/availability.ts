@@ -272,112 +272,192 @@ type AvailabilityOptions = {
   exclude_reschedule_request_id?: string;
   limit?: number;
 };
+type AvailabilityInternal = { assignmentPolicy?:JsonObject; slotMinutes?:number; fullDay?:boolean; timezone?:string };
+type ScheduledEntry = { event: JsonObject; project: JsonObject; project_id: string; request_id: string; start: number; end: number; keys: string[]; type_id: string };
+type PreparedHold = { start_at: string; end_at: string; start: number; end: number; resource_key: string };
 
-export async function appointmentAvailability(orgId: string, branchIdValue: string, options: AvailabilityOptions = {}, internal: { assignmentPolicy?:JsonObject; slotMinutes?:number; fullDay?:boolean; timezone?:string } = {}) {
+/**
+ * Everything availability reads, loaded once (GP-471): settings, the event type and policy, the assignees with their
+ * rules and capacity, every scheduled event indexed by assignee, and the active holds. It holds no dates: evaluate any
+ * range against it with `evaluateAppointmentAvailability`, as many times as needed, without reading again.
+ */
+export async function prepareAppointmentAvailability(orgId: string, branchIdValue: string, options: AvailabilityOptions = {}, internal: AvailabilityInternal = {}) {
   const branchId = cleanText(branchIdValue) || "default";
-  const { scheduling, settings } = await readSchedulingAvailabilitySettings(orgId, branchId);
-  const timezone = internal.timezone || await resolveOrganizationTimezone(orgId, branchId);
   const projectId = cleanText(options.project_id);
   const eventId = cleanText(options.event_id);
-  const projectDocument = projectId ? await readDocument(orgId, "projects", projectId).catch(() => null) : null;
+  const [{ scheduling, settings }, timezone, projectDocument] = await Promise.all([
+    readSchedulingAvailabilitySettings(orgId, branchId),
+    internal.timezone || resolveOrganizationTimezone(orgId, branchId),
+    projectId ? readDocument(orgId, "projects", projectId).catch(() => null) : null
+  ]);
   const project = asObject(projectDocument?.data);
   const sourceEvent = asArray(project.events).map(asObject).find((event) => cleanText(event.id) === eventId) || {};
   const eventTypeId = cleanText(options.event_type_id || sourceEvent.event_type_default_id || sourceEvent.type_id) || "sales_appointment";
   const eventType = asObject(asObject(scheduling.event_types)[eventTypeId]);
   const activeScope = asArray(asObject(project.work_projection).active_instances).map(asObject)[0] || {};
   const scopeTemplateId = cleanText(options.scope_template_id || sourceEvent.scope_template_id || project.scope_template_id || project.sales_scope_template_id || activeScope.template_id || activeScope.scope_template_id);
-  const scopeTemplate = scopeTemplateId ? asObject((await Promise.resolve().then(async () => (await readScopeTemplate(orgId, branchId, scopeTemplateId))).catch(() => null))?.definition) : {};
-  const scopePolicy = asObject(scopeTemplate.customer_scheduling);
-  const policy = effectiveCustomerSchedulingPolicy({ ...sourceEvent, customer_scheduling:{ ...scopePolicy, ...asObject(sourceEvent.customer_scheduling), ...(options.min_notice_minutes == null ? {} : { min_notice_minutes:options.min_notice_minutes }) } }, eventType, scheduling);
-  const durationMinutes = Math.round(clamp(options.duration_minutes || sourceEvent.duration_minutes || eventType.duration_minutes, 5, 1440, 60));
-  const slotMinutes = Math.round(clamp(internal.slotMinutes || eventType.slot_minutes || asObject(scheduling.availability).sales_appointment_slot_minutes, 5, 240, 30));
-  const bufferMinutes = clamp(eventType.buffer_minutes || asObject(scheduling.availability).sales_appointment_buffer_minutes, 0, 240, 0);
   const assignmentPolicy = normalizeAssignmentPolicy(internal.assignmentPolicy || eventType.assignment_policy || sourceEvent.assignment_policy || {
     allow_unassigned: eventType.allow_unassigned !== false,
     rules: unique(eventType.required_role_ids || eventType.allowed_role_ids || eventType.role_ids).length
       ? [{ subject_types: ["organization_user"], role_ids: unique(eventType.required_role_ids || eventType.allowed_role_ids || eventType.role_ids) }]
       : []
   });
-  const resolved = await resolveAssignableSubjects(orgId, branchId, assignmentPolicy, { scope_template_id: scopeTemplateId });
-  const subjects = resolved.subjects.map(asObject).filter((subject) => cleanText(subject.status || "active") !== "disabled" && cleanText(subject.status || "active") !== "archived");
+  // Holds are few and short-lived: every active one is read and each evaluation keeps those in its range.
+  const [scopeTemplate, resolved, projectDocs, calendarDocs, allHolds, capacityOf, travelEnabled] = await Promise.all([
+    scopeTemplateId ? Promise.resolve().then(async () => (await readScopeTemplate(orgId, branchId, scopeTemplateId))).catch(() => null).then((template) => asObject(template?.definition)) : {},
+    // Availability reads only who someone is, never their access profile (lean users, GP-471).
+    resolveAssignableSubjects(orgId, branchId, assignmentPolicy, { scope_template_id: scopeTemplateId, lean_users: true }),
+    listDocuments(orgId, "projects"),
+    listDocuments(orgId, "calendar_events"),
+    listActiveSlotHolds(orgId, branchId, new Date(0), new Date("9999-12-31T23:59:59.999Z")),
+    assigneeCapacities(orgId),
+    isCapabilityEnabled(orgId, "scheduling.travel_time").catch(() => false)
+  ]);
+  const scopePolicy = asObject(asObject(scopeTemplate).customer_scheduling);
+  const policy = effectiveCustomerSchedulingPolicy({ ...sourceEvent, customer_scheduling:{ ...scopePolicy, ...asObject(sourceEvent.customer_scheduling), ...(options.min_notice_minutes == null ? {} : { min_notice_minutes:options.min_notice_minutes }) } }, eventType, scheduling);
+  const durationMinutes = Math.round(clamp(options.duration_minutes || sourceEvent.duration_minutes || eventType.duration_minutes, 5, 1440, 60));
+  const slotMinutes = Math.round(clamp(internal.slotMinutes || eventType.slot_minutes || asObject(scheduling.availability).sales_appointment_slot_minutes, 5, 240, 30));
+  const bufferMinutes = clamp(eventType.buffer_minutes || asObject(scheduling.availability).sales_appointment_buffer_minutes, 0, 240, 0);
+  const entries: ScheduledEntry[] = [];
+  const add = (event: JsonObject, project: JsonObject, project_id: string, request_id: string) => {
+    if (project_id === projectId && cleanText(event.id) === eventId) return;
+    if (cleanText(request_id) && cleanText(request_id) === cleanText(options.exclude_reschedule_request_id)) return;
+    if (["cancelled", "canceled", "unscheduled"].includes(cleanText(event.status).toLowerCase())) return;
+    const range = eventRange(event);
+    const start = range.start.getTime(), end = range.end.getTime();
+    // An event without a valid start or end overlaps no range.
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return;
+    entries.push({ event, project, project_id, request_id, start, end, keys: eventResourceKeys(event), type_id: cleanText(event.event_type_default_id || event.type_id) });
+  };
+  for (const document of projectDocs) {
+    const data = asObject(document.data);
+    for (const event of asArray(data.events).map(asObject)) {
+      add(event, data, cleanText(document.id), "");
+      const request = asObject(event.reschedule_request);
+      if (cleanText(request.status) === "pending" && cleanText(request.requested_start_at)) {
+        add(applyAssignment({
+          ...event,
+          id: `${cleanText(event.id)}:reschedule-request:${cleanText(request.id)}`,
+          start_at: cleanText(request.requested_start_at),
+          end_at: cleanText(request.requested_end_at),
+          status: "scheduled"
+        }, cleanText(request.resource_key), [asObject(request.resource)]), data, cleanText(document.id), cleanText(request.id));
+      }
+    }
+  }
+  for (const document of calendarDocs) {
+    if ((cleanText(asObject(document.data).branch_id) || "default") === branchId) add({ ...asObject(document.data), id: document.id }, {}, "", "");
+  }
+  // Each assignee's events, in the order they were read (the nearest neighbour for travel is the first of equals).
+  const byKey = new Map<string, ScheduledEntry[]>();
+  for (const entry of entries) for (const key of entry.keys) {
+    const list = byKey.get(key);
+    if (list) list.push(entry); else byKey.set(key, [entry]);
+  }
+  const subjects = resolved.subjects.map(asObject)
+    .filter((subject) => cleanText(subject.status || "active") !== "disabled" && cleanText(subject.status || "active") !== "archived")
+    .map((subject) => {
+      const key = subjectKey(subject);
+      return {
+        subject,
+        key,
+        rule: resourceAvailabilityRule(settings, subject),
+        capacity: capacityOf(cleanText(subject.subject_type), cleanText(subject.id || subject.resource_id)),
+        events: byKey.get(key) || []
+      };
+    });
+  const holds: PreparedHold[] = allHolds.filter((hold) => cleanText(hold.id) !== cleanText(options.exclude_hold_id))
+    .map((hold) => ({ start_at: String(hold.start_at), end_at: String(hold.end_at), start: new Date(hold.start_at).getTime(), end: new Date(hold.end_at).getTime(), resource_key: cleanText(hold.resource_key).toLowerCase() }));
+  return {
+    orgId,
+    branchId,
+    projectId,
+    eventId,
+    eventTypeId,
+    timezone,
+    scheduling,
+    settings,
+    policy,
+    assignmentPolicy,
+    durationMinutes,
+    slotMinutes,
+    bufferMinutes,
+    fullDay: internal.fullDay === true,
+    subjects,
+    unassigned: entries.filter((entry) => !entry.keys.length && entry.type_id === eventTypeId),
+    holds,
+    targetLocation: options.address || project,
+    travelEnabled,
+    label: new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+  };
+}
+export type PreparedAvailability = Awaited<ReturnType<typeof prepareAppointmentAvailability>>;
+
+/**
+ * The slots of a date range from prepared inputs (GP-471): pure computation, no reads. Only events and holds that
+ * overlap the range count, exactly as when the range is read on its own, so evaluating one day at a time gives the
+ * same slots as one request per day.
+ */
+export function evaluateAppointmentAvailability(prepared: PreparedAvailability, options: Pick<AvailabilityOptions, "start_date" | "end_date" | "days" | "limit"> = {}) {
+  const { timezone, scheduling, settings, policy, eventTypeId, durationMinutes, slotMinutes, bufferMinutes, fullDay } = prepared;
   const startDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanText(options.start_date)) ? cleanText(options.start_date) : localDateKey(new Date(), timezone);
   const requestedDays = Math.round(clamp(options.days, 1, 90, 14));
   const endDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanText(options.end_date)) ? cleanText(options.end_date) : addLocalDays(startDate, requestedDays - 1);
-  const from = instantFor(startDate, 0, timezone);
-  const to = instantFor(addLocalDays(endDate, 1), 0, timezone);
-  const projectDocs = await listDocuments(orgId, "projects");
-  const scheduledEvents = projectDocs.flatMap((document) => {
-    const data = asObject(document.data);
-    return asArray(data.events).map(asObject).flatMap((event) => {
-      const rows = [{ event, project: data, project_id: cleanText(document.id), request_id: "" }];
-      const request = asObject(event.reschedule_request);
-      if (cleanText(request.status) === "pending" && cleanText(request.requested_start_at)) {
-        rows.push({
-          event: applyAssignment({
-            ...event,
-            id: `${cleanText(event.id)}:reschedule-request:${cleanText(request.id)}`,
-            start_at: cleanText(request.requested_start_at),
-            end_at: cleanText(request.requested_end_at),
-            status: "scheduled"
-          }, cleanText(request.resource_key), [asObject(request.resource)]),
-          project: data,
-          project_id: cleanText(document.id),
-          request_id: cleanText(request.id)
-        });
-      }
-      return rows;
-    });
-  }).concat((await listDocuments(orgId, "calendar_events")).filter(document => (cleanText(asObject(document.data).branch_id) || "default") === branchId).map(document => ({event:{...asObject(document.data),id:document.id},project:{},project_id:"",request_id:""}))).filter((entry) => {
-    if (entry.project_id === projectId && cleanText(entry.event.id) === eventId) return false;
-    if (cleanText(entry.request_id) && cleanText(entry.request_id) === cleanText(options.exclude_reschedule_request_id)) return false;
-    const range = eventRange(entry.event);
-    return Number.isFinite(range.start.getTime()) && range.start < to && range.end > from && !["cancelled", "canceled", "unscheduled"].includes(cleanText(entry.event.status).toLowerCase());
-  });
-  const holds = (await listActiveSlotHolds(orgId, branchId, from, to)).filter((hold) => cleanText(hold.id) !== cleanText(options.exclude_hold_id));
-  const capacityOf = await assigneeCapacities(orgId);
-  const targetLocation = options.address || project;
-  const travelEnabled = await isCapabilityEnabled(orgId, "scheduling.travel_time").catch(() => false);
+  const from = instantFor(startDate, 0, timezone).getTime();
+  const to = instantFor(addLocalDays(endDate, 1), 0, timezone).getTime();
+  const inRange = (entry: { start: number; end: number }) => entry.start < to && entry.end > from;
+  // Holds are kept by the stored text, as the holds query compares them.
+  const fromText = new Date(from).toISOString(), toText = new Date(to).toISOString();
+  const holds = prepared.holds.filter((hold) => hold.start_at < toText && hold.end_at > fromText);
+  const unassignedHolds = holds.filter((hold) => !hold.resource_key);
+  const unassigned = prepared.unassigned.filter(inRange);
+  const subjects = prepared.subjects.map((entry) => ({
+    ...entry,
+    events: entry.events.filter(inRange),
+    holds: holds.filter((hold) => !hold.resource_key || hold.resource_key === entry.key)
+  }));
+  const travelOn = prepared.travelEnabled && settings.travel.enabled;
+  const limit = Math.round(clamp(options.limit, 1, 500, 240));
   const slots: JsonObject[] = [];
   let dateKey = startDate;
-  while (dateKey <= endDate && slots.length < Math.round(clamp(options.limit, 1, 500, 240))) {
+  while (dateKey <= endDate && slots.length < limit) {
     const window = availabilityWindow(scheduling.availability, eventTypeId, dateKey);
     if (window) {
-      const bookingMinutes = internal.fullDay ? window.end - window.start : durationMinutes;
-      for (let minute = window.start; minute + bookingMinutes <= window.end; minute += internal.fullDay ? bookingMinutes : slotMinutes) {
-        const start = instantFor(dateKey, minute, timezone);
-        const end = new Date(start.getTime() + bookingMinutes * 60_000);
-        if (start.getTime() < Date.now() + policy.min_notice_minutes * 60_000) continue;
+      const bookingMinutes = fullDay ? window.end - window.start : durationMinutes;
+      const dayStart = fullDay ? instantFor(dateKey, 0, timezone).getTime() : 0;
+      const dayEnd = fullDay ? instantFor(addLocalDays(dateKey, 1), 0, timezone).getTime() : 0;
+      const working = subjects.filter((entry) => entry.rule.enabled && !subjectUnavailableOnDate(scheduling, entry.subject.id || entry.subject.resource_id, dateKey));
+      for (let minute = window.start; minute + bookingMinutes <= window.end; minute += fullDay ? bookingMinutes : slotMinutes) {
+        const startAt = instantFor(dateKey, minute, timezone);
+        const start = startAt.getTime();
+        const end = new Date(start + bookingMinutes * 60_000).getTime();
+        if (start < Date.now() + policy.min_notice_minutes * 60_000) continue;
         const candidateRows: JsonObject[] = [];
-        for (const subject of subjects) {
-          const key = subjectKey(subject);
-          const rule = resourceAvailabilityRule(settings, subject);
-          if (subjectUnavailableOnDate(scheduling, subject.id || subject.resource_id, dateKey)) continue;
-          if (!rule.enabled || !resourceWorking(rule, dateKey, minute, minute + bookingMinutes)) continue;
-          const relevantKeys = [key];
-          const conflicts = scheduledEvents.filter((entry) => {
-            const range = eventRange(entry.event);
-            const expandedStart = internal.fullDay ? instantFor(dateKey,0,timezone) : new Date(start.getTime() - (bufferMinutes + rule.buffer_minutes) * 60_000);
-            const expandedEnd = internal.fullDay ? instantFor(addLocalDays(dateKey,1),0,timezone) : new Date(end.getTime() + (bufferMinutes + rule.buffer_minutes) * 60_000);
-            return eventResourceKeys(entry.event).some((assigned) => relevantKeys.includes(assigned))
-              && intervalsOverlap(expandedStart, expandedEnd, range.start, range.end);
-          });
-          const holdConflicts = holds.filter((hold) => (!cleanText(hold.resource_key) || cleanText(hold.resource_key).toLowerCase() === key)
-            && intervalsOverlap(start, end, new Date(hold.start_at), new Date(hold.end_at)));
-          const capacity = capacityOf(cleanText(subject.subject_type), cleanText(subject.id || subject.resource_id));
-          let availableUnits = Math.max(0, capacity - conflicts.length - holdConflicts.length);
+        for (const { subject, key, rule, capacity, events, holds: subjectHolds } of working) {
+          if (!resourceWorking(rule, dateKey, minute, minute + bookingMinutes)) continue;
+          const padding = (bufferMinutes + rule.buffer_minutes) * 60_000;
+          const expandedStart = fullDay ? dayStart : new Date(start - padding).getTime();
+          const expandedEnd = fullDay ? dayEnd : new Date(end + padding).getTime();
+          let conflicts = 0;
+          for (const entry of events) if (expandedStart < entry.end && entry.start < expandedEnd) conflicts += 1;
+          let holdConflicts = 0;
+          for (const hold of subjectHolds) if (start < hold.end && hold.start < end) holdConflicts += 1;
+          let availableUnits = Math.max(0, capacity - conflicts - holdConflicts);
           let travel_before_minutes = 0;
           let travel_after_minutes = 0;
-          if (availableUnits > 0 && travelEnabled && settings.travel.enabled && rule.travel_enabled) {
-            const assigned = scheduledEvents.filter((entry) => eventResourceKeys(entry.event).some((assignedKey) => relevantKeys.includes(assignedKey)));
-            const previous = assigned.filter((entry) => eventRange(entry.event).end <= start).sort((a, b) => eventRange(b.event).end.getTime() - eventRange(a.event).end.getTime())[0];
-            const next = assigned.filter((entry) => eventRange(entry.event).start >= end).sort((a, b) => eventRange(a.event).start.getTime() - eventRange(b.event).start.getTime())[0];
+          if (availableUnits > 0 && travelOn && rule.travel_enabled) {
+            let previous: ScheduledEntry | null = null, next: ScheduledEntry | null = null;
+            for (const entry of events) {
+              if (entry.end <= start && (!previous || entry.end > previous.end)) previous = entry;
+              if (entry.start >= end && (!next || entry.start < next.start)) next = entry;
+            }
             if (previous) {
-              travel_before_minutes = travelMinutes(previous.event.location || previous.project, targetLocation, settings);
-              if (eventRange(previous.event).end.getTime() + (travel_before_minutes + settings.travel.slack_minutes) * 60_000 > start.getTime()) availableUnits = 0;
+              travel_before_minutes = travelMinutes(previous.event.location || previous.project, prepared.targetLocation, settings);
+              if (previous.end + (travel_before_minutes + settings.travel.slack_minutes) * 60_000 > start) availableUnits = 0;
             }
             if (next) {
-              travel_after_minutes = travelMinutes(targetLocation, next.event.location || next.project, settings);
-              if (end.getTime() + (travel_after_minutes + settings.travel.slack_minutes) * 60_000 > eventRange(next.event).start.getTime()) availableUnits = 0;
+              travel_after_minutes = travelMinutes(prepared.targetLocation, next.event.location || next.project, settings);
+              if (end + (travel_after_minutes + settings.travel.slack_minutes) * 60_000 > next.start) availableUnits = 0;
             }
           }
           if (availableUnits > 0) candidateRows.push({
@@ -391,19 +471,20 @@ export async function appointmentAvailability(orgId: string, branchIdValue: stri
             travel_after_minutes
           });
         }
-        const unassignedReservations = scheduledEvents.filter((entry) => !eventResourceKeys(entry.event).length
-          && cleanText(entry.event.event_type_default_id || entry.event.type_id) === eventTypeId
-          && intervalsOverlap(new Date(start.getTime() - bufferMinutes * 60_000), new Date(end.getTime() + bufferMinutes * 60_000), eventRange(entry.event).start, eventRange(entry.event).end)).length
-          + holds.filter((hold) => !cleanText(hold.resource_key) && intervalsOverlap(start, end, new Date(hold.start_at), new Date(hold.end_at))).length;
+        const reservedStart = new Date(start - bufferMinutes * 60_000).getTime();
+        const reservedEnd = new Date(end + bufferMinutes * 60_000).getTime();
+        let unassignedReservations = 0;
+        for (const entry of unassigned) if (reservedStart < entry.end && entry.start < reservedEnd) unassignedReservations += 1;
+        for (const hold of unassignedHolds) if (start < hold.end && hold.start < end) unassignedReservations += 1;
         const rawCount = candidateRows.reduce((sum, row) => sum + Number(row.available_units || 0), 0);
         const reserved = Math.max(settings.redundancy.reserve_count, Math.ceil(rawCount * settings.redundancy.reserve_percent / 100));
         const availableCount = Math.max(0, rawCount - unassignedReservations - reserved);
         slots.push({
-          start_at: start.toISOString(),
-          end_at: end.toISOString(),
+          start_at: startAt.toISOString(),
+          end_at: new Date(end).toISOString(),
           date: dateKey,
-          label: new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(start),
-          available: availableCount > 0 || (!subjects.length && assignmentPolicy.allow_unassigned && unassignedReservations === 0),
+          label: prepared.label.format(startAt),
+          available: availableCount > 0 || (!prepared.subjects.length && prepared.assignmentPolicy.allow_unassigned && unassignedReservations === 0),
           available_count: availableCount,
           eligible_count: rawCount,
           reserved_capacity: reserved,
@@ -416,19 +497,27 @@ export async function appointmentAvailability(orgId: string, branchIdValue: stri
   }
   return {
     ok: true,
-    organization_id: orgId,
-    branch_id: branchId,
-    project_id: projectId,
-    event_id: eventId,
+    organization_id: prepared.orgId,
+    branch_id: prepared.branchId,
+    project_id: prepared.projectId,
+    event_id: prepared.eventId,
     event_type_id: eventTypeId,
     timezone,
     duration_minutes: durationMinutes,
     slot_minutes: slotMinutes,
     buffer_minutes: bufferMinutes,
     policy,
-    assignment_policy: assignmentPolicy,
+    assignment_policy: prepared.assignmentPolicy,
     slots
   };
+}
+
+/**
+ * The one availability check (docs/architecture/schedule-events.md, "Availability"): reads once, then evaluates the
+ * range. A caller that needs many separate days prepares once and evaluates each day (`previewAppointmentDays`).
+ */
+export async function appointmentAvailability(orgId: string, branchIdValue: string, options: AvailabilityOptions = {}, internal: AvailabilityInternal = {}) {
+  return evaluateAppointmentAvailability(await prepareAppointmentAvailability(orgId, branchIdValue, options, internal), options);
 }
 
 export async function holdAppointmentSlot(orgId: string, branchId: string, input: JsonObject) {

@@ -234,6 +234,12 @@ function createSession(hub){
       onDurationChange:(days) => { configuration.setDuration(days, false); newEvent(); },
       date,
       loadAvailability:(day, days) => api.appointments.preview(orgId, zoned({ ...(projectId() ? { project_id:projectId() } : {}), date:day, configuration:{ ...configuration.value, ...(dayMode ? { duration_days:days } : {}) } })),
+      // A month of the calendar, or the next two weeks, in one request (GP-471); each answer is what loadAvailability gives for its date.
+      loadAvailabilityDays:typeof api.appointments.previewDays === 'function' ? async (requests) => {
+        const { days = [], ...shared } = await api.appointments.previewDays(orgId, zoned({ ...(projectId() ? { project_id:projectId() } : {}), requests:requests.map(({ date, days }) => dayMode ? { date, duration_days:days } : { date }), configuration:configuration.value }));
+        if (days.length !== requests.length) throw new Error('Could not check availability.');
+        return days.map(({ slots }) => ({ ...shared, slots }));
+      } : null,
       onChange:(slot) => { selected = slot; sync(); }
     });
     sync();
