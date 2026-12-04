@@ -1,5 +1,5 @@
 import { platformBackgroundAllowed } from "../platform/runtime.js";
-import { getWorkDatabase, createEventRecord, dueNodeRecords, readCronState, saveCronState, timerCandidateNodes, type JsonObject } from "./storage.js";
+import { getWorkDatabase, createEventRecord, dueNodeRecords, existingEventKeys, readCronState, saveCronState, timerCandidateNodes, workPairKey, type JsonObject } from "./storage.js";
 import { drainWorkEvents, emitWorkEvent } from "./engine.js";
 import { latestCronFire } from "./cron.js";
 
@@ -159,15 +159,21 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
   try {
     let emitted = 0;
     const now = Date.now();
-    for (const node of (await dueNodeRecords())) {
-      await emitWorkEvent({
+    // Already-recorded due events are read once for the tick (this runs every
+    // 5 seconds over every overdue open node); emitting an event whose
+    // idempotency key is recorded would only find it again.
+    const dueNodes = await dueNodeRecords();
+    const dueKey = (node: JsonObject) => `${cleanText(node.id)}:due:${cleanText(node.due_at)}`;
+    const recorded = await existingEventKeys(dueNodes.map((node) => [String(node.organization_id), dueKey(node)]));
+    for (const node of dueNodes) {
+      if (!recorded.has(workPairKey(node.organization_id, dueKey(node)))) await emitWorkEvent({
         organization_id: node.organization_id,
         branch_id: node.branch_id,
         project_id: node.project_id,
         plan_id: node.plan_id,
         node_id: node.id,
         type: "work.node.due",
-        idempotency_key: `${cleanText(node.id)}:due:${cleanText(node.due_at)}`,
+        idempotency_key: dueKey(node),
         payload: { due_at: node.due_at }
       }, { process: false });
       emitted += 1;

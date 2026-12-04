@@ -966,3 +966,17 @@ collection written by `upsertMerchantConfig`).
 **Why it can wait.** One read per organization per webhook; production has few organizations with merchant configs and
 no shared accounts, and the early stop still applies there when no routing hint is given.
 
+
+## Every authenticated request rebuilds its auth context from the database
+
+**Today.** `buildAuthContext` (`platform/auth.ts`) reads the session, identity, organization, user, capability values,
+billing entitlements, rollout, access roles and the organization structure (branches, departments, users, groups,
+connections) on every request: about 20 pool checkouts on an empty organization (`tests/postgres-request-usage.test.ts`
+locks the ceiling). Since 2026-12-04 a request builds it once (`authContextFromRequest` keeps it per request; it used
+to be built two or three times) and organization-scoped document reads no longer check the organization separately.
+
+**Where the change goes.** Keep the organization's structure, roles and capability values per process with a revision
+the writers bump (or a `publishRealtimeEvent` invalidation), so a request reads only its session and user.
+
+**Why it can wait.** The reads are indexed single-row or per-organization queries; the pool exhaustion of 2026-12-04
+came from the repeats now removed and from `/boards` and the event queue's sequential scans, which are fixed.
