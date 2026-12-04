@@ -1499,6 +1499,8 @@
     const scheduleRefresh = () => { if (state.active && !state.loading) load({ silent:true, background:!!state.data }); };
     const onLayout=()=>{if(context.params?.standalone)return;const next=normalizeView(window.AppChrome.resolve('financials',legacyView(window.Portal?.navigation?.read?.().financialView),context));if(next!==state.view){state.view=next;state.data=null;void load();}else render();};
     window.addEventListener('fm:app-placements:updated',onLayout);
+    // GP-474: a view pinned to the left column on its own leaves the strip, and stands alone when opened from its pin.
+    window.addEventListener('fm:app-subviews:updated',onLayout);
     const refreshTimer=setInterval(()=>{if(!document.hidden && !root.contains(document.activeElement))scheduleRefresh();},30000);
     refreshEvents.forEach((name) => window.addEventListener(name, scheduleRefresh));
     // Capabilities can resolve after mount; re-normalize the requested view so
@@ -1525,7 +1527,7 @@
     load();
 
     return {
-      destroy(){ state.widget?.instance?.destroy?.(); state.widget = null; window.removeEventListener('fm:app-placements:updated',onLayout); clearInterval(refreshTimer); state.destroyed = true; state.loadToken++; unregisterRoute?.(); refreshEvents.forEach((name) => window.removeEventListener(name, scheduleRefresh)); window.removeEventListener('fm:capabilities:updated', onCapabilitiesUpdated); document.removeEventListener('pointerdown', onPointerDown, true); phoneQuery?.removeEventListener?.('change', onPhoneChange); root.innerHTML = ''; },
+      destroy(){ state.widget?.instance?.destroy?.(); state.widget = null; window.removeEventListener('fm:app-placements:updated',onLayout); window.removeEventListener('fm:app-subviews:updated',onLayout); clearInterval(refreshTimer); state.destroyed = true; state.loadToken++; unregisterRoute?.(); refreshEvents.forEach((name) => window.removeEventListener(name, scheduleRefresh)); window.removeEventListener('fm:capabilities:updated', onCapabilitiesUpdated); document.removeEventListener('pointerdown', onPointerDown, true); phoneQuery?.removeEventListener?.('change', onPhoneChange); root.innerHTML = ''; },
       setActive(active){ state.active = !!active; if (active && Date.now() - state.loadedAt > 60_000 && !state.loading) load({ silent:!!state.data, background:!!state.data }); },
       update(nextContext = {}){ const nextOrg = clean(nextContext.orgId || nextContext.currentUser?.organization_id); if (nextOrg && nextOrg !== state.orgId) { state.orgId = nextOrg; state.data = null; load(); } },
       refresh(){ return load(); }

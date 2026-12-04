@@ -306,6 +306,21 @@ Call Center), listed after its manifest subviews
 and follows the person to their phone. It shows only while the person has the
 app and its flags are on, and opens the app with its route.
 
+A pinned subview is its own app (GP-474). Its link opens the app with its
+route plus `pinnedView=<app id>:<subview id>`, and the app shows that view
+alone: titled with its name, with no view switch or sub-tab strip. Everywhere
+else the app leaves it out of its switch, never opens on it by default and
+never restores it as the remembered view; opening the app itself (its link,
+its More apps tile) while the pin is on screen drops `pinnedView` and the
+view's route. Unpinning puts the view back. The rule has one home per kind of
+switch, so an app never codes it: `FirstMateLeftColumnPins.pinnedOut(appId)`
+and `standalone(appId)` answer it, and `fm:app-subviews:updated` fires when
+either changes; `AppChrome.tabs`/`resolve` apply it to app groups,
+`AppChrome.shownSubtabs` to an app's own strip (the Call Center), and
+AppSlots to a `segmented` item whose options name their `subview` (My
+Projects' view switch). Never leaves an app with no view: with every view
+pinned out, the app keeps them all.
+
 `public/libraries/left-column-pins/left-column-pins.js` owns this: the
 subview list, the personal pins, the subview links in the left column, the
 roll-out of an app's subviews in the apps overlay (hover or focus; a disclosure

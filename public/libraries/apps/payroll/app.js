@@ -1674,6 +1674,8 @@
     const layout = () => { if (context.params?.standalone) return; view = window.AppChrome.resolve('payroll', window.Portal?.navigation?.read?.().payrollView, context); render(); };
     root.addEventListener('click', click);
     window.addEventListener('fm:app-placements:updated', layout);
+    // GP-474: a view pinned to the left column on its own leaves the strip, and stands alone when opened from its pin.
+    window.addEventListener('fm:app-subviews:updated', layout);
     render();
     // Someone without payroll management sees Approvals only while a pay run is waiting for them.
     if (!allows('view.runs', context) && feature('apps.payroll') && window.PayrollAPI?.approvals?.mine && orgId) {
@@ -1684,7 +1686,7 @@
       }).catch(() => {});
     }
     return {
-      destroy(){ alive = false; widget?.destroy?.(); unregister?.(); root.removeEventListener('click', click); window.removeEventListener('fm:app-placements:updated', layout); root.replaceChildren(); },
+      destroy(){ alive = false; widget?.destroy?.(); unregister?.(); root.removeEventListener('click', click); window.removeEventListener('fm:app-placements:updated', layout); window.removeEventListener('fm:app-subviews:updated', layout); root.replaceChildren(); },
       setActive(value){ widget?.setVisible?.(value); widget?.setActive?.(value); },
       refresh(){ return widget?.refresh?.(); },
       update(next){ context = { ...context, ...next }; render(); }

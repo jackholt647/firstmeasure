@@ -25,11 +25,21 @@
   window.AppChrome?.registerSubtabs?.('portal.chat.center',{param:'centerMode',icon:'fa-headset',items:()=>[
     {id:'personal',title:'Personal',icon:'fa-user'},{id:'call',title:'Call center',icon:'fa-headset'},
     ...(knownManager()?[{id:'manager',title:'Manager view',icon:'fa-user-tie'}]:[])]});
+  // GP-474: a mode pinned to the left column on its own is its own app: opened from its pin the Call Center shows it
+  // alone (no strip); otherwise the Call Center never opens on it, until it is unpinned (left-column-pins.js).
+  const CENTER_APP='portal.chat.center';
+  function pinnedCenterMode(state){
+    const pins=window.FirstMateLeftColumnPins,lone=pins?.standalone?.(CENTER_APP);
+    if(CENTER_MODES.includes(lone)){state.centerMode=lone;return;}
+    const out=pins?.pinnedOut?.(CENTER_APP)||new Set();
+    if(out.has(state.centerMode))state.centerMode=CENTER_MODES.find(mode=>!out.has(mode)&&(mode!=='manager'||knownManager()))||state.centerMode;
+  }
   function mount(root,options={}){
     const state={root,options,view:options.projectId?'history':options.standalone || (['setup','layout'].includes(route().communicationsView)?route().communicationsView:window.AppChrome.resolve('communications',route().communicationsView)),columns:[],calls:[],personalCalls:[],tasks:[],agents:[],scripts:[],status:null,query:'',filter:route().communicationsFilter||'all',error:'',sequence:0,disposed:false,skipped:new Set(),cursor:'',nextCursor:'',lastEntry:'',inboxHandle:null,callId:'',callView:null,callTicket:0,callViews:0,
       centerMode:'call',centerQuery:'',centerDirection:'all',centerPeriod:'30',centerWrap:'all',centerList:'all',centerDialMode:'manual',centerSeen:new Set(),centerExpandedList:'',centerCursor:'',centerNextCursor:'',centerTotal:0,centerToday:0};
     try{state.centerMode=sessionStorage.getItem(`firstmate:call-center-mode:${ui.org()}:${ui.user()}`)||'call';}catch{}
     if(options.standalone==='center'&&!options.projectId&&CENTER_MODES.includes(route().centerMode))state.centerMode=route().centerMode;
+    if(options.standalone==='center'&&!options.projectId)pinnedCenterMode(state);
     const listScroll=new Map();
     function rememberListScroll(){root.querySelectorAll('[data-list-scroll]').forEach(el=>listScroll.set(el.dataset.listScroll,el.scrollTop));}
     instances.add(state);
@@ -289,11 +299,12 @@
     // The Call Center's views, and Settings when it stands alone, as the shared tab strip under the header (FM-550).
     function centerTabs(){
       const canManage=['manage','monitor','whisper','barge','takeover'].some(key=>state.status?.permissions?.[key]);
-      return chrome.tabStrip({label:'Call Center view',attribute:'data-center-mode',selected:state.centerMode,items:[
-        {id:'personal',title:'Personal',icon:'fa-user'},{id:'call',title:'Call center',short:'Calls',icon:'fa-headset'},
-        ...(canManage?[{id:'manager',title:'Manager view',short:'Manager',icon:'fa-user-tie'}]:[]),
-        // Inside Communications its own strip already ends with Settings.
-        ...(options.standalone==='center'?[settingsTab]:[])]});
+      const modes=[{id:'personal',title:'Personal',icon:'fa-user'},{id:'call',title:'Call center',short:'Calls',icon:'fa-headset'},
+        ...(canManage?[{id:'manager',title:'Manager view',short:'Manager',icon:'fa-user-tie'}]:[])];
+      const shown=chrome.shownSubtabs?chrome.shownSubtabs(CENTER_APP,modes):modes;
+      if(!shown.length)return '';
+      // Inside Communications its own strip already ends with Settings.
+      return chrome.tabStrip({label:'Call Center view',attribute:'data-center-mode',selected:state.centerMode,items:[...shown,...(options.standalone==='center'?[settingsTab]:[])]});
     }
     function renderPersonal(){
       const calls=state.personalCalls;
@@ -521,18 +532,19 @@
     const onSession=()=>{if(!state.disposed&&(state.error||state.sessionScope!==`${ui.org()}:${ui.user()}`))void load();};
     window.addEventListener('fm:platform-session:updated',onSession);
     window.addEventListener('fm:customer-calls:next',onNext);window.addEventListener('fm:customer-calls:changed',updatePhone);
-    const onLayout=()=>{if(options.projectId)return;root.querySelectorAll('.fmcm>:is([data-app-header],app-tab-strip)').forEach(el=>el.remove());root.querySelector('.fmcm').insertAdjacentHTML('afterbegin',header());if(centerAlone){state.centerTabs='';if(state.view==='center')render();}if(!options.standalone&&!['setup','layout'].includes(state.view))nav(chrome.resolve('communications',route().communicationsView),true);};
+    const onLayout=()=>{if(options.projectId)return;root.querySelectorAll('.fmcm>:is([data-app-header],app-tab-strip)').forEach(el=>el.remove());root.querySelector('.fmcm').insertAdjacentHTML('afterbegin',header());if(centerAlone){const before=state.centerMode;pinnedCenterMode(state);state.centerTabs='';if(before!==state.centerMode){state.centerCursor='';void load();}else if(state.view==='center')render();}if(!options.standalone&&!['setup','layout'].includes(state.view))nav(chrome.resolve('communications',route().communicationsView),true);};
     window.addEventListener('fm:app-placements:updated',onLayout);
+    window.addEventListener('fm:app-subviews:updated',onLayout);
     let active=true,ticks=0;
     // GP-81: a refresh never starts over a load still on its way (a slow answer would be dropped every 5 s, forever).
     const timer=setInterval(()=>{ticks++;if(active&&!state.disposed&&!state.loading&&!document.hidden&&!root.contains(document.activeElement)&&!['setup','layout','inbox'].includes(state.view)&&(state.view==='center'||ticks%6===0))void load(false,true);},5000);
     nav(state.view,true);
     function search(query){query=String(query||'');if(query===state.query)return;state.query=query;state.cursor='';clearTimeout(state.searchTimer);state.searchTimer=setTimeout(()=>{if(!state.disposed)void load(false,true);},240);}
-    return {refresh:load,search,redraw(){if(!state.disposed&&state.view==='history')render();},setActive(value){active=!!value;if(active&&state.view==='inbox')state.inboxHandle?.activate?.();},destroy(){if(phone.dialer?.active)phone.pauseDialer('Automatic dialing paused when you left the workspace.');window.removeEventListener('fm:app-placements:updated',onLayout);state.disposed=true;state.sequence++;state.phoneSettings?.destroy?.();clearInterval(timer);clearTimeout(state.searchTimer);clearTimeout(state.changeTimer);state.inboxHandle?.destroy?.();instances.delete(state);root.removeEventListener('click',onClick);root.removeEventListener('input',onInput);root.removeEventListener('change',onChange);window.removeEventListener('fm:platform-session:updated',onSession);window.removeEventListener('fm:customer-calls:next',onNext);window.removeEventListener('fm:customer-calls:changed',updatePhone);}};
+    return {refresh:load,search,redraw(){if(!state.disposed&&state.view==='history')render();},setActive(value){active=!!value;if(active&&state.view==='inbox')state.inboxHandle?.activate?.();},destroy(){if(phone.dialer?.active)phone.pauseDialer('Automatic dialing paused when you left the workspace.');window.removeEventListener('fm:app-placements:updated',onLayout);window.removeEventListener('fm:app-subviews:updated',onLayout);state.disposed=true;state.sequence++;state.phoneSettings?.destroy?.();clearInterval(timer);clearTimeout(state.searchTimer);clearTimeout(state.changeTimer);state.inboxHandle?.destroy?.();instances.delete(state);root.removeEventListener('click',onClick);root.removeEventListener('input',onInput);root.removeEventListener('change',onChange);window.removeEventListener('fm:platform-session:updated',onSession);window.removeEventListener('fm:customer-calls:next',onNext);window.removeEventListener('fm:customer-calls:changed',updatePhone);}};
   }
   Portal.navigation?.registerHandler?.('communications-workspace',{priority:420,apply:route=>{for(const state of instances){
     // A Call Center sub-tab (pinned, or from the Apps menu) switches the open Call Center's view.
-    if(state.options.standalone==='center'&&!state.options.projectId&&route.tab==='chat.center'&&CENTER_MODES.includes(route.centerMode)&&route.centerMode!==state.centerMode){state.centerMode=route.centerMode;state.centerCursor='';void state.load();continue;}
+    if(state.options.standalone==='center'&&!state.options.projectId&&route.tab==='chat.center'&&CENTER_MODES.includes(route.centerMode)&&route.centerMode!==state.centerMode){const before=state.centerMode;state.centerMode=route.centerMode;pinnedCenterMode(state);if(state.centerMode!==before){state.centerCursor='';void state.load();}continue;}
     if(state.options.projectId||state.options.standalone)continue;if(route.tab!=='chat')continue;const target=route.communicationsView||window.AppChrome.resolve('communications');if(target!==state.view)state.nav(target,true);else if(target==='lists'&&route.communicationsEntry&&route.communicationsEntry!==phone.currentEntry)void state.load();}}});
   Portal.CommunicationsWorkspace={mount};
 })();

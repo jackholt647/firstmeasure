@@ -6,7 +6,11 @@
  * sub-tabs (AppChrome.registerGroup with `routeParam`, or
  * AppChrome.registerSubtabs; GP-113). A pinned
  * subview is a personal preference (`left_column_pins`, "<app id>:<subview id>")
- * and opens the app with the subview's route params. Whole apps keep their
+ * and opens the app with the subview's route params. A pinned subview is its
+ * own app (GP-474): opened from its pin the route carries `pinnedView` and the
+ * app shows that view alone, without its view switcher; everywhere else the
+ * app leaves it out of its switcher, its default and its remembered view, until
+ * it is unpinned (pinnedOut, standalone, `fm:app-subviews:updated`). Whole apps keep their
  * organization placement (`app_placements`); dragging an app onto the left
  * column pins it exactly as the apps overlay's pin does (the shell's pinApp).
  * Docs: docs/architecture/app-experience.md ("Left-column pins").
@@ -16,6 +20,7 @@
   if (root.FirstMateLeftColumnPins) return;
 
   const PREFERENCE_KEY = 'left_column_pins';
+  const STANDALONE_KEY = 'pinnedView';
   const PIN_LIMIT = 48;
   const KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{1,119}:[a-z0-9][a-z0-9_-]{0,63}$/;
   const DRAG_THRESHOLD = 6;
@@ -25,6 +30,7 @@
   let expandedAppId = '';
   let lastPinsSignature = null;
   let arrivingKey = '';
+  let lastLayoutSignature = '';
 
   const clean = (value) => String(value ?? '').trim();
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -60,6 +66,14 @@
     return appFlags.every((pair) => Array.isArray(pair) && flags?.value?.(clean(pair[0]), clean(pair[1]), false) === true);
   }
 
+  // The portal tab that shows an app: its manifest's, else the id after `portal.` (an app group member).
+  function tabIdOf(appId, manifest = manifestFor(appId)){
+    const id = clean(manifest?.id || appId).toLowerCase();
+    return clean(manifest?.portalTabId, manifest?.tabId) || (id.startsWith('portal.') ? id.slice(7) : id);
+  }
+
+  const appOfKey = (key) => key.slice(0, key.lastIndexOf(':'));
+
   // The subviews an app declares that are available to this organization now: its manifest `subviews` (My Projects'
   // views), then the sub-tabs it declares with AppChrome (an app group's members, or its own view strip; GP-113).
   function subviews(appId){
@@ -70,7 +84,7 @@
     let subtabs = [];
     try { subtabs = id ? (root.AppChrome?.subtabs?.(id) || []) : []; } catch (_) { subtabs = []; }
     const declared = [...listed, ...subtabs.filter((subview) => !listedIds.has(clean(subview?.id).toLowerCase()))];
-    const tabId = clean(manifest?.portalTabId, manifest?.tabId) || (id.startsWith('portal.') ? id.slice(7) : id);
+    const tabId = tabIdOf(id, manifest);
     return declared.map((subview) => {
       const subviewId = clean(subview?.id).toLowerCase();
       const key = `${id}:${subviewId}`;
@@ -98,6 +112,34 @@
     return subviews(appId).filter((subview) => pins.has(subview.key));
   }
 
+  // The ids of an app's subviews pinned on their own: the app leaves them out of its switcher, default and remembered
+  // view. Read from the pins alone, never subviews(): AppChrome asks while it lists its own sub-tabs.
+  function pinnedOut(appId){
+    const id = clean(appId).toLowerCase();
+    return new Set(id ? pinnedKeys().filter((key) => appOfKey(key) === id).map((key) => key.slice(id.length + 1)) : []);
+  }
+
+  // The pin the route opened (`pinnedView`), while it is still pinned and its app's tab is the route's.
+  function standaloneKey(route = currentRoute()){
+    const key = clean(route?.[STANDALONE_KEY]).toLowerCase();
+    if (!KEY_PATTERN.test(key) || !isPinned(key) || clean(route.tab) !== tabIdOf(appOfKey(key))) return '';
+    return key;
+  }
+
+  // The subview of this app shown on its own from its pin, else ''.
+  function standalone(appId, route){
+    const key = standaloneKey(route);
+    return key && appOfKey(key) === clean(appId).toLowerCase() ? key.slice(key.lastIndexOf(':') + 1) : '';
+  }
+
+  // Apps redraw their switchers when the pins, or the pin the route opened, change.
+  function emitLayout(){
+    const signature = JSON.stringify([pinnedKeys(), standaloneKey()]);
+    if (signature === lastLayoutSignature) return;
+    lastLayoutSignature = signature;
+    root.dispatchEvent(new CustomEvent('fm:app-subviews:updated', { detail:{ pins:pinnedKeys(), standalone:standaloneKey() } }));
+  }
+
   function announce(message){
     let region = document.getElementById('fmLeftColumnPinsLive');
     if (!region) {
@@ -114,6 +156,7 @@
   function emitPinsUpdated(){
     lastPinsSignature = JSON.stringify(pinnedKeys());
     root.dispatchEvent(new CustomEvent('fm:left-column-pins:updated', { detail:{ pins:pinnedKeys() } }));
+    emitLayout();
   }
 
   function writeLocalPins(pins){
@@ -132,6 +175,8 @@
       ? normalizePins([...before.filter((pin) => pin !== normalized), normalized])
       : before.filter((pin) => pin !== normalized);
     if (JSON.stringify(next) === JSON.stringify(before)) return Promise.resolve(next);
+    // Unpinning the view on screen puts it back in its app: the route no longer says it was opened from a pin.
+    if (!pinned && clean(currentRoute()[STANDALONE_KEY]).toLowerCase() === normalized) root.Portal?.navigation?.replace?.({ [STANDALONE_KEY]:null }, { source:'left-column-unpin' });
     writeLocalPins(next);
     emitPinsUpdated();
     const save = saveChain.catch(() => null).then(async () => {
@@ -155,8 +200,9 @@
     return saveChain;
   }
 
+  // A pinned subview's link is the active one only when the route was opened from that pin.
   function routeMatches(subview, route = currentRoute()){
-    if (clean(route.tab) !== subview.tabId) return false;
+    if (clean(route.tab) !== subview.tabId || clean(route[STANDALONE_KEY]).toLowerCase() !== subview.key) return false;
     const entries = Object.entries(subview.route);
     return entries.length > 0 && entries.every(([param, value]) => clean(route[param]) === value);
   }
@@ -173,7 +219,8 @@
     const subview = typeof subviewOrKey === 'string' ? subviewByKey(subviewOrKey) : subviewOrKey;
     if (!subview) return false;
     call('beforeOpen', subview);
-    const patch = { tab:subview.tabId, ...subview.route };
+    // A pinned subview opens as its own app; one that is not opens in its app.
+    const patch = { tab:subview.tabId, ...subview.route, [STANDALONE_KEY]:isPinned(subview.key) ? subview.key : null };
     const options = { source:'left-column-subview', ownedKeys:Object.keys(patch) };
     if (root.Portal?.navigation?.navigate) root.Portal.navigation.navigate(patch, options);
     else root.Portal?.routeState?.push?.(patch, options);
@@ -198,6 +245,32 @@
       if (clean(route.tab) !== tabId) return;
       document.querySelectorAll(`#sidebarMainLinks .fm-link[data-tab="${cssEscape(tabId)}"]`).forEach((link) => link.classList.toggle('active', !subviewActive));
     });
+  }
+
+  // Opening the app itself (its left-column link, its More apps tile) while one of its pins is on screen: the app
+  // opens as itself, at its own view, in a new history entry; the tab switch that follows changes nothing more.
+  function leaveStandalone(tabId){
+    const key = standaloneKey();
+    if (!key || tabIdOf(appOfKey(key)) !== clean(tabId)) return;
+    const subview = subviewByKey(key);
+    const patch = { [STANDALONE_KEY]:null };
+    Object.keys(subview?.route || {}).forEach((param) => { patch[param] = null; });
+    const options = { source:'left-column-parent', ownedKeys:Object.keys(patch) };
+    if (root.Portal?.navigation?.navigate) root.Portal.navigation.navigate(patch, options);
+    else root.Portal?.routeState?.push?.(patch, options);
+  }
+
+  function onParentOpen(event){
+    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+    const target = event.target;
+    const link = target?.closest?.('#sidebarMainLinks .fm-link[data-tab]:not(.fm-link-subview)');
+    if (link) {
+      if (!target.closest('button')) leaveStandalone(link.dataset.tab);
+      return;
+    }
+    const openButton = target?.closest?.('.fm-advanced-app-tile [data-advanced-app-open]');
+    const appId = openButton?.closest('.fm-advanced-app-tile')?.querySelector('[data-advanced-subviews-toggle]')?.dataset.advancedSubviewsToggle;
+    if (appId) leaveStandalone(tabIdOf(appId));
   }
 
   function cssEscape(value){
@@ -716,12 +789,23 @@
     ensureStyles();
   }
 
-  root.addEventListener('fm:route-state:updated', () => syncActive());
+  root.Portal?.navigation?.registerSchema?.(STANDALONE_KEY, {
+    history:'push',
+    // Kept only beside its app's tab: any other tab drops it.
+    normalize:(value, route) => {
+      const key = clean(value).toLowerCase();
+      return KEY_PATTERN.test(key) && clean(route?.tab) === tabIdOf(appOfKey(key)) ? key : '';
+    }
+  });
+  lastLayoutSignature = JSON.stringify([pinnedKeys(), standaloneKey()]);
+  root.addEventListener('fm:route-state:updated', () => { syncActive(); emitLayout(); });
   root.addEventListener('fm:user-preferences:updated', () => {
     const signature = JSON.stringify(pinnedKeys());
     if (signature !== lastPinsSignature) emitPinsUpdated();
   });
   document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('click', onParentOpen, true);
+  document.addEventListener('keydown', onParentOpen, true);
 
   root.FirstMateLeftColumnPins = {
     preferenceKey:PREFERENCE_KEY,
@@ -730,6 +814,10 @@
     subviewByKey,
     pinnedKeys,
     pinnedSubviews,
+    pinnedOut,
+    standalone,
+    standaloneKey,
+    standaloneRouteKey:STANDALONE_KEY,
     isPinned,
     setPinned,
     open,

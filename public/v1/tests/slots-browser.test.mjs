@@ -385,3 +385,42 @@ test('group wrappers: a group drawn in its own element only while it has items; 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('a view pinned to the left column on its own leaves its switch, and its switch is not drawn where it stands alone (GP-474)', async () => {
+  const { browser, tab, errors } = await page();
+  try {
+    const items = [
+      { id: 'views', kind: 'segmented', group: 'actions', priority: 100, label: 'View', action: { type: 'handler', id: 'demo.view' }, options: [
+        { id: 'list', label: 'List', subview: 'portal.demo:list' },
+        { id: 'map', label: 'Map', subview: 'portal.demo:map' }
+      ] },
+      { id: 'settings', kind: 'button', group: 'settings', priority: 1000, label: 'Settings', action: { type: 'handler', id: 'demo.settings' } }
+    ];
+    await tab.evaluate(({ declaration, items }) => {
+      window.slotAnswers.push({ declarations: [declaration], defaults: { [declaration.id]: items }, library: {}, overlays: {}, version: '1' });
+      window.pins = new Set();
+      window.alone = '';
+      window.FirstMateLeftColumnPins = { isPinned: (key) => window.pins.has(key), standaloneKey: () => window.alone };
+      window.setPins = (pins, alone = '') => { window.pins = new Set(pins); window.alone = alone; window.dispatchEvent(new CustomEvent('fm:app-subviews:updated')); };
+    }, { declaration, items });
+    for (const content of libraries) await tab.addScriptTag({ content });
+    await tab.evaluate(async () => {
+      await window.AppSlots.ready;
+      window.AppSlots.handler('demo.view', { run(){}, state: () => ({ value: 'list' }) });
+      window.AppSlots.handler('demo.settings', { run(){} });
+      window.slot = window.AppSlots.mount(document.getElementById('host'), 'demo.toolbar.end', { context: {} });
+    });
+    const shown = () => tab.evaluate(() => [...document.querySelectorAll('[data-slot-option]')].filter((el) => !el.hidden).map((el) => el.dataset.slotOption));
+    assert.deepEqual(await shown(), ['list', 'map']);
+    await tab.evaluate(() => window.setPins(['portal.demo:map']));
+    assert.deepEqual(await shown(), ['list'], 'a pinned view leaves its app\'s switch');
+    await tab.evaluate(() => window.setPins(['portal.demo:map'], 'portal.demo:map'));
+    assert.equal(await tab.locator('[data-slot-item="views"]').count(), 0, 'opened from its pin, the view has no switch');
+    assert.equal(await tab.locator('[data-slot-item="settings"]').count(), 1);
+    await tab.evaluate(() => window.setPins(['portal.demo:map', 'portal.demo:list']));
+    assert.deepEqual(await shown(), ['list', 'map'], 'every view pinned: the app keeps them all');
+    await tab.evaluate(() => window.setPins([]));
+    assert.deepEqual(await shown(), ['list', 'map'], 'unpinned, the view is back');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
