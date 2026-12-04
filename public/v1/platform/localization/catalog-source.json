@@ -6476,7 +6476,11 @@
     "slot_separator": "Separator",
     "slot_reports": "Reports",
     "slot_add_menu": "New",
-    "slot_settings": "Settings"
+    "slot_settings": "Settings",
+    "m_d996f05b319bfc": "Recording payments ",
+    "m_ba22eddea7d225": "Receipt or invoice",
+    "m_d563323c718754": "The payment was recorded, but the file could not be attached.",
+    "m_3bd14b937bc1c2": "Payment recorded."
   },
   "onboarding": {
     "m_a0d673c98d109b": "Order Reports",
@@ -16488,7 +16492,28 @@
     "m_9478c78a65c286": "Refund policy.",
     "m_80cc879211a2c2": "Payment details are entered securely with Forward and never stored by us.",
     "m_84c10102ef8259": "Confirming your bank payment…",
-    "m_30c6f68e691e18": "This takes a few seconds. Please keep this window open."
+    "m_30c6f68e691e18": "This takes a few seconds. Please keep this window open.",
+    "m_cc74e4e6c905ec": "Check",
+    "m_f758b041cf8d5c": "Cash",
+    "m_dd2dde7989cd96": "Card",
+    "m_cbee52f472a222": "Bank transfer",
+    "m_4a04382820d2e1": "Other",
+    "m_5c66a954523edf": "Date received",
+    "m_660121f40b383f": "Check number",
+    "m_61ebaeff8aa6f5": "Paid by",
+    "m_aa136ecb65672f": "Description",
+    "m_ba22eddea7d225": "Receipt or invoice",
+    "m_db226272056380": "Enter payment amount to continue.",
+    "m_d466314640d7b0": "Remove file",
+    "m_6a30aa8c3f163b": "Attach a receipt or invoice",
+    "m_b293f8567a4992": "PDF or photo, up to 10 MB",
+    "m_db97f048cd99aa": "Required",
+    "m_66b7afc9a5c15d": "Record existing payment",
+    "m_bf3d52526bc24f": "For a payment you already received. Nothing is charged.",
+    "m_093b6c53759f18": "How was it paid?",
+    "m_a80ee2aacfd8a4": "Name on the check or account",
+    "m_c9f66a098d22d9": "What was this payment for?",
+    "m_4fe39e5403579c": "Recording…"
   },
   "communications-templates": {
     "m_ed956bd0cbfa79": "First name",
