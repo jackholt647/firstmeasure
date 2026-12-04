@@ -9,6 +9,10 @@
   // Whether the organization has the top bar on, not whether its desktop row is laid out: on phones the
   // same entry lives in the More sheet, so both follow topbar.todos alike.
   const enabled=()=>!!org()&&Portal.can?.('topbar.todos')===true&&(Portal.topbar?.isEnabled||Portal.topbar?.isVisible)?.()!==false;
+  // GP-488: on a desktop To Do lives in one place the person picks: their left column (the personal
+  // `left_column_todo_list`, More apps' To Do switch) or, when it is not there, this top bar button. On a phone the
+  // left column is a pop-out drawer, so the More sheet keeps its entry either way.
+  const inLeftColumn=()=>Portal.currentUser?.identity?.preferences?.left_column_todo_list===true&&Portal.util?.hasPerm?.('view_projects')===true;
   const style=document.createElement('style');style.textContent=`
     .fm-todo-tray{display:flex;flex-direction:column;min-height:0;background:var(--panel,#fff);color:var(--text,#202124);border:1px solid var(--border,#dadce0);border-radius:var(--radius-lg,12px);box-shadow:var(--shadow,0 10px 30px #00000014);overflow:hidden}
     .fm-todo-tray[hidden]{display:none!important}
@@ -75,8 +79,8 @@
       const button=document.createElement('button');button.type='button';button.id='mobilePlatformMoreTodos';button.className='ptb-more-item';button.innerHTML='<i class="fas fa-list-check" aria-hidden="true"></i><span>To Do</span>';button.setAttribute('aria-controls','platformTodoTray');button.setAttribute('aria-expanded','false');button.addEventListener('click',toggle);more.prepend(button);
     }
     const allowed=enabled();const slot=document.getElementById('platformTodoSlot'),mobile=document.getElementById('mobilePlatformMoreTodos');
-    if(slot)slot.hidden=!allowed;if(mobile)mobile.hidden=!allowed;
-    if(!allowed&&visible)setVisible(false);
+    if(slot)slot.hidden=!allowed||inLeftColumn();if(mobile)mobile.hidden=!allowed;
+    if(visible&&(!allowed||(!inSheet&&inLeftColumn())))setVisible(false);
     if(identity&&identity!==org()+':'+branch()){setVisible(false);controller?.destroy?.();win?.destroy?.();shell?.remove();shell=win=controller=null;identity='';}
   }
   // GP-398: a background reload; the list patches only the rows that changed and leaves a row in use alone.
