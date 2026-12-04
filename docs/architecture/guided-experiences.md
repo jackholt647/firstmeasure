@@ -144,9 +144,24 @@ shows at once; other languages resolve through `PlatformLanguage.text` (the inli
 text is the fallback until a catalog carries the key). A reworded text still wants
 a new key, so translations are redone.
 
-**Tab FAQs** (`faqSchema`): per project tab, up to eight questions. `ask` sends
+**Tab FAQs** (`faqSchema`): per tab, up to eight questions. `ask` sends
 the question (or its `prompt`) to the assistant; `play` replays an experience
 and is only offered when that experience exists for the person.
+
+The tab is an app id: a project window tab (`project.money`), a portal app
+(`portal.crm`, `portal.viewer` for My Projects), a sub-tab of one
+(`portal.financials.cashflow`, `portal.documents.invoices`) or the contact window
+(`contact`). `FirstMateGuides.faqTabs(context)` lists the ids that fit the
+assistant's context, most specific first, and the first with questions is used:
+the portal's context (`Portal.assistantContext`) names the app and its open
+sub-tab (`subtab`, from the route param its `AppChrome.registerSubtabs` or
+`registerGroup` declares), so a sub-tab without its own entry gets its app's
+questions. A new app or sub-tab needs only its library entry. An app's own
+assistant (a `surface` other than global, project or contact: Stats, a form
+editor) gets none. **Docked** beside an app or inside a window's tab, the
+assistant's greeting offers the tab's questions as its replies (asks first, at
+most four; GP-513) and the strip above the composer waits until the greeting
+goes; it falls back to its fixed questions only where the tab has none.
 
 ## Progress and analytics
 
