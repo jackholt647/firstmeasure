@@ -1266,11 +1266,15 @@ const readSnapshot = new AsyncLocalStorage<Map<string, Promise<unknown>>>();
 export function withStorageReadSnapshot<T>(operation: () => Promise<T>) {
   return readSnapshot.run(new Map(), operation);
 }
-/** Inside a snapshot: documents just listed answer later reads of each of them. */
+/**
+ * Inside a snapshot: documents just listed answer later reads of each of them.
+ * They are kept as given (each read still gets its own copy), so the caller must
+ * not change them; copying them here cost 150 ms on a board of 588 projects.
+ */
 export function rememberListedDocuments(orgId: string, collection: string, documents: StoredDocument[]) {
   const memo = readSnapshot.getStore();
   if (!memo) return;
-  for (const document of documents) memo.set(snapshotKey("document", orgId, collection, String(document.id)), Promise.resolve(structuredClone(document)));
+  for (const document of documents) memo.set(snapshotKey("document", orgId, collection, String(document.id)), Promise.resolve(document));
 }
 function snapshotKey(...parts: string[]) { return JSON.stringify(parts); }
 async function snapshotRead<T>(key: string, read: () => Promise<T>): Promise<T> {
