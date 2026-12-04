@@ -26,6 +26,8 @@ export interface HistoryInput {
   concurrency?: number;
   /** For tests: only the first N projects of the plan. */
   limit?: number;
+  /** For tests: only the first project of each of these plan stages. */
+  stages?: string[];
   onProgress?: (done: number, total: number, checkpoints: Record<string, string[]>) => void;
   /** Phases finished by an earlier run of this history (resume). */
   checkpoints?: Record<string, string[]>;
@@ -71,6 +73,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   const payments = await loadPayments(ctx, now);
   let plans = planDemoHistory({ now, addresses: reports.addresses, trades: input.trades });
   const summary = summarizePlan(plans, now);
+  if (input.stages) plans = input.stages.map(stage => plans.find(p => p.stage === stage)).filter((p): p is ProjectPlan => !!p);
   if (input.limit) plans = plans.slice(0, input.limit);
   const run = new HistoryRun(ctx, company, reports, payments, now);
   run.checkpoints = { ...(input.checkpoints || {}) };
@@ -123,6 +126,9 @@ class HistoryRun {
   }
 
   async prepare() {
+    // Generating materials and pricing work orders read published data (the price book, the measurements): this
+    // process registers the providers as a web process does at startup.
+    (await import('../../platform/publication/bootstrap.js')).initializePublication();
     // Templates: the company's proposal templates per trade, else the library's roofing pack.
     this.templates = { ...this.company.templates.proposal };
     if (!this.templates.roofing) {
@@ -293,6 +299,12 @@ class HistoryRun {
     await phase('production', async () => {
       if (!plan.handed_at) return;
       await this.step('materials', () => atTime(plan.materials_at!, () => this.materials(plan, projectId)));
+      // The signed proposal's materials, generated as the office would with Generate materials, and the work order
+      // priced on each assignee's pay sheet: what the job costs, so its margin is real.
+      // Only a roof replacement: every proposal template's recipe is the roofing one, which builds a material list
+      // from the shingles on the proposal; a repair's or a gutter or siding job's has none to build from.
+      if (documentId && plan.kind !== 'repair' && plan.trades.includes('roofing')) await this.step('materials.generate', () => atTime(plan.materials_at!, () => this.generateMaterials(projectId)));
+      await this.step('work_order', () => atTime(plan.materials_at!, () => this.workOrder(plan, projectId)));
       await this.step('checklist', () => atTime(plan.materials_at!, () => this.checklist(plan, projectId)));
       for (const [i, work] of plan.work.entries()) {
         await this.step('schedule', () => atTime(plan.scheduled_at!, () => this.event(projectId, {
@@ -365,13 +377,13 @@ class HistoryRun {
   async completeStagesBefore(planId: string, stageId: string, by: string) {
     const { listNodeRecords } = await import('../../work/storage.js');
     const { transitionWorkNode } = await import('../../work/service.js');
-    const nodes = (await listNodeRecords(this.org, { plan_id: planId })).filter(n => text(n.terminology_key).endsWith('stage'));
-    const order = Object.values(this.stageIds);
-    const target = order.indexOf(stageId);
-    const key = (node: JsonObject) => text(node.template_node_id || node.id);
-    for (const node of nodes.sort((a, b) => order.indexOf(key(a)) - order.indexOf(key(b)))) {
-      const at = order.indexOf(key(node));
-      if (at < 0 || at >= target || ['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
+    // The board's own order (sort_order), never the order of `stageIds`' keys: the company record comes back from
+    // Postgres jsonb with its keys sorted by length, which once put Completed before First call.
+    const nodes = (await listNodeRecords(this.org, { plan_id: planId })).filter(n => text(n.terminology_key).endsWith('stage'))
+      .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0));
+    const target = nodes.findIndex(n => text(n.template_node_id || n.id) === stageId);
+    for (const [at, node] of nodes.entries()) {
+      if (target < 0 || at >= target || ['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
       await transitionWorkNode(this.org, text(node.id), 'completed', { actor_user_id: by, reason: 'Moved on the board' });
     }
   }
@@ -492,6 +504,10 @@ class HistoryRun {
       expires_at: new Date(realTime() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
     const token = text((sent.signing?.invitations || []).map(i => object(i).token).find(Boolean));
     if (token) this.invitations.set(id, token);
+    const title = `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`;
+    await this.email(plan, projectId, 'proposal', `Proposal: ${title}`, `Hi ${plan.customer.first},
+
+Your proposal is ready to review.`, rep);
     return id;
   }
 
@@ -525,6 +541,9 @@ class HistoryRun {
     await signing.drainSigningOutboxFor(this.org);
     const { ensureReceivablesForSignedDocument } = await import('../../documents/receivables.js');
     const signed = await readDocumentInstance(this.org, documentId);
+    await this.email(plan, text(signed.project_id), 'executed', `Signed: ${text(signed.title) || 'Proposal'}`, `Hi ${plan.customer.first},
+
+Thank you. Your signed proposal is attached for your records.`, rep);
     await ensureReceivablesForSignedDocument(this.org, documentId, text(object(signed.delivery).current_snapshot_id), { signed_at: plan.signed_at });
   }
 
@@ -533,9 +552,82 @@ class HistoryRun {
     const existing = await listProjectMaterialLists(this.org, projectId).catch(() => [] as JsonObject[]);
     if ((existing as unknown[]).length) return;
     // Signing publishes the template's material recipes; a template without one gets a list from the scope.
-    const items = plan.lines.flatMap((l, i) => MATERIALS[l.trade]?.(l.quantity, plan.kind).map((m, j) => ({ id: `${l.trade}_${i}_${j}`, ...m })) || []);
+    // Priced at what the company pays (projected_unit_price), so the job's cost forecast includes its materials.
+    const items = plan.lines.flatMap((l, i) => MATERIALS[l.trade]?.(l.quantity, plan.kind).map(({ cost, ...m }, j) => ({ id: `${l.trade}_${i}_${j}`, ...m, projected_unit_price: cost })) || []);
     if (!items.length) return;
     await createMaterialList(this.org, projectId, { id: demoId(this.org, `${plan.key}:materials`), title: plan.kind === 'repair' ? 'Repair materials' : 'Job materials', items, metadata: { demo_history: true } }, await this.persona(this.company.productionManager));
+  }
+
+  /**
+   * An email to the customer on the project's Communications, as a document send records it (one thread per email),
+   * written as already sent: nothing is delivered. The history sends documents with no link or PDF, which emails no one
+   * and so records nothing, and it must never mail anyone.
+   */
+  async email(plan: ProjectPlan, projectId: string, key: string, subject: string, body: string, userId: string) {
+    const store = await import('../../messaging/communications_storage.js');
+    const { ensureOrgEmailInbox } = await import('../../email/engine.js');
+    const inbox = object(await ensureOrgEmailInbox(this.org, this.branch));
+    const to = { address: plan.customer.email.toLowerCase(), name: `${plan.customer.first} ${plan.customer.last}`, type: 'to' };
+    const conversation = await store.createConversationRecord({
+      id: demoId(this.org, `${plan.key}:email:${key}`), organization_id: this.org, branch_id: this.branch, channel_strategy: 'email', subject,
+      participants: [to, ...(text(inbox.address) ? [{ address: text(inbox.address), type: 'internal' }] : [])],
+      context: { project_id: projectId }, metadata: { source: 'comms', recipient_key: to.address, demo_history: true }, created_by_user_id: userId
+    }, true);
+    await store.createMessageRecord({
+      id: demoId(this.org, `${plan.key}:email:${key}:message`), organization_id: this.org, branch_id: this.branch, conversation_id: text(conversation.id),
+      direction: 'outbound', channel: 'email', purpose: 'transactional', status: 'sent', subject, text_body: body,
+      sender: { address: text(inbox.address), name: text(inbox.display_name || inbox.name) }, recipients: [to], context: { project_id: projectId },
+      source: { type: 'user', id: 'document_delivery', user_id: userId }, tags: ['document-send'], metadata: { demo_history: true },
+      idempotency_key: demoId(this.org, `${plan.key}:email:${key}`), created_by_user_id: userId
+    });
+  }
+
+  /** Generates every materials set the signed document published (Operations' Generate materials). */
+  async generateMaterials(projectId: string) {
+    const { userPublicationContext } = await import('../../platform/publication/context.js');
+    const { readMaterialsLedger, materialsCommand } = await import('../../materials/calculus.js');
+    const ctx = userPublicationContext(await this.persona(this.company.productionManager || this.ctx.userId), { projectId, mode: 'command' });
+    const ledger = await readMaterialsLedger(ctx, projectId) as unknown as { revision: number; sets: JsonObject[] };
+    for (const set of ledger.sets.filter(s => text(object(s.origin).type) === 'document' && !(Array.isArray(s.lines) && s.lines.length))) {
+      const setId = text(set.id);
+      const evaluated = await materialsCommand(ctx, projectId, { key: demoId(this.org, `${projectId}:materials:${setId}:evaluate`), expected_revision: (await readMaterialsLedger(ctx, projectId) as unknown as { revision: number }).revision, operation: 'evaluate', input: { set_id: setId } });
+      const evaluationId = text(object(evaluated.result).evaluation_id);
+      await materialsCommand(ctx, projectId, { key: demoId(this.org, `${projectId}:materials:${setId}:apply`), expected_revision: (evaluated.ledger as unknown as { revision: number }).revision, operation: 'apply', input: { set_id: setId, evaluation_id: evaluationId, reason: 'Generate from accepted document' } });
+    }
+  }
+
+  /** One work order per assignee on the job, priced on their pay sheet from the job's measurements. */
+  async workOrder(plan: ProjectPlan, projectId: string) {
+    const { listProjectMaterialLists, createMaterialList } = await import('../../materials/storage.js');
+    const { generateLaborList } = await import('../../labor/generation.js');
+    const lists = await listProjectMaterialLists(this.org, projectId).catch(() => [] as JsonObject[]);
+    const by = await this.persona(this.company.productionManager || this.ctx.userId);
+    for (const [i, work] of plan.work.entries()) {
+      const ref = this.workResourceRef(work.assignee);
+      if (!ref) continue;
+      const id = demoId(this.org, `${plan.key}:work_order:${i}`);
+      if (!(lists as JsonObject[]).some(l => text(l.id) === id)) {
+        await createMaterialList(this.org, projectId, { id, resource_type: 'labor', title: `${{ roofing: 'Roofing', gutters: 'Gutters', siding: 'Siding' }[work.trade]} work order`, assignment: { work_resource_ref: ref }, metadata: { demo_history: true } }, by);
+      }
+      // The job's own quantities stand in only where the project has no measurement dataset (no report).
+      const qty = (trade: Trade) => plan.lines.find(l => l.trade === trade)?.quantity;
+      const legacy = { ...(qty('roofing') ? { roofSquares: { value: qty('roofing')!, unit: 'roofing_square' } } : {}), ...(qty('gutters') ? { eavesLf: { value: qty('gutters')!, unit: 'ft' } } : {}), ...(qty('siding') ? { wallNetArea: { value: qty('siding')!, unit: 'ft2' } } : {}) };
+      await generateLaborList(this.org, { list_id: id, legacy_measurements: legacy }, by);
+    }
+  }
+
+  /** The assignee a work order is for: the crew or the subcontractor on the schedule. A repair is the tech's time. */
+  workResourceRef(a: ProjectPlan['work'][number]['assignee']): JsonObject | null {
+    if (a.kind === 'crew') {
+      const crew = this.company.crews[a.index % Math.max(1, this.company.crews.length)];
+      return crew ? { kind: 'resource_group', id: crew.id, name: crew.name } : null;
+    }
+    if (a.kind === 'sub') {
+      const ids = this.company.subs[a.trade];
+      const id = ids[a.index % Math.max(1, ids.length)];
+      return id ? { kind: 'organization_connection', id } : null;
+    }
+    return null;
   }
 
   async checklist(plan: ProjectPlan, projectId: string) {
@@ -593,7 +685,12 @@ class HistoryRun {
       if (invoiced.has(text(obligation.id)) || open <= 0) continue;
       const invoice = await this.step('invoice', () => atTime(inv.issued_at, async () => {
         const made = await createInvoice(this.org, projectId, { obligation_ids: [text(obligation.id)], issue_date: inv.issued_at.slice(0, 10), due_date: inv.due_at.slice(0, 10), notes: inv.label }, office);
-        return markInvoiceDue(this.org, text(made.id), { due_at: inv.due_at }, office);
+        const due = await markInvoiceDue(this.org, text(made.id), { due_at: inv.due_at }, office);
+        const amount = (Math.round(Number(made.total_cents) || 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+        await this.email(plan, projectId, `invoice:${inv.key}`, `Invoice ${text(made.invoice_number)}`, `Hi ${plan.customer.first},
+
+Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due ${new Date(inv.due_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`, office.userId);
+        return due;
       }));
       void invoice;
       if (inv.paid_at) await this.step('payment', () => atTime(inv.paid_at!, () => this.payments.record({ projectId, obligationId: text(obligation.id), amountCents: Math.round(Number(obligation.amount_cents) || inv.amount * 100), at: inv.paid_at!, method: inv.method || 'check', payer: { name, email: plan.customer.email }, reference: demoId(this.org, `${plan.key}:${inv.key}`) })));
@@ -637,9 +734,10 @@ const SOURCE_LABELS: Record<string, string> = { referral: 'Referral', google: 'G
 
 const PRICEBOOK_KEYS: Record<Trade, string[]> = { roofing: ['gaf_hd', 'gaf_uhdz', 'owens_duration'], gutters: ['demo_gutter_6in', 'gutter_replace'], siding: ['siding_panel', 'demo_siding_fiber_cement'] };
 
-const MATERIALS: Partial<Record<Trade, (qty: number, kind: string) => JsonObject[]>> = {
-  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle' }, { name: 'Pipe boot', quantity: 1, unit: 'ea' }, { name: 'Roofing sealant', quantity: 2, unit: 'tube' }]
-    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle' }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll' }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll' }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle' }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle' }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc' }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box' }],
-  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf' }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf' }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea' }],
-  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq' }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll' }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc' }]
+/** What a job's materials are and what the company pays for each (`cost`, dollars; placeholder supplier prices). */
+const MATERIALS: Partial<Record<Trade, (qty: number, kind: string) => (JsonObject & { cost: number })[]>> = {
+  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle', cost: 38 }, { name: 'Pipe boot', quantity: 1, unit: 'ea', cost: 18 }, { name: 'Roofing sealant', quantity: 2, unit: 'tube', cost: 9 }]
+    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle', cost: 38 }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll', cost: 95 }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll', cost: 120 }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle', cost: 55 }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle', cost: 70 }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc', cost: 9 }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box', cost: 45 }],
+  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf', cost: 2.1 }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf', cost: 2.4 }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea', cost: 1.8 }],
+  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq', cost: 135 }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll', cost: 160 }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc', cost: 7 }]
 };

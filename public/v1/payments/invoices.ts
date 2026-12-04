@@ -879,6 +879,9 @@ function invoiceArtifactInput(orgId: string, invoice: JsonObject) {
       due_date: cleanText(invoice.due_date),
       line_items: lineItems,
       scope_items: lineItems,
+      // The invoice's own tax, never the organization's default: without tax_enabled a new document turns the org's
+      // sales tax on (documents/account.ts) and shows a total the invoice does not have.
+      tax_enabled: invoice.tax_enabled === true,
       tax_percent: Number(invoice.tax_percent || 0),
       // Tax on the custom items only (GP-104): the document shows the tax the invoice was made with.
       ...(cleanText(invoice.tax_base) === "charges" ? { tax_cents: Math.max(0, Math.round(Number(invoice.tax_cents || 0))) } : {}),

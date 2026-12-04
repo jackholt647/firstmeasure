@@ -628,7 +628,14 @@
       // attaches summary (status, total, paid, dates) to each one.
       kind: 'document',
       matches: (doc) => doc.engine_document === true,
-      read: (doc) => {
+      read: (doc, ctx) => {
+        // An invoice's document says what the invoice in Money says now (paid, partly paid, due), not what it was
+        // when it was issued; its Money entry is not shown beside it (galleryEntries).
+        const invoice = moneyInvoiceFor(doc, ctx);
+        if (invoice) {
+          const total = Number(invoice.total_cents || 0), due = Number(invoice.balance_due_cents || 0);
+          return { status: cleanText(invoice.status).toLowerCase(), amountCents: total || null, facts: [due > 0 ? `${moneyText(due)} due` : (total > 0 ? 'Paid in full' : '')] };
+        }
         const summary = doc.__engineDoc && typeof doc.__engineDoc.summary === 'object' && doc.__engineDoc.summary ? doc.__engineDoc.summary : {};
         const status = cleanText(summary.status || doc.status).toLowerCase();
         const milestone = summary.signed_at ? ['Signed', summary.signed_at]
@@ -698,6 +705,11 @@
       }
     }
   ];
+  /** The Money invoice an engine document was made from (payments' `doc_invoice_<id>`), when it is loaded. */
+  function moneyInvoiceFor(doc = {}, ctx = state){
+    const id = cleanText(doc.__engineDoc?.metadata?.source_invoice_id);
+    return id ? (Array.isArray(ctx?.invoices) ? ctx.invoices : []).find((invoice) => cleanText(invoice?.id) === id) || null : null;
+  }
   function tileSummary(doc = {}, ctx = state){
     const spec = TILE_SUMMARIES.find((entry) => entry.matches(doc));
     if (!spec) return null;
@@ -1448,7 +1460,9 @@
   // Everything the gallery shows: engine documents (opened through the engine
   // editor/preview, never the media viewer) + viewable media references.
   function galleryEntries(){
-    return [...state.engineEntries, ...allViewableDocs()];
+    // An invoice is one tile: its document when it has one, else its Money entry.
+    const documented = new Set(state.engineEntries.map((entry) => cleanText(entry.__engineDoc?.metadata?.source_invoice_id)).filter(Boolean));
+    return [...state.engineEntries, ...allViewableDocs().filter((doc) => !(cleanText(doc.metadata?.source) === 'payments_invoice' && documented.has(cleanText(doc.metadata?.invoice_id))))];
   }
   function visibleGalleryEntries(){
     return galleryEntries().filter((doc) => state.visibleDocumentCategories.has(documentCategory(doc)) && inCurrentFolder(doc));
