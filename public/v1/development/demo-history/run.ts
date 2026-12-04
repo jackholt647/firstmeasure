@@ -26,6 +26,8 @@ export interface HistoryInput {
   concurrency?: number;
   /** For tests: only the first N projects of the plan. */
   limit?: number;
+  /** For tests: only the first project of each of these plan stages. */
+  stages?: string[];
   onProgress?: (done: number, total: number, checkpoints: Record<string, string[]>) => void;
   /** Phases finished by an earlier run of this history (resume). */
   checkpoints?: Record<string, string[]>;
@@ -71,6 +73,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   const payments = await loadPayments(ctx, now);
   let plans = planDemoHistory({ now, addresses: reports.addresses, trades: input.trades });
   const summary = summarizePlan(plans, now);
+  if (input.stages) plans = input.stages.map(stage => plans.find(p => p.stage === stage)).filter((p): p is ProjectPlan => !!p);
   if (input.limit) plans = plans.slice(0, input.limit);
   const run = new HistoryRun(ctx, company, reports, payments, now);
   run.checkpoints = { ...(input.checkpoints || {}) };
@@ -123,6 +126,9 @@ class HistoryRun {
   }
 
   async prepare() {
+    // Generating materials and pricing work orders read published data (the price book, the measurements): this
+    // process registers the providers as a web process does at startup.
+    (await import('../../platform/publication/bootstrap.js')).initializePublication();
     // Templates: the company's proposal templates per trade, else the library's roofing pack.
     this.templates = { ...this.company.templates.proposal };
     if (!this.templates.roofing) {
@@ -265,6 +271,7 @@ class HistoryRun {
       // On the real clock: the report's own dates are its options, and copying its files to object storage is a
       // signed request that a shifted clock would make the store refuse ("request time too skewed").
       await this.step('report', () => onRealClock(() => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } })));
+      await this.step('report.photo_date', () => this.datePhotos(projectId, when));
     });
     // 4. Proposal, presented or sent; signed or lost.
     const documentId = plan.proposal_at ? demoId(this.org, `${plan.key}:proposal`) : '';
@@ -293,6 +300,12 @@ class HistoryRun {
     await phase('production', async () => {
       if (!plan.handed_at) return;
       await this.step('materials', () => atTime(plan.materials_at!, () => this.materials(plan, projectId)));
+      // The signed proposal's materials, generated as the office would with Generate materials, and the work order
+      // priced on each assignee's pay sheet: what the job costs, so its margin is real.
+      // Only a roof replacement: every proposal template's recipe is the roofing one, which builds a material list
+      // from the shingles on the proposal; a repair's or a gutter or siding job's has none to build from.
+      if (documentId && plan.kind !== 'repair' && plan.trades.includes('roofing')) await this.step('materials.generate', () => atTime(plan.materials_at!, () => this.generateMaterials(projectId)));
+      await this.step('work_order', () => atTime(plan.materials_at!, () => this.workOrder(plan, projectId)));
       await this.step('checklist', () => atTime(plan.materials_at!, () => this.checklist(plan, projectId)));
       for (const [i, work] of plan.work.entries()) {
         await this.step('schedule', () => atTime(plan.scheduled_at!, () => this.event(projectId, {
@@ -303,6 +316,8 @@ class HistoryRun {
       }
       await stage('scheduled', plan.scheduled_at!, this.company.productionManager || rep);
       if (plan.portal_at) await this.step('portal', () => atTime(plan.portal_at!, () => this.portal(plan, projectId, name)));
+      // Jobs still under way talk on their project channel; finished ones said what they needed to in notes.
+      if (!plan.completed_at && +new Date(plan.scheduled_at!) > this.now - 45 * 86_400_000) await this.step('project_thread', () => this.projectThread(plan, projectId));
       const start = plan.work[0]?.start_at;
       if (start && +new Date(start) <= this.now) await stage('in_production', start, this.company.productionManager || rep);
     });
@@ -355,6 +370,21 @@ class HistoryRun {
     return true;
   }
 
+  /**
+   * The report's satellite photo was saved on the real clock (the copy is a signed storage request), so it would lead
+   * the feed as "added today" on every job. It is dated when the report was delivered, on the media and on the project.
+   */
+  async datePhotos(projectId: string, at: string) {
+    const { readDocument, mutateMediaDescriptionMetadata } = await import('../../platform/storage.js');
+    const { updateProjectData } = await import('../../platform/project_document_mutation.js');
+    const photos = (object((await readDocument(this.org, 'projects', projectId)).data).photos as unknown[] | undefined || []).map(object);
+    const satellite = (p: JsonObject) => text(object(p.metadata).source) === 'satellite_top_down' || text(p.media_id || p.id).startsWith('satellite_');
+    const ids = photos.filter(satellite).map(p => text(p.media_id || p.id)).filter(Boolean);
+    if (!ids.length) return;
+    for (const id of ids) await mutateMediaDescriptionMetadata(this.org, id, metadata => text(metadata.uploaded_at) === at ? null : { ...metadata, uploaded_at: at });
+    await updateProjectData(this.org, projectId, data => ({ ...object(data), photos: (object(data).photos as unknown[] | undefined || []).map(raw => { const p = object(raw); return satellite(p) ? { ...p, uploaded_at: at, metadata: { ...object(p.metadata), uploaded_at: at } } : raw; }) }));
+  }
+
   async boardPlan(projectId: string) {
     const { listPlanRecords } = await import('../../work/storage.js');
     const plans = await listPlanRecords(this.org, { project_id: projectId });
@@ -365,13 +395,13 @@ class HistoryRun {
   async completeStagesBefore(planId: string, stageId: string, by: string) {
     const { listNodeRecords } = await import('../../work/storage.js');
     const { transitionWorkNode } = await import('../../work/service.js');
-    const nodes = (await listNodeRecords(this.org, { plan_id: planId })).filter(n => text(n.terminology_key).endsWith('stage'));
-    const order = Object.values(this.stageIds);
-    const target = order.indexOf(stageId);
-    const key = (node: JsonObject) => text(node.template_node_id || node.id);
-    for (const node of nodes.sort((a, b) => order.indexOf(key(a)) - order.indexOf(key(b)))) {
-      const at = order.indexOf(key(node));
-      if (at < 0 || at >= target || ['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
+    // The board's own order (sort_order), never the order of `stageIds`' keys: the company record comes back from
+    // Postgres jsonb with its keys sorted by length, which once put Completed before First call.
+    const nodes = (await listNodeRecords(this.org, { plan_id: planId })).filter(n => text(n.terminology_key).endsWith('stage'))
+      .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0));
+    const target = nodes.findIndex(n => text(n.template_node_id || n.id) === stageId);
+    for (const [at, node] of nodes.entries()) {
+      if (target < 0 || at >= target || ['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
       await transitionWorkNode(this.org, text(node.id), 'completed', { actor_user_id: by, reason: 'Moved on the board' });
     }
   }
@@ -492,6 +522,10 @@ class HistoryRun {
       expires_at: new Date(realTime() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
     const token = text((sent.signing?.invitations || []).map(i => object(i).token).find(Boolean));
     if (token) this.invitations.set(id, token);
+    const title = `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`;
+    await this.email(plan, projectId, 'proposal', `Proposal: ${title}`, `Hi ${plan.customer.first},
+
+Your proposal is ready to review.`, rep);
     return id;
   }
 
@@ -525,6 +559,9 @@ class HistoryRun {
     await signing.drainSigningOutboxFor(this.org);
     const { ensureReceivablesForSignedDocument } = await import('../../documents/receivables.js');
     const signed = await readDocumentInstance(this.org, documentId);
+    await this.email(plan, text(signed.project_id), 'executed', `Signed: ${text(signed.title) || 'Proposal'}`, `Hi ${plan.customer.first},
+
+Thank you. Your signed proposal is attached for your records.`, rep);
     await ensureReceivablesForSignedDocument(this.org, documentId, text(object(signed.delivery).current_snapshot_id), { signed_at: plan.signed_at });
   }
 
@@ -533,9 +570,82 @@ class HistoryRun {
     const existing = await listProjectMaterialLists(this.org, projectId).catch(() => [] as JsonObject[]);
     if ((existing as unknown[]).length) return;
     // Signing publishes the template's material recipes; a template without one gets a list from the scope.
-    const items = plan.lines.flatMap((l, i) => MATERIALS[l.trade]?.(l.quantity, plan.kind).map((m, j) => ({ id: `${l.trade}_${i}_${j}`, ...m })) || []);
+    // Priced at what the company pays (projected_unit_price), so the job's cost forecast includes its materials.
+    const items = plan.lines.flatMap((l, i) => MATERIALS[l.trade]?.(l.quantity, plan.kind).map(({ cost, ...m }, j) => ({ id: `${l.trade}_${i}_${j}`, ...m, projected_unit_price: cost })) || []);
     if (!items.length) return;
     await createMaterialList(this.org, projectId, { id: demoId(this.org, `${plan.key}:materials`), title: plan.kind === 'repair' ? 'Repair materials' : 'Job materials', items, metadata: { demo_history: true } }, await this.persona(this.company.productionManager));
+  }
+
+  /**
+   * An email to the customer on the project's Communications, as a document send records it (one thread per email),
+   * written as already sent: nothing is delivered. The history sends documents with no link or PDF, which emails no one
+   * and so records nothing, and it must never mail anyone.
+   */
+  async email(plan: ProjectPlan, projectId: string, key: string, subject: string, body: string, userId: string) {
+    const store = await import('../../messaging/communications_storage.js');
+    const { ensureOrgEmailInbox } = await import('../../email/engine.js');
+    const inbox = object(await ensureOrgEmailInbox(this.org, this.branch));
+    const to = { address: plan.customer.email.toLowerCase(), name: `${plan.customer.first} ${plan.customer.last}`, type: 'to' };
+    const conversation = await store.createConversationRecord({
+      id: demoId(this.org, `${plan.key}:email:${key}`), organization_id: this.org, branch_id: this.branch, channel_strategy: 'email', subject,
+      participants: [to, ...(text(inbox.address) ? [{ address: text(inbox.address), type: 'internal' }] : [])],
+      context: { project_id: projectId }, metadata: { source: 'comms', recipient_key: to.address, demo_history: true }, created_by_user_id: userId
+    }, true);
+    await store.createMessageRecord({
+      id: demoId(this.org, `${plan.key}:email:${key}:message`), organization_id: this.org, branch_id: this.branch, conversation_id: text(conversation.id),
+      direction: 'outbound', channel: 'email', purpose: 'transactional', status: 'sent', subject, text_body: body,
+      sender: { address: text(inbox.address), name: text(inbox.display_name || inbox.name) }, recipients: [to], context: { project_id: projectId },
+      source: { type: 'user', id: 'document_delivery', user_id: userId }, tags: ['document-send'], metadata: { demo_history: true },
+      idempotency_key: demoId(this.org, `${plan.key}:email:${key}`), created_by_user_id: userId
+    });
+  }
+
+  /** Generates every materials set the signed document published (Operations' Generate materials). */
+  async generateMaterials(projectId: string) {
+    const { userPublicationContext } = await import('../../platform/publication/context.js');
+    const { readMaterialsLedger, materialsCommand } = await import('../../materials/calculus.js');
+    const ctx = userPublicationContext(await this.persona(this.company.productionManager || this.ctx.userId), { projectId, mode: 'command' });
+    const ledger = await readMaterialsLedger(ctx, projectId) as unknown as { revision: number; sets: JsonObject[] };
+    for (const set of ledger.sets.filter(s => text(object(s.origin).type) === 'document' && !(Array.isArray(s.lines) && s.lines.length))) {
+      const setId = text(set.id);
+      const evaluated = await materialsCommand(ctx, projectId, { key: demoId(this.org, `${projectId}:materials:${setId}:evaluate`), expected_revision: (await readMaterialsLedger(ctx, projectId) as unknown as { revision: number }).revision, operation: 'evaluate', input: { set_id: setId } });
+      const evaluationId = text(object(evaluated.result).evaluation_id);
+      await materialsCommand(ctx, projectId, { key: demoId(this.org, `${projectId}:materials:${setId}:apply`), expected_revision: (evaluated.ledger as unknown as { revision: number }).revision, operation: 'apply', input: { set_id: setId, evaluation_id: evaluationId, reason: 'Generate from accepted document' } });
+    }
+  }
+
+  /** One work order per assignee on the job, priced on their pay sheet from the job's measurements. */
+  async workOrder(plan: ProjectPlan, projectId: string) {
+    const { listProjectMaterialLists, createMaterialList } = await import('../../materials/storage.js');
+    const { generateLaborList } = await import('../../labor/generation.js');
+    const lists = await listProjectMaterialLists(this.org, projectId).catch(() => [] as JsonObject[]);
+    const by = await this.persona(this.company.productionManager || this.ctx.userId);
+    for (const [i, work] of plan.work.entries()) {
+      const ref = this.workResourceRef(work.assignee);
+      if (!ref) continue;
+      const id = demoId(this.org, `${plan.key}:work_order:${i}`);
+      if (!(lists as JsonObject[]).some(l => text(l.id) === id)) {
+        await createMaterialList(this.org, projectId, { id, resource_type: 'labor', title: `${{ roofing: 'Roofing', gutters: 'Gutters', siding: 'Siding' }[work.trade]} work order`, assignment: { work_resource_ref: ref }, metadata: { demo_history: true } }, by);
+      }
+      // The job's own quantities stand in only where the project has no measurement dataset (no report).
+      const qty = (trade: Trade) => plan.lines.find(l => l.trade === trade)?.quantity;
+      const legacy = { ...(qty('roofing') ? { roofSquares: { value: qty('roofing')!, unit: 'roofing_square' } } : {}), ...(qty('gutters') ? { eavesLf: { value: qty('gutters')!, unit: 'ft' } } : {}), ...(qty('siding') ? { wallNetArea: { value: qty('siding')!, unit: 'ft2' } } : {}) };
+      await generateLaborList(this.org, { list_id: id, legacy_measurements: legacy }, by);
+    }
+  }
+
+  /** The assignee a work order is for: the crew or the subcontractor on the schedule. A repair is the tech's time. */
+  workResourceRef(a: ProjectPlan['work'][number]['assignee']): JsonObject | null {
+    if (a.kind === 'crew') {
+      const crew = this.company.crews[a.index % Math.max(1, this.company.crews.length)];
+      return crew ? { kind: 'resource_group', id: crew.id, name: crew.name } : null;
+    }
+    if (a.kind === 'sub') {
+      const ids = this.company.subs[a.trade];
+      const id = ids[a.index % Math.max(1, ids.length)];
+      return id ? { kind: 'organization_connection', id } : null;
+    }
+    return null;
   }
 
   async checklist(plan: ProjectPlan, projectId: string) {
@@ -593,53 +703,164 @@ class HistoryRun {
       if (invoiced.has(text(obligation.id)) || open <= 0) continue;
       const invoice = await this.step('invoice', () => atTime(inv.issued_at, async () => {
         const made = await createInvoice(this.org, projectId, { obligation_ids: [text(obligation.id)], issue_date: inv.issued_at.slice(0, 10), due_date: inv.due_at.slice(0, 10), notes: inv.label }, office);
-        return markInvoiceDue(this.org, text(made.id), { due_at: inv.due_at }, office);
+        const due = await markInvoiceDue(this.org, text(made.id), { due_at: inv.due_at }, office);
+        const amount = (Math.round(Number(made.total_cents) || 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+        await this.email(plan, projectId, `invoice:${inv.key}`, `Invoice ${text(made.invoice_number)}`, `Hi ${plan.customer.first},
+
+Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due ${new Date(inv.due_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`, office.userId);
+        return due;
       }));
       void invoice;
       if (inv.paid_at) await this.step('payment', () => atTime(inv.paid_at!, () => this.payments.record({ projectId, obligationId: text(obligation.id), amountCents: Math.round(Number(obligation.amount_cents) || inv.amount * 100), at: inv.paid_at!, method: inv.method || 'check', payer: { name, email: plan.customer.email }, reference: demoId(this.org, `${plan.key}:${inv.key}`) })));
     }
   }
 
-  /** The company's shared channels, with a few weeks of talk about real jobs. */
+  /**
+   * The company's shared channels: a few messages every working day for the last four weeks, about the real jobs
+   * (installs that day, finished jobs, new leads, signed work), at working hours in the organization's time zone, with
+   * replies in threads. Written straight to the store with their own times; nothing is notified.
+   */
   async companyChannels(plans: ProjectPlan[]) {
     const channels = await import('../../channels/storage.js');
     const existing = await channels.listChannelRecords(this.org, { includeArchived: true });
-    const people = [this.company.gmId, this.company.officeManagerId, this.company.productionManager, ...this.company.salesReps, ...this.company.crews.map(c => c.leadId)].filter((v, i, a) => v && a.indexOf(v) === i);
-    const upcoming = plans.filter(p => p.work.some(w => +new Date(w.start_at) > this.now - 7 * 86_400_000)).slice(0, 6);
-    const recent = plans.filter(p => p.completed_at && +new Date(p.completed_at) > this.now - 21 * 86_400_000).slice(0, 4);
-    const lines: [string, string, number][] = [];
-    for (const [i, p] of recent.entries()) lines.push(['production', `${p.customer.last} on ${street(p)} is finished. Final photos are on the job.`, +new Date(p.completed_at!) + 3_600_000 + i]);
-    for (const [i, p] of upcoming.entries()) lines.push(['production', `${p.customer.last} (${street(p)}) is on the schedule ${new Date(p.work[0]!.start_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}. Materials confirmed.`, Math.min(this.now - 3_600_000, +new Date(p.scheduled_at!)) + i]);
-    lines.push(['sales', 'Reminder: log every call on the job so production sees the history.', this.now - 6 * 86_400_000]);
-    lines.push(['sales', `${plans.filter(p => p.stage === 'proposal').length} proposals are out. Let's follow up on anything older than a week before Friday.`, this.now - 2 * 86_400_000]);
-    lines.push(['general', 'Safety meeting at the yard Monday 7:00. Harnesses and ladder inspections.', this.now - 4 * 86_400_000]);
+    const c = this.company;
+    const people = [c.gmId, c.officeManagerId, c.productionManager, ...c.salesReps, ...c.crews.map(x => x.leadId)].filter((v, i, a) => v && a.indexOf(v) === i);
+    const zone = await this.timezone();
+    const gm = c.gmId || c.ownerId, office = c.officeManagerId || gm, production = c.productionManager || gm;
+    const rep = (p: ProjectPlan) => c.salesReps[p.rep % Math.max(1, c.salesReps.length)] || gm;
+    const lead = (i: number) => c.crews[i % Math.max(1, c.crews.length)]?.leadId || production;
+    type Line = { channel: 'general' | 'sales' | 'production'; at: number; by: string; text: string; replies?: { by: string; text: string; after: number }[] };
+    const lines: Line[] = [];
+    const days = workingDays(this.now, 28, zone);
+    for (const [d, day] of days.entries()) {
+      const at = (h: number, m: number) => zonedTime(day.date, h, m, zone);
+      const sameDay = (iso: string | null | undefined) => !!iso && localDate(+new Date(iso), zone) === day.date;
+      // Production: the morning line-up and the day's finished jobs.
+      const installs = plans.filter(p => p.work.some(w => sameDay(w.start_at)));
+      if (installs.length) lines.push({ channel: 'production', at: at(6, 40 + d % 15), by: production, text: `Today: ${installs.slice(0, 4).map(p => `${p.customer.last} (${street(p)}), ${p.work.find(w => sameDay(w.start_at))!.trade === 'roofing' ? 'roof' : p.work.find(w => sameDay(w.start_at))!.trade}`).join('; ')}. Materials are on site.`, replies: [{ by: lead(d), text: 'Copy. Rolling out at 7.', after: 9 }] });
+      else lines.push({ channel: 'production', at: at(7, 5 + d % 20), by: production, text: ['No installs today: punch list and warranty calls this morning, yard cleanup after lunch.', 'Light day. Two crews on punch list, one helping load tomorrow\'s delivery.', 'Rain day. Crews are on the shop, dumpster swaps are pushed to tomorrow.'][d % 3]! });
+      for (const [i, p] of plans.filter(p => sameDay(p.completed_at)).slice(0, 3).entries()) lines.push({ channel: 'production', at: at(15, 10 + i * 17), by: lead(d + i), text: `${p.customer.last} on ${street(p)} is finished. Final photos are on the job; magnet sweep done.`, replies: [{ by: production, text: 'Thanks. Sending the final invoice.', after: 22 }] });
+      const tomorrow = days[d - 1]?.date;
+      const next = tomorrow ? plans.filter(p => p.work.some(w => !!w.start_at && localDate(+new Date(w.start_at), zone) === tomorrow)) : [];
+      if (next.length) lines.push({ channel: 'production', at: at(13, 30 + d % 20), by: office, text: `Deliveries for tomorrow confirmed: ${next.slice(0, 3).map(p => street(p)).join(', ')}. Driver is there by 7.` });
+      // Sales: new leads and signed work.
+      const leads = plans.filter(p => sameDay(p.lead_at));
+      if (leads.length) lines.push({ channel: 'sales', at: at(9, 15 + d % 30), by: office, text: `${leads.length === 1 ? 'New lead' : `${leads.length} new leads`}: ${leads.slice(0, 3).map(p => `${p.customer.first} ${p.customer.last}, ${street(p)} (${SOURCE_LABELS[p.source] || p.source})`).join('; ')}. Assigned in the board.` });
+      for (const [i, p] of plans.filter(p => sameDay(p.signed_at)).slice(0, 2).entries()) lines.push({ channel: 'sales', at: at(16, 5 + i * 21), by: rep(p), text: `${p.customer.last} signed: ${p.trades.join(' + ')} on ${street(p)}, ${money(p.total)}.`, replies: [{ by: gm, text: 'Nice work.', after: 14 }, { by: production, text: 'Got it. I will get them on the schedule.', after: 31 }] });
+      if (day.weekday === 'Tue' || day.weekday === 'Thu') lines.push({ channel: 'sales', at: at(11, 40), by: gm, text: `${plans.filter(p => p.proposal_at && !p.signed_at && !p.lost_at && +new Date(p.proposal_at) < +new Date(`${day.date}T12:00:00Z`)).length} proposals are out. Follow up on anything older than a week before Friday.` });
+      // General: the week's rhythm.
+      if (day.weekday === 'Mon') lines.push({ channel: 'general', at: at(7, 0), by: gm, text: 'Safety meeting at the yard at 7:00. Harnesses and ladder inspections.', replies: [{ by: lead(d), text: 'We will be there.', after: 6 }] });
+      if (day.weekday === 'Wed') lines.push({ channel: 'general', at: at(12, 15), by: office, text: 'Lunch is on the company Friday. Reply with your order by Thursday noon.' });
+      if (day.weekday === 'Fri') lines.push({ channel: 'general', at: at(14, 30), by: office, text: 'Timesheets are due by 5 today. Have a good weekend.' });
+    }
     let posted = 0;
-    for (const [key, topic] of [['general', 'Company-wide updates'], ['sales', 'Leads, appointments and proposals'], ['production', 'Crews, materials and the schedule']]) {
-      let channel = existing.find(c => object(c.settings).demo_history_key === key) || existing.find(c => c.type === 'public' && c.name === key && !c.archived_at);
-      if (!channel) channel = await channels.createChannelRecord({ organization_id: this.org, type: 'public', name: key!, topic: topic!, created_by: this.ctx.userId, settings: { demo_history_key: key } });
+    const done = lines.filter(l => l.at < this.now).sort((a, b) => a.at - b.at);
+    for (const [key, topic] of [['general', 'Company-wide updates'], ['sales', 'Leads, appointments and proposals'], ['production', 'Crews, materials and the schedule']] as const) {
+      let channel = existing.find(x => object(x.settings).demo_history_key === key) || existing.find(x => x.type === 'public' && x.name === key && !x.archived_at);
+      if (!channel) channel = await channels.createChannelRecord({ organization_id: this.org, type: 'public', name: key, topic, created_by: this.ctx.userId, settings: { demo_history_key: key } });
       for (const id of [this.ctx.userId, ...people]) await channels.upsertChannelMember({ organization_id: this.org, channel_id: channel.id, user_id: id, role: id === this.ctx.userId ? 'owner' : 'member' });
-      for (const [i, [k, body, at]] of lines.entries()) {
-        if (k !== key) continue;
-        const author = people[i % people.length] || this.ctx.userId;
-        const client = demoId(this.org, `channel:${key}:${i}`);
-        if (await channels.findMessageByClientId(channel.id, author, client)) continue;
-        await channels.createMessageRecord({ organization_id: this.org, channel_id: channel.id, author_id: author, client_msg_id: client, parent_id: null, text: body, language_code: 'en', language_confidence: 1, tags: [], metadata: { demo_history: true }, created_at: new Date(at).toISOString() });
-        posted++;
+      for (const line of done.filter(l => l.channel === key)) {
+        const client = demoId(this.org, `channel:${key}:${line.at}:${line.text}`);
+        const author = line.by || this.ctx.userId;
+        let parent = await channels.findMessageByClientId(channel.id, author, client);
+        if (!parent) { parent = await channels.createMessageRecord({ organization_id: this.org, channel_id: channel.id, author_id: author, client_msg_id: client, parent_id: null, text: line.text, language_code: 'en', language_confidence: 1, tags: [], metadata: { demo_history: true }, created_at: new Date(line.at).toISOString() }); posted++; }
+        for (const [i, reply] of (line.replies || []).entries()) {
+          const when = line.at + reply.after * MIN;
+          if (when >= this.now || !reply.by) continue;
+          const replyClient = `${client}:reply:${i}`;
+          if (await channels.findMessageByClientId(channel.id, reply.by, replyClient)) continue;
+          await channels.createMessageRecord({ organization_id: this.org, channel_id: channel.id, author_id: reply.by, client_msg_id: replyClient, parent_id: parent.id, text: reply.text, language_code: 'en', language_confidence: 1, tags: [], metadata: { demo_history: true }, created_at: new Date(when).toISOString() });
+          posted++;
+        }
       }
     }
     return { posted };
   }
+
+  /** The organization's time zone (as its calendar and stats read it); Eastern for a company that has none set. */
+  async timezone() {
+    const { configuredOrganizationTimezone } = await import('../../platform/timezone.js');
+    return (await configuredOrganizationTimezone(this.org, this.branch).catch(() => '')) || 'America/New_York';
+  }
+
+  /** A short thread on an active job's project channel: the hand-off, materials, the crew's arrival. */
+  async projectThread(plan: ProjectPlan, projectId: string) {
+    const start = plan.work[0]?.start_at;
+    if (!plan.scheduled_at || !start) return;
+    const zone = await this.timezone();
+    const rep = this.who(plan, 'rep'), production = this.who(plan, 'production'), crew = this.who(plan, 'crew');
+    const day = new Date(start).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: zone });
+    const messages: [number, string, string][] = [
+      [workingHours(+new Date(plan.signed_at || plan.scheduled_at) + 2 * 3_600_000, zone), rep, `Handing this one to production. ${plan.customer.first} works from home and asked for a call the day before we start.`],
+      [workingHours(+new Date(plan.scheduled_at) + 3_600_000, zone), production, `On the schedule for ${day}. Materials ordered for delivery the morning of.`],
+      [workingHours(+new Date(start) - 20 * 3_600_000, zone), crew, `Called ${plan.customer.first}, all set. We will be there at 7.`]
+    ];
+    for (const [at, by, body] of messages) {
+      if (at >= this.now) continue;
+      await atTime(at, () => this.message(projectId, by, body));
+    }
+  }
+
+  /** A message on the project's channel (not a note): what the people on the job say to each other. */
+  async message(projectId: string, userId: string, body: string) {
+    const channels = await import('../../channels/storage.js');
+    const { ensureProjectChannelRecord, postMessage } = await import('../../channels/service.js');
+    const channel = await ensureProjectChannelRecord(this.org, projectId, '', this.ctx.userId);
+    await channels.upsertChannelMember({ organization_id: this.org, channel_id: channel.id, user_id: userId, role: 'member' });
+    await postMessage(await this.persona(userId), channel.id, { text: body, client_msg_id: demoId(this.org, `${projectId}:message:${body}`) });
+  }
 }
 
 const street = (plan: ProjectPlan) => plan.address.address.split(',')[0]!;
+const money = (dollars: number) => dollars.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+
+/** The calendar date (YYYY-MM-DD) of an instant in a time zone. */
+export function localDate(at: number, zone: string) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+}
+
+/** The instant of a local wall-clock time (date YYYY-MM-DD, hour, minute) in a time zone, daylight saving included. */
+export function zonedTime(date: string, hour: number, minute: number, zone: string) {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const guess = Date.UTC(y, m - 1, d, hour, minute);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess)).map(part => [part.type, part.value]));
+  const shown = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+  return guess - (shown - guess);
+}
+
+/** Monday to Friday in a time zone, the most recent first, over the last `span` days before `now`. */
+export function workingDays(now: number, span: number, zone: string) {
+  const days: { date: string; weekday: string }[] = [];
+  for (let i = 0; i < span; i++) {
+    const at = now - i * 86_400_000;
+    const weekday = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short' }).format(new Date(at));
+    if (weekday !== 'Sat' && weekday !== 'Sun') days.push({ date: localDate(at, zone), weekday });
+  }
+  return days;
+}
+
+/** The instant moved into working hours (7:30 to 17:00 on a weekday) in a time zone: later the same day, else the next working morning. */
+export function workingHours(at: number, zone: string) {
+  for (let step = 0; step < 8; step++) {
+    const day = localDate(at + step * 86_400_000, zone);
+    const weekday = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short' }).format(new Date(zonedTime(day, 12, 0, zone)));
+    if (weekday === 'Sat' || weekday === 'Sun') continue;
+    const open = zonedTime(day, 7, 30, zone), close = zonedTime(day, 17, 0, zone);
+    if (step === 0 && at >= open && at < close) return at;
+    if (step === 0 && at >= close) continue;
+    return open + (Math.abs(at) % 90) * MIN;
+  }
+  return at;
+}
 
 const SOURCE_LABELS: Record<string, string> = { referral: 'Referral', google: 'Google', website: 'Website form', canvass: 'Door knocking', angi: 'Angi', facebook: 'Facebook', storm: 'Storm / insurance', yard_sign: 'Yard sign', repeat: 'Repeat customer' };
 
 const PRICEBOOK_KEYS: Record<Trade, string[]> = { roofing: ['gaf_hd', 'gaf_uhdz', 'owens_duration'], gutters: ['demo_gutter_6in', 'gutter_replace'], siding: ['siding_panel', 'demo_siding_fiber_cement'] };
 
-const MATERIALS: Partial<Record<Trade, (qty: number, kind: string) => JsonObject[]>> = {
-  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle' }, { name: 'Pipe boot', quantity: 1, unit: 'ea' }, { name: 'Roofing sealant', quantity: 2, unit: 'tube' }]
-    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle' }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll' }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll' }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle' }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle' }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc' }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box' }],
-  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf' }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf' }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea' }],
-  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq' }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll' }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc' }]
+/** What a job's materials are and what the company pays for each (`cost`, dollars; placeholder supplier prices). */
+const MATERIALS: Partial<Record<Trade, (qty: number, kind: string) => (JsonObject & { cost: number })[]>> = {
+  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle', cost: 38 }, { name: 'Pipe boot', quantity: 1, unit: 'ea', cost: 18 }, { name: 'Roofing sealant', quantity: 2, unit: 'tube', cost: 9 }]
+    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle', cost: 38 }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll', cost: 95 }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll', cost: 120 }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle', cost: 55 }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle', cost: 70 }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc', cost: 9 }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box', cost: 45 }],
+  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf', cost: 2.1 }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf', cost: 2.4 }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea', cost: 1.8 }],
+  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq', cost: 135 }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll', cost: 160 }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc', cost: 7 }]
 };

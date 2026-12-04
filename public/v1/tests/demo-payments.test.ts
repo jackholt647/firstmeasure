@@ -260,6 +260,10 @@ test("history: dated simulator charges are recorded like live ones, paid out on 
   assert.equal(charges.length, 3);
   assert.ok(charges[0]!.feeCents > 0, "the plan's card fee");
   assert.equal(charges[1]!.rail, "bank");
+  // Ids look like Forward's (prefix + 27-character KSUID), never "_mock_".
+  const FORWARD_ID = (prefix: string) => new RegExp(`^${prefix}_[0-9A-Za-z]{27}$`);
+  assert.match(charges[0]!.providerPaymentId, FORWARD_ID("pmt"));
+  assert.match(charges[0]!.providerIntentId, FORWARD_ID("pi"));
   const again = await pay.charge({ id: "payment_demo_hist_1", projectId: demoB.projectId, amountCents: 620_000, at: at(400) });
   assert.equal(again.providerPaymentId, charges[0]!.providerPaymentId, "the same payment id never charges twice");
 
@@ -280,6 +284,8 @@ test("history: dated simulator charges are recorded like live ones, paid out on 
     assert.ok(Date.parse(payout.created_at as string) < now - 300 * day, `payout dated in the past: ${payout.created_at}`);
     assert.equal(payout.status, "completed");
     assert.ok(payout.arrived_at);
+    assert.match(String(payout.provider_payout_id || payout.id), /^(po_[0-9A-Za-z]{27}|payout_)/);
+    assert.doesNotMatch(JSON.stringify(payout), /_mock_/);
   }
   const cleared = await readPayment(demoB.orgId, "payment_demo_hist_1") as any;
   assert.ok(cleared.cleared_at && Date.parse(cleared.cleared_at) < now - 300 * day, "cleared when its payout arrived");
@@ -296,6 +302,8 @@ test("history: dated simulator charges are recorded like live ones, paid out on 
   const { listDocuments } = await import("../platform/storage.js");
   const disputes = await listDocuments(demoB.orgId, "payment_disputes");
   assert.equal(disputes.length, 1);
+  assert.match(dispute.dispute.id, FORWARD_ID("dp"));
+  assert.doesNotMatch(JSON.stringify(refunded.processor || {}), /_mock_/);
 
   const cash = await pay.recordOffline({ projectId: demoB.projectId, amountCents: 45_000, method: "check", checkNumber: "1042", at: at(200) });
   const check = await readPayment(demoB.orgId, cash.paymentId) as any;

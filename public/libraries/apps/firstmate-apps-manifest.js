@@ -196,7 +196,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('docs/project.js', '20261201-gp440')]
+      bundles: [versionedBundle('docs/project.js', '20261204-one-invoice-tile')]
     },
     {
       id: 'project.documents',
