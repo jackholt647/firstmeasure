@@ -154,6 +154,19 @@ test('a sample of the demo history is written through the writers with backdated
     const subjects = ((await projectEmailThreads(ctx.orgId, p.id)) as any[]).map(t => String(t.subject));
     assert.ok(subjects.some(s => s.startsWith('Proposal:')) && subjects.some(s => s.startsWith('Signed:')), JSON.stringify(subjects));
   }
+  // The company channels: steady talk over the last weeks, every message on a weekday in working hours (Eastern).
+  const channelStore = await import('../channels/storage.js');
+  const { configuredOrganizationTimezone } = await import('../platform/timezone.js');
+  const zone = (await configuredOrganizationTimezone(ctx.orgId, ctx.branchId || 'default')) || 'America/New_York';
+  const company = (await channelStore.listChannelRecords(ctx.orgId, { includeArchived: true })).filter((c: any) => c.settings?.demo_history_key);
+  const said = (await Promise.all(company.map((c: any) => channelStore.listMessageRecords(ctx.orgId, c.id, { limit: 500 } as any)))).flat() as any[];
+  assert.ok(said.length >= 30, `${said.length} company messages`);
+  for (const m of said) {
+    const local = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', weekday: 'short', hour: '2-digit' }).formatToParts(new Date(m.created_at));
+    const hour = Number(local.find(x => x.type === 'hour')!.value), weekday = local.find(x => x.type === 'weekday')!.value;
+    assert.ok(hour >= 6 && hour < 18 && weekday !== 'Sat' && weekday !== 'Sun', `${m.text} at ${m.created_at}`);
+  }
+  assert.ok(said.some(m => m.parent_id), 'some replies are threads');
   // Dev web is a pool: a run on another node (a pid this host cannot see) is alive while its heartbeat is fresh.
   const { saveStatus } = await import('../development/demo-history/status.js');
   const { HEARTBEAT_STALE_MS } = await import('../development/demo-history/index.js');
