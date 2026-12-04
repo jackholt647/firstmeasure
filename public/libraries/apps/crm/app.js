@@ -455,6 +455,7 @@
       return `<table class="crm-table"><thead>${head}</thead><tbody>${body}</tbody></table>${more}`;
     }
 
+    // Board cards and columns are drawn like My Projects' stages board (GP-521, crm.css "Board").
     function cardHtml(r, collection){
       const draggable = collection === 'opportunities';
       const title = collection === 'contacts' ? r.name : collection === 'follow_ups' || collection === 'appointments' ? (r.contact_name || r.title) : (r.contact_name || r.title);
@@ -464,8 +465,14 @@
       if (r.next_appointment_at) meta.push(`<span title="${esc(fullDate(r.next_appointment_at))}"><i class="far fa-calendar" aria-hidden="true"></i>${esc(when(r.next_appointment_at))}</span>`);
       if (r.due_at) meta.push(`<span class="${Date.parse(r.due_at) < Date.now() ? 'crm-due-late' : ''}"><i class="far fa-clock" aria-hidden="true"></i>${esc(when(r.due_at))}</span>`);
       if (r.start_at) meta.push(`<span><i class="far fa-clock" aria-hidden="true"></i>${esc(fullDate(r.start_at))}</span>`);
-      if (r.age_days != null && collection === 'opportunities') meta.push(`<span title="${esc(L('age', 'Age'))}"><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('days_short', '{n}d', { n: r.age_days }))}</span>`);
-      return `<div class="crm-card" data-row="${esc(r.id)}" ${draggable ? 'draggable="true"' : ''} tabindex="0"><div class="crm-card-title">${esc(title || L('untitled', 'Untitled'))}</div>${sub ? `<div class="crm-card-sub">${esc(sub)}</div>` : ''}${meta.length ? `<div class="crm-card-meta">${meta.join('')}</div>` : ''}</div>`;
+      // An opportunity's footer says how long it has sat in its stage (age since created when the server has no stage time).
+      let foot = '';
+      if (collection === 'opportunities') {
+        const inStage = r.days_in_stage != null;
+        const days = inStage ? r.days_in_stage : r.age_days;
+        if (days != null) foot = `<span class="crm-card-days" title="${esc(inStage ? L('days_in_stage_tip', 'In this stage since {date}', { date: fullDate(r.stage_entered_at) }) : L('age', 'Age'))}"><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(inStage ? L('days_in_stage', '{n}d in stage', { n: days }) : L('days_old', '{n}d old', { n: days }))}</span>`;
+      }
+      return `<div class="crm-card" data-row="${esc(r.id)}" ${draggable ? 'draggable="true"' : ''} tabindex="0"><div class="crm-card-top"><div class="crm-card-title">${esc(title || L('untitled', 'Untitled'))}</div>${draggable ? `<span class="crm-card-handle" title="${esc(L('drag_to_move', 'Drag to another column'))}" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>` : ''}</div>${sub ? `<div class="crm-card-sub">${esc(sub)}</div>` : ''}${meta.length ? `<div class="crm-card-meta">${meta.join('')}</div>` : ''}${foot ? `<div class="crm-card-foot">${foot}<span>${esc(L('open', 'Open'))} <i class="fas fa-chevron-right" aria-hidden="true"></i></span></div>` : ''}</div>`;
     }
     function boardHtml(result, def){
       const groupKey = def.group_by || defaultGroup(state.draft.collection);
@@ -477,9 +484,13 @@
         groups = groups.filter((g) => !g.value || scopes.has(g.value.split(':')[0]));
         if (!groups.some((g) => !g.value) && result.rows.some((r) => !text(r.stage_id))) groups = [{ value:'', label:'', count:0, value_cents:0 }, ...groups];
       }
+      const icon = fieldByKey(groupKey)?.type === 'user' ? 'fa-user' : groupKey === 'stage_id' ? 'fa-layer-group' : 'fa-tag';
+      const movable = state.draft.collection === 'opportunities';
       const cols = groups.map((g) => {
         const rows = result.rows.filter((r) => value(r) === g.value);
-        return `<section class="crm-col" data-col="${esc(g.value)}" aria-label="${esc(g.label)}"><header class="crm-col-head"><span class="dot" style="background:${esc(g.color || '#98a2b3')}"></span>${esc(g.value ? g.label : emptyGroupLabel(groupKey))}<span class="crm-col-count">${rows.length}</span>${g.value_cents ? `<span class="crm-col-value">${esc(money(g.value_cents))}</span>` : ''}</header><div class="crm-col-body">${rows.map((r) => cardHtml(r, state.draft.collection)).join('')}</div></section>`;
+        const label = g.value ? g.label : emptyGroupLabel(groupKey);
+        const color = /^#[0-9a-f]{3,8}$/i.test(text(g.color)) ? g.color : '#667085';
+        return `<section class="crm-col" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(color)}"><header class="crm-col-head" ${movable ? `data-drop-label="${esc(L('drop_here', 'Drop to move here'))}"` : ''}><div class="crm-col-title-row"><div class="crm-col-title"><span class="crm-col-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span>${esc(label)}</span></div><span class="crm-col-count">${rows.length}</span></div>${g.value_cents ? `<div class="crm-col-sum"><b>${esc(money(g.value_cents))}</b></div>` : ''}</header><div class="crm-col-body">${rows.length ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') : `<div class="crm-col-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
       }).join('');
       return `<div class="crm-board">${cols}</div>`;
     }
