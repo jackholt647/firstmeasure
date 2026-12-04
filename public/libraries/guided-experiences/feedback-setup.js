@@ -48,7 +48,7 @@ function installStyle(){
 const CHOICES = {
   when: [
     ['project_completed', 'fa-flag-checkered', 'when_done', 'When the job is done', 'when_done_hint', 'The work on the project is finished.'],
-    ['final_payment', 'fa-sack-dollar', 'when_paid', 'After the final payment', 'when_paid_hint', 'Once you’re paid in full.'],
+    ['final_payment', 'fa-money-bill-wave', 'when_paid', 'After the final payment', 'when_paid_hint', 'Once you’re paid in full.'],
     ['crew_completed', 'fa-clipboard-check', 'when_crew', 'When the crew closes out', 'when_crew_hint', 'The crew finishes its closeout checklist.'],
     ['manual', 'fa-hand-pointer', 'when_manual', 'Only when I ask', 'when_manual_hint', 'Send it yourself from a project.']
   ],
