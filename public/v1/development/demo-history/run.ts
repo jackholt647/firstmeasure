@@ -245,6 +245,8 @@ class HistoryRun {
       // lost sale belongs in. (This process runs no work engine, so the stage is started here rather than by one.)
       await this.completeStagesBefore(planId, id, by);
       await this.startStage(planId, id, by);
+      // The organization's default checklists for this stage (Checklist settings), as its stage automation adds them.
+      await this.stageChecklists(projectId, id);
     }));
 
     // 2. First call and the appointment.
@@ -319,7 +321,11 @@ class HistoryRun {
       // Jobs still under way talk on their project channel; finished ones said what they needed to in notes.
       if (!plan.completed_at && +new Date(plan.scheduled_at!) > this.now - 45 * 86_400_000) await this.step('project_thread', () => this.projectThread(plan, projectId));
       const start = plan.work[0]?.start_at;
-      if (start && +new Date(start) <= this.now) await stage('in_production', start, this.company.productionManager || rep);
+      if (start && +new Date(start) <= this.now) {
+        await stage('in_production', start, this.company.productionManager || rep);
+        // The crew goes through the safety checklist on the morning of each install day, and signs it.
+        await this.step('safety', () => this.safety(plan, projectId));
+      }
     });
     await phase('complete', async () => {
       if (!plan.completed_at) return;
@@ -327,6 +333,8 @@ class HistoryRun {
       await stage('completed', plan.completed_at, this.company.productionManager || rep);
       // The job is done: its board finishes too, so its completion date is a fact stats and the assistant read.
       if (planId) await this.step('finish', () => this.past(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, this.company.productionManager || rep)));
+      // What the customer asked to have done after the install, on their punch list; most of it done since.
+      await this.step('punch', () => this.punchList(plan, projectId));
     });
     // 6. Money: invoices on the schedule, payments when they came in.
     await phase('money', async () => {
@@ -707,10 +715,79 @@ Thank you. Your signed proposal is attached for your records.`, rep);
     await this.note(projectId, this.company.officeManagerId || this.ctx.userId, `Sent ${name.split(' ')[0]} the customer portal link: schedule, documents and payments in one place.`);
   }
 
+  /**
+   * Adds the default checklists Checklist settings has on for this stage of the board: those on for every stage and
+   * those on for this one, as the board's automations add them when a scope starts or reaches a stage. Each is added
+   * once per project (and a deleted one stays deleted). A board nobody set up in Checklist settings adds none here.
+   */
+  async stageChecklists(projectId: string, stageId: string) {
+    if (!this.company.boardId) return;
+    const { defaultChecklistsForScopeStart, addScopeStartDefaults } = await import('../../workforce/checklist-defaults.js');
+    const due = await defaultChecklistsForScopeStart(this.org, this.company.boardId, [stageId]);
+    if (due?.configured && due.checklists.length) await addScopeStartDefaults(this.org, projectId, due.checklists);
+  }
+
+  /**
+   * The safety checklist, done by the crew lead before work starts on each install day (the first one ticks the
+   * items, every one is signed for), and signed. A job not started yet keeps it open.
+   */
+  async safety(plan: ProjectPlan, projectId: string) {
+    const { listProjectChecklists, patchProjectChecklistItem, signProjectChecklist } = await import('../../workforce/crew_storage.js');
+    const list = (await listProjectChecklists(this.org, projectId)).find(l => text(object(l.metadata).setup_use_case) === 'crew_safety');
+    if (!list) return;
+    const first = plan.work.map(w => w.start_at).filter(at => +new Date(at) <= this.now).sort()[0];
+    if (!first) return;
+    const by = this.who(plan, 'crew');
+    const items = (Array.isArray(list.items) ? list.items : []).map(object);
+    for (const [i, item] of items.entries()) {
+      if (item.completed === true) continue;
+      await this.past(plus(first, (i - items.length - 10) * MIN), () => patchProjectChecklistItem(this.org, projectId, text(item.id), { completed: true }, by, true));
+    }
+    if (list.signature_required === true && !object(object(list.metadata).crew_signature).signer_name) {
+      const name = text(object((await this.persona(by)).user).name) || 'Crew lead';
+      await this.past(plus(first, -9 * MIN), async () => signProjectChecklist(this.org, projectId, text(list.id), { signer_name: name, signed_at: new Date().toISOString(), type: 'typed' }, by));
+    }
+  }
+
+  /**
+   * A finished job's punch list: one to four things the homeowner asked for after the install, added in their portal
+   * (recorded as the portal records a customer's item) a day or two after completion. Most were done by the crew within
+   * the week; on the latest completions some are still open. Only completed jobs; nothing when the company has no punch
+   * list default on its Completed stage.
+   */
+  async punchList(plan: ProjectPlan, projectId: string) {
+    if (!plan.completed_at) return;
+    const { listProjectChecklists, createProjectChecklistItem, patchProjectChecklistItem } = await import('../../workforce/crew_storage.js');
+    const { emitWorkEvent } = await import('../../work/engine.js');
+    const list = (await listProjectChecklists(this.org, projectId)).find(isPunch);
+    if (!list || (Array.isArray(list.items) && list.items.length)) return;
+    const r = (n: number) => ((plan.index + 1) * 2654435761 + n * 40503) % 1000 / 1000;
+    const pool = [...new Set(plan.trades.flatMap(t => PUNCH[t] || []))].concat(PUNCH.any!);
+    const count = 1 + Math.floor(r(1) * 4);
+    const picks: string[] = [];
+    for (let n = 0; picks.length < count && n < 40; n++) { const pick = pool[Math.floor(r(n + 2) * pool.length)]!; if (!picks.includes(pick)) picks.push(pick); }
+    const done = +new Date(plan.completed_at);
+    const recent = this.now - done < 14 * 86_400_000;
+    const crew = this.who(plan, 'crew');
+    for (const [i, title] of picks.entries()) {
+      const raised = Math.min(this.now - 2 * 3_600_000, done + (20 + i * 3 + Math.floor(r(i + 50) * 30)) * 3_600_000);
+      const id = demoId(this.org, `${plan.key}:punch:${i}`);
+      await atTime(raised, async () => {
+        await createProjectChecklistItem(this.org, projectId, text(list.id), { id, title, description: `Asked for by ${plan.customer.first} ${plan.customer.last} after the install.`, sort_order: i, metadata: { raised_by: 'customer', source: 'customer_portal', demo_history: true } }, 'customer_portal');
+        await emitWorkEvent({ organization_id: this.org, branch_id: this.branch, project_id: projectId, type: 'customer.checklist.item_added', idempotency_key: `customer.checklist.item_added:${id}`, payload: { project_id: projectId, checklist_id: text(list.id), checklist_item_id: id, source: 'customer_portal' } }).catch(() => undefined);
+      });
+      // Closed by the crew within the week; a recent job's last items are still open.
+      const closed = raised + (1 + Math.floor(r(i + 80) * 5)) * 86_400_000;
+      if ((recent && i >= Math.floor(picks.length / 2)) || closed > this.now - 3_600_000) continue;
+      await atTime(closed, () => patchProjectChecklistItem(this.org, projectId, id, { completed: true }, crew, true));
+    }
+  }
+
   async complete(plan: ProjectPlan, projectId: string) {
     const crew = this.who(plan, 'crew');
     const { listProjectChecklists, patchProjectChecklistItem } = await import('../../workforce/crew_storage.js');
-    for (const list of await listProjectChecklists(this.org, projectId)) {
+    // The crew's lists; the customer's punch list is the customer's (punchList).
+    for (const list of (await listProjectChecklists(this.org, projectId)).filter(l => !isPunch(l))) {
       for (const item of (Array.isArray(list.items) ? list.items : []).map(object)) {
         if (item.completed === true) continue;
         await this.step('checklist.item', () => patchProjectChecklistItem(this.org, projectId, text(item.id), { completed: true }, crew, true));
@@ -902,6 +979,17 @@ export function workingHours(at: number, zone: string) {
 const SOURCE_LABELS: Record<string, string> = { referral: 'Referral', google: 'Google', website: 'Website form', canvass: 'Door knocking', angi: 'Angi', facebook: 'Facebook', storm: 'Storm / insurance', yard_sign: 'Yard sign', repeat: 'Repeat customer' };
 
 const PRICEBOOK_KEYS: Record<Trade, string[]> = { roofing: ['gaf_hd', 'gaf_uhdz', 'owens_duration'], gutters: ['demo_gutter_6in', 'gutter_replace'], siding: ['siding_panel', 'demo_siding_fiber_cement'] };
+
+/** A punch list: the company's customer punch list default (Checklist settings). */
+const isPunch = (list: JsonObject) => text(object(list.metadata).setup_use_case) === 'punchlist';
+
+/** What homeowners ask for after an install, by trade; one job gets one to four. */
+const PUNCH: Partial<Record<Trade | 'any', string[]>> = {
+  roofing: ['Touch up the drip edge paint over the porch', 'Reseal the flashing around the bathroom vent', 'Replace the cracked ridge cap shingle over the garage', 'Pick up shingle scraps behind the AC unit', 'Check the attic for daylight at the new ridge vent', 'Re-secure the satellite dish mount the crew moved'],
+  gutters: ['Replace cracked downspout elbow by the garage', 'Add a splash block at the back downspout', 'Adjust the gutter pitch over the front door, it drips', 'Re-hang the downspout strap that came loose'],
+  siding: ['Caulk the gap at the kitchen window trim', 'Replace the scuffed panel beside the back door', 'Re-hang the porch light on the new siding', 'Paint the J-channel around the dryer vent to match'],
+  any: ['Pick up nails in the side yard', 'Sweep the driveway for nails again', 'Re-seed the strip of lawn the dumpster flattened', 'Reattach the hose reel on the side of the house', 'Straighten the bent flower bed edging', 'Clean the smudges off the front gutter']
+};
 
 /**
  * What a job's materials are and what the company pays for each (`cost`, dollars, at 2026 supplier prices). With each

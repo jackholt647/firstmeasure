@@ -610,6 +610,24 @@ export function groupCapabilityValues(flat: Record<string, CapabilityValue>) {
   return grouped;
 }
 
+/**
+ * The stored flag map after a write: the registered values regrouped, plus every stored flag this process has no
+ * declaration for, unchanged. Modules declare some capabilities as a side effect of being imported (assistant, comms,
+ * chat), so a process that has not imported them (a worker) knows fewer keys than the server; a write there must not
+ * erase what it cannot see (2026-12-04: a demo payments write in the history job turned apps.assistant off).
+ */
+export function storedFlagsAfterWrite(stored: JsonObject, flat: Record<string, CapabilityValue>) {
+  const grouped: Record<string, Record<string, unknown>> = {};
+  for (const [group, flags] of Object.entries(asObject(stored))) {
+    for (const [flag, value] of Object.entries(asObject(flags))) {
+      if (registry.get(`${cleanText(group)}.${cleanText(flag)}`)?.stores_value) continue;
+      (grouped[group] ??= {})[flag] = value;
+    }
+  }
+  for (const [group, flags] of Object.entries(groupCapabilityValues(flat))) grouped[group] = { ...grouped[group], ...flags };
+  return grouped as Record<string, Record<string, CapabilityValue>>;
+}
+
 export function flattenGroupedValues(grouped: JsonObject) {
   validateCapabilityRegistry();
   const flat: Record<string, CapabilityValue> = {};
@@ -648,7 +666,7 @@ export async function saveCapabilityValues(orgId: string, partial: Record<string
     const current = { ...capabilityDefaultValues(), ...flattenGroupedValues(asObject(data.app_flags || data.feature_flags)) };
     // Saving a value here replaces an explicit console value for that flag: the latest deliberate write wins.
     const overrides = Object.fromEntries(Object.entries(flagOverrides(data)).filter(([key]) => !(key in values)));
-    return { data: { app_flags: groupCapabilityValues({ ...current, ...values }), [FLAG_OVERRIDES_KEY]: overrides } };
+    return { data: { app_flags: storedFlagsAfterWrite(asObject(data.app_flags || data.feature_flags), { ...current, ...values }), [FLAG_OVERRIDES_KEY]: overrides } };
   });
   return { values: flattenGroupedValues(asObject(asObject(saved.data).app_flags)), violations };
 }
