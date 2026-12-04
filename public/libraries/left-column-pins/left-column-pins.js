@@ -268,12 +268,13 @@
       ? normalizePins([...before.filter((pin) => pin !== normalized), normalized])
       : before.filter((pin) => pin !== normalized);
     if (JSON.stringify(next) === JSON.stringify(before)) return Promise.resolve(next);
-    // Unpinning the view on screen puts it back in its app: the route no longer says it was opened from a pin.
-    if (!pinned && clean(currentRoute()[STANDALONE_KEY]).toLowerCase() === normalized) root.Portal?.navigation?.replace?.({ [STANDALONE_KEY]:null }, { source:'left-column-unpin' });
     const places = pinPlaces();
     const placed = !pinned && Object.prototype.hasOwnProperty.call(places, normalized);
     if (placed) { delete places[normalized]; writeLocalPreferences({ [PLACES_KEY]:places }); }
     writeLocalPins(next);
+    // Unpinning the view on screen puts it back in its app, still showing it: the route no longer says it was opened
+    // from a pin.
+    if (!pinned && clean(currentRoute()[STANDALONE_KEY]).toLowerCase() === normalized) root.Portal?.navigation?.replace?.({ [STANDALONE_KEY]:null }, { source:'left-column-unpin' });
     emitPinsUpdated();
     const save = saveChain.catch(() => null).then(async () => {
       const api = root.PlatformAPI?.preferences;

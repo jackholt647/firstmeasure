@@ -6263,7 +6263,8 @@
   function applyPinnedViews(){
     if (!panelEl) return;
     syncViewTitle();
-    const next = standaloneViewMode() || normalizeViewMode(viewModeChosen ? (chosenViewMode || viewMode) : defaultViewMode());
+    // The route's view stays (a view unpinned while on screen); a pinned-out one gives way.
+    const next = standaloneViewMode() || requestedViewMode() || normalizeViewMode(viewModeChosen ? (chosenViewMode || viewMode) : defaultViewMode());
     if (next !== viewMode) setView(next, { followDefault:true, history:'replace' });
     else updateViewControls();
   }
