@@ -1,2 +1,514 @@
 /* Customer portal style variant 2 (GP-478), loaded over customer_portal.css by boot.js for ?v=2.
- * Scope every rule to html[data-cp-variant="2"]. */
+ * Scope every rule to html[data-cp-variant="2"].
+ *
+ * "Workspace": the portal drawn like the staff portal. One slim white top bar (company left, project right) with
+ * underlined tabs under it, flat white cards with a hairline border and 12px corners, small uppercase card labels,
+ * calmer type weights, and the next steps as the first card of the Summary, a checklist with a progress bar
+ * (v2.js sets --v2-progress). The company colour still drives every accent through --cp-primary and its relatives. */
+
+html[data-cp-variant="2"] {
+  --v2-bg: #f4f5f7;
+  --v2-line: #e4e7ec;
+  --v2-line-soft: #eef0f3;
+  --v2-ink: #1d2433;
+  --v2-text: #344054;
+  --v2-muted: #667085;
+  --v2-radius: 12px;
+  --v2-max: 1200px;
+  --v2-gutter: 24px;
+  --v2-banner: 0px;
+}
+html[data-cp-variant="2"] body { background: var(--v2-bg); color: var(--v2-text); }
+html[data-cp-variant="2"] .cp-shell { background: var(--v2-bg); }
+
+/* ── Top: preview banner, header, tabs ─────────────────────────────────────── */
+html[data-cp-variant="2"] .cp-preview-banner {
+  padding: 7px 16px;
+  min-height: 30px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-transform: none;
+  background: #1d2433;
+}
+html[data-cp-variant="2"] .cp-shell.preview { --v2-banner: 30px; }
+html[data-cp-variant="2"] .cp-header {
+  background: #ffffff;
+  border-bottom: 1px solid var(--v2-line-soft);
+}
+html[data-cp-variant="2"] .cp-header-inner {
+  max-width: var(--v2-max);
+  padding: 10px var(--v2-gutter);
+  min-height: 60px;
+  gap: 20px;
+}
+html[data-cp-variant="2"] .cp-brand { gap: 12px; }
+html[data-cp-variant="2"] .cp-logo { max-width: 120px; max-height: 36px; border-radius: 8px; }
+html[data-cp-variant="2"] .cp-logo-fallback {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 700;
+}
+html[data-cp-variant="2"] .cp-brand strong { font-size: 15px; font-weight: 700; color: var(--v2-ink); line-height: 1.25; }
+html[data-cp-variant="2"] .cp-brand span { font-size: 12px; font-weight: 500; color: var(--v2-muted); }
+/* The project, on the right of the same bar: one line of name and a muted address. */
+html[data-cp-variant="2"] .cp-project-id { gap: 1px; }
+html[data-cp-variant="2"] .cp-project-eyebrow { font-size: 10px; font-weight: 600; letter-spacing: .08em; color: var(--v2-muted); }
+html[data-cp-variant="2"] .cp-project-id strong { font-size: 14px; font-weight: 700; color: var(--v2-ink); }
+html[data-cp-variant="2"] .cp-project-address { font-size: 12px; color: var(--v2-muted); }
+html[data-cp-variant="2"] .cp-project-switch-btn {
+  border: 1px solid var(--v2-line);
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: none;
+}
+html[data-cp-variant="2"] .cp-project-switch-btn:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: #ffffff; }
+html[data-cp-variant="2"] .cp-project-menu {
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  box-shadow: 0 16px 40px rgba(16, 24, 40, .12);
+}
+
+/* Tabs: a white bar across the page under the header, the active tab underlined in the company colour. */
+html[data-cp-variant="2"] .cp-tabs {
+  position: sticky;
+  top: var(--v2-banner);
+  z-index: 15;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 max(var(--v2-gutter), calc((100% - var(--v2-max)) / 2 + var(--v2-gutter)));
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--v2-line);
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .03);
+}
+html[data-cp-variant="2"] .cp-tabs-list { gap: 4px; align-self: stretch; }
+html[data-cp-variant="2"] .cp-tabs-list button {
+  flex: 0 0 auto;
+  min-width: 0;
+  position: relative;
+  border-radius: 0;
+  padding: 14px 12px 13px;
+  background: transparent;
+  color: var(--v2-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  transition: color .15s ease;
+}
+html[data-cp-variant="2"] .cp-tabs-list button::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+}
+html[data-cp-variant="2"] .cp-tabs-list button:hover { color: var(--v2-ink); }
+html[data-cp-variant="2"] .cp-tabs-list button.active {
+  background: transparent;
+  color: var(--cp-primary-readable);
+}
+html[data-cp-variant="2"] .cp-tabs-list button.active::after { background: var(--cp-primary); }
+html[data-cp-variant="2"] .cp-tabs-list button:focus-visible { outline: 2px solid rgba(var(--cp-primary-rgb), .35); outline-offset: -4px; border-radius: 8px; }
+html[data-cp-variant="2"] .cp-tabs-share {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--v2-line);
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--v2-text);
+  font-size: 13px;
+}
+html[data-cp-variant="2"] .cp-tabs-share:hover { border-color: rgba(var(--cp-primary-rgb), .4); color: var(--cp-primary-readable); background: #ffffff; }
+
+html[data-cp-variant="2"] .cp-guest-banner { padding: 8px 16px; font-size: 12px; }
+
+/* ── Page ──────────────────────────────────────────────────────────────────── */
+html[data-cp-variant="2"] .cp-wrap {
+  max-width: var(--v2-max);
+  padding: 22px var(--v2-gutter) 56px;
+}
+html[data-cp-variant="2"] .cp-tab-panel { min-height: 280px; }
+
+/* Card labels: small and uppercase, as on the staff portal's cards. */
+html[data-cp-variant="2"] .cp-section-head { margin: 0 0 12px; gap: 10px; }
+html[data-cp-variant="2"] .cp-section-head h2,
+html[data-cp-variant="2"] .cp-overview-head h2 {
+  border: 0;
+  padding: 0;
+  color: var(--v2-ink);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+html[data-cp-variant="2"] .cp-section-head span,
+html[data-cp-variant="2"] .cp-overview-head span { color: var(--v2-muted); font-size: 12px; font-weight: 600; }
+
+/* Summary: the project's name and address on the left, who it is for as one quiet row on the right. */
+html[data-cp-variant="2"] .cp-project-summary {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px 24px;
+  margin: 0 0 18px;
+}
+html[data-cp-variant="2"] .cp-title {
+  margin: 0;
+  color: var(--v2-ink);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+}
+html[data-cp-variant="2"] .cp-address { margin-top: 4px; color: var(--v2-muted); font-size: 14px; font-weight: 500; }
+html[data-cp-variant="2"] .cp-customer-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 4px;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  background: #ffffff;
+}
+html[data-cp-variant="2"] .cp-customer-card div { min-width: 0; padding: 2px 14px; }
+html[data-cp-variant="2"] .cp-customer-card div + div { margin-top: 0; border-left: 1px solid var(--v2-line); }
+html[data-cp-variant="2"] .cp-customer-card span {
+  margin-bottom: 1px;
+  color: var(--v2-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+html[data-cp-variant="2"] .cp-customer-card strong { color: var(--v2-ink); font-size: 13px; font-weight: 600; }
+
+/* v2.js moves the contact details into the foot of the next steps card. On a desktop the header already names the
+   project, so the summary's own title (a repeat of it) goes; a phone keeps it, as its header shows only the company. */
+html[data-cp-variant="2"] .cp-overview .cp-customer-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px 16px;
+  border: 0;
+  border-top: 1px solid var(--v2-line);
+  border-radius: 0;
+  background: #fafbfc;
+}
+html[data-cp-variant="2"] .cp-overview .cp-customer-card div { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 0; }
+html[data-cp-variant="2"] .cp-overview .cp-customer-card div + div { border: 0; }
+html[data-cp-variant="2"] .cp-overview .cp-customer-card span { margin: 0; }
+html[data-cp-variant="2"] .cp-overview .cp-customer-card strong { font-weight: 500; overflow-wrap: anywhere; }
+@media (min-width: 761px) {
+  html[data-cp-variant="2"] .cp-project-summary.v2-contact-moved { display: none; }
+  html[data-cp-variant="2"] .cp-project-id strong { font-size: 15px; }
+}
+
+html[data-cp-variant="2"] .cp-summary-layout {
+  grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+  gap: 20px;
+}
+html[data-cp-variant="2"] .cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 620px); }
+html[data-cp-variant="2"] .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+/* Documents matter more than photos on the front page: they come first in the right column. */
+html[data-cp-variant="2"] .cp-widget-grid > .cp-documents-widget { order: -1; }
+html[data-cp-variant="2"] .cp-summary-layout .cp-widget,
+html[data-cp-variant="2"] .cp-payments-panel {
+  padding: 16px 18px 18px;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  background: #ffffff;
+}
+html[data-cp-variant="2"] .cp-summary-layout .cp-section-head h2,
+html[data-cp-variant="2"] .cp-overview-head h2 {
+  color: var(--v2-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+/* Next steps: the first card, a checklist with progress. */
+/* Not sticky: with many steps the card is taller than the screen, and a stuck card hides its own foot. */
+html[data-cp-variant="2"] .cp-overview {
+  position: static;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  background: #ffffff;
+  overflow: hidden;
+}
+html[data-cp-variant="2"] .cp-overview-head {
+  position: relative;
+  margin: 0;
+  padding: 16px 18px 18px;
+}
+html[data-cp-variant="2"] .cp-overview-head span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(var(--cp-primary-rgb), .08);
+  color: var(--cp-primary-readable);
+  font-variant-numeric: tabular-nums;
+}
+html[data-cp-variant="2"] .cp-overview-head::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 8px;
+  height: 4px;
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--cp-primary), var(--cp-primary)) 0 0 / var(--v2-progress, 0%) 100% no-repeat,
+    var(--v2-line-soft);
+}
+html[data-cp-variant="2"] .cp-step-list { gap: 0; border-top: 1px solid var(--v2-line-soft); }
+html[data-cp-variant="2"] .cp-step {
+  position: relative;
+  grid-template-columns: 22px minmax(0, 1fr) 14px;
+  gap: 12px;
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--v2-line-soft);
+  padding: 12px 18px;
+  background: #ffffff;
+  transition: background .15s ease;
+}
+html[data-cp-variant="2"] .cp-step:last-child { border-bottom: 0; }
+html[data-cp-variant="2"] .cp-step:not(:disabled)::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid #98a2b3;
+  border-right: 2px solid #98a2b3;
+  transform: rotate(45deg);
+  justify-self: center;
+}
+html[data-cp-variant="2"] .cp-step:not(:disabled):hover { background: #f9fafb; box-shadow: none; border-color: var(--v2-line-soft); }
+html[data-cp-variant="2"] .cp-step.current {
+  background: rgba(var(--cp-primary-rgb), .055);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+  border-color: var(--v2-line-soft);
+}
+html[data-cp-variant="2"] .cp-step.current:not(:disabled):hover { background: rgba(var(--cp-primary-rgb), .085); box-shadow: inset 3px 0 0 var(--cp-primary); }
+html[data-cp-variant="2"] .cp-step.current::after { border-color: var(--cp-primary-readable); }
+html[data-cp-variant="2"] .cp-step-indicator { width: 20px; height: 20px; margin-top: 0; border-width: 2px; border-color: #d0d5dd; background: #ffffff; }
+html[data-cp-variant="2"] .cp-step.complete .cp-step-indicator { border-color: var(--cp-primary); background: var(--cp-primary); }
+html[data-cp-variant="2"] .cp-step.current .cp-step-indicator { border-color: var(--cp-primary); }
+html[data-cp-variant="2"] .cp-step-copy { gap: 2px; }
+html[data-cp-variant="2"] .cp-step-copy strong { color: var(--v2-ink); font-size: 13.5px; font-weight: 600; }
+html[data-cp-variant="2"] .cp-step.complete .cp-step-copy strong { color: var(--v2-muted); font-weight: 500; }
+html[data-cp-variant="2"] .cp-step-copy small { color: var(--v2-muted); font-size: 12px; }
+html[data-cp-variant="2"] .cp-step:disabled:not(.complete) .cp-step-copy strong { color: var(--v2-muted); }
+
+/* Documents on the summary: a two-up gallery of short page previews. */
+html[data-cp-variant="2"] .cp-summary-doc-list { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+html[data-cp-variant="2"] .cp-summary-doc-card {
+  border: 1px solid var(--v2-line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+html[data-cp-variant="2"] .cp-summary-doc-card:not(:disabled):hover {
+  border-color: rgba(var(--cp-primary-rgb), .4);
+  box-shadow: 0 6px 18px rgba(16, 24, 40, .07);
+  transform: none;
+}
+html[data-cp-variant="2"] .cp-summary-doc-preview {
+  height: 150px;
+  min-height: 150px;
+  max-height: 150px;
+  padding: 12px 14px 0;
+  background: #f2f4f7;
+  border-bottom: 1px solid var(--v2-line);
+}
+html[data-cp-variant="2"] .cp-summary-doc-preview::after { background: linear-gradient(180deg, rgba(242, 244, 247, 0), rgba(242, 244, 247, .95)); }
+html[data-cp-variant="2"] .cp-summary-doc-preview-fallback { min-height: 124px; padding: 16px; }
+html[data-cp-variant="2"] .cp-summary-doc-preview-fallback i { font-size: 24px; }
+html[data-cp-variant="2"] .cp-summary-doc-body { gap: 4px; padding: 11px 14px 12px; }
+html[data-cp-variant="2"] .cp-summary-doc-title { color: var(--v2-ink); font-size: 13.5px; font-weight: 600; }
+html[data-cp-variant="2"] .cp-summary-doc-meta { color: var(--v2-muted); font-size: 12px; font-weight: 500; }
+html[data-cp-variant="2"] .cp-summary-doc-cta { font-size: 12.5px; font-weight: 600; }
+html[data-cp-variant="2"] .cp-summary-doc-badge { font-size: 11px; font-weight: 600; }
+
+/* Photos on the summary: four small tiles, and a quiet empty state. */
+html[data-cp-variant="2"] .cp-summary-layout .cp-media-grid.compact { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+html[data-cp-variant="2"] .cp-media-tile { border-radius: 8px; box-shadow: none; }
+html[data-cp-variant="2"] .cp-empty {
+  padding: 22px 18px;
+  border: 1px dashed #d0d5dd;
+  border-radius: 10px;
+  background: #fafbfc;
+  color: var(--v2-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+html[data-cp-variant="2"] .cp-summary-layout .cp-empty { padding: 16px; }
+html[data-cp-variant="2"] .cp-link-btn {
+  border: 1px solid var(--v2-line);
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--cp-primary-readable);
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+html[data-cp-variant="2"] .cp-link-btn:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: rgba(var(--cp-primary-rgb), .04); }
+
+html[data-cp-variant="2"] .cp-feedback-card {
+  margin: 0 0 18px;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  background: #ffffff;
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+}
+html[data-cp-variant="2"] .cp-feedback-btn { border-radius: 9px; font-weight: 600; box-shadow: none; }
+html[data-cp-variant="2"] .cp-card {
+  margin-bottom: 0;
+  border: 0;
+  border-bottom: 1px solid var(--v2-line);
+  border-radius: 0;
+}
+
+/* ── Schedule ──────────────────────────────────────────────────────────────── */
+html[data-cp-variant="2"] .cp-schedule-page { gap: 18px; padding: 0 0 24px; }
+html[data-cp-variant="2"] .cp-schedule-header h1 { color: var(--v2-ink); font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+html[data-cp-variant="2"] .cp-schedule-header p { font-size: 13.5px; font-weight: 500; color: var(--v2-muted); }
+html[data-cp-variant="2"] .cp-schedule-disclaimer { border: 1px solid var(--v2-line); border-radius: var(--v2-radius); background: #ffffff; }
+html[data-cp-variant="2"] .cp-schedule-disclaimer > span { box-shadow: none; background: rgba(var(--cp-primary-rgb), .08); border-radius: 9px; }
+html[data-cp-variant="2"] .cp-schedule-event-card {
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  box-shadow: none;
+}
+html[data-cp-variant="2"] .cp-schedule-event-card:hover { transform: none; box-shadow: 0 6px 18px rgba(16, 24, 40, .06); }
+html[data-cp-variant="2"] .cp-schedule-event-icon { border-radius: 10px; }
+html[data-cp-variant="2"] .cp-schedule-event h3 { color: var(--v2-ink); font-size: 16px; font-weight: 700; }
+html[data-cp-variant="2"] .cp-schedule-event-type,
+html[data-cp-variant="2"] .cp-schedule-status,
+html[data-cp-variant="2"] .cp-schedule-expand { font-weight: 700; }
+html[data-cp-variant="2"] .cp-schedule-time { font-weight: 600; }
+html[data-cp-variant="2"] .cp-schedule-date span { font-weight: 700; }
+html[data-cp-variant="2"] .cp-schedule-date strong { color: var(--v2-ink); font-weight: 700; }
+html[data-cp-variant="2"] .cp-schedule-date small { font-weight: 600; }
+html[data-cp-variant="2"] .cp-schedule-event-line i { border-color: var(--v2-bg); }
+html[data-cp-variant="2"] .cp-schedule-empty { border: 1px dashed #d0d5dd; border-radius: var(--v2-radius); }
+html[data-cp-variant="2"] .cp-schedule-empty h2 { color: var(--v2-ink); font-size: 18px; font-weight: 700; }
+
+/* ── Photos, payments ──────────────────────────────────────────────────────── */
+html[data-cp-variant="2"] .cp-media-grid { gap: 10px; }
+html[data-cp-variant="2"] .cp-payments-panel > .cp-section-head h2 { font-size: 20px; }
+html[data-cp-variant="2"] .cp-payment-section h3 {
+  margin: 16px 0 8px;
+  color: var(--v2-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+html[data-cp-variant="2"] .cp-payment-table {
+  border: 1px solid var(--v2-line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+}
+html[data-cp-variant="2"] .cp-payment-table .head { background: #f9fafb; color: var(--v2-muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+html[data-cp-variant="2"] .cp-payment-table .row { font-size: 13px; }
+html[data-cp-variant="2"] .cp-payment-table .row strong { color: var(--v2-ink); font-weight: 700; }
+html[data-cp-variant="2"] .cp-payment-table .row .cp-link-btn { margin-top: 0; }
+
+/* ── Documents ─────────────────────────────────────────────────────────────── */
+html[data-cp-variant="2"] .cp-documents-panel { grid-template-columns: 260px minmax(0, 1fr); gap: 20px; }
+html[data-cp-variant="2"] .cp-doc-sidebar { top: calc(var(--v2-banner) + 64px); max-height: calc(100vh - var(--v2-banner) - 80px); }
+html[data-cp-variant="2"] .cp-doc-list { gap: 8px; }
+html[data-cp-variant="2"] .cp-doc-card {
+  gap: 3px;
+  padding: 11px 14px;
+  border: 1px solid var(--v2-line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+html[data-cp-variant="2"] .cp-doc-card.active {
+  border-color: rgba(var(--cp-primary-rgb), .5);
+  background: rgba(var(--cp-primary-rgb), .04);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+}
+html[data-cp-variant="2"] .cp-doc-card-type { font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+html[data-cp-variant="2"] .cp-doc-card strong { color: var(--v2-ink); font-size: 13.5px; font-weight: 600; }
+html[data-cp-variant="2"] .cp-doc-card-status { font-weight: 500; }
+
+/* ── Phones ────────────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  html[data-cp-variant="2"] { --v2-gutter: 16px; }
+  html[data-cp-variant="2"] .cp-shell.preview { --v2-banner: 28px; }
+  html[data-cp-variant="2"] .cp-preview-banner { min-height: 28px; padding: 6px 12px; font-size: 12px; }
+  html[data-cp-variant="2"] .cp-header { border-bottom: 1px solid var(--v2-line-soft); }
+  html[data-cp-variant="2"] .cp-header-inner { min-height: 0; padding: 10px 16px; align-items: center; }
+  html[data-cp-variant="2"] .cp-logo { max-width: 100px; max-height: 30px; }
+  html[data-cp-variant="2"] .cp-logo-fallback { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
+  html[data-cp-variant="2"] .cp-brand { gap: 10px; }
+  html[data-cp-variant="2"] .cp-brand strong { font-size: 14.5px; }
+  html[data-cp-variant="2"] .cp-brand span { font-size: 11.5px; }
+  html[data-cp-variant="2"] .cp-tabs { top: var(--v2-banner); padding: 0 4px 0 6px; gap: 4px; box-shadow: 0 4px 12px rgba(16, 24, 40, .05); }
+  html[data-cp-variant="2"] .cp-tabs-list { gap: 0; }
+  html[data-cp-variant="2"] .cp-tabs-list button { flex: 0 0 auto; min-width: 0; padding: 13px 11px 12px; font-size: 13.5px; }
+  html[data-cp-variant="2"] .cp-tabs-list button::after { left: 8px; right: 8px; }
+  html[data-cp-variant="2"] .cp-tabs-share { flex-basis: 34px; margin: 0 4px 0 0; }
+  html[data-cp-variant="2"] .cp-wrap { padding: 0 0 40px; }
+  html[data-cp-variant="2"] .cp-tab-panel { padding: 0 16px; }
+  html[data-cp-variant="2"] .cp-tab-panel > :first-child { margin-top: 16px; }
+
+  html[data-cp-variant="2"] .cp-project-summary { display: block; margin: 0 0 14px; }
+  html[data-cp-variant="2"] .cp-project-summary .cp-title { font-size: 21px; line-height: 1.2; }
+  html[data-cp-variant="2"] .cp-project-summary .cp-address { margin-top: 3px; font-size: 13.5px; }
+  html[data-cp-variant="2"] .cp-project-summary .cp-customer-card { margin-top: 10px; }
+  html[data-cp-variant="2"] .cp-overview .cp-customer-card { padding: 12px 16px 14px; }
+
+  html[data-cp-variant="2"] .cp-summary-layout,
+  html[data-cp-variant="2"] .cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  html[data-cp-variant="2"] .cp-widget-grid { gap: 14px; }
+  html[data-cp-variant="2"] .cp-overview { position: static; }
+  html[data-cp-variant="2"] .cp-overview-head { padding: 14px 16px 18px; }
+  html[data-cp-variant="2"] .cp-overview-head::after { left: 16px; right: 16px; }
+  html[data-cp-variant="2"] .cp-step { padding: 12px 16px; min-height: 56px; }
+  html[data-cp-variant="2"] .cp-step-copy strong { font-size: 14px; }
+  html[data-cp-variant="2"] .cp-summary-layout .cp-widget,
+  html[data-cp-variant="2"] .cp-payments-panel { padding: 14px 14px 16px; }
+  html[data-cp-variant="2"] .cp-summary-doc-list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  /* Phone: each document is a row, a small page thumbnail beside its name, so four documents are not a long scroll. */
+  html[data-cp-variant="2"] .cp-summary-doc-card { grid-template-columns: 76px minmax(0, 1fr); }
+  html[data-cp-variant="2"] .cp-summary-doc-preview {
+    height: auto;
+    min-height: 84px;
+    max-height: none;
+    padding: 8px 0 0 8px;
+    justify-content: flex-start;
+    border-bottom: 0;
+    border-right: 1px solid var(--v2-line);
+  }
+  html[data-cp-variant="2"] .cp-summary-doc-preview::after { height: 16px; }
+  html[data-cp-variant="2"] .cp-summary-doc-preview-fallback { min-height: 0; padding: 0; height: 100%; }
+  html[data-cp-variant="2"] .cp-summary-doc-preview-fallback i { font-size: 20px; }
+  html[data-cp-variant="2"] .cp-summary-doc-body { align-content: center; padding: 10px 12px; }
+  html[data-cp-variant="2"] .cp-summary-doc-top { flex-wrap: wrap; gap: 4px 8px; }
+  html[data-cp-variant="2"] .cp-summary-doc-title { white-space: normal; overflow-wrap: anywhere; }
+  html[data-cp-variant="2"] .cp-summary-layout .cp-media-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html[data-cp-variant="2"] .cp-feedback-card { margin-bottom: 14px; }
+
+  html[data-cp-variant="2"] .cp-schedule-header h1 { font-size: 21px; }
+  html[data-cp-variant="2"] .cp-schedule-empty { padding: 34px 20px; }
+  html[data-cp-variant="2"] .cp-schedule-empty h2 { margin-top: 0; font-size: 17px; }
+  html[data-cp-variant="2"] .cp-payments-panel > .cp-section-head h2 { font-size: 18px; }
+  html[data-cp-variant="2"] .cp-documents-panel { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  html[data-cp-variant="2"] .cp-doc-sidebar { position: static; max-height: none; }
+  html[data-cp-variant="2"] .cp-doc-card.active { box-shadow: inset 3px 0 0 var(--cp-primary); }
+  html[data-cp-variant="2"] .cp-payment-table .row { padding: 12px 14px; }
+}
