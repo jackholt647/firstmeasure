@@ -1,0 +1,305 @@
+/**
+ * Development only: the Signup Suite's master demo companies (docs/architecture/signup-journey.md, "Master company and
+ * copies"). A Fully set up launch of the default preset is a copy of a master: one demo company built the long way
+ * (demo-company and an hour of demo history) and then copied in bulk (platform/org-copy) for every launch, so a launch
+ * is usable in about a minute, as often as anyone likes.
+ *
+ * - What is kept: one master per target. The one target today is the default Fully set up preset (tagged `default`)
+ *   with every trade on; a launch matches when its whole plan is the same (`masterKey`), its name and logo aside.
+ *   Other choices are built live, as before.
+ * - A master is never handed out or opened. It is rebuilt by itself overnight (once it was built before the most recent
+ *   03:00 in the company's time zone) and when the generator's code changes (`generatorVersion`); while a rebuild
+ *   runs, the previous master is still copied. Once the new one is ready, the old one is removed after half an hour
+ *   (a copy in progress reads it). Dates are as built: a master is at most about a day old.
+ * - One build at a time: a master build starts only while no other Suite demo build runs.
+ *
+ * State: the platform configuration document `signup_suite_master` (`mutatePlatformConfiguration`, locked):
+ *   { masters: { [instanceId]: { key, target, version, created_at } }, lease?, last_sweep? }
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { hostname } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { env } from "../src/config/env.js";
+import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
+import { mutatePlatformConfiguration, readPlatformConfiguration } from "../platform/storage.js";
+import { sandboxStore, type JsonObject } from "../signup-sandbox/storage.js";
+import { DEFAULT_COMPANY_PROFILE, tradeSelection } from "./company-profiles.js";
+
+const CONFIG = "signup_suite_master";
+/** The overnight rebuild: a master built before the most recent 03:00 here is rebuilt. */
+const REBUILD_HOUR = 3;
+const REBUILD_ZONE = "America/New_York";
+/** A newer master has been ready this long before the older one is removed (copies read it meanwhile). */
+const RETIRE_AFTER_MS = 30 * 60 * 1000;
+/** A launch's setup running in the background that has not finished in this long stopped with its process. */
+const SETUP_STALE_MS = 30 * 60 * 1000;
+const LEASE_MS = 5 * 60 * 1000;
+
+const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
+const text = (value: unknown) => String(value ?? "").trim();
+
+type Entry = { key: string; target: string; version: string; created_at: string };
+type Sweep = { at: string; result: string };
+type MasterDoc = { masters: Record<string, Entry>; lease?: { holder: string; until: number }; last_sweep?: Sweep };
+
+function readDoc(raw: JsonObject | null): MasterDoc {
+  const data = object(raw);
+  const masters: Record<string, Entry> = {};
+  for (const [id, value] of Object.entries(object(data.masters))) {
+    const entry = object(value);
+    if (text(entry.key)) masters[id] = { key: text(entry.key), target: text(entry.target), version: text(entry.version), created_at: text(entry.created_at) };
+  }
+  const lease = object(data.lease), sweep = object(data.last_sweep);
+  return { masters, ...(text(lease.holder) ? { lease: { holder: text(lease.holder), until: Number(lease.until) || 0 } } : {}), ...(text(sweep.at) ? { last_sweep: { at: text(sweep.at), result: text(sweep.result) } } : {}) };
+}
+
+const mutate = (change: (doc: MasterDoc) => MasterDoc | void) => mutatePlatformConfiguration(CONFIG, (current) => {
+  const doc = readDoc(current);
+  return (change(doc) || doc) as unknown as JsonObject;
+}).then((saved) => readDoc(saved));
+
+// ---- Matching ----------------------------------------------------------------------------------------------------------
+
+function stable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value as JsonObject).sort().map((key) => [key, stable((value as JsonObject)[key])]));
+  return value;
+}
+
+/**
+ * What makes two Fully set up launches the same company: the whole resolved plan except the preset chain's names. The
+ * sample data is compared as the launch runs it (the default profile when none is named, every trade on unless off,
+ * the categories that are on).
+ */
+export function masterKey(plan: JsonObject) {
+  const setup = object(plan.setup);
+  const synthetic = object(setup.synthetic);
+  const categories = object(synthetic.categories);
+  const sample = Object.keys(synthetic).length ? {
+    company: text(synthetic.company) || "roofing",
+    categories: Object.keys(categories).filter((key) => categories[key] === true).sort(),
+    profile: text(synthetic.profile) || DEFAULT_COMPANY_PROFILE,
+    trades: tradeSelection(synthetic.trades)
+  } : null;
+  const basis = { workflow_id: plan.workflow_id, incoming: plan.incoming, signup: plan.signup, setups: setup.setups || [], steps: setup.steps || [], synthetic: sample };
+  return createHash("sha256").update(JSON.stringify(stable(basis))).digest("hex").slice(0, 24);
+}
+
+/** A plan a master can serve: a Fully set up launch whose sample data builds a demo company. */
+export function copyable(plan: JsonObject) {
+  return Object.values(object(object(object(plan.setup).synthetic).categories)).some((on) => on === true);
+}
+
+export type MasterTarget = { id: string; label: string; key: string; input: JsonObject };
+
+/** What a master is kept for: the default Fully set up preset with every trade on. */
+export async function masterTargets(): Promise<MasterTarget[]> {
+  const { listPresets, planLaunch } = await import("./service.js");
+  const preset = (await listPresets()).find((entry) => object(entry.data).layer === "configured" && (object(entry.data).tags as string[] | undefined || []).includes("default"));
+  if (!preset) return [];
+  const input = { layer: "configured", preset_id: preset.id, setup: { synthetic: { company: "roofing", categories: {}, profile: DEFAULT_COMPANY_PROFILE, trades: tradeSelection({}) } } };
+  const { plan } = await planLaunch(input);
+  if (!copyable(plan as unknown as JsonObject)) return [];
+  return [{ id: preset.id, label: `${text(object(preset.data).title) || preset.id}, every trade`, key: masterKey(plan as unknown as JsonObject), input }];
+}
+
+let version = "";
+/** The demo generator's code (demo-company, demo-history, demo-payments, demo-reports, company profiles): a change rebuilds the master. */
+export function generatorVersion() {
+  if (version) return version;
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const hash = createHash("sha256");
+  const add = (target: string) => {
+    let entries: string[] = [];
+    try { entries = statSync(target).isDirectory() ? readdirSync(target).sort().map((name) => path.join(target, name)) : [target]; } catch { return; }
+    for (const entry of entries) {
+      if (statSync(entry).isDirectory()) add(entry);
+      else if (/\.(ts|js|json)$/.test(entry)) hash.update(path.basename(entry)).update(readFileSync(entry));
+    }
+  };
+  for (const dir of ["demo-company", "demo-history", "demo-payments", "demo-reports"]) add(path.join(here, "..", "development", dir));
+  for (const file of readdirSync(here).filter((name) => /^company-profiles\.(ts|js)$/.test(name))) add(path.join(here, file));
+  version = hash.digest("hex").slice(0, 12);
+  return version;
+}
+
+/** The most recent overnight rebuild time (03:00 in the company's zone) at or before now. */
+export function lastRebuildTime(now = Date.now()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: REBUILD_ZONE, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(now)).map((part) => [part.type, part.value]));
+  const local = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+  const offset = local - Math.floor(now / 60_000) * 60_000;
+  let at = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), REBUILD_HOUR) - offset;
+  if (at > now) at -= 24 * 3600_000;
+  return at;
+}
+
+// ---- State -------------------------------------------------------------------------------------------------------------
+
+export type MasterState = "building" | "ready" | "failed" | "gone";
+export type MasterView = { id: string; org_id: string; key: string; target: string; version: string; created_at: string; state: MasterState; done: number; total: number; started_at: string; finished_at: string; built_at: string; error?: string };
+
+async function masterView(id: string, entry: Entry): Promise<MasterView> {
+  const base = { id, org_id: "", key: entry.key, target: entry.target, version: entry.version, created_at: entry.created_at, done: 0, total: 0, started_at: "", finished_at: "", built_at: "" };
+  const record = await sandboxStore.readTestOrg(id).catch(() => null);
+  if (!record) return { ...base, state: "gone" };
+  const view = { ...base, org_id: String(record.org_id) };
+  const setup = object(object(record.suite).setup);
+  if (setup.status === "running") {
+    const stale = Date.now() - Date.parse(text(setup.started_at) || entry.created_at) > SETUP_STALE_MS;
+    return { ...view, state: stale ? "failed" : "building", ...(stale ? { error: "Its setup stopped with the process that ran it." } : {}) };
+  }
+  if (setup.status === "failed") return { ...view, state: "failed", error: text(setup.error) || "Its setup failed." };
+  const { demoHistoryStatus, isStoppedRun } = await import("../development/demo-history/index.js");
+  const { readStatus } = await import("../development/demo-history/status.js");
+  const history = await demoHistoryStatus(String(record.org_id));
+  const progress = { ...view, done: history.done, total: history.total, started_at: history.started_at, finished_at: history.finished_at, built_at: history.started_at };
+  if (history.status === "running") return { ...progress, state: "building" };
+  // A worker a restart stopped is resumed by the Suite's sweep: still building.
+  if (history.status === "failed") return isStoppedRun(await readStatus(String(record.org_id))) ? { ...progress, state: "building" } : { ...progress, state: "failed", error: history.error || "Its history failed." };
+  if (history.status === "complete") return { ...progress, state: "ready" };
+  return { ...progress, state: "failed", error: "It has no demo history." };
+}
+
+export async function masterStatus() {
+  const doc = readDoc(await readPlatformConfiguration(CONFIG));
+  return { doc, masters: await Promise.all(Object.entries(doc.masters).map(([id, entry]) => masterView(id, entry))) };
+}
+
+/** The master a launch with this plan copies: the newest ready one of the current generator, else the newest ready one. */
+export async function readyMaster(plan: JsonObject, masters?: MasterView[]) {
+  if (env.isProduction || !copyable(plan)) return null;
+  const key = masterKey(plan);
+  return pickReady((masters || (await masterStatus()).masters).filter((entry) => entry.key === key));
+}
+
+function pickReady(masters: MasterView[]) {
+  return masters.filter((entry) => entry.state === "ready")
+    .sort((a, b) => Number(b.version === generatorVersion()) - Number(a.version === generatorVersion()) || Date.parse(b.built_at) - Date.parse(a.built_at))[0] || null;
+}
+
+/** The masters as the Suite shows them, per target: the one copied now, the one building, and why nothing builds. */
+export async function masterSummary() {
+  const [{ doc, masters }, targets] = await Promise.all([masterStatus(), masterTargets().catch(() => [] as MasterTarget[])]);
+  const current = generatorVersion();
+  return {
+    enabled: !env.isProduction, copies: copySupported(), version: current, rebuild_after: new Date(lastRebuildTime()).toISOString(),
+    last_sweep: doc.last_sweep || null,
+    targets: await Promise.all(targets.map(async (target) => {
+      const mine = masters.filter((entry) => entry.key === target.key);
+      const ready = pickReady(mine);
+      const building = mine.find((entry) => entry.state === "building") || null;
+      return { id: target.id, label: target.label, key: target.key,
+        master: ready ? { id: ready.id, built_at: ready.built_at, finished_at: ready.finished_at, version: ready.version, current: ready.version === current, projects: ready.total } : null,
+        building: building ? { id: building.id, done: building.done, total: building.total, started_at: building.started_at || building.created_at } : null,
+        failed: mine.filter((entry) => entry.state === "failed").map((entry) => ({ id: entry.id, error: entry.error || "" })) };
+    }))
+  };
+}
+
+/** Whether this process can copy an organization (PostgreSQL storage); otherwise every launch builds live. */
+export function copySupported() {
+  return isFirstMeasurePostgresEnabled();
+}
+
+/** For a plan: whether a launch copies a master (`ready`) and whether one is being built. */
+export async function masterAvailability(plan: JsonObject) {
+  if (!copyable(plan)) return null;
+  const { masters } = await masterStatus();
+  const key = masterKey(plan);
+  const ready = copySupported() ? await readyMaster(plan, masters) : null;
+  return { ready: ready ? 1 : 0, building: masters.filter((entry) => entry.key === key && entry.state === "building").length, built_at: ready?.built_at || "" };
+}
+
+/** Is any Suite demo build going: a Fully set up launch still setting up, or any demo history running? */
+async function anyBuildRunning() {
+  const { demoHistoryStatus } = await import("../development/demo-history/index.js");
+  for (const record of await sandboxStore.listTestOrgs()) {
+    const suite = object(record.suite);
+    if (suite.layer !== "configured" || object(suite.copy).master) continue;
+    const setup = object(suite.setup);
+    if (setup.status === "running" && Date.now() - Date.parse(text(setup.started_at)) <= SETUP_STALE_MS) return String(record.org_name || record.id);
+    const history = await demoHistoryStatus(String(record.org_id)).catch(() => null);
+    if (history?.status === "running") return String(record.org_name || record.id);
+  }
+  return "";
+}
+
+export type SweepResult = { started?: string; building?: string; waiting?: string; removed: string[]; fresh?: boolean; busy?: boolean; disabled?: boolean; error?: string };
+
+async function removeMaster(id: string) {
+  const record = await sandboxStore.readTestOrg(id).catch(() => null);
+  if (record) {
+    const { deleteTestOrg } = await import("../signup-sandbox/service.js");
+    await deleteTestOrg(id).catch(() => null);
+    if (copySupported()) await (await import("../platform/org-copy/copy.js")).deleteOrganizationData(String(record.org_id)).catch(() => null);
+  }
+  await mutate((doc) => { delete doc.masters[id]; });
+}
+
+/**
+ * Keeps each target's master current, one build at a time: removes failed and vanished masters and ones a newer ready
+ * master has replaced, then starts a build when a target has no master, or its newest is from older generator code or
+ * from before the last overnight rebuild time, and nothing else is building. Run by the Suite's sweep every two
+ * minutes and by Rebuild (`force`). One caller at a time (a lease). Records its outcome for the Suite to show. `build`
+ * is for tests.
+ */
+export async function ensureMasters(options: { force?: boolean; build?: (target: MasterTarget) => Promise<string> } = {}): Promise<SweepResult> {
+  const result: SweepResult = { removed: [] };
+  if (env.isProduction) return { ...result, disabled: true };
+  const holder = `${hostname()}:${process.pid}:${randomUUID()}`;
+  const leased = await mutate((doc) => {
+    if (doc.lease && doc.lease.until > Date.now() && doc.lease.holder !== holder) return;
+    doc.lease = { holder, until: Date.now() + LEASE_MS };
+  });
+  if (leased.lease?.holder !== holder) return { ...result, busy: true };
+  let outcome: SweepResult = result;
+  try {
+    outcome = await sweep(result, options);
+    return outcome;
+  } catch (error) {
+    outcome = { ...result, error: String((error as Error).message || error).slice(0, 300) };
+    return outcome;
+  } finally {
+    const said = outcome.started ? `started ${outcome.started}` : outcome.building ? `building ${outcome.building}` : outcome.waiting ? `waiting for ${outcome.waiting} to finish` : outcome.fresh ? "current" : outcome.error ? `failed: ${outcome.error}` : "nothing to do";
+    await mutate((doc) => { if (doc.lease?.holder === holder) delete doc.lease; doc.last_sweep = { at: new Date().toISOString(), result: said }; }).catch(() => null);
+  }
+}
+
+async function sweep(result: SweepResult, options: { force?: boolean; build?: (target: MasterTarget) => Promise<string> }) {
+  const { masters } = await masterStatus();
+  for (const entry of masters.filter((item) => item.state === "failed" || item.state === "gone")) { await removeMaster(entry.id); result.removed.push(entry.id); }
+  const targets = await masterTargets();
+  const live = masters.filter((item) => item.state === "ready" || item.state === "building");
+  // Retire masters a newer ready one replaced a while ago.
+  for (const target of targets) {
+    const ready = live.filter((item) => item.key === target.key && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at));
+    const newest = ready[0];
+    if (!newest) continue;
+    const readySince = Date.parse(newest.finished_at || newest.built_at);
+    for (const old of ready.slice(1)) if (Date.now() - readySince > RETIRE_AFTER_MS) { await removeMaster(old.id); result.removed.push(old.id); }
+  }
+  const building = live.find((item) => item.state === "building");
+  if (building) return { ...result, building: building.id };
+  const due = targets.find((target) => {
+    const newest = live.filter((item) => item.key === target.key && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at))[0];
+    return options.force || !newest || newest.version !== generatorVersion() || Date.parse(newest.built_at) < lastRebuildTime();
+  });
+  if (!due) return { ...result, fresh: true };
+  const running = await anyBuildRunning();
+  if (running) return { ...result, waiting: running };
+  const build = options.build || (async (chosen: MasterTarget) => {
+    const { launch } = await import("./service.js");
+    const launched = await launch(chosen.input, { master: { key: chosen.key, target: chosen.id }, background: true });
+    return String(launched.testOrg.id);
+  });
+  const id = await build(due);
+  await mutate((doc) => { doc.masters[id] = { key: due.key, target: due.id, version: generatorVersion(), created_at: new Date().toISOString() }; });
+  return { ...result, started: id };
+}
+
+/** Masters are nobody's launch: the Suite's lists leave them out, and they are never opened. */
+export function isMasterRecord(record: JsonObject) {
+  return Object.keys(object(object(record.suite).master)).length > 0;
+}

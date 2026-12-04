@@ -576,14 +576,13 @@
 .ss-history[hidden] { display: none; }
 
 /* Ready demo companies (the pool) at the top of the Launch rail. */
-.ss-pool { border: 1px solid var(--sbx-border); border-radius: var(--sbx-radius); background: #fafbfc; padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; }
-.ss-pool-head { display: flex; align-items: center; gap: 7px; font-size: 13px; }
-.ss-pool-head > i { color: var(--primary); }
-.ss-pool-head strong { flex: 1 1 auto; }
-.ss-pool-size.ss-select { min-height: 26px; padding: 0 4px; font-size: 12px; width: auto; }
-.ss-pool-row { display: flex; flex-direction: column; gap: 1px; }
-.ss-pool-label { font-size: 12px; color: var(--sbx-muted); }
-.ss-pool-count { font-size: 13px; font-weight: 600; color: #b06000; }
-.ss-pool-count.ok { color: #188038; }
-.ss-pool-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.ss-pool-foot .ss-hint { margin: 0; font-size: 11.5px; }
+.ss-master { border: 1px solid var(--sbx-border); border-radius: var(--sbx-radius); background: #fafbfc; padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; }
+.ss-master-head { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.ss-master-head > i { color: var(--primary); }
+.ss-master-head strong { flex: 1 1 auto; }
+.ss-master-row { display: flex; flex-direction: column; gap: 1px; }
+.ss-master-label { font-size: 12px; color: var(--sbx-muted); }
+.ss-master-count { font-size: 13px; font-weight: 600; color: #b06000; }
+.ss-master-count.ok { color: #188038; }
+.ss-master-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ss-master-foot .ss-hint { margin: 0; font-size: 11.5px; }

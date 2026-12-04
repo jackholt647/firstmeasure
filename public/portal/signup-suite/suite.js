@@ -383,7 +383,7 @@
     // The Launch tab's rail: what was launched lately, with a Fully set up launch's sample data progress, so it is
     // plain which organizations are ready to use. The three launch kinds are a switch above the form.
     function renderLaunchSide(side) {
-        if (state.data && state.data.pool) side.appendChild(poolCard(state.data.pool));
+        if (state.data && state.data.masters) side.appendChild(masterCard(state.data.masters));
         const head = el('div', 'ss-side-heading');
         head.appendChild(el('span', '', 'Recent launches'));
         if (instances().length) head.appendChild(button('All', 'ss-link-btn', () => go('#instances')));
@@ -393,62 +393,65 @@
         for (const instance of recent) side.appendChild(recentItem(instance));
     }
 
-    // Ready demo companies (v1/signup-suite/pool.ts): built ahead, one at a time, so a Fully set up launch that matches
-    // opens in about a minute. The card says how many are ready and building, with Refill and the pool's size.
-    function poolCard(pool) {
-        const root = el('section', 'ss-pool');
-        const head = el('div', 'ss-pool-head');
-        head.appendChild(icon('fa-layer-group'));
-        head.appendChild(el('strong', '', 'Ready demo companies'));
-        const size = select([0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Keep ${n}` })), String(pool.size), (value) => guarded(async () => {
-            state.data.pool = (await api('/pool/size', { method: 'POST', body: { size: Number(value) } })).pool;
-            render();
-        }), 'How many ready companies to keep');
-        size.classList.add('ss-pool-size');
-        head.appendChild(size);
+    // The master demo companies (v1/signup-suite/master.ts): each Fully set up default is built once (about an hour),
+    // rebuilt overnight or when the generator changes, and every launch that matches copies it in about a minute. The
+    // card says which master each launch copies, which is building, and what the last sweep did, with Rebuild.
+    function masterCard(masters) {
+        const root = el('section', 'ss-master');
+        const head = el('div', 'ss-master-head');
+        head.appendChild(icon('fa-clone'));
+        head.appendChild(el('strong', '', 'Master companies'));
         root.appendChild(head);
-        for (const target of pool.targets || []) {
-            const row = el('div', 'ss-pool-row');
-            row.appendChild(el('div', 'ss-pool-label', target.label));
-            const parts = [`${target.ready} ready`];
-            const building = (target.entries || []).find((entry) => entry.state === 'building');
-            if (building) parts.push(building.total ? `1 building (${building.done}/${building.total})` : '1 building (setting up)');
-            row.appendChild(el('div', `ss-pool-count${target.ready ? ' ok' : ''}`, parts.join(' · ')));
+        if (!masters.copies) root.appendChild(el('div', 'ss-hint', 'Copies need PostgreSQL: every launch here builds live.'));
+        for (const target of masters.targets || []) {
+            const row = el('div', 'ss-master-row');
+            row.appendChild(el('div', 'ss-master-label', target.label));
+            const parts = [];
+            if (target.master) parts.push(`built ${atTime(target.master.finished_at || target.master.built_at)}${target.master.current ? '' : ' (older generator)'}`);
+            else parts.push('none yet');
+            if (target.building) parts.push(target.building.total ? `building ${target.building.done}/${target.building.total}` : 'building (setting up)');
+            row.appendChild(el('div', `ss-master-count${target.master ? ' ok' : ''}`, parts.join(' · ')));
+            for (const failed of (target.failed || []).slice(0, 1)) row.appendChild(el('div', 'ss-hint', `Last build failed: ${failed.error || 'see the instance'}`));
             root.appendChild(row);
         }
-        if (!(pool.targets || []).length) root.appendChild(el('div', 'ss-hint', 'No default Fully set up preset to keep ready.'));
-        const foot = el('div', 'ss-pool-foot');
-        foot.appendChild(el('span', 'ss-hint', 'Built one at a time in the background; a company older than a day is rebuilt.'));
-        foot.appendChild(button('Refill', 'ss-link-btn', () => guarded(async () => {
-            state.data.pool = (await api('/pool/refill', { method: 'POST', body: {} })).pool;
-            toast('Refill asked: a build starts when no other demo build is running.');
+        if (!(masters.targets || []).length) root.appendChild(el('div', 'ss-hint', 'No default Fully set up preset to keep a master of.'));
+        const foot = el('div', 'ss-master-foot');
+        const sweep = masters.last_sweep;
+        foot.appendChild(el('span', 'ss-hint', sweep ? `Last check ${atTime(sweep.at)}: ${sweep.result}` : 'Rebuilt overnight and when the generator changes; copies keep the last good one meanwhile.'));
+        foot.appendChild(button('Rebuild', 'ss-link-btn', () => guarded(async () => {
+            const answer = await api('/master/rebuild', { method: 'POST', body: {} });
+            state.data.masters = answer.masters;
+            toast(answer.masters.last_sweep ? answer.masters.last_sweep.result : 'Rebuild asked.');
             render();
-            watchPool();
         })));
         root.appendChild(foot);
-        watchPool();
+        watchMasters();
         return root;
     }
 
-    // While a pool company is building, its count is read again every 30 s while this page is seen.
-    let poolTimer = 0;
-    function watchPool() {
-        const pool = state.data && state.data.pool;
-        const busy = pool && (pool.targets || []).some((target) => target.building);
-        if (!busy || poolTimer) return;
+    function atTime(iso) {
+        const t = Date.parse(iso || '');
+        return isFinite(t) ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'at an unknown time';
+    }
+
+    // While a master builds, the card is read again every 60 s while this page is seen, and patched alone.
+    let masterTimer = 0;
+    function watchMasters() {
+        const masters = state.data && state.data.masters;
+        const busy = masters && (masters.targets || []).some((target) => target.building);
+        if (!busy || masterTimer) return;
         const next = () => {
             if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; }
-            api('/pool').then((answer) => {
-                poolTimer = 0;
-                const before = JSON.stringify(state.data.pool);
-                state.data.pool = answer.pool;
-                // Patch the card alone; the form is left as it is.
-                const card = document.querySelector('.ss-pool');
-                if (card && before !== JSON.stringify(answer.pool)) card.replaceWith(poolCard(answer.pool));
-                else watchPool();
-            }, () => { poolTimer = 0; });
+            api('/master').then((answer) => {
+                masterTimer = 0;
+                const before = JSON.stringify(state.data.masters);
+                state.data.masters = answer.masters;
+                const node = document.querySelector('.ss-master');
+                if (node && before !== JSON.stringify(answer.masters)) node.replaceWith(masterCard(answer.masters));
+                else watchMasters();
+            }, () => { masterTimer = 0; });
         };
-        poolTimer = setTimeout(next, 30000);
+        masterTimer = setTimeout(next, 60000);
     }
 
     function recentItem(instance) {
@@ -818,8 +821,8 @@
                 const on = tradeList().filter((trade) => effectiveTrades(layer)[trade.id]).map((trade) => trade.label);
                 parts.push(on.length ? on.join(', ') : 'no trades');
                 if (preview && preview.projects) parts.push(`~${preview.projects} projects`);
-                if (preview && preview.pool && preview.pool.ready) parts.push('a ready company: opens in about a minute');
-                else if (preview && preview.minutes) parts.push(`no ready company for this choice, building: ${minutesText(preview.minutes).replace(' to build', '')}`);
+                if (preview && preview.copy && preview.copy.ready) parts.push('copies the master: opens in about a minute');
+                else if (preview && preview.minutes) parts.push(`no master for this choice, building: ${minutesText(preview.minutes).replace(' to build', '')}`);
             } else parts.push(preset ? preset.data.title : 'No preset', 'no sample data');
             if (plan && plan.setup.setups.length) parts.push(plural(plan.setup.setups.length, 'setup') + ' finished');
             parts.push('tutorials off');
@@ -1024,7 +1027,7 @@
         const what = el('div', 'ss-launched-what');
         what.appendChild(icon('fa-circle-check'));
         what.appendChild(el('strong', '', launched.org_name || 'Launched'));
-        what.appendChild(el('span', 'ss-muted', launched.claimed ? ' opened in a new tab: a ready company, sample data already in' : launched.wait ? ' launched; its tab opens it when the sample data is ready' : ' launched in a new tab'));
+        what.appendChild(el('span', 'ss-muted', launched.copied ? ' copied from the master: its tab opens it in about a minute' : launched.wait ? ' launched; its tab opens it when the sample data is ready' : ' launched in a new tab'));
         top.appendChild(what);
         const actions = el('div', 'ss-launched-actions');
         const instance = instances().find((entry) => entry.id === launched.instance_id);
@@ -1604,11 +1607,13 @@
 
     // "Open when the sample data is ready": the new tab (opened on the click, so it is not blocked) waits with the
     // build's progress, reading it itself, and goes to the organization when the history is done or stops.
-    function holdTab(tab, instanceId, orgName) {
+    function holdTab(tab, instanceId, orgName, copied) {
         if (!tab || tab.closed) return false;
         try {
             const doc = tab.document;
             const route = `${API}/instances/${encodeURIComponent(instanceId)}/demo-history`;
+            const open = `${API}/instances/${encodeURIComponent(instanceId)}/open`;
+            const intro = copied ? 'A copy of the master company is being made. This tab opens it when it is ready, in about a minute.' : 'The sample data is being written. This tab opens the organization when it is ready, so nothing is edited meanwhile.';
             const name = String(orgName || 'The organization').replace(/[<>&"]/g, '');
             doc.open();
             doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Building ${name}…</title><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1616,16 +1621,16 @@
 *{box-sizing:border-box}main{background:#fff;border:1px solid #e3e6ea;border-radius:14px;padding:28px 32px;width:min(460px,92vw);box-shadow:0 8px 30px rgba(0,0,0,.06)}
 h1{font-size:19px;margin:0 0 4px}p{margin:0;color:#5f6368}.bar{height:8px;background:#eef0f3;border-radius:99px;overflow:hidden;margin:18px 0 10px}
 .bar i{display:block;height:100%;width:0;background:#d93025;transition:width .6s}.row{display:flex;justify-content:space-between;font-size:13px;color:#5f6368}
-a{color:#1a73e8;font-size:13px}</style></head><body><main><h1>Building ${name}</h1><p>The sample data is being written. This tab opens the organization when it is ready, so nothing is edited meanwhile.</p>
-<div class="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px"><a href="/portal/" id="now">Open it now anyway</a></p></main>
-<script>(function(){var route=${JSON.stringify(route)};function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
-if(h.status==="idle"&&p.setup&&p.setup.status==="running"){document.getElementById("count").textContent="Setting up the company…";setTimeout(tick,5000);return;}
+a{color:#1a73e8;font-size:13px}</style></head><body><main><h1>Building ${name}</h1><p>${intro}</p>
+<div class="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px">${copied ? '' : '<a href="/portal/" id="now">Open it now anyway</a>'}</p></main>
+<script>(function(){var route=${JSON.stringify(route)},open=${JSON.stringify(open)};function go(){fetch(open,{method:"POST",credentials:"include",headers:{Accept:"application/json","Content-Type":"application/json"},body:"{}"}).then(function(r){return r.json()}).then(function(p){if(p&&p.ok)location.replace(p.redirect||"/portal/");else{document.getElementById("count").textContent=(p&&p.error)||"It could not be opened. See the Signup Suite.";}}).catch(function(){setTimeout(go,5000);});}function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
+if(h.status==="idle"&&p.setup&&p.setup.status==="running"){document.getElementById("count").textContent=p.setup.copy?"Copying the master company…":"Setting up the company…";setTimeout(tick,5000);return;}
 if(h.status==="running"){var pct=h.total?Math.round(h.done/h.total*100):0;document.getElementById("fill").style.width=pct+"%";document.getElementById("count").textContent=h.total?h.done+" of "+h.total+" projects":"Starting…";
 var s=Date.parse(h.started_at||"");if(h.done>=5&&h.total&&isFinite(s)){var m=Math.max(1,Math.round((Date.now()-s)/h.done*(h.total-h.done)/60000));document.getElementById("left").textContent="about "+m+" min left";}
 document.title=pct+"% · Building ${name}";setTimeout(tick,5000);return;}
 if(h.status==="idle"&&p.setup&&p.setup.status==="failed"){document.getElementById("count").textContent="Setup failed: "+(p.setup.error||"")+" See the Signup Suite.";return;}
 if(h.status==="failed"){document.getElementById("count").textContent="Stopped at "+h.done+" of "+(h.total||"…")+": "+(h.error||"")+" Resume it from the Signup Suite.";return;}
-location.replace("/portal/");}).catch(function(){setTimeout(tick,8000);});}tick();})();<\/script></body></html>`);
+if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(function(){setTimeout(tick,8000);});}tick();})();<\/script></body></html>`);
             doc.close();
             return true;
         } catch (error) { return false; }
@@ -1652,14 +1657,15 @@ location.replace("/portal/");}).catch(function(){setTimeout(tick,8000);});}tick(
             const payload = await api('/launch', { method: 'POST', body });
             const errors = (payload.setup_report || []).filter((entry) => entry && entry.error);
             if (payload.name_suffixed) toast(`That name was taken: launched as “${payload.org_name}”.`);
-            else if (payload.claimed) toast('Opened a ready demo company: its sample data is already there.');
+            else if (payload.copied) toast('Copying the master company: its tab opens it in about a minute.');
             else if (errors.length) toast(`Launched; ${errors.length} setup item${errors.length === 1 ? '' : 's'} did not finish (see the instance).`);
             const instance = payload.instance || {};
-            // Built now (not a ready company from the pool): its setup goes on in the background, then its history.
-            const building = layer === 'configured' && !payload.claimed && (payload.setup === 'running' || (payload.setup_report || []).some((entry) => entry && entry.synthetic && !entry.synthetic.error));
-            const held = wait && building && holdTab(tab, instance.id, payload.org_name || instance.org_name);
-            if (!held) sendTab(tab, payload.redirect || '/portal/');
-            state.launched = { layer, instance_id: instance.id, org_name: payload.org_name || instance.org_name || '', wait: held, claimed: payload.claimed === true };
+            // A copy of the master signs in when it is made; built now, its setup goes on in the background, then its history.
+            const building = layer === 'configured' && (payload.setup === 'running' || (payload.setup_report || []).some((entry) => entry && entry.synthetic && !entry.synthetic.error));
+            const held = payload.copied ? holdTab(tab, instance.id, payload.org_name || instance.org_name, true) : wait && building && holdTab(tab, instance.id, payload.org_name || instance.org_name);
+            if (!held && payload.copied) closeTab(tab);
+            else if (!held) sendTab(tab, payload.redirect || '/portal/');
+            state.launched = { layer, instance_id: instance.id, org_name: payload.org_name || instance.org_name || '', wait: held, copied: payload.copied === true };
             // This tab stays on the launch form (GP-280); the rail and the launched panel show the new organization.
             state.views = {};
             state.data = await api('/state').catch(() => state.data);

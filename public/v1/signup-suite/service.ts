@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { libraryEntries, libraryEntry, refreshLibrary } from "../config-library/library.js";
 import { saveEntry } from "../config-library/writes.js";
 import type { Author } from "../config-library/contracts.js";
@@ -222,9 +223,9 @@ async function demoPreview(plan: Resolved) {
       previews.set(key, cached);
     } catch { cached = { at: Date.now(), projects: 0 }; }
   }
-  // Whether a ready demo company in the pool matches this launch (pool.ts): then it opens in about a minute.
-  const pool = await import("./pool.js").then((tools) => tools.poolAvailability(plan as unknown as JsonObject)).catch(() => null);
-  return { profile: profile.id, profile_label: profile.label, trades, projects: cached.projects, minutes: cached.projects ? Math.max(1, Math.round((cached.projects * DEMO_SECONDS_PER_PROJECT) / 60)) : 0, ...(pool ? { pool } : {}) };
+  // Whether this launch copies a master demo company (master.ts): then it opens in about a minute.
+  const copy = await import("./master.js").then((tools) => tools.masterAvailability(plan as unknown as JsonObject)).catch(() => null);
+  return { profile: profile.id, profile_label: profile.label, trades, projects: cached.projects, minutes: cached.projects ? Math.max(1, Math.round((cached.projects * DEMO_SECONDS_PER_PROJECT) / 60)) : 0, ...(copy ? { copy } : {}) };
 }
 
 async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"]) {
@@ -316,29 +317,25 @@ async function placeOwnerInEveryDepartment(ctx: PlatformAuthContext): Promise<Js
   return { departments: [] };
 }
 
-/** How a launch runs: `background` answers once the organization exists and finishes its setup layer afterwards (the
- * Suite's route; a Fully set up setup takes minutes); `pool` builds a ready demo company for the pool (pool.ts). */
-export type LaunchOptions = { background?: boolean; pool?: { key: string; target: string }; /** Tests: no refill after a claim. */ refill?: boolean };
+/** How a launch runs: `background` answers once the launch is recorded and finishes its setup (or its copy) afterwards
+ * (the Suite's route; a Fully set up setup takes minutes); `master` builds a master demo company (master.ts). */
+export type LaunchOptions = { background?: boolean; master?: { key: string; target: string } };
 
 /**
  * Makes a test organization and brings it to the asked layer. Returns the sandbox test org record, the owner's auth
- * context (the API signs the browser in as them) and where to go. A Fully set up launch that a ready demo company in the
- * pool matches takes that company instead (`claimed`), with the launch's own name and logo put on it.
+ * context (the API signs the browser in as them) and where to go. A Fully set up launch that a master demo company
+ * matches is a copy of it instead (`copied`, master.ts), with the launch's own name and logo put on it; a copy made in
+ * the background has no sign-in yet (`authContext` null): the Suite signs in through Open once it is ready.
  */
 export async function launch(input: LaunchInput, options: LaunchOptions = {}) {
   const { layer: launchLayer, plan } = await planLaunch(input);
   const organization = launchOrganization(input.organization);
   await ensureSeedData();
   const presetId = text(input.preset_id, 80);
-  if (launchLayer === "configured" && !options.pool) {
-    const pool = await import("./pool.js");
-    const claimed = await pool.claimPoolOrganization(plan as unknown as JsonObject).catch(() => "");
-    if (claimed) {
-      const taken = await takePoolOrganization(claimed, input, plan, organization, presetId);
-      // Refill behind it (one build at a time; it waits if another demo build is going).
-      if (options.refill !== false) void pool.refillPool().catch(() => null);
-      return taken;
-    }
+  if (launchLayer === "configured" && !options.master) {
+    const masters = await import("./master.js");
+    const master = masters.copySupported() ? await masters.readyMaster(plan as unknown as JsonObject).catch(() => null) : null;
+    if (master) return launchCopy(master, plan, organization, presetId, options);
   }
   const named = organization.name ? await uniqueOrganizationName(organization.name) : null;
   return withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, async () => {
@@ -348,7 +345,7 @@ export async function launch(input: LaunchInput, options: LaunchOptions = {}) {
     const branding = await applyBranding(orgId, organization);
     const suite: JsonObject = { layer: launchLayer, preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: nowIso(),
       ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}), ...(Object.keys(branding).length ? { branding } : {}),
-      ...(options.pool ? { pool: { key: options.pool.key, target: options.pool.target, built_at: nowIso() } } : {}) };
+      ...(options.master ? { master: { key: options.master.key, target: options.master.target, built_at: nowIso() } } : {}) };
     await startSignup(orgId, { origin: "signup_suite", incoming: plan.incoming, source: { preset_id: presetId || null, launch_layer: launchLayer } });
     let redirect = created.redirect;
     let setupReport: JsonObject[] = [];
@@ -389,45 +386,79 @@ export async function launch(input: LaunchInput, options: LaunchOptions = {}) {
     }
     const testOrg = await sandboxStore.readTestOrg(instanceId) || created.testOrg;
     const setupState = object(object(testOrg.suite).setup).status;
-    return { testOrg, authContext: created.authContext, redirect, setup_report: setupReport, claimed: false, ...(setupState ? { setup: String(setupState) } : {}), ...(named ? { org_name: named.name, name_suffixed: named.suffixed } : {}) };
+    return { testOrg, authContext: created.authContext as PlatformAuthContext | null, redirect, setup_report: setupReport, copied: false, ...(setupState ? { setup: String(setupState) } : {}), ...(named ? { org_name: named.name, name_suffixed: named.suffixed } : {}) };
   });
 }
 
 /**
- * A claimed pool organization becomes this launch: the launch's name (unique, as always) and logo and colors are put on
- * it, it is listed from now as launched now, and the browser signs in as its owner (the profile's owner, John Doe,
- * named when it was built). Only those choices differ from the pool's plan, or it would not have matched.
+ * A launch that a master demo company matches: a copy of the master (platform/org-copy) as a new organization with a
+ * new login for everyone, then the launch's own name, logo and colors. The owner is the master's (John Doe, Owner, in
+ * every department) with this launch's login. Recorded at once with its setup running; the copy (about a minute) goes
+ * on in the background when `background`, and the Suite signs in through Open when it is done.
  */
-async function takePoolOrganization(instanceId: string, input: LaunchInput, plan: Resolved, organization: ReturnType<typeof launchOrganization>, presetId: string) {
-  const record = await sandboxStore.readTestOrg(instanceId);
-  if (!record) throw notFound("suite_pool_gone", "The ready company was removed while it was being claimed; launch again.");
-  const orgId = String(record.org_id);
+async function launchCopy(master: { id: string; org_id: string; built_at: string; version: string }, plan: Resolved, organization: ReturnType<typeof launchOrganization>, presetId: string, options: LaunchOptions) {
+  const masterRecord = await sandboxStore.readTestOrg(master.id);
+  if (!masterRecord) throw notFound("suite_master_gone", "The master company was removed while it was being copied; launch again.");
+  const { generateSandboxId } = await import("../signup-sandbox/storage.js");
+  const { gatedAccounts } = await import("../signup-sandbox/admin.js");
+  const { SANDBOX_TEST_PASSWORD } = await import("../signup-sandbox/service.js");
+  const { copyOrganization, deleteOrganizationData, freshId } = await import("../platform/org-copy/copy.js");
+  const instanceId = generateSandboxId("sbi");
+  const orgId = `org_${randomBytes(8).toString("hex")}`;
+  const suffix = randomBytes(3).toString("hex");
+  const password = gatedAccounts() ? randomBytes(24).toString("base64url") : SANDBOX_TEST_PASSWORD;
+  const email = `sandbox-${suffix}-${randomBytes(3).toString("hex")}@signup-sandbox.test`;
   const named = organization.name ? await uniqueOrganizationName(organization.name) : null;
-  return withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, async () => {
-    // The organization record is where every surface reads the name (portal, account menu, documents as they render).
-    if (named) {
+  const orgName = named?.name || `${String(masterRecord.org_name || "Demo company").replace(/\s+[0-9a-f]{6}$/i, "")} ${suffix}`;
+  const ownerIdentityId = String(masterRecord.identity_id);
+  const at = nowIso();
+  const suite: JsonObject = { layer: "configured", preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: at,
+    ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}),
+    copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version },
+    setup: { status: "running", started_at: at }, setup_report: [] };
+  await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
+    identity_id: freshId(ownerIdentityId, orgId), email, password, workflow_id: masterRecord.workflow_id, workflow_title: masterRecord.workflow_title,
+    ...(Array.isArray(masterRecord.completed_stage_ids) ? { completed_stage_ids: masterRecord.completed_stage_ids } : {}), created_at: at, suite });
+  const finish = async () => {
+    const started = Date.now();
+    let setup: JsonObject;
+    let copied: JsonObject = {};
+    try {
+      const { hashPassword } = await import("../platform/auth.js");
+      const [ownerHash, otherHash] = await Promise.all([hashPassword(password), hashPassword(randomBytes(24).toString("base64url"))]);
+      const tag = orgId.slice(-6);
+      const result = await copyOrganization(master.org_id, { targetOrgId: orgId, ownerIdentityId, also: { [master.id]: instanceId },
+        login: (person) => person.isOwner ? { email, password_hash: ownerHash, password_algo: "bcrypt" } : { email: person.email.replace("@", `+${tag}@`), password_hash: otherHash, password_algo: "bcrypt" } });
       const { patchOrganization } = await import("../platform/storage.js");
-      await patchOrganization(orgId, { name: named.name });
+      await patchOrganization(orgId, { name: orgName });
+      const branding = await applyBranding(orgId, organization);
+      copied = { ms: result.ms, rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), objects: result.objects, timings: result.timings, ...(Object.keys(branding).length ? { branding } : {}) };
+      setup = { status: "complete", started_at: at, finished_at: nowIso() };
+    } catch (error) {
+      setup = { status: "failed", started_at: at, finished_at: nowIso(), error: String((error as Error).message || error).slice(0, 500) };
+      await deleteOrganizationData(orgId).catch(() => null);
     }
-    const branding = await applyBranding(orgId, organization);
-    const at = nowIso();
-    const before = object(record.suite);
-    const suite: JsonObject = { ...before, layer: "configured", preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: at,
-      ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}), ...(Object.keys(branding).length ? { branding } : {}),
-      pool: { ...object(before.pool), claimed_at: at } };
-    const testOrg = await sandboxStore.saveTestOrg({ ...record, ...(named ? { org_name: named.name } : {}), created_at: at, suite });
+    const current = await sandboxStore.readTestOrg(instanceId);
+    if (current) await sandboxStore.saveTestOrg({ ...current, suite: { ...object(current.suite), setup, copy: { ...object(object(current.suite).copy), ...copied, seconds: Math.round((Date.now() - started) / 100) / 10 } } });
+    if (setup.status === "failed") throw badRequest("suite_copy", String(setup.error));
+  };
+  let authContext: PlatformAuthContext | null = null;
+  if (options.background) void withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, finish).catch(() => null);
+  else {
+    await finish();
     const { loginPlatformIdentity } = await import("../platform/auth.js");
-    const authContext = await loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: orgId, metadata: { source: "signup_suite_pool_claim", sandbox_instance_id: instanceId } });
-    return { testOrg, authContext, redirect: "/portal/", setup_report: (Array.isArray(before.setup_report) ? before.setup_report : []) as JsonObject[], claimed: true, setup: "complete",
-      org_name: named ? named.name : String(record.org_name || ""), name_suffixed: named ? named.suffixed : false };
-  });
+    authContext = await loginPlatformIdentity({ email, password, organizationId: orgId, metadata: { source: "signup_suite_copy", sandbox_instance_id: instanceId } });
+  }
+  const testOrg = await sandboxStore.readTestOrg(instanceId) || {};
+  return { testOrg, authContext, redirect: "/portal/", setup_report: [] as JsonObject[], copied: true, setup: String(object(object(testOrg.suite).setup).status || "running"),
+    org_name: orgName, name_suffixed: named ? named.suffixed : false };
 }
 
 // ---- Instances -------------------------------------------------------------------------------------------------------
 
 export async function listInstances() {
-  const { isUnclaimedPoolRecord } = await import("./pool.js");
-  const records = (await sandboxStore.listTestOrgs()).filter((record) => record.suite && !isUnclaimedPoolRecord(record));
+  const { isMasterRecord } = await import("./master.js");
+  const records = (await sandboxStore.listTestOrgs()).filter((record) => record.suite && !isMasterRecord(record));
   const rows = await Promise.all(records.map(async (record) => {
     const view = await readJourney(String(record.org_id)).catch(() => null);
     const journey = view?.journey;
@@ -465,8 +496,12 @@ export async function readInstance(instanceId: string) {
 }
 
 export async function deleteInstance(instanceId: string) {
-  await suiteRecord(instanceId);
-  return deleteTestOrg(instanceId);
+  const record = await suiteRecord(instanceId);
+  const deleted = await deleteTestOrg(instanceId);
+  // Every store's rows, not only the platform records (copies especially: one a launch).
+  const { copySupported } = await import("./master.js");
+  if (copySupported()) await (await import("../platform/org-copy/copy.js")).deleteOrganizationData(String(record.org_id)).catch(() => null);
+  return deleted;
 }
 
 /**

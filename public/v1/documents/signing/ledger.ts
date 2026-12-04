@@ -14,7 +14,8 @@ export const GENESIS = "0".repeat(64);
 export type LedgerKind = "receipt" | "executed" | "sealed" | "anchor";
 export type LedgerEntry = { seq: number; organization_id: string; package_id: string; kind: LedgerKind; subject_hash: string; payload: Record<string, unknown>; created_at: string; prev_hash: string; entry_hash: string };
 
-const entryHash = (e: Omit<LedgerEntry, "entry_hash">) => digest({ seq: e.seq, organization_id: e.organization_id, package_id: e.package_id, kind: e.kind, subject_hash: e.subject_hash, payload: e.payload, created_at: e.created_at, prev_hash: e.prev_hash });
+/** An entry's hash: what the next entry names as its prev_hash (also used when a copied organization's entries are appended). */
+export const ledgerEntryHash = (e: Omit<LedgerEntry, "entry_hash">) => digest({ seq: e.seq, organization_id: e.organization_id, package_id: e.package_id, kind: e.kind, subject_hash: e.subject_hash, payload: e.payload, created_at: e.created_at, prev_hash: e.prev_hash });
 const row = (r: Record<string, unknown>): LedgerEntry => ({ seq: Number(r.seq), organization_id: String(r.organization_id), package_id: String(r.package_id), kind: String(r.kind) as LedgerKind, subject_hash: String(r.subject_hash), payload: JSON.parse(String(r.payload_json)), created_at: String(r.created_at), prev_hash: String(r.prev_hash), entry_hash: String(r.entry_hash) });
 
 /** Appends inside the caller's transaction when there is one; the ledger lock orders writers. */
@@ -22,7 +23,7 @@ export function appendLedger(entry: { organization_id: string; package_id: strin
   return signingStore().transaction(async db => {
     const last = await db.prepare("SELECT seq,entry_hash FROM document_signing_ledger ORDER BY seq DESC LIMIT 1").get();
     const base = { seq: last ? Number(last.seq) + 1 : 1, organization_id: entry.organization_id, package_id: entry.package_id, kind: entry.kind, subject_hash: entry.subject_hash, payload: entry.payload || {}, created_at: new Date().toISOString(), prev_hash: last ? String(last.entry_hash) : GENESIS };
-    const full: LedgerEntry = { ...base, entry_hash: entryHash(base) };
+    const full: LedgerEntry = { ...base, entry_hash: ledgerEntryHash(base) };
     await db.prepare("INSERT INTO document_signing_ledger(seq,organization_id,package_id,kind,subject_hash,payload_json,created_at,prev_hash,entry_hash) VALUES(?,?,?,?,?,?,?,?,?)")
       .run(full.seq, full.organization_id, full.package_id, full.kind, full.subject_hash, JSON.stringify(full.payload), full.created_at, full.prev_hash, full.entry_hash);
     return full;
@@ -53,7 +54,7 @@ export async function verifyLedgerFrom(fromSeq: number): Promise<LedgerCheck> {
   if (start === 1 && rows[0] && rows[0].prev_hash !== GENESIS) return fail("The ledger does not start at its genesis.");
   for (const [i, entry] of rows.entries()) {
     if (entry.seq !== start + i) return fail(`Ledger entry ${start + i} is missing.`);
-    if (entryHash(entry) !== entry.entry_hash) return fail(`Ledger entry ${entry.seq} was altered.`);
+    if (ledgerEntryHash(entry) !== entry.entry_hash) return fail(`Ledger entry ${entry.seq} was altered.`);
     if (i > 0 && entry.prev_hash !== rows[i - 1]!.entry_hash) return fail(`Ledger entry ${entry.seq} does not follow entry ${entry.seq - 1}.`);
   }
   if (!anchor) return { ok: true, from: start, to, anchor: null };
