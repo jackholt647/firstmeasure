@@ -5205,7 +5205,8 @@
     "m_125c945f2583c5": {
       "message": "Consegna: {v0}",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 giorno"
   },
   "settings": {
     "m_a54bc20fe42cea": " Caricamento della bacheca…",

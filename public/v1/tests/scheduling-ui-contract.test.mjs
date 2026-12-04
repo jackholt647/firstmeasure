@@ -610,7 +610,7 @@ test('production delivery children are collapsed behind a count by default in ev
   assert.match(schedulingSource, /const expanded = expandedProductionBundles\.has\(group\.key\) \|\| childSelected;/);
   assert.match(schedulingSource, /data-production-bundle-toggle=/);
   assert.match(schedulingSource, /\$\{expanded \? 'Hide' : 'Show'\} \$\{escapeHtml\(dependentLabel\)\}/);
-  assert.match(schedulingSource, /group\.dependents\.length && expanded \? `<div class="dash-bundle-items">/);
+  assert.match(schedulingSource, /group\.dependents\.length && expanded \? group\.dependents\.map\(\(event\) => childRow\(event, project\)\)/);
 });
 
 test('Production Routing opens the selected crew settings inside a route-neutral modal', () => {
@@ -1236,7 +1236,8 @@ test('short mobile week events keep their title space unless they show a confirm
 test('waiting production events render their project title instead of the address', () => {
   // Waiting work (bundles, including lone deliveries) renders through eventPile;
   // the unused eventTile/materialTile markup was removed.
-  assert.match(schedulingSource, /function renderProductionScheduleGroups\(\)[\s\S]*?const eventPile = \(group\) => \{[\s\S]*?<div class="dash-appt-address">\$\{escapeHtml\(projectTitle\(project, primary\)\)\}\$\{missingAddress/);
+  // GP-516: the project heads its pile; the item reads without the project's name.
+  assert.match(schedulingSource, /function renderProductionScheduleGroups\(\)[\s\S]*?const eventPile = \(group\) => \{[\s\S]*?<div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"><\/i><span>\$\{escapeHtml\(projectTitle\(project, primary\)\)\}<\/span>\$\{missingAddress/);
 });
 
 const roofingFamily = (spanRange = {}) => {
@@ -1367,7 +1368,7 @@ test('global scheduling renders grouped bundles with click placement and derived
 
 test('click placement resolves the underlying calendar cell through existing events', () => {
   assert.match(scheduleViewSource, /const placementChromeTarget = \(target\) => target\?\.closest\?\.\('\.prs-toolbar/);
-  assert.match(scheduleViewSource, /const renderClickPlacementPreview = \(event\) => \{[\s\S]*?if \(!clickPlacement \|\| drag \|\| placementChromeTarget\(event\.target\)\) return;[\s\S]*?const range = rangeFromPointer\(event\)/);
+  assert.match(scheduleViewSource, /const renderClickPlacementPreview = \(event\) => \{[\s\S]*?if \(!clickPlacement \|\| drag \|\| placementDraw\?\.drawing \|\| placementChromeTarget\(event\.target\)\) return;[\s\S]*?const range = rangeFromPointer\(event\)/);
   assert.doesNotMatch(scheduleViewSource, /renderClickPlacementPreview = \(event\) => \{[\s\S]{0,220}?closest\?\.\('\.prs-work-chip/);
   assert.match(scheduleViewSource, /if \(clickPlacement\) \{[\s\S]*?container\.addEventListener\('click', \(event\) => \{[\s\S]*?event\.stopPropagation\(\);[\s\S]*?\}, true\);/);
   assert.match(scheduleViewSource, /if \(allowEventDrag\) chip\.addEventListener\('pointerdown', \(event\) => \{\s*if \(clickPlacement\) return;/);
@@ -1688,4 +1689,22 @@ test('GP-496: what waits to be placed is a yellow badge on the toggle\'s corner,
   assert.match(projectScheduleSource, /const waiting = families\.filter\(\(\{ event, children \}\) => \[event, \.\.\.children\]\.some\(\(item\) => !materialEventIsScheduled\(item\)\)\);/);
   assert.match(projectScheduleSource, /data-schedule-waiting-section="placed"><span>Already placed<\/span>/);
   assert.match(projectScheduleSource, /\$\{waiting\.length \? waiting\.map\(family\)\.join\(''\) : [\s\S]{0,120}\}\$\{placedHead\}\$\{placed\.map\(family\)\.join\(''\)\}/);
+});
+
+test('GP-516: the Scheduling rail places and stretches like the project window\'s "to place" column', () => {
+  // A press dragged across days while placing draws the item at that length.
+  assert.match(scheduleViewSource, /const drawPlacement = options\.placementDragPreview === true;/);
+  assert.match(scheduleViewSource, /publishDraft\(draw\.range, \{ resetExisting:true \}, \{ drawn:true \}\)/);
+  assert.match(scheduleViewSource, /options\.onDraftConfirm\?\.\(draft, \{ sourceEvent:event, drafts, drawn:true \}\)/);
+  assert.match(scheduleViewSource, /options\.onDraftCreateComplete\?\.\(draft, \{ element: chip, sourceEvent: event, drawn: !clickedSingleSlot \}\)/);
+  assert.match(schedulingSource, /placementDragPreview: !!placementWaitingItem\(\) && !vehiclePlacementUnitId/);
+  assert.match(schedulingSource, /const next = meta\?\.drawn \? placementDrawnRange\(rawNext\) : meta\?\.sourceEvent \? placementNaturalRange\(rawNext\) : rawNext;/);
+  assert.match(schedulingSource, /const next = meta\?\.drawn \? placementDrawnRange\(rawNext\) : placementNaturalRange\(rawNext\);/);
+  // A staged draft's ✓ no longer covers its end strip.
+  assert.match(scheduleViewSource, /const confirm = !timed && chip\.classList\.contains\('has-confirm'\) \? chip\.querySelector\('\[data-prs-confirm\]'\) : null;/);
+  // The rail: chips with a days menu, dragged onto the calendar.
+  assert.match(schedulingSource, /data-rail-days="\$\{escapeHtml\(event\.id \|\| ''\)\}"/);
+  assert.match(schedulingSource, /openDayCountMenu\?\.\(pill, railItemDayCount\(item\), \(count\) => setRailItemDays\(id, count\)\)/);
+  assert.match(schedulingSource, /bound\.all\('\[data-rail-drag\]'\)\.forEach\(bindRailDrag\)/);
+  assert.match(schedulingSource, /\.dash-wait-days\{flex:0 0 auto;display:inline-flex/);
 });
