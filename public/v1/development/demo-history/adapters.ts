@@ -79,7 +79,15 @@ export async function loadReports(ctx: PlatformAuthContext): Promise<HistoryRepo
   const mod = await optional<{ demoReportAddresses: () => DemoAddress[] | Promise<DemoAddress[]>; attachDemoReport: (ctx: PlatformAuthContext, projectId: string, key: string, options?: JsonObject) => Promise<unknown> }>('../demo-reports/index.js');
   // Where the corpus is not present (a local test store), the history still runs on street addresses alone.
   const addresses = mod ? await Promise.resolve(mod.demoReportAddresses()).catch(() => [] as DemoAddress[]) : [];
-  if (mod && addresses.length) return { addresses, attach: (projectId, key, options) => mod.attachDemoReport(ctx, projectId, key, options as JsonObject), real: true };
+  // The link write expects the project's revision; the platform worker updates projects as it processes the
+  // history's events, so a conflict is retried (the attach is idempotent: same report id, files and link).
+  const attach = async (projectId: string, key: string, options: JsonObject) => {
+    for (let attempt = 1; ; attempt++) {
+      try { return await mod!.attachDemoReport(ctx, projectId, key, options); }
+      catch (error: any) { if (error?.code !== 'revision_conflict' || attempt >= 4) throw error; await new Promise((resolve) => setTimeout(resolve, 250 * attempt)); }
+    }
+  };
+  if (mod && addresses.length) return { addresses, attach: (projectId, key, options) => attach(projectId, key, options as JsonObject), real: true };
   return { addresses: fallbackAddresses(), attach: async () => null, real: false };
 }
 

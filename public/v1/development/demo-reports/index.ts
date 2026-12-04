@@ -168,6 +168,17 @@ export async function attachDemoReport(ctx: PlatformAuthContext, projectId: stri
   const orderedBy = { id: text(options.orderedBy?.id || ctx.userId), email: text(options.orderedBy?.email || ctx.identity?.email), name: text(options.orderedBy?.name) };
   const reportId = `${shortHash(`demo-report:${orgId}:${projectId}:${key}`)}${"0".repeat(8)}`;
 
+  // Link first: an open portal mirrors any FirstMeasure order no platform project links (portal/scripts/core.js,
+  // existingPlatformProjectsByMeasurementKey) into a new project, so the project names the order before the order
+  // exists. The full link below replaces this one once the files are copied.
+  if (text(linked.id) !== reportId) {
+    const current = await readDocument(orgId, "projects", projectId);
+    await upsertDocument(orgId, "projects", {
+      id: projectId, expected_revision: Number(current.revision),
+      data: { measurement_project_id: reportId, measurement_project: { id: reportId, project_id: reportId, folder: reportId, status: "processing" } }
+    }, { mustExist: true });
+  }
+
   // The order: the corpus property under this organization, ordered by its own person. The same id on a retry.
   let created = true;
   try {
