@@ -22,7 +22,7 @@ settings:
       APP_DISPLAY_NAME: FirstMate
     Production:
       PRODUCT_BUNDLE_IDENTIFIER: ai.firstmeasure.mobile
-      PORTAL_ORIGIN: https:/$()/1m8.ai
+      PORTAL_ORIGIN: https:/$()/app.1m8.ai
       APP_ENVIRONMENT: production
       APNS_ENVIRONMENT: production
       APP_DISPLAY_NAME: FirstMate

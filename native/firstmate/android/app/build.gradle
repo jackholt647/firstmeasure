@@ -26,10 +26,30 @@ android {
         production {
             dimension 'environment'
             resValue 'string', 'app_name', 'FirstMate'
-            buildConfigField 'String', 'PORTAL_ORIGIN', '"https://1m8.ai"'
+            buildConfigField 'String', 'PORTAL_ORIGIN', '"https://app.1m8.ai"'
         }
     }
-    buildTypes { release { minifyEnabled false } }
+    // Store builds are signed with the Play upload key, kept outside Git. Point FIRSTMATE_UPLOAD_PROPERTIES (or
+    // -PfirstmateUploadProperties) at a properties file with storeFile, storePassword, keyAlias and keyPassword.
+    def uploadPropertiesPath = (project.findProperty('firstmateUploadProperties') ?: System.getenv('FIRSTMATE_UPLOAD_PROPERTIES'))
+    def uploadProperties = new Properties()
+    if (uploadPropertiesPath && file(uploadPropertiesPath).exists()) file(uploadPropertiesPath).withInputStream { uploadProperties.load(it) }
+    signingConfigs {
+        if (uploadProperties.getProperty('storeFile')) {
+            upload {
+                storeFile file(uploadProperties.getProperty('storeFile'))
+                storePassword uploadProperties.getProperty('storePassword')
+                keyAlias uploadProperties.getProperty('keyAlias')
+                keyPassword uploadProperties.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (uploadProperties.getProperty('storeFile')) signingConfig signingConfigs.upload
+        }
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     testOptions {
         animationsDisabled true
@@ -46,6 +66,8 @@ dependencies {
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'androidx.webkit:webkit:1.14.0'
     implementation 'androidx.activity:activity:1.10.1'
+    // Something on the classpath brings an old Fragment; ActivityResult APIs need 1.3.0+ (release lint fails otherwise).
+    implementation 'androidx.fragment:fragment:1.8.9'
     implementation 'androidx.core:core:1.16.0'
     // Background uploads that continue after the app is closed.
     implementation 'androidx.work:work-runtime:2.10.3'
