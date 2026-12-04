@@ -89,6 +89,13 @@ export const registerSignupSandboxApi: FastifyPluginAsync = async (app) => {
     const tools = await import("../development/synthetic-data.js");
     return { ok: true, ...(await tools.generateSyntheticData(ctx, request.body)) };
   });
+  // The demo history's progress for the signed-in sandbox organization (development/demo-history), polled by the dev
+  // console while a Fully set up launch is still writing it. Read only; the caller's own organization.
+  app.get("/development/demo-history", { config: { access: "customer" } }, async (request) => {
+    const ctx = await requirePlatformAuth(request, { permission: "manage_company_settings" });
+    await (await import("../development/synthetic-data.js")).requireDevelopmentOrganization(ctx);
+    return { ok: true, history: await (await import("../development/demo-history/index.js")).demoHistoryStatus(ctx.orgId) };
+  });
   // The dev console's Leads section: made-up leads sent through receiveLead, as real ones arrive.
   app.get("/development/synthetic-leads", async (request) => {
     const ctx = await requirePlatformAuth(request, { permission: "manage_company_settings" });

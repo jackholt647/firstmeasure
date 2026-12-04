@@ -8,10 +8,11 @@
  * awaits, through an AsyncLocalStorage scope, so the writers' own stamps read `when`
  * (plus the real time that passes while it runs, so expiry windows still behave).
  *
- * Nothing outside a scope sees a shifted clock: other requests on the same process have no
- * scope, and a scope is switched off when its `run` settles, so a timer or background task
- * started inside it reads the real clock afterwards. Installed only in the development data
- * environment, on first use; production never loads this module.
+ * It installs only in the demo history's own worker process (`worker.ts`, forked by
+ * `startDemoHistory`), which serves no requests and runs no other organization's queues, or in
+ * a test; never in a web or platform worker process. Even there, nothing outside a scope sees a
+ * shifted clock, and a scope is switched off when its `run` settles, so a timer started inside
+ * it reads the real clock afterwards. Development data only; production never loads this module.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -30,6 +31,8 @@ function install() {
   if (installed) return;
   const { env } = require_env();
   if (env.isProduction || env.dataEnvironment !== 'development') throw new Error('The demo clock runs only on development data.');
+  // Never in a process that serves anyone else: only the demo history's own worker (worker.ts), or a test.
+  if (process.env.PLATFORM_PROCESS_ROLE !== 'demo_history' && process.env.NODE_ENV !== 'test') throw new Error('The demo clock runs only in the demo history worker process.');
   // Date.now is shared by every reference to Date, including ones captured before install.
   RealDate.now = () => realNow() + shift();
   // `new Date()` with no arguments is the other way code reads the clock. A Proxy keeps

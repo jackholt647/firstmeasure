@@ -1405,6 +1405,29 @@
         if (state.route.tab === 'instances' && shownId() === id) render();
     }
 
+    // A Fully set up launch writes its demo history after the launch (development/demo-history). While it runs the
+    // instance view says how far it is: one line, patched in place, polled every few seconds while the page is seen,
+    // stopping once the run is over or the line is gone.
+    function demoHistoryNode(id) {
+        const node = el('span', 'ss-demo-history', 'Checking…');
+        const describe = (h) => h.status === 'running' ? `Building… ${h.done}/${h.total || '…'} projects`
+            : h.status === 'complete' ? `${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}`
+            : h.status === 'failed' ? `Stopped: ${h.error || 'unknown error'} (launching again resumes it)` : 'None';
+        const tick = async () => {
+            if (!node.isConnected && node.dataset.started) return;
+            node.dataset.started = '1';
+            let history = { status: 'idle' };
+            try { history = (await api(`/instances/${encodeURIComponent(id)}/demo-history`)).history || history; } catch (_) { /* keep the last line */ }
+            const text = describe(history);
+            if (node.textContent !== text) node.textContent = text;
+            if (history.status !== 'running') return;
+            const next = () => { if (!node.isConnected) return; if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; } tick(); };
+            setTimeout(next, 4000);
+        };
+        setTimeout(tick, 0);
+        return node;
+    }
+
     function renderInstance(main, id) {
         const instance = instances().find((entry) => entry.id === id);
         backBar(main, 'Instances', '#instances');
@@ -1432,6 +1455,7 @@
         if (suite.preset_id) fact('Preset', chainNode(suite.preset_id)); else fact('Preset', 'none');
         fact('Configuration', `${workflowTitle(instance.workflow_id)} (${instance.workflow_id})`);
         fact('Organization', instance.org_id);
+        if (suite.layer === 'configured') fact('Demo history', demoHistoryNode(instance.id));
         head.appendChild(facts);
         main.appendChild(head);
 

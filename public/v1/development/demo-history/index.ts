@@ -1,68 +1,78 @@
 /**
  * Development-only: the demo company's eighteen months of history, as a job.
  *
- * Writing ~300 projects through the real writers takes minutes, longer than a launch
- * request should wait, so `startDemoHistory` returns at once and the work runs on in this
- * process, recording its progress in the organization (`demoHistoryStatus`). Every record
- * has a stable id and is create-only, so running it again after an interruption (a dev
- * release restarting the node) finishes what is missing and leaves the rest alone.
+ * Writing ~400 projects through the real writers takes minutes, and runs on a shifted clock
+ * (`clock.ts`), so it never runs in the web process: `startDemoHistory` forks `worker.ts`,
+ * records that it started, and returns. The worker records progress and per-project
+ * checkpoints in the organization (`demoHistoryStatus`). If the worker dies (crash, node
+ * restart), starting again resumes: the same launch time, and each project picks up at its
+ * next unfinished phase.
  */
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { PlatformAuthContext } from '../../platform/auth.js';
-import type { JsonObject } from '../../platform/storage.js';
 import type { Trade } from './plan.js';
-import { generateDemoHistory, type HistoryResult } from './run.js';
 import { ensureDemoHistoryFeatures } from './features.js';
+import { publicStatus, readStatus, saveStatus, type DemoHistoryStatus } from './status.js';
 
 export { generateDemoHistory } from './run.js';
 export { planDemoHistory, summarizePlan, DEFAULT_PROFILE } from './plan.js';
 
-const STATUS_ID = 'development_demo_history';
-const metadata = { synthetic: true, source: 'development_demo_history', version: 1 };
-const running = new Set<string>();
-
-export interface DemoHistoryStatus { status: 'idle' | 'running' | 'complete' | 'failed'; done: number; total: number; started_at: string; finished_at: string; error?: string; result?: HistoryResult }
-
-export async function demoHistoryStatus(orgId: string): Promise<DemoHistoryStatus> {
-  const { readDocument } = await import('../../platform/storage.js');
-  const doc = await readDocument(orgId, 'onboarding_events', STATUS_ID).catch(() => null);
-  const data = (doc?.data || {}) as JsonObject;
-  return { status: (data.status as DemoHistoryStatus['status']) || 'idle', done: Number(data.done) || 0, total: Number(data.total) || 0, started_at: String(data.started_at || ''), finished_at: String(data.finished_at || ''), ...(data.error ? { error: String(data.error) } : {}), ...(data.result ? { result: data.result as unknown as HistoryResult } : {}) };
+export async function demoHistoryStatus(orgId: string) {
+  return publicStatus(await reconcile(orgId, await readStatus(orgId)));
 }
 
-async function saveStatus(orgId: string, data: JsonObject) {
-  const { upsertDocument } = await import('../../platform/storage.js');
-  await upsertDocument(orgId, 'onboarding_events', { id: STATUS_ID, data, metadata }, { replace: true });
+const alive = (pid?: number) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
+
+/** A run whose worker is gone is not running any more: it failed, and can be resumed. */
+async function reconcile(orgId: string, status: DemoHistoryStatus) {
+  if (status.status !== 'running' || !status.pid || alive(status.pid)) return status;
+  const next = { ...status, status: 'failed' as const, error: status.error || 'The history worker stopped. Launch again to resume.', finished_at: new Date().toISOString() };
+  await saveStatus(orgId, next).catch(() => null);
+  return next;
 }
 
-export interface StartInput { profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number }
+/** Node flags the worker needs (a TypeScript loader in development), without a test runner's own. */
+function workerExecArgv() {
+  const out: string[] = [];
+  const args = process.execArgv;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (['--import', '--require', '--loader', '-r'].includes(arg)) { out.push(arg, args[++i]!); continue; }
+    if (/^--(import|require|loader)=/.test(arg) || /^--experimental-/.test(arg) || /^--max-old-space-size/.test(arg)) out.push(arg);
+  }
+  return out;
+}
+
+export interface StartInput { profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number; /** Tests: only the first N projects. */ limit?: number }
 
 /**
- * Turns on the apps the history needs, then writes the history in the background (or, with
- * `wait`, before returning). A second start while one runs in this process is refused.
+ * Turns on the apps the history writes into, then forks the worker. With `wait`, returns when
+ * the worker exits (tests); otherwise at once. A run that is still going is left alone.
  */
 export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInput = {}) {
-  if (running.has(ctx.orgId)) return { ...(await demoHistoryStatus(ctx.orgId)), status: 'running' as const };
   const features = await ensureDemoHistoryFeatures(ctx);
-  running.add(ctx.orgId);
-  const started_at = new Date().toISOString();
-  await saveStatus(ctx.orgId, { status: 'running', done: 0, total: 0, started_at, finished_at: '' });
-  let last = 0;
-  const job = generateDemoHistory(ctx, {
-    profile: input.profile, trades: input.trades, now: input.now, concurrency: input.concurrency,
-    onProgress: (done, total) => {
-      // At most every two seconds: progress is for a person watching, not a log.
-      if (done !== total && Date.now() - last < 2000) return;
-      last = Date.now();
-      void saveStatus(ctx.orgId, { status: 'running', done, total, started_at, finished_at: '' }).catch(() => null);
-    }
-  }).then(async (result) => {
-    await saveStatus(ctx.orgId, { status: 'complete', done: result.created + result.skipped, total: result.created + result.skipped, started_at, finished_at: new Date().toISOString(), result: result as unknown as JsonObject });
-    return result;
-  }, async (error) => {
-    await saveStatus(ctx.orgId, { status: 'failed', done: 0, total: 0, started_at, finished_at: new Date().toISOString(), error: String(error?.message || error).slice(0, 500) }).catch(() => null);
-    throw error;
-  }).finally(() => running.delete(ctx.orgId));
-  if (input.wait) return { status: 'complete' as const, features, result: await job };
-  job.catch((error) => console.error('Demo history failed', ctx.orgId, error));
-  return { status: 'running' as const, features, started_at };
+  const prior = await reconcile(ctx.orgId, await readStatus(ctx.orgId));
+  if (prior.status === 'running' || prior.status === 'complete') return { ...publicStatus(prior), features };
+  // Resume a failed run where it stopped, relative to the same launch time; else start fresh.
+  const resume = prior.status === 'failed' && !!prior.now;
+  const now = resume ? prior.now! : input.now ?? Date.now();
+  const started_at = resume && prior.started_at ? prior.started_at : new Date().toISOString();
+  const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
+  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit })], {
+    execArgv: workerExecArgv(), stdio: ['ignore', 'inherit', 'inherit', 'ipc']
+  });
+  await saveStatus(ctx.orgId, { status: 'running', done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, pid: child.pid, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {} });
+  const exited = new Promise<number>((resolve) => {
+    child.once('exit', async (code) => {
+      // A worker that died without recording why: say so, so the next launch resumes it.
+      const status = await readStatus(ctx.orgId).catch(() => null);
+      if (status?.status === 'running' && status.pid === child.pid) await saveStatus(ctx.orgId, { ...status, status: 'failed', finished_at: new Date().toISOString(), error: `The history worker exited (${code ?? 'signal'}). Launch again to resume.` }).catch(() => null);
+      resolve(code ?? 1);
+    });
+  });
+  child.unref();
+  child.channel?.unref();
+  if (input.wait) { await exited; return { ...(await demoHistoryStatus(ctx.orgId)), features, resumed: resume }; }
+  return { status: 'running' as const, done: 0, total: 0, started_at, features, resumed: resume };
 }

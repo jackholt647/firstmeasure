@@ -76,6 +76,13 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   });
   app.get("/instances", async () => ({ ok: true, instances: await listInstances() }));
   app.get("/instances/:id", async (request) => ({ ok: true, ...(await readInstance(param(request, "id"))) }));
+  // A Fully set up launch's demo history: progress while its worker writes it, then what it wrote. Polled by the
+  // instance view; read only. Guarded like every Suite route (404 in production, the admin login where gated).
+  app.get("/instances/:id/demo-history", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request, reply) => {
+    const record = await sandboxStore.readTestOrg(param(request, "id"));
+    if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
+    return { ok: true, history: await (await import("../development/demo-history/index.js")).demoHistoryStatus(String(record.org_id)) };
+  });
   app.delete("/instances/:id", async (request) => ({ ok: true, ...(await deleteInstance(param(request, "id"))) }));
   // Open a launched organization again (sign in as its owner).
   app.post("/instances/:id/open", async (request, reply) => {

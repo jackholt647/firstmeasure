@@ -314,8 +314,18 @@ export function drainSigningOutbox(): Promise<void> {
   })().finally(() => { draining = null; });
   return draining;
 }
-async function deliverSigningOutbox() {
-    for (const row of await signingStore().prepare("SELECT id,organization_id,document_id FROM document_signing_packages WHERE status='open' AND expires_at<>'' AND expires_at<=? LIMIT 100").all(new Date().toISOString())) {
+/**
+ * Delivers one organization's pending signing events now, and nobody else's. For a caller that
+ * must not touch other organizations' outbox rows (the development demo history, which runs on a
+ * shifted clock in its own process). The shared worker still delivers everything else.
+ */
+export async function drainSigningOutboxFor(organizationId: string) {
+  if (!organizationId) return;
+  await deliverSigningOutbox(organizationId);
+}
+async function deliverSigningOutbox(organizationId = "") {
+    const expiring = organizationId ? [] : await signingStore().prepare("SELECT id,organization_id,document_id FROM document_signing_packages WHERE status='open' AND expires_at<>'' AND expires_at<=? LIMIT 100").all(new Date().toISOString());
+    for (const row of expiring) {
       try {
       await withSigningLock(String(row.organization_id),String(row.document_id),async () => {
         const pkg = await readPackage(String(row.id)); if (!pkg || pkg.status !== "open" || Date.parse(pkg.expires_at) > Date.now()) return;
@@ -328,7 +338,7 @@ async function deliverSigningOutbox() {
         console.error("Signing expiry projection will retry",String(row.id),error instanceof Error ? error.message : "expiry_failed");
       }
     }
-    const pending = await signingStore().prepare("SELECT * FROM document_signing_outbox WHERE delivered=0 ORDER BY attempted_at, CASE event_type WHEN 'document.signature.accepted' THEN 0 WHEN 'document.output.recorded' THEN 1 WHEN 'document.signed' THEN 2 WHEN 'document.completed' THEN 3 WHEN 'document.signing.seal' THEN 4 ELSE 5 END, id LIMIT 100").all();
+    const pending = await signingStore().prepare(`SELECT * FROM document_signing_outbox WHERE delivered=0${organizationId ? " AND organization_id=?" : ""} ORDER BY attempted_at, CASE event_type WHEN 'document.signature.accepted' THEN 0 WHEN 'document.output.recorded' THEN 1 WHEN 'document.signed' THEN 2 WHEN 'document.completed' THEN 3 WHEN 'document.signing.seal' THEN 4 ELSE 5 END, id LIMIT 100`).all(...(organizationId ? [organizationId] : []));
     for (const entry of pending) {
       // A seal waits on an outside timestamp authority: back off between failed attempts.
       if (entry.event_type === "document.signing.seal" && Number(entry.attempts) > 0 && Date.now() - Date.parse(String(entry.attempted_at)) < Math.min(3600, 15 * 2 ** Number(entry.attempts)) * 1000) continue;

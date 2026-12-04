@@ -26,7 +26,8 @@ test('the demo history plan matches the profile, relative to launch', async () =
   assert.ok(s.by_stage.signed! >= 8 && s.by_stage.signed! <= 12);
   assert.ok(s.by_stage.production! >= 3 && s.by_stage.production! <= 6);
   assert.ok(s.by_stage.completed! >= 130 && s.by_stage.completed! <= 160);
-  assert.ok(s.by_stage.lost! >= 90 && s.by_stage.lost! <= 120);
+  assert.ok(s.by_stage.lost! >= 200 && s.by_stage.lost! <= 260);
+  assert.ok(s.close_rate >= 0.44 && s.close_rate <= 0.52, `close rate ${s.close_rate} of inspected`);
   assert.ok(Math.abs(s.trailing_12m_invoiced - 1_600_000) < 20_000, `revenue ${s.trailing_12m_invoiced}`);
   assert.ok(s.overdue > 0 && s.outstanding > s.overdue, 'some finals are still open, a few past due');
   const iso = (t: number) => new Date(t).toISOString();
@@ -41,7 +42,12 @@ test('the demo history plan matches the profile, relative to launch', async () =
     if (p.stage === 'lost') assert.ok(p.lost_reason && p.lost_at! < iso(NOW));
     if (p.kind === 'replacement' && p.invoices.length === 3) assert.deepEqual(p.invoices.map(i => i.percent), [40, 30, 30]);
     for (const inv of p.invoices) if (inv.paid_at) assert.ok(inv.paid_at < iso(NOW) && inv.paid_at >= inv.issued_at);
-    if (p.report) assert.ok(!p.address.key.startsWith('fallback'));
+    if (p.report) assert.ok(p.address.key.startsWith('cin-'), `${p.key} report address from the corpus`);
+    if (p.stage === 'lost' && p.lost_stage === 'contact') assert.ok(!p.report);
+  }
+  const used = plans.filter(p => p.report).map(p => p.address.key);
+  assert.equal(new Set(used).size, used.length, 'each corpus address is used once');
+  {
   }
   const winter = plans.filter(p => p.completed_at && [11, 0, 1].includes(new Date(p.completed_at).getUTCMonth())).length;
   const summer = plans.filter(p => p.completed_at && [5, 6, 7].includes(new Date(p.completed_at).getUTCMonth())).length;
@@ -77,14 +83,23 @@ test('the demo clock shifts writers only inside its scope', async () => {
 test('a sample of the demo history is written through the writers with backdated times', { timeout: 600_000 }, async () => {
   const signup = await import('../signup-sandbox/service.js'); await signup.ensureSeedData();
   const { authContext: ctx } = await signup.createTestInstance('swf_instant_full_org');
-  const { ensureDemoHistoryFeatures } = await import('../development/demo-history/features.js');
-  const features = await ensureDemoHistoryFeatures(ctx);
-  assert.deepEqual(features.unavailable, []);
-  const { generateDemoHistory } = await import('../development/demo-history/run.js');
-  const result = await generateDemoHistory(ctx, { now: NOW, limit: 8, concurrency: 2 });
-  assert.equal(result.created, 8);
+  // The history runs in its own process (worker.ts), never this one. It dies after 2 projects; starting again resumes.
+  const { startDemoHistory, demoHistoryStatus } = await import('../development/demo-history/index.js');
+  process.env.DEMO_HISTORY_TEST_EXIT_AFTER = '2';
+  const crashed = await startDemoHistory(ctx, { now: NOW, limit: 8, concurrency: 2, wait: true });
+  assert.deepEqual(crashed.features.unavailable, []);
+  assert.equal(crashed.status, 'failed', JSON.stringify(crashed));
+  assert.ok(crashed.done >= 2 && crashed.done < 8);
+  delete process.env.DEMO_HISTORY_TEST_EXIT_AFTER;
+  const resumed = await startDemoHistory(ctx, { now: Date.now(), limit: 8, concurrency: 2, wait: true });
+  assert.equal(resumed.resumed, true);
+  assert.equal(resumed.status, 'complete', JSON.stringify(resumed));
+  const { readStatus } = await import('../development/demo-history/status.js');
+  const result = (await readStatus(ctx.orgId)).result as any;
   // Known, reported elsewhere: the sales role the appointment policy asks for, and demo-company's own merchant.
-  assert.deepEqual(Object.keys(result.failures).filter(k => !k.startsWith('event.assignee_refused') && k !== 'payments.ready'), [], JSON.stringify(result.failures));
+  assert.deepEqual(Object.keys(result.failures).filter((k: string) => !k.startsWith('event.assignee_refused') && k !== 'payments.ready'), [], JSON.stringify(result.failures));
+  assert.equal((await demoHistoryStatus(ctx.orgId)).status, 'complete');
+  assert.equal(Date.now() > Date.parse('2026-01-01') && new Date().getFullYear() >= 2026, true, 'this process kept the real clock');
   const storage = await import('../platform/storage.js');
   const projects = await storage.listDocuments(ctx.orgId, 'projects');
   assert.equal(projects.length, 8);
@@ -105,6 +120,10 @@ test('a sample of the demo history is written through the writers with backdated
   const { listEventRecords } = await import('../work/storage.js');
   const activity = (await listEventRecords(ctx.orgId, { visibility: 'activity', limit: 500 })).filter((e: any) => e.type === 'lead.received');
   assert.ok(activity.length && activity.every((e: any) => String(e.created_at) < '2026-01-01'), 'activity is dated when it happened');
-  // Running it again adds nothing.
-  assert.equal((await generateDemoHistory(ctx, { now: NOW, limit: 8 })).created, 0);
+  // No duplicates from the resume: one invoice per obligation, one lead per project.
+  const invoices = await storage.listDocuments(ctx.orgId, 'payment_invoices');
+  const invoicedIds = invoices.flatMap(v => ((v.data as any).obligation_ids || []) as string[]);
+  assert.equal(new Set(invoicedIds).size, invoicedIds.length, 'each obligation invoiced once');
+  // Starting a finished history again does nothing.
+  assert.equal((await startDemoHistory(ctx, { limit: 8, wait: true })).status, 'complete');
 });

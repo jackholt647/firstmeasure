@@ -26,7 +26,9 @@ export interface HistoryInput {
   concurrency?: number;
   /** For tests: only the first N projects of the plan. */
   limit?: number;
-  onProgress?: (done: number, total: number) => void;
+  onProgress?: (done: number, total: number, checkpoints: Record<string, string[]>) => void;
+  /** Phases finished by an earlier run of this history (resume). */
+  checkpoints?: Record<string, string[]>;
 }
 
 export interface HistoryResult {
@@ -54,6 +56,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   const summary = summarizePlan(plans, now);
   if (input.limit) plans = plans.slice(0, input.limit);
   const run = new HistoryRun(ctx, company, reports, payments, now);
+  run.checkpoints = { ...(input.checkpoints || {}) };
   if (payments.warning) run.failures['payments.ready'] = { count: 1, first: payments.warning };
   await run.prepare();
   let done = 0, created = 0, skipped = 0;
@@ -61,7 +64,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   const worker = async () => {
     for (let plan = queue.shift(); plan; plan = queue.shift()) {
       if (await run.project(plan)) created++; else skipped++;
-      input.onProgress?.(++done, plans.length);
+      input.onProgress?.(++done, plans.length, run.checkpoints);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, input.concurrency ?? 4) }, worker));
@@ -72,6 +75,8 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
 
 class HistoryRun {
   timings: Record<string, number> = {};
+  /** Project key -> phases finished (`all` when the project is done). */
+  checkpoints: Record<string, string[]> = {};
   counts: Record<string, number> = {};
   failures: Record<string, { count: number; first: string }> = {};
   private personas = new Map<string, PlatformAuthContext>();
@@ -153,29 +158,48 @@ class HistoryRun {
     }
   }
 
+  /**
+   * One project, in phases. A phase that finished is recorded (`checkpoints`), so a run that
+   * stopped part-way (the process died) picks the project up at its next phase.
+   */
   async project(plan: ProjectPlan): Promise<boolean> {
     const { readDocument } = await import('../../platform/storage.js');
     const projectId = demoId(this.org, plan.key);
-    if (await readDocument(this.org, 'projects', projectId).catch(() => null)) return false;
+    const done = new Set(this.checkpoints[plan.key] || []);
+    if (done.has('all')) return false;
+    const exists = !!(await readDocument(this.org, 'projects', projectId).catch(() => null));
+    // Made by a run that stopped before recording it: carry on after the lead.
+    if (exists && !done.size) done.add('lead');
+    const phase = async (name: string, run: () => Promise<unknown>) => {
+      if (done.has(name)) return;
+      await run();
+      done.add(name);
+      this.checkpoints[plan.key] = [...done];
+    };
     const rep = this.who(plan, 'rep');
     const name = `${plan.customer.first} ${plan.customer.last}`;
     const scope = plan.kind === 'repair' ? 'Roof repair' : plan.trades.length === 1 ? { roofing: 'Roof replacement', gutters: 'Gutters', siding: 'Siding' }[plan.trades[0]!] : plan.trades.map(t => ({ roofing: 'Roof', gutters: 'gutters', siding: 'siding' })[t]).join(' + ');
     const street = plan.address.address.split(',')[0];
+    let created = false;
 
     // 1. The lead arrives.
-    const lead = await this.step('lead', () => atTime(plan.lead_at, async () => {
-      const { receiveLead } = await import('../../leads/receive.js');
-      return receiveLead(this.org, {
-        branch_id: this.branch, project_id: projectId,
-        source: { kind: plan.source, label: SOURCE_LABELS[plan.source] || plan.source },
-        contacts: [{ first_name: plan.customer.first, last_name: plan.customer.last, name, email: plan.customer.email, phone: plan.customer.phone }],
-        address: plan.address.address, title: `${plan.customer.last} — ${scope}`,
-        summary: plan.kind === 'repair' ? 'Roof leak / repair request' : `${scope} estimate request`,
-        project_data: { assigned_user_id: rep, sales_rep_id: rep, project_type: 'residential', property_type: 'residential', estimated_value: plan.total, tags: [plan.kind === 'repair' ? 'Repair' : 'Replacement', ...plan.trades.map(t => t[0]!.toUpperCase() + t.slice(1))], demo_history: { key: plan.key, stage: plan.stage } },
-        notification: false
-      });
-    }));
-    if (!lead) return false;
+    await phase('lead', async () => {
+      const lead = await this.step('lead', () => atTime(plan.lead_at, async () => {
+        const { receiveLead } = await import('../../leads/receive.js');
+        return receiveLead(this.org, {
+          branch_id: this.branch, project_id: projectId,
+          source: { kind: plan.source, label: SOURCE_LABELS[plan.source] || plan.source },
+          contacts: [{ first_name: plan.customer.first, last_name: plan.customer.last, name, email: plan.customer.email, phone: plan.customer.phone }],
+          address: plan.address.address, title: `${plan.customer.last} — ${scope}`,
+          summary: plan.kind === 'repair' ? 'Roof leak / repair request' : `${scope} estimate request`,
+          project_data: { assigned_user_id: rep, sales_rep_id: rep, project_type: 'residential', property_type: 'residential', estimated_value: plan.total, tags: [plan.kind === 'repair' ? 'Repair' : 'Replacement', ...plan.trades.map(t => t[0]!.toUpperCase() + t.slice(1))], demo_history: { key: plan.key, stage: plan.stage } },
+          notification: false
+        });
+      }));
+      if (!lead) throw new Error('lead');
+      created = true;
+    }).catch(() => null);
+    if (!done.has('lead')) return false;
     const planId = await this.boardPlan(projectId);
     const stage = (key: StageKey, at: string, by: string) => this.step('stage', () => atTime(at, async () => {
       const id = this.stageIds[key]; if (!planId || !id) return;
@@ -184,54 +208,57 @@ class HistoryRun {
       const { setManualPlanStage } = await import('../../work/service.js');
       await setManualPlanStage(this.org, planId, id, { actor_user_id: by, reason: 'Moved on the board' });
     }));
-    await stage('first_call', plan.lead_at, this.company.officeManagerId || rep);
 
     // 2. First call and the appointment.
-    if (plan.contacted_at) {
-      await this.step('call', () => atTime(plan.contacted_at!, () => this.call(plan, projectId, rep, name)));
-    }
-    if (plan.appointment_at) {
-      await this.step('appointment', () => atTime(plan.contacted_at!, () => this.event(projectId, {
-        id: demoId(this.org, `${plan.key}:appointment`), title: plan.kind === 'repair' ? `Repair visit — ${plan.customer.last}` : `Inspection — ${plan.customer.last}`,
-        event_type_default_id: 'sales_appointment', start_at: plan.appointment_at, end_at: plus(plan.appointment_at!, 90 * MIN),
-        assigned_user_ids: [rep], resource_refs: [{ kind: 'user', id: rep, role: 'assignee' }], customer_visible: true,
-        confirmation: { required: false }, notes: `Meet ${plan.customer.first} at ${street}.`
-      }, plan.appointment_at! < new Date(this.now).toISOString())));
-      await stage('appointment', plan.contacted_at!, rep);
-    }
+    await phase('front', async () => {
+      await stage('first_call', plan.lead_at, this.company.officeManagerId || rep);
+      if (plan.contacted_at) await this.step('call', () => atTime(plan.contacted_at!, () => this.call(plan, projectId, rep, name, '', 'first')));
+      if (plan.appointment_at) {
+        await this.step('appointment', () => atTime(plan.contacted_at!, () => this.event(projectId, {
+          id: demoId(this.org, `${plan.key}:appointment`), title: plan.kind === 'repair' ? `Repair visit — ${plan.customer.last}` : `Inspection — ${plan.customer.last}`,
+          event_type_default_id: 'sales_appointment', start_at: plan.appointment_at, end_at: plus(plan.appointment_at!, 90 * MIN),
+          assigned_user_ids: [rep], resource_refs: [{ kind: 'user', id: rep, role: 'assignee' }], customer_visible: true,
+          confirmation: { required: false }, notes: `Meet ${plan.customer.first} at ${street}.`
+        }, plan.appointment_at! < new Date(this.now).toISOString())));
+        await stage('appointment', plan.contacted_at!, rep);
+      }
+    });
     // 3. Inspection: the measurement report.
-    if (plan.report && plan.address.key && !plan.address.key.startsWith('fallback')) {
+    await phase('report', async () => {
+      if (!plan.report || !plan.address.key || plan.address.key.startsWith('fallback')) return;
       // Upcoming appointments have their report already (ordered ahead of the visit).
       const when = plan.inspected_at || plus(plan.contacted_at || plan.lead_at, 3 * 3_600_000);
       const repUser = object((await this.persona(rep)).user);
       await this.step('report', () => atTime(when, () => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } })));
-    }
+    });
     // 4. Proposal, presented or sent; signed or lost.
-    let documentId = '';
-    if (plan.proposal_at) {
-      documentId = await this.step('proposal', () => atTime(plan.proposal_at!, () => this.proposal(plan, projectId, rep, name))) || '';
+    const documentId = plan.proposal_at ? demoId(this.org, `${plan.key}:proposal`) : '';
+    await phase('proposal', async () => {
+      if (!plan.proposal_at) return;
+      await this.step('proposal', () => atTime(plan.proposal_at!, () => this.proposal(plan, projectId, rep, name)));
       await stage('proposal', plan.proposal_at, rep);
-    }
-    if (plan.signed_at && documentId) {
-      await this.step('sign', () => atTime(plan.signed_at!, () => this.sign(plan, documentId, rep, name)));
-    }
-    if (plan.signed_at) {
-      await this.step('won', () => atTime(plan.signed_at!, async () => {
-        const { setOpportunityOutcome } = await import('../../work/opportunities.js');
-        await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'won', actor_user_id: rep });
-      }));
-      await stage('signed', plan.signed_at, rep);
-    }
-    if (plan.lost_at) {
-      await this.step('lost', () => atTime(plan.lost_at!, async () => {
-        const { setOpportunityOutcome } = await import('../../work/opportunities.js');
-        await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'lost', reason: plan.lost_reason || '', actor_user_id: rep });
-      }));
-    }
-    // 5. Production: hand-off, materials, checklist, schedule, portal.
-    if (plan.handed_at) {
+    });
+    await phase('outcome', async () => {
+      if (plan.signed_at && documentId) await this.step('sign', () => atTime(plan.signed_at!, () => this.sign(plan, documentId, rep, name)));
+      if (plan.signed_at) {
+        await this.step('won', () => atTime(plan.signed_at!, async () => {
+          const { setOpportunityOutcome } = await import('../../work/opportunities.js');
+          await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'won', actor_user_id: rep });
+        }));
+        await stage('signed', plan.signed_at, rep);
+      }
+      if (plan.lost_at) {
+        await this.step('lost', () => atTime(plan.lost_at!, async () => {
+          const { setOpportunityOutcome } = await import('../../work/opportunities.js');
+          await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'lost', reason: plan.lost_reason || '', actor_user_id: rep });
+        }));
+      }
+    });
+    // 5. Production: hand-off, materials, checklist, schedule, portal, completion.
+    await phase('production', async () => {
+      if (!plan.handed_at) return;
       await this.step('materials', () => atTime(plan.materials_at!, () => this.materials(plan, projectId)));
-      const checklist = await this.step('checklist', () => atTime(plan.materials_at!, () => this.checklist(plan, projectId)));
+      await this.step('checklist', () => atTime(plan.materials_at!, () => this.checklist(plan, projectId)));
       for (const [i, work] of plan.work.entries()) {
         await this.step('schedule', () => atTime(plan.scheduled_at!, () => this.event(projectId, {
           id: demoId(this.org, `${plan.key}:work:${i}`), title: `${{ roofing: plan.kind === 'repair' ? 'Roof repair' : 'Roof replacement', gutters: 'Gutter install', siding: 'Siding install' }[work.trade]} — ${plan.customer.last}`,
@@ -243,22 +270,29 @@ class HistoryRun {
       if (plan.portal_at) await this.step('portal', () => atTime(plan.portal_at!, () => this.portal(plan, projectId, name)));
       const start = plan.work[0]?.start_at;
       if (start && +new Date(start) <= this.now) await stage('in_production', start, this.company.productionManager || rep);
-      if (plan.completed_at) {
-        await this.step('complete', () => atTime(plan.completed_at!, () => this.complete(plan, projectId, checklist)));
-        await stage('completed', plan.completed_at, this.company.productionManager || rep);
-        // The job is done: its board finishes too, so its completion date is a fact stats and the assistant read.
-        if (planId) await this.step('finish', () => atTime(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, this.company.productionManager || rep)));
-      }
-    }
+    });
+    await phase('complete', async () => {
+      if (!plan.completed_at) return;
+      await this.step('complete', () => atTime(plan.completed_at!, () => this.complete(plan, projectId)));
+      await stage('completed', plan.completed_at, this.company.productionManager || rep);
+      // The job is done: its board finishes too, so its completion date is a fact stats and the assistant read.
+      if (planId) await this.step('finish', () => atTime(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, this.company.productionManager || rep)));
+    });
     // 6. Money: invoices on the schedule, payments when they came in.
-    if (plan.invoices.length && documentId) await this.step('receivables', () => this.money(plan, projectId, documentId, name));
+    await phase('money', async () => {
+      if (plan.invoices.length && documentId) await this.step('receivables', () => this.money(plan, projectId, name));
+    });
     // 7. Notes, follow-ups and to-dos along the way.
-    for (const touch of plan.touches) {
-      if (touch.kind === 'todo') await this.step('todo', () => atTime(+new Date(touch.at) > this.now ? this.now - 3_600_000 : touch.at, () => this.todo(plan, projectId, touch)));
-      else if (touch.kind === 'note') await this.step('note', () => atTime(touch.at, () => this.note(projectId, this.who(plan, touch.by), touch.text)));
-      else if (touch.kind === 'call' && touch.at !== plan.contacted_at) await this.step('call', () => atTime(touch.at, () => this.call(plan, projectId, this.who(plan, touch.by), name, touch.text)));
-    }
-    return true;
+    await phase('touches', async () => {
+      for (const [i, touch] of plan.touches.entries()) {
+        if (touch.kind === 'todo') await this.step('todo', () => atTime(+new Date(touch.at) > this.now ? this.now - 3_600_000 : touch.at, () => this.todo(plan, projectId, touch)));
+        else if (touch.kind === 'note') await this.step('note', () => atTime(touch.at, () => this.note(projectId, this.who(plan, touch.by), touch.text)));
+        else if (touch.kind === 'call' && touch.at !== plan.contacted_at) await this.step('call', () => atTime(touch.at, () => this.call(plan, projectId, this.who(plan, touch.by), name, touch.text, String(i))));
+      }
+    });
+    done.add('all');
+    this.checkpoints[plan.key] = ['all'];
+    return created || exists;
   }
 
   async boardPlan(projectId: string) {
@@ -324,9 +358,10 @@ class HistoryRun {
     }
   }
 
-  async call(plan: ProjectPlan, projectId: string, userId: string, name: string, notes = '') {
+  async call(plan: ProjectPlan, projectId: string, userId: string, name: string, notes = '', which = 'first') {
     const store = await import('../../comms/calls/storage.js');
-    const id = demoId(this.org, `${plan.key}:call:${new Date().toISOString()}`);
+    const id = demoId(this.org, `${plan.key}:call:${which}`);
+    if (await store.readCall(this.org, id).catch(() => null)) return;
     const connected = new Date(Date.now() + 20_000).toISOString(), ended = new Date(Date.now() + (3 + plan.index % 9) * MIN).toISOString();
     await store.insertCall({ id, organization_id: this.org, branch_id: this.branch, project_id: projectId, owner_user_id: userId, mode: 'external', direction: 'outbound', state: 'ended', customer_number: plan.customer.phone, customer_name: name, metadata: { purpose: 'Customer call', demo_history: true } });
     await store.patchCall(this.org, id, { notes: notes || plan.touches.find(t => t.kind === 'call')?.text || 'Spoke with the homeowner.', connected_at: connected, ended_at: ended, wrap_up_state: 'saved' });
@@ -360,6 +395,8 @@ class HistoryRun {
     const template = this.templates[main] || this.templates.roofing;
     if (!template) throw new Error('No proposal template.');
     const id = demoId(this.org, `${plan.key}:proposal`);
+    const { readDocumentInstance } = await import('../../documents/storage.js');
+    if (await readDocumentInstance(this.org, id).catch(() => null)) return id; // a resumed run: already made
     const book = this.company.pricebook;
     const items = plan.lines.map((l, i) => {
       // The company's own price book item for the line; siding is sold per square (100 ft²).
@@ -399,7 +436,7 @@ class HistoryRun {
     }
     // Executed copies are mailed by the outbox; the history mails nothing.
     await signingStore().prepare("UPDATE document_signing_outbox SET delivered=1 WHERE package_id=? AND event_type='document.signing.deliver_copy'").run(access.pkg.id);
-    await signing.drainSigningOutbox();
+    await signing.drainSigningOutboxFor(this.org);
     const { ensureReceivablesForSignedDocument } = await import('../../documents/receivables.js');
     const signed = await readDocumentInstance(this.org, documentId);
     await ensureReceivablesForSignedDocument(this.org, documentId, text(object(signed.delivery).current_snapshot_id), { signed_at: plan.signed_at });
@@ -431,10 +468,9 @@ class HistoryRun {
     await this.note(projectId, this.company.officeManagerId || this.ctx.userId, `Sent ${name.split(' ')[0]} the customer portal link: schedule, documents and payments in one place.`);
   }
 
-  async complete(plan: ProjectPlan, projectId: string, checklist: unknown) {
+  async complete(plan: ProjectPlan, projectId: string) {
     const crew = this.who(plan, 'crew');
     const { listProjectChecklists, patchProjectChecklistItem } = await import('../../workforce/crew_storage.js');
-    void checklist;
     for (const list of await listProjectChecklists(this.org, projectId)) {
       for (const item of (Array.isArray(list.items) ? list.items : []).map(object)) {
         if (item.completed === true) continue;
@@ -455,14 +491,18 @@ class HistoryRun {
     await saveProjectPhotoList(await this.persona(crew), projectId, ids, []);
   }
 
-  async money(plan: ProjectPlan, projectId: string, documentId: string, name: string) {
+  async money(plan: ProjectPlan, projectId: string, name: string) {
     const { listProjectObligations } = await import('../../payments/storage.js');
     const { createInvoice, markInvoiceDue } = await import('../../payments/invoices.js');
     const obligations = (await listProjectObligations(this.org, projectId, { skipFlag: true })).sort((a, b) => text(a.created_at).localeCompare(text(b.created_at)) || Number(a.sequence ?? 0) - Number(b.sequence ?? 0));
     if (!obligations.length) throw new Error('The signed proposal made no payment schedule.');
     const office = await this.persona(this.company.officeManagerId || this.ctx.userId);
+    // A resumed run leaves what an earlier run already invoiced or recorded.
+    const { listProjectInvoices } = await import('../../payments/invoices.js');
+    const invoiced = new Set((await listProjectInvoices(this.org, projectId).catch(() => [] as JsonObject[])).flatMap(v => (Array.isArray(v.obligation_ids) ? v.obligation_ids : []).map(text)));
     for (const [i, inv] of plan.invoices.entries()) {
       const obligation = obligations[Math.min(i, obligations.length - 1)]!;
+      if (invoiced.has(text(obligation.id))) continue;
       const invoice = await this.step('invoice', () => atTime(inv.issued_at, async () => {
         const made = await createInvoice(this.org, projectId, { obligation_ids: [text(obligation.id)], issue_date: inv.issued_at.slice(0, 10), due_date: inv.due_at.slice(0, 10), notes: inv.label }, office);
         return markInvoiceDue(this.org, text(made.id), { due_at: inv.due_at }, office);
@@ -470,7 +510,6 @@ class HistoryRun {
       void invoice;
       if (inv.paid_at) await this.step('payment', () => atTime(inv.paid_at!, () => this.payments.record({ projectId, obligationId: text(obligation.id), amountCents: Math.round(Number(obligation.amount_cents) || inv.amount * 100), at: inv.paid_at!, method: inv.method || 'check', payer: { name, email: plan.customer.email }, reference: demoId(this.org, `${plan.key}:${inv.key}`) })));
     }
-    void documentId;
   }
 
   /** The company's shared channels, with a few weeks of talk about real jobs. */

@@ -90,7 +90,7 @@ export interface HistoryProfile {
 
 export const DEFAULT_PROFILE: HistoryProfile = {
   months: 18,
-  counts: { new: 4, appointment: 8, proposal: 22, signed: 10, production: 5, completed: 135, lost: 118 },
+  counts: { new: 4, appointment: 8, proposal: 22, signed: 10, production: 5, completed: 135, lost: 240 },
   repair_share: 0.15,
   mix: [[['roofing'], 65], [['roofing', 'gutters'], 18], [['gutters'], 7], [['siding'], 5], [['roofing', 'siding', 'gutters'], 3], [['roofing', 'siding'], 2]],
   seasonality: [0.3, 0.35, 0.65, 1.05, 1.3, 1.4, 1.35, 1.35, 1.3, 1.2, 0.75, 0.35],
@@ -109,6 +109,7 @@ const FIRST = ['Avery', 'Jordan', 'Taylor', 'Casey', 'Riley', 'Jamie', 'Cameron'
 const LAST = ['Morgan', 'Rivera', 'Chen', 'Brooks', 'Patel', 'Wilson', 'Reed', 'Bennett', 'Ellis', 'Hayes', 'Turner', 'Foster', 'Campbell', 'Mitchell', 'Roberts', 'Cooper', 'Anderson', 'Price', 'Sullivan', 'Davis', 'Hughes', 'Scott', 'Kelly', 'Ward', 'Novak', 'Kowalski', 'Moreau', 'Lindqvist', 'Okafor', 'Haddad', 'Nguyen', 'Santos', 'Brennan', 'Fitzgerald', 'Albrecht', 'Delgado', 'Marchetti', 'Pruitt', 'Whitaker', 'Galloway', 'Thibodeau', 'Lindgren', 'Castellano', 'Pemberton', 'Ashby', 'Holloway', 'Kincaid', 'Mercer', 'Vasquez', 'Dunleavy'];
 
 const DAY = 86_400_000;
+const STREETS = ['Glenway Ave', 'Harrison Ave', 'Werk Rd', 'Montana Ave', 'Ridge Ave', 'Kenwood Rd', 'Madison Rd', 'Erie Ave', 'Observatory Ave', 'Paxton Ave', 'Beechmont Ave', 'Linwood Ave', 'Delta Ave', 'Ludlow Ave', 'Colerain Ave', 'Galbraith Rd', 'Winton Rd', 'Daly Rd', 'North Bend Rd', 'Cheviot Rd', 'Montgomery Rd', 'Reading Rd', 'Vine St', 'Clifton Ave'];
 
 /** mulberry32: small, fast, deterministic. */
 function rng(seed: number) {
@@ -323,7 +324,7 @@ export function planDemoHistory(input: PlanInput): ProjectPlan[] {
   for (let made = 0; made < profile.counts.lost; made++) {
     const p = make('lost');
     const lead = workHours(seasonalDay(r, start, now - 21 * DAY, profile.seasonality), r, 7, 20);
-    const where = r.weighted([['contact', 6], ['inspection', 8], ['proposal', 86]] as const);
+    const where = r.weighted([['contact', 30], ['inspection', 10], ['proposal', 60]] as const);
     p.lost_stage = where;
     if (where === 'contact') {
       p.lead_at = iso(lead); p.contacted_at = iso(lead + r.int(10, 300) * 60_000);
@@ -388,7 +389,16 @@ export function planDemoHistory(input: PlanInput): ProjectPlan[] {
   const pool = [...reportAddresses];
   const take = (wantGutters: boolean) => { const i = wantGutters ? pool.findIndex(x => Number(x.has_gutters_lf) > 0) : -1; return pool.splice(i >= 0 ? i : 0, 1)[0]; };
   for (const p of plans.filter(p => p.report)) { const next = take(p.trades.includes('gutters')); if (next) p.address = next; else p.report = false; }
-  for (const p of plans.filter(p => !p.report)) { const next = pool.shift(); if (next) p.address = next; }
+  // Leads that never had an inspection need no report: once the corpus is used up they get a
+  // street address of their own in the same city.
+  const cities = reportAddresses.length ? reportAddresses : addresses;
+  for (const [i, p] of plans.filter(p => !p.report).entries()) {
+    const next = pool.shift();
+    if (next) { p.address = next; continue; }
+    const near = cities[(i * 7) % cities.length]!;
+    const tail = near.address.split(',').slice(1).join(',').trim() || 'Cincinnati, OH';
+    p.address = { key: `street-${i}`, address: `${100 + ((i * 389) % 9800)} ${STREETS[i % STREETS.length]}, ${tail}`, city: near.city };
+  }
   // Price from the measured roof, then scale so the trailing twelve months land on the revenue target.
   for (const p of plans) { p.lines = pricing(rng(7919 * (p.index + 1)), p.trades, p.kind, p.address); p.total = round(p.lines.reduce((s, l) => s + l.total, 0), 0.01); }
   const yearAgo = now - 365 * DAY;
@@ -410,7 +420,7 @@ export function summarizePlan(plans: ProjectPlan[], now: Date | number): PlanSum
   const t = +now, yearAgo = t - 365 * DAY;
   const count = (f: (p: ProjectPlan) => string) => plans.reduce<Record<string, number>>((m, p) => { const k = f(p); m[k] = (m[k] || 0) + 1; return m; }, {});
   const inv = plans.flatMap(p => p.invoices);
-  const inspected = plans.filter(p => p.proposal_at && (p.signed_at || p.stage === 'lost'));
+  const inspected = plans.filter(p => p.inspected_at && (p.signed_at || p.stage === 'lost'));
   return {
     projects: plans.length,
     by_stage: count(p => p.stage), by_source: count(p => p.source), by_trades: count(p => p.trades.join('+')),

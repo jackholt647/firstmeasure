@@ -12,7 +12,7 @@ test('demo history on postgres',{skip:!process.env.TEST_POSTGRES_URL||!process.e
  const {ensureDemoHistoryFeatures}=await import('../development/demo-history/features.js');console.log(await ensureDemoHistoryFeatures(ctx));
  const {generateDemoHistory}=await import('../development/demo-history/run.js');const T0=Date.now();
  const r=await generateDemoHistory(ctx,{limit:Number(process.env.DEMO_LIMIT||30),concurrency:Number(process.env.DEMO_CONC||4),onProgress:(d:number,t:number)=>{if(d%25===0||d===t)console.log('PROGRESS',d,'/',t,Math.round((Date.now()-T0)/1000)+'s');}});
- for(const k in r.timings_ms)console.log(k.padEnd(16),r.timings_ms[k],'ms /',r.step_counts[k],'=',Math.round(r.timings_ms[k]/r.step_counts[k]));
+ for(const k in r.timings_ms)console.log(k.padEnd(16),r.timings_ms[k],'ms /',r.step_counts[k],'=',Math.round(r.timings_ms[k]!/(r.step_counts[k]||1)));
  console.log('seconds',r.seconds,JSON.stringify(r.failures,null,1));
  console.log('plan summary',JSON.stringify(r.plan));
  const t=Date.now();const {syncOrganizationStats}=await import('../stats/sync.js');console.log('stats sync',JSON.stringify(await syncOrganizationStats(ctx.orgId,{force:true})).slice(0,300),(Date.now()-t)+'ms');
