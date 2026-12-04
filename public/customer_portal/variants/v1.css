@@ -16,7 +16,6 @@ html[data-cp-variant="1"] {
   --v1-faint: #98a2b3;
   --v1-radius: 12px;
   --v1-shadow: 0 1px 2px rgba(16, 24, 40, .04);
-  --v1-tint: rgba(var(--cp-primary-rgb), .07);
   --v1-pad: 24px;
   --v1-max: 1180px;
   --cp-bg: var(--v1-bg);
@@ -125,7 +124,7 @@ html[data-cp-variant="1"] .cp-project-switch-btn {
   box-shadow: none;
 }
 html[data-cp-variant="1"] .cp-project-switch-btn:hover { background: var(--v1-bg); box-shadow: none; }
-html[data-cp-variant="1"] .cp-project-switch-btn[aria-expanded="true"] { background: var(--v1-tint); }
+html[data-cp-variant="1"] .cp-project-switch-btn[aria-expanded="true"] { background: rgba(var(--cp-primary-rgb), .07); }
 html[data-cp-variant="1"] .cp-project-switch-btn i { font-size: 10px; color: var(--v1-muted); }
 html[data-cp-variant="1"] .cp-project-menu { left: -8px; right: auto; min-width: 280px; max-width: min(420px, calc(100vw - 24px)); border-color: var(--v1-line); }
 html[data-cp-variant="1"] .cp-project-menu button strong { font-weight: 600; }
@@ -180,7 +179,7 @@ html[data-cp-variant="1"] .cp-tabs-share {
   color: var(--v1-body);
   font-size: 13px;
 }
-html[data-cp-variant="1"] .cp-tabs-share:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: var(--v1-tint); color: var(--cp-primary-readable); }
+html[data-cp-variant="1"] .cp-tabs-share:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: rgba(var(--cp-primary-rgb), .07); color: var(--cp-primary-readable); }
 
 /* ── Page frame ────────────────────────────────────────────────────────────── */
 html[data-cp-variant="1"] .cp-wrap { max-width: var(--v1-max); padding: 20px var(--v1-pad) 56px; }
@@ -225,7 +224,7 @@ html[data-cp-variant="1"] .cp-link-btn {
   font-size: 13px;
   font-weight: 600;
 }
-html[data-cp-variant="1"] .cp-link-btn:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: var(--v1-tint); }
+html[data-cp-variant="1"] .cp-link-btn:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: rgba(var(--cp-primary-rgb), .07); }
 
 /* ── Summary: who it is for, in one slim line ─────────────────────────────── */
 html[data-cp-variant="1"] .cp-project-summary {
@@ -344,7 +343,7 @@ html[data-cp-variant="1"] .cp-step.complete { order: 1; }
 html[data-cp-variant="1"] .cp-step:not(:disabled):hover { background: #f9fafb; box-shadow: none; }
 html[data-cp-variant="1"] .cp-step.current,
 html[data-cp-variant="1"] .cp-step.current:not(:disabled):hover {
-  background: var(--v1-tint);
+  background: rgba(var(--cp-primary-rgb), .07);
   box-shadow: inset 3px 0 0 var(--cp-primary);
 }
 html[data-cp-variant="1"] .cp-step:not(:disabled)::after {
@@ -421,7 +420,7 @@ html[data-cp-variant="1"] .cp-doc-card {
 html[data-cp-variant="1"] .cp-doc-card:hover { border-color: rgba(var(--cp-primary-rgb), .4); }
 html[data-cp-variant="1"] .cp-doc-card.active {
   border-color: rgba(var(--cp-primary-rgb), .55);
-  background: var(--v1-tint);
+  background: rgba(var(--cp-primary-rgb), .07);
   box-shadow: inset 3px 0 0 var(--cp-primary);
 }
 html[data-cp-variant="1"] .cp-doc-card strong { font-weight: 600; }
