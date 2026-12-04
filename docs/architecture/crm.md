@@ -383,9 +383,20 @@ consumer outside the CRM tab reads the module or a published provider, not these
 
 The tab:
 
-- **Rail**: pinned views with live counts, more views, New view, then Funnel,
-  Duplicates, Sources and CRM settings. At phone width it is a sheet from the bottom,
-  opened by the view picker.
+- **Views menu** (GP-360): pinned views with live counts, more views, New view, then
+  Funnel, Duplicates and Sources. It drops down from the view picker (the header's
+  title: the view's icon, name and a caret); at phone width it is a sheet from the
+  bottom and also holds CRM settings.
+- **CRM settings** is the gear at the right end of the header (GP-508), like Financials'
+  and Scheduling's, for people who may share views (`can_share_views`).
+- **Views as tabs** (GP-508): every saved view is a pinnable subview of `portal.crm`
+  (`AppChrome.registerSubtabs` with `crmView`; the manifest marks `dynamicSubviews`, so a
+  pin loads the CRM bundle and the list is kept on the device). Dragged from the views
+  menu or the title onto the left column it is its own tab with the view's icon; opened
+  from its pin the CRM shows that view alone, titled with no picker and no settings, and
+  elsewhere leaves it out of the menu and the default view until it is unpinned
+  ([left-column pins](app-experience.md)). Settings › CRM's styles are scoped to
+  `.crm-settings`: an unscoped `.crm-head` rule there once hid the picker.
 - **View header**: name and count, layout switch, filter chips and Add filter,
   Display (group, sort, columns), search, Worklist, the view menu (pin, rename,
   duplicate, share, hide, delete), and the save bar when changed.

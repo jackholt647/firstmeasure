@@ -2425,6 +2425,7 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
   <script src="../libraries/platform-terminology/platform-terminology.js?v=<?= portalAssetVersion('../libraries/platform-terminology/platform-terminology.js') ?>"></script>
   <script src="../libraries/platform-terminology/editor.js?v=<?= portalAssetVersion('../libraries/platform-terminology/editor.js') ?>"></script>
   <script src="../libraries/platform-schedule-view/platform-schedule-view.js?v=<?= portalAssetVersion('../libraries/platform-schedule-view/platform-schedule-view.js') ?>"></script>
+  <script src="../libraries/platform-schedule-view/schedule-header.js?v=<?= portalAssetVersion('../libraries/platform-schedule-view/schedule-header.js') ?>"></script>
   <script src="../libraries/firstmeasure-api/firstmeasure-api.js?v=<?= portalAssetVersion('../libraries/firstmeasure-api/firstmeasure-api.js') ?>"></script>
   <script src="../libraries/statsig/firstmate-statsig.js?v=<?= portalAssetVersion('../libraries/statsig/firstmate-statsig.js') ?>"></script>
   <script src="../libraries/settings-pages/firstmate-settings-pages.js?v=<?= portalAssetVersion('../libraries/settings-pages/firstmate-settings-pages.js') ?>"></script>

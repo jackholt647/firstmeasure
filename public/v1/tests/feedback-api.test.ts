@@ -296,7 +296,7 @@ test("public links: org-scoped credentials can be listed, resolved, and revoked"
   assert.equal(revoked.data.error, "public_link_revoked");
 });
 
-test("feedback delivery timing: final-payment mode sends once on the matching event", async () => {
+test("feedback delivery timing: organization rules send once on the matching event (GP-517)", async () => {
   const owner = createSessionClient();
   const { orgId } = await registerOwner(owner);
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
@@ -317,28 +317,53 @@ test("feedback delivery timing: final-payment mode sends once on the matching ev
   assert.equal(saved.settings.delivery.trigger, "final_payment");
   assert.equal(saved.settings.messages.portal_cta, "Rate your experience");
 
-  await createProject(orgId, "proj_feedback_timing", "Jamie Rivera");
-  const { handleFeedbackDeliveryEvent } = await import("../feedback/service.js");
-  const progress = await handleFeedbackDeliveryEvent({
-    id: "evt_progress",
-    organization_id: orgId,
-    branch_id: "default",
-    project_id: "proj_feedback_timing",
-    type: "payment.received",
-    payload: { payment_kind: "progress" }
-  });
-  assert.equal(progress.reason, "delivery_trigger_not_matched");
+  // The timing is an organization rule (feedback/setup.ts), not a setting the engine reads: final_payment switched
+  // that default rule on and left the other feedback timings as their defaults (off, not stored).
+  const { readAutomationRules } = await import("../work/rules.js");
+  const { readBranchModule } = await import("../platform/storage.js");
+  const rules = (await readAutomationRules(orgId)).rules;
+  const feedbackRules = rules.filter((rule) => String(rule.id).startsWith("platform_feedback_"));
+  assert.deepEqual(feedbackRules.map((rule) => [rule.id, rule.enabled]).sort(), [
+    ["platform_feedback_after_completion", false],
+    ["platform_feedback_after_crew_closeout", false],
+    ["platform_feedback_after_final_payment", true]
+  ]);
+  const stored = ((await readBranchModule(orgId, "default", "automation_rules")).data as any).rules.map((rule: any) => rule.id);
+  assert.deepEqual(stored, ["platform_feedback_after_final_payment"]);
 
-  const finalPayment: any = await handleFeedbackDeliveryEvent({
-    id: "evt_final",
-    organization_id: orgId,
-    branch_id: "default",
-    project_id: "proj_feedback_timing",
-    type: "payment.received",
-    payload: { payment_kind: "final" }
-  });
-  assert.equal(finalPayment.ok, true);
-  assert.equal(finalPayment.sends.length, 2);
-  assert.equal(finalPayment.sends[0].channel, "sms");
-  assert.equal(finalPayment.sends[1].channel, "portal");
+  await createProject(orgId, "proj_feedback_timing", "Jamie Rivera");
+  const { emitWorkEvent } = await import("../work/engine.js");
+  const { feedbackRequestSummary } = await import("../feedback/service.js");
+  const requests = async () => ((await feedbackRequestSummary(orgId, { project_id: "proj_feedback_timing" })) as any).requests || [];
+  const payment = (id: string, kind: string) => emitWorkEvent({ organization_id: orgId, branch_id: "default", project_id: "proj_feedback_timing",
+    type: "payment.received", idempotency_key: `payment.received:${id}`, payload: { payment_kind: kind } }, { process: "inline" });
+  await payment("progress", "progress");
+  assert.equal((await requests()).length, 0, "a progress payment asks for nothing");
+  // Work finishing does not ask either: that timing is off.
+  await emitWorkEvent({ organization_id: orgId, branch_id: "default", project_id: "proj_feedback_timing", type: "work.plan.completed", idempotency_key: "work.plan.completed:timing" }, { process: "inline" });
+  assert.equal((await requests()).length, 0, "work finishing asks for nothing while its timing is off");
+
+  await payment("final", "final");
+  const sent = await requests();
+  assert.equal(sent.length, 1, "the final payment asks once");
+  // A second final payment does not ask again (one request per project).
+  await payment("final-again", "final");
+  assert.equal((await requests()).length, 1);
+
+  // Settings read the timing back from the rules; manual switches every feedback rule off.
+  assert.equal((await owner.request("GET", settingsUrl)).settings.delivery.trigger, "final_payment");
+  const manual = await owner.request("PUT", settingsUrl, { ...saved.settings, delivery: { trigger: "manual" } });
+  assert.equal(manual.settings.delivery.trigger, "manual");
+  assert.ok((await readAutomationRules(orgId)).rules.filter((rule) => String(rule.id).startsWith("platform_feedback_")).every((rule) => rule.enabled === false));
+
+  // The setup's action: timing, channels and the review link in one write.
+  const { applyFeedbackSetup, readFeedbackSetup } = await import("../feedback/setup.js");
+  const userId = "user_feedback_setup";
+  const applied = await applyFeedbackSetup(orgId, "default", { timing: "project_completed", channels: ["email"], reviews: "threshold", review_url: "https://g.page/r/example/review" }, userId);
+  assert.equal(applied.timing, "project_completed");
+  assert.deepEqual(applied.channels, ["email"]);
+  assert.equal(applied.review_url, "https://g.page/r/example/review");
+  assert.equal(applied.answered.applied, true);
+  assert.equal((await readFeedbackSetup(orgId)).timing, "project_completed");
+  await assert.rejects(() => applyFeedbackSetup(orgId, "default", { timing: "sometime", channels: ["email"], reviews: "never" }, userId));
 });

@@ -144,9 +144,24 @@ shows at once; other languages resolve through `PlatformLanguage.text` (the inli
 text is the fallback until a catalog carries the key). A reworded text still wants
 a new key, so translations are redone.
 
-**Tab FAQs** (`faqSchema`): per project tab, up to eight questions. `ask` sends
+**Tab FAQs** (`faqSchema`): per tab, up to eight questions. `ask` sends
 the question (or its `prompt`) to the assistant; `play` replays an experience
 and is only offered when that experience exists for the person.
+
+The tab is an app id: a project window tab (`project.money`), a portal app
+(`portal.crm`, `portal.viewer` for My Projects), a sub-tab of one
+(`portal.financials.cashflow`, `portal.documents.invoices`) or the contact window
+(`contact`). `FirstMateGuides.faqTabs(context)` lists the ids that fit the
+assistant's context, most specific first, and the first with questions is used:
+the portal's context (`Portal.assistantContext`) names the app and its open
+sub-tab (`subtab`, from the route param its `AppChrome.registerSubtabs` or
+`registerGroup` declares), so a sub-tab without its own entry gets its app's
+questions. A new app or sub-tab needs only its library entry. An app's own
+assistant (a `surface` other than global, project or contact: Stats, a form
+editor) gets none. **Docked** beside an app or inside a window's tab, the
+assistant's greeting offers the tab's questions as its replies (asks first, at
+most four; GP-513) and the strip above the composer waits until the greeting
+goes; it falls back to its fixed questions only where the tab has none.
 
 ## Progress and analytics
 
@@ -1306,6 +1321,34 @@ booked as any of the department's crews would be.
 of its department (`joinDepartments` in `appointments/setup.ts`): doing the sales makes them a salesperson, going to
 repairs one of Production's people, so neither setup has anything left to ask. "Me" with a salesperson or a technician
 is then narrowed to that department. Test: `tests/sales-team-setup.test.ts`.
+
+## Feedback setup
+
+`feedback.setup` (GP-517, agentic, organization scope) replaces the Feedback System's old form workflow (the
+`apps.feedback` app setup, which now only plays this experience). It plays the first time someone who manages company
+settings opens the Feedback tab (`tab_opened` `portal.feedback`, `skip: "later"`), and when the app is added from the
+catalog (`Portal.appSetup.run('apps.feedback')`). Who sees it: `apps.feedback` and `manage_company_settings`. On a
+portal tab there is no project, so it plays as the modal sheet; from a project it has the agent beside it.
+
+Three one-page steps of tiles, all one module (`guided-experiences/feedback-setup.js`, the part is the step's
+`options.part`), each answer a selection:
+
+1. **When should we ask for feedback?** (`timing`) When the job is done, after the final payment, when the crew closes
+   out, or only when I ask.
+2. **How should we ask?** (`channels`) Text, email, customer portal; any of them.
+3. **Ask happy customers for a review?** (`reviews`, `review_url`) Customers who rate 4 or 5 stars are sent on to the
+   review link, or all feedback stays private.
+
+Each page starts from what feedback is set up with (`feedback-setup.status`). Finishing runs `feedback.setup.apply`
+(`feedback/setup.ts`): the channels and the first review destination go into the Feedback settings, and the timing
+into **organization rules**, not a setting. Each automatic timing is a default organization rule in the config library,
+off by default, running `feedback.requestReview.v1` (one request per project): `platform_feedback_after_completion`
+(`work.plan.completed`), `platform_feedback_after_final_payment` (`payment.received` with `payment_kind` final) and
+`platform_feedback_after_crew_closeout` (`crew.checklist.completed`). The chosen one is stored switched on, the others
+are left as their defaults; "only when I ask" leaves all three off. The settings' `delivery.trigger` (Settings ›
+Feedback) is read back from those rules and saving it switches them the same way; the engine has no feedback code of
+its own. Messages, the survey and more review destinations stay in Settings › Feedback. Run
+`tests/feedback-api.test.ts` for changes here.
 
 ## Equipment setup
 

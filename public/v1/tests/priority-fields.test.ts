@@ -44,6 +44,10 @@ test('compatibility fields preserve project scope and pure stored proposal prici
   // Accepted documents are the project's value, ahead of older stored totals.
   assert.equal(await projectSummaryValue({contract_value:0,money:{project_total_cents:0}},[{total:999}],1189990),11899.9);
   assert.equal(await projectSummaryValue({contract_value:500},[],0),0);
+  // GP-518: before anything is accepted, the revenue the Money tab schedules is the value; no obligations fall through.
+  assert.equal(await projectSummaryValue({},[{status:'draft',total:100}],null,450000),4500);
+  assert.equal(await projectSummaryValue({},[],1000,450000),10);
+  assert.equal(await projectSummaryValue({contract_value:500},[],null,0),500);
 });
 
 test('published fields select documents, resolve priorities, retain provenance and enforce revocation and cycles',async()=>{

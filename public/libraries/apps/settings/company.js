@@ -1889,7 +1889,7 @@
       .fm-settings-subtab-badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#eaecf0;color:#475467;font-size:9px;font-weight:950}
       /* The shared shell owns page titles. Keep controls in legacy headers,
          but remove their duplicate category/view heading copy. */
-      .my-settings-hero,.fb-head-copy,.lc-head-copy,.chs-head-copy,.eqs-head-copy,.crm-head>div:first-child,.crm-call-top>div:first-child,.cti-head>div:first-child,.au-picker-head>div:first-child,.pycfg-head>div:first-child,.dm-page>.dm-hero>div:first-child,.cap-wrap>div:first-child{display:none!important}
+      .my-settings-hero,.fb-head-copy,.lc-head-copy,.chs-head-copy,.eqs-head-copy,.crm-settings .crm-head>div:first-child,.crm-call-top>div:first-child,.cti-head>div:first-child,.au-picker-head>div:first-child,.pycfg-head>div:first-child,.dm-page>.dm-hero>div:first-child,.cap-wrap>div:first-child{display:none!important}
       @media(max-width:1100px){
         .cs-heading{padding:12px 16px}
         .cs-layout{display:block;padding-top:0}

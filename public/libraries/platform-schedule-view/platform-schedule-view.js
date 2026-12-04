@@ -985,7 +985,7 @@
       .prs-wrap.placement-active .prs-work-chip:not(.draft,.preview,.drag-preview,.live-preview,.is-background):not(.live-preview *){opacity:.42;filter:saturate(.55);transition:opacity .18s ease,filter .18s ease}
       .prs-wrap.placement-active .prs-work-chip:not(.draft,.preview,.drag-preview,.live-preview,.is-background):not(.live-preview *):hover{opacity:.8;filter:none}
       @media (prefers-reduced-motion: reduce){.prs-wrap.placement-active .prs-work-chip{transition:none}}
-      .prs-days-menu{position:fixed;z-index:2147483600;display:flex;flex-direction:column;gap:1px;min-width:92px;max-height:min(320px,70vh);overflow-y:auto;padding:4px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.18);font-family:inherit}
+      .prs-days-menu{position:fixed;z-index:2147483600;display:flex;flex-direction:column;gap:1px;min-width:92px;max-height:min(320px,70vh);overflow-y:auto;padding:4px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.18)}
       .prs-days-option{display:block;width:100%;padding:6px 10px;border:0;border-radius:7px;background:none;color:#344054;font:inherit;font-size:12px;font-weight:700;text-align:left;white-space:nowrap;cursor:pointer}
       .prs-days-option:hover,.prs-days-option:focus-visible{background:#f2f4f7;color:#101828;outline:none}
       .prs-days-option.is-current{color:var(--primary,#d93025);font-weight:900}
@@ -2139,7 +2139,7 @@
     return Math.max(1, Math.round((startOfDay(end) - startOfDay(start)) / 86400000) || 1);
   }
   function dayCountLabel(count){
-    return Number(count) === 1 ? '1 day' : `${count} days`;
+    return Number(count) === 1 ? (globalThis.PlatformLanguage?.text("platform-schedule-view","m_8441977801a24a","1 day") ?? "1 day") : ((v1) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_fae5f7b0e82d12",`${v1} days`,{v1}) ?? `${v1} days`)(count);
   }
 
   /* The day-count pill's menu: pick how many days the item runs. One menu at
@@ -2160,12 +2160,14 @@
     const menu = doc.createElement('div');
     menu.className = 'prs-days-menu';
     menu.setAttribute('role', 'listbox');
-    menu.setAttribute('aria-label', 'How many days');
+    menu.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("platform-schedule-view","m_a7e16b714f986f","How many days") ?? "How many days"));
     const counts = Array.from(new Set([1, 2, 3, 4, 5, 6, 7, 10, 14, Number(current) || 1])).sort((a, b) => a - b);
     menu.innerHTML = counts.map((count) => `<button type="button" role="option" class="prs-days-option${count === Number(current) ? ' is-current' : ''}" data-prs-days-option="${count}" aria-selected="${count === Number(current) ? 'true' : 'false'}">${esc(dayCountLabel(count))}</button>`).join('');
+    const view = doc.defaultView || window;
+    // The menu lives on body, whose font is not the app's (GP-492): take the pill's own font.
+    menu.style.fontFamily = view.getComputedStyle(anchor).fontFamily;
     doc.body.appendChild(menu);
     const box = anchor.getBoundingClientRect();
-    const view = doc.defaultView || window;
     const width = menu.offsetWidth, height = menu.offsetHeight;
     menu.style.left = `${Math.max(6, Math.min(box.left, view.innerWidth - width - 6))}px`;
     menu.style.top = `${box.bottom + 4 + height > view.innerHeight - 6 ? Math.max(6, box.top - height - 4) : box.bottom + 4}px`;
@@ -2548,7 +2550,7 @@
     const dayCount = !materialDelivery && !timed && showDetails && !continuation && !(preview && !draft) ? itemDayCount(item, range) : 0;
     const daysPill = dayCount
       ? (daysEditable
-        ? `<button type="button" class="prs-days-pill" data-prs-days="${dayCount}" tabindex="-1" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`Runs ${dayCountLabel(dayCount)}. Change how many days`)}">${esc(dayCountLabel(dayCount))}</button>`
+        ? `<button type="button" class="prs-days-pill" data-prs-days="${dayCount}" tabindex="-1" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(((v1) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_ff5b026d658a09",`Runs ${v1}. Change how many days`,{v1}) ?? `Runs ${v1}. Change how many days`)(dayCountLabel(dayCount)))}">${esc(dayCountLabel(dayCount))}</button>`
         : `<span class="prs-days-pill readonly">${esc(dayCountLabel(dayCount))}</span>`)
       : '';
     const ordered = materialDelivery && materialDeliveryIsOrdered(item);
@@ -2692,11 +2694,16 @@
     // and a slightly larger bottom band are the only resize zones.
     const startEdge = timed ? Math.min(6, Math.max(3, size / 6)) : Math.min(10, Math.max(5, size / 3));
     const endEdge = timed ? Math.min(8, Math.max(4, size / 5)) : Math.min(10, Math.max(5, size / 3));
+    // A staged draft's ✓ covers a bar's right end: its end strip is the one
+    // just left of the ✓, so the draft can still be stretched (GP-516).
+    const confirm = !timed && chip.classList.contains('has-confirm') ? chip.querySelector('[data-prs-confirm]') : null;
+    const confirmLeft = confirm ? confirm.getBoundingClientRect().left - rect.left : size;
+    const end = confirmLeft > endEdge * 2 && confirmLeft < size ? confirmLeft : size;
     // The resize strips win over the assignee pill that overlaps them on a
     // short chip (a press that doesn't travel still clicks the pill); away
     // from the edges the pill grabs to move.
     if (position <= startEdge && !chip.classList.contains('no-start-handle')) return 'start';
-    if (position >= size - endEdge && !chip.classList.contains('no-end-handle')) return 'end';
+    if (position >= end - endEdge && position <= end && !chip.classList.contains('no-end-handle')) return 'end';
     return 'move';
   }
 
@@ -2767,6 +2774,12 @@
     return dayBandRange(range);
   }
 
+  // The current-time line's minute tick and resize observer (GP-515).
+  function stopNowLine(container){
+    try { container.__prsNowTimer?.stop?.(); } catch {}
+    container.__prsNowTimer = null;
+  }
+
   function renderProjectRangeScheduler(container, options = {}){
     if (!container) return;
     // A page turned by a swipe hands its preview to this render (GP-41); an
@@ -2776,10 +2789,7 @@
     container.__prsSwipeHeld?.();
     const listenerSignal = resetContainerListeners(container);
     setContainerKeyHandler(container, null);
-    if (container.__prsNowTimer) {
-      clearInterval(container.__prsNowTimer);
-      container.__prsNowTimer = null;
-    }
+    stopNowLine(container);
     injectCss();
     const Scheduling = options.Scheduling || root.PlatformScheduling;
     const mode = ['list','day','4day','week','month'].includes(options.mode) ? options.mode : 'month';
@@ -3416,33 +3426,48 @@
         scheduleViewports.set(viewportMemoryKey, { top:surfaceNode.scrollTop, left:surfaceNode.scrollLeft, spacer:monthRevealSpacer(surfaceNode) });
       }, { passive:true, signal:listenerSignal });
     }
-    // Current-time line across today's column in Day / 4 Day / Week.
+    // Current-time line across today's column in Day / 4 Day / Week. It is
+    // drawn only while its slot has a size: a grid rendered unseen (a hidden
+    // tab, the spare project frame, a minimized window) reads every offset as
+    // 0, which left a lone red dot on the 12 AM row (GP-515). The grid's
+    // resize observer draws it once the layout is real, and again when the
+    // columns change width.
     const paintNowLine = () => {
       const grid = container.querySelector('.prs-time-body');
       if (!grid || !grid.isConnected) return false;
-      grid.querySelectorAll('.prs-now-line').forEach((node) => node.remove());
+      const lines = [...grid.querySelectorAll('.prs-now-line')];
       const now = new Date();
       const nowMinute = now.getHours() * 60 + now.getMinutes();
-      if (nowMinute < workStart || nowMinute >= workEnd) return true;
       const rowMinute = workStart + Math.floor((nowMinute - workStart) / renderSlotMinutes) * renderSlotMinutes;
-      const slot = grid.querySelector(`.prs-slot[data-prs-date="${dateKey(now)}"][data-prs-time="${timeString(rowMinute)}"]`);
-      if (!slot) return true;
-      const line = document.createElement('div');
-      line.className = 'prs-now-line';
-      line.setAttribute('aria-hidden', 'true');
-      line.style.left = `${slot.offsetLeft}px`;
-      line.style.width = `${slot.offsetWidth}px`;
-      line.style.top = `${slot.offsetTop + ((nowMinute - rowMinute) / renderSlotMinutes) * slot.offsetHeight - 1}px`;
-      grid.appendChild(line);
+      const slot = nowMinute >= workStart && nowMinute < workEnd
+        ? grid.querySelector(`.prs-slot[data-prs-date="${dateKey(now)}"][data-prs-time="${timeString(rowMinute)}"]`)
+        : null;
+      const width = slot ? slot.offsetWidth : 0;
+      const height = slot ? slot.offsetHeight : 0;
+      if (!width || !height) {
+        lines.forEach((node) => node.remove());
+        return true;
+      }
+      lines.slice(1).forEach((node) => node.remove());
+      let line = lines[0];
+      if (!line) {
+        line = document.createElement('div');
+        line.className = 'prs-now-line';
+        line.setAttribute('aria-hidden', 'true');
+        grid.appendChild(line);
+      }
+      const place = { left:`${slot.offsetLeft}px`, width:`${width}px`, top:`${slot.offsetTop + ((nowMinute - rowMinute) / renderSlotMinutes) * height - 1}px` };
+      Object.entries(place).forEach(([key, value]) => { if (line.style[key] !== value) line.style[key] = value; });
       return true;
     };
     if (!['list','month'].includes(mode) && paintNowLine()) {
-      container.__prsNowTimer = setInterval(() => {
-        if (!paintNowLine()) {
-          clearInterval(container.__prsNowTimer);
-          container.__prsNowTimer = null;
-        }
-      }, 60000);
+      const tick = () => { if (!paintNowLine()) stopNowLine(container); };
+      const attention = root.PlatformAttention;
+      const timer = attention?.every ? attention.every(60000, tick) : { stop:clearInterval.bind(null, setInterval(tick, 60000)) }; // PlatformAttention fallback
+      const grid = container.querySelector('.prs-time-body');
+      const observer = typeof ResizeObserver === 'function' && grid ? new ResizeObserver(() => paintNowLine()) : null;
+      observer?.observe(grid);
+      container.__prsNowTimer = { stop(){ timer.stop(); observer?.disconnect(); } };
     }
     container.querySelectorAll('[data-prs-nav]').forEach((btn) => btn.addEventListener('click', () => {
       const delta = Number(btn.dataset.prsNav || 0);
@@ -3883,8 +3908,7 @@
       const host = peek?.host;
       if (!host) return;
       try { host.__prsListenerAbort?.abort?.(); } catch {}
-      if (host.__prsNowTimer) clearInterval(host.__prsNowTimer);
-      host.__prsNowTimer = null;
+      stopNowLine(host);
       setContainerKeyHandler(host, null);
       host.remove();
     };
@@ -4490,7 +4514,8 @@
       container.querySelectorAll('.in-range,.drag-over').forEach((node) => node.classList.remove('in-range','drag-over'));
       clearLivePreview();
     };
-    const previewTitle = (activeDrag = drag) => activeDrag?.item?.title || activeDraft?.title || (globalThis.PlatformLanguage?.text("platform-schedule-view","m_2ac9ecd66d638b","New Event") ?? "New Event");
+    // Read like the chips around it: without this project's name (GP-490).
+    const previewTitle = (activeDrag = drag) => (activeDrag?.item?.title ? titleWithoutProject(activeDrag.item) : '') || (activeDraft?.title ? titleWithoutProject(activeDraft) : '') || (globalThis.PlatformLanguage?.text("platform-schedule-view","m_2ac9ecd66d638b","New Event") ?? "New Event");
     // Placement previews (rail items) keep the dashed PREVIEW look; moving,
     // resizing or drawing an item previews it in its own colours.
     const isPlacementPreview = (activeDrag) => Object.prototype.hasOwnProperty.call(objectValue(activeDrag?.item), '__previewPrimary');
@@ -4830,8 +4855,10 @@
     // Items already on the calendar are not placement targets: clicking one
     // opens it, so hovering one shows no placement preview either.
     const placedChipUnderPointer = (target) => target?.closest?.('.prs-work-chip:not(.live-preview):not(.preview):not(.drag-preview)');
+    // A press-and-drag drawing the length of the item being placed (GP-516).
+    let placementDraw = null;
     const renderClickPlacementPreview = (event) => {
-      if (!clickPlacement || drag || placementChromeTarget(event.target)) return;
+      if (!clickPlacement || drag || placementDraw?.drawing || placementChromeTarget(event.target)) return;
       if (placedChipUnderPointer(event.target)) { clearLivePreview(); return; }
       const range = rangeFromPointer(event) || pointRange(event.target, event);
       renderPlacementPreviews(placementDraftsForRange(range));
@@ -5197,16 +5224,35 @@
         showRefusedDragHint(activeDrag.node, activeDrag.reason);
       }
     };
+    /* Drawing a range on empty days or slots. While the host places an item
+     * (options.placementDragPreview), the range previews as that item, in the
+     * placement look, and replaces the host's hover preview only once it
+     * leaves the pressed day or slot: a plain click keeps showing the item
+     * where it lands, and a drag never draws a second item beside it (GP-490). */
+    const beginCreateDrag = (range, event, captureNode) => {
+      const placing = options.placementDragPreview === true;
+      let item = null;
+      if (placing) {
+        const payload = typeof options.defaultDraftPayload === 'function' ? (options.defaultDraftPayload(range) || {}) : objectValue(options.defaultDraftPayload);
+        item = { ...payload, all_day:range.allDay !== false, schedule_granularity:range.allDay !== false ? 'date' : 'time', __previewPrimary:true };
+      }
+      drag = { kind: 'create', anchor: range, current: range, startX: event.clientX, startY: event.clientY, moved: false, touchHeld:event.pointerType === 'touch', pointerId:event.pointerId, captureNode, ...(item ? { item } : {}) };
+      capturePointer(captureNode, event.pointerId);
+      if (!placing) markRange(range.start, range.end);
+    };
     const updateCreateDrag = (event, preferredRange = null) => {
       if (!drag || drag.kind !== 'create') return;
       const range = preferredRange || rangeFromPointer(event);
       if (!range) return;
       if (pointerDistance(event) > POINTER_DRAG_THRESHOLD) drag.moved = true;
-      if (Math.abs(drag.anchor.start.getTime() - range.start.getTime()) > 1000
-        || Math.abs(drag.anchor.end.getTime() - range.end.getTime()) > 1000) {
-        drag.moved = true;
-      }
+      const leftAnchor = Math.abs(drag.anchor.start.getTime() - range.start.getTime()) > 1000
+        || Math.abs(drag.anchor.end.getTime() - range.end.getTime()) > 1000;
+      if (leftAnchor) drag.moved = true;
       drag.current = range;
+      if (options.placementDragPreview === true && !drag.drawing) {
+        if (!leftAnchor) return;
+        drag.drawing = true;
+      }
       const start = drag.anchor.start < range.start ? drag.anchor.start : range.start;
       const end = drag.anchor.end > range.end ? drag.anchor.end : range.end;
       markRange(start, end);
@@ -5247,7 +5293,7 @@
       const draft = publishDraft({ start, end, allDay, granularity: allDay ? 'date' : 'time' }, { resetExisting: !canExtendDraft }, { drawn: !clickedSingleSlot });
       if (draft) {
         const chip = container.querySelector(`.prs-work-chip[data-prs-event-id="${cssEscape(draft.id || '')}"]`);
-        options.onDraftCreateComplete?.(draft, { element: chip, sourceEvent: event });
+        options.onDraftCreateComplete?.(draft, { element: chip, sourceEvent: event, drawn: !clickedSingleSlot });
       }
     };
     container.addEventListener('pointerdown', (event) => {
@@ -5278,11 +5324,7 @@
         if (event.button > 0) return;
         const range = rangeFromPointer(event) || pointRange(event.target, event);
         if (!range) return;
-        const startCreateDrag = () => {
-          drag = { kind: 'create', anchor: range, current: range, startX: event.clientX, startY: event.clientY, moved: false, touchHeld:event.pointerType === 'touch', pointerId:event.pointerId, captureNode:cell };
-          capturePointer(cell, event.pointerId);
-          markRange(range.start, range.end);
-        };
+        const startCreateDrag = () => beginCreateDrag(range, event, cell);
         if (armTouchHold(event, startCreateDrag)) return;
         event.preventDefault();
         startCreateDrag();
@@ -5304,11 +5346,7 @@
       if (event.button > 0) return;
       const range = rangeFromPointer(event) || pointRange(event.target, event);
       if (!range) return;
-      const startCreateDrag = () => {
-        drag = { kind: 'create', anchor: range, current: range, startX: event.clientX, startY: event.clientY, moved: false, touchHeld:event.pointerType === 'touch', pointerId:event.pointerId, captureNode:container };
-        capturePointer(container, event.pointerId);
-        markRange(range.start, range.end);
-      };
+      const startCreateDrag = () => beginCreateDrag(range, event, container);
       if (armTouchHold(event, startCreateDrag)) return;
       event.preventDefault();
       startCreateDrag();
@@ -5338,6 +5376,85 @@
       // the calendar, never places the selected item (a plain click on an
       // item opens it as usual).
       let placementPress = null;
+      /* With options.placementDragPreview, a press on an empty day or slot
+       * that travels to another draws the item over that range, previewed as
+       * the item, and releasing places it there at the drawn length
+       * (meta.drawn), as the project window's column does (GP-516). */
+      const drawPlacement = options.placementDragPreview === true;
+      const drawnPlacementRange = (anchor, current) => {
+        const allDay = mode === 'month' || anchor.allDay === true;
+        let start = anchor.start < current.start ? anchor.start : current.start;
+        let end = anchor.end > current.end ? anchor.end : current.end;
+        if (allDay) {
+          start = startOfDay(start);
+          end = addDays(startOfDay(new Date(end.getTime() - 1)), 1);
+        }
+        return { start, end, allDay, granularity:allDay ? 'date' : 'time' };
+      };
+      const drawnPlacementDrafts = (range) => {
+        const primary = composeDraft(range, { resetExisting:true });
+        if (!primary) return [];
+        const derived = typeof options.derivePlacementDrafts === 'function' ? options.derivePlacementDrafts(primary, { drawn:true }) : [primary];
+        return prioritizePrimaryPlacementDraft(primary, derived);
+      };
+      const updatePlacementDraw = (event) => {
+        const draw = placementDraw;
+        if (!draw || draw.cancelled || draw.pointerId !== event.pointerId) return;
+        const range = rangeFromPointer(event);
+        if (!range) return;
+        const leftAnchor = Math.abs(draw.anchor.start.getTime() - range.start.getTime()) > 1000
+          || Math.abs(draw.anchor.end.getTime() - range.end.getTime()) > 1000;
+        if (!draw.drawing) {
+          // A wobble while clicking never draws.
+          if (!leftAnchor || Math.hypot(Number(event.clientX) - draw.x, Number(event.clientY) - draw.y) <= POINTER_DRAG_THRESHOLD) return;
+          draw.drawing = true;
+          if (placementPress) placementPress.moved = true;
+          try { window.getSelection?.()?.removeAllRanges?.(); } catch (_) {}
+          capturePointer(container, event.pointerId);
+          wrapNode()?.classList.add('prs-placement-drawing');
+        }
+        dragAutoScroller.update(event);
+        const next = drawnPlacementRange(draw.anchor, range);
+        if (draw.range && draw.range.start.getTime() === next.start.getTime() && draw.range.end.getTime() === next.end.getTime()) return;
+        draw.range = next;
+        renderPlacementPreviews(drawnPlacementDrafts(next));
+      };
+      const endPlacementDraw = (pointerId = null) => {
+        const draw = placementDraw;
+        placementDraw = null;
+        if (!draw) return null;
+        dragAutoScroller.stop();
+        wrapNode()?.classList.remove('prs-placement-drawing');
+        if (draw.drawing) releasePointer(container, pointerId ?? draw.pointerId);
+        return draw;
+      };
+      const commitPlacementDraw = (event) => {
+        const draw = endPlacementDraw(event.pointerId);
+        if (!draw?.drawing || !draw.range) return;
+        // The click that follows the release places nothing more.
+        placementPress = { moved:true };
+        clearLivePreview();
+        if (draw.cancelled || pointerOutsideSurface(event)) return;
+        const draft = publishDraft(draw.range, { resetExisting:true }, { drawn:true });
+        if (!draft) return;
+        const drafts = drawnPlacementDrafts(draw.range);
+        options.onDraftCreateComplete?.(draft, { element:null, sourceEvent:event, drafts, drawn:true });
+        options.onDraftConfirm?.(draft, { sourceEvent:event, drafts, drawn:true });
+      };
+      if (drawPlacement) {
+        container.addEventListener('pointerdown', (event) => {
+          placementDraw = null;
+          if (event.button > 0 || event.pointerType === 'touch' || placementChromeTarget(event.target) || placedChipUnderPointer(event.target)) return;
+          const anchor = rangeFromPointer(event) || pointRange(event.target, event);
+          if (!anchor) return;
+          // No text selection while the range is drawn.
+          event.preventDefault();
+          placementDraw = { pointerId:event.pointerId, x:Number(event.clientX), y:Number(event.clientY), anchor, drawing:false, range:null };
+        }, { capture:true, signal:listenerSignal });
+        container.addEventListener('pointermove', updatePlacementDraw, { signal:listenerSignal });
+        container.addEventListener('pointerup', commitPlacementDraw, { signal:listenerSignal });
+        container.addEventListener('pointercancel', (event) => { endPlacementDraw(event.pointerId); clearLivePreview(); }, { signal:listenerSignal });
+      }
       const commitClickPlacement = (event, preferredRange = null) => {
         if (placementChromeTarget(event.target)) return;
         const press = placementPress;
@@ -5389,6 +5506,13 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         cancelDrag();
+        return;
+      }
+      if (clickPlacement && placementDraw?.drawing) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        placementDraw.cancelled = true;
+        clearLivePreview();
         return;
       }
       if (clickPlacement) {

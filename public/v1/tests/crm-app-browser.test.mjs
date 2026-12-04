@@ -126,13 +126,13 @@ window.PlatformAssistant={mountSurface(container,options){window.__agent=options
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 
-async function openPage(browser, viewport) {
+async function openPage(browser, viewport, harness = HARNESS) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addCookies([{ name: 'fm_platform_session', value: session.session, url: ORIGIN }, { name: 'fm_platform_session_csrf', value: session.csrf, url: ORIGIN }]);
   await context.route('**/*', async (route) => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
-    if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: HARNESS.replaceAll('__ORG__', orgId) });
+    if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness.replaceAll('__ORG__', orgId) });
     if (url.pathname.startsWith('/v1/')) {
       const started = Date.now();
       const response = await app.inject({ method: request.method(), url: url.pathname + url.search, payload: request.postData() || undefined, headers: { ...request.headers(), host: 'crm.test' } });
@@ -259,9 +259,11 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await page.locator('[data-open-panel="duplicates"]').first().click();
     await page.waitForSelector('.crm-content .crm-empty, .crm-content .crm-dup');
     await shot(page, '08-duplicates');
-    await openMenu(page);
-    await page.locator('[data-open-panel="settings"]').first().click();
+    // CRM settings is the gear at the right end of the header (GP-508), not an item of the views menu.
+    assert.equal(await page.locator('.crm-rail [data-open-panel="settings"]').isVisible(), false, 'no settings in the desktop views menu');
+    await page.locator('.crm-head [data-open-panel="settings"]').click();
     await page.waitForSelector('[data-setup] .crm-packs');
+    assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').getAttribute('aria-pressed'), 'true', 'the gear shows settings are open');
     await page.waitForSelector('[data-routing] h3');
     await shot(page, '09-settings');
     // FM-494: each section's explanation is an (i) beside its heading, not a paragraph under it; hover shows it.
@@ -486,6 +488,55 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     assert.deepEqual([...errors, ...desk.errors], [], 'no page errors');
   } catch (error) {
     if (current) await shot(current, 'failure-ai').catch(() => null);
+    throw error;
+  } finally { await browser.close(); }
+});
+
+// GP-508: a view pinned to the left column is its own tab (left-column-pins.js): opened from its pin the CRM shows it
+// alone (its icon and name, no views menu, no settings); otherwise the CRM leaves it out of its menu and default view.
+// Settings › CRM's styles (settings/crm.js, company.js) never reach the CRM's header: they hid its title.
+const PINNED_HARNESS = HARNESS
+  .replace("window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};", `window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;},getApp(id){return id==='portal.crm'?{id:'portal.crm',portalTabId:'crm'}:null;},escapeHtml:(v)=>String(v??'').replace(/[&<>"']/g,(c)=>'&#'+c.charCodeAt(0)+';')};
+window.__route={tab:'crm',crmView:'view_pipeline',pinnedView:'portal.crm:view_pipeline'};
+window.Portal={currentUser:{identity:{preferences:{left_column_pins:['portal.crm:view_pipeline']}}},navigation:{read:()=>({...window.__route}),push(){},replace(){},registerHandler(){return ()=>{};}}};`)
+  .replace('<script src="/libraries/apps/crm/app.js?v=test"></script>', '<script src="/libraries/app-runtime/app-chrome.js"></script><script src="/libraries/left-column-pins/left-column-pins.js"></script><script src="/libraries/apps/settings/crm.js"></script><script src="/libraries/apps/crm/app.js?v=test"></script>');
+
+test('the CRM tab: a view pinned to the left column stands alone; Settings › CRM styles stay out of the header (GP-508)', async () => {
+  const company = await readFile(path.join(PUBLIC, 'libraries/apps/settings/company.js'), 'utf8');
+  assert.equal(/[,{}]\s*\.crm-head\b/.test(company), false, 'company.js never styles the CRM header unscoped (it hid the view picker)');
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  let current = null;
+  try {
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 }, PINNED_HARNESS);
+    current = page;
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Pipeline');
+    await settle(page);
+    assert.deepEqual(await page.evaluate(() => window.FirstMateLeftColumnPins.subviews('portal.crm').find((s) => s.id === 'view_pipeline')), { key: 'portal.crm:view_pipeline', appId: 'portal.crm', id: 'view_pipeline', tabId: 'crm', label: 'Pipeline', icon: 'fa-table-columns', route: { crmView: 'view_pipeline' } }, 'each view is a pinnable subview');
+    // GP-520: only the views under "Views" in the views menu are subviews, not More views or Insights.
+    const { subviewIds, menuIds, allIds } = await page.evaluate(async () => {
+      const views = (await window.PlatformAPI.crm.views(window.__APP.orgId)).views.filter((v) => !v.hidden);
+      return { subviewIds: window.FirstMateLeftColumnPins.subviews('portal.crm').map((s) => s.id).sort(), menuIds: views.filter((v) => v.pinned).map((v) => v.id.toLowerCase()).sort(), allIds: views.map((v) => v.id) };
+    });
+    assert.deepEqual(subviewIds, menuIds, 'only the menu\'s pinned views are subviews');
+    assert.ok(menuIds.includes('view_new_leads') && allIds.length > menuIds.length, 'More views are left out');
+    assert.equal(await page.locator('.crm-view-pick.is-alone').count(), 1, 'the title names the view');
+    assert.equal(await page.locator('.crm-head [data-rail-toggle], .crm-head .crm-pick-caret').count(), 0, 'no views menu');
+    assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').count(), 0, 'no settings');
+    await shot(page, '17-pinned-view-alone');
+    // Leaving the pin for the CRM itself: the pinned view gives way to the default and is not in the menu.
+    await page.evaluate(() => { window.__route = { tab: 'crm' }; window.dispatchEvent(new CustomEvent('fm:route-state:updated')); });
+    await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'New leads');
+    await settle(page);
+    assert.equal(await page.locator('.crm-rail [data-open-view="view_pipeline"]').count(), 0, 'the pinned view is left out of the menu');
+    assert.equal(await page.locator('.crm-rail [data-open-view="view_new_leads"]').getAttribute('data-app-subview'), 'portal.crm:view_new_leads', 'menu views can be dragged onto the left column');
+    assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').isVisible(), true, 'settings is back, at the right');
+    // Settings › CRM injects its styles (fmCrmSettingsCss); they apply only inside .crm-settings.
+    await page.evaluate(() => { const div = document.createElement('div'); div.hidden = true; document.body.append(div); window.FirstMateCrmSettings.mount(div, { orgId: window.__APP.orgId }); });
+    await page.waitForSelector('#fmCrmSettingsCss', { state: 'attached' });
+    assert.deepEqual(await page.locator('.crm-head').evaluate((el) => ({ title: getComputedStyle(el.querySelector('.crm-title')).display, align: getComputedStyle(el).alignItems, margin: getComputedStyle(el).marginBottom })), { title: 'flex', align: 'center', margin: '0px' }, 'the CRM header keeps its own styles');
+    assert.deepEqual(errors, [], 'no page errors');
+  } catch (error) {
+    if (current) await shot(current, 'failure-pinned').catch(() => null);
     throw error;
   } finally { await browser.close(); }
 });

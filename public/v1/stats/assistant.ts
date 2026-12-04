@@ -1,7 +1,7 @@
 // Stats in the global assistant (GP-312, docs/architecture/global-assistant.md, "Stats").
 //
 // There is no separate stats agent any more: the stats tools are the assistant's everywhere (get_stats_schema,
-// render_widget, list_views, read_view, save_view, add_widget_to_view, create_view_from_preset, delete_view; the
+// render_widget, list_views, read_view, save_view, add_widget_to_view, set_widget_period, create_view_from_preset, delete_view; the
 // assistant's own run_stats_queries runs the queries), under the person's own view_stats / manage_stats. The Stats
 // tab talks to the same assistant in the person's private `stats:<viewId>` conversation (`stats` with no view in
 // focus), whose prompt section is what the stats analyst's system prompt said: the role, the view in focus, the
@@ -28,7 +28,7 @@ import {
 } from "../agents/util.js";
 import { can, hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden, notFound } from "../platform/errors.js";
-import { executeMetricSpec, validateMetricSpec } from "./metrics.js";
+import { applyTimePreset, executeMetricSpec, TIME_PRESETS, validateMetricSpec } from "./metrics.js";
 import { createViewFromPreset, statsSchema, validateViewDefinition, WIDGET_TYPES } from "./service.js";
 import { statsSyncStatus } from "./sync.js";
 import { deleteViewRecord, listViewRecords, readViewRecord, saveViewRecord } from "./storage.js";
@@ -124,8 +124,12 @@ async function executeStatsWidget(orgId: string, raw: JsonObject): Promise<Stats
     ? series.map((entry) => ({ key: cleanText(asObject(entry).key) || "Series", spec: asObject(entry).spec }))
     : [{ key: cleanText(raw.title) || "Value", spec: raw.metric }];
   const data: Record<string, JsonObject[]> = {};
+  // The widget's own period (GP-487) applies here as on the Stats page.
+  const timePreset = cleanText(raw.time_preset);
   try {
-    for (const { key, spec } of specs.slice(0, 6)) {
+    if (timePreset && !TIME_PRESETS.includes(timePreset as never)) return `Unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")}.`;
+    for (const { key, spec: rawSpec } of specs.slice(0, 6)) {
+      const spec = timePreset ? applyTimePreset(rawSpec, timePreset) : rawSpec;
       validateMetricSpec(spec);
       data[key] = (await executeMetricSpec(orgId, spec)) as unknown as JsonObject[];
     }
@@ -303,6 +307,38 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
       }
     }),
     write({
+      name: "set_widget_period",
+      description: "Set one dashboard widget's own period (GP-487): the time preset it shows whatever the view's period is, so a dashboard can mix periods (\"keep revenue on the last 12 months, show this week's leads\"). time_preset 'view' (or empty) makes the widget follow the view's period again. Defaults to the view in focus. Changes nothing else.",
+      parameters: { type: "object", properties: { view_id: { type: "string" }, widget_id: { type: "string" }, time_preset: { type: "string", description: `One of: ${TIME_PRESETS.join(", ")}; or 'view' to follow the view's period.` } }, required: ["widget_id", "time_preset"], additionalProperties: false },
+      async execute(run, args) {
+        const viewId = cleanText(args.view_id) || focusedViewId(run);
+        if (!viewId) return toolError("view_id is required: call list_views and pick the dashboard.");
+        const view = await readViewRecord(run.orgId, viewId);
+        if (!view) return toolError("That view was not found.");
+        const preset = cleanText(args.time_preset);
+        const follow = !preset || preset === "view";
+        if (!follow && !TIME_PRESETS.includes(preset as never)) return toolError(`Unknown time preset '${preset}'. Use one of: ${TIME_PRESETS.join(", ")}, or 'view'.`);
+        const definition = JSON.parse(JSON.stringify(asObject(view.definition))) as JsonObject;
+        const widgets = asArray(definition.widgets).map(asObject);
+        const index = widgets.findIndex((entry) => cleanText(entry.id) === cleanText(args.widget_id));
+        if (index < 0) return toolError(`No widget '${cleanText(args.widget_id)}' on that view. Its widgets: ${widgets.map((entry) => cleanText(entry.id)).join(", ") || "(none)"}.`);
+        const { time_preset: _previous, ...rest } = widgets[index] as JsonObject;
+        widgets[index] = follow ? rest : { ...rest, time_preset: preset };
+        const candidate = { ...definition, title: cleanText(definition.title) || view.title, widgets };
+        const validation = validateViewDefinition(candidate);
+        if (!validation.ok) return { ok: false, errors: validation.errors };
+        await recordViewBaseline(run, viewId);
+        await saveViewRecord(run.orgId, {
+          id: viewId, title: view.title, icon: view.icon, color: view.color, description: view.description,
+          sort_order: view.sort_order, preset_id: view.preset_id, definition: candidate
+        });
+        touchView(run, viewId);
+        const title = cleanText(asObject(widgets[index]).title) || cleanText(args.widget_id);
+        run.changeLog.push(follow ? `'${title}' follows the '${view.title}' dashboard's period again.` : `'${title}' on the '${view.title}' dashboard shows ${preset.replace(/_/g, " ")}.`);
+        return { ok: true, view_id: viewId, widget_id: cleanText(args.widget_id), time_preset: follow ? null : preset };
+      }
+    }),
+    write({
       name: "create_view_from_preset",
       description: "Instantiate one of the ready-made stats view presets as a new dashboard view.",
       parameters: { type: "object", properties: { preset_id: { type: "string" } }, required: ["preset_id"], additionalProperties: false },
@@ -336,7 +372,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
 
 /** What every assistant conversation knows about stats (the DSL and fields are in the assistant manifest). */
 export const statsInstructions = `## Stats and dashboards
-You can answer with live numbers anywhere, not only on the Stats page. run_stats_queries runs metric specs; get_stats_schema gives ids, labels, metric presets and view presets. render_widget shows a stats chart or table in this chat: a widget is { type: kpi|line|bar|donut|table|leaderboard|funnel, title, format: number|money|percent|days, size?: sm|md|lg|xl, metric: <spec> } (or metrics: [{ key, spec }] for several series); time series need time.bucket, breakdowns group_by. The Stats page's dashboards are views: list_views, read_view, add_widget_to_view (puts one widget on a dashboard, "send it to the stats page"), save_view (a complete definition { title, icon, color, description, time_default, widgets }), create_view_from_preset and delete_view. When asked to build a stat and send it to the stats page, render it here first, then add it with add_widget_to_view (ask which dashboard when there are several and none is in focus) and attach a button to the Stats tab with suggest_navigation (tab 'stats'). Only change a dashboard when the user asked for it or said yes.`;
+You can answer with live numbers anywhere, not only on the Stats page. run_stats_queries runs metric specs; get_stats_schema gives ids, labels, metric presets and view presets. render_widget shows a stats chart or table in this chat: a widget is { type: kpi|line|bar|donut|table|leaderboard|funnel, title, format: number|money|percent|days, size?: sm|md|lg|xl, time_preset?: <time preset>, metric: <spec> } (or metrics: [{ key, spec }] for several series); time series need time.bucket, breakdowns group_by. time_preset is the widget's own period on a dashboard (over the view's period; leave it out to follow the view): to change one stat's period ("show revenue for the last 12 months, keep the rest on this week"), set it with set_widget_period (the widget's id from read_view). The Stats page's dashboards are views: list_views, read_view, add_widget_to_view (puts one widget on a dashboard, "send it to the stats page"), save_view (a complete definition { title, icon, color, description, time_default, widgets }), create_view_from_preset and delete_view. When asked to build a stat and send it to the stats page, render it here first, then add it with add_widget_to_view (ask which dashboard when there are several and none is in focus) and attach a button to the Stats tab with suggest_navigation (tab 'stats'). Only change a dashboard when the user asked for it or said yes.`;
 
 async function organizationName(orgId: string) {
   try {

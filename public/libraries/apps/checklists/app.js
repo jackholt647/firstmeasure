@@ -148,6 +148,8 @@
     .fmcl-list-title{display:block;width:100%;height:30px;margin:0 -7px;box-sizing:border-box;border:1px solid transparent;border-radius:8px;background:transparent;color:#101828;padding:0 6px;font:inherit;font-size:14px;font-weight:1000;outline:none;cursor:text;text-overflow:ellipsis;transition:border-color .15s,background .15s,box-shadow .15s}.fmcl-list-title:hover{border-color:#d0d5dd;background:#fff}.fmcl-list-title:focus{border-color:var(--primary,#d93025);background:#fff;box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.08)}.fmcl-list-title.untitled{border-color:#d0d5dd;color:#98a2b3;font-style:italic}.fmcl-list-title::placeholder{color:#98a2b3;opacity:1}
     .fmcl-cl-copy span{display:block;margin-top:2px;color:#667085;font-size:10px;font-weight:850}
     .fmcl-cl-copy .fmcl-default-tag{display:inline-flex;align-items:center;gap:4px;margin:1px 0 0;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:#667085;font-size:9px;font-weight:850;letter-spacing:.02em;cursor:default}.fmcl-cl-copy .fmcl-default-tag i{font-size:8px;color:#98a2b3}
+    /* GP-502: the tags under a checklist's title (Default, the sign-off, Deleted) are one wrapping row of small pills. */
+    .fmcl-cl-copy .fmcl-cl-tags{display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;min-width:0;margin:1px 0 0;color:inherit;font-size:inherit}.fmcl-cl-tags>*{flex:none}
     .fmcl-count{font-size:11px;font-weight:1000;color:#475467;font-variant-numeric:tabular-nums}
     .fmcl-pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px;align-items:center}
     .fmcl-pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#f2f4f7;color:#475467;padding:4px 9px;font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.03em;border:0;cursor:default}
@@ -155,7 +157,7 @@
     .fmcl-pill.purple{background:#fdf4ff;color:#9f1ab1}
     .fmcl-pill.toggle{cursor:pointer;transition:background .15s,color .15s}
     .fmcl-pill.toggle.on{background:#ecfdf3;color:#067647}
-    .fmcl-card-actions{display:flex;align-items:center;gap:9px;flex-wrap:nowrap;margin-top:8px;padding-top:7px;border-top:1px solid #f0f1f3}.fmcl-menu-wrap{position:relative;display:inline-flex;min-width:0}
+    .fmcl-card-actions{display:flex;align-items:center;gap:4px 9px;flex-wrap:wrap;margin-top:8px;padding-top:7px;border-top:1px solid #f0f1f3}.fmcl-menu-wrap{position:relative;display:inline-flex;min-width:0}
     .fmcl-status-tag{display:inline-flex;align-items:center;border-radius:999px;background:#f2f4f7;color:#667085;padding:5px 9px;font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}
     .fmcl-config-btn{min-width:0;min-height:25px;border:0;border-radius:6px;background:transparent;color:#475467;padding:0 3px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font:inherit;font-size:9px;font-weight:950;cursor:pointer}
     .fmcl-config-btn:hover,.fmcl-config-btn.open{color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05)}
@@ -167,8 +169,8 @@
     .fmcl-assignment-top{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 18px;margin-bottom:2px}.fmcl-assignment-stack{display:grid;gap:11px}.fmcl-assignment-field{display:grid;gap:5px;min-width:0}
     .fmcl-setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:9px 10px}.fmcl-setting-row>span{min-width:0}.fmcl-setting-row strong{display:block;font-size:10px}.fmcl-setting-row small{display:block;margin-top:2px;color:#667085;font-size:8px;font-weight:800;line-height:1.4}
     .fmcl-switch{width:38px;height:22px;flex:none;border:0;border-radius:999px;background:#d0d5dd;padding:3px;cursor:pointer;transition:background .18s}.fmcl-switch:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.24);transition:transform .18s}.fmcl-switch.on{background:#12b76a}.fmcl-switch.on:before{transform:translateX(16px)}.fmcl-switch:disabled{opacity:.42;cursor:not-allowed}
-    .fmcl-signature{display:inline-flex;align-items:center;gap:5px;max-width:140px;height:24px;padding:0 8px;border-radius:999px;background:#fffaeb;color:#b54708;font-size:10px;font-weight:950;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fmcl-signature.signed{background:#ecfdf3;color:#027a48}
-    button.fmcl-signature{height:30px;border:1px solid #fedf89;font:inherit;font-size:10px;font-weight:950;cursor:pointer;flex:none}button.fmcl-signature:hover,button.fmcl-signature.open{background:#fef0c7;border-color:#fec84b}
+    .fmcl-cl-copy .fmcl-signature{display:inline-flex;align-items:center;gap:4px;max-width:140px;margin:1px 0 0;padding:1px 7px;border:0;border-radius:999px;background:#fffaeb;color:#b54708;font:inherit;font-size:9px;font-weight:850;line-height:inherit;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}.fmcl-cl-copy .fmcl-signature i{font-size:8px}.fmcl-cl-copy .fmcl-signature.signed{background:#ecfdf3;color:#027a48}
+    .fmcl-cl-copy button.fmcl-signature{cursor:pointer}.fmcl-cl-copy button.fmcl-signature:hover,.fmcl-cl-copy button.fmcl-signature.open{background:#fef0c7}
     .fmcl-sign{display:grid;gap:8px;margin:2px 0 10px;border:1px solid #fedf89;border-radius:12px;background:#fffcf5;padding:10px}.fmcl-sign strong{display:flex;align-items:center;gap:6px;color:#101828;font-size:12px;font-weight:1000}.fmcl-sign-note{display:flex;align-items:center;gap:7px;color:#93370d;font-size:12px;font-weight:800}.fmcl-sign input{min-height:40px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 11px;font:inherit;font-size:14px;color:#101828;box-sizing:border-box;width:100%}.fmcl-sign canvas{display:block;width:100%;height:150px;border:1px dashed #98a2b3;border-radius:10px;background:#fff;touch-action:none;cursor:crosshair;box-sizing:border-box}.fmcl-sign-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
     .fmcl-assignees{display:flex;gap:5px;flex-wrap:wrap}
     .fmcl-assignee{border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#344054;padding:5px 8px;font:inherit;font-size:9px;font-weight:950;cursor:pointer}
@@ -313,16 +315,16 @@
       .fmcl-content{gap:12px;padding:12px 12px 18px}.fmcl-masonry-column{gap:12px}
       .fmcl-card{padding:14px;border-radius:16px}
       .fmcl-cl-head{align-items:flex-start;gap:9px}.fmcl-cl-icon{width:36px;height:36px;border-radius:11px}
-      .fmcl-cl-copy{display:flex;flex-wrap:wrap;align-items:center;gap:1px 7px}.fmcl-list-title{flex:1 0 100%;height:36px;margin:0 0 0 -6px;font-size:17px}
+      .fmcl-cl-copy{display:flex;flex-wrap:wrap;align-items:center;gap:1px 7px}.fmcl-cl-copy .fmcl-cl-tags{gap:3px 7px;margin:0}.fmcl-list-title{flex:1 0 100%;height:36px;margin:0 0 0 -6px;font-size:17px}
       .fmcl-cl-copy .fmcl-default-tag[data-fmcl-default]{gap:0;margin:0;padding:0 1px;background:none;font-size:0}.fmcl-cl-copy .fmcl-default-tag[data-fmcl-default] i{font-size:12px;color:#98a2b3}
       .fmcl-cl-copy .fmcl-progress{display:inline-block;margin:0;color:#475467;font-size:13px;font-weight:850;font-variant-numeric:tabular-nums}
       .fmcl-cl-head .fmcl-cl-tools{gap:6px}.fmcl-cl-head .fmcl-cl-tools [data-fmcl-document],.fmcl-cl-head .fmcl-cl-tools [data-fmcl-send-crew]{display:none}
       .fmcl-cl-head .fmcl-icon-btn,.fmcl-icon-btn.voice-update{width:40px;height:40px;border-radius:12px;font-size:15px}.fmcl-menu-wrap.fmcl-phone-tool{display:inline-flex}.fmcl-icon-btn.fmcl-phone-tool{display:grid}
       .fmcl-icon-btn.open{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}
-      .fmcl-card-actions .fmcl-count,.fmcl-card-actions [data-fmcl-cl-delete]{display:none}.fmcl-card:not(.options-open) .fmcl-card-actions .fmcl-menu-wrap{display:none}.fmcl-card:not(.options-open) .fmcl-card-actions:not(:has(>:where(.fmcl-cl-tools)>.fmcl-signature)){display:none}
-      .fmcl-card.options-open .fmcl-card-actions{display:grid;gap:7px;margin-top:10px;padding-top:10px}.fmcl-card-actions .fmcl-cl-tools:not(:has(>.fmcl-signature)){display:none}
+      .fmcl-card-actions .fmcl-count,.fmcl-card-actions [data-fmcl-cl-delete]{display:none}.fmcl-card:not(.options-open) .fmcl-card-actions .fmcl-menu-wrap{display:none}.fmcl-card:not(.options-open) .fmcl-card-actions{display:none}
+      .fmcl-card.options-open .fmcl-card-actions{display:grid;gap:7px;margin-top:10px;padding-top:10px}.fmcl-card-actions .fmcl-cl-tools{display:none}
       .fmcl-card-actions .fmcl-config-btn{width:100%;min-height:42px;border:1px solid #e4e7ec;border-radius:11px;padding:0 12px;gap:9px;font-size:14px;font-weight:850}.fmcl-card-actions .fmcl-config-btn i:last-child{margin-left:auto;font-size:11px}
-      button.fmcl-signature{height:38px;padding:0 12px;font-size:13px}.fmcl-signature{max-width:none}
+      .fmcl-cl-copy .fmcl-signature{margin:0;padding:2px 8px;font-size:11px}.fmcl-cl-copy .fmcl-signature i{font-size:10px}
       .fmcl-compact-label{font-size:11px}.fmcl-field-editing{font-size:13px}.fmcl-customer-levels button{min-height:38px;padding:0 13px;font-size:13px}.fmcl-type-chip,.fmcl-assignee{padding:7px 10px;font-size:12px}.fmcl-expand-picker,.fmcl-expand-trigger{height:34px}.fmcl-expand-picker:not(.open){width:34px}.fmcl-expand-trigger{font-size:12px}.fmcl-picker-options button,.fmcl-picker-empty{min-height:40px;font-size:13px}
       .fmcl-items{gap:6px;margin-top:10px}.fmcl-item{border-radius:11px}
       .fmcl-item-main{min-height:50px;gap:8px;padding:6px 6px 6px 10px}.fmcl-check{width:26px;height:26px;border-radius:7px;font-size:12px}
@@ -374,8 +376,10 @@
       .fmcl-head-list{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px}
       .fmcl-head-list .fmcl-cl-copy{flex:0 1 auto;min-width:0;display:grid;gap:0}
       .fmcl-head-list .fmcl-list-title{min-width:4ch;max-width:100%;height:27px;margin:0;padding:0 4px 0 0;field-sizing:content;font-size:17px;font-weight:1000;text-overflow:ellipsis}
-      .fmcl-head-list .fmcl-cl-copy .fmcl-progress{display:block;margin:0;color:#667085;font-size:12px;font-weight:800;line-height:1.2;white-space:nowrap}
+      .fmcl-head-list .fmcl-cl-copy .fmcl-cl-tags{flex-wrap:nowrap;gap:5px;overflow:hidden}.fmcl-head-list .fmcl-cl-copy .fmcl-signature{order:-1;padding:0 6px;font-size:10px}
+      .fmcl-head-list .fmcl-cl-copy .fmcl-progress{display:block;flex:0 1 auto;min-width:0;margin:0;color:#667085;font-size:12px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .fmcl-head-list .fmcl-cl-copy .fmcl-default-tag[data-fmcl-default]{display:none}
+      @media(max-width:400px){.fmcl-head-list .fmcl-cl-copy .fmcl-signature{gap:0;padding:1px 5px;font-size:0}.fmcl-head-list .fmcl-cl-copy .fmcl-signature i{font-size:10px}}
       .fmcl-head.has-list>.fmcl-menu-wrap{flex:none;margin-left:-3px}
       .fmcl-head.has-list>.fmcl-menu-wrap .fmcl-more-btn{width:26px;height:38px;border:0;background:transparent;color:#475467;font-size:15px}
       .fmcl-head.has-list>.fmcl-menu-wrap .fmcl-more-menu{left:auto;right:0}
@@ -944,7 +948,8 @@
     };
 
     // A checklist that asks for a sign-off says whether it has one: who signed and when, or a "To sign" button that
-    // opens the sign-off below the card's actions (a name and a drawn signature, once every item is done).
+    // opens the sign-off below the card's actions (a name and a drawn signature, once every item is done). It is a
+    // small yellow tag beside "Default" under the title at every width (GP-502), not a button in the actions row.
     const signatureHtml = (checklist) => {
       if (!checklist.signature_required) return '';
       const signature = obj(checklist.crew_signature);
@@ -1013,7 +1018,7 @@
       const items = arr(checklist.items);
       const doneCount = items.filter((item) => item.completed).length;
       const untitled = clean(checklist.title).toLowerCase() === 'untitled checklist';
-      return `<div class="fmcl-cl-copy"><input class="fmcl-list-title ${String(untitled ? 'untitled' : '')}" data-fmcl-rename value="${String(untitled ? '' : esc(checklist.title))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("checklists","m_9054974500fee9","Untitled…") ?? "Untitled…")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_3bf1f1282b3808","Checklist title") ?? "Checklist title")}" title="${String(deleted ? 'Deleted checklist' : 'Click to rename')}" ${String(deleted ? 'readonly' : '')}>${String(!deleted && clean(checklist.source_key).startsWith('setup:') ? `<span class="fmcl-default-tag" data-fmcl-default title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_a56d2946747d1a","One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).") ?? "One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).")}"><i class="fas fa-thumbtack" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_f59e6b09f14267","Default") ?? "Default")}</span>` : '')}${String(deleted ? '' : `<span class="fmcl-progress" data-fmcl-progress>${progressText(doneCount, items.length)}</span>`)}${String(deleted ? `<span class="fmcl-deleted-tag"><i class="fas fa-trash"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("checklists","m_5f680e6eb92fdb",` Deleted ${v0}`,{v0}) ?? ` Deleted ${v0}`)(esc(shortDate(checklist.deleted_at)))}</span>` : '')}</div>`;
+      return `<div class="fmcl-cl-copy"><input class="fmcl-list-title ${String(untitled ? 'untitled' : '')}" data-fmcl-rename value="${String(untitled ? '' : esc(checklist.title))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("checklists","m_9054974500fee9","Untitled…") ?? "Untitled…")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_3bf1f1282b3808","Checklist title") ?? "Checklist title")}" title="${String(deleted ? 'Deleted checklist' : 'Click to rename')}" ${String(deleted ? 'readonly' : '')}><span class="fmcl-cl-tags">${String(!deleted && clean(checklist.source_key).startsWith('setup:') ? `<span class="fmcl-default-tag" data-fmcl-default title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_a56d2946747d1a","One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).") ?? "One of your default checklists: projects get it automatically. Edit the defaults in Checklist settings (the gear above).")}"><i class="fas fa-thumbtack" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_f59e6b09f14267","Default") ?? "Default")}</span>` : '')}${String(deleted ? '' : `<span class="fmcl-progress" data-fmcl-progress>${progressText(doneCount, items.length)}</span>`)}${String(deleted ? '' : signatureHtml(checklist))}${String(deleted ? `<span class="fmcl-deleted-tag"><i class="fas fa-trash"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("checklists","m_5f680e6eb92fdb",` Deleted ${v0}`,{v0}) ?? ` Deleted ${v0}`)(esc(shortDate(checklist.deleted_at)))}</span>` : '')}</span></div>`;
     };
     const voiceUpdateHtml = () => `<button class="fmcl-icon-btn voice-update" type="button" data-fmcl-voice-update aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_b794aea060fc8f","Update checklist by voice") ?? "Update checklist by voice")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8f89b708111629","Update by voice") ?? "Update by voice")}"><span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.125em;background:currentColor;mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/dictation.svg) center/contain no-repeat"></span></button>`;
     const phoneMoreHtml = (checklist) => {
@@ -1099,7 +1104,7 @@
               ${String(assignmentUi.error ? `<div class="fmcl-drawer-hint">${esc(assignmentUi.error)}</div>` : '')}
             </div></span>
             <span class="fmcl-menu-wrap"><button class="fmcl-config-btn customer ${String(sharedWithCustomer ? 'on' : '')} ${String(customerPanel.open ? 'open' : '')}" type="button" data-fmcl-customer><i class="fas fa-user-shield"></i> ${String(esc(customerLabel))} <i class="fas fa-chevron-down"></i></button><div class="fmcl-customer ${String(customerPanel.open ? 'open' : '')}" data-fmcl-customer-panel><div class="fmcl-compact-field"><span class="fmcl-compact-label">${(globalThis.PlatformLanguage?.htmlText("checklists","m_df7c812069f56a","Customer can") ?? "Customer can")}</span><div class="fmcl-customer-levels" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8081e27d7264bc","Customer checklist access") ?? "Customer checklist access")}"><button type="button" class="${String(!customerLevel ? 'on' : '')}" data-fmcl-customer-level="private">${(globalThis.PlatformLanguage?.htmlText("checklists","m_2d4ff8a83b1b5c","None") ?? "None")}</button><button type="button" class="${String(customerLevel === 'view' ? 'on' : '')}" data-fmcl-customer-level="view">${(globalThis.PlatformLanguage?.htmlText("checklists","m_f3c2eb85778751","Read-only") ?? "Read-only")}</button><button type="button" class="${String(customerLevel === 'complete' ? 'on' : '')}" data-fmcl-customer-level="complete">${(globalThis.PlatformLanguage?.htmlText("checklists","m_e8e493437c1a17","Complete") ?? "Complete")}</button><button type="button" class="${String(customerLevel === 'edit' ? 'on' : '')}" data-fmcl-customer-level="edit">${(globalThis.PlatformLanguage?.htmlText("checklists","m_5b9378df7220c1","Edit") ?? "Edit")}</button></div></div></div></span>
-            <span class="fmcl-cl-tools">${String(signatureHtml(checklist))}<span class="fmcl-count">${String(doneCount)}/${String(items.length)}</span><button class="fmcl-icon-btn danger" type="button" data-fmcl-cl-delete aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_0b91b01a0b286a","Delete checklist") ?? "Delete checklist")}"><i class="fas fa-trash"></i></button></span>
+            <span class="fmcl-cl-tools"><span class="fmcl-count">${String(doneCount)}/${String(items.length)}</span><button class="fmcl-icon-btn danger" type="button" data-fmcl-cl-delete aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_0b91b01a0b286a","Delete checklist") ?? "Delete checklist")}"><i class="fas fa-trash"></i></button></span>
           </div>
           ${String(signPanelHtml(checklist))}
           <div class="fmcl-voice-mount" data-fmcl-voice-mount></div>
@@ -1785,7 +1790,7 @@
         section.querySelector('[data-fmcl-signature-required]')?.addEventListener('click', (event) => {
           saveChecklistSwitch(checklist, { signature_required: flipSwitch(event.currentTarget) });
         });
-        section.querySelector('[data-fmcl-sign-open]')?.addEventListener('click', (event) => {
+        head.querySelector('[data-fmcl-sign-open]')?.addEventListener('click', (event) => {
           event.stopPropagation();
           const ui = signUi(checklistId);
           ui.open = !ui.open;

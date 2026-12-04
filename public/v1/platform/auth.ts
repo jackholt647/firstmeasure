@@ -276,6 +276,7 @@ export function clearPlatformAccountDeviceCookie(request: FastifyRequest, reply:
 }
 
 export function clearPlatformAuthCookies(request: FastifyRequest, reply: FastifyReply) {
+  forgetRequestAuthContext(request);
   reply.header("Set-Cookie", [
     `${env.platformSessionCookieName}=; ${cookieOptions(request, 0)}`,
     `${CSRF_COOKIE_NAME}=; ${readableCookieOptions(request, 0)}`
@@ -283,6 +284,7 @@ export function clearPlatformAuthCookies(request: FastifyRequest, reply: Fastify
 }
 
 export function setPlatformAuthCookies(request: FastifyRequest, reply: FastifyReply, sessionId: string, csrfToken: string, ttlSeconds = env.platformSessionTtlSeconds) {
+  forgetRequestAuthContext(request);
   reply.header("Set-Cookie", [
     `${env.platformSessionCookieName}=${encodeURIComponent(signedCookieValue(sessionId))}; ${cookieOptions(request, ttlSeconds)}`,
     `${CSRF_COOKIE_NAME}=${encodeURIComponent(csrfToken)}; ${readableCookieOptions(request, ttlSeconds)}`
@@ -702,7 +704,27 @@ export async function backgroundAuthContext(orgId: string, userId: string) {
 
 const SESSION_TOUCH_INTERVAL_MS = 60_000;
 
-export async function authContextFromRequest(request: FastifyRequest) {
+// One request resolves its session once. The route gate (security/principal.ts),
+// the commerce preHandler and the route itself all ask; building the context
+// is ~25 database reads, so each request keeps the first answer (or error),
+// the same per-request snapshot the route gate already takes.
+const requestAuthContexts = new WeakMap<FastifyRequest, Promise<PlatformAuthContext | null>>();
+
+export function authContextFromRequest(request: FastifyRequest): Promise<PlatformAuthContext | null> {
+  let pending = requestAuthContexts.get(request);
+  if (!pending) {
+    pending = resolveAuthContextFromRequest(request);
+    requestAuthContexts.set(request, pending);
+  }
+  return pending;
+}
+
+/** After a handler signs a session in or out, later checks in the same request must see it. */
+export function forgetRequestAuthContext(request: FastifyRequest) {
+  requestAuthContexts.delete(request);
+}
+
+async function resolveAuthContextFromRequest(request: FastifyRequest) {
   const candidates: Array<{ sessionId: string; session: JsonObject }> = [];
   for (const sessionId of platformSessionIdsFromRequest(request)) {
     try {

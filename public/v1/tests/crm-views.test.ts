@@ -90,6 +90,11 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([rows.crm_lead_a.source_id, rows.crm_lead_b.source_id, rows.crm_lead_c.source_id], ["google", "calls", ""]);
   assert.deepEqual([rows.crm_lead_a.state, rows.crm_lead_b.state, rows.crm_lead_b.new_lead], ["open", "new_lead", true], "routing leaves missed calls unscoped");
   assert.equal(rows.crm_lead_a.contact_name, "Ada Park");
+  // Days in stage (GP-521): a scoped lead counts from when its plan reached the stage, an unscoped one from arrival.
+  assert.ok(rows.crm_lead_a.stage_id && rows.crm_lead_a.stage_entered_at, "a lead in a stage knows when it got there");
+  assert.equal(rows.crm_lead_b.stage_entered_at, rows.crm_lead_b.created_at);
+  assert.deepEqual([rows.crm_lead_a.days_in_stage, rows.crm_lead_b.days_in_stage], [0, 0]);
+  assert.ok(all.fields.some((f: any) => f.key === "days_in_stage"), "days in stage is a field");
   assert.ok(all.fields.some((f: any) => f.key === "milestone.lead"), "funnel milestones are fields");
   assert.ok(rows.crm_lead_a["milestone.lead"], "lead received is the lead milestone");
 

@@ -5417,7 +5417,8 @@
     "m_125c945f2583c5": {
       "message": "{v0} toimitus",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 päivä"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ladataan työtauluasi…",
@@ -10827,7 +10828,16 @@
     "m_b9ca172c33964b": "Jätä kommentti. Merkitse joku kirjoittamalla @.",
     "m_9d84df54ce758c": "Tätä valokuvaa ei voi poistaa täältä.",
     "m_fe99e3347c6980": "Poistaminen ei ole käytettävissä",
-    "m_6daba3159863bd": "Ei vielä kommentteja."
+    "m_6daba3159863bd": "Ei vielä kommentteja.",
+    "m_viewer_facts": "Tiedoston tiedot",
+    "m_viewer_fact_file_name": "Tiedostonimi",
+    "m_viewer_fact_uploaded": "Ladattu",
+    "m_viewer_fact_taken": "Otettu",
+    "m_viewer_fact_dimensions": "Mitat",
+    "m_viewer_fact_duration": "Kesto",
+    "m_viewer_fact_pages": "Sivut",
+    "m_viewer_fact_size": "Koko",
+    "m_viewer_fact_name": "Nimi"
   },
   "platform-api": {
     "m_7b2459374254fa": {

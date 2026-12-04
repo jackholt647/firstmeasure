@@ -1621,7 +1621,16 @@
     "slot_import": "Import contacts",
     "slot_manage_view": "Manage view",
     "m_b8071e017821d8": "Agent",
-    "m_9fe5dda360d18e": "Edit contact view"
+    "m_9fe5dda360d18e": "Edit contact view",
+    "m_d56560cd88e403": "Employer",
+    "m_5f95479952c67d": "Spouse",
+    "m_4a04382820d2e1": "Other",
+    "m_d6f41645a40436": "Add other relationship",
+    "m_96834d2fc9c9a5": "New",
+    "m_3742924668fb10": "Close",
+    "m_6fe082da60f3b0": "Contacts",
+    "m_8c8abe20a6e8d6": "Create and link",
+    "m_0dfe18de034061": "Back to search"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -2333,7 +2342,21 @@
     "m_f5d82c21df6331": "Past",
     "slot_header_end": "Customer Portal actions",
     "slot_ctx_project": "The project",
-    "slot_preview": "Preview customer portal"
+    "slot_preview": "Preview customer portal",
+    "m_7b2459374254fa": {
+      "message": "Photo {v0}",
+      "format": "icu"
+    },
+    "m_c9add42e0313bf": {
+      "message": "Video {v0}",
+      "format": "icu"
+    },
+    "m_ed15d72bbc1d9a": {
+      "message": "Document {v0}",
+      "format": "icu"
+    },
+    "m_254c9a073d4804": "Video",
+    "m_9aa4740fd235ab": "Photo"
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",
@@ -2419,7 +2442,13 @@
     "m_2ad63b8358bed2": {
       "message": "Drives: {lists}",
       "format": "icu"
-    }
+    },
+    "docs_filter_choose_another": "Choose another filter.",
+    "docs_filter": "Filter",
+    "docs_filter_tooltip": "Filter these documents",
+    "docs_filter_all": "All",
+    "docs_filter_clear": "Clear",
+    "docs_filters": "Filters"
   },
   "documents": {
     "m_939ec72e8123ba": "Dictate into document",
@@ -3258,7 +3287,40 @@
     "m_01c46992f2600b": "Agentic flows (server)",
     "m_d0a4c0f6093a4c": "Documents setup tool (server)",
     "m_3597c92ce46e3c": "Document flows (server)",
-    "m_3fd1d51fc02cf9": "Invoice flow (server)"
+    "m_3fd1d51fc02cf9": "Invoice flow (server)",
+    "docs_kind_filter_payment": "Payment",
+    "docs_kind_unpaid": "Unpaid",
+    "docs_kind_overdue": "Overdue",
+    "docs_kind_partly_paid": "Partly paid",
+    "docs_kind_paid": "Paid",
+    "docs_kind_draft": "Draft",
+    "docs_kind_filter_image": "Image",
+    "docs_kind_photo": "Photo",
+    "docs_kind_pdf": "PDF",
+    "docs_kind_no_image": "No image",
+    "docs_kind_filter_paired": "Paired",
+    "docs_kind_paired": "Paired with a project",
+    "docs_kind_unpaired": "Not paired",
+    "docs_kind_filter_status": "Status",
+    "docs_kind_needs_review": "Needs review",
+    "docs_kind_ready": "Ready",
+    "docs_kind_applied": "Applied",
+    "docs_kind_filter_type": "Type",
+    "docs_kind_all_documents": "All documents",
+    "docs_new": "New",
+    "docs_new_tooltip": "New document",
+    "docs_new_title": "New document",
+    "docs_new_which": "What document type do you want to create?",
+    "docs_new_cancel": "Cancel",
+    "docs_new_failed": "This could not be opened. Try again.",
+    "docs_new_engine_failed": "Documents could not be opened for that project.",
+    "docs_new_draft_failed": "The document could not be made on that project.",
+    "docs_new_proposal": "Proposal",
+    "docs_new_invoice": "Invoice",
+    "docs_new_report": "Measurement report",
+    "docs_new_change_order": "Change order",
+    "docs_new_completion_certificate": "Completion certificate",
+    "m_637fd6fb8fdc32": "Documents app (New)"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -4048,7 +4110,14 @@
     "m_4aaef822b47692": "FirstMate Assistant",
     "m_b34fe21ea2f9e3": "Partners",
     "m_a677e3388e9b31": "Automations Hub",
-    "m_f1586a53cd5e9e": "App Studio"
+    "m_f1586a53cd5e9e": "App Studio",
+    "subview_documents_proposals": "Proposals",
+    "subview_documents_reports": "Reports",
+    "subview_documents_receipts": "Receipts",
+    "subview_documents_invoices": "Invoices",
+    "m_d16d521f3e4c9f": "Overview 1",
+    "m_8eae7b3177ec85": "Overview 2",
+    "m_516e3fe940502b": "Overview 3"
   },
   "firstmeasure": {
     "m_0747045bf3d919": "New Project",
@@ -6476,7 +6545,11 @@
     "slot_separator": "Separator",
     "slot_reports": "Reports",
     "slot_add_menu": "New",
-    "slot_settings": "Settings"
+    "slot_settings": "Settings",
+    "m_d996f05b319bfc": "Recording payments ",
+    "m_ba22eddea7d225": "Receipt or invoice",
+    "m_d563323c718754": "The payment was recorded, but the file could not be attached.",
+    "m_3bd14b937bc1c2": "Payment recorded."
   },
   "onboarding": {
     "m_a0d673c98d109b": "Order Reports",
@@ -8017,7 +8090,20 @@
       "message": "{v0} Delivery",
       "format": "icu"
     },
-    "m_ec09e8718c9fed": "Could not save this schedule change."
+    "m_ec09e8718c9fed": "Could not save this schedule change.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} days",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} runs {v2}. Change how many days",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 day",
+    "m_c0c4660a17eb91": "Show other projects",
+    "m_706382522db0c5": "Unlock this item before changing how long it runs.",
+    "m_29c41c89d5fb81": "Add section",
+    "m_391edfb5b7d1b1": "Already placed"
   },
   "projects": {
     "m_f6128467e18fe0": "Note:",
@@ -9454,7 +9540,17 @@
     "m_125c945f2583c5": {
       "message": "{v0} Delivery",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 day",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} days",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} runs {v2}. Change how many days",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Unlock this item before changing how long it runs."
   },
   "settings": {
     "m_a54bc20fe42cea": " Loading your board…",
@@ -14974,7 +15070,35 @@
     "m_f66119d9db579e": "Add a view",
     "m_3f24a2b5f81e1b": "New view…",
     "m_df799861006cb9": "Ask about your stats…",
-    "m_c23a056552a09f": "Send"
+    "m_c23a056552a09f": "Send",
+    "m_23929ba4ba84dd": "Today",
+    "m_ae1f9fddc887d5": "Yesterday",
+    "m_c807cbebf700fa": "This week",
+    "m_8d75295df080d3": "Last week",
+    "m_4a8cf7091436c0": "This month",
+    "m_77283bd0ec1db8": "Last month",
+    "m_f4055bd12c16b3": "This quarter",
+    "m_e6f3a5394b9dda": "Last quarter",
+    "m_79596d919b57f8": "This year",
+    "m_02583e06a8924f": "Last year",
+    "m_c1e4d1e5a02b34": "Last 7 days",
+    "m_f7935277bb452f": "Last 30 days",
+    "m_e69dea7e249a5c": "Last 90 days",
+    "m_18f9fe68d7a803": "Last 180 days",
+    "m_f89523c307ec16": "Last 365 days",
+    "m_a0d5f0358f976d": "Last 3 months",
+    "m_38fc39ab8131c4": "Last 6 months",
+    "m_8d1d4d426e3c63": "Last 12 months",
+    "m_b74dcf2a6778d9": "All time",
+    "m_63015710e25101": "Custom range",
+    "m_8212469476b4d3": "Same as dashboard",
+    "m_2dcd1da8d3df64": "Could not save the period.",
+    "m_e17f9eaa3f43a2": "Current",
+    "m_bb31fd73cbfe3b": "Previous",
+    "m_fec172c2f71d24": "Recent",
+    "m_85984126c4b1a2": "3 months",
+    "m_6fdfbc2f933786": "6 months",
+    "m_3a0338940710cb": "12 months"
   },
   "tab-promos": {
     "m_5c4fb8df281140": "FirstMate",
@@ -16273,7 +16397,28 @@
     "m_6e4c87d6b652fd": "Esc",
     "m_2d8510904d5879": "Fit",
     "m_99c5499a328704": "Fit all scheduled work",
-    "m_3e2669e7323610": "Placing"
+    "m_3e2669e7323610": "Placing",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} days",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Runs {v1}. Change how many days",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 day",
+    "m_a7e16b714f986f": "How many days",
+    "m_b33a6c1de6132d": "New event",
+    "m_09d2ce75222919": "To place",
+    "m_cdb081a86dd93c": "Show what is waiting to be placed",
+    "m_6804c109e7c6ba": "Hide what is waiting to be placed",
+    "m_570d421382fbed": "Departments",
+    "m_a99f089bfd8ec8": "Calendar views",
+    "m_3742924668fb10": "Close",
+    "m_2cb5f708daae7f": "Other projects",
+    "m_c0c4660a17eb91": "Show other projects",
+    "m_a95b910c2fc5aa": "Hide other projects",
+    "m_c84f58ddcb713c": "Nothing waiting to be placed"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Close",
@@ -16488,7 +16633,28 @@
     "m_9478c78a65c286": "Refund policy.",
     "m_80cc879211a2c2": "Payment details are entered securely with Forward and never stored by us.",
     "m_84c10102ef8259": "Confirming your bank payment…",
-    "m_30c6f68e691e18": "This takes a few seconds. Please keep this window open."
+    "m_30c6f68e691e18": "This takes a few seconds. Please keep this window open.",
+    "m_cc74e4e6c905ec": "Check",
+    "m_f758b041cf8d5c": "Cash",
+    "m_dd2dde7989cd96": "Card",
+    "m_cbee52f472a222": "Bank transfer",
+    "m_4a04382820d2e1": "Other",
+    "m_5c66a954523edf": "Date received",
+    "m_660121f40b383f": "Check number",
+    "m_61ebaeff8aa6f5": "Paid by",
+    "m_aa136ecb65672f": "Description",
+    "m_ba22eddea7d225": "Receipt or invoice",
+    "m_db226272056380": "Enter payment amount to continue.",
+    "m_d466314640d7b0": "Remove file",
+    "m_6a30aa8c3f163b": "Attach a receipt or invoice",
+    "m_b293f8567a4992": "PDF or photo, up to 10 MB",
+    "m_db97f048cd99aa": "Required",
+    "m_66b7afc9a5c15d": "Record existing payment",
+    "m_bf3d52526bc24f": "For a payment you already received. Nothing is charged.",
+    "m_093b6c53759f18": "How was it paid?",
+    "m_a80ee2aacfd8a4": "Name on the check or account",
+    "m_c9f66a098d22d9": "What was this payment for?",
+    "m_4fe39e5403579c": "Recording…"
   },
   "communications-templates": {
     "m_ed956bd0cbfa79": "First name",
@@ -18225,7 +18391,16 @@
     "m_markup_thickness": "Line thickness",
     "m_markup_timestamp": "Timestamp",
     "m_markup_cancel": "Cancel",
-    "m_markup_done": "Done"
+    "m_markup_done": "Done",
+    "m_viewer_facts": "File details",
+    "m_viewer_fact_file_name": "File name",
+    "m_viewer_fact_uploaded": "Uploaded",
+    "m_viewer_fact_taken": "Taken",
+    "m_viewer_fact_dimensions": "Dimensions",
+    "m_viewer_fact_duration": "Length",
+    "m_viewer_fact_pages": "Pages",
+    "m_viewer_fact_size": "Size",
+    "m_viewer_fact_name": "Name"
   },
   "platform-api": {
     "m_7b2459374254fa": {
@@ -21818,7 +21993,29 @@
     "invoice_flow_permission": "Making invoices needs project management access.",
     "document_style_user": "A signed-in user is required to change a document's style.",
     "document_style_permission": "Changing a document's style needs access to projects.",
-    "material_lists_empty": "There are no materials on these lists yet."
+    "material_lists_empty": "There are no materials on these lists yet.",
+    "demo_payments_org_missing": "Demo payments need an organization.",
+    "demo_payments_unavailable": "Demo payment history is for development data only.",
+    "demo_payment_project_missing": "A demo payment needs its project.",
+    "demo_payment_amount_invalid": "A demo payment needs an amount.",
+    "demo_refund_not_simulator": "Only simulator history payments are refunded here; refund live sandbox payments from Money.",
+    "demo_dispute_not_simulator": "Only simulator history payments can be disputed here.",
+    "agentic_conversation_not_found": "This conversation was not found.",
+    "agentic_message_not_found": "This message is not in the conversation.",
+    "agentic_rollback_handoff": "After this message the conversation went on into another flow or project, so it cannot go back there. Roll back to a later message, or Restart.",
+    "merchant_portal_unavailable": "The merchant portal is not available for this organization.",
+    "payment_attachment_direction": "Only received payments take a receipt here.",
+    "payment_attachment_type": "Attach a PDF or a photo.",
+    "payment_attachment_empty": "This file is empty.",
+    "payment_attachment_too_large": "A file can be up to 10 MB.",
+    "payment_attachment_not_found": "This file is not attached to the payment.",
+    "simulator_unavailable": "The payment simulator never runs on production data.",
+    "shared_sandbox_unavailable": "A shared sandbox account is only for development data on Forward's sandbox.",
+    "shared_sandbox_unconfigured": "FORWARD_SHARED_SANDBOX_ACCOUNT_ID is not set.",
+    "shared_sandbox_not_processing": "Forward has processing off for the shared sandbox account.",
+    "suite_logo_empty": "The logo file is empty.",
+    "suite_logo_size": "A logo is at most 4 MB.",
+    "suite_master_gone": "The master company was removed while it was being copied; launch again."
   },
   "notifications": {
     "document_greeting": {
@@ -23914,5 +24111,17 @@
   "window-view-editor": {
     "m_b549b0348f526c": "Your view could not be saved.",
     "m_9ad60b9d23ff2b": "Edit view"
+  },
+  "project-overview-1": {
+    "m_4af76b9567f544": "Overview 1 is being built.",
+    "m_d16d521f3e4c9f": "Overview 1"
+  },
+  "project-overview-2": {
+    "m_b5281d6034c579": "Overview 2 is being built.",
+    "m_8eae7b3177ec85": "Overview 2"
+  },
+  "project-overview-3": {
+    "m_557ae924c30050": "Overview 3 is being built.",
+    "m_516e3fe940502b": "Overview 3"
   }
 }

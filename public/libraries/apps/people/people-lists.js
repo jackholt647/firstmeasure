@@ -99,7 +99,7 @@
     const forGroups = kind === 'resource_group';
     const can = data.can;
     return listModal({
-      title:typeWords(kind), icon:'fa-tags', color:forGroups ? '#0e7090' : '#475467', opener:options.opener, words:[t('type_one', 'type'), t('type_many', 'types')], empty:t('no_types', 'No types yet'),
+      title:typeWords(kind), icon:'fa-shapes', color:forGroups ? '#0e7090' : '#475467', opener:options.opener, words:[t('type_one', 'type'), t('type_many', 'types')], empty:t('no_types', 'No types yet'),
       legend:forGroups ? `<span class="pp-chip role"><span>${esc(t('roles_on_joining', 'Roles on joining'))}</span></span>${kit.info(t('roles_on_joining_tip', 'A user gets these roles when they join a group of this type. Nothing is removed when they leave, and people who are already members are not changed.'))}` : '',
       newLabel:t('new_type', 'New type'),
       onNew:data.allows(forGroups ? 'groups.edit' : 'companies.edit') ? (button) => kit.form(button, { title:t('new_type', 'New type'), submitLabel:t('create', 'Create'), fields:[{ id:'name', label:t('name', 'Name'), required:true }], submit:(values) => data.saveType({ kind, name:values.name }) }).then((saved) => { if (saved?.id) type({ kind, id:saved.id }); }) : null,
@@ -134,7 +134,7 @@
     };
     function drawSummary(host){
       const model = {
-        kind:forGroups ? 'resource_group_kind' : 'organization_connection_type', id, name:draft.name || id, secondary:draft.description, icon:'fa-tags', color:forGroups ? '#0e7090' : '#475467', pills:[], facts:[],
+        kind:forGroups ? 'resource_group_kind' : 'organization_connection_type', id, name:draft.name || id, secondary:draft.description, icon:'fa-shapes', color:forGroups ? '#0e7090' : '#475467', pills:[], facts:[],
         sections:forGroups ? [{ id:'roles', title:t('roles_on_joining', 'Roles on joining'), icon:kit.ICONS.role, tooltip:t('roles_on_joining_tip', 'A user gets these roles when they join a group of this type. Nothing is removed when they leave, and people who are already members are not changed.'), chips:draft.roleIds.map((roleId) => ({ label:data.role(roleId)?.name || roleId, tone:'role' })), empty:t('none', 'None'), action:data.allows('groups.type_roles') ? { id:'roles', label:t('change_roles_on_joining', 'Change roles on joining') } : null }] : []
       };
       host.innerHTML = kit.summary(model, 'panel', { editAction:data.allows(forGroups ? 'groups.edit' : 'companies.edit') && !editing ? t('edit_role_identity', 'Edit name and description') : '' })

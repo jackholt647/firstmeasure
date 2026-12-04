@@ -273,6 +273,18 @@
     clear(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/clear`), { method: 'POST', body: payload || {} }); },
     unclear(orgId, paymentId){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/unclear`), { method: 'POST', body: {} }); },
     receiptPdfUrl(orgId, paymentId){ return url(orgPath(orgId, `/payments/${enc(paymentId)}/receipt.pdf`)); },
+    // A receipt or invoice for a payment (GP-481): { file_name, content_type, data_base64 }, or attachFile with a File.
+    attach(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/attachments`), { method: 'POST', body: payload || {} }); },
+    async attachFile(orgId, paymentId, file){
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+        reader.onerror = () => reject(reader.error || new Error('That file could not be read.'));
+        reader.readAsDataURL(file);
+      });
+      return payments.attach(orgId, paymentId, { file_name: file.name || 'receipt', content_type: file.type || 'application/octet-stream', data_base64: data });
+    },
+    attachmentUrl(orgId, paymentId, mediaId){ return url(orgPath(orgId, `/payments/${enc(paymentId)}/attachments/${enc(mediaId)}`)); },
     reconciliation(orgId, options = {}){
       const params = new URLSearchParams();
       if (options.project_id || options.projectId) params.set('project_id', cleanText(options.project_id || options.projectId));

@@ -1,0 +1,20 @@
+{
+  "kind": "automation_rule_default",
+  "id": "platform_feedback_after_completion",
+  "revision": 1,
+  "sha256": "bec81274e107e2a6998a71c7b811894e0c839e95fa10099a1ae28b3aea49b5b4",
+  "title": "Ask for feedback when the work is finished",
+  "updated_at": "2026-12-04T23:04:16.676Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "id": "platform_feedback_after_completion",
+    "sort_order": 400,
+    "enabled": false,
+    "title": "Ask for feedback when the work is finished",
+    "explainer": "When a project's scope finishes, the customer gets one feedback request by the channels in Feedback settings. Switched on by the feedback setup.",
+    "customer_visible": true,
+    "event": "work.plan.completed",
+    "automation": "feedback.requestReview.v1",
+    "input": {}
+  }
+}

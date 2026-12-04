@@ -236,15 +236,9 @@ async function executeBinding(event: JsonObject, executable: ExecutableBinding, 
 
 async function executeEvent(event: JsonObject) {
   await assertEventLease(event);
-  // Feedback runs under the durable event claim, including events enqueued
-  // by HTTP replicas with process:false. Its service owns delivery deduplication.
-  if (["work.plan.completed", "payment.received", "crew.checklist.completed"].includes(cleanText(event.type))) {
-    const { handleFeedbackDeliveryEvent } = await import("../feedback/service.js");
-    await handleFeedbackDeliveryEvent(event);
-    await assertEventLease(event);
-  }
+  // When a feedback request goes out is organization rules running feedback.requestReview.v1 (feedback/setup.ts).
   // A delivered measurement report brings the project's default work order and its lists (GP-294). Runs under the
-  // durable claim like feedback; a failure is logged and never stops the rules and scopes listening to the event.
+  // durable claim; a failure is logged and never stops the rules and scopes listening to the event.
   if (cleanText(event.type) === "measurement.report.completed" && cleanText(event.project_id)) {
     try {
       const { ensureMeasurementOperations } = await import("../operations/measurement-operations.js");

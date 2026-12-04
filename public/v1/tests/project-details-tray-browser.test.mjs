@@ -9,7 +9,7 @@ const tray=source.slice(source.indexOf('  const detailsTrayText='),source.indexO
 const shell=`<div id="rOverlay"><div class="r-win"><div class="r-window-bar"><button id="rProjectIdentityTrigger"></button><span id="rWindowProjectTitle">Project</span></div><div class="r-overview-details"></div></div></div>`;
 // The window's own state, which open() and the order flow change, around the tray's real code.
 const harness=`
-  let activeBaseProject=null,overviewWorkflowMode='',requestedWorkflow='project',ordered=false,phone=matchMedia('(max-width: 760px)').matches,detailsTrayAsked=false,activePreviewTab='map';
+  let activeBaseProject=null,overviewWorkflowMode='',requestedWorkflow='project',ordered=false,phone=matchMedia('(max-width: 760px)').matches,detailsTrayAsked=false,activePreviewTab='map',projectContentPane=window.contentPane===true;
   const projectOpenId=()=>activeBaseProject?.id||'';
   const hasReportOrdered=()=>ordered;
   const isMobileProjectOrder=()=>phone;
@@ -49,13 +49,14 @@ const harness=`
   };
 `;
 
-async function mount(browser,width){
+async function mount(browser,width,{pane=false}={}){
   const page=await browser.newPage({viewport:{width,height:800}}),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('https://dev.1m8.ai/tray',route=>route.fulfill({contentType:'text/html',body:`<!doctype html>${shell}`}));
   await page.goto('https://dev.1m8.ai/tray');
   // A browser that closed the tray before it stopped being remembered.
   await page.evaluate(()=>localStorage.setItem('firstmate.project.detailsTray','closed'));
+  if(pane)await page.evaluate(()=>{window.contentPane=true;});
   await page.addScriptTag({content:harness});
   return {page,errors,isOpen:()=>page.evaluate(()=>t.isOpen()),run:(name,...args)=>page.evaluate(([n,a])=>t[n](...a),[name,args])};
 }
@@ -71,6 +72,22 @@ test('on a desktop window any project starts with the details tray open, whateve
     assert.equal(await isOpen(),true,'new project');
     await run('openProject','project_ordered');
     assert.equal(await isOpen(),true,'project with an order');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('a docked pane shows its tab alone: the tray stays with the window around it (GP-501)',async()=>{
+  const browser=await launch();
+  try{
+    const {run,isOpen,errors}=await mount(browser,700,{pane:true});
+    await run('openProject','project_a');
+    assert.equal(await isOpen(),false,'existing project');
+    await run('openProject','');
+    assert.equal(await isOpen(),false,'new project');
+    await run('startOrder');
+    assert.equal(await isOpen(),false,'report order');
+    await run('userSet',true);
+    assert.equal(await isOpen(),false,'even asked for');
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

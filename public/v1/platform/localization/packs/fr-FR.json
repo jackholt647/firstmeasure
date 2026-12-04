@@ -5236,7 +5236,8 @@
     "m_125c945f2583c5": {
       "message": "Livraison : {v0}",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 jour"
   },
   "settings": {
     "m_a54bc20fe42cea": " Chargement de votre tableau…",
@@ -10630,7 +10631,16 @@
     "m_b9ca172c33964b": "Laissez un commentaire. Saisissez @ pour mentionner quelqu’un.",
     "m_9d84df54ce758c": "Cette photo ne peut pas être supprimée ici.",
     "m_fe99e3347c6980": "Suppression indisponible",
-    "m_6daba3159863bd": "Aucun commentaire pour le moment."
+    "m_6daba3159863bd": "Aucun commentaire pour le moment.",
+    "m_viewer_facts": "Détails du fichier",
+    "m_viewer_fact_file_name": "Nom du fichier",
+    "m_viewer_fact_uploaded": "Importé",
+    "m_viewer_fact_taken": "Prise",
+    "m_viewer_fact_dimensions": "Dimensions",
+    "m_viewer_fact_duration": "Durée",
+    "m_viewer_fact_pages": "Pages",
+    "m_viewer_fact_size": "Taille",
+    "m_viewer_fact_name": "Nom"
   },
   "platform-api": {
     "m_7b2459374254fa": {

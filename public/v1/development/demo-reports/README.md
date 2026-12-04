@@ -26,6 +26,7 @@ cd /opt/firstmeasure/current/public/v1   # with the host's env files sourced
 node --experimental-sqlite dist/development/demo-reports/cli.js build --city Cincinnati --state OH --prefix cin
 node --experimental-sqlite dist/development/demo-reports/cli.js list
 node --experimental-sqlite dist/development/demo-reports/cli.js render all   # re-render the corpus PDFs
+node --experimental-sqlite dist/development/demo-reports/cli.js repair-links <orgId>   # see below
 ```
 
 The current corpus is Cincinnati, OH: residential roofs of 8–65 squares at pitches from 2/12 to 14/12. No corpus
@@ -53,5 +54,12 @@ reports ordered with gutter measurements.
   back, so a project never names an order that does not exist (`tests/demo-reports-attach.test.ts`).
 - Work events (`measurement.report.ordered` / `completed`) are off by default, because the history writes dated
   activity itself. Pass `events: true` to publish them.
+
+- A failed attach leaves the project's link as it was (the link is written first, so the order is findable while the
+  files copy, and taken back if the copy fails).
+- `repairDemoReportLinks(ctx)` copies the report again for every sample project whose link names an order that does
+  not exist, dated from the project, and removes the link of a project whose address is not in the corpus. Every
+  history run ends with it (`reports.repair`); `cli.js repair-links <orgId>` runs it by hand, and with project ids it
+  re-copies those projects whatever their state.
 
 Tests: `tests/demo-reports-sanitize.test.ts`.

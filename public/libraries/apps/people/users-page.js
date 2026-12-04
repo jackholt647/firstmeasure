@@ -133,7 +133,7 @@
         dimmed:suspended
       };
     }
-    /* Which users the chips show. The last two are reached from the overview's "needs attention" rows. */
+    /* Which users the Filter menu shows. The last two are reached from the overview's "needs attention" rows. */
     const FILTERS = {
       all:() => true,
       active:(user) => !data.isSuspended(user) && !data.neverSignedIn(user),
@@ -218,7 +218,7 @@
       filters:{ items:[{ id:'all', label:t('filter_all', 'All') }], value:filter, onChange(next){ filter = next; renderList(); } },
       actions:[
         { id:'roles', needs:'roles.view', label:t('roles', 'Roles'), icon:kit.ICONS.role, onClick:openRolesMenu },
-        can.users ? { id:'invite', needs:'users.invite', label:t('invite_user', 'Invite user'), icon:'fa-user-plus', primary:true, onClick:openInvite } : null
+        can.users ? { id:'invite', needs:'users.invite', label:t('new', 'New'), name:t('invite_user', 'Invite user'), tooltip:t('invite_user', 'Invite user'), icon:'fa-user-plus', primary:true, onClick:openInvite } : null
       ].filter(Boolean),
       empty:{ icon:kit.ICONS.users, title:t('no_users', 'No users') },
       row:rowModel,

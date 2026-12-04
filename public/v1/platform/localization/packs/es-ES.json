@@ -5413,7 +5413,8 @@
     "m_125c945f2583c5": {
       "message": "Entrega de {v0}",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 día"
   },
   "settings": {
     "m_a54bc20fe42cea": " Cargando tu tablero…",
@@ -10788,7 +10789,16 @@
     "m_b9ca172c33964b": "Deja un comentario. Escribe @ para mencionar a alguien.",
     "m_9d84df54ce758c": "Esta foto no se puede eliminar desde aquí.",
     "m_fe99e3347c6980": "Eliminación no disponible",
-    "m_6daba3159863bd": "Todavía no hay comentarios."
+    "m_6daba3159863bd": "Todavía no hay comentarios.",
+    "m_viewer_facts": "Detalles del archivo",
+    "m_viewer_fact_file_name": "Nombre del archivo",
+    "m_viewer_fact_uploaded": "Subido",
+    "m_viewer_fact_taken": "Tomada",
+    "m_viewer_fact_dimensions": "Dimensiones",
+    "m_viewer_fact_duration": "Duración",
+    "m_viewer_fact_pages": "Páginas",
+    "m_viewer_fact_size": "Tamaño",
+    "m_viewer_fact_name": "Nombre"
   },
   "platform-api": {
     "m_7b2459374254fa": {

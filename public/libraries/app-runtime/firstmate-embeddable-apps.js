@@ -1105,6 +1105,8 @@
     runHook,
     mount,
     unmount,
+    // Loads an app's bundles without mounting it (a pinned view of the CRM, GP-508: left-column-pins.js).
+    prepare: prepareApp,
     createContext,
     createProjectContext,
     createStore,

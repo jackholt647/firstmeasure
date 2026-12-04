@@ -102,9 +102,9 @@
       search:{ placeholder:t('search', 'Search'), onInput(value){ query = value.trim().toLowerCase(); renderList(); } },
       filters:{ items:[{ id:'all', label:t('filter_all', 'All') }], value:filter, onChange(next){ filter = next; renderList(); } },
       actions:[
-        { id:'types', needs:'companies.view', label:t('types', 'Types'), icon:'fa-tags', onClick:(button) => pageKit.typesModal({ kind:'organization_connection', opener:button }) },
+        { id:'types', needs:'companies.view', label:t('types', 'Types'), icon:'fa-shapes', onClick:(button) => pageKit.typesModal({ kind:'organization_connection', opener:button }) },
         People.paySheets ? { id:'pay_sheets', needs:'pay_sheets', label:t('pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar', onClick:(button) => People.paySheets.openList({ opener:button, assigneeKind:'organization_connection' }) } : null, /* pay-sheets-list.js */
-        can.settings ? { id:'new', needs:'companies.edit', label:t('new_company', 'New {company}', { company:singular().toLowerCase() }), icon:'fa-plus', primary:true, onClick:create } : null
+        can.settings ? { id:'new', needs:'companies.edit', label:t('new', 'New'), name:t('new_company', 'New {company}', { company:singular().toLowerCase() }), tooltip:t('new_company', 'New {company}', { company:singular().toLowerCase() }), icon:'fa-plus', primary:true, onClick:create } : null
       ].filter(Boolean),
       empty:{ icon:kit.ICONS.company, title:t('no_companies_yet', 'No {companies} yet', { companies:plural().toLowerCase() }) },
       row:rowModel,

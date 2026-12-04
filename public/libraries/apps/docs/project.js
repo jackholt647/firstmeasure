@@ -1896,16 +1896,26 @@
   // covers, densities, Tags and the Shown menu of document categories, each tile naming its project. options:
   //   orgId; documents: document engine records, opened by onOpenDocument(record); files: other entries with a url
   //   (expense receipts), opened in the shared file viewer; receiptsById: receipts by id, for receipt tiles' amount and
-  //   date; title, icon, menuDescription (HTML), searchPlaceholder, emptyMessage; visibleCategories (ids) and
-  //   onCategoriesChange(ids), to keep what the person chose to show.
+  //   date; invoices: Money invoices, for what an invoice's tile says; title, icon, menuDescription (HTML),
+  //   searchPlaceholder, emptyMessage; visibleCategories (ids) and
+  //   onCategoriesChange(ids), to keep what the person chose to show; toolbarActions: more buttons before Shown (`placement: 'end'`: after it).
+  // A gallery of one category (GP-511: Documents' Proposals, Reports, Receipts and Invoices views) passes `category`:
+  // only that category, its title and icon unless given, and no Shown menu; `filters` then fill a Filter menu, each
+  // { id, label, icon, options:[{ id, label, icon }] (listed even when none match), labelOf(value), valueOf(entry) } where
+  // valueOf reads a gallery entry (an engine document's record is `entry.__engineDoc`, a file is as passed) and
+  // returns its option id; one option per filter is chosen. filterValues and onFiltersChange(values) keep the choice.
   // update(options) draws again only when what it shows changed, so scroll and search stay. Returns { update, destroy }.
   function mountDocumentGallery(panel, options = {}){
     if (!panel) return null;
     injectStyles();
     let current = { ...options };
     const categoryIds = DOCUMENT_CATEGORIES.map((category) => category.id);
+    const fixed = DOCUMENT_CATEGORIES.find((category) => category.id === cleanText(options.category)) || null;
+    const filterSpecs = () => (fixed && Array.isArray(current.filters) ? current.filters : []).filter((filter) => filter && cleanText(filter.id) && typeof filter.valueOf === 'function');
+    const savedFilters = options.filterValues && typeof options.filterValues === 'object' ? options.filterValues : {};
     const local = {
-      visible: new Set(Array.isArray(options.visibleCategories) ? options.visibleCategories.filter((id) => categoryIds.includes(id)) : categoryIds),
+      visible: fixed ? new Set([fixed.id]) : new Set(Array.isArray(options.visibleCategories) ? options.visibleCategories.filter((id) => categoryIds.includes(id)) : categoryIds),
+      filterValues: Object.fromEntries(filterSpecs().map((filter) => [filter.id, cleanText(savedFilters[filter.id])]).filter(([, value]) => value)),
       menuOpen: false,
       density: 'loose',
       entries: [],
@@ -1924,25 +1934,39 @@
         .map((record, index) => ({ ...engineDocEntry(record, index), project: record.project })),
       ...(Array.isArray(current.files) ? current.files : [])
     ]);
-    const tileContext = () => ({ measurements: null, receiptsById: current.receiptsById instanceof Map ? current.receiptsById : new Map(), showProject: true });
+    const tileContext = () => ({ measurements: null, receiptsById: current.receiptsById instanceof Map ? current.receiptsById : new Map(), invoices: Array.isArray(current.invoices) ? current.invoices : [], showProject: true });
     // The documents as drawn, not the raw records (signed URLs, read times): GP-408.
     const contentKey = (entries) => entries.map((doc) => drawnDocumentKey(doc, local.context)).join('\u0000');
     // The newest record for a tile: a background read that drew nothing new still hands over fresh records to open.
     const latest = (doc) => local.entries.find((entry) => docId(entry) === docId(doc)) || doc;
+    const filterValue = (filter, doc) => { try { return cleanText(filter.valueOf(doc)); } catch { return ''; } };
+    const filtered = () => filterSpecs().some((filter) => local.filterValues[filter.id]);
     const view = () => {
       const all = local.entries;
       const counts = Object.fromEntries(categoryIds.map((id) => [id, all.filter((doc) => documentCategory(doc) === id).length]));
-      const shown = all.filter((doc) => local.visible.has(documentCategory(doc)));
+      const inCategory = all.filter((doc) => local.visible.has(documentCategory(doc)));
+      // Each filter's counts are of the category's documents; what is shown passes every chosen filter.
+      const filterCounts = Object.fromEntries(filterSpecs().map((filter) => {
+        const tally = {};
+        inCategory.forEach((doc) => { const value = filterValue(filter, doc); if (value) tally[value] = (tally[value] || 0) + 1; });
+        return [filter.id, tally];
+      }));
+      const shown = inCategory.filter((doc) => filterSpecs().every((filter) => !local.filterValues[filter.id] || filterValue(filter, doc) === local.filterValues[filter.id]));
       // A document's project is searchable with it.
       const photos = shown.map((doc) => {
         const photo = documentPhoto(doc);
         return { ...photo, alt: [photo.alt, documentProjectLabel(doc), doc.project?.address].map(cleanText).filter(Boolean).join(' · ') };
       });
-      const copy = {
-        emptyTitle:all.length ? 'No matching documents' : 'No documents yet',
-        emptyMessage:all.length ? 'Choose another document category from the Shown menu.' : firstText(current.emptyMessage)
-      };
-      return { all, counts, shown, photos, copy };
+      const copy = fixed
+        ? {
+          emptyTitle:inCategory.length ? 'No matching documents' : 'No documents yet',
+          emptyMessage:inCategory.length ? docsText('docs_filter_choose_another', 'Choose another filter.') : firstText(current.emptyMessage)
+        }
+        : {
+          emptyTitle:all.length ? 'No matching documents' : 'No documents yet',
+          emptyMessage:all.length ? 'Choose another document category from the Shown menu.' : firstText(current.emptyMessage)
+        };
+      return { all, counts, filterCounts, shown, photos, copy };
     };
     const openFile = (doc, shown) => {
       const factory = window.FirstMateMarkup?.openMediaViewer || window.FirstMateMarkup?.openPhotoViewer;
@@ -1970,10 +1994,40 @@
       });
       return local.viewer;
     };
+    const menuHtml = (counts, filterCounts) => {
+      if (!local.menuOpen) return '';
+      if (fixed) return filterSpecs().length ? filterMenuHtml(filterSpecs(), local.filterValues, filterCounts) : '';
+      return categoryMenuHtml(local.visible, counts, current.menuDescription || '');
+    };
+    // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter menu when it has filters, then
+    // the host's buttons with `placement: 'end'` (GP-512: New at the right end, as in a project's Docs tab).
+    const toolbarActions = () => {
+      const given = (Array.isArray(current.toolbarActions) ? current.toolbarActions : []).filter(Boolean);
+      const actions = given.filter((action) => action.placement !== 'end'), atEnd = given.filter((action) => action.placement === 'end');
+      if (!fixed) actions.push({
+        id:'shown',
+        label:(globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown"),
+        icon:'fa-sliders',
+        tooltip:(globalThis.PlatformLanguage?.text("docs","m_13e4411a7a8b4f","Choose documents shown") ?? "Choose documents shown"),
+        showLabel:true,
+        active:local.menuOpen || local.visible.size < categoryIds.length,
+        onClick:() => { local.menuOpen = !local.menuOpen; render(); }
+      });
+      else if (filterSpecs().length) actions.push({
+        id:'filter',
+        label:docsText('docs_filter', 'Filter'),
+        icon:'fa-filter',
+        tooltip:docsText('docs_filter_tooltip', 'Filter these documents'),
+        showLabel:true,
+        active:local.menuOpen || filtered(),
+        onClick:() => { local.menuOpen = !local.menuOpen; render(); }
+      });
+      return [...actions, ...atEnd];
+    };
     const render = () => {
       local.disposePreviews();
-      const { counts, photos, copy } = view();
-      panel.innerHTML = `<div class="fm-docs-gallery" data-doc-gallery></div>${local.menuOpen ? categoryMenuHtml(local.visible, counts, current.menuDescription || '') : ''}`;
+      const { counts, filterCounts, photos, copy } = view();
+      panel.innerHTML = `<div class="fm-docs-gallery" data-doc-gallery></div>${menuHtml(counts, filterCounts)}`;
       const gallery = panel.querySelector('[data-doc-gallery]');
       local.gallery = null;
       if (!Portal.PhotoFeed?.mountProjectGallery) {
@@ -1981,10 +2035,10 @@
         return;
       }
       local.gallery = Portal.PhotoFeed.mountProjectGallery(gallery, {
-        project:{ id:'documents', title:firstText(current.title, 'Documents'), photos },
+        project:{ id:'documents', title:firstText(current.title, fixed?.label, 'Documents'), photos },
         photos,
-        title:firstText(current.title),
-        icon:firstText(current.icon, 'fa-folder-open'),
+        title:firstText(current.title, fixed?.label),
+        icon:firstText(current.icon, fixed?.icon, 'fa-folder-open'),
         itemNoun:'document',
         uploadLabel:'',
         initialDensity:local.density,
@@ -2008,15 +2062,7 @@
           if (doc.engine_document) return current.onOpenDocument?.(doc.__engineDoc, doc) ?? null;
           return openFile(doc, view().shown);
         },
-        toolbarActions:[{
-          id:'shown',
-          label:(globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown"),
-          icon:'fa-sliders',
-          tooltip:(globalThis.PlatformLanguage?.text("docs","m_13e4411a7a8b4f","Choose documents shown") ?? "Choose documents shown"),
-          showLabel:true,
-          active:local.menuOpen || local.visible.size < categoryIds.length,
-          onClick:() => { local.menuOpen = !local.menuOpen; render(); }
-        }],
+        toolbarActions:toolbarActions(),
         onDensityChange:(mode) => {
           local.density = mode;
           try { localStorage.setItem(densityPreferenceKey(organization()), mode); } catch {}
@@ -2038,16 +2084,33 @@
         chosen();
       });
       panel.querySelector('[data-doc-category-close]')?.addEventListener('click', () => { local.menuOpen = false; render(); });
+      // Filter menu: one option per filter; choosing the chosen one again, or All, clears it.
+      panel.querySelectorAll('[data-doc-filter-value]').forEach((button) => button.addEventListener('click', () => {
+        const id = button.dataset.docFilter || '';
+        if (!filterSpecs().some((filter) => filter.id === id)) return;
+        const value = button.dataset.docFilterValue || '';
+        if (!value || local.filterValues[id] === value) delete local.filterValues[id];
+        else local.filterValues[id] = value;
+        current.onFiltersChange?.({ ...local.filterValues });
+        render();
+      }));
       local.disposePreviews = mountDocumentPreviews(panel, { gallery, orgId:organization(), lookup:(id) => local.entries.find((entry) => docId(entry) === id) });
     };
     // A read that changed nothing drawn does no DOM work; one that did patches: the gallery swaps only the tiles that
     // changed (setItems) and the Shown menu's counts are rewritten, so search, scroll, density and covers stay (GP-408).
     const patch = () => {
-      const { counts, photos, copy } = view();
+      const { counts, filterCounts, photos, copy } = view();
       local.gallery.setItems(photos, copy);
       panel.querySelectorAll('[data-doc-category-toggle]').forEach((button) => {
         const count = button.querySelector('.fm-doc-filter-count');
         const text = String(counts[button.dataset.docCategoryToggle] || 0);
+        if (count && count.textContent !== text) count.textContent = text;
+      });
+      panel.querySelectorAll('[data-doc-filter-value]').forEach((button) => {
+        const count = button.querySelector('.fm-doc-filter-count');
+        const tally = filterCounts[button.dataset.docFilter] || {};
+        const value = button.dataset.docFilterValue || '';
+        const text = String(value ? (tally[value] || 0) : Object.values(tally).reduce((sum, n) => sum + n, 0));
         if (count && count.textContent !== text) count.textContent = text;
       });
     };
@@ -2113,6 +2176,21 @@
   function categoryMenuHtml(visible, counts, description){
     const allShown = DOCUMENT_CATEGORIES.every((category) => visible.has(category.id));
     return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_80fdf3a3a8501b","Items shown") ?? "Items shown")}</strong><span>${description}</span></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div><section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_5d7c7ad6033624","Documents") ?? "Documents")}</strong><em>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("docs","m_1e1c07222eea9e",`${v0} of ${v1}`,{v0,v1}) ?? `${v0} of ${v1}`)(visible.size,DOCUMENT_CATEGORIES.length)}</em></span><button type="button" data-doc-category-all data-doc-category-action="${String(allShown ? 'none' : 'all')}">${String(allShown ? 'Hide all' : 'Show all')}</button></div><div class="fm-doc-filter-options">${String(DOCUMENT_CATEGORIES.map((category) => `<button type="button" class="fm-doc-filter-option${visible.has(category.id) ? ' active' : ''}" data-doc-category-toggle="${category.id}" aria-pressed="${visible.has(category.id) ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${category.icon}"></i><span>${escapeHtml(category.label)}</span><small class="fm-doc-filter-count">${counts[category.id] || 0}</small></button>`).join(''))}</div></section></div>`;
+  }
+  // A one-category gallery's Filter menu (GP-511): a section per filter, All and its options, each with its count.
+  function filterMenuHtml(filters, values, counts){
+    const sections = filters.map((filter) => {
+      const tally = counts[filter.id] || {};
+      const listed = (Array.isArray(filter.options) ? filter.options : []).map((option) => ({ id:cleanText(option?.id), label:firstText(option?.label, option?.id), icon:cleanText(option?.icon) })).filter((option) => option.id);
+      const seen = new Set(listed.map((option) => option.id));
+      Object.keys(tally).filter((id) => !seen.has(id)).sort((a, b) => tally[b] - tally[a]).forEach((id) => listed.push({ id, label:firstText(filter.labelOf?.(id), id) }));
+      const chosen = cleanText(values[filter.id]);
+      const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
+      const option = (id, label, count, icon = '') => `<button type="button" class="fm-doc-filter-option${chosen === id ? ' active' : ''}" data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="${escapeHtml(id)}" aria-pressed="${chosen === id ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(label)}</span><small class="fm-doc-filter-count">${count}</small></button>`;
+      const chosenLabel = listed.find((entry) => entry.id === chosen)?.label || docsText('docs_filter_all', 'All');
+      return `<section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas ${escapeHtml(cleanText(filter.icon) || 'fa-filter')}"></i><strong>${escapeHtml(firstText(filter.label, filter.id))}</strong><em>${escapeHtml(chosenLabel)}</em></span>${chosen ? `<button type="button" data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="">${escapeHtml(docsText('docs_filter_clear', 'Clear'))}</button>` : ''}</div><div class="fm-doc-filter-options">${option('', docsText('docs_filter_all', 'All'), total)}${listed.map((entry) => option(entry.id, entry.label, tally[entry.id] || 0, entry.icon)).join('')}</div></section>`;
+    }).join('');
+    return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${escapeHtml(docsText('docs_filters', 'Filters'))}</strong></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div>${sections}</div>`;
   }
   function galleryEmptyCopy(availableDocs, inFolder){
     return {

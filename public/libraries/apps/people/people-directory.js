@@ -249,7 +249,7 @@
         { icon:kit.ICONS.phone, label:t('phone', 'Phone'), value:text(contact.phone), panel:false }
       ],
       sections:[
-        { id:'types', title:t('types', 'Types'), icon:'fa-tags', chips:typeIds.map((id) => ({ label:typeName('organization_connection', id), tone:'group' })), empty:t('none', 'None') },
+        { id:'types', title:t('types', 'Types'), icon:'fa-shapes', chips:typeIds.map((id) => ({ label:typeName('organization_connection', id), tone:'group' })), empty:t('none', 'None') },
         { id:'departments', title:state.groupLabels.departmentPlural || t('departments', 'Departments'), icon:kit.ICONS.department, chips:departmentChips(companyDepartments(entry), draft.departmentIds), empty:t('none', 'None') },
         { id:'scopes', title:t('kinds_of_work', 'Kinds of work'), icon:'fa-layer-group', tooltip:t('kinds_of_work_tip', 'The project scopes this can be given work in'), chips:scopeChips(draft.scopeIds || entry.capability_scope_ids), empty:t('none', 'None') }
       ]

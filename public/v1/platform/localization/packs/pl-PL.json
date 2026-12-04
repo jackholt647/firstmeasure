@@ -5217,7 +5217,8 @@
     "m_125c945f2583c5": {
       "message": "Dostawa: {v0}",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 dzień"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ładowanie tablicy…",
@@ -10607,7 +10608,16 @@
     "m_b9ca172c33964b": "Dodaj komentarz. Wpisz @, aby oznaczyć osobę.",
     "m_9d84df54ce758c": "Tego zdjęcia nie można stąd usunąć.",
     "m_fe99e3347c6980": "Usuwanie jest niedostępne",
-    "m_6daba3159863bd": "Nie ma jeszcze komentarzy."
+    "m_6daba3159863bd": "Nie ma jeszcze komentarzy.",
+    "m_viewer_facts": "Szczegóły pliku",
+    "m_viewer_fact_file_name": "Nazwa pliku",
+    "m_viewer_fact_uploaded": "Przesłano",
+    "m_viewer_fact_taken": "Wykonano",
+    "m_viewer_fact_dimensions": "Wymiary",
+    "m_viewer_fact_duration": "Długość",
+    "m_viewer_fact_pages": "Strony",
+    "m_viewer_fact_size": "Rozmiar",
+    "m_viewer_fact_name": "Nazwa"
   },
   "platform-api": {
     "m_7b2459374254fa": {

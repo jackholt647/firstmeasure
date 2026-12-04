@@ -5425,7 +5425,8 @@
     "m_125c945f2583c5": {
       "message": "Levering van {v0}",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 dag"
   },
   "settings": {
     "m_a54bc20fe42cea": " Uw bord laden…",
@@ -10839,7 +10840,16 @@
     "m_b9ca172c33964b": "Laat een opmerking achter. Typ @ om iemand te vermelden.",
     "m_9d84df54ce758c": "Deze foto kan hier niet worden verwijderd.",
     "m_fe99e3347c6980": "Verwijderen niet beschikbaar",
-    "m_6daba3159863bd": "Nog geen opmerkingen."
+    "m_6daba3159863bd": "Nog geen opmerkingen.",
+    "m_viewer_facts": "Bestandsdetails",
+    "m_viewer_fact_file_name": "Bestandsnaam",
+    "m_viewer_fact_uploaded": "Geüpload",
+    "m_viewer_fact_taken": "Gemaakt",
+    "m_viewer_fact_dimensions": "Afmetingen",
+    "m_viewer_fact_duration": "Duur",
+    "m_viewer_fact_pages": "Pagina's",
+    "m_viewer_fact_size": "Grootte",
+    "m_viewer_fact_name": "Naam"
   },
   "platform-api": {
     "m_7b2459374254fa": {

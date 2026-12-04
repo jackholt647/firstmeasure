@@ -4,6 +4,8 @@
  *   node dist/development/demo-reports/cli.js build --city Cincinnati --state OH --prefix cin [--limit N] [--no-render]
  *   node dist/development/demo-reports/cli.js list
  *   node dist/development/demo-reports/cli.js render <key|all>     re-queue the corpus PDFs
+ *   node dist/development/demo-reports/cli.js repair-links <orgId> [--user <userId>] [projectId...]
+ *       copy again the report of every sample project whose order does not exist (or of the projects named)
  */
 import { env } from "../../src/config/env.js";
 
@@ -40,8 +42,19 @@ async function main() {
     const { demoCorpusIds, queueDemoReportRender } = await import("./index.js");
     const ids = await demoCorpusIds(args[1] === "all" ? undefined : args[1]);
     for (const id of ids) console.log(id, await queueDemoReportRender(id));
+  } else if (command === "repair-links") {
+    const orgId = String(args[1] || "");
+    if (!orgId) throw new Error("repair-links needs an organization id.");
+    const { backgroundAuthContext } = await import("../../platform/auth.js");
+    const { listDocuments } = await import("../../platform/storage.js");
+    // The copies are made as a person of the organization: --user, or its first user with an account.
+    const userId = flag("user") || String((await listDocuments(orgId, "users")).find((user) => (user.data as Record<string, unknown>)?.identity_id)?.id || "");
+    if (!userId) throw new Error("No user with an account in that organization; pass --user.");
+    const projectIds = args.slice(2).filter((value, index, rest) => !value.startsWith("--") && rest[index - 1] !== "--user");
+    const { repairDemoReportLinks } = await import("./index.js");
+    console.log(JSON.stringify(await repairDemoReportLinks(await backgroundAuthContext(orgId, userId), { projectIds })));
   } else {
-    throw new Error("Usage: cli.js build|list|render");
+    throw new Error("Usage: cli.js build|list|render|repair-links");
   }
 }
 

@@ -459,6 +459,9 @@
       .mn-receipt-targets{display:flex;flex-direction:column;gap:8px}
       .mn-optional{font-weight:500;color:#98a2b3}
       .mn-setting-row strong{white-space:normal!important}
+      /* GP-481: which details recording a payment requires, a row of toggles per kind. */
+      .mn-record-req{align-items:flex-start;flex-wrap:wrap}.mn-list-row.mn-record-req>strong{flex:0 0 108px;padding-top:5px}.mn-req-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 220px;min-width:0}
+      .mn-req-chip{border:1px solid #d0d5dd;border-radius:999px;background:#fff;padding:5px 10px;font:inherit;font-size:12px;font-weight:700;color:#475467;cursor:pointer}.mn-req-chip[aria-pressed="true"]{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025)}.mn-req-chip:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
       .mn-setting-row small{display:block;margin-top:2px;font-size:11px;color:#667085;white-space:normal!important;overflow:visible!important}
       .mn-receipt-target-choice{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid #eaecf0;border-radius:10px;padding:9px 10px;cursor:pointer}
       .mn-receipt-target-choice:has(>input:checked){border-color:rgba(var(--primary-rgb,217,48,37),.4);background:rgba(var(--primary-rgb,217,48,37),.05)}
@@ -569,7 +572,10 @@
         state.moneySettings ? Promise.resolve(null) : loadMoneySettings()
       ]);
       if (sequence !== state.loadSequence || requestedProjectId !== projectId() || requestedOrgId !== orgId()) return;
+      const previousRevenue = cleanText(state.summary?.project?.id) === requestedProjectId ? state.summary.project_total_cents : undefined;
       state.summary = summaryResult.summary || null;
+      // The header's Value pill reads the project value again when this project's scheduled revenue changed (GP-518).
+      if (previousRevenue !== undefined && previousRevenue !== state.summary?.project_total_cents) rootWindow.dispatchEvent(new CustomEvent('fm:money:updated', { detail:{ projectId:requestedProjectId } }));
       state.events = eventsResult.events || [];
       state.invoices = invoiceResult.invoices || [];
       state.invoiceSettings = {
@@ -1226,6 +1232,9 @@
 
   function openModal(modal){
     if (!modal?.type) return;
+    // GP-481: recording a payment taken elsewhere is Take a Payment's "Record existing payment"; the old dialog stays
+    // for a page without the payment intake.
+    if (modal.type === 'add_payment' && rootWindow.FirstMatePaymentIntake?.mount) modal = { type:'take_payment', method:'record' };
     const manageOnly = ['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay'];
     if (manageOnly.includes(modal.type) && !canManageMoney()) return;
     // Generate invoice is the agentic Generate Invoice (GP-390); the dialog stays for a company without the assistant.
@@ -1237,6 +1246,7 @@
     if (modal.type === 'settings') {
       state.modal.draft = moneyCategories().map((category) => ({ ...category }));
       state.modal.receipts = receiptSettings();
+      state.modal.recordRequired = { ...recordPaymentRequired() };
     }
     renderModal({ force:true });
   }
@@ -1469,7 +1479,8 @@
     const body = `<div class="mn-section-label"><span>${((v0) => globalThis.PlatformLanguage?.htmlText("money","m_2c563831005360",`${v0} categories `,{v0}) ?? `${v0} categories `)(escapeHtml(term('expense')))}<i class="fas fa-circle-info mn-help" tabindex="0" data-fm-tooltip="${escapeHtml('Categories sort and filter the ledger. Rename any, hide the ones you do not use, or add your own. Entries keep their category.')}"></i></span><button type="button" class="mn-btn small" data-money-category-add><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_c807a71e1c06f5","Add") ?? "Add")}</button></div>
       <div class="mn-list" data-money-category-list>${rows}</div>
       <div class="mn-section-label"><span>${escapeHtml(term('receipts'))}</span></div>
-      <div class="mn-list" data-money-receipt-settings>${receiptSettingRows(modal.receipts || receiptSettings())}</div>`;
+      <div class="mn-list" data-money-receipt-settings>${receiptSettingRows(modal.receipts || receiptSettings())}</div>
+      ${recordRequiredRowsHtml(modal.recordRequired || recordPaymentRequired())}`;
     const foot = `<button type="button" class="mn-btn" data-money-modal-close>${(globalThis.PlatformLanguage?.htmlText("money","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="button" class="mn-btn primary" data-money-settings-save ${busyAttr()}><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`;
     return modalFrame({ title:(globalThis.PlatformLanguage?.text("money","m_7d461dc7d355cc","Settings") ?? "Settings"), icon:'fa-gear', body, foot });
   }
@@ -1483,6 +1494,20 @@
       row('require_time', (globalThis.PlatformLanguage?.text("money","m_f28c8b20aa8156","Require a purchase time") ?? "Require a purchase time"), (globalThis.PlatformLanguage?.text("money","m_98318e06320f96","A receipt without a purchase time cannot be applied.") ?? "A receipt without a purchase time cannot be applied.")),
       row('auto_categorize', (globalThis.PlatformLanguage?.text("money","m_45d6040e90a537","Suggest expense lists automatically") ?? "Suggest expense lists automatically"), (globalThis.PlatformLanguage?.text("money","m_a524ed5f8b6e79","New receipts come with their expense lists picked from the total. Off: you choose every list yourself.") ?? "New receipts come with their expense lists picked from the total. Off: you choose every list yourself."))
     ].join('');
+  }
+
+  // Recording payments (GP-481): for each kind of payment, which details must be filled in. Kinds and details are the
+  // payment intake's; anything not turned on here is optional.
+  function recordRequiredRowsHtml(required){
+    const intake = rootWindow.FirstMatePaymentIntake;
+    if (!Array.isArray(intake?.recordKinds) || !Array.isArray(intake?.recordFields)) return '';
+    const rows = intake.recordKinds.map((kind) => {
+      const list = Array.isArray(required?.[kind.id]) ? required[kind.id] : [];
+      const chips = intake.recordFields.filter((field) => !field.kinds || field.kinds.includes(kind.id)).map((field) => `<button type="button" class="mn-req-chip" data-money-record-required="${escapeHtml(`${kind.id}:${field.id}`)}" aria-pressed="${list.includes(field.id) ? 'true' : 'false'}">${escapeHtml(field.label)}</button>`).join('');
+      return `<div class="mn-list-row mn-record-req"><strong>${escapeHtml(kind.label)}</strong><div class="mn-req-chips" role="group" aria-label="${escapeHtml(`Required for ${kind.label}`)}">${chips}</div></div>`;
+    }).join('');
+    return `<div class="mn-section-label"><span>${(globalThis.PlatformLanguage?.htmlText("money","m_d996f05b319bfc","Recording payments ") ?? "Recording payments ")}<i class="fas fa-circle-info mn-help" tabindex="0" data-fm-tooltip="${escapeHtml('When someone records a payment taken outside FirstMate (Take a Payment, Record existing payment), the details turned on here must be filled in for that kind of payment. Everything else is optional.')}"></i></span></div>
+      <div class="mn-list" data-money-record-settings>${rows}</div>`;
   }
 
   function autopayModalHtml(){
@@ -1567,9 +1592,13 @@
       const clearedAt = cleanText(source.cleared_at);
       const reconcilable = ['settled', 'partially_refunded', 'refunded'].includes(cleanText(source.status || 'settled'));
       const refundable = Math.max(0, cents(source.amount_cents) - cents(source.refunded_cents));
-      facts = [fact('Received', shortDate(row.at)), fact('Method', row.title), fact('Status', titleText(row.status)), fact('Refunded', money(source.refunded_cents || 0)), fact('Cleared', clearedAt ? shortDate(clearedAt) : 'No'), fact('Reference', row.id)];
-      if (manage && modal.action === 'refund') extra = refundFormHtml(row, refundable);
-      else if (manage && modal.action === 'reallocate') extra = reallocateFormHtml(row);
+      const payer = cleanText(source.metadata?.payer);
+      const checkNumber = cleanText(source.method?.check_number, source.metadata?.check_number);
+      facts = [fact('Received', shortDate(row.at)), fact('Method', row.title), payer ? fact('Paid by', payer) : '', checkNumber ? fact('Check number', checkNumber) : '', fact('Status', titleText(row.status)), fact('Refunded', money(source.refunded_cents || 0)), fact('Cleared', clearedAt ? shortDate(clearedAt) : 'No'), fact('Reference', row.id)];
+      const files = Array.isArray(source.attachments) ? source.attachments.filter((file) => cleanText(file?.media_id)) : [];
+      if (files.length) extra = `<div class="mn-section-label">${(globalThis.PlatformLanguage?.htmlText("money","m_ba22eddea7d225","Receipt or invoice") ?? "Receipt or invoice")}</div><div class="mn-list">${files.map((file) => `<a class="mn-list-row" href="${escapeHtml(rootWindow.PaymentsAPI?.payments?.attachmentUrl?.(orgId(), row.id, file.media_id) || '#')}" target="_blank" rel="noopener"><span class="mn-thumb" aria-hidden="true"><i class="fas ${/pdf/i.test(cleanText(file.content_type)) ? 'fa-file-pdf' : 'fa-file-image'}"></i></span><div><strong>${escapeHtml(cleanText(file.file_name) || 'Receipt')}</strong></div></a>`).join('')}</div>`;
+      if (manage && modal.action === 'refund') extra += refundFormHtml(row, refundable);
+      else if (manage && modal.action === 'reallocate') extra += reallocateFormHtml(row);
       else if (manage) foot = `<button type="button" class="mn-btn mn-spacer" data-money-print-receipt="${escapeHtml(row.id)}"><i class="fas fa-print"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_ab3df34a8730df","Receipt") ?? "Receipt")}</button>
         ${reconcilable ? (clearedAt
           ? `<button type="button" class="mn-btn" data-money-unclear-payment="${escapeHtml(row.id)}" ${busyAttr()} data-fm-tooltip="Reopen bank reconciliation"><i class="fas fa-ban"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_7e8ea8edb916d5","Unmark cleared") ?? "Unmark cleared")}</button>`
@@ -1710,7 +1739,7 @@
     const inline = cleanText(rootWindow.PaymentsAPI?.receipts?.fileUrl?.(orgId(), receipt.id, { inline:true }));
     if (type.startsWith('image/') && inline) return `<img src="${escapeHtml(inline)}" alt="${escapeHtml(receiptTitle(receipt))}">`;
     if ((type.includes('pdf') || name.toLowerCase().endsWith('.pdf')) && inline) return `<div class="mn-receipt-file" data-money-receipt-pdf="${escapeHtml(inline)}"><i class="fas fa-circle-notch fa-spin"></i><span>${(globalThis.PlatformLanguage?.htmlText("money","m_1d41c6e4a787b2","Loading PDF…") ?? "Loading PDF…")}</span></div>`;
-    return `<div class="mn-receipt-file"><i class="fas fa-file-lines"></i><strong>${escapeHtml(name || receiptTitle(receipt))}</strong><span>${(globalThis.PlatformLanguage?.htmlText("money","m_86f098a8f511a9","No preview for this file type.") ?? "No preview for this file type.")}</span>${inline ? `<a href="${escapeHtml(inline)}" target="_blank" rel="noopener">Open file</a>` : ''}</div>`;
+    return `<div class="mn-receipt-file"><i class="fas fa-file-lines"></i><strong>${escapeHtml(name || receiptTitle(receipt))}</strong><span>${(globalThis.PlatformLanguage?.htmlText("money","m_86f098a8f511a9","No preview for this file type.") ?? "No preview for this file type.")}</span>${inline ? `<a href="${escapeHtml(inline)}" target="_blank" rel="noopener">${(globalThis.PlatformLanguage?.htmlText("money","m_4ba7f2cffb9394","Open file") ?? "Open file")}</a>` : ''}</div>`;
   }
 
   let receiptPdfUrl = '';
@@ -1914,6 +1943,15 @@
     layer.querySelectorAll('[data-money-receipt-setting]').forEach((input) => input.addEventListener('change', () => {
       state.modal.receipts = { ...(state.modal.receipts || receiptSettings()), [input.dataset.moneyReceiptSetting]:input.checked };
     }));
+    layer.querySelectorAll('[data-money-record-required]').forEach((button) => button.addEventListener('click', () => {
+      const [kind, field] = cleanText(button.dataset.moneyRecordRequired).split(':');
+      const required = { ...(state.modal.recordRequired || recordPaymentRequired()) };
+      const list = new Set(Array.isArray(required[kind]) ? required[kind] : []);
+      if (list.has(field)) list.delete(field); else list.add(field);
+      required[kind] = [...list];
+      state.modal.recordRequired = required;
+      button.setAttribute('aria-pressed', list.has(field) ? 'true' : 'false');
+    }));
     const readDraft = () => {
       list.querySelectorAll('[data-money-category-row]').forEach((rowNode) => {
         const entry = state.modal.draft[Number(rowNode.dataset.moneyCategoryRow)];
@@ -1936,7 +1974,7 @@
     }));
     layer.querySelector('[data-money-settings-save]')?.addEventListener('click', () => {
       readDraft();
-      void saveMoneySettings(state.modal.draft, state.modal.receipts);
+      void saveMoneySettings(state.modal.draft, state.modal.receipts, state.modal.recordRequired);
     });
   }
 
@@ -1948,7 +1986,7 @@
     return id;
   }
 
-  async function saveMoneySettings(draft, receiptDraft = receiptSettings()){
+  async function saveMoneySettings(draft, receiptDraft = receiptSettings(), recordRequired = recordPaymentRequired()){
     if (!canManageMoney() || moneyMutationBusy()) return;
     if (!rootWindow.PlatformAPI?.branchModules?.save) return showToast((globalThis.PlatformLanguage?.text("money","m_405553670d574e","Settings could not be saved.") ?? "Settings could not be saved."), (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
     const taken = new Set(draft.map((entry) => cleanText(entry.id)).filter(Boolean));
@@ -1959,7 +1997,7 @@
     state.saving = true;
     syncBusy();
     try {
-      const next = { ...(state.moneySettings || {}), expense_categories:categories, receipts:receiptSettings({ receipts:receiptDraft }) };
+      const next = { ...(state.moneySettings || {}), expense_categories:categories, receipts:receiptSettings({ receipts:receiptDraft }), record_payment:{ ...(state.moneySettings?.record_payment || {}), required:recordRequired || {} } };
       const result = await rootWindow.PlatformAPI.branchModules.save(requestedOrgId, branchId(), 'money_settings', next, { kind:'branch_money_settings', source:'project_money_settings' });
       if (requestedOrgId !== orgId()) return;
       state.moneySettings = result?.data || result?.module?.data || next;
@@ -2795,7 +2833,11 @@
   // else is told who can, and can still record a cash or check payment.
   function paymentNotReadyOptions(config){
     const reason = cleanText(config?.not_ready_reason);
-    const record = { label: (globalThis.PlatformLanguage?.text("money","m_e28623b06e54fa","Record a cash or check payment") ?? "Record a cash or check payment"), onClick: () => { closeModal(); openModal({ type:'add_payment' }); } };
+    const record = { label: (globalThis.PlatformLanguage?.text("money","m_e28623b06e54fa","Record a cash or check payment") ?? "Record a cash or check payment"), onClick: () => {
+      if (state.paymentIntakeHandle?.setMethod) { state.paymentIntakeHandle.setMethod('record'); return; }
+      closeModal();
+      openModal({ type:'add_payment' });
+    } };
     const setUp = canSetUpPayments();
     // The tag a guided setup has at its top left, the same as payment setup's own (GP-156).
     const setupBadge = (globalThis.PlatformLanguage?.text("money","m_95c81d9a92d972","Set up payments") ?? "Set up payments");
@@ -2910,6 +2952,13 @@
       contact,
       allowSavedMethods: !!contact,
       allowSavePaymentMethod: true,
+      initialMethod: state.modal?.method === 'record' ? 'record' : '',
+      recordExisting: {
+        required: recordPaymentRequired(),
+        submitLabel: 'Record payment',
+        successTitle: 'Payment recorded',
+        onSubmit: (payment) => recordExistingPayment(payment, contact)
+      },
       primaryColor,
       submitLabel: term('save_collected_payment'),
       successTitle: `${term('collected_payment')} recorded`,
@@ -2973,6 +3022,62 @@
         }
       }
     };
+  }
+
+  // Take a Payment's "Record existing payment" (GP-481): a payment already received (a check, cash, a card run on
+  // another terminal) is recorded as exactly that, the same write the record form always made; nothing is charged.
+  // Its details go on the payment (check number and payer in the method and metadata, the description as its notes)
+  // and a receipt or invoice is attached to it afterwards.
+  async function recordExistingPayment(payment, contact){
+    if (!canManageMoney() || moneyMutationBusy()) throw new Error('You do not have permission to record this payment, or another money change is still saving.');
+    const record = payment.record || {};
+    const kind = cleanText(record.kind) || 'other';
+    const checkNumber = kind === 'check' ? cleanText(record.check_number) : '';
+    const payer = cleanText(record.payer);
+    // Stored as the record form always stored a method label: in English, like the method type beside it.
+    const kindLabel = ({ check:'Check', cash:'Cash', card:'Card', ach:'Bank transfer' })[kind] || 'Other';
+    const requestedOrgId = orgId();
+    const requestedProjectId = projectId();
+    const mutationToken = ++state.mutationToken;
+    state.saving = true;
+    syncBusy();
+    try {
+      const result = await rootWindow.PaymentsAPI.payments.create(requestedOrgId, {
+        project_id: requestedProjectId,
+        branch_id: branchId(),
+        amount_cents: payment.amountCents,
+        kind: 'customer_payment',
+        direction: 'inbound',
+        status: 'settled',
+        allocate: true,
+        method: { type: kind === 'other' ? 'manual' : kind, label: checkNumber ? `${kindLabel} #${checkNumber}` : kindLabel, recorded: true, ...(checkNumber ? { check_number: checkNumber } : {}) },
+        contact_ref: contact || {},
+        notes: cleanText(record.description),
+        ...(cleanText(record.received_at) ? { received_at: cleanText(record.received_at) } : {}),
+        metadata: { recorded_existing: true, source: 'take_payment_record', ...(payer ? { payer } : {}), ...(checkNumber ? { check_number: checkNumber } : {}) }
+      });
+      const saved = result?.payment || result || {};
+      if (record.file && cleanText(saved.id)) {
+        try {
+          await rootWindow.PaymentsAPI.payments.attachFile(requestedOrgId, cleanText(saved.id), record.file);
+        } catch (error) {
+          showToast((globalThis.PlatformLanguage?.text("money","m_d563323c718754","The payment was recorded, but the file could not be attached.") ?? "The payment was recorded, but the file could not be attached."), cleanText(error?.message) || 'Open the payment to try again.', false);
+        }
+      }
+      showToast((globalThis.PlatformLanguage?.text("money","m_3bd14b937bc1c2","Payment recorded.") ?? "Payment recorded."), (globalThis.PlatformLanguage?.text("money","m_b4e54589824dc5","success") ?? "success"));
+      return saved;
+    } finally {
+      if (mutationToken === state.mutationToken && requestedOrgId === orgId() && requestedProjectId === projectId()) {
+        state.saving = false;
+        syncBusy();
+      }
+    }
+  }
+
+  // Which details recording a payment requires, by kind (Money settings, `record_payment.required`; GP-481).
+  function recordPaymentRequired(settings = state.moneySettings){
+    const value = settings?.record_payment?.required;
+    return value && typeof value === 'object' ? value : {};
   }
 
   function mountPaymentIntake(layer){

@@ -17,3 +17,11 @@ test('the profile photo and its Remove badge share one centred wrap', () => {
 test('a phone contact window covers the backdrop at its edges', () => {
   assert.match(source, /\.fm-contact-win\[data-window-mobile="true"\]:not\(\[data-window="minimized"\]\)\{box-shadow:0 0 0 2px #fff\}/);
 });
+
+// GP-509: Projects and Photos & media sit on the same light gray as Docs (.fm-docs-wrap) and the project window.
+test('every contact tab sits on the docs gray', () => {
+  const docs = readFileSync(new URL('../public/libraries/apps/docs/project.js', import.meta.url), 'utf8');
+  const gray = docs.match(/\.fm-docs-wrap\{[^}]*background:(#[0-9a-f]+)/)[1];
+  assert.match(source, new RegExp(`\\.fm-contact-right\\{[^}]*background:${gray}`));
+  assert.doesNotMatch(source, /#eef2f6/);
+});

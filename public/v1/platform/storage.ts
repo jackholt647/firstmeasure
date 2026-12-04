@@ -45,6 +45,7 @@ async function withFileLock<T>(lockPath: string, operation: () => Promise<T>): P
     await rm(lockPath, { recursive: true, force: true });
   }
 }
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -1128,6 +1129,10 @@ async function createOrganizationRecord(input: JsonObject = {}) {
 }
 
 export async function deleteOrganization(orgId: string) {
+  forgetSnapshotReads();
+  try { return await deleteOrganizationUnsnapshotted(orgId); } finally { forgetSnapshotReads(); }
+}
+async function deleteOrganizationUnsnapshotted(orgId: string) {
   // Session replay keeps its own store; its organization data goes with the organization.
   await (await import("../session-replay/storage.js")).deleteReplayOrganization(orgId);
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).deleteOrganization(orgId);
@@ -1249,7 +1254,42 @@ export async function listDocumentFields(orgId: string, collectionValue: string,
   }));
 }
 
+/**
+ * A read-only pass (a board, a report) that reads the same documents and branch
+ * modules many times takes each once: inside `withStorageReadSnapshot`,
+ * readDocument and readBranchModule answer a repeated read from the first one
+ * (a fresh copy each time, errors included), and documents the pass already
+ * listed can be handed in. Any document or branch-module write in the pass
+ * forgets everything read so far.
+ */
+const readSnapshot = new AsyncLocalStorage<Map<string, Promise<unknown>>>();
+export function withStorageReadSnapshot<T>(operation: () => Promise<T>) {
+  return readSnapshot.run(new Map(), operation);
+}
+/**
+ * Inside a snapshot: documents just listed answer later reads of each of them.
+ * They are kept as given (each read still gets its own copy), so the caller must
+ * not change them; copying them here cost 150 ms on a board of 588 projects.
+ */
+export function rememberListedDocuments(orgId: string, collection: string, documents: StoredDocument[]) {
+  const memo = readSnapshot.getStore();
+  if (!memo) return;
+  for (const document of documents) memo.set(snapshotKey("document", orgId, collection, String(document.id)), Promise.resolve(document));
+}
+function snapshotKey(...parts: string[]) { return JSON.stringify(parts); }
+async function snapshotRead<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const memo = readSnapshot.getStore();
+  if (!memo) return read();
+  let pending = memo.get(key) as Promise<T> | undefined;
+  if (!pending) { pending = read(); memo.set(key, pending); }
+  return structuredClone(await pending);
+}
+function forgetSnapshotReads() { readSnapshot.getStore()?.clear(); }
+
 export async function readDocument(orgId: string, collectionValue: string, documentId: string) {
+  return snapshotRead(snapshotKey("document", orgId, collectionValue, documentId), () => readDocumentUncached(orgId, collectionValue, documentId));
+}
+async function readDocumentUncached(orgId: string, collectionValue: string, documentId: string) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readDocument(orgId, collectionValue, documentId) as Promise<StoredDocument>;
   const collection = assertCollection(collectionValue);
   await readOrganization(orgId);
@@ -1266,6 +1306,10 @@ export type UpsertDocumentOptions = {
 };
 
 export async function upsertDocument(orgId: string, collectionValue: string, input: JsonObject = {}, options: UpsertDocumentOptions = {}) {
+  forgetSnapshotReads();
+  try { return await upsertDocumentUnsnapshotted(orgId, collectionValue, input, options); } finally { forgetSnapshotReads(); }
+}
+async function upsertDocumentUnsnapshotted(orgId: string, collectionValue: string, input: JsonObject = {}, options: UpsertDocumentOptions = {}) {
   const saved = isFirstMeasurePostgresEnabled()
     ? await (await postgresStorage()).upsertDocument(orgId, collectionValue, input, options) as StoredDocument
     : await upsertFileDocument(orgId, collectionValue, input, options);
@@ -1273,6 +1317,10 @@ export async function upsertDocument(orgId: string, collectionValue: string, inp
   const data = asObject(input.data);
   if (collectionValue === "users" && saved?.id && ("access_role_ids" in data || "roles" in data || options.replace)) {
     await import("../assignees/base.js").then(({ noteAssigneeTypes }) => noteAssigneeTypes(orgId, { type: "organization_user", id: String(saved.id) })).catch(() => undefined);
+  }
+  // A project's address is looked up once and its point stored, for the projects map (projects/location.ts). Not awaited.
+  if (collectionValue === "projects" && saved?.id) {
+    void import("../projects/location.js").then(({ noteProjectSaved }) => noteProjectSaved(orgId, saved)).catch(() => undefined);
   }
   return saved;
 }
@@ -1374,6 +1422,10 @@ async function upsertFileDocument(orgId: string, collectionValue: string, input:
 }
 
 export async function deleteDocument(orgId: string, collectionValue: string, documentId: string) {
+  forgetSnapshotReads();
+  try { return await deleteDocumentUnsnapshotted(orgId, collectionValue, documentId); } finally { forgetSnapshotReads(); }
+}
+async function deleteDocumentUnsnapshotted(orgId: string, collectionValue: string, documentId: string) {
   const existing = isFirstMeasurePostgresEnabled()
     ? await (await postgresStorage()).deleteDocument(orgId, collectionValue, documentId)
     : await deleteFileDocument(orgId, collectionValue, documentId);
@@ -1496,12 +1548,19 @@ export async function listBranchModules(orgId: string, branchId: string) {
 }
 
 export async function readBranchModule(orgId: string, branchId: string, moduleId: string) {
+  return snapshotRead(snapshotKey("branch_module", orgId, branchId, moduleId), () => readBranchModuleUncached(orgId, branchId, moduleId));
+}
+async function readBranchModuleUncached(orgId: string, branchId: string, moduleId: string) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readBranchModule(orgId, branchId, moduleId) as Promise<BranchModuleDocument>;
   await readOrganization(orgId);
   return await readJsonFile<BranchModuleDocument>(branchModulePath(orgId, branchId || "default", moduleId));
 }
 
 export async function saveBranchModule(orgId: string, branchId: string, moduleId: string, input: JsonObject = {}, options: { replace?: boolean } = {}) {
+  forgetSnapshotReads();
+  try { return await saveBranchModuleUnsnapshotted(orgId, branchId, moduleId, input, options); } finally { forgetSnapshotReads(); }
+}
+async function saveBranchModuleUnsnapshotted(orgId: string, branchId: string, moduleId: string, input: JsonObject = {}, options: { replace?: boolean } = {}) {
   if(moduleId==='priority_fields')input={...input,data:(await import('../priority_fields/contracts.js')).normalizePriorityConfiguration(input.data,branchId || 'default')};
   if(moduleId==='project_configuration' && asObject(input.data).priority_fields!==undefined){
     input={...input,data:{...asObject(input.data),priority_fields:(await import('../priority_fields/contracts.js')).normalizePriorityFields(asObject(input.data).priority_fields)}};

@@ -9,9 +9,9 @@
  * The viewer owns filtering and opening a project; this file only draws what it
  * is given. The map fills the viewer's whole content area: the viewer's header
  * floats over its top and sets --pm-top to the height it covers, so the tray,
- * the controls and the camera framing start below it. Locations come from the project record (pins or lat/lng); a project
- * without one is geocoded in this browser and cached in localStorage (see
- * docs/optimization-backlog.md, "Projects map geocodes addresses in the browser").
+ * the controls and the camera framing start below it. Locations come from the project record (pins or lat/lng); the
+ * server looks up an address once and stores its point on the project (public/v1/projects/location.ts). A project it
+ * has not placed yet is geocoded in this browser, a few at a time, and cached in localStorage.
  */
 (function(){
   if (window.FirstMateProjectsMap) return;
@@ -25,7 +25,8 @@
   const GEOCODE_CACHE_LIMIT = 2000;
   const GEOCODE_FAILURE_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
   const GEOCODE_SESSION_LIMIT = 250;
-  const GEOCODE_GAP_MS = 140;
+  const GEOCODE_CONCURRENCY = 8;
+  const GEOCODE_RETRY_MS = 2000;
   const CLUSTER_CELL_PX = 54;
   const CLUSTER_MAX_ZOOM = 14;
   const FOCUS_ZOOM = 16;
@@ -232,6 +233,7 @@
     geocodeQueue: [],
     geocodePending: new Set(),
     geocodeRunning: false,
+    geocodeInFlight: 0,
     geocodeCount: 0,
     geocoder: null,
     refreshTimer: 0
@@ -371,16 +373,20 @@
     }
     runGeocoder();
   }
+  // A few lookups at a time: one after another, a few hundred addresses took most of a minute.
+  // Projects the server has already placed never get here (public/v1/projects/location.ts).
   async function runGeocoder(){
     if (state.geocodeRunning || !state.geocodeQueue.length) return;
     if (!window.google?.maps?.Geocoder) return;
     state.geocodeRunning = true;
+    state.geocodeInFlight = 0;
     renderTrayHead();
     state.geocoder = state.geocoder || new window.google.maps.Geocoder();
-    try {
+    const lane = async () => {
       while (state.geocodeQueue.length && state.geocodeCount < GEOCODE_SESSION_LIMIT && state.root?.isConnected) {
         const address = state.geocodeQueue.shift();
         state.geocodeCount += 1;
+        state.geocodeInFlight += 1;
         let point = null;
         let retry = false;
         try {
@@ -390,16 +396,21 @@
         } catch (error) {
           const code = String(error?.code || error?.message || '');
           retry = /OVER_QUERY_LIMIT|UNKNOWN_ERROR/i.test(code);
+        } finally {
+          state.geocodeInFlight -= 1;
         }
-        if (retry) { state.geocodeQueue.push(address); await wait(2000); continue; }
+        if (retry) { state.geocodeQueue.push(address); await wait(GEOCODE_RETRY_MS); continue; }
         rememberGeocode(address, point);
         state.geocodePending.delete(addressKey(address));
         if (point) applyGeocode(address, point);
         else scheduleRefresh();
-        await wait(GEOCODE_GAP_MS);
       }
+    };
+    try {
+      await Promise.all(Array.from({ length: GEOCODE_CONCURRENCY }, lane));
     } finally {
       state.geocodeRunning = false;
+      state.geocodeInFlight = 0;
       if (!state.geocodeQueue.length || state.geocodeCount >= GEOCODE_SESSION_LIMIT) {
         state.geocodeQueue.forEach((address) => state.geocodePending.delete(addressKey(address)));
         state.geocodeQueue = [];
@@ -684,7 +695,7 @@
     const locating = state.geocodeRunning || state.geocodeQueue.length;
     sub.innerHTML = `${locating ? '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>' : ''}<span></span>`;
     const subText = sub.querySelector('span');
-    if (locating) subText.textContent = ((v0) => globalThis.PlatformLanguage?.text("projects","m_657063d3eb6d4c",`Locating ${v0} addresses…`,{v0}) ?? `Locating ${v0} addresses…`)(state.geocodeQueue.length + 1);
+    if (locating) subText.textContent = ((v0) => globalThis.PlatformLanguage?.text("projects","m_657063d3eb6d4c",`Locating ${v0} addresses…`,{v0}) ?? `Locating ${v0} addresses…`)(state.geocodeQueue.length + Math.max(1, state.geocodeInFlight));
     else if (!visible.length) subText.textContent = '';
     else if (missing) subText.textContent = ((v0,v1) => globalThis.PlatformLanguage?.text("projects","m_bb6033be5beecd",`${v0} on the map · ${v1} without a location`,{v0,v1}) ?? `${v0} on the map · ${v1} without a location`)(located,missing);
     else subText.textContent = (globalThis.PlatformLanguage?.text("projects","m_fd6f1fb0ffdb94","All on the map") ?? "All on the map");
@@ -922,7 +933,19 @@
   function revealRow(id){
     if (!state.trayOpen) return;
     const row = state.root?.querySelector(`.pm-row[data-id="${CSS.escape(id)}"]`);
-    row?.scrollIntoView({ block:'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    const list = row?.closest('.pm-list');
+    if (!row || !list) return;
+    // GP-489: the row's sticky stage header covers the top of the list, so the row must land
+    // below it (scrollIntoView only keeps it inside the list, where a stage's only row hides).
+    const head = row.parentElement?.querySelector(':scope > .pm-group-head');
+    // A stuck header sits at the list's padding edge plus its own `top`.
+    const covered = head ? Math.max(0, (parseFloat(getComputedStyle(list).paddingTop) || 0) + (parseFloat(getComputedStyle(head).top) || 0) + head.offsetHeight) : 0;
+    const listTop = list.getBoundingClientRect().top + list.clientTop;
+    const box = row.getBoundingClientRect();
+    const top = listTop + covered + 4;
+    const bottom = listTop + list.clientHeight - 4;
+    const delta = box.top < top ? box.top - top : box.bottom > bottom ? Math.min(box.bottom - bottom, box.top - top) : 0;
+    if (Math.abs(delta) >= 1) list.scrollTo({ top:list.scrollTop + delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }
 
   function select(id, options = {}){

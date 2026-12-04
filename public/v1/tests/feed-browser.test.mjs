@@ -49,10 +49,20 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   const cols=()=>page.locator('.pf-feed-grid').first().evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
   const tileBounds=()=>page.evaluate(()=>{
    const scroll=document.querySelector('[data-feed-scroll]');
-   const overflowing=[...document.querySelectorAll('.pf-feed-grid>article')].flatMap(card=>[...card.querySelectorAll('.pf-feed-activity-copy,.pf-note,.pf-note-measure,.pf-feed-list-project')].filter(child=>child.getBoundingClientRect().right>card.getBoundingClientRect().right+1).map(child=>child.className));
+   const overflowing=[...document.querySelectorAll('.pf-feed-grid>article')].flatMap(card=>[...card.querySelectorAll('.pf-tile-caption,.pf-tile-what,.pf-tile-customer,.pf-tile-address,.pf-feed-activity-copy,.pf-note,.pf-note-measure,.pf-feed-list-project')].filter(child=>child.getBoundingClientRect().right>card.getBoundingClientRect().right+1).map(child=>child.className));
    return {horizontalOverflow:scroll.scrollWidth>scroll.clientWidth+1,overflowing};
   });
   const assertTileBounds=async name=>assert.deepEqual(await tileBounds(),{horizontalOverflow:false,overflowing:[]},`${name} content stays within its tile`);
+  // GP-519: Mosaic is the first view and the default; each tile is its picture plus who, when, the customer and the address.
+  await page.waitForFunction(()=>document.querySelector('.pf-wrap')?.dataset.density==='mosaic');
+  assert.deepEqual(await page.locator('.pf-density [data-density]').evaluateAll(b=>b.map(e=>e.getAttribute('aria-label'))),['Mosaic','List','Small tiles','Large tiles','Posts']);
+  const tileCopy=await page.locator('.pf-feed-grid>.pf-tile').allTextContents();
+  assert.ok(tileCopy.length && tileCopy.every(text=>!/uploaded a|added a photo|added a note|\u2014/.test(text)),'tiles say no sentence about an upload and no em dash: '+tileCopy.join(' | '));
+  const mediaTile=page.locator('.pf-feed-media-card').first();
+  assert.equal(await mediaTile.locator('.pf-tile-actor strong').textContent(),'Sam Rivera');
+  assert.equal(await mediaTile.locator('.pf-tile-customer').textContent(),'Oak Street renovation');
+  assert.equal(await mediaTile.locator('.pf-tile-address').textContent(),'104 Oak Street');
+  await page.getByRole('button',{name:'Small tiles',exact:true}).click();
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.pf-feed-grid')).gridTemplateColumns.split(' ').length===8);
   await page.waitForFunction(()=>document.querySelector('.pf-feed-note-card'));
   await page.waitForTimeout(100);

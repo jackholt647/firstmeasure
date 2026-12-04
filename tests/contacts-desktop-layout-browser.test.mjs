@@ -1,0 +1,98 @@
+// GP-497: on desktop My Contacts never scrolls sideways. The list fits the width it gets (the panel is narrower than
+// the window when the assistant is docked): with room a row shows project chips, short of room the Projects column is
+// a count that opens the projects as tiles under the row, and narrower still phone and email move under the name.
+// Tiles show at least two columns at the reporter's width. Runs the real contacts app in Chromium against a stubbed
+// portal, the list placed in a box as wide as the panel.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const read = (file) => readFileSync(new URL(`../public/libraries/${file}`, import.meta.url), 'utf8');
+
+const PORTAL_STUB = `
+  window.__route = { tab:'contacts', contactView:window.__view };
+  localStorage.setItem('fm_contacts_view_v2', window.__view);
+  window.Portal = {
+    cfg:{ orgId:'org_test' }, util:{ hasPerm:() => true }, ui:{ showToast(){} },
+    appFlags:{ current:() => ({}), has:() => true, load:async () => {} },
+    apps:{ registerPortalApp(app){ window.__contactsApp = app; }, unregisterPortalApp(){} },
+    tabs:{ renderTabs(){}, activateTab(){} },
+    navigation:{ read:() => ({ ...window.__route }), push(){}, replace(){}, backOrClose(){}, registerHandler(){ return () => {}; }, registerSchema(){} }
+  };
+  const people = ['Alexis Holloway','Avery Kelly','Blair Pruitt','Cameron Price'];
+  const contacts = people.map((name, index) => ({ id:'contact_' + index, name, email:name.toLowerCase().replace(' ', '.') + '.1170@example.com', phone:'513-555-11' + (70 + index) }));
+  const documents = [];
+  people.forEach((name, index) => { for (let n = 0; n < index + 1; n += 1) documents.push({ id:'project_' + index + '_' + n, data:{ title:name.split(' ')[1] + ' — Roof replacement ' + n, address:(417 + n) + ' McAlpin Avenue, Cincinnati, OH 45220', contacts:[{ id:'contact_' + index }] } }); });
+  window.PlatformAPI = {
+    projects:{ list:async () => ({ documents }) },
+    contacts:{ listAll:async () => contacts, settings:async () => ({ settings:{ tags:[] } }) }
+  };`;
+
+async function open(browser, view, panelWidth){
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('https://contacts.test/**', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head></head><body style="margin:0"><main class="main"><div id="mainPanels" style="height:860px;overflow:auto"><div id="contactsRoot" style="width:${panelWidth}px;height:840px"></div></div></main></body></html>` }));
+  await page.goto('https://contacts.test/portal/');
+  await page.addScriptTag({ content: `window.__view = ${JSON.stringify(view)};` + PORTAL_STUB });
+  await page.addScriptTag({ content: read('apps/contacts/app.js') });
+  await page.waitForFunction(() => window.__contactsApp, null, { timeout: 5000 });
+  await page.evaluate(() => window.__contactsApp.mount(document.getElementById('contactsRoot')));
+  await page.waitForSelector(view === 'list' ? '.ct-table-row' : '.ct-card');
+  return { page, errors };
+}
+
+const overflow = (page) => page.evaluate(() => {
+  const body = document.querySelector('.ct-body'), panels = document.getElementById('mainPanels');
+  return { body: body.scrollWidth - body.clientWidth, panels: panels.scrollWidth - panels.clientWidth };
+});
+
+test('desktop list fits every width and collapses projects to a count that opens them', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    for (const width of [1400, 900, 620, 480]) {
+      const { page, errors } = await open(browser, 'list', width);
+      assert.deepEqual(await overflow(page), { body: 0, panels: 0 }, `no sideways scroll at ${width}px`);
+      const shown = await page.evaluate(() => {
+        const row = document.querySelectorAll('.ct-table-row')[3], visible = (selector) => !!row.querySelector(selector)?.getClientRects().length;
+        return { chips: visible('.ct-list-projects .ct-chip'), count: visible('.ct-list-count button'), email: visible('.ct-list-email'), line: visible('.ct-list-line') };
+      });
+      if (width >= 1400) assert.deepEqual(shown, { chips: true, count: false, email: true, line: false }, 'wide: chips');
+      else if (width >= 620) assert.deepEqual(shown, { chips: false, count: true, email: true, line: false }, `${width}px: a project count`);
+      else assert.deepEqual(shown, { chips: false, count: true, email: false, line: true }, `${width}px: phone and email under the name`);
+      if (width === 900) {
+        // Cameron Price has four projects: the count opens them as tiles under the row, and closes them again.
+        const row = page.locator('.ct-table-row').filter({ hasText: 'Cameron Price' });
+        await row.locator('.ct-list-count button').click();
+        const opened = page.locator('.ct-table-row').filter({ hasText: 'Cameron Price' });
+        assert.equal(await opened.locator('.ct-list-drawer .ct-project-row').count(), 4);
+        assert.equal(await opened.locator('.ct-list-count button').getAttribute('aria-expanded'), 'true');
+        assert.deepEqual(await overflow(page), { body: 0, panels: 0 }, 'opened projects fit too');
+        await opened.locator('.ct-list-count button').click();
+        assert.equal(await page.locator('.ct-list-drawer').count(), 0);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
+test('desktop tiles: two columns at the reporter width, projects as a short list', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors } = await open(browser, 'tiles', 620);
+    assert.deepEqual(await overflow(page), { body: 0, panels: 0 });
+    const tiles = await page.evaluate(() => ({
+      columns: getComputedStyle(document.querySelector('.ct-grid')).gridTemplateColumns.split(' ').length,
+      rows: [...document.querySelectorAll('.ct-card')].map((card) => card.querySelectorAll('.ct-project-list > *').length),
+      more: document.querySelector('.ct-card:last-child .ct-more')?.textContent.replace(/\s+/g, ' ').trim()
+    }));
+    assert.ok(tiles.columns >= 2, `at least two columns (got ${tiles.columns})`);
+    assert.deepEqual(tiles.rows, [1, 2, 3, 3], 'up to three entries, no empty placeholders');
+    assert.match(tiles.more, /2 more/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

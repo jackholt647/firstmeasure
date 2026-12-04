@@ -35,3 +35,30 @@ test('a settings change (moving sides) never closes an open docked assistant', (
   assert.match(SOURCE, /dockFollowTab\(\{ keepOpen:true \}\);/);
   assert.match(SOURCE, /else if \(!want && target\.isOpen\(\) && !keepOpen\) target\.close\(\);/);
 });
+
+// GP-504: in a window tab, the docked agent pushes only the content beside it. Side-by-side siblings (the Schedule
+// tab's calendar and its To place column) give up its width once, through the one on its side.
+test('the window dock pushes only the sibling on its side of a row', () => {
+  assert.match(SOURCE, /return besideOnly\(headerSiblings\(header, panel\), near\);/);
+  assert.match(SOURCE, /const targets = targetsOf\(panel, header, near\);/);
+  assert.match(SOURCE, /return near === 'left' \? o\.right <= box\.left \+ 1 : o\.left >= box\.right - 1;/);
+});
+
+// GP-504: the dock narrows the Portal tab's scroll area (a margin), not its panel, so the body's layout answers to
+// the scroll's own width.
+test('the Portal tab lays its body out by the width the dock leaves it', () => {
+  const portal = readFileSync(new URL('../public/libraries/apps/customer-portal/project.js', import.meta.url), 'utf8');
+  assert.match(portal, /\.cpo-scroll\{[^}]*container:cpo-body \/ inline-size\}/);
+  assert.match(portal, /@container cpo-body \(max-width: 724px\)\{\s*\.cpo-body\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.doesNotMatch(portal, /@container cpo \([^)]*\)\{[^}]*\.cpo-body\{/);
+});
+
+// GP-513: docked beside an app (or in a window's tab) the greeting's replies are that tab's suggested questions
+// (guided_tab_faqs, through FirstMateGuides.attachAssistant's onQuestions), patched in place when the tab changes;
+// the fixed questions only where the tab has none. One set shows: the strip waits while the greeting is up.
+test('the docked greeting offers the open tab\'s questions as its replies', () => {
+  assert.match(SOURCE, /onQuestions: \(\) => patchOpenerReplies\(\)/);
+  assert.match(SOURCE, /const fromTab = dockedBesideApp\(\) \? array\(tabQuestions\?\.current\?\.\(\)\?\.questions\) : \[\];/);
+  assert.match(SOURCE, /if \(faq\) \{ if \(!state\.pending\) tabQuestions\?\.answer\?\.\(faq\.dataset\.fmaFaq\); return; \}/);
+  assert.match(SOURCE, /\[data-fma-opener-shown\] \.gx-faqs-wrap\{display:none!important;\}/);
+});

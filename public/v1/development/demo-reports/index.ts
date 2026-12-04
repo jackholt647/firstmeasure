@@ -59,6 +59,8 @@ export type AttachDemoReportOptions = {
   render?: boolean;
   /** Publish `measurement.report.ordered/completed` work events (default false: the history writes dated activity). */
   events?: boolean;
+  /** Copy the report again even when the project already links it (repair: its dates and files). */
+  relink?: boolean;
 };
 
 function requireDevelopment() {
@@ -158,17 +160,19 @@ export async function attachDemoReport(ctx: PlatformAuthContext, projectId: stri
   const project = await readDocument(orgId, "projects", projectId);
   const data = obj(project.data);
   const linked = obj(data.measurement_project || data.measurement);
-  if (text(obj(obj(obj(linked.raw).manifest)[DEMO_REPORT_MARK]).key) === key) {
+  if (!options.relink && text(obj(obj(obj(linked.raw).manifest)[DEMO_REPORT_MARK]).key) === key) {
     return { reportId: text(linked.id), key, created: false };
   }
 
   const storage = await import("../../firstmeasure/storage.js");
   const source = obj(await storage.readManifest(entry.corpusId));
+  const completedAt = new Date(options.completedAt || Date.now()).toISOString();
+  const orderedAt = new Date(options.orderedAt || Date.parse(completedAt) - 60 * 60 * 1000).toISOString();
+  const orderedBy = { id: text(options.orderedBy?.id || ctx.userId), email: text(options.orderedBy?.email || ctx.identity?.email), name: text(options.orderedBy?.name) };
   const reportId = `${shortHash(`demo-report:${orgId}:${projectId}:${key}`)}${"0".repeat(8)}`;
 
-  // The order's files go through this process's FirstMeasure storage folder (createProject and saveManifest write
-  // there even when Postgres and Spaces hold the data). Check it before the project names the order: a host that
-  // cannot write it (dev legacy on 2026-12-04, a root-owned folder under a service running as firstmeasure) left 324
+  // The order's files go through this process's FirstMeasure storage folder. Check it before the project names the
+  // order: a root-owned folder under a service running as firstmeasure (dev legacy and worker, 2026-12-04) left 324
   // demo projects linking orders that were never created.
   try {
     await storage.ensureFirstMeasureStorage();
@@ -177,103 +181,79 @@ export async function attachDemoReport(ctx: PlatformAuthContext, projectId: stri
     throw Object.assign(new Error(`FirstMeasure storage is not writable by this process (${(error as Error).message}); no report was attached.`), { code: "firstmeasure_storage_unwritable", cause: error });
   }
 
-  // Link first: an open portal mirrors any FirstMeasure order no platform project links (portal/scripts/core.js,
-  // existingPlatformProjectsByMeasurementKey) into a new project, so the project names the order before the order
-  // exists. The full link below replaces this one once the files are copied; if the order is not finished, the
-  // project's previous link is put back, so a project never names an order that does not exist.
-  // A stub an earlier attach left (before this check existed) counts as no link.
-  const ownStub = text(linked.id) === reportId && !text(data.report_url).includes(reportId);
-  const previous = ownStub ? { measurement_project_id: null, measurement_project: null } : { measurement_project_id: data.measurement_project_id ?? null, measurement_project: data.measurement_project ?? null };
-  let stubbed = ownStub;
-  if (text(linked.id) !== reportId) {
-    const current = await readDocument(orgId, "projects", projectId);
-    await upsertDocument(orgId, "projects", {
-      id: projectId, expected_revision: Number(current.revision),
-      data: { measurement_project_id: reportId, measurement_project: { id: reportId, project_id: reportId, folder: reportId, status: "processing" } }
-    }, { mustExist: true });
-    stubbed = true;
-  }
+  // A project never keeps a link to an order that was not made: if anything below fails, the project's earlier link
+  // (or none) is put back and the error goes to the caller, whose repair copies the report again.
+  let linkedFirst = false;
+  let created = true;
+  let saved!: Awaited<ReturnType<typeof upsertDocument>>;
+  let before: Obj = {};
+  let manifest!: Awaited<ReturnType<typeof storage.readManifest>>;
   try {
-    return await completeDemoReport(ctx, projectId, entry, reportId, key, source, options);
+    // Link first: an open portal mirrors any FirstMeasure order no platform project links (portal/scripts/core.js,
+    // existingPlatformProjectsByMeasurementKey) into a new project, so the project names the order before the order
+    // exists. The full link below replaces this one once the files are copied.
+    if (text(linked.id) !== reportId) {
+      linkedFirst = true;
+      const current = await readDocument(orgId, "projects", projectId);
+      await upsertDocument(orgId, "projects", {
+        id: projectId, expected_revision: Number(current.revision),
+        data: { measurement_project_id: reportId, measurement_project: { id: reportId, project_id: reportId, folder: reportId, status: "processing" } }
+      }, { mustExist: true });
+    }
+
+    // The order: the corpus property under this organization, ordered by its own person. The same id on a retry.
+    try {
+      await storage.createProject({
+        id: reportId, address: entry.address, project_type: text(source.project_type) || "residential",
+        lat: entry.lat, lng: entry.lng, pins: Array.isArray(source.pins) ? source.pins : [], components: obj(source.components),
+        radius_meters: source.radius_meters, complexity: source.complexity, include_gutter_measurements: source.include_gutter_measurements === true,
+        organization_ref: { id: orgId }, owner_ref: orderedBy, issuer: { name: orderedBy.name, email: orderedBy.email },
+        status: "development_copying", report_mode: "full", report_release_hold_enabled: false
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "project_already_exists") throw error;
+      created = false;
+    }
+    const names = new Set((await storage.listProjectFiles(entry.corpusId)).filter((file) => file.size > 0).map((file) => file.name));
+    for (const name of [...DEMO_REPORT_FILES, ...DEMO_REPORT_PDFS]) {
+      if (!names.has(name)) continue;
+      let content = (await storage.readArtifact(entry.corpusId, name)).content as Buffer;
+      if (name === "pdf_state.json") content = Buffer.from(JSON.stringify({ ...JSON.parse(content.toString("utf8")), folderId: reportId }));
+      await storage.saveArtifact(reportId, name, content);
+    }
+    const current = await storage.readManifest(reportId);
+    const timestamps = { ...obj(current.timestamps), created_at: orderedAt, queued_at: orderedAt, started_at: orderedAt, uploaded_at: completedAt, completed_at: completedAt, updated_at: completedAt };
+    // saveManifest publishes nothing: the project link below decides what is published and when.
+    await storage.saveManifest(reportId, {
+      ...current, status: "completed", submission_status: "submitted", delivery_hold_status: "released",
+      created_at: orderedAt, completed_at: completedAt, uploaded_at: completedAt, timestamps,
+      solar_imagery_date: source.solar_imagery_date, solar_imagery_quality: source.solar_imagery_quality, height_map_quality: source.height_map_quality,
+      development_report: true, [DEMO_REPORT_MARK]: { key, corpus_version: obj(source[DEMO_CORPUS_MARK]).version ?? 1 },
+      report_release_hold_enabled: false
+    });
+    if (options.render !== false) await queueDemoReportRender(reportId, { date: completedAt }).catch((error) => console.warn("Queueing a demo report render failed", reportId, error));
+
+    // The project's side of a completed order, as the project window writes it (portal/scripts/core.js
+    // platformProjectFromFirstMeasure): the link, the files, and the report's manifest as raw.
+    manifest = await storage.readManifest(reportId);
+    const urls = { report_url: artifactUrl(reportId, "Report.pdf"), pdf_url: artifactUrl(reportId, "Report.pdf"), summary_url: artifactUrl(reportId, "Summary.pdf"), xml_url: artifactUrl(reportId, "model_data.xml") };
+    const measurement = {
+      id: reportId, project_id: reportId, folder: reportId, status: "completed", report_mode: "full",
+      include_gutters: manifest.include_gutter_measurements === true, include_instant: false, include_weather_report: false,
+      submitted_at: orderedAt, created_at: orderedAt, completed_at: completedAt, ...urls,
+      raw: { id: reportId, folder: reportId, status: "completed", report_mode: "full", completed_at: completedAt, ...urls, manifest }
+    };
+    // Read again: the project may have moved on while the files were copied (its scope starting, another writer).
+    const latest = await readDocument(orgId, "projects", projectId);
+    before = obj(latest.data);
+    saved = await upsertDocument(orgId, "projects", {
+      id: projectId, expected_revision: Number(latest.revision),
+      data: { measurement_project_id: reportId, measurement_project: measurement, measurement, has_report: true, ...urls }
+    }, { mustExist: true });
   } catch (error) {
-    if (stubbed) await unlinkUnfinishedReport(orgId, projectId, reportId, previous).catch((unlinkError) => console.error("Removing an unfinished demo report link failed", projectId, reportId, unlinkError));
+    if (linkedFirst) await restoreDemoReportLink(orgId, projectId, reportId, linked).catch((restoreError) => console.warn("Restoring a demo project's report link failed", projectId, restoreError));
     throw error;
   }
-}
-
-/** Puts back the link a project had before an attach that did not finish, if the project still holds its stub. */
-async function unlinkUnfinishedReport(orgId: string, projectId: string, reportId: string, previous: Obj) {
-  for (let attempt = 1; ; attempt++) {
-    const latest = await readDocument(orgId, "projects", projectId);
-    const data = obj(latest.data);
-    if (text(data.measurement_project_id) !== reportId || text(data.report_url).includes(reportId)) return;
-    try {
-      await upsertDocument(orgId, "projects", { id: projectId, expected_revision: Number(latest.revision), data: previous as JsonObject }, { mustExist: true });
-      return;
-    } catch (error) {
-      if ((error as { code?: string }).code !== "revision_conflict" || attempt >= 4) throw error;
-    }
-  }
-}
-
-/** The order and the project's full link; the project already names `reportId`. */
-async function completeDemoReport(ctx: PlatformAuthContext, projectId: string, entry: CorpusEntry, reportId: string, key: string, source: Obj, options: AttachDemoReportOptions) {
-  const orgId = text(ctx.orgId);
-  const storage = await import("../../firstmeasure/storage.js");
-  const completedAt = new Date(options.completedAt || Date.now()).toISOString();
-  const orderedAt = new Date(options.orderedAt || Date.parse(completedAt) - 60 * 60 * 1000).toISOString();
-  const orderedBy = { id: text(options.orderedBy?.id || ctx.userId), email: text(options.orderedBy?.email || ctx.identity?.email), name: text(options.orderedBy?.name) };
-
-  // The order: the corpus property under this organization, ordered by its own person. The same id on a retry.
-  let created = true;
-  try {
-    await storage.createProject({
-      id: reportId, address: entry.address, project_type: text(source.project_type) || "residential",
-      lat: entry.lat, lng: entry.lng, pins: Array.isArray(source.pins) ? source.pins : [], components: obj(source.components),
-      radius_meters: source.radius_meters, complexity: source.complexity, include_gutter_measurements: source.include_gutter_measurements === true,
-      organization_ref: { id: orgId }, owner_ref: orderedBy, issuer: { name: orderedBy.name, email: orderedBy.email },
-      status: "development_copying", report_mode: "full", report_release_hold_enabled: false
-    });
-  } catch (error) {
-    if ((error as { code?: string }).code !== "project_already_exists") throw error;
-    created = false;
-  }
-  const names = new Set((await storage.listProjectFiles(entry.corpusId)).filter((file) => file.size > 0).map((file) => file.name));
-  for (const name of [...DEMO_REPORT_FILES, ...DEMO_REPORT_PDFS]) {
-    if (!names.has(name)) continue;
-    let content = (await storage.readArtifact(entry.corpusId, name)).content as Buffer;
-    if (name === "pdf_state.json") content = Buffer.from(JSON.stringify({ ...JSON.parse(content.toString("utf8")), folderId: reportId }));
-    await storage.saveArtifact(reportId, name, content);
-  }
-  const current = await storage.readManifest(reportId);
-  const timestamps = { ...obj(current.timestamps), created_at: orderedAt, queued_at: orderedAt, started_at: orderedAt, uploaded_at: completedAt, completed_at: completedAt, updated_at: completedAt };
-  // saveManifest publishes nothing: the project link below decides what is published and when.
-  await storage.saveManifest(reportId, {
-    ...current, status: "completed", submission_status: "submitted", delivery_hold_status: "released",
-    created_at: orderedAt, completed_at: completedAt, uploaded_at: completedAt, timestamps,
-    solar_imagery_date: source.solar_imagery_date, solar_imagery_quality: source.solar_imagery_quality, height_map_quality: source.height_map_quality,
-    development_report: true, [DEMO_REPORT_MARK]: { key, corpus_version: obj(source[DEMO_CORPUS_MARK]).version ?? 1 },
-    report_release_hold_enabled: false
-  });
-  if (options.render !== false) await queueDemoReportRender(reportId, { date: completedAt }).catch((error) => console.warn("Queueing a demo report render failed", reportId, error));
-
-  // The project's side of a completed order, as the project window writes it (portal/scripts/core.js
-  // platformProjectFromFirstMeasure): the link, the files, and the report's manifest as raw.
-  const manifest = await storage.readManifest(reportId);
-  const urls = { report_url: artifactUrl(reportId, "Report.pdf"), pdf_url: artifactUrl(reportId, "Report.pdf"), summary_url: artifactUrl(reportId, "Summary.pdf"), xml_url: artifactUrl(reportId, "model_data.xml") };
-  const measurement = {
-    id: reportId, project_id: reportId, folder: reportId, status: "completed", report_mode: "full",
-    include_gutters: manifest.include_gutter_measurements === true, include_instant: false, include_weather_report: false,
-    submitted_at: orderedAt, created_at: orderedAt, completed_at: completedAt, ...urls,
-    raw: { id: reportId, folder: reportId, status: "completed", report_mode: "full", completed_at: completedAt, ...urls, manifest }
-  };
-  // Read again: the project may have moved on while the files were copied (its scope starting, another writer).
-  const latest = await readDocument(orgId, "projects", projectId);
-  const before = obj(latest.data);
-  const saved = await upsertDocument(orgId, "projects", {
-    id: projectId, expected_revision: Number(latest.revision),
-    data: { measurement_project_id: reportId, measurement_project: measurement, measurement, has_report: true, ...urls }
-  }, { mustExist: true });
 
   // What delivery does for a linked project: the measurements (dataset) and the top-down photo.
   const { publishCompletedFirstMeasureDataset } = await import("../../platform/publication/firstmeasure-datasets.js");
@@ -286,4 +266,70 @@ async function completeDemoReport(ctx: PlatformAuthContext, projectId: string, e
     await saveSatelliteMediaForReport(orgId, [projectId]);
   }
   return { reportId, key, created };
+}
+
+/** Puts back the link a project had before `attachDemoReport` named `reportId`, if it still names it. */
+async function restoreDemoReportLink(orgId: string, projectId: string, reportId: string, previous: Obj) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const current = await readDocument(orgId, "projects", projectId);
+    const data = obj(current.data);
+    if (text(obj(data.measurement_project).id) !== reportId) return;
+    const hadLink = !!text(previous.id);
+    try {
+      await upsertDocument(orgId, "projects", {
+        id: projectId, expected_revision: Number(current.revision),
+        data: { measurement_project_id: hadLink ? text(previous.id) : null, measurement_project: hadLink ? previous : null }
+      }, { mustExist: true });
+      return;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "revision_conflict" || attempt >= 4) throw error;
+    }
+  }
+}
+
+const addressKey = (value: unknown) => text(value).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Demo projects of this organization whose report link names an order that does not exist (a copy that failed before
+ * links were put back on failure) get their corpus report copied again, dated from the project: ordered when the lead
+ * arrived, delivered three hours later, by the project's rep. `projectIds` limits it to those projects and copies
+ * them again even when their order exists (`relink`).
+ */
+export async function repairDemoReportLinks(ctx: PlatformAuthContext, options: { projectIds?: string[]; render?: boolean } = {}) {
+  requireDevelopment();
+  const orgId = text(ctx.orgId);
+  const storage = await import("../../firstmeasure/storage.js");
+  const { listDocuments } = await import("../../platform/storage.js");
+  const byAddress = new Map((await corpus()).map((entry) => [addressKey(entry.address), entry.key]));
+  const only = options.projectIds?.length ? new Set(options.projectIds) : null;
+  const result = { checked: 0, repaired: 0, unlinked: 0, failed: 0, first_error: "" };
+  for (const project of await listDocuments(orgId, "projects")) {
+    const data = obj(project.data);
+    const reportId = text(obj(data.measurement_project).id);
+    if (!reportId || !data.demo_history || (only && !only.has(text(project.id)))) continue;
+    result.checked++;
+    if (!only && await storage.readManifest(reportId).then(() => true, () => false)) continue;
+    const key = byAddress.get(addressKey(data.address));
+    try {
+      if (!key) {
+        // Not a corpus address: there is no report to copy, so the project has no order.
+        await restoreDemoReportLink(orgId, text(project.id), reportId, {});
+        result.unlinked++;
+        continue;
+      }
+      const leadAt = Date.parse(text(data.created_at || project.created_at)) || Date.now();
+      const completedAt = new Date(Math.min(Date.now(), leadAt + 3 * 3_600_000)).toISOString();
+      const repId = text(data.sales_rep_id || data.assigned_user_id);
+      const rep = repId ? obj((await readDocument(orgId, "users", repId).catch(() => null))?.data) : {};
+      await attachDemoReport(ctx, text(project.id), key, {
+        completedAt, orderedAt: new Date(leadAt).toISOString(), relink: true, render: options.render,
+        orderedBy: { id: repId, email: text(rep.email), name: text(rep.name || [rep.first_name, rep.last_name].filter(Boolean).join(" ")) }
+      });
+      result.repaired++;
+    } catch (error) {
+      result.failed++;
+      if (!result.first_error) result.first_error = text((error as Error)?.message || error).slice(0, 300);
+    }
+  }
+  return result;
 }

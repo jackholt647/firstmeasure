@@ -194,7 +194,8 @@
       if (destroyed || !data.state.loaded) return;
       list.setItems(visible());
       list.setSubtitle(subtitle());
-      list.setFilters([{ id:'all', label:t('filter_all', 'All') }, { id:'empty', label:t('filter_no_members', 'No members'), count:data.state.groups.filter((group) => !data.groupMembers(group).length).length }], filter);
+      // GP-498: no All / No members toggle. Only the overview's "with no members" row opens the list filtered, and then the Filter button shows to clear it.
+      list.setFilters([{ id:'all', label:t('filter_all', 'All') }, filter === 'empty' ? { id:'empty', label:t('filter_no_members', 'No members'), count:data.state.groups.filter((group) => !data.groupMembers(group).length).length } : null], filter);
     }
     async function archive(group, anchor){
       const yes = await kit.confirm(anchor, { title:t('archive_confirm', 'Archive {name}?', { name:group.name || group.id }), confirmLabel:t('archive', 'Archive'), tone:'danger' });
@@ -228,10 +229,10 @@
       search:{ placeholder:t('search', 'Search'), onInput(value){ query = value.trim().toLowerCase(); renderList(); } },
       filters:{ items:[{ id:'all', label:t('filter_all', 'All') }], value:filter, onChange(next){ filter = next; renderList(); } },
       actions:[
-        { id:'types', needs:'groups.view', label:t('types', 'Types'), icon:'fa-tags', onClick:(button) => pageKit.typesModal({ kind:'resource_group', opener:button }) },
+        { id:'types', needs:'groups.view', label:t('types', 'Types'), icon:'fa-shapes', onClick:(button) => pageKit.typesModal({ kind:'resource_group', opener:button }) },
         People.paySheets ? { id:'pay_sheets', needs:'pay_sheets', label:t('pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar', onClick:(button) => People.paySheets.openList({ opener:button, assigneeKind:'resource_group' }) } : null, /* pay-sheets-list.js */
         { id:'tags', needs:'groups.edit', label:t('tags', 'Tags'), icon:'fa-tag', onClick:(button) => People.lists.tags({ opener:button }) },
-        can.settings ? { id:'new', needs:'groups.edit', label:t('new_group', 'New {group}', { group:singular().toLowerCase() }), icon:'fa-plus', primary:true, onClick:create } : null
+        can.settings ? { id:'new', needs:'groups.edit', label:t('new', 'New'), name:t('new_group', 'New {group}', { group:singular().toLowerCase() }), tooltip:t('new_group', 'New {group}', { group:singular().toLowerCase() }), icon:'fa-plus', primary:true, onClick:create } : null
       ].filter(Boolean),
       empty:{ icon:kit.ICONS.group, title:t('no_groups_yet', 'No {groups} yet', { groups:plural().toLowerCase() }) },
       row:rowModel,

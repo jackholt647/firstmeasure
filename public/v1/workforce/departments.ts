@@ -38,8 +38,9 @@ export async function readOrganizationDepartments(orgId:string,knownBranchIds?:s
     if(isLegacyCatalog(stored.data))return {...migrateLegacyCatalog(stored.data,knownBranchIds||(await listDocuments(orgId,'branch')).map(b=>b.id)),revision:stored.revision,legacy_token:''};
     return {...departmentCatalogSchema.parse(stored.data),revision:stored.revision,legacy_token:''};
   }
-  const branches=await listDocuments(orgId,'branch');
-  const ids=[DEFAULT_BRANCH_ID,...branches.map(b=>b.id).filter(id=>id!==DEFAULT_BRANCH_ID).sort()];
+  // The caller's branch list (organization-structure.ts) is the same branch documents plus the default.
+  const branchIds=knownBranchIds||(await listDocuments(orgId,'branch')).map(b=>b.id);
+  const ids=[DEFAULT_BRANCH_ID,...[...new Set(branchIds)].filter(id=>id!==DEFAULT_BRANCH_ID).sort()];
   const departments=new Map<string,Department>();
   const evidence:unknown[]=[];
 

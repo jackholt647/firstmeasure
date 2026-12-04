@@ -497,12 +497,29 @@ async function ensureOrg(executor: DbExecutor, orgId: string) {
   if (!result.rowCount) throw notFound("not_found", "The requested platform record was not found.");
   return id;
 }
+// Organization-scoped reads check the organization and read in one round trip
+// (each round trip is a pool checkout): the organization row is joined to what
+// is read, so no row at all means the organization does not exist and a row
+// with a null document means it has nothing that matches. Same answers as
+// ensureOrg followed by the read.
+async function orgScopedDocuments(orgId: string, joinedTable: string, joinCondition: string, values: unknown[], orderBy = "") {
+  const organizationId = sanitizeId(orgId, "organization_id");
+  const result = await queryPostgres<{ document: JsonObject | null }>(
+    `SELECT d.document FROM platform_organizations o LEFT JOIN ${joinedTable} d ON d.organization_id = o.id AND ${joinCondition} WHERE o.id = $1${orderBy ? ` ORDER BY ${orderBy}` : ""}`,
+    [organizationId, ...values]
+  );
+  if (!result.rows.length) throw notFound("not_found", "The requested platform record was not found.");
+  return result.rows.filter((row) => row.document !== null).map((row) => asObject(row.document));
+}
+async function orgScopedDocument(orgId: string, joinedTable: string, joinCondition: string, values: unknown[]) {
+  const [document] = await orgScopedDocuments(orgId, joinedTable, joinCondition, values);
+  if (!document) throw notFound("not_found", "The requested platform record was not found.");
+  return document;
+}
 export async function listDocuments(orgId: string, collectionValue: string) {
   await ensurePostgresPlatformStorage();
   const collection = assertCollection(collectionValue);
-  const id = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);
-  const result = await queryPostgres<DocumentRow>("SELECT document FROM platform_documents WHERE organization_id = $1 AND collection = $2 ORDER BY updated_at DESC", [id, collection]);
-  return result.rows.map((row) => asObject(row.document));
+  return orgScopedDocuments(orgId, "platform_documents", "d.collection = $2", [collection], "d.updated_at DESC");
 }
 /** One query for a collection's documents in every organization, optionally only those whose `data[field]` equals `value`. */
 export async function listDocumentsAcrossOrganizations(collectionValue: string, match?: { field: string; value: string }) {
@@ -531,8 +548,7 @@ export async function listDocumentFields(orgId: string, collectionValue: string,
 export async function readDocument(orgId: string, collectionValue: string, documentId: string) {
   await ensurePostgresPlatformStorage();
   const collection = assertCollection(collectionValue);
-  const id = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);
-  return documentByQuery({ query: queryPostgres } as DbExecutor, "SELECT document FROM platform_documents WHERE organization_id = $1 AND collection = $2 AND id = $3", [id, collection, sanitizeId(documentId, "document_id")]);
+  return orgScopedDocument(orgId, "platform_documents", "d.collection = $2 AND d.id = $3", [collection, sanitizeId(documentId, "document_id")]);
 }
 export async function upsertDocument(orgId: string, collectionValue: string, input: JsonObject = {}, options: { replace?: boolean; createOnly?: boolean; mustExist?: boolean; contactsProjection?: boolean } = {}) {
   await ensurePostgresPlatformStorage();
@@ -583,9 +599,8 @@ export async function readGlobal(orgId: string) {
   // A read takes no row lock: almost every request reads its organization's global document, and a
   // FOR UPDATE here queued them all behind each other across every web node. Only seeding a missing
   // document needs a transaction, and a concurrent seed loses to ON CONFLICT and reads the winner.
-  if (!(await queryPostgres("SELECT 1 FROM platform_organizations WHERE id = $1", [organizationId])).rowCount) throw notFound("not_found", "The requested platform record was not found.");
-  const found = await queryPostgres<DocumentRow>("SELECT document FROM platform_documents WHERE organization_id = $1 AND collection = 'global' AND id = 'global'", [organizationId]);
-  if (found.rows[0]) return asObject(found.rows[0].document);
+  const [existing] = await orgScopedDocuments(organizationId, "platform_documents", "d.collection = 'global' AND d.id = 'global'", []);
+  if (existing) return existing;
   return withPostgresTransaction(async (client) => {
     const now = nowIso();
     const doc = { schema_version: SCHEMA_VERSION, id: "global", organization_id: organizationId, collection: "global", data: {}, metadata: {}, revision: 1, created_at: now, updated_at: now };
@@ -635,13 +650,12 @@ function deriveBranchModuleSummary(moduleId: string, data: JsonObject) {
   return {};
 }
 export async function listBranchModules(orgId: string, branchId: string) {
-  await ensurePostgresPlatformStorage(); const organizationId = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId); const normalizedBranchId = sanitizeId(branchId || "default", "branch_id");
-  const result = await queryPostgres<DocumentRow>("SELECT document FROM platform_branch_modules WHERE organization_id=$1 AND branch_id=$2 ORDER BY id", [organizationId, normalizedBranchId]);
-  return result.rows.map((row) => asObject(row.document));
+  await ensurePostgresPlatformStorage(); const normalizedBranchId = sanitizeId(branchId || "default", "branch_id");
+  return orgScopedDocuments(orgId, "platform_branch_modules", "d.branch_id = $2", [normalizedBranchId], "d.id");
 }
 export async function readBranchModule(orgId: string, branchId: string, moduleId: string) {
-  await ensurePostgresPlatformStorage(); const organizationId = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);
-  return documentByQuery({ query: queryPostgres } as DbExecutor, "SELECT document FROM platform_branch_modules WHERE organization_id=$1 AND branch_id=$2 AND id=$3", [organizationId, sanitizeId(branchId || "default", "branch_id"), sanitizeId(moduleId, "module_id")]);
+  await ensurePostgresPlatformStorage();
+  return orgScopedDocument(orgId, "platform_branch_modules", "d.branch_id = $2 AND d.id = $3", [sanitizeId(branchId || "default", "branch_id"), sanitizeId(moduleId, "module_id")]);
 }
 export async function saveBranchModule(orgId: string, branchId: string, moduleId: string, input: JsonObject = {}, options: { replace?: boolean } = {}) {
   await ensurePostgresPlatformStorage(); const organizationId = sanitizeId(orgId, "organization_id"); const normalizedBranchId = sanitizeId(branchId || "default", "branch_id"); const id = sanitizeId(moduleId, "module_id");
@@ -675,8 +689,8 @@ function imageContentType(format: string) { return format === "jpeg" ? "image/jp
 function imageExt(format: string) { return format === "jpeg" ? "jpg" : format === "png" ? "png" : "webp"; }
 
 export async function readMediaMetadata(orgId: string, mediaId: string) {
-  await ensurePostgresPlatformStorage(); const organizationId = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);
-  return documentByQuery({ query: queryPostgres } as DbExecutor, "SELECT document FROM platform_media WHERE organization_id=$1 AND id=$2", [organizationId, sanitizeId(mediaId,"media_id")]);
+  await ensurePostgresPlatformStorage();
+  return orgScopedDocument(orgId, "platform_media", "d.id = $2", [sanitizeId(mediaId,"media_id")]);
 }
 export async function storeMediaUpload(orgId: string, input: MediaUploadOptions) {
   await ensurePostgresPlatformStorage(); const organizationId = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);

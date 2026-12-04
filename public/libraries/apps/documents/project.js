@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261201-gp397';
+  const FLOWS_VERSION = '20261204-gp512';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -3269,8 +3269,11 @@
       return { measurements: measurementsWidget, line_items: lineItemsWidget, preview: previewWidget, send: sendWidget, present: presentWidget, styles: stylesWidget };
     }
 
-    /** Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. */
-    async function openProposalBuilder(docRecord, workflowRecord, flowId = PROPOSAL_FLOW_ID){
+    /**
+     * Opens the proposal builder on a draft; without the agentic flow library it opens the draft's steps. options.thread:
+     * the conversation it goes on (GP-512: the one in which Documents' New picked the project).
+     */
+    async function openProposalBuilder(docRecord, workflowRecord, flowId = PROPOSAL_FLOW_ID, options = {}){
       state.builderFlowId = cleanText(flowId) || PROPOSAL_FLOW_ID;
       destroyWorkflowView();
       destroyEditor();
@@ -3308,6 +3311,7 @@
           // report" when it ordered one, opened again or not).
           ...((cleanText(flowId) || PROPOSAL_FLOW_ID) === PROPOSAL_FLOW_ID ? { title: pbText('pb_title', 'Generate Proposal') } : {}),
           subject: { document_id: docId },
+          ...(cleanText(options.thread) ? { thread: cleanText(options.thread) } : {}),
           widgets: docFlow ? documentFlowWidgets(docId) : proposalWidgets(docId),
           // A proposal with no measurements orders its report in the same workspace (GP-342, the agentic report order about
           // this project), and comes back to this proposal after.
@@ -3403,6 +3407,25 @@
       if (!made?.doc?.id || state.destroyed) return false;
       state.flowDocIds.add(cleanText(made.doc.id));
       openProposalBuilder(made.doc, made.workflow, flowId);
+      return true;
+    }
+    /**
+     * A document flow started before it had a project (GP-512, the company Documents app's New): its draft on this
+     * project, from the template its switch would use (the proposal's own, else the company's default for the kind), opened
+     * in that flow carrying the conversation the project was picked in (options.thread). False when it could not be made.
+     */
+    async function startDocumentFlow(flowId, options = {}){
+      if (flowId !== PROPOSAL_FLOW_ID && !DOCUMENT_FLOWS[flowId]) return false;
+      await loadPickerData().catch(() => {});
+      const kind = DOCUMENT_FLOWS[flowId];
+      const templates = kind ? [defaultTemplateFor(kind.type, kind.template)] : ['tpl_setup_proposal', firstText(objectValue(libraryProposalTemplate()).id, 'tpl_instant_roofing_detailed')];
+      let made = null;
+      for (const templateId of templates.filter(Boolean)) {
+        try { await startFromTemplate(templateId, { open: false, onCreated: (created) => { made = created; } }); if (made?.doc?.id) break; } catch (error) { /* the next one */ }
+      }
+      if (!made?.doc?.id || state.destroyed) return false;
+      state.flowDocIds.add(cleanText(made.doc.id));
+      await openProposalBuilder(made.doc, made.workflow, flowId, { thread: cleanText(options.thread) });
       return true;
     }
     /** The library's default proposal template, from the picker's data (the setup's fallback). */
@@ -7270,6 +7293,8 @@
         startFromTemplate: (templateId, opts = {}) => startFromTemplate(cleanText(templateId), objectValue(opts)),
         // The agentic documents setup, chained into Generate Proposal (GP-317).
         openAgenticSetup: (opts = {}) => openAgenticSetup(cleanText(objectValue(opts).flowId) || 'documents_setup'),
+        // A document flow whose project was just picked (GP-512): its draft here, the conversation going on (opts.thread).
+        startDocumentFlow: (flowId, opts = {}) => startDocumentFlow(cleanText(flowId), objectValue(opts)),
         // A draft proposal in Generate Proposal (GP-317), or another agentic flow offered for proposals (opts.flowId).
         openProposalBuilder: async (doc, opts = {}) => {
           const record = objectValue(doc);

@@ -93,6 +93,8 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   };
   await Promise.all(Array.from({ length: Math.max(1, input.concurrency ?? 4) }, worker));
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
+  // No project keeps a report link to an order that was never made (a copy that failed in an earlier run or version).
+  await run.step('reports.repair', () => onRealClock(() => reports.repairLinks()));
   return { created, skipped, plan: summary, timings_ms: run.timings, step_counts: run.counts, failures: run.failures, adapters: { company: company.real, reports: reports.real, payments: payments.real }, seconds: Math.round((realTime() - started) / 100) / 10 };
 }
 
@@ -229,7 +231,8 @@ class HistoryRun {
           contacts: [{ first_name: plan.customer.first, last_name: plan.customer.last, name, email: plan.customer.email, phone: plan.customer.phone }],
           address: plan.address.address, title: `${plan.customer.last} — ${scope}`,
           summary: plan.kind === 'repair' ? 'Roof leak / repair request' : `${scope} estimate request`,
-          project_data: { assigned_user_id: rep, sales_rep_id: rep, project_type: 'residential', property_type: 'residential', estimated_value: plan.total, tags: [plan.kind === 'repair' ? 'Repair' : 'Replacement', ...plan.trades.map(t => t[0]!.toUpperCase() + t.slice(1))], demo_history: { key: plan.key, stage: plan.stage } },
+          // A report address carries its point; one with only a street is looked up on save (projects/location.ts).
+          project_data: { ...(Number.isFinite(plan.address.lat) && Number.isFinite(plan.address.lng) ? { lat: plan.address.lat, lng: plan.address.lng } : {}), assigned_user_id: rep, sales_rep_id: rep, project_type: 'residential', property_type: 'residential', estimated_value: plan.total, tags: [plan.kind === 'repair' ? 'Repair' : 'Replacement', ...plan.trades.map(t => t[0]!.toUpperCase() + t.slice(1))], demo_history: { key: plan.key, stage: plan.stage } },
           notification: false
         });
       }));

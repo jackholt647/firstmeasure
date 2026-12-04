@@ -466,9 +466,26 @@
       while (box && box !== panel && !(box.getClientRects().length && box.getBoundingClientRect().height > 0)) box = box.parentElement;
       return box && box !== panel ? box : null;
     }
-    function targetsOf(panel, header){
+    function targetsOf(panel, header, near){
       // No header: the whole panel moves over (padding), and so does anything laid out over it (absolute, inset 0).
       if (!header) return [[panel, 'padding'], ...[...panel.children].filter((child) => child !== drawer && getComputedStyle(child).position === 'absolute' && child.getClientRects().length).map((child) => [child, 'margin'])];
+      return besideOnly(headerSiblings(header, panel), near);
+    }
+    // Siblings side by side (a calendar and its To place column, GP-504): only the one on the column's side moves, and
+    // the rest of the row makes room as it does; pushing each of them would take the column's width again from each.
+    function besideOnly(list, near){
+      const boxes = new Map(list.map(([element]) => [element, element.getBoundingClientRect()]));
+      return list.filter(([element]) => {
+        const box = boxes.get(element);
+        return !list.some(([other]) => {
+          if (other === element || other.parentElement !== element.parentElement) return false;
+          const o = boxes.get(other);
+          if (!o.width || !o.height || o.top >= box.bottom - 1 || o.bottom <= box.top + 1) return false;
+          return near === 'left' ? o.right <= box.left + 1 : o.left >= box.right - 1;
+        });
+      });
+    }
+    function headerSiblings(header, panel){
       const list = [];
       for (let node = header; node && node !== panel; node = node.parentElement) {
         for (let sibling = node.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
@@ -508,7 +525,7 @@
       const floatHost = [...panel.querySelectorAll('[data-fma-dock-edge="float"]')].find((element) => element.getClientRects().length && element.getBoundingClientRect().width >= w + 420);
       if (floatHost) { placeFloating(floatHost, side, w); return; }
       unfloat();
-      const targets = targetsOf(panel, header);
+      const targets = targetsOf(panel, header, near);
       const wanted = new Set(targets.map(([element]) => element));
       for (const element of [...pushedElements.keys()]) if (!wanted.has(element)) restore(element);
       for (const [element, kind] of targets) {
@@ -632,6 +649,7 @@
   // person sends something.
   let draftProject = !projectId && typeof surface.ensureProject === 'function';
   const projectSurface = () => !!projectId || draftProject;
+  let tabQuestions = null;
   let document = surface.container?.ownerDocument || window.document;
   let promoted = false, transferring = false;
   let transferBarrier=Promise.resolve(), releaseTransfer=null;
@@ -1388,7 +1406,9 @@
 
     attachSurfaceWindow(host);
     // Suggested questions for the open tab (docs/architecture/guided-experiences.md).
-    if (!surface.workflow) window.FirstMateGuides?.attachAssistant?.(drawer, { getContext: () => surface.getContext?.() || {}, ask: (text) => { els.input.value = String(text); sendMessage(); } });
+    // Docked beside an app, the greeting offers that app's (or sub-tab's) questions as its replies (GP-513).
+    if (!surface.workflow) tabQuestions = window.FirstMateGuides?.attachAssistant?.(drawer, { getContext: () => surface.getContext?.() || {}, ask: (text) => { els.input.value = String(text); sendMessage(); }, onQuestions: () => patchOpenerReplies() }) || null;
+    new MutationObserver(() => patchOpenerReplies()).observe(drawer, { attributes: true, attributeFilter: ['class'] });
     // A host may draw the composer in its own place, e.g. centred under a whole page (GP-304).
     if (embedded && surface.composerHost) { els.composer.classList.add('fma-composer-hosted'); surface.composerHost.append(els.composer); }
     if (projectSurface()) { q('new').style.display = 'none'; els.searchInput.closest('.fma-nav-search').style.display = 'none'; }
@@ -1876,7 +1896,31 @@
   // A window's agent inside its open tab (project, contact; GP-338) looks the same: the greeting, the questions at the bottom.
   function dockedInWindow(){ return !!els?.drawer?.closest?.('.fma-dock-col'); }
   function openerSurface(){ return !surface.welcome && !surface.suggestions && ((!embedded && !projectSurface()) || dockedInWindow()); }
-  function openerQuestions(){ return projectSurface() ? ['What needs attention in this project?', 'Review this project’s scope, progress and blockers.', 'Summarize recent project activity and suggest next steps.'] : OPENER_QUESTIONS; }
+  // The tab's suggested questions (guided_tab_faqs, FirstMateGuides.attachAssistant): docked beside an app or inside a
+  // window's tab, the greeting offers those (GP-513), asked first, a tour replay last; without any, the fixed ones.
+  const OPENER_MAX = 4;
+  function dockedBesideApp(){ return dockedInWindow() || !!els?.drawer?.classList?.contains('fma-docked'); }
+  function openerQuestions(){
+    const fromTab = dockedBesideApp() ? array(tabQuestions?.current?.()?.questions) : [];
+    if (fromTab.length) {
+      const text = (copy) => globalThis.FirstMateGuides?.copyText?.(copy) || clean(object(copy).text);
+      return [...fromTab].sort((a, b) => Number(a.action === 'play') - Number(b.action === 'play')).slice(0, OPENER_MAX)
+        .map((question) => ({ label: text(question.text), faq: clean(question.id), play: question.action === 'play' })).filter((entry) => entry.label);
+    }
+    return (projectSurface() ? ['What needs attention in this project?', 'Review this project’s scope, progress and blockers.', 'Summarize recent project activity and suggest next steps.'] : OPENER_QUESTIONS).map((label) => ({ label }));
+  }
+  function openerRepliesHtml(){
+    return openerQuestions().map((question) => question.faq
+      ? `<button type="button" class="fma-action" data-fma-faq="${esc(question.faq)}">${question.play ? '<i class="fas fa-circle-play" aria-hidden="true"></i> ' : ''}${esc(question.label)}</button>`
+      : `<button type="button" class="fma-action" data-fma-reply="${esc(question.label)}">${esc(question.label)}</button>`).join('');
+  }
+  /** A tab change while the greeting shows swaps its replies in place; nothing else redraws. */
+  function patchOpenerReplies(){
+    const replies = els?.msgs?.querySelector('.fma-opener-replies');
+    if (!replies) return;
+    const html = openerRepliesHtml();
+    if (replies.dataset.fmaShown !== html) { replies.innerHTML = html; replies.dataset.fmaShown = html; }
+  }
   function openerText(){
     if (embedded) return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener_window', 'How can I help you?') ?? 'How can I help you?';
     return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener', 'Hi, what can I help you with today?') ?? 'Hi, what can I help you with today?';
@@ -1886,7 +1930,7 @@
     if (!said && !openerTimer) openerTimer = setTimeout(sayOpener, 550);
     const typing = globalThis.PlatformLanguage?.htmlText('platform-assistant', 'assistant_typing', 'Typing') ?? 'Typing';
     return `<div class="fma-msg assistant fma-opener${said ? '' : ' fma-typing'}" data-fma-opener${said ? '' : ` role="status" aria-label="${typing}"`}>${said ? esc(openerText()) : '<span></span><span></span><span></span>'}</div>
-      <div class="fma-actions fma-replies fma-opener-replies${said ? '' : ' fma-opener-wait'}">${openerQuestions().map((question) => `<button type="button" class="fma-action" data-fma-reply="${esc(question)}">${esc(question)}</button>`).join('')}</div>`;
+      <div class="fma-actions fma-replies fma-opener-replies${said ? '' : ' fma-opener-wait'}">${openerRepliesHtml()}</div>`;
   }
   function sayOpener(){
     openerTimer = 0; openerSaid = true;
@@ -2094,6 +2138,8 @@
       if (own) { dropChoices(choice.dataset.messageId); try { own(choice.dataset.fmaChoice); } catch (error) { console.warn('[assistant] line choice hook failed', error); } return; }
       surface.workflow?.onChoice?.(choice.dataset.fmaChoice, choice.dataset.messageId); return;
     }
+    const faq = event.target.closest('[data-fma-faq]');
+    if (faq) { if (!state.pending) tabQuestions?.answer?.(faq.dataset.fmaFaq); return; }
     const reply = event.target.closest('[data-fma-reply]');
     if (reply) { if (!state.pending) { els.input.value = reply.dataset.fmaReply; sendMessage(); } return; }
     const suggest = event.target.closest('.fma-suggest');

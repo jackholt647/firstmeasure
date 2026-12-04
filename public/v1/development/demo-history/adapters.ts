@@ -38,6 +38,8 @@ export interface HistoryCompany {
 export interface HistoryReports {
   addresses: DemoAddress[];
   attach: (projectId: string, key: string, options: { completedAt: string; orderedAt?: string; orderedBy?: { id: string; email: string; name: string } }) => Promise<unknown>;
+  /** Copies again the report of any demo project whose link names an order that does not exist (demo-reports). */
+  repairLinks: () => Promise<unknown>;
   real: boolean;
 }
 
@@ -81,19 +83,26 @@ async function fallbackCompany(ctx: PlatformAuthContext): Promise<HistoryCompany
 }
 
 export async function loadReports(ctx: PlatformAuthContext): Promise<HistoryReports> {
-  const mod = await optional<{ demoReportAddresses: () => DemoAddress[] | Promise<DemoAddress[]>; attachDemoReport: (ctx: PlatformAuthContext, projectId: string, key: string, options?: JsonObject) => Promise<unknown> }>('../demo-reports/index.js');
+  const mod = await optional<{ demoReportAddresses: () => DemoAddress[] | Promise<DemoAddress[]>; attachDemoReport: (ctx: PlatformAuthContext, projectId: string, key: string, options?: JsonObject) => Promise<unknown>; repairDemoReportLinks: (ctx: PlatformAuthContext) => Promise<unknown> }>('../demo-reports/index.js');
   // Where the corpus is not present (a local test store), the history still runs on street addresses alone.
   const addresses = mod ? await Promise.resolve(mod.demoReportAddresses()).catch(() => [] as DemoAddress[]) : [];
   // The link write expects the project's revision; the platform worker updates projects as it processes the
-  // history's events, so a conflict is retried (the attach is idempotent: same report id, files and link).
+  // history's events, so a conflict is retried (the attach is idempotent: same report id, files and link). Any other
+  // failure (a file copy to object storage) is tried once more; a failed attach leaves the project's link as it was.
   const attach = async (projectId: string, key: string, options: JsonObject) => {
+    let otherFailures = 0;
     for (let attempt = 1; ; attempt++) {
       try { return await mod!.attachDemoReport(ctx, projectId, key, options); }
-      catch (error: any) { if (error?.code !== 'revision_conflict' || attempt >= 4) throw error; await new Promise((resolve) => setTimeout(resolve, 250 * attempt)); }
+      catch (error: any) {
+        const conflict = error?.code === 'revision_conflict';
+        if (!conflict && ++otherFailures > 1) throw error;
+        if (attempt >= 5) throw error;
+        await new Promise((resolve) => setTimeout(resolve, conflict ? 250 * attempt : 2000));
+      }
     }
   };
-  if (mod && addresses.length) return { addresses, attach: (projectId, key, options) => attach(projectId, key, options as JsonObject), real: true };
-  return { addresses: fallbackAddresses(), attach: async () => null, real: false };
+  if (mod && addresses.length) return { addresses, attach: (projectId, key, options) => attach(projectId, key, options as JsonObject), repairLinks: () => mod.repairDemoReportLinks(ctx), real: true };
+  return { addresses: fallbackAddresses(), attach: async () => null, repairLinks: async () => null, real: false };
 }
 
 const STREETS = ['Reemelin Rd', 'Glenway Ave', 'Harrison Ave', 'Werk Rd', 'Cleves Warsaw Pike', 'Montana Ave', 'Ridge Ave', 'Kenwood Rd', 'Madison Rd', 'Erie Ave', 'Observatory Ave', 'Paxton Ave', 'Beechmont Ave', 'Sutton Ave', 'Linwood Ave', 'Delta Ave', 'Ludlow Ave', 'Clifton Ave', 'Vine St', 'Colerain Ave', 'Galbraith Rd', 'Winton Rd', 'Daly Rd', 'North Bend Rd', 'Cheviot Rd'];

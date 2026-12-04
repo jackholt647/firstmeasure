@@ -73,6 +73,36 @@
   const RELATIVE = [['now-1d', 'the last day'], ['now-7d', 'the last 7 days'], ['now-30d', 'the last 30 days'], ['now-90d', 'the last 90 days'], ['now', 'now'], ['now+1d', 'the next day'], ['now+7d', 'the next 7 days'], ['now+30d', 'the next 30 days']];
   const ME_VALUES = [['$me', 'me']];
 
+  // ---- Views as left-column pins (GP-508) ------------------------------------------
+  // Each saved view is a subview of the CRM (left-column-pins.js): dragged onto the left column it is its own tab, with
+  // the view's icon and name, the view alone and no views menu or settings; until it is unpinned the CRM leaves it out
+  // of its views menu and its default view. The views are the organization's data, so they are declared here from the
+  // last list read (kept on this device so a pin draws before the CRM opens) and the manifest marks `dynamicSubviews`.
+  const APP_ID = 'portal.crm';
+  const pins = () => window.FirstMateLeftColumnPins;
+  const pinsOrg = () => text(window.__APP?.userOrgId || window.__APP?.orgId);
+  const viewsCacheKey = () => `fm:crm:view-pins:${pinsOrg() || 'default'}:${text(window.__APP?.userId || window.Portal?.currentUser?.id) || 'me'}`;
+  let pinnableViews = (() => { try { return arr(JSON.parse(localStorage.getItem(viewsCacheKey()) || '[]')); } catch { return []; } })();
+  // Only the views under "Views" in the views menu (pinned there) are subviews (GP-520): More views and Insights are
+  // left out, except a view someone already dragged onto the left column, so that pin keeps working.
+  function setPinnableViews(views){
+    const next = arr(views).filter((v) => text(v?.id) && !v.hidden).map((v) => ({ id: text(v.id), title: text(v.name) || text(v.id), icon: text(v.definition?.icon) || 'fa-filter', menu: v.pinned === true }));
+    if (same(next, pinnableViews)) return;
+    pinnableViews = next;
+    try { localStorage.setItem(viewsCacheKey(), JSON.stringify(next)); } catch { /* the pins still draw once the CRM opens */ }
+    pins()?.refresh?.();
+  }
+  const menuSubviews = () => {
+    const onLeft = new Set(arr(pins()?.pinnedKeys?.()));
+    return pinnableViews.filter((v) => v.menu || onLeft.has(`${APP_ID}:${v.id.toLowerCase()}`));
+  };
+  window.AppChrome?.registerSubtabs?.(APP_ID, { param:'crmView', icon:'fa-filter', items: menuSubviews });
+  // A pin of a view this device has not seen yet (another device, a new view): read the views once.
+  const appKeys = () => arr(pins()?.pinnedKeys?.()).filter((key) => key.startsWith(`${APP_ID}:`));
+  if (appKeys().some((key) => !pinnableViews.some((v) => `${APP_ID}:${v.id.toLowerCase()}` === key)) && pinsOrg()) {
+    Promise.resolve(api()?.views?.(pinsOrg())).then((r) => { if (r) setPinnableViews(r.views); }, () => {});
+  }
+
   // ---- The app ------------------------------------------------------------------
   function mount(context = {}){
     const root = context.roots?.main || context.root;
@@ -91,7 +121,13 @@
       result: null, offset: 0, loading: false, error: '', search: '',
       selected: new Set(), openRow: '', drawer: null, worklist: null, pop: null, sequence: 0, counts: {}, report: null, reportInput: null
     };
-    const viewById = (id) => state.views.find((v) => v.id === id) || null;
+    const viewById = (id) => state.views.find((v) => v.id === id) || state.views.find((v) => v.id.toLowerCase() === text(id).toLowerCase()) || null;
+    // The view this CRM shows alone because it was opened from its pin, else null (GP-508).
+    const aloneView = (route) => { const id = pins()?.standalone?.(APP_ID, route); return id ? viewById(id) : null; };
+    // Views pinned on their own, left out of the views menu and the default view; none while one is open alone.
+    const pinnedOut = () => (aloneView() ? new Set() : pins()?.pinnedOut?.(APP_ID) || new Set());
+    const shownViews = () => { const out = pinnedOut(); return state.views.filter((v) => !out.has(v.id.toLowerCase())); };
+    const defaultView = () => { const shown = shownViews(); return shown.find((v) => v.pinned) || shown[0] || state.views[0]; };
     const collectionInfo = (id) => arr(state.meta?.collections).find((c) => c.id === id) || { id, label: id };
     // A settings panel that edits conditions over leads (routing, scoring) sets fieldScope to the leads' fields.
     let fieldScope = null;
@@ -116,7 +152,7 @@
       host.innerHTML = `<div class="crm-loading"></div>`;
       try {
         const [meta, views] = await Promise.all([api().meta(orgId), api().views(orgId)]);
-        state.meta = meta; state.views = arr(views.views);
+        state.meta = meta; state.views = arr(views.views); setPinnableViews(state.views);
       } catch (error) {
         // The tab belongs to the CRM app (apps.crm); its views are the crm.views feature, which a company can turn off.
         const off = error?.status === 403 && JSON.stringify(error?.data || {}).includes('capability_denied');
@@ -125,9 +161,10 @@
         return;
       }
       const route = navigation?.read?.() || {};
-      const initial = viewById(text(route.crmView)) || state.views.find((v) => v.pinned) || state.views[0];
+      const alone = aloneView(route);
+      const initial = alone || viewById(text(route.crmView)) || defaultView();
       if (text(route.crmSettings)) state.settingsTab = text(route.crmSettings);
-      if (['reports', 'duplicates', 'sources', 'settings'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
+      if (!alone && ['reports', 'duplicates', 'sources', 'settings'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
       else if (initial) openView(initial.id, { history:false });
       else { state.panel = 'view'; state.saved = null; state.draft = blankDraft('opportunities'); renderShell(); query(); }
       loadCounts();
@@ -221,9 +258,11 @@
       const rail = host.querySelector('.crm-rail'); if (!rail) return;
       const focused = rail.contains(document.activeElement) ? document.activeElement : null;
       const focusKey = focused && (focused.dataset.openView ? `[data-open-view="${CSS.escape(focused.dataset.openView)}"]` : focused.dataset.openPanel ? `[data-open-panel="${CSS.escape(focused.dataset.openPanel)}"]` : focused.matches('[data-new-view]') ? '[data-new-view]' : '');
-      const pinned = state.views.filter((v) => v.pinned);
-      const others = state.views.filter((v) => !v.pinned && !v.hidden);
-      const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
+      const shown = shownViews();
+      const pinned = shown.filter((v) => v.pinned);
+      const others = shown.filter((v) => !v.pinned && !v.hidden);
+      // A view can be dragged from here onto the left column (left-column-pins.js, GP-508).
+      const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" data-app-subview="${esc(`${APP_ID}:${v.id.toLowerCase()}`)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
           <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span>${aiTag(v)}<span class="crm-rail-count">${state.counts[v.id] ?? ''}</span></button>`;
       const panelItem = (panel, icon, label, visible = true) => visible ? `<button type="button" class="crm-rail-item" data-open-panel="${panel}" aria-current="${state.panel === panel}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-rail-name">${esc(label)}</span></button>` : '';
       rail.innerHTML = `
@@ -237,7 +276,7 @@
           ${panelItem('reports', 'fa-chart-bar', term('crm.funnel', 'Funnel'), feature('funnel'))}
           ${panelItem('duplicates', 'fa-clone', L('duplicates', 'Duplicates'))}
           ${panelItem('sources', 'fa-sitemap', term('crm.sources', 'Sources'), feature('sources'))}
-          ${panelItem('settings', 'fa-sliders', L('crm_settings', 'CRM settings'), state.meta?.can_share_views === true)}
+          ${panelItem('settings', 'fa-gear', L('crm_settings', 'CRM settings'), state.meta?.can_share_views === true).replace('class="crm-rail-item"', 'class="crm-rail-item crm-rail-phone-only"')}
         </div>`;
       if (focusKey) rail.querySelector(focusKey)?.focus({ preventScroll:true });
     }
@@ -247,7 +286,7 @@
       if (state.panel !== 'view') {
         const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources'), settings: L('crm_settings', 'CRM settings') };
         const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap', settings: 'fa-sliders' };
-        head.innerHTML = titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '');
+        head.innerHTML = `${titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '')}<div class="crm-head-actions crm-panel-actions">${settingsButton()}</div>`;
         return;
       }
       const draft = state.draft; if (!draft) return;
@@ -263,16 +302,28 @@
           <button type="button" class="crm-btn" data-display title="${esc(L('display', 'Display'))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(L('display', 'Display'))}</span></button>
           ${feature('worklists') ? `<button type="button" class="crm-btn primary" data-worklist title="${esc(worklist)}" aria-label="${esc(worklist)}" ${total ? '' : 'disabled'}><i class="fas fa-play" aria-hidden="true"></i><span>${esc(worklist)}</span></button>` : ''}
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
+          ${settingsButton()}
         </div>`;
+    }
+    /** CRM settings, at the right end of the header like Financials' and Scheduling's (GP-508; on a phone, in the views menu); not on a pinned view. */
+    function settingsButton(){
+      if (state.meta?.can_share_views !== true || aloneView()) return '';
+      const label = L('crm_settings', 'CRM settings');
+      return `<button type="button" class="crm-btn icon crm-settings-btn" data-open-panel="settings" aria-pressed="${state.panel === 'settings'}" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-gear" aria-hidden="true"></i></button>`;
     }
     /**
      * The title, drawn like the shared app header (My Projects, My Contacts): the view's icon on a tile, its name and
      * count. It is the view picker: it opens the views menu, a dropdown on a desktop and a sheet on a phone (GP-360).
      */
     function titleHtml(icon, name, count = '', tag = ''){
-      return `<div class="crm-title"><h2><button type="button" class="crm-view-pick" data-rail-toggle aria-haspopup="true" aria-controls="crm-views-menu" aria-expanded="${host.classList.contains('rail-open')}" title="${esc(name)}">
-        <span class="crm-pick-icon" aria-hidden="true"><i class="fas ${esc(icon)}"></i></span>
-        <span class="crm-pick-text"><span class="crm-pick-line"><span class="crm-pick-name">${esc(name)}</span>${tag}</span>${count ? `<span class="crm-count">${esc(count)}</span>` : ''}</span>
+      const inner = `<span class="crm-pick-icon" aria-hidden="true"><i class="fas ${esc(icon)}"></i></span>
+        <span class="crm-pick-text"><span class="crm-pick-line"><span class="crm-pick-name">${esc(name)}</span>${tag}</span>${count ? `<span class="crm-count">${esc(count)}</span>` : ''}</span>`;
+      // A view opened from its pin is its own tab: its icon and name, no picker (GP-508).
+      if (aloneView()) return `<div class="crm-title"><h2><span class="crm-view-pick is-alone" title="${esc(name)}">${inner}</span></h2></div>`;
+      // The open saved view can be dragged from its title onto the left column too.
+      const subview = state.panel === 'view' && state.draft?.id ? ` data-app-subview="${esc(`${APP_ID}:${state.draft.id.toLowerCase()}`)}"` : '';
+      return `<div class="crm-title"><h2><button type="button" class="crm-view-pick" data-rail-toggle${subview} aria-haspopup="true" aria-controls="crm-views-menu" aria-expanded="${host.classList.contains('rail-open')}" title="${esc(name)}">
+        ${inner}
         <i class="fas fa-chevron-down crm-pick-caret" aria-hidden="true"></i></button></h2></div>`;
     }
 
@@ -404,17 +455,26 @@
       return `<table class="crm-table"><thead>${head}</thead><tbody>${body}</tbody></table>${more}`;
     }
 
+    // Board cards and columns are drawn like My Projects' stages board (GP-521, crm.css "Board").
     function cardHtml(r, collection){
       const draggable = collection === 'opportunities';
       const title = collection === 'contacts' ? r.name : collection === 'follow_ups' || collection === 'appointments' ? (r.contact_name || r.title) : (r.contact_name || r.title);
-      const sub = collection === 'opportunities' ? (r.title !== r.contact_name ? r.title : r.address) : collection === 'contacts' ? (r.phone || r.email) : (r.project_title || r.title);
+      const second = collection === 'opportunities' ? (r.title !== r.contact_name ? r.title : r.address) : collection === 'contacts' ? (r.phone || r.email) : (r.project_title || r.title);
+      // A lead named by its address does not repeat the address under it.
+      const sub = [second, collection === 'opportunities' ? r.address : ''].map(text).find((v) => v && v !== text(title)) || '';
       const meta = [];
       if (r.value_cents) meta.push(`<span><i class="fas fa-dollar-sign" aria-hidden="true"></i>${esc(money(r.value_cents).replace('$', ''))}</span>`);
       if (r.next_appointment_at) meta.push(`<span title="${esc(fullDate(r.next_appointment_at))}"><i class="far fa-calendar" aria-hidden="true"></i>${esc(when(r.next_appointment_at))}</span>`);
       if (r.due_at) meta.push(`<span class="${Date.parse(r.due_at) < Date.now() ? 'crm-due-late' : ''}"><i class="far fa-clock" aria-hidden="true"></i>${esc(when(r.due_at))}</span>`);
       if (r.start_at) meta.push(`<span><i class="far fa-clock" aria-hidden="true"></i>${esc(fullDate(r.start_at))}</span>`);
-      if (r.age_days != null && collection === 'opportunities') meta.push(`<span title="${esc(L('age', 'Age'))}"><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(L('days_short', '{n}d', { n: r.age_days }))}</span>`);
-      return `<div class="crm-card" data-row="${esc(r.id)}" ${draggable ? 'draggable="true"' : ''} tabindex="0"><div class="crm-card-title">${esc(title || L('untitled', 'Untitled'))}</div>${sub ? `<div class="crm-card-sub">${esc(sub)}</div>` : ''}${meta.length ? `<div class="crm-card-meta">${meta.join('')}</div>` : ''}</div>`;
+      // An opportunity's footer says how long it has sat in its stage (age since created when the server has no stage time).
+      let foot = '';
+      if (collection === 'opportunities') {
+        const inStage = r.days_in_stage != null;
+        const days = inStage ? r.days_in_stage : r.age_days;
+        if (days != null) foot = `<span class="crm-card-days" title="${esc(inStage ? L('days_in_stage_tip', 'In this stage since {date}', { date: fullDate(r.stage_entered_at) }) : L('age', 'Age'))}"><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(inStage ? L('days_in_stage', '{n}d in stage', { n: days }) : L('days_old', '{n}d old', { n: days }))}</span>`;
+      }
+      return `<div class="crm-card" data-row="${esc(r.id)}" ${draggable ? 'draggable="true"' : ''} tabindex="0"><div class="crm-card-top"><div class="crm-card-title">${esc(title || L('untitled', 'Untitled'))}</div>${draggable ? `<span class="crm-card-handle" title="${esc(L('drag_to_move', 'Drag to another column'))}" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>` : ''}</div>${sub ? `<div class="crm-card-sub">${esc(sub)}</div>` : ''}${meta.length ? `<div class="crm-card-meta">${meta.join('')}</div>` : ''}${foot ? `<div class="crm-card-foot">${foot}<span>${esc(L('open', 'Open'))} <i class="fas fa-chevron-right" aria-hidden="true"></i></span></div>` : ''}</div>`;
     }
     function boardHtml(result, def){
       const groupKey = def.group_by || defaultGroup(state.draft.collection);
@@ -426,9 +486,13 @@
         groups = groups.filter((g) => !g.value || scopes.has(g.value.split(':')[0]));
         if (!groups.some((g) => !g.value) && result.rows.some((r) => !text(r.stage_id))) groups = [{ value:'', label:'', count:0, value_cents:0 }, ...groups];
       }
+      const icon = fieldByKey(groupKey)?.type === 'user' ? 'fa-user' : groupKey === 'stage_id' ? 'fa-layer-group' : 'fa-tag';
+      const movable = state.draft.collection === 'opportunities';
       const cols = groups.map((g) => {
         const rows = result.rows.filter((r) => value(r) === g.value);
-        return `<section class="crm-col" data-col="${esc(g.value)}" aria-label="${esc(g.label)}"><header class="crm-col-head"><span class="dot" style="background:${esc(g.color || '#98a2b3')}"></span>${esc(g.value ? g.label : emptyGroupLabel(groupKey))}<span class="crm-col-count">${rows.length}</span>${g.value_cents ? `<span class="crm-col-value">${esc(money(g.value_cents))}</span>` : ''}</header><div class="crm-col-body">${rows.map((r) => cardHtml(r, state.draft.collection)).join('')}</div></section>`;
+        const label = g.value ? g.label : emptyGroupLabel(groupKey);
+        const color = /^#[0-9a-f]{3,8}$/i.test(text(g.color)) ? g.color : '#667085';
+        return `<section class="crm-col" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(color)}"><header class="crm-col-head" ${movable ? `data-drop-label="${esc(L('drop_here', 'Drop to move here'))}"` : ''}><div class="crm-col-title-row"><div class="crm-col-title"><span class="crm-col-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span>${esc(label)}</span></div><span class="crm-col-count">${rows.length}</span></div>${g.value_cents ? `<div class="crm-col-sum"><b>${esc(money(g.value_cents))}</b></div>` : ''}</header><div class="crm-col-body">${rows.length ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') : `<div class="crm-col-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
       }).join('');
       return `<div class="crm-board">${cols}</div>`;
     }
@@ -774,7 +838,7 @@
           else if (action === 'rename') { const name = await promptDialog(L('rename_prompt', 'Name this view'), view.name, { title: L('rename', 'Rename') }); if (!text(name)) return; const saved = await api().saveView(orgId, view.id, payload(view, { name: text(name) })); afterSave(saved.view); }
           else if (action === 'duplicate') saveAsNew(anchor, `${state.draft.name} ${L('copy', '(copy)')}`);
           else if (action === 'share') openShare(anchor);
-          else if (action === 'delete') { if (!(await confirmDialog(L('delete_confirm', 'Delete "{name}" for everyone who sees it?', { name: view.name }), { danger:true, okLabel: L('delete', 'Delete') }))) return; await api().deleteView(orgId, view.id); await reloadViews(); const next = state.views.find((v) => v.pinned) || state.views[0]; if (next) openView(next.id); }
+          else if (action === 'delete') { if (!(await confirmDialog(L('delete_confirm', 'Delete "{name}" for everyone who sees it?', { name: view.name }), { danger:true, okLabel: L('delete', 'Delete') }))) return; await api().deleteView(orgId, view.id); await reloadViews(); const next = defaultView(); if (next) openView(next.id); }
         } catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
       });
     }
@@ -782,7 +846,7 @@
     function payload(view, overrides = {}){
       return { name: view.name, collection: view.collection, definition: { ...normalizedDefinition(state.draft.definition), icon: text(view.definition?.icon), description: text(view.definition?.description) }, visibility: view.visibility || 'private', role_ids: arr(view.role_ids), default_role_ids: arr(view.default_role_ids), expected_revision: view.revision, ...overrides };
     }
-    async function reloadViews(){ state.views = arr((await api().views(orgId)).views); renderRail(); }
+    async function reloadViews(){ state.views = arr((await api().views(orgId)).views); setPinnableViews(state.views); renderRail(); }
     function afterSave(view){
       state.saved = clone(view); state.draft = clone(view);
       reloadViews().then(() => { renderShell(); loadCounts(); });
@@ -1877,7 +1941,19 @@
         else if (text(route.crmView) && text(route.crmView) !== state.draft?.id) openView(text(route.crmView), { history:false });
       }
     });
-    return { destroy(){ unregisterRoute?.(); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    // A view pinned, unpinned, or opened from or left for its pin (GP-508): open it alone, or leave a view that is
+    // pinned out now for the default one; otherwise redraw the menu and the header.
+    const onSubviews = () => {
+      if (!state.meta || !host.isConnected) return;
+      const alone = aloneView();
+      if (alone && (state.panel !== 'view' || state.draft?.id !== alone.id)) { openView(alone.id, { history:false }); return; }
+      if (!alone && state.panel === 'view' && state.draft?.id && pinnedOut().has(state.draft.id.toLowerCase()) && !text(navigation?.read?.()?.crmView)) {
+        const next = defaultView(); if (next && next.id !== state.draft.id) { openView(next.id, { history:false }); return; }
+      }
+      renderRail(); renderHeader();
+    };
+    window.addEventListener('fm:app-subviews:updated', onSubviews);
+    return { destroy(){ unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   function ensureStyles(){

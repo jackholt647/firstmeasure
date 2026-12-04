@@ -23,10 +23,48 @@
   const RETIRED_ICONS = { 'fa-sack-dollar': 'fa-coins' };
   const viewIcon = (icon) => { const name = clean(icon) || 'fa-chart-line'; return RETIRED_ICONS[name] || name; };
   const VIEW_COLORS = ['#175cd3', '#067647', '#6941c6', '#b42318', '#b54708', '#0e7090', '#344054', '#c11574'];
-  const TIME_RANGES = [
-    ['this_week', 'This week'], ['this_month', 'This month'], ['last_month', 'Last month'],
-    ['this_quarter', 'This quarter'], ['this_year', 'This year'], ['last_365_days', 'Last 12 months'], ['all_time', 'All time']
-  ];
+  // The periods offered for the dashboard and for each card (GP-487): the server's time presets (stats/metrics.ts).
+  // "Last N months" are whole calendar months, so a monthly chart shows exactly N.
+  // The menu groups them (GP-514): this and last week, month, quarter and year side by side, then the recent months,
+  // then all time.
+  const PERIOD_PAIRS = [['this_week', 'last_week'], ['this_month', 'last_month'], ['this_quarter', 'last_quarter'], ['this_year', 'last_year']];
+  const RECENT_PERIODS = ['last_3_months', 'last_6_months', 'last_12_months'];
+  const PERIODS = [...PERIOD_PAIRS.flat(), ...RECENT_PERIODS, 'all_time'];
+  function recentLabel(key){
+    switch (key) {
+      case 'last_3_months': return (globalThis.PlatformLanguage?.text("stats","m_85984126c4b1a2","3 months") ?? "3 months");
+      case 'last_6_months': return (globalThis.PlatformLanguage?.text("stats","m_6fdfbc2f933786","6 months") ?? "6 months");
+      case 'last_12_months': return (globalThis.PlatformLanguage?.text("stats","m_3a0338940710cb","12 months") ?? "12 months");
+      default: return periodLabel(key);
+    }
+  }
+  function periodLabel(key){
+    switch (clean(key)) {
+      case 'today': return (globalThis.PlatformLanguage?.text("stats","m_23929ba4ba84dd","Today") ?? "Today");
+      case 'yesterday': return (globalThis.PlatformLanguage?.text("stats","m_ae1f9fddc887d5","Yesterday") ?? "Yesterday");
+      case 'this_week': return (globalThis.PlatformLanguage?.text("stats","m_c807cbebf700fa","This week") ?? "This week");
+      case 'last_week': return (globalThis.PlatformLanguage?.text("stats","m_8d75295df080d3","Last week") ?? "Last week");
+      case 'this_month': return (globalThis.PlatformLanguage?.text("stats","m_4a8cf7091436c0","This month") ?? "This month");
+      case 'last_month': return (globalThis.PlatformLanguage?.text("stats","m_77283bd0ec1db8","Last month") ?? "Last month");
+      case 'this_quarter': return (globalThis.PlatformLanguage?.text("stats","m_f4055bd12c16b3","This quarter") ?? "This quarter");
+      case 'last_quarter': return (globalThis.PlatformLanguage?.text("stats","m_e6f3a5394b9dda","Last quarter") ?? "Last quarter");
+      case 'this_year': return (globalThis.PlatformLanguage?.text("stats","m_79596d919b57f8","This year") ?? "This year");
+      case 'last_year': return (globalThis.PlatformLanguage?.text("stats","m_02583e06a8924f","Last year") ?? "Last year");
+      case 'last_7_days': return (globalThis.PlatformLanguage?.text("stats","m_c1e4d1e5a02b34","Last 7 days") ?? "Last 7 days");
+      case 'last_30_days': return (globalThis.PlatformLanguage?.text("stats","m_f7935277bb452f","Last 30 days") ?? "Last 30 days");
+      case 'last_90_days': return (globalThis.PlatformLanguage?.text("stats","m_e69dea7e249a5c","Last 90 days") ?? "Last 90 days");
+      case 'last_180_days': return (globalThis.PlatformLanguage?.text("stats","m_18f9fe68d7a803","Last 180 days") ?? "Last 180 days");
+      case 'last_365_days': return (globalThis.PlatformLanguage?.text("stats","m_f89523c307ec16","Last 365 days") ?? "Last 365 days");
+      case 'last_3_months': return (globalThis.PlatformLanguage?.text("stats","m_a0d5f0358f976d","Last 3 months") ?? "Last 3 months");
+      case 'last_6_months': return (globalThis.PlatformLanguage?.text("stats","m_38fc39ab8131c4","Last 6 months") ?? "Last 6 months");
+      case 'last_12_months': return (globalThis.PlatformLanguage?.text("stats","m_8d1d4d426e3c63","Last 12 months") ?? "Last 12 months");
+      case 'all_time': return (globalThis.PlatformLanguage?.text("stats","m_b74dcf2a6778d9","All time") ?? "All time");
+      case 'custom': return (globalThis.PlatformLanguage?.text("stats","m_63015710e25101","Custom range") ?? "Custom range");
+      default: return clean(key).replace(/_/g, ' ');
+    }
+  }
+  // 'Last 12 months' was last_365_days until GP-487: a period remembered from then is the calendar one now.
+  const storedRange = (value) => clean(value) === 'last_365_days' ? 'last_12_months' : clean(value);
 
   // ── Formatting ───────────────────────────────────────────────────────────
 
@@ -73,7 +111,7 @@
     style.id = 'fm-stats-css';
     style.textContent = `
       /* One white surface, told apart only by room, like the material calculations editor (GP-316). */
-      .st-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#fff;color:#101828;font-size:14px;}
+      .st-shell{position:relative;height:100%;min-height:0;display:flex;flex-direction:column;background:#fff;color:#101828;font-size:14px;}
       /* One row (GP-132, GP-326): the app's icon and title as every app's (My Contacts), the assistant's toggle just right
          of it, then on the right the views dropdown, the period and the view's settings. */
       .st-top{position:relative;z-index:20;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:16px 40px 8px 32px;background:#fff;}
@@ -102,14 +140,24 @@
       .st-menu-item[aria-current="true"]{background:#f2f4f7;color:#101828;}
       .st-menu-item .st-mi-check{margin-left:auto;color:var(--primary-readable, var(--primary, #175cd3));}
       .st-controls{flex:none;display:flex;align-items:center;gap:8px;}
-      .st-select{padding:7px 10px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease;}
-      .st-select:hover{border-color:#98a2b3;}
-      .st-controls .st-select,.st-controls .st-btn{height:40px;box-sizing:border-box;}
-      /* The period looks like the view picker beside it (GP-351): its font, padding and caret, over the native select. */
-      .st-range{position:relative;flex:none;display:flex;}
-      .st-controls .st-select{-webkit-appearance:none;appearance:none;field-sizing:content;padding:0 31px 0 12px;border-radius:10px;color:#101828;font:inherit;font-weight:700;font-size:14.5px;-webkit-tap-highlight-color:transparent;}
-      .st-controls .st-select:hover{background:#f9fafb;}
-      .st-range .st-pick-caret{position:absolute;right:11px;top:50%;margin-top:-.5em;line-height:1;pointer-events:none;}
+      .st-controls .st-btn{height:40px;box-sizing:border-box;}
+      /* The period is the view picker's twin (GP-351) and opens our own menu, not a native select (GP-487). */
+      .st-view-pick.st-range-pick{flex:none;padding:0 11px 0 13px;}
+      .st-range-pick[aria-expanded="true"] .st-pick-caret{transform:rotate(180deg);}
+      /* Period menus float in the shell, under the button that opened them (GP-487). */
+      .st-menu-pop.st-period-pop{width:max-content;min-width:200px;max-width:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;}
+      .st-period-pop .st-menu-item{flex:none;}
+      .st-period-pop .st-mi-name{flex:1 0 auto;}
+      .st-period-pop .st-mi-sub{flex:none;color:#98a2b3;font-weight:600;font-size:12px;}
+      .st-period-pop .st-mi-sub + .st-mi-check{margin-left:0;}
+      /* Grouped (GP-514): this and last side by side, the recent months in one row; the chosen one is tinted. */
+      .st-period-pop .st-pp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px;}
+      .st-period-pop .st-pp-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+      .st-period-pop .st-menu-label{padding:6px 10px 3px;}
+      .st-period-pop .st-pp-cell{min-width:0;}
+      .st-period-pop .st-pp-cell .st-mi-name{flex:1 1 auto;}
+      .st-period-pop .st-pp-row .st-pp-cell{justify-content:center;text-align:center;}
+      .st-period-pop .st-menu-item[aria-checked="true"]{background:color-mix(in srgb, var(--primary, #175cd3) 10%, #fff);color:var(--primary-readable, var(--primary, #175cd3));}
       .st-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,transform .12s ease;}
       .st-btn:hover{background:#f9fafb;border-color:#98a2b3;}
       .st-btn:active{transform:scale(.96);}
@@ -130,7 +178,17 @@
       /* Cards are soft panels on the white surface, roomy inside (GP-316). */
       .st-card{background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05);padding:18px 22px;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;transition:box-shadow .2s ease;}
       .st-card:hover{box-shadow:inset 0 0 0 1px rgba(16,24,40,.09);}
-      .st-card-title{font-size:12px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+      .st-card-title{font-size:12px;font-weight:700;color:#667085;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;}
+      .st-card-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      /* A card's period (GP-487): quiet until wanted; a period of its own shows by name. */
+      .st-period{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;max-width:60%;margin:-4px -8px -4px 0;padding:0 8px;border:0;border-radius:7px;background:transparent;color:#98a2b3;font:inherit;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer;opacity:.75;-webkit-tap-highlight-color:transparent;transition:background .15s ease,color .15s ease,opacity .15s ease;}
+      .st-period span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .st-period .st-period-caret{font-size:9px;transition:transform .15s ease;}
+      .st-period.own{color:#475467;opacity:1;}
+      .st-card:hover .st-period,.st-period:focus-visible,.st-period[aria-expanded="true"]{opacity:1;}
+      .st-period:hover,.st-period[aria-expanded="true"]{background:#eaecf0;color:#344054;}
+      .st-period[aria-expanded="true"] .st-period-caret{transform:rotate(180deg);}
+      @media (hover:none){.st-period{opacity:1;}}
       .st-kpi-value{font-size:27px;font-weight:800;color:#101828;line-height:1.15;}
       .st-kpi-sub{font-size:12px;color:#98a2b3;margin-top:3px;}
       .st-chart{width:100%;height:auto;display:block;}
@@ -226,10 +284,11 @@
         .st-pick-icon{width:34px;height:34px;border-radius:9px;font-size:14px;}
         .st-pick-name{font-size:15px;}
         .st-controls{gap:6px;}
-        .st-controls .st-select,.st-controls .st-btn{height:44px;border-radius:12px;}
+        .st-controls .st-btn{height:44px;border-radius:12px;}
+        .st-view-pick.st-range-pick{max-width:150px;padding:0 10px 0 11px;}
         .st-controls .st-btn.icon{width:44px;font-size:15px;}
-        .st-controls .st-select{max-width:150px;padding:0 28px 0 11px;font-size:15px;}
-        .st-range .st-pick-caret{right:10px;}
+        .st-period-pop .st-menu-item{min-height:44px;font-size:15px;}
+        .st-period{height:32px;margin:-8px -8px -8px 0;}
         .st-menu-pop.st-views-pop{left:12px;right:12px;width:auto;max-width:none;}
         .st-menu-pop.st-views-pop .st-menu-item{min-height:44px;font-size:15px;}
       }
@@ -298,10 +357,14 @@
     const min = Math.min(...values, 0);
     const x = (index) => buckets.length === 1 ? width / 2 : padX + (index * (width - padX * 2)) / (buckets.length - 1);
     const y = (value) => height - padY - ((value - min) / (max - min || 1)) * (height - padY * 2);
+    // A label that reads the same as the one below it (an all-zero money chart: $0 five times) is left off.
+    let lastLabel = null;
     const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
       const value = min + frac * (max - min);
-      return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y(value)}" y2="${y(value)}"></line>`
-        + `<text class="st-axis" x="${padX - 6}" y="${y(value) + 4}" text-anchor="end">${esc(formatValue(value, format))}</text>`;
+      const label = formatValue(value, format);
+      const text = label === lastLabel ? '' : `<text class="st-axis" x="${padX - 6}" y="${y(value) + 4}" text-anchor="end">${esc(label)}</text>`;
+      lastLabel = label;
+      return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y(value)}" y2="${y(value)}"></line>${text}`;
     }).join('');
     const step = Math.max(1, Math.ceil(buckets.length / 10));
     const xLabels = buckets.map((bucket, index) => index % step ? '' :
@@ -448,20 +511,70 @@
 
   // ── Query assembly ───────────────────────────────────────────────────────
 
+  // A spec's time is bound to a period when it names a time field, preset or range; `time:{}` is a point in time.
+  const timeBound = (time) => Boolean(clean(time.field) || clean(time.preset) || clean(time.from));
+  const withoutRange = (time) => {
+    const { preset: _preset, from: _from, through: _through, ...rest } = object(time);
+    return rest;
+  };
+
   // A widget's metric gets the dashboard time range only when its spec names
   // a time field without pinning its own preset/range; point-in-time widgets
-  // (time:{}) stay all-time.
-  function withRange(spec, preset){
+  // (time:{}) stay all-time. A widget's own period (`time_preset`, GP-487)
+  // replaces the dashboard's and any preset or range in its specs, as
+  // applyTimePreset does on the server.
+  function withRange(spec, preset, own){
     const clone = JSON.parse(JSON.stringify(object(spec)));
     const apply = (node) => {
       const time = object(node.time);
-      if (time.field && !time.preset && !time.from) {
+      if (own && timeBound(time)) {
+        node.time = own === 'all_time' ? withoutRange(time) : { ...withoutRange(time), preset: own };
+      } else if (!own && time.field && !time.preset && !time.from) {
         node.time = preset === 'all_time' ? { field: time.field, ...(time.bucket ? { bucket: time.bucket } : {}) } : { ...time, preset };
       }
       Object.keys(object(node.inputs)).forEach((key) => apply(object(node.inputs)[key]));
     };
     apply(clone);
     return clone;
+  }
+
+  // Every time object in a widget's specs (formula inputs included).
+  function widgetTimes(widget){
+    const times = [];
+    const walk = (node) => {
+      times.push(object(object(node).time));
+      Object.values(object(object(node).inputs)).forEach(walk);
+    };
+    const metrics = array(widget.metrics);
+    (metrics.length ? metrics.map((entry) => object(entry).spec) : [widget.metric]).forEach(walk);
+    return times;
+  }
+
+  // The period a card shows: its own (`time_preset`, or a preset or range pinned in its spec) or the dashboard's.
+  // null for a card that is a point in time.
+  function widgetPeriod(widget, dashboard){
+    const bound = widgetTimes(widget).filter(timeBound);
+    if (!bound.length) return null;
+    const own = clean(widget.time_preset);
+    if (own) return { key: own, own: true };
+    const pinned = bound.find((time) => clean(time.preset) || clean(time.from));
+    if (pinned) return { key: clean(pinned.preset) || 'custom', own: true };
+    return { key: dashboard, own: false };
+  }
+
+  // The widget following the dashboard's period again: no period of its own, and none pinned in its specs.
+  function followDashboard(widget){
+    const next = JSON.parse(JSON.stringify(object(widget)));
+    delete next.time_preset;
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      const time = object(node.time);
+      if (timeBound(time)) node.time = { ...withoutRange(time), field: clean(time.field) || 'created_at' };
+      Object.values(object(node.inputs)).forEach(walk);
+    };
+    const metrics = array(next.metrics);
+    if (metrics.length) metrics.forEach((entry) => walk(object(entry).spec)); else walk(next.metric);
+    return next;
   }
 
   function widgetQueries(view, preset){
@@ -474,12 +587,12 @@
       if (metrics.length) {
         metrics.forEach((entry, index) => {
           const key = `${id}::${clean(object(entry).key) || `Series ${index + 1}`}`;
-          queries[key] = withRange(object(entry).spec, preset);
+          queries[key] = withRange(object(entry).spec, preset, clean(widget.time_preset));
           mapping.push({ queryKey: key, widgetId: id, seriesKey: clean(object(entry).key) || `Series ${index + 1}` });
         });
       } else if (widget.metric) {
         const key = `${id}`;
-        queries[key] = withRange(widget.metric, preset);
+        queries[key] = withRange(widget.metric, preset, clean(widget.time_preset));
         mapping.push({ queryKey: key, widgetId: id, seriesKey: clean(widget.title) || 'Value' });
       }
     });
@@ -510,7 +623,7 @@
       branchId: clean(context.branchId || 'default') || 'default',
       views: [],
       activeViewId: routeValue('statsView') || localStorage.getItem('fm_stats_view') || '',
-      range: localStorage.getItem('fm_stats_range') || '',
+      range: storedRange(localStorage.getItem('fm_stats_range')),
       widgetData: {},
       labels: { users: new Map(), templates: new Map() },
       schema: null,
@@ -519,12 +632,29 @@
       loadToken: 0,
       // Open until the person closes it, so Stats starts with its assistant (GP-191); on a phone, where the conversation
       // takes the screen, it starts on the dashboard.
-      chatOpen: !window.matchMedia?.('(max-width: 900px)')?.matches && localStorage.getItem('fm_stats_chat') !== '0',
+      // Then it opens as this person left it, on any device (GP-487): their `assistant_open.stats` preference.
+      chatOpen: !window.matchMedia?.('(max-width: 900px)')?.matches && savedChatOpen(),
       faqs: null,
       modal: null,
       viewsOpen: false,
       syncPollTimer: null
     };
+
+    function savedChatOpen(){
+      const saved = object(object(window.Portal?.currentUser?.identity?.preferences).assistant_open).stats;
+      return typeof saved === 'boolean' ? saved : localStorage.getItem('fm_stats_chat') !== '0';
+    }
+
+    // Only the person opening or closing it is remembered (the tour opening it is not), in their preferences.
+    let chatSave = Promise.resolve();
+    function rememberChatOpen(open){
+      localStorage.setItem('fm_stats_chat', open ? '1' : '0');
+      const identity = window.Portal?.currentUser?.identity;
+      if (identity) identity.preferences = { ...(identity.preferences || {}), assistant_open: { ...object(identity.preferences?.assistant_open), stats: !!open } };
+      const preferences = window.PlatformAPI?.preferences;
+      if (!preferences?.patch) return;
+      chatSave = chatSave.catch(() => {}).then(() => preferences.patch({ assistant_open: { stats: !!open } })).catch(() => {});
+    }
 
     function activeView(){
       return state.views.find((view) => view.id === state.activeViewId) || state.views[0] || null;
@@ -532,7 +662,8 @@
 
     function currentRange(){
       const view = activeView();
-      return state.range || clean(object(view?.definition).time_default) || 'this_month';
+      // A view saved over the last 365 days (the demo dashboards) shows the last 12 months, as a remembered one does.
+      return storedRange(state.range || clean(object(view?.definition).time_default)) || 'this_month';
     }
 
     // ── Data loading ───────────────────────────────────────────────────────
@@ -624,7 +755,7 @@
             <div class="st-tools">
               <div class="st-views" data-st="views"></div>
               <div class="st-controls">
-                <span class="st-range"><select class="st-select" data-st="range" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"></select><i class="fas fa-chevron-down st-pick-caret" aria-hidden="true"></i></span>
+                <button type="button" class="st-view-pick st-range-pick" data-st="range" aria-haspopup="menu" aria-expanded="false" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}"><span class="st-pick-name"></span><i class="fas fa-chevron-down st-pick-caret" aria-hidden="true"></i></button>
                 <button class="st-btn icon st-gear" data-st="edit-view" title="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_551e1ad0a3a732","View settings") ?? "View settings")}"><i class="fas fa-gear"></i></button>
               </div>
             </div>
@@ -639,14 +770,32 @@
       renderMain();
       watchWidth();
       root.querySelector('[data-st="edit-view"]')?.addEventListener('click', () => openViewModal(activeView()));
-      root.querySelector('[data-st="range"]')?.addEventListener('change', (event) => {
-        state.range = clean(event.target.value);
-        localStorage.setItem('fm_stats_range', state.range);
-        loadWidgetData();
+      root.querySelector('[data-st="range"]')?.addEventListener('click', (event) => {
+        const anchor = event.currentTarget;
+        if (periodMenu?.anchor === anchor) { closePeriodMenu(); return; }
+        openPeriodMenu(anchor, { current: currentRange(), onPick: (key) => {
+          state.range = key;
+          localStorage.setItem('fm_stats_range', state.range);
+          renderRangeSelect(anchor);
+          renderMain();
+          loadWidgetData();
+        } });
       });
+      // A card's period button (GP-487); cards are redrawn, so the dashboard listens for them.
+      root.querySelector('[data-st="main"]')?.addEventListener('click', (event) => {
+        const anchor = event.target.closest?.('[data-st-period]');
+        if (!anchor) return;
+        if (periodMenu?.anchor === anchor) { closePeriodMenu(); return; }
+        const widget = array(object(activeView()?.definition).widgets).find((entry) => clean(entry.id) === anchor.getAttribute('data-st-period'));
+        const period = widget && widgetPeriod(widget, currentRange());
+        if (!period) return;
+        openPeriodMenu(anchor, { current: period.own ? period.key : 'view', dashboard: currentRange(), onPick: (key) => setWidgetPeriod(clean(widget.id), key) });
+      });
+      root.querySelector('[data-st="main"]')?.addEventListener('scroll', () => closePeriodMenu(), { passive:true });
     }
 
     function selectView(id){
+      closePeriodMenu();
       state.activeViewId = clean(id);
       state.range = '';
       localStorage.setItem('fm_stats_view', state.activeViewId);
@@ -739,7 +888,7 @@
         await loadViews();
         renderShell();
         await loadWidgetData();
-        if (!presetId) setChatOpen(true);
+        if (!presetId) setChatOpen(true, { remember:false });
         return true;
       } catch (error) {
         showToast(clean(error && error.message) || 'Could not create the view.', (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
@@ -747,12 +896,102 @@
       }
     }
 
-    function renderRangeSelect(){
-      const select = root.querySelector('[data-st="range"]');
-      if (!select) return;
-      const current = currentRange();
-      select.innerHTML = TIME_RANGES.map(([key, label]) =>
-        `<option value="${esc(key)}" ${key === current ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    // Every period button the dashboard has, and the one just pressed, say the period its numbers are for (GP-514).
+    function renderRangeSelect(anchor){
+      const label = periodLabel(currentRange());
+      new Set([...root.querySelectorAll('[data-st="range"]'), ...(anchor ? [anchor] : [])]).forEach((button) => {
+        const name = button.querySelector('.st-pick-name');
+        if (name && name.textContent !== label) name.textContent = label;
+        button.title = label;
+      });
+    }
+
+    // ── Period menu (GP-487) ───────────────────────────────────────────────
+    // One menu of periods, our own (not a native select), under the dashboard's period button or a card's. With
+    // `dashboard` it is a card's: its first choice follows the dashboard's period. It floats in the shell, so a card
+    // redrawn under it does not close it.
+    let periodMenu = null;
+    function closePeriodMenu(focusAnchor){
+      const menu = periodMenu;
+      if (!menu) return;
+      periodMenu = null;
+      menu.el.remove();
+      menu.anchor.setAttribute('aria-expanded', 'false');
+      if (focusAnchor && menu.anchor.isConnected) menu.anchor.focus?.();
+    }
+    function openPeriodMenu(anchor, { current, dashboard, onPick }){
+      closePeriodMenu();
+      const shell = root.querySelector('.st-shell');
+      if (!shell) return;
+      // A choice in a group (a cell) is marked by its colour; a row of its own also has the check.
+      const item = (key, label, { extra = '', cell = false } = {}) => `<button type="button" class="st-menu-item${cell ? ' st-pp-cell' : ''}" role="menuitemradio" data-period="${esc(key)}" aria-checked="${String(key === current)}"${label !== periodLabel(key) ? ` aria-label="${esc(periodLabel(key))}"` : ''}>`
+        + `<span class="st-mi-name">${esc(label)}</span>${extra}${key === current && !cell ? '<i class="fas fa-check st-mi-check"></i>' : ''}</button>`;
+      const head = (label) => `<div class="st-menu-label" aria-hidden="true">${esc(label)}</div>`;
+      const el = document.createElement('div');
+      el.className = 'st-menu-pop st-period-pop';
+      el.setAttribute('role', 'menu');
+      el.innerHTML = (dashboard
+        ? item('view', (globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard"), { extra: `<span class="st-mi-sub">${esc(periodLabel(dashboard))}</span>` }) + '<div class="st-menu-sep"></div>'
+        : '')
+        + `<div class="st-pp-grid">${head((globalThis.PlatformLanguage?.text("stats","m_e17f9eaa3f43a2","Current") ?? "Current"))}${head((globalThis.PlatformLanguage?.text("stats","m_bb31fd73cbfe3b","Previous") ?? "Previous"))}`
+        + PERIOD_PAIRS.flat().map((key) => item(key, periodLabel(key), { cell: true })).join('') + '</div>'
+        + '<div class="st-menu-sep"></div>'
+        + head((globalThis.PlatformLanguage?.text("stats","m_fec172c2f71d24","Recent") ?? "Recent"))
+        + `<div class="st-pp-row">${RECENT_PERIODS.map((key) => item(key, recentLabel(key), { cell: true })).join('')}</div>`
+        + '<div class="st-menu-sep"></div>'
+        + item('all_time', periodLabel('all_time'))
+        + (current && current !== 'view' && !PERIODS.includes(current) ? item(current, periodLabel(current)) : '');
+      shell.appendChild(el);
+      // Under the button, its right edges lined up, inside the shell; above it when there is more room there.
+      const box = shell.getBoundingClientRect(), at = anchor.getBoundingClientRect();
+      const below = box.bottom - at.bottom - 12, above = at.top - box.top - 12;
+      const up = el.offsetHeight > below && above > below;
+      el.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
+      el.style.left = `${Math.max(8, Math.min(box.width - el.offsetWidth - 8, at.right - box.left - el.offsetWidth))}px`;
+      el.style.right = 'auto';
+      if (up) { el.style.top = 'auto'; el.style.bottom = `${box.bottom - at.top + 6}px`; el.style.transformOrigin = 'bottom right'; }
+      else el.style.top = `${at.bottom - box.top + 6}px`;
+      anchor.setAttribute('aria-expanded', 'true');
+      periodMenu = { el, anchor };
+      el.addEventListener('click', (event) => {
+        const choice = event.target.closest?.('[data-period]');
+        if (!choice) return;
+        const key = clean(choice.getAttribute('data-period'));
+        closePeriodMenu(true);
+        if (key !== current) onPick(key);
+      });
+      (el.querySelector('[aria-checked="true"]') || el.querySelector('[data-period]'))?.focus?.({ preventScroll:true });
+      el.querySelector('[aria-checked="true"]')?.scrollIntoView?.({ block:'nearest' });
+    }
+    function movePeriodFocus(step){
+      const items = [...(periodMenu?.el.querySelectorAll('[data-period]') || [])];
+      if (!items.length) return;
+      const index = items.indexOf(document.activeElement);
+      items[(index + step + items.length) % items.length].focus();
+    }
+
+    // A card's own period, saved with the view: 'view' follows the dashboard's again. Shown at once; put back when
+    // the save fails.
+    async function setWidgetPeriod(widgetId, key){
+      const view = activeView();
+      if (!view) return;
+      const previous = view.definition;
+      const definition = JSON.parse(JSON.stringify(object(previous)));
+      definition.widgets = array(definition.widgets).map((widget) => clean(widget.id) !== widgetId ? widget
+        : key === 'view' ? followDashboard(widget) : { ...widget, time_preset: key });
+      view.definition = definition;
+      renderMain();
+      loadWidgetData();
+      try {
+        const saved = await api.views.save(state.orgId, view.id, { title: view.title, description: view.description, icon: view.icon, color: view.color, definition });
+        if (saved?.view && view.definition === definition) Object.assign(view, saved.view);
+      } catch (error) {
+        if (view.definition !== definition) return;
+        view.definition = previous;
+        renderMain();
+        loadWidgetData();
+        showToast(clean(error && error.message) || (globalThis.PlatformLanguage?.text("stats","m_2dcd1da8d3df64","Could not save the period.") ?? "Could not save the period."), (globalThis.PlatformLanguage?.text("stats","m_7e784f9b5540ab","error") ?? "error"));
+      }
     }
 
     // Charts are drawn for the dashboard's width: draw them again when it changes (the assistant opens or closes, the
@@ -810,6 +1049,16 @@
       drawnWidth = main.clientWidth;
       const style = getComputedStyle(main);
       const inner = main.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      // A card's period (GP-487): its own shows by name; one following the dashboard is a quiet calendar icon.
+      const periodButton = (widget) => {
+        const period = clean(widget.id) ? widgetPeriod(widget, currentRange()) : null;
+        if (!period) return '';
+        const label = periodLabel(period.key);
+        const tip = period.own ? label : `${(globalThis.PlatformLanguage?.htmlText("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard")} · ${esc(periodLabel(period.key))}`;
+        return `<button type="button" class="st-period${period.own ? ' own' : ''}" data-st-period="${esc(widget.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(tip)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}: ${esc(label)}">`
+          + (period.own ? `<span>${esc(label)}</span>` : '<i class="fas fa-calendar-days" aria-hidden="true"></i>')
+          + '<i class="fas fa-chevron-down st-period-caret" aria-hidden="true"></i></button>';
+      };
       // A card's key is its widget's id (its place in the view when it has none).
       const cardKey = (widget) => clean(widget.id) || `#${widgets.indexOf(widget)}`;
       const cardHtml = (widget, perRow = 1) => {
@@ -817,7 +1066,7 @@
         const body = state.loading && !Object.keys(data).length
           ? `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_d2da77452877dd","Loading…") ?? "Loading…")}</div>`
           : renderWidgetBody(widget, data, state.labels, inner > 0 ? (inner - (perRow - 1) * 20) / perRow - 44 : 0);
-        const content = `<div class="st-card-title"><span>${esc(widget.title || '')}</span></div>${body}`;
+        const content = `<div class="st-card-title"><span class="st-card-name">${esc(widget.title || '')}</span>${periodButton(widget)}</div>${body}`;
         return `<div class="st-card ${esc(clean(widget.size) || 'md')}" data-widget-id="${esc(cardKey(widget))}" data-card-sig="${signature(content)}" data-patch-opaque>${content}</div>`;
       };
       // Group consecutive sm/md widgets into shared auto-fit rows; lg/xl
@@ -1020,7 +1269,7 @@
 
     function setChatOpen(open, { remember = true } = {}){
       state.chatOpen = !!open;
-      if (remember) localStorage.setItem('fm_stats_chat', open ? '1' : '0');
+      if (remember) rememberChatOpen(open);
       workspace?.setChatHidden(!open);
       workspace?.showChat(!!open);
       const toggle = root.querySelector('[data-st="chat-toggle"]');
@@ -1079,10 +1328,17 @@
 
     const onDocumentClick = (event) => {
       // The path as dispatched: the picker redraws on its own click, which detaches the target.
-      if (state.viewsOpen && !event.composedPath().some((el) => el?.dataset?.st === 'views')) setViewsOpen(false);
+      const path = event.composedPath();
+      if (state.viewsOpen && !path.some((el) => el?.dataset?.st === 'views')) setViewsOpen(false);
+      if (periodMenu && !path.includes(periodMenu.el) && !path.includes(periodMenu.anchor)) closePeriodMenu();
     };
     document.addEventListener('click', onDocumentClick);
     const onKeyDown = (event) => {
+      if (periodMenu) {
+        if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); closePeriodMenu(true); return; }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); movePeriodFocus(event.key === 'ArrowDown' ? 1 : -1); return; }
+        if (event.key === 'Tab') closePeriodMenu();
+      }
       if (event.key !== 'Escape' || !state.viewsOpen) return;
       event.stopPropagation();
       setViewsOpen(false);
@@ -1090,7 +1346,7 @@
     };
     document.addEventListener('keydown', onKeyDown, true);
     // The Stats tour shows the assistant tray and ends in it ("Try it out"), so the tray opens when the tour plays.
-    const onGuidePlaying = (event) => { if (clean(event?.detail?.id) === 'stats.tab_tutorial' && !state.chatOpen) setChatOpen(true); };
+    const onGuidePlaying = (event) => { if (clean(event?.detail?.id) === 'stats.tab_tutorial' && !state.chatOpen) setChatOpen(true, { remember:false }); };
     window.addEventListener('fm:guides:playing', onGuidePlaying);
 
     state.active = true;
@@ -1100,7 +1356,7 @@
     const releaseChat = window.FirstMateGuides?.registerChat?.('portal.stats', async () => {
       await booted.catch(() => null);
       if (state.destroyed || !workspace || !assistantOn()) return null;
-      setChatOpen(true);
+      setChatOpen(true, { remember:false });
       const surface = workspace.surface;
       if (!surface) return null;
       await surface.ready;
@@ -1117,6 +1373,7 @@
         refreshEvents.forEach((name) => window.removeEventListener(name, onExternalRefresh));
         document.removeEventListener('click', onDocumentClick);
         document.removeEventListener('keydown', onKeyDown, true);
+        closePeriodMenu();
         window.removeEventListener('fm:guides:playing', onGuidePlaying);
         releaseChat();
         releaseDock?.();

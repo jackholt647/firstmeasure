@@ -11,13 +11,12 @@ import { PlatformError } from "../platform/errors.js";
 import {
   feedbackRequestSummary,
   publicFeedbackView,
-  readFeedbackSettings,
   recordFeedbackDestinationClick,
   recordFeedbackOpen,
   requestProjectFeedback,
-  submitFeedbackRating,
-  writeFeedbackSettings
+  submitFeedbackRating
 } from "./service.js";
+import { readFeedbackSettingsWithTiming, writeFeedbackSettingsWithTiming } from "./setup.js";
 
 const objectBodySchema = z.object({}).passthrough();
 
@@ -73,15 +72,16 @@ export const registerFeedbackApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/branches/:branchId/settings", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "manage_company_settings" });
-    const result = await readFeedbackSettings(orgId, getParam(request.params, "branchId"));
+    // When requests go out is the organization's rules (feedback/setup.ts); the settings show it as delivery.trigger.
+    const result = await readFeedbackSettingsWithTiming(orgId, getParam(request.params, "branchId"));
     return { ok: true, ...result };
   });
 
   app.put("/organizations/:orgId/branches/:branchId/settings", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "manage_company_settings", csrf: true });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_company_settings", csrf: true });
     const body = objectBodySchema.parse(request.body ?? {});
-    const result = await writeFeedbackSettings(orgId, getParam(request.params, "branchId"), body);
+    const result = await writeFeedbackSettingsWithTiming(orgId, getParam(request.params, "branchId"), body, { authorUserId: ctx.userId });
     return { ok: true, ...result };
   });
 

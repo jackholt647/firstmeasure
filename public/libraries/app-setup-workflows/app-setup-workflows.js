@@ -98,30 +98,6 @@
       ])
     ], { handoff:{ tab:'company_settings', sub:'users', settingsView:'people' } }),
 
-    workflow('apps.feedback', 'Feedback System', 'required', 'fa-star', 'Choose delivery, tailor every message, and shape the private feedback journey.', [
-      { ...step('delivery', 'Delivery', 'Choose when and where requests are delivered', 'Start with timing and the channels each customer can receive.', [
-        field('feedback_trigger', 'Delivery timing', 'text', { required:true, defaultValue:'workflow' }),
-        field('feedback_channels', 'Delivery channels', 'multi', { required:true, defaultValue:['sms','email'], options:[option('sms','Text message'),option('email','Email'),option('portal','Customer portal')] })
-      ]), render:renderFeedbackDeliveryStep },
-      { ...step('messages', 'Messages', 'Tailor each delivery message', 'Preview Text, Email, and Portal copy even when a channel is turned off.', [
-        field('sms_text', 'Text message', 'textarea', { required:true, defaultValue:"Hi {{customer_first_name}}, thanks for choosing {{company_name}}! We'd love to hear how everything went: {{link}}" }),
-        field('email_subject', 'Email subject', 'text', { required:true, defaultValue:'How did we do, {{customer_first_name}}?' }),
-        field('email_body', 'Email body', 'textarea', { required:true, defaultValue:'Hi {{customer_first_name}},\n\nThank you for choosing {{company_name}} for {{project_title}}. We\'d really appreciate a moment of your time to tell us how everything went.\n\nShare your experience here: {{link}}\n\nThank you,\nThe {{company_name}} team' }),
-        field('portal_title', 'Portal headline', 'text', { required:true, defaultValue:'How did we do?' }),
-        field('portal_body', 'Portal message', 'textarea', { required:true, defaultValue:'Tell us how everything went — it only takes a few seconds.' }),
-        field('portal_cta', 'Portal button', 'text', { required:true, defaultValue:'Leave feedback' })
-      ]), render:renderFeedbackMessagesStep },
-      step('workflow', 'Feedback flow', 'Design the customer feedback journey', 'Set the private question and decide when to offer public review destinations.', [
-        field('survey_question', 'Initial question', 'text', { required:true, defaultValue:'How did we do?', placeholder:(globalThis.PlatformLanguage?.text("app-setup-workflows","m_9a80ba962207b2","How did we do?") ?? "How did we do?"), wide:true }),
-        field('comment_prompt', 'Comment prompt', 'text', { required:true, defaultValue:"Anything you'd like us to know?" }),
-        field('low_comment_prompt', 'Low-rating prompt', 'text', { required:true, defaultValue:'What could we have done better?' }),
-        field('review_mode', 'Public review invitation', 'radio', { required:true, defaultValue:'threshold', options:[option('threshold','At a rating'),option('always','Invite everyone'),option('never','Keep all feedback private')] }),
-        field('review_threshold', 'Minimum rating', 'select', { requiredWhen:(values) => values.review_mode === 'threshold', visibleWhen:(values) => values.review_mode === 'threshold', defaultValue:'4', options:[option('3','3 stars'),option('4','4 stars'),option('5','5 stars')] }),
-        field('review_label', 'Review destination label', 'text', { visibleWhen:(values) => values.review_mode !== 'never', defaultValue:'Google', placeholder:(globalThis.PlatformLanguage?.text("app-setup-workflows","m_de640c90c8d483","Google") ?? "Google") }),
-        field('review_url', 'Review destination URL', 'url', { requiredWhen:(values) => values.review_mode !== 'never', visibleWhen:(values) => values.review_mode !== 'never', placeholder:'https://g.page/r/…/review' })
-      ])
-    ], { handoff:{ tab:'company_settings', sub:'feedback' }, prepare:prepareFeedback, apply:applyFeedback }),
-
     workflow('calls.app', 'Calls', 'required', 'fa-phone', 'Verify the call provider before the calling workspace is used.', [
       step('provider', 'Provider check', 'Check calling infrastructure', 'Calls require a configured LiveKit or TURN provider. This is a deployment setting, not an organization secret.', [
         field('provider_summary', 'Provider status', 'info', { tone:(values) => values.provider_ready ? 'success' : 'warning', body:(values) => values.provider_ready ? `The ${clean(values.provider_name) || 'call'} provider is ready.` : 'The call provider is not ready. A platform operator must configure it before setup can finish.' }),
@@ -365,14 +341,9 @@
       .fm-app-setup-check{display:flex;align-items:flex-start;gap:9px;border:1px solid #e4e7ec;border-radius:11px;background:#f9fafb;padding:12px;color:#475467;font-size:11px;font-weight:800;line-height:1.5;cursor:pointer}.fm-app-setup-check input{margin-top:2px;accent-color:var(--primary-readable,var(--primary,#d93025))}
       .fm-app-setup-info{display:flex;align-items:flex-start;gap:10px;border:1px solid #b2ddff;border-radius:11px;background:#eff8ff;padding:13px;color:#175cd3;font-size:11px;font-weight:750;line-height:1.5}.fm-app-setup-info.warning{border-color:#fec84b;background:#fffaeb;color:#93370d}.fm-app-setup-info.success{border-color:#abefc6;background:#ecfdf3;color:#067647}
       .fm-app-setup-review{display:grid;gap:10px}.fm-app-setup-review-row{display:grid;grid-template-columns:minmax(150px,.45fr) minmax(0,1fr);gap:16px;border-bottom:1px solid #f2f4f7;padding:10px 2px}.fm-app-setup-review-row span{color:#667085;font-size:10px;font-weight:850}.fm-app-setup-review-row strong{color:#344054;font-size:11px;text-align:right;overflow-wrap:anywhere}
-      .fm-feedback-setup{display:grid;gap:14px}.fm-feedback-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;padding:17px;box-shadow:0 1px 3px rgba(16,24,40,.04)}.fm-feedback-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.fm-feedback-card-head strong{display:flex;align-items:center;gap:8px;color:#101828;font-size:13px}.fm-feedback-card-head strong i{color:var(--primary-readable,var(--primary,#d93025))}.fm-feedback-card p{margin:6px 0 0;color:#667085;font-size:10.5px;font-weight:700;line-height:1.5}
-      .fm-feedback-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:13px}.fm-feedback-choice{appearance:none;display:flex;align-items:flex-start;gap:9px;border:1.5px solid #e4e7ec;border-radius:11px;background:#fff;padding:11px;text-align:left;color:#667085;cursor:pointer}.fm-feedback-choice.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.06)}.fm-feedback-choice>i{width:18px;margin-top:1px;text-align:center}.fm-feedback-choice.on>i{color:var(--primary-readable,var(--primary,#d93025))}.fm-feedback-choice b{display:block;color:#101828;font-size:10.5px}.fm-feedback-choice span span{display:block;margin-top:3px;font-size:9px;line-height:1.4;font-weight:700}
-      .fm-feedback-scope-note{display:flex;gap:9px;margin-top:11px;border:1px dashed #b2ccff;border-radius:10px;background:#f5f8ff;padding:10px;color:#344054;font-size:9.5px;font-weight:750;line-height:1.5}.fm-feedback-scope-note i{margin-top:2px;color:#4e5ba6}.fm-feedback-scope-note strong{color:#3538cd}
-      .fm-feedback-message-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,310px);gap:15px;align-items:start}.fm-feedback-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;border-radius:10px;background:#f2f4f7;padding:3px;margin-bottom:13px}.fm-feedback-tabs button{appearance:none;border:0;border-radius:8px;background:transparent;padding:9px;color:#667085;font:850 10.5px/1 inherit;cursor:pointer}.fm-feedback-tabs button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.12)}.fm-feedback-editor.off{opacity:.55}.fm-feedback-state{font-size:8.5px;font-weight:950;text-transform:uppercase;color:#067647}.fm-feedback-editor.off .fm-feedback-state{color:#667085}.fm-feedback-input{display:grid;gap:6px;margin-top:11px}.fm-feedback-input label{color:#667085;font-size:9px;font-weight:950;text-transform:uppercase;letter-spacing:.05em}.fm-feedback-input input,.fm-feedback-input textarea{width:100%;border:1px solid #d0d5dd;border-radius:9px;background:#fff;padding:9px 10px;color:#344054;font:700 11px/1.45 inherit;outline:0;resize:vertical}.fm-feedback-editor.off input,.fm-feedback-editor.off textarea{background:#f5f6f8;pointer-events:none}
-      .fm-feedback-preview{border:7px solid #17212b;border-radius:25px;background:#f4f6f8;min-height:350px;overflow:hidden;box-shadow:0 14px 30px rgba(16,24,40,.15)}.fm-feedback-notch{width:44%;height:15px;margin:0 auto;border-radius:0 0 10px 10px;background:#17212b}.fm-feedback-screen{padding:15px 11px;color:#344054;font-size:10px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.fm-feedback-bubble{max-width:90%;border-radius:14px 14px 14px 4px;background:#e7eaee;padding:10px 11px}.fm-feedback-email{border:1px solid #e4e7ec;border-radius:10px;background:#fff;overflow:hidden}.fm-feedback-email b,.fm-feedback-email span{display:block;padding:9px 10px}.fm-feedback-email b{border-bottom:1px solid #eef1f4;color:#101828}.fm-feedback-email span{white-space:pre-wrap}.fm-feedback-portal{border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:13px}.fm-feedback-portal .stars{color:#f6b83c;letter-spacing:1px}.fm-feedback-portal h4{margin:7px 0 3px;color:#101828;font-size:12px}.fm-feedback-portal p{margin:0}.fm-feedback-portal button{margin-top:10px;border:0;border-radius:8px;background:var(--primary-readable,var(--primary,#d93025));padding:8px 10px;color:#fff;font:850 9px/1 inherit}
       .fm-wizard-backdrop[data-fm-wizard^="app-setup-"]{align-items:center;padding:24px}.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard{height:auto;min-height:min(50dvh,calc(100dvh - 48px));max-height:min(780px,calc(100dvh - 48px))}
       @media(max-width:860px){.fm-wizard-backdrop[data-fm-wizard^="app-setup-"]{align-items:stretch;padding:0}.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard{height:100dvh;min-width:0;min-height:0;max-height:none;grid-template-columns:minmax(0,1fr)}.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard-head,.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard-body,.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard-foot{min-width:0}.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard-body{width:100%;grid-template-columns:minmax(0,1fr);overflow:hidden}.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard-rail{width:100%;min-width:0;max-width:100%;overflow:hidden}.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard-steps{width:100%;min-width:0;max-width:100%}.fm-wizard-backdrop[data-fm-wizard^="app-setup-"] .fm-wizard-main{width:100%;min-width:0}}
-      @media(max-width:720px){.fm-app-setup-fields{grid-template-columns:1fr}.fm-app-setup-field.wide,.fm-app-setup-radio,.fm-app-setup-multi,.fm-app-setup-check,.fm-app-setup-info{grid-column:auto}.fm-app-setup-options,.fm-feedback-grid{grid-template-columns:1fr}.fm-feedback-message-layout{grid-template-columns:1fr}.fm-feedback-preview{min-height:280px}.fm-app-setup-review-row{grid-template-columns:1fr;gap:4px}.fm-app-setup-review-row strong{text-align:left}}
+      @media(max-width:720px){.fm-app-setup-fields{grid-template-columns:1fr}.fm-app-setup-field.wide,.fm-app-setup-radio,.fm-app-setup-multi,.fm-app-setup-check,.fm-app-setup-info{grid-column:auto}.fm-app-setup-options{grid-template-columns:1fr}.fm-app-setup-review-row{grid-template-columns:1fr;gap:4px}.fm-app-setup-review-row strong{text-align:left}}
     `;
     document.head.appendChild(style);
   }
@@ -591,93 +562,6 @@
       clawback_cap_percent:Number(values.clawback_cap_percent ?? 100), metadata:{ created_from:'app_setup_workflow' }
     });
   }
-  async function feedbackRequest(path, options = {}){
-    const base = `${location.origin}/v1/feedback`;
-    if (window.PlatformAPI?.request) return window.PlatformAPI.request(`${base}${path}`, options);
-    const response = await fetch(`${base}${path}`, { credentials:'include', headers:{ Accept:'application/json', 'Content-Type':'application/json' }, ...options, body:options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.ok === false) throw new Error(data.message || 'Feedback settings could not be saved.');
-    return data;
-  }
-  function feedbackSetupLink(){
-    return `${['127.0.0.1','localhost'].includes(location.hostname.toLowerCase()) ? 'http://127.0.0.1:8011' : 'https://app.1m8.ai'}/l/feedback-preview`;
-  }
-  function feedbackSample(value){
-    return clean(value).replace(/\{\{\s*customer_first_name\s*\}\}/g, 'Sarah').replace(/\{\{\s*customer_name\s*\}\}/g, 'Sarah Mitchell').replace(/\{\{\s*company_name\s*\}\}/g, 'Your Company').replace(/\{\{\s*project_title\s*\}\}/g, 'the roof replacement').replace(/\{\{\s*link\s*\}\}/g, feedbackSetupLink());
-  }
-  function renderFeedbackDeliveryStep(container, ctx, definition){
-    const values = ctx.state.values;
-    const selected = clean(values.feedback_trigger) || 'workflow';
-    const channels = array(values.feedback_channels);
-    // TODO(feedback-scope-timing): populate this list from the active scope
-    // sets and their automation triggers once that context is exposed here.
-    const timings = [
-      option('project_completed','When work is completed','A project work plan reaches completion.','fa-flag-checkered'),
-      option('final_payment','After final payment','A settled final payment is recorded.','fa-circle-dollar-to-slot'),
-      option('crew_completed','After crew closeout','The crew completes its closeout checklist.','fa-clipboard-check'),
-      option('manual','Manually only','No automatic event-based delivery.','fa-hand-pointer')
-    ];
-    const channelDefs = [option('sms','Text message','Send a short link to their mobile phone.','fa-message'),option('email','Email','Send a branded request to their inbox.','fa-envelope'),option('portal','Customer portal','Show a card in their project portal.','fa-window-maximize')];
-    const choices = (items, attr, current) => items.map((item) => `<button type="button" class="fm-feedback-choice ${current.includes(item.value) ? 'on' : ''}" ${attr}="${esc(item.value)}"><i class="fas ${esc(item.icon)}"></i><span><b>${esc(item.label)}</b><span>${esc(item.description)}</span></span></button>`).join('');
-    container.innerHTML = `<div class="fm-app-setup-head"><h2>${String(esc(definition.title))}</h2><p>${String(esc(definition.description))}</p></div><div class="fm-feedback-setup">
-      <section class="fm-feedback-card"><div class="fm-feedback-card-head"><strong><i class="fas fa-clock"></i>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_4dcdaed478d0bf"," When should this be sent?") ?? " When should this be sent?")}</strong><span data-feedback-setup-insight></span></div><p>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_11cfdabed0d427","These are provisional global events. Each project still receives one idempotent request.") ?? "These are provisional global events. Each project still receives one idempotent request.")}</p><div class="fm-feedback-grid">${String(choices(timings,'data-feedback-setup-trigger',[selected]))}</div><div class="fm-feedback-scope-note"><i class="fas fa-diagram-project"></i><span><strong>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_479768d58a038e","Scope-aware timing is still being connected.") ?? "Scope-aware timing is still being connected.")}</strong>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_2cd95b8b3ef3a0"," Workflows and scope sets can already call the feedback action with complete delivery parameters; those triggers belong in the workflow and do not need a button here.") ?? " Workflows and scope sets can already call the feedback action with complete delivery parameters; those triggers belong in the workflow and do not need a button here.")}</span></div></section>
-      <section class="fm-feedback-card"><div class="fm-feedback-card-head"><strong><i class="fas fa-share-nodes"></i>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_9a5412305bd598"," How do you want to send the message?") ?? " How do you want to send the message?")}</strong></div><p>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_fbe82375e44216","Choose any combination. Every channel can still be previewed on the next step.") ?? "Choose any combination. Every channel can still be previewed on the next step.")}</p><div class="fm-feedback-grid">${String(choices(channelDefs,'data-feedback-setup-channel',channels))}</div></section>
-    </div>`;
-    if (window.FirstMateInsights?.mount) window.FirstMateInsights.mount(container.querySelector('[data-feedback-setup-insight]'), { id:'feedback_setup_delivery_timing_recommendation', title:(globalThis.PlatformLanguage?.text("app-setup-workflows","m_87973863921b2d","Send every customer a feedback request") ?? "Send every customer a feedback request"), body:'We recommend automatically sending the feedback request to all customers, even if the job did not go that well, because this gives the customer an opportunity to vent and leave their feedback in private.', developerContext:'Explain why consistently requesting private feedback can help identify problems, recover relationships, and improve service. Do not imply private feedback prevents public reviews.', preferredSide:'left' });
-    container.querySelectorAll('[data-feedback-setup-trigger]').forEach((button) => button.addEventListener('click', () => { values.feedback_trigger = button.dataset.feedbackSetupTrigger; ctx.touch(); ctx.refresh(); }));
-    container.querySelectorAll('[data-feedback-setup-channel]').forEach((button) => button.addEventListener('click', () => { const key = button.dataset.feedbackSetupChannel; values.feedback_channels = channels.includes(key) ? channels.filter((item) => item !== key) : [...channels,key]; ctx.touch(); ctx.refresh(); }));
-  }
-  function renderFeedbackMessagesStep(container, ctx, definition){
-    const values = ctx.state.values;
-    const active = ['sms','email','portal'].includes(values._feedback_message_tab) ? values._feedback_message_tab : 'sms';
-    const enabled = array(values.feedback_channels).includes(active);
-    const editor = active === 'email'
-      ? `<div class="fm-feedback-input"><label>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_eb218e4bd1f2dd","Email subject") ?? "Email subject")}</label><input data-feedback-message="email_subject" value="${String(esc(values.email_subject))}"></div><div class="fm-feedback-input"><label>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_63ea7578d93f41","Email body") ?? "Email body")}</label><textarea rows="8" data-feedback-message="email_body">${String(esc(values.email_body))}</textarea></div>`
-      : active === 'portal'
-        ? `<div class="fm-feedback-input"><label>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_f2b1764fc05842","Headline") ?? "Headline")}</label><input data-feedback-message="portal_title" value="${String(esc(values.portal_title))}"></div><div class="fm-feedback-input"><label>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_a16cfd85cfd122","Message") ?? "Message")}</label><textarea rows="4" data-feedback-message="portal_body">${String(esc(values.portal_body))}</textarea></div><div class="fm-feedback-input"><label>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_607eea667fd938","Button") ?? "Button")}</label><input data-feedback-message="portal_cta" value="${String(esc(values.portal_cta))}"></div>`
-        : `<div class="fm-feedback-input"><label>${(globalThis.PlatformLanguage?.htmlText("app-setup-workflows","m_def279b4381c15","Text message") ?? "Text message")}</label><textarea rows="8" data-feedback-message="sms_text">${String(esc(values.sms_text))}</textarea></div>`;
-    const preview = active === 'email'
-      ? `<div class="fm-feedback-email"><b>${esc(feedbackSample(values.email_subject))}</b><span>${esc(feedbackSample(values.email_body))}</span></div>`
-      : active === 'portal'
-        ? `<div class="fm-feedback-portal"><span class="stars">★★★★★</span><h4>${esc(feedbackSample(values.portal_title))}</h4><p>${esc(feedbackSample(values.portal_body))}</p><button type="button">${esc(values.portal_cta)}</button></div>`
-        : `<div class="fm-feedback-bubble">${esc(feedbackSample(values.sms_text))}</div>`;
-    container.innerHTML = `<div class="fm-app-setup-head"><h2>${esc(definition.title)}</h2><p>${esc(definition.description)}</p></div><div class="fm-feedback-message-layout"><section class="fm-feedback-card fm-feedback-editor ${enabled ? '' : 'off'}"><div class="fm-feedback-tabs">${[['sms','Text'],['email','Email'],['portal','Portal']].map(([key,label]) => `<button type="button" data-feedback-message-tab="${key}" class="${active === key ? 'on' : ''}">${label}</button>`).join('')}</div><div class="fm-feedback-card-head"><strong>${active === 'sms' ? 'Text message' : active === 'email' ? 'Email message' : 'Customer portal message'}</strong><span class="fm-feedback-state">${enabled ? 'On' : 'Off'}</span></div>${editor}</section><aside class="fm-feedback-preview"><div class="fm-feedback-notch"></div><div class="fm-feedback-screen">${preview}</div></aside></div>`;
-    container.querySelectorAll('[data-feedback-message-tab]').forEach((button) => button.addEventListener('click', () => { values._feedback_message_tab = button.dataset.feedbackMessageTab; ctx.refresh(); }));
-    container.querySelectorAll('[data-feedback-message]').forEach((input) => input.addEventListener('input', () => { values[input.dataset.feedbackMessage] = input.value; ctx.touch(); renderFeedbackMessagesStep(container, ctx, definition); const next = container.querySelector(`[data-feedback-message="${CSS.escape(input.dataset.feedbackMessage)}"]`); next?.focus(); try { next?.setSelectionRange(input.selectionStart, input.selectionStart); } catch (error) {} }));
-  }
-  async function prepareFeedback(values, context){
-    const path = `/organizations/${encodeURIComponent(context.orgId)}/branches/${encodeURIComponent(context.branchId)}/settings`;
-    const current = await feedbackRequest(path);
-    const settings = object(current?.settings);
-    const delivery = object(settings.delivery), channels = object(settings.channels), messages = object(settings.messages), survey = object(settings.survey), review = object(settings.review);
-    values.feedback_revision = Number(current?.revision || 0);
-    values.feedback_trigger = clean(delivery.trigger) || values.feedback_trigger;
-    values.feedback_channels = ['sms','email','portal'].filter((key) => channels[key] === true);
-    for (const key of ['sms_text','email_subject','email_body','portal_title','portal_body','portal_cta']) if (clean(messages[key])) values[key] = messages[key];
-    values.survey_question = clean(survey.question) || values.survey_question;
-    values.comment_prompt = clean(survey.comment_prompt) || values.comment_prompt;
-    values.low_comment_prompt = clean(survey.low_comment_prompt) || values.low_comment_prompt;
-    values.review_mode = clean(review.mode) || values.review_mode;
-    values.review_threshold = Number(review.threshold || values.review_threshold);
-    const destination = array(review.destinations)[0];
-    if (destination) { values.review_label = clean(destination.label); values.review_url = clean(destination.url); }
-  }
-  async function applyFeedback(values, context){
-    const path = `/organizations/${encodeURIComponent(context.orgId)}/branches/${encodeURIComponent(context.branchId)}/settings`;
-    const current = await feedbackRequest(path);
-    const settings = object(current?.settings);
-    const channels = array(values.feedback_channels);
-    const destinations = clean(values.review_url) ? [{ id:'setup_review', label:clean(values.review_label) || 'Review us', url:clean(values.review_url), icon:'fas fa-star' }] : array(object(settings.review).destinations);
-    await feedbackRequest(path, { method:'PUT', body:{
-      ...settings, enabled:true,
-      delivery:{ ...object(settings.delivery), trigger:clean(values.feedback_trigger) || 'workflow' },
-      channels:{ ...object(settings.channels), sms:channels.includes('sms'), email:channels.includes('email'), portal:channels.includes('portal') },
-      messages:{ ...object(settings.messages), sms_text:clean(values.sms_text), email_subject:clean(values.email_subject), email_body:clean(values.email_body), portal_title:clean(values.portal_title), portal_body:clean(values.portal_body), portal_cta:clean(values.portal_cta) },
-      survey:{ ...object(settings.survey), scale:5, question:clean(values.survey_question), comment_prompt:clean(values.comment_prompt), low_comment_prompt:clean(values.low_comment_prompt) },
-      review:{ ...object(settings.review), mode:clean(values.review_mode) || 'threshold', threshold:Number(values.review_threshold || 4), destinations },
-      expected_revision:Number(current?.revision || 0) || undefined
-    } });
-  }
   async function prepareCalls(values){
     try {
       const response = await window.CallsAPI?.status?.();
@@ -739,15 +623,25 @@
     if (boarding === 'APPROVED' || (!!clean(forward.account_id) && !boarding)) return 'complete';
     return clean(forward.application_id) || boarding ? 'in_progress' : 'not_started';
   }
+  /** Whether the feedback setup (guided experience `feedback.setup`, GP-517) has written the Feedback settings. */
+  async function feedbackSetupStatus(orgId){
+    if (!window.PlatformAPI?.publication?.read) return '';
+    const result = await window.PlatformAPI.publication.read(orgId, { provider:'feedback-setup', export:'status', target:{ scope:'organization', organizationId:orgId } });
+    const value = object(object(result?.result ?? result).value);
+    return object(value.answered).applied === true ? 'complete' : 'not_started';
+  }
   async function refreshExternalStatuses(){
     const context = appContext();
     if (!context.orgId) return;
-    const [messaging, money] = await Promise.all([
+    const [messaging, money, feedback] = await Promise.all([
       window.Portal?.capabilities?.value?.('apps.messaging', false) === true ? messagingSetupStatus(context.orgId).catch(() => 'not_started') : 'not_started',
-      window.Portal?.capabilities?.value?.('platform.money', false) === true ? moneySetupStatus(context.orgId).catch(() => 'not_started') : 'not_started'
+      window.Portal?.capabilities?.value?.('platform.money', false) === true ? moneySetupStatus(context.orgId).catch(() => 'not_started') : 'not_started',
+      // Unread (the app is off, or the read failed): the workflow record it had before GP-517 still answers.
+      window.Portal?.capabilities?.value?.('apps.feedback', false) === true ? feedbackSetupStatus(context.orgId).catch(() => '') : ''
     ]);
     externalStatuses.set('apps.messaging', messaging);
     externalStatuses.set('platform.money', money);
+    if (feedback) externalStatuses.set('apps.feedback', feedback); else externalStatuses.delete('apps.feedback');
     window.dispatchEvent(new CustomEvent('fm:app-setup:updated', { detail:{ external:true } }));
   }
 
@@ -772,6 +666,20 @@
       window.Portal.navigation?.navigate?.({ tab:'company_settings', sub:'sms', workflow:'10dlc', workflow_step:'business' }, { source:'messaging-app-setup', ownedKeys:['tab','sub','workflow','workflow_step'] });
     });
     setup.declare('platform.money', { mode:'required', external:true, summary:'Finish the existing payment registration workflow before collecting payments.', getStatus:() => status('platform.money') });
+    // The Feedback System's setup is a guided experience (feedback.setup, GP-517): three questions with the agent beside
+    // them, written by feedback.setup.apply. Its timing is organization rules; messages stay in Settings › Feedback.
+    setup.declare('apps.feedback', { mode:'required', external:true, summary:'Choose when customers are asked for feedback, how, and where happy customers leave a review.', getStatus:() => status('apps.feedback') });
+    setup.register('apps.feedback', async () => {
+      try {
+        if (typeof window.FirstMateGuides?.play !== 'function') throw new Error('Guided setups are not loaded on this page.');
+        return await window.FirstMateGuides.play('feedback.setup', { replay:true });
+      } catch (error) {
+        window.Portal.navigation?.navigate?.({ tab:'company_settings', sub:'feedback' }, { source:'feedback-app-setup', ownedKeys:['tab','sub'] });
+        return null;
+      } finally {
+        await refreshExternalStatuses().catch(() => null);
+      }
+    });
 
     window.Portal?.navigation?.registerHandler?.('declarative-app-setup-workflows', {
       priority:490,

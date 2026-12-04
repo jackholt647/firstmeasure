@@ -77,8 +77,11 @@
   let mobileTrayCloseTimer = null;
   let mobileScheduleMenuOpen = false;
   let mobileLayout = null;
-  // GP-354: the person opened the rail while nothing was waiting (it folds to a button otherwise).
-  let railShownWhenEmpty = false;
+  // GP-479: the person opened (true) or folded (false) the waiting column from the header; null follows
+  // GP-354 (folded while nothing waits).
+  let railChoice = null;
+  // The calendar range the Calendar button goes back to from Routing or Timeline.
+  let lastCalendarView = 'week';
   // GP-354: the app's own width (px), measured from the page, not the window.
   let appWidth = 0;
   let appWidthObserver = null;
@@ -108,6 +111,12 @@
   let ganttShownDocHandler = null;
   let ganttZoomPersistTimer = null;
   let schedulePrefsApplied = false;
+  // GP-494: the link named the view / Show chips, or the person changed
+  // view, chips or the waiting column since the tab opened; the account copy
+  // read after load then leaves them alone.
+  let routeNamedView = false;
+  let routeNamedTypes = false;
+  let scheduleStateTouched = false;
   let routeSpecifiedView = false;
   let defaultViewApplied = false;
   let mobileRoutingPane = 'sales';
@@ -124,6 +133,10 @@
   // "Saving…" through re-renders while it runs.
   let placementSaveInFlight = false;
   let placementSavingShown = false;
+  // GP-493: what the last render showed, so the banner and the selected rail
+  // item animate in only when they first appear.
+  let placementBannerEnterAt = { key:'', at:0 };
+  let railSelectedEnterAt = { key:'', at:0 };
   let productionScheduleProjectId = '';
   let productionScheduleEventId = '';
   let materialScheduleDraft = null;
@@ -224,23 +237,11 @@
 
   const css = `
     .dash-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#eef2f6;color:#101828}
-    .dash-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border-bottom:1px solid rgba(15,23,42,.08);background:#f8fafc}
-    .dash-toolbar>.dash-title-wrap{flex:0 1 250px;min-width:min(210px,34%)}
-    .dash-controls{flex:1 1 auto}
-    /* GP-354: a toolbar narrowed by the docked assistant wraps its controls
-     * onto their own row instead of cutting them off (only when even their
-     * narrowest arrangement does not fit beside the title). */
-    .dash-toolbar{flex-wrap:wrap;row-gap:10px}.dash-toolbar>.dash-controls{flex-basis:0}
-    .dash-type-chips{flex-wrap:wrap;height:auto;min-height:36px;row-gap:4px;justify-content:flex-end}
-    .dash-title{margin:0;font-size:22px;font-weight:1000;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
-    .dash-title-wrap:focus-visible{outline:none}
-    .dash-title-wrap{position:relative;min-width:0}
-    .dash-title-status{position:absolute;left:0;top:100%;display:flex;align-items:center;gap:6px;max-width:100%;min-width:0;height:18px;overflow:hidden}
+    /* GP-479: the header is PlatformScheduleHeader's (schedule-header.js), shared with the project window's Schedule tab. */
     .dash-view-only-note{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:18px;padding:0 8px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;font-size:10.5px;font-weight:950;white-space:nowrap;cursor:default}
     .dash-view-only-note{font-family:inherit;line-height:1;cursor:help}
     .dash-view-only-note i{font-size:10.5px}
     .dash-view-only-note:focus-visible,.dash-mobile-view-only:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-    .dash-title-status{box-sizing:border-box;height:26px;padding:4px;margin:-4px;max-width:calc(100% + 8px);pointer-events:none}.dash-title-status>*{pointer-events:auto}
     .dash-view-only-note{position:relative}
     body.dash-open{--fm-toast-compact-width:266px}body.dash-open.dash-schedule-mode{--fm-toast-compact-width:320px}
     .dash-refreshing{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:18px;color:#667085;font-size:10.5px;font-weight:850;white-space:nowrap;animation:dash-refreshing-in .2s ease 1.2s both}.dash-refreshing i{font-size:9.5px}
@@ -248,8 +249,8 @@
     /* Only the spinner shows (the text is for screen readers and the tooltip)
      * so the filter pills never lose width to it. */
     .dash-refreshing-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-    @media(pointer:coarse){.dash-title-status{height:34px;padding:8px;margin:-8px;max-width:calc(100% + 16px)}.dash-view-only-note::after{content:"";position:absolute;inset:-8px -4px}}
-    ${appWidthCss('narrow', 'max-width:1100px', `.dash-title-status.has-filter .dash-view-only-note{font-size:0;gap:0;padding:0 6px}`)}
+    @media(pointer:coarse){.dash-view-only-note::after{content:"";position:absolute;inset:-8px -4px}}
+    ${appWidthCss('narrow', 'max-width:1100px', `.psh-status:has(>.dash-filter-indicator) .dash-view-only-note{font-size:0;gap:0;padding:0 6px}`)}
     .dash-mobile-view-only{flex:0 0 auto;height:30px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;font:inherit;font-size:11px;font-weight:900;cursor:pointer}
     .dash-filter-indicator{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:18px;padding:0 3px 0 8px;border:1px solid rgba(var(--primary-rgb,217,48,37),.28);border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:950;white-space:nowrap}
     .dash-filter-indicator span{overflow:hidden;text-overflow:ellipsis}
@@ -308,21 +309,15 @@
       .dash-segmented>button.has-icon{padding:0 9px}
       .dash-type-chips>.dash-control-label{display:none}
       .dash-type-chip{padding:0 9px 0 5px}
-      .dash-toolbar{gap:12px}
     `)}
     .dash-body.schedule-mode.gantt-mode .dash-right{display:none}
-    .dash-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 266px;gap:16px;padding:14px 18px 18px;overflow:hidden}
+    /* GP-479: the calendar fills the body edge to edge (no gutter); what waits to be placed is a column at the
+     * right edge, opened and folded from the header (GP-354's folded rail took a grey column of its own). */
+    .dash-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:0;padding:0;overflow:hidden;background:#fff}
     .dash-body.schedule-mode{grid-template-columns:minmax(0,1fr) 320px}
-    /* GP-354: nothing waiting: the rail folds to a button that opens it. */
-    .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr) 32px;gap:10px}
-    .dash-right.folded{overflow:visible}
-    .dash-rail-reopen,.dash-rail-hide{width:32px;height:32px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;color:#475467;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0;font:inherit;font-size:12px;font-weight:950;cursor:pointer;box-sizing:border-box}
-    .dash-rail-reopen:hover,.dash-rail-hide:hover{border-color:rgba(15,23,42,.24);background:#f8fafc;color:#101828}
-    .dash-rail-reopen:focus-visible,.dash-rail-hide:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-    .dash-rail-reopen-label{display:none}
-    .dash-rail-title:has(>.dash-rail-hide){display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .dash-rail-hide{width:26px;height:26px;flex:0 0 auto;font-size:11px;letter-spacing:0}
-    .dash-mobile-tray .dash-rail-hide{display:none}
+    .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr)}
+    .dash-right{padding:10px 10px 14px;border-left:1px solid rgba(15,23,42,.08);background:#f8fafc;box-sizing:border-box}
+    .dash-left{padding:0}
     /* GP-354: the week and day grids fit the calendar's column at every
      * desktop width (the shared view's 920px minimum is for wide hosts), so
      * the calendar never scrolls sideways; narrower apps get the phone layout. */
@@ -508,6 +503,52 @@
     .dash-bundle-cancel{width:22px;height:22px;border:0;border-radius:7px;background:rgba(15,23,42,.06);color:#667085;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
     .dash-bundle-cancel:hover,.dash-bundle-child-cancel:hover{background:#fee4e2;color:#b42318}
     .dash-schedule-pile{position:relative}.dash-schedule-pile>.dash-bundle-cancel{position:absolute;top:10px;right:10px;z-index:1}.dash-bundle-cancel-slot{width:22px;height:22px;justify-self:end}
+    /* GP-516: the rail reads like the project window's "to place" column: plain section heads, a card per
+     * project with its items as chips, the days each runs as a menu beside it and the work under a job on
+     * branches. */
+    .dash-groups>.dash-group{background:transparent;border:0;border-radius:0;overflow:visible}
+    .dash-groups>.dash-group>.dash-group-head{padding:6px 4px;background:transparent;border-top:1px solid rgba(15,23,42,.08)}
+    .dash-groups>.dash-group:first-of-type>.dash-group-head{border-top:0}
+    .dash-groups>.dash-group>.dash-group-head strong{color:#667085;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+    .dash-groups>.dash-group>.dash-group-head>span{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700}
+    .dash-groups>.dash-group>.dash-group-body{padding:0 0 8px;gap:8px}
+    .dash-groups>.dash-group.empty>.dash-group-body>.dash-empty{padding:2px 4px 10px!important;border:0;background:transparent;color:#667085;font-size:12px;font-weight:600;text-align:left}
+    .dash-wait-pile,.dash-wait-pile.selected{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:4px 0;margin:0;padding:6px;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff}
+    .dash-wait-pile.selected{border-color:color-mix(in srgb,var(--primary,#d93025) 45%,transparent)}
+    .dash-wait-pile>*{grid-column:1/-1;min-width:0}
+    .dash-wait-pile>.dash-wait-branch{grid-column:1;width:8px;height:13px;margin:0 0 0 7px;border-left:2px solid #667085;border-bottom:2px solid #667085;border-bottom-left-radius:4px}
+    .dash-wait-pile>.dash-wait-branch+.dash-wait-entry{grid-column:2}
+    .dash-wait-project{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 4px 2px;color:#667085;font-size:11px;font-weight:800}
+    .dash-wait-project>i{flex:0 0 auto;font-size:10px;opacity:.8}.dash-wait-project>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dash-wait-project>span:empty{display:none}
+    .dash-wait-entry{display:flex;align-items:stretch;width:100%;min-width:0}
+    .dash-wait-item,.dash-wait-item.dash-bundle-item{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:30px;min-height:0;padding:0 9px;border:1px solid #d0d5dd;border-radius:9px;background:#f2f4f7;color:#475467;font:inherit;font-size:11.5px;font-weight:900;text-align:left;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+    .dash-wait-item>span:not(.dash-wait-tag):not(.dash-bundle-item-pill):not(.dash-wait-text){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+    .dash-wait-item>i{flex:0 0 auto;width:13px;text-align:center}
+    .dash-wait-item:hover{border-color:var(--primary,#d93025);background:#fff;color:var(--primary-readable,var(--primary,#d93025))}
+    .dash-wait-item.is-job{font-weight:950}
+    .dash-wait-item.is-child,.dash-wait-item.is-child.dash-bundle-item{height:26px;padding:0 8px;gap:5px;background:#fff;font-size:10.5px;font-weight:850}
+    .dash-wait-item.is-active,.dash-wait-item.is-active:hover,.dash-wait-item.is-child.is-active{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .dash-wait-item.has-days{border-top-right-radius:0;border-bottom-right-radius:0}
+    .dash-wait-item.missing-address:not(.is-active){border-color:#eaaa35;background:#fff8e8}
+    .dash-wait-days{flex:0 0 auto;display:inline-flex;align-items:center;margin-left:-1px;padding:0 8px 0 7px;border:1px solid #d0d5dd;border-left-color:rgba(15,23,42,.14);border-radius:0 9px 9px 0;background:#f2f4f7;color:#475467;font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
+    .dash-wait-days.is-child{background:#fff}
+    .dash-wait-days:hover,.dash-wait-days[aria-expanded="true"]{filter:brightness(.94)}
+    .dash-wait-days:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
+    .dash-wait-days.is-active{border-color:var(--primary,#d93025);border-left-color:rgba(255,255,255,.45);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .dash-wait-days.readonly{cursor:default}
+    .dash-wait-entry>:is(.dash-bundle-cancel,.dash-bundle-child-cancel){position:static;flex:0 0 22px;align-self:center;margin-left:5px}
+    .dash-wait-item .dash-wait-tag,.dash-wait-item .dash-bundle-item-pill{flex:0 0 auto;margin-left:auto;padding:2px 7px;border:1px dashed #98a2b3;border-radius:999px;background:#fff;color:#667085;font-size:10px;font-weight:800;font-style:normal}
+    .dash-wait-item .dash-wait-tag.ordered,.dash-wait-item .dash-bundle-item-pill.ordered{border:0;background:#dcfce7;color:#15803d}
+    .dash-wait-item.is-active :is(.dash-wait-tag,.dash-bundle-item-pill){border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.16);color:inherit}
+    .dash-wait-item.is-appointment{height:auto;min-height:40px;padding:5px 9px}
+    .dash-wait-text{flex:1 1 auto;display:grid;gap:1px;min-width:0}
+    .dash-wait-text>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .dash-wait-item .dash-appt-sales{color:#667085;font-size:10.5px;font-weight:700}
+    .dash-wait-item.is-active .dash-appt-sales{color:inherit;opacity:.85}
+    .dash-wait-pile>.dash-bundle-summary{width:auto;height:24px;margin:0;padding:0 6px;justify-self:start}
+    .dash-rail-drag-ghost{position:fixed;left:0;top:0;z-index:2147483400;max-width:220px;padding:6px 12px;border-radius:12px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px;font-weight:900;box-shadow:0 10px 28px rgba(15,23,42,.28);pointer-events:none;white-space:nowrap}
+    .dash-rail-drag-ghost>span{display:block;max-width:196px;overflow:hidden;text-overflow:ellipsis}
+    html.dash-rail-dragging,html.dash-rail-dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
     .dash-group-head .fa-chevron-up,.dash-group-head .fa-chevron-down{margin-left:6px;font-size:9px}
     .dash-group-head[aria-expanded="false"]+.dash-group-body{display:none}
     .dash-group-head:focus-visible,.dash-appt-tile:focus-visible,.dash-bundle-item:focus-visible,.dash-bundle-summary:focus-visible,.dash-bundle-cancel:focus-visible,.dash-bundle-child-cancel:focus-visible,.dash-vehicle-bank-item:focus-visible,.dash-placement-cancel:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
@@ -520,7 +561,28 @@
     .dash-groups.view-only .dash-appt-tile,.dash-groups.view-only .dash-bundle-item,.dash-groups.view-only .dash-vehicle-bank-item{cursor:default}
     .dash-groups.view-only .dash-appt-tile:hover,.dash-groups.view-only .dash-bundle-item:hover{transform:none;box-shadow:none;border-color:rgba(15,23,42,.08)}
     .dash-groups .dash-group-body>.dash-empty{padding:9px 12px!important;font-size:12px;font-weight:850;color:#667085}
-    ${notPhoneCss('min-width:721px', `.dash-schedule-card:has(>.dash-placement-banner){position:relative}.dash-schedule-card>.dash-placement-banner{position:absolute;z-index:40;left:50%;bottom:14px;transform:translateX(-50%);width:max-content;max-width:min(760px,calc(100% - 32px));margin:0;background:#fff7f6;box-shadow:0 10px 28px rgba(15,23,42,.18)}.dash-schedule-card>.dash-placement-banner.past{background:#fffbeb}.dash-schedule-card:has(>.dash-placement-banner) :is(.prs-surface,.dash-schedule-pane:last-child .prs-resource-scroll){padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}`)}
+    /* GP-493: the placement banner floats over the calendar on every width and never takes height from it.
+     * It slides in once when placing starts (.enter, from bindPlacementBanner). Grids that scroll get room
+     * to bring their last row out from under it; the month grid fills the card and is not shortened. */
+    .dash-schedule-card:has(>.dash-placement-banner){position:relative}
+    .dash-schedule-card>.dash-placement-banner{position:absolute;z-index:40;left:16px;right:16px;bottom:calc(14px + var(--dash-banner-bottom,0px));width:max-content;max-width:min(760px,calc(100% - 32px));margin:0 auto;box-sizing:border-box;background:#fff7f6;box-shadow:0 10px 28px rgba(15,23,42,.18)}
+    .dash-schedule-card>.dash-placement-banner.past{background:#fffbeb}
+    .dash-schedule-card>.dash-placement-banner.enter{animation:dash-banner-in .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
+    @keyframes dash-banner-in{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+    .dash-schedule-card:has(>.dash-placement-banner) :is(.prs-surface:not(:has(>.prs-month)),.dash-schedule-pane:last-child .prs-resource-scroll){padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}
+    ${appWidthCss('phone', 'max-width:720px', `.dash-schedule-card>.dash-placement-banner{left:8px;right:8px;bottom:calc(8px + var(--dash-banner-bottom,0px));width:auto;max-width:none}`)}
+    /* GP-493: a waiting item eases into its selected look when it is picked (.select-enter, once per selection);
+     * one unselected in place fades back. */
+    .dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
+    .dash-appt-tile.selected.select-enter{animation:dash-select-tile .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
+    .dash-appt-tile.selected.select-enter:before{animation:dash-select-bar .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
+    .dash-appt-tile.selected.select-enter .dash-appt-title{animation:dash-select-title .24s ease var(--dash-enter-delay,0ms) both}
+    :is(.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile).selected.select-enter{animation:dash-select-fill .24s ease var(--dash-enter-delay,0ms) both}
+    @keyframes dash-select-tile{from{background-color:rgba(var(--primary-rgb),0);padding-left:0;padding-right:0;border-radius:0}}
+    @keyframes dash-select-bar{from{transform:scaleY(0);opacity:0}}
+    @keyframes dash-select-title{from{color:#101828}}
+    @keyframes dash-select-fill{from{background-color:transparent}}
+    @media(prefers-reduced-motion:reduce){.dash-schedule-card>.dash-placement-banner.enter,.select-enter,.select-enter:before,.select-enter .dash-appt-title{animation:none!important}.dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile{transition:none}}
     ${appWidthCss('phone', 'max-width:720px', `#dashEventCalendarView .prs-month-bar .prs-work-chip.has-confirm .prs-confirm{top:-10px;right:-6px;transform:none;width:24px;height:24px;z-index:3}#dashEventCalendarView .prs-work-chip.has-confirm .prs-confirm::after{content:"";position:absolute;inset:-5px;border-radius:999px}`)}
     .dash-placement-busy [data-prs-confirm],.dash-placement-busy .prs-draft-confirm{pointer-events:none;opacity:.5;cursor:progress}
     .dash-key-place:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
@@ -703,33 +765,19 @@
       /* The shell keeps the tab's height: the toolbar stays put, the calendar
        * fills the visible body and scrolls inside itself, and the waiting rail
        * sits below it, reached by scrolling the body. */
-      .dash-body,.dash-body.schedule-mode{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(360px,calc(100% - 4px)) auto;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
-      .dash-body.schedule-mode.gantt-mode{grid-template-rows:minmax(0,1fr)}
-      .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow-y:hidden}
-      .dash-right.folded{display:flex;justify-content:flex-end}
-      .dash-right.folded .dash-rail-reopen{width:auto;padding:0 12px}
-      .dash-right.folded .dash-rail-reopen-label{display:inline}
-      .dash-right,.dash-body.schedule-mode .dash-right{overflow:visible;min-height:0}
-      .dash-body.schedule-mode .dash-right>.dash-groups{height:auto}
-      .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group{flex:0 0 auto}
-      .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group>.dash-group-body{max-height:420px}
+      /* A narrower tab keeps the column at the right, only slimmer. */
+      .dash-body{grid-template-columns:minmax(0,1fr) 250px}
+      .dash-body.schedule-mode{grid-template-columns:minmax(0,1fr) 270px}
       .dash-left{overflow:hidden;min-height:0}
-      .dash-title{font-size:19px}.dash-toolbar{gap:12px}
-      .dash-toolbar{justify-content:flex-start}.dash-toolbar>.dash-controls{flex-basis:100%}
       .dash-stats-row{grid-template-columns:var(--dash-mode-col) minmax(126px,var(--dash-filter-col)) repeat(var(--dash-stat-count),minmax(92px,1fr));overflow-x:auto;padding-bottom:2px}
       .dash-filter-menu{left:calc(var(--dash-mode-col) + var(--dash-stat-gap));right:auto;width:650px}
     `)}
       .dash-new-appointment{background:var(--primary,#d93025)!important;color:var(--on-primary,#fff)!important;border:0!important;border-radius:8px;padding:9px 13px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
     /* GP-58: the Setup tag while Scheduling's setup is to do (the same tag as Operations' Labor/Equipment and Money's). */
-    .dash-new-appointment[data-setup-pending]{position:relative;overflow:visible}
-    .dash-new-appointment .dash-setup-pill{position:absolute;top:-9px;right:-8px;border:1px solid #f2ca72;border-radius:20px;background:#fff0cb;color:#794c00;padding:0 5px;font-size:9px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 2px rgba(16,24,40,.12)}
-    .dash-mobile-appointment .dash-setup-pill{top:-6px;right:-6px}
+    :is(.dash-new-appointment,.psh-new,.psh-phone-new)[data-setup-pending]{position:relative;overflow:visible}
+    :is(.dash-new-appointment,.psh-new,.psh-phone-new) .dash-setup-pill{position:absolute;top:-9px;right:-8px;border:1px solid #f2ca72;border-radius:20px;background:#fff0cb;color:#794c00;padding:0 5px;font-size:9px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+    :is(.dash-mobile-appointment,.psh-phone-new) .dash-setup-pill{top:-6px;right:-6px}
     .dash-mobile-toolbar{display:none}
-    /* The phone tray's motion, outside the phone rules so their app-width copy has it too. */
-    @keyframes dash-tray-fade-in{from{opacity:0}to{opacity:1}}
-    @keyframes dash-tray-fade-out{from{opacity:1}to{opacity:0}}
-    @keyframes dash-tray-slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
-    @keyframes dash-tray-slide-out{from{transform:translateX(0)}to{transform:translateX(100%)}}
     ${appWidthCss('phone', 'max-width:720px', `
       /* Phone Routing lanes: the person's name gets the full label width and
        * the lane actions sit on a line below it instead of truncating it. */
@@ -738,7 +786,8 @@
       .dash-schedule-view .psv-resource-label-actions:empty{display:none}
       /* Timeline "Items shown" opens toward the screen's middle. */
       .dash-gantt-shown-menu{left:auto;right:0}
-      .dash-toolbar{display:none}
+      .dash-shell>.dash-toolbar{display:none}
+      .psh-sheet .dash-rail-title{display:none}
       .dash-shell .prs-mobile-toolbar{flex:0 0 50px;gap:2px}
       /* The month label is as wide as its text and only truncates when the
        * toolbar runs out of room (FM-471). */
@@ -776,13 +825,6 @@
       .dash-shell{height:100%;background:#fff}
       .dash-left,.dash-body.events-mode .dash-left{overflow:hidden}
       .dash-right{display:none}
-      .dash-mobile-tray-backdrop{position:fixed;z-index:90;inset:0;background:rgba(15,23,42,.24);animation:dash-tray-fade-in .22s ease-out both}
-      .dash-mobile-tray-backdrop.closing{animation:dash-tray-fade-out .2s ease-in both}
-      .dash-mobile-tray{position:absolute;z-index:91;top:0;right:0;width:min(340px,calc(100vw - 28px));height:100%;padding:12px 10px 20px;background:#fff;box-shadow:-16px 0 42px rgba(15,23,42,.18);overflow:auto;box-sizing:border-box;animation:dash-tray-slide-in .24s cubic-bezier(.2,.8,.2,1) both}
-      .dash-mobile-tray-backdrop.closing .dash-mobile-tray{animation:dash-tray-slide-out .2s ease-in both}
-      .dash-mobile-tray-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 4px 10px;color:#101828}
-      .dash-mobile-tray-head strong{font-size:14px;font-weight:1000}
-      .dash-mobile-tray-close{width:32px;height:32px;border:0;border-radius:8px;background:#f2f4f7;color:#475467;cursor:pointer}
       .dash-card,.dash-schedule-card{border:0;border-radius:0;box-shadow:none}
       .dash-body.events-mode .dash-schedule-card{min-height:0}
       .dash-schedule-view,.dash-schedule-view .prs-wrap{min-height:0;min-width:0}
@@ -1067,29 +1109,72 @@
   function localSchedulePreferences(){
     try { return JSON.parse(window.localStorage?.getItem(SCHEDULE_USER_PREFS_KEY) || '{}') || {}; } catch (error) { return {}; }
   }
+  /* GP-494: the person's own scheduling settings. The account copy (their org
+   * user record, which the portal's session user carries from the first
+   * paint, and the directory row once loaded) wins; this browser's copy
+   * covers settings the account could not store, and the older per-browser
+   * view/types keys are read once for people who chose them before. */
+  function schedulePreferences(){
+    const local = localSchedulePreferences();
+    const legacy = {};
+    const legacyView = readSchedulePref(SCHEDULE_VIEW_PREF_KEY);
+    if (legacyView) legacy.view = legacyView;
+    const legacyTypes = readSchedulePref(SCHEDULE_TYPES_PREF_KEY);
+    if (legacyTypes) legacy.types = legacyTypes;
+    const session = window.Portal?.currentUser?.user?.preferences?.scheduling;
+    const listed = users.length ? currentUserDoc()?.preferences?.scheduling : null;
+    return { ...legacy, ...local, ...(session && typeof session === 'object' ? session : {}), ...(listed && typeof listed === 'object' ? listed : {}) };
+  }
+  // The remembered Show chips; '' (never chosen) means all of them.
+  function rememberedScheduleTypes(prefs = schedulePreferences()){
+    return typeof prefs.types === 'string' ? scheduleTypesFromRoute(prefs.types) : null;
+  }
   function applyUserSchedulePreferences(){
     if (schedulePrefsApplied) return;
     const me = currentUserDoc();
     const local = localSchedulePreferences();
     if (!me && !Object.keys(local).length) return;
     schedulePrefsApplied = true;
-    // The account copy wins; this browser's copy covers settings the account
-    // could not store.
-    const prefs = { ...local, ...(me?.preferences?.scheduling || {}) };
+    const prefs = schedulePreferences();
     if (typeof prefs.live_travel === 'boolean') appointmentScheduleLiveTravel = prefs.live_travel;
     if (typeof prefs.production_live_travel === 'boolean') productionLiveTravel = prefs.production_live_travel;
     if (typeof prefs.production_vehicles === 'boolean') productionVehiclesVisible = prefs.production_vehicles;
     if (Number(prefs.gantt_zoom) > 0) ganttZoomPxPerDay = Number(prefs.gantt_zoom);
     if (['project', 'resource'].includes(clean(prefs.gantt_group_by))) ganttGroupBy = clean(prefs.gantt_group_by);
+    // View and Show chips were chosen at mount from what was known then; the
+    // account copy read since (another device's choice) replaces them unless
+    // the link named them or the person has already changed them here.
+    if (!scheduleStateTouched) {
+      const view = clean(prefs.view);
+      if (!routeNamedView && scheduleViewAllowed(view) && view !== viewMode) {
+        viewMode = view;
+        routeSpecifiedView = true;
+        if (viewMode === 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
+        syncScheduleRoute({ scheduleView:viewMode, date:routeDate() }, { history:'replace', source:'schedule-preferences', ownedKeys:['scheduleView','date'] });
+      }
+      const types = routeNamedTypes ? null : rememberedScheduleTypes(prefs);
+      if (types && types.join(',') !== activeScheduleTypes().join(',')) {
+        applyScheduleTypes(types);
+        syncScheduleRoute({ scheduleType:scheduleTypeRouteValue() }, { history:'replace', source:'schedule-preferences', ownedKeys:['scheduleType'] });
+      }
+      if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
+      restoreHiddenDepartments(prefs);
+    }
   }
   /* Saves the signed-in person's own scheduling view settings (their own
    * user record's preferences — every member may write those), and keeps a
    * copy in this browser. A refused save is not retried for the session. */
   async function persistSchedulePreference(patch = {}){
+    // The whole scheduling object is sent (the server merges per top-level
+    // preference), so it starts from every copy known, not only the
+    // directory row, which may not carry preferences for this person.
+    const scheduling = { ...schedulePreferences(), ...patch };
     try { window.localStorage?.setItem(SCHEDULE_USER_PREFS_KEY, JSON.stringify({ ...localSchedulePreferences(), ...patch })); } catch (error) {}
+    const sessionUser = window.Portal?.currentUser?.user;
+    if (sessionUser && typeof sessionUser === 'object') sessionUser.preferences = { ...(sessionUser.preferences || {}), scheduling };
     const me = currentUserDoc();
     if (!me?.id || !window.PlatformAPI?.documents?.setField || persistSchedulePreference._refused) return;
-    const preferences = { ...(me.preferences || {}), scheduling: { ...((me.preferences || {}).scheduling || {}), ...patch } };
+    const preferences = { ...(me.preferences || {}), scheduling };
     me.preferences = preferences;
     try {
       await window.PlatformAPI.documents.setField(orgId(), 'users', me.id, 'preferences', preferences, { kind:'user_preferences' });
@@ -1178,12 +1263,6 @@
   const SCHEDULE_TYPES_PREF_KEY = 'fm:scheduling:types';
   function readSchedulePref(key){
     try { return window.localStorage?.getItem(key) || ''; } catch (error) { return ''; }
-  }
-  function writeSchedulePref(key, value){
-    try {
-      if (value === null || value === undefined || value === '') window.localStorage?.removeItem(key);
-      else window.localStorage?.setItem(key, String(value));
-    } catch (error) {}
   }
   function scheduleViewAllowed(view = ''){
     return ['day','4day','week','month','appointment_schedule','gantt'].includes(view)
@@ -1427,6 +1506,21 @@
   // GP-58: the department chips filter between real departments. An organization with none has no chips (not even
   // 'No department', which then means every event), so nothing is filtered out where nothing could turn it back on.
   // 'No department' is offered only beside them and while some event has no department: otherwise it filters nothing.
+  // GP-494: the department chips (Sales, Production, other departments, No
+  // department) are remembered like the Show chips: in the link and in the
+  // person's own scheduling preferences.
+  function rememberShownSchedules(){
+    scheduleMode = showSalesSchedule ? 'sales' : (showProductionSchedule ? 'production' : 'sales');
+    scheduleStateTouched = true;
+    const typesValue = scheduleTypeRouteValue();
+    persistSchedulePreference({ types:typesValue || '', hidden_departments:[...hiddenAppointmentDepartments] });
+    syncScheduleRoute({ scheduleType:typesValue }, { history:'replace', source:'schedule-type', ownedKeys:['scheduleType'] });
+  }
+  function restoreHiddenDepartments(prefs){
+    if (!Array.isArray(prefs.hidden_departments)) return;
+    hiddenAppointmentDepartments.clear();
+    prefs.hidden_departments.map(clean).filter(Boolean).forEach((id) => hiddenAppointmentDepartments.add(id));
+  }
   function departmentFiltersOffered(){return schedulingDepartments().length>0;}
   function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length));}
   function departmentVisible(id){if(!departmentFiltersOffered())return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
@@ -1434,6 +1528,15 @@
     if(!departmentFiltersOffered())return '';
     const button=(id,label)=>`<button type="button" class="dash-type-chip ${departmentVisible(id)?'active':''}" data-appointment-department="${escapeHtml(id)}" aria-pressed="${departmentVisible(id)}">${escapeHtml(label)}</button>`;
     return schedulingDepartments().map(d=>button(d.id,d.label)).join('')+(noDepartmentFilterOffered()?button('other',(globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department")):'')+(schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" class="dash-btn" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
+  }
+  // The same filters as data for the shared header (GP-479): it draws them as toggles or as one menu.
+  function departmentFilterItems(){
+    if(!departmentFiltersOffered())return [];
+    const item=(id,label)=>({label,on:departmentVisible(id),attrs:`data-appointment-department="${escapeHtml(id)}"`});
+    return [...schedulingDepartments().map(d=>item(d.id,d.label)),...(noDepartmentFilterOffered()?[item('other',(globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department"))]:[])];
+  }
+  function departmentGroupButtonsHtml(){
+    return (schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
   }
   function eventMatchesMode(event){
     const departments=eventDepartments(event);
@@ -2623,13 +2726,15 @@
   /* Rail group heads collapse their group (state kept per session in
    * collapsedGroups under a "rail:" key). The expanded state lives on the head
    * so CSS can hide the body and release the group's rail height. */
-  // Rail group collapse is remembered per viewer and organization.
+  // Rail group collapse is remembered per viewer and organization (GP-494:
+  // in their account, with this browser's copy for older saves).
   function railCollapseStorageKey(){ return `fm.scheduling.rail.collapsed:${orgId() || 'org'}`; }
   function restoreRailCollapsed(){
     if (restoreRailCollapsed.done) return;
     restoreRailCollapsed.done = true;
     try {
-      const saved = JSON.parse(window.localStorage?.getItem(railCollapseStorageKey()) || '{}');
+      const account = schedulePreferences().rail_collapsed;
+      const saved = account && typeof account === 'object' ? account : JSON.parse(window.localStorage?.getItem(railCollapseStorageKey()) || '{}');
       if (saved && typeof saved === 'object') Object.entries(saved).forEach(([key, value]) => { if (key.startsWith('rail:') && !(key in collapsedGroups)) collapsedGroups[key] = value === true; });
     } catch (error) {}
   }
@@ -2637,6 +2742,7 @@
     try {
       const rail = Object.fromEntries(Object.entries(collapsedGroups).filter(([key, value]) => key.startsWith('rail:') && value === true));
       window.localStorage?.setItem(railCollapseStorageKey(), JSON.stringify(rail));
+      persistSchedulePreference({ rail_collapsed:rail });
     } catch (error) {}
   }
   function railGroupHeadHtml(id, label, count){
@@ -2672,6 +2778,128 @@
     }
     return item.scheduled ? 'Unassigned' : 'Unscheduled';
   }
+  /* A rail item's name without its project's (the project heads its pile):
+   * "Roof replacement — Kelly" reads "Roof replacement" there (GP-516). */
+  function railItemTitle(event = {}, project = eventProject(event)){
+    const contacts = Array.isArray(project?.contacts) ? project.contacts : [];
+    const names = [project?.title, project?.name, project?.customer_name, project?.customer?.name, projectTitle(project || {}, event),
+      ...contacts.map((contact) => contact?.name || [contact?.first_name, contact?.last_name].filter(Boolean).join(' '))]
+      .map(clean).filter(Boolean);
+    return clean(window.PlatformScheduleView?.titleWithoutProject?.({ ...event, __project_names:names }) || event.title);
+  }
+  /* How many days a waiting item runs: the staged draft's range while it is
+   * being placed, else its planned length. 0 for deliveries and work placed
+   * at a time of day (no days menu). */
+  function railItemDayCount(event = {}){
+    if (isMaterialEvent(event) || event.all_day === false || clean(event.schedule_granularity).toLowerCase() === 'time') return 0;
+    const draft = productionScheduleDraft;
+    const start = validDate(draft?.start), end = validDate(draft?.end);
+    if (start && end && clean(draft.event_id || draft.id) === String(event.id || '')) {
+      return Math.max(1, Math.round((startOfDay(end).getTime() - startOfDay(start).getTime()) / 86400000));
+    }
+    return Math.max(1, Math.round(placementDefaultDurationMs(event) / 86400000));
+  }
+  function railDayCountLabel(count){
+    return Number(count) === 1
+      ? (globalThis.PlatformLanguage?.text("scheduling","m_8441977801a24a","1 day") ?? "1 day")
+      : ((v1) => globalThis.PlatformLanguage?.text("scheduling","m_fae5f7b0e82d12",`${v1} days`,{v1}) ?? `${v1} days`)(count);
+  }
+  /* The rail's days menu: the item is planned to run that many days, and a
+   * staged placement of it takes the new length at once (GP-516, as the
+   * project window's column). */
+  async function setRailItemDays(eventId = '', count = 0){
+    const id = String(eventId || '');
+    const event = allEvents.find((item) => String(item.id || '') === id);
+    if (!event || !(count > 0) || !canEditSchedule()) return;
+    if (eventIsLocked(event)) {
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_88e13d64071885","Schedule locked") ?? "Schedule locked"), (globalThis.PlatformLanguage?.text("scheduling","m_706382522db0c5","Unlock this item before changing how long it runs.") ?? "Unlock this item before changing how long it runs."), false);
+      return;
+    }
+    const draft = productionScheduleDraft;
+    const draftStart = validDate(draft?.start);
+    if (draftStart && clean(draft.event_id || draft.id) === id) {
+      const start = startOfDay(draftStart);
+      productionScheduleDraft = { ...draft, start, end:addDays(start, count), all_day:true, schedule_granularity:'date' };
+      if (productionScheduleBundleKey) productionScheduleBundleDrafts = scheduleBundleDrafts(productionScheduleDraft);
+    }
+    const before = event.duration_minutes;
+    if (Number(before || 0) === count * 1440) { render(); return; }
+    updateLocalCalendarEvent(id, { duration_minutes:count * 1440 });
+    render();
+    const Scheduling = window.PlatformScheduling;
+    const project = eventProject(event);
+    if (!Scheduling?.saveProjectEvent || !project?.id) return;
+    try {
+      const saved = await Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload({ ...event, duration_minutes:count * 1440, updated_at:new Date().toISOString() }), schedulingConfig);
+      if (saved?.event) updateLocalCalendarEvent(id, saved.event);
+    } catch (error) {
+      updateLocalCalendarEvent(id, { duration_minutes:before });
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), error?.message || '', false);
+      render();
+    }
+  }
+  /* A rail chip dragged onto the calendar is placed where it is dropped, as
+   * choosing it and then clicking that day does (GP-516, as the project
+   * window's column): it is chosen as the drag starts, so the calendar shows
+   * it under the pointer, and the drop is that click. Mouse and pen only (a
+   * finger scrolls the rail); the drop is staged as a draft like any
+   * placement, saved with its ✓. */
+  let railDrag = null;
+  let railDragClickGuardUntil = 0;
+  function bindRailDrag(button){
+    button.addEventListener('pointerdown', (down) => {
+      if (down.button !== 0 || down.pointerType === 'touch' || railDrag || !canEditSchedule() || isMobileScheduleLayout()) return;
+      if (!['day','4day','week','month'].includes(viewMode)) return;
+      down.preventDefault();
+      const drag = { pointerId:down.pointerId, x:down.clientX, y:down.clientY, started:false, ghost:null };
+      railDrag = drag;
+      const title = clean(button.querySelector(':scope > span')?.textContent || button.textContent);
+      const begin = () => {
+        drag.started = true;
+        drag.ghost = document.createElement('div');
+        drag.ghost.className = 'dash-rail-drag-ghost';
+        drag.ghost.setAttribute('aria-hidden', 'true');
+        drag.ghost.innerHTML = `<span>${escapeHtml(title)}</span>`;
+        document.body.appendChild(drag.ghost);
+        document.documentElement.classList.add('dash-rail-dragging');
+        // Chosen now (unless it already is), so the calendar previews it.
+        if (button.getAttribute('aria-pressed') !== 'true') button.click();
+      };
+      const move = (event) => {
+        if (event.pointerId !== drag.pointerId) return;
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        if (!drag.started) {
+          if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 8) return;
+          begin();
+        }
+        drag.ghost.style.transform = `translate(${Math.round(drag.x)}px, ${Math.round(drag.y - 14)}px) translate(-50%, -100%)`;
+      };
+      const key = (event) => { if (event.key === 'Escape') finish(null); };
+      const finish = (event) => {
+        if (event && event.pointerId !== drag.pointerId) return;
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', finish, true);
+        window.removeEventListener('pointercancel', finish, true);
+        window.removeEventListener('keydown', key, true);
+        if (railDrag === drag) railDrag = null;
+        drag.ghost?.remove();
+        document.documentElement.classList.remove('dash-rail-dragging');
+        if (!drag.started) return;
+        railDragClickGuardUntil = Date.now() + 400;
+        if (event?.type !== 'pointerup' || !placementWaitingItem()) return;
+        const mount = rootEl?.querySelector('#dashEventCalendarView');
+        const target = document.elementFromPoint(event.clientX, event.clientY);
+        if (!mount || !target || !mount.contains(target)) return;
+        mount.__dashLastPointer = { x:event.clientX, y:event.clientY };
+        target.dispatchEvent(new MouseEvent('click', { bubbles:true, cancelable:true, view:window, clientX:event.clientX, clientY:event.clientY, button:0 }));
+      };
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', finish, true);
+      window.addEventListener('pointercancel', finish, true);
+      window.addEventListener('keydown', key, true);
+    });
+  }
   /* An empty rail group while a person/filter is active says so: waiting
    * items may be hidden by the filter, not absent. */
   function railEmptyHtml(emptyHtml = ''){
@@ -2680,16 +2908,22 @@
   }
   function renderScheduleGroups(){
     const items = scheduleAppointmentItems();
+    // Drawn like the project window's "to place" column (GP-516): one item
+    // per row, its icon, name and when, and its state as a tag.
     const tile = (item) => {
       const project = item.project || {};
       const selected = String(item.event.id || '') === String(appointmentScheduleEventId || '');
       const missingAddress = !projectAddressValue(project, item.event);
-      return `<button type="button" class="dash-appt-tile unscheduled ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}">
-        <div class="dash-appt-title">${escapeHtml(projectTitle(project, item.event))}</div>
-        <div class="dash-appt-sales">${salesRailWhenHtml(item, selected)}</div>
-        <div class="dash-appt-address">${missingAddress ? missingAddressLabel() : escapeHtml(projectAddress(project, item.event))}</div>
-        <div class="dash-stage-pill">${escapeHtml(salesRailPillText(item, selected))}</div>
-      </button>`;
+      const title = projectTitle(project, item.event);
+      const address = projectAddress(project, item.event);
+      return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
+        <button type="button" class="dash-wait-item is-appointment ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(address && address !== title ? `${title} · ${address}` : title)}">
+          <i class="fas fa-handshake" aria-hidden="true"></i>
+          <span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span><span class="dash-appt-sales">${salesRailWhenHtml(item, selected)}</span></span>
+          <span class="dash-stage-pill dash-wait-tag">${escapeHtml(salesRailPillText(item, selected))}</span>
+        </button>
+        ${missingAddress ? `<div class="dash-wait-project">${missingAddressLabel()}</div>` : ''}
+      </div>`;
     };
     const group = (label, rows) => `<div class="dash-group ${rows.length ? '' : 'empty'}">
       ${railGroupHeadHtml('sales', label, rows.length)}
@@ -2714,6 +2948,20 @@
       const ordered = materialEventIsOrdered(event);
       return `<span class="${className} ${ordered ? 'ordered' : ''}">${ordered ? 'Ordered' : 'Not ordered'}</span>`;
     };
+    // Drawn like the project window's "to place" column (GP-516): each item
+    // is a chip with its icon and name, the days it runs as a menu beside it
+    // (deliveries show whether they are ordered), and the work under a job on
+    // branches below it. A chip drags onto the calendar to place it there.
+    const itemIcon = (event) => isMaterialEvent(event) ? 'fa-truck-ramp-box' : isProjectSection(event) ? 'fa-layer-group' : (clean(event.icon) || 'fa-hammer');
+    const daysPill = (event, active, child = false) => {
+      const days = railItemDayCount(event);
+      if (!days) return '';
+      const title = railItemTitle(event);
+      const label = railDayCountLabel(days);
+      const aria = ((v1, v2) => globalThis.PlatformLanguage?.text("scheduling","m_8b01958ce966ea",`${v1} runs ${v2}. Change how many days`,{v1, v2}) ?? `${v1} runs ${v2}. Change how many days`)(title, label);
+      if (!canEditSchedule()) return `<span class="dash-wait-days readonly ${child ? 'is-child' : ''}">${escapeHtml(label)}</span>`;
+      return `<button type="button" class="dash-wait-days ${active ? 'is-active' : ''} ${child ? 'is-child' : ''}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(aria)}" title="${escapeHtml(aria)}">${escapeHtml(label)}</button>`;
+    };
     // Children keep their real kind: work items place as production work and
     // deliveries as deliveries (a work child must never be saved as a delivery).
     const childRow = (event, project) => {
@@ -2721,8 +2969,9 @@
       const selected = bundleChildIsSelected(event);
       const label = material
         ? (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"dash-appt-kind\">" + (globalThis.PlatformLanguage?.htmlText("scheduling","m_658f2deb4256b0"," &mdash; delivery") ?? " &mdash; delivery") + "</span>")
-        : escapeHtml(event.title || (globalThis.PlatformLanguage?.text("scheduling","m_d0a9ffb325f8e6","Schedule item") ?? "Schedule item"));
-      return `<div class="dash-bundle-item-row"><button type="button" class="dash-bundle-item ${selected ? 'selected' : ''}" data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${material ? 'fa-truck-ramp-box' : 'fa-calendar-day'}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
+        : escapeHtml(railItemTitle(event, project) || (globalThis.PlatformLanguage?.text("scheduling","m_d0a9ffb325f8e6","Schedule item") ?? "Schedule item"));
+      const days = material ? '' : daysPill(event, selected, true);
+      return `<span class="dash-wait-branch" aria-hidden="true"></span><span class="dash-wait-entry dash-bundle-item-row"><button type="button" class="dash-wait-item is-child dash-bundle-item ${selected ? 'selected is-active' : ''} ${days ? 'has-days' : ''}" data-rail-drag data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${itemIcon(event)}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>`;
     };
     const eventPile = (group) => {
       const primary = group.primary;
@@ -2738,28 +2987,22 @@
       const dependentLabel = deliveryCount === group.dependents.length
         ? `${deliveryCount} ${deliveryCount === 1 ? 'delivery' : 'deliveries'}`
         : `${group.dependents.length} related item${group.dependents.length === 1 ? '' : 's'}`;
-      const status = selected
-        ? '<span class="dash-bundle-cancel-slot" aria-hidden="true"></span>'
-        : (primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill') : `<div class="dash-stage-pill">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c84286da8f58e9","Waiting") ?? "Waiting")}</div>`);
-      return `<div class="dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}">
-        <button type="button" class="dash-appt-tile project-only unscheduled ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}">
-          <div class="dash-appt-title">${primaryIsMaterial ? `<i class="fas fa-truck-ramp-box" aria-hidden="true" style="margin-right:6px"></i>${materialDeliveryQueueTitle(primary)}` : escapeHtml(primary.title || projectTitle(project, primary))}</div>
-          ${status}
-          <div class="dash-appt-address">${escapeHtml(projectTitle(project, primary))}${missingAddress ? ` ${missingAddressLabel()}` : ''}</div>
-        </button>
-        ${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}
+      const days = primaryIsMaterial ? '' : daysPill(primary, selected);
+      const title = primaryIsMaterial ? materialDeliveryQueueTitle(primary) : escapeHtml(railItemTitle(primary, project) || projectTitle(project, primary));
+      return `<div class="dash-wait-pile dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}" role="group" aria-label="${escapeHtml(projectTitle(project, primary))}">
+        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${escapeHtml(projectTitle(project, primary))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item ${isProjectSection(primary) || group.dependents.length ? 'is-job' : ''} ${selected ? 'is-active' : ''} ${days ? 'has-days' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(clean(primary.title) || projectTitle(project, primary))}"><i class="fas ${itemIcon(primary)}" aria-hidden="true"></i><span>${title}</span>${primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill dash-wait-tag') : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>
+        ${group.dependents.length && expanded ? group.dependents.map((event) => childRow(event, project)).join('') : ''}
         ${group.dependents.length ? `<button type="button" class="dash-bundle-summary" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${expanded ? 'true' : 'false'}"><i class="fas fa-chevron-${expanded ? 'up' : 'down'}"></i><span>${expanded ? 'Hide' : 'Show'} ${escapeHtml(dependentLabel)}</span></button>` : ''}
-        ${group.dependents.length && expanded ? `<div class="dash-bundle-items">${group.dependents.map((event) => childRow(event, project)).join('')}</div>` : ''}
       </div>`;
     };
     const unscheduledTile = (project) => {
       const selected = String(project.id || '') === String(productionScheduleProjectId || '') && !productionScheduleEventId;
       const missingAddress = !projectAddressValue(project, {});
-      return `<button type="button" class="dash-appt-tile project-only unscheduled ${String(missingAddress ? 'missing-address' : '')} ${String(selected ? 'selected' : '')}" data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}">
-        <div class="dash-appt-title">${String(escapeHtml(projectTitle(project)))}</div>
-        <div class="dash-stage-pill">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</div>
-        <div class="dash-appt-address">${String(missingAddress ? missingAddressLabel() : escapeHtml(projectAddress(project, {})))}</div>
-      </button>`;
+      return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
+        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${String(missingAddress ? '' : escapeHtml(projectAddress(project, {})))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-job ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}"><i class="fas fa-hammer" aria-hidden="true"></i><span>${String(escapeHtml(projectTitle(project)))}</span><span class="dash-stage-pill dash-wait-tag">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</span></button></span>
+      </div>`;
     };
     // Decision (RAIL-27): the rail lists work that has no date yet. A
     // production item leaves it once it is dated even without a crew — it then
@@ -3099,10 +3342,42 @@
       cancelPlacement();
     }));
     // The floating banner must not cover the calendar's last row: the
-    // calendar scrollers get that much room at the bottom (CSS var).
+    // calendar scrollers get that much room at the bottom (CSS var). On a
+    // phone's routing view it floats above the "Projects to place" dock.
     const banner = (scope?.matches?.('[data-placement-banner]') ? scope : scope?.querySelector?.('.dash-schedule-card>[data-placement-banner]')) || null;
     const card = banner?.closest?.('.dash-schedule-card');
-    if (card && banner) requestAnimationFrame(() => { if (banner.isConnected) card.style.setProperty('--dash-banner-space', `${Math.ceil(banner.offsetHeight + 24)}px`); });
+    if (card && banner) requestAnimationFrame(() => {
+      if (!banner.isConnected) return;
+      card.style.setProperty('--dash-banner-space', `${Math.ceil(banner.offsetHeight + 24)}px`);
+      const dock = card.querySelector(':scope>.dash-routing-placement-dock');
+      card.style.setProperty('--dash-banner-bottom', `${dock ? Math.ceil(dock.offsetHeight) : 0}px`);
+    });
+    // GP-493: it slides in when placing starts, not on every re-render.
+    const shown = rootEl?.querySelector?.('.dash-schedule-card>[data-placement-banner]') || null;
+    placementBannerEnterAt = markEnter(shown ? [shown] : [], 'enter', shown ? 'banner' : '', placementBannerEnterAt);
+    markRailSelectionEnter();
+  }
+  /* GP-493: the class that plays an element's enter animation goes on once,
+   * when `key` first shows. A re-render inside the animation (a phone tap
+   * renders twice) continues it where it was instead of restarting it. */
+  function markEnter(nodes, className, key, last){
+    const now = performance.now();
+    if (!key) return { key:'', at:0 };
+    const at = key === last.key ? last.at : now;
+    const elapsed = now - at;
+    if (elapsed < 400) nodes.forEach((node) => {
+      node.classList.add(className);
+      if (elapsed > 0) node.style.setProperty('--dash-enter-delay', `${-Math.round(elapsed)}ms`);
+    });
+    return { key, at };
+  }
+  // GP-493: a waiting item eases into its selected look once, when it
+  // becomes selected (renders while it stays selected don't replay it).
+  function markRailSelectionEnter(){
+    const selected = [...(rootEl?.querySelectorAll?.(':is(.dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile).selected') || [])];
+    const first = selected[0];
+    const key = first ? (first.dataset.scheduleEventId || first.dataset.productionBundleChild || first.dataset.productionBundle || first.dataset.productionBundlePrimary || first.dataset.productionProjectId || '') : '';
+    railSelectedEnterAt = markEnter(selected, 'select-enter', key, railSelectedEnterAt);
   }
   // Updates the banner in place after a draft changes without a full render.
   function refreshPlacementBanner(){
@@ -3446,10 +3721,22 @@
     if (scheduleTypeActive('production') && (unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event) || isMaterialEvent(event)).length || unscheduledProductionProjects().length)) return false;
     return true;
   }
+  // How many things the column lists (the header's count beside its toggle).
+  function schedulingRailCount(){
+    if (scheduleInitialLoading()) return 0;
+    let count = 0;
+    if (scheduleTypeActive('sales')) count += scheduleAppointmentItems().length;
+    if (scheduleTypeActive('production')) count += unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event) || isMaterialEvent(event)).length + unscheduledProductionProjects().length;
+    return count;
+  }
+  // The column is folded when the person folded it, or (until they choose) when nothing waits.
+  function schedulingRailFolded(){
+    if (!dataLoaded || viewMode === 'gantt' || isMobileScheduleLayout()) return false;
+    return railChoice === null ? schedulingRailEmpty() : !railChoice;
+  }
   function renderSchedulingRail(){
-    const hideLabel = (globalThis.PlatformLanguage?.htmlText("scheduling","m_rail_hide","Hide waiting to be scheduled") ?? "Hide waiting to be scheduled");
-    const hideButton = !scheduleInitialLoading() && schedulingRailEmpty() ? `<button type="button" class="dash-rail-hide" data-rail-hide aria-label="${hideLabel}" title="${hideLabel}"><i class="fas fa-angles-right" aria-hidden="true"></i></button>` : '';
-    const title = `<div class="dash-rail-title"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span>${hideButton}</div>`;
+    const title = window.PlatformScheduleHeader?.columnHeadHtml?.({ className:'dash-rail-title', title:(globalThis.PlatformLanguage?.text("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled") })
+      || `<div class="dash-rail-title"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span></div>`;
     if (scheduleInitialLoading()) return `<div class="dash-groups">${title}<div class="dash-rail-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Loading waiting work…</div></div>`;
     const chunks = [];
     if (scheduleTypeActive('sales')) chunks.push(renderScheduleGroups());
@@ -3986,6 +4273,23 @@
       }
     }
     return unchanged({ ...next, start:timedStart, end:new Date(timedStart.getTime() + durationMs), all_day:false, schedule_granularity:'time' });
+  }
+  /* A range the person drew while placing (a press dragged across days,
+   * GP-516) keeps its length: all-day work drawn across the time grid takes
+   * those whole days, and a sales appointment drawn on the all-day band is
+   * placed as a click there. */
+  function placementDrawnRange(next = null){
+    const start = validDate(next?.start), end = validDate(next?.end);
+    if (!start || !end || end <= start || !placementWaitingItem() || vehiclePlacementUnitId) return next;
+    const kind = selectedPlacementKind();
+    const drawnAllDay = next.all_day !== false && clean(next.schedule_granularity).toLowerCase() !== 'time';
+    if (kind === 'sales') return drawnAllDay ? placementNaturalRange(next) : next;
+    if (drawnAllDay || !['production', 'materials'].includes(kind)) return next;
+    const source = kind === 'materials' ? selectedMaterialEvent() : selectedProductionEvent();
+    if (source && (source.all_day === false || clean(source.schedule_granularity).toLowerCase() === 'time')) return next;
+    const day = startOfDay(start);
+    const days = Math.max(1, Math.round((startOfDay(new Date(end.getTime() - 1)).getTime() - day.getTime()) / 86400000) + 1);
+    return { ...next, start:day, end:addDays(day, days), all_day:true, schedule_granularity:'date' };
   }
   /* Click placement on a day/slot that is covered by existing items: find the
    * day (or time slot) under the last pointer press and stage the draft
@@ -5959,9 +6263,14 @@
     applyEditorPatch(patch);
   }
   /* The people on an item as { id, name }: its assigned_user_ids plus anyone
-   * listed as an assignee in its resource_refs. */
+   * listed as an assignee in its resource_refs, less anyone already on it
+   * through one of its groups (the group is the assignee, GP-491). */
+  function groupMemberIds(groupId = ''){
+    const group = workforceResources.find((resource) => clean(resource.id) === clean(groupId));
+    return (Array.isArray(group?.members) ? group.members : []).map((member) => clean(member && typeof member === 'object' ? (member.user_id || member.id) : member)).filter(Boolean);
+  }
   function editorAssignmentUserList(event = {}){
-    return (window.PlatformScheduling?.eventWorkAssignees?.(event || {})?.people || []).map((person) => ({ id:person.id, name:clean(person.name) || userDisplayName(person.id) }));
+    return (window.PlatformScheduling?.eventWorkAssignees?.(event || {}, { membersOf:groupMemberIds })?.people || []).map((person) => ({ id:person.id, name:clean(person.name) || userDisplayName(person.id) }));
   }
   function updateEditorAssignees(list = []){
     const current = eventEditorContext()?.event || {};
@@ -7429,7 +7738,8 @@
     const assignees = editorAssignmentUserList(draft);
     const eligible = assignmentResourcesForEvent(draft);
     const eligibleIds = new Set(eligible.map((resource) => clean(resource.id)));
-    const assigneeChip = (id, name, icon = '') => ("<span class=\"dash-event-assignee-chip " + String(eligibleIds.has(id) ? '' : 'warn') + "\" " + String(eligibleIds.has(id) ? '' : 'title="Not eligible for this event type — saving may be rejected"') + ">" + (icon ? `<i class="fas ${icon}" aria-hidden="true"></i> ` : '') + String(escapeHtml(name)) + "<button type=\"button\" data-event-assign-remove=\"" + String(escapeHtml(id)) + "\" aria-label=\"" + ((v4) => globalThis.PlatformLanguage?.text("scheduling","m_ab4ce544c27195",`Remove ${v4}`,{v4}) ?? `Remove ${v4}`)(escapeHtml(name)) + "\">" + (globalThis.PlatformLanguage?.text("scheduling","m_dd0c616953d455","&times;") ?? "&times;") + "</button></span>");
+    const membersTitle = (id) => { const names = groupMemberIds(id).map(userDisplayName).filter(Boolean); return names.length ? ` title="${escapeHtml(`Members: ${names.join(', ')}`)}"` : ''; };
+    const assigneeChip = (id, name, icon = '') => ("<span class=\"dash-event-assignee-chip " + String(eligibleIds.has(id) ? '' : 'warn') + "\" " + String(eligibleIds.has(id) ? (icon ? membersTitle(id) : '') : 'title="Not eligible for this event type — saving may be rejected"') + ">" + (icon ? `<i class="fas ${icon}" aria-hidden="true"></i> ` : '') + String(escapeHtml(name)) + "<button type=\"button\" data-event-assign-remove=\"" + String(escapeHtml(id)) + "\" aria-label=\"" + ((v4) => globalThis.PlatformLanguage?.text("scheduling","m_ab4ce544c27195",`Remove ${v4}`,{v4}) ?? `Remove ${v4}`)(escapeHtml(name)) + "\">" + (globalThis.PlatformLanguage?.text("scheduling","m_dd0c616953d455","&times;") ?? "&times;") + "</button></span>");
     const chips = [
       ...crews.map((crew) => assigneeChip(crew.id, crew.name || userDisplayName(crew.id), 'fa-users')),
       ...assignees.map((user) => assigneeChip(user.id, user.name))
@@ -7439,10 +7749,10 @@
     const isPerson = (resource) => clean(resource.subject_type || resource.resource_kind) === 'organization_user';
     const crewsFirst = isProductionEvent(draft);
     const options = eligible
-      .filter((resource) => !crews.some((crew) => crew.id === clean(resource.id)) && !assignees.some((user) => user.id === clean(resource.id)))
+      .filter((resource) => !crews.some((crew) => crew.id === clean(resource.id) || groupMemberIds(crew.id).includes(clean(resource.id))) && !assignees.some((user) => user.id === clean(resource.id)))
       .slice()
       .sort((a, b) => ((isPerson(a) === crewsFirst ? 1 : 0) - (isPerson(b) === crewsFirst ? 1 : 0)) || clean(a.name).localeCompare(clean(b.name), undefined, { sensitivity:'base' }))
-      .map((resource) => `<button type="button" data-event-assign-id="${escapeHtml(resource.id)}">${escapeHtml(resource.name)}${clean(resource.subject_type || resource.resource_kind) === 'organization_user' ? '' : ` <small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d3cad057a8d23c","(assigns the whole team as one unit)") ?? "(assigns the whole team as one unit)")}</small>`}</button>`)
+      .map((resource) => `<button type="button" data-event-assign-id="${escapeHtml(resource.id)}"${isPerson(resource) ? '' : membersTitle(clean(resource.id))}>${escapeHtml(resource.name)}${clean(resource.subject_type || resource.resource_kind) === 'organization_user' ? '' : ` <small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d3cad057a8d23c","(assigns the whole team as one unit)") ?? "(assigns the whole team as one unit)")}</small>`}</button>`)
       .join('');
     // One row: who is on it, scrolling sideways when it is long, and a
     // round add button the height of a chip that never scrolls away.
@@ -8058,6 +8368,8 @@
       // render would detach the chip the editor is anchored to).
       rootEl?.querySelector('[data-placement-banner]')?.remove();
       rootEl?.querySelectorAll('.dash-right .selected[aria-pressed]').forEach((node) => { node.classList.remove('selected'); node.setAttribute('aria-pressed', 'false'); });
+      placementBannerEnterAt = { key:'', at:0 };
+      railSelectedEnterAt = { key:'', at:0 };
       vehiclePlacementUnitId = '';
       vehiclePlacementDraft = null;
     }
@@ -8117,8 +8429,8 @@
       : (activeDraft ? [activeDraft] : []);
     // Moving a placement draft only restages it (nothing is saved until ✓ or
     // the editor's Save). A dragged bundle item carries the whole bundle.
-    const handlePlacementDraftChange = (rawNext) => {
-      let next = placementNaturalRange(rawNext, { drag:true });
+    const handlePlacementDraftChange = (rawNext, meta = {}) => {
+      let next = meta?.drawn ? placementDrawnRange(rawNext) : placementNaturalRange(rawNext, { drag:true });
       if (placementKind === 'production' && productionScheduleBundleKey && next?.start) {
         const primaryId = clean(productionScheduleDraft?.id || productionScheduleEventId);
         const nextId = clean(next.id || next.event_id);
@@ -8158,13 +8470,16 @@
       // Placed events move and resize in place; locked events are refused by the renderer.
       allowEventDrag: scheduleEditable && !clickPlacement,
       placementMode: clickPlacement ? 'click' : 'drag',
+      // While placing, a press dragged across days draws the item at that
+      // length, previewed as the item (GP-516, as in the project window).
+      placementDragPreview: !!placementWaitingItem() && !vehiclePlacementUnitId,
       touchHoldToPlace: isMobileScheduleLayout(),
       touchHoldDelayMs: 360,
-      derivePlacementDrafts(primaryDraft){
+      derivePlacementDrafts(primaryDraft, meta = {}){
         // Month rows grow to fit multi-item hover previews, which moves the
         // day under the pointer; month previews only the primary item (the
         // staged draft still shows the whole bundle).
-        const placed = placementNaturalRange(primaryDraft);
+        const placed = meta?.drawn ? placementDrawnRange(primaryDraft) : placementNaturalRange(primaryDraft);
         if (eventCalendarMode() === 'month') return [placed];
         return placementKind === 'production' && productionScheduleBundleKey ? scheduleBundleDrafts(placed) : [placed];
       },
@@ -8204,16 +8519,16 @@
       },
       expandedMonthDates,
       onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
-      onDraftChange(next){
+      onDraftChange(next, meta = {}){
         if (next?.floating_event === true || String(next?.id || '').startsWith('floating_') || !placementWaitingItem()) {
           applyEventCalendarDraft(next);
           if (document.querySelector('.dash-event-popover')) setTimeout(() => renderEventDraftPopover(editorAnchorFor(next?.id || eventDraftPopoverId)), 0);
           return;
         }
-        handlePlacementDraftChange(next);
+        handlePlacementDraftChange(next, meta);
       },
       onDraftConfirm(rawNext, meta = {}){
-        const next = meta?.sourceEvent ? placementNaturalRange(rawNext) : rawNext;
+        const next = meta?.drawn ? placementDrawnRange(rawNext) : meta?.sourceEvent ? placementNaturalRange(rawNext) : rawNext;
         applyEventCalendarDraft(next);
         const kind = selectedPlacementKind() || scheduleMode;
         // A click in placement mode only stages the item as a draft; the ✓ on
@@ -8234,7 +8549,7 @@
       },
       onDraftCreateComplete(rawNext, meta = {}){
         if (rawNext?.event_id || placementWaitingItem()) {
-          const next = placementNaturalRange(rawNext);
+          const next = meta?.drawn ? placementDrawnRange(rawNext) : placementNaturalRange(rawNext);
           applyEventCalendarDraft(next);
           if (next !== rawNext && !meta?.drafts) setTimeout(() => refreshActiveScheduleSurface(), 0);
           refreshRailDraftLabel();
@@ -11048,7 +11363,6 @@
     // switch, and shown in every view so the header never shifts.
     const typeChip = (type, label, on) => `<button type="button" class="dash-type-chip ${type} ${on ? 'active' : ''}" data-schedule-type-toggle="${type}" aria-pressed="${on ? 'true' : 'false'}"><span class="dash-type-chip-box" aria-hidden="true"><i class="fas fa-check"></i></span>${escapeHtml(label)}</button>`;
     const departmentChips=departmentFiltersHtml();
-    const modeButtons=departmentChips?`<span class="dash-type-chips" role="group" aria-label="Departments">${departmentChips}</span>`:'';
     const displayButtons = ENABLE_CALENDAR_DISPLAY_SWITCH ? `
       <span class="dash-control-group">
         <span class="dash-control-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b8e4c9b866e80","View") ?? "View")}</span>
@@ -11064,11 +11378,19 @@
       ['month', window.Portal?.terminology?.get?.('scheduling.month_view', 'Month') || 'Month', 'fa-calendar-days']
     ];
     const setupPending = appointmentSetupPending();
-    const setupAttrs = setupPending ? ` data-setup-pending data-fm-tooltip="${escapeHtml(appointmentSetupText())}"` : '';
-    const appointmentButton = canEditSchedule() && window.Portal?.appFlags?.has?.('scheduling', 'appointment_slots') !== false ? `<button type="button" class="dash-new-appointment" data-new-appointment${setupAttrs}><i class="fas fa-plus" aria-hidden="true"></i> Appointment${setupPending ? appointmentSetupTagHtml() : ''}</button>` : '';
+    const appointmentButton = canEditSchedule() && window.Portal?.appFlags?.has?.('scheduling', 'appointment_slots') !== false;
     const settingsLabel = escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings");
     const settingsButton = canOpenSchedulingSettings() ? `<span class="dash-segmented dash-settings-group"><button type="button" class="has-icon" data-schedule-settings aria-label="${settingsLabel}" title="${settingsLabel}"><i class="fas fa-gear" aria-hidden="true"></i></button></span>` : '';
-    const mobileToolbarExtras = `${canOpenSchedulingSettings() ? `<button type="button" class="dash-mobile-control" data-schedule-settings aria-label="${settingsLabel}" title="${settingsLabel}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}${canEditSchedule() ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}${departmentChips ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}<button type="button" class="dash-mobile-control dash-mobile-type" data-mobile-tray-open aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_858d2ae4d1a804","Open projects to schedule") ?? "Open projects to schedule")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8f66eeaac51322","Projects to schedule") ?? "Projects to schedule")}"><i class="fas fa-inbox"></i></button>`;
+    // GP-479: the phone form of the shared header: the same controls after the phone toolbar, in the same order.
+    const mobileViewOnly = `${canEditSchedule() ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
+    const mobileDepartments = `${departmentChips ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
+    const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
+      departmentsHtml:mobileDepartments,
+      extraHtml:mobileViewOnly,
+      column:{ open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
+      settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
+      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null
+    }) || '';
     const mobileToolbar = window.PlatformScheduleView?.mobileCalendarToolbarHtml?.({
       view: viewMode,
       date: anchorDate,
@@ -11078,7 +11400,7 @@
       pickerMonth: mobilePickerMonth,
       pickerYear: mobilePickerYear,
       years: mobileYearChoices(),
-      trailingHtml: mobileToolbarExtras + (appointmentButton ? `<button type="button" class="dash-new-appointment dash-mobile-appointment" data-new-appointment aria-label="New appointment"${setupPending ? `${setupAttrs}` : ' title="New appointment"'}><i class="fas fa-plus" aria-hidden="true"></i>${setupPending ? appointmentSetupTagHtml() : ''}</button>` : ''),
+      trailingHtml: mobileToolbarExtras,
       attributes: {
         viewMenu:'data-mobile-view-menu',
         view:'data-dash-view',
@@ -11108,34 +11430,37 @@
     const filterIndicator = breakdownValue !== 'all'
       ? `<span class="dash-filter-indicator" role="status" title="${escapeHtml(filterText)}"><span>${escapeHtml(filterText)}</span><button type="button" data-clear-schedule-filter aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_clear_filter","Clear filter") ?? "Clear filter")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_clear_filter","Clear filter") ?? "Clear filter")}"><i class="fas fa-xmark"></i></button></span>`
       : '';
-    return `
-      ${String(mobileToolbarMarkup)}<div class="dash-toolbar" data-app-header>
-        ${!isMobileScheduleLayout() ? appointmentButton : ''}
-        <div class="dash-title-wrap"><h2 class="dash-title" title="${escapeHtml(visibleTitle())}">${String(escapeHtml(visibleTitle()))}</h2>${viewOnlyNote || filterIndicator || refreshingNote ? `<div class="dash-title-status${filterIndicator ? ' has-filter' : ''}">${viewOnlyNote}${filterIndicator}${refreshingNote}</div>` : ''}</div>
-        <div class="dash-controls">
-          <span class="dash-segmented dash-nav-group">
-            <button type="button" data-dash-nav="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button>
-            <button type="button" data-dash-today>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_23929ba4ba84dd","Today") ?? "Today")}</button>
-            <button type="button" data-dash-nav="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button>
-          </span>
-          ${[
-            [
-              ['day',window.Portal?.terminology?.get?.('scheduling.day_view', 'Day') || 'Day'],
-              ['4day',window.Portal?.terminology?.get?.('scheduling.four_day_view', '4 Day') || '4 Day'],
-              ['week',window.Portal?.terminology?.get?.('scheduling.week_view', 'Week') || 'Week'],
-              ['month',window.Portal?.terminology?.get?.('scheduling.month_view', 'Month') || 'Month']
-            ],
-            [
-              ...(routingViewEnabled() ? [['appointment_schedule',routingLabel, 'fa-route']] : []),
-              ...(ganttViewEnabled() ? [['gantt', window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline', 'fa-chart-gantt']] : [])
-            ]
-          ].filter((group) => group.length).map((group) => `<span class="dash-segmented" role="group">${group.map(([mode, label, icon]) => `<button type="button" class="${viewMode === mode ? 'active' : ''} ${icon ? 'has-icon' : ''}" data-dash-view="${mode}" aria-pressed="${viewMode === mode ? 'true' : 'false'}"${icon ? ` aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"` : ''}>${icon ? `<i class="fas ${icon}" aria-hidden="true"></i>` : ''}<span class="dash-view-label">${escapeHtml(label)}</span></button>`).join('')}</span>`).join('')}
-          ${settingsButton}
-          ${String(modeButtons)}
-          ${String(viewMode !== 'appointment_schedule' ? displayButtons : '')}
-        </div>
-      </div>
-    `;
+    // GP-479: one header for this tab and the project window's Schedule tab (PlatformScheduleHeader). Every
+    // control keeps its data attribute, bound below as before.
+    const terminology = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
+    const calendarViews = ['day', '4day', 'week', 'month'];
+    if (calendarViews.includes(viewMode)) lastCalendarView = viewMode;
+    const surfaces = [
+      { id:'calendar', label:terminology('scheduling.calendar_view', 'Calendar'), icon:'fa-calendar-days', active:calendarViews.includes(viewMode), attrs:`data-dash-view="${escapeHtml(lastCalendarView)}"` },
+      ...(routingViewEnabled() ? [{ id:'routing', label:routingLabel, icon:'fa-route', active:viewMode === 'appointment_schedule', attrs:'data-dash-view="appointment_schedule"' }] : []),
+      ...(ganttViewEnabled() ? [{ id:'gantt', label:terminology('scheduling.gantt_view', 'Timeline'), icon:'fa-chart-gantt', active:viewMode === 'gantt', attrs:'data-dash-view="gantt"' }] : [])
+    ];
+    const headerHtml = window.PlatformScheduleHeader?.html?.({
+      className:'dash-toolbar',
+      attributes:'data-app-header',
+      title:visibleTitle(),
+      titleClass:'dash-title',
+      statusHtml:`${viewOnlyNote}${filterIndicator}${refreshingNote}`,
+      nav:{ prev:'data-dash-nav="-1"', today:'data-dash-today', next:'data-dash-nav="1"' },
+      views:[
+        ['day', terminology('scheduling.day_view', 'Day'), 'D'],
+        ['4day', terminology('scheduling.four_day_view', '4 Day'), '4D'],
+        ['week', terminology('scheduling.week_view', 'Week'), 'W'],
+        ['month', terminology('scheduling.month_view', 'Month'), 'M']
+      ].map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
+      extraHtml:viewMode !== 'appointment_schedule' ? displayButtons : '',
+      surfaces,
+      departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
+      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
+      column:viewMode !== 'gantt' ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
+      settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
+    }) || '';
+    return `${String(mobileToolbarMarkup)}${headerHtml}`;
   }
   function openDayModal(dayIso, options = {}){
     const day = new Date(dayIso);
@@ -11312,18 +11637,23 @@
   }
   function bind(scopes = null){
     const bound = bindingScope(scopes);
-    bound.one('[data-rail-reopen]')?.addEventListener('click', () => { railShownWhenEmpty = true; render(); rootEl?.querySelector('.dash-right [data-rail-hide]')?.focus(); });
-    bound.all('.dash-right [data-rail-hide]').forEach((button) => button.addEventListener('click', () => { railShownWhenEmpty = false; render(); rootEl?.querySelector('[data-rail-reopen]')?.focus(); }));
+    bound.one('[data-rail-toggle]')?.addEventListener('click', () => {
+      railChoice = schedulingRailFolded();
+      scheduleStateTouched = true;
+      persistSchedulePreference({ rail_open:railChoice });
+      render();
+    });
     const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
     if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml();
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
       const id=button.dataset.appointmentDepartment;
       if(id==='sales')showSalesSchedule=!showSalesSchedule;else if(id==='production')showProductionSchedule=!showProductionSchedule;else if(id==='other')showOtherSchedule=!showOtherSchedule;else if(hiddenAppointmentDepartments.has(id))hiddenAppointmentDepartments.delete(id);else hiddenAppointmentDepartments.add(id);
+      rememberShownSchedules();
       render();
     });
     bound.all('[data-department-group]').forEach(button=>button.onclick=()=>{
       const members=schedulingDepartments().filter(d=>d.group_id===button.dataset.departmentGroup);const hide=members.every(d=>departmentVisible(d.id));
-      members.forEach(d=>{if(d.id==='sales')showSalesSchedule=!hide;else if(d.id==='production')showProductionSchedule=!hide;else if(hide)hiddenAppointmentDepartments.add(d.id);else hiddenAppointmentDepartments.delete(d.id);});render();
+      members.forEach(d=>{if(d.id==='sales')showSalesSchedule=!hide;else if(d.id==='production')showProductionSchedule=!hide;else if(hide)hiddenAppointmentDepartments.add(d.id);else hiddenAppointmentDepartments.delete(d.id);});rememberShownSchedules();render();
     });
     bound.one('[data-mobile-view-menu]')?.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -11618,7 +11948,8 @@
       if (viewMode === 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
       // Entering Month shows today's week again (a fresh Month view).
       if (nextView === 'month') scrollMonthToToday._key = '';
-      writeSchedulePref(SCHEDULE_VIEW_PREF_KEY, viewMode);
+      scheduleStateTouched = true;
+      persistSchedulePreference({ view:viewMode });
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
       mobileScheduleMenuOpen = false;
@@ -11638,7 +11969,9 @@
       else showSalesSchedule = !showSalesSchedule;
       scheduleMode = showSalesSchedule ? 'sales' : (showProductionSchedule ? 'production' : 'sales');
       const typesValue = scheduleTypeRouteValue();
-      writeSchedulePref(SCHEDULE_TYPES_PREF_KEY, typesValue || '');
+      scheduleStateTouched = true;
+      // '' = every chip on; 'none' = all off.
+      persistSchedulePreference({ types:typesValue || '' });
       appointmentScheduleMenuEventId = '';
       if (hidesPlacement || !placing) {
         clearPlacementSelection();
@@ -11791,6 +12124,24 @@
       productionScheduleDraft = null;
       focusedScheduleEventId = String(event.id || '');
     };
+    bound.all('[data-rail-days]').forEach((pill) => pill.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = String(pill.dataset.railDays || '');
+      const item = allEvents.find((entry) => String(entry.id || '') === id);
+      if (item) window.PlatformScheduleView?.openDayCountMenu?.(pill, railItemDayCount(item), (count) => setRailItemDays(id, count));
+    }));
+    bound.all('[data-rail-drag]').forEach(bindRailDrag);
+    // The click that ends a drag from the rail never toggles the item it started on.
+    if (rootEl && !rootEl.__railDragClickGuard) {
+      rootEl.__railDragClickGuard = true;
+      rootEl.addEventListener('click', (event) => {
+        if (Date.now() < railDragClickGuardUntil && event.isTrusted && event.target.closest?.('[data-rail-drag],[data-rail-days]')) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }, true);
+    }
     bound.all('[data-production-bundle-primary]').forEach((node) => node.addEventListener('click', async () => {
       const bundleKey = String(node.dataset.productionBundlePrimary || '');
       const bundle = scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).find((item) => item.key === bundleKey);
@@ -11893,13 +12244,19 @@
     // Calendar views explain an empty grid when every Show chip is off
     // (Routing and Timeline render their own empty messages).
     const calendarHint = ['appointment_schedule', 'gantt'].includes(viewMode) ? '' : hiddenHint;
-    const mobileTray = mobileTrayOpen ? `<div class="dash-mobile-tray-backdrop ${String(mobileTrayClosing ? 'closing' : '')}" data-mobile-tray-backdrop><aside class="dash-mobile-tray" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8f66eeaac51322","Projects to schedule") ?? "Projects to schedule")}"><div class="dash-mobile-tray-head"><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e9f71e12236d72","Projects to Schedule") ?? "Projects to Schedule")}</strong><button type="button" class="dash-mobile-tray-close" data-mobile-tray-close aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d957e47b7fba31","Close projects to schedule") ?? "Close projects to schedule")}"><i class="fas fa-xmark"></i></button></div>${String(railHtml)}</aside></div>` : '';
-    // GP-354: with nothing waiting the rail folds to a button that opens it.
-    const railFolded = !showLoading && viewMode !== 'gantt' && !isMobileScheduleLayout() && !railShownWhenEmpty && schedulingRailEmpty();
-    const railShowLabel = (globalThis.PlatformLanguage?.htmlText("scheduling","m_rail_show","Show waiting to be scheduled") ?? "Show waiting to be scheduled");
-    const railAside = railFolded
-      ? `<aside class="dash-right folded"><button type="button" class="dash-rail-reopen" data-rail-reopen aria-label="${railShowLabel}" title="${railShowLabel}"><i class="fas fa-angles-left" aria-hidden="true"></i><span class="dash-rail-reopen-label" aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_waiting_title","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span></button></aside>`
-      : `<aside class="dash-right">${railHtml}</aside>`;
+    // GP-479: the phone's waiting list is the shared bottom sheet (the project window's Schedule tab uses it too).
+    const mobileTray = mobileTrayOpen ? (window.PlatformScheduleHeader?.sheetHtml?.({
+      closing:mobileTrayClosing,
+      className:'dash-mobile-tray',
+      title:(globalThis.PlatformLanguage?.text("scheduling","m_e9f71e12236d72","Projects to Schedule") ?? "Projects to Schedule"),
+      label:(globalThis.PlatformLanguage?.text("scheduling","m_8f66eeaac51322","Projects to schedule") ?? "Projects to schedule"),
+      backdropAttrs:'data-mobile-tray-backdrop',
+      closeAttrs:'data-mobile-tray-close',
+      body:railHtml
+    }) || '') : '';
+    // GP-479: a folded column takes no width; it opens again from the header's toggle.
+    const railFolded = schedulingRailFolded();
+    const railAside = railFolded ? '' : `<aside class="dash-right">${railHtml}</aside>`;
     return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${['appointment_schedule','gantt'].includes(viewMode) ? 'schedule-mode' : ''} ${viewMode === 'gantt' ? 'gantt-mode' : ''} ${!['appointment_schedule','gantt'].includes(viewMode) && calendarDisplayMode === 'events' ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
   }
   /* The page's own state for rules outside the app (the compact toast's width): classes on <body>, not
@@ -12446,12 +12803,16 @@
     }
     const route = window.Portal?.navigation?.read?.() || {};
     let restoredFromPreference = false;
-    if (scheduleViewAllowed(route.scheduleView)) {
+    const prefs = schedulePreferences();
+    if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
+    restoreHiddenDepartments(prefs);
+    routeNamedView = scheduleViewAllowed(route.scheduleView);
+    if (routeNamedView) {
       viewMode = route.scheduleView;
       routeSpecifiedView = true;
     } else {
       // No view in the link: reopen the view this person used last.
-      const remembered = readSchedulePref(SCHEDULE_VIEW_PREF_KEY);
+      const remembered = clean(prefs.view);
       if (scheduleViewAllowed(remembered)) {
         viewMode = remembered;
         routeSpecifiedView = true;
@@ -12467,7 +12828,8 @@
       if (viewMode === 'gantt') pendingGanttScrollDate = { date:routeDateValue, fraction:0 };
     }
     const routeTypes = scheduleTypesFromRoute(route.scheduleType);
-    const rememberedTypes = routeTypes ? null : scheduleTypesFromRoute(readSchedulePref(SCHEDULE_TYPES_PREF_KEY));
+    routeNamedTypes = !!routeTypes;
+    const rememberedTypes = routeTypes ? null : rememberedScheduleTypes(prefs);
     if (routeTypes) applyScheduleTypes(routeTypes);
     else if (rememberedTypes) {
       applyScheduleTypes(rememberedTypes);
@@ -12558,7 +12920,7 @@
       }
       // An entry without scheduleType shows the remembered chips, exactly as
       // a reload of that entry would.
-      applyScheduleTypes(scheduleTypesFromRoute(route.scheduleType) || scheduleTypesFromRoute(readSchedulePref(SCHEDULE_TYPES_PREF_KEY)) || SCHEDULE_TYPE_KEYS);
+      applyScheduleTypes(scheduleTypesFromRoute(route.scheduleType) || rememberedScheduleTypes() || SCHEDULE_TYPE_KEYS);
       breakdownMode = FILTER_TYPES[clean(route.scheduleGroup)] ? clean(route.scheduleGroup) : 'user';
       breakdownValue = !clean(route.scheduleGroup) || FILTER_TYPES[clean(route.scheduleGroup)] ? (clean(route.scheduleResource) || 'all') : 'all';
       const day = parseRouteDate(route.day) ? route.day : '';

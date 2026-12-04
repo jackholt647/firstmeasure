@@ -22,6 +22,8 @@
     trackTimeZones: false,
     relationshipMode: '',
     relationshipType: '',
+    relationshipLabel: '',
+    relationshipQuery: '',
     relationshipNames: {},
     relationshipContacts: {},
     returnToContact: null,
@@ -366,7 +368,7 @@
       /* GP-285: the photo is a round avatar centred at the top of the details; Remove is a badge on it, so nothing sits beside it. */
       .fm-contact-photo-wrap{position:relative;flex:none}.fm-contact-photo-wrap>[data-contact-waiting]{position:absolute;left:-2px;bottom:2px}
       .fm-contact-photo-tile{width:104px;height:104px;border:1px dashed #cfd5df;border-radius:50%;background:#f8fafc;color:#667085;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;overflow:hidden;font:inherit;font-size:12px}.fm-contact-photo-tile:has(>img){border-style:solid;border-color:#eaecf0}.fm-contact-photo-tile img{width:100%;height:100%;object-fit:cover}.fm-contact-photo-remove{position:absolute;right:-2px;bottom:2px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #e4e7ec;border-radius:50%;background:#fff;color:#667085;font-size:12px;cursor:pointer;box-shadow:0 1px 3px rgba(16,24,40,.12)}.fm-contact-photo-remove:hover{background:#fef3f2;color:#b42318}.fm-contact-tabs{padding:12px 20px;margin:0;gap:8px;flex:0 0 auto;background:#fff;border-bottom:1px solid #eaecf0}.fm-contact-tabs .fm-contact-btn.primary{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}#fmContactGallery .pf-title strong{white-space:nowrap}.fm-contact-tabs>button{display:inline-flex;align-items:center;gap:6px}.fm-contact-tabs .fm-contact-btn{border-radius:9px;height:36px;flex:0 0 auto}.fm-contact-profile{margin:2px 0 12px;flex-wrap:nowrap;justify-content:center}.fm-contact-actions .fm-contact-btn{flex:1}.fm-contact-fields{flex:1 1 auto}.fm-contact-left{width:min(420px,42%);min-height:0;border-right:1px solid rgba(15,23,42,.08);padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#fff;overflow:hidden}
-      .fm-contact-right{flex:1;min-width:0;background:#eef2f6;display:flex;flex-direction:column;position:relative}
+      .fm-contact-right{flex:1;min-width:0;background:#f8fafc;display:flex;flex-direction:column;position:relative}
       .fm-contact-right .fm-shell-pane{padding:18px;box-sizing:border-box}
       #fmContactGallery{padding:0;min-height:0}
       .fm-contact-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -376,8 +378,27 @@
        .fm-contact-close{position:absolute;top:0;right:5px;z-index:2;width:34px;height:34px;border-radius:10px;border:1px solid rgba(15,23,42,.10);background:#fff;color:#475467;display:flex;align-items:center;justify-content:center;cursor:pointer}
       .fm-contact-close:hover{color:#101828;background:#f8fafc}
       .fm-contact-fields{display:grid;flex:0 1 auto;min-height:0;gap:6px;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:2px}
-       .fm-contact-name-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fm-contact-relationship-actions{display:flex;gap:6px;flex-wrap:wrap}.fm-contact-relationship-panel{display:grid;gap:7px;border:1px solid #e4e7ec;border-radius:9px;padding:9px;background:#f8fafc}.fm-contact-relationship-panel[hidden],#fmContactTimeZoneField[hidden]{display:none!important}.fm-contact-relationship-match{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:850}.fm-contact-relationship-match button{border:0;background:none;color:#b42318;cursor:pointer}
-      .fm-contact-relationship-match{align-items:flex-start;border:1px solid #e4e7ec;border-radius:9px;padding:9px;background:#fff;margin:5px 0}.fm-contact-relationship-details{display:grid;gap:4px;min-width:0;flex:1}.fm-contact-relationship-details strong{font-size:12px;color:#101828}.fm-contact-relationship-details span{font-weight:650;color:#667085;overflow-wrap:anywhere}.fm-contact-relationship-match .fm-contact-relationship-open{color:var(--primary-readable,var(--primary,#d93025));font-weight:900;padding:0;text-align:left}.fm-contact-relationship-match .fm-contact-relationship-remove{color:#b42318;font-size:10px}.fm-contact-relationship-panel label{display:grid;gap:3px;font-size:10px;font-weight:900;color:#667085}.fm-contact-relationship-panel .fm-contact-name-fields{gap:6px}.fm-contact-relationship-panel .fm-contact-btn{width:max-content}
+       .fm-contact-name-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fm-contact-relationship-actions{display:flex;gap:6px;flex-wrap:wrap}#fmContactTimeZoneField[hidden]{display:none!important}.fm-contact-relationship-match{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:850}.fm-contact-relationship-match button{border:0;background:none;color:#b42318;cursor:pointer}
+      .fm-contact-relationship-match{align-items:flex-start;border:1px solid #e4e7ec;border-radius:9px;padding:9px;background:#fff;margin:5px 0}.fm-contact-relationship-details{display:grid;gap:4px;min-width:0;flex:1}.fm-contact-relationship-details strong{font-size:12px;color:#101828}.fm-contact-relationship-details span{font-weight:650;color:#667085;overflow-wrap:anywhere}.fm-contact-relationship-match .fm-contact-relationship-open{color:var(--primary-readable,var(--primary,#d93025));font-weight:900;padding:0;text-align:left}.fm-contact-relationship-match .fm-contact-relationship-remove{color:#b42318;font-size:10px}
+      /* GP-510: the relationship picker is a dropdown over the details (and Call/Text/Email), anchored under its button. */
+      .fm-contact-left{position:relative}
+      .fm-contact-relationship-actions .fm-contact-btn i{font-size:10px}.fm-contact-relationship-actions .fm-contact-btn[aria-expanded="true"]{border-color:var(--primary,#d93025);color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.06)}
+      .fm-contact-rel-pop{position:absolute;z-index:30;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:10px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 44px rgba(16,24,40,.2),0 2px 6px rgba(16,24,40,.06);overflow:hidden;transform-origin:var(--fm-rel-origin,50%) top;animation:fm-rel-pop-in .2s cubic-bezier(.2,.9,.3,1.15) both}
+      .fm-contact-rel-pop[data-side="above"]{transform-origin:var(--fm-rel-origin,50%) bottom}
+      .fm-contact-rel-pop.closing{animation:fm-rel-pop-out .14s ease-in both;pointer-events:none}
+      @keyframes fm-rel-pop-in{from{opacity:0;transform:translateY(-6px) scale(.92)}to{opacity:1;transform:none}}
+      @keyframes fm-rel-pop-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-4px) scale(.9)}}
+      .fm-contact-rel-pop-head{display:flex;align-items:center;gap:6px;min-height:28px}.fm-contact-rel-pop-head strong{flex:1;min-width:0;font-size:13px;font-weight:900;color:#101828;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .fm-contact-rel-pop-icon{display:grid;place-items:center;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:8px;background:none;color:#667085;font-size:13px;cursor:pointer}.fm-contact-rel-pop-icon:hover{background:#f2f4f7;color:#101828}
+      .fm-contact-rel-pop-row{display:flex;gap:6px;align-items:stretch}.fm-contact-rel-pop-search{position:relative;flex:1;min-width:0}.fm-contact-rel-pop-search i{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#98a2b3;font-size:12px;pointer-events:none}.fm-contact-rel-pop-search .fm-contact-input{width:100%;padding-left:31px;box-sizing:border-box}
+      .fm-contact-rel-pop-row .fm-contact-btn{flex:none;white-space:nowrap}
+      .fm-contact-rel-pop-results{display:flex;flex-direction:column;gap:1px;min-height:0;max-height:240px;overflow-y:auto;overscroll-behavior:contain;margin:0 -4px}
+      .fm-contact-rel-pop-option{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;box-sizing:border-box;padding:6px 10px;border:0;border-radius:8px;background:none;color:#101828;font:inherit;font-size:12px;font-weight:700;text-align:left;cursor:pointer}.fm-contact-rel-pop-option i{width:14px;color:#98a2b3;font-size:11px;text-align:center}.fm-contact-rel-pop-option span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .fm-contact-rel-pop-option:hover,.fm-contact-rel-pop-option.active{background:#f2f4f7}
+      .fm-contact-rel-pop-empty{padding:8px 10px;color:#98a2b3;font-size:12px;font-weight:650}
+      .fm-contact-rel-pop-body{display:grid;gap:7px;min-height:0;overflow-y:auto;overscroll-behavior:contain}.fm-contact-rel-pop label{display:grid;gap:3px;font-size:10px;font-weight:900;color:#667085}.fm-contact-rel-pop .fm-contact-name-fields{gap:6px}
+      .fm-contact-rel-pop .fm-contact-input.invalid{border-color:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.12)}
+      @media(prefers-reduced-motion:reduce){.fm-contact-rel-pop,.fm-contact-rel-pop.closing{animation:none}}
       .fm-contact-right [data-contact-pane="media"]{position:relative;--fm-safe-bottom:0px}
       .fm-contact-right .fmc-host>#fmContactGallery .pf-scroll{padding-bottom:68px}
       .fm-contact-right .fmc-host:is(:has(>.pf-has-seldock),:has(>*>:where(.pf-wrap)>:where(.pf-toolbar).pf-menu-open))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
@@ -460,6 +481,7 @@
         .fm-contact-tag{font-size:12px;padding:5px 10px}
         .fm-contact-tag-input{min-height:34px;font-size:14px}
         .fm-contact-relationship-actions .fm-contact-btn{flex:1 1 0;min-height:42px;border-radius:12px;font-size:13px;font-weight:800}
+        .fm-contact-rel-pop{border-radius:14px;padding:12px}.fm-contact-rel-pop-option{min-height:44px;font-size:15px}.fm-contact-rel-pop-row .fm-contact-btn{min-height:46px;border-radius:12px;font-size:13px}.fm-contact-rel-pop-head strong{font-size:15px}.fm-contact-rel-pop-icon{width:36px;height:36px;font-size:16px}
         /* The footer bar is the project window's (project-trays.js, footer placement): grey icons in a pill over a small label. */
         .fm-contact-actions{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;align-items:stretch;justify-content:space-around;gap:0;margin:0;padding:0 6px var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #e4e7ec;box-shadow:0 -1px 2px #1018280a}
         .fm-contact-actions .fm-contact-btn{position:relative;flex:1 1 0;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;max-width:112px;height:52px;min-height:52px;margin:0;padding:5px 2px 4px;border:0;border-radius:0;background:none;color:#667085;font-size:10.5px;line-height:13px;font-weight:600;letter-spacing:0;-webkit-tap-highlight-color:transparent;transition:color .18s ease}
@@ -635,7 +657,7 @@
               <div class="fm-contact-import-meta" id="fmContactImportMeta" hidden></div>
             </div>
             <button type="button" class="fm-contact-btn" id="fmContactBackContact" hidden></button>
-            <div class="fm-contact-field" id="fmContactRelationships"><label>Relationships</label><div id="fmContactRelationshipMatches"></div><div class="fm-contact-relationship-actions"><button type="button" class="fm-contact-btn" data-add-relationship="employer">+ Add employer</button><button type="button" class="fm-contact-btn" data-add-relationship="spouse">+ Add spouse</button></div><div class="fm-contact-relationship-panel" id="fmContactRelationshipPanel" hidden></div></div>
+            <div class="fm-contact-field" id="fmContactRelationships"><label>Relationships</label><div id="fmContactRelationshipMatches"></div><div class="fm-contact-relationship-actions"><button type="button" class="fm-contact-btn" data-add-relationship="employer" aria-expanded="false" aria-label="Add employer"><i class="fas fa-plus" aria-hidden="true"></i>Employer</button><button type="button" class="fm-contact-btn" data-add-relationship="spouse" aria-expanded="false" aria-label="Add spouse"><i class="fas fa-plus" aria-hidden="true"></i>Spouse</button><button type="button" class="fm-contact-btn" data-add-relationship="other" aria-expanded="false" aria-label="Add other relationship"><i class="fas fa-plus" aria-hidden="true"></i>Other</button></div></div>
           </div>
           <div class="fm-contact-todos" id="fmContactTodos" hidden>
             <label>${(globalThis.PlatformLanguage?.htmlText("contacts","m_a6534938817ec3","To-dos") ?? "To-dos")}</label>
@@ -714,9 +736,9 @@
     $('#fmContactCustomFields', overlay)?.addEventListener('change', () => scheduleAutosave());
     $('#fmContactTimeZone',overlay)?.addEventListener('change',()=>{readContactInputs();scheduleAutosave();});
     $('#fmContactRelationships',overlay)?.addEventListener('click',event=>{
-      const add=event.target.closest('[data-add-relationship]');if(add)return openRelationship(add.dataset.addRelationship);
+      const add=event.target.closest('[data-add-relationship]');if(add)return toggleRelationship(add.dataset.addRelationship);
       const openProfile=event.target.closest('[data-open-relationship]');if(openProfile)return void openRelatedProfile(openProfile.dataset.openRelationship);
-      const remove=event.target.closest('[data-remove-relationship]');if(remove){const type=remove.dataset.removeRelationship;const values={...(state.contact.custom_field_values||{})};values.relationships={...(values.relationships||{}),[type]:null};state.contact.custom_field_values=values;delete state.relationshipContacts[type];delete state.relationshipNames[type];renderRelationships();scheduleAutosave();}
+      const remove=event.target.closest('[data-remove-relationship]');if(remove)removeRelationship(remove.dataset.removeRelationship);
     });
     $('#fmContactAddress', overlay)?.addEventListener('focus', initAddressAutocomplete);
     $('#fmContactProjects', overlay)?.addEventListener('click', (event) => {
@@ -885,38 +907,60 @@
       }
     }
   }
+  // GP-510: employer and spouse are one linked contact each; "other" is a list of linked contacts, each with its own label.
+  const RELATIONSHIP_TITLES={employer:'Employer',spouse:'Spouse',other:'Other relationship'};
+  const RELATIONSHIP_SUGGESTIONS=['Parent','Child','Sibling','Partner','Relative','Friend','Assistant','Accountant','Attorney','Property manager','Landlord','Tenant','Referral partner'];
   function relationshipValue(type){return state.contact?.custom_field_values?.relationships?.[type] || null;}
-  function setRelationship(type,reference,contact){
-    const values={...(state.contact.custom_field_values||{})};
-    values.relationships={...(values.relationships||{}),[type]:reference};
-    state.contact.custom_field_values=values;
-    const details=typeof contact==='string'?{name:contact}:contact || {};
-    state.relationshipNames[type]=details.name || 'Linked contact';
-    state.relationshipContacts[type]=details;
-    state.relationshipMode='';renderRelationships();scheduleAutosave();
-    if(!details.phone&&!details.email&&!details.address)void loadRelationshipContact(type,reference);
+  function otherRelationships(){const list=relationshipValue('other');return Array.isArray(list)?list.filter(row=>row&&row.contact_id):[];}
+  /** Every linked contact in order: { key, type, title, ref }. The key names one row (employer, spouse, other:<contact id>). */
+  function relationshipRows(){
+    const rows=['employer','spouse'].map(type=>({key:type,type,title:RELATIONSHIP_TITLES[type],ref:relationshipValue(type)})).filter(row=>row.ref?.contact_id);
+    for(const row of otherRelationships())rows.push({key:'other:'+row.contact_id,type:'other',title:cleanText(row.label)||'Other',ref:{contact_id:row.contact_id}});
+    return rows;
   }
-  async function loadRelationshipContact(type,reference){
+  function writeRelationships(change){
+    const values={...(state.contact.custom_field_values||{})};
+    values.relationships=change({...(values.relationships||{})});
+    state.contact.custom_field_values=values;
+  }
+  function setRelationship(type,reference,contact,label){
+    const key=type==='other'?'other:'+reference.contact_id:type;
+    writeRelationships(relationships=>{
+      if(type!=='other')return {...relationships,[type]:reference};
+      const others=otherRelationships().filter(row=>row.contact_id!==reference.contact_id);
+      return {...relationships,other:[...others,{contact_id:reference.contact_id,label:cleanText(label).slice(0,80)}]};
+    });
+    const details=typeof contact==='string'?{name:contact}:contact || {};
+    state.relationshipNames[key]=details.name || 'Linked contact';
+    state.relationshipContacts[key]=details;
+    closeRelationship();renderRelationships();scheduleAutosave();
+    if(!details.phone&&!details.email&&!details.address)void loadRelationshipContact(key,reference);
+  }
+  function removeRelationship(key){
+    const [type,contactId]=String(key).split(/:(.*)/);
+    writeRelationships(relationships=>type==='other'?{...relationships,other:otherRelationships().filter(row=>row.contact_id!==contactId)}:{...relationships,[type]:null});
+    delete state.relationshipContacts[key];delete state.relationshipNames[key];renderRelationships();scheduleAutosave();
+  }
+  async function loadRelationshipContact(key,reference){
     try{
       const result=await window.PlatformAPI.contacts.get(orgId(),reference);
-      if(!state.open || relationshipValue(type)?.contact_id!==reference.contact_id)return;
-      state.relationshipContacts[type]=result.contact || {};
-      state.relationshipNames[type]=result.contact?.name || 'Linked contact';
+      if(!state.open || !relationshipRows().some(row=>row.key===key&&row.ref.contact_id===reference.contact_id))return;
+      state.relationshipContacts[key]=result.contact || {};
+      state.relationshipNames[key]=result.contact?.name || state.relationshipNames[key] || 'Linked contact';
       renderRelationships();
     }catch(error){if(state.open)setMeta(error.message || 'Could not load linked contact.');}
   }
   function renderRelationships(){
     const matches=$('#fmContactRelationshipMatches');if(!matches)return;
-    matches.innerHTML=['employer','spouse'].map(type=>{
-      const ref=relationshipValue(type);if(!ref)return '';
-      const details=state.relationshipContacts[type] || {},label=state.relationshipNames[type] || details.name || 'Linked contact';
+    matches.innerHTML=relationshipRows().map(({key,title})=>{
+      const details=state.relationshipContacts[key] || {},label=state.relationshipNames[key] || details.name || 'Linked contact';
       const phone=cleanText(details.phone),email=cleanText(details.email),address=cleanText(details.address || details.default_address);
-      return `<div class="fm-contact-relationship-match"><div class="fm-contact-relationship-details"><strong>${type==='spouse'?'Spouse':'Employer'}</strong><button type="button" class="fm-contact-relationship-open" data-open-relationship="${type}" aria-label="Open ${type} profile">${escapeHtml(label)} · Open profile</button>${phone?`<span>Phone: ${escapeHtml(phone)}</span>`:''}${email?`<span>Email: ${escapeHtml(email)}</span>`:''}${address?`<span>Address: ${escapeHtml(address)}</span>`:''}</div><button type="button" class="fm-contact-relationship-remove" data-remove-relationship="${type}" aria-label="Remove ${type}">Remove</button></div>`;
+      return `<div class="fm-contact-relationship-match"><div class="fm-contact-relationship-details"><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-relationship-open" data-open-relationship="${escapeHtml(key)}" aria-label="Open ${escapeHtml(title)} profile">${escapeHtml(label)} · Open profile</button>${phone?`<span>Phone: ${escapeHtml(phone)}</span>`:''}${email?`<span>Email: ${escapeHtml(email)}</span>`:''}${address?`<span>Address: ${escapeHtml(address)}</span>`:''}</div><button type="button" class="fm-contact-relationship-remove" data-remove-relationship="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(title)}">Remove</button></div>`;
     }).join('');
-    const panel=$('#fmContactRelationshipPanel');if(panel&&!state.relationshipMode)panel.hidden=true;
+    placeRelationship();
   }
-  async function openRelatedProfile(type){
-    const ref=relationshipValue(type);if(!ref)return;
+  async function openRelatedProfile(key){
+    const ref=relationshipRows().find(row=>row.key===key)?.ref;if(!ref)return;
     readContactInputs();
     if(revision>savedRevision && !await flushAutosave())return;
     const back={contact:{...state.contact},projects:[...state.projects]};
@@ -926,47 +970,134 @@
       await open({...found.contact,id:found.contact?.id || ref.contact_id,project_ids:found.project_ids || []},{returnToContact:back});
     }catch(error){setMeta(error.message || 'Could not open linked contact.');}
   }
-  async function openRelationship(type){
-    if(!['employer','spouse'].includes(type))return;
-    state.relationshipType=type;state.relationshipMode='choose';
-    const panel=$('#fmContactRelationshipPanel');panel.hidden=false;
-    panel.innerHTML=`<strong>Add ${type}</strong><div class="fm-contact-relationship-actions"><button type="button" class="fm-contact-btn" data-relationship-mode="search">Search existing contacts</button><button type="button" class="fm-contact-btn" data-relationship-mode="new">Add new contact</button><button type="button" class="fm-contact-btn" data-relationship-mode="cancel">Cancel</button></div>`;
-    panel.querySelectorAll('[data-relationship-mode]').forEach(button=>button.onclick=()=>showRelationshipMode(button.dataset.relationshipMode));
+  // The picker: a dropdown under its button, over everything below it in the details column. The same button closes it.
+  let relationshipPop=null,relationshipListeners=null,relationshipOptions=null;
+  function toggleRelationship(type){
+    if(!RELATIONSHIP_TITLES[type])return;
+    if(relationshipPop&&!relationshipPop.classList.contains('closing')&&state.relationshipType===type)return closeRelationship();
+    openRelationship(type);
   }
-  async function showRelationshipMode(mode){
-    if(mode==='cancel'){state.relationshipMode='';renderRelationships();return;}
-    state.relationshipMode=mode;
-    const panel=$('#fmContactRelationshipPanel'),type=state.relationshipType;
-    if(mode==='search'){
-      panel.innerHTML='<label>Search contacts<input class="fm-contact-input" type="search" data-relationship-search placeholder="Search by name"></label><div data-relationship-results>Loading contacts…</div>';
-      try{
-        const result=await window.PlatformAPI.contacts.options(orgId(),type==='spouse'?'human':'org');
-        const options=(result.contacts||[]).filter(row=>row.contact_id!==state.contact.id);
-        const input=panel.querySelector('[data-relationship-search]'),results=panel.querySelector('[data-relationship-results]');
-        const render=()=>{const query=cleanText(input.value).toLowerCase();results.innerHTML=options.filter(row=>!query||cleanText(row.name).toLowerCase().includes(query)).slice(0,30).map(row=>`<button type="button" class="fm-contact-btn" data-contact-id="${escapeHtml(row.contact_id)}">${escapeHtml(row.name)}</button>`).join('')||'<span>No matching contacts.</span>';results.querySelectorAll('[data-contact-id]').forEach(button=>button.onclick=()=>setRelationship(type,{contact_id:button.dataset.contactId},{name:button.textContent}));};
-        input.oninput=render;render();input.focus();
-      }catch(error){panel.textContent=error.message||'Could not load contacts.';}
-    }else if(mode==='new'){
-      panel.innerHTML=`<strong>New ${type} contact</strong>${type==='spouse'?'<div class="fm-contact-name-fields"><label>First name<input class="fm-contact-input" data-related-first autocomplete="off" required></label><label>Last name<input class="fm-contact-input" data-related-last autocomplete="off"></label></div>':'<label>Organization name<input class="fm-contact-input" data-related-first autocomplete="off" required></label>'}<label>Primary phone<input class="fm-contact-input" type="tel" inputmode="tel" data-related-phone></label><label>Phone label<select class="fm-contact-input" data-related-phone-label>${phoneLabelOptions()}</select></label><label>Secondary phone<input class="fm-contact-input" type="tel" inputmode="tel" data-related-secondary-phone></label><label>Secondary phone label<select class="fm-contact-input" data-related-secondary-label>${phoneLabelOptions()}</select></label><label>Email<input class="fm-contact-input" type="email" data-related-email></label><label>Address<input class="fm-contact-input" data-related-address></label>${state.trackTimeZones?`<label>Time zone<select class="fm-contact-input" data-related-time-zone><option value="">Select time zone…</option>${timeZones.map(zone=>`<option value="${escapeHtml(zone)}">${escapeHtml(zone.replaceAll('_',' '))}</option>`).join('')}</select></label>`:''}<label>Notes<textarea class="fm-contact-input" data-related-notes rows="3"></textarea></label><button type="button" class="fm-contact-btn primary" data-related-create>Create and link contact</button>`;
-      panel.querySelector('[data-related-create]').onclick=()=>createRelatedContact(type);
-      panel.querySelectorAll('[data-related-phone],[data-related-secondary-phone]').forEach(input=>input.addEventListener('input',()=>formatPhoneInput(input)));
-      panel.querySelector('[data-related-first]').focus();
+  function openRelationship(type){
+    const left=$('#fmContactOverlay .fm-contact-left');if(!left)return;
+    closeRelationship({immediate:true});
+    state.relationshipType=type;state.relationshipMode='search';state.relationshipLabel='';state.relationshipQuery='';relationshipOptions=null;
+    relationshipPop=document.createElement('div');
+    relationshipPop.className='fm-contact-rel-pop';relationshipPop.id='fmContactRelationshipPanel';
+    relationshipPop.setAttribute('role','dialog');relationshipPop.setAttribute('aria-label',`Add ${RELATIONSHIP_TITLES[type].toLowerCase()}`);
+    left.append(relationshipPop);
+    document.querySelectorAll('#fmContactRelationships [data-add-relationship]').forEach(button=>button.setAttribute('aria-expanded',String(button.dataset.addRelationship===type)));
+    const onKey=event=>{
+      // Window capture: Escape closes the picker before the modal stack sees it and closes the whole contact window.
+      if(event.key!=='Escape'||!relationshipPop)return;
+      event.preventDefault();event.stopImmediatePropagation();
+      if(state.relationshipMode==='new')return showRelationshipSearch();
+      closeRelationship();$(`[data-add-relationship="${type}"]`)?.focus();
+    };
+    const onDown=event=>{if(relationshipPop&&!relationshipPop.contains(event.target)&&!event.target.closest?.('[data-add-relationship]'))closeRelationship();};
+    const onScroll=event=>{if(relationshipPop&&!relationshipPop.contains(event.target))placeRelationship();};
+    window.addEventListener('keydown',onKey,true);document.addEventListener('pointerdown',onDown,true);document.addEventListener('scroll',onScroll,true);window.addEventListener('resize',placeRelationship);
+    relationshipListeners=()=>{window.removeEventListener('keydown',onKey,true);document.removeEventListener('pointerdown',onDown,true);document.removeEventListener('scroll',onScroll,true);window.removeEventListener('resize',placeRelationship);};
+    showRelationshipSearch();
+  }
+  function closeRelationship({immediate=false}={}){
+    const pop=relationshipPop;relationshipPop=null;state.relationshipMode='';
+    relationshipListeners?.();relationshipListeners=null;
+    document.querySelectorAll('#fmContactRelationships [data-add-relationship]').forEach(button=>button.setAttribute('aria-expanded','false'));
+    if(!pop)return;
+    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if(immediate||reduced||!pop.isConnected)return pop.remove();
+    pop.classList.add('closing');
+    pop.addEventListener('animationend',()=>pop.remove(),{once:true});
+    setTimeout(()=>pop.remove(),260);
+  }
+  /** Keep the open picker under (or, with no room, over) its button, inside whatever clips the details column. */
+  function placeRelationship(){
+    const pop=relationshipPop,left=pop?.parentElement,anchor=$(`[data-add-relationship="${state.relationshipType}"]`)?.closest('.fm-contact-relationship-actions');
+    if(!pop||!left||!anchor)return;
+    const host=left.getBoundingClientRect(),row=anchor.getBoundingClientRect(),button=$(`[data-add-relationship="${state.relationshipType}"]`).getBoundingClientRect();
+    let top=0,bottom=window.innerHeight;
+    for(let node=left;node&&node!==document.body;node=node.parentElement){
+      const style=getComputedStyle(node);if(style.overflowY==='visible'&&style.overflowX==='visible')continue;
+      const rect=node.getBoundingClientRect();top=Math.max(top,rect.top);bottom=Math.min(bottom,rect.bottom);
     }
+    const gap=6,margin=8,below=bottom-row.bottom-gap-margin,above=row.top-top-gap-margin;
+    const side=below>=260||below>=above?'below':'above';
+    pop.dataset.side=side;
+    // As wide as the column's content, so it covers Call/Text/Email (a little wider than the fields) edge to edge.
+    const style=getComputedStyle(left),inset=parseFloat(style.paddingLeft)||0,width=left.clientWidth-inset-(parseFloat(style.paddingRight)||0);
+    pop.style.left=`${inset}px`;pop.style.width=`${width}px`;
+    pop.style.setProperty('--fm-rel-origin',`${Math.round(button.left+button.width/2-(host.left+left.clientLeft+inset))}px`);
+    if(side==='below'){pop.style.top=`${row.bottom-host.top+left.scrollTop+gap}px`;pop.style.bottom='';}
+    else{pop.style.top='';pop.style.bottom=`${host.bottom-row.top+gap-left.scrollTop}px`;}
+    pop.style.maxHeight=`${Math.max(160,Math.floor(side==='below'?below:above))}px`;
+  }
+  async function showRelationshipSearch(){
+    const pop=relationshipPop,type=state.relationshipType;if(!pop)return;
+    state.relationshipMode='search';
+    const title=type==='other'?'Add a relationship':`Add ${RELATIONSHIP_TITLES[type].toLowerCase()}`;
+    pop.innerHTML=`<div class="fm-contact-rel-pop-head"><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-rel-pop-icon" data-relationship-close aria-label="Close" data-fm-tooltip="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>${type==='other'?`<label>Relationship<input class="fm-contact-input" data-relationship-label maxlength="80" autocomplete="off" list="fmContactRelationshipLabels" placeholder="e.g. Brother, Accountant" value="${escapeHtml(state.relationshipLabel||'')}"><datalist id="fmContactRelationshipLabels">${RELATIONSHIP_SUGGESTIONS.map(label=>`<option value="${escapeHtml(label)}">`).join('')}</datalist></label>`:''}<div class="fm-contact-rel-pop-row"><div class="fm-contact-rel-pop-search"><i class="fas fa-search" aria-hidden="true"></i><input class="fm-contact-input" type="search" data-relationship-search placeholder="Search contacts" aria-label="Search contacts" autocomplete="off" value="${escapeHtml(state.relationshipQuery||'')}"></div><button type="button" class="fm-contact-btn" data-relationship-new><i class="fas fa-plus" aria-hidden="true"></i>New</button></div><div class="fm-contact-rel-pop-results" data-relationship-results role="listbox" aria-label="Contacts"><div class="fm-contact-rel-pop-empty">Loading contacts…</div></div>`;
+    placeRelationship();
+    const label=pop.querySelector('[data-relationship-label]'),input=pop.querySelector('[data-relationship-search]'),results=pop.querySelector('[data-relationship-results]');
+    pop.querySelector('[data-relationship-close]').onclick=()=>closeRelationship();
+    pop.querySelector('[data-relationship-new]').onclick=()=>{if(!requireRelationshipLabel())return;showRelationshipNew();};
+    if(label){label.oninput=()=>{state.relationshipLabel=label.value;label.classList.remove('invalid');};}
+    (label&&!cleanText(label.value)?label:input).focus({preventScroll:true});
+    let active=0,shown=[];
+    const pick=row=>{if(!row||!requireRelationshipLabel())return;setRelationship(type,{contact_id:row.contact_id},{name:row.name},state.relationshipLabel);};
+    const render=()=>{
+      if(!relationshipOptions){return;}
+      const query=cleanText(input.value).toLowerCase();state.relationshipQuery=input.value;
+      shown=relationshipOptions.filter(row=>!query||cleanText(row.name).toLowerCase().includes(query)).slice(0,30);active=Math.min(active,Math.max(0,shown.length-1));
+      results.innerHTML=shown.map((row,index)=>`<button type="button" role="option" class="fm-contact-rel-pop-option${index===active&&query?' active':''}" data-contact-index="${index}"><i class="fas ${row.contact_kind==='org'?'fa-building':'fa-user'}" aria-hidden="true"></i><span>${escapeHtml(row.name)}</span></button>`).join('')||`<div class="fm-contact-rel-pop-empty">${query?'No matching contacts. Use New to add one.':'No contacts yet. Use New to add one.'}</div>`;
+    };
+    results.onclick=event=>{const option=event.target.closest('[data-contact-index]');if(option)pick(shown[Number(option.dataset.contactIndex)]);};
+    input.oninput=()=>{active=0;render();};
+    input.onkeydown=event=>{
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();active=Math.max(0,Math.min(shown.length-1,active+(event.key==='ArrowDown'?1:-1)));render();results.querySelector('.active')?.scrollIntoView({block:'nearest'});}
+      else if(event.key==='Enter'){event.preventDefault();if(cleanText(input.value)&&shown[active])pick(shown[active]);}
+    };
+    try{
+      if(!relationshipOptions){
+        const result=await window.PlatformAPI.contacts.options(orgId(),type==='spouse'?'human':type==='employer'?'org':'either');
+        if(pop!==relationshipPop||state.relationshipType!==type)return;
+        relationshipOptions=(result.contacts||[]).filter(row=>row.contact_id!==state.contact.id);
+      }
+      render();
+    }catch(error){if(pop===relationshipPop)results.innerHTML=`<div class="fm-contact-rel-pop-empty">${escapeHtml(error.message||'Could not load contacts.')}</div>`;}
+  }
+  function requireRelationshipLabel(){
+    if(state.relationshipType!=='other'||cleanText(state.relationshipLabel))return true;
+    const label=relationshipPop?.querySelector('[data-relationship-label]');label?.classList.add('invalid');label?.focus();return false;
+  }
+  function showRelationshipNew(){
+    const pop=relationshipPop,type=state.relationshipType;if(!pop)return;
+    state.relationshipMode='new';
+    const org=type==='employer',query=cleanText(state.relationshipQuery),split=query.lastIndexOf(' ');
+    const first=org||split<0?query:query.slice(0,split),last=org||split<0?'':query.slice(split+1);
+    const title=type==='other'?`New contact · ${cleanText(state.relationshipLabel)}`:`New ${RELATIONSHIP_TITLES[type].toLowerCase()}`;
+    pop.innerHTML=`<div class="fm-contact-rel-pop-head"><button type="button" class="fm-contact-rel-pop-icon" data-relationship-back aria-label="Back to search" data-fm-tooltip="Back"><i class="fas fa-arrow-left" aria-hidden="true"></i></button><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-rel-pop-icon" data-relationship-close aria-label="Close" data-fm-tooltip="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div><div class="fm-contact-rel-pop-body">${org?`<label>Organization name<input class="fm-contact-input" data-related-first autocomplete="off" required value="${escapeHtml(first)}"></label>`:`<div class="fm-contact-name-fields"><label>First name<input class="fm-contact-input" data-related-first autocomplete="off" required value="${escapeHtml(first)}"></label><label>Last name<input class="fm-contact-input" data-related-last autocomplete="off" value="${escapeHtml(last)}"></label></div>`}<div class="fm-contact-name-fields"><label>Phone<input class="fm-contact-input" type="tel" inputmode="tel" data-related-phone></label><label>Phone label<select class="fm-contact-input" data-related-phone-label>${phoneLabelOptions()}</select></label></div><label>Email<input class="fm-contact-input" type="email" data-related-email></label><label>Address<input class="fm-contact-input" data-related-address></label>${state.trackTimeZones?`<label>Time zone<select class="fm-contact-input" data-related-time-zone><option value="">Select time zone…</option>${timeZones.map(zone=>`<option value="${escapeHtml(zone)}">${escapeHtml(zone.replaceAll('_',' '))}</option>`).join('')}</select></label>`:''}<label>Notes<textarea class="fm-contact-input" data-related-notes rows="2"></textarea></label></div><button type="button" class="fm-contact-btn primary" data-related-create>Create and link</button>`;
+    placeRelationship();
+    pop.querySelector('[data-relationship-close]').onclick=()=>closeRelationship();
+    pop.querySelector('[data-relationship-back]').onclick=()=>showRelationshipSearch();
+    pop.querySelector('[data-related-create]').onclick=()=>createRelatedContact(type);
+    pop.querySelector('[data-related-phone]').addEventListener('input',event=>formatPhoneInput(event.target));
+    pop.querySelector('[data-related-first]').focus({preventScroll:true});
   }
   async function createRelatedContact(type){
     readContactInputs();
     if(!validateName({focus:true}))return;
-    const panel=$('#fmContactRelationshipPanel'),first=cleanText(panel.querySelector('[data-related-first]')?.value),last=cleanText(panel.querySelector('[data-related-last]')?.value);
+    const panel=relationshipPop;if(!panel)return;
+    const first=cleanText(panel.querySelector('[data-related-first]')?.value),last=cleanText(panel.querySelector('[data-related-last]')?.value);
     if(!first){panel.querySelector('[data-related-first]')?.focus();return;}
-    const phone=cleanText(panel.querySelector('[data-related-phone]')?.value),secondary=cleanText(panel.querySelector('[data-related-secondary-phone]')?.value),emailInput=panel.querySelector('[data-related-email]');
-    if(!validPhone(phone)||!validPhone(secondary)){setMeta('Enter a valid phone number with 7 to 15 digits.');(!validPhone(phone)?panel.querySelector('[data-related-phone]'):panel.querySelector('[data-related-secondary-phone]'))?.focus();return;}
+    const phone=cleanText(panel.querySelector('[data-related-phone]')?.value),emailInput=panel.querySelector('[data-related-email]');
+    if(!validPhone(phone)){setMeta('Enter a valid phone number with 7 to 15 digits.');panel.querySelector('[data-related-phone]')?.focus();return;}
     if(emailInput?.value&&!emailInput.validity.valid){setMeta('Enter a valid email address.');emailInput.focus();return;}
     if(!state.stored){scheduleAutosave();}
     if(!await flushAutosave())return;
     const name=[first,last].filter(Boolean).join(' ');
-    const related={first_name:first,last_name:last,name,phone,email:cleanText(emailInput?.value),address:cleanText(panel.querySelector('[data-related-address]')?.value),notes:cleanText(panel.querySelector('[data-related-notes]')?.value),time_zone:cleanText(panel.querySelector('[data-related-time-zone]')?.value),contact_kind:type==='spouse'?'human':'org',tags:type==='spouse'?[]:['org'],custom_field_values:{primary_phone_label:cleanText(panel.querySelector('[data-related-phone-label]')?.value),secondary_phone:secondary,secondary_phone_label:cleanText(panel.querySelector('[data-related-secondary-label]')?.value)}};
+    const related={first_name:first,last_name:last,name,phone,email:cleanText(emailInput?.value),address:cleanText(panel.querySelector('[data-related-address]')?.value),notes:cleanText(panel.querySelector('[data-related-notes]')?.value),time_zone:cleanText(panel.querySelector('[data-related-time-zone]')?.value),contact_kind:type==='employer'?'org':'human',tags:type==='employer'?['org']:[],custom_field_values:{primary_phone_label:cleanText(panel.querySelector('[data-related-phone-label]')?.value)}};
     const button=panel.querySelector('[data-related-create]');button.disabled=true;
-    try{const saved=(await window.PlatformAPI.contacts.create(orgId(),related)).contact;setRelationship(type,{contact_id:saved.id},saved);await flushAutosave();}
+    try{const saved=(await window.PlatformAPI.contacts.create(orgId(),related)).contact;setRelationship(type,{contact_id:saved.id},saved,state.relationshipLabel);await flushAutosave();}
     catch(error){setMeta(error.message||'Could not create the related contact.');button.disabled=false;}
   }
   function contactTodosEnabled(){
@@ -1070,7 +1201,7 @@
         location:'overview',
         showSave:false,
         flat:true,
-        excludePaths:['profile_photo','secondary_phone','primary_phone_label','secondary_phone_label','relationships.employer','relationships.spouse'],
+        excludePaths:['profile_photo','secondary_phone','primary_phone_label','secondary_phone_label','relationships.employer','relationships.spouse','relationships.other'],
         fieldClass:'fm-contact-field',
         inputClass:'fm-contact-input'
       });
@@ -1468,7 +1599,7 @@
     if(layout.tray!=null&&!contactTrays.available({contact:nextContact,orgId:orgId()}).includes(layout.tray))throw Error('Unavailable window tray: '+layout.tray);
     clearTimeout(saveTimer);revision=0;savedRevision=0;draftMedia=[];
     state.secondaryPhoneOpen=!!cleanText(nextContact.custom_field_values?.secondary_phone);
-    state.relationshipMode='';state.relationshipNames={};state.relationshipContacts={};state.returnToContact=options.returnToContact||null;
+    closeRelationship({immediate:true});state.relationshipNames={};state.relationshipContacts={};state.returnToContact=options.returnToContact||null;
     contactTrays.reset();contactShell.reset();contactShell.setSidebarOpen?.(detailsStartOpen(nextContact));
     state.contact = nextContact;
     state.originalContact = { ...state.contact };
@@ -1504,7 +1635,7 @@
     syncExtraViews();
     render();
     window.PlatformAPI?.contacts?.settings(orgId()).then(result=>{state.catalog=result.settings?.tags || [];state.trackTimeZones=result.settings?.track_time_zones===true;if(state.open){renderTags();renderTimeZone();}}).catch(error=>setMeta(error.message));
-    for(const type of ['employer','spouse']){const ref=relationshipValue(type);if(ref)void loadRelationshipContact(type,ref);}
+    for(const row of relationshipRows())void loadRelationshipContact(row.key,row.ref);
     mountContactTodos();
     if (projectsComplete && state.projects.length) {
       renderProjects();
@@ -1529,6 +1660,7 @@
     state.handle?.unregister?.();
     state.handle = null;
     state.open = false;
+    closeRelationship({immediate:true});
     if(contactCamera?.isOpen?.())contactCamera.close?.();
     contactTrays?.reset();
     syncExtraViews();

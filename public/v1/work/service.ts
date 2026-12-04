@@ -4,7 +4,7 @@ import { compileSequences } from "./sequences.js";
 import { createHash, randomUUID } from "node:crypto";
 
 import { badRequest, notFound, conflict } from "../platform/errors.js";
-import { listDocuments, readDocument, upsertDocument } from "../platform/storage.js";
+import { listDocuments, readDocument, rememberListedDocuments, upsertDocument, withStorageReadSnapshot } from "../platform/storage.js";
 import { updateProjectData } from "../platform/project_document_mutation.js";
 import { listScopeTemplates } from "../scopes/storage.js";
 import { normalizeAssignmentPolicy } from "../workforce/assignability.js";
@@ -601,8 +601,10 @@ async function workflowPlanStageSnapshot(orgId: string, plan: JsonObject) {
   return active ? {
     stage_id: cleanText(active.template_node_id),
     stage_title: cleanText(active.title),
-    stage_color: cleanText(asObject(active.metadata).color)
-  } : { stage_id: "", stage_title: "", stage_color: "" };
+    stage_color: cleanText(asObject(active.metadata).color),
+    // When the plan reached this stage (the CRM board's days in stage).
+    stage_entered_at: cleanText(active.started_at || active.ready_at || active.completed_at || active.skipped_at)
+  } : { stage_id: "", stage_title: "", stage_color: "", stage_entered_at: "" };
 }
 
 async function planStageSnapshot(orgId: string, plan: JsonObject) {
@@ -614,6 +616,7 @@ async function planStageSnapshot(orgId: string, plan: JsonObject) {
       stage_color: cleanText(manual.stage_color),
       manual_override: true,
       manually_set_at: cleanText(manual.set_at),
+      stage_entered_at: cleanText(manual.set_at),
       manually_set_by_user_id: cleanText(manual.set_by_user_id)
     };
   }
@@ -836,10 +839,16 @@ export async function cancelPipelinePlansForProject(orgId: string, projectId: st
 }
 
 export async function listWorkBoards(orgId: string, options: JsonObject = {}, ctx?: PublicationContext) {
+  // Board fields read each card's project and the same field definitions again;
+  // the snapshot answers those from the projects listed here and the first read.
+  return withStorageReadSnapshot(() => buildWorkBoards(orgId, options, ctx));
+}
+async function buildWorkBoards(orgId: string, options: JsonObject, ctx?: PublicationContext) {
   const plans = (await listPlanRecords(orgId, {}));
   // From the route it is the query string's "1" (PlatformAPI.work.boards); in process, true. Either shows the lost column.
   const includeCanceled = options.include_completed === true || ["1", "true"].includes(cleanText(options.include_completed));
   const projectDocuments = await listDocuments(orgId, "projects");
+  rememberListedDocuments(orgId, "projects", projectDocuments);
   const projects = new Map(projectDocuments.map((document) => [cleanText(document.id), { id: document.id, ...asObject(document.data) }]));
   const boards = new Map<string, JsonObject>();
   const scopeTemplateByBranchAndId = new Map<string, JsonObject>();
@@ -921,6 +930,16 @@ export async function listWorkBoards(orgId: string, options: JsonObject = {}, ct
       });
     }
   }
+  // Every plan's nodes in one read, in listNodeRecords order (depth, sort order,
+  // creation), grouped by plan. A board needs only each plan's root node and its
+  // stages; building each plan's whole tree (a dependency query per node) and
+  // listing its nodes again made this route thousands of queries.
+  const nodesByPlan = new Map<string, JsonObject[]>();
+  for (const node of await listNodeRecords(orgId, {})) {
+    const planId = cleanText(node.plan_id);
+    const list = nodesByPlan.get(planId);
+    if (list) list.push(node); else nodesByPlan.set(planId, [node]);
+  }
   const projectsWithCurrentSalesPipeline = new Set(plans
     .filter((plan) => cleanText(plan.template_id) === "sales_pipeline" && cleanText(plan.source_type) === "pipeline")
     .map((plan) => cleanText(plan.project_id))
@@ -928,13 +947,15 @@ export async function listWorkBoards(orgId: string, options: JsonObject = {}, ct
   for (const plan of plans) {
     if (!includeCanceled && cleanText(plan.status) === "canceled") continue;
     if (asObject(plan.metadata).hide_from_boards === true) continue;
-    const tree = (await workPlanTree(orgId, cleanText(plan.id)));
-    const root = asObject(asArray(tree.root_nodes)[0]);
+    const planNodes = nodesByPlan.get(cleanText(plan.id)) || [];
+    // workPlanTree's first root: the first node whose parent is not in the plan.
+    const planNodeIds = new Set(planNodes.map((node) => node.id));
+    const root = asObject(planNodes.find((node) => !planNodeIds.has(node.parent_id)));
     const planMetadata = asObject(plan.metadata);
     const legacySalesPlan = cleanText(plan.source_type) === "project_sales"
       && ["", "sales"].includes(cleanText(plan.template_id));
     if (legacySalesPlan && projectsWithCurrentSalesPipeline.has(cleanText(plan.project_id))) continue;
-    const stages = (await listNodeRecords(orgId, { plan_id: plan.id }))
+    const stages = planNodes
       .filter((node) => cleanText(node.terminology_key).endsWith("stage"));
     // A board's columns are a scope's stages. A plan with neither a scope nor a stage (a to-do, a follow-up,
     // a review) is a task on the project, never a board of its own.

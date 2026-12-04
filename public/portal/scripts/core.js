@@ -530,20 +530,27 @@
     }))?.module || null;
   }
 
+  // Read once per set of scripts: a project list asks it for every project, and scanning every script each time
+  // blocked the page for a large organization's list (GP-490).
+  let googleMapsKeyScan = { count:-1, key:'' };
   function googleMapsApiKey(){
     const explicit = String(APP.googleMapsApiKey || '').trim();
     if (explicit) return explicit;
+    const count = Number(document.scripts?.length || 0);
+    if (count === googleMapsKeyScan.count) return googleMapsKeyScan.key;
     const scripts = Array.from(document.scripts || []);
+    let found = '';
     for (const script of scripts) {
       const src = String(script?.src || '');
       if (!src.includes('maps.googleapis.com/maps/api/js')) continue;
       try{
         const url = new URL(src, location.href);
         const key = String(url.searchParams.get('key') || '').trim();
-        if (key) return key;
+        if (key) { found = key; break; }
       }catch(e){}
     }
-    return '';
+    googleMapsKeyScan = { count, key:found };
+    return found;
   }
 
   function projectTypePrice(type){
@@ -2733,6 +2740,8 @@
     const sidebar = document.getElementById('mainSidebar');
     const enabled = sidebarTodoFeatureEnabled();
     sidebar?.classList.toggle('todo-list-enabled', enabled);
+    // GP-488: To Do moves to the top bar while it is not in the left column.
+    window.Portal?.TodoTray?.refresh?.();
     if (!enabled) {
       sidebarTodoController?.destroy?.();
       sidebarTodoController = null;
@@ -5653,11 +5662,25 @@
     });
     return result;
   }
+  // The open one of an app's views (its manifest `subviews` and AppChrome sub-tabs, as the left column's pins list
+  // them): the one whose route params the route holds, the most specific when several do.
+  function currentSubtab(appId, route){
+    try {
+      const items = window.FirstMateLeftColumnPins?.subviews?.(appId) || window.AppChrome?.subtabs?.(appId) || [];
+      const matches = (item) => { const params = Object.entries(item?.route || {}); return params.length && params.every(([key, value]) => cleanText(route[key]) === cleanText(value)) ? params.length : 0; };
+      const item = items.reduce((best, entry) => matches(entry) > matches(best) ? entry : best, null);
+      return item ? { subtab:cleanText(item.id), subtab_label:cleanText(item.label).slice(0, 160) } : null;
+    } catch (_) { return null; }
+  }
   function assistantContext(){
     const route = shortContextValues(routeState(), 32);
     const tab = TabRegistry.tabs.get(TabRegistry.activeId) || TabRegistry.tabs.get(route.tab);
     const context = { surface:'global', route };
     if (tab) Object.assign(context, { app:tab.appId, tab:tab.id, app_label:terminologyLabel(tab.terminologyKey, tab.title).slice(0, 160) });
+    // The app's open sub-tab (Financials › Cash flow, Documents › Invoices; GP-513), from the route param its
+    // AppChrome sub-tabs declare. The assistant's suggested questions are per sub-tab (portal.financials.cashflow).
+    const subtab = tab && currentSubtab(tab.appId, route);
+    if (subtab) Object.assign(context, subtab);
     if (route.project) Object.assign(context, { projectId:route.project, projectOpen:true });
     if (route.contact) context.contactId = route.contact;
     const hook = tab && (assistantContextHooks.get(tab.id) || assistantContextHooks.get(tab.appId));

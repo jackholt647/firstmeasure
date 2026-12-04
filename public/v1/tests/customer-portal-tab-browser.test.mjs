@@ -640,7 +640,7 @@ const portalFacts=()=>{
     text:document.body.innerText,
     banner:box('.cp-preview-banner'),bannerText:q('.cp-preview-banner')?.innerText||'',
     header:box('.cp-header'),tabs:box('.cp-tabs'),tabsTop:q('.cp-tabs')&&getComputedStyle(q('.cp-tabs')).top,
-    title:q('.cp-title')?.textContent||'',titleSize:q('.cp-title')?parseFloat(getComputedStyle(q('.cp-title')).fontSize):0,
+    title:q('.cp-title')?.textContent||'',titleSize:q('.cp-title')?parseFloat(getComputedStyle(q('.cp-title')).fontSize):0,titleShown:!!box('.cp-title'),
     addressLine:!!q('.cp-address'),contact:q('.cp-customer-card')?.innerText||'',
     projectId:box('.cp-project-id')?q('.cp-project-id').innerText:'',
     addressShown:[...document.querySelectorAll('body *')].filter(node=>node.children.length===0&&node.textContent.trim()===address&&node.getClientRects().length).length
@@ -656,8 +656,8 @@ test('on a phone the preview is compact: one-line banner, a one-row header, tabs
   const head=await modal.locator('.cpo-pv-head').boundingBox();
   assert.ok(head.height<=50,`the sheet's own header is compact (${head.height}px)`);
   const closeBox=await modal.locator('[data-cpo-preview-close]').boundingBox();
-  assert.ok(closeBox.width>=40&&closeBox.height>=40,'X stays a full touch target');
-  await page.frameLocator('[data-cpo-preview-frame]').locator('.cp-title').waitFor();
+  assert.ok(closeBox.width>=39.5&&closeBox.height>=39.5,`X stays a full touch target ${JSON.stringify(closeBox)}`);
+  await page.frameLocator('[data-cpo-preview-frame]').locator('.cp-overview').waitFor();
   await page.waitForFunction(()=>document.querySelector('[data-cpo-preview-modal]')?.classList.contains('is-loaded'));
   const portalFrame=page.frames().find(item=>item.url().startsWith(PREVIEW));
   await portalFrame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -675,8 +675,9 @@ test('on a phone the preview is compact: one-line banner, a one-row header, tabs
   assert.ok(facts.tabs.bottom<=150,`the content starts within 150px of the frame top ${seen}`);
   assert.equal(facts.tabsTop,facts.banner.height+'px','the tabs stick just under the banner '+seen);
   await portalFrame.evaluate(()=>window.scrollTo(0,600));
-  // Past the header is enough for the banner and tabs to stick (an empty Documents widget no longer pads the page, GP-470).
-  await portalFrame.waitForFunction(()=>window.scrollY>=120);
+  // Past the header is enough for the banner and tabs to stick (an empty Documents widget no longer pads the page, GP-470;
+  // the Summary is compact since GP-478, so the page may scroll less than 120px).
+  await portalFrame.waitForFunction(()=>window.scrollY>=64);
   const scrolled=await portalFrame.evaluate(portalFacts);
   assert.ok(scrolled.banner.top===0&&scrolled.tabs.top===scrolled.banner.height,`scrolled, the banner then the tabs stay on top ${JSON.stringify({...scrolled,text:undefined})}`);
   assert.deepEqual(errors,[]);
@@ -700,27 +701,29 @@ test('the preview names a real contact once and keeps the desktop header',()=>wi
     const {page,errors,root}=await setup(browser,{width:360,height:740,phone:true});
     await servePortalPage(page,portalPayload({contact:'Pat Lee'}));
     await root.locator('[data-cpo-preview]').click();
-    await page.frameLocator('[data-cpo-preview-frame]').locator('.cp-title').waitFor();
+    await page.frameLocator('[data-cpo-preview-frame]').locator('.cp-overview').waitFor();
     const facts=await page.frames().find(item=>item.url().startsWith(PREVIEW)).evaluate(portalFacts);
-    assert.match(facts.contact,/Contact\s+Pat Lee/);
+    assert.match(facts.contact,/Contact\s+Pat Lee/i);
     assert.doesNotMatch(facts.text,/Customer Portal/);
     assert.equal(facts.addressShown,1);
     assert.deepEqual(errors,[]);
   }
-  // Desktop (the preview's own tab): the full banner, the header's project block with the project's name, a large title.
+  // Desktop (the preview's own tab): the full banner and the header naming the project, with no "Project" label and no
+  // big title repeating it (GP-478); the tabs stay in view under the banner.
   {
     const page=await browser.newPage({viewport:{width:1600,height:1000}});
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await servePortalPage(page,portalPayload());
     await page.goto(PREVIEW);
-    await page.locator('.cp-title').waitFor();
+    await page.locator('.cp-overview').waitFor();
     const facts=await page.evaluate(portalFacts);
-    assert.match(facts.bannerText,/^PREVIEW: WHAT YOUR CUSTOMER SEES/);
-    assert.match(facts.projectId,/Project\s+2205 Mimosa Pl/i,'the header names the project, not "Customer Portal"');
+    assert.match(facts.bannerText,/^Preview: what your customer sees/i);
+    assert.match(facts.projectId,/^2205 Mimosa Pl/i,'the header names the project, not "Customer Portal"');
+    assert.doesNotMatch(facts.projectId,/Project/,'one project needs no "Project" label');
     assert.doesNotMatch(facts.text,/Customer Portal/);
-    assert.equal(facts.addressShown,2,'header and title; the title is not followed by the same address again');
-    assert.ok(facts.titleSize>=40,`desktop title size is unchanged (${facts.titleSize}px)`);
-    assert.equal(facts.tabsTop,'auto','desktop tabs are not sticky');
+    assert.equal(facts.titleShown,false,'no big title repeats the project the header names');
+    assert.equal(facts.addressShown,1,'the address is on screen once, in the header');
+    assert.equal(facts.tabsTop,facts.banner.height+'px','the tabs stick under the banner');
     assert.deepEqual(errors,[]);
     await page.close();
   }

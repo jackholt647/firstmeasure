@@ -5417,7 +5417,8 @@
     "m_125c945f2583c5": {
       "message": "{v0} pristatymas",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 diena"
   },
   "settings": {
     "m_a54bc20fe42cea": " Įkeliama jūsų darbų lenta…",
@@ -10827,7 +10828,16 @@
     "m_b9ca172c33964b": "Palikite komentarą. Norėdami pažymėti asmenį, įveskite @.",
     "m_9d84df54ce758c": "Šios nuotraukos čia ištrinti negalima.",
     "m_fe99e3347c6980": "Ištrinti negalima",
-    "m_6daba3159863bd": "Komentarų dar nėra."
+    "m_6daba3159863bd": "Komentarų dar nėra.",
+    "m_viewer_facts": "Failo informacija",
+    "m_viewer_fact_file_name": "Failo pavadinimas",
+    "m_viewer_fact_uploaded": "Įkelta",
+    "m_viewer_fact_taken": "Užfiksuota",
+    "m_viewer_fact_dimensions": "Matmenys",
+    "m_viewer_fact_duration": "Trukmė",
+    "m_viewer_fact_pages": "Puslapiai",
+    "m_viewer_fact_size": "Dydis",
+    "m_viewer_fact_name": "Pavadinimas"
   },
   "platform-api": {
     "m_7b2459374254fa": {

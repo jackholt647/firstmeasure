@@ -5417,7 +5417,8 @@
     "m_125c945f2583c5": {
       "message": "{v0} Lieferung",
       "format": "icu"
-    }
+    },
+    "m_8441977801a24a": "1 Tag"
   },
   "settings": {
     "m_a54bc20fe42cea": " Arbeitsplantafel wird geladen …",
@@ -10819,7 +10820,16 @@
     "m_b9ca172c33964b": "Hinterlasse einen Kommentar. Tippe @, um jemanden zu markieren.",
     "m_9d84df54ce758c": "Dieses Foto kann hier nicht gelöscht werden.",
     "m_fe99e3347c6980": "Löschen nicht verfügbar",
-    "m_6daba3159863bd": "Noch keine Kommentare."
+    "m_6daba3159863bd": "Noch keine Kommentare.",
+    "m_viewer_facts": "Dateidetails",
+    "m_viewer_fact_file_name": "Dateiname",
+    "m_viewer_fact_uploaded": "Hochgeladen",
+    "m_viewer_fact_taken": "Aufgenommen",
+    "m_viewer_fact_dimensions": "Abmessungen",
+    "m_viewer_fact_duration": "Länge",
+    "m_viewer_fact_pages": "Seiten",
+    "m_viewer_fact_size": "Größe",
+    "m_viewer_fact_name": "Name"
   },
   "platform-api": {
     "m_7b2459374254fa": {

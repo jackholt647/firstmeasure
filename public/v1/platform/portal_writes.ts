@@ -224,6 +224,11 @@ export function visiblePortalUploads(portalData: JsonObject) {
     .sort((left, right) => right.uploaded_at.localeCompare(left.uploaded_at));
 }
 
+/** What the customer is sent about their own upload: never the file's name, size or upload details (GP-500). */
+export function customerUploadView(upload: PortalUploadEntry) {
+  return { media_id: upload.media_id, kind: upload.kind, content_type: upload.content_type, caption: upload.caption };
+}
+
 /** Comments the customer has not withdrawn, oldest first (reading order). */
 export function visiblePortalComments(portalData: JsonObject, mediaId = "") {
   const target = cleanText(mediaId);

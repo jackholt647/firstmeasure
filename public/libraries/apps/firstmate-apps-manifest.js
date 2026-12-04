@@ -42,7 +42,7 @@
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
-    versionedBundle('photos/feed.js', '20261201-gp440'),
+    versionedBundle('photos/feed.js', '20261204-gp519'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
@@ -53,10 +53,10 @@
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
     versionedBundle('../field-visit/field-visit.js', '20261118-fm546-call-default'),
     versionedBundle('../doc-model/firstmate-doc-model.js', '20261022-as-sent-inputs'),
-    versionedBundle('../payment-intake/payment-intake.js', '20261026-ach-link-wait'),
+    versionedBundle('../payment-intake/payment-intake.js', '20261204-gp481'),
     // Same version string as crewBundles so the runtime's URL dedupe keeps a
     // single load; the field checkout resolves provider tokenization here.
-    versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+    versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
     versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
     versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261201-gp440'),
@@ -67,7 +67,7 @@
     ...fieldApprovalBundles,
     versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'),
     versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'),
-    versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+    versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261019-people-gaps-v1'),
     versionedBundle('crew/app.js', '20261125-gp249-latest-write')
@@ -98,7 +98,7 @@
         { id: 'tiles', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_tiles","Tiles") ?? "Tiles"), icon: 'fa-grip', route: { projectView: 'tiles' } },
         { id: 'map', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_map","Map") ?? "Map"), icon: 'fa-map-location-dot', route: { projectView: 'map' }, requires: { appFlags: [['apps', 'project_map']] } }
       ],
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261204-gp472'), versionedBundle('projects/viewer.js', '20261204-gp474')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261204-map-locations'), versionedBundle('projects/viewer.js', '20261204-gp474')]
     },
     {
       id: 'portal.crm',
@@ -113,8 +113,10 @@
       // Its "Search ..." field searches the open view; on a phone the header search folds into an icon (topbar.js).
       presentation: { phoneSearch: 'icon' },
       params: { crmView: { history:'push' }, crmPanel: { values:['reports','duplicates','sources','settings'], history:'push' }, crmSettings: { values:['general','flows'], history:'replace' } },
+      // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
+      dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [bookingBundle, versionedBundle('crm/app.js', '20261130-gp360-views-menu')]
+      bundles: [bookingBundle, versionedBundle('crm/app.js', '20261204-gp508-view-pins')]
     },
     {
       id: 'portal.contacts',
@@ -135,7 +137,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261201-gp440')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261204-gp519')]
     },
     {
       id: 'portal.receipts',
@@ -146,7 +148,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'receipts',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261201-gp440'), versionedBundle('receipts/app.js', '20261119-gp109')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('photos/feed.js', '20261204-gp519'), versionedBundle('receipts/app.js', '20261119-gp109')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -196,7 +198,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('docs/project.js', '20261204-one-invoice-tile')]
+      bundles: [versionedBundle('docs/project.js', '20261204-gp512-new')]
     },
     {
       id: 'project.documents',
@@ -219,11 +221,11 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261201-gp440'),
-        versionedBundle('photos/feed.js', '20261201-gp440'),
+        versionedBundle('photos/feed.js', '20261204-gp519'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
-        versionedBundle('documents/project.js', '20261130-gp395')
+        versionedBundle('documents/project.js', '20261204-gp512-new')
       ]
     },
     {
@@ -247,7 +249,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261201-gp440'),
-        versionedBundle('photos/feed.js', '20261201-gp440'),
+        versionedBundle('photos/feed.js', '20261204-gp519'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
@@ -291,7 +293,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261201-gp449')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261201-gp449')]
     },
     {
       id: 'project.money',
@@ -303,7 +305,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261201-gp440'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261201-gp440')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261204-gp519'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261204-gp481')]
     },
     {
       id: 'project.request',
@@ -333,6 +335,35 @@
       requiresContext: ['project'],
       bundles: [versionedBundle('project-map/app.js', '20261201-gp440')]
     },
+    // GP-503: three competing Overview redesigns, side by side for Jack to choose one. Not tabs until a person pins
+    // one in Edit view; the original Overview (project.map, where a report order's pins are placed) is unchanged.
+    {
+      id: 'project.overview_1',
+      package: 'project-overview-1',
+      title: 'Overview 1',
+      kind: 'project_modal_app',
+      surfaces: ['project_modal'],
+      requiresContext: ['project'],
+      bundles: [versionedBundle('project-overview-1/app.js', '20261204-gp503')]
+    },
+    {
+      id: 'project.overview_2',
+      package: 'project-overview-2',
+      title: 'Overview 2',
+      kind: 'project_modal_app',
+      surfaces: ['project_modal'],
+      requiresContext: ['project'],
+      bundles: [versionedBundle('project-overview-2/app.js', '20261204-gp503')]
+    },
+    {
+      id: 'project.overview_3',
+      package: 'project-overview-3',
+      title: 'Overview 3',
+      kind: 'project_modal_app',
+      surfaces: ['project_modal'],
+      requiresContext: ['project'],
+      bundles: [versionedBundle('project-overview-3/app.js', '20261204-gp503')]
+    },
     {
       id: 'project.customer_portal',
       package: 'customer-portal',
@@ -351,7 +382,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('project-schedule/panel.js', '20261201-gp440')]
+      bundles: [versionedBundle('project-schedule/panel.js', '20261204-gp476c')]
     },
     {
       id: 'project.comms',
@@ -372,7 +403,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261201-gp440'), versionedBundle('measurements/holiday-lights.js', '20261201-gp440'), versionedBundle('measurements/project.js', '20261201-gp440')]
+      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261201-gp440'), versionedBundle('measurements/holiday-lights.js', '20261201-gp440'), versionedBundle('measurements/project.js', '20261204-report-file-check')]
     },
     {
       id: 'project.checklists',
@@ -398,7 +429,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
-      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261201-gp440')]
+      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261204-gp479')]
     },
     {
       id: 'portal.training',
@@ -482,10 +513,19 @@
       placement: 'more',
       placementWithoutAppsMenu: 'settings',
       fullBleed: true,
+      // Its categories are views a person can pin to the left column, each the gallery of that one kind (GP-511).
+      // Proposals and reports read the organization's terms when they are listed.
+      subviews: [
+        { id: 'proposals', get label(){ return globalThis.PlatformTerminology?.get?.('proposals.proposals', 'Proposals') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_proposals","Proposals") ?? "Proposals"); }, icon: 'fa-file-signature', route: { documentsKind: 'proposal' } },
+        { id: 'reports', get label(){ return globalThis.PlatformTerminology?.get?.('reports.reports', 'Reports') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_reports","Reports") ?? "Reports"); }, icon: 'fa-file-lines', route: { documentsKind: 'report' } },
+        { id: 'receipts', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_receipts","Receipts") ?? "Receipts"), icon: 'fa-receipt', route: { documentsKind: 'receipt' } },
+        { id: 'invoices', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_invoices","Invoices") ?? "Invoices"), icon: 'fa-file-invoice-dollar', route: { documentsKind: 'invoice' } }
+      ],
       bundles: [
         versionedBundle('../documents-api/documents-api.js', '20261119-gp69'),
+        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
-        versionedBundle('documents/company.js', '20261119-gp112')
+        versionedBundle('documents/company.js', '20261204-gp512-new')
       ]
     },
     {
@@ -499,7 +539,7 @@
       portalTabId: 'invoices',
       order: 51,
       bundles: [
-        versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
         versionedBundle('invoices/app.js', '20261201-gp404')
       ]
@@ -521,7 +561,7 @@
       },
       bundles: [
         versionedBundle('../financials-api/financials-api.js', '20260715-financial-read-model'),
-        versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'),
         versionedBundle('financials/app.js', '20261204-gp474')
       ]
@@ -597,7 +637,7 @@
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
-        versionedBundle('photos/feed.js', '20261201-gp440'),
+        versionedBundle('photos/feed.js', '20261204-gp519'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
@@ -984,6 +1024,9 @@
     'portal.partners': { visible:true, icon:'fa-handshake', order:12 },
     'portal.feedback': { visible:true, fullBleed:true },
     'project.feedback': { visible:true },
+    'project.overview_1': { visible:true, icon:'fa-gauge-high', order:11 },
+    'project.overview_2': { visible:true, icon:'fa-gauge-high', order:12 },
+    'project.overview_3': { visible:true, icon:'fa-gauge-high', order:13 },
     // Listed before its bundle loads; the bundle loads when the tab first opens.
     'portal.crm': { visible:true, fullBleed:true },
     'portal.app_studio': { visible:true, fullBleed:true },
@@ -1029,7 +1072,7 @@
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     money: { moneyView:{ default:'overview', values:['overview','ledger','payments','invoices','recurring','expenses','receipts','take_payment','new_invoice'], history:'push' }, receipt:{ history:'push' } },
     receipts: { receipt:{ history:'push' } },
-    documents: { doc:{ history:'push' }, documentsKind:{ history:'replace' } },
+    documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report','receipt','invoice'], history:'push' } },
     invoices: { invoicesView:{ default:'outstanding', values:['outstanding','needs_invoicing','history'], history:'push' }, invoice:{ history:'push' }, invoicesStatus:{ history:'replace' } },
     docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' }, documentFolder:{ history:'push' } },
     materials: { materialList:{ history:'push' }, materialSection:{ default:'all', history:'replace' } },
@@ -1088,6 +1131,9 @@
     'project.materials': 'platform.materials',
     'project.money': 'platform.money',
     'project.map': 'apps.project_map',
+    'project.overview_1': 'apps.projects',
+    'project.overview_2': 'apps.projects',
+    'project.overview_3': 'apps.projects',
     'project.customer_portal': 'platform.customer_portal',
     'project.schedule': 'platform.scheduling',
     'project.comms': 'apps.comms',

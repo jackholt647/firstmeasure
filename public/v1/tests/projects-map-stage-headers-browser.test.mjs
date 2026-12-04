@@ -139,3 +139,39 @@ test('with all boards shown, the headers are the boards', async () => {
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('hovering a pin scrolls its row fully into view below its sticky stage header (GP-489)', async () => {
+  const { browser, open, errors } = await setup();
+  const item = (id, groupId, i) => ({ id, title:`Project ${id}`, line1:`${i} Main St`, address:`${i} Main St`, groupId, groupTitle:groupId, color:'#2563eb', point:point(i) });
+  try {
+    const page = await open();
+    await page.emulateMedia({ reducedMotion:'reduce' });
+    await draw(page, {
+      groupLabel:'stage', scopeKey:'board:gp489',
+      groups:[{ id:'first', title:'First call', color:'#667085' }, { id:'many', title:'Completed', color:'#16a34a' }, { id:'last', title:'Lost', color:'#d92d20' }],
+      items:[item('a1', 'first', 1), ...Array.from({ length:30 }, (_, i) => item(`m${i}`, 'many', i + 2)), item('z1', 'last', 40)]
+    });
+    await page.waitForFunction(() => document.querySelectorAll('.pm-marker').length === 32);
+    const hover = (id) => page.evaluate((id) => document.querySelector(`.pm-marker[data-id="${id}"] .pm-pin`).dispatchEvent(new MouseEvent('mouseenter')), id);
+    // Where the row is, against the list's visible area below its own (sticky) stage header.
+    const place = (id) => page.evaluate((id) => {
+      const row = document.querySelector(`.pm-row[data-id="${id}"]`);
+      const list = row.closest('.pm-list').getBoundingClientRect();
+      const head = row.parentElement.querySelector('.pm-group-head').getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      return { belowHead:box.top >= head.bottom - 0.5, aboveBottom:box.bottom <= list.bottom + 0.5, insideTop:box.top >= list.top };
+    }, id);
+    // The only row of the first stage, scrolled just out of sight: it lands below its header.
+    await page.locator('.pm-list').evaluate((list) => { list.scrollTop = list.querySelector('.pm-row[data-id="a1"]').offsetTop + 10; });
+    await hover('a1');
+    assert.deepEqual(await place('a1'), { belowHead:true, aboveBottom:true, insideTop:true });
+    // The last stage's only row, below the list: it lands above the bottom edge.
+    await hover('z1');
+    assert.deepEqual(await place('z1'), { belowHead:true, aboveBottom:true, insideTop:true });
+    // A row in the middle of a long stage, under the stuck header: moved out from under it.
+    await page.locator('.pm-list').evaluate((list) => { const row = list.querySelector('.pm-row[data-id="m12"]'); list.scrollTop = row.offsetTop - 6; });
+    await hover('m12');
+    assert.deepEqual(await place('m12'), { belowHead:true, aboveBottom:true, insideTop:true });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

@@ -6,9 +6,13 @@
   let shell,win,controller,visible=false,identity='',lastButton,todoBody,sheet=null,inSheet=false;
   const org=()=>String(Portal.cfg?.userOrgId||Portal.cfg?.orgId||window.__APP?.userOrgId||window.__APP?.orgId||'').trim();
   const branch=()=>Portal.branchModules?.currentBranchId?.()||Portal.cfg?.userBranchId||Portal.cfg?.branchId||'default';
-  // Whether the organization has the top bar on, not whether its desktop row is laid out: on phones the
-  // same entry lives in the More sheet, so both follow topbar.todos alike.
-  const enabled=()=>!!org()&&Portal.can?.('topbar.todos')===true&&(Portal.topbar?.isEnabled||Portal.topbar?.isVisible)?.()!==false;
+  // GP-488: To Do is wherever the person put it. In their left column (the personal `left_column_todo_list`, More
+  // apps' To Do switch) it lives there; otherwise it is this top bar button (the More sheet on a phone), so it is
+  // always somewhere. An organization with `topbar.todos` on also keeps it in the top bar beside the left column.
+  // Whether the top bar is on, not whether its desktop row is laid out: phone and desktop follow the same rule.
+  const inLeftColumn=()=>Portal.currentUser?.identity?.preferences?.left_column_todo_list===true&&Portal.util?.hasPerm?.('view_projects')===true;
+  const enabled=()=>!!org()&&(Portal.topbar?.isEnabled||Portal.topbar?.isVisible)?.()!==false
+    &&(Portal.can?.('topbar.todos')===true||(Portal.util?.hasPerm?.('view_projects')===true&&!inLeftColumn()));
   const style=document.createElement('style');style.textContent=`
     .fm-todo-tray{display:flex;flex-direction:column;min-height:0;background:var(--panel,#fff);color:var(--text,#202124);border:1px solid var(--border,#dadce0);border-radius:var(--radius-lg,12px);box-shadow:var(--shadow,0 10px 30px #00000014);overflow:hidden}
     .fm-todo-tray[hidden]{display:none!important}

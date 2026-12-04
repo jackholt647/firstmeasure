@@ -537,6 +537,13 @@
     .v-wrap .v-stages-summary{height:38px;min-width:190px;border:1px solid #d0d5dd;border-radius:10px;background:#fff}
     .v-wrap .v-board-trigger{padding:0 12px;color:#344054;font-size:12px;font-weight:900;border-radius:9px}
     .v-wrap .v-board-trigger-icon{width:18px;height:18px;border:0;background:transparent;color:#667085;box-shadow:none}
+    /* The department picker (GP-495): a native select drawn like the board button, as wide as the department it
+       shows (field-sizing; elsewhere its longest name), shrinking with an ellipsis before anything overflows. */
+    .v-dept-picker{appearance:none;-webkit-appearance:none;field-sizing:content;flex:0 1 auto;min-width:0;height:100%;box-sizing:border-box;margin:0;padding:0 28px 0 12px;border:0;border-radius:9px;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23667085' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center/10px 6px;color:#344054;font-family:inherit;max-width:240px;font-size:12px;font-weight:900;line-height:1;letter-spacing:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;cursor:pointer;outline:none}
+    .v-dept-picker:hover{background-color:#f4f6f8}.v-dept-picker:focus-visible{box-shadow:0 0 0 3px rgba(102,112,133,.18)}.v-dept-picker option{background:#fff;color:#344054}
+    .v-dept-picker:only-child{flex-grow:1}
+    .v-dept-picker+.v-board-trigger{flex:1 1 auto;width:auto;border-left:1px solid #eaecf0;border-radius:0 9px 9px 0}.v-dept-picker:not(:only-child){border-radius:9px 0 0 9px}
+    .v-dept-picker+.v-board-trigger .v-board-trigger-label{max-width:260px}
     .v-stages-board{flex:1 1 auto; min-height:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(270px, 1fr); gap:12px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 12px; scroll-snap-type:x proximity; scrollbar-width:thin}
     .v-stage-col{min-width:270px; min-height:0; border:1px solid color-mix(in srgb,var(--stage-color,#667085) 20%,#e3e7ec); border-top:4px solid var(--stage-color,#667085); border-radius:12px; background:linear-gradient(180deg, #fff 0%, #f8fafc 100%); box-shadow:0 10px 24px rgba(15,23,42,0.06); display:flex; flex-direction:column; scroll-snap-align:start; overflow:hidden}
     .v-stage-head{flex:0 0 auto; z-index:1; background:rgba(255,255,255,0.92); backdrop-filter:blur(10px); padding:12px 12px 10px; border-bottom:1px solid rgba(15,23,42,0.07)}
@@ -1343,6 +1350,16 @@
       .v-wrap.is-map .v-view-switch .v-btn{width:40px;padding:0;justify-content:center;font-size:14px}
       .v-wrap.is-map .v-view-switch .v-btn .btn-label,.v-wrap.is-map #vManageView .btn-label{display:none}
       .v-wrap.is-map .v-actions #vManageView{width:38px;padding:0;justify-content:center;font-size:14px}
+    }
+    /* GP-495: whatever the width, a desktop Map header whose controls do not fit (long board and department names)
+       gets the same icons (syncHeaderFit sets v-chrome-tight); the title and pickers keep their names on one line
+       until then, and Manage view never runs off the header's edge. */
+    @container v-app (min-width: 821px){
+      .v-wrap.is-map .v-title{min-width:max-content}.v-wrap.is-map .v-title h1{white-space:nowrap}
+      .v-wrap.is-map:not(.v-chrome-tight) .v-stages-summary.visible{min-width:max-content}
+      .v-wrap.is-map.v-chrome-tight .v-view-switch .v-btn{width:40px;padding:0;justify-content:center;font-size:14px}
+      .v-wrap.is-map.v-chrome-tight .v-view-switch .v-btn .btn-label,.v-wrap.is-map.v-chrome-tight #vManageView .btn-label{display:none}
+      .v-wrap.is-map.v-chrome-tight .v-actions #vManageView{width:38px;padding:0;justify-content:center;font-size:14px}
     }
     @media (prefers-reduced-motion: reduce){
       .v-wrap.is-map .v-chrome{animation:none}
@@ -5875,7 +5892,7 @@
         // One board and at most one department: nothing to choose, so no picker.
         summary.__closeBoardMenu?.();
         summary.classList.remove('visible');
-        if (summary.__boardSignature) { summary.innerHTML = ''; summary.__boardSignature = ''; }
+        if (summary.__boardSignature) { summary.innerHTML = ''; summary.__boardSignature = ''; headerFullWidth = 0; syncHeaderFit(); }
         return;
       }
       if (summary) {
@@ -5886,7 +5903,8 @@
           summary.innerHTML = !offerBoards ? '' : `<button type="button" class="v-board-trigger" id="vWorkBoardTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="vWorkBoardMenu"><span class="v-board-trigger-label">${String(escapeHtml(activeWorkBoardId === 'all' ? (globalThis.PlatformLanguage?.text('projects','m_b66bef8d909043',"All boards") ?? "All boards") : (selected?.title || (globalThis.PlatformLanguage?.text("projects","m_48afb49c6f40c4","Board") ?? "Board"))))}</span><span class="v-board-trigger-icon" aria-hidden="true"><i class="fas fa-chevron-down"></i></span></button><div class="v-board-menu" id="vWorkBoardMenu" role="dialog" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_3588ddc91fd436","Switch work board") ?? "Switch work board")}" hidden>${String(workBoardMenuHtml(boardsByUsage, activeWorkBoardId))}</div>`;
           summary.__boardSignature = summarySignature;
           if (workDepartmentPickerOffered()) {
-            const select = document.createElement('select'); select.className = 'v-board-trigger'; select.style.appearance = 'auto'; select.style.maxWidth = offerBoards ? '50%' : '100%'; select.setAttribute('aria-label', workDepartmentContext.department_label || 'Department');
+            // GP-495: its own style, as wide as the department it shows, never the board button's full width.
+            const select = document.createElement('select'); select.className = 'v-dept-picker'; select.setAttribute('aria-label', workDepartmentContext.department_label || 'Department');
             for (const department of [{ id:'', label:'All available ' + (workDepartmentContext.departments_label || 'departments') }, ...(workDepartmentContext.departments || [])]) {
               const option = document.createElement('option'); option.value = department.id; option.textContent = department.label; option.selected = department.id === workDepartmentId; select.appendChild(option);
             }
@@ -5931,6 +5949,9 @@
             summary.__boardOutsideHandler = (event) => { if (!summary.contains(event.target)) summary.__closeBoardMenu?.(); };
             document.addEventListener('click', summary.__boardOutsideHandler, { passive:true });
           }
+          // New names in the pickers: the header fits again or not (GP-495).
+          headerFullWidth = 0;
+          syncHeaderFit();
         }
       }
   }
@@ -6464,6 +6485,7 @@
     if (!wrap || !chrome) return;
     wrap.classList.toggle('is-map', map);
     const measure = () => {
+      syncHeaderFit();
       if (!wrap.classList.contains('is-map')) { wrap.style.removeProperty('--pm-top'); return; }
       wrap.style.setProperty('--pm-top', `${Math.round(chrome.offsetTop + chrome.offsetHeight)}px`);
     };
@@ -6473,6 +6495,33 @@
       chromeObserver.observe(chrome);
     }
     syncCompactTooltips();
+  }
+  // GP-495: the desktop Map header is one row. When its controls are wider than the row (long board and department
+  // names), the view buttons and Manage view become icons (v-chrome-tight); they get their names back once the row is
+  // as wide as the controls needed with names. Reads layout, then writes only a change.
+  let headerFullWidth = 0;
+  function syncHeaderFit(){
+    const wrap = panelEl && $('.v-wrap', panelEl);
+    const chrome = wrap && $('.v-chrome', wrap);
+    if (!chrome) return;
+    const tight = wrap.classList.contains('v-chrome-tight');
+    if (!wrap.classList.contains('is-map')) {
+      headerFullWidth = 0;
+      if (tight) { wrap.classList.remove('v-chrome-tight'); syncCompactTooltips(); }
+      return;
+    }
+    const room = chrome.clientWidth;
+    if (!tight) {
+      const need = chrome.scrollWidth;
+      if (need <= room + 1) return;
+      headerFullWidth = need;
+      wrap.classList.add('v-chrome-tight');
+      syncCompactTooltips();
+    } else if (!headerFullWidth || room >= headerFullWidth) {
+      wrap.classList.remove('v-chrome-tight');
+      syncCompactTooltips();
+      syncHeaderFit();
+    }
   }
   // When the view buttons and Manage view are icons (a phone, or an app with too little room),
   // their names become tooltips.

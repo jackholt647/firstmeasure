@@ -584,6 +584,9 @@ const ACCESS_ROLE_PRESET_REVISION = 9;
 // The role table keeps its older application_id and application_ids_json
 // columns; nothing reads them and every write stores them empty.
 async function seedDefaultAccessRoles(orgId: string) {
+  // Already seeded by this process: skip the locked transaction (a pool checkout
+  // on every authenticated request) that would only find that out again.
+  if (seededAccessOrganizations.get(getWorkforceDatabase())?.has(orgId)) return;
   return (await getWorkforceDatabase().transaction(async () => {
   const db = getWorkforceDatabase();
   let seededOrganizations = seededAccessOrganizations.get(db);
