@@ -13,6 +13,7 @@
  * until that render lands the corpus copies (FirstMeasure's own default branding) stand in.
  */
 import { createHash } from "node:crypto";
+import { mkdir } from "node:fs/promises";
 import { env } from "../../src/config/env.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { readDocument, upsertDocument, type JsonObject } from "../../platform/storage.js";
@@ -169,6 +170,16 @@ export async function attachDemoReport(ctx: PlatformAuthContext, projectId: stri
   const orderedAt = new Date(options.orderedAt || Date.parse(completedAt) - 60 * 60 * 1000).toISOString();
   const orderedBy = { id: text(options.orderedBy?.id || ctx.userId), email: text(options.orderedBy?.email || ctx.identity?.email), name: text(options.orderedBy?.name) };
   const reportId = `${shortHash(`demo-report:${orgId}:${projectId}:${key}`)}${"0".repeat(8)}`;
+
+  // The order's files go through this process's FirstMeasure storage folder. Check it before the project names the
+  // order: a root-owned folder under a service running as firstmeasure (dev legacy and worker, 2026-12-04) left 324
+  // demo projects linking orders that were never created.
+  try {
+    await storage.ensureFirstMeasureStorage();
+    await mkdir(storage.projectDir(reportId), { recursive: true });
+  } catch (error) {
+    throw Object.assign(new Error(`FirstMeasure storage is not writable by this process (${(error as Error).message}); no report was attached.`), { code: "firstmeasure_storage_unwritable", cause: error });
+  }
 
   // A project never keeps a link to an order that was not made: if anything below fails, the project's earlier link
   // (or none) is put back and the error goes to the caller, whose repair copies the report again.
