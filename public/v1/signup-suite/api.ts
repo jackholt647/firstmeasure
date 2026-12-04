@@ -17,7 +17,33 @@ import { deleteInstance, LAUNCH_LAYERS, LOGO_MAX_BYTES, launch, listInstances, l
 const param = (request: FastifyRequest, key: string) => String(((request.params ?? {}) as Record<string, unknown>)[key] ?? "");
 const body = (request: FastifyRequest) => (request.body && typeof request.body === "object" ? request.body : {}) as Record<string, unknown>;
 
+/**
+ * A Fully set up launch's demo history runs in a worker this web process forked, so a release that restarts the web
+ * service stops it part-way. Once this process is up, and every two minutes after, any Suite organization's run that
+ * stopped that way is resumed from its checkpoints by itself, as the organization's owner (as the Resume button does).
+ * Exactly one node takes each (claimStoppedDemoHistory). Development only; never in tests.
+ */
+export async function resumeStoppedSuiteHistories() {
+  const records = (await sandboxStore.listTestOrgs()).filter((record) => record.suite && record.org_id);
+  const byOrg = new Map(records.map((record) => [String(record.org_id), record]));
+  const { resumeStoppedDemoHistories } = await import("../development/demo-history/index.js");
+  return resumeStoppedDemoHistories([...byOrg.keys()], async (orgId) => {
+    const record = byOrg.get(orgId)!;
+    return loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: orgId, metadata: { source: "signup_suite_demo_history_auto_resume", sandbox_instance_id: record.id } });
+  });
+}
+
+function scheduleStoppedHistoryResume(app: FastifyInstance) {
+  if (env.isProduction || env.isTest) return;
+  const sweep = () => { void resumeStoppedSuiteHistories().then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Demo histories resumed after a restart"); }, (error) => app.log.warn(error, "Demo history resume sweep failed; it runs again")); };
+  // A worker stopped by this restart is judged gone once its heartbeat is stale (90 s), so the first look waits for that.
+  const first = setTimeout(sweep, 100_000), every = setInterval(sweep, 120_000);
+  first.unref(); every.unref();
+  app.addHook("onClose", async () => { clearTimeout(first); clearInterval(every); });
+}
+
 export async function registerSignupSuiteApi(app: FastifyInstance) {
+  scheduleStoppedHistoryResume(app);
   app.addHook("onRequest", async (_request, reply) => {
     if (env.isProduction) return reply.code(404).send({ ok: false, error: "Not found." });
   });

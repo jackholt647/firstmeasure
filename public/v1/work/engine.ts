@@ -385,7 +385,11 @@ export function scheduleWorkEventDrain() {
 /* process: false only records the event; "inline" drains before returning
  * (deterministic test suites and callers that need the effects applied);
  * "background" (the runtime default) schedules the drain. */
-export async function emitWorkEvent(input: JsonObject, options: { process?: boolean | "inline" | "background" } = {}) {
+/**
+ * `occurredAt` (server callers only, never request input) dates an event that happened before it was emitted, such as
+ * a queued signing delivered later: the activity and feed show it then. It is ignored when it is not in the past.
+ */
+export async function emitWorkEvent(input: JsonObject, options: { process?: boolean | "inline" | "background"; occurredAt?: string } = {}) {
   if (!(await isCapabilityEnabled(cleanText(input.organization_id), "platform.expanded_access"))) {
     return { ...input, status: "disabled" };
   }
@@ -394,7 +398,7 @@ export async function emitWorkEvent(input: JsonObject, options: { process?: bool
     type: cleanText(input.type || input.event) === "proposal.signed" ? "document.signed" : cleanText(input.type || input.event),
     ...(cleanText(input.type || input.event) === "proposal.signed" ? { payload: { ...asObject(input.payload), document_type: "proposal", document_tags: ["proposal"], document_source: "proposals", document_id: asObject(input.payload).proposal_id } } : {}),
     idempotency_key: cleanText(input.idempotency_key) || `${cleanText(input.type || input.event)}:${randomUUID()}`
-  }));
+  }, { occurredAt: options.occurredAt }));
   if (!deferredEvents.getStore() && options.process !== false && (env.deploymentTopology === "single" || process.env.PLATFORM_PROCESS_ROLE === "worker")) {
     // Test runs drain inline so assertions see automation effects; NODE_ENV is
     // read at call time because suites set it after importing the config.

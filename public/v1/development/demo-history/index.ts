@@ -38,7 +38,7 @@ async function reconcile(orgId: string, status: DemoHistoryStatus) {
   if (status.status !== 'running') return status;
   const beat = Date.parse(status.heartbeat_at || status.started_at || '');
   if (Number.isFinite(beat) && Date.now() - beat <= HEARTBEAT_STALE_MS) return status;
-  const next = { ...status, status: 'failed' as const, error: status.error || 'The history worker stopped. Resume it to continue.', finished_at: new Date().toISOString() };
+  const next = { ...status, status: 'failed' as const, stopped: true, error: status.error || 'The history worker stopped. Resume it to continue.', finished_at: new Date().toISOString() };
   await saveStatus(orgId, next).catch(() => null);
   return next;
 }
@@ -55,7 +55,7 @@ function workerExecArgv() {
   return out;
 }
 
-export interface StartInput { /** The company demo-company set up in this request (its ids). */ company?: JsonObject; /** Retry a finished run's failed report copies and job photos (`repairableFailures`). */ repair?: boolean; profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number; /** Tests: only the first N projects. */ limit?: number }
+export interface StartInput { /** A stopped run this process claimed (`claimStoppedDemoHistory`): resume it. */ claimed?: string; /** The company demo-company set up in this request (its ids). */ company?: JsonObject; /** Retry a finished run's failed report copies and job photos (`repairableFailures`). */ repair?: boolean; profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number; /** Tests: only the first N projects. */ limit?: number }
 
 /**
  * Turns on the apps the history writes into, then forks the worker. With `wait`, returns when
@@ -65,15 +65,16 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
   const features = await ensureDemoHistoryFeatures(ctx);
   const prior = await reconcile(ctx.orgId, await readStatus(ctx.orgId));
   const repair = !!input.repair && prior.status === 'complete' && !!prior.now && repairableFailures(prior) > 0;
-  if (prior.status === 'running' || (prior.status === 'complete' && !repair)) return { ...publicStatus(prior), features };
+  const claimed = !!input.claimed && prior.status === 'running' && prior.run_id === input.claimed;
+  if (!claimed && (prior.status === 'running' || (prior.status === 'complete' && !repair))) return { ...publicStatus(prior), features };
   // Resume a failed run where it stopped, relative to the same launch time; else start fresh.
-  const resume = (prior.status === 'failed' || repair) && !!prior.now;
+  const resume = (claimed || prior.status === 'failed' || repair) && !!prior.now;
   const now = resume ? prior.now! : input.now ?? Date.now();
   const started_at = resume && prior.started_at ? prior.started_at : new Date().toISOString();
   const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
   const run_id = randomUUID();
   // The lease is recorded before the worker starts, so the worker never finds an older run in it.
-  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, id_scheme: resume ? prior.id_scheme || 'demo' : 'project', ...(repair ? { repairing: true, result: prior.result } : {}), ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
+  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, id_scheme: resume ? prior.id_scheme || 'demo' : 'project', ...(repair ? { repairing: true, result: prior.result } : {}), ...(claimed ? { auto_resumed_at_done: prior.auto_resumed_at_done } : {}), ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
   await saveStatus(ctx.orgId, lease);
   const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit, repair })], {
     execArgv: workerExecArgv(), stdio: ['ignore', 'inherit', 'inherit', 'ipc']
@@ -82,7 +83,7 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
     child.once('exit', async (code) => {
       // A worker that died without recording why: say so, so the next launch resumes it.
       const status = await readStatus(ctx.orgId).catch(() => null);
-      if (status?.status === 'running' && status.run_id === run_id) await saveStatus(ctx.orgId, { ...status, status: 'failed', finished_at: new Date().toISOString(), error: `The history worker exited (${code ?? 'signal'}). Resume it to continue.` }).catch(() => null);
+      if (status?.status === 'running' && status.run_id === run_id) await saveStatus(ctx.orgId, { ...status, status: 'failed', stopped: true, finished_at: new Date().toISOString(), error: `The history worker exited (${code ?? 'signal'}). Resume it to continue.` }).catch(() => null);
       resolve(code ?? 1);
     });
   });
@@ -107,4 +108,59 @@ export async function resumeDemoHistory(ctx: PlatformAuthContext) {
   const repair = prior.status === 'complete' && repairableFailures(prior) > 0;
   if (prior.status !== 'failed' && !repair) return { ...publicStatus(prior), resumed: false };
   return startDemoHistory(ctx, { profile: prior.profile || undefined, trades: (prior.trades || {}) as never, repair });
+}
+
+/**
+ * A run whose worker went away rather than failing on its own: still "running" with a stale heartbeat, or marked failed
+ * by the web process (or by a reader) because its worker stopped or exited. Runs stopped before `stopped` was recorded
+ * are known by that message.
+ */
+export function isStoppedRun(status: DemoHistoryStatus) {
+  if (status.status === 'running') {
+    const beat = Date.parse(status.heartbeat_at || status.started_at || '');
+    return !(Number.isFinite(beat) && Date.now() - beat <= HEARTBEAT_STALE_MS);
+  }
+  return status.status === 'failed' && (status.stopped === true || (status.stopped !== false && /^The history worker (stopped|exited)/.test(status.error || '')));
+}
+
+/**
+ * Takes a stopped run for this process, once: the status record is rewritten as a fresh lease only if no one else
+ * wrote it since it was read (its revision), so when several web nodes look at once exactly one resumes it. A run that
+ * made no progress since it last resumed by itself is left for a person (the Resume button). Returns the lease's
+ * run id, or nothing.
+ */
+export async function claimStoppedDemoHistory(orgId: string) {
+  const { readDocument, upsertDocument } = await import('../../platform/storage.js');
+  const { STATUS_ID } = await import('./status.js');
+  const doc = await readDocument(orgId, 'onboarding_events', STATUS_ID).catch(() => null);
+  if (!doc) return '';
+  const status = await readStatus(orgId);
+  if (!isStoppedRun(status) || !status.now || status.auto_resumed_at_done === status.done) return '';
+  const claim = randomUUID();
+  try {
+    await upsertDocument(orgId, 'onboarding_events', { id: STATUS_ID, expected_revision: Number(doc.revision), data: { ...(doc.data as JsonObject), status: 'running', run_id: claim, host: hostname(), heartbeat_at: new Date().toISOString(), finished_at: '', error: '', stopped: false, auto_resumed_at_done: status.done }, metadata: doc.metadata || {} }, { replace: true });
+  } catch { return ''; } // another node took it first
+  return claim;
+}
+
+/**
+ * Resumes every stopped run among these organizations by itself, as their owners (`open` signs one in): a dev release
+ * restarts the web service and with it every worker it forked. Development only; the manual Resume is unchanged.
+ */
+export async function resumeStoppedDemoHistories(orgIds: string[], open: (orgId: string) => Promise<PlatformAuthContext>) {
+  const resumed: string[] = [];
+  for (const orgId of orgIds) {
+    const claim = await claimStoppedDemoHistory(orgId).catch(() => '');
+    if (!claim) continue;
+    try {
+      const prior = await readStatus(orgId);
+      await startDemoHistory(await open(orgId), { claimed: claim, profile: prior.profile || undefined, trades: (prior.trades || {}) as never });
+      resumed.push(orgId);
+    } catch (error: any) {
+      // Signing in or starting failed: back to stopped, and left for a person (no progress since this resume).
+      const status = await readStatus(orgId).catch(() => null);
+      if (status?.run_id === claim) await saveStatus(orgId, { ...status, status: 'failed', stopped: true, finished_at: new Date().toISOString(), error: `The history could not resume by itself (${String(error?.message || error).slice(0, 200)}). Resume it to continue.` }).catch(() => null);
+    }
+  }
+  return resumed;
 }

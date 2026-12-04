@@ -837,6 +837,8 @@ export async function cancelPipelinePlansForProject(orgId: string, projectId: st
 
 export async function listWorkBoards(orgId: string, options: JsonObject = {}, ctx?: PublicationContext) {
   const plans = (await listPlanRecords(orgId, {}));
+  // From the route it is the query string's "1" (PlatformAPI.work.boards); in process, true. Either shows the lost column.
+  const includeCanceled = options.include_completed === true || ["1", "true"].includes(cleanText(options.include_completed));
   const projectDocuments = await listDocuments(orgId, "projects");
   const projects = new Map(projectDocuments.map((document) => [cleanText(document.id), { id: document.id, ...asObject(document.data) }]));
   const boards = new Map<string, JsonObject>();
@@ -924,7 +926,7 @@ export async function listWorkBoards(orgId: string, options: JsonObject = {}, ct
     .map((plan) => cleanText(plan.project_id))
     .filter(Boolean));
   for (const plan of plans) {
-    if (options.include_completed !== true && cleanText(plan.status) === "canceled") continue;
+    if (!includeCanceled && cleanText(plan.status) === "canceled") continue;
     if (asObject(plan.metadata).hide_from_boards === true) continue;
     const tree = (await workPlanTree(orgId, cleanText(plan.id)));
     const root = asObject(asArray(tree.root_nodes)[0]);
