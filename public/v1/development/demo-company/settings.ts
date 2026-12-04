@@ -60,3 +60,41 @@ export async function installDemoChecklists(ctx: PlatformAuthContext) {
   await saveSetupDefaults(ctx.orgId, chosen, ctx.userId);
   return { checklists: chosen.length };
 }
+
+/** The company's time zone, where the platform keeps it (platform/timezone.ts): scheduling, appointments and agents read it. */
+export async function installDemoTimezone(ctx: PlatformAuthContext, timeZone: string) {
+  const { patchOrganization, readOrganization } = await import('../../platform/storage.js');
+  const { safeTimezone } = await import('../../platform/timezone.js');
+  const zone = safeTimezone(timeZone, '');
+  if (!zone) throw new Error(`Unknown time zone: ${timeZone}`);
+  if (text(object(await readOrganization(ctx.orgId).catch(() => null)).timezone) !== zone) await patchOrganization(ctx.orgId, { timezone: zone });
+  return zone;
+}
+
+/**
+ * Texts and calls as if the owner had finished the Communications setup's phone step (comms/setup.ts): its switches on,
+ * the company inbox, and on development the simulated carrier approval with the development host's one verified test
+ * line (comms/calls/development.ts, Phone Settings' "Skip to fully onboarded"). Nothing is bought, registered or
+ * provisioned. Without that test line on the host, setup stays pending (`phone: 'pending'`): nothing is made up.
+ */
+export async function installDemoPhone(ctx: PlatformAuthContext) {
+  await import('../../config-library/kinds/capability_values.js'); // the whole capability registry, as the server has it
+  const { saveCapabilityValues, isCapabilityEnabled } = await import('../../platform/capabilities.js');
+  const { ensureOrgEmailInbox } = await import('../../email/engine.js');
+  const development = await import('../../comms/calls/development.js');
+  const { PlatformError } = await import('../../platform/errors.js');
+  const switches = { 'comms.sms': true, 'apps.messaging': true, 'platform.sms_settings': true } as const;
+  const on = await Promise.all(Object.keys(switches).map((key) => isCapabilityEnabled(ctx.orgId, key)));
+  if (on.some((value) => !value)) await saveCapabilityValues(ctx.orgId, switches);
+  await ensureOrgEmailInbox(ctx.orgId, ctx.branchId || 'default');
+  const status = await development.developmentCallStatus(ctx.orgId);
+  if (!status) return { phone: 'pending' as const };
+  if (status.onboarded) return { phone: 'ready' as const };
+  try {
+    await development.completeDevelopmentOnboarding(ctx);
+    return { phone: 'ready' as const };
+  } catch (error) {
+    if (error instanceof PlatformError && error.code === 'development_transport_required') return { phone: 'pending' as const };
+    throw error;
+  }
+}
