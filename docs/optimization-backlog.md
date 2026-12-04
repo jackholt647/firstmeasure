@@ -980,3 +980,15 @@ the writers bump (or a `publishRealtimeEvent` invalidation), so a request reads 
 
 **Why it can wait.** The reads are indexed single-row or per-organization queries; the pool exhaustion of 2026-12-04
 came from the repeats now removed and from `/boards` and the event queue's sequential scans, which are fixed.
+
+## Work boards read every project in full
+
+**Today.** `listWorkBoards` (`work/service.ts`) lists the organization's projects whole to title its cards and find new
+leads, and keeps them for the board-field reads. On dev's largest organization (588 projects, 760 plans) that is
+14.6 MB, mostly two copies of the measurement report on each project, about half of the route's ~1 s. The query count
+no longer grows with plans (35 on an empty organization, 18 on that one).
+
+**Where the change goes.** List projects without `measurement`/`measurement_project` for the card fields and read the
+full records of only the cards whose board has custom fields, in one query.
+
+**Why it can wait.** It is one indexed query; the per-plan queries that made the route take 5-40 s are gone.
