@@ -46,6 +46,10 @@
 .crm-pick-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:var(--radius-md,10px);background:var(--crm-accent);color:var(--on-primary,#fff);font-size:18px}
 .crm-pick-caret{flex:none;color:var(--crm-muted);font-size:13px;transition:transform .15s ease}
 .crm-view-pick[aria-expanded="true"] .crm-pick-caret{transform:rotate(180deg)}
+/* GP-508: a view opened from its left-column pin is titled, not picked; CRM settings is the gear at the right. */
+.crm-view-pick.is-alone,.crm-view-pick.is-alone:hover{cursor:default;background:none}
+.crm-settings-btn[aria-pressed="true"]{background:var(--crm-hover);color:var(--crm-text)}
+.crm-rail-item.crm-rail-phone-only{display:none}
 .crm-pick-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
 .crm-pick-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:24px;font-weight:650;line-height:1.2;color:var(--text,#202124)}
 .crm-pick-line .crm-ai-tag{font-size:13px;margin-left:8px}
@@ -319,6 +323,9 @@ a.crm-btn{text-decoration:none}
   .crm-pick-line .crm-ai-tag{font-size:10.5px;margin-left:6px}
   .crm-title .crm-count{font-size:12px;font-weight:700}
   .crm-pick-caret{display:block;flex:none;color:var(--crm-muted);font-size:12px}
+  .crm-view-pick.is-alone,.crm-view-pick.is-alone:hover{border-color:transparent;background:none;box-shadow:none}
+  .crm-head-actions .crm-settings-btn{display:none}
+  .crm-rail-item.crm-rail-phone-only{display:flex}
   .crm-head-actions{flex:none;flex-wrap:nowrap;gap:6px}
   .crm-head-actions .crm-btn{width:44px;height:44px;padding:0;border-radius:12px;font-size:15px}
   .crm-head-actions .crm-btn>span,.crm-seg button>span{display:none}
