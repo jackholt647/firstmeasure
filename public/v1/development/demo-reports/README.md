@@ -47,6 +47,10 @@ reports ordered with gutter measurements.
 - The PDFs are re-rendered by the worker (`pdf.sync`) under the organization's own logo and colours. They are dated
   `completedAt` and name no customer (the cover reads "Homeowner"). Until that render lands, the corpus copies stand
   in.
+- The order's files go through the process's FirstMeasure storage folder (`FIRSTMEASURE_STORAGE_ROOT`) even where
+  Postgres and Spaces hold the data. An attach in a process that cannot write it is refused before the project is
+  touched (`firstmeasure_storage_unwritable`). An attach that fails after linking puts the project's previous link
+  back, so a project never names an order that does not exist (`tests/demo-reports-attach.test.ts`).
 - Work events (`measurement.report.ordered` / `completed`) are off by default, because the history writes dated
   activity itself. Pass `events: true` to publish them.
 

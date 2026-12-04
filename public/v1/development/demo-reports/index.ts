@@ -13,6 +13,7 @@
  * until that render lands the corpus copies (FirstMeasure's own default branding) stand in.
  */
 import { createHash } from "node:crypto";
+import { mkdir } from "node:fs/promises";
 import { env } from "../../src/config/env.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { readDocument, upsertDocument, type JsonObject } from "../../platform/storage.js";
@@ -163,21 +164,65 @@ export async function attachDemoReport(ctx: PlatformAuthContext, projectId: stri
 
   const storage = await import("../../firstmeasure/storage.js");
   const source = obj(await storage.readManifest(entry.corpusId));
-  const completedAt = new Date(options.completedAt || Date.now()).toISOString();
-  const orderedAt = new Date(options.orderedAt || Date.parse(completedAt) - 60 * 60 * 1000).toISOString();
-  const orderedBy = { id: text(options.orderedBy?.id || ctx.userId), email: text(options.orderedBy?.email || ctx.identity?.email), name: text(options.orderedBy?.name) };
   const reportId = `${shortHash(`demo-report:${orgId}:${projectId}:${key}`)}${"0".repeat(8)}`;
+
+  // The order's files go through this process's FirstMeasure storage folder (createProject and saveManifest write
+  // there even when Postgres and Spaces hold the data). Check it before the project names the order: a host that
+  // cannot write it (dev legacy on 2026-12-04, a root-owned folder under a service running as firstmeasure) left 324
+  // demo projects linking orders that were never created.
+  try {
+    await storage.ensureFirstMeasureStorage();
+    await mkdir(storage.projectDir(reportId), { recursive: true });
+  } catch (error) {
+    throw Object.assign(new Error(`FirstMeasure storage is not writable by this process (${(error as Error).message}); no report was attached.`), { code: "firstmeasure_storage_unwritable", cause: error });
+  }
 
   // Link first: an open portal mirrors any FirstMeasure order no platform project links (portal/scripts/core.js,
   // existingPlatformProjectsByMeasurementKey) into a new project, so the project names the order before the order
-  // exists. The full link below replaces this one once the files are copied.
+  // exists. The full link below replaces this one once the files are copied; if the order is not finished, the
+  // project's previous link is put back, so a project never names an order that does not exist.
+  // A stub an earlier attach left (before this check existed) counts as no link.
+  const ownStub = text(linked.id) === reportId && !text(data.report_url).includes(reportId);
+  const previous = ownStub ? { measurement_project_id: null, measurement_project: null } : { measurement_project_id: data.measurement_project_id ?? null, measurement_project: data.measurement_project ?? null };
+  let stubbed = ownStub;
   if (text(linked.id) !== reportId) {
     const current = await readDocument(orgId, "projects", projectId);
     await upsertDocument(orgId, "projects", {
       id: projectId, expected_revision: Number(current.revision),
       data: { measurement_project_id: reportId, measurement_project: { id: reportId, project_id: reportId, folder: reportId, status: "processing" } }
     }, { mustExist: true });
+    stubbed = true;
   }
+  try {
+    return await completeDemoReport(ctx, projectId, entry, reportId, key, source, options);
+  } catch (error) {
+    if (stubbed) await unlinkUnfinishedReport(orgId, projectId, reportId, previous).catch((unlinkError) => console.error("Removing an unfinished demo report link failed", projectId, reportId, unlinkError));
+    throw error;
+  }
+}
+
+/** Puts back the link a project had before an attach that did not finish, if the project still holds its stub. */
+async function unlinkUnfinishedReport(orgId: string, projectId: string, reportId: string, previous: Obj) {
+  for (let attempt = 1; ; attempt++) {
+    const latest = await readDocument(orgId, "projects", projectId);
+    const data = obj(latest.data);
+    if (text(data.measurement_project_id) !== reportId || text(data.report_url).includes(reportId)) return;
+    try {
+      await upsertDocument(orgId, "projects", { id: projectId, expected_revision: Number(latest.revision), data: previous as JsonObject }, { mustExist: true });
+      return;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "revision_conflict" || attempt >= 4) throw error;
+    }
+  }
+}
+
+/** The order and the project's full link; the project already names `reportId`. */
+async function completeDemoReport(ctx: PlatformAuthContext, projectId: string, entry: CorpusEntry, reportId: string, key: string, source: Obj, options: AttachDemoReportOptions) {
+  const orgId = text(ctx.orgId);
+  const storage = await import("../../firstmeasure/storage.js");
+  const completedAt = new Date(options.completedAt || Date.now()).toISOString();
+  const orderedAt = new Date(options.orderedAt || Date.parse(completedAt) - 60 * 60 * 1000).toISOString();
+  const orderedBy = { id: text(options.orderedBy?.id || ctx.userId), email: text(options.orderedBy?.email || ctx.identity?.email), name: text(options.orderedBy?.name) };
 
   // The order: the corpus property under this organization, ordered by its own person. The same id on a retry.
   let created = true;
