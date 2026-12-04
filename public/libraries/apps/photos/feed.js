@@ -24,6 +24,9 @@
     return item.label;
   }
   const PAGE_SIZE = 14;
+  // GP-519: the views in the order their buttons show; Mosaic is first and the default (and the fallback for a view this
+  // person may not use). The server's catalog says which views someone may use, not their order.
+  const FEED_VIEW_ORDER = ['mosaic','list','small','large','posts'];
   // Feed page on a phone (the portal's mobile top bar width): the top bar carries the
   // title, and the views are List and Tiles (large tiles). A saved dense, mosaic or
   // posts choice shows as Tiles and is kept for wider screens. An organization whose
@@ -120,9 +123,9 @@
     composerOperationId: '',
     composerBusy: false,
     query: '',
-    density: 'small',
+    density: 'mosaic',
     listOrganize: 'time',
-    views:['list','small','large','mosaic','posts'],
+    views:FEED_VIEW_ORDER.slice(),
     authorizedSources:new Map(),
     posts:new Map(),
     canComment:true,
@@ -1677,7 +1680,7 @@
     return [...(activity.length ? activity : ['a:none']), ...(feedMediaShown() ? [] : ['m:none'])].join(',');
   }
   function applyFeedRoute(route = window.Portal?.navigation?.read?.() || {}){
-    if (route.feedDensity) state.density = ({loose:'large',comfortable:'small',compact:'mosaic'})[route.feedDensity] || (['list','small','large','mosaic','posts'].includes(route.feedDensity) ? route.feedDensity : 'small');
+    if (route.feedDensity) state.density = ({loose:'large',comfortable:'small',compact:'mosaic'})[route.feedDensity] || (FEED_VIEW_ORDER.includes(route.feedDensity) ? route.feedDensity : 'mosaic');
     if (route.feedListOrganize) state.listOrganize = route.feedListOrganize === 'project' ? 'project' : 'time';
     if(state.loaded && !state.views.includes(state.density))state.density=state.views[0];
     if (!route.feedShown) return;
@@ -2027,9 +2030,9 @@
       .pf-group-notched{position:relative;background:transparent;border:0;box-shadow:none;overflow:visible}.pf-notch-frame{position:absolute;left:0;top:0;z-index:0;overflow:visible;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(16,24,40,.05))}.pf-notch-frame path{fill:#fff;stroke:#eaecf0;stroke-width:1}.pf-group-notched>.pf-grid{position:relative;z-index:1}.pf-group-notched .pf-group-head.pf-group-bar{border-bottom:0;padding:5px 6px 1px}.pf-notch{min-width:0;margin:0 4px 4px 0}.pf-group-notched.pf-notch-stacked .pf-notch{margin:0}.pf-pinned-intro{margin:0 0 14px}
       .pf-grid{display:grid;gap:6px;padding:8px}.pf-wrap[data-density="loose"] .pf-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.pf-wrap[data-density="comfortable"] .pf-grid{grid-template-columns:repeat(auto-fill,minmax(154px,1fr))}.pf-wrap[data-density="compact"] .pf-grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
       .pf-feed-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.pf-wrap[data-density="loose"] .pf-feed-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}.pf-wrap[data-density="compact"] .pf-feed-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.pf-wrap[data-density="list"] .pf-feed-grid{grid-template-columns:1fr;gap:8px;max-width:1050px}
-      .pf-feed-card{min-width:0;border:1px solid #eaecf0;border-radius:13px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}.pf-feed-card .pf-thumb,.pf-document-preview{display:block;width:100%;aspect-ratio:16/11;border:0;border-bottom:1px solid #f2f4f7;border-radius:0;background:#f2f4f7;position:relative;overflow:hidden;cursor:pointer}.pf-feed-card .pf-thumb img,.pf-feed-card .pf-thumb video,.pf-document-preview>img{width:100%;height:100%;object-fit:cover;display:block}.pf-feed-card-body{padding:11px 12px 13px;min-width:0}.pf-feed-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}.pf-kind{display:flex;align-items:center;gap:6px;color:#475467;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.045em}.pf-feed-card-heading time{color:#98a2b3;font-size:10px;white-space:nowrap}.pf-feed-project{display:block;max-width:100%;border:0;background:transparent;color:#101828;padding:0;font:inherit;font-size:13px;font-weight:1000;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf-feed-project:hover{color:var(--primary-readable,var(--primary,#d93025));text-decoration:underline}.pf-feed-subtitle{display:block;color:#667085;font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf-paired-activity{display:flex;align-items:flex-start;gap:6px;margin-top:9px;padding-top:8px;border-top:1px solid #f2f4f7;color:#475467;font-size:10px;line-height:1.35}.pf-paired-activity i{color:var(--primary-readable,var(--primary,#d93025));margin-top:1px}.pf-document-preview{color:#475467}.pf-document-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;background:color-mix(in srgb,var(--feed-doc-color) 7%,#fff);color:var(--feed-doc-color)}.pf-document-icon i{font-size:36px}.pf-document-icon small{font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.05em}.pf-document-badge{position:absolute;left:9px;bottom:9px;border-radius:999px;background:var(--feed-doc-color);color:#fff;padding:5px 8px;font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}.pf-document-title{display:block;color:#101828;font-size:13px;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .pf-feed-card{min-width:0;border:1px solid #eaecf0;border-radius:13px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}.pf-feed-card .pf-thumb,.pf-document-preview{display:block;width:100%;aspect-ratio:16/11;border:0;border-bottom:1px solid #f2f4f7;border-radius:0;background:#f2f4f7;position:relative;overflow:hidden;cursor:pointer}.pf-feed-card .pf-thumb img,.pf-feed-card .pf-thumb video,.pf-document-preview>img{width:100%;height:100%;object-fit:cover;display:block}.pf-feed-card-body{padding:11px 12px 13px;min-width:0}.pf-feed-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}.pf-kind{display:flex;align-items:center;gap:6px;color:#475467;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.045em}.pf-feed-card-heading time{color:#98a2b3;font-size:10px;white-space:nowrap}.pf-feed-project{display:block;max-width:100%;border:0;background:transparent;color:#101828;padding:0;font:inherit;font-size:13px;font-weight:1000;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf-feed-project:hover{color:var(--primary-readable,var(--primary,#d93025));text-decoration:underline}.pf-feed-subtitle{display:block;color:#667085;font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf-document-preview{color:#475467}.pf-document-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;background:color-mix(in srgb,var(--feed-doc-color) 7%,#fff);color:var(--feed-doc-color)}.pf-document-icon i{font-size:36px}.pf-document-icon small{font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.05em}.pf-document-badge{position:absolute;left:9px;bottom:9px;border-radius:999px;background:var(--feed-doc-color);color:#fff;padding:5px 8px;font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}.pf-document-title{display:block;color:#101828;font-size:13px;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pf-feed-activity{grid-column:1/-1;display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:11px;border:1px solid #eaecf0;border-radius:13px;background:#fff;padding:11px 12px;box-shadow:0 1px 2px rgba(16,24,40,.03)}.pf-feed-activity-icon{width:42px;height:42px;border-radius:12px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));display:flex;align-items:center;justify-content:center}.pf-feed-activity-copy{min-width:0}.pf-feed-activity-copy strong{display:block;color:#101828;font-size:12px}.pf-feed-activity-copy>span{display:block;color:#667085;font-size:11px;margin-top:3px}.pf-feed-notice{margin:0 0 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#667085;padding:9px 11px;font-size:11px;font-weight:900}.pf-feed-notice i{margin-right:6px}
-      .pf-wrap[data-density="compact"] .pf-feed-card-body{padding:8px 9px 10px}.pf-wrap[data-density="compact"] .pf-paired-activity{display:none}.pf-wrap[data-density="list"] .pf-feed-card{display:grid;grid-template-columns:132px minmax(0,1fr);min-height:98px}.pf-wrap[data-density="list"] .pf-feed-card .pf-thumb,.pf-wrap[data-density="list"] .pf-document-preview{height:100%;min-height:98px;aspect-ratio:auto;border:0;border-right:1px solid #f2f4f7}.pf-wrap[data-density="list"] .pf-feed-card-body{display:flex;flex-direction:column;justify-content:center}.pf-wrap[data-density="list"] .pf-feed-card-heading{margin-bottom:5px}.pf-wrap[data-density="list"] .pf-paired-activity{margin-top:6px;padding-top:6px}
+      .pf-wrap[data-density="compact"] .pf-feed-card-body{padding:8px 9px 10px}.pf-wrap[data-density="list"] .pf-feed-card{display:grid;grid-template-columns:132px minmax(0,1fr);min-height:98px}.pf-wrap[data-density="list"] .pf-feed-card .pf-thumb,.pf-wrap[data-density="list"] .pf-document-preview{height:100%;min-height:98px;aspect-ratio:auto;border:0;border-right:1px solid #f2f4f7}.pf-wrap[data-density="list"] .pf-feed-card-body{display:flex;flex-direction:column;justify-content:center}.pf-wrap[data-density="list"] .pf-feed-card-heading{margin-bottom:5px}
       .pf-offline-wait{position:absolute;left:6px;bottom:6px;z-index:3;display:flex;pointer-events:none}.pf-offline-wait:empty{display:none}
       .pf-offline-wait-chip{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.72);color:#fff;font-size:11px;box-shadow:0 2px 6px rgba(16,24,40,.25)}.pf-offline-wait-chip[hidden]{display:none}
       .pf-thumb{position:relative;aspect-ratio:1;border:2px solid transparent;border-radius:7px;overflow:hidden;background:#f2f4f7;padding:0;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;user-select:none;-webkit-user-drag:none}.pf-thumb::before{content:'';position:absolute;left:50%;top:50%;z-index:1;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:999px;border:3px solid rgba(148,163,184,.32);border-top-color:var(--primary,#d93025);animation:pfSpin .8s linear infinite}.pf-thumb.loaded::before,.pf-thumb.error::before,.pf-thumb.video-placeholder::before{display:none}.pf-thumb.error::after{content:'\\f03e';font-family:'Font Awesome 6 Free';font-weight:900;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#98a2b3;font-size:22px}.pf-thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .18s ease,transform .18s ease;user-select:none;-webkit-user-drag:none;pointer-events:none}.pf-thumb.loaded img{opacity:1}.pf-thumb:hover img{transform:scale(1.04)}.pf-video-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(110deg,#eef0f3 30%,#f8f9fb 50%,#eef0f3 70%) 0 0/250% 100%;color:#98a2b3;font-size:20px;animation:pfVideoShimmer 1.4s ease-in-out infinite}.pf-video-placeholder i{opacity:0;transition:opacity .18s ease}.pf-thumb.video-placeholder .pf-video-placeholder{animation:none;background:#eef0f3}.pf-thumb.video-placeholder .pf-video-placeholder i{opacity:1}@keyframes pfVideoShimmer{from{background-position:100% 0}to{background-position:-150% 0}}.pf-video-badge{position:absolute;right:8px;bottom:8px;z-index:2;width:30px;height:30px;border-radius:999px;background:rgba(15,23,42,.78);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 8px 16px rgba(15,23,42,.16);pointer-events:none}.pf-wrap.selection-mode .pf-thumb{transform:scale(.96)}.pf-wrap.selection-mode .pf-thumb:hover img{transform:scale(1)}.pf-thumb.selected{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.18)}.pf-thumb.selected img{transform:scale(.95)}.pf-select{position:absolute;top:7px;left:7px;z-index:3;width:24px;height:24px;border-radius:8px;border:1px solid rgba(255,255,255,.76);background:rgba(15,23,42,.56);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;cursor:pointer;backdrop-filter:blur(10px)}.pf-thumb:hover .pf-select,.pf-wrap.selection-mode .pf-select{opacity:1}.pf-select i{font-size:12px;opacity:0}.pf-thumb.selected .pf-select{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}.pf-thumb.selected .pf-select i{opacity:1}.pf-thumb-meta{position:absolute;left:0;right:0;bottom:0;padding:18px 7px 7px;background:linear-gradient(transparent,rgba(0,0,0,.68));color:#fff;font-size:11px;text-align:left;opacity:0;transition:.16s ease}.pf-thumb:hover .pf-thumb-meta{opacity:1}@keyframes pfSpin{to{transform:rotate(360deg)}}
@@ -2061,19 +2064,13 @@
       /* Feed layouts deliberately change structure, rather than just gutters. */
       .pf-wrap[data-density="small"] .pf-feed-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:7px}
       .pf-wrap[data-density="large"] .pf-feed-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
-      .pf-wrap[data-density="small"] .pf-feed-card .pf-thumb,.pf-wrap[data-density="small"] .pf-document-preview{aspect-ratio:4/3;max-height:95px}
-      .pf-wrap[data-density="large"] .pf-feed-card .pf-thumb,.pf-wrap[data-density="large"] .pf-document-preview{aspect-ratio:16/9;max-height:130px}
       .pf-wrap[data-density="small"] .pf-feed-activity,.pf-wrap[data-density="large"] .pf-feed-activity{grid-column:auto;display:flex;flex-direction:column;align-items:stretch;min-height:95px;gap:7px}
-      .pf-wrap[data-density="small"] .pf-document-icon i,.pf-wrap[data-density="large"] .pf-document-icon i{font-size:18px}
       .pf-wrap[data-density="small"] .pf-feed-activity-icon,.pf-wrap[data-density="large"] .pf-feed-activity-icon{width:21px;height:21px;border-radius:6px;font-size:8px}
       .pf-wrap[data-density="list"] .pf-feed-grid{max-width:none}
       .pf-feed-list-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:13px;min-height:72px;padding:11px 15px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 1px 2px #10182808}.pf-feed-list-copy{min-width:0;display:grid;gap:5px}.pf-feed-list-copy strong{color:#182230;font-size:13px;line-height:1.35}.pf-feed-list-project{display:flex;align-items:center;gap:7px;min-width:0;color:#667085;font-size:11px}.pf-feed-list-project button{border:0;background:none;padding:0;color:#475467;font:inherit;font-weight:850;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pf-feed-list-project button:hover{text-decoration:underline;color:var(--primary-readable,var(--primary,#d93025))}.pf-feed-list-project .pf-feed-list-address{font-weight:650}.pf-feed-list-project .pf-feed-list-separator{color:#98a2b3}.pf-feed-list-time{color:#667085;font-size:11px;font-weight:750;white-space:nowrap;text-align:right}
       .pf-actor-avatar{width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center;position:relative;border-radius:50%;background:#e9eef4;color:#475467;font-size:16px;font-weight:850}.pf-actor-avatar>img{width:100%;height:100%;border-radius:50%;object-fit:cover}.pf-actor-badge{position:absolute;right:-3px;bottom:-3px;width:21px;height:21px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:var(--primary,#d93025);color:#fff;font-size:9px;box-shadow:0 1px 3px #10182820}.pf-post-head .pf-actor-avatar{width:44px;height:44px;flex-basis:44px}
       .pf-wrap[data-density="mosaic"] .pf-feed-grid{display:block;columns:4;column-gap:12px}
-      .pf-wrap[data-density="mosaic"] .pf-feed-grid>article{width:100%;box-sizing:border-box;break-inside:avoid;margin:0 0 12px;border-radius:4px;overflow:hidden}
-      .pf-wrap[data-density="mosaic"] .pf-feed-card .pf-thumb{aspect-ratio:4/5}
-      .pf-wrap[data-density="mosaic"] .pf-feed-card:nth-child(3n+2) .pf-thumb{aspect-ratio:4/3}
-      .pf-wrap[data-density="mosaic"] .pf-feed-card:nth-child(5n+3) .pf-thumb{aspect-ratio:1/1}
+      .pf-wrap[data-density="mosaic"] .pf-feed-grid>article{width:100%;box-sizing:border-box;break-inside:avoid;margin:0 0 12px;border-radius:12px;overflow:hidden}
       .pf-wrap[data-density="mosaic"] .pf-feed-activity{grid-column:auto;display:flex;flex-direction:column;align-items:stretch;gap:15px;padding:22px 16px}
       .pf-wrap[data-density="posts"] .pf-feed-grid{display:flex;flex-direction:column;max-width:700px;gap:20px;margin:auto}
       .pf-wrap[data-density="posts"] .pf-day-title{max-width:700px;margin:0 auto 12px}
@@ -2092,8 +2089,8 @@
       @media(max-width:760px){.pf-feed-list-row{grid-template-columns:46px minmax(0,1fr);gap:10px;padding:11px}.pf-feed-list-time{grid-column:2;text-align:left;margin-top:-2px}.pf-feed-list-project{flex-wrap:wrap;gap:3px 7px}.pf-feed-list-project button{white-space:normal;text-align:left}}
       .pf-project-identity{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:0 7px;max-width:100%;text-align:left;line-height:1.4}.pf-project-identity span{overflow-wrap:anywhere}.pf-project-identity .pf-feed-list-address{font-weight:650}.pf-project-identity:hover span{text-decoration:underline}.pf-feed-list-project .pf-project-identity{white-space:normal;overflow:visible}
       .pf-note{min-width:0}.pf-note-toggle{display:flex;align-items:flex-start;gap:8px;width:100%;padding:2px 0;border:0;background:none;color:#475467;font:inherit;font-size:12px;line-height:1.45;text-align:left;cursor:pointer}.pf-note-toggle:hover{color:var(--primary-readable,var(--primary,#d93025))}.pf-note-toggle .pf-note-preview{flex:1;min-width:0;overflow:hidden;max-height:4.5em;transition:max-height .24s ease,opacity .24s ease}.pf-note-toggle i{margin:3px 0 0 auto;flex:none;transition:transform .28s ease}.pf-note.expanded .pf-note-toggle i{transform:rotate(180deg)}.pf-note.expanded .pf-note-preview{max-height:0;opacity:0}.pf-note-expanded{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .32s ease,opacity .32s ease}.pf-note.expanded .pf-note-expanded{grid-template-rows:1fr;opacity:1}.pf-note-expanded>div{min-height:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55;color:#344054}.pf-post-note-body{padding:0 18px 16px}
-      .pf-tile-actor{display:flex;align-items:center;gap:8px;min-width:0;margin-bottom:8px}.pf-tile-actor .pf-actor-avatar{width:32px;height:32px;flex-basis:32px;font-size:12px}.pf-tile-actor .pf-actor-badge{width:16px;height:16px;font-size:7px}.pf-tile-actor>span:last-child{display:flex;flex-direction:column;min-width:0}.pf-tile-actor strong{font-size:11px;color:#182230;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pf-tile-actor time{font-size:10px;color:#667085}.pf-feed-activity>.pf-actor-avatar{margin-top:0}.pf-feed-activity>time{color:#667085;font-size:10px;white-space:nowrap}.pf-feed-activity-copy .pf-feed-list-project{margin-top:5px}.pf-feed-note-card .pf-note{margin-top:5px}
-      .pf-wrap[data-density="small"] .pf-tile-actor{gap:5px}.pf-wrap[data-density="small"] .pf-tile-actor .pf-actor-avatar{width:24px;height:24px;flex-basis:24px;font-size:9px}.pf-wrap[data-density="small"] .pf-tile-actor .pf-actor-badge{width:13px;height:13px;font-size:6px}.pf-wrap[data-density="small"] .pf-tile-actor time{display:none}.pf-wrap[data-density="small"] .pf-project-identity{font-size:10px}.pf-wrap[data-density="small"] .pf-feed-activity>time,.pf-wrap[data-density="large"] .pf-feed-activity>time,.pf-wrap[data-density="mosaic"] .pf-feed-activity>time{white-space:normal}
+      .pf-feed-activity>.pf-actor-avatar{margin-top:0}.pf-feed-activity>time{color:#667085;font-size:10px;white-space:nowrap}.pf-feed-activity-copy .pf-feed-list-project{margin-top:5px}.pf-feed-note-card .pf-note{margin-top:5px}
+      .pf-wrap[data-density="small"] .pf-feed-activity>time,.pf-wrap[data-density="large"] .pf-feed-activity>time,.pf-wrap[data-density="mosaic"] .pf-feed-activity>time{white-space:normal}
       .pf-wrap>.pf-toolbar{position:relative;top:auto;flex:none;background:transparent;z-index:1}.pf-wrap>[data-photo-feed-dynamic]{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}.pf-wrap>[data-photo-feed-dynamic]>.pf-scroll{flex:1;min-height:0}
       .pf-note-toggle{display:block}.pf-note-toggle .pf-note-preview{display:inline;max-height:none}.pf-note-toggle .pf-note-preview i,.pf-note-toggle .pf-note-expanded i{display:inline-block;margin-left:6px;font-size:10px;vertical-align:baseline;transition:transform .28s ease}.pf-note.expanded .pf-note-preview{display:none}.pf-note.expanded .pf-note-expanded i{transform:rotate(180deg)}.pf-note-expanded>span{min-height:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55;color:#344054}
       .pf-note{position:relative}.pf-note-plain,.pf-note-measure{display:block;color:#475467;font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}.pf-note-measure{position:absolute;top:0;left:0;width:100%;visibility:hidden;pointer-events:none}.pf-note .pf-note-toggle{display:none}.pf-note.expandable .pf-note-plain{display:none}.pf-note.expandable .pf-note-toggle{display:block}.pf-note-toggle .pf-note-preview{display:inline-flex;align-items:baseline;max-width:100%;min-width:0;vertical-align:top}.pf-note-toggle .pf-note-preview-text{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pf-note-toggle .pf-note-preview i{flex:none;margin-left:6px}
@@ -2271,22 +2268,61 @@
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-activity .pf-actor-badge{width:17px;height:17px;font-size:8px;right:-4px;bottom:-4px}
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-activity-copy{display:grid;gap:2px;min-width:0}
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-activity-copy>strong{font-size:13px;line-height:1.4;font-weight:650;color:#101828;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-activity-copy .pf-feed-list-project{margin-top:0;font-size:12.5px}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-list-project .pf-project-identity{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;color:#475467;font-weight:600}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-list-project .pf-project-identity>span{display:inline}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-list-project .pf-feed-list-address{font-weight:500;color:#667085}
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-activity>time{grid-column:1;font-size:11px;color:#667085;white-space:normal}
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-note-card .pf-note,.pf-wrap[data-pf-page="feed"][data-density="large"] .pf-manual-tile .pf-manual-text{font-size:13.5px}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-card{border-radius:12px}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-card .pf-thumb,.pf-wrap[data-pf-page="feed"][data-density="large"] .pf-document-preview{aspect-ratio:4/3;max-height:none}
         .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-manual-tile .pf-manual-images{grid-template-columns:repeat(3,minmax(0,1fr))}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-card-body{padding:8px 10px 10px}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-tile-actor{margin-bottom:4px}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-tile-actor strong{font-size:12.5px}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-tile-actor time{display:block;font-size:11.5px}
-        .pf-wrap[data-pf-page="feed"][data-density="large"] .pf-feed-card .pf-feed-list-project{font-size:12px}
         .pf-wrap[data-pf-page="feed"][data-density="list"] .pf-list-time-row .pf-project-identity{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
       }
+      /* GP-519: a tile (Mosaic, Small and Large tiles) is mostly picture with a short caption: who and when, then the
+         customer and the address, like a My Projects tile without its pills. An entry with no picture gets a tinted
+         card of the same shape with its icon and what happened. */
+      .pf-wrap .pf-feed-grid>.pf-tile{display:flex;flex-direction:column;min-width:0;padding:0;gap:0;border:1px solid #eaecf0;border-radius:12px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:transform .2s ease,box-shadow .2s ease}
+      .pf-wrap .pf-feed-grid>.pf-tile:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(16,24,40,.10)}
+      .pf-wrap .pf-feed-grid>.pf-tile>.pf-thumb,.pf-wrap .pf-feed-grid>.pf-tile>.pf-document-preview,.pf-wrap .pf-feed-grid>.pf-tile>.pf-tile-visual{display:block;flex:none;width:100%;aspect-ratio:4/3;max-height:none;margin:0;border:0;border-radius:0;transform:none}
+      .pf-wrap .pf-feed-grid>.pf-tile>.pf-tile-visual{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;flex:1 1 auto;aspect-ratio:auto;min-height:92px;gap:10px;padding:12px;overflow:hidden;background:#f6f7f9}
+      .pf-wrap .pf-feed-grid>.pf-tile-note>.pf-tile-visual{background:#fffaeb}
+      .pf-tile-icon{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#fff;color:var(--primary-readable,var(--primary,#d93025));font-size:13px;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+      .pf-tile-note .pf-tile-icon{color:#b54708}
+      .pf-tile-what{margin:0;min-width:0;max-width:100%;color:#182230;font-size:13px;font-weight:650;line-height:1.38;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+      .pf-tile-note .pf-tile-what{font-weight:500;color:#344054;white-space:pre-wrap}
+      .pf-tile .pf-document-icon{gap:8px;padding:12px;box-sizing:border-box}
+      .pf-tile .pf-document-icon i{font-size:30px}
+      .pf-tile .pf-document-name{max-width:100%;color:#344054;font-size:12px;font-weight:650;line-height:1.3;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+      .pf-tile-caption{display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px 10px 10px}
+      .pf-tile .pf-tile-actor{display:flex;align-items:center;gap:6px;min-width:0;margin:0;color:#667085;font-size:11.5px;line-height:1.3}
+      .pf-tile .pf-tile-actor .pf-actor-avatar{width:18px;height:18px;flex:0 0 18px;font-size:9px;margin:0}
+      .pf-tile .pf-tile-actor .pf-actor-avatar.pf-actor-system{font-size:8px}
+      .pf-tile .pf-tile-actor .pf-actor-badge{display:none}
+      .pf-tile .pf-tile-actor strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#344054;font-weight:650}
+      .pf-tile .pf-tile-actor time{display:block;flex:none;margin-left:auto;white-space:nowrap;color:#98a2b3}
+      .pf-tile-where{display:flex;flex-direction:column;gap:1px;width:100%;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+      button.pf-tile-where{cursor:pointer}
+      .pf-tile-customer{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#101828;font-size:13px;font-weight:800;line-height:1.3}
+      .pf-tile-address{display:flex;align-items:center;gap:5px;min-width:0;color:#667085;font-size:11.5px;line-height:1.3}
+      .pf-tile-address i{flex:none;width:10px;color:#98a2b3;font-size:10px;text-align:center}
+      .pf-tile-address span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      button.pf-tile-where:hover .pf-tile-customer,button.pf-tile-where:focus-visible .pf-tile-customer{color:var(--primary-readable,var(--primary,#d93025))}
+      .pf-wrap[data-density="small"] .pf-feed-grid>.pf-tile>:is(.pf-thumb,.pf-document-preview){aspect-ratio:1/1}
+      .pf-wrap[data-density="small"] .pf-feed-grid>.pf-tile>.pf-tile-visual{min-height:76px;gap:7px;padding:9px}
+      .pf-wrap[data-density="small"] .pf-tile-icon{width:24px;height:24px;border-radius:7px;font-size:11px}
+      .pf-wrap[data-density="small"] .pf-tile-what{font-size:11.5px;-webkit-line-clamp:5}
+      .pf-wrap[data-density="small"] .pf-tile-caption{gap:3px;padding:6px 8px 8px}
+      .pf-wrap[data-density="small"] .pf-tile .pf-tile-actor{gap:5px;font-size:10.5px}
+      .pf-wrap[data-density="small"] .pf-tile .pf-tile-actor .pf-actor-avatar{width:15px;height:15px;flex-basis:15px;font-size:8px}
+      .pf-wrap[data-density="small"] .pf-tile-customer{font-size:11.5px}
+      .pf-wrap[data-density="small"] .pf-tile-address{gap:4px;font-size:10.5px}
+      .pf-wrap[data-density="small"] .pf-tile-address i{width:8px;font-size:9px}
+      .pf-wrap[data-density="small"] .pf-tile .pf-document-icon i{font-size:22px}
+      .pf-wrap[data-density="small"] .pf-tile .pf-document-name{font-size:11px}
+      .pf-wrap[data-density="large"] .pf-tile-caption{padding:10px 12px 12px}
+      .pf-wrap[data-density="large"] .pf-tile-customer{font-size:14px}
+      .pf-wrap[data-density="large"] .pf-tile-address,.pf-wrap[data-density="large"] .pf-tile .pf-tile-actor{font-size:12px}
+      .pf-wrap[data-density="large"] .pf-tile .pf-tile-actor .pf-actor-avatar{width:20px;height:20px;flex-basis:20px}
+      .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-tile:hover{transform:none}
+      .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card>.pf-thumb{aspect-ratio:4/5}
+      .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card:nth-child(3n+2)>.pf-thumb{aspect-ratio:4/3}
+      .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card:nth-child(5n+3)>.pf-thumb{aspect-ratio:1/1}
+      @media(max-width:820px){.pf-wrap .pf-feed-grid>.pf-tile:hover{transform:none;box-shadow:0 1px 2px rgba(16,24,40,.04)}.pf-wrap .pf-tile-caption{padding:8px 9px 9px}.pf-wrap .pf-tile-customer{font-size:13px}}
       .pf-actor-avatar.pf-actor-system{background:#eef2f6;color:#475467}
       @keyframes pfFeedSheetUp{from{opacity:0;transform:translateY(32px)}}
       @keyframes pfFeedComposeDown{from{clip-path:inset(0 0 calc(100% - 40px) 0 round 12px)}to{clip-path:inset(0 0 0 0 round 14px)}}@keyframes pfFeedComposeDim{from{background:transparent}}
@@ -2304,7 +2340,7 @@
       await loadBranchProjectConfig();
       const catalog = await window.ChannelsAPI.feed.catalog(oid,state.departmentId||'');
       state.departmentContext=catalog.department_context||{};
-      state.views = catalog.views;
+      state.views = FEED_VIEW_ORDER.filter((view) => (catalog.views || []).includes(view));
       state.canComment = catalog.can_comment;
       state.canReact = catalog.can_react;
       state.canPost = catalog.can_post === true;
@@ -3015,9 +3051,42 @@
       </section>
     `;
   }
-  function pairedActivityHtml(event = {}){
-    if (!event || typeof event !== 'object') return '';
-    return `<span class="pf-paired-activity"><i class="fas ${feedActivityIcon(event)}"></i>${escapeHtml(feedActivitySummary(event))}</span>`;
+  // GP-519: a tile (Mosaic, Small and Large tiles) is mostly picture, with a short caption beneath: who and when, then
+  // the customer and the address. No sentence ("... uploaded a photo"): the picture or the card says what happened.
+  const feedNoDash = (value) => cleanText(value).replace(/\s*\u2014\s*/g, ' \u00b7 ');
+  function feedTileCustomer(project = {}){
+    return feedNoDash(firstText(primaryProjectContact(project).name, savedProjectTitle(project)));
+  }
+  // The street and town; the country is left off ("..., OH 45240, USA" reads "..., OH 45240").
+  function feedTileAddress(project = {}){
+    const parts = projectAddress(project).split(',').map(cleanText).filter(Boolean);
+    if (parts.length > 3 && /^[A-Za-z .]+$/.test(parts[parts.length - 1])) parts.pop();
+    return parts.join(', ');
+  }
+  // What happened, without the person the caption already names: "Sam Rivera created a project" reads "Created a project".
+  function feedTileAction(text = '', names = []){
+    const value = feedNoDash(text);
+    const name = names.map(cleanText).find((candidate) => candidate && value.startsWith(`${candidate} `));
+    if (!name) return value;
+    const rest = value.slice(name.length + 1);
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  function feedTileCaptionHtml(entry = {}, author = {}, icon = 'fa-bolt', options = {}){
+    const project = entry.project || {};
+    const customer = feedTileCustomer(project);
+    const address = feedTileAddress(project);
+    const fullAddress = projectAddress(project);
+    const who = author.system ? cleanText(options.systemName) : cleanText(author.name);
+    const whoHtml = `<div class="pf-tile-actor">${actorAvatarHtml(author, icon)}${who ? `<strong title="${escapeHtml(who)}">${escapeHtml(who)}</strong>` : ''}<time datetime="${escapeHtml(entry.timestamp)}" title="${escapeHtml(feedListTime(entry.timestamp))}">${escapeHtml(feedDayTime(entry.timestamp))}</time></div>`;
+    const showAddress = address && address.toLowerCase() !== customer.toLowerCase();
+    const lines = `${customer ? `<span class="pf-tile-customer">${escapeHtml(customer)}</span>` : ''}${showAddress ? `<span class="pf-tile-address" title="${escapeHtml(fullAddress)}"><i class="fas fa-location-dot" aria-hidden="true"></i><span>${escapeHtml(address)}</span></span>` : ''}`;
+    if (!lines) return `<div class="pf-tile-caption">${whoHtml}</div>`;
+    const projectId = cleanText(entry.projectId);
+    const label = [customer, fullAddress].filter(Boolean).join(' · ');
+    const where = projectId
+      ? `<button type="button" class="pf-tile-where" data-feed-project-id="${escapeHtml(projectId)}"${options.projectTab ? ` data-feed-project-tab="${escapeHtml(options.projectTab)}"` : ''} data-fm-summary-type="summary.project" data-fm-summary-project="${escapeHtml(projectId)}" aria-label="Open project: ${escapeHtml(label)}">${lines}</button>`
+      : `<span class="pf-tile-where">${lines}</span>`;
+    return `<div class="pf-tile-caption">${whoHtml}${where}</div>`;
   }
   function feedMediaEntryHtml(entry = {}){
     const item = entry.mediaItem;
@@ -3025,58 +3094,49 @@
     const author = postAuthor({ kind:'media', media:item.photo, source:{ author:firstText(item.photo?.uploaded_by_user_id,item.photo?.metadata?.uploaded_by_user_id,up.id) } });
     const selected = state.selected.has(item.id);
     return `
-      <article class="pf-feed-card pf-feed-media-card" data-feed-open-photo="${escapeHtml(item.id)}">
+      <article class="pf-feed-card pf-feed-media-card pf-tile" data-feed-open-photo="${escapeHtml(item.id)}">
         <button type="button" class="pf-thumb${selected ? ' selected' : ''}${item.photo?.uploading ? ' uploading' : ''}${['audio','document'].includes(galleryMediaType(item.photo)) || (isVideoMedia(item.photo) && !photoThumb(item) && !photoOriginal(item)) ? ' loaded video-placeholder' : ''}" data-photo-feed-id="${escapeHtml(item.id)}" aria-pressed="${selected ? 'true' : 'false'}">
           <span class="pf-select" data-photo-select="${escapeHtml(item.id)}"><i class="fas fa-check"></i></span>
           ${mediaThumbHtml(item)}
         </button>
-        <div class="pf-feed-card-body">
-          <div class="pf-tile-actor">${actorAvatarHtml(author,isVideoMedia(item.photo)?'fa-video':'fa-image')}<span><strong title="${escapeHtml(author.system?mediaAddedText([entry]):`${author.name} uploaded a ${isVideoMedia(item.photo)?'video':'photo'}`)}">${escapeHtml(author.system?mediaAddedText([entry]):`${author.name} uploaded a ${isVideoMedia(item.photo)?'video':'photo'}`)}</strong><time>${escapeHtml(feedListTime(entry.timestamp))}</time></span></div>
-          <div class="pf-feed-list-project">${feedProjectLinkHtml(entry.project,entry.projectId)}</div>
-          ${pairedActivityHtml(entry.pairedEvent)}
-        </div>
+        ${feedTileCaptionHtml(entry, author, isVideoMedia(item.photo) ? 'fa-video' : 'fa-image', { systemName:mediaAddedText([entry]), projectTab:'photos' })}
       </article>`;
   }
-  function documentPreviewHtml(doc = {}){
+  // titled: a file with no picture shows its title under the icon (the badge already names its type).
+  function documentPreviewHtml(doc = {}, titled = false){
     const url = documentUrl(doc);
     const image = cleanText(doc.content_type || doc.mime_type).startsWith('image/') || /\.(png|jpe?g|webp|gif)(?:$|[?#])/i.test(firstText(doc.file_name, url));
     const thumbnail = doc.media_id && window.PlatformAPI?.media?.thumbnailUrl ? window.PlatformAPI.media.thumbnailUrl(orgId(), doc.media_id, 480) : url;
     if (image && thumbnail) return `<img loading="lazy" src="${escapeHtml(thumbnail)}" alt="${escapeHtml(doc.title || (globalThis.PlatformLanguage?.text("photos","m_9c9b98b1f4e8c9","Document") ?? "Document"))}">`;
-    return `<span class="pf-document-icon" style="--feed-doc-color:${escapeHtml(doc.color || '#64748b')}"><i class="fas ${escapeHtml(doc.icon || 'fa-file-lines')}"></i><small>${escapeHtml(doc.type_label || 'Document')}</small></span>`;
+    const title = titled ? feedNoDash(doc.title) : '';
+    return `<span class="pf-document-icon" style="--feed-doc-color:${escapeHtml(doc.color || '#64748b')}"><i class="fas ${escapeHtml(doc.icon || 'fa-file-lines')}"></i>${title ? `<strong class="pf-document-name">${escapeHtml(title)}</strong>` : `<small>${escapeHtml(doc.type_label || 'Document')}</small>`}</span>`;
   }
   function feedDocumentEntryHtml(entry = {}){
     const doc = entry.document;
     const author = postAuthor({ kind:'document', document:doc, source:{ author:firstText(doc.uploaded_by_user_id,doc.created_by,doc.uploaded_by) } });
     return `
-      <article class="pf-feed-card pf-feed-document-card" data-feed-open-entry="${escapeHtml(entry.id)}">
-        <button type="button" class="pf-document-preview" data-feed-document-id="${escapeHtml(entry.id)}"${doc.url ? '' : ' aria-disabled="true"'}>
-          ${documentPreviewHtml(doc)}
+      <article class="pf-feed-card pf-feed-document-card pf-tile" data-feed-open-entry="${escapeHtml(entry.id)}">
+        <button type="button" class="pf-document-preview" data-feed-document-id="${escapeHtml(entry.id)}"${doc.url ? '' : ' aria-disabled="true"'} title="${escapeHtml(feedNoDash(doc.title || doc.type_label || 'Document'))}">
+          ${documentPreviewHtml(doc, true)}
           <span class="pf-document-badge" style="--feed-doc-color:${escapeHtml(doc.color || '#64748b')}">${escapeHtml(doc.type_label || 'Document')}</span>
         </button>
-        <div class="pf-feed-card-body">
-          <div class="pf-tile-actor">${actorAvatarHtml(author,doc.icon || 'fa-file-lines')}<span><strong>${escapeHtml(author.name)}</strong><time>${escapeHtml(feedListTime(entry.timestamp))}</time></span></div>
-          <strong class="pf-document-title">${escapeHtml(doc.title || (globalThis.PlatformLanguage?.text("photos","m_9c9b98b1f4e8c9","Document") ?? "Document"))}</strong>
-          <div class="pf-feed-list-project">${feedProjectLinkHtml(entry.project,entry.projectId)}</div>
-          ${pairedActivityHtml(entry.pairedEvent)}
-        </div>
+        ${feedTileCaptionHtml(entry, author, doc.icon || 'fa-file-lines', { projectTab:'docs' })}
       </article>`;
   }
+  // An entry with no picture is a card of the same shape: its icon and what happened stand in for the picture.
   function feedActivityEntryHtml(entry = {}){
     const event = entry.event;
     const author = postAuthor({ kind:'activity', event, source:{ author:cleanText(event.actor_user_id) } });
+    const icon = feedActivityIcon(event);
     return `
-      <article class="pf-feed-activity"${feedOpenEntryAttr(entry)}>
-        ${actorAvatarHtml(author,feedActivityIcon(event))}
-        <div class="pf-feed-activity-copy">
-          <strong>${escapeHtml(feedActivitySummary(event))}</strong>
-          <div class="pf-feed-list-project">${feedProjectLinkHtml(entry.project,entry.projectId)}</div>
-        </div>
-        <time>${escapeHtml(feedListTime(entry.timestamp))}</time>
+      <article class="pf-tile pf-tile-event"${feedOpenEntryAttr(entry)}>
+        <div class="pf-tile-visual"><span class="pf-tile-icon" aria-hidden="true"><i class="fas ${escapeHtml(icon)}"></i></span><strong class="pf-tile-what">${escapeHtml(feedTileAction(feedActivitySummary(event), [author.system ? '' : author.name, feedActor(event)]))}</strong></div>
+        ${feedTileCaptionHtml(entry, author, icon)}
       </article>`;
   }
   function feedNoteEntryHtml(entry = {}){
     const author = postAuthor({kind:'note',note:entry.note,source:{author:entry.note?.author?.id}});
-    return `<article class="pf-feed-activity pf-feed-note-card"${feedOpenEntryAttr(entry)}>${actorAvatarHtml(author,'fa-note-sticky')}<div class="pf-feed-activity-copy"><strong>${escapeHtml(author.name)} added a note:</strong>${feedNoteHtml(entry.note)}<div class="pf-feed-list-project">${feedProjectLinkHtml(entry.project,entry.projectId)}</div></div><time>${escapeHtml(feedListTime(entry.timestamp))}</time></article>`;
+    return `<article class="pf-tile pf-tile-note pf-feed-note-card"${feedOpenEntryAttr(entry)}><div class="pf-tile-visual"><span class="pf-tile-icon" aria-hidden="true"><i class="fas fa-note-sticky"></i></span><p class="pf-tile-what">${escapeHtml(cleanText(entry.note?.text))}</p></div>${feedTileCaptionHtml(entry, author, 'fa-note-sticky')}</article>`;
   }
   function startFeedPolling(){
     clearInterval(state.feedTimer);
@@ -4585,10 +4645,10 @@
             ${state.density==='list'&&!mobile?`<div class="pf-list-controls"><span>Sort by</span><div class="pf-list-segment" role="group" aria-label="Sort feed by"><button type="button" data-feed-list-organize="time" aria-pressed="${state.listOrganize==='time'}" class="${state.listOrganize==='time'?'active':''}">Time</button><button type="button" data-feed-list-organize="project" aria-pressed="${state.listOrganize==='project'}" class="${state.listOrganize==='project'?'active':''}">Project</button></div></div>`:''}
             <div class="pf-density">
               ${String([
+                {id:'mosaic',label:'Mosaic',icon:'shapes'},
                 {id:'list',label:'List',icon:'list'},
                 {id:'small',label:'Small tiles',icon:'table-cells'},
                 {id:'large',label:'Large tiles',icon:'border-all'},
-                {id:'mosaic',label:'Mosaic',icon:'shapes'},
                 {id:'posts',label:'Posts',icon:'newspaper'}
               ].filter(mode=>feedDeviceViews().includes(mode.id)).map((mode)=>mobile&&mode.id==='large'?{...mode,label:'Tiles'}:mode).map((mode) => `<button type="button" class="${state.density === mode.id ? 'active' : ''}" data-density="${mode.id}" aria-label="${mode.label}" aria-pressed="${state.density === mode.id}" data-fm-tooltip="${mode.label}"><i class="fas fa-${mode.icon}"></i></button>`).join(''))}
             </div>
@@ -5448,7 +5508,7 @@
     state.notes = [];
     state.users = [];
     state.query = '';
-    state.density = 'small';
+    state.density = FEED_VIEW_ORDER[0];
     state.authorizedSources=new Map();
     state.posts=new Map();
     state.shownMenuOpen = false;

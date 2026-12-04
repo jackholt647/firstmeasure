@@ -402,20 +402,18 @@ test('Feed entries on a phone: compact full-width text cards, plain copy, photo 
   assert.equal(await page.evaluate(()=>window.barBeforeGrid),true,'the camera bar is there before the entries');
   assert.equal(await page.evaluate(()=>window.docLists),0,'no project file lists are asked for when Project Docs is off');
   assert.equal(await shown(page),'large');
-  const copy=await page.locator('.pf-feed-activity-copy>strong').allTextContents();
-  assert.ok(copy.includes('Sam Rivera created a project'),'the project address is not repeated after the action: '+copy.join(' | '));
-  assert.ok(copy.includes('Sam Rivera started a proposal'),'a document entry says what was started: '+copy.join(' | '));
-  assert.ok(copy.includes('Sam Rivera listed 12 materials: Materials from measurements'),copy.join(' | '));
+  // GP-519: a text tile says what happened without the person, who is named once in its caption.
+  const copy=await page.locator('.pf-tile-event .pf-tile-what').allTextContents();
+  assert.ok(copy.includes('Created a project'),'the project address is not repeated after the action: '+copy.join(' | '));
+  assert.ok(copy.includes('Started a proposal'),'a document entry says what was started: '+copy.join(' | '));
+  assert.ok(copy.includes('Listed 12 materials: Materials from measurements'),copy.join(' | '));
+  assert.ok((await page.locator('.pf-tile-event .pf-tile-actor strong').allTextContents()).includes('Sam Rivera'),'the caption names the person');
   assert.ok(copy.includes('Field work update'),'an event with no wording names its area, not its internal description');
   assert.ok(copy.every(text=>!/was created on a project|got its first lines|internal description|System/.test(text)),copy.join(' | '));
   const grid=await page.locator('.pf-feed-grid').first().boundingBox();
-  const card=await page.locator('.pf-feed-activity').first().boundingBox();
-  assert.ok(Math.abs(card.width-grid.width)<2,'text entries take the full width');
-  assert.ok(card.height<=110,`text cards are compact (${card.height}px)`);
-  const media=await page.locator('.pf-feed-media-card').evaluateAll(cards=>cards.map(c=>({w:Math.round(c.getBoundingClientRect().width),wide:c.classList.contains('pf-tile-wide')})));
-  assert.ok(media.length>=1);
-  assert.ok(media.filter(m=>!m.wide).every(m=>m.w<grid.width/2+2),'photos pair up in two columns');
-  assert.equal(media.filter(m=>m.wide).length,media.length%2,'the last of an odd run of photos is full width');
+  const tiles=await page.locator('.pf-feed-grid>.pf-tile').evaluateAll(cards=>cards.map(c=>Math.round(c.getBoundingClientRect().width)));
+  assert.ok(tiles.length>=1 && await page.locator('.pf-feed-media-card').count()>=1);
+  assert.ok(tiles.every(w=>w<grid.width/2+2),'text and photo tiles pair up in two columns');
   assert.ok(await noOverflow(page));
   await shot(page,'feed-compact-tiles-390');
   // A photo entry opens the photo (the project's Photos tab on that photo), not the project's Overview.
@@ -462,7 +460,7 @@ test('Feed entries on a phone: compact full-width text cards, plain copy, photo 
   const d=desktop.page;
   assert.equal(await d.locator('.pf-mobile-post').count(),0,'Write a post is phone-only');
   assert.equal(await d.locator('.pf-feed-card.pf-tile-wide').count(),0,'desktop tiles keep their grid');
-  assert.equal(await d.locator('.pf-feed-activity').first().evaluate(e=>getComputedStyle(e).display),'flex','desktop text tiles are unchanged');
+  assert.equal(await d.locator('.pf-tile-event').first().evaluate(e=>getComputedStyle(e).display),'flex','desktop text tiles are cards');
   await d.getByRole('button',{name:'Filter',exact:true}).click();
   assert.equal(await d.locator('[data-feed-shown-done]').count(),0,'the desktop filter menu is unchanged');
   assert.ok(await d.evaluate(()=>window.docLists)>0,'with no flags to say otherwise the project file lists are read as before');
