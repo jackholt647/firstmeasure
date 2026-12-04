@@ -110,7 +110,7 @@ export async function initializeCustomerCallsSchema(db: SqlStore) {
 export async function transaction<T>(fn: (db: SqlStore) => T | Promise<T>): Promise<T> {
   return (await database().transaction(fn));
 }
-function callRow(row: unknown): CustomerCall | null {
+export function callRow(row: unknown): CustomerCall | null {
   if (!row) return null;
   const {result_json,metadata_json,...data} = object(row);
   return {...data, result:parse(result_json), metadata:parse(metadata_json)} as CustomerCall;

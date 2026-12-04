@@ -12,6 +12,8 @@ import {
   createMessageRecord,
   listConversationRecords,
   listDeliveryRecords,
+  listInboxConversationRecords,
+  listMessageRecordsByIds,
   listMessageRecords,
   listSenderIdentities,
   readConversationRecord,
@@ -325,23 +327,40 @@ function conversationChannel(conversation: Json) {
   return "";
 }
 
+export type OrgCommsInboxOptions = { channel?: string; status?: string; limit?: number; branch_id?: string; user_id?: string; snoozed?: boolean; before?: string };
+
+function inboxCursor(value: unknown) {
+  const text = cleanText(value);
+  if (!text) return null;
+  try {
+    const cursor = asObject(JSON.parse(Buffer.from(text, "base64url").toString()));
+    return cleanText(cursor.at) && cleanText(cursor.id) ? { at: cleanText(cursor.at), id: cleanText(cursor.id) } : null;
+  } catch {
+    throw badRequest("inbox_cursor_invalid", "This inbox page link is no longer valid.");
+  }
+}
+
 /**
- * Every conversation in the org across email, SMS, and web/portal chat, as
- * one channel-labeled list for the global comms center. Rows carry the
- * project label so the inbox can say who/what each thread belongs to.
+ * One page of the organization inbox with the cursor for the next one. Branch, channel, status and snooze are
+ * applied by the queries themselves (conversations and calls), so every match is reachable however many newer
+ * conversations do not match; `before` (the previous page's `next_cursor`) continues the list.
  */
-export async function orgCommsInbox(orgId: string, options: { channel?: string; status?: string; limit?: number;branch_id?:string;user_id?:string;snoozed?:boolean } = {}) {
+export async function orgCommsInboxPage(orgId: string, options: OrgCommsInboxOptions = {}) {
   const limit = Math.max(1, Math.min(250, Number(options.limit || 100)));
-  const conversations = (await listConversationRecords(orgId, {}));
-  const rows: Json[] = [];
+  const cursor = inboxCursor(options.before);
+  const now = new Date().toISOString();
+  const filters = {
+    branch_id: options.branch_id, status: options.status, snoozed: options.snoozed === true, now, limit: limit + 1,
+    ...(cursor ? { before_at: cursor.at, before_id: cursor.id } : {})
+  };
+  const wantsConversations = cleanText(options.channel) !== "call";
+  const found = wantsConversations ? await listInboxConversationRecords(orgId, { ...filters, channel: options.channel }) : [];
+  const lastMessages = new Map((await listMessageRecordsByIds(orgId, found.map((entry) => entry.last_message_id))).map((message) => [cleanText(message.id), message]));
+  const rows: Array<Json & { sort_at: string }> = [];
   const projectTitles = new Map<string, string>();
-  for (const conversation of conversations) {
-    if(options.branch_id&&cleanText(conversation.branch_id||'default')!==options.branch_id)continue;
-    const lastMessages = (await listMessageRecords(orgId, { conversation_id: cleanText(conversation.id), limit: 1 }));
-    const last = lastMessages[0] ? commsMessageView(lastMessages[0]) : null;
-    const channel = cleanText(last?.channel) || conversationChannel(conversation);
-    if (!channel) continue;
-    if (cleanText(options.channel) && channel !== cleanText(options.channel)) continue;
+  for (const { conversation, channel, sort_at, last_message_id, last_inbound_at } of found) {
+    const lastRecord = lastMessages.get(last_message_id);
+    const last = lastRecord ? commsMessageView(lastRecord) : null;
     const projectId = cleanText(conversation.project_id);
     if (projectId && !projectTitles.has(projectId)) {
       try {
@@ -357,7 +376,7 @@ export async function orgCommsInbox(orgId: string, options: { channel?: string; 
     rows.push({
       id: conversation.id,
       channel,
-      ...(await incomingWorkflow(orgId,"conversation",cleanText(conversation.id),cleanText((await listMessageRecords(orgId,{conversation_id:cleanText(conversation.id),direction:'inbound',limit:1}))[0]?.created_at),options.user_id,{status:conversation.status})),
+      ...(await incomingWorkflow(orgId,"conversation",cleanText(conversation.id),last_inbound_at,options.user_id,{status:conversation.status})),
       subject: cleanText(conversation.subject),
       project_id: projectId,
       project_title: projectId ? projectTitles.get(projectId) || "" : "",
@@ -365,12 +384,26 @@ export async function orgCommsInbox(orgId: string, options: { channel?: string; 
       contact_address: cleanText(customer.address || customer.email || customer.phone),
       participants: participants.filter(participant=>cleanText(participant.type)!=='internal').map(participant=>({name:cleanText(participant.name),address:cleanText(participant.address || participant.phone),contact_id:cleanText(participant.contact_id)})),
       last_message: last,
-      last_message_at: conversation.last_message_at || last?.created_at || conversation.updated_at
+      last_message_at: conversation.last_message_at || last?.created_at || conversation.updated_at,
+      sort_at
     });
   }
-  if(!options.channel||options.channel==='call')rows.push(...(await callInbox(orgId,options)));
-  return rows.filter(row=>(!options.status||row.status===options.status)&&(options.snoozed?cleanText(row.snoozed_until)>new Date().toISOString():!row.snoozed_until||cleanText(row.snoozed_until)<=new Date().toISOString()))
-    .sort((a,b)=>cleanText(b.last_message_at).localeCompare(cleanText(a.last_message_at))).slice(0,limit);
+  if(!options.channel||options.channel==='call')rows.push(...(await callInbox(orgId,{...filters,user_id:options.user_id})).map(row=>({...row,sort_at:cleanText(row.last_message_at)})));
+  // Both sources are already filtered and ordered; merge on the same key the queries page by.
+  rows.sort((a,b)=>b.sort_at.localeCompare(a.sort_at)||cleanText(b.id).localeCompare(cleanText(a.id)));
+  const page = rows.slice(0, limit);
+  const lastRow = page.at(-1);
+  const next_cursor = rows.length > limit && lastRow ? Buffer.from(JSON.stringify({ at: lastRow.sort_at, id: cleanText(lastRow.id) })).toString("base64url") : null;
+  return { conversations: page.map(({ sort_at: _sortAt, ...row }) => row as Json), next_cursor };
+}
+
+/**
+ * Every conversation in the org across email, SMS, and web/portal chat, as
+ * one channel-labeled list for the global comms center. Rows carry the
+ * project label so the inbox can say who/what each thread belongs to.
+ */
+export async function orgCommsInbox(orgId: string, options: OrgCommsInboxOptions = {}) {
+  return (await orgCommsInboxPage(orgId, options)).conversations;
 }
 
 export async function orgConversationDetail(orgId: string, conversationId: string) {

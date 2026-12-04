@@ -528,6 +528,83 @@ export async function listConversationRecords(organizationId: string, options: C
     .all(...params)).map(conversationFromRow);
 }
 
+/**
+ * The newer-inbound rule of the incoming workflow (comms/calls/activity.ts), as SQL: an item closed or snoozed
+ * before its latest inbound message counts as open again. `inbound` is an SQL expression for that message's time.
+ */
+export function incomingWorkflowSql(inbound: string, fallbackStatus: string, w = { status: "w.status", snoozedUntil: "w.snoozed_until", updatedAt: "w.updated_at" }) {
+  const reopened = `(COALESCE(${inbound}, '') <> '' AND COALESCE(${w.updatedAt}, '') <> '' AND ${inbound} > ${w.updatedAt} AND (${w.status} = 'closed' OR COALESCE(${w.snoozedUntil}, '') <> ''))`;
+  return {
+    status: `CASE WHEN ${reopened} THEN 'open' ELSE COALESCE(${w.status}, ${fallbackStatus}) END`,
+    snoozedUntil: `CASE WHEN ${reopened} THEN '' ELSE COALESCE(${w.snoozedUntil}, '') END`
+  };
+}
+
+/**
+ * One page of the organization inbox, newest first. Branch, channel, workflow status and snooze are all
+ * applied in the query, before the limit, so a match is never hidden behind newer conversations that do
+ * not match. `before_at` + `before_id` continue after the last row of the previous page.
+ */
+export async function listInboxConversationRecords(organizationId: string, options: CommunicationsJson = {}) {
+  const lastMessage = (column: string, extra = "") => `(SELECT m.${column} FROM communication_messages m
+    WHERE m.organization_id = c.organization_id AND m.conversation_id = c.id ${extra} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
+  const inner = ["c.organization_id = ?"];
+  const params: SQLInputValue[] = [organizationId];
+  const branchId = cleanText(options.branch_id);
+  if (branchId) { inner.push("COALESCE(NULLIF(c.branch_id, ''), 'default') = ?"); params.push(branchId); }
+  if (options.before_at && options.before_id) {
+    inner.push("(COALESCE(c.last_message_at, c.updated_at) < ? OR (COALESCE(c.last_message_at, c.updated_at) = ? AND c.id < ?))");
+    params.push(cleanText(options.before_at), cleanText(options.before_at), cleanText(options.before_id));
+  }
+  const flow = incomingWorkflowSql("q.inbox_last_inbound_at", "q.status", { status: "q.wf_status", snoozedUntil: "q.wf_snoozed_until", updatedAt: "q.wf_updated_at" });
+  const channelSql = `CASE WHEN COALESCE(q.inbox_last_channel, '') <> '' THEN q.inbox_last_channel
+    WHEN q.channel_strategy IN ('email', 'sms', 'webchat') THEN q.channel_strategy ELSE '' END`;
+  const outer = [`${channelSql} <> ''`];
+  const channel = cleanText(options.channel);
+  if (channel) { outer.push(`${channelSql} = ?`); params.push(channel); }
+  const status = cleanText(options.status);
+  if (status) { outer.push(`${flow.status} = ?`); params.push(status); }
+  const now = cleanText(options.now) || nowIso();
+  if (options.snoozed === true) { outer.push(`${flow.snoozedUntil} > ?`); params.push(now); }
+  else if (options.snoozed === false) { outer.push(`(${flow.snoozedUntil} = '' OR ${flow.snoozedUntil} <= ?)`); params.push(now); }
+  params.push(Math.max(1, Math.min(251, Number(options.limit || 100))));
+  const rows = await getCommunicationsDatabase().prepare(`SELECT q.*, ${channelSql} AS inbox_channel FROM (
+      SELECT c.*, COALESCE(c.last_message_at, c.updated_at) AS inbox_sort_at,
+        ${lastMessage("id")} AS inbox_last_message_id,
+        ${lastMessage("channel")} AS inbox_last_channel,
+        ${lastMessage("created_at", "AND m.direction = 'inbound'")} AS inbox_last_inbound_at,
+        wf.status AS wf_status, wf.snoozed_until AS wf_snoozed_until, wf.updated_at AS wf_updated_at
+      FROM communication_conversations c
+      LEFT JOIN customer_communication_workflow wf
+        ON wf.organization_id = c.organization_id AND wf.kind = 'conversation' AND wf.source_id = c.id
+      WHERE ${inner.join(" AND ")}
+    ) q
+    WHERE ${outer.join(" AND ")}
+    ORDER BY q.inbox_sort_at DESC, q.id DESC LIMIT ?`)
+    .all(...params);
+  return rows.map((value) => {
+    const row = value as CommunicationsJson;
+    return {
+      conversation: conversationFromRow(row),
+      channel: cleanText(row.inbox_channel),
+      sort_at: cleanText(row.inbox_sort_at),
+      last_message_id: cleanText(row.inbox_last_message_id),
+      last_inbound_at: cleanText(row.inbox_last_inbound_at)
+    };
+  });
+}
+
+export async function listMessageRecordsByIds(organizationId: string, ids: string[]) {
+  const wanted = [...new Set(ids.map(cleanText).filter(Boolean))];
+  const found: CommunicationsJson[] = [];
+  for (let start = 0; start < wanted.length; start += 200) {
+    const chunk = wanted.slice(start, start + 200);
+    found.push(...(await getCommunicationsDatabase().prepare(`SELECT * FROM communication_messages WHERE organization_id = ? AND id IN (${chunk.map(() => "?").join(", ")})`)
+      .all(organizationId, ...chunk)).map(messageFromRow));
+  }
+  return found;
+}
+
 export async function createMessageRecord(input: CommunicationsJson) {
   return (await getCommunicationsDatabase().transaction(async () => {
   const db = getCommunicationsDatabase();
