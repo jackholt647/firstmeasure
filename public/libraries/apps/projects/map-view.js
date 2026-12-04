@@ -277,8 +277,17 @@
       }
       onAdd(){
         this.getPanes().overlayMouseTarget.appendChild(this.div);
-        // Pins and the preview are DOM; keep their clicks off the map.
-        window.google.maps.OverlayView.preventMapHitsAndGesturesFrom?.(this.div);
+        // Pins and clusters keep their clicks off the map, but the wheel and drags
+        // over them still zoom and pan it (GP-472). The preview card keeps all of its own.
+        window.google.maps.OverlayView.preventMapHitsFrom?.(this.div);
+        // A drag that starts on a pin pans the map; releasing it there is not a click on the pin.
+        let down = null;
+        this.div.addEventListener('pointerdown', (event) => { down = { x:event.clientX, y:event.clientY }; }, true);
+        this.div.addEventListener('click', (event) => {
+          const moved = down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 6;
+          down = null;
+          if (moved && !event.target.closest?.('.pm-preview')) { event.stopPropagation(); event.preventDefault(); }
+        }, true);
       }
       onRemove(){ this.div.remove(); }
       draw(){ layoutMarkers(); }
@@ -931,6 +940,7 @@
       try { state.model?.camera?.(item.project, item); } catch (error) { console.warn('The camera could not be opened from the map', error); }
     });
     el.addEventListener('click', (event) => event.stopPropagation());
+    window.google.maps.OverlayView.preventMapHitsAndGesturesFrom?.(el);
     state.layer.div.appendChild(el);
     state.previewEl = el;
   }
