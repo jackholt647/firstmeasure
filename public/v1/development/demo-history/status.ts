@@ -45,6 +45,6 @@ export function publicStatus(status: DemoHistoryStatus) {
   return {
     status: status.status, done: status.done, total: status.total, started_at: status.started_at, finished_at: status.finished_at,
     ...(status.error ? { error: status.error } : {}),
-    ...(result ? { seconds: result.seconds, created: result.created, plan: result.plan } : {})
+    ...(result ? { seconds: result.seconds, created: result.created, plan: result.plan, failures: result.failures, timings_ms: result.timings_ms, step_counts: result.step_counts } : {})
   };
 }
