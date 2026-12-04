@@ -2313,3 +2313,584 @@ button, input { font: inherit; }
   .cp-checklist-voice-btn { padding: 10px 12px; font-size: 13px; }
   .cp-checklist-small-btn { width: 36px; height: 36px; }
 }
+
+/* ── The portal's look (GP-478, Jack picked variant 5 of five) ─────────────────────────────────────────────────────
+ * Layered over the rules above: the portal as an app screen, like the staff portal. One white top bar holds the
+ * company, the project and the tabs (underlined) and stays in view. The Summary opens on the next steps, a single
+ * list in a card with a progress bar, with the customer's contact card under it; documents and photos sit beside them
+ * on a desktop and below on a phone. Panels are plain white cards with hairline borders, and the company colour marks
+ * only what is active or next. Every rule starts with html:root, which keeps the specificity (0,1,1) these rules were
+ * tuned with while they were a separate stylesheet scoped to html[data-cp-variant="5"]. customer_portal.js sets
+ * .cp-on-summary, .cp-names-project, .cp-contact-in-layout and --cp-ui-progress after each render. */
+
+html:root {
+  --cp-ui-bg: #f2f4f7;
+  --cp-ui-line: #e4e7ec;
+  --cp-ui-soft-line: #eef0f3;
+  --cp-ui-ink: #101828;
+  --cp-ui-text: #344054;
+  --cp-ui-muted: #667085;
+  --cp-ui-radius: 12px;
+  --cp-ui-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+  --cp-ui-banner: 30px;
+  --cp-ui-tabs: 48px;
+}
+html:root body { background: var(--cp-ui-bg); color: var(--cp-ui-ink); }
+html:root .cp-shell { --cp-ui-stuck: var(--cp-ui-tabs); }
+html:root .cp-shell.preview { --cp-ui-stuck: calc(var(--cp-ui-banner) + var(--cp-ui-tabs)); }
+
+/* ── Preview banner: one slim line ─────────────────────────────────────────── */
+html:root .cp-shell .cp-preview-banner {
+  box-sizing: border-box;
+  height: var(--cp-ui-banner);
+  min-height: 0;
+  padding: 0 14px;
+  background: var(--cp-ui-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: var(--cp-ui-banner);
+  letter-spacing: 0;
+  text-transform: none;
+}
+html:root .cp-preview-banner > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Top bar: company, then project ────────────────────────────────────────── */
+html:root .cp-header {
+  background: var(--cp-panel);
+  border-top: 3px solid var(--cp-primary);
+  border-bottom: 0;
+}
+html:root .cp-header-inner {
+  max-width: 1180px;
+  padding: 12px 22px 10px;
+  justify-content: flex-start;
+  gap: 18px;
+}
+html:root .cp-brand { gap: 11px; flex: 0 1 auto; }
+html:root .cp-logo { max-width: 120px; max-height: 36px; border-radius: 8px; }
+html:root .cp-logo-fallback {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 800;
+}
+html:root .cp-brand strong { font-size: 15px; font-weight: 700; color: var(--cp-ui-ink); line-height: 1.25; }
+html:root .cp-brand span { display: block; font-size: 12px; font-weight: 500; color: var(--cp-ui-muted); line-height: 1.3; }
+/* The project reads as the next step of a breadcrumb: company | project. */
+html:root .cp-header-actions {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--cp-ui-line);
+}
+html:root .cp-header-actions:not(.cp-single-project) { border-left: 0; padding-left: 0; }
+html:root .cp-project-id { text-align: left; gap: 1px; }
+html:root .cp-project-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--cp-ui-muted); }
+/* One project: the customer and the address say enough, without a "Project" label (GP-478). "Project 1 of 3" stays. */
+html:root .cp-single-project .cp-project-eyebrow { display: none; }
+html:root .cp-project-id strong { max-width: 520px; font-size: 14px; font-weight: 700; color: var(--cp-ui-ink); }
+html:root .cp-project-address { max-width: 520px; font-size: 12px; color: var(--cp-ui-muted); }
+html:root .cp-project-switch-btn { border-color: var(--cp-ui-line); border-radius: 10px; box-shadow: var(--cp-ui-shadow); }
+html:root .cp-project-menu { left: 0; right: auto; }
+
+/* ── Tabs: underlined, in the same white bar, always in view ───────────────── */
+html:root .cp-shell .cp-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-height: var(--cp-ui-tabs);
+  margin: 0;
+  padding: 0 max(22px, calc((100% - 1136px) / 2));
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--cp-ui-line);
+  border-radius: 0;
+  background: var(--cp-panel);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+}
+html:root .cp-shell.preview .cp-tabs { top: var(--cp-ui-banner); }
+html:root .cp-tabs-list { gap: 26px; align-self: stretch; }
+html:root .cp-shell .cp-tabs-list button {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0 1px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--cp-ui-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color .15s ease, box-shadow .15s ease;
+}
+html:root .cp-shell .cp-tabs-list button:hover { color: var(--cp-ui-ink); }
+html:root .cp-shell .cp-tabs-list button.active {
+  background: transparent;
+  color: var(--cp-primary-readable);
+  box-shadow: inset 0 -2px 0 var(--cp-primary);
+}
+html:root .cp-tabs-list button:focus-visible { outline: 2px solid rgba(var(--cp-primary-rgb), .35); outline-offset: -4px; }
+html:root .cp-shell .cp-tabs-share {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: 999px;
+  background: var(--cp-panel);
+  color: var(--cp-ui-text);
+  font-size: 13px;
+}
+html:root .cp-tabs-share:hover { border-color: rgba(var(--cp-primary-rgb), .4); color: var(--cp-primary-readable); background: rgba(var(--cp-primary-rgb), .05); }
+
+/* ── Page and shared pieces ────────────────────────────────────────────────── */
+html:root .cp-wrap { padding: 20px 22px 56px; }
+html:root .cp-section-head { margin: 0 0 12px; }
+html:root .cp-section-head h2,
+html:root .cp-overview-head h2 {
+  border-left: 0;
+  padding-left: 0;
+  color: var(--cp-ui-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+html:root .cp-section-head span { color: var(--cp-ui-muted); font-size: 12px; font-weight: 500; }
+html:root .cp-empty {
+  padding: 18px 16px;
+  border: 1px dashed var(--cp-ui-line);
+  border-radius: 10px;
+  background: #fcfcfd;
+  color: var(--cp-ui-muted);
+  font-size: 13px;
+}
+html:root .cp-link-btn {
+  border: 1px solid var(--cp-ui-line);
+  border-radius: 999px;
+  background: var(--cp-panel);
+  color: var(--cp-primary-readable);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-link-btn:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: rgba(var(--cp-primary-rgb), .04); }
+html:root .cp-card,
+html:root .cp-error { border-color: var(--cp-ui-line); border-radius: var(--cp-ui-radius); box-shadow: var(--cp-ui-shadow); }
+
+/* ── Summary: next steps first ─────────────────────────────────────────────── */
+html:root .cp-on-summary .cp-tab-panel { display: flex; flex-direction: column; gap: 18px; }
+html:root .cp-on-summary .cp-tab-panel > * { margin-top: 0; margin-bottom: 0; }
+html:root .cp-on-summary .cp-summary-layout { order: 1; }
+html:root .cp-on-summary .cp-feedback-card { order: 2; }
+html:root .cp-on-summary .cp-project-summary { order: 3; }
+html:root .cp-on-summary .cp-tab-panel > .cp-summary-custom { order: 4; }
+
+html:root .cp-summary-layout {
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 18px;
+}
+html:root .cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 600px); }
+/* The contact card sits under the next steps, in the left column (rendered there); the documents and photos
+ * column spans both rows, and any extra height goes below the card, never between it and the steps. */
+html:root .cp-contact-in-layout .cp-summary-layout { grid-template-rows: auto 1fr; }
+html:root .cp-contact-in-layout .cp-summary-layout > .cp-overview { grid-column: 1; grid-row: 1; }
+html:root .cp-contact-in-layout .cp-summary-layout > .cp-customer-card { grid-column: 1; grid-row: 2; align-self: start; }
+html:root .cp-contact-in-layout .cp-summary-layout > .cp-widget-grid { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+html:root .cp-contact-in-layout.cp-names-project .cp-project-summary { display: none; }
+
+/* The next steps: one card, one list. */
+html:root .cp-overview {
+  position: static;
+  overflow: hidden;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  background: var(--cp-panel);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-overview-head {
+  position: relative;
+  margin: 0;
+  padding: 14px 16px 16px;
+  border-bottom: 1px solid var(--cp-ui-line);
+}
+html:root .cp-overview-head span {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--cp-ui-bg);
+  color: var(--cp-ui-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+html:root .cp-overview-head::before,
+html:root .cp-overview-head::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  bottom: 7px;
+  height: 3px;
+  border-radius: 999px;
+}
+html:root .cp-overview-head::before { right: 16px; background: var(--cp-ui-soft-line); }
+html:root .cp-overview-head::after {
+  width: calc((100% - 32px) * var(--cp-ui-progress, 0));
+  background: var(--cp-primary);
+  transition: width .3s ease;
+}
+html:root .cp-step-list { gap: 0; }
+html:root .cp-step {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--cp-ui-soft-line);
+  border-radius: 0;
+  background: var(--cp-panel);
+  box-shadow: none;
+  transition: background .15s ease;
+}
+html:root .cp-step:last-child { border-bottom: 0; }
+html:root .cp-step:not(:disabled):hover { background: #f9fafb; box-shadow: none; border-color: var(--cp-ui-soft-line); }
+html:root .cp-step.current,
+html:root .cp-step.current:not(:disabled):hover {
+  background: rgba(var(--cp-primary-rgb), .06);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+  border-color: var(--cp-ui-soft-line);
+}
+html:root .cp-step:not(:disabled)::after {
+  content: "\f054";
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+  font-size: 11px;
+  color: #98a2b3;
+}
+html:root .cp-step.current::after { color: var(--cp-primary-readable); }
+html:root .cp-step-indicator { width: 20px; height: 20px; margin: 0; border-width: 2px; border-color: #d0d5dd; background: var(--cp-panel); }
+html:root .cp-step.current .cp-step-indicator { border-color: var(--cp-primary); }
+html:root .cp-step.complete .cp-step-indicator { border-color: var(--cp-primary); background: var(--cp-primary); }
+html:root .cp-step:disabled:not(.complete) .cp-step-indicator { border-color: var(--cp-ui-line); border-style: dashed; background: var(--cp-ui-bg); }
+html:root .cp-step-copy { gap: 2px; }
+html:root .cp-step-copy strong { color: var(--cp-ui-ink); font-size: 14px; font-weight: 600; line-height: 1.3; }
+html:root .cp-step-copy small { color: var(--cp-ui-muted); font-size: 12px; font-weight: 500; line-height: 1.4; }
+html:root .cp-step.current .cp-step-copy strong { font-weight: 700; }
+html:root .cp-step.complete .cp-step-copy strong { color: var(--cp-ui-text); font-weight: 500; }
+html:root .cp-step:disabled:not(.complete) .cp-step-copy strong { color: var(--cp-ui-text); font-weight: 500; }
+
+/* Documents, then photos, beside the steps. */
+html:root .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+html:root .cp-widget-grid > .cp-documents-widget { order: -1; }
+html:root .cp-widget-grid > .cp-widget {
+  padding: 14px 16px 16px;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  background: var(--cp-panel);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-widget-grid > .cp-widget > .cp-section-head { margin: 0 0 12px; }
+html:root .cp-widget-grid > .cp-widget > .cp-link-btn { margin-top: 12px; }
+html:root .cp-media-grid { gap: 10px; }
+html:root .cp-media-tile { border-radius: 10px; box-shadow: none; }
+html:root .cp-media-label { border-radius: 7px; font-weight: 600; }
+
+/* Summary documents: a list of rows, a small first-page preview on the left.
+   The preview paints at least 120px wide (mountSummaryDocumentPreviews); its box fits that. */
+html:root .cp-summary-doc-list {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+html:root .cp-summary-doc-card {
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: stretch;
+  border-color: var(--cp-ui-line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+html:root .cp-summary-doc-card:not(:disabled):hover {
+  border-color: rgba(var(--cp-primary-rgb), .4);
+  box-shadow: 0 4px 14px rgba(16, 24, 40, .07);
+  transform: none;
+}
+html:root .cp-summary-doc-preview {
+  width: 136px;
+  height: 104px;
+  min-height: 0;
+  max-height: none;
+  padding: 10px 8px 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--cp-ui-line);
+  background: var(--cp-ui-bg);
+}
+html:root .cp-summary-doc-preview::after { height: 18px; background: linear-gradient(180deg, rgba(242, 244, 247, 0), var(--cp-ui-bg)); }
+html:root .cp-summary-doc-preview-canvas { border-radius: 4px 4px 0 0; box-shadow: 0 2px 8px rgba(16, 24, 40, .10), 0 0 0 1px rgba(16, 24, 40, .05); }
+html:root .cp-summary-doc-preview-fallback { min-height: 0; height: 100%; padding: 0; }
+html:root .cp-summary-doc-preview-fallback i { font-size: 22px; }
+html:root .cp-summary-doc-body { align-content: center; gap: 4px; padding: 10px 12px; }
+html:root .cp-summary-doc-top { flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; }
+html:root .cp-summary-doc-title { flex: 1 1 100%; font-size: 13.5px; font-weight: 700; color: var(--cp-ui-ink); }
+html:root .cp-summary-doc-badge { order: 3; padding: 3px 8px; font-size: 11px; font-weight: 600; }
+html:root .cp-summary-doc-meta { color: var(--cp-ui-muted); font-size: 12px; font-weight: 500; }
+html:root .cp-summary-doc-cta { font-size: 12.5px; font-weight: 600; }
+
+/* The customer's own details: one slim card at the end. The header already names the project. */
+html:root .cp-project-summary {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+}
+html:root .cp-names-project .cp-project-summary > div:first-child { display: none; }
+html:root .cp-project-summary .cp-title { font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+html:root .cp-project-summary .cp-address { margin-top: 4px; color: var(--cp-ui-muted); font-size: 14px; }
+html:root .cp-project-summary .cp-customer-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 36px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  background: var(--cp-panel);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-summary-layout > .cp-customer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  background: var(--cp-panel);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-summary-layout > .cp-customer-card strong { overflow-wrap: anywhere; }
+html:root .cp-customer-card div + div { margin-top: 0; }
+html:root .cp-customer-card span { margin-bottom: 2px; color: var(--cp-ui-muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+html:root .cp-customer-card strong { color: var(--cp-ui-ink); font-size: 14px; font-weight: 600; }
+
+html:root .cp-feedback-card { border-radius: var(--cp-ui-radius); border-color: var(--cp-ui-line); background: var(--cp-panel); box-shadow: var(--cp-ui-shadow); }
+html:root .cp-feedback-btn { border-radius: 999px; box-shadow: none; font-weight: 700; }
+
+/* ── Schedule ──────────────────────────────────────────────────────────────── */
+html:root .cp-schedule-page { gap: 18px; padding-top: 0; }
+html:root .cp-schedule-header h1 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: var(--cp-ui-ink); }
+html:root .cp-schedule-header p { margin-top: 4px; font-size: 13.5px; font-weight: 500; color: var(--cp-ui-muted); }
+html:root .cp-schedule-event-card {
+  border-color: var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-schedule-event-card:hover { transform: none; box-shadow: 0 4px 14px rgba(16, 24, 40, .07); }
+html:root .cp-schedule-event-icon { border-radius: 10px; }
+html:root .cp-schedule-event h3 { font-size: 15px; font-weight: 700; }
+html:root .cp-schedule-status { font-weight: 700; }
+html:root .cp-schedule-empty {
+  padding: 40px 24px;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-schedule-empty h2 { font-size: 17px; font-weight: 700; }
+html:root .cp-schedule-disclaimer {
+  border-color: var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  background: var(--cp-panel);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-schedule-disclaimer > span { background: rgba(var(--cp-primary-rgb), .07); box-shadow: none; }
+
+/* ── Payments ──────────────────────────────────────────────────────────────── */
+html:root .cp-payments-panel > .cp-section-head h2 { font-size: 22px; letter-spacing: -.01em; }
+html:root .cp-payment-section { gap: 10px; margin-top: 16px; }
+html:root .cp-payment-section h3 { color: var(--cp-ui-text); font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+html:root .cp-payment-table {
+  border-color: var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-payment-table .head { background: #f9fafb; border-bottom: 1px solid var(--cp-ui-line); font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+html:root .cp-payment-table .row + .row { border-top-color: var(--cp-ui-soft-line); }
+html:root .cp-payment-table .row span { color: var(--cp-ui-muted); font-weight: 500; }
+html:root .cp-payment-table .row strong { color: var(--cp-ui-ink); font-weight: 700; }
+html:root .cp-payment-table .cp-link-btn { margin-top: 0; }
+
+/* ── Documents ─────────────────────────────────────────────────────────────── */
+html:root .cp-documents-panel { gap: 18px; }
+html:root .cp-doc-sidebar { top: calc(var(--cp-ui-stuck) + 14px); max-height: calc(100vh - var(--cp-ui-stuck) - 28px); }
+html:root .cp-doc-list { gap: 8px; }
+html:root .cp-doc-card {
+  gap: 3px;
+  padding: 11px 14px;
+  border-color: var(--cp-ui-line);
+  border-radius: 10px;
+  box-shadow: var(--cp-ui-shadow);
+}
+html:root .cp-doc-card.active {
+  border-color: rgba(var(--cp-primary-rgb), .45);
+  background: rgba(var(--cp-primary-rgb), .04);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+}
+html:root .cp-doc-card-type { color: var(--cp-ui-muted); font-size: 10.5px; font-weight: 700; }
+html:root .cp-doc-card.active .cp-doc-card-type { color: var(--cp-primary-readable); }
+html:root .cp-doc-card strong { font-size: 13.5px; font-weight: 700; color: var(--cp-ui-ink); }
+html:root .cp-doc-card-status { font-weight: 500; }
+html:root .cp-doc-task-panel { border-color: var(--cp-ui-line); border-radius: var(--cp-ui-radius); box-shadow: var(--cp-ui-shadow); }
+html:root .cp-doc-icon-btn,
+html:root .cp-doc-change-step { border-color: var(--cp-ui-line); border-radius: 999px; }
+html:root .cp-doc-change-step { font-weight: 700; }
+html:root .cp-doc-stage .fmdoc-page { border-radius: 6px; box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 8px 24px rgba(16, 24, 40, .08); }
+
+/* Desktop: the document's actions are a small rail of round icons beside the page, not buttons above it that read
+ * like an editor's toolbar. Each label slides out like a tooltip on hover or keyboard focus (GP-478). */
+@media (min-width: 861px) {
+  html:root .cp-doc-viewer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40px;
+    column-gap: 14px;
+    row-gap: 16px;
+    align-items: start;
+  }
+  html:root .cp-doc-viewer > * { grid-column: 1; }
+  html:root .cp-doc-viewer > .cp-doc-toolbar { display: contents; }
+  html:root .cp-doc-toolbar > .cp-doc-complete-note { grid-column: 1; }
+  html:root .cp-doc-toolbar > .cp-doc-toolbar-actions {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    position: sticky;
+    top: calc(var(--cp-ui-stuck) + 16px);
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding-top: 4px;
+  }
+  html:root .cp-doc-toolbar-actions > .cp-doc-icon-btn,
+  html:root .cp-doc-toolbar-actions > .cp-doc-change-step {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--cp-ui-line);
+    border-radius: 999px;
+    background: var(--cp-panel);
+    color: var(--cp-ui-text);
+    font-size: 15px;
+    box-shadow: var(--cp-ui-shadow);
+    transition: border-color .15s ease, color .15s ease, box-shadow .15s ease;
+  }
+  html:root .cp-doc-toolbar-actions > .cp-doc-change-step i::before { content: "\f1de"; } /* sliders */
+  html:root .cp-doc-toolbar-actions > :is(.cp-doc-icon-btn, .cp-doc-change-step):is(:hover, :focus-visible) {
+    border-color: rgba(var(--cp-primary-rgb), .45);
+    color: var(--cp-primary-readable);
+    box-shadow: 0 2px 8px rgba(16, 24, 40, .1);
+  }
+  /* The label: the button's own text for Change selections, the link's aria-label for Download. */
+  html:root .cp-doc-toolbar-actions > .cp-doc-change-step span,
+  html:root .cp-doc-toolbar-actions > .cp-doc-icon-btn::after {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 10px);
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--cp-ui-ink);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(6px, -50%);
+    transition: opacity .16s ease, transform .16s ease;
+  }
+  html:root .cp-doc-toolbar-actions > .cp-doc-icon-btn::after { content: attr(aria-label); }
+  html:root .cp-doc-toolbar-actions > .cp-doc-change-step:is(:hover, :focus-visible) span,
+  html:root .cp-doc-toolbar-actions > .cp-doc-icon-btn:is(:hover, :focus-visible)::after {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+@media (min-width: 861px) and (prefers-reduced-motion: reduce) {
+  html:root .cp-doc-toolbar-actions > .cp-doc-change-step span,
+  html:root .cp-doc-toolbar-actions > .cp-doc-icon-btn::after { transition: none; }
+}
+
+/* ── Phone ─────────────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  html:root { --cp-ui-tabs: 46px; }
+  /* Logo on the left of two lines: the company, then the project (or the project switcher). */
+  html:root .cp-header-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 11px;
+    row-gap: 1px;
+    padding: 10px 16px 8px;
+  }
+  html:root .cp-brand { display: contents; }
+  html:root .cp-brand > .cp-logo,
+  html:root .cp-brand > .cp-logo-fallback { grid-row: 1 / span 2; grid-column: 1; }
+  html:root .cp-brand > div:last-child { grid-row: 1; grid-column: 2; min-width: 0; }
+  html:root .cp-names-project .cp-brand > div:last-child > span { display: none; }
+  html:root .cp-logo { max-width: 96px; max-height: 34px; }
+  html:root .cp-logo-fallback { width: 34px; height: 34px; }
+  html:root .cp-brand strong { font-size: 14.5px; }
+  html:root .cp-shell .cp-header-actions,
+  html:root .cp-shell .cp-header-actions.cp-single-project {
+    display: flex;
+    grid-row: 2;
+    grid-column: 2;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  html:root .cp-header-actions .cp-project-id { display: flex; align-items: baseline; gap: 6px; width: 100%; min-width: 0; }
+  html:root .cp-header-actions .cp-project-eyebrow { display: none; }
+  html:root .cp-header-actions .cp-project-id strong { flex: 0 1 auto; max-width: none; font-size: 12.5px; font-weight: 600; color: var(--cp-ui-text); }
+  html:root .cp-header-actions .cp-project-address { flex: 1 1 0; max-width: none; font-size: 12px; }
+  html:root .cp-header-actions .cp-project-address::before { content: "·"; margin-right: 6px; }
+  html:root .cp-project-switch-btn { min-height: 0; padding: 5px 10px; }
+  html:root .cp-project-switch-btn .cp-project-id { display: grid; gap: 0; }
+  html:root .cp-project-switch-btn .cp-project-eyebrow { display: block; font-size: 9.5px; }
+  html:root .cp-project-switch-btn .cp-project-address::before { content: none; }
+
+  html:root .cp-shell .cp-tabs { padding: 0 6px 0 16px; box-shadow: 0 2px 8px rgba(16, 24, 40, .06); }
+  html:root .cp-tabs-list { gap: 20px; }
+  html:root .cp-shell .cp-tabs-list button { flex: 0 0 auto; min-width: 0; padding: 0 1px; font-size: 13.5px; }
+
+  html:root .cp-wrap { padding: 0 0 44px; }
+  html:root .cp-tab-panel { padding: 0 12px; }
+  html:root .cp-tab-panel > :first-child { margin-top: 12px; }
+  html:root .cp-on-summary .cp-tab-panel { gap: 12px; padding-top: 12px; }
+  html:root .cp-on-summary .cp-tab-panel > :first-child { margin-top: 0; }
+  html:root .cp-summary-layout,
+  html:root .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  html:root .cp-contact-in-layout .cp-summary-layout { grid-template-rows: none; }
+  html:root .cp-contact-in-layout .cp-summary-layout > .cp-overview,
+  html:root .cp-contact-in-layout .cp-summary-layout > .cp-customer-card,
+  html:root .cp-contact-in-layout .cp-summary-layout > .cp-widget-grid { grid-column: auto; grid-row: auto; }
+  html:root .cp-summary-layout > .cp-customer-card { gap: 8px; padding: 12px 14px; }
+  html:root .cp-step { padding: 12px 14px; min-height: 56px; }
+  html:root .cp-overview-head { padding: 12px 14px 15px; }
+  html:root .cp-overview-head::before,
+  html:root .cp-overview-head::after { left: 14px; }
+  html:root .cp-overview-head::before { right: 14px; }
+  html:root .cp-overview-head::after { width: calc((100% - 28px) * var(--cp-ui-progress, 0)); }
+  html:root .cp-widget-grid > .cp-widget { padding: 12px 12px 14px; }
+  html:root .cp-summary-doc-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  html:root .cp-summary-doc-card { grid-template-columns: 120px minmax(0, 1fr); }
+  html:root .cp-summary-doc-preview { width: 120px; height: 96px; padding: 8px 0 0; }
+  html:root .cp-project-summary .cp-customer-card { flex-direction: column; gap: 8px; padding: 12px 14px; }
+  html:root .cp-project-summary .cp-title { font-size: 20px; }
+
+  html:root .cp-schedule-header h1 { font-size: 20px; }
+  html:root .cp-payments-panel > .cp-section-head h2 { font-size: 20px; }
+  html:root .cp-payment-table .row { padding: 12px 14px; }
+  html:root .cp-doc-card.active { box-shadow: inset 0 0 0 1px var(--cp-primary); }
+}
