@@ -60,6 +60,8 @@
     if (h.status === 'complete' && Date.now() < readyUntil) {
       return [{ ...base, id: 'attention_demo_history_ready', tone: 'neutral', title: T('dh_notice_ready_title', 'Sample data ready'), body: fill(T('dh_notice_ready_body', '{total} projects are in. Edit away.'), { total: h.total }) }];
     }
+    // A run a person stopped from the Signup Suite (development/demo-history STOPPED_BY_PERSON) was meant to stop: no banner.
+    if (h.status === 'failed' && /^Stopped from the Signup Suite/.test(String(h.error || ''))) return [];
     if (h.status === 'failed' && Date.now() - Date.parse(h.finished_at || '') < RECENT_MS) {
       return [{ ...base, id: 'attention_demo_history_failed', tone: 'danger', title: T('dh_notice_failed_title', 'Sample data stopped'),
         body: fill(T('dh_notice_failed_body', 'It stopped at {done} of {total} projects. Resume it from the Signup Suite (Instances).'), { done: h.done, total: h.total || '…' }) }];
