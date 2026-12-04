@@ -1945,7 +1945,7 @@
     {
       "file": "public/libraries/platform-action-items/platform-action-items.js",
       "namespace": "platform-action-items",
-      "references": 78,
+      "references": 77,
       "candidates": 0,
       "edits": 0
     },

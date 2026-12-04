@@ -203,10 +203,10 @@ test('phones get at least three columns of large tiles that scroll, with whole-w
   const render = slice('  function renderAdvancedAppMenu(', '  function openAdvancedAppMenu(');
   assert.match(render, /const compact = window\.matchMedia\?\.\('\(max-width: 820px\)'\)\.matches === true;/);
   assert.match(render, /const columns = Math\.max\(3, Math\.min\(6,/);
-  assert.match(render, /label\.scrollWidth > label\.clientWidth \+ 1 && size > 9\.5/);
+  assert.match(render, /const fitAppLabels = \(base\) => \{/);
   assert.match(core, /\.fm-advanced-apps-overlay\.is-compact \.fm-advanced-apps-scroll\{[^}]*overflow-y:auto/);
   assert.match(core, /\.fm-advanced-apps-overlay\.is-compact \.fm-advanced-apps-grid\{[^}]*grid-template-columns:repeat\(var\(--fm-advanced-columns,3\),minmax\(0,1fr\)\)/);
-  assert.match(core, /\.fm-advanced-apps-overlay\.is-compact \.fm-advanced-app-open strong\{[^}]*overflow-wrap:normal/);
+  assert.match(core, /\.fm-advanced-app-open strong\{[^}]*overflow-wrap:normal/);
 });
 
 // GP-209: opening and quickly closing More apps drew its tour over nothing. The tour belongs to that opening: closing

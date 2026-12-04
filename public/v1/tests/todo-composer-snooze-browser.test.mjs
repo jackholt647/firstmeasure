@@ -1,5 +1,6 @@
-// GP-427: the to-do composer's submit is a labelled "Add" button, dimmed until something is typed, and snoozing a
-// row slides it away into one "Snoozed until tomorrow · Undo" line (a later snooze replaces it; Undo puts it back).
+// GP-427: the to-do composer's submit is dimmed until something is typed, and snoozing a row slides it away into one
+// "Snoozed until tomorrow · Undo" line (a later snooze replaces it; Undo puts it back).
+// GP-475: the composer is compact: no decorative plus, bare assign/schedule icons, and a small primary plus circle.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -30,7 +31,18 @@ test('composer Add button and the single snoozed line with Undo',async()=>{
     await page.getByText('Call Jane',{exact:true}).waitFor();
 
     const add=page.locator('.pai-add');
-    assert.equal(await add.innerText(),'Add');
+    assert.equal(await add.locator('i.fa-plus').count(),1,'the submit is a plus');
+    assert.equal((await add.innerText()).trim(),'','no text in the submit');
+    assert.equal(await page.locator('.pai-composer-icon').count(),0,'no decorative plus before the input');
+    const box=await add.boundingBox();
+    assert.ok(box.width<=22&&Math.abs(box.width-box.height)<1,`small circle, got ${box.width}x${box.height}`);
+    for(const toggle of ['.pai-assign-toggle','.pai-schedule-toggle']){
+      const style=await page.locator(toggle).evaluate(element=>{const s=getComputedStyle(element);return {border:s.borderTopWidth,background:s.backgroundColor};});
+      assert.equal(style.border,'0px',`${toggle} has no ring`);
+      assert.equal(style.background,'rgba(0, 0, 0, 0)',`${toggle} has no filled circle`);
+    }
+    const input=await page.locator('.pai-composer input[type=text]').boundingBox(),composer=await page.locator('.pai-composer').boundingBox();
+    assert.ok(input.width>composer.width-100,`the input takes the free width (${input.width} of ${composer.width})`);
     assert.equal(await add.getAttribute('aria-label'),'Add to-do');
     assert.equal(await add.isDisabled(),true,'dimmed until something is typed');
     await page.locator('.pai-composer input[type=text]').fill('Measure the porch');

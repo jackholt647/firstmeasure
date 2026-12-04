@@ -715,14 +715,14 @@
       .pai-deferred-panel-inner{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:3px}
       .pai-deferred-panel.is-open .pai-deferred-panel-inner{padding-bottom:4px}
       .pai-today-list.pai-docked-deferred.has-open-deferred .pai-deferred-spacer{flex-grow:0;flex-basis:0;min-height:0}
-      .pai-composer{display:grid;grid-template-columns:20px minmax(0,1fr) 26px 26px auto;align-items:center;gap:7px;border:1px solid rgba(15,23,42,.10);border-left:3px solid var(--primary-readable, var(--primary, #d93025));border-radius:8px;background:#fff;padding:7px;margin-bottom:7px}
-      .pai-composer-icon{width:18px;height:18px;border-radius:999px;border:1.5px solid rgba(15,23,42,.22);display:grid;place-items:center;color:#6b7280;font-size:10px}
+      .pai-composer{display:grid;grid-template-columns:minmax(0,1fr) 22px 22px 22px;align-items:center;gap:3px;border:1px solid rgba(15,23,42,.10);border-left:3px solid var(--primary-readable, var(--primary, #d93025));border-radius:8px;background:#fff;padding:6px 6px 6px 9px;margin-bottom:7px}
       .pai-composer input{width:100%;border:0;outline:none;background:transparent;color:#202124;font-size:11px;font-weight:850;line-height:1.2;min-width:0}
       .pai-composer input::placeholder{color:#8b95a1}
-      .pai-schedule-toggle,.pai-assign-toggle{width:26px;height:26px;min-width:26px;min-height:26px;aspect-ratio:1;border:1px solid currentColor;border-radius:50%;background:#fff;color:#64748b;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:.16s ease;padding:0;line-height:1}
-      .pai-schedule-toggle:hover,.pai-schedule-toggle.active,.pai-assign-toggle:hover,.pai-assign-toggle.active{background:var(--primary-readable, var(--primary, #d93025));border-color:var(--primary-readable, var(--primary, #d93025));color:#fff}
-      .pai-schedule-toggle i,.pai-assign-toggle i{font-size:11px;line-height:1;display:block;width:1em;text-align:center}
-      .pai-add{height:26px;min-height:26px;min-width:48px;border:1px solid var(--primary-readable, var(--primary, #d93025));border-radius:999px;background:var(--primary-readable, var(--primary, #d93025));color:#fff;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;font:inherit;font-size:11px;font-weight:900;line-height:1;white-space:nowrap;cursor:pointer;transition:opacity .16s ease,filter .16s ease}
+      .pai-schedule-toggle,.pai-assign-toggle{width:22px;height:22px;min-width:22px;min-height:22px;aspect-ratio:1;border:0;border-radius:6px;background:transparent;color:#64748b;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:color .16s ease;padding:0;line-height:1}
+      .pai-schedule-toggle:hover,.pai-schedule-toggle.active,.pai-assign-toggle:hover,.pai-assign-toggle.active{color:var(--primary-readable, var(--primary, #d93025))}
+      .pai-schedule-toggle i,.pai-assign-toggle i{font-size:12px;line-height:1;display:block;width:1em;text-align:center}
+      .pai-add{justify-self:center;width:20px;height:20px;min-width:20px;min-height:20px;aspect-ratio:1;border:0;border-radius:50%;background:var(--primary-readable, var(--primary, #d93025));color:#fff;display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;cursor:pointer;transition:opacity .16s ease,filter .16s ease}
+      .pai-add i{font-size:10px;line-height:1;display:block;width:1em;text-align:center}
       .pai-add:hover:not(:disabled){filter:brightness(.92)}
       .pai-add:disabled{opacity:.38;cursor:default}
       .pai-schedule-panel{grid-column:1/-1;display:grid;gap:7px;padding:8px 2px 2px}
@@ -1002,11 +1002,10 @@
       const form = document.createElement('form');
       form.className = 'pai-composer';
       form.innerHTML = `
-        <span class="pai-composer-icon"><i class="fas fa-plus"></i></span>
         <input type="text" autocomplete="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_99aa399be5ef57","Add to-do...") ?? "Add to-do...")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_0fbb6615830f2d","Add manual to-do") ?? "Add manual to-do")}">
         <button type="button" class="pai-assign-toggle" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_becde4a265e4c2","Assignment and priority") ?? "Assignment and priority")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_becde4a265e4c2","Assignment and priority") ?? "Assignment and priority")}"><i class="fas fa-sliders"></i></button>
         <button type="button" class="pai-schedule-toggle" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_84435836397992","Schedule to-do") ?? "Schedule to-do")}" title="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_84435836397992","Schedule to-do") ?? "Schedule to-do")}"><i class="fas fa-calendar-days"></i></button>
-        <button type="submit" class="pai-add" disabled aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_5736de5170b8a5","Add to-do") ?? "Add to-do")}">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_c807a71e1c06f5","Add") ?? "Add")}</button>
+        <button type="submit" class="pai-add" disabled aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_5736de5170b8a5","Add to-do") ?? "Add to-do")}"><i class="fas fa-plus"></i></button>
         <div class="pai-assign-panel" hidden>
           <div class="pai-assign-section">
             <div class="pai-assign-label">${(globalThis.PlatformLanguage?.htmlText("platform-action-items","m_6484e03a4531ae","Priority") ?? "Priority")}</div>
