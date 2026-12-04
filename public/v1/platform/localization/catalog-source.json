@@ -8017,7 +8017,18 @@
       "message": "{v0} Delivery",
       "format": "icu"
     },
-    "m_ec09e8718c9fed": "Could not save this schedule change."
+    "m_ec09e8718c9fed": "Could not save this schedule change.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} days",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} runs {v2}. Change how many days",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 day",
+    "m_c0c4660a17eb91": "Show other projects",
+    "m_706382522db0c5": "Unlock this item before changing how long it runs."
   },
   "projects": {
     "m_f6128467e18fe0": "Note:",
@@ -16273,7 +16284,17 @@
     "m_6e4c87d6b652fd": "Esc",
     "m_2d8510904d5879": "Fit",
     "m_99c5499a328704": "Fit all scheduled work",
-    "m_3e2669e7323610": "Placing"
+    "m_3e2669e7323610": "Placing",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} days",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Runs {v1}. Change how many days",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 day",
+    "m_a7e16b714f986f": "How many days"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Close",
