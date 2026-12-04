@@ -10426,7 +10426,16 @@
     "m_b9ca172c33964b": "Skriv en kommentar. Skriv @ för att tagga någon.",
     "m_9d84df54ce758c": "Det här fotot kan inte tas bort härifrån.",
     "m_fe99e3347c6980": "Det går inte att ta bort",
-    "m_6daba3159863bd": "Inga kommentarer ännu."
+    "m_6daba3159863bd": "Inga kommentarer ännu.",
+    "m_viewer_facts": "Filinformation",
+    "m_viewer_fact_file_name": "Filnamn",
+    "m_viewer_fact_uploaded": "Uppladdad",
+    "m_viewer_fact_taken": "Tagen",
+    "m_viewer_fact_dimensions": "Mått",
+    "m_viewer_fact_duration": "Längd",
+    "m_viewer_fact_pages": "Sidor",
+    "m_viewer_fact_size": "Storlek",
+    "m_viewer_fact_name": "Namn"
   },
   "platform-api": {
     "m_7b2459374254fa": {

@@ -10320,7 +10320,16 @@
     "m_b9ca172c33964b": "Zanechte komentář. Zadáním znaku @ někoho označíte.",
     "m_9d84df54ce758c": "Tuto fotografii zde nelze odstranit.",
     "m_fe99e3347c6980": "Odstranění není dostupné",
-    "m_6daba3159863bd": "Zatím nejsou žádné komentáře."
+    "m_6daba3159863bd": "Zatím nejsou žádné komentáře.",
+    "m_viewer_facts": "Podrobnosti souboru",
+    "m_viewer_fact_file_name": "Název souboru",
+    "m_viewer_fact_uploaded": "Nahráno",
+    "m_viewer_fact_taken": "Pořízeno",
+    "m_viewer_fact_dimensions": "Rozměry",
+    "m_viewer_fact_duration": "Délka",
+    "m_viewer_fact_pages": "Stránky",
+    "m_viewer_fact_size": "Velikost",
+    "m_viewer_fact_name": "Název"
   },
   "platform-api": {
     "m_7b2459374254fa": {

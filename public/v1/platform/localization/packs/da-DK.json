@@ -10827,7 +10827,16 @@
     "m_b9ca172c33964b": "Skriv en kommentar. Skriv @ for at omtale en person.",
     "m_9d84df54ce758c": "Dette foto kan ikke slettes herfra.",
     "m_fe99e3347c6980": "Sletning er ikke tilgængelig",
-    "m_6daba3159863bd": "Ingen kommentarer endnu."
+    "m_6daba3159863bd": "Ingen kommentarer endnu.",
+    "m_viewer_facts": "Fildetaljer",
+    "m_viewer_fact_file_name": "Filnavn",
+    "m_viewer_fact_uploaded": "Uploadet",
+    "m_viewer_fact_taken": "Taget",
+    "m_viewer_fact_dimensions": "Dimensioner",
+    "m_viewer_fact_duration": "Længde",
+    "m_viewer_fact_pages": "Sider",
+    "m_viewer_fact_size": "Størrelse",
+    "m_viewer_fact_name": "Navn"
   },
   "platform-api": {
     "m_7b2459374254fa": {
