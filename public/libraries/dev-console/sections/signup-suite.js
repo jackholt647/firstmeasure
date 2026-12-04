@@ -22,7 +22,10 @@ export function mount(root, { T, esc }) {
   let presets = [], instances = [], busy = false, error = '';
   const when = (iso) => { const at = Date.parse(iso || ''); return Number.isFinite(at) ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; };
   const render = () => {
+    // A preset tagged `default` comes first, so it is the one chosen (the Fully set up demo company).
+    const isDefault = (preset) => (preset.data?.tags || []).includes('default') ? 0 : 1;
     const options = (layer) => presets.filter((preset) => preset.data?.layer === layer.preset)
+      .sort((a, b) => isDefault(a) - isDefault(b))
       .map((preset) => `<option value="${esc(preset.id)}">${esc(preset.data?.title || preset.id)}</option>`).join('');
     root.innerHTML = `<p class="fm-dc-intro">${esc(T('dc_suite_intro', 'Make a new test organization and switch to it here. You stay signed in to it until you switch again.'))}</p>
       ${error ? `<p class="fm-dc-error" role="alert">${esc(error)}</p>` : ''}

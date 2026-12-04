@@ -45,7 +45,8 @@ async function optional<T>(path: string): Promise<T | null> {
 
 export async function loadCompany(ctx: PlatformAuthContext, input: { profile?: string; trades?: Partial<Record<Trade, boolean>> }): Promise<HistoryCompany & { real: boolean }> {
   const mod = await optional<{ demoCompany: (ctx: PlatformAuthContext, input: JsonObject) => Promise<HistoryCompany> }>('../demo-company/index.js');
-  if (mod) return { ...(await mod.demoCompany(ctx, input as JsonObject)), real: true };
+  // The company works where its reports are: a yard in Cincinnati.
+  if (mod) return { ...(await mod.demoCompany(ctx, { ...input, yard_address: { formatted: '4820 Spring Grove Ave, Cincinnati, OH 45232' } } as JsonObject)), real: true };
   return { ...(await fallbackCompany(ctx)), real: false };
 }
 

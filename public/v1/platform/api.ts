@@ -10564,7 +10564,8 @@ async function portalSetOrgUserPermissions(orgId: string, body: JsonObject, auth
   return { success: true, user: portalUserView(next) };
 }
 
-async function portalUploadLogo(orgId: string, body: JsonObject) {
+/** Stores an organization's logo (body.__file) where branding reads it; also the Signup Suite's launch logo (signup-suite/service.ts). */
+export async function portalUploadLogo(orgId: string, body: JsonObject) {
   const file = asObject(body.__file);
   if (!file.bytes_base64) throw badRequest("missing_logo", "A logo file is required.");
   const media = await storeMediaUpload(orgId, {
