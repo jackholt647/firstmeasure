@@ -159,7 +159,8 @@ import {
   portalSettingsFor,
   validatePortalUpload,
   visiblePortalComments,
-  visiblePortalUploads
+  visiblePortalUploads,
+  customerUploadView
 } from "./portal_writes.js";
 import { registerContactImportRoutes } from "./contact_import/api.js";
 import { registerAttentionRoutes } from "./attention.js";
@@ -6976,8 +6977,9 @@ async function publicPortalMedia(orgId: string, projectData: JsonObject, portalD
         media_id: mediaId,
         kind,
         media_type: kind,
-        label: cleanText(item.label || item.alt || item.file_name || (kind === "video" ? "Video" : "Photo")),
-        uploaded_at: cleanText(item.uploaded_at || asObject(item.metadata).uploaded_at),
+        // The customer never sees a file's name or metadata (GP-500): the portal numbers it ("Photo 3"); only a
+        // download keeps the file's own name.
+        label: kind === "video" ? "Video" : "Photo",
         include_markup: includeMarkup,
         markup: layer ? asObject(asObject(layer).data) : {},
         thumb: portalMediaUrl(
@@ -7013,9 +7015,9 @@ function publicChecklistItem(itemValue: unknown) {
   const attachments = Array.isArray(metadata.attachments)
     ? metadata.attachments.map((value) => {
         const attachment = asObject(value);
+        // No file name for the customer (GP-500).
         return {
           media_id: cleanText(attachment.media_id),
-          file_name: cleanText(attachment.file_name),
           content_type: cleanText(attachment.content_type),
           kind: cleanText(attachment.kind),
           requirement_id: cleanText(attachment.requirement_id)
@@ -7510,7 +7512,7 @@ async function publicPortalProjectBundle(
     feedback,
     sharing,
     // Customer-authored content, withdrawn entries already filtered out.
-    customer_uploads: uploads,
+    customer_uploads: uploads.map(customerUploadView),
     media_comments: visiblePortalComments(portalData)
   };
 }
@@ -8172,7 +8174,7 @@ async function createCustomerUpload(request: FastifyRequest, portalUuid: string)
     media_id: entry.media_id,
     media_kind: entry.kind
   });
-  return { upload: entry };
+  return { upload: customerUploadView(entry) };
 }
 
 async function withdrawCustomerUpload(portalUuid: string, mediaId: string) {
@@ -8597,7 +8599,7 @@ async function attachCustomerChecklistEvidence(request: FastifyRequest, portalUu
   };
   const updated = (await addProjectChecklistItemAttachment(context.orgId, context.projectId, itemId, attachment, "customer_portal"));
   await emitCustomerChecklistEvent(context.orgId, context.projectId, checklistId, itemId, "customer.checklist.evidence_added");
-  return { attachment, item: publicChecklistItem(updated) };
+  return { attachment: { media_id: attachment.media_id, content_type: attachment.content_type, kind, requirement_id: requirementId }, item: publicChecklistItem(updated) };
 }
 
 async function updateCustomerChecklistByVoice(request: FastifyRequest, portalUuid: string, checklistId: string) {

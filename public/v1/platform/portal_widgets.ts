@@ -75,8 +75,8 @@ async function configuredMedia(ctx: WidgetResolveContext, value: unknown) {
   return {
     media_id: mediaId,
     url: portalMediaFileUrl(ctx, mediaId, cleanText(asObject(value).variant) || "original"),
-    content_type: cleanText(metadata.content_type),
-    file_name: cleanText(metadata.file_name || metadata.name)
+    // No file name: widget data reaches the customer (GP-500).
+    content_type: cleanText(metadata.content_type)
   };
 }
 
