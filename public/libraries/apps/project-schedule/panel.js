@@ -38,6 +38,9 @@
   let schedulePlaceColumnChoice = null;
   let schedulePlaceSheetOpen = false;
   let schedulePlaceSheetClosing = false;
+  // The desktop column's motion (GP-490): drawn sliding in once after it is opened; sliding out before it goes.
+  let schedulePlaceColumnEntering = false;
+  let schedulePlaceColumnClosing = false;
   let scheduleDraft = null;
   let schedulePreferredSalesUserId = '';
   let workScheduleDrafts = new Map();
@@ -57,6 +60,8 @@
   let materialScheduleEventId = '';
   let materialScheduleListId = '';
   let materialScheduleDraft = null;
+  // The day the item being placed is previewed on under the pointer (GP-490), null when none.
+  let schedulePlacementHoverDay = null;
   let scheduleCachedConfig = null;
   let scheduleCachedWorkResources = [];
   let scheduleCachedEquipmentUnits = [];
@@ -314,6 +319,14 @@
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-entry{display:flex;align-items:stretch;width:100%;min-width:0}
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-entry>.r-schedule-waiting-item{flex:1 1 auto;width:auto;min-width:0}
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-entry>.r-schedule-waiting-days{height:auto}
+      /* GP-490: the item meets its day count square, as in the strip (the column's 9px corners stay on the left). */
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-item.has-days{border-top-right-radius:0;border-bottom-right-radius:0}
+      /* GP-490: the column slides in from the right edge and back out (transform only: the calendar is laid out once). */
+      .r-schedule-place.is-entering{animation:r-schedule-place-in .2s cubic-bezier(.2,.8,.2,1) both}
+      .r-schedule-place.is-leaving{animation:r-schedule-place-out .16s ease-in both;pointer-events:none}
+      @keyframes r-schedule-place-in{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}
+      @keyframes r-schedule-place-out{from{transform:none;opacity:1}to{transform:translateX(100%);opacity:0}}
+      @media (prefers-reduced-motion:reduce){.r-schedule-place.is-entering,.r-schedule-place.is-leaving{animation:none}}
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-branch{width:8px;height:13px;margin:0 0 0 7px}
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-item{justify-content:flex-start;width:100%;max-width:none;height:30px;border-radius:9px;touch-action:pan-y}
       :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-item.is-child{height:26px;max-width:none}
@@ -1462,6 +1475,7 @@
     }
     materialScheduleModeActive = true;
     materialScheduleEventId = String(event?.id || eventId || '');
+    schedulePlacementHoverDay = null;
     // A job that is not on the calendar yet is placed whole; it runs over days, so it is placed in Month.
     if (event && scheduleEventIsSpan(event) && !materialEventIsScheduled(event) && scheduleViewMode !== 'gantt' && !scheduleIsSchedulingView()) scheduleViewMode = 'month';
     materialScheduleListId = event ? scheduleEventListId(event) : listId;
@@ -1471,7 +1485,9 @@
     scheduleSchedulingTarget = 'materials';
     scheduleSelectedEventId = '';
     scheduleAssignmentEventId = '';
-    if (!scheduleIsWidget()) setActivePreviewTab('schedule');
+    // Only from another tab: switching to the open Schedule tab again redraws the whole project window and
+    // re-reads the project from the server, which held up choosing an item on a large project (GP-490).
+    if (!scheduleIsWidget() && !state.active) setActivePreviewTab('schedule');
     if (state.active) renderSchedulePanel();
     return !!event;
   }
@@ -1943,6 +1959,7 @@
     materialScheduleModeActive = false;
     materialScheduleEventId = '';
     materialScheduleListId = '';
+    schedulePlacementHoverDay = null;
     scheduleAnchorDate = start;
     scheduleHaptic();
     renderSchedulePanel();
@@ -3804,7 +3821,9 @@
     const head = window.PlatformScheduleHeader?.columnHeadHtml?.({ count }) || '';
     // A phone lists it in the bottom sheet instead (schedulePlaceSheetHtml).
     if (schedulePhoneLayout()) return '';
-    return schedulePlaceColumnFolded() ? '' : `<aside class="r-schedule-place" aria-label="${escapeHtml(window.PlatformScheduleHeader?.words?.toPlace?.() || 'To place')}">${head}${list}</aside>`;
+    const entering = schedulePlaceColumnEntering;
+    schedulePlaceColumnEntering = false;
+    return schedulePlaceColumnFolded() ? '' : `<aside class="r-schedule-place${entering ? ' is-entering' : ''}" aria-label="${escapeHtml(window.PlatformScheduleHeader?.words?.toPlace?.() || 'To place')}">${head}${list}</aside>`;
   }
   function schedulePlaceSheetHtml(){
     if (!schedulePlaceSheetOpen || !schedulePhoneLayout() || !schedulePlaceColumnShown()) return '';
@@ -3827,12 +3846,36 @@
       $('#rSchedulePanel')?.querySelectorAll('[data-schedule-place-toggle]').forEach((button) => button.setAttribute('aria-pressed', 'false'));
     }, 180);
   }
+  // The desktop column slides out, then the calendar takes its room (GP-490).
+  function closeSchedulePlaceColumn(){
+    const column = $('#rSchedulePanel')?.querySelector('.r-schedule-place');
+    if (schedulePlaceColumnClosing) return;
+    const finish = () => {
+      if (!schedulePlaceColumnClosing) return;
+      schedulePlaceColumnClosing = false;
+      schedulePlaceColumnChoice = false;
+      renderSchedulePanel();
+    };
+    schedulePlaceColumnClosing = true;
+    const animated = column && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
+    if (!animated) { finish(); return; }
+    column.classList.remove('is-entering');
+    column.classList.add('is-leaving');
+    column.addEventListener('animationend', finish, { once:true });
+    setTimeout(finish, 260);
+  }
   function bindScheduleHeader(rootEl){
     rootEl.querySelectorAll('[data-schedule-place-toggle]').forEach((button) => button.addEventListener('click', () => {
       if (schedulePhoneLayout()) {
         if (schedulePlaceSheetOpen) { closeSchedulePlaceSheet(); return; }
         schedulePlaceSheetOpen = true;
-      } else schedulePlaceColumnChoice = schedulePlaceColumnFolded();
+      } else if (!schedulePlaceColumnFolded()) {
+        closeSchedulePlaceColumn();
+        return;
+      } else {
+        schedulePlaceColumnChoice = true;
+        schedulePlaceColumnEntering = true;
+      }
       renderSchedulePanel();
     }));
     rootEl.querySelector('[data-schedule-place-close]')?.addEventListener('click', () => closeSchedulePlaceSheet());
@@ -6214,6 +6257,8 @@
         : (canEditSchedule() && workScheduleModeActive && !activeWorkDraft()?.event_id) || allowProjectMobileCreate || clickToCreate,
       allowEdit: canEditSchedule(),
       allowAssign: canEditSchedule(),
+      // A press-and-drag while placing previews the item over the days drawn, in place of the hover preview.
+      placementDragPreview: materialScheduleModeActive && !!materialEvent,
       onReadOnlyDragAttempt: canEditSchedule() ? undefined : () => showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), 'info'),
       stateKey: `project-schedule:${activeBaseProject?.id || ''}`,
       // Locked items, the previews of a staged item's children and other
@@ -6254,7 +6299,8 @@
           project_id: activeBaseProject?.id || materialEvent.project_id || '',
           project_title: activeBaseProject?.title || activeBaseProject?.name || activeBaseProject?.customer_name || activeBaseProject?.customer?.name || activeBaseProject?.address || materialEvent.project_title || '',
           project_address: activeBaseProject?.address || materialEvent.project_address || '',
-          title: materialDeliveryTitle(materialEvent),
+          // Named as in the strip: "Roof replacement", never "Roof replacement — Kelly" (GP-490).
+          title: isMaterialDeliveryEvent(materialEvent) ? materialDeliveryTitle(materialEvent) : (scheduleTitleWithoutProject(materialEvent) || productionResourceLabel(materialEvent)),
           __project_names: scheduleProjectNames(),
           all_day: true,
           schedule_granularity: 'date',
@@ -6342,6 +6388,7 @@
       }
     });
     if (renderedMode === 'month') revealMonthAnchor(target);
+    restorePlacementHoverPreview();
   }
 
   // Timed views open at the working day's start, or earlier when a shown
@@ -6608,8 +6655,21 @@
   /* While placing, the whole piece of work follows the pointer: hovering a day
    * shows it there with everything under it (equipment, deliveries), before
    * anything is chosen. A click keeps it; leaving the calendar takes the
-   * preview away. Only days are followed, so the calendar redraws once per day
-   * crossed, not on every movement. */
+   * preview away. Only days are followed. In the calendar views it is the
+   * calendar's own placement preview, drawn over the calendar without redrawing
+   * the panel, so a heavy project follows the pointer at once and a press-and-drag
+   * replaces it (GP-490); Routing still redraws with a staged draft. */
+  function schedulePlacementHoverLive(){
+    if (scheduleIsSchedulingView() || scheduleViewMode === 'gantt') return false;
+    const calendar = $('#rSchedulePanel')?.querySelector('.r-schedule-calendar');
+    const host = calendar?.__prsPreviewPlacement ? calendar : calendar?.querySelector?.('.prs-wrap')?.parentElement;
+    return typeof host?.__prsPreviewPlacement === 'function';
+  }
+  // Draws the hover preview again after a redraw of the calendar (a refresh, a new day count).
+  function restorePlacementHoverPreview(){
+    if (!schedulePlacementHoverDay || !materialScheduleModeActive || materialScheduleDraft?.start || !schedulePlacementHoverLive()) return;
+    previewScheduleWaitingDrop(materialScheduleEventId, schedulePlacementHoverDay);
+  }
   function bindPlacementHover(rootEl){
     if (!rootEl || rootEl.__placementHover) return;
     rootEl.__placementHover = true;
@@ -6618,12 +6678,17 @@
       && (!materialScheduleDraft?.start || materialScheduleDraft.__hover === true);
     rootEl.addEventListener('pointermove', (pointer) => {
       if (pointer.pointerType === 'touch' || pointer.buttons) return;
-      if (!following()) { shownKey = ''; return; }
+      if (!following()) { shownKey = ''; schedulePlacementHoverDay = null; return; }
       const cell = pointer.target?.closest?.('[data-prs-date]');
       const key = String(cell?.dataset?.prsDate || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key === shownKey) return;
       shownKey = key;
       const [year, month, day] = key.split('-').map(Number), start = new Date(year, month - 1, day);
+      if (schedulePlacementHoverLive()) {
+        schedulePlacementHoverDay = start;
+        previewScheduleWaitingDrop(materialScheduleEventId, start);
+        return;
+      }
       setMaterialScheduleDraft({ start, end:scheduleAddDays(start, 1), all_day:true, schedule_granularity:'date', __schedule_natural_range:true });
       if (materialScheduleDraft) materialScheduleDraft.__hover = true;
       // The calendar is redrawn with the job there, at its planned length, with everything under it.
@@ -6631,6 +6696,10 @@
     });
     rootEl.addEventListener('pointerleave', () => {
       shownKey = '';
+      if (schedulePlacementHoverDay) {
+        schedulePlacementHoverDay = null;
+        previewScheduleWaitingDrop(null, null);
+      }
       if (!materialScheduleDraft?.__hover) return;
       materialScheduleDraft = null;
       if (state.active) renderSchedulePanelPreservingScroll();
