@@ -1096,6 +1096,11 @@
     wrapper.innerHTML = documentTaskPanelHtml(token, doc);
     host.replaceWith(wrapper.firstElementChild);
   }
+  // "Change selections" goes back to the step surface, so it is offered only when that surface asks the customer to
+  // choose something; signing and paying happen on the document itself (GP-478).
+  function documentHasWorkflowSelections(token, doc){
+    return documentTaskRows(token, doc).some((task) => task.phase === 'workflow' && task.icon === 'fa-list-check');
+  }
   function documentsPanel(docs, descriptor){
     if (!docs.length) {
       return `<section class="cp-panel"><div class="cp-empty">${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_6f3dd34cc86d1a","No documents have been shared yet.") ?? "No documents have been shared yet.")}</div></section>`;
@@ -1138,7 +1143,7 @@
           <div class="cp-doc-toolbar">
             ${cached?.workflow?.customer_complete === true && cleanText(cached.workflow.completion_message) ? '<div class="cp-doc-complete-note" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>' + escapeHtml(cached.workflow.completion_message) + '</span></div>' : ''}
             <div class="cp-doc-toolbar-actions">
-              ${mode === 'hybrid' && phase === 'document' ? `<button type="button" class="cp-doc-change-step" data-document-show-workflow="${escapeHtml(activeToken)}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_b6143b01996f97","Change selections") ?? "Change selections")}</span></button>` : ''}
+              ${mode === 'hybrid' && phase === 'document' && documentHasWorkflowSelections(activeToken, active) ? `<button type="button" class="cp-doc-change-step" data-document-show-workflow="${escapeHtml(activeToken)}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_b6143b01996f97","Change selections") ?? "Change selections")}</span></button>` : ''}
               ${pdfUrl ? `<a class="cp-doc-icon-btn" href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener" aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" title="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_4944e59816b60a","Download PDF") ?? "Download PDF")}"><i class="fa-solid fa-download" aria-hidden="true"></i></a>` : ''}
             </div>
           </div>
