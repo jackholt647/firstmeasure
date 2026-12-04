@@ -280,7 +280,7 @@
       if (state.panel !== 'view') {
         const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources'), settings: L('crm_settings', 'CRM settings') };
         const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap', settings: 'fa-sliders' };
-        head.innerHTML = `${titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '')}<div class="crm-head-actions">${settingsButton()}</div>`;
+        head.innerHTML = `${titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '')}<div class="crm-head-actions crm-panel-actions">${settingsButton()}</div>`;
         return;
       }
       const draft = state.draft; if (!draft) return;

@@ -324,7 +324,7 @@ a.crm-btn{text-decoration:none}
   .crm-title .crm-count{font-size:12px;font-weight:700}
   .crm-pick-caret{display:block;flex:none;color:var(--crm-muted);font-size:12px}
   .crm-view-pick.is-alone,.crm-view-pick.is-alone:hover{border-color:transparent;background:none;box-shadow:none}
-  .crm-head-actions .crm-settings-btn{display:none}
+  .crm-head-actions .crm-settings-btn,.crm-panel-actions{display:none}
   .crm-rail-item.crm-rail-phone-only{display:flex}
   .crm-head-actions{flex:none;flex-wrap:nowrap;gap:6px}
   .crm-head-actions .crm-btn{width:44px;height:44px;padding:0;border-radius:12px;font-size:15px}
