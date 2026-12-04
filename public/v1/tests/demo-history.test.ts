@@ -148,6 +148,27 @@ test('a sample of the demo history is written through the writers with backdated
     assert.ok(expected[stage]?.includes(column.get(p.id) || ''), `${stage} job is in ${column.get(p.id)}`);
   }
   assert.ok(board.columns.every((c: any) => (c.cards || []).every((card: any) => !card.manual_stage_override)), 'no MANUAL stages');
+  // Checklists from the company's defaults: a safety checklist on every project, done and signed where work started;
+  // the customer's punch list on completed jobs only, with what the customer asked for after the install.
+  const { listProjectChecklists } = await import('../workforce/crew_storage.js');
+  assert.ok(projects.some(p => (p.data as any).demo_history?.stage === 'completed') && projects.some(p => ['new', 'appointment', 'proposal', 'lost'].includes((p.data as any).demo_history?.stage)), 'the sample has finished jobs and open ones');
+  for (const p of projects) {
+    const d = p.data as any, stage = String(d.demo_history?.stage);
+    const lists = (await listProjectChecklists(ctx.orgId, p.id)) as any[];
+    const safety = lists.find(l => l.metadata?.setup_use_case === 'crew_safety');
+    assert.ok(safety?.items?.length, `${stage} job has a safety checklist`);
+    if (stage === 'completed') assert.ok(safety.items.every((i: any) => i.completed) && safety.metadata?.crew_signature?.signer_name, 'a finished job was done safely');
+    if (['new', 'appointment', 'proposal', 'lost'].includes(stage)) assert.ok(safety.items.every((i: any) => !i.completed), `${stage}: nothing done yet`);
+    const punch = lists.find(l => l.metadata?.setup_use_case === 'punchlist');
+    if (stage !== 'completed') { assert.equal(punch, undefined, `no punch list on a ${stage} job`); continue; }
+    assert.ok(punch && punch.items.length >= 1 && punch.items.length <= 4, JSON.stringify(punch?.items));
+    // Raised by the customer, after the install day (when the crew did the safety checklist).
+    const installed = safety.items.map((i: any) => String(i.completed_at)).sort().pop();
+    for (const item of punch.items) {
+      assert.equal(item.created_by_user_id, 'customer_portal');
+      assert.ok(String(item.created_at) > installed, `${item.created_at} after ${installed}`);
+    }
+  }
   // Signed jobs: the proposal and signed-copy emails on the project (recorded, never delivered) and a priced work order.
   const { projectEmailThreads } = await import('../comms/service.js');
   const { listProjectMaterialLists } = await import('../materials/storage.js');
