@@ -314,6 +314,19 @@ For the per-event directory load, `checkAssignment` / `loadRoster` would take an
 minute. Cost grows with the total number of events and with events on screen.
 (docs/architecture/schedule-events.md, "Roster and warnings")
 
+## Appointment slots read every project's events
+
+**Today.** `prepareAppointmentAvailability` (`public/v1/appointments/availability.ts`) reads every project and every
+calendar event of the organization to find the work of the assignees it offers, then indexes it by assignee. Since
+GP-471 that happens once per request (the booking calendar asks for a month at once) instead of once per day, and
+people are listed without their access profiles; on the dev test organization (230 projects) the read is about 70 ms.
+
+**Where the change goes.** The same index on schedule events by time and assignee key as the roster entry above:
+preparation would read only events that end after the earliest and start before the latest date it will evaluate.
+
+**Why it can wait.** One read per calendar month is a small part of the request now, and organizations have hundreds
+to a few thousand projects. (docs/architecture/schedule-events.md, "Appointment slots")
+
 ## Payroll work roster reads every scheduled event
 
 **Today.** `payroll.work_roster` and the time clock's projected reading (`public/v1/payroll/roster-sources.ts`,

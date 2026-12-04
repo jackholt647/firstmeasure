@@ -10,14 +10,14 @@ import {readBranchModule,saveBranchModule,readDocument,readGlobal,readOrganizati
 import {hasPermission,relevantDepartmentContext,type PlatformAuthContext} from '../platform/auth.js';
 import {badRequest,conflict,forbidden} from '../platform/errors.js';
 import {withProjectDocumentLock} from '../platform/project_document_mutation.js';
-import {appointmentAvailability,subjectMemberIds} from './availability.js';
+import {evaluateAppointmentAvailability,prepareAppointmentAvailability,subjectMemberIds} from './availability.js';
 import {resolveAssignableSubjects} from '../workforce/service.js';
 import {filterAssignableSubjects} from '../workforce/assignability.js';
 import {adoptOrganizationTimezone,resolveOrganizationTimezone,zonedParts,zonedInstant} from '../platform/timezone.js';
 import {occurrenceDate,createRecurrenceSeries,materializeRecurrenceSeries} from '../platform/recurrence.js';
 import {isFirstMeasurePostgresEnabled,withPostgresTransaction,withPlatformPostgresClient} from '../src/database/postgres.js';
 
-import {departmentInBranch,presetsForBranch,otherBranchDepartmentIds,appointmentCatalogSchema,appointmentConfigurationSchema,previewSchema,plannedBookingSchema,requiresProject,type AppointmentConfiguration} from './planning-contracts.js';
+import {departmentInBranch,presetsForBranch,otherBranchDepartmentIds,appointmentCatalogSchema,appointmentConfigurationSchema,previewSchema,previewDaysSchema,plannedBookingSchema,requiresProject,type AppointmentConfiguration} from './planning-contracts.js';
 export * from './planning-contracts.js';
 const object=(v:unknown):JsonObject=>v&&typeof v==='object'&&!Array.isArray(v)?v as JsonObject:{};
 const list=(v:unknown):JsonObject[]=>Array.isArray(v)?v.map(object):[];
@@ -61,7 +61,7 @@ export async function readAppointmentCatalog(ctx:PlatformAuthContext){
   const presets:typeof branchPresets=branchPresets.map(p=>({...p,configuration:{...p.configuration,requires_project:requiresProject(p.configuration)}}));
   const catalog={...branchCatalog,presets,departments:branchDepartments,groups:[]};
   const branchDepartmentIds=new Set(branchDepartments.map(d=>d.id));
-  const resources=await resolveAssignableSubjects(ctx.orgId,ctx.branchId||'default',{allow_unassigned:true,rules:[]});
+  const resources=await resolveAssignableSubjects(ctx.orgId,ctx.branchId||'default',{allow_unassigned:true,rules:[]},{lean_users:true});
   const visible=resources.subjects.map((r:JsonObject)=>({id:r.id,key:key(r),name:r.name||r.label||r.id,subject_type:r.subject_type,role_ids:r.role_ids,group_kind_id:r.group_kind_id,department_ids:departmentIdsForSubject(structure,String(r.subject_type),String(r.id)).filter(id=>branchDepartmentIds.has(id)),member_user_ids:subjectMemberIds(r)})).filter(r=>hasResourcePermission({...ctx,organizationStructure:structure},SCHEDULE_VIEW,{department_ids:r.department_ids,branch_id:ctx.branchId})&&matchesDepartmentFilter({...ctx,organizationStructure:structure},{department_ids:r.department_ids}));
   return {catalog,department_context:relevantDepartmentContext({...ctx,organizationStructure:structure}),company_office:await companyOffice(ctx.orgId,ctx.branchId||'default'),revision:Number(branch?.revision||0),can_manage:hasPermission(ctx,'manage_company_settings'),resources:visible,unstaffed:await unstaffedPresets(ctx.orgId,presets,branchDepartments,visible),sales_department_ids:await salesDepartments(branchDepartments,presets)};
 }
@@ -182,25 +182,41 @@ function freeCount(config:AppointmentConfiguration,departments:ReturnType<typeof
 }
 /** `unstaffed: 'allow'` is a person booking (selectAppointmentResources); a customer's booking and the forms leave it out. */
 export async function previewAppointment(ctx:PlatformAuthContext,input:z.infer<typeof previewSchema>,options:{unstaffed?:'allow'|'block'}={}){
+  const {days,...rest}=await previewAppointmentDays(ctx,{...(input.project_id?{project_id:input.project_id}:{}),requests:[{date:input.date}],configuration:input.configuration,...(input.timezone?{timezone:input.timezone}:{})},options);
+  return {...rest,slots:days[0]!.slots};
+}
+/**
+ * Many days of the New appointment dialog at once (GP-471): the catalog and availability's inputs are read once and
+ * every requested date (each with its own `duration_days` in full-day mode) is evaluated from them, with exactly the
+ * slots a preview of that date alone gives. The booking calendar asks for a whole month in one request.
+ */
+export async function previewAppointmentDays(ctx:PlatformAuthContext,input:z.infer<typeof previewDaysSchema>,options:{unstaffed?:'allow'|'block'}={}){
   assertAppointmentDepartmentPermission(ctx,input.configuration,SCHEDULE_VIEW);
   await projectAccess(ctx,input.project_id);
-  const bundle=await readAppointmentCatalog(ctx),catalog=bundle.catalog,config=input.configuration;
-  const resources=bundle.resources.filter(r=>hasResourcePermission(ctx,hasResourcePermission(ctx,'manage_schedule',config)?'manage_schedule':SCHEDULE_VIEW,{department_ids:r.department_ids,branch_id:ctx.branchId}));
-  if(config.department_ids.some(id=>!catalog.departments.some(d=>d.id===id)))throw badRequest('unknown_department','A selected department no longer exists.');
-  if(config.requirements.some(r=>r.department_id&&!config.department_ids.includes(r.department_id)))throw badRequest('department_requirement','Staffing departments must also be selected for this appointment.');
-  const zone=await resolveOrganizationTimezone(ctx.orgId,ctx.branchId||'default',input.timezone);
-  const location=await bookingLocation(ctx,config,input.project_id);
+  const base=input.configuration;
+  const zoneRead=resolveOrganizationTimezone(ctx.orgId,ctx.branchId||'default',input.timezone);
+  const preparing=Promise.all([zoneRead,bookingLocation(ctx,base,input.project_id)]).then(([zone,location])=>prepareAppointmentAvailability(ctx.orgId,ctx.branchId||'default',{project_id:input.project_id,event_type_id:'appointment',duration_minutes:base.duration_minutes,address:location,limit:500},{assignmentPolicy:{allow_unassigned:true,rules:[]},slotMinutes:base.slot_minutes,fullDay:base.timing_mode==='days',timezone:zone}));
+  const [bundle,zone,prepared]=await Promise.all([readAppointmentCatalog(ctx),zoneRead,preparing]);
+  const catalog=bundle.catalog;
+  const resources=bundle.resources.filter(r=>hasResourcePermission(ctx,hasResourcePermission(ctx,'manage_schedule',base)?'manage_schedule':SCHEDULE_VIEW,{department_ids:r.department_ids,branch_id:ctx.branchId}));
+  if(base.department_ids.some(id=>!catalog.departments.some(d=>d.id===id)))throw badRequest('unknown_department','A selected department no longer exists.');
+  if(base.requirements.some(r=>r.department_id&&!base.department_ids.includes(r.department_id)))throw badRequest('department_requirement','Staffing departments must also be selected for this appointment.');
   // How many groups and outside companies the organization has: the dialog says when there are none (GP-85).
   const teams={groups:resources.filter(r=>r.subject_type==='resource_group').length,companies:resources.filter(r=>r.subject_type==='organization_connection').length};
-  const cache=new Map<string,Awaited<ReturnType<typeof appointmentAvailability>>>();
-  const daily=async(date:string)=>{
-    if(!cache.has(date))cache.set(date,await appointmentAvailability(ctx.orgId,ctx.branchId||'default',{project_id:input.project_id,event_type_id:'appointment',start_date:date,end_date:date,duration_minutes:config.duration_minutes,address:location,limit:500},{assignmentPolicy:{allow_unassigned:true,rules:[]},slotMinutes:config.slot_minutes,fullDay:config.timing_mode==='days',timezone:zone}));
+  const cache=new Map<string,ReturnType<typeof evaluateAppointmentAvailability>>();
+  const daily=(date:string)=>{
+    if(!cache.has(date))cache.set(date,evaluateAppointmentAvailability(prepared,{start_date:date,end_date:date,limit:500}));
     return cache.get(date)!;
   };
-  const day=await daily(input.date),slots:JsonObject[]=[];
+  const days=input.requests.map(request=>({date:request.date,...(base.timing_mode==='days'?{duration_days:request.duration_days??base.duration_days}:{}),slots:previewSlots({...base,...(request.duration_days?{duration_days:request.duration_days}:{})},request.date,zone,daily,catalog.departments,resources,options)}));
+  return {ok:true,timezone:zone,staffing:await staffingWithRoles(ctx.orgId,base,catalog.departments,catalog.presets,resources),teams,sales_department_ids:await salesDepartments(catalog.departments,catalog.presets),days};
+}
+/** One date's preview slots from evaluated days (`daily`). */
+function previewSlots(config:AppointmentConfiguration,date:string,zone:string,daily:(date:string)=>ReturnType<typeof evaluateAppointmentAvailability>,departments:ReturnType<typeof defaults>['departments'],resources:JsonObject[],options:{unstaffed?:'allow'|'block'}):JsonObject[]{
+  const day=daily(date),slots:JsonObject[]=[];
   const rule=config.recurrence?{...config.recurrence,end_at:''}:null;
   if(config.timing_mode==='days'){
-    const [y,m,d]=input.date.split('-').map(Number),anchor=zonedInstant(y!,m!,d!,0,0,zone);
+    const [y,m,d]=date.split('-').map(Number),anchor=zonedInstant(y!,m!,d!,0,0,zone);
     let available:Set<string>|null=null,valid=true;
     const starts=Array.from({length:rule?.occurrence_count||1},(_,i)=>rule?occurrenceDate(anchor,rule,i,zone):anchor);
     let previousEnd:Date|null=null;
@@ -211,17 +227,18 @@ export async function previewAppointment(ctx:PlatformAuthContext,input:z.infer<t
       for(let offset=0;offset<config.duration_days;offset++){
         const date=zonedInstant(local.year,local.month,local.day+offset,0,0,zone);
         if(date.getTime()>Date.now()+730*86400000){valid=false;break;}
-        const option=(await daily(dayKey(date,zone))).slots[0];
+        const option=daily(dayKey(date,zone)).slots[0];
         if(!option){valid=false;break;}
         const keys=new Set(list(option.candidates).filter(r=>Number(r.available_units)>0).map(r=>String(r.resource_key)));
         available=available===null?keys:new Set(Array.from(available as Set<string>).filter(k=>keys.has(k)));
       }
       if(!valid)break;
     }
-    const assigned=valid?selectAppointmentResources(config,catalog.departments,resources,available||new Set(),options):null;
+    const assigned=valid?selectAppointmentResources(config,departments,resources,available||new Set(),options):null;
     const end=zonedInstant(y!,m!,d!+config.duration_days,0,0,zone);
-    return {ok:true,timezone:zone,staffing:await staffingWithRoles(ctx.orgId,config,catalog.departments,catalog.presets,resources),teams,sales_department_ids:await salesDepartments(catalog.departments,catalog.presets),slots:[{start_at:anchor.toISOString(),window_end_at:end.toISOString(),available:!!assigned,free:valid?freeCount(config,catalog.departments,resources,available||new Set()):0,label:`${config.duration_days} full day${config.duration_days===1?'':'s'} · ${input.date}`,plan:assigned?{start_at:anchor.toISOString(),end_at:end.toISOString(),resources:assigned}:null}]};
+    return [{start_at:anchor.toISOString(),window_end_at:end.toISOString(),available:!!assigned,free:valid?freeCount(config,departments,resources,available||new Set()):0,label:`${config.duration_days} full day${config.duration_days===1?'':'s'} · ${date}`,plan:assigned?{start_at:anchor.toISOString(),end_at:end.toISOString(),resources:assigned}:null}];
   }
+  const label=new Intl.DateTimeFormat('en-US',{timeZone:zone,hour:'numeric',minute:'2-digit'});
   for(const raw of day.slots){
     const anchor=new Date(String(raw.start_at)),windowEnd=new Date(anchor.getTime()+config.window_minutes*60000);
     const occurrences=Array.from({length:rule?.occurrence_count||1},(_,i)=>rule?occurrenceDate(anchor,rule,i,zone):anchor);
@@ -232,22 +249,21 @@ export async function previewAppointment(ctx:PlatformAuthContext,input:z.infer<t
       const starts=occurrences.map(date=>new Date(date.getTime()+offset*60000));
       for(const start of starts){
         if(dayKey(start,zone)!==dayKey(new Date(start.getTime()+config.duration_minutes*60000-1),zone)){valid=false;break;}
-        const options=await daily(dayKey(start,zone));
+        const options=daily(dayKey(start,zone));
         const slot=options.slots.find(s=>s.start_at===start.toISOString());
         if(!slot){valid=false;break;}
         const keys=new Set(list(slot.candidates).filter(r=>Number(r.available_units)>0).map(r=>String(r.resource_key)));
         available=available===null?keys:new Set(Array.from(available as Set<string>).filter((k:string)=>keys.has(k)));
       }
       if(!valid)continue;
-      const assigned=selectAppointmentResources(config,catalog.departments,resources,available||new Set(),options);
-      const here=freeCount(config,catalog.departments,resources,available||new Set());
+      const assigned=selectAppointmentResources(config,departments,resources,available||new Set(),options);
+      const here=freeCount(config,departments,resources,available||new Set());
       if(here!==null)free=Math.max(free??0,here);
       if(assigned){plan={start_at:starts[0]!.toISOString(),end_at:new Date(starts[0]!.getTime()+config.duration_minutes*60000).toISOString(),resources:assigned};break;}
     }
-    const label=new Intl.DateTimeFormat('en-US',{timeZone:zone,hour:'numeric',minute:'2-digit'});
     slots.push({start_at:anchor.toISOString(),available:!!plan,free,label:config.window_minutes>config.duration_minutes?`${label.format(anchor)} – ${label.format(windowEnd)} arrival`:`${label.format(anchor)}`,window_end_at:windowEnd.toISOString(),plan});
   }
-  return {ok:true,timezone:zone,staffing:await staffingWithRoles(ctx.orgId,config,catalog.departments,catalog.presets,resources),teams,sales_department_ids:await salesDepartments(catalog.departments,catalog.presets),slots};
+  return slots;
 }
 /** A type that needs a project (FM-557) is never booked without one, whatever the booking's copy of it says; a custom
  *  appointment needs one only when it says so. */

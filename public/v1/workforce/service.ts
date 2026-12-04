@@ -52,8 +52,20 @@ export async function workforceConfigurationBundle(orgId: string, branchId = "de
 
 async function hydratedWorkforceUserDocument(orgId: string, documentValue: unknown) {
   const document = asObject(documentValue);
-  const data = asObject(document.data);
   const accessProfile = (await resolveAccessProfile(orgId, document));
+  const { revision, updated_at, ...person } = workforceUserFields(orgId, document);
+  return {
+    ...person,
+    access_profile: (({ organization_structure: _private, ...profile }) => profile)(accessProfile),
+    app_entitlements: accessProfile.app_entitlements,
+    revision,
+    updated_at
+  };
+}
+
+/** Who a person is, without their access profile (the costly part of a workforce user, about 25 ms each). */
+function workforceUserFields(orgId: string, document: JsonObject) {
+  const data = asObject(document.data);
   return {
     id: cleanText(document.id),
     organization_id: cleanText(document.organization_id || orgId),
@@ -73,8 +85,6 @@ async function hydratedWorkforceUserDocument(orgId: string, documentValue: unkno
     assignment_tag_ids: uniqueIds(data.assignment_tag_ids || data.tag_ids),
     permission_overrides: permissionOverrides(data.permission_overrides),
     app_access_overrides: appAccessOverrides(data.app_access_overrides),
-    access_profile: (({ organization_structure: _private, ...profile }) => profile)(accessProfile),
-    app_entitlements: accessProfile.app_entitlements,
     revision: Number(document.revision || 0),
     updated_at: cleanText(document.updated_at)
   };
@@ -92,6 +102,16 @@ export async function listWorkforceUsers(orgId: string, options: JsonObject = {}
   const documents = await listDocuments(orgId, "users");
   return (await Promise.all(documents
     .map(async (document) => (await hydratedWorkforceUserDocument(orgId, document)))))
+    .filter((user) => includeDisabled || !["disabled", "deleted"].includes(cleanText(user.status).toLowerCase()))
+    .filter((user) => !branchId || user.branch_ids.includes(branchId))
+    .sort((left, right) => cleanText(left.name || left.email).localeCompare(cleanText(right.name || right.email)));
+}
+
+/** listWorkforceUsers without access profiles: for callers that only need who someone is, such as availability (GP-471). */
+export async function listWorkforceUserFields(orgId: string, options: JsonObject = {}) {
+  const branchId = cleanText(options.branch_id || options.branchId);
+  const includeDisabled = options.include_disabled === true || cleanText(options.include_disabled) === "1";
+  return (await listDocuments(orgId, "users")).map((document) => workforceUserFields(orgId, asObject(document)))
     .filter((user) => includeDisabled || !["disabled", "deleted"].includes(cleanText(user.status).toLowerCase()))
     .filter((user) => !branchId || user.branch_ids.includes(branchId))
     .sort((left, right) => cleanText(left.name || left.email).localeCompare(cleanText(right.name || right.email)));
@@ -159,7 +179,8 @@ export async function listAssignableResources(orgId: string, branchId: string, o
   const localConnections = connections.filter(connection => !connection.linked_organization_id).map(connection => organizationConnectionAssignableProjection(connection));
   const { externalAssignmentSubjects } = await import("../collaboration/assignments.js");
   const organizationConnections = [...localConnections, ...await externalAssignmentSubjects(orgId, connections, branchId)];
-  const users = (await listWorkforceUsers(orgId, { branch_id: branchId })).map((user) => ({
+  // `lean_users`: people without their access profiles, for callers that never read them (availability, GP-471).
+  const users = (options.lean_users === true ? await listWorkforceUserFields(orgId, { branch_id: branchId }) : await listWorkforceUsers(orgId, { branch_id: branchId })).map((user) => ({
     subject_type: "organization_user",
     resource_kind: "organization_user",
     resource_id: user.id,

@@ -83,9 +83,13 @@
     let generation = 0;
     let destroyed = false;
     const notify = slot => { hidden.value = slot?.start || slot?.start_at || ''; options.onChange?.(slot || null); };
-    const fetchSlots = async date => {
-      const data = await options.loadAvailability(date);
-      return { ...data, slots:(data.slots || []).map(slot => ({...slot, start:slot.start || slot.start_at})) };
+    const normalize = data => ({ ...data, slots:(data.slots || []).map(slot => ({...slot, start:slot.start || slot.start_at})) });
+    const fetchSlots = async date => normalize(await options.loadAvailability(date));
+    // Several dates in one request when the host can (GP-471); null when it cannot or the request fails.
+    const fetchDays = async dates => {
+      if (!options.loadAvailabilityDays) return null;
+      try { return (await options.loadAvailabilityDays(dates.map(date => ({ date })))).map(normalize); }
+      catch { return null; }
     };
     const centerInScroller = (scroller, item, axis = 'x', behavior = 'smooth') => {
       if (!scroller || !item) return;
@@ -156,11 +160,11 @@
         options.onSlots?.(data);
         let available = slots.filter((slot) => slot.available || slot.hasAvailability);
         if (!available.length && autoAdvance) {
-          for (let offset = 1; offset <= 14; offset += 1) {
-            const nextDate = new Date();
-            nextDate.setDate(nextDate.getDate() + offset);
-            const nextDateText = localDateInput(nextDate);
-            const nextData = await fetchSlots(nextDateText);
+          const nextDates = Array.from({ length:14 }, (_, index) => localDateInput(addDays(new Date(), index + 1)));
+          const batch = await fetchDays(nextDates);
+          if (destroyed || request !== generation) return;
+          for (const [index, nextDateText] of nextDates.entries()) {
+            const nextData = batch ? batch[index] : await fetchSlots(nextDateText);
             if (destroyed || request !== generation) return;
             const nextAvailable = (Array.isArray(nextData.slots) ? nextData.slots : []).filter((slot) => slot.available || slot.hasAvailability);
             if (nextAvailable.length) {
@@ -202,6 +206,15 @@
     const utc=date=>{const [y,m,d]=date.split('-').map(Number);return Date.UTC(y,m-1,d);};
     const length=date=>Math.round((utc(date)-utc(start))/86400000)+1;
     const caption=date=>dateFromInput(date).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
+    // The month's dates in one request (GP-471): each answer fills the cache that available() reads. When the request
+    // fails its dates are left out of the cache and asked one by one as before.
+    async function preload(wanted){
+      for(let i=0;i<wanted.length;i+=100){
+        const chunk=wanted.slice(i,i+100),pending=Promise.resolve().then(()=>options.loadAvailabilityDays(chunk.map(({date,count})=>({date,days:count}))));
+        chunk.forEach(({key},index)=>{const one=pending.then(list=>(list[index].slots||[]).find(s=>s.available||s.hasAvailability)||null).catch(error=>{cache.delete(key);throw error;});one.catch(()=>{});cache.set(key,one);});
+        const list=await pending.catch(()=>null);if(list?.[0])options.onSlots?.(list[0]);
+      }
+    }
     async function available(date,count){const key=date+':'+count;if(!cache.has(key)){const pending=Promise.resolve().then(()=>options.loadAvailability(date,count)).then(data=>{options.onSlots?.(data);return (data.slots||[]).find(s=>s.available||s.hasAvailability)||null;}).catch(error=>{cache.delete(key);throw error;});cache.set(key,pending);}return cache.get(key);}
     function header(){ $('[data-range-start]').textContent=picked?caption(start):'Choose date';$('[data-range-end]').textContent=picked?caption(end()):'Choose date';wrap.querySelectorAll('[data-range-field]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.rangeField===field))); }
     // A click places the edge being chosen, then moves on like any range picker (GP-175): a start hands over to End, an end back to Start.
@@ -220,6 +233,12 @@
       const dates=calendarDays(localDateInput(month)).slice(0,Math.ceil((new Date(month.getFullYear(),month.getMonth(),1).getDay()+new Date(month.getFullYear(),month.getMonth()+1,0).getDate())/7)*7);$('[data-range-grid]').innerHTML=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<span class="fm-range-dow">${d}</span>`).join('')+dates.map(d=>{const date=localDateInput(d),valid=d.getMonth()===month.getMonth()&&date>=today&&(field==='start'||(picked&&length(date)<=31));return `<button type="button" data-range-date="${date}" ${valid?'':'disabled'} class="${valid?'pending':'outside'}" aria-label="${esc(d.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}">${d.getDate()}</button>`;}).join('');paint();
       const queue=[...wrap.querySelectorAll('[data-range-date]:not(:disabled)')];queue.forEach(b=>{b.disabled=true;b.onclick=()=>choose(b.dataset.rangeDate);});
       if(options.unavailableMessage){$('[data-range-loading]').textContent='';$('[data-range-status]').textContent=options.unavailableMessage;return;}
+      if(options.loadAvailabilityDays){
+        const wanted=[],want=(date,count)=>{const key=date+':'+count;if(!cache.has(key)&&!wanted.some(w=>w.key===key))wanted.push({key,date,count});};
+        for(const b of queue){const date=b.dataset.rangeDate,asEnd=field==='end'&&date>=start;want(asEnd?start:date,asEnd?length(date):days);if(!asEnd&&days>1)want(date,1);}
+        if(wanted.length)await preload(wanted);
+        if(disposed||ticket!==epoch)return;
+      }
       let failures=0,found=0;
       // A day placed as the start is never blocked by the range already chosen (GP-181): it is open when a team can start
       // there, even where the current length would run into a day nobody works. The end placed next sets the length.
