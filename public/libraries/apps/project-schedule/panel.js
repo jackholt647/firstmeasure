@@ -33,6 +33,11 @@
   let projectMobilePickerMonth = scheduleAnchorDate.getMonth();
   let projectMobilePickerYear = scheduleAnchorDate.getFullYear();
   let projectMobileControlsDocHandler = null;
+  // GP-479: the "to place" column: null follows its default (open while anything is listed), true/false is the
+  // person's choice from the header; on a phone it is a bottom sheet (open or not, and closing for its exit motion).
+  let schedulePlaceColumnChoice = null;
+  let schedulePlaceSheetOpen = false;
+  let schedulePlaceSheetClosing = false;
   let scheduleDraft = null;
   let schedulePreferredSalesUserId = '';
   let workScheduleDrafts = new Map();
@@ -158,7 +163,7 @@
       .r-schedule-panel.work-mode .r-schedule-calendar.work-calendar{container-type:inline-size}
       @container (max-width:980px){.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-time-grid,.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-all-day-grid{min-width:100%!important;grid-template-columns:56px repeat(var(--prs-days,7),minmax(0,1fr))}.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-day-head,.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-all-day-cell,.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-slot{min-width:0}.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-day-head{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-day-head-desktop{display:none}.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-day-head-mobile{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:10px;line-height:1.05}.r-schedule-panel .prs-wrap:not(.mobile-layout) .prs-day-head-mobile strong{font-size:12px}}.r-schedule-panel .r-schedule-calendar input,.r-schedule-panel .r-schedule-calendar textarea{-webkit-user-select:text;user-select:text}
       .r-schedule-view-switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-      .r-schedule-new-appointment{height:38px;padding:0 12px;border:0;border-radius:12px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}.r-schedule-new-appointment:hover{filter:brightness(.95)}.r-schedule-new-appointment i{margin-right:4px;font-size:10px}
+      .r-schedule-new-appointment{height:32px;padding:0 12px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}.r-schedule-new-appointment:hover{filter:brightness(.95)}.r-schedule-new-appointment i{margin-right:4px;font-size:10px}
       .r-schedule-panel.widget{height:100%;min-height:0;padding:0;gap:0;background:#fff}.r-schedule-panel.widget .r-schedule-head{flex-wrap:wrap;align-items:center;row-gap:6px;margin:0;padding:6px 8px;border-bottom:1px solid rgba(15,23,42,.08)}
       .r-schedule-panel.widget .r-schedule-head>div:first-child{flex:1 1 auto;min-width:0}.r-schedule-panel.widget .r-schedule-range-label{margin:0;font-size:12px;font-weight:700;color:#344054;white-space:nowrap}
       .r-schedule-panel.widget .r-schedule-view-switch{gap:4px}.r-schedule-panel.widget .r-schedule-view-group{padding:2px;border-radius:9px}.r-schedule-panel.widget .r-schedule-view-label{display:none}
@@ -292,6 +297,28 @@
       .r-schedule-waiting .r-schedule-placement-banner.is-compact{margin:0 0 0 auto;flex:0 0 auto;padding:2px 4px 2px 10px;gap:8px;border-radius:999px;font-size:11px;white-space:nowrap}
       .r-schedule-waiting .r-schedule-placement-banner.is-compact .r-schedule-placement-cancel{height:22px;padding:0 8px;font-size:11px}
       .r-schedule-panel.widget .r-schedule-waiting{padding:4px 8px}
+      /* GP-479: the shared header (schedule-header.js) over the calendar with no gutter around it, and what waits
+       * to be placed in a column at the right edge (a bottom sheet on a phone), as in the global Scheduling tab. */
+      .r-schedule-panel:not(.widget){padding:0;gap:0;background:#fff}
+      .r-schedule-panel.work-mode:not(.widget){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto minmax(0,1fr)}
+      .r-schedule-panel.work-mode:not(.widget)>*{grid-column:1;min-width:0}
+      .r-schedule-panel.work-mode:not(.widget)>.psh{grid-column:1/-1;grid-row:1}
+      .r-schedule-panel.work-mode:not(.widget)>.r-schedule-place{grid-column:2;grid-row:2/-1}
+      .r-schedule-panel.work-mode:not(.widget)>.r-schedule-calendar{grid-row:-2/-1}
+      .r-schedule-panel:not(.widget)>.r-schedule-placement-banner{margin:8px 10px}
+      .r-schedule-header .r-schedule-sub{color:#667085;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .r-schedule-place{display:flex;flex-direction:column;gap:8px;width:260px;min-height:0;padding:10px 10px 14px;border-left:1px solid rgba(15,23,42,.08);background:#f8fafc;overflow:hidden;box-sizing:border-box}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting{flex:1 1 auto;flex-direction:column;align-items:stretch;gap:8px;min-height:0;padding:0;border:0;background:transparent;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-family{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:4px 0;padding:6px;border-radius:12px;background:#fff}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-family>:first-child{grid-column:1/-1}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-entry{display:flex;align-items:stretch;width:100%;min-width:0}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-entry>.r-schedule-waiting-item{flex:1 1 auto;width:auto;min-width:0}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-entry>.r-schedule-waiting-days{height:auto}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-branch{width:8px;height:13px;margin:0 0 0 7px}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-item{justify-content:flex-start;width:100%;max-width:none;height:30px;border-radius:9px;touch-action:pan-y}
+      :is(.r-schedule-place,.r-schedule-place-sheet) .r-schedule-waiting-item.is-child{height:26px;max-width:none}
+      .r-schedule-place-sheet .r-schedule-waiting-item{height:40px;font-size:12.5px}.r-schedule-place-sheet .r-schedule-waiting-item.is-child{height:34px}
+      @media(max-width:720px){.r-schedule-panel.work-mode:not(.scheduling-mode)>.psh,.r-schedule-panel:not(.work-mode)>.psh{display:none}.r-schedule-panel>.r-schedule-place{display:none}}
       .r-schedule-panel.r-schedule-saving{cursor:progress}.r-schedule-panel.r-schedule-saving [data-prs-confirm],.r-schedule-panel.r-schedule-saving [data-psv-draft-confirm],.r-schedule-panel.r-schedule-saving [data-schedule-draft-confirm]{pointer-events:none;opacity:.5}
       .r-schedule-panel.r-schedule-view-only .prs-assignee{cursor:default}.r-schedule-panel.r-schedule-view-only .prs-assignee:after{display:none}.r-schedule-panel.r-schedule-view-only .prs-assignee:hover{background:transparent}
       .r-schedule-panel .r-schedule-sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -1586,6 +1613,8 @@
     rootEl?.querySelectorAll('[data-schedule-waiting]').forEach((button) => {
       button.addEventListener('click', async () => {
         if (button.__scheduleDragged) return;
+        // Chosen in the phone's sheet: the sheet gives the calendar back for the day to be picked.
+        if (button.closest('.r-schedule-place-sheet')) { schedulePlaceSheetOpen = false; schedulePlaceSheetClosing = false; }
         const id = String(button.dataset.scheduleWaiting || '');
         if (!id || !(await confirmDiscardPlacementDraft(id))) return;
         focusMaterialDelivery({ event_id:id });
@@ -1604,6 +1633,8 @@
   function bindScheduleWaitingDrag(button){
     button.addEventListener('pointerdown', (down) => {
       if (down.button !== 0 || scheduleWaitingDragging || !canEditSchedule()) return;
+      // The phone's sheet covers the calendar: an item there is chosen with a tap, then placed with a tap on a day.
+      if (down.pointerType !== 'mouse' && button.closest('.r-schedule-place-sheet')) return;
       const id = String(button.dataset.scheduleWaiting || '');
       const requested = projectProductionEvents().find((item) => String(item.id || '') === id);
       if (!requested) return;
@@ -1656,9 +1687,9 @@
         drag.x = event.clientX;
         drag.y = event.clientY;
         if (!drag.started) {
-          // A sideways swipe on a phone scrolls the strip instead.
-          if (drag.touch && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) return finish(null);
-          if (drag.touch ? Math.abs(dy) < 10 : Math.hypot(dx, dy) < 6) return;
+          // A swipe along the column scrolls it instead; a pull out of it, toward the calendar, drags (GP-479).
+          if (drag.touch && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return finish(null);
+          if (drag.touch ? Math.abs(dx) < 10 : Math.hypot(dx, dy) < 6) return;
           begin();
         }
         if (event.cancelable) event.preventDefault();
@@ -3504,6 +3535,7 @@
       pickerMonth: projectMobilePickerMonth,
       pickerYear: projectMobilePickerYear,
       years: projectMobileYearChoices(),
+      trailingHtml: schedulePhoneToolsHtml(),
       attributes: {
         viewMenu:'data-project-mobile-view-menu',
         view:'data-project-mobile-view',
@@ -3644,13 +3676,129 @@
       ...(projectGanttViewEnabled() || surfaceActive('gantt') ? [['gantt', ganttLabel]] : [])
     ];
     return `<div class="r-schedule-view-switch">
-      ${canEditSchedule() && !scheduleIsWidget() ? '<button type="button" class="r-schedule-new-appointment" data-project-new-appointment data-new-appointment><i class="fas fa-plus" aria-hidden="true"></i> Appointment</button>' : ''}
+      ${canEditSchedule() && !scheduleIsWidget() ? `<button type="button" class="r-schedule-new-appointment" data-project-new-appointment data-new-appointment><i class="fas fa-plus" aria-hidden="true"></i> ${escapeHtml(window.PlatformScheduleHeader?.words?.newEvent?.() || 'New event')}</button>` : ''}
       ${String(isScheduling && !isGantt ? `<span class="r-schedule-view-group target"><span class="r-schedule-view-label">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_fc05a804bd034c","Schedule") ?? "Schedule")}</span>${targetButton('production', escapeHtml(terminology('scheduling.production_view', 'Production')))}${targetButton('sales', escapeHtml(terminology('scheduling.sales_view', 'Sales')))}</span>` : '')}
       ${String(isGantt ? (!canEditSchedule() ? '' : `<span class="r-schedule-view-group"><button type="button" class="r-schedule-view-btn" data-gantt-add-group><i class="fas fa-layer-group"></i> Add section</button></span>`) : `<span class="r-schedule-view-group ${isScheduling ? 'scheduling' : ''}"><span class="r-schedule-view-label">${isScheduling ? escapeHtml(routingLabel) : 'Calendar'}</span>${modes.map(button).join('')}</span>`)}
       ${String(!isScheduling && !isGantt ? `<span class="r-schedule-view-group others"><button type="button" class="r-schedule-view-btn icon ${scheduleShowOtherProjects ? 'active' : ''}" data-schedule-show-others aria-pressed="${scheduleShowOtherProjects ? 'true' : 'false'}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_c0c4660a17eb91","Show other projects") ?? "Show other projects")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_c0c4660a17eb91","Show other projects") ?? "Show other projects")}"><i class="fas ${scheduleShowOtherProjects ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i></button></span>` : '')}
       ${String(surfaces.length > 1 ? `<span class="r-schedule-view-group surface">${surfaces.map(([id, label]) => surfaceButton(id, escapeHtml(label))).join('')}</span>` : '')}
       <span class="r-schedule-view-group navigation"><button type="button" class="r-schedule-anchor-nav" data-schedule-anchor-nav="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_bb31fd73cbfe3b","Previous") ?? "Previous")}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button><button type="button" class="r-schedule-anchor-nav today" data-schedule-anchor-nav="0">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_23929ba4ba84dd","Today") ?? "Today")}</button><button type="button" class="r-schedule-anchor-nav" data-schedule-anchor-nav="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_5e03a7c216f500","Next") ?? "Next")}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button></span>
     </div>`;
+  }
+
+  /* GP-479: the Schedule tab's header is the shared schedule header (PlatformScheduleHeader, also the global
+   * Scheduling tab's): the date range as the title, then ‹ Today ›, the views, Calendar / Routing / Timeline, the
+   * "Show other projects" toggle, New event and the "to place" column's toggle. Every control keeps the data
+   * attribute bindScheduleViewSwitch binds. The widget form (another app's tab) keeps its compact head. */
+  function scheduleHeaderTitle(){
+    if (scheduleViewMode === 'gantt') return window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline';
+    return scheduleRangeLabel({ long:true }).replace(' – ', ' - ');
+  }
+  function scheduleHeaderHtml({ sub = '' } = {}){
+    const Header = window.PlatformScheduleHeader;
+    if (scheduleIsWidget() || typeof Header?.html !== 'function') {
+      const widget = scheduleIsWidget();
+      return `<div class="r-schedule-head">
+        <div>
+          ${widget ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : `<h2 class="r-schedule-title">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_fc05a804bd034c","Schedule") ?? "Schedule")}${String(scheduleRangeLabel() ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : '')}</h2>`}
+          ${sub && !widget ? `<div class="r-schedule-sub" title="${escapeHtml(sub)}">${String(escapeHtml(sub))}</div>` : ''}
+        </div>
+        <div class="r-schedule-head-actions">${String(scheduleViewSwitchHtml())}</div>
+      </div>`;
+    }
+    const terminology = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
+    const isScheduling = scheduleIsSchedulingView();
+    const isGantt = scheduleViewMode === 'gantt';
+    const routingLabel = terminology('scheduling.routing_view', window.PlatformScheduling?.labelFor?.(scheduleCachedConfig, 'ui', 'routing_mode') || 'Routing');
+    const surfaceActive = (id) => id === 'gantt' ? isGantt : (id === 'scheduling' ? isScheduling && !isGantt : !isScheduling && !isGantt);
+    const shortDays = scheduleShortRangeDays();
+    const views = isGantt ? [] : (isScheduling
+      ? [['scheduling-week', 'Daily'], ['scheduling-day', 'Hourly']]
+      : [['day', terminology('scheduling.day_view', 'Day'), 'D'], ['4day', terminology('scheduling.four_day_view', `${shortDays} Day`), `${shortDays}D`], ['week', terminology('scheduling.week_view', 'Week'), 'W'], ['month', terminology('scheduling.month_view', 'Month'), 'M']]
+    ).map(([id, label, short]) => ({ id, label, short, active:scheduleViewMode === id || (id === 'scheduling-week' && scheduleViewMode === 'scheduling'), attrs:`data-schedule-view="${id}"` }));
+    const target = (id, label) => `<button type="button" aria-pressed="${scheduleSchedulingTarget === id ? 'true' : 'false'}" data-schedule-target="${id}">${escapeHtml(label)}</button>`;
+    const extraHtml = isGantt
+      ? (canEditSchedule() ? `<button type="button" class="psh-btn" data-gantt-add-group><i class="fas fa-layer-group" aria-hidden="true"></i>Add section</button>` : '')
+      : (isScheduling ? `<span class="psh-group" role="group">${target('production', terminology('scheduling.production_view', 'Production'))}${target('sales', terminology('scheduling.sales_view', 'Sales'))}</span>` : '');
+    // Routing and Timeline are organization features (scheduling.routing, scheduling.gantt); with neither on there is nothing to switch to (FM-618).
+    const surfaces = [
+      { id:'calendar', label:terminology('scheduling.calendar_view', 'Calendar'), icon:'fa-calendar-days' },
+      ...(projectRoutingViewEnabled() || surfaceActive('scheduling') ? [{ id:'scheduling', label:routingLabel, icon:'fa-route' }] : []),
+      ...(projectGanttViewEnabled() || surfaceActive('gantt') ? [{ id:'gantt', label:terminology('scheduling.gantt_view', 'Timeline'), icon:'fa-bars-staggered' }] : [])
+    ].map((surface) => ({ ...surface, active:surfaceActive(surface.id), attrs:`data-schedule-surface="${surface.id}"` }));
+    const placeCount = schedulePlaceColumnShown() ? scheduleWaitingItems().filter((event) => !materialEventIsScheduled(event)).length : 0;
+    return Header.html({
+      className:'r-schedule-header',
+      title:scheduleHeaderTitle(),
+      statusHtml:sub ? `<span class="r-schedule-sub" title="${escapeHtml(sub)}">${escapeHtml(sub)}</span>` : '',
+      nav:{ prev:'data-schedule-anchor-nav="-1"', today:'data-schedule-anchor-nav="0"', next:'data-schedule-anchor-nav="1"' },
+      views,
+      extraHtml,
+      surfaces,
+      // The project's own toggle slot: other projects show on the calendar views only.
+      toggles:!isScheduling && !isGantt ? [Header.otherProjectsToggle({ on:scheduleShowOtherProjects })] : [],
+      // Booking stays the project's (openProjectBooking); a guide finds the button by both attributes (FM-597).
+      newEvent:canEditSchedule() ? { attrs:'data-project-new-appointment data-new-appointment' } : null,
+      column:schedulePlaceColumnShown() ? { open:!schedulePlaceColumnFolded(), count:placeCount, attrs:'data-schedule-place-toggle' } : null
+    });
+  }
+  // The phone form: the same controls after the phone toolbar's view menu, month and ‹ ›.
+  function schedulePhoneToolsHtml(){
+    const Header = window.PlatformScheduleHeader;
+    if (scheduleIsWidget() || typeof Header?.phoneToolsHtml !== 'function') return '';
+    const placeCount = schedulePlaceColumnShown() ? scheduleWaitingItems().filter((event) => !materialEventIsScheduled(event)).length : 0;
+    return Header.phoneToolsHtml({
+      toggles:scheduleIsSchedulingView() || scheduleViewMode === 'gantt' ? [] : [Header.otherProjectsToggle({ on:scheduleShowOtherProjects })],
+      column:schedulePlaceColumnShown() ? { open:schedulePlaceSheetOpen, count:placeCount, attrs:'data-schedule-place-toggle' } : null,
+      newEvent:canEditSchedule() ? { attrs:'data-project-new-appointment data-new-appointment' } : null
+    });
+  }
+  // The column lists this project's work to place, for whoever may place it (the calendar views, not Routing or Timeline).
+  function schedulePlaceColumnShown(){
+    return !scheduleIsWidget() && !scheduleIsSchedulingView() && scheduleViewMode !== 'gantt' && canEditSchedule() && scheduleWaitingItems().length > 0;
+  }
+  function schedulePlaceColumnFolded(){
+    return schedulePlaceColumnChoice === false;
+  }
+  function schedulePlaceColumnHtml(){
+    if (!schedulePlaceColumnShown()) return '';
+    const list = scheduleWaitingStripHtml();
+    const count = scheduleWaitingItems().filter((event) => !materialEventIsScheduled(event)).length;
+    const head = window.PlatformScheduleHeader?.columnHeadHtml?.({ count }) || '';
+    // A phone lists it in the bottom sheet instead (schedulePlaceSheetHtml).
+    if (schedulePhoneLayout()) return '';
+    return schedulePlaceColumnFolded() ? '' : `<aside class="r-schedule-place" aria-label="${escapeHtml(window.PlatformScheduleHeader?.words?.toPlace?.() || 'To place')}">${head}${list}</aside>`;
+  }
+  function schedulePlaceSheetHtml(){
+    if (!schedulePlaceSheetOpen || !schedulePhoneLayout() || !schedulePlaceColumnShown()) return '';
+    return window.PlatformScheduleHeader?.sheetHtml?.({
+      closing:schedulePlaceSheetClosing,
+      className:'r-schedule-place-sheet',
+      backdropAttrs:'data-schedule-place-backdrop',
+      closeAttrs:'data-schedule-place-close',
+      body:scheduleWaitingStripHtml()
+    }) || '';
+  }
+  function closeSchedulePlaceSheet(){
+    if (!schedulePlaceSheetOpen || schedulePlaceSheetClosing) return;
+    schedulePlaceSheetClosing = true;
+    $('#rSchedulePanel')?.querySelector('.psh-sheet-backdrop')?.classList.add('closing');
+    setTimeout(() => {
+      schedulePlaceSheetOpen = false;
+      schedulePlaceSheetClosing = false;
+      $('#rSchedulePanel')?.querySelector('.psh-sheet-backdrop')?.remove();
+      $('#rSchedulePanel')?.querySelectorAll('[data-schedule-place-toggle]').forEach((button) => button.setAttribute('aria-pressed', 'false'));
+    }, 180);
+  }
+  function bindScheduleHeader(rootEl){
+    rootEl.querySelectorAll('[data-schedule-place-toggle]').forEach((button) => button.addEventListener('click', () => {
+      if (schedulePhoneLayout()) {
+        if (schedulePlaceSheetOpen) { closeSchedulePlaceSheet(); return; }
+        schedulePlaceSheetOpen = true;
+      } else schedulePlaceColumnChoice = schedulePlaceColumnFolded();
+      renderSchedulePanel();
+    }));
+    rootEl.querySelector('[data-schedule-place-close]')?.addEventListener('click', () => closeSchedulePlaceSheet());
+    rootEl.querySelector('[data-schedule-place-backdrop]')?.addEventListener('click', (event) => { if (event.target === event.currentTarget) closeSchedulePlaceSheet(); });
   }
 
   let bookingBundle;
@@ -3663,7 +3811,8 @@
     await window.FirstMateBooking.open({orgId:cfg.userOrgId,projectId:project.id,lockProject:true,onBooked:async()=>{await refreshProjectFromServer({render:false});scheduleRecurringSeries=[];await loadRecurringSeries({refresh:true});renderSchedulePanel();}});
   }
   function bindScheduleViewSwitch(rootEl){
-    rootEl.querySelector('[data-schedule-show-others]')?.addEventListener('click', () => setScheduleShowOtherProjects(!scheduleShowOtherProjects));
+    // The shared header draws it on the desktop row and in the phone toolbar (GP-479): bind each.
+    rootEl.querySelectorAll('[data-schedule-show-others]').forEach((button) => button.addEventListener('click', () => setScheduleShowOtherProjects(!scheduleShowOtherProjects)));
     rootEl.querySelector('[data-project-new-appointment]')?.addEventListener('click',()=>openProjectBooking().catch(error=>showToast('Could not open booking',error.message,false)));
     rootEl.querySelectorAll('[data-schedule-anchor-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -6367,17 +6516,17 @@
     const homeView = [scheduleViewMode, isScheduling, scheduleSchedulingTarget, scheduleSchedulingMode(), scheduleLocalDate(scheduleAnchorDate), widget, scheduleTouchLayout()].join('|');
     const homeMount = panel.querySelector(':scope > .work-calendar');
     const keepMount = scheduleKeepCalendarMount || (!!homeMount && panel.__scheduleHomeMount === homeMount && panel.__scheduleHomeView === homeView);
+    // GP-479: the shared header, then (on a desktop) the calendar with the "to place" column at its right; a phone
+    // lists what waits in a bottom sheet the header opens.
+    const placeColumn = schedulePlaceColumnHtml();
+    panel.classList.toggle('has-place-column', !!placeColumn);
     const added = replaceSchedulePanelHtml(panel, `
-      <div class="r-schedule-head">
-        <div>
-          ${widget ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : `<h2 class="r-schedule-title">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_fc05a804bd034c","Schedule") ?? "Schedule")}${String(scheduleRangeLabel() ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : '')}</h2>`}
-        </div>
-        <div class="r-schedule-head-actions">${String(scheduleViewSwitchHtml())}</div>
-      </div>
+      ${String(scheduleHeaderHtml())}
       ${String(isScheduling ? '' : projectMobileToolbarHtml())}
-      ${String(scheduleWaitingStripHtml())}
       ${String(schedulePlacementBannerHtml())}
+      ${String(placeColumn)}
       <div class="r-schedule-calendar work-calendar"></div>
+      ${String(schedulePlaceSheetHtml())}
     `, keepMount);
     panel.__scheduleHomeMount = panel.querySelector(':scope > .work-calendar');
     panel.__scheduleHomeView = homeView;
@@ -6385,6 +6534,7 @@
     const scopes = added ? added.filter((node) => !node.classList?.contains('work-calendar')).map(scheduleBindingScope) : [panel];
     scopes.forEach((scope) => {
       bindScheduleViewSwitch(scope);
+      bindScheduleHeader(scope);
       bindSchedulePlacementBanner(scope);
       bindScheduleWaitingStrip(scope);
       // Closing without adding hands focus back to the (possibly redrawn) button.
@@ -6561,19 +6711,15 @@
           ? (existingEvent ? 'Move or assign this project appointment.' : 'Click a calendar slot to place a new sales appointment.')
           : 'Select an appointment to move it, or use New to add another sales appointment.')
       : '';
+    panel.classList.remove('has-place-column');
     panel.innerHTML = `
-      <div class="r-schedule-head">
-        <div>
-          ${widget ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : `<h2 class="r-schedule-title">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_fc05a804bd034c","Schedule") ?? "Schedule")}${String(scheduleRangeLabel() ? `<span class="r-schedule-range-label" title="${escapeHtml(scheduleRangeLabel({ long:true }))}">${escapeHtml(scheduleRangeLabel())}</span>` : '')}</h2>`}
-          ${scheduleSub && !widget ? `<div class="r-schedule-sub" title="${escapeHtml(scheduleSub)}">${String(escapeHtml(scheduleSub))}</div>` : ''}
-        </div>
-        <div class="r-schedule-head-actions">${String(scheduleViewSwitchHtml())}</div>
-      </div>
+      ${String(scheduleHeaderHtml({ sub:scheduleSub }))}
       ${String(scheduleIsSchedulingView() ? '' : projectMobileToolbarHtml())}
       ${String(schedulePlacementBannerHtml())}
       <div class="r-schedule-calendar"><div class="r-schedule-loading"><i class="fas fa-circle-notch fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_1d56a895701e1c","&nbsp; Loading calendar...") ?? "&nbsp; Loading calendar...")}</div></div>
     `;
     bindScheduleViewSwitch(panel);
+    bindScheduleHeader(panel);
     bindSchedulePlacementBanner(panel);
     if (scheduleIsSchedulingView()) clearProjectMobileControls();
     else bindProjectMobileToolbar(panel);

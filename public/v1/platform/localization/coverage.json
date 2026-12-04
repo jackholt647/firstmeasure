@@ -2153,6 +2153,13 @@
       "edits": 6
     },
     {
+      "file": "public/libraries/platform-schedule-view/schedule-header.js",
+      "namespace": "platform-schedule-view",
+      "references": 14,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-scheduling/platform-scheduling.js",
       "namespace": "platform-scheduling",
       "references": 17,

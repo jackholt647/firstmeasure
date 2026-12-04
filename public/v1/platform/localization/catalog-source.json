@@ -8032,7 +8032,8 @@
     },
     "m_8441977801a24a": "1 day",
     "m_c0c4660a17eb91": "Show other projects",
-    "m_706382522db0c5": "Unlock this item before changing how long it runs."
+    "m_706382522db0c5": "Unlock this item before changing how long it runs.",
+    "m_29c41c89d5fb81": "Add section"
   },
   "projects": {
     "m_f6128467e18fe0": "Note:",
@@ -16320,7 +16321,18 @@
       "format": "icu"
     },
     "m_8441977801a24a": "1 day",
-    "m_a7e16b714f986f": "How many days"
+    "m_a7e16b714f986f": "How many days",
+    "m_b33a6c1de6132d": "New event",
+    "m_09d2ce75222919": "To place",
+    "m_cdb081a86dd93c": "Show what is waiting to be placed",
+    "m_6804c109e7c6ba": "Hide what is waiting to be placed",
+    "m_570d421382fbed": "Departments",
+    "m_a99f089bfd8ec8": "Calendar views",
+    "m_3742924668fb10": "Close",
+    "m_2cb5f708daae7f": "Other projects",
+    "m_c0c4660a17eb91": "Show other projects",
+    "m_a95b910c2fc5aa": "Hide other projects",
+    "m_c84f58ddcb713c": "Nothing waiting to be placed"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Close",

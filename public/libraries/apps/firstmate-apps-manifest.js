@@ -351,7 +351,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('project-schedule/panel.js', '20261204-gp476b')]
+      bundles: [versionedBundle('project-schedule/panel.js', '20261204-gp476c')]
     },
     {
       id: 'project.comms',
@@ -398,7 +398,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
-      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261201-gp440')]
+      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261204-gp479')]
     },
     {
       id: 'portal.training',
