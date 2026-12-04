@@ -111,6 +111,12 @@
   let ganttShownDocHandler = null;
   let ganttZoomPersistTimer = null;
   let schedulePrefsApplied = false;
+  // GP-494: the link named the view / Show chips, or the person changed
+  // view, chips or the waiting column since the tab opened; the account copy
+  // read after load then leaves them alone.
+  let routeNamedView = false;
+  let routeNamedTypes = false;
+  let scheduleStateTouched = false;
   let routeSpecifiedView = false;
   let defaultViewApplied = false;
   let mobileRoutingPane = 'sales';
@@ -1032,29 +1038,71 @@
   function localSchedulePreferences(){
     try { return JSON.parse(window.localStorage?.getItem(SCHEDULE_USER_PREFS_KEY) || '{}') || {}; } catch (error) { return {}; }
   }
+  /* GP-494: the person's own scheduling settings. The account copy (their org
+   * user record, which the portal's session user carries from the first
+   * paint, and the directory row once loaded) wins; this browser's copy
+   * covers settings the account could not store, and the older per-browser
+   * view/types keys are read once for people who chose them before. */
+  function schedulePreferences(){
+    const local = localSchedulePreferences();
+    const legacy = {};
+    const legacyView = readSchedulePref(SCHEDULE_VIEW_PREF_KEY);
+    if (legacyView) legacy.view = legacyView;
+    const legacyTypes = readSchedulePref(SCHEDULE_TYPES_PREF_KEY);
+    if (legacyTypes) legacy.types = legacyTypes;
+    const session = window.Portal?.currentUser?.user?.preferences?.scheduling;
+    const listed = users.length ? currentUserDoc()?.preferences?.scheduling : null;
+    return { ...legacy, ...local, ...(session && typeof session === 'object' ? session : {}), ...(listed && typeof listed === 'object' ? listed : {}) };
+  }
+  // The remembered Show chips; '' (never chosen) means all of them.
+  function rememberedScheduleTypes(prefs = schedulePreferences()){
+    return typeof prefs.types === 'string' ? scheduleTypesFromRoute(prefs.types) : null;
+  }
   function applyUserSchedulePreferences(){
     if (schedulePrefsApplied) return;
     const me = currentUserDoc();
     const local = localSchedulePreferences();
     if (!me && !Object.keys(local).length) return;
     schedulePrefsApplied = true;
-    // The account copy wins; this browser's copy covers settings the account
-    // could not store.
-    const prefs = { ...local, ...(me?.preferences?.scheduling || {}) };
+    const prefs = schedulePreferences();
     if (typeof prefs.live_travel === 'boolean') appointmentScheduleLiveTravel = prefs.live_travel;
     if (typeof prefs.production_live_travel === 'boolean') productionLiveTravel = prefs.production_live_travel;
     if (typeof prefs.production_vehicles === 'boolean') productionVehiclesVisible = prefs.production_vehicles;
     if (Number(prefs.gantt_zoom) > 0) ganttZoomPxPerDay = Number(prefs.gantt_zoom);
     if (['project', 'resource'].includes(clean(prefs.gantt_group_by))) ganttGroupBy = clean(prefs.gantt_group_by);
+    // View and Show chips were chosen at mount from what was known then; the
+    // account copy read since (another device's choice) replaces them unless
+    // the link named them or the person has already changed them here.
+    if (!scheduleStateTouched) {
+      const view = clean(prefs.view);
+      if (!routeNamedView && scheduleViewAllowed(view) && view !== viewMode) {
+        viewMode = view;
+        routeSpecifiedView = true;
+        if (viewMode === 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
+        syncScheduleRoute({ scheduleView:viewMode, date:routeDate() }, { history:'replace', source:'schedule-preferences', ownedKeys:['scheduleView','date'] });
+      }
+      const types = routeNamedTypes ? null : rememberedScheduleTypes(prefs);
+      if (types && types.join(',') !== activeScheduleTypes().join(',')) {
+        applyScheduleTypes(types);
+        syncScheduleRoute({ scheduleType:scheduleTypeRouteValue() }, { history:'replace', source:'schedule-preferences', ownedKeys:['scheduleType'] });
+      }
+      if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
+    }
   }
   /* Saves the signed-in person's own scheduling view settings (their own
    * user record's preferences — every member may write those), and keeps a
    * copy in this browser. A refused save is not retried for the session. */
   async function persistSchedulePreference(patch = {}){
+    // The whole scheduling object is sent (the server merges per top-level
+    // preference), so it starts from every copy known, not only the
+    // directory row, which may not carry preferences for this person.
+    const scheduling = { ...schedulePreferences(), ...patch };
     try { window.localStorage?.setItem(SCHEDULE_USER_PREFS_KEY, JSON.stringify({ ...localSchedulePreferences(), ...patch })); } catch (error) {}
+    const sessionUser = window.Portal?.currentUser?.user;
+    if (sessionUser && typeof sessionUser === 'object') sessionUser.preferences = { ...(sessionUser.preferences || {}), scheduling };
     const me = currentUserDoc();
     if (!me?.id || !window.PlatformAPI?.documents?.setField || persistSchedulePreference._refused) return;
-    const preferences = { ...(me.preferences || {}), scheduling: { ...((me.preferences || {}).scheduling || {}), ...patch } };
+    const preferences = { ...(me.preferences || {}), scheduling };
     me.preferences = preferences;
     try {
       await window.PlatformAPI.documents.setField(orgId(), 'users', me.id, 'preferences', preferences, { kind:'user_preferences' });
@@ -1143,12 +1191,6 @@
   const SCHEDULE_TYPES_PREF_KEY = 'fm:scheduling:types';
   function readSchedulePref(key){
     try { return window.localStorage?.getItem(key) || ''; } catch (error) { return ''; }
-  }
-  function writeSchedulePref(key, value){
-    try {
-      if (value === null || value === undefined || value === '') window.localStorage?.removeItem(key);
-      else window.localStorage?.setItem(key, String(value));
-    } catch (error) {}
   }
   function scheduleViewAllowed(view = ''){
     return ['day','4day','week','month','appointment_schedule','gantt'].includes(view)
@@ -2597,13 +2639,15 @@
   /* Rail group heads collapse their group (state kept per session in
    * collapsedGroups under a "rail:" key). The expanded state lives on the head
    * so CSS can hide the body and release the group's rail height. */
-  // Rail group collapse is remembered per viewer and organization.
+  // Rail group collapse is remembered per viewer and organization (GP-494:
+  // in their account, with this browser's copy for older saves).
   function railCollapseStorageKey(){ return `fm.scheduling.rail.collapsed:${orgId() || 'org'}`; }
   function restoreRailCollapsed(){
     if (restoreRailCollapsed.done) return;
     restoreRailCollapsed.done = true;
     try {
-      const saved = JSON.parse(window.localStorage?.getItem(railCollapseStorageKey()) || '{}');
+      const account = schedulePreferences().rail_collapsed;
+      const saved = account && typeof account === 'object' ? account : JSON.parse(window.localStorage?.getItem(railCollapseStorageKey()) || '{}');
       if (saved && typeof saved === 'object') Object.entries(saved).forEach(([key, value]) => { if (key.startsWith('rail:') && !(key in collapsedGroups)) collapsedGroups[key] = value === true; });
     } catch (error) {}
   }
@@ -2611,6 +2655,7 @@
     try {
       const rail = Object.fromEntries(Object.entries(collapsedGroups).filter(([key, value]) => key.startsWith('rail:') && value === true));
       window.localStorage?.setItem(railCollapseStorageKey(), JSON.stringify(rail));
+      persistSchedulePreference({ rail_collapsed:rail });
     } catch (error) {}
   }
   function railGroupHeadHtml(id, label, count){
@@ -11314,7 +11359,12 @@
   }
   function bind(scopes = null){
     const bound = bindingScope(scopes);
-    bound.one('[data-rail-toggle]')?.addEventListener('click', () => { railChoice = schedulingRailFolded(); render(); });
+    bound.one('[data-rail-toggle]')?.addEventListener('click', () => {
+      railChoice = schedulingRailFolded();
+      scheduleStateTouched = true;
+      persistSchedulePreference({ rail_open:railChoice });
+      render();
+    });
     const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
     if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml();
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
@@ -11619,7 +11669,8 @@
       if (viewMode === 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
       // Entering Month shows today's week again (a fresh Month view).
       if (nextView === 'month') scrollMonthToToday._key = '';
-      writeSchedulePref(SCHEDULE_VIEW_PREF_KEY, viewMode);
+      scheduleStateTouched = true;
+      persistSchedulePreference({ view:viewMode });
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
       mobileScheduleMenuOpen = false;
@@ -11639,7 +11690,9 @@
       else showSalesSchedule = !showSalesSchedule;
       scheduleMode = showSalesSchedule ? 'sales' : (showProductionSchedule ? 'production' : 'sales');
       const typesValue = scheduleTypeRouteValue();
-      writeSchedulePref(SCHEDULE_TYPES_PREF_KEY, typesValue || '');
+      scheduleStateTouched = true;
+      // '' = every chip on; 'none' = all off.
+      persistSchedulePreference({ types:typesValue || '' });
       appointmentScheduleMenuEventId = '';
       if (hidesPlacement || !placing) {
         clearPlacementSelection();
@@ -12453,12 +12506,15 @@
     }
     const route = window.Portal?.navigation?.read?.() || {};
     let restoredFromPreference = false;
-    if (scheduleViewAllowed(route.scheduleView)) {
+    const prefs = schedulePreferences();
+    if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
+    routeNamedView = scheduleViewAllowed(route.scheduleView);
+    if (routeNamedView) {
       viewMode = route.scheduleView;
       routeSpecifiedView = true;
     } else {
       // No view in the link: reopen the view this person used last.
-      const remembered = readSchedulePref(SCHEDULE_VIEW_PREF_KEY);
+      const remembered = clean(prefs.view);
       if (scheduleViewAllowed(remembered)) {
         viewMode = remembered;
         routeSpecifiedView = true;
@@ -12474,7 +12530,8 @@
       if (viewMode === 'gantt') pendingGanttScrollDate = { date:routeDateValue, fraction:0 };
     }
     const routeTypes = scheduleTypesFromRoute(route.scheduleType);
-    const rememberedTypes = routeTypes ? null : scheduleTypesFromRoute(readSchedulePref(SCHEDULE_TYPES_PREF_KEY));
+    routeNamedTypes = !!routeTypes;
+    const rememberedTypes = routeTypes ? null : rememberedScheduleTypes(prefs);
     if (routeTypes) applyScheduleTypes(routeTypes);
     else if (rememberedTypes) {
       applyScheduleTypes(rememberedTypes);
@@ -12565,7 +12622,7 @@
       }
       // An entry without scheduleType shows the remembered chips, exactly as
       // a reload of that entry would.
-      applyScheduleTypes(scheduleTypesFromRoute(route.scheduleType) || scheduleTypesFromRoute(readSchedulePref(SCHEDULE_TYPES_PREF_KEY)) || SCHEDULE_TYPE_KEYS);
+      applyScheduleTypes(scheduleTypesFromRoute(route.scheduleType) || rememberedScheduleTypes() || SCHEDULE_TYPE_KEYS);
       breakdownMode = FILTER_TYPES[clean(route.scheduleGroup)] ? clean(route.scheduleGroup) : 'user';
       breakdownValue = !clean(route.scheduleGroup) || FILTER_TYPES[clean(route.scheduleGroup)] ? (clean(route.scheduleResource) || 'all') : 'all';
       const day = parseRouteDate(route.day) ? route.day : '';
