@@ -14,7 +14,9 @@ const person = (key: string, title?: string): Person => {
 };
 
 /** Office and sales: always there. */
-const OFFICE = [person('gm'), person('morgan'), person('derek'), person('sam'), person('jasmine')];
+/** Who runs sales appointments: they hold the `sales_appointments` role that the sales appointment event type books. */
+const booksAppointments = (entry: Person): Person => ({ ...entry, userRoles: ['sales_appointments'] });
+const OFFICE = [person('gm'), person('morgan'), booksAppointments(person('derek')), booksAppointments(person('sam')), booksAppointments(person('jasmine'))];
 /** Production leadership and the service technician (roof repairs). */
 const PRODUCTION = [person('alex'), person('frank', 'Service Technician')];
 /** Three in-house roofing groups: a foreman and two installers each. */

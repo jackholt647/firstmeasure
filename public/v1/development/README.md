@@ -129,10 +129,12 @@ gutter and siding items, pay sheets per group and subcontractor, the document
 setup for proposal (Good / Better / Best, `thm_clean`), invoice, change order and
 completion certificate, gutter and siding proposals of its own, a 40 / 30 / 30
 schedule as the proposal delivery default and every proposal template's default,
-invoice and tax settings, the payments simulator, the checklists setup's roofing
+invoice and tax settings, the checklists setup's roofing
 picks and three stats views (Sales, Production, Money). The people come from
 `roofing-people.ts` with a smaller company definition (`seedPeopleCompany`).
 
-Not here: app flags and offers (the Suite starts offered apps and turns on
-Stats), guided experiences, projects and their history.
+Sales people hold the `sales_appointments` role so sales appointments can be
+booked to them. Not here: the merchant account and payments readiness
+(`demoPayments.ensureReady()`), app flags and offers (the Suite starts offered
+apps and turns on Stats), guided experiences, projects and their history.
 Test: `tests/demo-company.test.ts`.

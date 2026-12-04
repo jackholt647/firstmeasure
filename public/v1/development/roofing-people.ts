@@ -14,8 +14,9 @@
  *
  * Nothing here sends anything. People are organization user records with no login identity and are never invited;
  * addresses are @example.test and phone numbers are in the 555-01xx range set aside for fiction. Companies are
- * unlinked. People get no notification roles (`roles` stays empty), so lead notifications that target those roles
- * never select them.
+ * unlinked. People get no scheduling or notification roles (`roles`) unless their definition names some (`userRoles`):
+ * the 40-person company names none, so lead notifications that target those roles never select them; a company whose
+ * sales people are booked for sales appointments gives them `sales_appointments`. They have no login, so nothing reaches them.
  */
 import { appDefinitions, type AppDefinition } from '../platform/app-experience/registry.js';
 import { deviceTypeIds } from '../platform/app-experience/devices.js';
@@ -102,7 +103,8 @@ export const ROOFING_ROLES: RoleSpec[] = [
 ];
 
 // ---- People -------------------------------------------------------------------------------------------------------
-export type Person = { key: string; name: string; title: string; roles: string[]; contractor?: boolean; tags?: string[]; fields?: JsonObject };
+/** `roles` are access roles; `userRoles` are scheduling and notification roles (`sales_appointments`: may be booked for sales appointments). */
+export type Person = { key: string; name: string; title: string; roles: string[]; userRoles?: string[]; contractor?: boolean; tags?: string[]; fields?: JsonObject };
 const CREW = { osha_10: true, shirt_size: 'L' };
 /** 40 people. The first six keys are the original team in roofing-company.ts. Repair technicians hold the seeded Repairman role and belong to no group. */
 export const ROOFING_PEOPLE: Person[] = [
@@ -401,7 +403,7 @@ async function seedUsers(orgId: string, roleId: (role: string) => string, result
       email: text(data.email) || `${person.key}.${stableId(orgId, person.key).slice(-8)}@example.test`,
       phone: text(data.phone) || phoneOf(index),
       status: text(data.status) || 'active', branch_id: text(data.branch_id) || 'default', account_type: 'employee', role: 'viewer',
-      roles: strings(data.roles), access_role_ids: accessRoleIds,
+      roles: union(data.roles, person.userRoles), access_role_ids: accessRoleIds,
       permissions: obj(data.permissions), permission_overrides: obj(data.permission_overrides), app_access_overrides: obj(data.app_access_overrides),
       worker_classification: person.contractor ? 'independent_contractor' : 'employee',
       assignment_tag_ids: union(data.assignment_tag_ids, person.tags), custom_field_values: values, custom_fields: values,

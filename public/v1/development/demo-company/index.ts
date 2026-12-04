@@ -7,8 +7,8 @@
  *
  * Everything is written through the domains' own writers, as the launching owner: the people generator
  * (roofing-people.ts), scope templates and intake routing, the equipment registry, the price book setup and catalog,
- * pay sheets, the document setup, the proposal delivery defaults, payment settings, the payments simulator, default
- * checklists and stats views. Nothing is sent and nobody is invited.
+ * pay sheets, the document setup, the proposal delivery defaults, payment settings, default checklists and stats
+ * views. The merchant account and payments readiness are the payments demo's (demoPayments.ensureReady). Nothing is sent and nobody is invited.
  *
  * Safe to run again: stable ids, and each part leaves what is already there (or what someone changed) as it is.
  * Development sandbox organizations only.
