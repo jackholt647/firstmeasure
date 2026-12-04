@@ -1675,3 +1675,17 @@ test('GP-479: one schedule header and a right-hand "to place" column for both sc
   assert.match(projectScheduleSource, /\.r-schedule-panel:not\(\.widget\)\{padding:0;gap:0;background:#fff\}/);
   assert.match(schedulingSource, /\.dash-body\{flex:1;min-height:0;display:grid;grid-template-columns:minmax\(0,1fr\) 280px;gap:0;padding:0;/);
 });
+
+test('GP-496: what waits to be placed is a yellow badge on the toggle\'s corner, desktop and phone, never inline', () => {
+  assert.match(scheduleHeaderSource, /\.psh-column-toggle\{position:relative\}/);
+  assert.match(scheduleHeaderSource, /:is\(\.psh,\.psh-phone-tools\) \.psh-column-toggle \.psh-count\{position:absolute;[^}]*top:-7px;right:-7px;[^}]*background:#fdb022;/);
+  // The count is the unplaced items only, for both forms of the header.
+  assert.equal((projectScheduleSource.match(/const placeCount = schedulePlaceColumnShown\(\) \? scheduleWaitingItems\(\)\.filter\(\(event\) => !materialEventIsScheduled\(event\)\)\.length : 0;/g) || []).length, 2);
+  // Nothing else repositions or recolours the toggle's count.
+  assert.doesNotMatch(scheduleHeaderSource, /\.psh-btn\.labelled \.psh-count\{/);
+  assert.doesNotMatch(scheduleHeaderSource, /\.psh-phone-btn \.psh-count\{/);
+  // The list has two sections: what still waits to be placed, then "Already placed" (a job with anything left stays first).
+  assert.match(projectScheduleSource, /const waiting = families\.filter\(\(\{ event, children \}\) => \[event, \.\.\.children\]\.some\(\(item\) => !materialEventIsScheduled\(item\)\)\);/);
+  assert.match(projectScheduleSource, /data-schedule-waiting-section="placed"><span>Already placed<\/span>/);
+  assert.match(projectScheduleSource, /\$\{waiting\.length \? waiting\.map\(family\)\.join\(''\) : [\s\S]{0,120}\}\$\{placedHead\}\$\{placed\.map\(family\)\.join\(''\)\}/);
+});
