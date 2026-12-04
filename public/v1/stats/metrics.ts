@@ -108,7 +108,8 @@ const BUCKETS = new Set(["day", "week", "month", "quarter", "year"]);
 export const TIME_PRESETS = [
   "today", "yesterday", "this_week", "last_week", "this_month", "last_month",
   "this_quarter", "last_quarter", "this_year", "last_year",
-  "last_7_days", "last_30_days", "last_90_days", "last_180_days", "last_365_days", "all_time"
+  "last_7_days", "last_30_days", "last_90_days", "last_180_days", "last_365_days",
+  "last_3_months", "last_6_months", "last_12_months", "all_time"
 ] as const;
 
 function fieldCatalog(source: string) {
@@ -201,6 +202,11 @@ export function resolveTimeRange(time: JsonObject, now = new Date()): { from: st
         through: dayKey(new Date(Date.UTC(today.getUTCFullYear(), 0, 1)))
       };
       default: {
+        // Whole calendar months: this month and the ones before it, so a monthly chart shows exactly that many (GP-487).
+        const months = preset.match(/^last_(\d+)_months$/);
+        if (months && TIME_PRESETS.includes(preset as never)) {
+          return { from: dayKey(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - Number(months[1]) + 1, 1))), through: dayKey(tomorrow) };
+        }
         const days = preset.match(/^last_(\d+)_days$/);
         if (!days || !TIME_PRESETS.includes(preset as never)) {
           throw badRequest("stats_unknown_time_preset", `Unknown time preset '${preset}'.`);
@@ -243,6 +249,9 @@ type Compiled = {
   params: unknown[];
   hasGroup: boolean;
   hasBucket: boolean;
+  bucket: string;
+  range: { from: string; through: string } | null;
+  agg: string;
 };
 
 function likeEscape(value: string) {
@@ -371,7 +380,7 @@ function compileMetric(orgId: string, spec: JsonObject, now: Date): Compiled {
     + (order ? ` ORDER BY ${order}` : "")
     + (groupBy.length ? ` LIMIT ${groupKey && !bucket ? limit : MAX_RESULT_ROWS}` : "");
 
-  return { sql, params, hasGroup: Boolean(groupKey), hasBucket: Boolean(bucket) };
+  return { sql, params, hasGroup: Boolean(groupKey), hasBucket: Boolean(bucket), bucket, range, agg };
 }
 
 // ── Formula evaluation ─────────────────────────────────────────────────────
@@ -479,6 +488,93 @@ async function runCompiled(compiled: Compiled): Promise<MetricRow[]> {
   });
 }
 
+// ── Empty buckets ──────────────────────────────────────────────────────────
+
+// The bucket a day falls in, as bucketExpression writes it (UTC; weeks start on Monday).
+function bucketOf(bucket: string, day: Date): string {
+  const year = day.getUTCFullYear(), month = day.getUTCMonth();
+  switch (bucket) {
+    case "day": return dayKey(day);
+    case "week": return dayKey(mondayOf(day));
+    case "month": return `${year}-${String(month + 1).padStart(2, "0")}`;
+    case "quarter": return `${year}-Q${Math.floor(month / 3) + 1}`;
+    default: return String(year);
+  }
+}
+
+// The first day of a bucket key, or null when the key is not one bucketOf writes.
+function bucketStart(bucket: string, key: string): Date | null {
+  const match = bucket === "quarter" ? key.match(/^(\d{4})-Q([1-4])$/)
+    : bucket === "year" ? key.match(/^(\d{4})$/)
+      : bucket === "month" ? key.match(/^(\d{4})-(\d{2})$/)
+        : key.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  if (bucket === "quarter") return new Date(Date.UTC(year, (Number(match[2]) - 1) * 3, 1));
+  if (bucket === "year") return new Date(Date.UTC(year, 0, 1));
+  if (bucket === "month") return new Date(Date.UTC(year, Number(match[2]) - 1, 1));
+  return new Date(Date.UTC(year, Number(match[2]) - 1, Number(match[3])));
+}
+
+function nextBucket(bucket: string, start: Date): Date {
+  const year = start.getUTCFullYear(), month = start.getUTCMonth();
+  switch (bucket) {
+    case "day": return new Date(start.getTime() + DAY_MS);
+    case "week": return new Date(start.getTime() + 7 * DAY_MS);
+    case "month": return new Date(Date.UTC(year, month + 1, 1));
+    case "quarter": return new Date(Date.UTC(year, month + 3, 1));
+    default: return new Date(Date.UTC(year + 1, 0, 1));
+  }
+}
+
+/**
+ * A time series has a row for every bucket of its period, not only the buckets that had data (GP-487: "Last 12
+ * months" drew Dec–Mar). The period is the query's range, or the first to the last bucket with data when it has none.
+ * An empty bucket counts and sums to 0; an average, minimum or maximum of nothing is null. Grouped series are left as
+ * they are.
+ */
+function fillEmptyBuckets(rows: MetricRow[], compiled: Compiled): MetricRow[] {
+  if (!compiled.hasBucket || compiled.hasGroup || !BUCKETS.has(compiled.bucket)) return rows;
+  const bucket = compiled.bucket;
+  const keys = rows.map((row) => cleanText(row.bucket)).filter(Boolean).sort();
+  const first = compiled.range ? bucketStart(bucket, bucketOf(bucket, new Date(`${compiled.range.from}T00:00:00Z`))) : keys.length ? bucketStart(bucket, keys[0] as string) : null;
+  const lastKey = compiled.range ? bucketOf(bucket, new Date(new Date(`${compiled.range.through}T00:00:00Z`).getTime() - DAY_MS)) : keys[keys.length - 1];
+  if (!first || !lastKey) return rows;
+  const byKey = new Map(rows.map((row) => [cleanText(row.bucket), row]));
+  const empty = compiled.agg === "count" || compiled.agg === "count_distinct" || compiled.agg === "sum" ? 0 : null;
+  const filled: MetricRow[] = [];
+  for (let start: Date = first; ; start = nextBucket(bucket, start)) {
+    const key = bucketOf(bucket, start);
+    if (key > lastKey) break;
+    // A period with more buckets than a result may hold keeps only the buckets with data.
+    if (filled.length >= MAX_RESULT_ROWS) return rows;
+    filled.push(byKey.get(key) ?? { value: empty, row_count: 0, bucket: key });
+    byKey.delete(key);
+  }
+  // Rows outside the period (none expected) are kept, in order.
+  return byKey.size ? [...filled, ...byKey.values()].sort((a, b) => cleanText(a.bucket).localeCompare(cleanText(b.bucket))) : filled;
+}
+
+/**
+ * A dashboard widget's own period (`time_preset`, GP-487) over its metric: every time-bound spec in it (one naming a
+ * time field, preset or range) takes that preset instead of its own; specs with no time (`time: {}`, a point in
+ * time) stay as they are. 'all_time' drops the range and keeps the field and bucket.
+ */
+export function applyTimePreset(specValue: unknown, preset: string): JsonObject {
+  const clone = JSON.parse(JSON.stringify(asObject(specValue))) as JsonObject;
+  const apply = (node: JsonObject) => {
+    const time = asObject(node.time);
+    if (cleanText(time.field) || cleanText(time.preset) || cleanText(time.from)) {
+      const { from: _from, through: _through, preset: _preset, ...rest } = time;
+      node.time = preset === "all_time" ? rest : { ...rest, preset };
+    }
+    const inputs = asObject(node.inputs);
+    for (const key of Object.keys(inputs)) apply(asObject(inputs[key]));
+  };
+  apply(clone);
+  return clone;
+}
+
 function rowKey(row: MetricRow) {
   return `${row.bucket ?? ""}\u0000${row.group ?? ""}`;
 }
@@ -551,7 +647,8 @@ export async function executeMetricSpec(orgId: string, specValue: unknown, now =
     }
     return executeMetricSpec(orgId,base,now,units);
   }
-  return (await runCompiled(compileMetric(orgId, spec, now)));
+  const compiled = compileMetric(orgId, spec, now);
+  return fillEmptyBuckets(await runCompiled(compiled), compiled);
 }
 
 // Validates a spec without running it (used before saving views).

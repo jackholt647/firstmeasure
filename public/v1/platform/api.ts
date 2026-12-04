@@ -313,6 +313,17 @@ function windowViews(current: unknown, patch?: unknown): JsonObject {
   }
   return out;
 }
+// Whether the assistant beside an app (Stats) was open when the person last left it (GP-487): per person, per app,
+// so it opens the next time as they left it, on any device.
+const ASSISTANT_OPEN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,59}$/;
+const ASSISTANT_OPEN_LIMIT = 40;
+function assistantOpen(current: unknown, patch?: unknown): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries({ ...asObject(current), ...asObject(patch) })) {
+    if (ASSISTANT_OPEN_ID_PATTERN.test(key) && typeof value === "boolean") out[key] = value;
+  }
+  return Object.fromEntries(Object.entries(out).slice(-ASSISTANT_OPEN_LIMIT));
+}
 const userPreferencesSchema = z.object({
   interface_locale: localeSchema.nullable().optional(),
   language: z.union([z.enum(TRANSLATION_CODES), z.literal("en")]).nullable().optional(),
@@ -336,6 +347,8 @@ const userPreferencesSchema = z.object({
   seen_tabs: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   seen_tutorials: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   window_views: windowViewsSchema.optional(),
+  assistant_open: z.record(z.string().trim().toLowerCase().regex(ASSISTANT_OPEN_ID_PATTERN), z.boolean())
+    .refine((value) => Object.keys(value).length <= ASSISTANT_OPEN_LIMIT, "Too many apps.").optional(),
   resizable_left_column: z.boolean().optional()
 }).strict();
 const pricebookGenerationSchema = z.object({
@@ -1100,6 +1113,7 @@ app.get("/auth/google/config", async () => ({
         seen_tabs: seenIds(preferences.seen_tabs),
         seen_tutorials: seenIds(preferences.seen_tutorials),
         window_views: windowViews(preferences.window_views),
+        assistant_open: assistantOpen(preferences.assistant_open),
         resizable_left_column: preferences.resizable_left_column !== false
       }
     };
@@ -1132,6 +1146,7 @@ app.get("/auth/google/config", async () => ({
       seen_tabs: seenIds(patch.seen_tabs ?? current.seen_tabs),
       seen_tutorials: seenIds(patch.seen_tutorials ?? current.seen_tutorials),
       window_views: windowViews(current.window_views, patch.window_views),
+      assistant_open: assistantOpen(current.assistant_open, patch.assistant_open),
       resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false)
     };
     await patchIdentity(ctx.identityId, { preferences });
