@@ -1,2 +1,657 @@
 /* Customer portal style variant 3 (GP-478), loaded over customer_portal.css by boot.js for ?v=3.
- * Scope every rule to html[data-cp-variant="3"]. */
+ * Scope every rule to html[data-cp-variant="3"].
+ *
+ * The staff portal's look: a light grey page, white cards with a hairline border and 12px corners, small uppercase
+ * card titles, underlined tabs. One compact header says whose portal this is (company) and which project; on the
+ * Summary the next steps are the main column, with photos and documents as a narrow column beside them (below them
+ * on a phone). The company colour (--cp-primary, FirstMate red without one) marks the active tab, the current step
+ * and the main buttons. v3.js adds the next steps' progress bar and hides the summary title when it only repeats
+ * the header's project name. */
+
+html[data-cp-variant="3"] {
+  --cp-bg: #f0f2f5;
+  --cp-border: #e3e6ea;
+  --cp-text: #202124;
+  --cp-muted: #5f6368;
+  --v3-line: #e3e6ea;
+  --v3-soft: #f6f7f9;
+  --v3-radius: 12px;
+  --v3-head: #202124;
+  --v3-max: 1180px;
+  --v3-gutter: 24px;
+}
+html[data-cp-variant="3"] body { background: var(--cp-bg); color: var(--cp-text); -webkit-font-smoothing: antialiased; }
+
+/* ── Preview banner: one slim line ─────────────────────────────────────────── */
+html[data-cp-variant="3"] .cp-preview-banner {
+  min-height: 32px;
+  padding: 8px 16px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  background: #202124;
+}
+
+/* ── Header: company left, project right, one compact white bar ────────────── */
+html[data-cp-variant="3"] .cp-header {
+  border-bottom: 1px solid var(--v3-line);
+}
+html[data-cp-variant="3"] .cp-header-inner {
+  max-width: var(--v3-max);
+  min-height: 60px;
+  padding: 10px var(--v3-gutter);
+  gap: 20px;
+}
+html[data-cp-variant="3"] .cp-brand { gap: 12px; }
+html[data-cp-variant="3"] .cp-logo { max-width: 120px; max-height: 36px; border-radius: 8px; }
+html[data-cp-variant="3"] .cp-logo-fallback {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 700;
+}
+html[data-cp-variant="3"] .cp-brand strong {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--v3-head);
+}
+html[data-cp-variant="3"] .cp-brand span {
+  display: block;
+  margin-top: 1px;
+  color: var(--cp-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+html[data-cp-variant="3"] .cp-header-actions .cp-project-id {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  min-width: 0;
+  max-width: 420px;
+}
+html[data-cp-variant="3"] .cp-project-eyebrow {
+  color: var(--cp-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+html[data-cp-variant="3"] .cp-project-id strong {
+  max-width: 100%;
+  color: var(--v3-head);
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-cp-variant="3"] .cp-project-address {
+  max-width: 100%;
+  color: var(--cp-muted);
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-cp-variant="3"] .cp-project-switch-btn {
+  border: 1px solid var(--v3-line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px 12px;
+  gap: 12px;
+}
+html[data-cp-variant="3"] .cp-project-switch-btn:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: var(--v3-soft); }
+html[data-cp-variant="3"] .cp-project-menu {
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+  box-shadow: 0 12px 32px rgba(32, 33, 36, .14);
+}
+
+/* ── Tabs: underlined, in a white bar under the header that stays on screen ── */
+html[data-cp-variant="3"] .cp-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 max(var(--v3-gutter), calc((100% - var(--v3-max)) / 2 + var(--v3-gutter)));
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--v3-line);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+html[data-cp-variant="3"] .cp-shell.preview .cp-tabs { top: 32px; }
+html[data-cp-variant="3"] .cp-tabs-list { gap: 26px; }
+html[data-cp-variant="3"] .cp-tabs-list button {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 14px 0 13px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--cp-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  transition: color .15s ease;
+}
+html[data-cp-variant="3"] .cp-tabs-list button:hover { color: var(--v3-head); }
+html[data-cp-variant="3"] .cp-tabs-list button.active {
+  background: transparent;
+  color: var(--cp-primary-readable);
+  box-shadow: inset 0 -2px 0 var(--cp-primary);
+}
+html[data-cp-variant="3"] .cp-tabs-list button:focus-visible {
+  outline: 2px solid rgba(var(--cp-primary-rgb), .35);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+html[data-cp-variant="3"] .cp-tabs-share {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--v3-line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--cp-muted);
+  font-size: 13px;
+}
+html[data-cp-variant="3"] .cp-tabs-share:hover { border-color: rgba(var(--cp-primary-rgb), .4); background: var(--v3-soft); color: var(--cp-primary-readable); }
+
+/* ── Page ───────────────────────────────────────────────────────────────────── */
+html[data-cp-variant="3"] .cp-wrap {
+  max-width: var(--v3-max);
+  padding: 20px var(--v3-gutter) 48px;
+}
+html[data-cp-variant="3"] .cp-tab-panel { min-height: 240px; }
+html[data-cp-variant="3"] .cp-shell > .cp-card[aria-label="Notifications"] {
+  max-width: calc(var(--v3-max) - 2 * var(--v3-gutter));
+  margin: 12px auto 0;
+  padding: 12px 16px;
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+  background: #fff;
+}
+
+/* Section titles: a plain heading, no coloured bar. */
+html[data-cp-variant="3"] .cp-section-head { margin: 4px 0 12px; }
+html[data-cp-variant="3"] .cp-section-head h2 {
+  border-left: 0;
+  padding-left: 0;
+  color: var(--v3-head);
+  font-size: 17px;
+  font-weight: 700;
+}
+html[data-cp-variant="3"] .cp-section-head span { font-size: 12px; font-weight: 600; }
+
+/* ── Summary: who and where, in one slim card ──────────────────────────────── */
+html[data-cp-variant="3"] .cp-project-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+  background: #fff;
+}
+html[data-cp-variant="3"] .cp-project-summary > div:first-child { min-width: 0; }
+html[data-cp-variant="3"] .cp-project-summary.v3-same-as-header > div:first-child { display: none; }
+html[data-cp-variant="3"] .cp-title {
+  margin: 0;
+  color: var(--v3-head);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+html[data-cp-variant="3"] .cp-address { margin-top: 2px; font-size: 13px; font-weight: 500; }
+html[data-cp-variant="3"] .cp-customer-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+html[data-cp-variant="3"] .cp-project-summary.v3-same-as-header .cp-customer-card { flex: 1 1 auto; }
+html[data-cp-variant="3"] .cp-customer-card div + div { margin-top: 0; }
+html[data-cp-variant="3"] .cp-customer-card div { min-width: 0; }
+html[data-cp-variant="3"] .cp-customer-card span {
+  margin-bottom: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+html[data-cp-variant="3"] .cp-customer-card strong { font-size: 14px; font-weight: 600; color: var(--v3-head); }
+
+/* Next steps lead (the main column, right under the tabs); the project and contact card, photos and documents sit
+   in a narrow column beside them. v3.js marks the Summary panel v3-summary. */
+html[data-cp-variant="3"] .cp-tab-panel.v3-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-areas: "feedback feedback" "steps card" "steps widgets" "custom custom";
+  grid-template-rows: auto auto 1fr auto;
+  column-gap: 16px;
+  align-items: start;
+}
+html[data-cp-variant="3"] .v3-summary > .cp-summary-layout { display: contents; }
+html[data-cp-variant="3"] .v3-summary > .cp-feedback-card { grid-area: feedback; }
+html[data-cp-variant="3"] .v3-summary > .cp-project-summary {
+  grid-area: card;
+  display: block;
+}
+html[data-cp-variant="3"] .v3-summary > .cp-project-summary .cp-customer-card { display: grid; gap: 10px; }
+html[data-cp-variant="3"] .v3-summary > .cp-project-summary:not(.v3-same-as-header) > div:first-child + .cp-customer-card {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--v3-line);
+}
+html[data-cp-variant="3"] .v3-summary .cp-overview { grid-area: steps; }
+html[data-cp-variant="3"] .v3-summary .cp-widget-grid { grid-area: widgets; }
+html[data-cp-variant="3"] .v3-summary > .cp-summary-custom { grid-area: custom; }
+/* No photos or documents offered: the steps and the card, side by side. */
+html[data-cp-variant="3"] .v3-summary.v3-no-widgets { grid-template-areas: "feedback feedback" "steps card" "custom custom"; grid-template-rows: auto auto auto; }
+
+/* Without v3.js (it has not run yet): the same order, in the portal's own grid. */
+html[data-cp-variant="3"] .cp-summary-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: 16px;
+}
+html[data-cp-variant="3"] .cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 760px); }
+html[data-cp-variant="3"] .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+html[data-cp-variant="3"] .cp-overview {
+  position: static;
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+  background: #fff;
+  overflow: hidden;
+}
+html[data-cp-variant="3"] .cp-overview-head {
+  margin: 0;
+  padding: 14px 18px 12px;
+}
+html[data-cp-variant="3"] .cp-overview-head h2,
+html[data-cp-variant="3"] .cp-widget > .cp-section-head h2 {
+  border-left: 0;
+  padding-left: 0;
+  color: var(--cp-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+html[data-cp-variant="3"] .cp-overview-head span,
+html[data-cp-variant="3"] .cp-widget > .cp-section-head span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--v3-soft);
+  color: var(--cp-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+html[data-cp-variant="3"] .v3-progress {
+  height: 4px;
+  margin: 0 18px 12px;
+  border-radius: 999px;
+  background: #eceef1;
+  overflow: hidden;
+}
+html[data-cp-variant="3"] .v3-progress > i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: var(--cp-primary);
+  transition: width .3s ease;
+}
+html[data-cp-variant="3"] .cp-step-list { gap: 0; border-top: 1px solid var(--v3-line); }
+html[data-cp-variant="3"] .cp-step {
+  grid-template-columns: 22px minmax(0, 1fr) 10px;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  transition: background-color .15s ease;
+}
+html[data-cp-variant="3"] .cp-step + .cp-step { border-top: 1px solid var(--v3-line); }
+html[data-cp-variant="3"] .cp-step:not(:disabled):hover { background: var(--v3-soft); box-shadow: none; border-color: var(--v3-line); }
+html[data-cp-variant="3"] .cp-step.current,
+html[data-cp-variant="3"] .cp-step.current:not(:disabled):hover {
+  background: rgba(var(--cp-primary-rgb), .06);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+}
+html[data-cp-variant="3"] .cp-step:focus-visible { outline: 2px solid rgba(var(--cp-primary-rgb), .4); outline-offset: -2px; }
+/* A step that opens something gets a chevron. */
+html[data-cp-variant="3"] .cp-step:not(:disabled)::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid #9aa0a6;
+  border-right: 2px solid #9aa0a6;
+  transform: rotate(45deg);
+  justify-self: start;
+}
+html[data-cp-variant="3"] .cp-step.current:not(:disabled)::after { border-color: var(--cp-primary-readable); }
+html[data-cp-variant="3"] .cp-step-indicator { width: 20px; height: 20px; margin-top: 0; }
+html[data-cp-variant="3"] .cp-step-copy { gap: 2px; }
+html[data-cp-variant="3"] .cp-step-copy strong { font-size: 14px; font-weight: 600; color: var(--v3-head); }
+html[data-cp-variant="3"] .cp-step-copy small { font-size: 12px; font-weight: 500; }
+html[data-cp-variant="3"] .cp-step.current .cp-step-copy strong { color: var(--cp-primary-readable); }
+html[data-cp-variant="3"] .cp-step.complete .cp-step-copy strong { color: var(--cp-muted); font-weight: 500; }
+html[data-cp-variant="3"] .cp-step:disabled:not(.complete) .cp-step-copy strong { color: var(--cp-muted); font-weight: 500; }
+
+/* ── Widgets (summary photos and documents, the Photos tab): cards with a header row ── */
+html[data-cp-variant="3"] .cp-widget {
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+  background: #fff;
+  overflow: hidden;
+}
+html[data-cp-variant="3"] .cp-widget > .cp-section-head {
+  margin: 0;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--v3-line);
+}
+html[data-cp-variant="3"] .cp-widget > .cp-empty {
+  margin: 14px 16px;
+  padding: 18px 14px;
+  border: 1px dashed var(--v3-line);
+  border-radius: 10px;
+  background: var(--v3-soft);
+  font-size: 13px;
+}
+html[data-cp-variant="3"] .cp-widget > .cp-media-grid { padding: 14px 16px; gap: 10px; }
+html[data-cp-variant="3"] .cp-widget > .cp-link-btn,
+html[data-cp-variant="3"] .cp-link-btn {
+  border: 1px solid var(--v3-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--cp-primary-readable);
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+html[data-cp-variant="3"] .cp-widget > .cp-link-btn { margin: 0 16px 14px; }
+html[data-cp-variant="3"] .cp-link-btn:hover { background: var(--v3-soft); border-color: rgba(var(--cp-primary-rgb), .35); }
+html[data-cp-variant="3"] .cp-widget > .cp-uploads { padding: 0 16px 16px; }
+html[data-cp-variant="3"] .cp-media-tile { border-radius: 8px; box-shadow: none; }
+
+/* Summary documents: a list of rows with a small first-page thumbnail. The preview is drawn 120px wide
+   (customer_portal.js draws at least that) and shown at 0.58, so it fits a 70px thumbnail. */
+html[data-cp-variant="3"] .cp-summary-doc-list { gap: 0; }
+html[data-cp-variant="3"] .cp-summary-doc-card {
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  transition: background-color .15s ease;
+}
+html[data-cp-variant="3"] .cp-summary-doc-card + .cp-summary-doc-card { border-top: 1px solid var(--v3-line); }
+html[data-cp-variant="3"] .cp-summary-doc-card:not(:disabled):hover {
+  border-color: var(--v3-line);
+  background: var(--v3-soft);
+  box-shadow: none;
+  transform: none;
+}
+html[data-cp-variant="3"] .cp-summary-doc-card:focus-visible { outline: 2px solid rgba(var(--cp-primary-rgb), .4); outline-offset: -2px; }
+html[data-cp-variant="3"] .cp-summary-doc-preview {
+  width: 72px;
+  height: 92px;
+  min-height: 92px;
+  max-height: 92px;
+  padding: 0;
+  border: 1px solid var(--v3-line);
+  border-radius: 6px;
+  background: var(--v3-soft);
+  justify-content: flex-start;
+}
+html[data-cp-variant="3"] .cp-summary-doc-preview::after { display: none; }
+html[data-cp-variant="3"] .cp-summary-doc-preview-canvas {
+  flex: none;
+  border-radius: 0;
+  box-shadow: none;
+  transform: scale(.58);
+  transform-origin: 0 0;
+}
+html[data-cp-variant="3"] .cp-summary-doc-preview-fallback { min-height: 0; height: 100%; padding: 0; }
+html[data-cp-variant="3"] .cp-summary-doc-preview-fallback i { font-size: 22px; }
+html[data-cp-variant="3"] .cp-summary-doc-body { gap: 3px; padding: 0; background: transparent; }
+html[data-cp-variant="3"] .cp-summary-doc-top { gap: 8px; }
+html[data-cp-variant="3"] .cp-summary-doc-title { font-size: 14px; font-weight: 600; color: var(--v3-head); }
+html[data-cp-variant="3"] .cp-summary-doc-meta { font-size: 12px; font-weight: 500; }
+html[data-cp-variant="3"] .cp-summary-doc-cta { margin-top: 2px; font-size: 12.5px; font-weight: 600; }
+html[data-cp-variant="3"] .cp-summary-doc-badge { font-size: 11px; font-weight: 600; }
+
+/* Feedback request: a slim card like the others. */
+html[data-cp-variant="3"] .cp-feedback-card {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+  background: #fff;
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+}
+html[data-cp-variant="3"] .cp-feedback-card.rated { box-shadow: inset 3px 0 0 #1e8e3e; background: #fff; border-color: var(--v3-line); }
+html[data-cp-variant="3"] .cp-feedback-copy strong { color: var(--v3-head); font-weight: 700; }
+html[data-cp-variant="3"] .cp-feedback-copy span { color: var(--cp-muted); font-weight: 500; }
+html[data-cp-variant="3"] .cp-feedback-btn {
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-weight: 600;
+  color: var(--cp-on-primary);
+  box-shadow: none;
+}
+html[data-cp-variant="3"] .cp-summary-custom { margin-top: 16px; padding-top: 16px; border-top-color: var(--v3-line); }
+
+/* ── Schedule ───────────────────────────────────────────────────────────────── */
+html[data-cp-variant="3"] .cp-schedule-page { gap: 16px; padding-top: 0; }
+html[data-cp-variant="3"] .cp-schedule-header h1 { font-size: 22px; font-weight: 700; letter-spacing: 0; color: var(--v3-head); }
+html[data-cp-variant="3"] .cp-schedule-header p { margin-top: 4px; font-size: 13px; font-weight: 500; }
+html[data-cp-variant="3"] .cp-schedule-event-card {
+  border-color: var(--v3-line);
+  border-radius: var(--v3-radius);
+  box-shadow: none;
+}
+html[data-cp-variant="3"] .cp-schedule-event-card:hover { transform: none; box-shadow: 0 4px 14px rgba(32, 33, 36, .06); }
+html[data-cp-variant="3"] .cp-schedule-empty {
+  padding: 40px 24px;
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+}
+html[data-cp-variant="3"] .cp-schedule-empty h2 { font-size: 17px; font-weight: 700; }
+html[data-cp-variant="3"] .cp-schedule-disclaimer {
+  border-color: var(--v3-line);
+  border-radius: var(--v3-radius);
+  background: #fff;
+  box-shadow: none;
+}
+html[data-cp-variant="3"] .cp-schedule-disclaimer > span { box-shadow: none; background: rgba(var(--cp-primary-rgb), .08); }
+
+/* ── Payments ───────────────────────────────────────────────────────────────── */
+html[data-cp-variant="3"] .cp-payment-section { margin-top: 0; }
+html[data-cp-variant="3"] .cp-widget > .cp-payment-section { gap: 10px; padding: 14px 16px 16px; }
+html[data-cp-variant="3"] .cp-widget > .cp-payment-section + .cp-payment-section { padding-top: 0; }
+html[data-cp-variant="3"] .cp-payment-section > .cp-empty { padding: 18px 14px; background: var(--v3-soft); border-style: dashed; }
+html[data-cp-variant="3"] .cp-payment-section h3 { margin: 6px 0 0; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--cp-muted); }
+html[data-cp-variant="3"] .cp-payment-table { border-color: var(--v3-line); border-radius: var(--v3-radius); }
+html[data-cp-variant="3"] .cp-payment-table .head { background: var(--v3-soft); font-weight: 600; letter-spacing: .06em; }
+html[data-cp-variant="3"] .cp-payment-table .row + .row { border-top-color: var(--v3-line); }
+html[data-cp-variant="3"] .cp-payment-table .row span { font-weight: 500; }
+html[data-cp-variant="3"] .cp-payment-table .row strong { color: var(--v3-head); font-weight: 600; }
+html[data-cp-variant="3"] .cp-payment-row { border-color: var(--v3-line); border-radius: var(--v3-radius); }
+
+/* ── Documents tab ──────────────────────────────────────────────────────────── */
+@media (min-width: 861px) {
+  html[data-cp-variant="3"] .cp-documents-panel { grid-template-columns: 260px minmax(0, 1fr); gap: 20px; }
+}
+html[data-cp-variant="3"] .cp-doc-sidebar { top: 64px; }
+html[data-cp-variant="3"] .cp-shell.preview .cp-doc-sidebar { top: 96px; max-height: calc(100vh - 110px); }
+html[data-cp-variant="3"] .cp-doc-list {
+  gap: 0;
+  border: 1px solid var(--v3-line);
+  border-radius: var(--v3-radius);
+  background: #fff;
+  overflow: hidden;
+}
+html[data-cp-variant="3"] .cp-doc-card {
+  gap: 2px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-cp-variant="3"] .cp-doc-card + .cp-doc-card { border-top: 1px solid var(--v3-line); }
+html[data-cp-variant="3"] .cp-doc-card:hover { background: var(--v3-soft); }
+html[data-cp-variant="3"] .cp-doc-card.active {
+  background: rgba(var(--cp-primary-rgb), .06);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+}
+html[data-cp-variant="3"] .cp-doc-card-type { color: var(--cp-muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em; }
+html[data-cp-variant="3"] .cp-doc-card strong { font-size: 14px; font-weight: 600; color: var(--v3-head); }
+html[data-cp-variant="3"] .cp-doc-card.active strong { color: var(--cp-primary-readable); }
+html[data-cp-variant="3"] .cp-doc-card-status { font-weight: 500; }
+html[data-cp-variant="3"] .cp-doc-task-panel { border-color: var(--v3-line); border-radius: var(--v3-radius); box-shadow: none; }
+html[data-cp-variant="3"] .cp-doc-stage .fmdoc-page { box-shadow: 0 1px 3px rgba(32, 33, 36, .10), 0 6px 18px rgba(32, 33, 36, .08); }
+
+/* ── Shared bits ────────────────────────────────────────────────────────────── */
+html[data-cp-variant="3"] .cp-empty { border-color: var(--v3-line); border-radius: var(--v3-radius); font-size: 13px; }
+html[data-cp-variant="3"] .cp-guest-banner { font-size: 12px; }
+
+/* ── Phone ─────────────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  html[data-cp-variant="3"] { --v3-gutter: 16px; }
+  html[data-cp-variant="3"] .cp-preview-banner { min-height: 28px; padding: 6px 12px; }
+  html[data-cp-variant="3"] .cp-shell.preview .cp-tabs { top: 28px; }
+
+  /* Header: logo, then the company on one line and the project under it. */
+  html[data-cp-variant="3"] .cp-header-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 12px;
+    min-height: 0;
+    padding: 10px var(--v3-gutter);
+  }
+  html[data-cp-variant="3"] .cp-brand { display: contents; }
+  html[data-cp-variant="3"] .cp-brand > .cp-logo,
+  html[data-cp-variant="3"] .cp-brand > .cp-logo-fallback { grid-column: 1; grid-row: 1 / span 2; }
+  html[data-cp-variant="3"] .cp-logo { max-width: 72px; max-height: 34px; }
+  html[data-cp-variant="3"] .cp-logo-fallback { width: 34px; height: 34px; font-size: 14px; }
+  html[data-cp-variant="3"] .cp-brand > div:not(.cp-logo-fallback) { grid-column: 2; grid-row: 1; min-width: 0; }
+  html[data-cp-variant="3"] .cp-brand strong { font-size: 14.5px; }
+  html[data-cp-variant="3"] .cp-brand span { display: none; }
+  html[data-cp-variant="3"] .cp-header-actions,
+  html[data-cp-variant="3"] .cp-header-actions.cp-single-project {
+    display: flex;
+    grid-column: 2;
+    grid-row: 2;
+    width: auto;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+  html[data-cp-variant="3"] .cp-header-actions .cp-project-id {
+    display: flex;
+    align-items: baseline;
+    justify-items: start;
+    gap: 6px;
+    width: 100%;
+    max-width: none;
+    text-align: left;
+  }
+  html[data-cp-variant="3"] .cp-header-actions .cp-project-eyebrow { display: none; }
+  html[data-cp-variant="3"] .cp-project-id strong { flex: 0 1 auto; font-size: 12.5px; font-weight: 600; color: var(--cp-muted); }
+  html[data-cp-variant="3"] .cp-project-address { flex: 1 1 0; font-size: 12.5px; }
+  html[data-cp-variant="3"] .cp-project-id strong + .cp-project-address::before { content: "· "; }
+  html[data-cp-variant="3"] .cp-project-switch { width: 100%; margin-top: 4px; }
+  html[data-cp-variant="3"] .cp-project-switch-btn { width: 100%; padding: 6px 10px; }
+  html[data-cp-variant="3"] .cp-project-switch-btn .cp-project-id strong { color: var(--v3-head); }
+
+  /* Tabs: the same underline, scrolling sideways when they do not fit. */
+  html[data-cp-variant="3"] .cp-tabs {
+    width: 100%;
+    padding: 0 6px 0 var(--v3-gutter);
+    border-bottom: 1px solid var(--v3-line);
+    box-shadow: 0 4px 12px rgba(32, 33, 36, .05);
+  }
+  html[data-cp-variant="3"] .cp-tabs-list { gap: 22px; padding-right: 10px; }
+  html[data-cp-variant="3"] .cp-tabs-list button {
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: 13px 0 12px;
+    font-size: 14px;
+  }
+  html[data-cp-variant="3"] .cp-tabs-share { flex-basis: 34px; margin: 0; }
+
+  html[data-cp-variant="3"] .cp-wrap { padding: 0 0 40px; }
+  html[data-cp-variant="3"] .cp-tab-panel { padding: 0 var(--v3-gutter); }
+  html[data-cp-variant="3"] .cp-tab-panel > :first-child { margin-top: 14px; }
+
+  html[data-cp-variant="3"] .cp-project-summary { display: block; padding: 12px 14px; margin-bottom: 12px; }
+  html[data-cp-variant="3"] .cp-project-summary .cp-title { font-size: 18px; }
+  html[data-cp-variant="3"] .cp-project-summary .cp-address { font-size: 13px; }
+  html[data-cp-variant="3"] .cp-project-summary .cp-customer-card { margin-top: 10px; padding: 0; gap: 8px 22px; }
+  html[data-cp-variant="3"] .cp-project-summary.v3-same-as-header .cp-customer-card { margin-top: 0; }
+  html[data-cp-variant="3"] .cp-customer-card strong { font-size: 13.5px; }
+
+  /* Summary on a phone: one column, the next steps first. The card that only holds the customer's own contact
+     details goes after the photos and documents; a project with its own title keeps it on top. */
+  html[data-cp-variant="3"] .cp-tab-panel.v3-summary { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+  html[data-cp-variant="3"] .cp-tab-panel.v3-summary > :first-child { margin-top: 0; }
+  html[data-cp-variant="3"] .v3-summary > .cp-project-summary,
+  html[data-cp-variant="3"] .v3-summary > .cp-feedback-card,
+  html[data-cp-variant="3"] .v3-summary > .cp-summary-custom { margin: 0; }
+  html[data-cp-variant="3"] .v3-summary > .cp-project-summary.v3-same-as-header { order: 3; }
+  html[data-cp-variant="3"] .v3-summary > .cp-summary-custom { order: 4; }
+  html[data-cp-variant="3"] .v3-summary > .cp-project-summary .cp-customer-card { display: flex; gap: 8px 22px; }
+  html[data-cp-variant="3"] .cp-summary-layout,
+  html[data-cp-variant="3"] .cp-summary-layout.no-widgets,
+  html[data-cp-variant="3"] .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  html[data-cp-variant="3"] .cp-overview-head { padding: 12px 14px 10px; }
+  html[data-cp-variant="3"] .v3-progress { margin: 0 14px 10px; }
+  html[data-cp-variant="3"] .cp-step { min-height: 56px; padding: 11px 14px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-section-head { padding: 12px 14px 10px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-empty { margin: 12px 14px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-media-grid { padding: 12px 14px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-link-btn { margin: 0 14px 12px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-payment-section { padding: 12px 14px 14px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-payment-section + .cp-payment-section { padding-top: 0; }
+  html[data-cp-variant="3"] .cp-summary-doc-card { grid-template-columns: 56px minmax(0, 1fr); padding: 11px 14px; gap: 12px; }
+  html[data-cp-variant="3"] .cp-summary-doc-preview { width: 56px; height: 72px; min-height: 72px; max-height: 72px; }
+  html[data-cp-variant="3"] .cp-summary-doc-preview-canvas { transform: scale(.45); }
+  html[data-cp-variant="3"] .cp-feedback-card { margin-bottom: 12px; }
+
+  html[data-cp-variant="3"] .cp-schedule-header h1 { font-size: 20px; }
+}
+
+/* Documents below 860px (where the base CSS turns the picker into a sideways row): cards in a scrolling row. */
+@media (max-width: 860px) {
+  html[data-cp-variant="3"] .cp-documents-panel { gap: 14px; }
+  html[data-cp-variant="3"] .cp-shell.preview .cp-doc-sidebar { top: auto; max-height: none; }
+  html[data-cp-variant="3"] .cp-doc-list { gap: 8px; border: 0; border-radius: 0; background: transparent; overflow-x: auto; overflow-y: hidden; }
+  html[data-cp-variant="3"] .cp-doc-card,
+  html[data-cp-variant="3"] .cp-doc-card + .cp-doc-card { border: 1px solid var(--v3-line); border-radius: 10px; background: #fff; }
+  html[data-cp-variant="3"] .cp-doc-card.active { border-color: var(--cp-primary); background: rgba(var(--cp-primary-rgb), .05); box-shadow: inset 0 0 0 1px var(--cp-primary); }
+}
