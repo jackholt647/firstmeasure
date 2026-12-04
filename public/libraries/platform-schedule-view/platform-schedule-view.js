@@ -974,6 +974,21 @@
       .prs-work-chip.no-assignee .prs-chip-top{display:block}
       .prs-work-chip .prs-title{display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
       .prs-work-chip .prs-title .prs-title-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .prs-days-pill{flex:0 0 auto;display:inline-flex;align-items:center;height:16px;margin-left:2px;padding:0 6px;border:1px solid rgba(15,23,42,.14);border-radius:999px;background:rgba(255,255,255,.78);color:#344054;font:inherit;font-size:10px;font-weight:800;line-height:1;white-space:nowrap;cursor:pointer}
+      button.prs-days-pill:hover,button.prs-days-pill[aria-expanded="true"]{border-color:rgba(15,23,42,.32);background:#fff;color:#101828}
+      button.prs-days-pill:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
+      .prs-days-pill.readonly{cursor:inherit}
+      .prs-work-chip.is-background{opacity:.42;filter:saturate(.5);box-shadow:none}
+      .prs-work-chip.is-background:hover{opacity:.78;filter:none}
+      /* Choosing where an item goes: everything already on the calendar fades
+       * so the item being placed stands out. */
+      .prs-wrap.placement-active .prs-work-chip:not(.draft,.preview,.drag-preview,.live-preview,.is-background):not(.live-preview *){opacity:.42;filter:saturate(.55);transition:opacity .18s ease,filter .18s ease}
+      .prs-wrap.placement-active .prs-work-chip:not(.draft,.preview,.drag-preview,.live-preview,.is-background):not(.live-preview *):hover{opacity:.8;filter:none}
+      @media (prefers-reduced-motion: reduce){.prs-wrap.placement-active .prs-work-chip{transition:none}}
+      .prs-days-menu{position:fixed;z-index:2147483600;display:flex;flex-direction:column;gap:1px;min-width:92px;max-height:min(320px,70vh);overflow-y:auto;padding:4px;border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.18);font-family:inherit}
+      .prs-days-option{display:block;width:100%;padding:6px 10px;border:0;border-radius:7px;background:none;color:#344054;font:inherit;font-size:12px;font-weight:700;text-align:left;white-space:nowrap;cursor:pointer}
+      .prs-days-option:hover,.prs-days-option:focus-visible{background:#f2f4f7;color:#101828;outline:none}
+      .prs-days-option.is-current{color:var(--primary,#d93025);font-weight:900}
       .prs-work-chip .prs-confirm-marker{flex:0 0 auto}
       .prs-work-chip.material-delivery .prs-title{display:flex;align-items:center;gap:5px}
       .prs-title-text{display:block;width:100%;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2101,6 +2116,86 @@
     return d;
   }
 
+  /* An item's title without its project's name: "Roof replacement — Hughes"
+   * reads "Roof replacement". The project is already on the page (or on the
+   * chip's second line), so only a trailing name that the item's project
+   * carries is dropped; any other title is left as written. */
+  function titleWithoutProject(item = {}){
+    const title = clean(item.title || item.event_title);
+    const match = title.match(/^(.+?)\s+[—–-]\s+([^—–]+)$/);
+    if (!match) return title;
+    const names = [item.project_title, item.project_name, item.project?.title, item.project?.name, item.customer_name, ...(Array.isArray(item.__project_names) ? item.__project_names : [])]
+      .map((name) => clean(name).toLowerCase()).filter(Boolean);
+    const words = new Set(names.flatMap((name) => [name, ...name.split(/[\s,—–-]+/).filter((word) => word.length > 1)]));
+    return words.has(match[2].trim().toLowerCase()) ? match[1].trim() : title;
+  }
+
+  /* How many days a date-granular item runs (its whole range, not the part
+   * a week row shows); 0 for a timed item. */
+  function itemDayCount(item = {}, range = null){
+    if (item.all_day === false || item.schedule_granularity === 'time') return 0;
+    const start = eventStart(root.PlatformScheduling, item) || (range?.start ? new Date(range.start) : null);
+    const end = eventEnd(root.PlatformScheduling, item) || (range?.end ? new Date(range.end) : null);
+    if (!start || !end || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return 0;
+    return Math.max(1, Math.round((startOfDay(end) - startOfDay(start)) / 86400000) || 1);
+  }
+  function dayCountLabel(count){
+    return Number(count) === 1 ? '1 day' : `${count} days`;
+  }
+
+  /* The day-count pill's menu: pick how many days the item runs. One menu at
+   * a time; it closes on a pick, Escape, a press outside or a scroll. */
+  let openDaysMenuState = null;
+  function closeDaysMenu(){
+    const state = openDaysMenuState;
+    openDaysMenuState = null;
+    if (!state) return;
+    state.abort.abort();
+    state.menu.remove();
+    state.anchor?.setAttribute?.('aria-expanded', 'false');
+  }
+  function openDaysMenu(anchor, current, onPick){
+    if (openDaysMenuState?.anchor === anchor) { closeDaysMenu(); return; }
+    closeDaysMenu();
+    const doc = anchor.ownerDocument || document;
+    const menu = doc.createElement('div');
+    menu.className = 'prs-days-menu';
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('aria-label', 'How many days');
+    const counts = Array.from(new Set([1, 2, 3, 4, 5, 6, 7, 10, 14, Number(current) || 1])).sort((a, b) => a - b);
+    menu.innerHTML = counts.map((count) => `<button type="button" role="option" class="prs-days-option${count === Number(current) ? ' is-current' : ''}" data-prs-days-option="${count}" aria-selected="${count === Number(current) ? 'true' : 'false'}">${esc(dayCountLabel(count))}</button>`).join('');
+    doc.body.appendChild(menu);
+    const box = anchor.getBoundingClientRect();
+    const view = doc.defaultView || window;
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    menu.style.left = `${Math.max(6, Math.min(box.left, view.innerWidth - width - 6))}px`;
+    menu.style.top = `${box.bottom + 4 + height > view.innerHeight - 6 ? Math.max(6, box.top - height - 4) : box.bottom + 4}px`;
+    anchor.setAttribute('aria-expanded', 'true');
+    const abort = new AbortController();
+    openDaysMenuState = { menu, anchor, abort };
+    menu.addEventListener('click', (event) => {
+      const option = event.target.closest('[data-prs-days-option]');
+      if (!option) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const count = Number(option.dataset.prsDaysOption);
+      closeDaysMenu();
+      if (count !== Number(current)) onPick(count);
+    }, { signal:abort.signal });
+    doc.addEventListener('pointerdown', (event) => {
+      if (!menu.contains(event.target) && !anchor.contains(event.target)) closeDaysMenu();
+    }, { capture:true, signal:abort.signal });
+    doc.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeDaysMenu();
+      anchor.focus?.();
+    }, { capture:true, signal:abort.signal });
+    doc.addEventListener('scroll', (event) => { if (!menu.contains(event.target)) closeDaysMenu(); }, { capture:true, signal:abort.signal });
+    (menu.querySelector('.is-current') || menu.querySelector('button'))?.focus?.({ preventScroll:true });
+  }
+
   function dateKey(date){
     const d = new Date(date);
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -2406,7 +2501,7 @@
     onChange(listener){ if (typeof listener === 'function') rosterListeners.add(listener); return () => rosterListeners.delete(listener); }
   };
 
-  function workChipHtml(item, range, { draft = false, suspended = false, preview = false, dragPreview = false, confirmable = false, mode = 'month', day = '', showDetails = true, continuation = false, tabbable = true, showTime = true, showSecondary = true, showAssignee = true, showStartHandle = true, showEndHandle = true, chipStyle = '', chipClass = '', assigneeReadOnly = false } = {}){
+  function workChipHtml(item, range, { draft = false, suspended = false, preview = false, dragPreview = false, confirmable = false, mode = 'month', day = '', showDetails = true, continuation = false, tabbable = true, showTime = true, showSecondary = true, showAssignee = true, showStartHandle = true, showEndHandle = true, chipStyle = '', chipClass = '', assigneeReadOnly = false, daysEditable = false } = {}){
     // A drag preview draws like the item it previews (drag-preview), while a
     // placement preview keeps the dashed PREVIEW treatment.
     if (dragPreview) {
@@ -2448,7 +2543,15 @@
     const rawType = clean(item.event_type_default_id || item.type_id || item.event_type_id || item.type).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/_/g, '-');
     const typeClass = rawType ? `type-${rawType}` : 'untyped';
     const unsavedClass = draft || item.status === 'draft' ? 'unsaved' : '';
-    const title = esc(clean(item.title || item.event_title) || (materialDelivery ? materialDeliveryTitle(item) : 'New Event'));
+    const title = esc(titleWithoutProject(item) || (materialDelivery ? materialDeliveryTitle(item) : 'New Event'));
+    // How many days it runs, as a pill beside the title ("2 days"): a menu
+    // to change it where this calendar may resize the item.
+    const dayCount = !materialDelivery && !timed && showDetails && !continuation && !(preview && !draft) ? itemDayCount(item, range) : 0;
+    const daysPill = dayCount
+      ? (daysEditable
+        ? `<button type="button" class="prs-days-pill" data-prs-days="${dayCount}" tabindex="-1" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`Runs ${dayCountLabel(dayCount)}. Change how many days`)}">${esc(dayCountLabel(dayCount))}</button>`
+        : `<span class="prs-days-pill readonly">${esc(dayCountLabel(dayCount))}</span>`)
+      : '';
     const ordered = materialDelivery && materialDeliveryIsOrdered(item);
     const locked = eventIsLocked(item);
     const presentation = materialDelivery ? materialDeliveryPresentation(item) : {};
@@ -2498,7 +2601,10 @@
     // Who is on it and its warnings (faces, badge); details are in their tooltips.
     // The badge sits before the title like the other markers; the faces follow
     // the title on a one-line chip and take a line of their own on a timed one.
-    const showRoster = !preview && showDetails && !continuation && !materialDelivery;
+    // An item from elsewhere shown only for context (another project's work
+    // on a project's calendar) is faded and has no roster read of its own.
+    const background = item.__background === true;
+    const showRoster = !preview && showDetails && !continuation && !materialDelivery && !background;
     const rosterBadge = showRoster ? rosterSlotHtml(item, { draft, range, part:'badge' }) : '';
     const rosterFaces = showRoster ? rosterSlotHtml(item, { draft, range, part:'faces' }) : '';
     const tooltip = preview ? '' : chipTooltipText(item, range, allDay, { locked, continuation, assignees:assignees.length > 1 ? assignees : [] });
@@ -2508,8 +2614,8 @@
       : '';
     const renderStartHandle = showStartHandle && !locked;
     const renderEndHandle = showEndHandle && !locked;
-    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew ? 'awaiting-crew' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
-      <span class="prs-chip-top"><span class="prs-title">${showDetails ? `${continuationMark}${lockBadge}${requirementMarker}${rosterBadge}${materialMarker}${confirmationMarker}<span class="prs-title-text">${title}</span>${timed ? '' : rosterFaces}` : '&nbsp;'}</span>${timed ? '' : assigneeHtml}</span>
+    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew ? 'awaiting-crew' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${daysPill ? 'has-days' : ''} ${background ? 'is-background' : ''} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
+      <span class="prs-chip-top"><span class="prs-title">${showDetails ? `${continuationMark}${lockBadge}${requirementMarker}${rosterBadge}${materialMarker}${confirmationMarker}<span class="prs-title-text">${title}</span>${daysPill}${timed ? '' : rosterFaces}` : '&nbsp;'}</span>${timed ? '' : assigneeHtml}</span>
       ${showDetails && bottomLabel ? `<span class="prs-chip-bottom"><span class="${projectTitle ? 'prs-project-title' : 'prs-time'}">${esc(bottomLabel)}</span>${lockControl}</span>` : ''}
       ${timed ? assigneeHtml : ''}
       ${timed && rosterFaces ? `<span class="prs-roster-line">${rosterFaces}</span>` : ''}
@@ -2599,7 +2705,7 @@
    * strip, where a short chip's assignee pill would otherwise block resizing
    * (a plain click there still reaches the pill). */
   function chipPressIgnoredForDrag(chip, event){
-    return !!event.target.closest('[data-prs-confirm],[data-prs-lock-toggle]');
+    return !!event.target.closest('[data-prs-confirm],[data-prs-lock-toggle],[data-prs-days]');
   }
   /* A press on a chip's assignee pill still becomes a drag once the pointer
    * travels, but pointer capture waits for that movement: capturing at
@@ -2740,7 +2846,8 @@
     };
     const itemCanAdjustRange = (item = {}) => itemIsEditable(item) && !eventIsLocked(item);
     // Assignee pills are pickers only when this calendar may edit.
-    const chipHtml = (item, range, chipOptions = {}) => workChipHtml(item, range, { assigneeReadOnly: !allowEdit, ...chipOptions });
+    // The day-count pill is a menu where the item may be resized here.
+    const chipHtml = (item, range, chipOptions = {}) => workChipHtml(item, range, { assigneeReadOnly: !allowEdit, daysEditable: allowEventDrag && !clickPlacement && !chipOptions.draft && !chipOptions.preview && itemCanAdjustRange(item), ...chipOptions });
     const shortRangeDayCount = Math.max(2, Math.min(4, Number(options.shortRangeDayCount || 4) || 4));
     // Compact 24px all-day lanes, capped at three with "+N more", in every
     // time-grid view (Week, 4 Day, Day) and on phones: an uncapped band of
@@ -4265,11 +4372,14 @@
       delete nextDraft.useDefaultDuration;
       return nextDraft;
     };
-    const publishDraft = (range, extra = {}) => {
+    // meta.drawn: the person drew the range across more than one day or
+    // slot, so a host that places items at their own length keeps the
+    // drawn one instead.
+    const publishDraft = (range, extra = {}, meta = {}) => {
       const nextDraft = composeDraft(range, extra);
       if (!nextDraft) return;
       const rendered = upsertDraft(nextDraft);
-      options.onDraftChange?.(nextDraft);
+      options.onDraftChange?.(nextDraft, meta);
       return rendered || nextDraft;
     };
     const pointerDistance = (event, activeDrag = drag) => {
@@ -5135,7 +5245,7 @@
       const end = anchorEnd > range.end ? anchorEnd : range.end;
       drag = null;
       clearDragMarkers();
-      const draft = publishDraft({ start, end, allDay, granularity: allDay ? 'date' : 'time' }, { resetExisting: !canExtendDraft });
+      const draft = publishDraft({ start, end, allDay, granularity: allDay ? 'date' : 'time' }, { resetExisting: !canExtendDraft }, { drawn: !clickedSingleSlot });
       if (draft) {
         const chip = container.querySelector(`.prs-work-chip[data-prs-event-id="${cssEscape(draft.id || '')}"]`);
         options.onDraftCreateComplete?.(draft, { element: chip, sourceEvent: event });
@@ -5292,6 +5402,20 @@
         if ((!active || active === document.body || container.contains(active)) && collapseExpandedMonthRows()) event.preventDefault();
       }
     });
+    /* The day-count pill's pick: the item keeps its first day and runs that
+     * many days, saved like a resize. */
+    function setItemDayCount(item, count){
+      if (!itemCanAdjustRange(item)) return;
+      const first = eventStart(root.PlatformScheduling, item) || item.__start || item.start;
+      if (!first) return;
+      const start = startOfDay(first), end = addDays(start, count);
+      const payload = { start, end, all_day:true, schedule_granularity:'date' };
+      const updatedItem = { ...item, ...payload, start_at:start.toISOString(), end_at:end.toISOString(), __start:start, __end:end };
+      Object.assign(item, updatedItem);
+      upsertCalendarItem(updatedItem, mode === 'month' ? {} : { monthMarginTop:`${allDayBandTop}px` });
+      dropHaptic();
+      options.onEventRangeChange?.(updatedItem, payload);
+    }
     function bindProjectChip(chip){
       if (!bindOncePerRender(chip, 'chip', listenerSignal)) return;
       bindEdgeResizeCursor(chip, () => allowEventDrag, listenerSignal);
@@ -5311,6 +5435,11 @@
         if (!item) return;
         event.preventDefault();
         event.stopPropagation();
+        const daysPill = event.target.closest('[data-prs-days]');
+        if (daysPill) {
+          openDaysMenu(daysPill, Number(daysPill.dataset.prsDays) || 1, (count) => setItemDayCount(item, count));
+          return;
+        }
         if (event.target.closest('[data-prs-view]')) {
           event.preventDefault();
           event.stopPropagation();
@@ -8527,6 +8656,9 @@
   }
 
   root.PlatformScheduleView = {
+    titleWithoutProject,
+    itemDayCount,
+    openDayCountMenu: openDaysMenu,
     // Phone event tray (see presentEventTray above).
     presentEventTray,
     dismissEventTray,

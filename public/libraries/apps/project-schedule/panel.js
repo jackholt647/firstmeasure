@@ -253,8 +253,10 @@
       .r-schedule-left-status.r-schedule-view-only{border-color:rgba(15,23,42,.1);background:#f8fafc;color:#475467}
       #rSchedulePanel .prs-mobile-control.month{width:auto;max-width:none;min-width:0;flex:0 1 auto}
       .r-schedule-left-status strong{display:block;color:#101828;font-size:12px;font-weight:1000;margin-bottom:2px}
-      .r-schedule-panel.is-placing :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview){opacity:.38;filter:saturate(.55);transition:opacity .18s ease,filter .18s ease}
-      .r-schedule-panel.is-placing :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview):hover{opacity:.8;filter:none}
+      /* Placing in Routing fades everything else on the lanes; the calendar
+       * already fades other projects' items and keeps this project's solid. */
+      .r-schedule-panel.is-placing.scheduling-mode :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview){opacity:.38;filter:saturate(.55);transition:opacity .18s ease,filter .18s ease}
+      .r-schedule-panel.is-placing.scheduling-mode :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item):not(.draft):not(.moving):not(.live-preview):hover{opacity:.8;filter:none}
       @media (prefers-reduced-motion: reduce){.r-schedule-panel.is-placing :is(.psv-appt,.prs-work-chip,.prs-month-bar,.prs-month-item){transition:none}}
       .r-schedule-panel.hover-preview :is(.psv-appt.draft,.prs-work-chip.draft,.prs-month-bar.draft,.prs-month-bar.live-preview){opacity:.72}
       .r-schedule-placement-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px 8px 12px;border:1px solid rgba(37,99,235,.24);border-radius:12px;background:#eff6ff;color:#1e3a8a;font-size:12px;font-weight:850;line-height:1.35}.r-schedule-placement-banner>i{color:#2563eb}.r-schedule-placement-banner>span{flex:1 1 200px;min-width:0}.r-schedule-placement-banner strong{font-weight:1000;color:#172554}.r-schedule-placement-banner .warn{display:block;color:#b45309;font-weight:900}.r-schedule-placement-cancel{flex:0 0 auto;height:30px;border:1px solid rgba(37,99,235,.28);border-radius:9px;background:#fff;color:#1d4ed8;padding:0 10px;font:inherit;font-size:11px;font-weight:1000;cursor:pointer}.r-schedule-placement-cancel:hover{background:#dbeafe}.r-schedule-placement-cancel kbd{font:inherit;font-size:10px;opacity:.7}
@@ -268,6 +270,15 @@
       .r-schedule-waiting-item.is-active{border:1px solid var(--primary,#2563eb);background:var(--primary,#2563eb);color:#fff}
       .r-schedule-waiting-item.is-along{border:1.5px dashed var(--primary,#2563eb);background:color-mix(in srgb,var(--primary,#2563eb) 8%,#fff);color:var(--primary-readable,var(--primary,#1d4ed8))}
       .r-schedule-waiting-item.is-placed{border:1px solid #079455;background:#079455;color:#fff}
+      .r-schedule-waiting-entry{flex:0 0 auto;display:inline-flex;align-items:stretch;min-width:0}
+      .r-schedule-waiting-item.has-days{border-top-right-radius:0;border-bottom-right-radius:0;padding-right:7px}
+      .r-schedule-waiting-days{flex:0 0 auto;display:inline-flex;align-items:center;height:26px;margin-left:-1px;padding:0 8px 0 7px;border:1px solid #d0d5dd;border-left-color:rgba(15,23,42,.14);border-radius:0 999px 999px 0;background:#f2f4f7;color:#475467;font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
+      .r-schedule-waiting-days:hover,.r-schedule-waiting-days[aria-expanded="true"]{filter:brightness(.94)}
+      .r-schedule-waiting-days:focus-visible{outline:2px solid var(--primary,#2563eb);outline-offset:1px}
+      .r-schedule-waiting-days.is-active{border-color:var(--primary,#2563eb);border-left-color:rgba(255,255,255,.45);background:var(--primary,#2563eb);color:#fff}
+      .r-schedule-waiting-days.is-along{border:1.5px dashed var(--primary,#2563eb);border-left-style:solid;background:color-mix(in srgb,var(--primary,#2563eb) 8%,#fff);color:var(--primary-readable,var(--primary,#1d4ed8))}
+      .r-schedule-waiting-days.is-placed{border-color:#079455;border-left-color:rgba(255,255,255,.45);background:#079455;color:#fff}
+      .r-schedule-waiting-item.is-child+.r-schedule-waiting-days{height:22px}
       .r-schedule-waiting-item{touch-action:pan-x;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
       .r-schedule-waiting-family{flex:0 0 auto;display:inline-flex;align-items:center;padding:2px 6px 2px 2px;border:1px solid rgba(15,23,42,.10);border-radius:999px;background:#f8fafc}
       .r-schedule-waiting-branch{flex:0 0 auto;width:9px;height:10px;margin:-10px 3px 0 7px;border-left:2px solid #667085;border-bottom:2px solid #667085;border-bottom-left-radius:4px}
@@ -1484,7 +1495,20 @@
     return families;
   }
   function scheduleWaitingTitle(event = {}){
-    return isMaterialDeliveryEvent(event) ? materialDeliveryLabel(event) : (String(event.title || '').trim() || productionResourceLabel(event));
+    return isMaterialDeliveryEvent(event) ? materialDeliveryLabel(event) : (scheduleTitleWithoutProject(event) || productionResourceLabel(event));
+  }
+  /* This window is one project, so its items read without the project's
+   * name: "Roof replacement — Hughes" is "Roof replacement" here. */
+  function scheduleProjectNames(){
+    const project = activeBaseProject || {};
+    const contacts = Array.isArray(project.contacts) ? project.contacts : [];
+    return [project.title, project.name, project.customer_name, project.customerName, project.customer?.name,
+      ...contacts.map((contact) => contact?.name || [contact?.first_name, contact?.last_name].filter(Boolean).join(' '))]
+      .map((name) => String(name || '').trim()).filter(Boolean);
+  }
+  function scheduleTitleWithoutProject(event = {}){
+    const title = String(event.title || '').trim();
+    return window.PlatformScheduleView?.titleWithoutProject?.({ ...event, __project_names:scheduleProjectNames() }) || title;
   }
   function scheduleWaitingStripHtml(){
     if (!canEditSchedule()) return '';
@@ -1501,13 +1525,64 @@
       const hint = active ? `Placing ${title}. Click it again or press Esc to stop.` : along ? `${title} is placed with it` : placed ? `${title} is on the schedule` : `Schedule ${title}`;
       const label = parent ? `${hint} (part of ${scheduleWaitingTitle(parent)})` : hint;
       const icon = placed && !active && !along ? 'fa-circle-check' : span ? 'fa-layer-group' : productionResourceIcon(event);
-      return `${parent ? '<span class="r-schedule-waiting-branch" aria-hidden="true"></span>' : ''}<button type="button" class="r-schedule-waiting-item ${state}${span ? ' is-job' : ''}${parent ? ' is-child' : ''}" data-schedule-waiting="${escapeHtml(id)}" data-schedule-waiting-kind="${kind}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(title)}</span></button>`;
+      const days = scheduleItemDayCount(event);
+      const daysPill = days ? `<button type="button" class="r-schedule-waiting-days ${state}" data-schedule-waiting-days="${escapeHtml(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(`${title} runs ${scheduleDayCountLabel(days)}. Change how many days`)}">${escapeHtml(scheduleDayCountLabel(days))}</button>` : '';
+      const button = `<button type="button" class="r-schedule-waiting-item ${state}${span ? ' is-job' : ''}${parent ? ' is-child' : ''}${daysPill ? ' has-days' : ''}" data-schedule-waiting="${escapeHtml(id)}" data-schedule-waiting-kind="${kind}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(title)}</span></button>`;
+      return `${parent ? '<span class="r-schedule-waiting-branch" aria-hidden="true"></span>' : ''}${daysPill ? `<span class="r-schedule-waiting-entry">${button}${daysPill}</span>` : button}`;
     };
     return `<div class="r-schedule-waiting" role="group" aria-label="This project's work">${families.map(({ event, children }) => children.length
       ? `<div class="r-schedule-waiting-family" role="group" data-schedule-waiting-family="${escapeHtml(String(event.id || ''))}" aria-label="${escapeHtml(scheduleWaitingTitle(event))}">${chip(event)}${children.map((child) => chip(child, event)).join('')}</div>`
       : chip(event)).join('')}${placing ? '<span class="r-schedule-placement-banner is-compact" hidden aria-hidden="true"></span>' : ''}</div>`;
   }
+  /* How many days a strip item runs: its range once it is on the calendar,
+   * its planned length before. 0 for an item placed at a time of day. */
+  function scheduleItemDayCount(event = {}){
+    if (isMaterialDeliveryEvent(event) || event.all_day === false || String(event.schedule_granularity || '').toLowerCase() === 'time') return 0;
+    if (materialEventIsScheduled(event)) return window.PlatformScheduleView?.itemDayCount?.(event) || 0;
+    const minutes = Number(event.duration_minutes || 0);
+    return Math.max(1, Math.round((minutes > 0 ? minutes : 1440) / 1440));
+  }
+  function scheduleDayCountLabel(count){
+    return Number(count) === 1 ? '1 day' : `${count} days`;
+  }
+  /* The pill's pick: an item on the calendar keeps its first day and runs
+   * that many days; one not placed yet will be placed at that length. */
+  function setScheduleItemDays(id, count){
+    if (!requireScheduleEdit()) return;
+    const Scheduling = window.PlatformScheduling;
+    const source = scheduleProjectEvents().find((event) => String(event.id || '') === String(id));
+    if (!source || !(count > 0)) return;
+    if (materialEventIsLocked(source)) {
+      showToast('Schedule locked', 'Unlock this item before changing how long it runs.', false);
+      return;
+    }
+    if (materialEventIsScheduled(source)) {
+      const start = scheduleDayStart(Scheduling?.eventStart?.(source) || new Date(source.start_at || source.start));
+      commitWorkScheduleRange(source, { start, end:scheduleAddDays(start, count), all_day:true, schedule_granularity:'date' });
+      return;
+    }
+    const next = { ...source, duration_minutes:count * 1440, updated_at:new Date().toISOString() };
+    const mutationVersion = beginScheduleEventSave(next.id);
+    upsertLocalProjectEvent(next);
+    // A sample already following the pointer takes the new length at once.
+    if (materialScheduleModeActive && String(materialScheduleEventId || '') === String(id) && materialScheduleDraft?.__hover && materialScheduleDraft.start) {
+      setMaterialScheduleDraft({ start:materialScheduleDraft.start, end:scheduleAddDays(materialScheduleDraft.start, 1), all_day:true, schedule_granularity:'date', __schedule_natural_range:true });
+      if (materialScheduleDraft) materialScheduleDraft.__hover = true;
+    }
+    renderSchedulePanelPreservingScroll();
+    saveProjectEventQuiet(next, { successTitle:'', broadcast:false, preserveLocalEvents:true, mutationVersion });
+  }
   function bindScheduleWaitingStrip(rootEl){
+    rootEl?.querySelectorAll('[data-schedule-waiting-days]').forEach((pill) => {
+      pill.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const id = String(pill.dataset.scheduleWaitingDays || '');
+        const event_ = scheduleProjectEvents().find((item) => String(item.id || '') === id);
+        if (!event_) return;
+        window.PlatformScheduleView?.openDayCountMenu?.(pill, scheduleItemDayCount(event_), (count) => setScheduleItemDays(id, count));
+      });
+    });
     rootEl?.querySelectorAll('[data-schedule-waiting]').forEach((button) => {
       button.addEventListener('click', async () => {
         if (button.__scheduleDragged) return;
@@ -2423,7 +2498,7 @@
   function scheduleEventDisplayTitle(event = {}){
     const title = isMaterialDeliveryEvent(event)
       ? materialDeliveryTitle(event)
-      : String(event.title || event.project_title || 'Scheduled event').trim();
+      : (scheduleTitleWithoutProject(event) || String(event.project_title || 'Scheduled event').trim());
     return title || 'Scheduled event';
   }
 
@@ -3509,6 +3584,43 @@
     document.addEventListener('pointerdown', projectMobileControlsDocHandler, true);
   }
 
+  /* Other projects' work and appointments show on this calendar, faded, so
+   * you can see what else is booked; this project's own items stay solid.
+   * The person can hide them; the choice is kept on this device. */
+  const SCHEDULE_SHOW_OTHERS_KEY = 'fm:project-schedule:show-other-projects';
+  let scheduleShowOtherProjects = (() => { try { return window.localStorage?.getItem(SCHEDULE_SHOW_OTHERS_KEY) !== '0'; } catch (error) { return true; } })();
+  function setScheduleShowOtherProjects(on){
+    scheduleShowOtherProjects = !!on;
+    try { window.localStorage?.setItem(SCHEDULE_SHOW_OTHERS_KEY, on ? '1' : '0'); } catch (error) {}
+    renderSchedulePanelPreservingScroll();
+  }
+  let scheduleOtherProjectsLoad = null;
+  function otherProjectCalendarEvents(){
+    const projectId = String(activeBaseProject?.id || '');
+    if (!scheduleShowOtherProjects || !projectId) return [];
+    // The calendar draws without the org's projects; they load once (the
+    // same read Routing and booking use) and the calendar redraws with them.
+    if (!scheduleCachedProjects.length && !scheduleOtherProjectsLoad) {
+      scheduleOtherProjectsLoad = loadScheduleData()
+        .then(() => { if (state.active && !scheduleIsSchedulingView() && scheduleCachedProjects.length) renderSchedulePanelPreservingScroll(); })
+        .catch(() => {});
+    }
+    const Scheduling = window.PlatformScheduling;
+    const projects = mergeScheduleActiveProject(scheduleCachedProjects).filter((project) => String(project?.id || '') !== projectId);
+    const projectById = new Map(projects.map((project) => [String(project.id || ''), project]));
+    return (Scheduling?.eventsFromProjects?.(projects, scheduleCachedConfig || null) || [])
+      .filter((event) => String(event.project_id || '') !== projectId)
+      .filter((event) => isProjectWorkEvent(event) || isSalesAppointmentEvent(event))
+      .filter((event) => !scheduleEventIsSpan(event) && !scheduleEventIsEquipmentHold(event) && !equipmentEventHidden(event))
+      .filter((event) => !['cancelled', 'canceled'].includes(String(event.status || '').toLowerCase()))
+      .filter(materialEventIsScheduled)
+      .map((event) => {
+        const project = projectById.get(String(event.project_id || '')) || null;
+        const projectTitle = project?.title || project?.customer_name || project?.customerName || project?.address || event.project_title || '';
+        // Never saved or edited here (`__`): shown for context only.
+        return { ...event, id:`other:${event.id}`, project_title:projectTitle, __background:true, __roster_project_id:String(event.project_id || ''), requirement_warnings:[] };
+      });
+  }
   function scheduleViewSwitchHtml(){
     const terminology = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
     const calendarModes = [['day', terminology('scheduling.day_view', 'Day')], ['4day', scheduleIsWidget() ? '3 Day' : terminology('scheduling.four_day_view', '4 Day')], ['week', terminology('scheduling.week_view', 'Week')], ['month', terminology('scheduling.month_view', 'Month')]];
@@ -3535,6 +3647,7 @@
       ${canEditSchedule() && !scheduleIsWidget() ? '<button type="button" class="r-schedule-new-appointment" data-project-new-appointment data-new-appointment><i class="fas fa-plus" aria-hidden="true"></i> Appointment</button>' : ''}
       ${String(isScheduling && !isGantt ? `<span class="r-schedule-view-group target"><span class="r-schedule-view-label">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_fc05a804bd034c","Schedule") ?? "Schedule")}</span>${targetButton('production', escapeHtml(terminology('scheduling.production_view', 'Production')))}${targetButton('sales', escapeHtml(terminology('scheduling.sales_view', 'Sales')))}</span>` : '')}
       ${String(isGantt ? (!canEditSchedule() ? '' : `<span class="r-schedule-view-group"><button type="button" class="r-schedule-view-btn" data-gantt-add-group><i class="fas fa-layer-group"></i> Add section</button></span>`) : `<span class="r-schedule-view-group ${isScheduling ? 'scheduling' : ''}"><span class="r-schedule-view-label">${isScheduling ? escapeHtml(routingLabel) : 'Calendar'}</span>${modes.map(button).join('')}</span>`)}
+      ${String(!isScheduling && !isGantt ? `<span class="r-schedule-view-group others"><button type="button" class="r-schedule-view-btn icon ${scheduleShowOtherProjects ? 'active' : ''}" data-schedule-show-others aria-pressed="${scheduleShowOtherProjects ? 'true' : 'false'}" title="Show other projects" aria-label="Show other projects"><i class="fas ${scheduleShowOtherProjects ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i></button></span>` : '')}
       ${String(surfaces.length > 1 ? `<span class="r-schedule-view-group surface">${surfaces.map(([id, label]) => surfaceButton(id, escapeHtml(label))).join('')}</span>` : '')}
       <span class="r-schedule-view-group navigation"><button type="button" class="r-schedule-anchor-nav" data-schedule-anchor-nav="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_bb31fd73cbfe3b","Previous") ?? "Previous")}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button><button type="button" class="r-schedule-anchor-nav today" data-schedule-anchor-nav="0">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_23929ba4ba84dd","Today") ?? "Today")}</button><button type="button" class="r-schedule-anchor-nav" data-schedule-anchor-nav="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_5e03a7c216f500","Next") ?? "Next")}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button></span>
     </div>`;
@@ -3550,6 +3663,7 @@
     await window.FirstMateBooking.open({orgId:cfg.userOrgId,projectId:project.id,lockProject:true,onBooked:async()=>{await refreshProjectFromServer({render:false});scheduleRecurringSeries=[];await loadRecurringSeries({refresh:true});renderSchedulePanel();}});
   }
   function bindScheduleViewSwitch(rootEl){
+    rootEl.querySelector('[data-schedule-show-others]')?.addEventListener('click', () => setScheduleShowOtherProjects(!scheduleShowOtherProjects));
     rootEl.querySelector('[data-project-new-appointment]')?.addEventListener('click',()=>openProjectBooking().catch(error=>showToast('Could not open booking',error.message,false)));
     rootEl.querySelectorAll('[data-schedule-anchor-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4649,7 +4763,7 @@
       const assignment = productionCrewSelectHtml(event);
       return `<div class="r-schedule-tile r-material-tile r-production-resource-tile ${assignment ? '' : 'no-assignment'} ${complete ? 'complete' : 'incomplete'} ${active ? 'active' : ''}" style="--material-list-color:${escapeHtml(materialListIdentityColor(event))}">
         <button type="button" class="r-production-resource-main" data-production-resource-event="${escapeHtml(event.id || '')}">
-          <div class="r-schedule-tile-title"><i class="fas ${escapeHtml(productionResourceIcon(event))}"></i>${material ? (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"r-schedule-tile-kind\">" + (globalThis.PlatformLanguage?.htmlText("project-schedule","m_6450c5cf07510a"," — delivery") ?? " — delivery") + "</span>") : escapeHtml(event.title || productionResourceLabel(event))}</div>
+          <div class="r-schedule-tile-title"><i class="fas ${escapeHtml(productionResourceIcon(event))}"></i>${material ? (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"r-schedule-tile-kind\">" + (globalThis.PlatformLanguage?.htmlText("project-schedule","m_6450c5cf07510a"," — delivery") ?? " — delivery") + "</span>") : escapeHtml(scheduleTitleWithoutProject(event) || productionResourceLabel(event))}</div>
           <div class="r-schedule-tile-meta">${escapeHtml(stateLabel)}</div>
         </button>
         ${assignment}
@@ -5896,12 +6010,15 @@
     }
     const clickToCreate = canEditSchedule() && !mobileLayout && !materialScheduleModeActive && !workScheduleModeActive && !scheduleIsSchedulingView();
     const renderedMode = scheduleIsSchedulingView() ? scheduleSchedulingMode() : (['day','4day','week','month'].includes(scheduleViewMode) ? scheduleViewMode : workScheduleViewMode);
+    // The chips drop this project's name from their titles (never saved: `__`).
+    const projectNames = scheduleProjectNames();
+    const withProjectNames = (event) => ({ ...event, __project_names:projectNames });
     window.PlatformScheduleView.renderProjectRangeScheduler(target, {
       Scheduling,
       config: scheduleCachedConfig || null,
       project: activeBaseProject || null,
-      events: calendarEvents,
-      drafts: calendarDrafts,
+      events: [...otherProjectCalendarEvents(), ...calendarEvents.map(withProjectNames)],
+      drafts: calendarDrafts.map(withProjectNames),
       activeDraftId: calendarActiveDraftId,
       // While an item is chosen in the strip, a click on a day places it
       // there, or moves it there when it is already on the calendar.
@@ -5912,9 +6029,10 @@
       allowAssign: canEditSchedule(),
       onReadOnlyDragAttempt: canEditSchedule() ? undefined : () => showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), 'info'),
       stateKey: `project-schedule:${activeBaseProject?.id || ''}`,
-      // Locked items and the previews of a staged item's children are not dragged here.
-      canEditEvent: (event) => !materialEventIsLocked(event) && !placedChildPreviewIds.has(String(event?.id || '')),
-      eventIsEditable: (event) => !materialEventIsLocked(event) && !placedChildPreviewIds.has(String(event?.id || '')),
+      // Locked items, the previews of a staged item's children and other
+      // projects' items are not dragged here.
+      canEditEvent: (event) => !event?.__background && !materialEventIsLocked(event) && !placedChildPreviewIds.has(String(event?.id || '')),
+      eventIsEditable: (event) => !event?.__background && !materialEventIsLocked(event) && !placedChildPreviewIds.has(String(event?.id || '')),
       // View-only sessions get the passive lock badge (no toggle).
       onEventLockToggle: canEditSchedule() ? (event, nextLocked) => {
         if (isMaterialDeliveryEvent(event)) toggleMaterialScheduleLock(event, nextLocked);
@@ -5968,8 +6086,10 @@
         workScheduleViewMode = ['day','4day','week','month'].includes(nextMode) ? nextMode : workScheduleViewMode;
         renderSchedulePanel();
       },
-      onDraftChange(next){
+      onDraftChange(next, meta = {}){
         if (draftIsMaterial(next)) {
+          // Drawn across several days: it runs as drawn, not its planned length.
+          if (meta?.drawn && next) delete next.__schedule_natural_range;
           const fresh = materialScheduleModeActive && (!materialScheduleDraft?.start || materialScheduleDraft.__hover === true);
           setMaterialScheduleDraft(next);
           if (fresh && materialScheduleDraft?.start) saveMaterialScheduleDraft(materialScheduleDraft);
@@ -6013,7 +6133,7 @@
       },
       onEventClick(event, meta = {}){
         if (materialScheduleModeActive && materialScheduleDraft?.__hover && String(event?.id || '') === String(materialScheduleEventId || '')) { saveMaterialScheduleDraft(materialScheduleDraft); return; }
-        if (!event?.id || placedChildPreviewIds.has(String(event.id))) return;
+        if (!event?.id || event.__background || placedChildPreviewIds.has(String(event.id))) return;
         if (meta.action === 'assignee' && meta.element && !isMaterialDeliveryEvent(event) && !scheduleEventIsSpan(event) && !scheduleEventIsEquipmentHold(event) && canEditSchedule()) {
           openWorkAssignmentMenu(event, meta.element);
           return;
