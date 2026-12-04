@@ -492,6 +492,9 @@ html[data-cp-variant="3"] .cp-schedule-disclaimer > span { box-shadow: none; bac
 
 /* ── Payments ───────────────────────────────────────────────────────────────── */
 html[data-cp-variant="3"] .cp-payment-section { margin-top: 0; }
+html[data-cp-variant="3"] .cp-widget > .cp-payment-section { gap: 10px; padding: 14px 16px 16px; }
+html[data-cp-variant="3"] .cp-widget > .cp-payment-section + .cp-payment-section { padding-top: 0; }
+html[data-cp-variant="3"] .cp-payment-section > .cp-empty { padding: 18px 14px; background: var(--v3-soft); border-style: dashed; }
 html[data-cp-variant="3"] .cp-payment-section h3 { margin: 6px 0 0; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--cp-muted); }
 html[data-cp-variant="3"] .cp-payment-table { border-color: var(--v3-line); border-radius: var(--v3-radius); }
 html[data-cp-variant="3"] .cp-payment-table .head { background: var(--v3-soft); font-weight: 600; letter-spacing: .06em; }
@@ -542,7 +545,6 @@ html[data-cp-variant="3"] .cp-guest-banner { font-size: 12px; }
   html[data-cp-variant="3"] { --v3-gutter: 16px; }
   html[data-cp-variant="3"] .cp-preview-banner { min-height: 28px; padding: 6px 12px; }
   html[data-cp-variant="3"] .cp-shell.preview .cp-tabs { top: 28px; }
-  html[data-cp-variant="3"] .cp-shell.preview .cp-doc-sidebar { top: auto; max-height: none; }
 
   /* Header: logo, then the company on one line and the project under it. */
   html[data-cp-variant="3"] .cp-header-inner {
@@ -634,13 +636,14 @@ html[data-cp-variant="3"] .cp-guest-banner { font-size: 12px; }
   html[data-cp-variant="3"] .cp-widget > .cp-empty { margin: 12px 14px; }
   html[data-cp-variant="3"] .cp-widget > .cp-media-grid { padding: 12px 14px; }
   html[data-cp-variant="3"] .cp-widget > .cp-link-btn { margin: 0 14px 12px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-payment-section { padding: 12px 14px 14px; }
+  html[data-cp-variant="3"] .cp-widget > .cp-payment-section + .cp-payment-section { padding-top: 0; }
   html[data-cp-variant="3"] .cp-summary-doc-card { grid-template-columns: 56px minmax(0, 1fr); padding: 11px 14px; gap: 12px; }
   html[data-cp-variant="3"] .cp-summary-doc-preview { width: 56px; height: 72px; min-height: 72px; max-height: 72px; }
   html[data-cp-variant="3"] .cp-summary-doc-preview-canvas { transform: scale(.45); }
   html[data-cp-variant="3"] .cp-feedback-card { margin-bottom: 12px; }
 
   html[data-cp-variant="3"] .cp-schedule-header h1 { font-size: 20px; }
-}
 }
 
 /* Documents below 860px (where the base CSS turns the picker into a sideways row): cards in a scrolling row. */
