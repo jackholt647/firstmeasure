@@ -174,6 +174,34 @@ without saving.
 Equipment has its own check with the same modes (`equipment/service.ts`): it is
 about units and pooled quantities, not people.
 
+## Appointment slots
+
+Offering times to book (`appointments/availability.ts`) is the overlap rule
+above turned around: which assignees are free for each slot of a range, with
+working hours, buffers, holds, travel and reserved capacity. It is one engine
+in two steps (GP-471):
+
+- `prepareAppointmentAvailability` reads everything once: settings, the event
+  type and its policy, the assignees (without their access profiles) with
+  their rules and capacity, every scheduled event indexed by assignee, and the
+  active holds. It holds no dates.
+- `evaluateAppointmentAvailability(prepared, { start_date, end_date })` is
+  pure computation over a range. Only events and holds that overlap the range
+  count, exactly as when that range is read on its own, so evaluating each day
+  of a month from one preparation gives the slots of one request per day.
+
+`appointmentAvailability` is the two together, used by every caller that wants
+one range (rescheduling, the customer portal, comms flows, the published
+`scheduling.availability` action). The New appointment dialog's calendar asks
+`POST /v1/appointments/organizations/:orgId/preview/days` for a whole month
+(`requests: [{ date, duration_days? }]`, at most 100): one catalog read, one
+preparation, every date evaluated (`previewAppointmentDays`); `/preview` is the
+same with one date. The browser picker (`appointment-booking/availability.js`)
+uses it through `loadAvailabilityDays` and falls back to one date at a time
+when a host has no batch call. Any change to slot rules goes in the evaluation
+step and must keep a range and its days equal: `tests/appointment-booking.test.ts`
+checks `/preview/days` against `/preview` date by date.
+
 ## What a write returns
 
 `POST /v1/platform/organizations/:orgId/projects/:projectId/events` returns,
@@ -275,7 +303,9 @@ carries it with the event. Working hours are applied
 when offering appointment slots, not when checking an overlap. A committed labor
 list does not learn that its event moved. `assigned_user_ids` is still a second
 place people are named. The roster read scans every project's events
-([optimization backlog](../optimization-backlog.md#schedule-roster-reads-every-project)).
+([optimization backlog](../optimization-backlog.md#schedule-roster-reads-every-project)),
+and so does preparing appointment slots, once per request
+([optimization backlog](../optimization-backlog.md#appointment-slots-read-every-projects-events)).
 
 Run `tests/schedule-events.test.ts`, `tests/scheduling-event-writes.test.ts`,
 `tests/schedule-roster.test.ts` and `tests/schedule-roster-browser.test.mjs`

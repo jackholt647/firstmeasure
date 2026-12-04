@@ -35,6 +35,8 @@ export const appointmentCatalogSchema=z.object({departments:z.array(catalogDepar
 // The person's device zone; used only when the organization has none of its own (FM-504).
 const deviceTimezone=z.string().trim().max(80).optional();
 export const previewSchema=z.object({project_id:id.optional(),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),configuration:appointmentConfigurationSchema,timezone:deviceTimezone}).strict();
+// Many dates of the preview in one request (GP-471): a month of the booking calendar, each date with its own full-day length.
+export const previewDaysSchema=z.object({project_id:id.optional(),requests:z.array(z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),duration_days:z.number().int().min(1).max(31).optional()}).strict()).min(1).max(100),configuration:appointmentConfigurationSchema,timezone:deviceTimezone}).strict();
 export const plannedBookingSchema=z.object({project_id:id.optional(),event_id:z.string().regex(/^appointment_[a-zA-Z0-9-]{16,80}$/),start_at:z.string().datetime({offset:true}),configuration:appointmentConfigurationSchema,timezone:deviceTimezone}).strict();
 
 

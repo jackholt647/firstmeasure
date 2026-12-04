@@ -1,5 +1,5 @@
 import {readAuthorizedAppointment,assertAppointmentDepartmentPermission,SCHEDULE_VIEW} from './department-access.js';
-import {readAppointmentCatalog,saveAppointmentCatalog,previewAppointment,previewSchema,plannedBookingSchema,bookPlannedAppointment} from './planning.js';
+import {readAppointmentCatalog,saveAppointmentCatalog,previewAppointment,previewAppointmentDays,previewDaysSchema,previewSchema,plannedBookingSchema,bookPlannedAppointment} from './planning.js';
 // Appointment confirmation API. Authenticated routes back the company settings
 // section, the schedule popup's confirmation panel, and manual resend/override;
 // the /public/:token routes are the customer-facing confirm page reached from
@@ -35,7 +35,7 @@ import {
 
 async function requirePlatformAuth(request:Parameters<typeof platformAuth>[0],options:NonNullable<Parameters<typeof platformAuth>[1]>){
   const url=request.url.split('?')[0]||'';
-  const classified=/\/(catalog|preview|book)$/.test(url)||/\/events\//.test(url)||/\/availability\/holds/.test(url);
+  const classified=/\/(catalog|preview|preview\/days|book)$/.test(url)||/\/events\//.test(url)||/\/availability\/holds/.test(url);
   const ctx=await platformAuth(request,{...options,allowScopedPermission:classified});
   const eventId=getParam(request.params,'eventId'),projectId=getParam(request.params,'projectId');
   if(eventId)await readAuthorizedAppointment(ctx,projectId,eventId,options.permission);
@@ -129,6 +129,11 @@ export const registerAppointmentsApi: FastifyPluginAsync = async (app) => {
   app.post('/organizations/:orgId/preview', async request => {
     const ctx=await requirePlatformAuth(request,{orgId:getParam(request.params,'orgId'),permission:'manage_schedule|view_projects',capability:'scheduling.appointment_slots',csrf:true});
     return previewAppointment(ctx,previewSchema.parse(request.body),{unstaffed:'allow'});
+  });
+  // A month of the booking calendar in one request (GP-471): the same access and answers as one preview per date.
+  app.post('/organizations/:orgId/preview/days', async request => {
+    const ctx=await requirePlatformAuth(request,{orgId:getParam(request.params,'orgId'),permission:'manage_schedule|view_projects',capability:'scheduling.appointment_slots',csrf:true});
+    return previewAppointmentDays(ctx,previewDaysSchema.parse(request.body),{unstaffed:'allow'});
   });
   app.post('/organizations/:orgId/book', async (request) => {
     const orgId = getParam(request.params, 'orgId');

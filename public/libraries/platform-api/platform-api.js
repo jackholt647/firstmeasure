@@ -898,6 +898,8 @@
     catalog(orgId){return request(siblingPath('appointments', `/organizations/${enc(orgId)}/catalog`));},
     saveCatalog(orgId,payload){return request(siblingPath('appointments', `/organizations/${enc(orgId)}/catalog`),{method:'PUT',body:payload});},
     preview(orgId,payload){return request(siblingPath('appointments', `/organizations/${enc(orgId)}/preview`),{method:'POST',body:payload});},
+    // Many dates in one request (GP-471): payload.requests is [{date, duration_days?}], the answer's days line up with it.
+    previewDays(orgId,payload){return request(siblingPath('appointments', `/organizations/${enc(orgId)}/preview/days`),{method:'POST',body:payload});},
     book(orgId, payload){
       return request(siblingPath('appointments', `/organizations/${enc(orgId)}/book`), {method:'POST', body:payload});
     },

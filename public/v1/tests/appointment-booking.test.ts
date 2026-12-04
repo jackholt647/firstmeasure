@@ -217,6 +217,26 @@ test('configured appointments preserve departments, delivery, staffing and recur
   assert.equal(booked.event.delivery,false);
   assert.equal(booked.event.event_type_default_id,'appointment');
   assert.equal(booked.event.customer_visible,false,'a planned booking is not shared with the customer until someone shares it');
+  // GP-471: many dates in one request answer exactly what one preview per date does, now that the days have bookings.
+  const dates=[0,1,7,8].map(offset=>new Date(Date.parse(date+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10));
+  const strip=(preview:any)=>{const {slots:_slots,...rest}=preview;return rest;};
+  for(const config of [configuration,singleConfig]){
+    const many=await client.request('POST',base+'/preview/days',{project_id:'configured_project',requests:dates.map(day=>({date:day})),configuration:config});
+    assert.equal(many.days.length,dates.length);
+    for(const [index,day] of dates.entries()){
+      const one=await client.request('POST',base+'/preview',{project_id:'configured_project',date:day,configuration:config});
+      assert.deepEqual(many.days[index],{date:day,slots:one.slots},`${config.title} on ${day}`);
+      const {days:_days,...rest}=many;assert.deepEqual(rest,strip(one));
+    }
+    assert.ok(many.days.every((day:any)=>day.slots.length),'every date has times');
+  }
+  const fullDays={title:'Installation',department_ids:[],requirements:[],delivery:false,timing_mode:'days',duration_days:2};
+  const ranges=await client.request('POST',base+'/preview/days',{requests:dates.map((day,index)=>({date:day,duration_days:index+1})),configuration:fullDays});
+  for(const [index,day] of dates.entries()){
+    const one=await client.request('POST',base+'/preview',{date:day,configuration:{...fullDays,duration_days:index+1}});
+    assert.deepEqual(ranges.days[index],{date:day,duration_days:index+1,slots:one.slots},`${index+1} full days from ${day}`);
+  }
+  assert.equal((await client.raw('POST',base+'/preview/days',{requests:[],configuration:fullDays})).statusCode,400);
 });
 
 
