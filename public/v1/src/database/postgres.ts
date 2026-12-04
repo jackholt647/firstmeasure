@@ -92,11 +92,32 @@ export function getPostgresAdminPool(): Pool | null {
   return adminPool;
 }
 
+// Counts pool checkouts and statements made while `measurePostgresUsage` runs.
+// The counters are process-wide (request context does not survive every
+// framework hop), so measure one operation at a time. Used to keep the number
+// of round trips an ordinary request makes small; see tests/postgres-request-usage.test.ts.
+export type PostgresUsage = { acquisitions: number; queries: number; statements?: string[] };
+let activeUsage: PostgresUsage | null = null;
+export async function measurePostgresUsage<T>(operation: () => Promise<T>, options: { keepStatements?: boolean } = {}) {
+  if (activeUsage) throw new Error("measurePostgresUsage does not nest.");
+  const usage: PostgresUsage = { acquisitions: 0, queries: 0, ...(options.keepStatements ? { statements: [] } : {}) };
+  activeUsage = usage;
+  try { return { result: await operation(), usage }; }
+  finally { activeUsage = null; }
+}
+function countQuery(text: string) {
+  const usage = activeUsage;
+  if (!usage) return;
+  usage.queries++;
+  usage.statements?.push(text.replace(/\s+/g, " ").slice(0, 160));
+}
+
 export async function queryPostgres<T extends QueryResultRow = QueryResultRow>(
   text: string,
   values: unknown[] = []
 ) {
   const existing = platformTransactionClient.getStore();
+  countQuery(text);
   return existing ? existing.query<T>(text, values) : withPostgresClient(client => client.query<T>(text, values));
 }
 
@@ -116,6 +137,13 @@ export async function withPostgresClient<T>(fn: (client: PoolClient) => Promise<
   catch (error) { poolMetrics.acquisition_failures++; throw error; }
   const waitMs = performance.now() - started;
   poolMetrics.acquisitions++; poolMetrics.wait_ms += waitMs; poolMetrics.max_wait_ms = Math.max(poolMetrics.max_wait_ms, waitMs);
+  const usage = activeUsage;
+  if (usage) {
+    usage.acquisitions++;
+    if (usage.statements) usage.statements.push(`checkout ${String(new Error().stack).split("\n").slice(2)
+      .filter(line => !/postgres\.ts|sql_store\.ts|node:|node_modules/.test(line)).slice(0, 4)
+      .map(line => line.trim().replace(/^at /, "").replace(/\(?(?:file:\/\/\/)?[A-Za-z]:.*?public[\\/]v1[\\/]/, "").replace(/\)$/, "")).join(" < ")}`);
+  }
   try {
     return await fn(client);
   } finally {

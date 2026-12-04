@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 3, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 4, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -268,6 +268,19 @@ async function initializeSchema(db: SqlStore) {
   await ensureSqlColumn(db, "work_plans", "outcome_at", "TEXT");
   await ensureSqlColumn(db, "work_plans", "outcome_reason", "TEXT NOT NULL DEFAULT ''");
   (await db.exec("CREATE INDEX IF NOT EXISTS work_plans_opportunity_idx ON work_plans(organization_id, sales, outcome, project_id)"));
+  // The queue claim (claimNextEvent) walks only claimable events in created_at
+  // order instead of sorting every event ever recorded (1.2 s per claim on dev
+  // at 240k events). Its OR of statuses implies this predicate, so the planner
+  // can use it.
+  (await db.exec(`CREATE INDEX IF NOT EXISTS work_events_claim_idx ON work_events(created_at)
+    WHERE status = 'pending' OR status = 'failed' OR status = 'processing'`));
+  // The scheduler's every-5-seconds scans (dueNodeRecords, timerCandidateNodes)
+  // read only open nodes that are due or declare timers; these predicates are
+  // the queries' own, so they no longer scan every node.
+  (await db.exec(`CREATE INDEX IF NOT EXISTS work_nodes_open_due_idx ON work_nodes(due_at)
+    WHERE due_at IS NOT NULL AND due_at <> '' AND status NOT IN ('completed','skipped','canceled')`));
+  (await db.exec(`CREATE INDEX IF NOT EXISTS work_nodes_open_timers_idx ON work_nodes(id)
+    WHERE metadata_json LIKE '%"timers"%' AND status NOT IN ('completed','skipped','canceled')`));
   // Plans made before categories said they were sales with `scope_template_kind` or the router's source type.
   // A finished one was sold (the old pipeline ended at the deposit); one canceled as lost was lost.
   (await db.exec(`UPDATE work_plans SET sales = 1,
@@ -765,6 +778,29 @@ export async function timerCandidateNodes() {
   return (await getWorkDatabase().prepare(`SELECT * FROM work_nodes WHERE metadata_json LIKE '%"timers"%'
     AND status NOT IN ('completed','skipped','canceled')`).all()).map(nodeFromRow);
 }
+
+// For the scheduler's tick, which looks at every due node: one query per 200
+// entries instead of one per node. Keys are the organization and id joined by a newline.
+function pairKey(organizationId: unknown, id: unknown) { return `${cleanText(organizationId)}\n${cleanText(id)}`; }
+async function chunkedPairs(table: string, idColumn: string, select: string, pairs: Array<[string, string]>) {
+  const unique = [...new Map(pairs.map((pair) => [pairKey(pair[0], pair[1]), pair])).values()];
+  const rows: JsonObject[] = [];
+  for (let start = 0; start < unique.length; start += 200) {
+    const chunk = unique.slice(start, start + 200);
+    rows.push(...(await getWorkDatabase().prepare(`SELECT organization_id, ${idColumn}${select} FROM ${table} WHERE ${chunk.map(() => `(organization_id = ? AND ${idColumn} = ?)`).join(" OR ")}`)
+      .all(...chunk.flat())).map(rowObject));
+  }
+  return rows;
+}
+/** Each plan's status, as readPlanRecord(orgId, planId)?.status would give it. */
+export async function readPlanStatuses(pairs: Array<[orgId: string, planId: string]>) {
+  return new Map((await chunkedPairs("work_plans", "id", ", status", pairs)).map((row) => [pairKey(row.organization_id, row.id), cleanText(row.status)]));
+}
+/** Which of these idempotency keys already have an event (createEventRecord would only return it). */
+export async function existingEventKeys(pairs: Array<[orgId: string, idempotencyKey: string]>) {
+  return new Set((await chunkedPairs("work_events", "idempotency_key", "", pairs)).map((row) => pairKey(row.organization_id, row.idempotency_key)));
+}
+export function workPairKey(organizationId: unknown, id: unknown) { return pairKey(organizationId, id); }
 
 export async function nodeStatusCounts(planId: string) {
   return (await getWorkDatabase().prepare("SELECT status, COUNT(*) AS count FROM work_nodes WHERE plan_id = ? GROUP BY status")
