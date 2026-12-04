@@ -29,6 +29,8 @@ export interface HistoryInput {
   onProgress?: (done: number, total: number, checkpoints: Record<string, string[]>) => void;
   /** Phases finished by an earlier run of this history (resume). */
   checkpoints?: Record<string, string[]>;
+  /** The company demo-company already set up (its ids); without one it is set up here. */
+  company?: HistoryCompany & { real: boolean };
 }
 
 export interface HistoryResult {
@@ -49,7 +51,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   await prepareDemoClock();
   const started = realTime();
   const now = input.now ?? started;
-  const company = await loadCompany(ctx, { profile: input.profile, trades: input.trades });
+  const company = input.company?.salesReps ? input.company : await loadCompany(ctx, { profile: input.profile, trades: input.trades });
   const reports = await loadReports(ctx);
   const payments = await loadPayments(ctx, now);
   let plans = planDemoHistory({ now, addresses: reports.addresses, trades: input.trades });

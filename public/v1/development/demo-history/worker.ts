@@ -39,12 +39,18 @@ async function main() {
     await saveStatus(input.orgId, state as never);
   };
   await write();
+  // Set the company up only if no run did yet, and keep its ids: demo-company is set up once per organization.
+  if (!(state.company as { salesReps?: unknown } | undefined)?.salesReps) {
+    const { loadCompany } = await import('./adapters.js');
+    state.company = await loadCompany(ctx, { profile: input.profile, trades: input.trades as never });
+    await write();
+  }
   // A heartbeat every few seconds, on the real clock (this timer starts outside any shifted scope), so any node
   // can tell this run is alive without seeing this process.
   const heartbeat = setInterval(() => { void write().catch(() => null); }, 5000);
   let last = 0;
   const result = await generateDemoHistory(ctx, {
-    profile: input.profile, trades: input.trades as never, now: input.now, concurrency: input.concurrency, limit: input.limit, checkpoints: prior.checkpoints || {},
+    profile: input.profile, trades: input.trades as never, now: input.now, concurrency: input.concurrency, limit: input.limit, checkpoints: prior.checkpoints || {}, company: state.company as never,
     onProgress: (done, total, marks) => {
       // Tests stand in for a crash: the process dies after N projects, with its checkpoints saved.
       const crashAfter = process.env.NODE_ENV === 'test' ? Number(process.env.DEMO_HISTORY_TEST_EXIT_AFTER || 0) : 0;
