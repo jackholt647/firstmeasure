@@ -3600,9 +3600,9 @@
     if (!scheduleShowOtherProjects || !projectId) return [];
     // The calendar draws without the org's projects; they load once (the
     // same read Routing and booking use) and the calendar redraws with them.
-    if (!scheduleCachedProjects.length && !scheduleOtherProjectsLoad) {
+    if (!scheduleDataLoadedAt && !scheduleOtherProjectsLoad) {
       scheduleOtherProjectsLoad = loadScheduleData()
-        .then(() => { if (state.active && !scheduleIsSchedulingView() && scheduleCachedProjects.length) renderSchedulePanelPreservingScroll(); })
+        .then(() => { if (state.active && !scheduleIsSchedulingView() && scheduleDataLoadedAt) renderSchedulePanelPreservingScroll(); })
         .catch(() => {});
     }
     const Scheduling = window.PlatformScheduling;
