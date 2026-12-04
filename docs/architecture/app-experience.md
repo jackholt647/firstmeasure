@@ -306,6 +306,32 @@ Call Center), listed after its manifest subviews
 and follows the person to their phone. It shows only while the person has the
 app and its flags are on, and opens the app with its route.
 
+A pinned subview is its own app (GP-474). Its link opens the app with its
+route plus `pinnedView=<app id>:<subview id>`, and the app shows that view
+alone: titled with its name, with no view switch or sub-tab strip. Everywhere
+else the app leaves it out of its switch, never opens on it by default and
+never restores it as the remembered view; opening the app itself (its link,
+its More apps tile) while the pin is on screen drops `pinnedView` and the
+view's route. Unpinning puts the view back. The rule has one home per kind of
+switch, so an app never codes it: `FirstMateLeftColumnPins.pinnedOut(appId)`
+and `standalone(appId)` answer it, and `fm:app-subviews:updated` fires when
+either changes; `AppChrome.tabs`/`resolve` apply it to app groups,
+`AppChrome.shownSubtabs` to an app's own strip (the Call Center), and
+AppSlots to a `segmented` item whose options name their `subview` (My
+Projects' view switch). Never leaves an app with no view: with every view
+pinned out, the app keeps them all.
+
+A person orders an app's views by dragging their rows up and down its More
+apps list (Alt+Up/Down from the keyboard); dragging a row off the list pins it
+as before. The order is personal, `app_subview_order` on `/me/preferences`
+(app id -> view ids), and the app's switch or strip, the list and pins that
+follow their app all use it (`orderSubviews`). While More apps is open, pinned
+views move up and down the left column like apps (mouse or pen, Alt+Up/Down
+on the link): each keeps the place it was dropped in, after the app link
+above it or at the top (`left_column_pin_places`, pin key -> tab id or ""),
+and pins with the same place keep the pins' order. A pin with no place
+follows its app. Unpinning drops its place.
+
 `public/libraries/left-column-pins/left-column-pins.js` owns this: the
 subview list, the personal pins, the subview links in the left column, the
 roll-out of an app's subviews in the apps overlay (hover or focus; a disclosure

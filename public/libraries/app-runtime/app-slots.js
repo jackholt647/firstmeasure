@@ -180,6 +180,19 @@
   // ---- registration ---------------------------------------------------------------------------------------------
   /** run(ctx, item, event, option), state(ctx, item) → { disabled, pressed, busy, badge, value, order, label, tooltip, hidden },
       attributes(ctx, item, option?) → extra attributes (today's ids and test hooks), mounted(element, ctx, item). */
+  /** GP-474: a segmented option for an app's view (its `subview`, "<app id>:<view id>") that a person pinned to the left
+      column on its own is that view's own app (left-column-pins.js): it leaves the switch, and where the view was opened
+      from its pin the switch is not drawn ('alone'). Null when nothing changes; never hides every option. */
+  function pinnedOptions(item){
+    const pins = root.FirstMateLeftColumnPins, options = item.options || [];
+    if (!pins?.isPinned || !options.some((option) => option.subview)) return null;
+    const lone = pins.standaloneKey?.();
+    if (lone && options.some((option) => option.subview === lone)) return 'alone';
+    const out = new Set(options.filter((option) => option.subview && !option.hidden && pins.isPinned(option.subview)).map((option) => option.id));
+    if (!out.size || options.every((option) => option.hidden || out.has(option.id))) return null;
+    return { ...item, options: options.map((option) => (out.has(option.id) ? { ...option, hidden: true } : option)) };
+  }
+  root.addEventListener?.('fm:app-subviews:updated', () => instances.forEach((instance) => instance.render()));
   function handler(id, definition){ handlers.set(String(id), definition || {}); instances.forEach((instance) => instance.render()); }
   function control(id, definition){ controls.set(String(id), definition || {}); instances.forEach((instance) => instance.render()); }
   /** A runtime item source: `fn(ctx)` → SlotItem[], or `{ items(ctx), subscribe?(notify) → unsubscribe }`. Its items
@@ -337,7 +350,9 @@
       try { state = stateCode?.state ? (stateCode.state(context, item) || {}) : {}; } catch (error) { devWarn(`state of ${stateId} failed`, error); }
       // Hidden by the app's own state (its part is not drawn, the feature behind it is off): not drawn, in edit mode
       // too, since Show could not bring it back (GP-333). Only what the organization hid is drawn there, faded.
-      if (state.hidden === true) { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
+      const pinned = item.kind === 'segmented' ? pinnedOptions(item) : null;
+      if (state.hidden === true || pinned === 'alone') { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
+      if (pinned) item = pinned;
       const signature = JSON.stringify([item, state, this.editing(), isTest(this.declaration.id, item.id)]);
       const existing = this.nodes.get(item.id);
       if (item.kind === 'control') {

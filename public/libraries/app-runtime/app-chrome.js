@@ -40,16 +40,39 @@
       (!member.available || member.available(context)) && runtime.evaluateAccess(definition.parent,{...context,surface:'portal_tab'}).allowed &&
       runtime.evaluateAccess(member.appId,{...context,surface:'portal_tab'}).allowed);
   }
+  // GP-474: a member pinned to the left column on its own is its own app (left-column-pins.js). The group's strip,
+  // default and route leave it out; opened from its pin it stands alone, with no strip. Unpinned, it is back. The
+  // strip follows the order the person gave the app's views in More apps.
+  const pins = () => window.FirstMateLeftColumnPins;
+  const lower = (value) => String(value ?? '').toLowerCase();
+  function shown(group, context={}) {
+    const all=members(group,context), out=pins()?.pinnedOut?.(groups.get(group)?.parent) || new Set();
+    const rest=all.filter(m=>!out.has(lower(m.id))), list=rest.length ? rest : all;
+    return pins()?.orderSubviews ? pins().orderSubviews(groups.get(group)?.parent,list) : list;
+  }
+  function alone(group, context={}) {
+    const id=pins()?.standalone?.(groups.get(group)?.parent);
+    return id ? members(group,context).find(m=>lower(m.id)===id)?.id || '' : '';
+  }
+  // An app's own view strip (registerSubtabs): the items to draw now; none while one of them is open from its pin.
+  function shownSubtabs(appId, items=[]) {
+    if (pins()?.standalone?.(appId)) return [];
+    const out=pins()?.pinnedOut?.(appId) || new Set(), rest=items.filter(item=>!out.has(lower(item?.id))), list=rest.length ? rest : items;
+    return pins()?.orderSubviews ? pins().orderSubviews(appId,list) : list;
+  }
   function resolve(group, requested, context={}) {
-    const available=members(group,context);
+    const lone=alone(group,context);
+    if (lone) return lone;
+    const available=shown(group,context);
     return available.find(m=>m.id===requested)?.id || available.find(m=>m.id===(layouts[group]?.default || groups.get(group)?.default))?.id || available[0]?.id || '';
   }
   // options.strip: the shared tab strip (each member's icon and short label), with options.extra tabs after the
   // members (for example Settings). Without it, the header's compact pills.
   function tabs(group, selected, attribute, context={}, options={}) {
+    if(alone(group,context))return '';
     if(options.strip)return tabStrip({label:groups.get(group)?.title || group,attribute,selected,
-      items:[...members(group,context).map(m=>({id:m.id,title:m.title,short:m.short,icon:m.icon})),...(options.extra || [])]});
-    return `<nav class="app-tabs" aria-label="${esc(groups.get(group)?.title || group)}">${members(group,context).map(m=>`<button type="button" ${attribute}="${esc(m.id)}" aria-current="${m.id===selected?'page':'false'}">${esc(m.title)}</button>`).join('')}</nav>`;
+      items:[...shown(group,context).map(m=>({id:m.id,title:m.title,short:m.short,icon:m.icon})),...(options.extra || [])]});
+    return `<nav class="app-tabs" aria-label="${esc(groups.get(group)?.title || group)}">${shown(group,context).map(m=>`<button type="button" ${attribute}="${esc(m.id)}" aria-current="${m.id===selected?'page':'false'}">${esc(m.title)}</button>`).join('')}</nav>`;
   }
   function settingsTabs(group,selected,attribute,back){
     return `<nav class="app-tabs" aria-label="${esc(groups.get(group)?.title)} settings"><button type="button" ${attribute}="${esc(back)}">Back</button>${(groups.get(group)?.settings || []).map(tab=>`<button type="button" ${attribute}="${esc(tab.id)}" aria-current="${selected===tab.id?'page':'false'}">${esc(tab.title)}</button>`).join('')}</nav>`;
@@ -124,7 +147,7 @@
       await load();status.textContent='Layout saved. Reopen the app to use the new layout.';
     }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
   });
-  window.AppChrome={header,tabs,tabStrip,fitStrip,settingsTabs,registerGroup,registerSubtabs,subtabs,members,resolve,settings,openSettings,load,placement};
+  window.AppChrome={header,tabs,tabStrip,fitStrip,settingsTabs,registerGroup,registerSubtabs,subtabs,shownSubtabs,members,resolve,settings,openSettings,load,placement};
   window.addEventListener('fm:platform-session:updated',()=>{void load().catch(()=>{});});
   void load().catch(()=>{});
 })();

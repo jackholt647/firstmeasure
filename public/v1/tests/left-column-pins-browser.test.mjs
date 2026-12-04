@@ -51,9 +51,16 @@ const harness = ({ preferences = {}, flags = {}, patchFails = false } = {}) => `
       read: () => Object.fromEntries(new URLSearchParams(location.search)),
       navigate: (patch, options) => {
         window.navigations.push({ patch, options });
+        window.Portal.navigation.write(patch, 'pushState');
+      },
+      replace: (patch, options) => {
+        window.navigations.push({ patch, options, replace: true });
+        window.Portal.navigation.write(patch, 'replaceState');
+      },
+      write: (patch, method) => {
         const url = new URL(location.href);
-        Object.entries(patch).forEach(([key, value]) => url.searchParams.set(key, value));
-        history.pushState({}, '', url);
+        Object.entries(patch).forEach(([key, value]) => { if (value == null || value === '') url.searchParams.delete(key); else url.searchParams.set(key, value); });
+        history[method]({}, '', url);
         window.dispatchEvent(new CustomEvent('fm:route-state:updated', { detail: { route: Object.fromEntries(url.searchParams) } }));
       }
     }
@@ -65,11 +72,13 @@ const harness = ({ preferences = {}, flags = {}, patchFails = false } = {}) => `
     return { preferences: window.serverPrefs };
   } } };
   window.PlatformUI = { toasts: [], showToast(message){ this.toasts.push(message); } };
-  window.FirstMateEmbeddableApps = { registerManifest(){}, registerApp(){}, getApp(){ return null; } };
+  window.FirstMateEmbeddableApps = { registerManifest(){}, registerApp(){}, getApp(id){ return id === 'portal.demo' ? { id } : null; }, evaluateAccess: () => ({ allowed: true }),
+    escapeHtml: (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])) };
   document.getElementById('vViewList').addEventListener('click', () => { window.viewClicks += 1; });
 </script>
 <script src="/libraries/apps/firstmate-apps-manifest.js"></script>
 <script src="/libraries/left-column-pins/left-column-pins.js"></script>
+<script src="/libraries/app-runtime/app-chrome.js"></script>
 <script>
   const TabRegistry = { tabs: new Map([
     ['viewer', { id:'viewer', appId:'portal.viewer', title:'My Projects', placement:'sidebar', order:10 }],
@@ -78,6 +87,7 @@ const harness = ({ preferences = {}, flags = {}, patchFails = false } = {}) => `
   ]) };
   const advancedAppMenuEnabled = () => true;
   const terminologyLabel = (key, fallback) => fallback;
+  const sortPortalTabs = (tabs) => [...tabs].sort((a, b) => a.order - b.order);
   ${insertSidebarSubviewLinks}
   window.insertSidebarSubviewLinks = insertSidebarSubviewLinks;
   window.pinnedApps = [];
@@ -158,7 +168,7 @@ test('subview pins are personal, follow their app, survive a reload and open the
     ({ context, page } = await openPage(browser, { flags, preferences: saved }));
     assert.deepEqual(await sidebarOrder(page), ['viewer', 'portal.viewer:list', 'portal.viewer:map', 'contacts'], 'pins survive a reload');
     await page.click('.fm-link-subview[data-subview-key="portal.viewer:map"]');
-    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1).patch), { tab: 'viewer', projectView: 'map' });
+    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1).patch), { tab: 'viewer', projectView: 'map', pinnedView: 'portal.viewer:map' });
     assert.deepEqual(await page.evaluate(() => ({
       map: document.querySelector('[data-subview-key="portal.viewer:map"]').classList.contains('active'),
       list: document.querySelector('[data-subview-key="portal.viewer:list"]').classList.contains('active'),
@@ -177,6 +187,62 @@ test('subview pins are personal, follow their app, survive a reload and open the
     await assert.rejects(page.evaluate(() => FirstMateLeftColumnPins.setPinned('portal.viewer:tiles', true)));
     assert.deepEqual(await page.evaluate(() => FirstMateLeftColumnPins.pinnedKeys()), [], 'a failed save rolls back');
     assert.deepEqual(await sidebarOrder(page), ['viewer', 'contacts']);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a pinned view is its own app: opened from its pin it stands alone, and its app leaves it out until it is unpinned (GP-474)', async () => {
+  const browser = await launch();
+  try {
+    const { context, page } = await openPage(browser, { flags: { 'apps.project_map': true } });
+    await page.evaluate(() => {
+      window.layouts = 0;
+      window.addEventListener('fm:app-subviews:updated', () => { window.layouts += 1; });
+      // An app group with a route param: its members are the parent's sub-tabs (Communications, Financials, Payroll).
+      AppChrome.registerGroup({ id:'demo', parent:'portal.demo', routeParam:'demoView', title:'Demo', default:'inbox', mount(){},
+        members:[{ id:'inbox', title:'Inbox' }, { id:'lists', title:'Lists' }, { id:'history', title:'History' }] });
+    });
+    const state = () => page.evaluate(() => ({
+      out: [...FirstMateLeftColumnPins.pinnedOut('portal.viewer')],
+      alone: FirstMateLeftColumnPins.standalone('portal.viewer'),
+      parent: document.querySelector('#sidebarMainLinks [data-tab="viewer"]').classList.contains('active'),
+      map: !!document.querySelector('[data-subview-key="portal.viewer:map"]')?.classList.contains('active')
+    }));
+    await page.evaluate(() => FirstMateLeftColumnPins.setPinned('portal.viewer:map', true));
+    assert.deepEqual((await state()).out, ['map'], 'My Projects leaves the pinned Map out');
+    assert.equal((await state()).alone, '');
+    assert.equal(await page.evaluate(() => window.layouts), 1, 'apps hear that their views changed');
+
+    await page.click('.fm-link-subview[data-subview-key="portal.viewer:map"]');
+    assert.deepEqual(await state(), { out: ['map'], alone: 'map', parent: false, map: true }, 'opened from its pin, Map stands alone');
+    assert.equal(await page.evaluate(() => window.layouts), 2);
+
+    await page.click('#sidebarMainLinks .fm-link[data-tab="viewer"] .tx');
+    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1).patch), { pinnedView: null, projectView: null }, 'My Projects opens as itself, not on the Map');
+    assert.deepEqual(await state(), { out: ['map'], alone: '', parent: true, map: false });
+
+    await page.click('.fm-link-subview[data-subview-key="portal.viewer:map"]');
+    await page.evaluate(() => FirstMateLeftColumnPins.setPinned('portal.viewer:map', false));
+    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1)), { patch: { pinnedView: null }, options: { source: 'left-column-unpin' }, replace: true }, 'unpinning the view on screen puts it back in its app');
+    assert.deepEqual(await page.evaluate(() => Object.fromEntries(new URLSearchParams(location.search))), { tab: 'viewer', projectView: 'map' });
+    assert.deepEqual((await state()).out, [], 'unpinned, Map is back in My Projects');
+
+    // Sub-tabs of an app group follow the same rule.
+    const group = () => page.evaluate(() => ({ resolved: AppChrome.resolve('demo', 'lists'), tabs: [...AppChrome.tabs('demo', 'inbox', 'data-v').matchAll(/data-v="([a-z]+)"/g)].map((match) => match[1]) }));
+    assert.deepEqual(await group(), { resolved: 'lists', tabs: ['inbox', 'lists', 'history'] });
+    await page.evaluate(() => FirstMateLeftColumnPins.setPinned('portal.demo:lists', true));
+    assert.deepEqual(await group(), { resolved: 'inbox', tabs: ['inbox', 'history'] }, 'a pinned member leaves its group\'s strip and route');
+    await page.evaluate(() => FirstMateLeftColumnPins.setPinned('portal.demo:inbox', true));
+    assert.deepEqual(await page.evaluate(() => AppChrome.resolve('demo', '')), 'history', 'the default is never a pinned member');
+    await page.evaluate(() => FirstMateLeftColumnPins.open('portal.demo:lists'));
+    assert.deepEqual(await page.evaluate(() => ({ alone: FirstMateLeftColumnPins.standalone('portal.demo'), resolved: AppChrome.resolve('demo', 'lists'), tabs: AppChrome.tabs('demo', 'lists', 'data-v') })),
+      { alone: 'lists', resolved: 'lists', tabs: '' }, 'opened from its pin, the member stands alone with no strip');
+    assert.deepEqual(await page.evaluate(() => AppChrome.shownSubtabs('portal.demo', [{ id:'inbox' }, { id:'lists' }])), [], 'an app\'s own strip is not drawn either');
+    await page.evaluate(() => FirstMateLeftColumnPins.open('portal.viewer:list'));
+    assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('pinnedView')), null);
+    assert.deepEqual(await page.evaluate(() => AppChrome.shownSubtabs('portal.demo', [{ id:'inbox' }, { id:'lists' }, { id:'history' }]).map((item) => item.id)), ['history']);
     await context.close();
   } finally {
     await browser.close();
@@ -210,8 +276,8 @@ test('hovering or focusing an app in the apps overlay rolls out its subviews, ea
     assert.equal(await list.evaluate((node) => getComputedStyle(node).visibility), 'visible');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.serverPrefs.left_column_pins?.includes('portal.viewer:list'));
-    await page.click('[data-advanced-subview-open="portal.viewer:tiles"]');
-    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1).patch), { tab: 'viewer', projectView: 'tiles' });
+    await page.$eval('[data-advanced-subview-open="portal.viewer:tiles"]', (button) => button.click());
+    assert.deepEqual(await page.evaluate(() => window.navigations.at(-1).patch), { tab: 'viewer', projectView: 'tiles', pinnedView: null }, 'a view that is not pinned opens in its app');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await list.evaluate((node) => getComputedStyle(node).transitionDuration), '0s', 'reduced motion turns the roll-out off');
@@ -250,6 +316,57 @@ async function dragTo(page, selector, x, y, { release = true } = {}){
   await page.mouse.move(x, y, { steps: 8 });
   if (release) await page.mouse.up();
 }
+
+test('an app\'s views move up and down its More apps list, and its pinned views up and down the left column (GP-474)', async () => {
+  const browser = await launch();
+  try {
+    const { context, page } = await openPage(browser, { flags: { 'apps.project_map': true } });
+    await page.evaluate(() => window.renderOverlay());
+    await page.hover('.fm-advanced-app-tile.has-subviews');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.fm-advanced-app-subviews')).opacity === '1');
+    const rows = () => page.$$eval('.fm-advanced-subview', (nodes) => nodes.map((node) => node.dataset.pinDragSubview.split(':')[1]));
+    assert.deepEqual(await rows(), ['list', 'tiles', 'map']);
+    const target = await page.locator('[data-pin-drag-subview="portal.viewer:list"]').boundingBox();
+    await dragTo(page, '[data-pin-drag-subview="portal.viewer:map"] .fm-advanced-subview-open', target.x + target.width / 2, target.y + 4, { release: false });
+    assert.equal(await page.locator('.fm-pin-ghost').count(), 0, 'on its list the row moves; it is not pinned');
+    assert.deepEqual(await rows(), ['map', 'list', 'tiles'], 'the row moves as it is dragged');
+    await page.mouse.up();
+    await page.waitForFunction(() => window.serverPrefs.app_subview_order);
+    assert.deepEqual(await page.evaluate(() => window.serverPrefs), { app_subview_order: { 'portal.viewer': ['map', 'list', 'tiles'] } });
+    assert.deepEqual(await page.evaluate(() => FirstMateLeftColumnPins.subviews('portal.viewer').map((item) => item.id)), ['map', 'list', 'tiles'], 'the app\'s views follow');
+    assert.equal(await page.evaluate(() => window.navigations.length), 0, 'a drag does not also open the view');
+    await page.focus('[data-advanced-subview-open="portal.viewer:map"]');
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.waitForFunction(() => window.serverPrefs.app_subview_order['portal.viewer'][0] === 'list');
+    assert.deepEqual(await rows(), ['list', 'map', 'tiles'], 'Alt+Down moves the focused view');
+
+    // Pinned views move up and down the left column while More apps is open, and keep their place.
+    await page.evaluate(async () => {
+      await FirstMateLeftColumnPins.setPinned('portal.viewer:map', true);
+      await FirstMateLeftColumnPins.setPinned('portal.viewer:tiles', true);
+      document.getElementById('mainSidebar').classList.add('sidebar-advanced-apps-open');
+    });
+    assert.deepEqual(await sidebarOrder(page), ['viewer', 'portal.viewer:map', 'portal.viewer:tiles', 'contacts'], 'pins follow their app in its view order');
+    const contacts = await page.locator('#sidebarMainLinks [data-tab="contacts"]').boundingBox();
+    await dragTo(page, '.fm-link-subview[data-subview-key="portal.viewer:map"] .tx', contacts.x + 40, contacts.y + contacts.height - 2);
+    await page.waitForFunction(() => window.serverPrefs.left_column_pin_places);
+    assert.deepEqual(await page.evaluate(() => [window.serverPrefs.left_column_pins, window.serverPrefs.left_column_pin_places]),
+      [['portal.viewer:tiles', 'portal.viewer:map'], { 'portal.viewer:tiles': 'viewer', 'portal.viewer:map': 'contacts' }]);
+    await page.evaluate(() => insertSidebarSubviewLinks());
+    assert.deepEqual(await sidebarOrder(page), ['viewer', 'portal.viewer:tiles', 'contacts', 'portal.viewer:map'], 'a moved pin keeps its place');
+    assert.equal(await page.evaluate(() => window.navigations.length), 0, 'a drag does not also open the view');
+    await page.focus('.fm-link-subview[data-subview-key="portal.viewer:tiles"]');
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.waitForFunction(() => window.serverPrefs.left_column_pin_places['portal.viewer:tiles'] === '');
+    await page.evaluate(() => insertSidebarSubviewLinks());
+    assert.deepEqual(await sidebarOrder(page), ['portal.viewer:tiles', 'viewer', 'contacts', 'portal.viewer:map'], 'Alt+Up moves the focused pin, to the top too');
+    await page.evaluate(() => FirstMateLeftColumnPins.setPinned('portal.viewer:map', false));
+    await page.waitForFunction(() => !('portal.viewer:map' in window.serverPrefs.left_column_pin_places));
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
 
 test('dragging a view button or an app tile onto the left column pins it', async () => {
   const browser = await launch();

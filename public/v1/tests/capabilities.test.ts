@@ -385,6 +385,24 @@ test("left-column subview pins are personal preferences that survive a reload", 
   assert.deepEqual((await other.request("GET", "/v1/platform/me/preferences")).preferences.left_column_pins, []);
 });
 
+test("where pinned views sit and the order of an app's views are personal preferences (GP-474)", async () => {
+  const client = createSessionClient();
+  await register(client);
+  const initial = (await client.request("GET", "/v1/platform/me/preferences")).preferences;
+  assert.deepEqual([initial.left_column_pin_places, initial.app_subview_order], [{}, {}]);
+  const saved = await client.request("PATCH", "/v1/platform/me/preferences", {
+    left_column_pin_places: { "portal.viewer:map": "contacts", "Portal.Chat:inbox": "" },
+    app_subview_order: { "portal.viewer": ["map", "List", "map", "tiles"] }
+  });
+  assert.deepEqual(saved.preferences.left_column_pin_places, { "portal.viewer:map": "contacts", "portal.chat:inbox": "" });
+  assert.deepEqual(saved.preferences.app_subview_order, { "portal.viewer": ["map", "list", "tiles"] });
+  await client.request("PATCH", "/v1/platform/me/preferences", { left_column_behavior: "tooltip" });
+  const reloaded = (await client.request("GET", "/v1/platform/me/preferences")).preferences;
+  assert.deepEqual(reloaded.app_subview_order, { "portal.viewer": ["map", "list", "tiles"] }, "other preference writes keep them");
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { left_column_pin_places: { "not a pin": "viewer" } })).statusCode, 400);
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { app_subview_order: { "portal.viewer": ["Not ok!"] } })).statusCode, 400);
+});
+
 test("opened tabs and played tutorials are personal preferences that survive a reload", async () => {
   const client = createSessionClient();
   await register(client);

@@ -76,9 +76,31 @@
   }
 
   function normalizeViewMode(mode){
-    const clean = VIEW_MODES.has(mode) ? mode : defaultViewMode();
-    if (clean === 'map' && !mapViewEnabled()) return stagesViewEnabled() ? 'stages' : 'tiles';
-    return clean === 'stages' && !stagesViewEnabled() ? 'tiles' : clean;
+    const alone = standaloneViewMode();
+    const out = pinnedOutViewModes();
+    const clean = alone || (VIEW_MODES.has(mode) && !out.has(mode) ? mode : defaultViewMode());
+    if (viewAvailable(clean)) return clean;
+    return VIEW_FALLBACK_ORDER.find((candidate) => viewAvailable(candidate) && !out.has(candidate)) || 'tiles';
+  }
+
+  // GP-474: a view pinned to the left column on its own is its own app (left-column-pins.js). Opened from its pin, My
+  // Projects shows that view alone, titled with its name and without the view switch; otherwise My Projects never
+  // lists, opens on or remembers it, until it is unpinned.
+  const VIEWER_APP_ID = 'portal.viewer';
+  const VIEW_FALLBACK_ORDER = ['stages', 'tiles', 'list', 'map'];
+  function viewAvailable(mode){
+    return mode === 'map' ? mapViewEnabled() : mode === 'stages' ? stagesViewEnabled() : VIEW_MODES.has(mode);
+  }
+  function standaloneViewMode(route){
+    const mode = window.FirstMateLeftColumnPins?.standalone?.(VIEWER_APP_ID, route);
+    return VIEW_MODES.has(mode) ? mode : '';
+  }
+  // Never every view: with all of them pinned out, My Projects keeps them all.
+  function pinnedOutViewModes(){
+    const pins = window.FirstMateLeftColumnPins;
+    if (!pins?.pinnedOut || standaloneViewMode()) return new Set();
+    const out = new Set([...pins.pinnedOut(VIEWER_APP_ID)].filter((mode) => VIEW_MODES.has(mode)));
+    return VIEW_FALLBACK_ORDER.some((mode) => viewAvailable(mode) && !out.has(mode)) ? out : new Set();
   }
 
   function fmtMoney(value){
@@ -6193,21 +6215,21 @@
         else { statusEl.textContent = (globalThis.PlatformLanguage?.text("projects","m_1bcd4e4b834c5f","PROCESSING") ?? "PROCESSING"); statusEl.style.color = '#fbbc04'; }
       }
   }
-  function requestedViewMode(){
+  function requestedViewMode(route){
     try {
-      const mode = window.Portal?.navigation?.read?.()?.[PROJECT_VIEW_QUERY_KEY] || new URLSearchParams(window.location.search || '').get(PROJECT_VIEW_QUERY_KEY);
-      return VIEW_MODES.has(mode) ? mode : '';
+      const mode = (route || window.Portal?.navigation?.read?.())?.[PROJECT_VIEW_QUERY_KEY] || new URLSearchParams(window.location.search || '').get(PROJECT_VIEW_QUERY_KEY);
+      return VIEW_MODES.has(mode) && !pinnedOutViewModes().has(mode) ? mode : '';
     } catch (error) { return ''; }
   }
   function viewStorageKey(){
     return `${PROJECT_VIEW_STORAGE_PREFIX}:${String(window.__APP?.userOrgId || 'default')}:${String(window.__APP?.userId || window.Portal?.currentUser?.id || 'me')}`;
   }
   function rememberedViewMode(){
-    try { const mode = String(localStorage.getItem(viewStorageKey()) || ''); return VIEW_MODES.has(mode) ? mode : ''; }
+    try { const mode = String(localStorage.getItem(viewStorageKey()) || ''); return VIEW_MODES.has(mode) && !pinnedOutViewModes().has(mode) ? mode : ''; }
     catch (error) { return ''; }
   }
   function rememberViewMode(mode){
-    if (!VIEW_MODES.has(mode)) return;
+    if (!VIEW_MODES.has(mode) || standaloneViewMode()) return;
     try { localStorage.setItem(viewStorageKey(), mode); } catch (error) {}
   }
   // My Projects' "Open on the map" app option (map_first, App experience) puts the map first and opens on it.
@@ -6217,13 +6239,46 @@
     return app?.option_values?.[key] === true;
   }
   function mapFirst(){ return appOption('map_first') && mapViewEnabled(); }
-  function defaultViewMode(){ return mapFirst() ? 'map' : (stagesViewEnabled() ? 'stages' : 'tiles'); }
+  function defaultViewMode(){
+    const alone = standaloneViewMode();
+    if (alone && viewAvailable(alone)) return alone;
+    const out = pinnedOutViewModes();
+    const preferred = mapFirst() ? 'map' : (stagesViewEnabled() ? 'stages' : 'tiles');
+    return out.has(preferred) ? (VIEW_FALLBACK_ORDER.find((mode) => viewAvailable(mode) && !out.has(mode)) || preferred) : preferred;
+  }
+  // The title names the pinned view while it stands alone.
+  function syncViewTitle(){
+    const title = $('.v-title', panelEl);
+    const heading = title?.querySelector('h1');
+    if (!heading) return;
+    const alone = standaloneViewMode();
+    const subview = alone ? window.FirstMateLeftColumnPins?.subviewByKey?.(`${VIEWER_APP_ID}:${alone}`) : null;
+    const text = subview?.label || (globalThis.PlatformLanguage?.text("projects","m_1a8d3340c06415","My Projects") ?? "My Projects");
+    const icon = `fas ${subview?.icon || 'fa-folder-open'}`;
+    if (heading.textContent !== text) heading.textContent = text;
+    const iconEl = title.querySelector(':scope > i');
+    if (iconEl && iconEl.className !== icon) iconEl.className = icon;
+  }
+  // The pins changed, or the route opened or left a pinned view.
+  function applyPinnedViews(){
+    if (!panelEl) return;
+    syncViewTitle();
+    const next = standaloneViewMode() || normalizeViewMode(viewModeChosen ? (chosenViewMode || viewMode) : defaultViewMode());
+    if (next !== viewMode) setView(next, { followDefault:true, history:'replace' });
+    else updateViewControls();
+  }
   const VIEW_BUTTON_ORDER = ['vViewStages', 'vViewList', 'vViewTiles', 'vViewMap'];
   const MAP_FIRST_BUTTON_ORDER = ['vViewMap', 'vViewStages', 'vViewTiles', 'vViewList'];
+  // The switch's order: the person's own (dragged in More apps, GP-474), else Map first with map_first.
+  function viewButtonOrder(){
+    const base = mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER;
+    const pins = window.FirstMateLeftColumnPins;
+    return pins?.orderSubviews ? pins.orderSubviews(VIEWER_APP_ID, base, (id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) : base;
+  }
   function orderViewButtons(){
     const group = $('.v-view-switch', panelEl);
     if (!group) return;
-    for (const id of mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER) {
+    for (const id of viewButtonOrder()) {
       const button = group.querySelector('#' + id);
       if (button) group.appendChild(button);
     }
@@ -6342,7 +6397,7 @@
     registerHeaderSlotHandlers.done = slots;
     slots.handler('projects.set_view', {
       run:(ctx, item, event, option)=>{ if (option) setView(option.id, { history:'push', source:'projects-view', remember:true }); },
-      state:()=>({ value:viewMode, order:(mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER).map((id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) }),
+      state:()=>({ value:viewMode, order:viewButtonOrder().map((id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) }),
       attributes:(ctx, item, option)=>(option ? { id:VIEW_OPTION_BUTTON_IDS[option.id] || null } : {})
     });
     slots.handler('projects.manage_view', {
@@ -6380,10 +6435,15 @@
       bS.hidden = !stagesViewEnabled();
       bS.classList.toggle('active', viewMode === 'stages');
     }
+    const out = pinnedOutViewModes();
+    Object.entries(VIEW_OPTION_BUTTON_IDS).forEach(([mode, id]) => { const button = $('#' + id, panelEl); if (button && out.has(mode)) button.hidden = true; });
+    const viewSwitch = $('.v-view-switch', panelEl);
+    if (viewSwitch) viewSwitch.hidden = !!standaloneViewMode();
     const manageWrap = $('#vManageViewWrap', panelEl);
     if (manageWrap) manageWrap.hidden = !projectBoardsEnabled();
   }
   function updateViewControls(){
+    syncViewTitle();
     if (headerSlot) headerSlot.update(headerSlotContext());
     else updateLegacyViewControls();
     const boardSummary = $('#vWorkBoardSummary', panelEl);
@@ -8448,11 +8508,13 @@
     listColumnsBoardKey = '';
     injectCSS('viewer', ViewerCSS);
     injectSidebarLogout();
-    // The route's view, else the one this person last picked, else the default (the Map with map_first).
+    // The route's view, else the one this person last picked, else the default (the Map with map_first); a view opened
+    // from its own left-column pin always (GP-474).
     viewMode = requestedViewMode() || rememberedViewMode();
     viewModeChosen = !!viewMode;
     chosenViewMode = viewMode;
-    if (!viewModeChosen) viewMode = defaultViewMode();
+    if (standaloneViewMode()) viewMode = standaloneViewMode();
+    else if (!viewModeChosen) viewMode = defaultViewMode();
     activeWorkBoardId = requestedWorkBoardId() || rememberedWorkBoardId();
     enforceDraftsHidden();
 
@@ -8679,10 +8741,12 @@
     priority:400,
     apply:(route) => {
       if (route.tab !== 'viewer' || !panelEl) return;
-      const routed = VIEW_MODES.has(route[PROJECT_VIEW_QUERY_KEY]);
+      syncViewTitle();
+      const alone = standaloneViewMode(route);
+      const routed = alone || requestedViewMode(route);
       const remembered = routed ? '' : rememberedViewMode();
-      const next = routed ? route[PROJECT_VIEW_QUERY_KEY] : (remembered || defaultViewMode());
-      if (next !== viewMode) setView(next, { syncUrl:false, followDefault:!routed && !remembered });
+      const next = routed || remembered || defaultViewMode();
+      if (next !== viewMode) setView(next, { syncUrl:false, followDefault:!!alone || (!routed && !remembered) });
       const nextBoardId = String(route[PROJECT_BOARD_QUERY_KEY] || '').trim();
       if (nextBoardId && nextBoardId !== activeWorkBoardId) selectWorkBoard(nextBoardId, { syncUrl:false });
     }
@@ -8701,6 +8765,7 @@
     }
   }
 
+  window.addEventListener('fm:app-subviews:updated', applyPinnedViews);
   window.addEventListener('fm:projects:refresh', (e)=>{
     const redraw = e?.detail?.redraw ?? false;
     fetchProjects(!!redraw && !allProjects.length);

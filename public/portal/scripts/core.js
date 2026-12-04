@@ -4561,27 +4561,32 @@
     return saveSidebarAppOrder(ids);
   }
 
-  // Pinned app subviews are personal (left-column-pins.js). Each follows its
-  // app's link, or the last link before it when the app is not pinned.
+  // Pinned app subviews are personal (left-column-pins.js). Each sits where
+  // the person dragged it (after an app's link, or at the top; GP-474), else
+  // follows its app's link, or the last link before it when the app is not pinned.
   function insertSidebarSubviewLinks(mainLinks = document.getElementById('sidebarMainLinks'), list = null){
     const pins = window.FirstMateLeftColumnPins;
     if (!mainLinks || !pins?.pinnedSubviews) return;
     mainLinks.querySelectorAll('.fm-link-subview').forEach((node) => node.remove());
     const tabs = list || sortPortalTabs([...TabRegistry.tabs.values()]
       .filter((tab) => tab.placement !== 'hidden' && (tab.placement !== 'settings' || tab.id === 'company_settings')));
+    const placed = pins.placedSubviews?.(tabs.map((tab) => tab.id));
     let cursor = null;
+    const add = (subview) => {
+      const parent = tabs.find((tab) => tab.id === subview.tabId);
+      const link = pins.sidebarLink(subview, {
+        showUnpin: advancedAppMenuEnabled(),
+        parentLabel: parent ? terminologyLabel(parent.terminologyKey, parent.title) : ''
+      });
+      if (cursor) cursor.after(link);
+      else mainLinks.prepend(link);
+      cursor = link;
+    };
+    (placed?.top || []).forEach(add);
     tabs.forEach((tab) => {
       const own = [...mainLinks.children].find((node) => node.dataset?.tab === tab.id);
       if (own) cursor = own;
-      pins.pinnedSubviews(tab.appId).forEach((subview) => {
-        const link = pins.sidebarLink(subview, {
-          showUnpin: advancedAppMenuEnabled(),
-          parentLabel: terminologyLabel(tab.terminologyKey, tab.title)
-        });
-        if (cursor) cursor.after(link);
-        else mainLinks.prepend(link);
-        cursor = link;
-      });
+      (placed ? placed.after.get(tab.id) || [] : pins.pinnedSubviews(tab.appId)).forEach(add);
     });
     pins.syncActive?.();
     window.requestAnimationFrame(() => pins.syncActive?.());

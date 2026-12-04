@@ -251,6 +251,31 @@ function leftColumnPins(value: unknown): string[] {
   const pins = Array.isArray(value) ? value.map((pin) => String(pin ?? "").trim().toLowerCase()).filter((pin) => LEFT_COLUMN_PIN_PATTERN.test(pin)) : [];
   return [...new Set(pins)].slice(0, LEFT_COLUMN_PIN_LIMIT);
 }
+// Where a person put each pinned subview in the left column (GP-474): after the link of this portal tab, "" at the top.
+// Without a place a pin follows its own app's link.
+const LEFT_COLUMN_PIN_PLACE_PATTERN = /^$|^[a-z0-9][a-z0-9._-]{0,119}$/;
+function leftColumnPinPlaces(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, place] of Object.entries(asObject(value))) {
+    const pin = String(key ?? "").trim().toLowerCase(), tab = String(place ?? "").trim().toLowerCase();
+    if (LEFT_COLUMN_PIN_PATTERN.test(pin) && LEFT_COLUMN_PIN_PLACE_PATTERN.test(tab) && Object.keys(out).length < LEFT_COLUMN_PIN_LIMIT) out[pin] = tab;
+  }
+  return out;
+}
+// A person's order of an app's subviews (GP-474): its More apps list and its view switch. App id -> subview ids.
+const SUBVIEW_APP_PATTERN = /^[a-z0-9][a-z0-9._-]{1,119}$/;
+const SUBVIEW_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const SUBVIEW_ORDER_APP_LIMIT = 64;
+const SUBVIEW_ORDER_ID_LIMIT = 32;
+function appSubviewOrder(value: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [key, list] of Object.entries(asObject(value))) {
+    const app = String(key ?? "").trim().toLowerCase();
+    const ids = Array.isArray(list) ? [...new Set(list.map((id) => String(id ?? "").trim().toLowerCase()).filter((id) => SUBVIEW_ID_PATTERN.test(id)))].slice(0, SUBVIEW_ORDER_ID_LIMIT) : [];
+    if (SUBVIEW_APP_PATTERN.test(app) && ids.length && Object.keys(out).length < SUBVIEW_ORDER_APP_LIMIT) out[app] = ids;
+  }
+  return out;
+}
 // Tabs whose "New" pill a person has cleared by opening them, and tutorials they have played
 // (docs/architecture/project-tab-guides.md). App ids and tutorial ids, the latest few hundred of each.
 const SEEN_ID_PATTERN = /^[a-z0-9][a-z0-9._:@-]{0,119}$/;
@@ -304,6 +329,10 @@ const userPreferencesSchema = z.object({
   always_collapsible_left_column: z.boolean().optional(),
   left_column_auto_collapse: z.object({ apps: z.boolean().optional(), todo: z.boolean().optional(), channels: z.boolean().optional(), agents: z.boolean().optional() }).optional(),
   left_column_pins: z.array(z.string().trim().toLowerCase().regex(LEFT_COLUMN_PIN_PATTERN)).max(LEFT_COLUMN_PIN_LIMIT).optional(),
+  left_column_pin_places: z.record(z.string().trim().toLowerCase().regex(LEFT_COLUMN_PIN_PATTERN), z.string().trim().toLowerCase().regex(LEFT_COLUMN_PIN_PLACE_PATTERN))
+    .refine((value) => Object.keys(value).length <= LEFT_COLUMN_PIN_LIMIT, "Too many pin places.").optional(),
+  app_subview_order: z.record(z.string().trim().toLowerCase().regex(SUBVIEW_APP_PATTERN), z.array(z.string().trim().toLowerCase().regex(SUBVIEW_ID_PATTERN)).max(SUBVIEW_ORDER_ID_LIMIT))
+    .refine((value) => Object.keys(value).length <= SUBVIEW_ORDER_APP_LIMIT, "Too many apps.").optional(),
   seen_tabs: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   seen_tutorials: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   window_views: windowViewsSchema.optional(),
@@ -1066,6 +1095,8 @@ app.get("/auth/google/config", async () => ({
         always_collapsible_left_column: preferences.always_collapsible_left_column === true,
         left_column_auto_collapse: asObject(preferences.left_column_auto_collapse),
         left_column_pins: leftColumnPins(preferences.left_column_pins),
+        left_column_pin_places: leftColumnPinPlaces(preferences.left_column_pin_places),
+        app_subview_order: appSubviewOrder(preferences.app_subview_order),
         seen_tabs: seenIds(preferences.seen_tabs),
         seen_tutorials: seenIds(preferences.seen_tutorials),
         window_views: windowViews(preferences.window_views),
@@ -1096,6 +1127,8 @@ app.get("/auth/google/config", async () => ({
       always_collapsible_left_column: patch.always_collapsible_left_column ?? (current.always_collapsible_left_column === true),
       left_column_auto_collapse: { ...asObject(current.left_column_auto_collapse), ...patch.left_column_auto_collapse },
       left_column_pins: leftColumnPins(patch.left_column_pins ?? current.left_column_pins),
+      left_column_pin_places: leftColumnPinPlaces(patch.left_column_pin_places ?? current.left_column_pin_places),
+      app_subview_order: appSubviewOrder(patch.app_subview_order ?? current.app_subview_order),
       seen_tabs: seenIds(patch.seen_tabs ?? current.seen_tabs),
       seen_tutorials: seenIds(patch.seen_tutorials ?? current.seen_tutorials),
       window_views: windowViews(current.window_views, patch.window_views),
