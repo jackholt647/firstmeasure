@@ -21,7 +21,10 @@ body {
   color: var(--cp-text);
 }
 button, input { font: inherit; }
-.cp-shell { min-height: 100vh; }
+/* Long unbroken text (an email, a reference) wraps instead of pushing the page wider. On a phone one overflowing
+   element widens the whole layout and the page scrolls sideways (GP-470: the sample contact's email did); the
+   sideways clip keeps anything still too wide from doing that, without making a scroll box (the tabs stay sticky). */
+.cp-shell { min-height: 100vh; overflow-wrap: break-word; overflow-x: clip; }
 .cp-loading { padding: 32px; color: var(--cp-muted); }
 /* The portal's loading screen (boot.js, GP-199): the company's logo, name and colour, powered by FirstMate.
    It also shows a slow load (Try again) and a failed one (.is-error) in the same place. */
@@ -291,7 +294,7 @@ button, input { font: inherit; }
   font-size: 12px;
   margin-bottom: 3px;
 }
-.cp-customer-card strong { display: block; }
+.cp-customer-card strong { display: block; overflow-wrap: anywhere; }
 .cp-customer-card div + div { margin-top: 8px; }
 .cp-project-tabs {
   display: flex;

@@ -608,10 +608,10 @@ test('with both portal options off and no guest links there is no empty options 
 // it is "Customer Portal" (platform/api.ts portalDisplayName).
 const portalDir=new URL('../../customer_portal/',import.meta.url);
 const ADDRESS='2205 Mimosa Pl, Wilmington, NC 28403, USA';
-function portalPayload({contact=''}={}){
+function portalPayload({contact='',email=''}={}){
   const pixel='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#9ab"/></svg>');
   const project={id:'p1',display_name:contact||'Customer Portal',title:contact||'Customer Portal',name:contact||'Customer Portal',project_title:ADDRESS,address:ADDRESS};
-  const customer={name:contact,email:'',phone:''};
+  const customer={name:contact,email,phone:''};
   return {
     preview:true,access:{mode:'staff_preview',read_only:true},
     organization:{id:'org1',name:'Acme Roofing',branding:{}},
@@ -679,6 +679,18 @@ test('on a phone the preview is compact: one-line banner, a one-row header, tabs
   await portalFrame.waitForFunction(()=>window.scrollY>=120);
   const scrolled=await portalFrame.evaluate(portalFacts);
   assert.ok(scrolled.banner.top===0&&scrolled.tabs.top===scrolled.banner.height,`scrolled, the banner then the tabs stay on top ${JSON.stringify({...scrolled,text:undefined})}`);
+  assert.deepEqual(errors,[]);
+}));
+
+test('a long unbroken contact email wraps on a phone instead of widening the page (GP-470)',()=>withBrowser(async browser=>{
+  const {page,errors,root}=await setup(browser,{width:360,height:740,phone:true});
+  await servePortalPage(page,portalPayload({contact:'Jamie Wilson',email:'homeowner.67b89fba3e54f28d@example.test'}));
+  await root.locator('[data-cpo-preview]').click();
+  await page.frameLocator('[data-cpo-preview-frame]').locator('.cp-customer-card').waitFor();
+  const frame=page.frames().find(item=>item.url().startsWith(PREVIEW));
+  const widths=await frame.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,card:document.querySelector('.cp-customer-card').scrollWidth-document.querySelector('.cp-customer-card').clientWidth}));
+  assert.ok(widths.scroll<=widths.client,`the page does not scroll sideways ${JSON.stringify(widths)}`);
+  assert.ok(widths.card<=2,`the email wraps inside the contact card ${JSON.stringify(widths)}`);
   assert.deepEqual(errors,[]);
 }));
 
