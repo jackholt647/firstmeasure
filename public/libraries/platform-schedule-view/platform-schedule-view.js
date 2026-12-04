@@ -4492,7 +4492,8 @@
       container.querySelectorAll('.in-range,.drag-over').forEach((node) => node.classList.remove('in-range','drag-over'));
       clearLivePreview();
     };
-    const previewTitle = (activeDrag = drag) => activeDrag?.item?.title || activeDraft?.title || (globalThis.PlatformLanguage?.text("platform-schedule-view","m_2ac9ecd66d638b","New Event") ?? "New Event");
+    // Read like the chips around it: without this project's name (GP-490).
+    const previewTitle = (activeDrag = drag) => (activeDrag?.item?.title ? titleWithoutProject(activeDrag.item) : '') || (activeDraft?.title ? titleWithoutProject(activeDraft) : '') || (globalThis.PlatformLanguage?.text("platform-schedule-view","m_2ac9ecd66d638b","New Event") ?? "New Event");
     // Placement previews (rail items) keep the dashed PREVIEW look; moving,
     // resizing or drawing an item previews it in its own colours.
     const isPlacementPreview = (activeDrag) => Object.prototype.hasOwnProperty.call(objectValue(activeDrag?.item), '__previewPrimary');
@@ -5199,16 +5200,35 @@
         showRefusedDragHint(activeDrag.node, activeDrag.reason);
       }
     };
+    /* Drawing a range on empty days or slots. While the host places an item
+     * (options.placementDragPreview), the range previews as that item, in the
+     * placement look, and replaces the host's hover preview only once it
+     * leaves the pressed day or slot: a plain click keeps showing the item
+     * where it lands, and a drag never draws a second item beside it (GP-490). */
+    const beginCreateDrag = (range, event, captureNode) => {
+      const placing = options.placementDragPreview === true;
+      let item = null;
+      if (placing) {
+        const payload = typeof options.defaultDraftPayload === 'function' ? (options.defaultDraftPayload(range) || {}) : objectValue(options.defaultDraftPayload);
+        item = { ...payload, all_day:range.allDay !== false, schedule_granularity:range.allDay !== false ? 'date' : 'time', __previewPrimary:true };
+      }
+      drag = { kind: 'create', anchor: range, current: range, startX: event.clientX, startY: event.clientY, moved: false, touchHeld:event.pointerType === 'touch', pointerId:event.pointerId, captureNode, ...(item ? { item } : {}) };
+      capturePointer(captureNode, event.pointerId);
+      if (!placing) markRange(range.start, range.end);
+    };
     const updateCreateDrag = (event, preferredRange = null) => {
       if (!drag || drag.kind !== 'create') return;
       const range = preferredRange || rangeFromPointer(event);
       if (!range) return;
       if (pointerDistance(event) > POINTER_DRAG_THRESHOLD) drag.moved = true;
-      if (Math.abs(drag.anchor.start.getTime() - range.start.getTime()) > 1000
-        || Math.abs(drag.anchor.end.getTime() - range.end.getTime()) > 1000) {
-        drag.moved = true;
-      }
+      const leftAnchor = Math.abs(drag.anchor.start.getTime() - range.start.getTime()) > 1000
+        || Math.abs(drag.anchor.end.getTime() - range.end.getTime()) > 1000;
+      if (leftAnchor) drag.moved = true;
       drag.current = range;
+      if (options.placementDragPreview === true && !drag.drawing) {
+        if (!leftAnchor) return;
+        drag.drawing = true;
+      }
       const start = drag.anchor.start < range.start ? drag.anchor.start : range.start;
       const end = drag.anchor.end > range.end ? drag.anchor.end : range.end;
       markRange(start, end);
@@ -5280,11 +5300,7 @@
         if (event.button > 0) return;
         const range = rangeFromPointer(event) || pointRange(event.target, event);
         if (!range) return;
-        const startCreateDrag = () => {
-          drag = { kind: 'create', anchor: range, current: range, startX: event.clientX, startY: event.clientY, moved: false, touchHeld:event.pointerType === 'touch', pointerId:event.pointerId, captureNode:cell };
-          capturePointer(cell, event.pointerId);
-          markRange(range.start, range.end);
-        };
+        const startCreateDrag = () => beginCreateDrag(range, event, cell);
         if (armTouchHold(event, startCreateDrag)) return;
         event.preventDefault();
         startCreateDrag();
@@ -5306,11 +5322,7 @@
       if (event.button > 0) return;
       const range = rangeFromPointer(event) || pointRange(event.target, event);
       if (!range) return;
-      const startCreateDrag = () => {
-        drag = { kind: 'create', anchor: range, current: range, startX: event.clientX, startY: event.clientY, moved: false, touchHeld:event.pointerType === 'touch', pointerId:event.pointerId, captureNode:container };
-        capturePointer(container, event.pointerId);
-        markRange(range.start, range.end);
-      };
+      const startCreateDrag = () => beginCreateDrag(range, event, container);
       if (armTouchHold(event, startCreateDrag)) return;
       event.preventDefault();
       startCreateDrag();
