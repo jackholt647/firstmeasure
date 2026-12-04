@@ -15,7 +15,7 @@ const page=({preview=true,slowAfterMs=0,portalScript=''}={})=>`<!doctype html><h
 <body><main id="customerPortalApp" class="cp-shell${preview?' preview':''}"><div class="cp-loading" data-cp-boot-placeholder></div></main>
 <script src="/customer_portal/boot.js"></script></body></html>`;
 
-async function open(browser,{brand={status:200,body:{ok:true,organization:{name:'Summit Roofing Co',logo:'',colors:{primary:'#0F766E'}}}},brandDelay=0,width=1280,height=800,...options}={}){
+async function open(browser,{brand={status:200,body:{ok:true,organization:{name:'Summit Roofing Co',logo:'',colors:{primary:'#0F766E'}}}},brandDelay=0,width=1280,height=800,search='',...options}={}){
   const context=await browser.newContext({viewport:{width,height}});
   const tab=await context.newPage();
   const errors=[];tab.on('pageerror',error=>errors.push(error.message));
@@ -35,7 +35,7 @@ async function open(browser,{brand={status:200,body:{ok:true,organization:{name:
     }
     return route.fulfill({status:404,body:''});
   });
-  await tab.goto('http://cp.test/');
+  await tab.goto(`http://cp.test/${search}`);
   return {context,tab,errors,requests};
 }
 
@@ -127,5 +127,26 @@ test('a broken link with no company brand fails in FirstMate red, not a generic 
     await tab.waitForSelector('.cp-boot.is-plain.is-error');
     assert.equal(await tab.$eval('[data-cp-boot-retry]',el=>getComputedStyle(el).backgroundColor),'rgb(217, 48, 37)');
     await context.close();
+  }finally{await browser.close();}
+});
+
+test('?v=1..5 layers a style variant over the portal; no v, v=0 or anything else is the portal as it is (GP-478)', async()=>{
+  const browser=await chromium.launch({executablePath:chrome});
+  try{
+    const {context,tab,errors,requests}=await open(browser,{search:'?v=3'});
+    await tab.waitForSelector('.cp-boot.is-branded');
+    assert.equal(await tab.evaluate(()=>document.documentElement.getAttribute('data-cp-variant')),'3');
+    await tab.waitForFunction(()=>typeof window.CustomerPortalVariant?.afterRender==='function');
+    assert.ok(requests.includes('/customer_portal/variants/v3.css'));
+    assert.ok(requests.includes('/customer_portal/variants/v3.js'));
+    assert.deepEqual(errors,[]);
+    await context.close();
+    for(const search of ['','?v=0','?v=9','?v=1x']){
+      const plain=await open(browser,{search});
+      await plain.tab.waitForSelector('.cp-boot.is-branded');
+      assert.equal(await plain.tab.evaluate(()=>document.documentElement.hasAttribute('data-cp-variant')),false,search);
+      assert.ok(!plain.requests.some(path=>path.includes('/variants/')),search);
+      await plain.context.close();
+    }
   }finally{await browser.close();}
 });

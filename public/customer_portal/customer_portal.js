@@ -3676,6 +3676,8 @@
     bindShareManager();
     // Idempotent: only starts the widget on the first render that has a grant.
     syncPortalChat();
+    // A style variant (?v=1..5, GP-478; boot.js loads it) may adjust the markup after each render.
+    try { root.CustomerPortalVariant?.afterRender?.(mount); } catch (error) {}
   }
   // Phones: the tab strip scrolls sideways. A redraw keeps where it was, and the
   // active tab is brought fully into view, so a tapped tab is never left cut off
