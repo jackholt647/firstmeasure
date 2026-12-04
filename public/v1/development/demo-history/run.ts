@@ -10,7 +10,7 @@ import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
 import { atTime, onRealClock, prepareDemoClock, realTime } from './clock.js';
 import { planDemoHistory, summarizePlan, type ProjectPlan, type PlanTouch, type Trade } from './plan.js';
-import { loadCompany, loadPayments, loadReports, type HistoryCompany, type StageKey } from './adapters.js';
+import { loadCompany, loadPayments, loadReports, SALES_STAGE_KEYS, type HistoryCompany, type StageKey } from './adapters.js';
 
 const text = (value: unknown) => String(value ?? '').trim();
 const object = (value: unknown): JsonObject => value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : {};
@@ -238,15 +238,25 @@ class HistoryRun {
     }).catch(() => null);
     if (!done.has('lead')) return false;
     const planId = await this.boardPlan(projectId);
-    const stage = (key: StageKey, at: string, by: string) => this.step('stage', () => this.past(at, async () => {
-      const id = this.stageIds[key]; if (!planId || !id) return;
+    // With production boards, a sale's stages are on the Sales board and the job's on each of its trades' boards.
+    const split = !!Object.keys(this.company.productionBoards || {}).length;
+    const moveTo = async (board: { planId: string; templateId: string }, key: StageKey, by: string) => {
+      const id = this.stageIds[key]; if (!board.planId || !id) return;
       // Earlier stages are done and this one is under way: the board and stats read the first active stage, as for
       // any organization's work. Never a manual override: it marks the card MANUAL and outranks the canceled column a
       // lost sale belongs in. (This process runs no work engine, so the stage is started here rather than by one.)
-      await this.completeStagesBefore(planId, id, by);
-      await this.startStage(planId, id, by);
+      await this.completeStagesBefore(board.planId, id, by);
+      await this.startStage(board.planId, id, by);
       // The organization's default checklists for this stage (Checklist settings), as its stage automation adds them.
-      await this.stageChecklists(projectId, id);
+      await this.stageChecklists(projectId, board.templateId, id);
+    };
+    const stage = (key: StageKey, at: string, by: string) => this.step('stage', () => this.past(at, async () => {
+      if (!split || SALES_STAGE_KEYS.includes(key)) return moveTo({ planId, templateId: this.company.boardId }, key, by);
+      for (const board of await this.productionPlans(projectId)) await moveTo(board, key, by);
+    }));
+    /** One trade's production board: its own install dates. */
+    const tradeStage = (trade: Trade, key: StageKey, at: string, by: string) => this.step('stage', () => this.past(at, async () => {
+      for (const board of (await this.productionPlans(projectId)).filter(b => b.trade === trade)) await moveTo(board, key, by);
     }));
 
     // 2. First call and the appointment.
@@ -290,6 +300,14 @@ class HistoryRun {
           await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'won', actor_user_id: rep });
         }));
         await stage('signed', plan.signed_at, rep);
+        // Sold: the sale is done, and the Sales board's Signed stage starts each of the job's trades' production
+        // boards (its bindings, as the work engine runs them).
+        if (split && planId) {
+          await this.step('sold', () => this.past(plus(plan.signed_at!, 5 * MIN), async () => {
+            await this.finishPlan(planId, rep, 'Sold');
+            await this.startProduction(planId, projectId, rep);
+          }));
+        }
       }
       if (plan.lost_at) {
         await this.step('lost', () => this.past(plan.lost_at!, async () => {
@@ -316,13 +334,19 @@ class HistoryRun {
           ...this.assignee(work.assignee)
         }, work.end_at < new Date(this.now).toISOString())));
       }
+      await stage('materials', plan.materials_at!, this.company.productionManager || rep);
       await stage('scheduled', plan.scheduled_at!, this.company.productionManager || rep);
       if (plan.portal_at) await this.step('portal', () => this.past(plan.portal_at!, () => this.portal(plan, projectId, name)));
       // Jobs still under way talk on their project channel; finished ones said what they needed to in notes.
       if (!plan.completed_at && +new Date(plan.scheduled_at!) > this.now - 45 * 86_400_000) await this.step('project_thread', () => this.projectThread(plan, projectId));
       const start = plan.work[0]?.start_at;
       if (start && +new Date(start) <= this.now) {
-        await stage('in_production', start, this.company.productionManager || rep);
+        if (!split) await stage('in_production', start, this.company.productionManager || rep);
+        // Each trade's board is in production from its own first install day.
+        else for (const trade of plan.trades) {
+          const first = plan.work.filter(w => w.trade === trade).map(w => w.start_at).sort()[0];
+          if (first && +new Date(first) <= this.now) await tradeStage(trade, 'in_production', first, this.company.productionManager || rep);
+        }
         // The crew goes through the safety checklist on the morning of each install day, and signs it.
         await this.step('safety', () => this.safety(plan, projectId));
       }
@@ -331,8 +355,17 @@ class HistoryRun {
       if (!plan.completed_at) return;
       await this.step('complete', () => this.past(plan.completed_at!, () => this.complete(plan, projectId)));
       await stage('completed', plan.completed_at, this.company.productionManager || rep);
-      // The job is done: its board finishes too, so its completion date is a fact stats and the assistant read.
-      if (planId) await this.step('finish', () => this.past(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, this.company.productionManager || rep)));
+      // The job is done: its board finishes too, so its completion date is a fact stats and the assistant read. With
+      // production boards that is when it is closed out (paid in full); until then it waits in Completed.
+      const pm = this.company.productionManager || rep;
+      if (!split) { if (planId) await this.step('finish', () => this.past(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, pm))); }
+      else {
+        const closed = closedOutAt(plan, this.now);
+        if (closed) {
+          await stage('closed_out', closed, pm);
+          await this.step('finish', () => this.past(plus(closed, 5 * MIN), async () => { for (const board of await this.productionPlans(projectId)) await this.finishPlan(board.planId, pm, 'Closed out'); }));
+        }
+      }
       // What the customer asked to have done after the install, on their punch list; most of it done since.
       await this.step('punch', () => this.punchList(plan, projectId));
     });
@@ -410,6 +443,43 @@ class HistoryRun {
     return text(board?.id);
   }
 
+  /** The job's production plans, one per trade board it is on. */
+  async productionPlans(projectId: string) {
+    const { listPlanRecords } = await import('../../work/storage.js');
+    const boards = Object.entries(this.company.productionBoards || {}) as [Trade, string][];
+    const plans = await listPlanRecords(this.org, { project_id: projectId });
+    return boards.flatMap(([trade, templateId]) => plans.filter(p => text(p.template_id) === templateId && text(p.status) !== 'canceled').map(p => ({ trade, templateId, planId: text(p.id) })));
+  }
+
+  /**
+   * What the Sales board does when its Signed stage completes: each `scopes.activateTemplate.v1` binding there whose
+   * conditions match the project starts that board, under the same key the engine uses, so the engine running the
+   * same binding later starts nothing twice. Read from the board, so an owner's rewiring is what the history follows.
+   */
+  async startProduction(planId: string, projectId: string, by: string) {
+    const { listNodeRecords } = await import('../../work/storage.js');
+    const { readDocument } = await import('../../platform/storage.js');
+    const { readScopeTemplate } = await import('../../scopes/storage.js');
+    const { instantiateScopeTemplateWorkPlan } = await import('../../scopes/service.js');
+    const { evaluateConditions } = await import('../../work/conditions.js');
+    const signedId = this.stageIds.signed;
+    const node = (await listNodeRecords(this.org, { plan_id: planId })).find(n => text(n.template_node_id || n.id) === signedId);
+    const project = { id: projectId, ...object((await readDocument(this.org, 'projects', projectId)).data) };
+    const bindings = ((object(node?.automation_bindings).onCompleted as unknown[] | undefined) || []).map(object)
+      .filter(b => text(b.automation) === 'scopes.activateTemplate.v1' && b.enabled !== false && evaluateConditions(object(b.conditions), { project, node, plan: { id: planId, project_id: projectId } }));
+    for (const binding of bindings) {
+      const input = object(binding.input), templateId = text(input.template_id);
+      if (!templateId) continue;
+      const template = await readScopeTemplate(this.org, this.branch, templateId).catch(() => null);
+      if (!template) continue;
+      await instantiateScopeTemplateWorkPlan(this.org, {
+        project_id: projectId, branch_id: this.branch, template, source_type: 'scope_transition', source_id: planId,
+        source_key: `scope_transition:${projectId}:${templateId}:${text(input.instance_key)}`,
+        context: { activated_by_plan_id: planId, activated_by_node_id: text(node?.id), activated_by_event: 'work.node.completed', actor_user_id: by }
+      });
+    }
+  }
+
   async completeStagesBefore(planId: string, stageId: string, by: string) {
     const { listNodeRecords } = await import('../../work/storage.js');
     const { transitionWorkNode } = await import('../../work/service.js');
@@ -433,14 +503,14 @@ class HistoryRun {
       .catch(() => transitionWorkNode(this.org, text(node.id), 'ready', { actor_user_id: by, reason: 'Moved on the board' }));
   }
 
-  async finishPlan(planId: string, by: string) {
+  async finishPlan(planId: string, by: string, reason = 'Job complete') {
     const { listNodeRecords } = await import('../../work/storage.js');
     const { transitionWorkNode } = await import('../../work/service.js');
     const nodes = await listNodeRecords(this.org, { plan_id: planId });
     // Stages in board order; the phase above them completes with its last child.
     for (const node of nodes.filter(n => text(n.terminology_key).endsWith('stage')).sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0))) {
       if (['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
-      await transitionWorkNode(this.org, text(node.id), 'completed', { actor_user_id: by, reason: 'Job complete' }).catch(async () => transitionWorkNode(this.org, text(node.id), 'skipped', { actor_user_id: by, reason: 'Job complete' }));
+      await transitionWorkNode(this.org, text(node.id), 'completed', { actor_user_id: by, reason }).catch(async () => transitionWorkNode(this.org, text(node.id), 'skipped', { actor_user_id: by, reason }));
     }
   }
 
@@ -720,10 +790,10 @@ Thank you. Your signed proposal is attached for your records.`, rep);
    * those on for this one, as the board's automations add them when a scope starts or reaches a stage. Each is added
    * once per project (and a deleted one stays deleted). A board nobody set up in Checklist settings adds none here.
    */
-  async stageChecklists(projectId: string, stageId: string) {
-    if (!this.company.boardId) return;
+  async stageChecklists(projectId: string, templateId: string, stageId: string) {
+    if (!templateId) return;
     const { defaultChecklistsForScopeStart, addScopeStartDefaults } = await import('../../workforce/checklist-defaults.js');
-    const due = await defaultChecklistsForScopeStart(this.org, this.company.boardId, [stageId]);
+    const due = await defaultChecklistsForScopeStart(this.org, templateId, [stageId]);
     if (due?.configured && due.checklists.length) await addScopeStartDefaults(this.org, projectId, due.checklists);
   }
 
@@ -935,6 +1005,17 @@ Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due $
 }
 
 const street = (plan: ProjectPlan) => plan.address.address.split(',')[0]!;
+/**
+ * A finished job is closed out once it is paid in full: after its last payment (or a day after completion when it had
+ * nothing to collect). Null while money is still owed, or when that is still ahead of launch.
+ */
+export function closedOutAt(plan: ProjectPlan, now: number): string | null {
+  if (!plan.completed_at) return null;
+  if (plan.invoices.some(invoice => !invoice.paid_at)) return null;
+  const last = plan.invoices.map(invoice => invoice.paid_at!).concat(plan.invoices.length ? [] : [plus(plan.completed_at, 86_400_000)]).sort().reverse()[0]!;
+  const at = plus(last > plan.completed_at ? last : plan.completed_at, 2 * 3_600_000);
+  return +new Date(at) <= now - 20 * MIN ? at : null;
+}
 const money = (dollars: number) => dollars.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 /** The calendar date (YYYY-MM-DD) of an instant in a time zone. */

@@ -137,17 +137,36 @@ test('a sample of the demo history is written through the writers with backdated
   const invoices = await storage.listDocuments(ctx.orgId, 'payment_invoices');
   const invoicedIds = invoices.flatMap(v => ((v.data as any).obligation_ids || []) as string[]);
   assert.equal(new Set(invoicedIds).size, invoicedIds.length, 'each obligation invoiced once');
-  // The board shows each job where its work is: stages are started, never overridden, in the board's own order.
+  // The boards show each job where its work is: stages are started, never overridden, in each board's own order. Sales
+  // holds every lead to signed or lost; a signed job is on the production board of each trade it has, once.
   const { listWorkBoards } = await import('../work/service.js');
+  const { listPlanRecords } = await import('../work/storage.js');
   // Asked as the board app asks (the query string's "1"), so lost jobs are in its Lost column.
-  const board = ((await listWorkBoards(ctx.orgId, { include_completed: '1' })) as any[]).find(b => b.id === 'generic_roofing');
-  const column = new Map<string, string>(board.columns.flatMap((c: any) => (c.cards || []).map((card: any) => [card.project_id, c.title])));
-  const expected: Record<string, string[]> = { new: ['First call'], appointment: ['Appointment'], proposal: ['Proposal'], signed: ['Signed', 'Scheduled'], production: ['Scheduled', 'In production'], completed: ['Completed'], lost: ['Lost'] };
+  const boards = (await listWorkBoards(ctx.orgId, { include_completed: '1' })) as any[];
+  const PRODUCTION: Record<string, string> = { Roofing: 'demo_roofing', Gutters: 'demo_gutters', Siding: 'demo_siding' };
+  assert.deepEqual(boards.map(b => b.id).sort(), ['demo_gutters', 'demo_roofing', 'demo_siding', 'generic_roofing'], 'Sales and one board per trade, and nothing else (a to-do is never a board)');
+  const board = boards.find(b => b.id === 'generic_roofing');
+  assert.deepEqual([board.title, board.sales], ['Sales', true]);
+  const columnOn = (b: any) => new Map<string, string>(b.columns.flatMap((c: any) => (c.cards || []).map((card: any) => [card.project_id, c.title])));
+  const column = columnOn(board);
+  const expected: Record<string, string[]> = { new: ['First call'], appointment: ['Appointment'], proposal: ['Proposal'], signed: ['Signed'], production: ['Signed'], completed: ['Signed'], lost: ['Lost'] };
+  const expectedProduction: Record<string, string[]> = { signed: ['Materials', 'Scheduled'], production: ['Scheduled', 'In production'], completed: ['Completed', 'Closed out'] };
   for (const p of projects) {
-    const stage = String((p.data as any).demo_history?.stage);
+    const d = p.data as any, stage = String(d.demo_history?.stage);
     assert.ok(expected[stage]?.includes(column.get(p.id) || ''), `${stage} job is in ${column.get(p.id)}`);
+    const plans = await listPlanRecords(ctx.orgId, { project_id: p.id });
+    for (const [tag, id] of Object.entries(PRODUCTION)) {
+      const where = columnOn(boards.find(b => b.id === id)).get(p.id);
+      const on = plans.filter(plan => plan.template_id === id);
+      if (!expectedProduction[stage] || !(d.tags || []).includes(tag)) { assert.equal(on.length, 0, `a ${stage} job is not on ${id}`); continue; }
+      assert.equal(on.length, 1, `one ${id} plan for ${p.id}`);
+      assert.ok(expectedProduction[stage]!.includes(where || ''), `${stage} ${tag} job is in ${where} on ${id}`);
+    }
+    // Paid in full and closed out: the project is complete.
+    if (stage === 'completed' && (d.lifecycle?.status === 'completed')) assert.ok(String(d.lifecycle?.completed_at) < '2026-01-01');
   }
-  assert.ok(board.columns.every((c: any) => (c.cards || []).every((card: any) => !card.manual_stage_override)), 'no MANUAL stages');
+  assert.ok(projects.some(p => ['signed', 'production', 'completed'].includes((p.data as any).demo_history?.stage)), 'the sample has sold jobs');
+  assert.ok(boards.every(b => b.columns.every((c: any) => (c.cards || []).every((card: any) => !card.manual_stage_override))), 'no MANUAL stages');
   // Checklists from the company's defaults: a safety checklist on every project, done and signed where work started;
   // the customer's punch list on completed jobs only, with what the customer asked for after the install.
   const { listProjectChecklists } = await import('../workforce/crew_storage.js');

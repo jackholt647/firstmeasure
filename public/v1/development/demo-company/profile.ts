@@ -9,7 +9,7 @@ export type DemoTrade = (typeof DEMO_TRADES)[number];
 export type DemoTrades = Record<DemoTrade, boolean>;
 
 export const DEMO_PROFILES = [
-  { id: 'roofing_with_subs', label: 'Roofing company (gutters and siding by subcontractors)', description: 'Roofs by three in-house roofing groups; gutters by two subcontractors and siding by two more. Sales and Production departments, one board, about $1.6M a year.', time_zone: 'America/New_York' }
+  { id: 'roofing_with_subs', label: 'Roofing company (gutters and siding by subcontractors)', description: 'Roofs by three in-house roofing groups; gutters by two subcontractors and siding by two more. Sales and Production departments, a Sales board and a Roofing, Gutters and Siding board, about $1.6M a year.', time_zone: 'America/New_York' }
 ] as const;
 export type DemoProfileId = (typeof DEMO_PROFILES)[number]['id'];
 export const DEFAULT_DEMO_PROFILE: DemoProfileId = 'roofing_with_subs';

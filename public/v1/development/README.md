@@ -128,7 +128,9 @@ company instead of the fixtures: `demo-company/` makes the people, board and set
   acceptance path (in person when presented on the spot), receivables, material list, checklist,
   crew or subcontractor on the schedule, customer portal, invoices and payments, completion with
   photos, lost outcomes with reasons, notes, calls and to-dos by the company's people, and the
-  shared channels. Finished jobs complete their board so stats has a completion date.
+  shared channels. A signed sale finishes on Sales and starts its trades' production boards as the
+  Signed stage's bindings say (same plan keys as the engine); a finished job closes out its production
+  boards once paid in full, which is the completion date stats reads.
 - `clock.ts` gives every write its time. No writer takes a caller time, so `atTime(when, run)`
   shifts `Date.now()` / `new Date()` for that work only (AsyncLocalStorage). It installs only in
   the history's own worker process (`worker.ts`) or a test, never in a web or platform worker. Database
@@ -160,8 +162,12 @@ project history builds on (roster, board stages, templates, price book items).
 Default profile `roofing_with_subs`: Sales and Production only (others archived),
 three in-house roofing groups of the Crew type (foreman and two installers), a
 service technician, two gutter and two siding subcontractors, equipment and a
-yard, and one board (`generic_roofing`, rewritten with First call → Completed
-stages and a Lost column, every other board off, intake routed to it). Trades
+yard, and its boards: Sales (`generic_roofing`, rewritten with First call →
+Signed and a Lost column, intake routed to it) and a production board per trade
+(`demo_roofing`, `demo_gutters`, `demo_siding`: Materials → Closed out), every
+other board off. Sales' Signed stage starts each trade's board the job has
+(`scopes.activateTemplate.v1` bindings with a condition on the project's tags),
+so a roof-and-gutters job is on both. Trades
 (`roofing`, `gutters`, `siding`, all on unless `false`) drop their
 subcontractors, price book items and proposal templates when off.
 

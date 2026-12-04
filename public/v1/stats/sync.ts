@@ -266,7 +266,10 @@ function projectAttrs(data: JsonObject) {
 function primaryTemplate(plans: JsonObject[], templateTitles: Map<string, string>) {
   const visible = plans.filter((plan) => asObject(plan.metadata).hide_from_boards !== true);
   const considered = visible.length ? visible : plans;
-  const active = considered.find((plan) => cleanText(plan.status) === "active") || considered[0];
+  // A sold job's type is the work it was sold for: its production scope, once a sales scope has handed it on.
+  const production = considered.filter((plan) => plan.sales !== true && cleanText(plan.template_id));
+  const isActive = (plan: JsonObject) => cleanText(plan.status) === "active";
+  const active = production.find(isActive) || considered.find(isActive) || production[0] || considered[0];
   const templateId = cleanText(active?.template_id);
   return {
     template_id: templateId,

@@ -62,7 +62,7 @@ const SAFETY = {
   ]
 };
 
-export async function installDemoChecklists(ctx: PlatformAuthContext) {
+export async function installDemoChecklists(ctx: PlatformAuthContext, productionBoards: string[] = []) {
   const { libraryData } = await import('../../config-library/library.js');
   const { saveSetupDefaults, readDefaultChecklistSettings, saveChecklistDefaults } = await import('../../workforce/checklist-defaults.js') as unknown as {
     saveSetupDefaults: (orgId: string, chosen: JsonObject[], actorUserId: string) => Promise<void>;
@@ -80,16 +80,22 @@ export async function installDemoChecklists(ctx: PlatformAuthContext) {
   const current = await readDefaultChecklistSettings(ctx.orgId);
   let saved = 0;
   if (!chosen.every((entry) => current.checklists.some((row) => text(row.use_case) === entry.use_case))) { await saveSetupDefaults(ctx.orgId, chosen, ctx.userId); saved = chosen.length; }
-  // Which stages of the board add each one. Set once: after that it is the owner's.
-  if (!current.pipelines[DEMO_BOARD_ID]) {
-    const ids = (keys: Array<keyof typeof DEMO_STAGES>) => keys.map((key) => DEMO_STAGES[key][0]);
-    const has = new Set((await readDefaultChecklistSettings(ctx.orgId)).checklists.map((row) => text(row.use_case)));
-    const stages: JsonObject = {
+  // Which stages of which board add each one. Set once per board: after that it is the owner's. The safety checklist
+  // is on every stage of every board (a project has one, from its first call); work completion and the customer's punch
+  // list belong to the production boards.
+  const has = new Set((await readDefaultChecklistSettings(ctx.orgId)).checklists.map((row) => text(row.use_case)));
+  const ids = (keys: Array<keyof typeof DEMO_STAGES>) => keys.map((key) => DEMO_STAGES[key][0]);
+  const boards: [string, JsonObject][] = [
+    [DEMO_BOARD_ID, { ...(has.has('crew_safety') ? { crew_safety: 'all' } : {}) }],
+    ...productionBoards.map((id): [string, JsonObject] => [id, {
       ...(has.has('crew_safety') ? { crew_safety: 'all' } : {}),
       ...(has.has('work_completion') ? { work_completion: ids(['scheduled', 'in_production', 'completed']) } : {}),
       ...(has.has('punchlist') ? { punchlist: ids(['completed']) } : {})
-    };
-    await saveChecklistDefaults(ctx.orgId, '', { pipeline: { id: DEMO_BOARD_ID, checklists: stages } }, ctx.userId);
+    }])
+  ];
+  for (const [id, stages] of boards) {
+    if (current.pipelines[id] || !Object.keys(stages).length) continue;
+    await saveChecklistDefaults(ctx.orgId, '', { pipeline: { id, checklists: stages } }, ctx.userId);
   }
   return { checklists: saved };
 }
