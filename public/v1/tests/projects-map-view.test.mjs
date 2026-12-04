@@ -263,3 +263,12 @@ test('on a phone the content has no second title; the camera never shows on a de
   assert.match(viewer, /<span class="v-camera" role="button" tabindex="0" data-v-camera=/);
   assert.match(viewer, /panel\.addEventListener\('click', \(event\) => \{ const button = pick\(event\); if \(button\) openProjectCamera\(button\.dataset\.vCamera\); \}, true\);/);
 });
+
+test('the wheel and drags over pins and clusters reach the map; the preview card keeps its own (GP-472)', () => {
+  const onAdd = mapView.slice(mapView.indexOf('onAdd(){'), mapView.indexOf('onRemove(){'));
+  assert.match(onAdd, /OverlayView\.preventMapHitsFrom\?\.\(this\.div\)/);
+  assert.doesNotMatch(onAdd, /preventMapHitsAndGesturesFrom/, 'gestures over the pin layer must not be swallowed');
+  assert.match(onAdd, /addEventListener\('click'[\s\S]*stopPropagation\(\)/, 'a drag that ends on a pin is not a click');
+  const preview = mapView.slice(mapView.indexOf('function renderPreview('), mapView.indexOf('function positionPreview('));
+  assert.match(preview, /preventMapHitsAndGesturesFrom\?\.\(el\)/);
+});

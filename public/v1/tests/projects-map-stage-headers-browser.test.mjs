@@ -87,8 +87,36 @@ test('a collapsed header hides its stage from the list and the map, and stays co
     await draw(again);
     await again.locator('.pm-group-head').first().waitFor();
     assert.deepEqual(await listed(again), ['# New lead 2 true', 'p3', 'p2', '# Proposal 1 true', 'p1', '# Won 1 false']);
-    // Each board remembers its own headers.
+    // GP-472: a header is remembered by its name too, so a board whose columns have other ids
+    // (or the stages drawn before the boards load) keeps it closed.
     await draw(again, { ...MODEL, scopeKey:'board:production' });
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 false']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('a header closed under one grouping stays closed when the same stage comes with another id (GP-472)', async () => {
+  const { browser, open, errors } = await setup();
+  const derived = {
+    ...MODEL, scopeKey:'derived',
+    groups:MODEL.groups.map((group) => ({ ...group, id:`pipeline:${group.id}_stage` })),
+    items:MODEL.items.map((item) => ({ ...item, groupId:`pipeline:${item.groupId}_stage` }))
+  };
+  try {
+    const page = await open();
+    await draw(page);
+    await page.locator('.pm-group-head[data-group="won"]').click();
+    // Reloaded: the viewer draws its derived stages first, then the board.
+    const again = await open();
+    await draw(again, derived);
+    await again.locator('.pm-group-head').first().waitFor();
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 false']);
+    await draw(again);
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 false']);
+    // Opened again under the derived stages: the board opens it too.
+    await draw(again, derived);
+    await again.locator('.pm-group-head[data-group="pipeline:won_stage"]').click();
+    await draw(again);
     assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 true']);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
