@@ -121,6 +121,27 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+const KSUID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/**
+ * Ids for the history a demo organization is given, shaped like Forward's own
+ * (`pmt_3JsmBBRvxaV7aCtOnmXW9xQhqR9`: a prefix and a 27-character KSUID that
+ * starts with the second it was made), so a demo shows no "_mock_" ids. Which
+ * records are simulated is kept in the simulator's state (`history: true`),
+ * never read from an id.
+ */
+export function forwardStyleId(prefix: string, at: Date = new Date()) {
+  const seconds = Math.max(0, Math.floor(at.getTime() / 1000) - 1_400_000_000);
+  const bytes = Buffer.concat([Buffer.from([(seconds >>> 24) & 255, (seconds >>> 16) & 255, (seconds >>> 8) & 255, seconds & 255]), randomBytes(16)]);
+  let value = BigInt(`0x${bytes.toString("hex")}`);
+  let text = "";
+  while (value > 0n) {
+    text = KSUID_ALPHABET[Number(value % 62n)] + text;
+    value /= 62n;
+  }
+  return `${prefix}_${text.padStart(27, "0")}`;
+}
+
 function mockId(prefix: string) {
   return `${prefix}_mock_${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
 }
@@ -626,7 +647,8 @@ export function createMockAdapter(orgId: string): PaymentProviderAdapter {
         const remaining = Math.max(0, cents(payment.amount) - cents(payment.amount_refunded));
         const amount = input.amount_cents !== undefined ? cents(input.amount_cents) : remaining;
         if (amount <= 0 || amount > remaining) throw badRequest("mock_refund_amount_invalid", "Refund amount exceeds the refundable balance.");
-        const id = mockId("ref");
+        // A refund of a demo organization's history looks like Forward's, dated now.
+        const id = intent.history === true ? forwardStyleId("ref") : mockId("ref");
         const record: JsonObject = {
           id,
           payment_id: cleanText(payment.id),
@@ -1504,7 +1526,7 @@ export async function chargeSimulatorHistory(orgId: string, charges: SimulatorHi
         ...(cleanText(input.invoice_id) ? { invoice_id: cleanText(input.invoice_id) } : {}),
         ...(cleanText(input.zip) ? { ship_to_zip: cleanText(input.zip) } : {})
       };
-      const methodId = mockId("pm");
+      const methodId = forwardStyleId("pm", at);
       state.payment_methods[methodId] = {
         id: methodId,
         type: rail,
@@ -1518,9 +1540,10 @@ export async function chargeSimulatorHistory(orgId: string, charges: SimulatorHi
         user_fields: userFields,
         created_at: iso
       };
-      const intentId = mockId("pi");
+      const intentId = forwardStyleId("pi", at);
       state.payment_intents[intentId] = {
         id: intentId,
+        history: true,
         status: "captured",
         amount,
         currency: "USD",
@@ -1536,7 +1559,7 @@ export async function chargeSimulatorHistory(orgId: string, charges: SimulatorHi
         amount_voided: 0,
         created_at: iso
       };
-      const providerPaymentId = mockId("pay");
+      const providerPaymentId = forwardStyleId("pmt", at);
       const authCode = rail === "card" ? `A${randomBytes(3).toString("hex").toUpperCase()}` : "";
       state.payments[providerPaymentId] = {
         id: providerPaymentId,
@@ -1614,7 +1637,7 @@ export async function settleSimulatorHistory(orgId: string, input: { through: st
     }
     const created: JsonObject[] = [];
     for (const [day, members] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      const id = mockId("po");
+      const id = forwardStyleId("po", new Date(day));
       const arrival = addBusinessDays(new Date(day), 1);
       const record: JsonObject = {
         id,
@@ -1669,7 +1692,7 @@ export async function disputeSimulatorHistory(orgId: string, input: { provider_p
     const closedAt = input.outcome === "open" ? "" : addBusinessDays(at, 30).toISOString();
     const authCode = cleanText(payment.auth_code);
     const record: JsonObject = {
-      id: mockId("dp"),
+      id: forwardStyleId("dp", at),
       entity: "dispute",
       payment_id: cleanText(payment.id),
       payment_intent_id: cleanText(payment.payment_intent_id),
