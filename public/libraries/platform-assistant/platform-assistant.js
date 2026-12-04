@@ -466,9 +466,26 @@
       while (box && box !== panel && !(box.getClientRects().length && box.getBoundingClientRect().height > 0)) box = box.parentElement;
       return box && box !== panel ? box : null;
     }
-    function targetsOf(panel, header){
+    function targetsOf(panel, header, near){
       // No header: the whole panel moves over (padding), and so does anything laid out over it (absolute, inset 0).
       if (!header) return [[panel, 'padding'], ...[...panel.children].filter((child) => child !== drawer && getComputedStyle(child).position === 'absolute' && child.getClientRects().length).map((child) => [child, 'margin'])];
+      return besideOnly(headerSiblings(header, panel), near);
+    }
+    // Siblings side by side (a calendar and its To place column, GP-504): only the one on the column's side moves, and
+    // the rest of the row makes room as it does; pushing each of them would take the column's width again from each.
+    function besideOnly(list, near){
+      const boxes = new Map(list.map(([element]) => [element, element.getBoundingClientRect()]));
+      return list.filter(([element]) => {
+        const box = boxes.get(element);
+        return !list.some(([other]) => {
+          if (other === element || other.parentElement !== element.parentElement) return false;
+          const o = boxes.get(other);
+          if (!o.width || !o.height || o.top >= box.bottom - 1 || o.bottom <= box.top + 1) return false;
+          return near === 'left' ? o.right <= box.left + 1 : o.left >= box.right - 1;
+        });
+      });
+    }
+    function headerSiblings(header, panel){
       const list = [];
       for (let node = header; node && node !== panel; node = node.parentElement) {
         for (let sibling = node.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
@@ -508,7 +525,7 @@
       const floatHost = [...panel.querySelectorAll('[data-fma-dock-edge="float"]')].find((element) => element.getClientRects().length && element.getBoundingClientRect().width >= w + 420);
       if (floatHost) { placeFloating(floatHost, side, w); return; }
       unfloat();
-      const targets = targetsOf(panel, header);
+      const targets = targetsOf(panel, header, near);
       const wanted = new Set(targets.map(([element]) => element));
       for (const element of [...pushedElements.keys()]) if (!wanted.has(element)) restore(element);
       for (const [element, kind] of targets) {
