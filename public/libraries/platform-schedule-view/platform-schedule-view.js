@@ -2694,11 +2694,16 @@
     // and a slightly larger bottom band are the only resize zones.
     const startEdge = timed ? Math.min(6, Math.max(3, size / 6)) : Math.min(10, Math.max(5, size / 3));
     const endEdge = timed ? Math.min(8, Math.max(4, size / 5)) : Math.min(10, Math.max(5, size / 3));
+    // A staged draft's ✓ covers a bar's right end: its end strip is the one
+    // just left of the ✓, so the draft can still be stretched (GP-516).
+    const confirm = !timed && chip.classList.contains('has-confirm') ? chip.querySelector('[data-prs-confirm]') : null;
+    const confirmLeft = confirm ? confirm.getBoundingClientRect().left - rect.left : size;
+    const end = confirmLeft > endEdge * 2 && confirmLeft < size ? confirmLeft : size;
     // The resize strips win over the assignee pill that overlaps them on a
     // short chip (a press that doesn't travel still clicks the pill); away
     // from the edges the pill grabs to move.
     if (position <= startEdge && !chip.classList.contains('no-start-handle')) return 'start';
-    if (position >= size - endEdge && !chip.classList.contains('no-end-handle')) return 'end';
+    if (position >= end - endEdge && position <= end && !chip.classList.contains('no-end-handle')) return 'end';
     return 'move';
   }
 
@@ -4850,8 +4855,10 @@
     // Items already on the calendar are not placement targets: clicking one
     // opens it, so hovering one shows no placement preview either.
     const placedChipUnderPointer = (target) => target?.closest?.('.prs-work-chip:not(.live-preview):not(.preview):not(.drag-preview)');
+    // A press-and-drag drawing the length of the item being placed (GP-516).
+    let placementDraw = null;
     const renderClickPlacementPreview = (event) => {
-      if (!clickPlacement || drag || placementChromeTarget(event.target)) return;
+      if (!clickPlacement || drag || placementDraw?.drawing || placementChromeTarget(event.target)) return;
       if (placedChipUnderPointer(event.target)) { clearLivePreview(); return; }
       const range = rangeFromPointer(event) || pointRange(event.target, event);
       renderPlacementPreviews(placementDraftsForRange(range));
@@ -5286,7 +5293,7 @@
       const draft = publishDraft({ start, end, allDay, granularity: allDay ? 'date' : 'time' }, { resetExisting: !canExtendDraft }, { drawn: !clickedSingleSlot });
       if (draft) {
         const chip = container.querySelector(`.prs-work-chip[data-prs-event-id="${cssEscape(draft.id || '')}"]`);
-        options.onDraftCreateComplete?.(draft, { element: chip, sourceEvent: event });
+        options.onDraftCreateComplete?.(draft, { element: chip, sourceEvent: event, drawn: !clickedSingleSlot });
       }
     };
     container.addEventListener('pointerdown', (event) => {
@@ -5369,6 +5376,85 @@
       // the calendar, never places the selected item (a plain click on an
       // item opens it as usual).
       let placementPress = null;
+      /* With options.placementDragPreview, a press on an empty day or slot
+       * that travels to another draws the item over that range, previewed as
+       * the item, and releasing places it there at the drawn length
+       * (meta.drawn), as the project window's column does (GP-516). */
+      const drawPlacement = options.placementDragPreview === true;
+      const drawnPlacementRange = (anchor, current) => {
+        const allDay = mode === 'month' || anchor.allDay === true;
+        let start = anchor.start < current.start ? anchor.start : current.start;
+        let end = anchor.end > current.end ? anchor.end : current.end;
+        if (allDay) {
+          start = startOfDay(start);
+          end = addDays(startOfDay(new Date(end.getTime() - 1)), 1);
+        }
+        return { start, end, allDay, granularity:allDay ? 'date' : 'time' };
+      };
+      const drawnPlacementDrafts = (range) => {
+        const primary = composeDraft(range, { resetExisting:true });
+        if (!primary) return [];
+        const derived = typeof options.derivePlacementDrafts === 'function' ? options.derivePlacementDrafts(primary, { drawn:true }) : [primary];
+        return prioritizePrimaryPlacementDraft(primary, derived);
+      };
+      const updatePlacementDraw = (event) => {
+        const draw = placementDraw;
+        if (!draw || draw.cancelled || draw.pointerId !== event.pointerId) return;
+        const range = rangeFromPointer(event);
+        if (!range) return;
+        const leftAnchor = Math.abs(draw.anchor.start.getTime() - range.start.getTime()) > 1000
+          || Math.abs(draw.anchor.end.getTime() - range.end.getTime()) > 1000;
+        if (!draw.drawing) {
+          // A wobble while clicking never draws.
+          if (!leftAnchor || Math.hypot(Number(event.clientX) - draw.x, Number(event.clientY) - draw.y) <= POINTER_DRAG_THRESHOLD) return;
+          draw.drawing = true;
+          if (placementPress) placementPress.moved = true;
+          try { window.getSelection?.()?.removeAllRanges?.(); } catch (_) {}
+          capturePointer(container, event.pointerId);
+          wrapNode()?.classList.add('prs-placement-drawing');
+        }
+        dragAutoScroller.update(event);
+        const next = drawnPlacementRange(draw.anchor, range);
+        if (draw.range && draw.range.start.getTime() === next.start.getTime() && draw.range.end.getTime() === next.end.getTime()) return;
+        draw.range = next;
+        renderPlacementPreviews(drawnPlacementDrafts(next));
+      };
+      const endPlacementDraw = (pointerId = null) => {
+        const draw = placementDraw;
+        placementDraw = null;
+        if (!draw) return null;
+        dragAutoScroller.stop();
+        wrapNode()?.classList.remove('prs-placement-drawing');
+        if (draw.drawing) releasePointer(container, pointerId ?? draw.pointerId);
+        return draw;
+      };
+      const commitPlacementDraw = (event) => {
+        const draw = endPlacementDraw(event.pointerId);
+        if (!draw?.drawing || !draw.range) return;
+        // The click that follows the release places nothing more.
+        placementPress = { moved:true };
+        clearLivePreview();
+        if (draw.cancelled || pointerOutsideSurface(event)) return;
+        const draft = publishDraft(draw.range, { resetExisting:true }, { drawn:true });
+        if (!draft) return;
+        const drafts = drawnPlacementDrafts(draw.range);
+        options.onDraftCreateComplete?.(draft, { element:null, sourceEvent:event, drafts, drawn:true });
+        options.onDraftConfirm?.(draft, { sourceEvent:event, drafts, drawn:true });
+      };
+      if (drawPlacement) {
+        container.addEventListener('pointerdown', (event) => {
+          placementDraw = null;
+          if (event.button > 0 || event.pointerType === 'touch' || placementChromeTarget(event.target) || placedChipUnderPointer(event.target)) return;
+          const anchor = rangeFromPointer(event) || pointRange(event.target, event);
+          if (!anchor) return;
+          // No text selection while the range is drawn.
+          event.preventDefault();
+          placementDraw = { pointerId:event.pointerId, x:Number(event.clientX), y:Number(event.clientY), anchor, drawing:false, range:null };
+        }, { capture:true, signal:listenerSignal });
+        container.addEventListener('pointermove', updatePlacementDraw, { signal:listenerSignal });
+        container.addEventListener('pointerup', commitPlacementDraw, { signal:listenerSignal });
+        container.addEventListener('pointercancel', (event) => { endPlacementDraw(event.pointerId); clearLivePreview(); }, { signal:listenerSignal });
+      }
       const commitClickPlacement = (event, preferredRange = null) => {
         if (placementChromeTarget(event.target)) return;
         const press = placementPress;
@@ -5420,6 +5506,13 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         cancelDrag();
+        return;
+      }
+      if (clickPlacement && placementDraw?.drawing) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        placementDraw.cancelled = true;
+        clearLivePreview();
         return;
       }
       if (clickPlacement) {

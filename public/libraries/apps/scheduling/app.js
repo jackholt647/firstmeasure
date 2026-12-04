@@ -503,6 +503,52 @@
     .dash-bundle-cancel{width:22px;height:22px;border:0;border-radius:7px;background:rgba(15,23,42,.06);color:#667085;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
     .dash-bundle-cancel:hover,.dash-bundle-child-cancel:hover{background:#fee4e2;color:#b42318}
     .dash-schedule-pile{position:relative}.dash-schedule-pile>.dash-bundle-cancel{position:absolute;top:10px;right:10px;z-index:1}.dash-bundle-cancel-slot{width:22px;height:22px;justify-self:end}
+    /* GP-516: the rail reads like the project window's "to place" column: plain section heads, a card per
+     * project with its items as chips, the days each runs as a menu beside it and the work under a job on
+     * branches. */
+    .dash-groups>.dash-group{background:transparent;border:0;border-radius:0;overflow:visible}
+    .dash-groups>.dash-group>.dash-group-head{padding:6px 4px;background:transparent;border-top:1px solid rgba(15,23,42,.08)}
+    .dash-groups>.dash-group:first-of-type>.dash-group-head{border-top:0}
+    .dash-groups>.dash-group>.dash-group-head strong{color:#667085;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+    .dash-groups>.dash-group>.dash-group-head>span{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700}
+    .dash-groups>.dash-group>.dash-group-body{padding:0 0 8px;gap:8px}
+    .dash-groups>.dash-group.empty>.dash-group-body>.dash-empty{padding:2px 4px 10px!important;border:0;background:transparent;color:#667085;font-size:12px;font-weight:600;text-align:left}
+    .dash-wait-pile,.dash-wait-pile.selected{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:4px 0;margin:0;padding:6px;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff}
+    .dash-wait-pile.selected{border-color:color-mix(in srgb,var(--primary,#d93025) 45%,transparent)}
+    .dash-wait-pile>*{grid-column:1/-1;min-width:0}
+    .dash-wait-pile>.dash-wait-branch{grid-column:1;width:8px;height:13px;margin:0 0 0 7px;border-left:2px solid #667085;border-bottom:2px solid #667085;border-bottom-left-radius:4px}
+    .dash-wait-pile>.dash-wait-branch+.dash-wait-entry{grid-column:2}
+    .dash-wait-project{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 4px 2px;color:#667085;font-size:11px;font-weight:800}
+    .dash-wait-project>i{flex:0 0 auto;font-size:10px;opacity:.8}.dash-wait-project>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dash-wait-project>span:empty{display:none}
+    .dash-wait-entry{display:flex;align-items:stretch;width:100%;min-width:0}
+    .dash-wait-item,.dash-wait-item.dash-bundle-item{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:30px;min-height:0;padding:0 9px;border:1px solid #d0d5dd;border-radius:9px;background:#f2f4f7;color:#475467;font:inherit;font-size:11.5px;font-weight:900;text-align:left;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+    .dash-wait-item>span:not(.dash-wait-tag):not(.dash-bundle-item-pill):not(.dash-wait-text){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+    .dash-wait-item>i{flex:0 0 auto;width:13px;text-align:center}
+    .dash-wait-item:hover{border-color:var(--primary,#d93025);background:#fff;color:var(--primary-readable,var(--primary,#d93025))}
+    .dash-wait-item.is-job{font-weight:950}
+    .dash-wait-item.is-child,.dash-wait-item.is-child.dash-bundle-item{height:26px;padding:0 8px;gap:5px;background:#fff;font-size:10.5px;font-weight:850}
+    .dash-wait-item.is-active,.dash-wait-item.is-active:hover,.dash-wait-item.is-child.is-active{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .dash-wait-item.has-days{border-top-right-radius:0;border-bottom-right-radius:0}
+    .dash-wait-item.missing-address:not(.is-active){border-color:#eaaa35;background:#fff8e8}
+    .dash-wait-days{flex:0 0 auto;display:inline-flex;align-items:center;margin-left:-1px;padding:0 8px 0 7px;border:1px solid #d0d5dd;border-left-color:rgba(15,23,42,.14);border-radius:0 9px 9px 0;background:#f2f4f7;color:#475467;font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
+    .dash-wait-days.is-child{background:#fff}
+    .dash-wait-days:hover,.dash-wait-days[aria-expanded="true"]{filter:brightness(.94)}
+    .dash-wait-days:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
+    .dash-wait-days.is-active{border-color:var(--primary,#d93025);border-left-color:rgba(255,255,255,.45);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .dash-wait-days.readonly{cursor:default}
+    .dash-wait-entry>:is(.dash-bundle-cancel,.dash-bundle-child-cancel){position:static;flex:0 0 22px;align-self:center;margin-left:5px}
+    .dash-wait-item .dash-wait-tag,.dash-wait-item .dash-bundle-item-pill{flex:0 0 auto;margin-left:auto;padding:2px 7px;border:1px dashed #98a2b3;border-radius:999px;background:#fff;color:#667085;font-size:10px;font-weight:800;font-style:normal}
+    .dash-wait-item .dash-wait-tag.ordered,.dash-wait-item .dash-bundle-item-pill.ordered{border:0;background:#dcfce7;color:#15803d}
+    .dash-wait-item.is-active :is(.dash-wait-tag,.dash-bundle-item-pill){border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.16);color:inherit}
+    .dash-wait-item.is-appointment{height:auto;min-height:40px;padding:5px 9px}
+    .dash-wait-text{flex:1 1 auto;display:grid;gap:1px;min-width:0}
+    .dash-wait-text>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .dash-wait-item .dash-appt-sales{color:#667085;font-size:10.5px;font-weight:700}
+    .dash-wait-item.is-active .dash-appt-sales{color:inherit;opacity:.85}
+    .dash-wait-pile>.dash-bundle-summary{width:auto;height:24px;margin:0;padding:0 6px;justify-self:start}
+    .dash-rail-drag-ghost{position:fixed;left:0;top:0;z-index:2147483400;max-width:220px;padding:6px 12px;border-radius:12px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px;font-weight:900;box-shadow:0 10px 28px rgba(15,23,42,.28);pointer-events:none;white-space:nowrap}
+    .dash-rail-drag-ghost>span{display:block;max-width:196px;overflow:hidden;text-overflow:ellipsis}
+    html.dash-rail-dragging,html.dash-rail-dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
     .dash-group-head .fa-chevron-up,.dash-group-head .fa-chevron-down{margin-left:6px;font-size:9px}
     .dash-group-head[aria-expanded="false"]+.dash-group-body{display:none}
     .dash-group-head:focus-visible,.dash-appt-tile:focus-visible,.dash-bundle-item:focus-visible,.dash-bundle-summary:focus-visible,.dash-bundle-cancel:focus-visible,.dash-bundle-child-cancel:focus-visible,.dash-vehicle-bank-item:focus-visible,.dash-placement-cancel:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
@@ -2732,6 +2778,128 @@
     }
     return item.scheduled ? 'Unassigned' : 'Unscheduled';
   }
+  /* A rail item's name without its project's (the project heads its pile):
+   * "Roof replacement — Kelly" reads "Roof replacement" there (GP-516). */
+  function railItemTitle(event = {}, project = eventProject(event)){
+    const contacts = Array.isArray(project?.contacts) ? project.contacts : [];
+    const names = [project?.title, project?.name, project?.customer_name, project?.customer?.name, projectTitle(project || {}, event),
+      ...contacts.map((contact) => contact?.name || [contact?.first_name, contact?.last_name].filter(Boolean).join(' '))]
+      .map(clean).filter(Boolean);
+    return clean(window.PlatformScheduleView?.titleWithoutProject?.({ ...event, __project_names:names }) || event.title);
+  }
+  /* How many days a waiting item runs: the staged draft's range while it is
+   * being placed, else its planned length. 0 for deliveries and work placed
+   * at a time of day (no days menu). */
+  function railItemDayCount(event = {}){
+    if (isMaterialEvent(event) || event.all_day === false || clean(event.schedule_granularity).toLowerCase() === 'time') return 0;
+    const draft = productionScheduleDraft;
+    const start = validDate(draft?.start), end = validDate(draft?.end);
+    if (start && end && clean(draft.event_id || draft.id) === String(event.id || '')) {
+      return Math.max(1, Math.round((startOfDay(end).getTime() - startOfDay(start).getTime()) / 86400000));
+    }
+    return Math.max(1, Math.round(placementDefaultDurationMs(event) / 86400000));
+  }
+  function railDayCountLabel(count){
+    return Number(count) === 1
+      ? (globalThis.PlatformLanguage?.text("scheduling","m_8441977801a24a","1 day") ?? "1 day")
+      : ((v1) => globalThis.PlatformLanguage?.text("scheduling","m_fae5f7b0e82d12",`${v1} days`,{v1}) ?? `${v1} days`)(count);
+  }
+  /* The rail's days menu: the item is planned to run that many days, and a
+   * staged placement of it takes the new length at once (GP-516, as the
+   * project window's column). */
+  async function setRailItemDays(eventId = '', count = 0){
+    const id = String(eventId || '');
+    const event = allEvents.find((item) => String(item.id || '') === id);
+    if (!event || !(count > 0) || !canEditSchedule()) return;
+    if (eventIsLocked(event)) {
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_88e13d64071885","Schedule locked") ?? "Schedule locked"), (globalThis.PlatformLanguage?.text("scheduling","m_706382522db0c5","Unlock this item before changing how long it runs.") ?? "Unlock this item before changing how long it runs."), false);
+      return;
+    }
+    const draft = productionScheduleDraft;
+    const draftStart = validDate(draft?.start);
+    if (draftStart && clean(draft.event_id || draft.id) === id) {
+      const start = startOfDay(draftStart);
+      productionScheduleDraft = { ...draft, start, end:addDays(start, count), all_day:true, schedule_granularity:'date' };
+      if (productionScheduleBundleKey) productionScheduleBundleDrafts = scheduleBundleDrafts(productionScheduleDraft);
+    }
+    const before = event.duration_minutes;
+    if (Number(before || 0) === count * 1440) { render(); return; }
+    updateLocalCalendarEvent(id, { duration_minutes:count * 1440 });
+    render();
+    const Scheduling = window.PlatformScheduling;
+    const project = eventProject(event);
+    if (!Scheduling?.saveProjectEvent || !project?.id) return;
+    try {
+      const saved = await Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload({ ...event, duration_minutes:count * 1440, updated_at:new Date().toISOString() }), schedulingConfig);
+      if (saved?.event) updateLocalCalendarEvent(id, saved.event);
+    } catch (error) {
+      updateLocalCalendarEvent(id, { duration_minutes:before });
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), error?.message || '', false);
+      render();
+    }
+  }
+  /* A rail chip dragged onto the calendar is placed where it is dropped, as
+   * choosing it and then clicking that day does (GP-516, as the project
+   * window's column): it is chosen as the drag starts, so the calendar shows
+   * it under the pointer, and the drop is that click. Mouse and pen only (a
+   * finger scrolls the rail); the drop is staged as a draft like any
+   * placement, saved with its ✓. */
+  let railDrag = null;
+  let railDragClickGuardUntil = 0;
+  function bindRailDrag(button){
+    button.addEventListener('pointerdown', (down) => {
+      if (down.button !== 0 || down.pointerType === 'touch' || railDrag || !canEditSchedule() || isMobileScheduleLayout()) return;
+      if (!['day','4day','week','month'].includes(viewMode)) return;
+      down.preventDefault();
+      const drag = { pointerId:down.pointerId, x:down.clientX, y:down.clientY, started:false, ghost:null };
+      railDrag = drag;
+      const title = clean(button.querySelector(':scope > span')?.textContent || button.textContent);
+      const begin = () => {
+        drag.started = true;
+        drag.ghost = document.createElement('div');
+        drag.ghost.className = 'dash-rail-drag-ghost';
+        drag.ghost.setAttribute('aria-hidden', 'true');
+        drag.ghost.innerHTML = `<span>${escapeHtml(title)}</span>`;
+        document.body.appendChild(drag.ghost);
+        document.documentElement.classList.add('dash-rail-dragging');
+        // Chosen now (unless it already is), so the calendar previews it.
+        if (button.getAttribute('aria-pressed') !== 'true') button.click();
+      };
+      const move = (event) => {
+        if (event.pointerId !== drag.pointerId) return;
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        if (!drag.started) {
+          if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 8) return;
+          begin();
+        }
+        drag.ghost.style.transform = `translate(${Math.round(drag.x)}px, ${Math.round(drag.y - 14)}px) translate(-50%, -100%)`;
+      };
+      const key = (event) => { if (event.key === 'Escape') finish(null); };
+      const finish = (event) => {
+        if (event && event.pointerId !== drag.pointerId) return;
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', finish, true);
+        window.removeEventListener('pointercancel', finish, true);
+        window.removeEventListener('keydown', key, true);
+        if (railDrag === drag) railDrag = null;
+        drag.ghost?.remove();
+        document.documentElement.classList.remove('dash-rail-dragging');
+        if (!drag.started) return;
+        railDragClickGuardUntil = Date.now() + 400;
+        if (event?.type !== 'pointerup' || !placementWaitingItem()) return;
+        const mount = rootEl?.querySelector('#dashEventCalendarView');
+        const target = document.elementFromPoint(event.clientX, event.clientY);
+        if (!mount || !target || !mount.contains(target)) return;
+        mount.__dashLastPointer = { x:event.clientX, y:event.clientY };
+        target.dispatchEvent(new MouseEvent('click', { bubbles:true, cancelable:true, view:window, clientX:event.clientX, clientY:event.clientY, button:0 }));
+      };
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', finish, true);
+      window.addEventListener('pointercancel', finish, true);
+      window.addEventListener('keydown', key, true);
+    });
+  }
   /* An empty rail group while a person/filter is active says so: waiting
    * items may be hidden by the filter, not absent. */
   function railEmptyHtml(emptyHtml = ''){
@@ -2740,16 +2908,22 @@
   }
   function renderScheduleGroups(){
     const items = scheduleAppointmentItems();
+    // Drawn like the project window's "to place" column (GP-516): one item
+    // per row, its icon, name and when, and its state as a tag.
     const tile = (item) => {
       const project = item.project || {};
       const selected = String(item.event.id || '') === String(appointmentScheduleEventId || '');
       const missingAddress = !projectAddressValue(project, item.event);
-      return `<button type="button" class="dash-appt-tile unscheduled ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}">
-        <div class="dash-appt-title">${escapeHtml(projectTitle(project, item.event))}</div>
-        <div class="dash-appt-sales">${salesRailWhenHtml(item, selected)}</div>
-        <div class="dash-appt-address">${missingAddress ? missingAddressLabel() : escapeHtml(projectAddress(project, item.event))}</div>
-        <div class="dash-stage-pill">${escapeHtml(salesRailPillText(item, selected))}</div>
-      </button>`;
+      const title = projectTitle(project, item.event);
+      const address = projectAddress(project, item.event);
+      return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
+        <button type="button" class="dash-wait-item is-appointment ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(address && address !== title ? `${title} · ${address}` : title)}">
+          <i class="fas fa-handshake" aria-hidden="true"></i>
+          <span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span><span class="dash-appt-sales">${salesRailWhenHtml(item, selected)}</span></span>
+          <span class="dash-stage-pill dash-wait-tag">${escapeHtml(salesRailPillText(item, selected))}</span>
+        </button>
+        ${missingAddress ? `<div class="dash-wait-project">${missingAddressLabel()}</div>` : ''}
+      </div>`;
     };
     const group = (label, rows) => `<div class="dash-group ${rows.length ? '' : 'empty'}">
       ${railGroupHeadHtml('sales', label, rows.length)}
@@ -2774,6 +2948,20 @@
       const ordered = materialEventIsOrdered(event);
       return `<span class="${className} ${ordered ? 'ordered' : ''}">${ordered ? 'Ordered' : 'Not ordered'}</span>`;
     };
+    // Drawn like the project window's "to place" column (GP-516): each item
+    // is a chip with its icon and name, the days it runs as a menu beside it
+    // (deliveries show whether they are ordered), and the work under a job on
+    // branches below it. A chip drags onto the calendar to place it there.
+    const itemIcon = (event) => isMaterialEvent(event) ? 'fa-truck-ramp-box' : isProjectSection(event) ? 'fa-layer-group' : (clean(event.icon) || 'fa-hammer');
+    const daysPill = (event, active, child = false) => {
+      const days = railItemDayCount(event);
+      if (!days) return '';
+      const title = railItemTitle(event);
+      const label = railDayCountLabel(days);
+      const aria = ((v1, v2) => globalThis.PlatformLanguage?.text("scheduling","m_8b01958ce966ea",`${v1} runs ${v2}. Change how many days`,{v1, v2}) ?? `${v1} runs ${v2}. Change how many days`)(title, label);
+      if (!canEditSchedule()) return `<span class="dash-wait-days readonly ${child ? 'is-child' : ''}">${escapeHtml(label)}</span>`;
+      return `<button type="button" class="dash-wait-days ${active ? 'is-active' : ''} ${child ? 'is-child' : ''}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(aria)}" title="${escapeHtml(aria)}">${escapeHtml(label)}</button>`;
+    };
     // Children keep their real kind: work items place as production work and
     // deliveries as deliveries (a work child must never be saved as a delivery).
     const childRow = (event, project) => {
@@ -2781,8 +2969,9 @@
       const selected = bundleChildIsSelected(event);
       const label = material
         ? (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"dash-appt-kind\">" + (globalThis.PlatformLanguage?.htmlText("scheduling","m_658f2deb4256b0"," &mdash; delivery") ?? " &mdash; delivery") + "</span>")
-        : escapeHtml(event.title || (globalThis.PlatformLanguage?.text("scheduling","m_d0a9ffb325f8e6","Schedule item") ?? "Schedule item"));
-      return `<div class="dash-bundle-item-row"><button type="button" class="dash-bundle-item ${selected ? 'selected' : ''}" data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${material ? 'fa-truck-ramp-box' : 'fa-calendar-day'}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div>`;
+        : escapeHtml(railItemTitle(event, project) || (globalThis.PlatformLanguage?.text("scheduling","m_d0a9ffb325f8e6","Schedule item") ?? "Schedule item"));
+      const days = material ? '' : daysPill(event, selected, true);
+      return `<span class="dash-wait-branch" aria-hidden="true"></span><span class="dash-wait-entry dash-bundle-item-row"><button type="button" class="dash-wait-item is-child dash-bundle-item ${selected ? 'selected is-active' : ''} ${days ? 'has-days' : ''}" data-rail-drag data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${itemIcon(event)}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>`;
     };
     const eventPile = (group) => {
       const primary = group.primary;
@@ -2798,28 +2987,22 @@
       const dependentLabel = deliveryCount === group.dependents.length
         ? `${deliveryCount} ${deliveryCount === 1 ? 'delivery' : 'deliveries'}`
         : `${group.dependents.length} related item${group.dependents.length === 1 ? '' : 's'}`;
-      const status = selected
-        ? '<span class="dash-bundle-cancel-slot" aria-hidden="true"></span>'
-        : (primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill') : `<div class="dash-stage-pill">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c84286da8f58e9","Waiting") ?? "Waiting")}</div>`);
-      return `<div class="dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}">
-        <button type="button" class="dash-appt-tile project-only unscheduled ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}">
-          <div class="dash-appt-title">${primaryIsMaterial ? `<i class="fas fa-truck-ramp-box" aria-hidden="true" style="margin-right:6px"></i>${materialDeliveryQueueTitle(primary)}` : escapeHtml(primary.title || projectTitle(project, primary))}</div>
-          ${status}
-          <div class="dash-appt-address">${escapeHtml(projectTitle(project, primary))}${missingAddress ? ` ${missingAddressLabel()}` : ''}</div>
-        </button>
-        ${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}
+      const days = primaryIsMaterial ? '' : daysPill(primary, selected);
+      const title = primaryIsMaterial ? materialDeliveryQueueTitle(primary) : escapeHtml(railItemTitle(primary, project) || projectTitle(project, primary));
+      return `<div class="dash-wait-pile dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}" role="group" aria-label="${escapeHtml(projectTitle(project, primary))}">
+        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${escapeHtml(projectTitle(project, primary))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item ${isProjectSection(primary) || group.dependents.length ? 'is-job' : ''} ${selected ? 'is-active' : ''} ${days ? 'has-days' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(clean(primary.title) || projectTitle(project, primary))}"><i class="fas ${itemIcon(primary)}" aria-hidden="true"></i><span>${title}</span>${primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill dash-wait-tag') : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>
+        ${group.dependents.length && expanded ? group.dependents.map((event) => childRow(event, project)).join('') : ''}
         ${group.dependents.length ? `<button type="button" class="dash-bundle-summary" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${expanded ? 'true' : 'false'}"><i class="fas fa-chevron-${expanded ? 'up' : 'down'}"></i><span>${expanded ? 'Hide' : 'Show'} ${escapeHtml(dependentLabel)}</span></button>` : ''}
-        ${group.dependents.length && expanded ? `<div class="dash-bundle-items">${group.dependents.map((event) => childRow(event, project)).join('')}</div>` : ''}
       </div>`;
     };
     const unscheduledTile = (project) => {
       const selected = String(project.id || '') === String(productionScheduleProjectId || '') && !productionScheduleEventId;
       const missingAddress = !projectAddressValue(project, {});
-      return `<button type="button" class="dash-appt-tile project-only unscheduled ${String(missingAddress ? 'missing-address' : '')} ${String(selected ? 'selected' : '')}" data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}">
-        <div class="dash-appt-title">${String(escapeHtml(projectTitle(project)))}</div>
-        <div class="dash-stage-pill">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</div>
-        <div class="dash-appt-address">${String(missingAddress ? missingAddressLabel() : escapeHtml(projectAddress(project, {})))}</div>
-      </button>`;
+      return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
+        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${String(missingAddress ? '' : escapeHtml(projectAddress(project, {})))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-job ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}"><i class="fas fa-hammer" aria-hidden="true"></i><span>${String(escapeHtml(projectTitle(project)))}</span><span class="dash-stage-pill dash-wait-tag">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</span></button></span>
+      </div>`;
     };
     // Decision (RAIL-27): the rail lists work that has no date yet. A
     // production item leaves it once it is dated even without a crew — it then
@@ -4090,6 +4273,23 @@
       }
     }
     return unchanged({ ...next, start:timedStart, end:new Date(timedStart.getTime() + durationMs), all_day:false, schedule_granularity:'time' });
+  }
+  /* A range the person drew while placing (a press dragged across days,
+   * GP-516) keeps its length: all-day work drawn across the time grid takes
+   * those whole days, and a sales appointment drawn on the all-day band is
+   * placed as a click there. */
+  function placementDrawnRange(next = null){
+    const start = validDate(next?.start), end = validDate(next?.end);
+    if (!start || !end || end <= start || !placementWaitingItem() || vehiclePlacementUnitId) return next;
+    const kind = selectedPlacementKind();
+    const drawnAllDay = next.all_day !== false && clean(next.schedule_granularity).toLowerCase() !== 'time';
+    if (kind === 'sales') return drawnAllDay ? placementNaturalRange(next) : next;
+    if (drawnAllDay || !['production', 'materials'].includes(kind)) return next;
+    const source = kind === 'materials' ? selectedMaterialEvent() : selectedProductionEvent();
+    if (source && (source.all_day === false || clean(source.schedule_granularity).toLowerCase() === 'time')) return next;
+    const day = startOfDay(start);
+    const days = Math.max(1, Math.round((startOfDay(new Date(end.getTime() - 1)).getTime() - day.getTime()) / 86400000) + 1);
+    return { ...next, start:day, end:addDays(day, days), all_day:true, schedule_granularity:'date' };
   }
   /* Click placement on a day/slot that is covered by existing items: find the
    * day (or time slot) under the last pointer press and stage the draft
@@ -8229,8 +8429,8 @@
       : (activeDraft ? [activeDraft] : []);
     // Moving a placement draft only restages it (nothing is saved until ✓ or
     // the editor's Save). A dragged bundle item carries the whole bundle.
-    const handlePlacementDraftChange = (rawNext) => {
-      let next = placementNaturalRange(rawNext, { drag:true });
+    const handlePlacementDraftChange = (rawNext, meta = {}) => {
+      let next = meta?.drawn ? placementDrawnRange(rawNext) : placementNaturalRange(rawNext, { drag:true });
       if (placementKind === 'production' && productionScheduleBundleKey && next?.start) {
         const primaryId = clean(productionScheduleDraft?.id || productionScheduleEventId);
         const nextId = clean(next.id || next.event_id);
@@ -8270,13 +8470,16 @@
       // Placed events move and resize in place; locked events are refused by the renderer.
       allowEventDrag: scheduleEditable && !clickPlacement,
       placementMode: clickPlacement ? 'click' : 'drag',
+      // While placing, a press dragged across days draws the item at that
+      // length, previewed as the item (GP-516, as in the project window).
+      placementDragPreview: !!placementWaitingItem() && !vehiclePlacementUnitId,
       touchHoldToPlace: isMobileScheduleLayout(),
       touchHoldDelayMs: 360,
-      derivePlacementDrafts(primaryDraft){
+      derivePlacementDrafts(primaryDraft, meta = {}){
         // Month rows grow to fit multi-item hover previews, which moves the
         // day under the pointer; month previews only the primary item (the
         // staged draft still shows the whole bundle).
-        const placed = placementNaturalRange(primaryDraft);
+        const placed = meta?.drawn ? placementDrawnRange(primaryDraft) : placementNaturalRange(primaryDraft);
         if (eventCalendarMode() === 'month') return [placed];
         return placementKind === 'production' && productionScheduleBundleKey ? scheduleBundleDrafts(placed) : [placed];
       },
@@ -8316,16 +8519,16 @@
       },
       expandedMonthDates,
       onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
-      onDraftChange(next){
+      onDraftChange(next, meta = {}){
         if (next?.floating_event === true || String(next?.id || '').startsWith('floating_') || !placementWaitingItem()) {
           applyEventCalendarDraft(next);
           if (document.querySelector('.dash-event-popover')) setTimeout(() => renderEventDraftPopover(editorAnchorFor(next?.id || eventDraftPopoverId)), 0);
           return;
         }
-        handlePlacementDraftChange(next);
+        handlePlacementDraftChange(next, meta);
       },
       onDraftConfirm(rawNext, meta = {}){
-        const next = meta?.sourceEvent ? placementNaturalRange(rawNext) : rawNext;
+        const next = meta?.drawn ? placementDrawnRange(rawNext) : meta?.sourceEvent ? placementNaturalRange(rawNext) : rawNext;
         applyEventCalendarDraft(next);
         const kind = selectedPlacementKind() || scheduleMode;
         // A click in placement mode only stages the item as a draft; the ✓ on
@@ -8346,7 +8549,7 @@
       },
       onDraftCreateComplete(rawNext, meta = {}){
         if (rawNext?.event_id || placementWaitingItem()) {
-          const next = placementNaturalRange(rawNext);
+          const next = meta?.drawn ? placementDrawnRange(rawNext) : placementNaturalRange(rawNext);
           applyEventCalendarDraft(next);
           if (next !== rawNext && !meta?.drafts) setTimeout(() => refreshActiveScheduleSurface(), 0);
           refreshRailDraftLabel();
@@ -11921,6 +12124,24 @@
       productionScheduleDraft = null;
       focusedScheduleEventId = String(event.id || '');
     };
+    bound.all('[data-rail-days]').forEach((pill) => pill.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = String(pill.dataset.railDays || '');
+      const item = allEvents.find((entry) => String(entry.id || '') === id);
+      if (item) window.PlatformScheduleView?.openDayCountMenu?.(pill, railItemDayCount(item), (count) => setRailItemDays(id, count));
+    }));
+    bound.all('[data-rail-drag]').forEach(bindRailDrag);
+    // The click that ends a drag from the rail never toggles the item it started on.
+    if (rootEl && !rootEl.__railDragClickGuard) {
+      rootEl.__railDragClickGuard = true;
+      rootEl.addEventListener('click', (event) => {
+        if (Date.now() < railDragClickGuardUntil && event.isTrusted && event.target.closest?.('[data-rail-drag],[data-rail-days]')) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }, true);
+    }
     bound.all('[data-production-bundle-primary]').forEach((node) => node.addEventListener('click', async () => {
       const bundleKey = String(node.dataset.productionBundlePrimary || '');
       const bundle = scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).find((item) => item.key === bundleKey);
