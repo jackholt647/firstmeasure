@@ -512,6 +512,13 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
     await page.waitForFunction(() => document.querySelector('.crm-pick-name')?.textContent === 'Pipeline');
     await settle(page);
     assert.deepEqual(await page.evaluate(() => window.FirstMateLeftColumnPins.subviews('portal.crm').find((s) => s.id === 'view_pipeline')), { key: 'portal.crm:view_pipeline', appId: 'portal.crm', id: 'view_pipeline', tabId: 'crm', label: 'Pipeline', icon: 'fa-table-columns', route: { crmView: 'view_pipeline' } }, 'each view is a pinnable subview');
+    // GP-520: only the views under "Views" in the views menu are subviews, not More views or Insights.
+    const { subviewIds, menuIds, allIds } = await page.evaluate(async () => {
+      const views = (await window.PlatformAPI.crm.views(window.__APP.orgId)).views.filter((v) => !v.hidden);
+      return { subviewIds: window.FirstMateLeftColumnPins.subviews('portal.crm').map((s) => s.id).sort(), menuIds: views.filter((v) => v.pinned).map((v) => v.id.toLowerCase()).sort(), allIds: views.map((v) => v.id) };
+    });
+    assert.deepEqual(subviewIds, menuIds, 'only the menu\'s pinned views are subviews');
+    assert.ok(menuIds.includes('view_new_leads') && allIds.length > menuIds.length, 'More views are left out');
     assert.equal(await page.locator('.crm-view-pick.is-alone').count(), 1, 'the title names the view');
     assert.equal(await page.locator('.crm-head [data-rail-toggle], .crm-head .crm-pick-caret').count(), 0, 'no views menu');
     assert.equal(await page.locator('.crm-head [data-open-panel="settings"]').count(), 0, 'no settings');
