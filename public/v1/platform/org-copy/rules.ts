@@ -7,7 +7,8 @@
  * - `copy`: the organization's rows are copied exactly. The copy finds the organization column itself
  *   (organization_id, org_id, owner_org_id) or uses `where` (`:org` is the source organization). Every id in a column
  *   that is a key of the whole table (not of one organization) gets a fresh value, and every reference to it anywhere in
- *   the copy is rewritten with the same mapping, as is the organization id. `then` names a step for rows that hold more
+ *   the copy is rewritten with the same mapping, as is the organization id; `fresh` names more columns to treat so (a
+ *   column of a key that spans several columns). `then` names a step for rows that hold more
  *   than plain data (revision chains, signing ledger, stored objects).
  * - `skip`: not copied, with the reason: credentials, sessions, tokens, provider and processor state, live state,
  *   pending deliveries, usage and billing, recordings of people. Rows with an organization column are still removed
@@ -17,7 +18,7 @@
  */
 
 export type TableRule =
-  | { copy: "copy"; where?: string; then?: "document_revisions" | "document_revision_heads" | "signing_ledger"; note?: string }
+  | { copy: "copy"; where?: string; then?: "document_revisions" | "document_revision_heads" | "signing_ledger"; fresh?: string[]; note?: string }
   | { copy: "skip"; why: string }
   | { copy: "unsupported"; why: string; where?: string }
   | { copy: "global"; why: string };
@@ -102,7 +103,10 @@ export const TABLE_RULES: Record<string, TableRule> = {
   channels_meta: { copy: "global", why: "The store's own settings." },
 
   // Communications: conversations and calls are copied; the provider accounts behind them are not.
-  ...group(copy(), ["communication_conversations", "communication_messages", "communication_deliveries", "communication_events", "communication_sms_consents", "communication_sms_consent_events", "communication_sender_identities", "customer_calls", "customer_call_legs", "customer_call_events", "customer_call_departments", "customer_call_claims", "customer_call_artifacts", "customer_communication_workflow", "customer_communication_read_markers", "comms_agent_threads", "comms_agent_messages", "comms_auto_replies", "comms_templates", "chat_visitors", "chat_conversation_state", "chat_read_state"]),
+  ...group(copy(), ["communication_conversations", "communication_messages", "communication_events", "communication_sms_consents", "communication_sms_consent_events", "communication_sender_identities", "customer_calls", "customer_call_legs", "customer_call_events", "customer_call_departments", "customer_call_claims", "customer_call_artifacts", "customer_communication_workflow", "customer_communication_read_markers", "comms_agent_threads", "comms_agent_messages", "comms_auto_replies", "comms_templates", "chat_visitors", "chat_conversation_state", "chat_read_state"]),
+  // A delivery is found by the provider's message id across every organization (a unique index on provider and that
+  // id, on databases that still hold the older index), so the copy's deliveries get new ones.
+  communication_deliveries: { copy: "copy", fresh: ["provider_message_id"], note: "Provider message ids are unique across organizations." },
   ...group({ copy: "skip", why: WHY.provider } as TableRule, ["messaging_organizations", "messaging_phone_number_ownership", "messaging_provider_operations", "sms_compliance_profiles", "email_tenants", "customer_voice_resources", "customer_call_operations", "phone_tracking_sessions", "phone_tracking_call_index", "phone_broadcast_recipients"]),
   ...group({ copy: "skip", why: WHY.usage } as TableRule, ["communication_usage_events", "communication_billing_commitments", "customer_voice_usage", "chat_ai_usage_events", "platform_billing_records", "platform_billing_usage", "platform_billing_sms_reservations"]),
   customer_call_jobs: { copy: "skip", why: WHY.pending },

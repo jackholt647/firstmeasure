@@ -497,6 +497,13 @@ export async function readInstance(instanceId: string) {
 
 export async function deleteInstance(instanceId: string) {
   const record = await suiteRecord(instanceId);
+  // A copy's rows, logins and files are all the copy's own (org-copy marks its logins), and one whose copy failed has no
+  // organization left: removed through the clone rules, then its record.
+  if (object(record.suite).copy) {
+    await (await import("../platform/org-copy/copy.js")).deleteOrganizationData(String(record.org_id));
+    await sandboxStore.deleteTestOrg(instanceId);
+    return { deleted: instanceId, org_id: record.org_id };
+  }
   const deleted = await deleteTestOrg(instanceId);
   // Every store's rows, not only the platform records (copies especially: one a launch).
   const { copySupported } = await import("./master.js");
