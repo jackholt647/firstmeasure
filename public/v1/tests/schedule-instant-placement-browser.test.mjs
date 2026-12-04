@@ -87,3 +87,55 @@ test('previewPlacement draws a host drag (the item, then what it brings) and cle
     await browser.close();
   }
 });
+
+/* GP-490: while a host places an item (placementDragPreview), pressing a day keeps the host's hover preview, and
+ * dragging across days replaces it with one preview of the item over the days drawn, named without its project
+ * ("Roof replacement", not "Roof replacement — Kelly"); nothing draws a second, grey chip beside it. */
+test('a drag while placing replaces the hover preview with one preview of the item over the days drawn', async () => {
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 820 }, timezoneId: 'UTC' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    await page.route('http://localhost/**', (route) => route.fulfill({ body: '<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;font-family:system-ui,sans-serif"><main id="app" style="padding:12px"><div id="cal" style="height:760px"></div></main></body></html>', contentType: 'text/html' }));
+    await page.goto('http://localhost/');
+    await page.addScriptTag({ content: scheduling });
+    await page.addScriptTag({ content: view });
+    await page.evaluate(() => {
+      window.drafts = [];
+      const payload = { id: 'roof', event_id: 'roof', project_id: 'oak', type_id: 'project_work', title: 'Roof replacement — Kelly', __project_names: ['Avery Kelly'], all_day: true, schedule_granularity: 'date', __schedule_natural_range: true };
+      window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), {
+        mode: 'month', date: '2026-11-15T12:00:00.000Z', events: [], allowCreate: true, allowEdit: true, project: { id: 'oak' },
+        placementDragPreview: true,
+        defaultDraftPayload: () => ({ ...payload }),
+        onDraftChange(next, meta = {}) { window.drafts.push({ id: next.id, title: next.title, start: new Date(next.start).toISOString(), end: new Date(next.end).toISOString(), drawn: meta.drawn === true }); }
+      });
+      // The host's hover preview on the 11th, at the item's three days.
+      window.PlatformScheduleView.previewPlacement(document.querySelector('#cal'), [{ ...payload, title: 'Roof replacement', start: new Date('2026-11-11T00:00:00Z'), end: new Date('2026-11-14T00:00:00Z') }]);
+    });
+    const from = await dayCenter(page, '2026-11-11');
+    const to = await dayCenter(page, '2026-11-13');
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    let previews = await previewDays(page);
+    assert.equal(previews.length, 1, `the press keeps the hover preview: ${JSON.stringify(previews)}`);
+    await page.mouse.move(from.x + 40, from.y, { steps: 3 });
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    previews = await previewDays(page);
+    const chips = await page.$$eval('.live-preview .prs-work-chip', (nodes) => nodes.map((node) => ({ classes: node.className, title: node.querySelector('.prs-title-text')?.textContent || node.textContent.trim() })));
+    assert.equal(chips.length, 1, `one preview while drawing: ${JSON.stringify(chips)}`);
+    assert.match(chips[0].classes, /\bpreview\b/, 'drawn in the placement look, not as a grey drag copy');
+    assert.doesNotMatch(chips[0].classes, /drag-preview/);
+    assert.equal(chips[0].title.trim(), 'Roof replacement');
+    assert.equal(previews[0].date, '2026-11-11');
+    await page.mouse.up();
+    assert.equal(await page.locator('.live-preview').count(), 0, 'the preview goes on release');
+    const drafts = await page.evaluate(() => window.drafts);
+    assert.equal(drafts.length, 1);
+    assert.equal(drafts[0].start.slice(0, 10), '2026-11-11');
+    assert.equal(drafts[0].end.slice(0, 10), '2026-11-14');
+    assert.equal(drafts[0].drawn, true);
+  } finally {
+    await browser.close();
+  }
+});

@@ -530,20 +530,27 @@
     }))?.module || null;
   }
 
+  // Read once per set of scripts: a project list asks it for every project, and scanning every script each time
+  // blocked the page for a large organization's list (GP-490).
+  let googleMapsKeyScan = { count:-1, key:'' };
   function googleMapsApiKey(){
     const explicit = String(APP.googleMapsApiKey || '').trim();
     if (explicit) return explicit;
+    const count = Number(document.scripts?.length || 0);
+    if (count === googleMapsKeyScan.count) return googleMapsKeyScan.key;
     const scripts = Array.from(document.scripts || []);
+    let found = '';
     for (const script of scripts) {
       const src = String(script?.src || '');
       if (!src.includes('maps.googleapis.com/maps/api/js')) continue;
       try{
         const url = new URL(src, location.href);
         const key = String(url.searchParams.get('key') || '').trim();
-        if (key) return key;
+        if (key) { found = key; break; }
       }catch(e){}
     }
-    return '';
+    googleMapsKeyScan = { count, key:found };
+    return found;
   }
 
   function projectTypePrice(type){
