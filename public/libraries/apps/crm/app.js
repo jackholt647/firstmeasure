@@ -83,14 +83,20 @@
   const pinsOrg = () => text(window.__APP?.userOrgId || window.__APP?.orgId);
   const viewsCacheKey = () => `fm:crm:view-pins:${pinsOrg() || 'default'}:${text(window.__APP?.userId || window.Portal?.currentUser?.id) || 'me'}`;
   let pinnableViews = (() => { try { return arr(JSON.parse(localStorage.getItem(viewsCacheKey()) || '[]')); } catch { return []; } })();
+  // Only the views under "Views" in the views menu (pinned there) are subviews (GP-520): More views and Insights are
+  // left out, except a view someone already dragged onto the left column, so that pin keeps working.
   function setPinnableViews(views){
-    const next = arr(views).filter((v) => text(v?.id) && !v.hidden).map((v) => ({ id: text(v.id), title: text(v.name) || text(v.id), icon: text(v.definition?.icon) || 'fa-filter' }));
+    const next = arr(views).filter((v) => text(v?.id) && !v.hidden).map((v) => ({ id: text(v.id), title: text(v.name) || text(v.id), icon: text(v.definition?.icon) || 'fa-filter', menu: v.pinned === true }));
     if (same(next, pinnableViews)) return;
     pinnableViews = next;
     try { localStorage.setItem(viewsCacheKey(), JSON.stringify(next)); } catch { /* the pins still draw once the CRM opens */ }
     pins()?.refresh?.();
   }
-  window.AppChrome?.registerSubtabs?.(APP_ID, { param:'crmView', icon:'fa-filter', items: () => pinnableViews });
+  const menuSubviews = () => {
+    const onLeft = new Set(arr(pins()?.pinnedKeys?.()));
+    return pinnableViews.filter((v) => v.menu || onLeft.has(`${APP_ID}:${v.id.toLowerCase()}`));
+  };
+  window.AppChrome?.registerSubtabs?.(APP_ID, { param:'crmView', icon:'fa-filter', items: menuSubviews });
   // A pin of a view this device has not seen yet (another device, a new view): read the views once.
   const appKeys = () => arr(pins()?.pinnedKeys?.()).filter((key) => key.startsWith(`${APP_ID}:`));
   if (appKeys().some((key) => !pinnableViews.some((v) => `${APP_ID}:${v.id.toLowerCase()}` === key)) && pinsOrg()) {
