@@ -666,7 +666,7 @@
       /* The chevron sits beside the app's name, never over it or in a corner (GP-130, GP-473); the name makes room for it */
       .fm-advanced-app-tile.has-subviews{--fm-advanced-chevron:max(12px,calc(var(--fm-advanced-label-size,10px) * 1.3));flex-flow:row wrap;justify-content:center;align-content:center;column-gap:0}
       .fm-advanced-app-tile.has-subviews>.fm-advanced-app-icon-wrap{margin-inline:calc((100% - var(--fm-advanced-icon-size,65px)) / 2)}
-      .fm-advanced-app-tile.has-subviews>.fm-advanced-app-open{max-width:calc(100% - var(--fm-advanced-chevron));padding-inline:1px}
+      .fm-advanced-apps-overlay .fm-advanced-app-tile.has-subviews>.fm-advanced-app-open{max-width:calc(100% - var(--fm-advanced-chevron) - 1px);padding-inline:1px}
       .fm-advanced-app-subviews-toggle{position:relative;z-index:4;display:grid;place-items:center;flex:0 0 var(--fm-advanced-chevron,14px);width:var(--fm-advanced-chevron,14px);height:calc(var(--fm-advanced-label-size,10px) * 1.15 + 8px);margin:-4px 0;padding:0;border:0;border-radius:6px;background:transparent;color:#98a2b3;font-size:max(9px,calc(var(--fm-advanced-label-size,10px) * .9));cursor:pointer;transition:transform .22s cubic-bezier(.2,.9,.2,1),background .16s ease,color .16s ease}
       .fm-advanced-app-subviews-toggle:hover,.fm-advanced-app-subviews-toggle:focus-visible{background:#f2f4f7;color:#344054;outline:none}
       /* Phones: the name and chevron sit at the foot of a taller tile */
