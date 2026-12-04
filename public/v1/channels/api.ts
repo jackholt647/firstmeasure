@@ -92,7 +92,7 @@ export const registerChannelsApi: FastifyPluginAsync = async (app) => {
 
   // Project notes are stored in each project's thread but are not part of the Channels app (FM-482). The routes
   // the Notes tray uses take either: with Channels off, or offered and not yet started, a caller who has project
-  // notes reaches project threads and photo discussions only (service.limitToProjectNotes).
+  // notes reaches project threads, contacts' notes (GP-523) and photo discussions only (service.limitToProjectNotes).
   async function noteAuth(request: Parameters<typeof requirePlatformAuth>[0], orgId: string, options: { csrf?: boolean; permission?: string } = {}) {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: options.csrf, permission: options.permission });
     if (await can(ctx, APP_CAPABILITY)) return ctx;
@@ -168,6 +168,29 @@ export const registerChannelsApi: FastifyPluginAsync = async (app) => {
     const ctx = await noteAuth(request, getParam(request.params, "orgId"), { csrf: true });
     const body = postMessageSchema.parse(request.body ?? {});
     const channel = await service.ensureProjectChannel(ctx, getParam(request.params, "projectId"));
+    const result = await service.postMessage(ctx, String(channel.id), body);
+    reply.code(result.deduplicated ? 200 : 201);
+    return { ok: true, ...result, channel };
+  });
+
+  // A contact's own notes (GP-523): the same Notes contract as a project's, checked with the contact's access
+  // (channels/contact-notes.ts). POST finds or makes the thread and joins the caller; GET only reads it.
+  app.post("/organizations/:orgId/channels/contact/:contactId", async (request) => {
+    const ctx = await noteAuth(request, getParam(request.params, "orgId"), { csrf: true });
+    return { ok: true, channel: await (await import("./contact-notes.js")).ensureContactNotes(ctx, getParam(request.params, "contactId")) };
+  });
+
+  app.get("/organizations/:orgId/channels/contact/:contactId", async (request) => {
+    const ctx = await noteAuth(request, getParam(request.params, "orgId"));
+    const channel = await (await import("./contact-notes.js")).findContactNotes(ctx, getParam(request.params, "contactId"));
+    if (!channel) throw new PlatformError("channel_not_found", 404, "This contact has no notes for you yet.");
+    return { ok: true, channel };
+  });
+
+  app.post("/organizations/:orgId/channels/contact/:contactId/messages", async (request, reply) => {
+    const ctx = await noteAuth(request, getParam(request.params, "orgId"), { csrf: true });
+    const body = postMessageSchema.parse(request.body ?? {});
+    const channel = await (await import("./contact-notes.js")).ensureContactNotes(ctx, getParam(request.params, "contactId"));
     const result = await service.postMessage(ctx, String(channel.id), body);
     reply.code(result.deduplicated ? 200 : 201);
     return { ok: true, ...result, channel };

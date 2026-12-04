@@ -140,6 +140,21 @@ Photo import is optional and off by default. It accepts embedded vCard photos
 or mapped HTTPS URLs, pins a public IPv4 DNS result, rejects private networks,
 and bounds size, time and decoding. A failed photo leaves its contact intact.
 
+## Notes
+
+A contact has its own notes thread (GP-523, `channels/contact-notes.ts`): the
+project Notes contract (audiences, replies, pins, archive) in a Channels thread
+keyed `contact-notes:<contact id>`, reached through
+`/v1/channels/organizations/:org/channels/contact/:contactId` (POST finds or
+makes it, GET only reads, `/messages` posts by contact). Access is the
+contact's: `view_contacts` and its branches, checked on every read and post;
+like project notes it works without the Channels app (`channels.project_notes`).
+It is never listed with the channels. A merge carries it to the survivor
+(reference adapter `contact-notes`). In the browser,
+`Portal.ProjectNotes.mount(node, { contact: { id } })` is the same notes
+workspace on that thread; the contact window shows it as its Notes tray.
+Project notes stay on projects.
+
 ## Contact types
 
 What kind of contact someone is (GP-233) is worked out where it is shown,
