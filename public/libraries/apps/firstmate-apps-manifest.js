@@ -53,10 +53,10 @@
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
     versionedBundle('../field-visit/field-visit.js', '20261118-fm546-call-default'),
     versionedBundle('../doc-model/firstmate-doc-model.js', '20261022-as-sent-inputs'),
-    versionedBundle('../payment-intake/payment-intake.js', '20261026-ach-link-wait'),
+    versionedBundle('../payment-intake/payment-intake.js', '20261204-gp481'),
     // Same version string as crewBundles so the runtime's URL dedupe keeps a
     // single load; the field checkout resolves provider tokenization here.
-    versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+    versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
     versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
     versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261201-gp440'),
@@ -67,7 +67,7 @@
     ...fieldApprovalBundles,
     versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'),
     versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'),
-    versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+    versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261019-people-gaps-v1'),
     versionedBundle('crew/app.js', '20261125-gp249-latest-write')
@@ -135,7 +135,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261201-gp440')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261201-gp440')]
     },
     {
       id: 'portal.receipts',
@@ -146,7 +146,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'receipts',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261201-gp440'), versionedBundle('receipts/app.js', '20261119-gp109')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('photos/feed.js', '20261201-gp440'), versionedBundle('receipts/app.js', '20261119-gp109')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -291,7 +291,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261201-gp449')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261201-gp449')]
     },
     {
       id: 'project.money',
@@ -303,7 +303,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261119-gp69'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261201-gp440'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261201-gp440')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261201-gp440'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261204-gp481')]
     },
     {
       id: 'project.request',
@@ -499,7 +499,7 @@
       portalTabId: 'invoices',
       order: 51,
       bundles: [
-        versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
         versionedBundle('invoices/app.js', '20261201-gp404')
       ]
@@ -521,7 +521,7 @@
       },
       bundles: [
         versionedBundle('../financials-api/financials-api.js', '20260715-financial-read-model'),
-        versionedBundle('../payments-api/payments-api.js', '20261119-gp69'),
+        versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'),
         versionedBundle('financials/app.js', '20261204-gp474')
       ]
