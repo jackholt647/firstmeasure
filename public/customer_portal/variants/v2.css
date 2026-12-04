@@ -401,6 +401,7 @@ html[data-cp-variant="2"] .cp-schedule-date strong { color: var(--v2-ink); font-
 html[data-cp-variant="2"] .cp-schedule-date small { font-weight: 600; }
 html[data-cp-variant="2"] .cp-schedule-event-line i { border-color: var(--v2-bg); }
 html[data-cp-variant="2"] .cp-schedule-empty { border: 1px dashed #d0d5dd; border-radius: var(--v2-radius); }
+html[data-cp-variant="2"] .cp-schedule-empty h2 { color: var(--v2-ink); font-size: 18px; font-weight: 700; }
 
 /* ── Photos, payments ──────────────────────────────────────────────────────── */
 html[data-cp-variant="2"] .cp-media-grid { gap: 10px; }
@@ -482,11 +483,30 @@ html[data-cp-variant="2"] .cp-doc-card-status { font-weight: 500; }
   html[data-cp-variant="2"] .cp-summary-layout .cp-widget,
   html[data-cp-variant="2"] .cp-payments-panel { padding: 14px 14px 16px; }
   html[data-cp-variant="2"] .cp-summary-doc-list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  html[data-cp-variant="2"] .cp-summary-doc-preview { height: 132px; min-height: 132px; max-height: 132px; }
+  /* Phone: each document is a row, a small page thumbnail beside its name, so four documents are not a long scroll. */
+  html[data-cp-variant="2"] .cp-summary-doc-card { grid-template-columns: 76px minmax(0, 1fr); }
+  html[data-cp-variant="2"] .cp-summary-doc-preview {
+    height: auto;
+    min-height: 84px;
+    max-height: none;
+    padding: 8px 0 0 8px;
+    justify-content: flex-start;
+    border-bottom: 0;
+    border-right: 1px solid var(--v2-line);
+  }
+  html[data-cp-variant="2"] .cp-summary-doc-preview::after { height: 16px; }
+  html[data-cp-variant="2"] .cp-summary-doc-preview-fallback { min-height: 0; padding: 0; height: 100%; }
+  html[data-cp-variant="2"] .cp-summary-doc-preview-fallback i { font-size: 20px; }
+  html[data-cp-variant="2"] .cp-summary-doc-body { align-content: center; padding: 10px 12px; }
+  html[data-cp-variant="2"] .cp-summary-doc-top { flex-wrap: wrap; gap: 4px 8px; }
+  html[data-cp-variant="2"] .cp-summary-doc-title { white-space: normal; overflow-wrap: anywhere; }
   html[data-cp-variant="2"] .cp-summary-layout .cp-media-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   html[data-cp-variant="2"] .cp-feedback-card { margin-bottom: 14px; }
 
   html[data-cp-variant="2"] .cp-schedule-header h1 { font-size: 21px; }
+  html[data-cp-variant="2"] .cp-schedule-empty { padding: 34px 20px; }
+  html[data-cp-variant="2"] .cp-schedule-empty h2 { margin-top: 0; font-size: 17px; }
+  html[data-cp-variant="2"] .cp-payments-panel > .cp-section-head h2 { font-size: 18px; }
   html[data-cp-variant="2"] .cp-documents-panel { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   html[data-cp-variant="2"] .cp-doc-sidebar { position: static; max-height: none; }
   html[data-cp-variant="2"] .cp-doc-card.active { box-shadow: inset 3px 0 0 var(--cp-primary); }
