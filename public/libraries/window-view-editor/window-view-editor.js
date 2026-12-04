@@ -128,12 +128,17 @@
     style.textContent = `
 .fm-wve-add{flex:0 0 auto!important;align-self:stretch;display:inline-flex!important;align-items:center;justify-content:center;width:26px!important;min-width:26px!important;max-width:26px!important;margin:0 0 0 2px!important;padding:0!important;border:0!important;border-radius:6px 6px 0 0;background:transparent!important;color:#98a2b3!important;font-size:11px;cursor:pointer;box-shadow:none!important;transition:color .15s ease,background .15s ease}
 .fm-wve-add:hover,.fm-wve-add:focus-visible{color:var(--primary-readable,var(--primary,#d93025))!important;background:#f2f4f7!important;outline:none}
-.fm-wve-add[aria-expanded=true]{color:#fff!important;background:#344054!important}
+.fm-wve-add[aria-expanded=true]{color:#344054!important;background:transparent!important}
+/* GP-480: open, the button is a close X in a small grey rounded square, not a filled cell. */
+.fm-wve-add[aria-expanded=true]::before{content:'';position:absolute;top:50%;left:50%;width:24px;height:24px;border-radius:7px;background:#eaecf0;transform:translate(-50%,-50%);pointer-events:none}.fm-wve-add[aria-expanded=true]:hover::before,.fm-wve-add[aria-expanded=true]:focus-visible::before{background:#d0d5dd}
+.fm-wve-add i{position:relative}
 .fm-wve-add i{color:inherit!important;font-size:11px!important;transition:transform .2s cubic-bezier(.2,.9,.2,1)}.fm-wve-add[aria-expanded=true] i{transform:rotate(45deg)}
 .fm-wve-add[hidden]{display:none!important}
 .fm-wve-add.has-hidden:not([aria-expanded=true])::after{content:'';position:absolute;top:7px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--primary,#d93025)}.fm-wve-add{position:relative}
 .fm-wve-tab-pin{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:5px;background:#fff;color:#667085;box-shadow:inset 0 0 0 1.5px #d0d5dd;font-size:9px;line-height:1;cursor:pointer;transform:rotate(-12deg);flex:none;animation:fmWvePinIn .18s cubic-bezier(.2,.9,.2,1) both}
 .fm-wve-tab-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 3px 8px rgba(15,23,42,.22)}
+/* The strip's own icon size (window-shell.js, button i) must not reach the pin's thumbtack: same size as a tile's pin. */
+.fm-wve-tab-pin>i{font-size:9px!important;line-height:1!important;width:auto!important;height:auto!important}
 .fm-wve-tab-pin:hover{box-shadow:inset 0 0 0 1.5px var(--primary,#d93025)}.fm-wve-tab-pin.is-pinned:hover{background:#1d2939}
 .fm-shell-tabs.fm-wve-editing>[data-tab][draggable=true],[data-wve-strip].fm-wve-editing>[data-tab][draggable=true]{cursor:grab}
 .fm-shell-tabs>[data-tab].fm-wve-tab-dragging,[data-wve-strip]>[data-tab].fm-wve-tab-dragging{opacity:.4}
@@ -172,7 +177,11 @@
 /* A phone window's tabs show the pin under the icon: while editing, the strip grows so each has room. */
 .fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing{height:58px!important;min-height:58px!important}
 .fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button{height:58px!important;min-height:58px!important;gap:7px!important;padding:6px 2px 8px!important}
-.fm-entity-window .fm-shell-header[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button>.fm-wve-tab-pin{margin:0}
+.fm-entity-window .fm-shell-header[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button>.fm-wve-tab-pin{margin:0;width:20px;height:20px;border-radius:6px}
+/* GP-480: a phone strip is a grid of equal columns; the narrow edit button would take a whole column and leave white
+   on the right, so it sits in the strip's right padding and the tabs share the rest evenly. */
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-has-add{position:relative;padding-right:28px!important;box-sizing:border-box}
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-has-add>.fm-wve-add{position:absolute!important;top:0;right:0;bottom:0;height:auto!important;min-height:0!important;margin:0!important;border-radius:0}
 .fm-entity-window .fm-shell-header.r-window-bar[data-window-mobile=true]:has(>.fm-shell-tabs.fm-wve-editing){grid-template-rows:48px 58px!important}
 /* Phones: no title, the how-to behind an info button and smaller tiles, so the whole view fits without scrolling. */
 @media(max-width:700px){.fm-wve-overlay{padding:12px 12px 16px}.fm-wve-panel{gap:14px}
@@ -236,6 +245,7 @@
       add.hidden = !isOpen() && !apps().length && !header().length;
       add.classList.toggle('has-hidden', hasHidden());
       tabs.classList.toggle('fm-wve-editing', isOpen());
+      tabs.classList.toggle('fm-wve-has-add', !add.hidden);
       bindStripReorder(tabs);
       const byTab = new Map(apps().map((app) => [clean(app.tabId), app]));
       tabs.querySelectorAll(':scope > [data-tab]').forEach((button) => {

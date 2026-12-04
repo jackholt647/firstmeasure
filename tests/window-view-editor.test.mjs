@@ -92,6 +92,15 @@ test('on a phone the editor fits without scrolling and the tab pins have room (G
   assert.match(source, /\.fm-shell-tabs\.fm-wve-editing>button\{height:58px!important/, 'each tab grows for its pin');
 });
 
+test('a phone strip is shared evenly, its close is a small square and its pins match the tiles (GP-480)', () => {
+  assert.match(source, /tabs\.classList\.toggle\('fm-wve-has-add', !add\.hidden\)/, 'the strip knows it has the edit button');
+  assert.match(source, /\.fm-shell-tabs\.fm-wve-has-add\{position:relative;padding-right:28px!important/, 'the edit button sits in the padding, not a whole column');
+  assert.match(source, /\.fm-shell-tabs\.fm-wve-has-add>\.fm-wve-add\{position:absolute!important/, 'out of the grid of equal columns');
+  assert.doesNotMatch(source, /\.fm-wve-add\[aria-expanded=true\]\{[^}]*background:#344054/, 'no filled dark cell for the close');
+  assert.match(source, /\.fm-wve-add\[aria-expanded=true\]::before\{[^}]*width:24px;height:24px;border-radius:7px/, 'a small rounded square');
+  assert.match(source, /\.fm-wve-tab-pin>i\{font-size:9px!important/, 'the strip\'s icon size does not reach the pin');
+});
+
 test('the tabs themselves are dragged into order while editing; apps that are not tabs keep their places (GP-387)', () => {
   const { api } = editor();
   const order = ['project.photos', 'project.money', 'project.docs', 'project.ops', 'project.map'];
