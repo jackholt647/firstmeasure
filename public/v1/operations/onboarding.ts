@@ -8,7 +8,7 @@ import { listSuppliers } from '../materials/suppliers.js';
 import { listResourceTypes, saveResourceType } from '../materials/resource-types.js';
 import { laborSetupInputSchema } from '../labor/labor-setup.js';
 import { mutateGlobal, type JsonObject } from '../platform/storage.js';
-import { flattenGroupedValues, groupCapabilityValues, isCapabilityEnabled, saveCapabilityValues } from '../platform/capabilities.js';
+import { flattenGroupedValues, isCapabilityEnabled, saveCapabilityValues, storedFlagsAfterWrite } from '../platform/capabilities.js';
 import { hasPermission } from '../platform/auth.js';
 import { EQUIPMENT_VIEW } from '../equipment/access.js';
 import { offeredAppIds } from '../platform/app-experience/offers.js';
@@ -41,7 +41,7 @@ export async function offerOperationsEquipment(organizationId: string) {
     const pending = offeredAppIds(data.app_offers);
     if ((data.app_activations as Record<string, unknown> | undefined)?.['portal.equipment']) return { data: {} };
     if (flags['apps.equipment'] === true && !pending.includes('portal.equipment')) return { data: {} };
-    return { data: { app_flags: groupCapabilityValues({ ...flags, 'apps.equipment': true }), app_offers: [...new Set([...pending, 'portal.equipment'])] } };
+    return { data: { app_flags: storedFlagsAfterWrite((data.app_flags || data.feature_flags || {}) as JsonObject, { ...flags, 'apps.equipment': true }), app_offers: [...new Set([...pending, 'portal.equipment'])] } };
   });
 }
 
