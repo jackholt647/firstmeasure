@@ -2333,7 +2333,21 @@
     "m_f5d82c21df6331": "Past",
     "slot_header_end": "Customer Portal actions",
     "slot_ctx_project": "The project",
-    "slot_preview": "Preview customer portal"
+    "slot_preview": "Preview customer portal",
+    "m_7b2459374254fa": {
+      "message": "Photo {v0}",
+      "format": "icu"
+    },
+    "m_c9add42e0313bf": {
+      "message": "Video {v0}",
+      "format": "icu"
+    },
+    "m_ed15d72bbc1d9a": {
+      "message": "Document {v0}",
+      "format": "icu"
+    },
+    "m_254c9a073d4804": "Video",
+    "m_9aa4740fd235ab": "Photo"
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",

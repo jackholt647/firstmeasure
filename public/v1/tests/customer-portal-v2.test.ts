@@ -427,6 +427,29 @@ test("an organization's apps that are off drop their empty portal tabs (GP-470)"
   assert.deepEqual(payload.media, [], "no shared media without Customer Portal Media");
 });
 
+test("shared media reaches the customer with no file name or metadata (GP-500)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await registerOrg(client);
+  await seedProject(orgId, "proj_media_names", {
+    photos: [{
+      id: "media_named", media_id: "media_named", kind: "image", file_name: "IMG_2041_smith-roof.jpg", label: "IMG_2041_smith-roof.jpg",
+      alt: "IMG_2041_smith-roof.jpg", uploaded_at: "2026-12-01T10:00:00.000Z", width: 4032, height: 3024, size_bytes: 2_400_000,
+      metadata: { taken_at: "2026-11-30T09:00:00.000Z", uploaded_at: "2026-12-01T10:00:00.000Z", uploaded_by_name: "Jane Tech" }
+    }]
+  });
+  const portal = await portalFor(client, orgId, "proj_media_names");
+  await client.request("PATCH", `/v1/platform/organizations/${orgId}/projects/proj_media_names/customer-portal`, {
+    shared_items: [{ type: "media", item_id: "media_named", include_markup: false }]
+  });
+  const payload = await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}`);
+  assert.equal(payload.media.length, 1, "the shared photo is in the payload");
+  assert.equal(payload.media[0].label, "Photo", "a neutral label, never the file name");
+  const sent = JSON.stringify(payload.media);
+  for (const leak of ["IMG_2041", "file_name", "uploaded_at", "taken_at", "size_bytes", "Jane Tech", "4032"]) {
+    assert.ok(!sent.includes(leak), `customer media must not carry ${leak}`);
+  }
+});
+
 test("org tab config renames, reorders, and hides blessed tabs", async () => {
   const client = createSessionClient();
   const { orgId } = await registerOrg(client);

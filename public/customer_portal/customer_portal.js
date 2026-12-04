@@ -1562,10 +1562,10 @@
         total: events.length
       },
       photos: {
-        items: media.slice(0, 6).map((item) => ({
+        items: media.slice(0, 6).map((item, index) => ({
           media_id: cleanText(item.media_id || item.id),
           url: cleanText(item.thumb || item.src),
-          label: cleanText(item.label),
+          label: mediaName(item, index),
           is_video: cleanText(item.media_type || item.kind).toLowerCase() === 'video'
         })),
         total: media.length
@@ -1924,15 +1924,26 @@
       if (image.complete) fit(); else image.addEventListener('load', fit, { once: true });
     });
   }
+  // The customer never sees a file's name or any of its metadata (GP-500): shared media is "Photo 3" or "Video 2",
+  // counted in the order shown, and only a download keeps the file's own name. Never read item.label for this.
+  function isVideoMedia(item = {}){
+    return cleanText(item.media_type || item.kind).toLowerCase() === 'video';
+  }
+  function mediaName(item = {}, index = 0){
+    const v0 = Number(index) + 1;
+    return isVideoMedia(item)
+      ? (globalThis.PlatformLanguage?.text("customer-portal","m_c9add42e0313bf",`Video ${v0}`,{v0}) ?? `Video ${v0}`)
+      : (globalThis.PlatformLanguage?.text("customer-portal","m_7b2459374254fa",`Photo ${v0}`,{v0}) ?? `Photo ${v0}`);
+  }
   function mediaHtml(item = {}, index){
-    const isVideo = cleanText(item.media_type || item.kind).toLowerCase() === 'video';
+    const isVideo = isVideoMedia(item);
     const media = isVideo
       ? `<video src="${escapeHtml(item.thumb || item.src)}" muted playsinline preload="metadata"></video>`
-      : `<img src="${escapeHtml(item.thumb || item.src)}" alt="${escapeHtml(item.label || 'Shared media')}" loading="lazy">`;
+      : `<img src="${escapeHtml(item.thumb || item.src)}" alt="${escapeHtml(mediaName(item, index))}" loading="lazy">`;
     return `
-      <button type="button" class="cp-media-tile" data-media-index="${index}">
+      <button type="button" class="cp-media-tile" data-media-index="${index}" aria-label="${escapeHtml(mediaName(item, index))}">
         ${media}
-        <span class="cp-media-label">${escapeHtml(item.label || (isVideo ? 'Video' : 'Photo'))}</span>
+        ${isVideo ? `<span class="cp-media-label">${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_254c9a073d4804","Video") ?? "Video")}</span>` : ''}
       </button>
     `;
   }
@@ -1976,7 +1987,7 @@
           <h2>${((v1) => globalThis.PlatformLanguage?.htmlText("customer-portal","m_fc1e961a30dda0",`Your ${v1}`,{v1}) ?? `Your ${v1}`)(escapeHtml(label))}</h2>
           <span>${((v2) => globalThis.PlatformLanguage?.htmlText("customer-portal","m_f6b7da8a87b6f1",`${v2} shared`,{v2}) ?? `${v2} shared`)(uploads.length)}</span>
         </div>
-        ${uploads.length ? `<ul class="cp-upload-list">${uploads.map(customerUploadRow).join('')}</ul>` : `<div class="cp-empty">${((v0) => globalThis.PlatformLanguage?.htmlText("customer-portal","m_2582ee52db69a8",`You have not shared any ${v0} yet.`,{v0}) ?? `You have not shared any ${v0} yet.`)(escapeHtml(label))}</div>`}
+        ${uploads.length ? `<ul class="cp-upload-list">${uploads.map((upload, index) => customerUploadRow(upload, index)).join('')}</ul>` : `<div class="cp-empty">${((v0) => globalThis.PlatformLanguage?.htmlText("customer-portal","m_2582ee52db69a8",`You have not shared any ${v0} yet.`,{v0}) ?? `You have not shared any ${v0} yet.`)(escapeHtml(label))}</div>`}
         ${allowed && !isPreviewMode() ? `
           <div class="cp-upload-form">
             ${requireCaption ? `<input type="text" class="cp-upload-caption" data-upload-caption placeholder="${((v0) => globalThis.PlatformLanguage?.htmlText("customer-portal","m_5f5fdaa335973b",`Describe this ${v0}`,{v0}) ?? `Describe this ${v0}`)(kind === 'document' ? 'document' : 'photo')}" maxlength="500">` : ''}
@@ -1991,7 +2002,7 @@
       </section>
     `;
   }
-  function customerUploadRow(upload = {}){
+  function customerUploadRow(upload = {}, index = 0){
     const mediaId = cleanText(upload.media_id);
     const isDocument = cleanText(upload.kind) === 'document';
     const url = api?.customerPortals?.publicMediaUrl
@@ -2004,8 +2015,7 @@
       <li class="cp-upload-row" data-upload-media="${escapeHtml(mediaId)}">
         ${preview}
         <div class="cp-upload-meta">
-          <strong>${escapeHtml(cleanText(upload.caption) || cleanText(upload.file_name) || 'Shared file')}</strong>
-          <span>${escapeHtml(formatUploadDate(upload.uploaded_at))}</span>
+          <strong>${escapeHtml(cleanText(upload.caption) || (isDocument ? ((v0) => globalThis.PlatformLanguage?.text("customer-portal","m_ed15d72bbc1d9a",`Document ${v0}`,{v0}) ?? `Document ${v0}`)(index + 1) : mediaName({ kind: upload.kind }, index)))}</strong>
         </div>
         ${isPreviewMode() ? '' : `<button type="button" class="cp-upload-remove" data-withdraw-upload="${escapeHtml(mediaId)}" title="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_95fc1f316a2ff0","Remove from your portal") ?? "Remove from your portal")}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>`}
       </li>
@@ -2117,13 +2127,13 @@
       ? api.customerPortals.publicMediaUrl(activePortalUuid(), mediaId, { preview: isPreviewMode() })
       : '';
     if (kind === 'photo' && mediaUrl) {
-      return `<span class="cp-punch-thumb"><img src="${escapeHtml(mediaUrl)}" alt="${escapeHtml(cleanText(attachment.file_name) || 'Photo')}" loading="lazy"></span>`;
+      return `<span class="cp-punch-thumb"><img src="${escapeHtml(mediaUrl)}" alt="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_9aa4740fd235ab","Photo") ?? "Photo")}" loading="lazy"></span>`;
     }
     if (kind === 'audio' && mediaUrl) {
       return `<audio class="cp-punch-audio" controls preload="none" src="${escapeHtml(mediaUrl)}"></audio>`;
     }
     const icon = kind === 'video' ? 'fa-film' : kind === 'audio' ? 'fa-microphone' : 'fa-paperclip';
-    const label = kind === 'video' ? 'Video' : kind === 'audio' ? 'Voice note' : (cleanText(attachment.file_name) || 'File');
+    const label = kind === 'video' ? 'Video' : kind === 'audio' ? 'Voice note' : 'File';
     return `<span class="cp-punch-file"><i class="fa-solid ${icon}" aria-hidden="true"></i>${escapeHtml(label)}</span>`;
   }
   function punchItemHtml(item = {}, list = {}){
@@ -2261,7 +2271,7 @@
         pendingMount.hidden = !pending.length;
         pendingMount.innerHTML = pending.map((file, index) => {
           const isAudio = (file.type || '').startsWith('audio/');
-          const label = isAudio ? 'Voice note' : cleanText(file.name) || 'Photo';
+          const label = isAudio ? 'Voice note' : (file.type || '').startsWith('video/') ? 'Video' : 'Photo';
           return `<span class="cp-punch-chip"><i class="fa-solid ${isAudio ? 'fa-microphone' : 'fa-image'}" aria-hidden="true"></i>${escapeHtml(label)}<button type="button" data-punch-chip-remove="${index}" aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_3ea0f07c7208c2","Remove attachment") ?? "Remove attachment")}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>`;
         }).join('');
       };
@@ -3742,18 +3752,19 @@
     if (!media.length) return;
     state.activeMediaIndex = Math.max(0, Math.min(index, media.length - 1));
     const item = media[state.activeMediaIndex];
-    const isVideo = cleanText(item.media_type || item.kind).toLowerCase() === 'video';
+    const isVideo = isVideoMedia(item);
+    const name = mediaName(item, state.activeMediaIndex);
     const node = document.createElement('div');
     node.className = 'cp-modal';
     node.innerHTML = `
-      <div class="cp-modal-inner" role="dialog" aria-modal="true">
+      <div class="cp-modal-inner" role="dialog" aria-modal="true" aria-label="${escapeHtml(name)}">
         <button type="button" class="cp-icon-btn cp-close" data-close aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_3742924668fb10","Close") ?? "Close")}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         ${media.length > 1 ? `<button type="button" class="cp-icon-btn cp-nav prev" data-prev aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><button type="button" class="cp-icon-btn cp-nav next" data-next aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>` : ''}
         <div class="cp-modal-stage">
-          ${isVideo ? `<video src="${escapeHtml(item.src)}" controls autoplay playsinline></video>` : markedImageHtml(item, item.src, item.label || 'Shared media')}
+          ${isVideo ? `<video src="${escapeHtml(item.src)}" controls autoplay playsinline></video>` : markedImageHtml(item, item.src, name)}
         </div>
         <div class="cp-modal-meta">
-          <strong>${escapeHtml(item.label || (isVideo ? 'Video' : 'Photo'))}</strong>
+          <strong>${escapeHtml(name)}</strong>
           <a class="cp-icon-btn" href="${escapeHtml(item.src)}" download aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_871659bb2df660","Download") ?? "Download")}" data-media-download><i class="fa-solid fa-download" aria-hidden="true"></i></a>
         </div>
         ${mediaCommentsHtml(item.media_id || item.id)}

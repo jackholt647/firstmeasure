@@ -214,6 +214,12 @@ test("an enabled portal accepts a photo and surfaces it in the public payload", 
   const payload = await client.request("GET", `/v1/platform/customer-portals/${portal.public_uuid}`);
   assert.equal(payload.customer_uploads.length, 1);
   assert.equal(payload.customer_uploads[0].media_id, created.upload.media_id);
+  // The customer is never sent the file's name or size, not even their own (GP-500).
+  for (const upload of [created.upload, payload.customer_uploads[0]]) {
+    assert.ok(!JSON.stringify(upload).includes("roof.png"), "no file name in what the customer is sent");
+    assert.equal(upload.file_name, undefined);
+    assert.equal(upload.size_bytes, undefined);
+  }
 });
 
 test("a disguised payload is rejected on its sniffed bytes", async () => {
