@@ -19,7 +19,12 @@ function createdTables() {
   const tables = new Set<string>();
   for (const file of sources(path.resolve(import.meta.dirname, ".."))) {
     const code = readFileSync(file, "utf8");
-    for (const match of code.matchAll(/CREATE (?:VIRTUAL )?TABLE (?:IF NOT EXISTS )?(\$\{\w+\}|[A-Za-z_]\w*)\s*(?:\(|USING)/g)) tables.add(match[1]!);
+    for (const match of code.matchAll(/CREATE (?:UNLOGGED |VIRTUAL |TEMP |TEMPORARY )?TABLE (?:IF NOT EXISTS )?(\$\{\w+\}|[A-Za-z_]\w*)\s*(?:\(|USING)/g)) {
+      // A name held in a constant of the same file (const TABLE = "name") is that name.
+      const constant = /^\$\{(\w+)\}$/.exec(match[1]!)?.[1];
+      const named = constant ? new RegExp(`const ${constant}\\s*=\\s*["'\`]([A-Za-z_]\\w*)["'\`]`).exec(code)?.[1] : undefined;
+      tables.add(named || match[1]!);
+    }
   }
   return tables;
 }
