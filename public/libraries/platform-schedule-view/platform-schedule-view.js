@@ -2117,15 +2117,14 @@
   }
 
   /* An item's title without its project's name: "Roof replacement — Hughes"
-   * reads "Roof replacement". The project is already on the page (or on the
-   * chip's second line), so only a trailing name that the item's project
-   * carries is dropped; any other title is left as written. */
+   * reads "Roof replacement" on a page that is that project (the host names
+   * it in __project_names). Only a trailing name of that project is
+   * dropped; any other title, and other projects' items, read as written. */
   function titleWithoutProject(item = {}){
     const title = clean(item.title || item.event_title);
     const match = title.match(/^(.+?)\s+[—–-]\s+([^—–]+)$/);
-    if (!match) return title;
-    const names = [item.project_title, item.project_name, item.project?.title, item.project?.name, item.customer_name, ...(Array.isArray(item.__project_names) ? item.__project_names : [])]
-      .map((name) => clean(name).toLowerCase()).filter(Boolean);
+    if (!match || !Array.isArray(item.__project_names)) return title;
+    const names = item.__project_names.map((name) => clean(name).toLowerCase()).filter(Boolean);
     const words = new Set(names.flatMap((name) => [name, ...name.split(/[\s,—–-]+/).filter((word) => word.length > 1)]));
     return words.has(match[2].trim().toLowerCase()) ? match[1].trim() : title;
   }
