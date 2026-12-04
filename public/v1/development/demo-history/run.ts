@@ -232,7 +232,9 @@ class HistoryRun {
       // Upcoming appointments have their report already (ordered ahead of the visit).
       const when = plan.inspected_at || plus(plan.contacted_at || plan.lead_at, 3 * 3_600_000);
       const repUser = object((await this.persona(rep)).user);
-      await this.step('report', () => atTime(when, () => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } })));
+      // On the real clock: the report's own dates are its options, and copying its files to object storage is a
+      // signed request that a shifted clock would make the store refuse ("request time too skewed").
+      await this.step('report', () => (async () => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } }))());
     });
     // 4. Proposal, presented or sent; signed or lost.
     const documentId = plan.proposal_at ? demoId(this.org, `${plan.key}:proposal`) : '';
@@ -413,7 +415,9 @@ class HistoryRun {
       : this.company.paymentSchedule;
     await createDocumentInstance(this.org, projectId, { id, document_type: 'proposal', template_id: template, title: `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`, params: { scope_items: items, payment_schedule: schedule }, metadata: { demo_history: true } }, ctx, { createOnly: true });
     // Out to the customer with no portal link and no PDF: the history sends nothing.
-    const sent = await sendDocument(this.org, id, { recipients: [{ name, email: plan.customer.email, role: 'customer', signer_id: 'customer' }], include_portal: false, include_pdf: false, expires_at: new Date(Date.now() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
+    const sent = await sendDocument(this.org, id, { recipients: [{ name, email: plan.customer.email, role: 'customer', signer_id: 'customer' }], include_portal: false, include_pdf: false,
+      // Expiry on the real clock: the platform's signing sweep runs on it and would expire a backdated one at once.
+      expires_at: new Date(realTime() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
     const token = text((sent.signing?.invitations || []).map(i => object(i).token).find(Boolean));
     if (token) this.invitations.set(id, token);
     return id;
