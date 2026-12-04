@@ -333,6 +333,35 @@
       requiresContext: ['project'],
       bundles: [versionedBundle('project-map/app.js', '20261201-gp440')]
     },
+    // GP-503: three competing Overview redesigns, side by side for Jack to choose one. Not tabs until a person pins
+    // one in Edit view; the original Overview (project.map, where a report order's pins are placed) is unchanged.
+    {
+      id: 'project.overview_1',
+      package: 'project-overview-1',
+      title: 'Overview 1',
+      kind: 'project_modal_app',
+      surfaces: ['project_modal'],
+      requiresContext: ['project'],
+      bundles: [versionedBundle('project-overview-1/app.js', '20261204-gp503')]
+    },
+    {
+      id: 'project.overview_2',
+      package: 'project-overview-2',
+      title: 'Overview 2',
+      kind: 'project_modal_app',
+      surfaces: ['project_modal'],
+      requiresContext: ['project'],
+      bundles: [versionedBundle('project-overview-2/app.js', '20261204-gp503')]
+    },
+    {
+      id: 'project.overview_3',
+      package: 'project-overview-3',
+      title: 'Overview 3',
+      kind: 'project_modal_app',
+      surfaces: ['project_modal'],
+      requiresContext: ['project'],
+      bundles: [versionedBundle('project-overview-3/app.js', '20261204-gp503')]
+    },
     {
       id: 'project.customer_portal',
       package: 'customer-portal',
@@ -984,6 +1013,9 @@
     'portal.partners': { visible:true, icon:'fa-handshake', order:12 },
     'portal.feedback': { visible:true, fullBleed:true },
     'project.feedback': { visible:true },
+    'project.overview_1': { visible:true, icon:'fa-gauge-high', order:11 },
+    'project.overview_2': { visible:true, icon:'fa-gauge-high', order:12 },
+    'project.overview_3': { visible:true, icon:'fa-gauge-high', order:13 },
     // Listed before its bundle loads; the bundle loads when the tab first opens.
     'portal.crm': { visible:true, fullBleed:true },
     'portal.app_studio': { visible:true, fullBleed:true },
@@ -1088,6 +1120,9 @@
     'project.materials': 'platform.materials',
     'project.money': 'platform.money',
     'project.map': 'apps.project_map',
+    'project.overview_1': 'apps.projects',
+    'project.overview_2': 'apps.projects',
+    'project.overview_3': 'apps.projects',
     'project.customer_portal': 'platform.customer_portal',
     'project.schedule': 'platform.scheduling',
     'project.comms': 'apps.comms',
