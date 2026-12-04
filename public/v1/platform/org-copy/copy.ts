@@ -148,7 +148,7 @@ function planTables(tables: Map<string, Table>) {
     const orgColumn = ORG_COLUMNS.find((name) => names.has(name)) || "";
     if (!rule.where && !orgColumn) { missing.push(`${table.name} (no organization column and no where)`); continue; }
     const where = rule.where ? placeholders(rule.where) : `${q(orgColumn)} = $1`;
-    const fresh = new Set<string>(), renumber = new Set<string>();
+    const fresh = new Set<string>((rule as { fresh?: string[] }).fresh || []), renumber = new Set<string>();
     for (const key of table.unique) {
       if (orgColumn && key.cols.includes(orgColumn)) continue;
       if (key.cols.length !== 1) continue;
@@ -257,7 +257,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
           const values = await client.query({ text: `SELECT DISTINCT ${q(column)}::text FROM ${q(plan.table.name)} WHERE ${plan.where}`, values: plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId], rowMode: "array" });
           for (const [value] of values.rows as Array<[string | null]>) {
             if (!value || value === sourceOrgId || map.tokens.has(value) || map.exact.has(value)) continue;
-            if (value.length < 10 || /^[a-z]+$/.test(value)) throw new OrgCopyError(`${plan.table.name}.${column} holds '${value}', too short or plain to rewrite safely as an id; give the table a rule.`, { table: plan.table.name, column });
+            if (!((plan.rule as { fresh?: string[] }).fresh || []).includes(column) && (value.length < 10 || /^[a-z]+$/.test(value))) throw new OrgCopyError(`${plan.table.name}.${column} holds '${value}', too short or plain to rewrite safely as an id; give the table a rule.`, { table: plan.table.name, column });
             map.add(value, freshId(value, salt));
           }
         }
@@ -298,7 +298,10 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
             heads?.(next);
             return next;
           });
-          await insertRows(client, table, columns, out);
+          await insertRows(client, table, columns, out).catch((error: { code?: string; constraint?: string; message?: string }) => {
+            if (error.code !== "23505") throw error;
+            throw new OrgCopyError(`Copying ${table.name} repeats a key (${error.constraint || "unique"}) the source's rows already hold: name its column in the table's rule as \`fresh\` (platform/org-copy/rules.ts).`, { table: table.name, constraint: error.constraint || "" });
+          });
           count += out.length;
         }
         if (count) rows[table.name] = count;
