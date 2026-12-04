@@ -231,6 +231,12 @@
 .po3-act.is-agent{border-color:#d9d6fe;color:#6938ef;background:#fbfaff}
 .po3-act.is-agent:hover{background:#f4f3ff}
 .po3-act:focus-visible{outline:2px solid var(--po3-accent);outline-offset:1px}
+.po3-row.has-control{align-items:flex-start;padding-top:8px}
+.po3-lead{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.po3-lead select{height:26px;max-width:220px;min-width:0;flex:1 1 140px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;font:inherit;font-size:12px;padding:0 6px;color:var(--po3-ink)}
+.po3-act.is-primary{background:var(--po3-accent);border-color:var(--po3-accent);color:#fff}
+.po3-act.is-primary:hover{color:#fff;filter:brightness(.95)}
+.po3-act:disabled{opacity:.5;cursor:default}
 .po3-allgood{display:flex;align-items:center;gap:10px;padding:8px 0;color:#067647;font-weight:600}
 /* Photos */
 .po3-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
@@ -559,6 +565,58 @@
    * organization does not have it. Areas are registered below and drawn in this order. */
   const areas = [];
   function area(def){ areas.push(def); }
+
+  // A new lead (no scope yet, docs/architecture/opportunities.md): start the scope it needs, or close it as not a
+  // lead, with the same writers the original Overview uses.
+  const isNewLead = () => project()?.lifecycle?.new_lead === true && !!projectId();
+  extraLoaders.push(['scopes', () => isNewLead() && !!window.PlatformAPI?.scopes?.list, async () => {
+    const result = await window.PlatformAPI.scopes.list(orgId(), clean(project()?.branch_id) || 'default');
+    const rank = (tpl) => { const ids = array(tpl?.definition?.category_ids); return ids.includes('sales') ? 0 : ids.includes('intake') ? 1 : 2; };
+    return array(result?.templates).filter((tpl) => tpl && tpl.enabled !== false && tpl.status !== 'archived')
+      .sort((a, b) => rank(a) - rank(b) || clean(a.name).localeCompare(clean(b.name)));
+  }]);
+  area({
+    id: 'lead',
+    enabled: isNewLead,
+    build(){
+      const loaded = state.data.scopes;
+      const templates = loaded?.ok ? array(loaded.value) : [];
+      const options = !loaded ? `<option value="">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_loading", "Loading scopes…") ?? "Loading scopes…"))}</option>`
+        : templates.length ? templates.map((tpl) => `<option value="${esc(tpl.id)}">${esc(first(tpl.name, tpl.id))}</option>`).join('')
+        : `<option value="">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_no_scopes", "No scopes are turned on") ?? "No scopes are turned on"))}</option>`;
+      const control = `<span class="po3-lead"><select data-po3-lead-scope aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_scope", "Scope to start") ?? "Scope to start"))}"${templates.length ? '' : ' disabled'}>${options}</select><button type="button" class="po3-act is-primary" data-po3-act="lead-start"${templates.length ? '' : ' disabled'}>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_start", "Start scope") ?? "Start scope"))}</button><button type="button" class="po3-act" data-po3-act="lead-lost">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_lost", "Not a lead") ?? "Not a lead"))}</button></span>`;
+      return {
+        attention: [{ key: 'new-lead', level: 'bad', ico: 'fa-user-plus', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_new_lead", "New lead: no scope yet") ?? "New lead: no scope yet"), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_new_lead_sub", "Start the scope it needs, or close it if it is not a lead.") ?? "Start the scope it needs, or close it if it is not a lead."), control,
+          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_new_lead", "This is a new lead with no scope yet. From what you know about it, which scope should it start, and what should the first call cover?") ?? "This is a new lead with no scope yet. From what you know about it, which scope should it start, and what should the first call cover?") }]
+      };
+    }
+  });
+  async function refreshLead(){
+    const data = (await window.PlatformAPI?.projects?.get?.(orgId(), projectId()))?.document?.data;
+    if (data) callHost('setProject', { ...(project() || {}), lifecycle: data.lifecycle, work_projection: data.work_projection });
+    window.dispatchEvent(new CustomEvent('fm:work:updated', { detail: { project_id: projectId() } }));
+  }
+  actions['lead-start'] = async (arg, button) => {
+    const templateId = clean(button?.closest('.po3-row')?.querySelector('[data-po3-lead-scope]')?.value);
+    if (!templateId) return;
+    button.disabled = true;
+    try {
+      await window.PlatformAPI.scopes.startOnProject(orgId(), projectId(), templateId);
+      toast((globalThis.PlatformLanguage?.text("project-overview-3", "lead_started", "Scope started") ?? "Scope started"), '', true);
+      await refreshLead();
+    } finally { button.disabled = false; }
+  };
+  actions['lead-lost'] = async (arg, button) => {
+    const ask = window.PlatformUI?.prompt || ((message, value) => Promise.resolve(window.prompt(message, value)));
+    const reason = await ask((globalThis.PlatformLanguage?.text("project-overview-3", "lead_lost_prompt", "Why is this not a lead? For example: wrong number, spam, existing customer.") ?? "Why is this not a lead? For example: wrong number, spam, existing customer."), 'not_a_lead');
+    if (reason === null || reason === undefined) return;
+    button.disabled = true;
+    try {
+      await window.PlatformAPI.work.markProjectLost(orgId(), projectId(), { reason: clean(reason) || 'not_a_lead' });
+      toast((globalThis.PlatformLanguage?.text("project-overview-3", "lead_closed", "Closed as not a lead") ?? "Closed as not a lead"), '', true);
+      await refreshLead();
+    } finally { button.disabled = false; }
+  };
 
   // Photos
   area({
@@ -946,9 +1004,9 @@
         ? `<button type="button" class="po3-act" data-po3-tab="${esc(item.action.tab)}">${esc(item.action.label)}</button>`
         : `<button type="button" class="po3-act" data-po3-act="${esc(item.action.act)}"${item.action.arg ? ` data-po3-arg="${esc(item.action.arg)}"` : ''}>${esc(item.action.label)}</button>`) : '';
       const ask = item.ask && agentAvailable() ? `<button type="button" class="po3-act is-agent" data-po3-ask="${esc(item.ask)}" title="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent", "Ask the agent") ?? "Ask the agent"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent", "Ask the agent") ?? "Ask the agent"))}">${icon('fa-wand-magic-sparkles')}</button>` : '';
-      return `<div class="po3-row" data-po3-key="${esc(item.key)}">
+      return `<div class="po3-row${item.control ? ' has-control' : ''}" data-po3-key="${esc(item.key)}">
         <span class="po3-row-ico ${esc(item.level || '')}">${icon(item.ico || 'fa-circle-exclamation')}</span>
-        <span class="po3-row-main"><strong>${esc(item.title)}</strong>${item.sub ? `<span>${esc(item.sub)}</span>` : ''}</span>
+        <span class="po3-row-main"><strong>${esc(item.title)}</strong>${item.sub ? `<span>${esc(item.sub)}</span>` : ''}${item.control || ''}</span>
         <span class="po3-row-end">${action}${ask}</span>
       </div>`;
     }).join('')}</div>`;
