@@ -7,6 +7,19 @@ optimization here must return exactly the same results.
 Add an entry when you knowingly ship something that reads more than it needs, repeats work, or will not scale, and
 link the entry from the architecture doc's "Not built" section. Remove an entry when it is done.
 
+## The project value scans proposals and payment obligations
+
+**Today.** `project-summary.value` (`projectState` in `priority_fields/publication.ts`), which the project window's
+Value pill reads once per opened project (GP-518), lists the organization's whole `proposals` collection and its
+whole payment obligations collection and keeps the rows of one project. The Money tab's `projectMoneySummary` reads
+obligations the same way.
+
+**Where the change goes.** Query both collections by `project_id` (an indexed column or a per-project list), as
+`listProjectDocuments` does for documents.
+
+**Why it can wait.** It runs once per project opened, not on a timer, and an organization's obligations and legacy
+proposals are a few hundred rows.
+
 ## A lowered owner lists their organization's users on each request
 
 **Today.** `restoreOwnerWithoutSuperAdmin` in `platform/auth.ts` (FM-353) lists the organization's users on every
