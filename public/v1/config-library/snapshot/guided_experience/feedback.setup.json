@@ -1,0 +1,190 @@
+{
+  "kind": "guided_experience",
+  "id": "feedback.setup",
+  "revision": 2,
+  "sha256": "8e504f547aa06ff9986822490b0537c5a1b52028e3d8f61debef44f6f55653bf",
+  "title": "Set up customer feedback",
+  "updated_at": "2026-12-04T23:13:05.624Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "id": "feedback.setup",
+    "version": 1,
+    "kind": "agentic",
+    "scope": "organization",
+    "salt": "feedback-v1",
+    "title": {
+      "key": "gx_fbs_setup_title",
+      "text": "Set up customer feedback"
+    },
+    "description": {
+      "key": "gx_fbs_setup_description",
+      "text": "When customers are asked how the job went, how the request reaches them, and where happy customers leave a review."
+    },
+    "skip_note": {
+      "key": "gx_fbs_setup_skip_note",
+      "text": "You can set up feedback any time in Settings › Feedback."
+    },
+    "tab": "portal.feedback",
+    "eligibility": {
+      "capabilities": [
+        "apps.feedback"
+      ],
+      "permissions": [
+        "manage_company_settings"
+      ]
+    },
+    "triggers": [
+      {
+        "kind": "tab_opened",
+        "tab": "portal.feedback",
+        "once": true,
+        "delay_ms": 600,
+        "skip": "later",
+        "skip_note": {
+          "key": "gx_fbs_setup_skip_later",
+          "text": "No problem. We’ll ask again next time you open Feedback."
+        }
+      },
+      {
+        "kind": "manual"
+      }
+    ],
+    "variants": [
+      {
+        "id": "default",
+        "weight": 1,
+        "content": {}
+      }
+    ],
+    "requires": [],
+    "steps": [
+      {
+        "id": "when",
+        "widget": "module",
+        "module": "/libraries/guided-experiences/feedback-setup.js?v=20261204-gp517b",
+        "requires": [],
+        "title": {
+          "key": "gx_fbs_when_title",
+          "text": "When should we ask for feedback?"
+        },
+        "subtitle": {
+          "key": "gx_fbs_when_subtitle",
+          "text": "Asking every customer, even when a job didn’t go perfectly, lets them tell you first, in private. Each project is asked once."
+        },
+        "say": [
+          {
+            "key": "gx_fbs_when_say",
+            "text": "Let’s set up customer feedback. When should we ask your customers how it went? Most companies ask everyone once the job is done."
+          }
+        ],
+        "options": {
+          "part": "when",
+          "defaults": {
+            "timing": "project_completed",
+            "channels": [
+              "sms",
+              "email"
+            ],
+            "reviews": "threshold"
+          }
+        },
+        "selects": [
+          "timing"
+        ],
+        "required": true
+      },
+      {
+        "id": "how",
+        "widget": "module",
+        "module": "/libraries/guided-experiences/feedback-setup.js?v=20261204-gp517b",
+        "requires": [],
+        "title": {
+          "key": "gx_fbs_how_title",
+          "text": "How should we ask?"
+        },
+        "subtitle": {
+          "key": "gx_fbs_how_subtitle",
+          "text": "Pick any. You can change the wording in Settings › Feedback."
+        },
+        "say": [
+          {
+            "key": "gx_fbs_how_say",
+            "text": "How should the request reach them? Text and email work best."
+          }
+        ],
+        "options": {
+          "part": "how",
+          "defaults": {
+            "timing": "project_completed",
+            "channels": [
+              "sms",
+              "email"
+            ],
+            "reviews": "threshold"
+          }
+        },
+        "selects": [
+          "channels"
+        ],
+        "required": true
+      },
+      {
+        "id": "reviews",
+        "widget": "module",
+        "module": "/libraries/guided-experiences/feedback-setup.js?v=20261204-gp517b",
+        "requires": [],
+        "title": {
+          "key": "gx_fbs_reviews_title",
+          "text": "Ask happy customers for a review?"
+        },
+        "subtitle": {
+          "key": "gx_fbs_reviews_subtitle",
+          "text": "Everyone rates you privately first. Only customers who rate you highly are sent on to your review page."
+        },
+        "say": [
+          {
+            "key": "gx_fbs_reviews_say",
+            "text": "Last one: when a customer rates you highly, should we send them on to leave a public review?"
+          }
+        ],
+        "options": {
+          "part": "reviews",
+          "defaults": {
+            "timing": "project_completed",
+            "channels": [
+              "sms",
+              "email"
+            ],
+            "reviews": "threshold"
+          }
+        },
+        "selects": [
+          "reviews",
+          "review_url"
+        ],
+        "required": true,
+        "next_label": {
+          "key": "gx_fbs_reviews_next",
+          "text": "Finish"
+        }
+      }
+    ],
+    "completion": {
+      "action": {
+        "id": "feedback.setup.apply",
+        "target": "organization",
+        "input": {}
+      },
+      "screen": "none",
+      "say": [
+        {
+          "key": "gx_fbs_done_say",
+          "text": "Feedback is set up. Your customers will be asked automatically, and every answer shows up in Feedback."
+        }
+      ],
+      "then": []
+    },
+    "replayable": true,
+    "reveal": []
+  }
+}
