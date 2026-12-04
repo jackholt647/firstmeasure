@@ -1684,4 +1684,8 @@ test('GP-496: what waits to be placed is a yellow badge on the toggle\'s corner,
   // Nothing else repositions or recolours the toggle's count.
   assert.doesNotMatch(scheduleHeaderSource, /\.psh-btn\.labelled \.psh-count\{/);
   assert.doesNotMatch(scheduleHeaderSource, /\.psh-phone-btn \.psh-count\{/);
+  // The list has two sections: what still waits to be placed, then "Already placed" (a job with anything left stays first).
+  assert.match(projectScheduleSource, /const waiting = families\.filter\(\(\{ event, children \}\) => \[event, \.\.\.children\]\.some\(\(item\) => !materialEventIsScheduled\(item\)\)\);/);
+  assert.match(projectScheduleSource, /data-schedule-waiting-section="placed"><span>Already placed<\/span>/);
+  assert.match(projectScheduleSource, /\$\{waiting\.length \? waiting\.map\(family\)\.join\(''\) : [\s\S]{0,120}\}\$\{placedHead\}\$\{placed\.map\(family\)\.join\(''\)\}/);
 });
