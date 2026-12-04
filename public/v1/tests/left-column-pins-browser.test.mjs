@@ -317,6 +317,57 @@ async function dragTo(page, selector, x, y, { release = true } = {}){
   if (release) await page.mouse.up();
 }
 
+test('an app\'s views move up and down its More apps list, and its pinned views up and down the left column (GP-474)', async () => {
+  const browser = await launch();
+  try {
+    const { context, page } = await openPage(browser, { flags: { 'apps.project_map': true } });
+    await page.evaluate(() => window.renderOverlay());
+    await page.hover('.fm-advanced-app-tile.has-subviews');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.fm-advanced-app-subviews')).opacity === '1');
+    const rows = () => page.$$eval('.fm-advanced-subview', (nodes) => nodes.map((node) => node.dataset.pinDragSubview.split(':')[1]));
+    assert.deepEqual(await rows(), ['list', 'tiles', 'map']);
+    const target = await page.locator('[data-pin-drag-subview="portal.viewer:list"]').boundingBox();
+    await dragTo(page, '[data-pin-drag-subview="portal.viewer:map"] .fm-advanced-subview-open', target.x + target.width / 2, target.y + 4, { release: false });
+    assert.equal(await page.locator('.fm-pin-ghost').count(), 0, 'on its list the row moves; it is not pinned');
+    assert.deepEqual(await rows(), ['map', 'list', 'tiles'], 'the row moves as it is dragged');
+    await page.mouse.up();
+    await page.waitForFunction(() => window.serverPrefs.app_subview_order);
+    assert.deepEqual(await page.evaluate(() => window.serverPrefs), { app_subview_order: { 'portal.viewer': ['map', 'list', 'tiles'] } });
+    assert.deepEqual(await page.evaluate(() => FirstMateLeftColumnPins.subviews('portal.viewer').map((item) => item.id)), ['map', 'list', 'tiles'], 'the app\'s views follow');
+    assert.equal(await page.evaluate(() => window.navigations.length), 0, 'a drag does not also open the view');
+    await page.focus('[data-advanced-subview-open="portal.viewer:map"]');
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.waitForFunction(() => window.serverPrefs.app_subview_order['portal.viewer'][0] === 'list');
+    assert.deepEqual(await rows(), ['list', 'map', 'tiles'], 'Alt+Down moves the focused view');
+
+    // Pinned views move up and down the left column while More apps is open, and keep their place.
+    await page.evaluate(async () => {
+      await FirstMateLeftColumnPins.setPinned('portal.viewer:map', true);
+      await FirstMateLeftColumnPins.setPinned('portal.viewer:tiles', true);
+      document.getElementById('mainSidebar').classList.add('sidebar-advanced-apps-open');
+    });
+    assert.deepEqual(await sidebarOrder(page), ['viewer', 'portal.viewer:map', 'portal.viewer:tiles', 'contacts'], 'pins follow their app in its view order');
+    const contacts = await page.locator('#sidebarMainLinks [data-tab="contacts"]').boundingBox();
+    await dragTo(page, '.fm-link-subview[data-subview-key="portal.viewer:map"] .tx', contacts.x + 40, contacts.y + contacts.height - 2);
+    await page.waitForFunction(() => window.serverPrefs.left_column_pin_places);
+    assert.deepEqual(await page.evaluate(() => [window.serverPrefs.left_column_pins, window.serverPrefs.left_column_pin_places]),
+      [['portal.viewer:tiles', 'portal.viewer:map'], { 'portal.viewer:tiles': 'viewer', 'portal.viewer:map': 'contacts' }]);
+    await page.evaluate(() => insertSidebarSubviewLinks());
+    assert.deepEqual(await sidebarOrder(page), ['viewer', 'portal.viewer:tiles', 'contacts', 'portal.viewer:map'], 'a moved pin keeps its place');
+    assert.equal(await page.evaluate(() => window.navigations.length), 0, 'a drag does not also open the view');
+    await page.focus('.fm-link-subview[data-subview-key="portal.viewer:tiles"]');
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.waitForFunction(() => window.serverPrefs.left_column_pin_places['portal.viewer:tiles'] === '');
+    await page.evaluate(() => insertSidebarSubviewLinks());
+    assert.deepEqual(await sidebarOrder(page), ['portal.viewer:tiles', 'viewer', 'contacts', 'portal.viewer:map'], 'Alt+Up moves the focused pin, to the top too');
+    await page.evaluate(() => FirstMateLeftColumnPins.setPinned('portal.viewer:map', false));
+    await page.waitForFunction(() => !('portal.viewer:map' in window.serverPrefs.left_column_pin_places));
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test('dragging a view button or an app tile onto the left column pins it', async () => {
   const browser = await launch();
   try {

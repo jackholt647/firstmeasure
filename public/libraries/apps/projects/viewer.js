@@ -6269,10 +6269,16 @@
   }
   const VIEW_BUTTON_ORDER = ['vViewStages', 'vViewList', 'vViewTiles', 'vViewMap'];
   const MAP_FIRST_BUTTON_ORDER = ['vViewMap', 'vViewStages', 'vViewTiles', 'vViewList'];
+  // The switch's order: the person's own (dragged in More apps, GP-474), else Map first with map_first.
+  function viewButtonOrder(){
+    const base = mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER;
+    const pins = window.FirstMateLeftColumnPins;
+    return pins?.orderSubviews ? pins.orderSubviews(VIEWER_APP_ID, base, (id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) : base;
+  }
   function orderViewButtons(){
     const group = $('.v-view-switch', panelEl);
     if (!group) return;
-    for (const id of mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER) {
+    for (const id of viewButtonOrder()) {
       const button = group.querySelector('#' + id);
       if (button) group.appendChild(button);
     }
@@ -6391,7 +6397,7 @@
     registerHeaderSlotHandlers.done = slots;
     slots.handler('projects.set_view', {
       run:(ctx, item, event, option)=>{ if (option) setView(option.id, { history:'push', source:'projects-view', remember:true }); },
-      state:()=>({ value:viewMode, order:(mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER).map((id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) }),
+      state:()=>({ value:viewMode, order:viewButtonOrder().map((id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) }),
       attributes:(ctx, item, option)=>(option ? { id:VIEW_OPTION_BUTTON_IDS[option.id] || null } : {})
     });
     slots.handler('projects.manage_view', {

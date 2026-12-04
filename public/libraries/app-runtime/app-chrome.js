@@ -41,13 +41,14 @@
       runtime.evaluateAccess(member.appId,{...context,surface:'portal_tab'}).allowed);
   }
   // GP-474: a member pinned to the left column on its own is its own app (left-column-pins.js). The group's strip,
-  // default and route leave it out; opened from its pin it stands alone, with no strip. Unpinned, it is back.
+  // default and route leave it out; opened from its pin it stands alone, with no strip. Unpinned, it is back. The
+  // strip follows the order the person gave the app's views in More apps.
   const pins = () => window.FirstMateLeftColumnPins;
   const lower = (value) => String(value ?? '').toLowerCase();
   function shown(group, context={}) {
     const all=members(group,context), out=pins()?.pinnedOut?.(groups.get(group)?.parent) || new Set();
-    const rest=all.filter(m=>!out.has(lower(m.id)));
-    return rest.length ? rest : all;
+    const rest=all.filter(m=>!out.has(lower(m.id))), list=rest.length ? rest : all;
+    return pins()?.orderSubviews ? pins().orderSubviews(groups.get(group)?.parent,list) : list;
   }
   function alone(group, context={}) {
     const id=pins()?.standalone?.(groups.get(group)?.parent);
@@ -56,8 +57,8 @@
   // An app's own view strip (registerSubtabs): the items to draw now; none while one of them is open from its pin.
   function shownSubtabs(appId, items=[]) {
     if (pins()?.standalone?.(appId)) return [];
-    const out=pins()?.pinnedOut?.(appId) || new Set(), rest=items.filter(item=>!out.has(lower(item?.id)));
-    return rest.length ? rest : items;
+    const out=pins()?.pinnedOut?.(appId) || new Set(), rest=items.filter(item=>!out.has(lower(item?.id))), list=rest.length ? rest : items;
+    return pins()?.orderSubviews ? pins().orderSubviews(appId,list) : list;
   }
   function resolve(group, requested, context={}) {
     const lone=alone(group,context);

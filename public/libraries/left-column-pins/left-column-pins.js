@@ -10,7 +10,10 @@
  * own app (GP-474): opened from its pin the route carries `pinnedView` and the
  * app shows that view alone, without its view switcher; everywhere else the
  * app leaves it out of its switcher, its default and its remembered view, until
- * it is unpinned (pinnedOut, standalone, `fm:app-subviews:updated`). Whole apps keep their
+ * it is unpinned (pinnedOut, standalone, `fm:app-subviews:updated`). A person
+ * orders an app's subviews by dragging them in its More apps list (their app's
+ * switch follows, `app_subview_order`) and moves pinned subviews up and down the
+ * left column while More apps is open (`left_column_pin_places`). Whole apps keep their
  * organization placement (`app_placements`); dragging an app onto the left
  * column pins it exactly as the apps overlay's pin does (the shell's pinApp).
  * Docs: docs/architecture/app-experience.md ("Left-column pins").
@@ -21,6 +24,9 @@
 
   const PREFERENCE_KEY = 'left_column_pins';
   const STANDALONE_KEY = 'pinnedView';
+  const PLACES_KEY = 'left_column_pin_places';
+  const ORDER_KEY = 'app_subview_order';
+  const SUBVIEW_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
   const PIN_LIMIT = 48;
   const KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{1,119}:[a-z0-9][a-z0-9_-]{0,63}$/;
   const DRAG_THRESHOLD = 6;
@@ -50,6 +56,33 @@
 
   function pinnedKeys(){
     return normalizePins(preferences()[PREFERENCE_KEY]);
+  }
+
+  // Where each pinned subview sits: after the link of this tab ('' at the top). A pin without one follows its app.
+  function pinPlaces(){
+    const value = preferences()[PLACES_KEY];
+    const out = {};
+    if (value && typeof value === 'object' && !Array.isArray(value)) Object.entries(value).forEach(([key, place]) => {
+      if (KEY_PATTERN.test(clean(key).toLowerCase())) out[clean(key).toLowerCase()] = clean(place).toLowerCase();
+    });
+    return out;
+  }
+
+  // This person's order of an app's subviews (ids), [] when they never changed it.
+  function subviewOrder(appId){
+    const value = preferences()[ORDER_KEY];
+    const list = value && typeof value === 'object' ? value[clean(appId).toLowerCase()] : null;
+    return Array.isArray(list) ? [...new Set(list.map((id) => clean(id).toLowerCase()).filter((id) => SUBVIEW_ID_PATTERN.test(id)))] : [];
+  }
+
+  // Items of an app (its subviews, sub-tabs or switch options) in this person's order; ones it does not list keep
+  // their declared order after the listed ones.
+  function orderSubviews(appId, items = [], idOf = (item) => item?.id){
+    const order = subviewOrder(appId);
+    if (!order.length) return [...items];
+    const rank = new Map(order.map((id, index) => [id, index]));
+    return items.map((item, index) => [item, rank.get(clean(idOf(item)).toLowerCase()) ?? order.length + index])
+      .sort((a, b) => a[1] - b[1]).map(([item]) => item);
   }
 
   function manifestFor(appId){
@@ -83,7 +116,7 @@
     const listedIds = new Set(listed.map((subview) => clean(subview?.id).toLowerCase()));
     let subtabs = [];
     try { subtabs = id ? (root.AppChrome?.subtabs?.(id) || []) : []; } catch (_) { subtabs = []; }
-    const declared = [...listed, ...subtabs.filter((subview) => !listedIds.has(clean(subview?.id).toLowerCase()))];
+    const declared = orderSubviews(id, [...listed, ...subtabs.filter((subview) => !listedIds.has(clean(subview?.id).toLowerCase()))]);
     const tabId = tabIdOf(id, manifest);
     return declared.map((subview) => {
       const subviewId = clean(subview?.id).toLowerCase();
@@ -132,9 +165,31 @@
     return key && appOfKey(key) === clean(appId).toLowerCase() ? key.slice(key.lastIndexOf(':') + 1) : '';
   }
 
-  // Apps redraw their switchers when the pins, or the pin the route opened, change.
+  // The left column's pinned subviews by place: { top:[...], after:Map(tab id -> [...]) }, each list in the pins' order,
+  // a pin with no place (or whose place is not among `tabIds`) after its own app, in the app's subview order.
+  function placedSubviews(tabIds = []){
+    const tabs = new Set(tabIds.map((id) => clean(id)));
+    const places = pinPlaces();
+    const top = [], after = new Map(), followers = new Map();
+    const add = (map, key, subview) => { if (!map.has(key)) map.set(key, []); map.get(key).push(subview); };
+    pinnedKeys().forEach((key) => {
+      const subview = subviewByKey(key);
+      if (!subview) return;
+      const place = Object.prototype.hasOwnProperty.call(places, key) ? places[key] : null;
+      if (place === '') top.push(subview);
+      else if (place && tabs.has(place)) add(after, place, subview);
+      else if (tabs.has(subview.tabId)) add(followers, subview.tabId, subview);
+    });
+    followers.forEach((list, tabId) => {
+      const order = subviews(list[0].appId).map((subview) => subview.key);
+      list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)).forEach((subview) => add(after, tabId, subview));
+    });
+    return { top, after };
+  }
+
+  // Apps redraw their switchers when the pins, their order, or the pin the route opened, change.
   function emitLayout(){
-    const signature = JSON.stringify([pinnedKeys(), standaloneKey()]);
+    const signature = JSON.stringify([pinnedKeys(), standaloneKey(), preferences()[ORDER_KEY] || null]);
     if (signature === lastLayoutSignature) return;
     lastLayoutSignature = signature;
     root.dispatchEvent(new CustomEvent('fm:app-subviews:updated', { detail:{ pins:pinnedKeys(), standalone:standaloneKey() } }));
@@ -160,9 +215,47 @@
   }
 
   function writeLocalPins(pins){
+    writeLocalPreferences({ [PREFERENCE_KEY]: pins });
+  }
+
+  function writeLocalPreferences(patch){
     const identity = root.Portal?.currentUser?.identity;
     if (!identity) return;
-    identity.preferences = { ...(identity.preferences || {}), [PREFERENCE_KEY]: pins };
+    identity.preferences = { ...(identity.preferences || {}), ...patch };
+  }
+
+  // Saves other personal layout preferences (pin places, subview order) the same way: shown at once, put back when
+  // the save fails.
+  function savePreferences(patch){
+    const keys = Object.keys(patch);
+    const before = Object.fromEntries(keys.map((key) => [key, preferences()[key]]));
+    writeLocalPreferences(patch);
+    emitPinsUpdated();
+    const save = saveChain.catch(() => null).then(async () => {
+      const api = root.PlatformAPI?.preferences;
+      if (!api?.patch) return patch;
+      const result = await api.patch(patch);
+      const saved = Object.fromEntries(keys.map((key) => [key, result?.preferences?.[key] ?? patch[key]]));
+      if (JSON.stringify(saved) !== JSON.stringify(patch)) { writeLocalPreferences(saved); emitPinsUpdated(); }
+      return saved;
+    });
+    saveChain = save.catch((error) => {
+      writeLocalPreferences(before);
+      emitPinsUpdated();
+      throw error;
+    });
+    return saveChain;
+  }
+
+  // This person's order of an app's subviews: its More apps list, its view switch and its pins that follow it.
+  function setSubviewOrder(appId, ids){
+    const id = clean(appId).toLowerCase();
+    const list = [...new Set((ids || []).map((value) => clean(value).toLowerCase()).filter((value) => SUBVIEW_ID_PATTERN.test(value)))];
+    const current = preferences()[ORDER_KEY];
+    const next = { ...(current && typeof current === 'object' && !Array.isArray(current) ? current : {}) };
+    if (list.length) next[id] = list; else delete next[id];
+    if (JSON.stringify(next[id] || []) === JSON.stringify(subviewOrder(id))) return Promise.resolve(next);
+    return savePreferences({ [ORDER_KEY]:next });
   }
 
   // Personal and saved to the person's preferences; the change shows at once
@@ -177,12 +270,15 @@
     if (JSON.stringify(next) === JSON.stringify(before)) return Promise.resolve(next);
     // Unpinning the view on screen puts it back in its app: the route no longer says it was opened from a pin.
     if (!pinned && clean(currentRoute()[STANDALONE_KEY]).toLowerCase() === normalized) root.Portal?.navigation?.replace?.({ [STANDALONE_KEY]:null }, { source:'left-column-unpin' });
+    const places = pinPlaces();
+    const placed = !pinned && Object.prototype.hasOwnProperty.call(places, normalized);
+    if (placed) { delete places[normalized]; writeLocalPreferences({ [PLACES_KEY]:places }); }
     writeLocalPins(next);
     emitPinsUpdated();
     const save = saveChain.catch(() => null).then(async () => {
       const api = root.PlatformAPI?.preferences;
       if (!api?.patch) return next;
-      const result = await api.patch({ [PREFERENCE_KEY]: pinnedKeys() });
+      const result = await api.patch({ [PREFERENCE_KEY]: pinnedKeys(), ...(placed ? { [PLACES_KEY]:pinPlaces() } : {}) });
       const saved = normalizePins(result?.preferences?.[PREFERENCE_KEY] ?? pinnedKeys());
       if (JSON.stringify(saved) !== JSON.stringify(pinnedKeys())) {
         writeLocalPins(saved);
@@ -294,6 +390,11 @@
       <div class="tx">${escapeHtml(subview.label)}</div>`;
     item.addEventListener('click', () => open(subview));
     item.addEventListener('keydown', (event) => {
+      if (event.target === item && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && item.closest('.sidebar-advanced-apps-open')) {
+        event.preventDefault();
+        moveLinkByKey(item, event.key === 'ArrowUp');
+        return;
+      }
       if (event.target !== item || (event.key !== 'Enter' && event.key !== ' ')) return;
       event.preventDefault();
       open(subview);
@@ -415,6 +516,7 @@
       }
     }, { signal });
     overlay.addEventListener('keydown', (event) => {
+      if (moveRowByKey(event)) return;
       if (event.key !== 'Escape') return;
       const tile = event.target.closest?.('.fm-advanced-app-tile.is-expanded');
       if (!tile) return;
@@ -480,8 +582,12 @@
     if (drag || event.button !== 0 || event.pointerType === 'touch' || event.isPrimary === false) return;
     const source = event.target.closest?.('[data-pin-drag-app],[data-pin-drag-subview],[data-app-subview]');
     if (!source || event.target.closest('[data-advanced-app-pin],[data-advanced-subview-pin],[data-advanced-subviews-toggle],[data-sidebar-app-pin],[data-sidebar-subview-pin]')) return;
-    if (source.closest('#sidebarMainLinks') || call('dragEnabled') !== true || !sidebarDroppable()) return;
-    drag = { source, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY, started:false, payload:null };
+    if (source.closest('#sidebarMainLinks') || call('dragEnabled') !== true) return;
+    // A row of an app's views in More apps also moves up and down its list while the pointer stays on the list.
+    const row = source.matches('.fm-advanced-subview') ? source : null;
+    const canPin = sidebarDroppable();
+    if (!row && !canPin) return;
+    drag = { source, row, card:row?.closest('.fm-advanced-app-subviews-card') || null, canPin, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY, started:false, payload:null };
     root.addEventListener('pointermove', onPointerMove, true);
     root.addEventListener('pointerup', onPointerUp, true);
     root.addEventListener('pointercancel', cancelDrag, true);
@@ -569,8 +675,17 @@
 
   function onPointerMove(event){
     if (!drag || event.pointerId !== drag.pointerId) return;
-    if (!drag.started) {
+    if (!drag.started && !drag.reordering) {
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < DRAG_THRESHOLD) return;
+      if (drag.card && onCard(event)) startReorder();
+      else if (!drag.canPin) { stopListening(); drag = null; return; }
+      else if (!startDrag(event)) return;
+    }
+    if (drag.reordering) {
+      event.preventDefault();
+      if (onCard(event) || !drag.canPin) { moveRow(event); return; }
+      // Off the list: the row goes back and the drag pins it instead.
+      endReorder(true);
       if (!startDrag(event)) return;
     }
     event.preventDefault();
@@ -634,7 +749,10 @@
     if (!drag) return;
     const current = drag;
     stopListening();
-    if (current.started) {
+    if (current.reordering) {
+      suppressNextClick();
+      endReorder(true);
+    } else if (current.started) {
       suppressNextClick();
       hideSlot();
       endDragChrome();
@@ -654,6 +772,13 @@
     if (!drag || event.pointerId !== drag.pointerId) return;
     const current = drag;
     stopListening();
+    if (current.reordering) {
+      suppressNextClick();
+      const ids = endReorder(false);
+      drag = null;
+      saveRowOrder(current.card, ids);
+      return;
+    }
     if (!current.started) { drag = null; return; }
     suppressNextClick();
     if (!current.over) { cancelDrag(); return; }
@@ -697,6 +822,181 @@
       flyGhost(ghost, current.origin, { fade:true });
       toast(error?.message || (globalThis.PlatformLanguage?.text("left-column-pins","lcp_save_failed","Could not update the left column.") ?? "Could not update the left column."));
     }
+  }
+
+  /* ---------- Reorder an app's views in its More apps list ---------- */
+
+  function onCard(event){
+    const rect = drag?.card?.getBoundingClientRect?.();
+    return !!rect && event.clientX >= rect.left - 16 && event.clientX <= rect.right + 16 && event.clientY >= rect.top - 24 && event.clientY <= rect.bottom + 24;
+  }
+
+  const rowsOf = (card) => [...(card?.querySelectorAll('.fm-advanced-subview[data-pin-drag-subview]') || [])];
+  const rowKeys = (card) => rowsOf(card).map((row) => row.dataset.pinDragSubview);
+
+  function startReorder(){
+    drag.reordering = true;
+    drag.before = rowsOf(drag.card);
+    root.getSelection?.()?.removeAllRanges?.();
+    drag.row.classList.add('is-reordering');
+    drag.card.classList.add('is-reordering');
+    document.body.classList.add('fm-pin-dragging');
+    root.addEventListener('keydown', onDragKey, true);
+    announce(((v0) => globalThis.PlatformLanguage?.text("left-column-pins","lcp_reorder_started",`Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`,{v0}) ?? `Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`)(drag.row.querySelector('.fm-advanced-subview-open span')?.textContent || ''));
+  }
+
+  function moveRow(event){
+    const { row, card } = drag;
+    const others = rowsOf(card).filter((node) => node !== row);
+    const before = others.find((node) => {
+      const rect = node.getBoundingClientRect();
+      return event.clientY < rect.top + rect.height / 2;
+    });
+    if (before) { if (row.nextElementSibling !== before) card.insertBefore(row, before); }
+    else if (card.lastElementChild !== row) card.appendChild(row);
+  }
+
+  // Ends a reorder; `cancel` puts the rows back. Returns the subview ids in their order now.
+  function endReorder(cancel){
+    if (!drag?.reordering) return [];
+    const { row, card, before } = drag;
+    drag.reordering = false;
+    row.classList.remove('is-reordering');
+    card.classList.remove('is-reordering');
+    document.body.classList.remove('fm-pin-dragging');
+    root.removeEventListener('keydown', onDragKey, true);
+    if (cancel) before.forEach((node) => card.appendChild(node));
+    return rowKeys(card);
+  }
+
+  function saveRowOrder(card, keys){
+    const appId = keys.length ? appOfKey(keys[0]) : '';
+    if (!appId) return;
+    const ids = keys.map((key) => key.slice(appId.length + 1));
+    const current = subviews(appId).map((subview) => subview.id);
+    if (JSON.stringify(ids) === JSON.stringify(current)) return;
+    setSubviewOrder(appId, ids).then(() => {
+      announce(globalThis.PlatformLanguage?.text("left-column-pins","lcp_reordered","Views reordered.") ?? "Views reordered.");
+    }).catch((error) => {
+      // The list goes back to the saved order.
+      const order = subviews(appId).map((subview) => subview.key);
+      rowsOf(card).sort((a, b) => order.indexOf(a.dataset.pinDragSubview) - order.indexOf(b.dataset.pinDragSubview)).forEach((node) => card.appendChild(node));
+      toast(error?.message || (globalThis.PlatformLanguage?.text("left-column-pins","lcp_save_failed","Could not update the left column.") ?? "Could not update the left column."));
+    });
+  }
+
+  // Alt+Up and Alt+Down move the focused row, for the keyboard.
+  function moveRowByKey(event){
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return false;
+    const row = event.target.closest?.('.fm-advanced-subview[data-pin-drag-subview]');
+    const card = row?.closest('.fm-advanced-app-subviews-card');
+    if (!row || !card) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    const sibling = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+    if (!sibling) return true;
+    const focused = document.activeElement;
+    if (event.key === 'ArrowUp') sibling.before(row); else sibling.after(row);
+    focused?.focus?.({ preventScroll:true });
+    saveRowOrder(card, rowKeys(card));
+    return true;
+  }
+
+  /* ---------- Move pinned views up and down the left column ---------- */
+
+  // While More apps is open (as apps move there, GP-52), mouse and pen only. A pinned view keeps the place it is
+  // dropped in: after the app link above it (`left_column_pin_places`), in the pins' order.
+  let columnDrag = null;
+
+  function onColumnPointerDown(event){
+    if (drag || columnDrag || event.button !== 0 || event.pointerType === 'touch' || event.isPrimary === false) return;
+    const link = event.target.closest?.('#sidebarMainLinks .fm-link-subview[data-subview-key]');
+    if (!link || !link.closest('.sidebar-advanced-apps-open') || event.target.closest('button')) return;
+    columnDrag = { link, pointerId:event.pointerId, startY:event.clientY, grabY:event.clientY - link.getBoundingClientRect().top, started:false };
+    root.addEventListener('pointermove', moveColumnDrag, true);
+    root.addEventListener('pointerup', finishColumnDrag, true);
+    root.addEventListener('pointercancel', cancelColumnDrag, true);
+    root.addEventListener('keydown', escapeColumnDrag, true);
+  }
+
+  const columnLinks = () => [...(document.getElementById('sidebarMainLinks')?.children || [])].filter((node) => node.classList.contains('fm-link'));
+
+  function moveColumnDrag(event){
+    const current = columnDrag;
+    if (!current || event.pointerId !== current.pointerId) return;
+    if (!current.started) {
+      if (Math.abs(event.clientY - current.startY) < 5) return;
+      current.started = true;
+      current.link.classList.add('is-reordering');
+      root.getSelection?.()?.removeAllRanges?.();
+    }
+    event.preventDefault();
+    const others = columnLinks().filter((node) => node !== current.link);
+    const before = others.find((node) => {
+      const rect = node.getBoundingClientRect();
+      return event.clientY < rect.top + rect.height / 2;
+    });
+    if (before) { if (current.link.nextElementSibling !== before) before.before(current.link); }
+    else if (others.length && others.at(-1).nextElementSibling !== current.link) others.at(-1).after(current.link);
+    current.link.style.transform = 'none';
+    const rect = current.link.getBoundingClientRect();
+    current.link.style.transform = `translateY(${Math.round(event.clientY - current.grabY - rect.top)}px)`;
+  }
+
+  function endColumnDrag(cancel){
+    const current = columnDrag;
+    columnDrag = null;
+    if (!current) return;
+    root.removeEventListener('pointermove', moveColumnDrag, true);
+    root.removeEventListener('pointerup', finishColumnDrag, true);
+    root.removeEventListener('pointercancel', cancelColumnDrag, true);
+    root.removeEventListener('keydown', escapeColumnDrag, true);
+    if (!current.started) return;
+    current.link.classList.remove('is-reordering');
+    current.link.style.removeProperty('transform');
+    suppressNextClick();
+    if (cancel) { emitPinsUpdated(); return; }
+    saveColumnPlaces();
+  }
+
+  // The left column as it stands: each pinned view's place is the app link above it.
+  function saveColumnPlaces(){
+    const places = pinPlaces();
+    const order = [];
+    let anchor = '';
+    columnLinks().forEach((node) => {
+      if (node.classList.contains('fm-link-subview')) {
+        const key = clean(node.dataset.subviewKey).toLowerCase();
+        if (!KEY_PATTERN.test(key)) return;
+        places[key] = anchor;
+        order.push(key);
+      } else if (node.dataset.tab) anchor = clean(node.dataset.tab).toLowerCase();
+    });
+    const pins = normalizePins([...order, ...pinnedKeys().filter((key) => !order.includes(key))]);
+    if (JSON.stringify(pins) === JSON.stringify(pinnedKeys()) && JSON.stringify(places) === JSON.stringify(pinPlaces())) return;
+    savePreferences({ [PREFERENCE_KEY]:pins, [PLACES_KEY]:places }).catch((error) => {
+      toast(error?.message || (globalThis.PlatformLanguage?.text("left-column-pins","lcp_save_failed","Could not update the left column.") ?? "Could not update the left column."));
+    });
+  }
+
+  function finishColumnDrag(event){
+    if (columnDrag && event.pointerId === columnDrag.pointerId) endColumnDrag(false);
+  }
+  function cancelColumnDrag(){ endColumnDrag(true); }
+  function escapeColumnDrag(event){
+    if (event.key !== 'Escape' || !columnDrag?.started) return;
+    event.preventDefault();
+    event.stopPropagation();
+    endColumnDrag(true);
+  }
+
+  // Alt+Up and Alt+Down on a pinned view's link move it, for the keyboard.
+  function moveLinkByKey(link, up){
+    const sibling = up ? link.previousElementSibling : link.nextElementSibling;
+    if (!sibling?.classList.contains('fm-link')) return;
+    if (up) sibling.before(link); else sibling.after(link);
+    link.focus({ preventScroll:true });
+    saveColumnPlaces();
   }
 
   /* ---------- Styles ---------- */
@@ -756,6 +1056,10 @@
       .fm-advanced-app-subviews-card{display:grid;gap:2px;padding:6px;border:1px solid #eaecf0;border-radius:12px;background:#fff;box-shadow:0 18px 38px rgba(0,0,0,.3)}
       .fm-advanced-subview{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:2px;border-radius:9px;opacity:0;transform:translateY(-4px);transition:opacity .16s ease,transform .22s cubic-bezier(.2,.9,.2,1),background .14s ease}
       .fm-advanced-subview:hover,.fm-advanced-subview:focus-within{background:#f2f4f7}
+      .fm-advanced-app-subviews-card.is-reordering .fm-advanced-subview{transition:none}
+      .fm-advanced-subview.is-reordering{position:relative;z-index:1;background:#fff;box-shadow:0 6px 16px rgba(15,23,42,.2),0 0 0 1px rgba(16,24,40,.06)}
+      .fm-link-subview.is-reordering{z-index:3;cursor:grabbing;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.18)}
+      .sidebar-advanced-apps-open .fm-link-subview{cursor:grab}
       .fm-advanced-subview-pin{display:grid;place-items:center;width:26px;height:26px;margin-left:2px;padding:0;border:0;border-radius:7px;background:transparent;color:#98a2b3;font-size:11px;cursor:pointer;transform:rotate(-12deg);transition:transform .18s cubic-bezier(.2,.9,.2,1),background .16s ease,color .16s ease,box-shadow .16s ease}
       .fm-advanced-subview-pin:hover,.fm-advanced-subview-pin:focus-visible{color:#344054;outline:none;transform:rotate(-12deg) scale(1.12)}
       .fm-advanced-subview-pin.is-pinned{background:#344054;color:#fff;box-shadow:0 3px 8px rgba(15,23,42,.22)}
@@ -804,6 +1108,7 @@
     if (signature !== lastPinsSignature) emitPinsUpdated();
   });
   document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('pointerdown', onColumnPointerDown, true);
   document.addEventListener('click', onParentOpen, true);
   document.addEventListener('keydown', onParentOpen, true);
 
@@ -820,6 +1125,11 @@
     standaloneRouteKey:STANDALONE_KEY,
     isPinned,
     setPinned,
+    subviewOrder,
+    orderSubviews,
+    setSubviewOrder,
+    pinPlaces,
+    placedSubviews,
     open,
     routeMatches,
     syncActive,
