@@ -1411,8 +1411,10 @@
     function demoHistoryNode(id) {
         const node = el('span', 'ss-demo-history');
         node.appendChild(el('span', '', 'Checking…'));
-        const describe = (h) => h.status === 'running' ? `Building… ${h.done}/${h.total || '…'} projects`
-            : h.status === 'complete' ? `${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}`
+        // Report copies and job photos are the steps a repair retries (development/demo-history repairableFailures).
+        const repairable = (h) => ['report', 'complete', 'photos.samples'].reduce((n, k) => n + (Number(h.failures?.[k]?.count) || 0), 0);
+        const describe = (h) => h.status === 'running' ? `${h.repair ? 'Retrying failed steps' : 'Building'}… ${h.done}/${h.total || '…'} projects`
+            : h.status === 'complete' ? `${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}${repairable(h) ? ` (${repairable(h)} report or photo steps failed)` : ''}`
             : h.status === 'failed' ? `Stopped: ${h.error || 'unknown error'} (Resume continues it)` : 'None';
         const tick = async () => {
             if (!node.isConnected && node.dataset.started) return;
@@ -1423,7 +1425,8 @@
             if (node.firstChild?.textContent !== text) {
                 node.replaceChildren(el('span', '', text));
                 // A stopped run (a dev release restarts its worker) resumes where it stopped.
-                if (history.status === 'failed') node.appendChild(button('Resume', '', () => guarded(async () => {
+                // A finished run whose report copies or photos failed retries just those.
+                if (history.status === 'failed' || (history.status === 'complete' && repairable(history))) node.appendChild(button(history.status === 'failed' ? 'Resume' : 'Retry failed steps', '', () => guarded(async () => {
                     await api(`/instances/${encodeURIComponent(id)}/demo-history/resume`, { method: 'POST', body: {} });
                     tick();
                 }), 'fa-rotate-right'));

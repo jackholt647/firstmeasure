@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
-import { atTime, prepareDemoClock, realTime } from './clock.js';
+import { atTime, onRealClock, prepareDemoClock, realTime } from './clock.js';
 import { planDemoHistory, summarizePlan, type ProjectPlan, type PlanTouch, type Trade } from './plan.js';
 import { loadCompany, loadPayments, loadReports, type HistoryCompany, type StageKey } from './adapters.js';
 
@@ -31,6 +31,13 @@ export interface HistoryInput {
   checkpoints?: Record<string, string[]>;
   /** The company demo-company already set up (its ids); without one it is set up here. */
   company?: HistoryCompany & { real: boolean };
+  /**
+   * A finished history whose report copies or job photos failed: retry only those (`HistoryRun.repair`), which are
+   * safe to run again, on every project of the same plan. Nothing else is written a second time.
+   */
+  repair?: boolean;
+  /** A run started before projects had `project_` ids: keep its `demo_` ids (`demoProjectId`). */
+  legacyIds?: boolean;
 }
 
 export interface HistoryResult {
@@ -47,6 +54,14 @@ export interface HistoryResult {
 /** A stable id in this organization for a demo record. */
 export const demoId = (org: string, key: string) => 'demo_' + createHash('sha256').update(`${org}:demo-history:${key}`).digest('hex').slice(0, 24);
 
+/**
+ * A demo project's id. The portal takes only a `project_` id as a platform project's own (portal/scripts/core.js
+ * canonicalProjectId); any other id on a card with a report is re-keyed to the report order, and the project window
+ * then opens a project that does not exist. Runs started before this kept `demo_` ids (`legacy`), so resuming or
+ * repairing one finds its own projects.
+ */
+export const demoProjectId = (org: string, key: string, legacy = false) => legacy ? demoId(org, key) : 'project_' + demoId(org, key);
+
 export async function generateDemoHistory(ctx: PlatformAuthContext, input: HistoryInput = {}): Promise<HistoryResult> {
   await prepareDemoClock();
   const started = realTime();
@@ -59,19 +74,22 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   if (input.limit) plans = plans.slice(0, input.limit);
   const run = new HistoryRun(ctx, company, reports, payments, now);
   run.checkpoints = { ...(input.checkpoints || {}) };
+  run.legacyIds = input.legacyIds === true;
   if (payments.warning) run.failures['payments.ready'] = { count: 1, first: payments.warning };
   await run.prepare();
+  // The company's channels first: they are written from the plan, so #general and the rest are not empty while the
+  // history builds (it takes the better part of an hour).
+  if (!input.repair) await run.step('channels', () => atTime(now - 3 * 3_600_000, () => run.companyChannels(plans)));
   let done = 0, created = 0, skipped = 0;
   const queue = [...plans];
   const worker = async () => {
     for (let plan = queue.shift(); plan; plan = queue.shift()) {
-      if (await run.project(plan)) created++; else skipped++;
+      if (await (input.repair ? run.repair(plan) : run.project(plan))) created++; else skipped++;
       input.onProgress?.(++done, plans.length, run.checkpoints);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, input.concurrency ?? 4) }, worker));
-  await run.step('payments.finish', () => payments.finish());
-  await run.step('channels', () => atTime(now - 3 * 3_600_000, () => run.companyChannels(plans)));
+  if (!input.repair) await run.step('payments.finish', () => payments.finish());
   return { created, skipped, plan: summary, timings_ms: run.timings, step_counts: run.counts, failures: run.failures, adapters: { company: company.real, reports: reports.real, payments: payments.real }, seconds: Math.round((realTime() - started) / 100) / 10 };
 }
 
@@ -79,6 +97,7 @@ class HistoryRun {
   timings: Record<string, number> = {};
   /** Project key -> phases finished (`all` when the project is done). */
   checkpoints: Record<string, string[]> = {};
+  legacyIds = false;
   counts: Record<string, number> = {};
   failures: Record<string, { count: number; first: string }> = {};
   private personas = new Map<string, PlatformAuthContext>();
@@ -176,7 +195,7 @@ class HistoryRun {
    */
   async project(plan: ProjectPlan): Promise<boolean> {
     const { readDocument } = await import('../../platform/storage.js');
-    const projectId = demoId(this.org, plan.key);
+    const projectId = demoProjectId(this.org, plan.key, this.legacyIds);
     const done = new Set(this.checkpoints[plan.key] || []);
     if (done.has('all')) return false;
     const exists = !!(await readDocument(this.org, 'projects', projectId).catch(() => null));
@@ -215,10 +234,11 @@ class HistoryRun {
     const planId = await this.boardPlan(projectId);
     const stage = (key: StageKey, at: string, by: string) => this.step('stage', () => atTime(at, async () => {
       const id = this.stageIds[key]; if (!planId || !id) return;
-      // Earlier stages are done (stats and the board read the first active stage), then the card moves.
+      // Earlier stages are done and this one is under way: the board and stats read the first active stage, as for
+      // any organization's work. Never a manual override: it marks the card MANUAL and outranks the canceled column a
+      // lost sale belongs in. (This process runs no work engine, so the stage is started here rather than by one.)
       await this.completeStagesBefore(planId, id, by);
-      const { setManualPlanStage } = await import('../../work/service.js');
-      await setManualPlanStage(this.org, planId, id, { actor_user_id: by, reason: 'Moved on the board' });
+      await this.startStage(planId, id, by);
     }));
 
     // 2. First call and the appointment.
@@ -244,7 +264,7 @@ class HistoryRun {
       const repUser = object((await this.persona(rep)).user);
       // On the real clock: the report's own dates are its options, and copying its files to object storage is a
       // signed request that a shifted clock would make the store refuse ("request time too skewed").
-      await this.step('report', () => (async () => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } }))());
+      await this.step('report', () => onRealClock(() => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } })));
     });
     // 4. Proposal, presented or sent; signed or lost.
     const documentId = plan.proposal_at ? demoId(this.org, `${plan.key}:proposal`) : '';
@@ -310,6 +330,31 @@ class HistoryRun {
     return created || exists;
   }
 
+  /**
+   * Retries what a finished run may have lost to a refused storage request: the measurement report (attaching one
+   * that is already there does nothing) and the completed job's photos (same ids, so they replace themselves; finished
+   * checklist items are left). Returns whether the project was there to repair.
+   */
+  async repair(plan: ProjectPlan): Promise<boolean> {
+    const { readDocument } = await import('../../platform/storage.js');
+    const projectId = demoProjectId(this.org, plan.key, this.legacyIds);
+    const project = await readDocument(this.org, 'projects', projectId).catch(() => null);
+    if (!project) return false;
+    if (plan.report && plan.address.key && !plan.address.key.startsWith('fallback')) {
+      const rep = this.who(plan, 'rep');
+      const when = plan.inspected_at || plus(plan.contacted_at || plan.lead_at, 3 * 3_600_000);
+      const repUser = object((await this.persona(rep)).user);
+      await this.step('report', () => onRealClock(() => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } })));
+    }
+    if (plan.completed_at) {
+      // The job photos, not the report's satellite image: both of this history's photos are on the project.
+      const photos = JSON.stringify(object(project.data).photos || []);
+      const missing = [0, 1].some(i => !photos.includes(demoId(this.org, `${plan.key}:photo:${i}`)));
+      if (missing) await this.step('complete', () => atTime(plan.completed_at!, () => this.complete(plan, projectId)));
+    }
+    return true;
+  }
+
   async boardPlan(projectId: string) {
     const { listPlanRecords } = await import('../../work/storage.js');
     const plans = await listPlanRecords(this.org, { project_id: projectId });
@@ -329,6 +374,15 @@ class HistoryRun {
       if (at < 0 || at >= target || ['completed', 'canceled', 'skipped'].includes(text(node.status))) continue;
       await transitionWorkNode(this.org, text(node.id), 'completed', { actor_user_id: by, reason: 'Moved on the board' });
     }
+  }
+
+  async startStage(planId: string, stageId: string, by: string) {
+    const { listNodeRecords } = await import('../../work/storage.js');
+    const { transitionWorkNode } = await import('../../work/service.js');
+    const node = (await listNodeRecords(this.org, { plan_id: planId })).find(n => text(n.terminology_key).endsWith('stage') && text(n.template_node_id || n.id) === stageId);
+    if (!node || ['active', 'completed', 'canceled', 'skipped'].includes(text(node.status))) return;
+    await transitionWorkNode(this.org, text(node.id), 'active', { actor_user_id: by, reason: 'Moved on the board' })
+      .catch(() => transitionWorkNode(this.org, text(node.id), 'ready', { actor_user_id: by, reason: 'Moved on the board' }));
   }
 
   async finishPlan(planId: string, by: string) {
@@ -359,7 +413,8 @@ class HistoryRun {
   async event(projectId: string, event: JsonObject, past: boolean) {
     const { saveProjectScheduleEvent } = await import('../../platform/api.js');
     // A past event is already done: no lifecycle notices or confirmations fire for it later.
-    const body = past ? { ...event, status: 'completed', completed_at: event.end_at, completed_emitted_at: event.end_at } : event;
+    const named = await this.namedRefs(event);
+    const body = past ? { ...named, status: 'completed', completed_at: event.end_at, completed_emitted_at: event.end_at } : named;
     try {
       return await saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: body });
     } catch (error: any) {
@@ -368,9 +423,16 @@ class HistoryRun {
       if (error?.code !== 'event_assignment_not_allowed') throw error;
       const note = this.failures[`event.assignee_refused.${text(body.event_type_default_id)}`] ||= { count: 0, first: text(JSON.stringify({ rejected: error.details?.rejected, rules: error.details?.policy?.rules })).slice(0, 500) };
       note.count++;
-      try { return await saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: { ...body, assigned_user_ids: [this.ctx.userId], resource_refs: [{ kind: 'user', id: this.ctx.userId, role: 'assignee' }] } }); }
+      try { return await saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: await this.namedRefs({ ...body, assigned_user_ids: [this.ctx.userId], resource_refs: [{ kind: 'user', id: this.ctx.userId, role: 'assignee' }] }) }); }
       catch { return saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: { ...body, assigned_user_ids: [], resource_refs: [] } }); }
     }
+  }
+
+  /** A person on an event is shown by the name on their ref, as a crew's is; without one the calendar shows the id. */
+  async namedRefs(event: JsonObject) {
+    const refs = Array.isArray(event.resource_refs) ? event.resource_refs.map(object) : [];
+    if (!refs.some(r => text(r.kind) === 'user' && !text(r.name))) return event;
+    return { ...event, resource_refs: await Promise.all(refs.map(async r => text(r.kind) !== 'user' || text(r.name) ? r : { ...r, name: text(object((await this.persona(text(r.id))).user).name) || text(object((await this.persona(text(r.id))).user).email) })) };
   }
 
   async call(plan: ProjectPlan, projectId: string, userId: string, name: string, notes = '', which = 'first') {

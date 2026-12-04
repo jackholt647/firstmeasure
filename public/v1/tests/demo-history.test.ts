@@ -80,6 +80,19 @@ test('the demo clock shifts writers only inside its scope', async () => {
   assert.ok(leaked > Date.parse('2026-01-01'), 'a timer started in a scope reads the real clock after it ends');
 });
 
+test('signed storage requests run on the real clock inside a shifted scope', async () => {
+  const { atTime, onRealClock, prepareDemoClock } = await import('../development/demo-history/clock.js');
+  await prepareDemoClock();
+  const then = Date.parse('2025-06-01T15:00:00Z');
+  // What the worker does to every S3 request: the request, and everything it awaits, reads the real clock.
+  const seen = await atTime(then, async () => {
+    const real = await onRealClock(async () => { await new Promise(r => setTimeout(r, 5)); return [Date.now(), new Date().getTime()]; });
+    return { real, after: Date.now() };
+  });
+  assert.ok(seen.real.every(t => Math.abs(t - Date.now()) < 1000), 'the request signs with the real time');
+  assert.ok(Math.abs(seen.after - then) < 1000, 'the scope around it is still shifted');
+});
+
 test('a sample of the demo history is written through the writers with backdated times', { timeout: 600_000 }, async () => {
   const signup = await import('../signup-sandbox/service.js'); await signup.ensureSeedData();
   const { authContext: ctx } = await signup.createTestInstance('swf_instant_full_org');
