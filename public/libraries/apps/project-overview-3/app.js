@@ -14,11 +14,11 @@
   const runtime = window.FirstMateEmbeddableApps;
   if (!runtime?.registerApp) return;
 
-  const NS = 'project-overview-3';
   const CSS_ID = 'po3-css';
-  const t = (key, fallback, vars) => globalThis.PlatformLanguage?.text?.(NS, key, fallback, vars) ?? fallback;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const clean = (value) => String(value ?? '').trim();
+  // Fills {name} placeholders the language runtime did not (no runtime, or no catalog entry yet).
+  const fill = (text, values) => String(text ?? '').replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
   const array = (value) => Array.isArray(value) ? value : [];
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const first = (...values) => { for (const v of values) { if (v && typeof v === 'object') continue; const s = clean(v); if (s) return s; } return ''; };
@@ -37,6 +37,7 @@
     agentObserver: null,
     agentOpen: false,
     agentWorking: false,
+    turnObserver: null,
     refreshed: false,
     listening: false,
     destroyed: false
@@ -106,9 +107,9 @@
     const diff = dayDiff(d);
     const time = withTime ? d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }) : '';
     let day;
-    if (diff === 0) day = t('today', 'Today');
-    else if (diff === 1) day = t('tomorrow', 'Tomorrow');
-    else if (diff === -1) day = t('yesterday', 'Yesterday');
+    if (diff === 0) day = (globalThis.PlatformLanguage?.text("project-overview-3", "today", "Today") ?? "Today");
+    else if (diff === 1) day = (globalThis.PlatformLanguage?.text("project-overview-3", "tomorrow", "Tomorrow") ?? "Tomorrow");
+    else if (diff === -1) day = (globalThis.PlatformLanguage?.text("project-overview-3", "yesterday", "Yesterday") ?? "Yesterday");
     else if (diff > 1 && diff < 7) day = d.toLocaleDateString([], { weekday:'short' });
     else day = d.toLocaleDateString([], { month:'short', day:'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year:'numeric' } : {}) });
     return time && !(d.getHours() === 0 && d.getMinutes() === 0) ? `${day} · ${time}` : day;
@@ -117,10 +118,10 @@
     const d = toDate(value);
     if (!d) return '';
     const s = Math.round((Date.now() - d.getTime()) / 1000);
-    if (s < 60) return t('just_now', 'just now');
-    if (s < 3600) return t('min_ago', '{n}m ago', { n: Math.floor(s / 60) }).replace('{n}', Math.floor(s / 60));
-    if (s < 86400) return t('hours_ago', '{n}h ago', { n: Math.floor(s / 3600) }).replace('{n}', Math.floor(s / 3600));
-    if (s < 86400 * 7) return t('days_ago', '{n}d ago', { n: Math.floor(s / 86400) }).replace('{n}', Math.floor(s / 86400));
+    if (s < 60) return (globalThis.PlatformLanguage?.text("project-overview-3", "just_now", "just now") ?? "just now");
+    if (s < 3600) return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "min_ago", "{n}m ago", v) ?? "{n}m ago", v))({ n: Math.floor(s / 60) });
+    if (s < 86400) return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "hours_ago", "{n}h ago", v) ?? "{n}h ago", v))({ n: Math.floor(s / 3600) });
+    if (s < 86400 * 7) return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "days_ago", "{n}d ago", v) ?? "{n}d ago", v))({ n: Math.floor(s / 86400) });
     return whenLabel(d, false);
   }
   function humanize(value, fallback = ''){
@@ -240,6 +241,7 @@
 .po3-photo.is-add{display:grid;place-items:center;border:1.5px dashed #d0d5dd;background:#fcfcfd;color:var(--po3-sub);font-size:12px;font-weight:600;text-align:center}
 .po3-photo.is-add i{display:block;font-size:17px;color:var(--po3-accent);margin-bottom:4px}
 .po3-photo.is-more{display:grid;place-items:center;background:#101828;color:#fff;font-weight:700;font-size:14px}
+.po3-photo.is-phone-only,.po3-more-phone{display:none}
 /* Money */
 .po3-money-figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 8px}
 .po3-fig{min-width:0}
@@ -287,6 +289,8 @@
   .po3-ask{padding:10px 12px 6px}.po3-chips{padding:0 12px 10px}
   .po3-card-head{padding-left:12px}.po3-card-body{padding:2px 12px 12px}
   .po3-photos{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .po3-photo:nth-child(n+8):not(.is-more){display:none}
+  .po3-photo.is-phone-only{display:grid}.po3-more-phone{display:inline}.po3-more-wide{display:none}
   .po3-tool .po3-tool-word{display:none}
 }
 @media (prefers-reduced-motion:reduce){.po3 *{transition:none!important}}
@@ -412,7 +416,7 @@
   async function askAgent(message, { send = true } = {}){
     const text = clean(message);
     const input = await openAgent();
-    if (!input) { toast(t('agent_unavailable', 'The project agent is not available here.'), '', false); return; }
+    if (!input) { toast((globalThis.PlatformLanguage?.text("project-overview-3", "agent_unavailable", "The project agent is not available here.") ?? "The project agent is not available here."), '', false); return; }
     if (!text) { input.focus({ preventScroll: true }); return; }
     input.value = text;
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -423,19 +427,36 @@
     if (button && !button.disabled) button.click();
     else input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   }
-  // The tray says when a turn is running; when it ends the agent may have changed the project, so read it again.
-  function onAgentState(event){
-    const pending = !!event.detail?.pending;
+  // While the agent runs a turn its conversation shows typing dots; when they go, the agent may have changed the
+  // project, so the dashboard reads it again. Only the agent's message list is watched, and only while it is open.
+  function setAgentWorking(working){
     const was = state.agentWorking;
-    state.agentWorking = pending;
-    if (state.root) state.root.dataset.agentWorking = String(pending);
-    if (was && !pending) refresh();
+    if (was === working) return;
+    state.agentWorking = working;
+    if (state.root) state.root.dataset.agentWorking = String(working);
+    if (was && !working) refresh();
+  }
+  function watchAgentTurns(open){
+    const doc = state.root?.ownerDocument || document;
+    const list = open ? [...doc.querySelectorAll('.fm-project-content [data-fma="msgs"], .fm-project-tray [data-fma="msgs"]')].find((node) => node.getClientRects().length) : null;
+    if (state.turnObserver?.target === list) return;
+    state.turnObserver?.observer.disconnect();
+    state.turnObserver = null;
+    if (!list) { setAgentWorking(false); return; }
+    const check = () => setAgentWorking(!!list.querySelector('.fma-typing'));
+    const observer = new MutationObserver(check);
+    observer.observe(list, { childList: true, subtree: true });
+    state.turnObserver = { target: list, observer };
+    check();
   }
   function watchAgent(){
     const doc = state.root?.ownerDocument || document;
     const tabs = doc.querySelector('.fm-project-tray-tabs');
     const sync = () => {
       const open = agentIsOpen();
+      // The agent's conversation is drawn a moment after its tray opens.
+      if (open && !state.turnObserver && !state.turnWaiting) { state.turnWaiting = true; waitFor(() => agentComposer(), 4000).then(() => { state.turnWaiting = false; if (agentIsOpen()) watchAgentTurns(true); }); }
+      if (!open) watchAgentTurns(false);
       if (open === state.agentOpen && state.root?.dataset.agentOpen === String(open)) return;
       state.agentOpen = open;
       if (state.root) state.root.dataset.agentOpen = String(open);
@@ -454,11 +475,11 @@
   // A card: { id, span, icon, title, count, tab, tools:[{act, icon, label, primary}], ask, body }
   function cardHtml(card){
     const tools = array(card.tools).map((tool) => `<button type="button" class="po3-tool${tool.primary ? ' is-primary' : ''}" data-po3-act="${esc(tool.act)}"${tool.arg ? ` data-po3-arg="${esc(tool.arg)}"` : ''} title="${esc(tool.label)}" aria-label="${esc(tool.label)}">${icon(tool.icon)}<span class="po3-tool-word">${esc(tool.short || tool.label)}</span></button>`).join('');
-    const ask = card.ask && agentAvailable() ? `<button type="button" class="po3-tool is-agent" data-po3-ask="${esc(card.ask)}" title="${esc(t('ask_agent_about', 'Ask the agent about this'))}" aria-label="${esc(t('ask_agent_about', 'Ask the agent about this'))}">${icon('fa-wand-magic-sparkles')}</button>` : '';
+    const ask = card.ask && agentAvailable() ? `<button type="button" class="po3-tool is-agent" data-po3-ask="${esc(card.ask)}" title="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent_about", "Ask the agent about this") ?? "Ask the agent about this"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent_about", "Ask the agent about this") ?? "Ask the agent about this"))}">${icon('fa-wand-magic-sparkles')}</button>` : '';
     const title = `<span>${esc(card.title)}</span>${card.count != null && card.count !== '' ? `<small>${esc(card.count)}</small>` : ''}`;
     return `<section class="po3-card po3-c-${esc(card.id)}" data-po3-card="${esc(card.id)}"${card.span ? ` data-span="${card.span}"` : ''}>
       <header class="po3-card-head">
-        ${card.tab ? `<button type="button" class="po3-card-title" data-po3-tab="${esc(card.tab)}" title="${esc(t('open_tab', 'Open {name}').replace('{name}', card.title))}">${icon(card.icon)}${title}</button>` : `<div class="po3-card-title">${icon(card.icon)}${title}</div>`}
+        ${card.tab ? `<button type="button" class="po3-card-title" data-po3-tab="${esc(card.tab)}" title="${esc(((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "open_tab", "Open {name}", v) ?? "Open {name}", v))({ name: card.title }))}">${icon(card.icon)}${title}</button>` : `<div class="po3-card-title">${icon(card.icon)}${title}</div>`}
         <div class="po3-tools">${tools}${ask}</div>
       </header>
       <div class="po3-card-body">${card.body}</div>
@@ -523,7 +544,7 @@
       const tab = await docsTab();
       if (!tab) return;
       const opened = await tab.openNewDocument({}, { onFinish: backHere });
-      if (opened === false) toast(t('docs_unavailable', 'Documents are not available here.'), '', false);
+      if (opened === false) toast((globalThis.PlatformLanguage?.text("project-overview-3", "docs_unavailable", "Documents are not available here.") ?? "Documents are not available here."), '', false);
     },
     async 'open-doc'(id){
       const doc = array(state.data.docs?.value).find((d) => String(d.id) === String(id));
@@ -551,16 +572,17 @@
       const max = 11;
       const tiles = recent.slice(0, max).map((p, i) => {
         const src = photoThumb(p);
-        return `<button type="button" class="po3-photo" data-po3-act="photo" data-po3-arg="${esc(p.id || p.media_id || i)}" data-po3-key="${esc(p.id || p.media_id || i)}" aria-label="${esc(p.label || p.alt || t('photo', 'Photo'))}">${src && !photoIsVideo(p) ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ''}${photoIsVideo(p) ? `<span class="po3-photo-video">${icon('fa-play')}</span>` : ''}</button>`;
+        return `<button type="button" class="po3-photo" data-po3-act="photo" data-po3-arg="${esc(p.id || p.media_id || i)}" data-po3-key="${esc(p.id || p.media_id || i)}" aria-label="${esc(p.label || p.alt || (globalThis.PlatformLanguage?.text("project-overview-3", "photo", "Photo") ?? "Photo"))}">${src && !photoIsVideo(p) ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ''}${photoIsVideo(p) ? `<span class="po3-photo-video">${icon('fa-play')}</span>` : ''}</button>`;
       });
-      const more = list.length > max ? `<button type="button" class="po3-photo is-more" data-po3-tab="photos" data-po3-key="more">+${list.length - max}</button>` : '';
-      const add = `<button type="button" class="po3-photo is-add" data-po3-act="camera" data-po3-key="add">${icon('fa-camera')}${esc(t('add_photos', 'Add photos'))}</button>`;
+      // A phone shows two rows of four (the add tile and six photos, then the rest); wider shows up to eleven.
+      const more = list.length > 6 ? `<button type="button" class="po3-photo is-more${list.length > max ? '' : ' is-phone-only'}" data-po3-tab="photos" data-po3-key="more"><span class="po3-more-wide">+${Math.max(0, list.length - max)}</span><span class="po3-more-phone">+${list.length - 6}</span></button>` : '';
+      const add = `<button type="button" class="po3-photo is-add" data-po3-act="camera" data-po3-key="add">${icon('fa-camera')}${esc((globalThis.PlatformLanguage?.text("project-overview-3", "add_photos", "Add photos") ?? "Add photos"))}</button>`;
       return {
         card: {
-          id: 'photos', span: 2, icon: 'fa-images', title: t('photos', 'Photos'), count: list.length ? String(list.length) : '', tab,
-          tools: [{ act: 'camera', icon: 'fa-camera', label: t('take_photos', 'Take photos'), short: t('camera', 'Camera'), primary: true }],
-          ask: list.length ? t('ask_photos', 'Look at the photos on this project and tell me what they show and anything that looks like a problem.') : '',
-          body: `<div class="po3-photos">${add}${tiles.join('')}${more}</div>${!list.length ? empty(t('no_photos', 'No photos yet.')) : ''}`
+          id: 'photos', span: 2, icon: 'fa-images', title: (globalThis.PlatformLanguage?.text("project-overview-3", "photos", "Photos") ?? "Photos"), count: list.length ? String(list.length) : '', tab,
+          tools: [{ act: 'camera', icon: 'fa-camera', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_photos", "Take photos") ?? "Take photos"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "camera", "Camera") ?? "Camera"), primary: true }],
+          ask: list.length ? (globalThis.PlatformLanguage?.text("project-overview-3", "ask_photos", "Look at the photos on this project and tell me what they show and anything that looks like a problem.") ?? "Look at the photos on this project and tell me what they show and anything that looks like a problem.") : '',
+          body: `<div class="po3-photos">${add}${tiles.join('')}${more}</div>${!list.length ? empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_photos", "No photos yet.") ?? "No photos yet.")) : ''}`
         },
         attention: !list.length ? [] : []
       };
@@ -585,24 +607,24 @@
         const d = next.at;
         body += `<button type="button" class="po3-row" data-po3-act="event" data-po3-arg="${esc(next.e.id || '')}" data-po3-key="next" style="border:0">
           <span class="po3-date"><small>${esc(d.toLocaleDateString([], { month:'short' }))}</small><strong>${d.getDate()}</strong></span>
-          <span class="po3-next-main"><strong>${esc(first(next.e.title, next.e.name, eventKind(next.e) === 'appointment' ? t('appointment', 'Appointment') : t('work', 'Work')))}</strong><span>${esc([whenLabel(d), eventWho(next.e)].filter(Boolean).join(' · '))}</span></span>
+          <span class="po3-next-main"><strong>${esc(first(next.e.title, next.e.name, eventKind(next.e) === 'appointment' ? (globalThis.PlatformLanguage?.text("project-overview-3", "appointment", "Appointment") ?? "Appointment") : (globalThis.PlatformLanguage?.text("project-overview-3", "work", "Work") ?? "Work")))}</strong><span>${esc([whenLabel(d), eventWho(next.e)].filter(Boolean).join(' · '))}</span></span>
         </button>`;
       }
-      const rest = upcoming.slice(1, 4).map(({ e, at }) => row({ key: e.id, act: 'event', arg: e.id, ico: eventKind(e) === 'appointment' ? 'fa-handshake' : 'fa-helmet-safety', title: first(e.title, e.name, t('event', 'Event')), sub: eventWho(e), end: esc(whenLabel(at)) })).join('');
+      const rest = upcoming.slice(1, 4).map(({ e, at }) => row({ key: e.id, act: 'event', arg: e.id, ico: eventKind(e) === 'appointment' ? 'fa-handshake' : 'fa-helmet-safety', title: first(e.title, e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "event", "Event") ?? "Event")), sub: eventWho(e), end: esc(whenLabel(at)) })).join('');
       if (rest) body += `<div class="po3-rows">${rest}</div>`;
       const last = past[past.length - 1];
-      if (last) body += `<div class="po3-sub">${esc(t('last', 'Last'))}</div><div class="po3-rows">${row({ key: 'last-' + (last.e.id || ''), act: 'event', arg: last.e.id, ico: 'fa-clock-rotate-left', title: first(last.e.title, last.e.name, t('event', 'Event')), sub: eventWho(last.e), end: esc(whenLabel(last.at, false)) })}</div>`;
-      if (!body) body = empty(t('nothing_scheduled', 'Nothing scheduled.'), { act: 'new-event', label: t('schedule_something', 'Schedule something') });
-      if (unscheduled.length) body += `<div class="po3-sub">${esc(t('to_schedule', 'To schedule'))}</div><div class="po3-rows">${unscheduled.slice(0, 2).map((e) => row({ key: 'u-' + (e.id || ''), act: 'event', arg: e.id, ico: 'fa-calendar-plus', title: first(e.title, e.name, t('event', 'Event')), end: pill(t('unscheduled', 'Unscheduled'), 'unscheduled') })).join('')}</div>`;
+      if (last) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "last", "Last") ?? "Last"))}</div><div class="po3-rows">${row({ key: 'last-' + (last.e.id || ''), act: 'event', arg: last.e.id, ico: 'fa-clock-rotate-left', title: first(last.e.title, last.e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "event", "Event") ?? "Event")), sub: eventWho(last.e), end: esc(whenLabel(last.at, false)) })}</div>`;
+      if (!body) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "nothing_scheduled", "Nothing scheduled.") ?? "Nothing scheduled."), { act: 'new-event', label: (globalThis.PlatformLanguage?.text("project-overview-3", "schedule_something", "Schedule something") ?? "Schedule something") });
+      if (unscheduled.length) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "to_schedule", "To schedule") ?? "To schedule"))}</div><div class="po3-rows">${unscheduled.slice(0, 2).map((e) => row({ key: 'u-' + (e.id || ''), act: 'event', arg: e.id, ico: 'fa-calendar-plus', title: first(e.title, e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "event", "Event") ?? "Event")), end: pill((globalThis.PlatformLanguage?.text("project-overview-3", "unscheduled", "Unscheduled") ?? "Unscheduled"), 'unscheduled') })).join('')}</div>`;
       const attention = [];
-      if (!upcoming.length) attention.push({ key: 'no-upcoming', level: 'warn', ico: 'fa-calendar-xmark', title: t('attn_nothing_ahead', 'Nothing on the calendar'), sub: past.length ? t('attn_last_event', 'Last event {when}').replace('{when}', whenLabel(last.at, false)) : t('attn_never_scheduled', 'No appointment or work has been scheduled'), action: { act: 'new-event', label: t('schedule', 'Schedule') }, ask: t('ask_schedule_next', 'What should be scheduled next on this project, and when could it happen?') });
-      if (unscheduled.length) attention.push({ key: 'unscheduled', level: 'info', ico: 'fa-calendar-plus', title: t('attn_unscheduled', '{n} to schedule').replace('{n}', unscheduled.length), sub: unscheduled.map((e) => first(e.title, e.name)).filter(Boolean).slice(0, 2).join(', '), action: tab ? { tab, label: t('open', 'Open') } : null });
+      if (!upcoming.length) attention.push({ key: 'no-upcoming', level: 'warn', ico: 'fa-calendar-xmark', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_nothing_ahead", "Nothing on the calendar") ?? "Nothing on the calendar"), sub: past.length ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_last_event", "Last event {when}", v) ?? "Last event {when}", v))({ when: whenLabel(last.at, false) }) : (globalThis.PlatformLanguage?.text("project-overview-3", "attn_never_scheduled", "No appointment or work has been scheduled") ?? "No appointment or work has been scheduled"), action: { act: 'new-event', label: (globalThis.PlatformLanguage?.text("project-overview-3", "schedule", "Schedule") ?? "Schedule") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_schedule_next", "What should be scheduled next on this project, and when could it happen?") ?? "What should be scheduled next on this project, and when could it happen?") });
+      if (unscheduled.length) attention.push({ key: 'unscheduled', level: 'info', ico: 'fa-calendar-plus', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_unscheduled", "{n} to schedule", v) ?? "{n} to schedule", v))({ n: unscheduled.length }), sub: unscheduled.map((e) => first(e.title, e.name)).filter(Boolean).slice(0, 2).join(', '), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") } : null });
       return {
-        card: { id: 'schedule', icon: 'fa-calendar-days', title: t('schedule', 'Schedule'), count: upcoming.length ? t('n_upcoming', '{n} upcoming').replace('{n}', upcoming.length) : '', tab,
-          tools: [{ act: 'new-event', icon: 'fa-plus', label: t('new_event', 'New event'), short: t('event_short', 'Event'), primary: true }],
-          ask: t('ask_schedule', 'Summarize the schedule for this project: what is booked, who is on it, and what still needs scheduling.'), body },
-        chips: next ? [{ key: 'prep', icon: 'fa-clipboard-check', label: t('chip_prep', 'Get ready for {title}').replace('{title}', first(next.e.title, next.e.name, t('the_next_visit', 'the next visit'))), ask: t('ask_prep', 'Get me ready for "{title}" on {when}: who is going, what they need on site, and anything open that could hold it up.').replace('{title}', first(next.e.title, next.e.name)).replace('{when}', whenLabel(next.at)) }] : [],
-        kpi: { id: 'schedule', tab, label: t('next_up', 'Next up'), value: next ? whenLabel(next.at, false) : '—', sub: next ? first(next.e.title, next.e.name) : t('nothing_scheduled_short', 'Nothing scheduled') },
+        card: { id: 'schedule', icon: 'fa-calendar-days', title: (globalThis.PlatformLanguage?.text("project-overview-3", "schedule", "Schedule") ?? "Schedule"), count: upcoming.length ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_upcoming", "{n} upcoming", v) ?? "{n} upcoming", v))({ n: upcoming.length }) : '', tab,
+          tools: [{ act: 'new-event', icon: 'fa-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "new_event", "New event") ?? "New event"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "event_short", "Event") ?? "Event"), primary: true }],
+          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_schedule", "Summarize the schedule for this project: what is booked, who is on it, and what still needs scheduling.") ?? "Summarize the schedule for this project: what is booked, who is on it, and what still needs scheduling."), body },
+        chips: next ? [{ key: 'prep', icon: 'fa-clipboard-check', label: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "chip_prep", "Get ready for {title}", v) ?? "Get ready for {title}", v))({ title: first(next.e.title, next.e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "the_next_visit", "the next visit") ?? "the next visit")) }), ask: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "ask_prep", "Get me ready for \"{title}\" on {when}: who is going, what they need on site, and anything open that could hold it up.", v) ?? "Get me ready for \"{title}\" on {when}: who is going, what they need on site, and anything open that could hold it up.", v))({ title: first(next.e.title, next.e.name), when: whenLabel(next.at) }) }] : [],
+        kpi: { id: 'schedule', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "next_up", "Next up") ?? "Next up"), value: next ? whenLabel(next.at, false) : '—', sub: next ? first(next.e.title, next.e.name) : (globalThis.PlatformLanguage?.text("project-overview-3", "nothing_scheduled_short", "Nothing scheduled") ?? "Nothing scheduled") },
         attention
       };
     }
@@ -620,7 +642,7 @@
       let body;
       const attention = [];
       if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty(t('scope_failed', 'Lists could not be loaded.'));
+      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "scope_failed", "Lists could not be loaded.") ?? "Lists could not be loaded."));
       else {
         const lists = array(value.lists);
         const orders = array(value.orders);
@@ -630,21 +652,21 @@
           const kind = clean(l.resource_type || l.type || 'material').toLowerCase();
           const totalCents = Number(l.total_cents ?? l.totals?.total_cents ?? l.summary?.total_cents);
           return row({ key: 'l-' + l.id, tab, ico: kind.startsWith('labor') ? 'fa-helmet-safety' : kind.startsWith('equip') ? 'fa-truck-pickup' : 'fa-boxes-stacked', accent: true,
-            title: first(l.title, l.name, t('list', 'List')),
-            sub: [count ? t('n_items', '{n} items').replace('{n}', count) : '', humanize(kind)].filter(Boolean).join(' · '),
+            title: first(l.title, l.name, (globalThis.PlatformLanguage?.text("project-overview-3", "list", "List") ?? "List")),
+            sub: [count ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_items", "{n} items", v) ?? "{n} items", v))({ n: count }) : '', humanize(kind)].filter(Boolean).join(' · '),
             end: [Number.isFinite(totalCents) && totalCents ? esc(money(totalCents)) : '', pill(humanize(first(l.status, l.delivery_status)), first(l.status, l.delivery_status))].join('') });
         }).join('');
-        const orderRows = orders.slice(0, 3).map((o) => row({ key: 'o-' + o.id, tab, ico: 'fa-truck', title: first(o.title, o.vendor?.name, o.supplier_name, t('material_order', 'Material order')), sub: [first(o.po_number, o.number), whenLabel(o.delivery_date || o.delivery_at || o.requested_delivery_at, false)].filter(Boolean).join(' · '), end: pill(humanize(first(o.delivery_status, o.status), t('ordered', 'Ordered')), first(o.delivery_status, o.status)) })).join('');
-        body = listRows ? `<div class="po3-rows">${listRows}</div>` : empty(t('no_lists', 'No lists yet.'), tab ? { act: 'tab:' + tab, label: t('start_scope', 'Start the scope') } : null);
-        if (orderRows) body += `<div class="po3-sub">${esc(t('orders', 'Orders'))}</div><div class="po3-rows">${orderRows}</div>`;
+        const orderRows = orders.slice(0, 3).map((o) => row({ key: 'o-' + o.id, tab, ico: 'fa-truck', title: first(o.title, o.vendor?.name, o.supplier_name, (globalThis.PlatformLanguage?.text("project-overview-3", "material_order", "Material order") ?? "Material order")), sub: [first(o.po_number, o.number), whenLabel(o.delivery_date || o.delivery_at || o.requested_delivery_at, false)].filter(Boolean).join(' · '), end: pill(humanize(first(o.delivery_status, o.status), (globalThis.PlatformLanguage?.text("project-overview-3", "ordered", "Ordered") ?? "Ordered")), first(o.delivery_status, o.status)) })).join('');
+        body = listRows ? `<div class="po3-rows">${listRows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_lists", "No lists yet.") ?? "No lists yet."), tab ? { act: 'tab:' + tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "start_scope", "Start the scope") ?? "Start the scope") } : null);
+        if (orderRows) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "orders", "Orders") ?? "Orders"))}</div><div class="po3-rows">${orderRows}</div>`;
         const materialLists = lists.filter((l) => clean(l.resource_type || l.type || 'material').toLowerCase().startsWith('material'));
-        if (materialLists.length && !orders.length) attention.push({ key: 'no-orders', level: 'info', ico: 'fa-truck', title: t('attn_no_orders', 'Materials not ordered'), sub: t('attn_no_orders_sub', '{n} material list(s), no order yet').replace('{n}', materialLists.length), action: tab ? { tab, label: t('open', 'Open') } : null, ask: t('ask_order', 'Are the materials for this project ready to order? Check the lists and tell me what is missing.') });
+        if (materialLists.length && !orders.length) attention.push({ key: 'no-orders', level: 'info', ico: 'fa-truck', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_orders", "Materials not ordered") ?? "Materials not ordered"), sub: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_orders_sub", "{n} material list(s), no order yet", v) ?? "{n} material list(s), no order yet", v))({ n: materialLists.length }), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") } : null, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_order", "Are the materials for this project ready to order? Check the lists and tell me what is missing.") ?? "Are the materials for this project ready to order? Check the lists and tell me what is missing.") });
         const late = orders.filter((o) => { const d = toDate(o.delivery_date || o.delivery_at); return d && d.getTime() < Date.now() && !/deliver|received|complete/.test(clean(first(o.delivery_status, o.status)).toLowerCase()); });
-        if (late.length) attention.push({ key: 'late-orders', level: 'bad', ico: 'fa-truck-ramp-box', title: t('attn_late_orders', 'Delivery overdue'), sub: late.map((o) => first(o.title, o.vendor?.name)).filter(Boolean).join(', '), action: tab ? { tab, label: t('open', 'Open') } : null });
+        if (late.length) attention.push({ key: 'late-orders', level: 'bad', ico: 'fa-truck-ramp-box', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_late_orders", "Delivery overdue") ?? "Delivery overdue"), sub: late.map((o) => first(o.title, o.vendor?.name)).filter(Boolean).join(', '), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") } : null });
       }
       return {
-        card: { id: 'scope', icon: 'fa-clipboard-list', title: t('scope', 'Scope & materials'), count: value ? String(array(value.lists).length || '') : '', tab,
-          ask: t('ask_scope', 'Summarize the scope of work on this project: the lists, what is in them, and what is ordered or still to order.'), body },
+        card: { id: 'scope', icon: 'fa-clipboard-list', title: (globalThis.PlatformLanguage?.text("project-overview-3", "scope", "Scope & materials") ?? "Scope & materials"), count: value ? String(array(value.lists).length || '') : '', tab,
+          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_scope", "Summarize the scope of work on this project: the lists, what is in them, and what is ordered or still to order.") ?? "Summarize the scope of work on this project: the lists, what is in them, and what is ordered or still to order."), body },
         attention
       };
     }
@@ -677,7 +699,7 @@
       let kpis = [];
       const chips = [];
       if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty(t('money_failed', 'Financials could not be loaded.'));
+      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "money_failed", "Financials could not be loaded.") ?? "Financials could not be loaded."));
       else {
         const s = object(v.summary);
         const currency = first(s.currency, s.currency_code);
@@ -692,35 +714,35 @@
         const billedPct = contract > 0 ? Math.min(100 - paidPct, Math.round(billedOpen / contract * 100)) : 0;
         const fmt = (c) => money(c, { currency });
         body = `<div class="po3-money-figs">
-            <div class="po3-fig"><small>${esc(t('contract', 'Contract'))}</small><strong>${esc(contract ? fmt(contract) : '—')}</strong></div>
-            <div class="po3-fig"><small>${esc(t('collected', 'Collected'))}</small><strong>${esc(fmt(collected))}</strong></div>
-            <div class="po3-fig${overdue.length ? ' is-due' : ''}"><small>${esc(t('balance', 'Balance'))}</small><strong>${esc(contract || remaining ? fmt(remaining) : '—')}</strong></div>
+            <div class="po3-fig"><small>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "contract", "Contract") ?? "Contract"))}</small><strong>${esc(contract ? fmt(contract) : '—')}</strong></div>
+            <div class="po3-fig"><small>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "collected", "Collected") ?? "Collected"))}</small><strong>${esc(fmt(collected))}</strong></div>
+            <div class="po3-fig${overdue.length ? ' is-due' : ''}"><small>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "balance", "Balance") ?? "Balance"))}</small><strong>${esc(contract || remaining ? fmt(remaining) : '—')}</strong></div>
           </div>
-          ${contract > 0 ? `<div class="po3-meter" title="${esc(t('meter_title', '{paid}% collected').replace('{paid}', paidPct))}"><span class="paid" style="width:${paidPct}%"></span><span class="billed" style="width:${billedPct}%"></span></div>` : ''}`;
+          ${contract > 0 ? `<div class="po3-meter" title="${esc(((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "meter_title", "{paid}% collected", v) ?? "{paid}% collected", v))({ paid: paidPct }))}"><span class="paid" style="width:${paidPct}%"></span><span class="billed" style="width:${billedPct}%"></span></div>` : ''}`;
         const rows = [...invoices].sort((a, b) => (toDate(b.issue_date || b.created_at)?.getTime() || 0) - (toDate(a.issue_date || a.created_at)?.getTime() || 0)).slice(0, 3).map((inv) => {
           const due = toDate(inv.due_date);
           const isOverdue = invoiceOpen(inv) && due && dayDiff(due) < 0;
           const status = isOverdue ? 'overdue' : clean(inv.status || 'draft');
-          return row({ key: 'i-' + inv.id, tab, ico: 'fa-file-invoice-dollar', title: inv.invoice_number ? t('invoice_n', 'Invoice {n}').replace('{n}', inv.invoice_number) : t('invoice', 'Invoice'),
-            sub: [due ? t('due_when', 'Due {when}').replace('{when}', whenLabel(due, false)) : '', first(array(inv.line_items)[0]?.description)].filter(Boolean).join(' · '),
+          return row({ key: 'i-' + inv.id, tab, ico: 'fa-file-invoice-dollar', title: inv.invoice_number ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "invoice_n", "Invoice {n}", v) ?? "Invoice {n}", v))({ n: inv.invoice_number }) : (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice"),
+            sub: [due ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "due_when", "Due {when}", v) ?? "Due {when}", v))({ when: whenLabel(due, false) }) : '', first(array(inv.line_items)[0]?.description)].filter(Boolean).join(' · '),
             end: `${esc(fmt(Number(invoiceOpen(inv) ? (inv.balance_due_cents ?? inv.total_cents) : inv.total_cents) || 0))}${pill(humanize(status), status)}` });
         }).join('');
-        body += rows ? `<div class="po3-rows">${rows}</div>` : empty(t('no_invoices', 'No invoices yet.'), { act: 'new-invoice', label: t('create_invoice', 'Create one') });
-        if (overdue.length) attention.push({ key: 'overdue', level: 'bad', ico: 'fa-file-invoice-dollar', title: t('attn_overdue', '{n} overdue invoice(s)').replace('{n}', overdue.length), sub: fmt(overdue.reduce((sum, inv) => sum + (Number(inv.balance_due_cents ?? inv.total_cents) || 0), 0)), action: { act: 'take-payment', label: t('take_payment', 'Take payment') }, ask: t('ask_overdue', 'An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.') });
-        if (drafts.length) attention.push({ key: 'draft-invoices', level: 'warn', ico: 'fa-file-invoice', title: t('attn_draft_invoices', '{n} invoice draft(s) not sent').replace('{n}', drafts.length), sub: fmt(drafts.reduce((sum, inv) => sum + (Number(inv.total_cents) || 0), 0)), action: tab ? { tab, label: t('review', 'Review') } : null });
-        if (contract > 0 && remaining > 0 && !billedOpen && !drafts.length && invoices.length) attention.push({ key: 'unbilled', level: 'info', ico: 'fa-hand-holding-dollar', title: t('attn_unbilled', '{amount} not invoiced yet').replace('{amount}', fmt(remaining)), sub: t('attn_unbilled_sub', 'Nothing is billed against the balance'), action: { act: 'new-invoice', label: t('invoice', 'Invoice') } });
+        body += rows ? `<div class="po3-rows">${rows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_invoices", "No invoices yet.") ?? "No invoices yet."), { act: 'new-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "create_invoice", "Create one") ?? "Create one") });
+        if (overdue.length) attention.push({ key: 'overdue', level: 'bad', ico: 'fa-file-invoice-dollar', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_overdue", "{n} overdue invoice(s)", v) ?? "{n} overdue invoice(s)", v))({ n: overdue.length }), sub: fmt(overdue.reduce((sum, inv) => sum + (Number(inv.balance_due_cents ?? inv.total_cents) || 0), 0)), action: { act: 'take-payment', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_overdue", "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") ?? "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") });
+        if (drafts.length) attention.push({ key: 'draft-invoices', level: 'warn', ico: 'fa-file-invoice', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_draft_invoices", "{n} invoice draft(s) not sent", v) ?? "{n} invoice draft(s) not sent", v))({ n: drafts.length }), sub: fmt(drafts.reduce((sum, inv) => sum + (Number(inv.total_cents) || 0), 0)), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "review", "Review") ?? "Review") } : null });
+        if (contract > 0 && remaining > 0 && !billedOpen && !drafts.length && invoices.length) attention.push({ key: 'unbilled', level: 'info', ico: 'fa-hand-holding-dollar', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_unbilled", "{amount} not invoiced yet", v) ?? "{amount} not invoiced yet", v))({ amount: fmt(remaining) }), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_unbilled_sub", "Nothing is billed against the balance") ?? "Nothing is billed against the balance"), action: { act: 'new-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice") } });
         if (overdue.length || remaining > 0) chips.push(overdue.length
-          ? { key: 'remind', icon: 'fa-bell', label: t('chip_remind', 'Payment reminder'), ask: t('ask_overdue', 'An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.') }
-          : { key: 'collect', icon: 'fa-hand-holding-dollar', label: t('chip_collect', 'What is owed?'), ask: t('ask_collect', 'What does the customer still owe on this project, what is invoiced, and when is it due?') });
+          ? { key: 'remind', icon: 'fa-bell', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_remind", "Payment reminder") ?? "Payment reminder"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_overdue", "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") ?? "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") }
+          : { key: 'collect', icon: 'fa-hand-holding-dollar', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_collect", "What is owed?") ?? "What is owed?"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_collect", "What does the customer still owe on this project, what is invoiced, and when is it due?") ?? "What does the customer still owe on this project, what is invoiced, and when is it due?") });
         kpis = [
-          { id: 'contract', tab, label: t('contract', 'Contract'), value: contract ? fmt(contract) : '—', sub: contract ? t('pct_collected', '{n}% collected').replace('{n}', paidPct) : t('no_contract', 'No contract value yet'), bar: contract ? paidPct : NaN },
-          { id: 'balance', tab, label: t('balance_due', 'Balance due'), value: fmt(remaining), sub: overdue.length ? t('n_overdue', '{n} overdue').replace('{n}', overdue.length) : billedOpen ? t('billed_open', '{amount} invoiced').replace('{amount}', fmt(billedOpen)) : t('nothing_invoiced', 'Nothing invoiced') }
+          { id: 'contract', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "contract", "Contract") ?? "Contract"), value: contract ? fmt(contract) : '—', sub: contract ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "pct_collected", "{n}% collected", v) ?? "{n}% collected", v))({ n: paidPct }) : (globalThis.PlatformLanguage?.text("project-overview-3", "no_contract", "No contract value yet") ?? "No contract value yet"), bar: contract ? paidPct : NaN },
+          { id: 'balance', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "balance_due", "Balance due") ?? "Balance due"), value: fmt(remaining), sub: overdue.length ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_overdue", "{n} overdue", v) ?? "{n} overdue", v))({ n: overdue.length }) : billedOpen ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "billed_open", "{amount} invoiced", v) ?? "{amount} invoiced", v))({ amount: fmt(billedOpen) }) : (globalThis.PlatformLanguage?.text("project-overview-3", "nothing_invoiced", "Nothing invoiced") ?? "Nothing invoiced") }
         ];
       }
       return {
-        card: { id: 'money', icon: 'fa-dollar-sign', title: t('money', 'Money'), tab,
-          tools: [{ act: 'take-payment', icon: 'fa-credit-card', label: t('take_payment', 'Take payment'), short: t('payment', 'Payment'), primary: true }, { act: 'new-invoice', icon: 'fa-file-invoice', label: t('new_invoice', 'New invoice'), short: t('invoice', 'Invoice') }],
-          ask: t('ask_money', 'Review the money on this project: contract, invoiced, collected and what is still owed, and tell me what should happen next.'), body },
+        card: { id: 'money', icon: 'fa-dollar-sign', title: (globalThis.PlatformLanguage?.text("project-overview-3", "money", "Money") ?? "Money"), tab,
+          tools: [{ act: 'take-payment', icon: 'fa-credit-card', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "payment", "Payment") ?? "Payment"), primary: true }, { act: 'new-invoice', icon: 'fa-file-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "new_invoice", "New invoice") ?? "New invoice"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice") }],
+          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_money", "Review the money on this project: contract, invoiced, collected and what is still owed, and tell me what should happen next.") ?? "Review the money on this project: contract, invoiced, collected and what is still owed, and tell me what should happen next."), body },
         kpis, attention, chips
       };
     }
@@ -744,7 +766,7 @@
       let kpi = null;
       const attention = [];
       if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty(t('checklists_failed', 'Checklists could not be loaded.'));
+      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "checklists_failed", "Checklists could not be loaded.") ?? "Checklists could not be loaded."));
       else {
         const lists = array(loaded.value);
         const all = lists.flatMap((c) => array(c.items).map((item) => ({ c, item })));
@@ -753,23 +775,23 @@
           const items = array(c.items);
           const n = items.filter((i) => i.completed).length;
           const pct = items.length ? Math.round(n / items.length * 100) : 0;
-          return `<button type="button" class="po3-row po3-progress" data-po3-tab="${tab}" data-po3-key="c-${esc(c.id)}"><strong>${esc(first(c.title, t('checklist', 'Checklist')))}</strong><span class="po3-bar"><span style="width:${pct}%"></span></span><small>${n}/${items.length}</small></button>`;
+          return `<button type="button" class="po3-row po3-progress" data-po3-tab="${tab}" data-po3-key="c-${esc(c.id)}"><strong>${esc(first(c.title, (globalThis.PlatformLanguage?.text("project-overview-3", "checklist", "Checklist") ?? "Checklist")))}</strong><span class="po3-bar"><span style="width:${pct}%"></span></span><small>${n}/${items.length}</small></button>`;
         }).join('');
         const open = all.filter(({ item }) => !item.completed && clean(item.item_type || 'todo') === 'todo').slice(0, 5);
         const checks = open.map(({ c, item }) => {
           const busy = ticking.has(`${c.id}:${item.id}`);
-          return `<div class="po3-check" data-po3-key="k-${esc(c.id)}-${esc(item.id)}"><button type="button" class="po3-check-box" role="checkbox" aria-checked="false" data-po3-act="tick" data-po3-arg="${esc(c.id)}|${esc(item.id)}" aria-label="${esc(t('mark_done', 'Mark done: {item}').replace('{item}', first(item.title)))}"${busy ? ' disabled' : ''}>${icon('fa-check')}</button><span>${esc(first(item.title, t('item', 'Item')))}</span><small>${esc(first(c.title))}</small></div>`;
+          return `<div class="po3-check" data-po3-key="k-${esc(c.id)}-${esc(item.id)}"><button type="button" class="po3-check-box" role="checkbox" aria-checked="false" data-po3-act="tick" data-po3-arg="${esc(c.id)}|${esc(item.id)}" aria-label="${esc(((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "mark_done", "Mark done: {item}", v) ?? "Mark done: {item}", v))({ item: first(item.title) }))}"${busy ? ' disabled' : ''}>${icon('fa-check')}</button><span>${esc(first(item.title, (globalThis.PlatformLanguage?.text("project-overview-3", "item", "Item") ?? "Item")))}</span><small>${esc(first(c.title))}</small></div>`;
         }).join('');
-        body = progress ? `<div class="po3-rows">${progress}</div>` : empty(t('no_checklists', 'No checklists on this project.'), { act: 'tab:checklists', label: t('add_checklist', 'Add one') });
-        if (checks) body += `<div class="po3-sub">${esc(t('next_items', 'Next items'))}</div><div class="po3-rows">${checks}</div>`;
-        else if (all.length && done === all.length) body += `<div class="po3-allgood">${icon('fa-circle-check')}<span>${esc(t('all_done', 'Every item is done.'))}</span></div>`;
+        body = progress ? `<div class="po3-rows">${progress}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_checklists", "No checklists on this project.") ?? "No checklists on this project."), { act: 'tab:checklists', label: (globalThis.PlatformLanguage?.text("project-overview-3", "add_checklist", "Add one") ?? "Add one") });
+        if (checks) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "next_items", "Next items") ?? "Next items"))}</div><div class="po3-rows">${checks}</div>`;
+        else if (all.length && done === all.length) body += `<div class="po3-allgood">${icon('fa-circle-check')}<span>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "all_done", "Every item is done.") ?? "Every item is done."))}</span></div>`;
         const unsigned = lists.filter((c) => c.signature_required && !c.crew_signature?.signer_name && array(c.items).length && array(c.items).every((i) => i.completed));
-        if (unsigned.length) attention.push({ key: 'unsigned', level: 'warn', ico: 'fa-signature', title: t('attn_unsigned', 'Checklist waiting for sign-off'), sub: unsigned.map((c) => c.title).join(', '), action: { tab, label: t('sign', 'Sign') } });
-        if (all.length) kpi = { id: 'checklists', tab, label: t('checklists', 'Checklists'), value: `${all.length ? Math.round(done / all.length * 100) : 0}%`, sub: t('n_of_m_done', '{n} of {m} done').replace('{n}', done).replace('{m}', all.length), bar: all.length ? done / all.length * 100 : 0 };
+        if (unsigned.length) attention.push({ key: 'unsigned', level: 'warn', ico: 'fa-signature', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_unsigned", "Checklist waiting for sign-off") ?? "Checklist waiting for sign-off"), sub: unsigned.map((c) => c.title).join(', '), action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "sign", "Sign") ?? "Sign") } });
+        if (all.length) kpi = { id: 'checklists', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "checklists", "Checklists") ?? "Checklists"), value: `${all.length ? Math.round(done / all.length * 100) : 0}%`, sub: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_of_m_done", "{n} of {m} done", v) ?? "{n} of {m} done", v))({ n: done, m: all.length }), bar: all.length ? done / all.length * 100 : 0 };
       }
       return {
-        card: { id: 'checklists', icon: 'fa-list-check', title: t('checklists', 'Checklists'), tab,
-          ask: t('ask_checklists', 'Which checklist items on this project are still open, and is anything blocking them?'), body },
+        card: { id: 'checklists', icon: 'fa-list-check', title: (globalThis.PlatformLanguage?.text("project-overview-3", "checklists", "Checklists") ?? "Checklists"), tab,
+          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_checklists", "Which checklist items on this project are still open, and is anything blocking them?") ?? "Which checklist items on this project are still open, and is anything blocking them?"), body },
         kpi, attention
       };
     }
@@ -786,10 +808,10 @@
     try {
       const result = await crewApi().projects.updateItemInChecklist(orgId(), projectId(), checklistId, itemId, { completed: true });
       Object.assign(item, object(result?.item), { completed: true });
-      toast(t('item_done', 'Marked done'), first(item.title), true);
+      toast((globalThis.PlatformLanguage?.text("project-overview-3", "item_done", "Marked done") ?? "Marked done"), first(item.title), true);
     } catch (error) {
       button?.setAttribute('aria-checked', 'false');
-      toast(t('item_failed', 'Could not mark it done'), clean(error?.message), false);
+      toast((globalThis.PlatformLanguage?.text("project-overview-3", "item_failed", "Could not mark it done") ?? "Could not mark it done"), clean(error?.message), false);
     } finally {
       ticking.delete(key);
       if (button) button.disabled = false;
@@ -827,8 +849,8 @@
       const attention = [];
       const engineOn = !!(loaded?.ok && Array.isArray(loaded.value?.engine));
       const engine = engineOn ? loaded.value.engine : [];
-      const uploads = loaded?.ok ? array(loaded.value?.uploads).map((u, i) => ({ id: first(u.id, u.media_id, 'u' + i), title: first(u.title, u.label, u.name, u.file_name, t('file', 'File')), document_type: 'upload', status: '', updated_at: first(u.updated_at, u.created_at, u.uploaded_at), upload: true })) : [];
-      const legacy = proposals().map((p, i) => ({ id: first(p.id, 'p' + i), title: first(p.title, p.name, p.proposal_title, t('proposal', 'Proposal')), document_type: 'proposal', status: first(p.status, p.delivery_status, 'draft'), updated_at: first(p.updated_at, p.created_at), legacy: true }));
+      const uploads = loaded?.ok ? array(loaded.value?.uploads).map((u, i) => ({ id: first(u.id, u.media_id, 'u' + i), title: first(u.title, u.label, u.name, u.file_name, (globalThis.PlatformLanguage?.text("project-overview-3", "file", "File") ?? "File")), document_type: 'upload', status: '', updated_at: first(u.updated_at, u.created_at, u.uploaded_at), upload: true })) : [];
+      const legacy = proposals().map((p, i) => ({ id: first(p.id, 'p' + i), title: first(p.title, p.name, p.proposal_title, (globalThis.PlatformLanguage?.text("project-overview-3", "proposal", "Proposal") ?? "Proposal")), document_type: 'proposal', status: first(p.status, p.delivery_status, 'draft'), updated_at: first(p.updated_at, p.created_at), legacy: true }));
       const docs = [...engine, ...legacy.filter((p) => !engine.some((d) => String(d.id) === String(p.id))), ...uploads]
         .filter((d) => !['archived'].includes(clean(d.status).toLowerCase()))
         .sort((a, b) => (toDate(b.updated_at || b.created_at)?.getTime() || 0) - (toDate(a.updated_at || a.created_at)?.getTime() || 0));
@@ -839,23 +861,23 @@
           const type = clean(d.document_type || 'generic');
           const total = docTotal(d);
           return row({ key: 'd-' + d.id, act: d.legacy || d.upload ? '' : 'open-doc', arg: d.id, tab, ico: d.upload ? 'fa-paperclip' : (DOC_ICONS[type] || 'fa-file-lines'), accent: !d.upload,
-            title: first(d.title, humanize(type, t('document', 'Document'))),
-            sub: [d.upload ? t('uploaded', 'Uploaded') : humanize(type), agoLabel(d.updated_at || d.created_at)].filter(Boolean).join(' · '),
+            title: first(d.title, humanize(type, (globalThis.PlatformLanguage?.text("project-overview-3", "document", "Document") ?? "Document"))),
+            sub: [d.upload ? (globalThis.PlatformLanguage?.text("project-overview-3", "uploaded", "Uploaded") ?? "Uploaded") : humanize(type), agoLabel(d.updated_at || d.created_at)].filter(Boolean).join(' · '),
             end: d.upload ? '' : `${total ? esc(money(total)) : ''}${pill(humanize(first(d.status, 'draft')), first(d.status, 'draft'))}` });
         }).join('');
-        body = rows ? `<div class="po3-rows">${rows}</div>` : empty(t('no_docs', 'No documents yet.'), { act: 'new-doc', label: t('create_document', 'Create one') });
+        body = rows ? `<div class="po3-rows">${rows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_docs", "No documents yet.") ?? "No documents yet."), { act: 'new-doc', label: (globalThis.PlatformLanguage?.text("project-overview-3", "create_document", "Create one") ?? "Create one") });
         const waiting = docs.filter((d) => ['sent', 'viewed', 'issued', 'in_progress'].includes(clean(d.status).toLowerCase()) && ['proposal', 'contract', 'change_order'].includes(clean(d.document_type)));
         waiting.slice(0, 2).forEach((d) => {
           const since = toDate(d.sent_at || d.updated_at || d.created_at);
           const days = since ? -dayDiff(since) : 0;
-          attention.push({ key: 'wait-' + d.id, level: days >= 3 ? 'warn' : 'info', ico: 'fa-file-signature', title: t('attn_waiting_doc', '{title} not signed yet').replace('{title}', first(d.title, humanize(d.document_type))), sub: [humanize(d.status), since ? t('since_when', 'since {when}').replace('{when}', whenLabel(since, false)) : ''].filter(Boolean).join(' '), action: { act: 'open-doc', arg: d.id, label: t('open', 'Open') }, ask: t('ask_follow_up_doc', 'The {title} on this project has not been signed. Draft a short follow-up to the customer and show it to me before sending.').replace('{title}', first(d.title, humanize(d.document_type))) });
+          attention.push({ key: 'wait-' + d.id, level: days >= 3 ? 'warn' : 'info', ico: 'fa-file-signature', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_waiting_doc", "{title} not signed yet", v) ?? "{title} not signed yet", v))({ title: first(d.title, humanize(d.document_type)) }), sub: [humanize(d.status), since ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "since_when", "since {when}", v) ?? "since {when}", v))({ when: whenLabel(since, false) }) : ''].filter(Boolean).join(' '), action: { act: 'open-doc', arg: d.id, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") }, ask: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "ask_follow_up_doc", "The {title} on this project has not been signed. Draft a short follow-up to the customer and show it to me before sending.", v) ?? "The {title} on this project has not been signed. Draft a short follow-up to the customer and show it to me before sending.", v))({ title: first(d.title, humanize(d.document_type)) }) });
         });
-        if (engineOn && !engine.length && !legacy.length) attention.push({ key: 'no-docs', level: 'info', ico: 'fa-file-signature', title: t('attn_no_proposal', 'No proposal yet'), sub: t('attn_no_proposal_sub', 'Nothing has been sent to the customer'), action: { act: 'new-doc', label: t('create', 'Create') }, ask: t('ask_proposal', 'Help me put together a proposal for this project from what you know about it. Ask me what you need.') });
+        if (engineOn && !engine.length && !legacy.length) attention.push({ key: 'no-docs', level: 'info', ico: 'fa-file-signature', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_proposal", "No proposal yet") ?? "No proposal yet"), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_proposal_sub", "Nothing has been sent to the customer") ?? "Nothing has been sent to the customer"), action: { act: 'new-doc', label: (globalThis.PlatformLanguage?.text("project-overview-3", "create", "Create") ?? "Create") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_proposal", "Help me put together a proposal for this project from what you know about it. Ask me what you need.") ?? "Help me put together a proposal for this project from what you know about it. Ask me what you need.") });
       }
       return {
-        card: { id: 'docs', icon: 'fa-folder-open', title: t('documents', 'Documents'), count: docs.length ? String(docs.length) : '', tab,
-          tools: [{ act: 'new-doc', icon: 'fa-plus', label: t('new_document', 'New document'), short: t('new', 'New'), primary: true }],
-          ask: t('ask_docs', 'List the documents on this project with their status, and tell me which ones need a follow-up.'), body },
+        card: { id: 'docs', icon: 'fa-folder-open', title: (globalThis.PlatformLanguage?.text("project-overview-3", "documents", "Documents") ?? "Documents"), count: docs.length ? String(docs.length) : '', tab,
+          tools: [{ act: 'new-doc', icon: 'fa-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "new_document", "New document") ?? "New document"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "new", "New") ?? "New"), primary: true }],
+          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_docs", "List the documents on this project with their status, and tell me which ones need a follow-up.") ?? "List the documents on this project with their status, and tell me which ones need a follow-up."), body },
         attention
       };
     }
@@ -879,30 +901,30 @@
       let body;
       let kpi = null;
       if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty(t('comms_failed', 'Conversations could not be loaded.'));
+      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "comms_failed", "Conversations could not be loaded.") ?? "Conversations could not be loaded."));
       else {
         const o = object(loaded.value);
         const recent = array(o.recent).filter(Boolean).sort((a, b) => (toDate(b.created_at)?.getTime() || 0) - (toDate(a.created_at)?.getTime() || 0));
         const rows = recent.slice(0, 4).map((m) => {
           const channel = clean(m.channel).toLowerCase();
           const inbound = clean(m.direction).toLowerCase() === 'inbound';
-          const who = inbound ? first(m.sender?.name, m.sender?.address, t('customer', 'Customer')) : t('you', 'You');
+          const who = inbound ? first(m.sender?.name, m.sender?.address, (globalThis.PlatformLanguage?.text("project-overview-3", "customer", "Customer") ?? "Customer")) : (globalThis.PlatformLanguage?.text("project-overview-3", "you", "You") ?? "You");
           return row({ key: 'm-' + (m.id || m.created_at), tab, ico: CHANNEL_ICONS[channel] || 'fa-message', accent: inbound,
             title: `${who}${m.subject ? ' — ' + clean(m.subject) : ''}`, sub: clean(m.text).replace(/\s+/g, ' ').slice(0, 120), end: esc(agoLabel(m.created_at)) });
         }).join('');
-        body = rows ? `<div class="po3-rows">${rows}</div>` : empty(t('no_messages', 'No texts, emails or calls yet.'), { act: 'text', label: t('send_text', 'Send a text') });
+        body = rows ? `<div class="po3-rows">${rows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_messages", "No texts, emails or calls yet.") ?? "No texts, emails or calls yet."), { act: 'text', label: (globalThis.PlatformLanguage?.text("project-overview-3", "send_text", "Send a text") ?? "Send a text") });
         const last = recent[0];
-        if (last && clean(last.direction).toLowerCase() === 'inbound' && ['sms', 'email', 'webchat'].includes(clean(last.channel).toLowerCase())) attention.push({ key: 'reply', level: 'warn', ico: CHANNEL_ICONS[clean(last.channel).toLowerCase()] || 'fa-reply', title: t('attn_reply', '{who} is waiting for a reply').replace('{who}', first(last.sender?.name, t('the_customer', 'The customer'))), sub: `${agoLabel(last.created_at)} · ${clean(last.text).replace(/\s+/g, ' ').slice(0, 80)}`, action: { tab, label: t('reply', 'Reply') }, ask: t('ask_reply', 'Read the customer\'s latest message on this project and draft a reply. Show it to me before sending.') });
+        if (last && clean(last.direction).toLowerCase() === 'inbound' && ['sms', 'email', 'webchat'].includes(clean(last.channel).toLowerCase())) attention.push({ key: 'reply', level: 'warn', ico: CHANNEL_ICONS[clean(last.channel).toLowerCase()] || 'fa-reply', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_reply", "{who} is waiting for a reply", v) ?? "{who} is waiting for a reply", v))({ who: first(last.sender?.name, (globalThis.PlatformLanguage?.text("project-overview-3", "the_customer", "The customer") ?? "The customer")) }), sub: `${agoLabel(last.created_at)} · ${clean(last.text).replace(/\s+/g, ' ').slice(0, 80)}`, action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "reply", "Reply") ?? "Reply") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_reply", "Read the customer's latest message on this project and draft a reply. Show it to me before sending.") ?? "Read the customer's latest message on this project and draft a reply. Show it to me before sending.") });
         const missed = recent.find((m) => ['call', 'voice'].includes(clean(m.channel).toLowerCase()) && clean(m.direction).toLowerCase() === 'inbound' && /missed|no.?answer|voicemail/i.test(`${m.status || ''} ${m.disposition || ''} ${m.text || ''}`));
-        if (missed && missed === last) attention.push({ key: 'missed', level: 'warn', ico: 'fa-phone-slash', title: t('attn_missed', 'Missed call from {who}').replace('{who}', first(missed.sender?.name, missed.sender?.address, t('the_customer', 'the customer'))), sub: agoLabel(missed.created_at), action: { tab, label: t('call_back', 'Call back') } });
+        if (missed && missed === last) attention.push({ key: 'missed', level: 'warn', ico: 'fa-phone-slash', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_missed", "Missed call from {who}", v) ?? "Missed call from {who}", v))({ who: first(missed.sender?.name, missed.sender?.address, (globalThis.PlatformLanguage?.text("project-overview-3", "the_customer", "the customer") ?? "the customer")) }), sub: agoLabel(missed.created_at), action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "call_back", "Call back") ?? "Call back") } });
         const drafts = Number(o.pending_ai_drafts) || 0;
-        if (drafts) attention.push({ key: 'ai-drafts', level: 'info', ico: 'fa-wand-magic-sparkles', title: t('attn_ai_drafts', '{n} reply draft(s) to review').replace('{n}', drafts), action: { tab, label: t('review', 'Review') } });
-        kpi = { id: 'comms', tab, label: t('last_contact', 'Last contact'), value: last ? agoLabel(last.created_at) : '—', sub: last ? `${clean(last.direction).toLowerCase() === 'inbound' ? t('from_customer', 'From customer') : t('from_you', 'From you')} · ${humanize(last.channel)}` : t('no_contact', 'No contact yet') };
+        if (drafts) attention.push({ key: 'ai-drafts', level: 'info', ico: 'fa-wand-magic-sparkles', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_ai_drafts", "{n} reply draft(s) to review", v) ?? "{n} reply draft(s) to review", v))({ n: drafts }), action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "review", "Review") ?? "Review") } });
+        kpi = { id: 'comms', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "last_contact", "Last contact") ?? "Last contact"), value: last ? agoLabel(last.created_at) : '—', sub: last ? `${clean(last.direction).toLowerCase() === 'inbound' ? (globalThis.PlatformLanguage?.text("project-overview-3", "from_customer", "From customer") ?? "From customer") : (globalThis.PlatformLanguage?.text("project-overview-3", "from_you", "From you") ?? "From you")} · ${humanize(last.channel)}` : (globalThis.PlatformLanguage?.text("project-overview-3", "no_contact", "No contact yet") ?? "No contact yet") };
       }
       return {
-        card: { id: 'comms', icon: 'fa-comments', title: t('conversations', 'Conversations'), tab,
-          tools: [{ act: 'text', icon: 'fa-comment-sms', label: t('send_text', 'Send a text'), short: t('text', 'Text'), primary: true }, { act: 'email', icon: 'fa-envelope', label: t('send_email', 'Send an email'), short: t('email', 'Email') }],
-          ask: t('ask_comms', 'Summarize the conversation with the customer on this project and tell me if anything is waiting on us.'), body },
+        card: { id: 'comms', icon: 'fa-comments', title: (globalThis.PlatformLanguage?.text("project-overview-3", "conversations", "Conversations") ?? "Conversations"), tab,
+          tools: [{ act: 'text', icon: 'fa-comment-sms', label: (globalThis.PlatformLanguage?.text("project-overview-3", "send_text", "Send a text") ?? "Send a text"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "text", "Text") ?? "Text"), primary: true }, { act: 'email', icon: 'fa-envelope', label: (globalThis.PlatformLanguage?.text("project-overview-3", "send_email", "Send an email") ?? "Send an email"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "email", "Email") ?? "Email") }],
+          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_comms", "Summarize the conversation with the customer on this project and tell me if anything is waiting on us.") ?? "Summarize the conversation with the customer on this project and tell me if anything is waiting on us."), body },
         kpi, attention
       };
     }
@@ -917,13 +939,13 @@
   }
 
   function attentionHtml(items){
-    if (!items.length) return `<div class="po3-allgood">${icon('fa-circle-check')}<span>${esc(t('all_clear', 'Nothing needs attention right now.'))}</span></div>`;
+    if (!items.length) return `<div class="po3-allgood">${icon('fa-circle-check')}<span>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "all_clear", "Nothing needs attention right now.") ?? "Nothing needs attention right now."))}</span></div>`;
     const order = { bad: 0, warn: 1, info: 2, good: 3 };
     return `<div class="po3-rows">${items.sort((a, b) => (order[a.level] ?? 9) - (order[b.level] ?? 9)).slice(0, 6).map((item) => {
       const action = item.action ? (item.action.tab
         ? `<button type="button" class="po3-act" data-po3-tab="${esc(item.action.tab)}">${esc(item.action.label)}</button>`
         : `<button type="button" class="po3-act" data-po3-act="${esc(item.action.act)}"${item.action.arg ? ` data-po3-arg="${esc(item.action.arg)}"` : ''}>${esc(item.action.label)}</button>`) : '';
-      const ask = item.ask && agentAvailable() ? `<button type="button" class="po3-act is-agent" data-po3-ask="${esc(item.ask)}" title="${esc(t('ask_agent', 'Ask the agent'))}" aria-label="${esc(t('ask_agent', 'Ask the agent'))}">${icon('fa-wand-magic-sparkles')}</button>` : '';
+      const ask = item.ask && agentAvailable() ? `<button type="button" class="po3-act is-agent" data-po3-ask="${esc(item.ask)}" title="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent", "Ask the agent") ?? "Ask the agent"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent", "Ask the agent") ?? "Ask the agent"))}">${icon('fa-wand-magic-sparkles')}</button>` : '';
       return `<div class="po3-row" data-po3-key="${esc(item.key)}">
         <span class="po3-row-ico ${esc(item.level || '')}">${icon(item.ico || 'fa-circle-exclamation')}</span>
         <span class="po3-row-main"><strong>${esc(item.title)}</strong>${item.sub ? `<span>${esc(item.sub)}</span>` : ''}</span>
@@ -939,10 +961,10 @@
   }
 
   function chipsFor(built){
-    const chips = [{ key: 'status', icon: 'fa-wand-magic-sparkles', label: t('chip_status', 'Where does this stand?'), ask: t('ask_status', 'Give me a short status of this project: where it stands, what happened last, and the next three things to do.') }];
+    const chips = [{ key: 'status', icon: 'fa-wand-magic-sparkles', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_status", "Where does this stand?") ?? "Where does this stand?"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_status", "Give me a short status of this project: where it stands, what happened last, and the next three things to do.") ?? "Give me a short status of this project: where it stands, what happened last, and the next three things to do.") }];
     built.forEach((b) => array(b.chips).forEach((c) => chips.push(c)));
-    chips.push({ key: 'update', icon: 'fa-message', label: t('chip_update', 'Draft a customer update'), ask: t('ask_update', 'Draft a short update for the customer on this project. Show me the draft before sending anything.') });
-    chips.push({ key: 'todo', icon: 'fa-list-check', label: t('chip_todos', 'Make my to-dos'), ask: t('ask_todos', 'Look at this project and suggest to-dos for what is still open. Ask me before creating them.') });
+    chips.push({ key: 'update', icon: 'fa-message', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_update", "Draft a customer update") ?? "Draft a customer update"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_update", "Draft a short update for the customer on this project. Show me the draft before sending anything.") ?? "Draft a short update for the customer on this project. Show me the draft before sending anything.") });
+    chips.push({ key: 'todo', icon: 'fa-list-check', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_todos", "Make my to-dos") ?? "Make my to-dos"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_todos", "Look at this project and suggest to-dos for what is still open. Ask me before creating them.") ?? "Look at this project and suggest to-dos for what is still open. Ask me before creating them.") });
     return chips.slice(0, 6);
   }
 
@@ -956,10 +978,10 @@
     const attention = built.flatMap((b) => array(b.attention));
     const kpis = built.flatMap((b) => [b.kpi, ...array(b.kpis)]).filter(Boolean).sort((a, b) => kpiOrder.indexOf(a.id) - kpiOrder.indexOf(b.id));
     const chips = agentAvailable() ? chipsFor(built) : [];
-    const ask = agentAvailable() ? `<div class="po3-ask"><label class="po3-ask-box">${icon('fa-wand-magic-sparkles')}<input type="text" data-po3-ask-input placeholder="${esc(t('ask_placeholder', 'Ask the agent about this project, or tell it what to do…'))}" aria-label="${esc(t('ask_label', 'Ask the project agent'))}" enterkeyhint="send" autocomplete="off"><button type="button" class="po3-ask-send" data-po3-ask-send aria-label="${esc(t('send', 'Send'))}" title="${esc(t('send', 'Send'))}">${icon('fa-arrow-up')}</button></label></div>` : '';
-    const chipHtml = chips.length ? `<div class="po3-chips" role="list"><span class="po3-working" data-po3-key="working" role="status"><span></span>${esc(t('agent_working', 'Agent is working…'))}</span>${chips.map((c) => `<button type="button" role="listitem" class="po3-chip" data-po3-ask="${esc(c.ask)}" data-po3-key="${esc(c.key)}">${icon(c.icon)}${esc(c.label)}</button>`).join('')}</div>` : '';
+    const ask = agentAvailable() ? `<div class="po3-ask"><label class="po3-ask-box">${icon('fa-wand-magic-sparkles')}<input type="text" data-po3-ask-input placeholder="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_placeholder", "Ask the agent about this project, or tell it what to do…") ?? "Ask the agent about this project, or tell it what to do…"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_label", "Ask the project agent") ?? "Ask the project agent"))}" enterkeyhint="send" autocomplete="off"><button type="button" class="po3-ask-send" data-po3-ask-send aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "send", "Send") ?? "Send"))}" title="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "send", "Send") ?? "Send"))}">${icon('fa-arrow-up')}</button></label></div>` : '';
+    const chipHtml = chips.length ? `<div class="po3-chips" role="list"><span class="po3-working" data-po3-key="working" role="status"><span></span>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "agent_working", "Agent is working…") ?? "Agent is working…"))}</span>${chips.map((c) => `<button type="button" role="listitem" class="po3-chip" data-po3-ask="${esc(c.ask)}" data-po3-key="${esc(c.key)}">${icon(c.icon)}${esc(c.label)}</button>`).join('')}</div>` : '';
     const topHtml = `${ask}${chipHtml}${kpis.length ? `<div class="po3-kpis">${kpis.map(kpiHtml).join('')}</div>` : ''}`;
-    const attentionCard = cardHtml({ id: 'attention', span: 1, icon: 'fa-bell', title: t('needs_attention', 'Needs attention'), count: attention.length ? String(attention.length) : '', ask: attention.length ? t('ask_attention', 'Go through what needs attention on this project and tell me what to do first. Offer to do the parts you can.') : '', body: `<div class="po3-attn">${attentionHtml(attention)}</div>` });
+    const attentionCard = cardHtml({ id: 'attention', span: 1, icon: 'fa-bell', title: (globalThis.PlatformLanguage?.text("project-overview-3", "needs_attention", "Needs attention") ?? "Needs attention"), count: attention.length ? String(attention.length) : '', ask: attention.length ? (globalThis.PlatformLanguage?.text("project-overview-3", "ask_attention", "Go through what needs attention on this project and tell me what to do first. Offer to do the parts you can.") ?? "Go through what needs attention on this project and tell me what to do first. Offer to do the parts you can.") : '', body: `<div class="po3-attn">${attentionHtml(attention)}</div>` });
     const order = ['attention', ...cardOrder];
     const cards = [attentionCard, ...built.map((b) => b.card).filter(Boolean).map(cardHtml)];
     const byId = new Map(cards.map((html) => [html.match(/data-po3-card="([^"]+)"/)?.[1], html]));
@@ -991,7 +1013,7 @@
       const act = target.getAttribute('data-po3-act');
       if (act.startsWith('tab:')) { openTab(act.slice(4)); return; }
       const fn = actions[act];
-      if (fn) { event.preventDefault(); Promise.resolve().then(() => fn(target.getAttribute('data-po3-arg') || '', target)).catch((error) => toast(t('action_failed', 'That did not work'), clean(error?.message), false)); }
+      if (fn) { event.preventDefault(); Promise.resolve().then(() => fn(target.getAttribute('data-po3-arg') || '', target)).catch((error) => toast((globalThis.PlatformLanguage?.text("project-overview-3", "action_failed", "That did not work") ?? "That did not work"), clean(error?.message), false)); }
       return;
     }
     const tab = target.getAttribute('data-po3-tab');
@@ -1061,7 +1083,6 @@
     if (!state.listening) {
       state.listening = true;
       listeners.forEach(([name, fn]) => window.addEventListener(name, fn));
-      window.addEventListener('fm:project-agent:state', onAgentState);
     }
     if (!state.poll) {
       // A quiet re-read while the window is seen; nothing runs while it is hidden (PlatformAttention).
@@ -1091,7 +1112,9 @@
     state.poll = null;
     state.agentObserver?.observer.disconnect();
     state.agentObserver = null;
-    if (state.listening) { listeners.forEach(([name, fn]) => window.removeEventListener(name, fn)); window.removeEventListener('fm:project-agent:state', onAgentState); }
+    state.turnObserver?.observer.disconnect();
+    state.turnObserver = null;
+    if (state.listening) listeners.forEach(([name, fn]) => window.removeEventListener(name, fn));
     state.listening = false;
     state.root?.removeEventListener('click', onClick);
     state.root?.removeEventListener('keydown', onKey);
@@ -1101,14 +1124,12 @@
 
   const api = { mount, activate, reset(){}, destroy, unmount: destroy, refresh: () => refresh(), askAgent };
 
-  // The areas that read other apps (money, checklists, documents, conversations) are added by the files below.
-  window.FirstMateOverview3 = { area, extraLoaders, load, state, helpers: { t, esc, clean, array, object, first, money, toDate, whenLabel, agoLabel, humanize, tone, pill, icon, row, empty, skeleton, callHost, project, orgId, projectId, hostFlag, flag, tabIds, openTab, askAgent, toast, actions, schedulePaint } };
 
   runtime.registerApp({
     id: 'project.overview_3',
     kind: 'project_modal_app',
-    title: t('title', 'Overview 3'),
-    label: t('label', 'Overview 3'),
+    title: (globalThis.PlatformLanguage?.text("project-overview-3", "title", "Overview 3") ?? "Overview 3"),
+    label: (globalThis.PlatformLanguage?.text("project-overview-3", "label", "Overview 3") ?? "Overview 3"),
     icon: 'fa-gauge-high',
     order: 13,
     visible: true,
