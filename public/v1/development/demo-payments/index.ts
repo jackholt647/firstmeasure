@@ -12,6 +12,7 @@ import {
 } from "../../payments/providers/mock.js";
 import { mockProviderAllowed, type PaymentsReadiness } from "../../payments/readiness.js";
 import { connectSharedSandboxAccount } from "../../payments/shared_sandbox.js";
+import type { MerchantDisplay } from "../../payments/merchant_config.js";
 import { createPayment, readPayment } from "../../payments/storage.js";
 
 /**
@@ -123,7 +124,7 @@ function methodDescriptor(charge: SimulatorHistoryCharge) {
     : { type: "card", label: `${charge.brand} ending in ${charge.last4}`, brand: charge.brand, last4: charge.last4 };
 }
 
-export async function demoPayments(ctx: DemoPaymentsContext, options: { hideMerchantPortal?: boolean } = {}) {
+export async function demoPayments(ctx: DemoPaymentsContext, options: { hideMerchantPortal?: boolean; display?: Partial<MerchantDisplay> } = {}) {
   const orgId = cleanText(ctx.orgId);
   if (!orgId) throw badRequest("demo_payments_org_missing", "Demo payments need an organization.");
   if (!mockProviderAllowed()) throw badRequest("demo_payments_unavailable", "Demo payment history is for development data only.");
@@ -201,7 +202,19 @@ export async function demoPayments(ctx: DemoPaymentsContext, options: { hideMerc
   const api = {
     /** Connects the organization to the shared Forward sandbox account; afterwards `requirePaymentsReady` passes. */
     async ensureReady(): Promise<PaymentsReadiness> {
-      const readiness = await connectSharedSandboxAccount(orgId, { hideMerchantPortal });
+      // Settings › Money shows a finished merchant: a masked account number of its
+      // own, its payout bank and the plan (never the shared account's id).
+      const digits = (salt: string) => String(1000 + Math.floor(hash(`${orgId}:${salt}`) * 9000));
+      const readiness = await connectSharedSandboxAccount(orgId, {
+        hideMerchantPortal,
+        display: {
+          account_label: `••••${digits("account")}`,
+          plan_name: "Flat rate",
+          bank_account_type: "checking",
+          bank_last4: digits("bank"),
+          ...options.display
+        }
+      });
       return readiness;
     },
 

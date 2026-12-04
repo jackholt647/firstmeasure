@@ -156,7 +156,8 @@ test("a demo organization connected to the shared sandbox account is ready, from
   const { upsertMerchantConfig } = await import("../payments/merchant_config.js");
   await upsertMerchantConfig(owner.orgId, {
     provider: "forward",
-    forward: { business_id: "bus_owner", application_id: "aapp_owner", account_id: SHARED, boarding_status: "APPROVED", processing_enabled: true }
+    forward: { business_id: "bus_owner", application_id: "aapp_owner", account_id: SHARED, boarding_status: "APPROVED", processing_enabled: true,
+      processing_plan_id: "plan_owner", gateway_mid: "MID-OWNER", gateway_updated_at: "2026-09-01T00:00:00.000Z" }
   }, { skipFlag: true });
 
   const clientA = createSessionClient();
@@ -178,6 +179,18 @@ test("a demo organization connected to the shared sandbox account is ready, from
   assert.equal(config.forward.shared_account, true);
   assert.equal(config.forward.merchant_portal_hidden, true);
   assert.ok(config.forward.approval_notified_at, "no 'Payments are on' notification for an account approved before the org existed");
+  // Settings › Money reads as a finished merchant: the plan and gateway the account was boarded with, card and bank on,
+  // a masked account number of its own and a payout bank, never the owner's bank.
+  assert.equal(config.forward.processing_plan_id, "plan_owner");
+  assert.equal(config.forward.gateway_updated_at, "2026-09-01T00:00:00.000Z");
+  assert.equal(config.forward.enabled_rails.card && config.forward.enabled_rails.bank, true);
+  assert.match(config.forward.display.account_label, /^••••\d{4}$/);
+  assert.doesNotMatch(config.forward.display.account_label, new RegExp(SHARED));
+  const banks = await clientA.request("GET", `/v1/payments/organizations/${demoA.orgId}/merchant-boarding/bank-accounts`);
+  assert.equal(banks.count, 1);
+  assert.equal(banks.bank_accounts[0].last4, config.forward.display.bank_last4);
+  assert.equal(banks.bank_accounts[0].bank_name, "Checking");
+  assert.equal(banks.bank_accounts[0].status, "VERIFIED");
   const login = await clientA.raw("POST", `/v1/payments/organizations/${demoA.orgId}/merchant-portal/login-url`, {});
   assert.equal(login.statusCode, 400);
   assert.match(login.body, /merchant_portal_unavailable/);
