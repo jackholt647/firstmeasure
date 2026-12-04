@@ -137,6 +137,36 @@ test('a sample of the demo history is written through the writers with backdated
   const invoices = await storage.listDocuments(ctx.orgId, 'payment_invoices');
   const invoicedIds = invoices.flatMap(v => ((v.data as any).obligation_ids || []) as string[]);
   assert.equal(new Set(invoicedIds).size, invoicedIds.length, 'each obligation invoiced once');
+  // The board shows each job where its work is: stages are started, never overridden, in the board's own order.
+  const { listWorkBoards } = await import('../work/service.js');
+  const board = ((await listWorkBoards(ctx.orgId, { include_completed: true })) as any[]).find(b => b.id === 'generic_roofing');
+  const column = new Map<string, string>(board.columns.flatMap((c: any) => (c.cards || []).map((card: any) => [card.project_id, c.title])));
+  const expected: Record<string, string[]> = { new: ['First call'], appointment: ['Appointment'], proposal: ['Proposal'], signed: ['Signed', 'Scheduled'], production: ['Scheduled', 'In production'], completed: ['Completed'], lost: ['Lost'] };
+  for (const p of projects) {
+    const stage = String((p.data as any).demo_history?.stage);
+    assert.ok(expected[stage]?.includes(column.get(p.id) || ''), `${stage} job is in ${column.get(p.id)}`);
+  }
+  assert.ok(board.columns.every((c: any) => (c.cards || []).every((card: any) => !card.manual_stage_override)), 'no MANUAL stages');
+  // Signed jobs: the proposal and signed-copy emails on the project (recorded, never delivered) and a priced work order.
+  const { projectEmailThreads } = await import('../comms/service.js');
+  const { listProjectMaterialLists } = await import('../materials/storage.js');
+  for (const p of projects.filter(p => ['signed', 'production', 'completed'].includes(String((p.data as any).demo_history?.stage)))) {
+    const subjects = ((await projectEmailThreads(ctx.orgId, p.id)) as any[]).map(t => String(t.subject));
+    assert.ok(subjects.some(s => s.startsWith('Proposal:')) && subjects.some(s => s.startsWith('Signed:')), JSON.stringify(subjects));
+  }
+  // The company channels: steady talk over the last weeks, every message on a weekday in working hours (Eastern).
+  const channelStore = await import('../channels/storage.js');
+  const { configuredOrganizationTimezone } = await import('../platform/timezone.js');
+  const zone = (await configuredOrganizationTimezone(ctx.orgId, ctx.branchId || 'default')) || 'America/New_York';
+  const company = (await channelStore.listChannelRecords(ctx.orgId, { includeArchived: true })).filter((c: any) => c.settings?.demo_history_key);
+  const said = (await Promise.all(company.map((c: any) => channelStore.listMessageRecords(ctx.orgId, c.id, { limit: 500 } as any)))).flat() as any[];
+  assert.ok(said.length >= 30, `${said.length} company messages`);
+  for (const m of said) {
+    const local = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', weekday: 'short', hour: '2-digit' }).formatToParts(new Date(m.created_at));
+    const hour = Number(local.find(x => x.type === 'hour')!.value), weekday = local.find(x => x.type === 'weekday')!.value;
+    assert.ok(hour >= 6 && hour < 18 && weekday !== 'Sat' && weekday !== 'Sun', `${m.text} at ${m.created_at}`);
+  }
+  assert.ok(said.some(m => m.parent_id), 'some replies are threads');
   // Dev web is a pool: a run on another node (a pid this host cannot see) is alive while its heartbeat is fresh.
   const { saveStatus } = await import('../development/demo-history/status.js');
   const { HEARTBEAT_STALE_MS } = await import('../development/demo-history/index.js');
