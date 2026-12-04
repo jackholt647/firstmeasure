@@ -539,8 +539,10 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       name: cleanText(photo.uploaded_by_name || meta.uploaded_by_name || meta.actor_name || meta.user_name || meta.name || meta.uploaded_by_email || photo.uploaded_by || ''),
       email: cleanText(photo.uploaded_by_email || meta.uploaded_by_email || meta.actor_email || meta.user_email || ''),
       avatar: cleanText(photo.uploaded_by_avatar || meta.uploaded_by_avatar || meta.avatar || meta.avatar_url || meta.photo_url || meta.profile_photo_url || meta.image_url || ''),
-      // When the photo was taken, where the upload said so (a photo may have waited on the device before it arrived).
-      at: cleanText(photo.taken_at || meta.taken_at || photo.uploaded_at || photo.created_at || meta.uploaded_at || meta.created_at || photo.updated_at)
+      // When it was added: the app's send time (a photo may have waited on the device before it arrived), else arrival.
+      at: cleanText(photo.uploaded_at || meta.uploaded_at || photo.created_at || meta.created_at || photo.updated_at),
+      // When the photo was taken, from the file itself (camera time or the file's own date); shown only in its details (GP-499).
+      takenAt: cleanText(photo.taken_at || meta.taken_at)
     };
   }
   function normalizeItems(data = {}){
@@ -709,6 +711,17 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-photo-project-link:hover{color:var(--primary-readable,var(--fmv-accent))}
       .fm-photo-project-link.is-static{cursor:default}.fm-photo-project-link.is-static:hover{color:var(--fmv-muted)}
       .fm-photo-project-link[hidden]{display:none}
+      .fmv-who-line{display:flex;align-items:center;gap:6px;margin-top:14px}
+      .fmv-who-line:first-child{margin-top:0}
+      .fmv-who-line>.fm-photo-user-row{flex:1;min-width:0;width:auto;margin-top:0}
+      .fmv-facts-btn{width:28px;height:28px;flex:none;border:0;border-radius:999px;background:transparent;color:var(--fmv-soft);cursor:pointer;font-size:14px;display:inline-flex;align-items:center;justify-content:center}
+      .fmv-facts-btn:hover,.fmv-facts-btn[aria-expanded="true"]{background:var(--fmv-hover);color:#475467}
+      .fmv-facts-btn[hidden],.fmv-facts[hidden]{display:none}
+      .fmv-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#f8f9fb;font-size:12px;line-height:1.35}
+      .fmv-facts dt{color:var(--fmv-muted);white-space:nowrap}
+      .fmv-facts dd{margin:0;color:var(--fmv-fg);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .fmv-side-title[hidden]{display:none}
+      .fmv-side-title[hidden]+.fm-photo-project-link[hidden]+.fmv-who-line{margin-top:0}
       .fm-photo-user-row{width:100%;margin-top:14px;border:0;background:transparent;padding:0;display:flex;align-items:center;gap:10px;color:var(--fmv-fg);font:inherit;text-align:left;cursor:pointer}
       .fm-photo-user-row.is-source{cursor:default}
       .fm-photo-user-row:not(.is-source):hover strong{color:var(--primary-readable,var(--fmv-accent))}
@@ -718,10 +731,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fmv-who{min-width:0}.fmv-who strong{display:block;font-size:13px;font-weight:650;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .fmv-who>span{display:block;margin-top:1px;font-size:12px;line-height:1.3;color:var(--fmv-muted)}
       .fmv-pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px}
-      .fmv-pills:not(:has(>:where(.fmv-chips)>.fmv-chip,>:where(.fm-photo-tags)>.fm-photo-tag,>:where(.fm-photo-tags)>.fm-photo-tag-editor)){display:none}
-      .fmv-pills>.fmv-chips,.fmv-pills>.fm-photo-tags{display:contents}
-      .fmv-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:#f2f4f7;color:#344054;font-size:11.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-      .fmv-chip i{font-size:11px;color:#98a2b3}
+      .fmv-pills:not(:has(>:where(.fm-photo-tags)>.fm-photo-tag,>:where(.fm-photo-tags)>.fm-photo-tag-editor)){display:none}
+      .fmv-pills>.fm-photo-tags{display:contents}
       .fm-photo-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
       .fm-photo-tags:empty{display:none}
       .fm-photo-tag{display:inline-flex;align-items:center;gap:6px;height:26px;border:1px solid rgba(var(--fmv-accent-rgb),.2);border-radius:999px;background:rgba(var(--fmv-accent-rgb),.06);color:var(--primary-readable,var(--fmv-accent));padding:0 10px;font:inherit;font-size:11.5px;font-weight:600;white-space:nowrap}
@@ -2766,6 +2777,16 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     mediaDisplayName(photo = this.current()){
       return cleanText(photo.label || photo.name || photo.alt || photo.title || photo.file_name || photo.fileName);
     }
+    // A photo or video still called by the file it was uploaded as ("IMG_2041.jpg"): the name means nothing to anyone, so
+    // the titles say what it is and the name waits in its details. A name someone gave it is a title again (GP-499).
+    nameIsFileName(photo = this.current()){
+      const kind = mediaKind(photo);
+      if (kind !== 'image' && kind !== 'video') return false;
+      const name = this.mediaDisplayName(photo);
+      if (!name) return false;
+      const file = cleanText(photo.file_name || photo.fileName || photo.metadata?.file_name || photo.metadata?.original_name);
+      return name === file || /\.(?=[a-z0-9]*[a-z])[a-z0-9]{2,5}$/i.test(name);
+    }
     nounFor(photo = this.current()){
       if (this.itemNoun !== 'photo') return this.itemNoun;
       const kind = mediaKind(photo);
@@ -2792,7 +2813,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         return;
       }
       // The side panel renames in place; a phone (or a collapsed panel) asks in a dialog.
-      if (!this.mobile && !this.el.classList.contains('side-collapsed') && !this.el.classList.contains('is-narrow')) {
+      if (!this.mobile && !this.el.classList.contains('side-collapsed') && !this.el.classList.contains('is-narrow') && !this.nameIsFileName(photo)) {
         this.startInlineRename();
         return;
       }
@@ -3091,7 +3112,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       requestAnimationFrame(() => this.updateMarkupLayerBounds());
       this.renderTitles(photo);
       this.renderWho(photo);
-      this.renderChips(photo);
+      this.renderFacts(photo);
       this.renderNote();
       this.renderStrip();
       const mobileCounter = this.el.querySelector('[data-photo-mobile-counter]');
@@ -3170,12 +3191,14 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       if (!this.el || !this.photos.length) return;
       const project = this.currentProject();
       const kind = mediaKind(photo);
-      const name = this.mediaDisplayName(photo) || project.title || project.address || kindLabel(kind, photo);
+      const fileNamed = this.nameIsFileName(photo);
+      const name = (fileNamed ? '' : this.mediaDisplayName(photo)) || (fileNamed ? '' : project.title || project.address) || kindLabel(kind, photo);
       const title = this.el.querySelector('[data-photo-title]');
       if (title) title.textContent = name;
       const side = this.el.querySelector('[data-photo-side-title]');
       if (side) {
         side.textContent = name;
+        side.parentElement.hidden = fileNamed;
         const renameable = this.canRename(photo);
         side.classList.toggle('can-rename', renameable);
         side.title = renameable ? ((globalThis.PlatformLanguage?.text("markup","m_viewer_click_rename","Click to rename") ?? "Click to rename")) : '';
@@ -3243,20 +3266,38 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       row.dataset.photoUserEmail = hasUser ? up.email || '' : '';
       row.dataset.photoUserAvatar = hasUser ? up.avatar || '' : '';
     }
-    renderChips(photo = this.current()){
-      const host = this.el?.querySelector?.('[data-media-chips]');
+    // The file's own facts (name, upload and taken times, size) sit behind the (i) beside the uploader, not in pills:
+    // pills are for tags (GP-499).
+    renderFacts(photo = this.current()){
+      const host = this.el?.querySelector?.('[data-media-facts]');
+      const toggle = this.el?.querySelector?.('[data-media-facts-toggle]');
       if (!host || this.current() !== photo) return;
-      const kind = mediaKind(photo);
       const meta = photo.metadata && typeof photo.metadata === 'object' ? photo.metadata : {};
       const doc = photo.__document || {};
-      const chips = [{ icon: kindIcon(kind), text: kindLabel(kind, photo) }];
       const facts = this.mediaFacts || {};
-      if (facts.pages) chips.push({ icon: 'fa-copy', text: facts.pages === 1 ? (globalThis.PlatformLanguage?.text("markup","m_viewer_one_page","1 page") ?? "1 page") : ((v0) => globalThis.PlatformLanguage?.text("markup","m_viewer_pages",`${v0} pages`,{v0}) ?? `${v0} pages`)(facts.pages) });
-      if (facts.width && facts.height) chips.push({ icon: 'fa-expand', text: `${facts.width} × ${facts.height}` });
-      if (facts.duration) chips.push({ icon: 'fa-clock', text: formatDuration(facts.duration) });
+      const up = uploader(photo);
+      const L = (key, text) => globalThis.PlatformLanguage?.text("markup", key, text) ?? text;
+      const rows = [];
+      const fileName = cleanText(photo.file_name || photo.fileName || meta.file_name || meta.original_name || (this.nameIsFileName(photo) ? this.mediaDisplayName(photo) : ''));
+      if (fileName) rows.push([L("m_viewer_fact_file_name", "File name"), fileName]);
+      if (up.at) rows.push([L("m_viewer_fact_uploaded", "Uploaded"), formatDateTime(up.at)]);
+      if (up.takenAt && formatDateTime(up.takenAt)) rows.push([L("m_viewer_fact_taken", "Taken"), formatDateTime(up.takenAt)]);
+      if (facts.width && facts.height) rows.push([L("m_viewer_fact_dimensions", "Dimensions"), `${facts.width} × ${facts.height}`]);
+      if (facts.duration) rows.push([L("m_viewer_fact_duration", "Length"), formatDuration(facts.duration)]);
+      if (facts.pages) rows.push([L("m_viewer_fact_pages", "Pages"), String(facts.pages)]);
       const size = formatBytes(photo.size_bytes || photo.sizeBytes || photo.size || meta.size_bytes || meta.size || doc.size_bytes);
-      if (size) chips.push({ icon: 'fa-weight-hanging', text: size });
-      host.innerHTML = chips.map((chip) => `<span class="fmv-chip"><i class="fas ${chip.icon}"></i>${escapeHtml(chip.text)}</span>`).join('');
+      if (size) rows.push([L("m_viewer_fact_size", "Size"), size]);
+      host.innerHTML = rows.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
+      const open = !!this.factsOpen && rows.length > 0;
+      host.hidden = !open;
+      if (toggle) {
+        toggle.hidden = !rows.length;
+        toggle.setAttribute('aria-expanded', String(open));
+      }
+    }
+    toggleFacts(){
+      this.factsOpen = !this.factsOpen;
+      this.renderFacts();
     }
     renderNote(){
       const note = this.el?.querySelector?.('[data-media-note]');
@@ -3276,7 +3317,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.prefetchNeighbours();
       if (img.naturalWidth && mediaKind(this.current()) === 'image') {
         this.mediaFacts = { ...this.mediaFacts, width: img.naturalWidth, height: img.naturalHeight };
-        this.renderChips();
+        this.renderFacts();
       }
       this.scheduleLayoutRefresh();
     }
@@ -3410,12 +3451,12 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           onReady: ({ pageCount } = {}) => {
             if (token !== this.showToken) return;
             this.mediaFacts = { ...this.mediaFacts, pages: Number(pageCount) || 0 };
-            this.renderChips(photo);
+            this.renderFacts(photo);
           },
           onPageChange: ({ pageCount } = {}) => {
             if (token !== this.showToken || !pageCount || this.mediaFacts.pages) return;
             this.mediaFacts = { ...this.mediaFacts, pages: Number(pageCount) || 0 };
-            this.renderChips(photo);
+            this.renderFacts(photo);
           },
           onError: (error) => {
             if (token !== this.showToken) return;
@@ -3622,7 +3663,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           this.el.classList.toggle('is-single', this.photos.length < 2);
           this.renderTitles(previous);
           this.renderWho(previous);
-          this.renderChips(previous);
+          this.renderFacts(previous);
           this.renderTags(previous);
           this.refreshActions();
           this.refreshIndicators();
@@ -3691,6 +3732,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.el = document.createElement('div');
       this.el.className = `fm-photo-modal${this.inline ? ' is-inline' : ''}`;
       const sideTitle = escapeHtml(this.project.title || this.project.address || '');
+      const factsId = uid('fmvfacts');
       this.el.innerHTML = `
         <div class="fm-photo-modal-shell">
           <div class="fmv-main">
@@ -3746,8 +3788,9 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
             <div class="fm-photo-meta">
               <div class="fmv-side-title"><h3 data-photo-side-title></h3><button type="button" class="fmv-rename-btn" data-photo-side-rename hidden aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_e32e6dab52dcf9","Rename") ?? "Rename")}"><i class="fas fa-pen"></i></button></div>
               ${this.projectLinkEnabled ? `<button type="button" class="fm-photo-project-link" data-photo-project><i class="fas fa-folder-open"></i><span>${sideTitle}</span></button>` : `<div class="fm-photo-project-link is-static" data-photo-project><i class="fas fa-folder"></i><span>${sideTitle}</span></div>`}
-              <button type="button" class="fm-photo-user-row" data-photo-user-open><span class="fm-photo-avatar" data-photo-avatar></span><span class="fmv-who"><strong data-photo-uploader></strong><span data-photo-uploaded></span></span></button>
-              <div class="fmv-pills"><div class="fmv-chips" data-media-chips></div><div class="fm-photo-tags" data-photo-tags></div></div>
+              <div class="fmv-who-line"><button type="button" class="fm-photo-user-row" data-photo-user-open><span class="fm-photo-avatar" data-photo-avatar></span><span class="fmv-who"><strong data-photo-uploader></strong><span data-photo-uploaded></span></span></button><button type="button" class="fmv-facts-btn" data-media-facts-toggle aria-expanded="false" aria-controls="${factsId}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_facts","File details") ?? "File details")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("markup","m_viewer_facts","File details") ?? "File details")}"><i class="fas fa-circle-info"></i></button></div>
+              <dl class="fmv-facts" id="${factsId}" data-media-facts hidden></dl>
+              <div class="fmv-pills"><div class="fm-photo-tags" data-photo-tags></div></div>
               <div class="fmv-note" data-media-note hidden></div>
               <div class="fm-photo-indicators" data-photo-indicators></div>
               <div class="fmv-details-extra" data-media-details hidden></div>
@@ -3800,7 +3843,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         dock: { position: 'dock-bottom-right', expand: 'expand-left' },
         size: 1.5,
         moreHost: this.el.querySelector('.fm-photo-modal-shell'),
-        timestamp: () => formatDateTime(uploader(this.current()).at),
+        timestamp: () => { const up = uploader(this.current()); return formatDateTime(up.takenAt || up.at); },
         onMoreOpen: (extra) => this.renderMarkupMoreExtra(extra),
         onPhotoEdit: (tool) => this.editPhoto(tool),
         onChange: (items) => {
@@ -3824,7 +3867,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       video?.addEventListener('loadedmetadata', () => {
         if (mediaKind(this.current()) !== 'video') return;
         this.mediaFacts = { ...this.mediaFacts, duration: video.duration, width: video.videoWidth, height: video.videoHeight };
-        this.renderChips();
+        this.renderFacts();
       });
       this.el.querySelector('[data-photo-close]')?.addEventListener('click', () => this.close());
       const actionMenu = () => this.el.querySelector('[data-photo-actions-menu]');
@@ -3873,6 +3916,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.el.querySelector('[data-media-next]')?.addEventListener('click', () => step(1));
       this.el.querySelector('[data-media-strip-toggle]')?.addEventListener('click', () => this.setStrip(!this.stripOn));
       this.el.querySelector('[data-media-info]')?.addEventListener('click', () => this.toggleInfo());
+      this.el.querySelector('[data-media-facts-toggle]')?.addEventListener('click', () => this.toggleFacts());
       this.el.querySelector('[data-media-strip]')?.addEventListener('click', (event) => {
         const thumb = event.target?.closest?.('[data-media-thumb]');
         if (thumb) this.show(Number(thumb.dataset.mediaThumb));
