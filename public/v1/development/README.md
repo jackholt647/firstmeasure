@@ -142,3 +142,31 @@ company instead of the fixtures: `demo-company/` makes the people, board and set
 - `features.ts` turns on the apps it writes into and starts pending app offers as the owner.
 
 Tests: `tests/demo-history.test.ts` (plan, clock, a small generation).
+||||||| cf2f05e7e
+
+## Demo company (`demo-company/`)
+
+`demoCompany(ctx, { profile, trades })` sets up the company a Signup Suite "Fully
+set up" launch runs on, before any project exists, and returns the ids the
+project history builds on (roster, board stages, templates, price book items).
+Default profile `roofing_with_subs`: Sales and Production only (others archived),
+three in-house roofing groups of the Crew type (foreman and two installers), a
+service technician, two gutter and two siding subcontractors, equipment and a
+yard, and one board (`generic_roofing`, rewritten with First call → Completed
+stages and a Lost column, every other board off, intake routed to it). Trades
+(`roofing`, `gutters`, `siding`, all on unless `false`) drop their
+subcontractors, price book items and proposal templates when off.
+
+Settings are what finishing each setup writes, through its own writer: the
+price book setup (GAF and Owens Corning, Northeast) plus the company's prices and
+gutter and siding items, pay sheets per group and subcontractor, the document
+setup for proposal (Good / Better / Best, `thm_clean`), invoice, change order and
+completion certificate, gutter and siding proposals of its own, a 40 / 30 / 30
+schedule as the proposal delivery default and every proposal template's default,
+invoice and tax settings, the payments simulator, the checklists setup's roofing
+picks and three stats views (Sales, Production, Money). The people come from
+`roofing-people.ts` with a smaller company definition (`seedPeopleCompany`).
+
+Not here: app flags and offers (the Suite starts offered apps and turns on
+Stats), guided experiences, projects and their history.
+Test: `tests/demo-company.test.ts`.
