@@ -50,6 +50,36 @@ test("spine tabs are never scope-conditional", async () => {
   }
 });
 
+test("a spine tab whose app the organization has off shows only with data (GP-470)", async () => {
+  const { tabIsRelevant } = await import("../platform/portal_tab_relevance.js");
+  const allOn = { "platform.scheduling": true, "platform.customer_portal_media": true, "platform.money": true };
+  const allOff = { "platform.scheduling": false, "platform.customer_portal_media": false, "platform.money": false };
+
+  for (const id of ["schedule", "photos", "payments"]) {
+    assert.equal(tabIsRelevant(id, {}, emptyRelevance(), allOn), true, `${id} shows while its app is on`);
+    assert.equal(tabIsRelevant(id, {}, emptyRelevance(), allOff), false, `${id} is hidden while its app is off`);
+  }
+  // Data the customer already has is never hidden by turning an app off.
+  assert.equal(tabIsRelevant("schedule", { schedule_events: [{ id: "e1" }] }, emptyRelevance(), allOff), true);
+  assert.equal(tabIsRelevant("payments", { payments: [{ id: "p1" }] }, emptyRelevance(), allOff), true);
+  assert.equal(tabIsRelevant("photos", { media: [{ id: "m1" }] }, emptyRelevance(), allOff), true);
+  // An app being off wins over a scope asking for the tab; summary has no app.
+  const forced = emptyRelevance();
+  forced.show.add("schedule");
+  assert.equal(tabIsRelevant("schedule", {}, forced, allOff), false);
+  assert.equal(tabIsRelevant("summary", {}, emptyRelevance(), allOff), true);
+});
+
+test("every tab signal's app is a real capability", async () => {
+  const { portalTabSignals } = await import("../platform/portal_tab_relevance.js");
+  await import("../platform/capability_defs.js");
+  const { capabilityDefinition } = await import("../platform/capabilities.js");
+  for (const [tabId, signal] of Object.entries(portalTabSignals() as Record<string, Json>)) {
+    if (!signal.app) continue;
+    assert.ok(capabilityDefinition(signal.app), `tab "${tabId}" names unknown capability "${signal.app}"`);
+  }
+});
+
 test("an explicit scope declaration beats inference, and hide beats show", async () => {
   const { tabIsRelevant } = await import("../platform/portal_tab_relevance.js");
 

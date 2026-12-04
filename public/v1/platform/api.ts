@@ -71,6 +71,7 @@ import {
   capabilityState,
   createCapabilityPreset,
   deleteCapabilityPreset,
+  effectiveCapabilities,
   isCapabilityEnabled,
   platformRolloutConfigurationKey,
   readPlatformRollout,
@@ -7396,13 +7397,17 @@ async function publicPortalProjectBundle(
   apiBaseUrl: string,
   accessUuid = "",
   siteSettings: PortalSiteSettings | null = null,
-  accessMode: "owner" | "guest" = "owner"
+  accessMode: "owner" | "guest" = "owner",
+  apps: Record<string, boolean> | null = null
 ) {
   const portalUuid = cleanText(accessUuid || (preview ? portalData.preview_uuid : portalData.public_uuid));
   const orgDefaults = siteSettings?.portal_defaults ?? (await portalOrgDefaults(orgId));
   const settings = portalSettingsFor(orgDefaults, portalData);
   const customerSchedulingEnabled = settings.scheduling.enabled && settings.scheduling.reschedule;
-  const sharedMedia = await publicPortalMedia(orgId, project, portalData, portalUuid, preview, apiBaseUrl);
+  // Photos and videos reach customers only while the organization has Customer Portal Media on (GP-470).
+  const sharedMedia = apps && apps["platform.customer_portal_media"] !== true
+    ? []
+    : await publicPortalMedia(orgId, project, portalData, portalUuid, preview, apiBaseUrl);
   const resources = await publicPortalResources(orgId, project, preview, customerSchedulingEnabled, portalData.shared_items);
   const uploads = visiblePortalUploads(portalData);
   const [portalPages, relevance, feedback] = await Promise.all([
@@ -7417,7 +7422,9 @@ async function publicPortalProjectBundle(
     siteSettings?.home_page_id || "",
     settings,
     relevance,
-    uploads
+    uploads,
+    sharedMedia,
+    apps
   );
   let sharing: JsonObject | null = null;
   if (accessMode === "owner") {
@@ -7516,7 +7523,7 @@ async function portalChatHandoff(orgId: string, project: JsonObject, customer: J
  *
  * Contract: docs/customer-portal-v2-spec.md §2.
  */
-function blessedPortalTabs(resources: JsonObject, homePageId: string, relevance: TabRelevance | null) {
+function blessedPortalTabs(resources: JsonObject, homePageId: string, relevance: TabRelevance | null, apps: Record<string, boolean> | null = null) {
   // Candidates in their historical order. Relevance decides which survive —
   // a tab is kept when it has data now OR the project's scope says it will
   // (portal_tab_relevance.ts). That is what stops an HVAC maintenance package
@@ -7552,7 +7559,7 @@ function blessedPortalTabs(resources: JsonObject, homePageId: string, relevance:
     ...dynamicDocumentTabs,
     { id: "payments", kind: "system", label: "Payments", icon: "fa-credit-card" }
   ];
-  return candidates.filter((tab) => cleanText(asObject(tab.source).type) === "document_group" || tabIsRelevant(cleanText(tab.id), resources, relevance));
+  return candidates.filter((tab) => cleanText(asObject(tab.source).type) === "document_group" || tabIsRelevant(cleanText(tab.id), resources, relevance, apps));
 }
 
 /**
@@ -7636,10 +7643,12 @@ function portalTabDescriptors(
   homePageId: string,
   settings: PortalSettings,
   relevance: TabRelevance | null,
-  customerUploads: JsonObject[] = []
+  customerUploads: JsonObject[] = [],
+  media: JsonObject[] = [],
+  apps: Record<string, boolean> | null = null
 ) {
   const blessed = applyPortalTabConfig(
-    [...blessedPortalTabs(resources, homePageId, relevance), ...customerWriteTabs(settings, resources, relevance, customerUploads)],
+    [...blessedPortalTabs({ ...resources, media }, homePageId, relevance, apps), ...customerWriteTabs(settings, resources, relevance, customerUploads)],
     tabConfig
   );
   const pages = Array.isArray(asObject(portalPages).pages) ? (asObject(portalPages).pages as JsonObject[]) : [];
@@ -7813,6 +7822,8 @@ async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseU
   const guestProjectIds = new Set<string>(found.access_mode === "guest" ? normalizeStringArray(found.guest?.project_ids) : []);
   const accessUuid = found.access_mode === "guest" ? uuid : "";
   const portalSiteSettings = await loadPortalSiteSettings(found.orgId);
+  // The organization's app switches decide which spine tabs and media the portal offers (GP-470).
+  const portalApps = await effectiveCapabilities(found.orgId).then((resolution) => resolution.effectiveByKey).catch(() => null);
   const activeBundleRaw = await publicPortalProjectBundle(
     found.orgId,
     found.document,
@@ -7823,7 +7834,8 @@ async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseU
     apiBaseUrl,
     accessUuid,
     portalSiteSettings,
-    found.access_mode
+    found.access_mode,
+    portalApps
   );
   const activeBundle = found.access_mode === "guest" ? guestPortalBundle(activeBundleRaw, guestAllowedTabs) : activeBundleRaw;
   const contactId = customerPortalContactId(data, project);
@@ -7857,7 +7869,8 @@ async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseU
           apiBaseUrl,
           accessUuid,
           portalSiteSettings,
-          found.access_mode
+          found.access_mode,
+          portalApps
         );
         projectBundles.push(found.access_mode === "guest" ? guestPortalBundle(rawBundle, guestAllowedTabs) : rawBundle);
         seenProjectIds.add(siblingProjectId);

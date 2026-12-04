@@ -47,15 +47,21 @@ function cleanText(value: unknown) {
  *               scope means this tab WILL become relevant.
  * `always`    — tabs that are part of the portal's basic shape and are not
  *               conditional on scope at all.
+ * `app`       — the organization switch (capability key) behind the tab. While
+ *               the organization has it off, the tab shows only when it already
+ *               has data (`resources`): an organization that does not schedule,
+ *               share media or take payments in FirstMate gets no empty
+ *               Schedule, Photos or Payments tab (GP-470).
  */
-const TAB_SIGNALS: Record<string, { resources?: string[]; automations?: string[]; always?: boolean }> = {
+const TAB_SIGNALS: Record<string, { resources?: string[]; automations?: string[]; always?: boolean; app?: string }> = {
   // The spine of the portal. A customer always has a home, a schedule, photos,
-  // and a way to see money — these are not scope-conditional.
+  // and a way to see money — these are not scope-conditional, only conditional
+  // on the organization using the app behind them.
   summary: { always: true },
   home: { always: true },
-  schedule: { always: true },
-  photos: { always: true },
-  payments: { always: true },
+  schedule: { always: true, app: "platform.scheduling", resources: ["schedule_events"] },
+  photos: { always: true, app: "platform.customer_portal_media", resources: ["media"] },
+  payments: { always: true, app: "platform.money", resources: ["payments"] },
 
   // Legacy-proposal retirement step 1 (the sweep this comment always promised):
   // the tab now appears only when legacy proposals actually exist or the scope
@@ -168,22 +174,27 @@ function collectFromDefinition(definition: JsonObject, relevance: TabRelevance) 
 /**
  * Is this tab relevant to the project?
  *
- * Order: explicit hide > explicit show > data present > scope will produce it >
- * unknown tabs default to visible (a tab we have no signal for is not one we
- * should be silently swallowing).
+ * Order: explicit hide > the organization has the tab's app off (shown only with
+ * data) > explicit show > data present > scope will produce it > unknown tabs
+ * default to visible (a tab we have no signal for is not one we should be
+ * silently swallowing).
+ *
+ * `apps` is the organization's effective capabilities (`effectiveByKey`); when
+ * it is not given, app switches are not consulted.
  */
-export function tabIsRelevant(tabId: string, resources: JsonObject, relevance: TabRelevance | null): boolean {
+export function tabIsRelevant(tabId: string, resources: JsonObject, relevance: TabRelevance | null, apps?: Record<string, boolean> | null): boolean {
   const id = cleanText(tabId);
   if (relevance?.hide.has(id)) return false;
-  if (relevance?.show.has(id)) return true;
 
   const signals = TAB_SIGNALS[id];
+  const hasData = (signals?.resources || []).some((key) => asArray(resources[key]).length > 0);
+  if (signals?.app && apps && apps[signals.app] !== true) return hasData;
+  if (relevance?.show.has(id)) return true;
+
   if (!signals) return true;
   if (signals.always) return true;
 
-  for (const key of signals.resources || []) {
-    if (asArray(resources[key]).length) return true;
-  }
+  if (hasData) return true;
   for (const automation of signals.automations || []) {
     if (relevance?.automations.has(automation)) return true;
   }
