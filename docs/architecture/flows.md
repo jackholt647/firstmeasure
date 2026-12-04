@@ -530,6 +530,18 @@ Step.agent = { say: [], instructions?, widgets?: WidgetId[],     // what the age
     `ctx.setProject`) opens the same flow about that project in place, the conversation carried to the project's
     (`continue_thread`; the project's own conversation, when nobody wrote in it, gives way). Only its owner carries a
     person's own conversation.
+  - **A document flow that ensures a project** (GP-512, Documents' New): a flow about a document may name `"project"` too
+    (Generate Proposal, Change Order, Completion Certificate). Opened with no document, its conversation is the person's
+    own, its opening is the platform's "Let's make a new <kind>. Which project is it for?" with the project picker (added
+    to its widgets when it declares none; the domain's opening, canned answers and ensured setup steps wait for the
+    document), and the prompt says to do nothing else until the project is set. On the pick the workspace asks its host
+    (`onProjectPicked({ projectId, flowId, thread })`): the company Documents app (`apps/documents/company.js`) mounts
+    the document engine for that project, which makes the draft and opens the flow on it carrying the conversation
+    (embed API `startDocumentFlow(flowId, { thread })`), and the picker's workspace closes. A host may instead return
+    `{ subject, widgets? }` to go on in place; with neither, a document flow's pick is refused. Opened from a document, it
+    is that document's conversation as before and never asks for a project. New in Documents asks which type (only types
+    with an agentic flow: proposal, invoice, measurement report, change order, completion certificate); New in a view of
+    one category (Proposals, Invoices, Reports) starts that one at once; Receipts has none.
   - **Starting it from the global assistant**: `agentic_flow_start { flow, project_id?, contact_id? }` (not in an agentic
     workspace) pushes `{ type: "agentic_flow_open", flow, title, project_id?, contact_id? }`; the assistant opens the
     workspace over the page (`FirstMateAgenticFlow.open(null, …)`) and keeps an Open chip in the message.

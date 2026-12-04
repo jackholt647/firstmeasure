@@ -1898,7 +1898,7 @@
   //   (expense receipts), opened in the shared file viewer; receiptsById: receipts by id, for receipt tiles' amount and
   //   date; invoices: Money invoices, for what an invoice's tile says; title, icon, menuDescription (HTML),
   //   searchPlaceholder, emptyMessage; visibleCategories (ids) and
-  //   onCategoriesChange(ids), to keep what the person chose to show; toolbarActions: more buttons before Shown.
+  //   onCategoriesChange(ids), to keep what the person chose to show; toolbarActions: more buttons before Shown (`placement: 'end'`: after it).
   // A gallery of one category (GP-511: Documents' Proposals, Reports, Receipts and Invoices views) passes `category`:
   // only that category, its title and icon unless given, and no Shown menu; `filters` then fill a Filter menu, each
   // { id, label, icon, options:[{ id, label, icon }] (listed even when none match), labelOf(value), valueOf(entry) } where
@@ -1999,9 +1999,11 @@
       if (fixed) return filterSpecs().length ? filterMenuHtml(filterSpecs(), local.filterValues, filterCounts) : '';
       return categoryMenuHtml(local.visible, counts, current.menuDescription || '');
     };
-    // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter menu when it has filters.
+    // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter menu when it has filters, then
+    // the host's buttons with `placement: 'end'` (GP-512: New at the right end, as in a project's Docs tab).
     const toolbarActions = () => {
-      const actions = (Array.isArray(current.toolbarActions) ? current.toolbarActions : []).filter(Boolean);
+      const given = (Array.isArray(current.toolbarActions) ? current.toolbarActions : []).filter(Boolean);
+      const actions = given.filter((action) => action.placement !== 'end'), atEnd = given.filter((action) => action.placement === 'end');
       if (!fixed) actions.push({
         id:'shown',
         label:(globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown"),
@@ -2020,7 +2022,7 @@
         active:local.menuOpen || filtered(),
         onClick:() => { local.menuOpen = !local.menuOpen; render(); }
       });
-      return actions;
+      return [...actions, ...atEnd];
     };
     const render = () => {
       local.disposePreviews();

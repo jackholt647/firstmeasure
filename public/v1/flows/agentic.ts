@@ -18,6 +18,9 @@
 // (`agentic-flow:<flow>:~<user id>`), the prompt says to find the project first (the project picker widget, a search, or
 // a new project), and agentic_flow_set_project / agentic_flow_new_project carry the conversation to the project's. The
 // global assistant starts any agentic flow over the page with agentic_flow_start.
+// A document flow may ensure a project too (GP-512, Documents' New): opened with no document, it is the person's own
+// conversation, its opening asks which project (agenticProjectFirstOpening), and once one is picked the host makes the
+// draft on that project and opens the flow on it, carrying the conversation (continue_thread) as a chain does.
 //
 // Switching (GP-390): the document flows (a proposal, an invoice, a change order, a completion certificate) are one family
 // (registerAgenticSwitch). Started as one, the person can say they meant another ("actually it's an invoice"): the agent
@@ -39,9 +42,14 @@ export const AGENTIC_SUBJECT = "agentic-flow:";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
 type Subject = { document_id?: string; project_id?: string; contact_id?: string };
-/** The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project. */
+/**
+ * The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project, or about
+ * a document (GP-512: its draft is made on the project once it is picked).
+ */
 export const ENSURE_PROJECT = "project";
-export const ensuresProject = (flow: FlowDefinition) => flow.agent?.subject === "project" && (flow.agent?.ensure || []).includes(ENSURE_PROJECT);
+export const ensuresProject = (flow: FlowDefinition) => (flow.agent?.subject === "project" || flow.agent?.subject === "document") && (flow.agent?.ensure || []).includes(ENSURE_PROJECT);
+/** A document flow before it has its document (GP-512): the person's own conversation, about finding the project. */
+const documentBeforeProject = (flow: FlowDefinition, record: string) => flow.agent?.subject === "document" && isPersonalRecord(record) && ensuresProject(flow);
 /**
  * The record of a project flow's conversation before it has a project: the person's own, and about the contact it was
  * opened from, if any: `~<user id>[~<contact id>]` (GP-342).
@@ -94,6 +102,9 @@ async function nextFlow(orgId: string, flow: AgenticFlow) {
   return found ? { id: found.id, title: next.label || found.definition.agent!.title || found.definition.name, label: next.label || "" } : null;
 }
 type WidgetRef = NonNullable<FlowDefinition["agent"]>["widgets"][number];
+const PROJECT_PICKER = "project_picker";
+/** The project picker's widget id in a flow that ensures a project (its own, else the one widgetsOf adds). */
+const projectPickerOf = (flow: FlowDefinition) => flow.agent?.widgets.find((widget) => widget.source === "project_picker")?.id || PROJECT_PICKER;
 /** What the workspace draws: the flow's agent (with a widget for each setup step it ensures) and its steps (titles, the agent's part). */
 export function agenticFlowView(flow: AgenticFlow, setupSteps: AgenticSetupStep[] = []) {
   const definition = flow.definition;
@@ -113,7 +124,10 @@ function widgetsOf(flow: AgenticFlow, setupSteps: AgenticSetupStep[]): WidgetRef
   const added = setupSteps.filter((step) => !asked.has(step.id)).map((step): WidgetRef => ({
     id: step.widget, label: step.title.text.slice(0, 80), icon: "fa-circle-question", source: "setup_step", setup_step: step.id, show_title: false,
     description: `Asks the setup step "${step.title.text}".` }));
-  return [...declared, ...added];
+  // A flow that ensures a project finds it with the project picker (GP-512: a document flow need not declare it).
+  const picker: WidgetRef[] = ensuresProject(flow.definition) && !declared.some((widget) => widget.source === "project_picker")
+    ? [{ id: PROJECT_PICKER, label: "Project", icon: "fa-folder-open", source: "project_picker" }] : [];
+  return [...declared, ...added, ...picker];
 }
 
 /**
@@ -278,7 +292,9 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
   const subjectId = agenticSubject(flow.definition, flow.id, subject, ctx.userId);
   const title = (agent.title || flow.definition.name).slice(0, 80);
   // A domain may write the opening from what it knows (GP-317: the proposal asks about the roof the measurements show).
-  const lines = await agenticOpeningLines(ctx, flow.id, subject, agent.opening);
+  // A document flow with no document yet asks which project first (GP-512): its own opening is about the document.
+  const beforeProject = documentBeforeProject(flow.definition, parseAgenticSubject(subjectId)?.record || "");
+  const lines = beforeProject ? agenticProjectFirstOpening(flow) : await agenticOpeningLines(ctx, flow.id, subject, agent.opening);
   const opening = lines.map((line) => ({ content: line.content, data: {
     source: "agentic_flow_opening", flow_id: flow.id, flow_version: flow.version,
     ...(line.suggested_replies?.length ? { suggested_replies: line.suggested_replies } : {}),
@@ -359,6 +375,12 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
   const run = await ensureAgenticRun(ctx, flow, conversationId, cleanText(thread.id), subject);
   return { thread, flow: agenticFlowView(flow, setupSteps), run: runSummary(flow, run), setup_steps: setupSteps };
 }
+/** The opening of a document flow started with no document (GP-512): which project it is for, with the project picker. */
+export function agenticProjectFirstOpening(flow: AgenticFlow): OpeningLine[] {
+  const label = SWITCHES.get(flow.id)?.label;
+  return [{ content: `${label ? `Let's make a new ${label}. ` : ""}Which project is it for? Pick it from the list, or tell me and I'll find it.`,
+    widgets: [projectPickerOf(flow.definition)], suggested_replies: ["It's a new one"], composer_placeholder: "Or tell me which project..." }];
+}
 /**
  * The document remembers the agentic flow working on it (`metadata.agentic_flow_id`, GP-331), so opening it again opens
  * that flow and its conversation (documents/project.js). The last flow to open it wins; a sent or signed document keeps
@@ -380,7 +402,7 @@ const safeJson = (value: unknown) => { try { return JSON.parse(String(value || "
 
 /** A conversation kept with a document is everyone's who may see it (GP-331): checked again on every turn. */
 async function requireConversationAccess(ctx: PlatformAuthContext, flow: AgenticFlow, record: string) {
-  if (flow.definition.agent!.subject !== "document" || !record) return;
+  if (flow.definition.agent!.subject !== "document" || !record || isPersonalRecord(record)) return;
   const [{ readDocumentInstance }, { requireDocumentDepartmentAccess }] = await Promise.all([import("../documents/storage.js"), import("../documents/service.js")]);
   const document = await readDocumentInstance(ctx.orgId, record).catch(() => null);
   if (document) requireDocumentDepartmentAccess(ctx, document, "view_projects");
@@ -415,9 +437,9 @@ export async function agenticFlowConversationContext(ctx: PlatformAuthContext | 
 
 This flow works on a project and does not have one yet. Before anything else, find out which project it is for, and say they can pick it on the right or just tell you:
 - If the conversation names a contact (their projects are listed above, or ask), and they have one project, ask whether it is that one; with several, ask which, or whether it is a new project.
-- Otherwise ask whether it is for an existing project or a new one, and show the project picker (agentic_flow_show widget "${flow.definition.agent!.widgets.find((widget) => widget.source === "project_picker")?.id || "project_picker"}") with suggested replies such as "It's a new one".
+- Otherwise ask whether it is for an existing project or a new one, and show the project picker (agentic_flow_show widget "${projectPickerOf(flow.definition)}") with suggested replies such as "It's a new one".
 - When they name it in words ("the Smith job", an address), find it yourself with search_platform or list_projects, and confirm when more than one matches.
-- When you know it, call agentic_flow_set_project with its id; for a new project, ask its address (and name, if they want one) and call agentic_flow_new_project. The workspace then goes on about that project and asks the next question itself: in that reply say only one short line ("Got it: <project>."), and do not ask anything else or show any other widget.` : "";
+- When you know it, call agentic_flow_set_project with its id; for a new project, ask its address (and name, if they want one) and call agentic_flow_new_project. The workspace then goes on about that project${agent.subject === "document" ? " (it makes the document on it)" : ""} and asks the next question itself: in that reply say only one short line ("Got it: <project>."), and do not ask anything else or show any other widget.${agent.subject === "document" ? "\n- There is no document yet: do nothing else of this flow (no other widget, no tool about the document) until the project is set." : ""}` : "";
   const domain = await (CONTEXTS.get(flow.id)?.(ctx, agenticAbout(flow.definition, parsed.record)) ?? Promise.resolve("")).catch(() => "");
   const setupSteps = await agenticSetupSteps(ctx, flow).catch(() => [] as AgenticSetupStep[]);
   const run = hasStepWidgets(flow) ? runSummary(flow, await readRun(ctx.orgId, agenticRunId(ctx.orgId, ctx.userId, subject)).catch(() => null)) : null;
@@ -429,11 +451,14 @@ This flow works on a project and does not have one yet. Before anything else, fi
     : widget.source === "report_order" ? ` (the report order's ${String(widget.config?.section || "order")}: what the person picks there comes back as their message; when they answer in words instead, show it again with set)`
     : widget.source === "report_status" ? " (the project's measurement report: pending with expedite and cancel, or the 3D model once it is ready)"
     : widget.source === "payments_setup" ? " (Forward's payment application, full width: the person fills it in and links their bank account there; when they submit it they tell you \"I submitted the payments application\")" : "";
-  const widgets = widgetsOf(flow, setupSteps).map((widget) => `- ${widget.id}: ${widget.label}${widget.description ? `: ${widget.description}` : ""}${asks(widget)}`).join("\n");
+  // A document flow that has its document (GP-512) is past finding a project: its picker is not offered.
+  const found = !!parsed.record && !personal;
+  const widgets = widgetsOf(flow, setupSteps).filter((widget) => !(found && agent.subject === "document" && widget.source === "project_picker")).map((widget) => `- ${widget.id}: ${widget.label}${widget.description ? `: ${widget.description}` : ""}${asks(widget)}`).join("\n");
   const steps = flow.definition.steps.map((step, index) => `${index + 1}. ${step.title}${step.agent?.instructions ? `: ${step.agent.instructions}` : ""}${step.agent?.widgets?.length ? ` (widgets: ${step.agent.widgets.join(", ")})` : ""}`).join("\n");
   const value = (answer: unknown) => { const json = JSON.stringify(answer); return json.length > 160 ? `${json.slice(0, 157)}...` : json; };
   const answeredSteps = run ? Object.entries(run.answered).map(([stepId, answers]) => `- ${flow.definition.steps.find((step) => step.id === stepId)?.title || stepId}: ${Object.entries(answers).map(([key, answer]) => `${key} = ${value(answer)}`).join("; ")}`) : [];
-  const ensured = setupSteps.filter((step) => step.ensured);
+  // Before a document flow has its project (GP-512) the project is the only question: its setup steps come after.
+  const ensured = projectFirst && agent.subject === "document" ? [] : setupSteps.filter((step) => step.ensured);
   const next = await nextFlow(ctx.orgId, flow);
   // Only the document flows this organization has (an agentic flow here).
   const switches = (await Promise.all(switchesFrom(flow.id).map(async (entry) => (await agenticFlow(ctx.orgId, entry.flow).catch(() => null)) ? entry : null))).filter((entry): entry is AgenticSwitch => !!entry);
@@ -592,7 +617,7 @@ export const agenticFlowTools: AgentTool[] = [
   },
   {
     name: "agentic_flow_set_project",
-    description: "In an agentic flow that needs a project and has none yet (the report order): the project it is for, once you know it (the person named it, you found it with search_platform or list_projects, or they confirmed a contact's project). The workspace goes on about that project and asks the next question itself: say one short line.",
+    description: "In an agentic flow that needs a project and has none yet (the report order, a document started from Documents): the project it is for, once you know it (the person named it, you found it with search_platform or list_projects, or they confirmed a contact's project). The workspace goes on about that project and asks the next question itself: say one short line.",
     parameters: { type: "object", properties: { project_id: { type: "string", description: "The project's id." } }, required: ["project_id"], additionalProperties: false },
     permission: "view_projects|manage_projects",
     publication: { effect: "read" },
@@ -600,6 +625,8 @@ export const agenticFlowTools: AgentTool[] = [
     async execute(run, args) {
       const found = await projectFlowOf(run);
       if (!found || !run.ctx) return toolError("This flow does not need a project picked.");
+      // A document flow's document is on its project already (GP-512): only one started with no document picks one.
+      if (found.record && found.flow.definition.agent?.subject === "document") return toolError("This document already has its project.");
       const project = await visibleProject(run.ctx, cleanText(args.project_id));
       if (!project) return toolError("That project was not found, or you may not see it. Search again with search_platform.");
       if (found.record === project.id) return { ok: true, already: true, project };
@@ -609,7 +636,7 @@ export const agenticFlowTools: AgentTool[] = [
   },
   {
     name: "agentic_flow_new_project",
-    description: "In an agentic flow that needs a project and has none yet (the report order): make a new project when the person says it is a new one, with its address (ask for it first) and, if they gave one, its name. It is linked to the contact when the conversation is about one. The workspace then goes on about it: say one short line.",
+    description: "In an agentic flow that needs a project and has none yet (the report order, a document started from Documents): make a new project when the person says it is a new one, with its address (ask for it first) and, if they gave one, its name. It is linked to the contact when the conversation is about one. The workspace then goes on about it: say one short line.",
     parameters: { type: "object", properties: {
       address: { type: "string", description: "The property's full street address." },
       title: { type: "string", description: "Optional: the project's name (default: the address)." },
@@ -805,6 +832,11 @@ export function registerAgenticFollowUps(flowId: string, followUp: AgenticPreset
 export async function agenticFlowPresetReply(run: AgentRun, message: string, previous: JsonObject | null) {
   const parsed = parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId));
   if (!parsed || !previous) return null;
+  // A document flow before its document (GP-512): the domain's answers are about the document, so the model finds the project.
+  if (isPersonalRecord(parsed.record) && run.ctx) {
+    const flow = await agenticFlow(run.ctx.orgId, parsed.flowId).catch(() => null);
+    if (!flow || documentBeforeProject(flow.definition, parsed.record)) return null;
+  }
   const followUp = FOLLOW_UPS.get(parsed.flowId);
   if (followUp) {
     const answered = await followUp(run, cleanText(message), { flowId: parsed.flowId, record: parsed.record, previous }).catch(() => null);

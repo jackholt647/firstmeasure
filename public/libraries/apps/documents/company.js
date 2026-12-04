@@ -10,6 +10,12 @@
  * Its views Proposals, Reports, Receipts and Invoices (GP-511, the manifest's `subviews`, pinnable to the left column)
  * are the route's `documentsKind`: the gallery of that one category, with its icon and title, no Shown menu and a
  * Filter menu of its own (KIND_FILTERS). Invoices read their Money invoice for whether they are paid.
+ * New (GP-512) starts a document in its agentic flow, as New in a project's Docs tab does, but with no project yet: in
+ * Documents it asks which type (NEW_FLOWS: only the types that have a flow), in a view its one type starts at once. The
+ * flow opens over the page and asks which project first (the project picker, a search, or a new project, flows/agentic.ts
+ * "Ensuring a project"). An invoice or a measurement report is about the project and goes on there; a proposal, change
+ * order or completion certificate is a draft: the document engine is mounted for the picked project, makes the draft and
+ * opens its flow on it, the conversation going on (embed API startDocumentFlow).
  */
 (function(){
   'use strict';
@@ -36,7 +42,9 @@
   }
 
   const css = `
-    .fmdc{box-sizing:border-box;height:100%;min-height:0;display:flex;flex-direction:column;color:#101828}
+    .fmdc{position:relative;box-sizing:border-box;height:100%;min-height:0;display:flex;flex-direction:column;color:#101828}
+    .fmdc-engine{position:absolute;inset:0;z-index:40;background:#fff;overflow:hidden}
+    .fmdc-engine[hidden]{display:none}
     .fmdc *{box-sizing:border-box}
     .fmdc-gallery{position:relative;flex:1;min-height:0}
     .fmdc-state{margin:18px;border:1px dashed #d0d5dd;border-radius:13px;background:#fff;padding:44px 20px;text-align:center;color:#667085;font-size:13px;font-weight:700}
@@ -52,6 +60,34 @@
   const SHOWN_DESCRIPTION = 'Choose the document categories shown, on every project.';
   const T = (key, text) => globalThis.PlatformLanguage?.text("documents", key, text) ?? text;
   const KINDS = ['proposal', 'report', 'receipt', 'invoice'];
+  // New's document types (GP-512): each one's agentic flow, the view it starts from on its own, and whether it is a draft
+  // the document engine makes (a document flow) or work about the project (the flow goes on about it).
+  const NEW_FLOWS = [
+    { id:'proposal_generate', kind:'proposal', draft:true, label:() => T('docs_new_proposal', 'Proposal') },
+    { id:'invoice_generate', kind:'invoice', label:() => T('docs_new_invoice', 'Invoice') },
+    { id:'measurement_order', kind:'report', label:() => T('docs_new_report', 'Measurement report') },
+    { id:'change_order_generate', draft:true, label:() => T('docs_new_change_order', 'Change order') },
+    { id:'completion_certificate_generate', draft:true, label:() => T('docs_new_completion_certificate', 'Completion certificate') }
+  ];
+  // The agentic flow player (libraries/flows/agentic.js), at least the version with onProjectPicked.
+  const FLOWS_VERSION = '20261204-gp512';
+  function loadFlowPlayer(){
+    if (window.FirstMateAgenticFlow?.open) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const tag = document.createElement('script');
+      tag.src = `/libraries/flows/agentic.js?v=${FLOWS_VERSION}`;
+      tag.onload = () => resolve(!!window.FirstMateAgenticFlow?.open);
+      tag.onerror = () => { tag.remove(); resolve(false); };
+      document.head.appendChild(tag);
+    });
+  }
+  /** The assistant plays the flows: with it off there is nothing for New to start (flags not read yet count as on). */
+  function assistantOn(){
+    try {
+      const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+      return !flags?.current?.() || flags.has?.('apps', 'assistant') === true || flags.value?.('apps', 'assistant', false) === true;
+    } catch (error) { return true; }
+  }
 
   // Each view's filters (mountDocumentGallery `filters`): valueOf(entry, ctx) reads a gallery entry, an engine
   // document's record being entry.__engineDoc and a receipt's its receipt; labels of values found in the data
@@ -139,7 +175,9 @@
       docs:[], receipts:[], projects:new Map(), loading:true, error:'', loadedAt:0, loadToken:0, destroyed:false, active:context.active !== false,
       openDocId:clean(route.tab) === 'documents' ? clean(route.doc) : '',
       kind:clean(route.tab) === 'documents' ? routeKind(route) : '',
-      invoices:[], viewer:null, viewerDocId:'', gallery:null, galleryKind:''
+      invoices:[], viewer:null, viewerDocId:'', gallery:null, galleryKind:'',
+      // New (GP-512): the flow open over the page, and the document engine mounted for the project it picked.
+      newFlow:null, engine:null
     };
 
     function routeKind(value){
@@ -255,6 +293,7 @@
         state.gallery = null;
         root.innerHTML = `<div class="fmdc" data-fm-documents-company>${message}</div>`;
         root.querySelector('[data-fmdc-retry]')?.addEventListener('click', () => load());
+        keepEngineHost();
         return;
       }
       const options = {
@@ -269,6 +308,7 @@
       if (state.gallery && holder && state.galleryKind === state.kind) { state.gallery.update(options); return; }
       state.gallery?.destroy?.();
       root.innerHTML = '<div class="fmdc" data-fm-documents-company><div class="fmdc-gallery" data-fmdc-gallery></div></div>';
+      keepEngineHost();
       holder = root.querySelector('[data-fmdc-gallery]');
       const kind = state.kind;
       state.galleryKind = kind;
@@ -280,22 +320,129 @@
           filters:kindFilters(kind, filterContext),
           filterValues:savedFilters(kind),
           onFiltersChange:(values) => { try { localStorage.setItem(filtersKey(kind), JSON.stringify(values)); } catch {} },
-          toolbarActions:standalone() ? [] : [{
+          toolbarActions:[...(standalone() ? [] : [{
             id:'all_documents', label:T('docs_kind_all_documents', 'All documents'), icon:'fa-layer-group', showLabel:true,
             tooltip:T('docs_kind_all_documents', 'All documents'),
             onClick:() => routePatch({ documentsKind:null }, 'push')
-          }]
+          }]), newAction(kind)].filter(Boolean)
         } : {
           title:COPY.title.label,
           icon:'fa-file-signature',
           menuDescription:esc(SHOWN_DESCRIPTION),
           visibleCategories:savedShown(),
-          onCategoriesChange:(ids) => { try { localStorage.setItem(shownKey(), JSON.stringify(ids)); } catch {} }
+          onCategoriesChange:(ids) => { try { localStorage.setItem(shownKey(), JSON.stringify(ids)); } catch {} },
+          toolbarActions:[newAction('')].filter(Boolean)
         }),
         searchPlaceholder:'Search documents, projects, or dates',
         emptyMessage:COPY.noneYet.message,
         onOpenDocument:(record) => { openDoc(clean(record?.id)); return null; }
       });
+    }
+
+    // ---- New (GP-512)
+    const flowsFor = (kind) => kind ? NEW_FLOWS.filter((flow) => flow.kind === kind) : NEW_FLOWS;
+    /** New at the right end of the toolbar, as in a project's Docs tab; none in a view without a flow (Receipts). */
+    function newAction(kind){
+      if (!flowsFor(kind).length || !assistantOn()) return null;
+      return { id:'new_document', label:T('docs_new', 'New'), icon:'fa-plus', showLabel:true, placement:'end',
+        tooltip:T('docs_new_tooltip', 'New document'), onClick:() => { void startNew(kind); } };
+    }
+    const toast = (message) => window.Portal?.ui?.showToast?.(T('docs_new_title', 'New document'), message, false);
+    async function startNew(kind){
+      if (state.newFlow || state.destroyed) return;
+      const flows = flowsFor(kind);
+      let flow = kind && flows.length === 1 ? flows[0] : null;
+      if (!flow) {
+        const choose = window.PlatformUI?.choose || window.Portal?.ui?.choose;
+        if (typeof choose !== 'function') return;
+        const picked = await choose(T('docs_new_which', 'What document type do you want to create?'),
+          [...flows.map((entry) => ({ label:entry.label(), value:entry.id })), { label:T('docs_new_cancel', 'Cancel'), value:null }],
+          { title:T('docs_new_title', 'New document') });
+        flow = flows.find((entry) => entry.id === picked) || null;
+      }
+      if (!flow || state.destroyed || state.newFlow) return;
+      if (!await loadFlowPlayer() || state.destroyed) { toast(T('docs_new_failed', 'This could not be opened. Try again.')); return; }
+      let handedOn = false;
+      try {
+        state.newFlow = window.FirstMateAgenticFlow.open(null, {
+          orgId:state.orgId,
+          flowId:flow.id,
+          // No project yet: the flow asks which one first.
+          subject:{},
+          ...(flow.draft ? { onProjectPicked:async ({ projectId, thread }) => {
+            const started = await startDraft(flow, projectId, thread);
+            if (started) handedOn = true;
+            return started || null;
+          } } : {}),
+          files:[{ label:'Documents app (New)', path:'public/libraries/apps/documents/company.js' }, { label:'Agentic flows (server)', path:'public/v1/flows/agentic.ts' }],
+          onClose:() => { state.newFlow = null; if (!handedOn) load({ silent:true }); }
+        });
+      } catch (error) {
+        state.newFlow = null;
+        console.warn('New document could not open its flow', error);
+        toast(T('docs_new_failed', 'This could not be opened. Try again.'));
+      }
+    }
+    /** A document flow's project was picked: the engine makes its draft there and opens the flow on it, the conversation going on. */
+    async function startDraft(flow, projectId, thread){
+      const engine = await mountEngine(projectId);
+      if (!engine?.api?.startDocumentFlow) { toast(T('docs_new_engine_failed', 'Documents could not be opened for that project.')); return false; }
+      const started = await Promise.resolve(engine.api.startDocumentFlow(flow.id, { thread })).catch((error) => { console.warn('The draft could not be made', error); return false; });
+      if (state.engine !== engine) return false;
+      if (started !== true) { destroyEngine(); toast(T('docs_new_draft_failed', 'The document could not be made on that project.')); return false; }
+      // From now on the engine going back to no document (the flow closed) ends it; the engine's own list reads before
+      // this (mounting, making the draft) do not.
+      engine.started = true;
+      return true;
+    }
+    /** The engine's host stays in the app through a redraw (it shows only while a document is open in it). */
+    function keepEngineHost(){
+      const host = state.engine?.host;
+      if (host && !root.contains(host)) root.querySelector('[data-fm-documents-company]')?.appendChild(host);
+    }
+    function destroyEngine(){
+      const engine = state.engine;
+      state.engine = null;
+      try { engine?.handle?.destroy?.(); } catch (error) { console.warn('The document engine could not be closed', error); }
+      engine?.host?.remove();
+    }
+    /** The document engine (apps/documents/project.js) for one project, as the document viewer mounts it. */
+    async function mountEngine(projectId){
+      destroyEngine();
+      if (!runtime?.mount || !projectId) return null;
+      const record = await window.PlatformAPI?.projects?.get?.(state.orgId, projectId)?.catch?.(() => null);
+      const project = { ...object(object(record?.document).data), id:projectId, organization_id:state.orgId };
+      const host = document.createElement('div');
+      host.className = 'fmdc-engine';
+      host.hidden = true;
+      const engine = { host, api:null, handle:null, projectId, started:false };
+      state.engine = engine;
+      keepEngineHost();
+      try {
+        const handle = await runtime.mount(host, 'project.documents', {
+          surface:'project_modal', chrome:'project_modal', orgId:state.orgId, project, projectId, active:true,
+          params:{ embed:{
+            enabled:true,
+            // The flow opens in a window over the page; a document opened from it (its steps, the editor) fills the app.
+            focus:false,
+            onReady:(api) => { engine.api = api; },
+            onDocScreen:() => { host.hidden = !engine.api?.isDocScreenOpen?.(); },
+            // Back to no document after the flow: the engine goes, and the list shows what was made.
+            onListView:() => {
+              if (!engine.started || state.engine !== engine) return;
+              setTimeout(() => { if (state.engine === engine) { destroyEngine(); load({ silent:true }); } }, 0);
+            }
+          } }
+        });
+        if (state.engine !== engine) { try { handle?.destroy?.(); } catch (_) {} return null; }
+        if (!handle || handle.denied || !engine.api) { destroyEngine(); return null; }
+        engine.handle = handle;
+        return engine;
+      } catch (error) {
+        console.warn('The document engine could not be mounted', error);
+        if (state.engine === engine) destroyEngine();
+        return null;
+      }
     }
 
     function closeViewer(){
@@ -400,6 +547,8 @@
         state.destroyed = true;
         state.loadToken += 1;
         closeViewer();
+        try { state.newFlow?.close?.({ quiet:true }); } catch (_) {}
+        destroyEngine();
         state.gallery?.destroy?.();
         state.gallery = null;
         unregisterRoute?.();
