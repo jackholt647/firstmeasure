@@ -63,6 +63,7 @@ export async function loginPlatformVerifiedIdentity(input: VerifiedLoginInput) {
 }
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { noteAiUsageActor } from "../ai-usage/context.js";
+import { noteRequestOrganization } from "../src/request_context.js";
 
 import bcrypt from "bcryptjs";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -744,6 +745,9 @@ async function resolveAuthContextFromRequest(request: FastifyRequest) {
   const ctx = await buildAuthContext(selected.sessionId, session);
   // The request's AI provider calls are this organization's and person's (docs/architecture/ai-usage.md).
   noteAiUsageActor(ctx.orgId, ctx.userId);
+  // The request is this organization's for its log line, and for the optional cap on requests in flight (off unless
+  // ORG_INFLIGHT_LIMIT is set), which refuses it here with 429 (src/request_context.ts).
+  noteRequestOrganization(ctx.orgId);
   return ctx;
 }
 

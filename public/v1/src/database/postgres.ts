@@ -4,11 +4,23 @@ import path from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { env } from "../config/env.js";
+import { notePostgresCheckout } from "../request_context.js";
 
 const { Pool: PgPool } = pg;
 
 let applicationPool: Pool | null = null;
 let poolMetrics = { acquisitions: 0, acquisition_failures: 0, wait_ms: 0, max_wait_ms: 0 };
+// When work on an application-pool connection last finished without an error. Readiness reads this instead of
+// running its own query in front of the load balancer (src/runtime_health.ts).
+let lastAnswerAt = 0;
+export function postgresLastAnswerAt() {
+  return lastAnswerAt;
+}
+/** The application pool as it is now, without creating it: connections open, idle, and callers waiting for one. */
+export function postgresPoolSnapshot() {
+  if (!applicationPool) return null;
+  return { max: env.postgresPoolMax, total: applicationPool.totalCount, idle: applicationPool.idleCount, waiting: applicationPool.waitingCount };
+}
 
 // Platform SQL stores opt into this context so calls into the existing core
 // participate in the same transaction, including when the pool has one slot.
@@ -38,7 +50,27 @@ export function isFirstMeasurePostgresEnabled() {
   return env.firstmeasureDatabaseMode === "postgres";
 }
 
-function poolConfig(connectionString: string, max: number): PoolConfig {
+/**
+ * Session settings for a connection. Every connection gets the statement timeout. The application pool also gets a
+ * lock timeout and an idle-in-transaction timeout (scaling audit 2026-12-04, request-path finding 8): without them a
+ * request stuck behind a lock, or one that opened a transaction and stalled, kept its pool slot and its locks.
+ * Dedicated clients (session advisory locks held for a whole task) and the administrator pool keep only the
+ * statement timeout, as before.
+ */
+export function postgresSessionOptions(applicationPoolSettings: boolean, settings = {
+  statementTimeoutMs: env.postgresStatementTimeoutMs,
+  lockTimeoutMs: env.postgresLockTimeoutMs,
+  idleInTransactionTimeoutMs: env.postgresIdleInTransactionTimeoutMs
+}) {
+  const options = [`-c statement_timeout=${Math.floor(settings.statementTimeoutMs)}`];
+  if (applicationPoolSettings && settings.lockTimeoutMs > 0) options.push(`-c lock_timeout=${Math.floor(settings.lockTimeoutMs)}`);
+  if (applicationPoolSettings && settings.idleInTransactionTimeoutMs > 0) {
+    options.push(`-c idle_in_transaction_session_timeout=${Math.floor(settings.idleInTransactionTimeoutMs)}`);
+  }
+  return options.join(" ");
+}
+
+function poolConfig(connectionString: string, max: number, applicationPoolSettings = false): PoolConfig {
   const config: PoolConfig = {
     // pg parses connectionString after the surrounding config and lets URL SSL
     // parameters overwrite config.ssl. Remove them when a pinned CA is supplied.
@@ -47,7 +79,7 @@ function poolConfig(connectionString: string, max: number): PoolConfig {
     connectionTimeoutMillis: env.postgresConnectionTimeoutMs,
     idleTimeoutMillis: env.postgresIdleTimeoutMs,
     application_name: `firstmeasure-v1-${process.pid}`,
-    options: `-c statement_timeout=${env.postgresStatementTimeoutMs}`
+    options: postgresSessionOptions(applicationPoolSettings)
   };
   if (env.databaseCaCertPath.trim()) {
     const certificatePath = path.resolve(process.cwd(), env.databaseCaCertPath);
@@ -67,7 +99,7 @@ export function getPostgresPool(): Pool {
     throw new Error("FIRSTMEASURE_DATABASE_MODE=postgres requires DATABASE_URL.");
   }
   if (!applicationPool) {
-    applicationPool = new PgPool(poolConfig(env.databaseUrl, env.postgresPoolMax));
+    applicationPool = new PgPool(poolConfig(env.databaseUrl, env.postgresPoolMax, true));
     setInterval(() => {
       if (!applicationPool) return;
       console.info(JSON.stringify({ event: 'firstmeasure_database_pool', pid: process.pid, window_seconds: 60,
@@ -137,6 +169,8 @@ export async function withPostgresClient<T>(fn: (client: PoolClient) => Promise<
   catch (error) { poolMetrics.acquisition_failures++; throw error; }
   const waitMs = performance.now() - started;
   poolMetrics.acquisitions++; poolMetrics.wait_ms += waitMs; poolMetrics.max_wait_ms = Math.max(poolMetrics.max_wait_ms, waitMs);
+  // The request this checkout belongs to, for its completion log line (src/request_context.ts).
+  notePostgresCheckout(waitMs);
   const usage = activeUsage;
   if (usage) {
     usage.acquisitions++;
@@ -144,9 +178,19 @@ export async function withPostgresClient<T>(fn: (client: PoolClient) => Promise<
       .filter(line => !/postgres\.ts|sql_store\.ts|node:|node_modules/.test(line)).slice(0, 4)
       .map(line => line.trim().replace(/^at /, "").replace(/\(?(?:file:\/\/\/)?[A-Za-z]:.*?public[\\/]v1[\\/]/, "").replace(/\)$/, "")).join(" < ")}`);
   }
+  // A connection the database closes while it is checked out (idle in a transaction for too long, a restart) emits
+  // "error" on the client. Unheard, that event would end the process; heard, the caller's next statement fails and
+  // the pool discards the connection on release.
+  const onConnectionError = (error: Error) => {
+    console.error(JSON.stringify({ event: "firstmeasure_database_connection_lost", pid: process.pid, message: String(error?.message ?? error).slice(0, 300) }));
+  };
+  client.on("error", onConnectionError);
   try {
-    return await fn(client);
+    const result = await fn(client);
+    lastAnswerAt = Date.now();
+    return result;
   } finally {
+    client.removeListener("error", onConnectionError);
     client.release();
   }
 }
