@@ -216,7 +216,8 @@ class HistoryRun {
       if (plan.appointment_at) {
         await this.step('appointment', () => atTime(plan.contacted_at!, () => this.event(projectId, {
           id: demoId(this.org, `${plan.key}:appointment`), title: plan.kind === 'repair' ? `Repair visit — ${plan.customer.last}` : `Inspection — ${plan.customer.last}`,
-          event_type_default_id: 'sales_appointment', start_at: plan.appointment_at, end_at: plus(plan.appointment_at!, 90 * MIN),
+          // A repair visit is the service tech's (Production), a sales inspection the rep's.
+          event_type_default_id: plan.kind === 'repair' ? 'project_work' : 'sales_appointment', start_at: plan.appointment_at, end_at: plus(plan.appointment_at!, 90 * MIN),
           assigned_user_ids: [rep], resource_refs: [{ kind: 'user', id: rep, role: 'assignee' }], customer_visible: true,
           confirmation: { required: false }, notes: `Meet ${plan.customer.first} at ${street}.`
         }, plan.appointment_at! < new Date(this.now).toISOString())));
@@ -421,21 +422,28 @@ class HistoryRun {
     const { signingStore } = await import('../../documents/signing/store.js');
     const { readDocumentInstance } = await import('../../documents/storage.js');
     const doc = await readDocumentInstance(this.org, documentId);
-    void doc;
-    // In person, witnessed by the rep; otherwise the customer's own invitation, as their portal link carries it.
-    const token = this.invitations.get(documentId);
-    let access = plan.presented || !token ? await signing.presentedSigningAccess(this.org, documentId, '', await this.persona(rep)) : await signing.publicSigningAccess(token);
-    const witnessed = access.authentication === 'presenter_witnessed_in_person';
-    for (const field of access.signer.fields) {
-      const prep = await signing.prepareSigning(access);
-      await signing.acceptSigning(access, field, {
-        value: { type: 'typed', signer_name: name }, content_hash: prep.content_hash, challenge: prep.challenge,
-        consent: { intent: true, electronic_records: true, can_access_and_retain: true, disclosure_hash: prep.disclosure.hash, ...(witnessed ? { presenter_witnessed: true } : {}) }
-      }, { ip_address: '', user_agent: 'demo history', request_id: demoId(this.org, `${documentId}:sign:${field}`) }, { deferOutbox: true });
-      access = { ...access, pkg: (await (await import('../../documents/signing/store.js')).readPackage(access.pkg.id))! };
+    const store = await import('../../documents/signing/store.js');
+    const packageId = text(object(doc.signing).package_id) || text((await signingStore().prepare("SELECT id FROM document_signing_packages WHERE organization_id=? AND document_id=? AND status IN ('open','completed') ORDER BY updated_at DESC LIMIT 1").get(this.org, documentId))?.id);
+    const existing = packageId ? await store.readPackage(packageId) : null;
+    // A resumed run may find it signed already (the worker stopped after signing): only the follow-up is left.
+    if (existing?.status !== 'completed') {
+      // In person, witnessed by the rep; otherwise the customer's own invitation, as their portal link carries it.
+      const token = this.invitations.get(documentId);
+      let access = plan.presented || !token ? await signing.presentedSigningAccess(this.org, documentId, '', await this.persona(rep)) : await signing.publicSigningAccess(token);
+      const witnessed = access.authentication === 'presenter_witnessed_in_person';
+      for (const field of access.signer.fields) {
+        if (access.pkg.receipts[field]) continue;
+        const prep = await signing.prepareSigning(access);
+        await signing.acceptSigning(access, field, {
+          value: { type: 'typed', signer_name: name }, content_hash: prep.content_hash, challenge: prep.challenge,
+          consent: { intent: true, electronic_records: true, can_access_and_retain: true, disclosure_hash: prep.disclosure.hash, ...(witnessed ? { presenter_witnessed: true } : {}) }
+        }, { ip_address: '', user_agent: 'demo history', request_id: demoId(this.org, `${documentId}:sign:${field}`) }, { deferOutbox: true });
+        access = { ...access, pkg: (await store.readPackage(access.pkg.id))! };
+      }
     }
+    if (!packageId) throw new Error('The proposal has no signing package.');
     // Executed copies are mailed by the outbox; the history mails nothing.
-    await signingStore().prepare("UPDATE document_signing_outbox SET delivered=1 WHERE package_id=? AND event_type='document.signing.deliver_copy'").run(access.pkg.id);
+    await signingStore().prepare("UPDATE document_signing_outbox SET delivered=1 WHERE package_id=? AND event_type='document.signing.deliver_copy'").run(packageId);
     await signing.drainSigningOutboxFor(this.org);
     const { ensureReceivablesForSignedDocument } = await import('../../documents/receivables.js');
     const signed = await readDocumentInstance(this.org, documentId);
@@ -502,7 +510,9 @@ class HistoryRun {
     const invoiced = new Set((await listProjectInvoices(this.org, projectId).catch(() => [] as JsonObject[])).flatMap(v => (Array.isArray(v.obligation_ids) ? v.obligation_ids : []).map(text)));
     for (const [i, inv] of plan.invoices.entries()) {
       const obligation = obligations[Math.min(i, obligations.length - 1)]!;
-      if (invoiced.has(text(obligation.id))) continue;
+      // Already invoiced, or already paid (a resumed run, or allocations replayed onto it): nothing to do here.
+      const open = Math.max(0, Math.round(Number(obligation.amount_cents) || 0) - Math.round(Number(obligation.allocated_cents) || 0));
+      if (invoiced.has(text(obligation.id)) || open <= 0) continue;
       const invoice = await this.step('invoice', () => atTime(inv.issued_at, async () => {
         const made = await createInvoice(this.org, projectId, { obligation_ids: [text(obligation.id)], issue_date: inv.issued_at.slice(0, 10), due_date: inv.due_at.slice(0, 10), notes: inv.label }, office);
         return markInvoiceDue(this.org, text(made.id), { due_at: inv.due_at }, office);
