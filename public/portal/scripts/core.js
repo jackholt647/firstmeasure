@@ -3867,7 +3867,7 @@
     // reset, then measured together, then sized: no read after a write per label.
     const fitAppLabels = (base) => {
       const labels = [...overlay.querySelectorAll('.fm-advanced-apps-grid .fm-advanced-app-open strong')];
-      const floor = Math.max(7.5, Math.round(base * 1.5) / 2);
+      const floor = Math.max(7, Math.round(base * 1.5) / 2);
       const sizeFor = (room, natural) => Math.floor(base * Math.max(0, room - 1) / natural * 2) / 2;
       labels.forEach((label) => { label.style.removeProperty('font-size'); label.classList.remove('is-wrapped'); });
       const measured = labels.map((label) => [label.scrollWidth, label.clientWidth]);
@@ -3995,6 +3995,8 @@
     }
     syncAdvancedAppLayout();
     window.setTimeout(syncAdvancedAppLayout, 220);
+    // Names are measured in the portal font, so measure again once it has loaded.
+    document.fonts?.ready?.then(() => { if (!signal.aborted) syncAdvancedAppLayout(); });
     if (focusSelector) overlay.querySelector(focusSelector)?.focus({ preventScroll:true });
     // A phone shows no focus ring but would light the first tile up.
     else if (firstRender && !window.matchMedia?.('(pointer: coarse)').matches) window.setTimeout(() => overlay.querySelector('[data-advanced-app-open]')?.focus(), 0);

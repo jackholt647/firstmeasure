@@ -4,8 +4,9 @@
 // navigation bar (FM-535), so the bar was counted twice; tiles were 1.08 times
 // as tall as wide; and an app with sub-views put its chevron in a row of its
 // own under the name. The sheet now reads the window's real inset, a tile is as
-// tall as its parts, and the chevron sits beside the name (in the corner only
-// when the name cannot fit beside it).
+// tall as its parts, and the chevron sits beside the name. GP-473: on every
+// layout (desktop too), the chevron keeps its own room beside the name instead
+// of a corner over it, and names stay on one line, shrinking to fit.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -31,21 +32,29 @@ test('a phone tile is as tall as its icon and two lines of name, not a ratio of 
   assert.match(core, /\.is-compact \.fm-advanced-app-open\{[^}]*min-height:calc\(var\(--fm-advanced-label-size,12px\) \* 2\.3\)/);
 });
 
-test('the sub-view chevron sits beside the name on phones, in the corner only for a name too long', () => {
-  const lines = compactLines(pins);
-  assert.ok(lines.some((line) => /\.has-subviews\{flex-flow:row wrap/.test(line)), 'tile lays the name and chevron out in one row');
-  const toggle = lines.find((line) => line.trim().startsWith('.fm-advanced-apps-overlay.is-compact .fm-advanced-app-subviews-toggle{'));
-  assert.match(toggle || '', /position:relative;right:auto;bottom:auto/);
-  assert.ok(lines.some((line) => /\.is-long-label \.fm-advanced-app-subviews-toggle\{position:absolute/.test(line)), 'long names give the chevron the corner');
-  assert.match(core, /tile\.classList\.add\('is-long-label'\)/);
+test('the sub-view chevron sits beside the name on every layout, never over it (GP-473)', () => {
+  const rows = pins.split('\n');
+  assert.ok(rows.some((line) => /^\s*\.fm-advanced-app-tile\.has-subviews\{[^}]*flex-flow:row wrap/.test(line)), 'tile lays the name and chevron out in one row on every layout');
+  const toggle = rows.find((line) => line.trim().startsWith('.fm-advanced-app-subviews-toggle{'));
+  assert.match(toggle || '', /position:relative/);
+  assert.doesNotMatch(toggle || '', /position:absolute|right:|bottom:/);
+  // The name gives the chevron its room, so they never overlap.
+  assert.match(pins, /\.has-subviews>\.fm-advanced-app-open\{max-width:calc\(100% - var\(--fm-advanced-chevron\)/);
+  // No fallback that puts the chevron back in the corner over a long name.
+  assert.doesNotMatch(pins, /is-long-label/);
+  assert.doesNotMatch(core, /is-long-label/);
+});
+
+test('names stay on one line and shrink to fit, never broken mid-word (GP-473)', () => {
+  assert.match(core, /\.fm-advanced-app-open strong\{[^}]*white-space:nowrap/);
+  for (const line of core.split('\n').filter((l) => l.includes('.fm-advanced-app-open strong'))) assert.doesNotMatch(line, /overflow-wrap:anywhere/);
+  // One fit pass for both layouts, measured together after one reset.
+  assert.equal(core.match(/fitAppLabels\(labelSize\);/g)?.length, 2, 'phone and desktop both fit their labels');
+  assert.match(core, /const measured = labels\.map\(\(label\) => \[label\.scrollWidth, label\.clientWidth\]\);/);
+  // Several words that would need a font below the floor wrap at a space.
+  assert.match(core, /\.fm-advanced-app-open strong\.is-wrapped\{[^}]*white-space:normal/);
 });
 
 test('a closed sub-view list adds no blank space under the last row', () => {
   assert.ok(compactLines(pins).some((line) => /:not\(\.is-expanded\):not\(:has\(:focus-visible\)\) \.fm-advanced-app-subviews\{top:auto;bottom:0\}/.test(line)));
-});
-
-test('nothing here changes the desktop sheet', () => {
-  for (const line of pins.split('\n').filter((l) => l.includes('is-long-label') || l.includes('flex-flow:row wrap'))) {
-    assert.match(line, /\.fm-advanced-apps-overlay\.is-compact /, line.trim().slice(0, 120));
-  }
 });
