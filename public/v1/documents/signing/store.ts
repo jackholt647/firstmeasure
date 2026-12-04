@@ -9,7 +9,7 @@ export function signingStore(): SqlStore {
   const next = path.resolve(process.cwd(), env.platformStorageRoot, "document-signing.sqlite");
   if (store && filename === next) return store;
   filename = next;
-  store = openSqlStore({ id: "document_signing", filename, schemaVersion: 3, initialize: async db => {
+  store = openSqlStore({ id: "document_signing", filename, schemaVersion: 4, initialize: async db => {
     await db.exec(`CREATE TABLE IF NOT EXISTS document_signing_packages (
       id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, document_id TEXT NOT NULL, snapshot_id TEXT NOT NULL,
       status TEXT NOT NULL, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -26,6 +26,8 @@ export function signingStore(): SqlStore {
     await ensureSqlColumn(db,"document_signing_outbox","attempted_at","TEXT NOT NULL DEFAULT ''");
     await ensureSqlColumn(db,"document_signing_outbox","attempts","INTEGER NOT NULL DEFAULT 0");
     await ensureSqlColumn(db,"document_signing_outbox","last_error","TEXT NOT NULL DEFAULT ''");
+    // When the row was queued: what it records happened then, however late it is delivered.
+    await ensureSqlColumn(db,"document_signing_outbox","queued_at","TEXT NOT NULL DEFAULT ''");
     // The ledger is append-only: each entry names the hash of the one before it, and
     // UNIQUE(prev_hash) refuses a fork. Settings hold the development seal authority.
     await db.exec(`CREATE TABLE IF NOT EXISTS document_signing_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -72,8 +74,8 @@ export async function resolveSigningInvitation(raw: string) {
 }
 export async function queueSigningEvent(pkg: SigningPackage, type: string, suffix: string, payload: Record<string, unknown>) {
   const id = `${pkg.id}:${type}:${suffix}`;
-  await signingStore().prepare("INSERT INTO document_signing_outbox(id,organization_id,package_id,event_type,payload_json) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING")
-    .run(id, pkg.organization_id, pkg.id, type, JSON.stringify(payload));
+  await signingStore().prepare("INSERT INTO document_signing_outbox(id,organization_id,package_id,event_type,payload_json,queued_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING")
+    .run(id, pkg.organization_id, pkg.id, type, JSON.stringify(payload), new Date().toISOString());
 }
 export async function readSigningSetting(key: string): Promise<unknown | null> {
   const row = await signingStore().prepare("SELECT value_json FROM document_signing_settings WHERE key=?").get(key);

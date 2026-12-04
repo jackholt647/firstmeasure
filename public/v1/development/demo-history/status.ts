@@ -16,6 +16,10 @@ export interface DemoHistoryStatus {
   checkpoints?: Record<string, string[]>; error?: string; result?: unknown;
   /** A repair of a finished run is going (or went): `result` is the original run's, `repair_result` the repair's. */
   repairing?: boolean; repair_result?: unknown;
+  /** The worker went away (a restart, a release), not the run's own failure: it is resumed by itself (`resumeStoppedDemoHistories`). */
+  stopped?: boolean;
+  /** How far the run had got when it was last resumed by itself: one that made no progress since is left for a person. */
+  auto_resumed_at_done?: number;
   /** `project`: demo projects have `project_` ids; missing on runs started before (they keep `demo_` ids). */
   id_scheme?: string;
 }

@@ -85,7 +85,7 @@ main().then(() => process.exit(0), async (error) => {
   try {
     const { readStatus, saveStatus } = await import('./status.js');
     const prior = await readStatus(input.orgId);
-    if (!prior.run_id || prior.run_id === input.run_id) await saveStatus(input.orgId, { ...prior, status: 'failed', finished_at: new Date().toISOString(), error: String(error?.message || error).slice(0, 500) });
+    if (!prior.run_id || prior.run_id === input.run_id) await saveStatus(input.orgId, { ...prior, status: 'failed', stopped: false, finished_at: new Date().toISOString(), error: String(error?.message || error).slice(0, 500) });
   } catch { /* the parent records the exit */ }
   process.exit(1);
 });

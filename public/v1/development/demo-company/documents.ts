@@ -55,7 +55,13 @@ async function ownCopy(ctx: PlatformAuthContext, id: string, from: string, name:
   const base = await storage.readDocumentTemplate(ctx.orgId, from) as JsonObject;
   const version = await storage.readDocumentTemplateVersion(ctx.orgId, from, Number(base.current_version || 0) || undefined) as JsonObject;
   const { preset: _preset, preset_id: _presetId, library: _library, based_on_preset: _basedOn, default: _default, default_for_type: _forType, ...metadata } = object(base.metadata);
-  await storage.createDocumentTemplate(ctx.orgId, { id, name, description, document_type: text(base.document_type) || 'proposal', tags: base.tags || [], status: 'active', definition: structuredClone(object(version.definition)), metadata: { ...metadata, demo_company: true, based_on: from } }, ctx);
+  // The library template is a roofing one: its materials recipe builds a roof (a "Roof replacement" set from the
+  // shingles) when a proposal is signed. A gutter or siding job has no roof to build, so the copy leaves it out and the
+  // job's materials are listed for its own trade.
+  const definition = structuredClone(object(version.definition));
+  const program = object(definition.program);
+  if (program.deliverables !== undefined) { const { deliverables: _deliverables, ...rest } = program; definition.program = rest; }
+  await storage.createDocumentTemplate(ctx.orgId, { id, name, description, document_type: text(base.document_type) || 'proposal', tags: base.tags || [], status: 'active', definition, metadata: { ...metadata, demo_company: true, based_on: from } }, ctx);
   return true;
 }
 
