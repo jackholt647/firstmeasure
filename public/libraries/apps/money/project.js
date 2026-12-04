@@ -572,7 +572,10 @@
         state.moneySettings ? Promise.resolve(null) : loadMoneySettings()
       ]);
       if (sequence !== state.loadSequence || requestedProjectId !== projectId() || requestedOrgId !== orgId()) return;
+      const previousRevenue = cleanText(state.summary?.project?.id) === requestedProjectId ? state.summary.project_total_cents : undefined;
       state.summary = summaryResult.summary || null;
+      // The header's Value pill reads the project value again when this project's scheduled revenue changed (GP-518).
+      if (previousRevenue !== undefined && previousRevenue !== state.summary?.project_total_cents) rootWindow.dispatchEvent(new CustomEvent('fm:money:updated', { detail:{ projectId:requestedProjectId } }));
       state.events = eventsResult.events || [];
       state.invoices = invoiceResult.invoices || [];
       state.invoiceSettings = {
