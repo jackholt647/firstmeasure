@@ -15068,7 +15068,13 @@
     "m_b74dcf2a6778d9": "All time",
     "m_63015710e25101": "Custom range",
     "m_8212469476b4d3": "Same as dashboard",
-    "m_2dcd1da8d3df64": "Could not save the period."
+    "m_2dcd1da8d3df64": "Could not save the period.",
+    "m_e17f9eaa3f43a2": "Current",
+    "m_bb31fd73cbfe3b": "Previous",
+    "m_fec172c2f71d24": "Recent",
+    "m_85984126c4b1a2": "3 months",
+    "m_6fdfbc2f933786": "6 months",
+    "m_3a0338940710cb": "12 months"
   },
   "tab-promos": {
     "m_5c4fb8df281140": "FirstMate",
