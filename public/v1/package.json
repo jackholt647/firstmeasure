@@ -15,6 +15,7 @@
     "test:capabilities": "node --experimental-sqlite --import tsx --test --test-force-exit tests/capabilities.test.ts",
     "test:channels": "node --experimental-sqlite --import tsx --test --test-force-exit tests/channels-api.test.ts tests/channels-sse.test.ts && node --test tests/channels-ui-contract.test.mjs",
     "test:audio-notes": "node --import tsx --test tests/audio-notes.test.ts tests/communications-voice.test.ts && node --test tests/channels-ui-contract.test.mjs",
+    "migrate:global-lookups": "node --experimental-sqlite --import tsx scripts/backfill-global-lookups.ts",
     "migrate:project-notes": "node --experimental-sqlite --import tsx scripts/migrate-project-notes.ts",
     "test:channels:frontend": "node --check ../libraries/platform-realtime/platform-realtime.js && node --check ../libraries/channels-api/channels-api.js && node --check ../libraries/channels-ui/channels-ui.js && node --check ../libraries/apps/channels/app.js && node --check ../libraries/apps/settings/channels.js",
     "test:chat": "node --experimental-sqlite --import tsx --test --test-force-exit tests/chat-api.test.ts",

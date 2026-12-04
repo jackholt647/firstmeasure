@@ -4,7 +4,7 @@ import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import {
   deleteDocument,
   listDocuments,
-  listOrganizations,
+  listOrganizationIdsWithDocuments,
   readDocument,
   upsertDocument,
   type JsonObject
@@ -479,12 +479,9 @@ export async function runAutopayTick(options: { now?: Date } = {}) {
   running = true;
   try {
     let organizations = 0;
-    for (const organization of await listOrganizations()) {
-      const orgId = cleanText(asObject(organization).id);
+    // Only organizations with enrollments do provider work: one query names them, in listOrganizations order.
+    for (const orgId of await listOrganizationIdsWithDocuments(PAYMENT_AUTOPAY_COLLECTION)) {
       if (!orgId) continue;
-      // Cheap pre-check: only orgs with enrollments do provider work.
-      const enrollments = await listDocuments(orgId, PAYMENT_AUTOPAY_COLLECTION).catch(() => []);
-      if (!enrollments.length) continue;
       organizations += 1;
       await runAutopayForOrganization(orgId, options).catch(() => null);
     }

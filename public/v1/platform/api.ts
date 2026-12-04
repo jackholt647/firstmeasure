@@ -102,6 +102,8 @@ import {
   type PlatformAuthContext
 } from "./auth.js";
 import { PlatformError } from "./errors.js";
+import { LOOKUP_KINDS, lookupTokenKey } from "./lookup_keys.js";
+import { lookupOrScan } from "./lookups.js";
 import { NEW_ORGANIZATION_APP_OFFERS, isOfferableApp, offerableAppIds, offeredAppIds } from './app-experience/offers.js';
 import { startOfferedApp } from './app-experience/activation.js';
 import { requestPrincipal, systemPrincipal, type Principal } from "./security/principal.js";
@@ -6237,41 +6239,69 @@ async function updateCustomerPortalRecord(orgId: string, projectId: string, inpu
   };
 }
 
-async function findCustomerPortalByUuid(uuid: string, preview: boolean): Promise<CustomerPortalResolution> {
+export async function findCustomerPortalByUuid(uuid: string, preview: boolean): Promise<CustomerPortalResolution> {
   const target = cleanText(uuid);
   if (!target) throw badRequest("invalid_portal", "A portal id is required.");
   const guestHash = !preview && target.startsWith(PORTAL_GUEST_TOKEN_PREFIX) ? portalGuestTokenHash(target) : "";
   let unavailableGuest = false;
-  // One lookup across organizations: a portal link does not name its organization. Only a guest token needs every
-  // portal (it is matched by hash against each portal's guest links).
-  const candidates = await listDocumentsAcrossOrganizations(
-    CUSTOMER_PORTAL_COLLECTION,
-    guestHash ? undefined : { field: preview ? "preview_uuid" : "public_uuid", value: target }
-  );
-  for (const { orgId, document: doc } of candidates) {
-    const data = asObject(doc.data);
-    const match = preview ? cleanText(data.preview_uuid) : cleanText(data.public_uuid);
-    if (match === target) return { orgId, document: doc, data, access_mode: "owner" };
-    if (guestHash) {
-      const guest = normalizePortalGuestLinks(data.guest_links).find((item) => {
-        return [item.token_hash, ...normalizeStringArray(item.token_hashes)].some((hash) => {
-          const left = Buffer.from(hash, "hex");
-          const right = Buffer.from(guestHash, "hex");
-          return left.length === right.length && timingSafeEqual(left, right);
+  const resolve = (candidates: Array<{ orgId: string; document: Awaited<ReturnType<typeof readDocument>> }>): CustomerPortalResolution | null => {
+    for (const { orgId, document: doc } of candidates) {
+      const data = asObject(doc.data);
+      const match = preview ? cleanText(data.preview_uuid) : cleanText(data.public_uuid);
+      if (match === target) return { orgId, document: doc, data, access_mode: "owner" };
+      if (guestHash) {
+        const guest = normalizePortalGuestLinks(data.guest_links).find((item) => {
+          return [item.token_hash, ...normalizeStringArray(item.token_hashes)].some((hash) => {
+            const left = Buffer.from(hash, "hex");
+            const right = Buffer.from(guestHash, "hex");
+            return left.length === right.length && timingSafeEqual(left, right);
+          });
         });
-      });
-      if (guest) {
-        const expiresAt = cleanText(guest.expires_at);
-        if (cleanText(guest.revoked_at) || portalGuestLinkIsExpired(expiresAt)) {
-          unavailableGuest = true;
-          continue;
+        if (guest) {
+          const expiresAt = cleanText(guest.expires_at);
+          if (cleanText(guest.revoked_at) || portalGuestLinkIsExpired(expiresAt)) {
+            unavailableGuest = true;
+            continue;
+          }
+          return { orgId, document: doc, data, access_mode: "guest", guest };
         }
-        return { orgId, document: doc, data, access_mode: "guest", guest };
       }
     }
-  }
-  if (unavailableGuest) throw forbidden("portal_share_unavailable", "This shared portal link has expired or been revoked.");
-  throw forbidden("portal_not_found", "The requested customer portal could not be found.");
+    return null;
+  };
+  const refuse = (): never => {
+    if (unavailableGuest) throw forbidden("portal_share_unavailable", "This shared portal link has expired or been revoked.");
+    throw forbidden("portal_not_found", "The requested customer portal could not be found.");
+  };
+  // A portal link does not name its organization: the lookup index does (platform/lookup_keys.ts), for the portal's
+  // own id, its preview id and each guest link. The stored portal is still checked against the link, exactly as the
+  // read of every organization's portals checked it.
+  return lookupOrScan<CustomerPortalResolution>({
+    name: "customer_portal",
+    keys: [
+      { kind: preview ? LOOKUP_KINDS.portalPreviewUuid : LOOKUP_KINDS.portalUuid, key: lookupTokenKey(target) },
+      ...(guestHash ? [{ kind: LOOKUP_KINDS.portalGuest, key: guestHash }] : [])
+    ],
+    match: async (rows) => {
+      const candidates: Array<{ orgId: string; document: Awaited<ReturnType<typeof readDocument>> }> = [];
+      const seen = new Set<string>();
+      for (const row of rows) {
+        if (seen.has(`${row.orgId}
+${row.recordId}`)) continue;
+        seen.add(`${row.orgId}
+${row.recordId}`);
+        const document = await readDocument(row.orgId, CUSTOMER_PORTAL_COLLECTION, row.recordId).catch(() => null);
+        if (document) candidates.push({ orgId: row.orgId, document });
+      }
+      return resolve(candidates);
+    },
+    // Only a guest token needs every portal (it is matched by hash against each portal's guest links).
+    scan: async () => resolve(await listDocumentsAcrossOrganizations(
+      CUSTOMER_PORTAL_COLLECTION,
+      guestHash ? undefined : { field: preview ? "preview_uuid" : "public_uuid", value: target }
+    )) || refuse(),
+    miss: refuse
+  });
 }
 
 function requirePortalOwner(found: CustomerPortalResolution) {

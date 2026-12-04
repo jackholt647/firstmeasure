@@ -14,7 +14,7 @@ import {
   type JsonObject
 } from "../platform/storage.js";
 import { defaultPricebookTemplate } from "../pricebook/template.js";
-import { listPricebookManifests, readCatalog, readManifest } from "../pricebook/storage.js";
+import { listOrganizationPricebookManifests, readCatalog, readManifest } from "../pricebook/storage.js";
 import { enrichedProposalScopePieces, normalizeScopeItem, resolveScopeItemVariation, scopeItemSelected } from "../proposals/scope.js";
 import { readScopeTemplate, readScopeTemplateVersion } from "../scopes/storage.js";
 import { emitWorkEvent } from "../work/engine.js";
@@ -253,7 +253,7 @@ async function patchProjectMaterialRefs(orgId: string, projectId: string, listId
 }
 
 async function resolveDefaultPricebookId(orgId: string) {
-  const manifests = await listPricebookManifests().catch(() => []);
+  const manifests = await listOrganizationPricebookManifests(orgId).catch(() => []);
   const activeForOrg = manifests.find((manifest) => {
     const organizationRef = asObject(manifest.organization_ref);
     return cleanText(organizationRef.id) === orgId && cleanText(manifest.status || "active") === "active";

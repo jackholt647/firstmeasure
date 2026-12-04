@@ -22,6 +22,8 @@ import {
   type JsonObject
 } from "../platform/storage.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
+import { LOOKUP_KINDS, lookupTokenKey } from "../platform/lookup_keys.js";
+import { lookupOrScan } from "../platform/lookups.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { sendOrganizationTransactionalEmail } from "../email/organization_outbound.js";
 import { env } from "../src/config/env.js";
@@ -1537,20 +1539,39 @@ export async function listProposalEvents(orgId: string, proposalIdValue: string)
 export async function findPublicProposalSnapshot(publicToken: string) {
   const token = cleanText(publicToken);
   if (!token) throw notFound("proposal_snapshot_not_found", "Proposal snapshot was not found.");
-  const orgs = await listOrganizations();
-  for (const org of orgs) {
-    const orgId = cleanText(asObject(org).id);
-    if (!orgId) continue;
-    const snapshots = await listDocuments(orgId, PROPOSAL_SNAPSHOT_COLLECTION).catch(() => []);
-    for (const doc of snapshots) {
-      const snapshot = snapshotDocumentView(doc);
-      const delivery = asObject(snapshot.delivery);
-      if (cleanText(delivery.public_token) === token || cleanText(doc.metadata && asObject(doc.metadata).public_token) === token) {
-        return { orgId, snapshot };
+  const matching = (doc: Parameters<typeof snapshotDocumentView>[0]) => {
+    const snapshot = snapshotDocumentView(doc);
+    const delivery = asObject(snapshot.delivery);
+    return cleanText(delivery.public_token) === token || cleanText(doc.metadata && asObject(doc.metadata).public_token) === token ? snapshot : null;
+  };
+  // The link does not name its organization: the lookup index does (platform/lookup_keys.ts). The stored snapshot
+  // is still checked against the link, exactly as the scan of every organization checked it.
+  return lookupOrScan<{ orgId: string; snapshot: ReturnType<typeof snapshotDocumentView> }>({
+    name: "proposal_snapshot",
+    keys: [{ kind: LOOKUP_KINDS.proposalToken, key: lookupTokenKey(token) }],
+    match: async (rows) => {
+      for (const row of rows) {
+        const doc = await readDocument(row.orgId, PROPOSAL_SNAPSHOT_COLLECTION, row.recordId).catch(() => null);
+        const snapshot = doc && matching(doc);
+        if (snapshot) return { orgId: row.orgId, snapshot };
       }
-    }
-  }
-  throw notFound("proposal_snapshot_not_found", "Proposal snapshot was not found.");
+      return null;
+    },
+    scan: async () => {
+      const orgs = await listOrganizations();
+      for (const org of orgs) {
+        const orgId = cleanText(asObject(org).id);
+        if (!orgId) continue;
+        const snapshots = await listDocuments(orgId, PROPOSAL_SNAPSHOT_COLLECTION).catch(() => []);
+        for (const doc of snapshots) {
+          const snapshot = matching(doc);
+          if (snapshot) return { orgId, snapshot };
+        }
+      }
+      throw notFound("proposal_snapshot_not_found", "Proposal snapshot was not found.");
+    },
+    miss: () => { throw notFound("proposal_snapshot_not_found", "Proposal snapshot was not found."); }
+  });
 }
 
 export async function recordPublicProposalView(publicToken: string, input: JsonObject = {}) {
