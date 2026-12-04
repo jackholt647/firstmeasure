@@ -1087,6 +1087,7 @@
         syncScheduleRoute({ scheduleType:scheduleTypeRouteValue() }, { history:'replace', source:'schedule-preferences', ownedKeys:['scheduleType'] });
       }
       if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
+      restoreHiddenDepartments(prefs);
     }
   }
   /* Saves the signed-in person's own scheduling view settings (their own
@@ -1434,6 +1435,21 @@
   // GP-58: the department chips filter between real departments. An organization with none has no chips (not even
   // 'No department', which then means every event), so nothing is filtered out where nothing could turn it back on.
   // 'No department' is offered only beside them and while some event has no department: otherwise it filters nothing.
+  // GP-494: the department chips (Sales, Production, other departments, No
+  // department) are remembered like the Show chips: in the link and in the
+  // person's own scheduling preferences.
+  function rememberShownSchedules(){
+    scheduleMode = showSalesSchedule ? 'sales' : (showProductionSchedule ? 'production' : 'sales');
+    scheduleStateTouched = true;
+    const typesValue = scheduleTypeRouteValue();
+    persistSchedulePreference({ types:typesValue || '', hidden_departments:[...hiddenAppointmentDepartments] });
+    syncScheduleRoute({ scheduleType:typesValue }, { history:'replace', source:'schedule-type', ownedKeys:['scheduleType'] });
+  }
+  function restoreHiddenDepartments(prefs){
+    if (!Array.isArray(prefs.hidden_departments)) return;
+    hiddenAppointmentDepartments.clear();
+    prefs.hidden_departments.map(clean).filter(Boolean).forEach((id) => hiddenAppointmentDepartments.add(id));
+  }
   function departmentFiltersOffered(){return schedulingDepartments().length>0;}
   function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length));}
   function departmentVisible(id){if(!departmentFiltersOffered())return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
@@ -11370,11 +11386,12 @@
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
       const id=button.dataset.appointmentDepartment;
       if(id==='sales')showSalesSchedule=!showSalesSchedule;else if(id==='production')showProductionSchedule=!showProductionSchedule;else if(id==='other')showOtherSchedule=!showOtherSchedule;else if(hiddenAppointmentDepartments.has(id))hiddenAppointmentDepartments.delete(id);else hiddenAppointmentDepartments.add(id);
+      rememberShownSchedules();
       render();
     });
     bound.all('[data-department-group]').forEach(button=>button.onclick=()=>{
       const members=schedulingDepartments().filter(d=>d.group_id===button.dataset.departmentGroup);const hide=members.every(d=>departmentVisible(d.id));
-      members.forEach(d=>{if(d.id==='sales')showSalesSchedule=!hide;else if(d.id==='production')showProductionSchedule=!hide;else if(hide)hiddenAppointmentDepartments.add(d.id);else hiddenAppointmentDepartments.delete(d.id);});render();
+      members.forEach(d=>{if(d.id==='sales')showSalesSchedule=!hide;else if(d.id==='production')showProductionSchedule=!hide;else if(hide)hiddenAppointmentDepartments.add(d.id);else hiddenAppointmentDepartments.delete(d.id);});rememberShownSchedules();render();
     });
     bound.one('[data-mobile-view-menu]')?.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -12508,6 +12525,7 @@
     let restoredFromPreference = false;
     const prefs = schedulePreferences();
     if (typeof prefs.rail_open === 'boolean' && railChoice === null) railChoice = prefs.rail_open;
+    restoreHiddenDepartments(prefs);
     routeNamedView = scheduleViewAllowed(route.scheduleView);
     if (routeNamedView) {
       viewMode = route.scheduleView;
