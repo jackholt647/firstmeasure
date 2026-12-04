@@ -187,7 +187,7 @@
   .fmc-bar i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--fmc-accent-bg,rgba(255,255,255,.22));color:var(--fmc-accent-fg,currentColor);box-shadow:0 0 0 2px var(--fmc-accent-ring,transparent);font-size:13px}
   .fmc-bar:active{transform:scale(.98);filter:brightness(.94)}
   .fmc-bar:focus-visible{outline:3px solid var(--fmc-accent-bg,var(--primary,#d93025));outline-offset:2px}
-  .fmc-bar[hidden],.fmc-host.fmc-open>.fmc-bar{display:none}
+  .fmc-bar[hidden],.fmc-host.fmc-open>.fmc-bar,.fmc-host.fmc-host-desktop>.fmc-bar{display:none}
   .fmc-shell{--fmc-safe:var(--fm-safe-bottom,env(safe-area-inset-bottom,0px));position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;background:#000;color:#fff;overflow:hidden;clip-path:inset(calc(100% - 54px - var(--fmc-safe)) 10px calc(10px + var(--fmc-safe)) 10px round 16px);opacity:0;pointer-events:none;transition:clip-path .36s cubic-bezier(.2,.8,.2,1),opacity .18s ease}
   .fmc-shell.open{clip-path:inset(0 0 0 0 round 0);opacity:1;pointer-events:auto}
   .fmc-shell.cover{--fmc-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px));--fmc-safe:var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px));position:fixed;z-index:2147483300;padding-top:var(--fmc-top)}
@@ -1593,6 +1593,14 @@
     bar.style.setProperty('--fmc-accent-ring', 'transparent');
   }
 
+  // The bar is for taking photos on a phone. A narrow frame on a computer (a docked project pane, GP-501) is not
+  // one: the device has a touch screen, or the whole browser window is phone-width.
+  function phoneDevice(){
+    const touch = root.matchMedia?.('(pointer: coarse)'), top = (() => { try { return root.top.matchMedia?.(MOBILE); } catch (_) { return null; } })() || root.matchMedia?.(MOBILE);
+    const queries = [touch, top].filter(Boolean);
+    return { matches: () => queries.some((query) => query.matches), watch(fn){ queries.forEach((query) => query.addEventListener?.('change', fn)); return () => queries.forEach((query) => query.removeEventListener?.('change', fn)); } };
+  }
+
   function mount(host, options = {}){
     if (!host) throw new Error('FirstMateCamera.mount needs a host element.');
     styles();
@@ -1612,6 +1620,9 @@
     const repaint = () => paintBar(bar);
     repaint();
     root.addEventListener('fm:theme:updated', repaint);
+    const device = phoneDevice(), placeBar = () => host.classList.toggle('fmc-host-desktop', !device.matches());
+    placeBar();
+    const unwatch = device.watch(placeBar);
     return {
       element: session.shell, bar,
       open: () => session.show(),
@@ -1620,7 +1631,7 @@
       entries: () => session.entries(),
       setMode: (mode) => session.setMode(mode),
       repaint,
-      destroy(){ root.removeEventListener('fm:theme:updated', repaint); session.destroy(); bar.remove(); host.classList.remove('fmc-host', 'fmc-open'); }
+      destroy(){ root.removeEventListener('fm:theme:updated', repaint); unwatch(); session.destroy(); bar.remove(); host.classList.remove('fmc-host', 'fmc-open', 'fmc-host-desktop'); }
     };
   }
 

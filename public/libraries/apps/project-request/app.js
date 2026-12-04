@@ -5061,6 +5061,8 @@ window.PlatformCommerce.onReady(async function(){
     // The order pages hold the form, so nothing opens the tray over them by itself: opening it focused its close
     // button and closing it again at once left nothing focused, which shut the phone's keyboard on every letter typed.
     if(open && !options.user && detailsTraySheet() && (shouldUseMobileOrderPagination() || overlay.classList.contains('mobile-order')))open=false;
+    // A docked pane shows its tab alone: the tray belongs to the window around it, beside every pane (GP-501).
+    if(projectContentPane)open=false;
     const sheet=detailsTraySheet();overlay.classList.toggle('details-tray-sheet',sheet);
     syncDetailsTrayTop();
     if(open)placeOverviewDetails();
