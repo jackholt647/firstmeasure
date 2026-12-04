@@ -5,7 +5,8 @@ import { gatedAccounts, experimentalAdmin, requireAdminOrigin } from "../signup-
 import { sandboxStore } from "../signup-sandbox/storage.js";
 import { SUITE_LAYERS } from "../config-library/kinds/signup_suite_preset.js";
 import { JOURNEY_VARIABLE_LAYERS, journeyVariables } from "../signup-journey/variables.js";
-import { deleteInstance, LAUNCH_LAYERS, launch, listInstances, listPresets, planLaunch, readInstance, snapshotPreset } from "./service.js";
+import { COMPANY_PROFILES, TRADES } from "./company-profiles.js";
+import { deleteInstance, LAUNCH_LAYERS, LOGO_MAX_BYTES, launch, listInstances, listPresets, planLaunch, readInstance, snapshotPreset } from "./service.js";
 
 /**
  * The Signup Suite (docs/architecture/signup-journey.md), mounted at /v1/signup-suite. Development only, guarded like
@@ -53,6 +54,10 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
       setups: listExperiences().filter((definition) => definition.scope === "organization" && definition.kind !== "announcement").map((definition) => ({ id: definition.id, title: definition.title.text, tab: definition.tab || null })),
       workflows,
       presets: await listPresets(),
+      // The Fully set up launch's company profiles and trade toggles (company-profiles.ts), and the logo limit.
+      company_profiles: COMPANY_PROFILES.map(({ id, label, description, trades, default: isDefault }) => ({ id, label, description, trades, default: isDefault === true })),
+      trades: TRADES,
+      logo_max_bytes: LOGO_MAX_BYTES,
       instances: await listInstances(),
       csrf_cookie: `${env.platformSessionCookieName}_csrf`
     };
@@ -60,13 +65,14 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   app.get("/presets", async () => ({ ok: true, presets: await listPresets() }));
   // What a launch would do, without doing it (the preset chain with the launch's own data laid over it).
   app.post("/launch/plan", async (request) => ({ ok: true, ...(await planLaunch(body(request))) }));
-  // { layer: "signup" | "org" | "configured", preset_id?, workflow_id?, incoming?, signup?, setup?, label? }
-  app.post("/launch", async (request, reply) => {
+  // { layer: "signup" | "org" | "configured", preset_id?, workflow_id?, incoming?, signup?, setup?, label?, organization? }
+  // A logo comes in the body (base64, at most 4 MB), hence the larger limit.
+  app.post("/launch", { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
     const result = await launch(body(request));
     setPlatformAuthCookies(request, reply, result.authContext.sessionId, result.authContext.csrfToken);
     await rememberPlatformAccount(request, reply, result.authContext);
     const { password: _password, ...instance } = result.testOrg;
-    return { ok: true, instance, redirect: result.redirect, setup_report: result.setup_report, auth: publicAuthContext(result.authContext) };
+    return { ok: true, instance, redirect: result.redirect, setup_report: result.setup_report, ...(result.org_name ? { org_name: result.org_name, name_suffixed: result.name_suffixed } : {}), auth: publicAuthContext(result.authContext) };
   });
   app.get("/instances", async () => ({ ok: true, instances: await listInstances() }));
   app.get("/instances/:id", async (request) => ({ ok: true, ...(await readInstance(param(request, "id"))) }));

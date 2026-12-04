@@ -95,7 +95,7 @@ by hand until the website sends it (a tracking token later).
   made from. Save presets with the CLI, from an instance in the Suite
   ("save as preset"), or in code by exporting the snapshot.
 - **Launch** (`POST /v1/signup-suite/launch`,
-  `{layer, preset_id?, workflow_id?, incoming?, signup?, setup?, label?}`;
+  `{layer, preset_id?, workflow_id?, incoming?, signup?, setup?, label?, organization?}`;
   the launch's own data is laid over the preset chain):
   - `signup`: the organization is made from the configuration, signup starts
     with the incoming dataset, and the person walks the configuration's
@@ -106,8 +106,37 @@ by hand until the website sends it (a tracking token later).
     actions, landing in a set-up app.
   Flags set by a launch are recorded with the source
   `signup_suite:<preset id>`.
+  - `organization` (`org` and `configured`): `name`, the organization's own
+    name instead of a random one. Names are unique: a name in use (compared
+    without case or extra spaces) gets " 2", " 3"..., and the response's
+    `org_name` and `name_suffixed` say so. `logo`
+    (`{filename, content_type, data_base64}`, at most 4 MB) is stored where
+    the onboarding wizard's branding page stores it (`portalUploadLogo`:
+    `branding.logo`), and `colors` (`primary`, `secondary`), read from it in
+    the browser with `libraries/logo-colors` (the wizard's reading), become
+    the brand colors, so the theme follows the logo as after a real signup.
+  - **Company profile and trades** (`configured`): `setup.synthetic.profile`
+    names a company profile and `setup.synthetic.trades` turns each trade
+    (`roofing`, `gutters`, `siding`) on or off, any combination including
+    all off; left out, the default profile with every trade on. Profiles are
+    data in `signup-suite/company-profiles.ts` (one now,
+    `roofing_with_subs`, "Roofing company — subs for gutters and siding");
+    another profile is another entry. Both are passed to
+    `generateSyntheticData`, which builds the company for them; a preset may
+    store them, and a launch's own trades are laid over the preset's one by
+    one.
+  - **Nothing left to play** (`configured`): after setups, synthetic data and
+    setup actions, every guided experience (setups, tab tours, tutorials,
+    announcements) is recorded as finished for the organization and for every
+    user it has (`finishEveryGuide`, [guided experiences](guided-experiences.md)),
+    whether or not they could see it today, so opening any tab plays nothing.
+    No completion action runs and no event is recorded. Apps the
+    organization was only offered still show their welcome until started: a
+    preset that wants every app on sets `signup.app_offers: []`.
   On the Suite page each launch offers only presets of its own layer, as
-  buttons; the sandbox configuration comes from the preset unless changed
+  buttons, starting on the one tagged `default` (the Fully set up default is
+  `demo_roofing_company`, the demo roofing company: every offered app
+  started, all synthetic categories); the sandbox configuration comes from the preset unless changed
   under Advanced. The Suite page's Launch button (top right of the launch form) opens the
   launched organization in a new tab and leaves the Suite tab as it was
   (GP-280); Open on an instance also opens a new tab.

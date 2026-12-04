@@ -10,6 +10,7 @@ import { withSyntheticBatch, sampleId } from './fixtures.js';
 
 import { batchProjects, companyContacts, companyProjects, companyEquipment, companyChannels } from './roofing-company.js';
 import { ROOFING_PEOPLE, seedRoofingPeople } from './roofing-people.js';
+import { companyProfile, DEFAULT_COMPANY_PROFILE, TRADES } from '../signup-suite/company-profiles.js';
 
 export const COMPANIES = [{ id: 'roofing', label: 'Roofing & exteriors' }];
 export const CATEGORIES = [
@@ -24,7 +25,10 @@ export const CATEGORIES = [
  { id: 'communication', label: 'Communication', description: 'Sample inbox messages and channel replies', icon: 'fa-comments' }
 ];
 const selection = z.object(Object.fromEntries(CATEGORIES.map(c => [c.id, z.boolean().default(true)]))).strict();
-const inputSchema = z.object({ company: z.literal('roofing').default('roofing'), categories: selection, amount: z.number().int().min(1).max(10).default(1), request_id: z.string().uuid().optional() }).strict();
+// `profile` and `trades` come from the Signup Suite's Fully set up launch (signup-suite/company-profiles.ts): which kind
+// of company to build and which of its trades are on (each defaults to on; all off is allowed).
+const tradesSchema = z.object(Object.fromEntries(TRADES.map(t => [t.id, z.boolean().default(true)]))).strict().default({});
+const inputSchema = z.object({ company: z.literal('roofing').default('roofing'), profile: z.string().refine(id => !!companyProfile(id), 'Unknown company profile.').default(DEFAULT_COMPANY_PROFILE), trades: tradesSchema, categories: selection, amount: z.number().int().min(1).max(10).default(1), request_id: z.string().uuid().optional() }).strict();
 const metadata = { synthetic: true, source: 'development_tools', version: 1 };
 export async function requireDevelopmentOrganization(ctx: PlatformAuthContext) {
  if (env.isProduction || env.dataEnvironment !== 'development') throw sandboxError(404, 'not_found', 'Not found.');

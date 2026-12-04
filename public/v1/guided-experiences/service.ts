@@ -405,6 +405,32 @@ export async function markGuidedCompleted(ctx: PlatformAuthContext, experienceId
 }
 
 /**
+ * Development (the Signup Suite's Fully set up launch, signup-suite/service.ts): records every guided experience as
+ * finished, so an organization launched as long in use plays no setup, tour, tutorial or announcement anywhere. An
+ * organization experience is finished for the organization; a person's for each of `userIds`. Every definition is
+ * finished, whether or not someone could play it today, so turning an app on later shows nothing either. No completion
+ * action runs (what a setup would have written is the launch's own business) and no event is recorded: progress alone
+ * decides what plays, and the analytics stay free of launches. A row already finished is left as it is.
+ */
+export async function finishEveryGuide(ctx: PlatformAuthContext, userIds: string[]) {
+  ensureGuidedDefinitions();
+  const people = [...new Set([ctx.userId, ...userIds].map(text).filter(Boolean))];
+  const chooser = await chooserContext(ctx);
+  const rows = await listProgress(ctx.orgId, ["", ...people]);
+  let finished = 0;
+  for (const definition of listExperiences()) {
+    for (const subject of definition.scope === "organization" ? [""] : people) {
+      const progress = rows.find((row) => row.experience_id === definition.id && row.subject_id === subject) || null;
+      if (progress && progress.status !== "started") continue;
+      const choice = chooseVariant(definition, { ...chooser, person: { ...chooser.person, id: subject || ctx.userId } }, progress?.variant_id || undefined);
+      await writeProgress(ctx.orgId, subject, definition.id, { experience_version: definition.version, variant_id: choice?.variant.id || definition.variants[0]?.id || "", bucket: choice?.bucket ?? 0, status: "completed", userId: ctx.userId });
+      finished++;
+    }
+  }
+  return { finished, experiences: listExperiences().length, people: people.length };
+}
+
+/**
  * Writes an agentic setup's scripted turn into the person's own project conversation, so the agent tray it hands
  * off to already holds it: the person's choice (what they picked, as plain text) and the step's programmatic
  * messages. No model is called.
