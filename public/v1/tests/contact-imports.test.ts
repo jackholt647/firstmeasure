@@ -401,6 +401,11 @@ test("typed contact references, defaults, managed tags and required media are en
  assert.equal(twoPhones[0].custom_field_values.secondary_phone,"(650) 555-0199");
  await assert.rejects(create("badSecondaryPhone",{custom_field_values:{secondary_phone:"not a phone"}}),/valid phone/);
  await assert.rejects(create("badPhoneLabel",{custom_field_values:{primary_phone_label:"fax"}}),/Primary Phone Label/);
+ // GP-510: "Other" relationships are a list of linked contacts, each with its own label, and read back like the rest.
+ await create("brother",{custom_field_values:{relationships:{other:[{contact_id:"c_person",label:"Brother"},{contact_id:"c_company",label:"Accountant"}]}}});
+ const brother=await client.request("GET",`/v1/platform/organizations/${orgId}/contacts/c_brother`);
+ assert.deepEqual(brother.contact.custom_field_values.relationships.other.map((row:any)=>row.label),["Brother","Accountant"]);
+ await assert.rejects(create("unlabelled",{custom_field_values:{relationships:{other:[{contact_id:"c_person"}]}}}),/Other relationships/);
  await saveBranchModule(orgId,"default","custom_fields",{data:{fields:fields.map(f=>({...f,required:f.path==="relationships.employer"}))}});
  await assert.rejects(create("required",{}),/Employer is required/);
  await upsertDocument(orgId,"projects",{id:"person_job",data:{title:"Job"}});
