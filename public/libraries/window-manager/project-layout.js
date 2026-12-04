@@ -47,8 +47,19 @@
 .r-overlay.project-layout-prototype .r-mobile-project-title,.r-overlay.project-layout-prototype .r-mobile-left-tray-scrim,.r-overlay.project-layout-prototype .r-mobile-default-info-tray-scrim{display:none!important}
 .r-project-docked-pane{display:flex;flex:1 1 0;min-width:320px;min-height:0;position:relative;overflow:hidden;background:#fff}
 .r-project-docked-pane iframe{display:block;border:0;width:100%;height:100%;min-width:0}
-.r-project-pane-status{position:absolute;inset:0;display:grid;place-content:center;gap:12px;background:#fff;color:#667085;font:13px Arial,sans-serif;text-align:center}
-.r-project-pane-status[hidden]{display:none}.r-project-pane-status button{padding:8px;border:1px solid #d0d5dd;border-radius:6px;background:#fff;cursor:pointer}
+/* The pane's placeholder while its document opens: the portal's loader (spinner and label, fonts.css's family, never
+ * a font set here) and a secondary Close pane that only shows once the wait is noticeable, or at once on a failure. */
+.r-project-pane-status{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;background:#fff;color:#475467;font-size:14px;font-weight:500;line-height:1.5;text-align:center}
+.r-project-pane-status[hidden]{display:none}
+.r-project-pane-status::before{content:'';width:28px;height:28px;box-sizing:border-box;border:3px solid #e4e7ec;border-top-color:var(--primary,#d93025);border-radius:50%;animation:project-pane-spin .8s linear infinite}
+.r-project-pane-status[data-state=failed]::before{display:none}
+.r-project-pane-status>span{max-width:320px}
+.r-project-pane-status button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:8px 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font-size:13px;font-weight:600;line-height:1.2;box-shadow:0 1px 2px #1018280d;cursor:pointer;animation:project-pane-fade .2s ease-out 3s backwards;transition:background .15s ease,border-color .15s ease}
+.r-project-pane-status:is([data-state=slow],[data-state=failed]) button{animation:none}
+.r-project-pane-status button:hover{background:#f9fafb;border-color:#98a2b3}
+.r-project-pane-status button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+@keyframes project-pane-spin{to{transform:rotate(360deg)}}@keyframes project-pane-fade{from{opacity:0;visibility:hidden}to{opacity:1;visibility:visible}}
+@media(prefers-reduced-motion:reduce){.r-project-pane-status::before,.r-project-pane-status button{animation:none}}
 .r-project-divider{flex:0 0 6px;width:6px;min-height:0;padding:0;border:0;background:#d0d5dd;cursor:col-resize;touch-action:none;position:relative}
 .r-project-divider:hover,.r-project-divider:focus-visible{background:#98a2b3;outline:2px solid #344054;outline-offset:-2px}
 .r-project-body.resizing iframe{pointer-events:none}.r-project-body.resizing{user-select:none}
@@ -104,10 +115,10 @@ html.project-content-pane .r-overlay.project-layout-prototype .r-contact-context
       let item=find(id);
       if(!item){
         const token=crypto.randomUUID(),element=document.createElement('section'),frame=document.createElement('iframe'),status=document.createElement('div'),message=document.createElement('span'),close=document.createElement('button');
-        element.className='r-project-docked-pane';element.dataset.projectPane=id;frame.name='fm-project-pane:'+token;frame.title=tabLabel(id);frame.setAttribute('allow','clipboard-write; microphone; camera; fullscreen');status.className='r-project-pane-status';message.textContent=(globalThis.PlatformLanguage?.text("window-manager","opening_tab","Opening {tab}…",{tab:tabLabel(id)}) ?? `Opening ${tabLabel(id)}…`);close.type='button';close.textContent=(globalThis.PlatformLanguage?.text("window-manager","close_pane","Close pane") ?? "Close pane");status.append(message,close);element.append(frame,status);body.append(element);
+        element.className='r-project-docked-pane';element.dataset.projectPane=id;frame.name='fm-project-pane:'+token;frame.title=tabLabel(id);frame.setAttribute('allow','clipboard-write; microphone; camera; fullscreen');status.className='r-project-pane-status';status.setAttribute('role','status');message.textContent=(globalThis.PlatformLanguage?.text("window-manager","opening_tab","Opening {tab}…",{tab:tabLabel(id)}) ?? `Opening ${tabLabel(id)}…`);close.type='button';close.textContent=(globalThis.PlatformLanguage?.text("window-manager","close_pane","Close pane") ?? "Close pane");status.append(message,close);element.append(frame,status);body.append(element);
         item={token,tab:id,element,frame,status,project:getProject(),weight:1,changed:updateSelection,focus:()=>{focused=item;},remove:()=>remove(item)};close.onclick=e=>{e.preventDefault();e.stopPropagation();item.remove();};element.addEventListener('pointerdown',()=>{focused=item;});children.set(token,item);order.push(item);
         const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('projectPane',token);frame.src=url.href;
-        item.timer=setTimeout(()=>{message.textContent=(globalThis.PlatformLanguage?.text("window-manager","pane_slow","This pane is taking longer to load. You can close it and try again.") ?? "This pane is taking longer to load. You can close it and try again.");},45000);
+        item.timer=setTimeout(()=>{status.dataset.state='slow';message.textContent=(globalThis.PlatformLanguage?.text("window-manager","pane_slow","This pane is taking longer to load. You can close it and try again.") ?? "This pane is taking longer to load. You can close it and try again.");},45000);
       }
       order=order.filter(p=>p!==item);side==='left'?order.unshift(item):order.push(item);arrange();
     }
@@ -160,7 +171,7 @@ html.project-content-pane .r-overlay.project-layout-prototype .r-contact-context
       if(item.tab!==tab)openTab(item);
     }).catch(()=>{
       if(item.closed||item.version!==version)return;
-      clearTimeout(item.timer);item.status.querySelector('span').textContent=(globalThis.PlatformLanguage?.text("window-manager","pane_open_failed","Unable to open this tab. Close the pane and try again.") ?? "Unable to open this tab. Close the pane and try again.");
+      clearTimeout(item.timer);item.status.dataset.state='failed';item.status.setAttribute('role','alert');item.status.querySelector('span').textContent=(globalThis.PlatformLanguage?.text("window-manager","pane_open_failed","Unable to open this tab. Close the pane and try again.") ?? "Unable to open this tab. Close the pane and try again.");
     });
   }
   function ready(token,child,api){
@@ -174,11 +185,11 @@ html.project-content-pane .r-overlay.project-layout-prototype .r-contact-context
   function frame(container,{project,tab='map',options={},label='',loading='',onReady,onClosed}={}){
     if(!project||!container)throw Error('A project pane needs a project and a place to show it.');
     const token=crypto.randomUUID(),element=document.createElement('section'),frame=document.createElement('iframe'),status=document.createElement('div'),message=document.createElement('span'),close=document.createElement('button');
-    element.className='r-project-docked-pane';element.dataset.projectPane=tab;frame.name='fm-project-pane:'+token;frame.setAttribute('aria-label',label||tab);frame.setAttribute('allow','clipboard-write; microphone; camera; fullscreen');status.className='r-project-pane-status';message.textContent=loading||label||(globalThis.PlatformLanguage?.text("window-manager","project","Project") ?? "Project");close.type='button';close.textContent=(globalThis.PlatformLanguage?.text("window-manager","close_pane","Close pane") ?? "Close pane");status.append(message,close);element.append(frame,status);
+    element.className='r-project-docked-pane';element.dataset.projectPane=tab;frame.name='fm-project-pane:'+token;frame.setAttribute('aria-label',label||tab);frame.setAttribute('allow','clipboard-write; microphone; camera; fullscreen');status.className='r-project-pane-status';status.setAttribute('role','status');message.textContent=loading||label||(globalThis.PlatformLanguage?.text("window-manager","project","Project") ?? "Project");close.type='button';close.textContent=(globalThis.PlatformLanguage?.text("window-manager","close_pane","Close pane") ?? "Close pane");status.append(message,close);element.append(frame,status);
     const item={token,tab,options,element,frame,status,project,onReady,changed(){},focus(){},remove(){if(item.closed)return;item.closed=true;children.delete(token);clearTimeout(item.timer);element.remove();onClosed?.();}};
     close.onclick=e=>{e.preventDefault();e.stopPropagation();item.remove();};children.set(token,item);container.append(element);
     const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('projectPane',token);frame.src=url.href;
-    item.timer=setTimeout(()=>{message.textContent=(globalThis.PlatformLanguage?.text("window-manager","pane_slow","This pane is taking longer to load. You can close it and try again.") ?? "This pane is taking longer to load. You can close it and try again.");},45000);
+    item.timer=setTimeout(()=>{status.dataset.state='slow';message.textContent=(globalThis.PlatformLanguage?.text("window-manager","pane_slow","This pane is taking longer to load. You can close it and try again.") ?? "This pane is taking longer to load. You can close it and try again.");},45000);
     return {element,frame,remove:()=>item.remove(),get ready(){return item.ready===true;}};
   }
   function attach(token,child){
