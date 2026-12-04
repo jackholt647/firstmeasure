@@ -1396,8 +1396,18 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/merchant-boarding/bank-accounts", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
-    const boarding = await requireBoardingProvider(orgId);
     const config = await getMerchantConfig(orgId);
+    if (config.forward.shared_account) {
+      // The shared account's bank is its owner's, never shown to a sharer; the
+      // sharer shows the payout bank it was connected with (display only).
+      const display = config.forward.display;
+      if (!display.bank_last4) return { ok: true, bank_accounts: [], count: 0, payout_bank_account_id: "" };
+      const type = display.bank_account_type || "checking";
+      const bankAccount = { id: "display", bank_name: display.bank_name || type.charAt(0).toUpperCase() + type.slice(1),
+        account_type: type, last4: display.bank_last4, status: "VERIFIED" };
+      return { ok: true, bank_accounts: [bankAccount], count: 1, payout_bank_account_id: "display" };
+    }
+    const boarding = await requireBoardingProvider(orgId);
     const accountId = cleanText(config.forward.account_id);
     let account = null;
     if (accountId) {

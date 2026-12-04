@@ -80,7 +80,34 @@ export type ForwardMerchantConfig = {
   shared_account: boolean;
   /** Settings › Money leaves out Forward's merchant portal (Accounts, Manage) and no portal login is minted. */
   merchant_portal_hidden: boolean;
+  /**
+   * How a shared-account organization presents its merchant account in
+   * Settings › Money (development only, set by whoever connected it, for
+   * example the demo company): the shared account's id and its owner's bank
+   * are not this organization's, so they are never shown to it. Display only:
+   * nothing charges, pays out or routes by these values.
+   */
+  display: MerchantDisplay;
 };
+
+export type MerchantDisplay = {
+  account_label: string;
+  plan_name: string;
+  bank_name: string;
+  bank_account_type: string;
+  bank_last4: string;
+};
+
+function normalizeDisplay(value: unknown): MerchantDisplay {
+  const display = asObject(value);
+  return {
+    account_label: cleanText(display.account_label),
+    plan_name: cleanText(display.plan_name),
+    bank_name: cleanText(display.bank_name),
+    bank_account_type: cleanText(display.bank_account_type),
+    bank_last4: cleanText(display.bank_last4).replace(/\D/g, "").slice(-4)
+  };
+}
 
 export type MerchantConfig = {
   id: string;
@@ -122,7 +149,8 @@ function normalizeForward(value: unknown): ForwardMerchantConfig {
     application_event_at: cleanText(forward.application_event_at),
     last_event_at: cleanText(forward.last_event_at),
     shared_account: forward.shared_account === true,
-    merchant_portal_hidden: forward.merchant_portal_hidden === true
+    merchant_portal_hidden: forward.merchant_portal_hidden === true,
+    display: normalizeDisplay(forward.display)
   };
 }
 

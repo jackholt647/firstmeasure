@@ -292,6 +292,13 @@ Payments" account is boarded).
   demo company, so `merchant_portal_hidden` (set by the demo configuration
   through `hideMerchantPortal`, never a check for "demo") leaves Settings ›
   Money › Accounts and Manage out and refuses the portal login.
+- **What Settings › Money shows.** The sharer copies the plan and gateway the
+  account was boarded with from the owner's record and turns card and bank on.
+  The shared account's id and the owner's bank are never shown to a sharer:
+  `forward.display` (account label, plan name fallback, payout bank type and
+  last four) is what the page shows instead, and the bank-accounts route
+  answers from it without asking Forward. Display only: nothing charges, pays
+  out or routes by it.
 - **History.** The 18 months before launch are charges on the in-process
   simulator, dated in the past (`chargeSimulatorHistory`,
   `settleSimulatorHistory`, `disputeSimulatorHistory` in `providers/mock.ts`):
