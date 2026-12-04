@@ -408,7 +408,14 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       const buttons = allowed.filter(([key]) => key === selected || root.FirstMateWindowViewEditor?.headerShown?.('project',key,true) !== false).map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
       // GP-259: on a phone the bar has the camera in its middle, a round button in the organization's colour.
       // Only there: a desktop window's header has no camera (GP-292).
-      if (tabs.dataset.placement === 'footer' && cameraAvailable()) {const words=globalThis.PlatformLanguage?.text?.('photos','tray_camera','Take photos') ?? 'Take photos';buttons.splice(Math.floor(buttons.length/2),0,`<button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="${esc(words)}" title="${esc(words)}"><i class="fas fa-camera" aria-hidden="true"></i></button>`);}
+      // GP-480: the camera stays at the exact centre however many buttons are shown: each side is half the bar and
+      // shares it out among its own buttons (data-tray-split "start-end"), so a side with fewer buttons widens them.
+      if (tabs.dataset.placement === 'footer' && cameraAvailable()) {
+        const words=globalThis.PlatformLanguage?.text?.('photos','tray_camera','Take photos') ?? 'Take photos', start=Math.floor(buttons.length/2), end=buttons.length-start;
+        buttons.forEach((html,index)=>{buttons[index]=html.replace('<button ',`<button data-tray-side="${index<start?'start':'end'}" `);});
+        buttons.splice(start,0,`<button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="${esc(words)}" title="${esc(words)}"><i class="fas fa-camera" aria-hidden="true"></i></button>`);
+        tabs.dataset.traySplit = start+'-'+end; tabs.style.setProperty('--fm-tray-start',String(start||1)); tabs.style.setProperty('--fm-tray-end',String(end||1));
+      } else {delete tabs.dataset.traySplit; tabs.style.removeProperty('--fm-tray-start'); tabs.style.removeProperty('--fm-tray-end');}
       tabs.innerHTML = buttons.join('');
       if (focused) tabs.querySelector(`[data-tray="${focused}"]`)?.focus({preventScroll:true});
     }
@@ -542,6 +549,10 @@ html[data-fmaf-phone] .fm-project-tray-tabs[data-placement=footer]{display:none!
 .fm-project-tray-tabs[data-placement=footer][data-camera=true]{margin-bottom:calc(-61px - env(safe-area-inset-bottom,0px));transform:translateY(100%);opacity:0;pointer-events:none}
 .fm-project-tray-tabs:not([data-placement=footer])>.fm-project-tray-camera{display:none}
 .fm-project-tray-tabs[data-placement=footer]>.fm-project-tray-camera{position:relative;flex:0 0 auto;align-self:center;width:54px;height:54px;margin:3px 6px;padding:0;border:0;border-radius:50%;background:var(--primary,#175cd3);color:var(--on-primary,#fff);display:grid;place-items:center;font-size:22px;cursor:pointer;box-shadow:0 2px 8px rgba(var(--primary-rgb,23,92,211),.35);-webkit-tap-highlight-color:transparent;transition:transform .14s ease,box-shadow .2s ease}
+.fm-project-tray-tabs[data-placement=footer][data-tray-split]{justify-content:center;--fm-tray-half:min(224px,calc((100% - 66px) / 2))}
+.fm-project-tray-tabs[data-placement=footer][data-tray-split]>button[data-tray-side]{flex:0 0 calc(var(--fm-tray-half) / var(--fm-tray-start,1));max-width:none}
+.fm-project-tray-tabs[data-placement=footer][data-tray-split]>button[data-tray-side=end]{flex-basis:calc(var(--fm-tray-half) / var(--fm-tray-end,1))}
+.fm-project-tray-tabs[data-placement=footer][data-tray-split^="0-"]::before,.fm-project-tray-tabs[data-placement=footer][data-tray-split$="-0"]::after{content:'';flex:0 0 var(--fm-tray-half)}
 .fm-project-tray-tabs[data-placement=footer]>.fm-project-tray-camera:active,.fm-project-tray-camera.fm-tray-camera-pressed{transform:scale(.9);box-shadow:0 2px 8px rgba(var(--primary-rgb,23,92,211),.3)}
 .fm-project-tray-camera.fm-tray-camera-pressed::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:3px solid var(--primary,#175cd3);animation:fmTrayCameraRing .32s ease-out forwards;pointer-events:none}
 @keyframes fmTrayCameraRing{from{opacity:.7;transform:scale(1)}to{opacity:0;transform:scale(1.2)}}
