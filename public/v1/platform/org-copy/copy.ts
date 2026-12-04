@@ -37,8 +37,16 @@ export type CopyOptions = {
   /** Who the owner is in the source (their identity id), for `login`. */
   ownerIdentityId?: string;
   onProgress?: (step: string, detail?: Json) => void;
+  /**
+   * Check only: run the whole copy inside its transaction, each batch under a savepoint so every refusal is recorded
+   * rather than the first, then roll it all back. No files are copied and the ledger is not touched.
+   */
+  dryRun?: boolean;
 };
-export type CopyResult = { org_id: string; ms: number; rows: Record<string, number>; objects: number; identities: Array<{ source: string; id: string; email: string; owner: boolean }>; timings: Record<string, number> };
+export type CopyProblem = { table: string; constraint?: string; code?: string; message: string };
+export type CopyResult = { org_id: string; ms: number; rows: Record<string, number>; objects: number; identities: Array<{ source: string; id: string; email: string; owner: boolean }>; timings: Record<string, number>;
+  /** A dry run's findings: every refusal, and each unique index of a copied table the rules do not obviously keep apart. */
+  problems?: CopyProblem[]; keys?: Array<{ table: string; index: string; definition: string }> };
 
 const ORG_COLUMNS = ["organization_id", "org_id", "owner_org_id"];
 const BATCH = 4000;
@@ -138,7 +146,7 @@ function placeholders(sql: string) {
 }
 
 /** What the copy will do with each table of this database; refuses on any table without a rule. */
-function planTables(tables: Map<string, Table>) {
+function planTables(tables: Map<string, Table>, problems?: CopyProblem[]) {
   const missing: string[] = [], plans: Plan[] = [];
   for (const table of tables.values()) {
     const rule = TABLE_RULES[table.name];
@@ -158,6 +166,7 @@ function planTables(tables: Map<string, Table>) {
     }
     plans.push({ table, rule, where, orgColumn, fresh: [...fresh], renumber: [...renumber] });
   }
+  if (missing.length && problems) { for (const name of missing) problems.push({ table: name, message: "No clone rule." }); return ordered(plans); }
   if (missing.length) throw new OrgCopyError(`These tables have no clone rule (platform/org-copy/rules.ts): ${missing.sort().join(", ")}.`, { missing });
   return ordered(plans);
 }
@@ -208,13 +217,18 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   const rows: Record<string, number> = {};
   const identities: CopyResult["identities"] = [];
   let orders: Array<[string, string]> = [];
+  const dry = options.dryRun === true;
+  const problems: CopyProblem[] = [];
+  let keys: NonNullable<CopyResult["keys"]> = [];
+  const refuse = (problem: CopyProblem) => { if (!dry) throw new OrgCopyError(problem.message, problem as unknown as Json); if (!problems.some((seen) => seen.table === problem.table && seen.constraint === problem.constraint && seen.message === problem.message)) problems.push(problem); };
 
   await withPostgresClient(async (client) => {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     try {
       await client.query("SET LOCAL statement_timeout = 0");
       const tables = await readSchema(client);
-      const plans = planTables(tables);
+      const plans = planTables(tables, dry ? problems : undefined);
+      if (dry) keys = await uncoveredKeys(client, plans);
       const exists = await client.query("SELECT document FROM platform_organizations WHERE id = $1", [sourceOrgId]);
       if (!exists.rows[0]) throw new OrgCopyError(`There is no organization ${sourceOrgId} to copy.`);
       if ((await client.query("SELECT 1 FROM platform_organizations WHERE id = $1", [target])).rows[0]) throw new OrgCopyError(`Organization ${target} already exists.`);
@@ -222,7 +236,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
       // Collections: each needs a rule.
       const collections = (await client.query("SELECT collection, count(*)::int AS n FROM platform_documents WHERE organization_id = $1 GROUP BY collection", [sourceOrgId])).rows as Array<{ collection: string; n: number }>;
       const unknown = collections.filter((row) => !COLLECTION_RULES[row.collection]).map((row) => row.collection);
-      if (unknown.length) throw new OrgCopyError(`These collections have no clone rule (platform/org-copy/rules.ts): ${unknown.join(", ")}.`, { missing: unknown });
+      for (const name of unknown) refuse({ table: `platform_documents:${name}`, message: "This collection has no clone rule (platform/org-copy/rules.ts)." });
       const plain = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && !rule.only).map(([name]) => name);
       const filtered = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && rule.only) as Array<[string, { only: string }]>;
       const documents = plans.find((plan) => plan.table.name === "platform_documents");
@@ -235,7 +249,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
         const where = rule.where ? placeholders(rule.where) : columns.has("organization_id") ? "organization_id = $1" : "";
         if (!where) continue;
         const used = await client.query(`SELECT 1 FROM ${q(name)} WHERE ${where} LIMIT 1`, where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId]);
-        if (used.rows[0]) throw new OrgCopyError(`The organization has rows in ${name}, which a copy does not support: ${rule.why}`, { table: name });
+        if (used.rows[0]) refuse({ table: name, message: `The organization has rows in ${name}, which a copy does not support: ${rule.why}` });
       }
       lap("plan");
 
@@ -257,7 +271,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
           const values = await client.query({ text: `SELECT DISTINCT ${q(column)}::text FROM ${q(plan.table.name)} WHERE ${plan.where}`, values: plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId], rowMode: "array" });
           for (const [value] of values.rows as Array<[string | null]>) {
             if (!value || value === sourceOrgId || map.tokens.has(value) || map.exact.has(value)) continue;
-            if (!((plan.rule as { fresh?: string[] }).fresh || []).includes(column) && (value.length < 10 || /^[a-z]+$/.test(value))) throw new OrgCopyError(`${plan.table.name}.${column} holds '${value}', too short or plain to rewrite safely as an id; give the table a rule.`, { table: plan.table.name, column });
+            if (!((plan.rule as { fresh?: string[] }).fresh || []).includes(column) && (value.length < 10 || /^[a-z]+$/.test(value))) { refuse({ table: plan.table.name, message: `${plan.table.name}.${column} holds '${value}', too short or plain to rewrite safely as an id; give the table a rule.` }); continue; }
             map.add(value, freshId(value, salt));
           }
         }
@@ -274,7 +288,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
         const ids = (await client.query({ text: "SELECT id FROM projects WHERE organization_id = $1", values: [sourceOrgId], rowMode: "array" })).rows as Array<[string]>;
         orders = ids.map(([id]) => [id, map.tokens.get(id) || ""]);
         const unmapped = orders.filter(([, next]) => !next).map(([id]) => id);
-        if (unmapped.length) throw new OrgCopyError(`FirstMeasure orders without a new id: ${unmapped.slice(0, 5).join(", ")}.`, { table: "projects" });
+        if (unmapped.length) refuse({ table: "projects", message: `FirstMeasure orders without a new id: ${unmapped.slice(0, 5).join(", ")}.` });
       }
       lap("map");
 
@@ -298,10 +312,16 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
             heads?.(next);
             return next;
           });
-          await insertRows(client, table, columns, out).catch((error: { code?: string; constraint?: string; message?: string }) => {
-            if (error.code !== "23505") throw error;
-            throw new OrgCopyError(`Copying ${table.name} repeats a key (${error.constraint || "unique"}) the source's rows already hold: name its column in the table's rule as \`fresh\` (platform/org-copy/rules.ts).`, { table: table.name, constraint: error.constraint || "" });
-          });
+          if (dry) await client.query("SAVEPOINT org_copy_batch");
+          const failed = await insertRows(client, table, columns, out).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
+          if (failed) {
+            if (dry) await client.query("ROLLBACK TO SAVEPOINT org_copy_batch");
+            if (failed.code === "23505") refuse({ table: table.name, constraint: failed.constraint || "", code: failed.code, message: `Copying ${table.name} repeats a key (${failed.constraint || "unique"}) the source's rows already hold: name its column in the table's rule as \`fresh\` (platform/org-copy/rules.ts).` });
+            else if (dry) refuse({ table: table.name, constraint: failed.constraint || "", code: failed.code || "", message: String(failed.message || failed).slice(0, 300) });
+            else throw failed;
+            continue;
+          }
+          if (dry) await client.query("RELEASE SAVEPOINT org_copy_batch");
           count += out.length;
         }
         if (count) rows[table.name] = count;
@@ -310,6 +330,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
 
       // The signing ledger last, so its lock is held only for the moment before commit.
       const ledger = plans.find((plan) => plan.table.name === "document_signing_ledger");
+      if (dry) { await client.query("ROLLBACK"); lap("rollback"); return; }
       if (ledger) rows.document_signing_ledger = await appendLedger(client, sourceOrgId, target, map);
       await client.query("COMMIT");
       lap("commit");
@@ -319,11 +340,34 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
     }
   });
 
+  if (dry) return { org_id: target, ms: Date.now() - started, rows, objects: 0, identities, timings, problems, keys };
   let objects = 0;
   try { objects = await copyObjects(sourceOrgId, target, map, orders); }
   catch (error) { await deleteOrganizationData(target).catch(() => undefined); throw error; }
   lap("objects");
   return { org_id: target, ms: Date.now() - started, rows, objects, identities, timings };
+}
+
+/**
+ * Every unique index of a copied table (expression and partial ones included) that names neither the organization
+ * column nor a column the copy gives fresh values or renumbers: such an index keeps copies apart only when another of
+ * its columns holds ids the mapping rewrites. Listed by a dry run beside what actually collided.
+ */
+async function uncoveredKeys(client: PoolClient, plans: Plan[]) {
+  const byName = new Map(plans.map((plan) => [plan.table.name, plan]));
+  const indexes = await client.query(`SELECT c.relname AS table, i.relname AS index, pg_get_indexdef(i.oid) AS definition
+    FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid JOIN pg_class c ON c.oid = x.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE x.indisunique AND n.nspname = current_schema()`);
+  const out: Array<{ table: string; index: string; definition: string }> = [];
+  for (const row of indexes.rows) {
+    const plan = byName.get(String(row.table));
+    if (!plan) continue;
+    const columns = String(row.definition).replace(/^.*?\(/, "").replace(/\)[^)]*$/, "");
+    const named = (name: string) => new RegExp(`(^|[^a-z_])"?${name}"?([^a-z_]|$)`).test(columns);
+    if ((plan.orgColumn && named(plan.orgColumn)) || [...plan.fresh, ...plan.renumber].some(named)) continue;
+    out.push({ table: String(row.table), index: String(row.index), definition: String(row.definition) });
+  }
+  return out;
 }
 
 /** A person's new login: their new email and password, no phone, only this organization's membership. */
