@@ -34,7 +34,11 @@
         flagQuery: '',
         setupQuery: '',
         synthetic: null,
-        offers: {}
+        offers: {},
+        // The launch page's own view state, kept across redraws: the plan details and Advanced open or not, and
+        // whether a Fully set up launch opens its tab only when the sample data is ready (remembered).
+        ui: { details: false, advanced: false, wait: (() => { try { return localStorage.getItem('ss_wait_until_ready') === '1'; } catch (_) { return false; } })() },
+        launched: null
     };
 
     // ---- API ---------------------------------------------------------------
@@ -312,7 +316,7 @@
     function shownId() {
         const { tab, id } = state.route;
         if (id || PHONE.matches) return id;
-        if (tab === 'launch') return 'signup';
+        if (tab === 'launch') return 'configured';
         if (tab === 'instances') return instances()[0] ? instances()[0].id : '';
         if (tab === 'presets') return presets()[0] ? presets()[0].id : '';
         return '';
@@ -331,6 +335,7 @@
         renderCounts();
         side.innerHTML = '';
         main.innerHTML = '';
+        document.body.classList.toggle('ss-on-launch', state.route.tab === 'launch');
         if (!state.data) {
             const note = el('div', 'ss-empty', state.loadError ? `The Signup Suite could not load: ${state.loadError}` : 'Loading…');
             main.appendChild(note);
@@ -338,8 +343,8 @@
             return;
         }
         const id = shownId();
-        document.body.classList.toggle('ss-detail', !!id);
-        if (state.route.tab === 'launch') { renderLaunchSide(side, id); if (id) renderLaunch(main, id); }
+        document.body.classList.toggle('ss-detail', !!id && state.route.tab !== 'launch');
+        if (state.route.tab === 'launch') { renderLaunchSide(side); renderLaunch(main, id || 'configured'); }
         if (state.route.tab === 'instances') { renderInstancesSide(side, id); if (id) renderInstance(main, id); else main.appendChild(emptyState('fa-building', 'No instance open', 'Launch an organization, then open it here to read its journey.')); }
         if (state.route.tab === 'presets') { renderPresetsSide(side, id); if (id) renderPreset(main, id); else main.appendChild(emptyState('fa-bookmark', 'No presets yet', presetHelpText())); }
     }
@@ -375,23 +380,40 @@
 
     // ---- Launch ------------------------------------------------------------
 
-    function renderLaunchSide(side, activeLayer) {
-        side.appendChild(el('div', 'ss-side-heading', 'Launch a test organization'));
-        for (const layer of LAUNCH_ORDER) {
-            const info = LAUNCH[layer];
-            const card = el('button', `ss-entry${activeLayer === layer ? ' active' : ''}`);
-            card.type = 'button';
-            card.dataset.layer = layer;
-            const head = el('div', 'ss-entry-head');
-            head.appendChild(icon(info.icon));
-            head.appendChild(el('span', 'ss-entry-title', info.title));
-            card.appendChild(head);
-            // Titles only; what each launch does is the tooltip (GP-280: the column was too much text).
-            const count = presets().filter((preset) => preset.data && preset.data.layer === info.needs).length;
-            card.title = `${info.blurb}\nFrom ${info.needs === 'incoming' ? 'an' : 'a'} ${PRESET_LABEL[info.needs].toLowerCase()} preset, e.g. “${info.example}” · ${count} saved`;
-            card.addEventListener('click', () => go(`#launch/${layer}`));
-            side.appendChild(card);
-        }
+    // The Launch tab's rail: what was launched lately, with a Fully set up launch's sample data progress, so it is
+    // plain which organizations are ready to use. The three launch kinds are a switch above the form.
+    function renderLaunchSide(side) {
+        const head = el('div', 'ss-side-heading');
+        head.appendChild(el('span', '', 'Recent launches'));
+        if (instances().length) head.appendChild(button('All', 'ss-link-btn', () => go('#instances')));
+        side.appendChild(head);
+        const recent = instances().slice(0, 12);
+        if (!recent.length) { side.appendChild(el('div', 'ss-empty ss-rail-empty', 'Nothing launched yet. What you launch shows here, with its sample data progress.')); return; }
+        for (const instance of recent) side.appendChild(recentItem(instance));
+    }
+
+    function recentItem(instance) {
+        const suite = objectOf(instance.suite);
+        const item = el('div', 'ss-recent');
+        item.tabIndex = 0;
+        item.setAttribute('role', 'button');
+        item.title = 'Open its journey';
+        item.addEventListener('click', () => go(routeHash('instances', instance.id)));
+        item.addEventListener('keydown', (event) => { if (event.key === 'Enter') go(routeHash('instances', instance.id)); });
+        const top = el('div', 'ss-recent-top');
+        const name = el('div', 'ss-recent-name');
+        name.appendChild(icon(LAUNCH[suite.layer] ? LAUNCH[suite.layer].icon : 'fa-building'));
+        name.appendChild(el('span', '', instance.org_name || instance.org_id));
+        top.appendChild(name);
+        const open = iconButton('fa-arrow-up-right-from-square', 'Open (sign in as its owner)', () => guarded(() => openInstance(instance)));
+        open.addEventListener('click', (event) => event.stopPropagation());
+        top.appendChild(open);
+        item.appendChild(top);
+        const meta = el('div', 'ss-recent-meta');
+        meta.appendChild(el('span', '', `${LAUNCH[suite.layer] ? LAUNCH[suite.layer].title : 'Sandbox'} · ${ago(instance.created_at)}`));
+        item.appendChild(meta);
+        if (showsHistory(instance)) item.appendChild(historyNode(instance.id, { compact: true }));
+        return item;
     }
 
     // A preset tagged `default` is the one each launch starts on (the Fully set up demo company), else the first.
@@ -502,14 +524,14 @@
 
     function companyEditor(layer) {
         const d = draft(layer);
-        const wrap = el('div', 'ss-editor');
+        const wrap = el('div', 'ss-panel-body');
         const profiles = companyProfiles();
         const profile = effectiveProfile(layer);
-        wrap.appendChild(field('Company profile', select(profiles.map((entry) => ({ value: entry.id, label: entry.label })), profile.id,
-            (value) => { d.profile = value; schedulePlan(layer); render(); }, 'Company profile'), profile.description || ''));
-        const head = el('div', 'ss-editor-head');
-        head.appendChild(el('h4', '', 'Trades'));
-        wrap.appendChild(head);
+        const profileSelect = select(profiles.map((entry) => ({ value: entry.id, label: entry.label })), profile.id,
+            (value) => { d.profile = value; schedulePlan(layer); render(); }, 'Company profile');
+        profileSelect.id = 'ss-profile';
+        wrap.appendChild(ssField('Company profile', profileSelect, 'ss-profile'));
+        if (profile.description) wrap.appendChild(el('div', 'ss-hint ss-clamp', profile.description));
         const trades = effectiveTrades(layer);
         const box = el('div', 'ss-trades');
         box.setAttribute('role', 'group');
@@ -520,15 +542,16 @@
             btn.type = 'button';
             btn.dataset.trade = trade.id;
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-            if (trade.icon) btn.appendChild(icon(trade.icon));
+            btn.title = on ? `${trade.label} jobs are made. Click to leave them out.` : `${trade.label} is off: its jobs are left out. Click to turn it on.`;
+            btn.appendChild(icon(on ? 'fa-check' : (trade.icon || 'fa-plus')));
             btn.appendChild(el('span', '', trade.label));
             btn.addEventListener('click', () => { d.trades[trade.id] = !on; schedulePlan(layer); render(); });
             box.appendChild(btn);
         }
-        wrap.appendChild(box);
-        const off = tradeList().filter((trade) => trades[trade.id] === false).map((trade) => trade.label.toLowerCase());
-        wrap.appendChild(el('div', 'ss-hint', off.length === tradeList().length ? 'Every trade is off: the company is made with no jobs of any trade.'
-            : off.length ? `${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} off: ${off.length === 1 ? 'its' : 'their'} jobs are left out, never turned into another trade.` : 'All trades on: mostly roofs, some with gutters, some siding.'));
+        const tradesField = el('div', 'ss-field');
+        tradesField.appendChild(el('div', 'ss-field-label', 'Trades'));
+        tradesField.appendChild(box);
+        wrap.appendChild(tradesField);
         return wrap;
     }
 
@@ -557,19 +580,28 @@
         });
     }
 
+    // What a logo file is: its own type, or (some files come with none) its extension.
+    function logoType(file) {
+        const named = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
+        if (/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type || '')) return file.type;
+        const ext = String(file.name || '').toLowerCase().split('.').pop();
+        return named[ext] || '';
+    }
+
     async function takeLogo(layer, file) {
         const d = draft(layer);
         const max = (state.data && state.data.logo_max_bytes) || 4 * 1024 * 1024;
         d.org.error = '';
         if (!file) return;
-        if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) { d.org.error = 'Choose a PNG, JPEG, WebP, GIF or SVG image.'; render(); return; }
+        const type = logoType(file);
+        if (!type) { d.org.error = 'Choose a PNG, JPEG, WebP, GIF or SVG image.'; render(); return; }
         if (file.size > max) { d.org.error = `A logo is at most ${Math.round(max / 1048576)} MB.`; render(); return; }
         d.org.reading = true;
         render();
         try {
             const [data, colors] = await Promise.all([readFileBase64(file), loadLogoColors().then((reader) => reader.fromFile(file)).catch(() => null)]);
             if (d.org.logo && d.org.logo.url) URL.revokeObjectURL(d.org.logo.url);
-            d.org.logo = { filename: file.name || 'logo', content_type: file.type, data_base64: data, url: URL.createObjectURL(file) };
+            d.org.logo = { filename: file.name || 'logo', content_type: type, data_base64: data, url: URL.createObjectURL(file) };
             d.org.colors = colors;
         } catch (error) {
             d.org.error = String(error.message || error);
@@ -579,38 +611,60 @@
         }
     }
 
+    // A field with its own label (the sandbox's .sbx-field styles every label inside it, which broke the logo box).
+    function ssField(label, control, forId) {
+        const wrap = el('div', 'ss-field');
+        const lab = el('label', 'ss-field-label', label);
+        if (forId) lab.htmlFor = forId;
+        wrap.appendChild(lab);
+        wrap.appendChild(control);
+        return wrap;
+    }
+
     function organizationEditor(layer) {
         const d = draft(layer);
-        const wrap = el('div', 'ss-editor');
-        wrap.appendChild(field('Organization name', input(d.org.name, { placeholder: 'A random test name when left empty', ariaLabel: 'Organization name', onInput: (value) => { d.org.name = value; } }),
-            'Names are unique: a name already in use gets a number (“Summit Roofing 2”), and the launch says so.'));
-        const logoField = el('div', 'sbx-field');
-        logoField.appendChild(el('label', '', 'Logo'));
-        const row = el('div', 'ss-logo-row');
-        const pick = el('label', `ss-logo-pick${d.org.logo ? ' has-logo' : ''}`);
+        const wrap = el('div', 'ss-panel-body');
+        const name = input(d.org.name, { placeholder: 'Leave empty for a random test name', ariaLabel: 'Organization name', className: 'ss-input', onInput: (value) => { d.org.name = value; } });
+        name.id = 'ss-org-name';
+        name.maxLength = 120;
+        wrap.appendChild(ssField('Name', name, 'ss-org-name'));
+        // The logo: a button that opens the file picker, and a drop target. Never a label around the input.
         const file = el('input');
         file.type = 'file';
-        file.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
-        file.setAttribute('aria-label', 'Logo file');
-        file.addEventListener('change', () => takeLogo(layer, file.files && file.files[0]));
-        pick.appendChild(file);
+        file.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg';
+        file.hidden = true;
+        file.addEventListener('change', () => { const chosen = file.files && file.files[0]; file.value = ''; takeLogo(layer, chosen); });
+        const row = el('div', 'ss-logo-row');
+        const pick = el('button', `ss-logo-pick${d.org.logo ? ' has-logo' : ''}${d.org.reading ? ' busy' : ''}`);
+        pick.type = 'button';
+        pick.setAttribute('aria-label', d.org.logo ? 'Change the logo' : 'Upload a logo');
+        pick.title = d.org.logo ? 'Change the logo (or drop an image here)' : 'Upload a logo (or drop an image here)';
         if (d.org.logo) {
             const img = el('img');
             img.src = d.org.logo.url;
-            img.alt = 'Logo';
+            img.alt = '';
             pick.appendChild(img);
-        } else {
-            pick.appendChild(icon(d.org.reading ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'));
-            pick.appendChild(el('span', '', d.org.reading ? 'Reading…' : 'Upload a logo'));
-        }
+        } else pick.appendChild(icon(d.org.reading ? 'fa-spinner fa-spin' : 'fa-image'));
+        pick.addEventListener('click', () => file.click());
+        // The whole row (the box and the text beside it) takes a dropped image.
+        row.addEventListener('dragover', (event) => { event.preventDefault(); row.classList.add('drag'); });
+        row.addEventListener('dragleave', (event) => { if (!row.contains(event.relatedTarget)) row.classList.remove('drag'); });
+        row.addEventListener('drop', (event) => {
+            event.preventDefault();
+            row.classList.remove('drag');
+            const dropped = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+            if (dropped) takeLogo(layer, dropped);
+        });
         row.appendChild(pick);
+        row.appendChild(file);
+        const side = el('div', 'ss-logo-side');
         if (d.org.logo) {
-            const side = el('div', 'ss-logo-side');
+            side.appendChild(el('div', 'ss-logo-file', d.org.logo.filename));
             if (d.org.colors) {
                 const swatches = el('div', 'ss-logo-colors');
-                for (const [label, color] of [['Primary', d.org.colors.primary], ['Secondary', d.org.colors.secondary]]) {
+                swatches.title = 'Brand colors read from the logo, as signup reads them';
+                for (const color of [d.org.colors.primary, d.org.colors.secondary]) {
                     const swatch = el('span', 'ss-swatch');
-                    swatch.title = `${label} ${color}`;
                     const dot = el('i', 'ss-swatch-dot');
                     dot.style.background = color;
                     swatch.appendChild(dot);
@@ -618,14 +672,21 @@
                     swatches.appendChild(swatch);
                 }
                 side.appendChild(swatches);
-                side.appendChild(el('div', 'ss-hint', 'Brand colors read from the logo, as signup reads them.'));
-            } else side.appendChild(el('div', 'ss-hint', 'No colors could be read from this logo; the default colors stay.'));
-            side.appendChild(button('Remove', 'ss-btn-small', () => { if (d.org.logo && d.org.logo.url) URL.revokeObjectURL(d.org.logo.url); d.org.logo = null; d.org.colors = null; render(); }, 'fa-xmark'));
-            row.appendChild(side);
+            } else side.appendChild(el('div', 'ss-hint', 'No colors could be read; the default colors stay.'));
+            const actions = el('div', 'ss-logo-actions');
+            actions.appendChild(button('Change', 'ss-link-btn', () => file.click()));
+            actions.appendChild(button('Remove', 'ss-link-btn', () => { if (d.org.logo && d.org.logo.url) URL.revokeObjectURL(d.org.logo.url); d.org.logo = null; d.org.colors = null; render(); }));
+            side.appendChild(actions);
+        } else {
+            const choose = button(d.org.reading ? 'Reading…' : 'Upload a logo', 'ss-btn-small', () => file.click(), 'fa-arrow-up-from-bracket');
+            side.appendChild(choose);
+            side.appendChild(el('div', 'ss-hint', 'Optional. PNG, JPEG, SVG… or drop it here. The app’s colors follow it.'));
         }
+        row.appendChild(side);
+        const logoField = el('div', 'ss-field');
+        logoField.appendChild(el('div', 'ss-field-label', 'Logo'));
         logoField.appendChild(row);
         if (d.org.error) logoField.appendChild(el('div', 'ss-warn', d.org.error));
-        else if (!d.org.logo) logoField.appendChild(el('div', 'ss-hint', 'Optional. Stored where the branding setup keeps it; the app’s colors follow it.'));
         wrap.appendChild(logoField);
         return wrap;
     }
@@ -675,113 +736,245 @@
         return 'swf_mvp_platform';
     }
 
+    // The one-line, plain-English summary of what a launch will make; the full plan is behind Details.
+    function minutesText(minutes) {
+        if (!minutes) return '';
+        if (minutes < 50) return `about ${minutes} min to build`;
+        if (minutes <= 75) return 'about an hour to build';
+        return `about ${Math.round(minutes / 30) / 2} hours to build`;
+    }
+
+    function summaryParts(layer) {
+        const d = draft(layer);
+        const entry = state.plans[layer] || {};
+        const plan = entry.plan;
+        const preset = presetById(d.preset_id);
+        const parts = [];
+        if (layer === 'configured') {
+            const preview = entry.preview;
+            const categories = plan && plan.setup.synthetic ? Object.values(objectOf(plan.setup.synthetic.categories)).some(Boolean) : false;
+            if (companyProfiles().length && (categories || !plan)) {
+                const profile = effectiveProfile(layer);
+                parts.push(profile.label.split(' — ')[0]);
+                const on = tradeList().filter((trade) => effectiveTrades(layer)[trade.id]).map((trade) => trade.label);
+                parts.push(on.length ? on.join(', ') : 'no trades');
+                if (preview && preview.projects) parts.push(`~${preview.projects} projects`);
+                if (preview && preview.minutes) parts.push(minutesText(preview.minutes));
+            } else parts.push(preset ? preset.data.title : 'No preset', 'no sample data');
+            if (plan && plan.setup.setups.length) parts.push(plural(plan.setup.setups.length, 'setup') + ' finished');
+            parts.push('tutorials off');
+        } else if (layer === 'org') {
+            parts.push(preset ? preset.data.title : 'No preset');
+            if (plan) {
+                const flags = Object.keys(plan.signup.app_flags).length;
+                if (flags) parts.push(plural(flags, 'flag') + ' set');
+                parts.push(plan.signup.app_offers ? (plan.signup.app_offers.length ? `${plural(plan.signup.app_offers.length, 'app')} offered` : 'every app on') : 'the configuration’s offered apps');
+            }
+            parts.push('lands right after signup');
+        } else {
+            parts.push(preset ? preset.data.title : 'No incoming data');
+            if (plan && plan.incoming.sources.length) parts.push(plural(plan.incoming.sources.length, 'source'));
+            parts.push('you walk the signup pages');
+        }
+        if (plan) parts.push(workflowTitle(plan.workflow_id));
+        return parts;
+    }
+
+    function renderSummary(layer) {
+        const host = document.getElementById('ss-summary-text');
+        if (!host) return;
+        const entry = state.plans[layer] || {};
+        host.textContent = summaryParts(layer).join(' · ');
+        host.classList.toggle('ss-muted', !!entry.loading && !entry.plan);
+        const error = document.getElementById('ss-summary-error');
+        if (error) { error.hidden = !entry.error; error.textContent = entry.error || ''; }
+    }
+
     function renderLaunch(main, layer) {
         const info = LAUNCH[layer];
         const d = draft(layer);
-        backBar(main, 'Launch', '#launch');
-        // The Launch button sits top right, beside the title, so a launch needs no scrolling past the plan (GP-280).
-        const head = el('div', 'ss-head');
-        const row = el('div', 'ss-head-row');
-        const title = el('h2', 'ss-title');
-        title.appendChild(icon(info.icon));
-        title.appendChild(el('span', '', info.title));
-        row.appendChild(title);
-        const actions = el('div', 'ss-head-actions');
-        const launchBtn = button(`Launch ${info.title.toLowerCase()}`, 'sbx-btn-primary ss-launch-btn', () => guarded(() => launchNow(layer, launchBtn)), 'fa-rocket');
-        launchBtn.title = 'Opens in a new tab';
-        actions.appendChild(launchBtn);
-        row.appendChild(actions);
-        head.appendChild(row);
-        head.appendChild(el('p', 'ss-sub', info.blurb));
-        main.appendChild(head);
+        const page = el('div', 'ss-launch');
+        main.appendChild(page);
 
-        const grid = el('div', 'ss-launch-grid');
-        const form = el('div', 'ss-launch-form');
-        const aside = el('div', 'ss-launch-plan');
-        grid.appendChild(form);
-        grid.appendChild(aside);
-        main.appendChild(grid);
+        // Head: what to launch (the three kinds as one switch) and the Launch button, always in view.
+        const head = el('div', 'ss-launch-head');
+        const titles = el('div', 'ss-launch-titles');
+        titles.appendChild(el('h2', 'ss-title', 'Launch a test organization'));
+        titles.appendChild(el('p', 'ss-sub', info.blurb));
+        head.appendChild(titles);
+        const kinds = el('div', 'ss-kinds');
+        kinds.setAttribute('role', 'tablist');
+        kinds.setAttribute('aria-label', 'What to launch');
+        for (const kind of LAUNCH_ORDER) {
+            const k = LAUNCH[kind];
+            const btn = el('button', `ss-kind${kind === layer ? ' active' : ''}`);
+            btn.type = 'button';
+            btn.setAttribute('role', 'tab');
+            btn.setAttribute('aria-selected', kind === layer ? 'true' : 'false');
+            btn.dataset.layer = kind;
+            btn.title = k.blurb;
+            btn.appendChild(icon(k.icon));
+            btn.appendChild(el('span', '', k.title));
+            btn.addEventListener('click', () => go(`#launch/${kind}`));
+            kinds.appendChild(btn);
+        }
+        head.appendChild(kinds);
+        page.appendChild(head);
 
-        // Start from: only this launch's own presets, as buttons (GP-280); the configuration comes from the preset and
-        // is changed only under Advanced.
-        const start = card('Start from', 'fa-bookmark');
-        const choose = (value) => { d.preset_id = value; delete state.plans[layer]; render(); schedulePlan(layer); };
-        const own = presets().filter((preset) => preset.data && preset.data.layer === info.needs);
-        const choices = el('div', 'ss-preset-choices');
+        if (state.launched && state.launched.layer === layer) page.appendChild(launchedPanel(state.launched));
+
+        const sheet = el('section', 'ss-sheet');
+        page.appendChild(sheet);
+
+        // Preset: compact choices, titles only (the id is the tooltip).
+        const presetRow = el('div', 'ss-preset-row');
+        presetRow.appendChild(el('div', 'ss-field-label', 'Start from'));
+        const own = presets().filter((preset) => preset.data && preset.data.layer === info.needs)
+            .sort((a, b) => ((b.data.tags || []).includes('default') ? 1 : 0) - ((a.data.tags || []).includes('default') ? 1 : 0));
+        const choices = el('div', 'ss-pills');
         choices.setAttribute('role', 'radiogroup');
         choices.setAttribute('aria-label', 'Preset');
-        const choice = (value, label, sub) => {
-            const node = el('button', `ss-preset-choice${d.preset_id === value ? ' active' : ''}`);
+        const choose = (value) => { d.preset_id = value; delete state.plans[layer]; render(); schedulePlan(layer, 0); };
+        const pill = (value, label, tip) => {
+            const node = el('button', `ss-pill${d.preset_id === value ? ' active' : ''}`);
             node.type = 'button';
             node.setAttribute('role', 'radio');
             node.setAttribute('aria-checked', d.preset_id === value ? 'true' : 'false');
             node.dataset.preset = value;
-            node.appendChild(el('span', 'ss-preset-choice-title', label));
-            if (sub) node.appendChild(el('span', 'ss-preset-choice-sub', sub));
+            node.title = tip;
+            node.appendChild(el('span', '', label));
             node.addEventListener('click', () => choose(value));
             choices.appendChild(node);
         };
-        for (const preset of own) choice(preset.id, preset.data.title || preset.id, preset.id);
-        choice('', 'No preset', 'start empty');
-        start.body.appendChild(choices);
-        if (!own.length) start.body.appendChild(el('div', 'ss-hint', `No ${PRESET_LABEL[info.needs].toLowerCase()} presets saved yet. ${presetHelpText()}`));
-        if (d.preset_id) {
-            const preset = presetById(d.preset_id);
-            if (preset && preset.data.layer !== info.needs) start.body.appendChild(el('div', 'ss-warn', `${preset.data.title || preset.id} is ${preset.data.layer === 'incoming' ? 'an' : 'a'} ${preset.data.layer} preset, not ${info.needs === 'incoming' ? 'an' : 'a'} ${info.needs} one.`));
-            start.body.appendChild(chainNode(d.preset_id));
+        for (const preset of own) pill(preset.id, preset.data.title || preset.id, `${preset.id}${preset.data.description ? `\n\n${preset.data.description}` : ''}`);
+        pill('', 'No preset', 'Start empty');
+        presetRow.appendChild(choices);
+        if (!own.length) presetRow.appendChild(el('div', 'ss-hint', `No ${PRESET_LABEL[info.needs].toLowerCase()} presets saved yet. ${presetHelpText()}`));
+        sheet.appendChild(presetRow);
+
+        // What this launch is made of: the organization (name, logo) and, Fully set up, the company.
+        const showOrg = layer !== 'signup' && state.data && state.data.logo_max_bytes;
+        const showCompany = layer === 'configured' && companyProfiles().length;
+        if (showOrg || showCompany) {
+            const panels = el('div', 'ss-panels');
+            if (showOrg) panels.appendChild(panel('Organization', 'fa-building', organizationEditor(layer)));
+            if (showCompany) panels.appendChild(panel('Sample company', 'fa-helmet-safety', companyEditor(layer)));
+            sheet.appendChild(panels);
+        } else if (layer === 'signup') {
+            sheet.appendChild(el('p', 'ss-sheet-note', 'The organization is made from the preset’s configuration and you walk its signup pages yourself: name, logo and the rest are asked there.'));
         }
+
+        // Summary and launch.
+        const bar = el('div', 'ss-launch-bar');
+        const summary = el('div', 'ss-summary');
+        summary.appendChild(icon(info.icon));
+        const text = el('span', 'ss-summary-text');
+        text.id = 'ss-summary-text';
+        summary.appendChild(text);
+        const toggle = el('button', 'ss-link-btn ss-details-btn', state.ui.details ? 'Hide details' : 'Details');
+        toggle.type = 'button';
+        toggle.setAttribute('aria-expanded', state.ui.details ? 'true' : 'false');
+        toggle.addEventListener('click', () => { state.ui.details = !state.ui.details; render(); });
+        summary.appendChild(toggle);
+        bar.appendChild(summary);
+        const go_ = el('div', 'ss-launch-actions');
+        if (layer === 'configured') {
+            const wait = el('label', 'ss-wait');
+            const box = el('input');
+            box.type = 'checkbox';
+            box.checked = state.ui.wait;
+            box.addEventListener('change', () => { state.ui.wait = box.checked; try { localStorage.setItem('ss_wait_until_ready', box.checked ? '1' : '0'); } catch (_) { /* fine */ } });
+            wait.appendChild(box);
+            wait.appendChild(el('span', '', 'Open when the sample data is ready'));
+            wait.title = 'The new tab waits with the build’s progress and opens the organization when it is done, so nothing is edited while it is written.';
+            go_.appendChild(wait);
+        }
+        const launchBtn = button(`Launch`, 'sbx-btn-primary ss-launch-btn', () => guarded(() => launchNow(layer, launchBtn)), 'fa-rocket');
+        launchBtn.title = 'Opens in a new tab';
+        go_.appendChild(launchBtn);
+        bar.appendChild(go_);
+        sheet.appendChild(bar);
+        const error = el('div', 'ss-error');
+        error.id = 'ss-summary-error';
+        error.hidden = true;
+        sheet.appendChild(error);
+        const details = el('div', 'ss-plan-body ss-details');
+        details.id = 'ss-plan-body';
+        details.hidden = !state.ui.details;
+        sheet.appendChild(details);
+
+        // Everything else, rarely changed: one Advanced section, closed unless opened.
+        const advanced = el('details', 'ss-advanced-all');
+        advanced.open = state.ui.advanced;
+        advanced.addEventListener('toggle', () => { state.ui.advanced = advanced.open; });
+        const sum = el('summary', '');
+        sum.appendChild(el('span', 'ss-adv-title', 'Advanced'));
+        sum.appendChild(el('span', 'ss-adv-sub', layer === 'signup' ? 'Configuration, label, incoming sources and variables'
+            : layer === 'org' ? 'Configuration, label, incoming data, signup variables, flags, offered apps'
+            : 'Configuration, label, incoming data, signup variables, flags, offered apps, setups, sample data parts'));
+        advanced.appendChild(sum);
+        const adv = el('div', 'ss-adv-body');
         const workflowOptions = [{ value: '', label: `From the preset (${presetWorkflow(d.preset_id)})` }]
             .concat(((state.data && state.data.workflows) || []).map((workflow) => ({ value: workflow.id, label: `${workflow.title} (${workflow.id})` })));
-        const advanced = el('details', 'ss-sub-details ss-advanced');
-        if (d.workflow_id) advanced.open = true;
-        advanced.appendChild(el('summary', '', 'Advanced'));
-        advanced.appendChild(field('Sandbox configuration', select(workflowOptions, d.workflow_id, (value) => { d.workflow_id = value; render(); schedulePlan(layer); }, 'Sandbox configuration'),
-            'The configuration the organization is made from: its signup pages, base flags and setup steps.'));
-        advanced.appendChild(field('Label', input(d.label, { placeholder: 'Optional, e.g. “ad X, variant 3”', onInput: (value) => { d.label = value; } })));
-        start.body.appendChild(advanced);
-        form.appendChild(start.root);
-
-        // The organization's own name and logo, where the server takes them (logo_max_bytes says it does).
-        if (layer !== 'signup' && state.data && state.data.logo_max_bytes) {
-            const org = card('Organization', 'fa-building', 'What the company is called, and its logo.');
-            org.body.appendChild(organizationEditor(layer));
-            form.appendChild(org.root);
-        }
-        if (layer === 'configured' && companyProfiles().length) {
-            const company = card('Company', 'fa-helmet-safety', 'What kind of company the sample data makes, and which of its trades it does.');
-            company.body.appendChild(companyEditor(layer));
-            form.appendChild(company.root);
-        }
-
-        // Incoming
+        const basics = el('div', 'ss-adv-grid');
+        basics.appendChild(field('Sandbox configuration', select(workflowOptions, d.workflow_id, (value) => { d.workflow_id = value; render(); schedulePlan(layer); }, 'Sandbox configuration'),
+            'Its signup pages, base flags and setup steps.'));
+        basics.appendChild(field('Label', input(d.label, { placeholder: 'Optional, e.g. “ad X, variant 3”', onInput: (value) => { d.label = value; } }), 'Kept on the instance.'));
+        adv.appendChild(basics);
+        if (d.preset_id) adv.appendChild(chainNode(d.preset_id));
         const incoming = card('Incoming', 'fa-arrow-right-to-bracket', 'What we knew before signup: where they came from.');
         incoming.body.appendChild(sourcesEditor(layer));
         incoming.body.appendChild(variablesEditor(layer, 'incomingVars', 'incoming', 'Incoming variables'));
-        form.appendChild(incoming.root);
-
+        adv.appendChild(incoming.root);
         if (layer !== 'signup') {
             const signup = card('Signup', 'fa-user-plus', 'What signup produced. Signup is closed after this, as if they finished it.');
             signup.body.appendChild(variablesEditor(layer, 'signupVars', 'signup', 'Signup variables'));
             signup.body.appendChild(flagsEditor(layer));
             signup.body.appendChild(offersEditor(layer));
-            form.appendChild(signup.root);
+            adv.appendChild(signup.root);
         }
         if (layer === 'configured') {
-            const setup = card('Setup', 'fa-list-check', 'How the app was set up.');
+            const setup = card('Setup', 'fa-list-check', 'Setups finished with their selections, and which parts of the sample data are made.');
             setup.body.appendChild(setupsEditor(layer));
             setup.body.appendChild(syntheticEditor(layer));
-            form.appendChild(setup.root);
+            adv.appendChild(setup.root);
         }
+        advanced.appendChild(adv);
+        page.appendChild(advanced);
 
-        // Plan and launch
-        const planCard = card('Plan', 'fa-route', 'What this launch will use, with the preset chain resolved.');
-        planCard.root.classList.add('ss-plan-card');
-        const planBody = el('div', 'ss-plan-body');
-        planBody.id = 'ss-plan-body';
-        planCard.body.appendChild(planBody);
-        aside.appendChild(planCard.root);
         renderPlan(layer);
+        renderSummary(layer);
         if (!state.plans[layer]) schedulePlan(layer, 0);
+    }
+
+    function panel(title, iconName, body) {
+        const root = el('section', 'ss-panel');
+        const head = el('div', 'ss-panel-head');
+        head.appendChild(icon(iconName));
+        head.appendChild(el('h3', '', title));
+        root.appendChild(head);
+        root.appendChild(body);
+        return root;
+    }
+
+    // After a launch: which organization it made and, Fully set up, how far its sample data is, with Open.
+    function launchedPanel(launched) {
+        const root = el('div', 'ss-launched');
+        const top = el('div', 'ss-launched-top');
+        const what = el('div', 'ss-launched-what');
+        what.appendChild(icon('fa-circle-check'));
+        what.appendChild(el('strong', '', launched.org_name || 'Launched'));
+        what.appendChild(el('span', 'ss-muted', launched.wait ? ' launched; its tab opens it when the sample data is ready' : ' launched in a new tab'));
+        top.appendChild(what);
+        const actions = el('div', 'ss-launched-actions');
+        const instance = instances().find((entry) => entry.id === launched.instance_id);
+        if (instance) actions.appendChild(button('Open', '', () => guarded(() => openInstance(instance)), 'fa-arrow-up-right-from-square'));
+        if (instance) actions.appendChild(button('Journey', 'ss-link-btn', () => go(routeHash('instances', instance.id))));
+        actions.appendChild(iconButton('fa-xmark', 'Dismiss', () => { state.launched = null; render(); }));
+        top.appendChild(actions);
+        root.appendChild(top);
+        if (launched.layer === 'configured' && launched.instance_id) root.appendChild(historyNode(launched.instance_id));
+        return root;
     }
 
     function card(title, iconName, sub) {
@@ -1156,6 +1349,7 @@
             ]);
             if (entry.key !== key) return;
             entry.plan = payload.plan;
+            entry.preview = payload.preview || null;
             entry.error = '';
             if (base) { entry.base = base.plan; entry.baseFor = presetId; baseChanged = true; }
             if (!presetId && entry.baseFor) { entry.base = null; entry.baseFor = ''; baseChanged = true; }
@@ -1168,16 +1362,119 @@
         else renderPlan(layer);
     }
 
+    // ---- Sample data progress (a Fully set up launch's demo history) -------
+    //
+    // development/demo-history writes about an hour of history after the organization opens. Its progress is read
+    // per instance from /instances/:id/demo-history while it runs: polled every few seconds while this page is seen
+    // (a hidden page waits), stopping when the run is over. Every node showing an instance's progress is patched in
+    // place from the one reading, so a redraw never restarts anything.
+    const histories = new Map();
+
+    function minutesLeft(h) {
+        const started = Date.parse(h.started_at || '');
+        if (h.status !== 'running' || !Number.isFinite(started) || !h.total || h.done < 5) return null;
+        return Math.max(1, Math.round(((Date.now() - started) / h.done) * (h.total - h.done) / 60000));
+    }
+
+    // Report copies and job photos are the steps a repair retries (development/demo-history repairableFailures).
+    function repairable(h) { return ['report', 'complete', 'photos.samples'].reduce((n, k) => n + (Number(h.failures && h.failures[k] && h.failures[k].count) || 0), 0); }
+
+    function historyText(h) {
+        if (!h) return { line: 'Checking sample data…', tone: '' };
+        if (h.status === 'running') {
+            const left = minutesLeft(h);
+            return { line: `${h.repair ? 'Retrying failed steps' : 'Building sample data'}: ${h.total ? `${h.done}/${h.total} projects` : 'starting'}${left ? ` · about ${left} min left` : ''}`, tone: 'running', hint: h.repair ? '' : 'Don’t edit the organization yet.' };
+        }
+        if (h.status === 'complete') return { line: `Sample data ready: ${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}`, tone: repairable(h) ? 'warn' : 'done', hint: repairable(h) ? `${repairable(h)} report or photo steps failed.` : '' };
+        if (h.status === 'failed') return { line: `Sample data stopped at ${h.done}/${h.total || '…'}`, tone: 'failed', hint: h.error || '' };
+        return { line: 'No sample data', tone: 'idle' };
+    }
+
+    function paintHistory(node, h) {
+        const id = node.dataset.historyFor;
+        const t = historyText(h);
+        node.className = `ss-history ${t.tone}${node.dataset.compact ? ' compact' : ''}`;
+        node.hidden = !!node.dataset.compact && (!h || h.status === 'idle');
+        const signature = JSON.stringify([t, h && h.done, h && h.total, h && h.status]);
+        if (node.dataset.signature === signature) return;
+        node.dataset.signature = signature;
+        node.replaceChildren();
+        const line = el('div', 'ss-history-line');
+        line.appendChild(icon(t.tone === 'running' ? 'fa-spinner fa-spin' : t.tone === 'done' ? 'fa-circle-check' : t.tone === 'failed' ? 'fa-circle-exclamation' : t.tone === 'warn' ? 'fa-triangle-exclamation' : 'fa-database'));
+        line.appendChild(el('span', '', t.line));
+        node.appendChild(line);
+        if (h && h.total && (h.status === 'running' || h.status === 'failed')) {
+            const track = el('div', 'ss-progress');
+            const fill = el('i');
+            fill.style.width = `${Math.min(100, Math.round((h.done / h.total) * 100))}%`;
+            track.appendChild(fill);
+            track.setAttribute('role', 'progressbar');
+            track.setAttribute('aria-valuemin', '0');
+            track.setAttribute('aria-valuemax', String(h.total));
+            track.setAttribute('aria-valuenow', String(h.done));
+            node.appendChild(track);
+        }
+        if (!node.dataset.compact && t.hint) node.appendChild(el('div', 'ss-hint', t.hint));
+        // A stopped run (a dev release restarts its worker) resumes where it stopped; a finished run whose report
+        // copies or photos failed retries just those.
+        if (!node.dataset.compact && h && (h.status === 'failed' || (h.status === 'complete' && repairable(h)))) {
+            node.appendChild(button(h.status === 'failed' ? 'Resume' : 'Retry failed steps', 'ss-btn-small', () => guarded(async () => {
+                await api(`/instances/${encodeURIComponent(id)}/demo-history/resume`, { method: 'POST', body: {} });
+                watchHistory(id, true);
+            }), 'fa-rotate-right'));
+        }
+    }
+
+    // An instance whose sample data is (or may still be) being written: the list says so (a newer server puts it in
+    // demo_history); a Fully set up launch from the last few hours is asked about directly.
+    function showsHistory(instance) {
+        if (instance.demo_history) return instance.demo_history.status !== 'idle';
+        const known = histories.get(instance.id);
+        if (known) return known.status !== 'idle';
+        return objectOf(instance.suite).layer === 'configured' && Date.now() - Date.parse(instance.created_at || '') < 3 * 3600 * 1000;
+    }
+
+    function historyNode(id, options = {}) {
+        const node = el('div', 'ss-history');
+        node.dataset.historyFor = id;
+        if (options.compact) node.dataset.compact = '1';
+        const known = histories.get(id) || (instances().find((entry) => entry.id === id) || {}).demo_history || null;
+        paintHistory(node, known);
+        watchHistory(id);
+        return node;
+    }
+
+    function watchHistory(id, now) {
+        const entry = histories.get(id);
+        if (entry && entry.polling && !now) return;
+        const tick = async () => {
+            let h = null;
+            try { h = (await api(`/instances/${encodeURIComponent(id)}/demo-history`)).history || null; } catch (_) { h = histories.get(id) || null; }
+            if (h) {
+                histories.set(id, h);
+                const instance = instances().find((item) => item.id === id);
+                if (instance && h.status !== 'idle') instance.demo_history = h;
+            }
+            for (const node of document.querySelectorAll(`[data-history-for="${CSS.escape(id)}"]`)) paintHistory(node, h);
+            if (!h || h.status !== 'running') { historyPolls.delete(id); return; }
+            const next = () => { if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; } tick(); };
+            historyPolls.set(id, setTimeout(next, 5000));
+        };
+        clearTimeout(historyPolls.get(id));
+        historyPolls.set(id, 0);
+        tick();
+    }
+    const historyPolls = new Map();
+
     function renderPlan(layer) {
+        renderSummary(layer);
         const host = document.getElementById('ss-plan-body');
-        if (!host || state.route.tab !== 'launch' || shownId() !== layer) return;
+        if (!host || state.route.tab !== 'launch' || (shownId() || 'configured') !== layer) return;
         host.innerHTML = '';
         const entry = state.plans[layer];
         if (!entry || (!entry.plan && entry.loading)) { host.appendChild(el('div', 'ss-hint', 'Working out the plan…')); return; }
-        if (entry.error) { host.appendChild(el('div', 'ss-error', entry.error)); }
         const plan = entry.plan;
         if (!plan) return;
-        if (entry.loading) host.appendChild(el('div', 'ss-plan-loading', 'Updating…'));
         const rows = el('dl', 'ss-plan');
         const add = (label, value, muted) => {
             const dt = el('dt', '', label);
@@ -1186,21 +1483,20 @@
             rows.appendChild(dt);
             rows.appendChild(dd);
         };
-        add('Launch at', LAUNCH[layer].title);
-        add('Chain', plan.chain && plan.chain.length ? plan.chain.join(' → ') : 'no preset', !(plan.chain && plan.chain.length));
+        add('Preset chain', plan.chain && plan.chain.length ? plan.chain.join(' → ') : 'no preset', !(plan.chain && plan.chain.length));
         add('Configuration', `${workflowTitle(plan.workflow_id)} (${plan.workflow_id})`);
         const listText = (object) => { const keys = Object.entries(objectOf(object)); return keys.length ? keys.map(([key, value]) => `${key} = ${show(value)}`).join('\n') : 'none'; };
         add('Sources', plan.incoming.sources.length ? plan.incoming.sources.map((source) => source.label ? `${source.id} (${source.label})` : source.id).join(', ') : 'none', !plan.incoming.sources.length);
         add('Incoming variables', listText(plan.incoming.variables), !Object.keys(plan.incoming.variables).length);
-        const unused = layer === 'signup';
-        add('Signup variables', unused ? 'not used when launching into the signup flow' : listText(plan.signup.variables), unused || !Object.keys(plan.signup.variables).length);
-        add('Flags', unused ? 'not used' : listText(plan.signup.app_flags), unused || !Object.keys(plan.signup.app_flags).length);
-        if (!unused) add('Offered apps', plan.signup.app_offers ? (plan.signup.app_offers.join(', ') || 'none') : 'the configuration\'s own', !plan.signup.app_offers);
-        const setupUnused = layer !== 'configured';
-        add('Setups finished', setupUnused ? 'not used' : (plan.setup.setups.map((entry) => entry.experience_id).join(', ') || 'none'), setupUnused || !plan.setup.setups.length);
-        if (!setupUnused) {
+        if (layer !== 'signup') {
+            add('Signup variables', listText(plan.signup.variables), !Object.keys(plan.signup.variables).length);
+            add('Flags', listText(plan.signup.app_flags), !Object.keys(plan.signup.app_flags).length);
+            add('Offered apps', plan.signup.app_offers ? (plan.signup.app_offers.join(', ') || 'none: every app on') : 'the configuration’s own', !plan.signup.app_offers);
+        }
+        if (layer === 'configured') {
+            add('Setups finished', plan.setup.setups.map((item) => item.experience_id).join(', ') || 'none', !plan.setup.setups.length);
             const cats = plan.setup.synthetic ? Object.entries(objectOf(plan.setup.synthetic.categories)).filter(([, on]) => on).map(([id]) => id) : [];
-            add('Synthetic data', cats.length ? cats.join(', ') : 'none', !cats.length);
+            add('Sample data parts', cats.length ? cats.join(', ') : 'none', !cats.length);
             add('Setup actions', plan.setup.steps.length ? plan.setup.steps.map((step) => step.action).join(', ') : 'none', !plan.setup.steps.length);
         }
         for (const dd of rows.querySelectorAll('dd')) dd.classList.add('ss-pre-line');
@@ -1211,9 +1507,6 @@
         host.appendChild(raw);
     }
 
-    // A launched or opened organization goes to a new tab, so the Suite stays where it was (GP-280). The tab is opened
-    // on the click itself, before the request, or the browser blocks it as a popup; if it is blocked anyway, this tab
-    // goes there as before.
     function pendingTab(message) {
         const tab = window.open('', '_blank');
         if (!tab) return null;
@@ -1238,6 +1531,33 @@
         if (tab && !tab.closed) tab.close();
     }
 
+    // "Open when the sample data is ready": the new tab (opened on the click, so it is not blocked) waits with the
+    // build's progress, reading it itself, and goes to the organization when the history is done or stops.
+    function holdTab(tab, instanceId, orgName) {
+        if (!tab || tab.closed) return false;
+        try {
+            const doc = tab.document;
+            const route = `${API}/instances/${encodeURIComponent(instanceId)}/demo-history`;
+            const name = String(orgName || 'The organization').replace(/[<>&"]/g, '');
+            doc.open();
+            doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Building ${name}…</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#202124;background:#f6f7f9;display:grid;place-items:center;min-height:100vh}
+*{box-sizing:border-box}main{background:#fff;border:1px solid #e3e6ea;border-radius:14px;padding:28px 32px;width:min(460px,92vw);box-shadow:0 8px 30px rgba(0,0,0,.06)}
+h1{font-size:19px;margin:0 0 4px}p{margin:0;color:#5f6368}.bar{height:8px;background:#eef0f3;border-radius:99px;overflow:hidden;margin:18px 0 10px}
+.bar i{display:block;height:100%;width:0;background:#d93025;transition:width .6s}.row{display:flex;justify-content:space-between;font-size:13px;color:#5f6368}
+a{color:#1a73e8;font-size:13px}</style></head><body><main><h1>Building ${name}</h1><p>The sample data is being written. This tab opens the organization when it is ready, so nothing is edited meanwhile.</p>
+<div class="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px"><a href="/portal/" id="now">Open it now anyway</a></p></main>
+<script>(function(){var route=${JSON.stringify(route)};function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
+if(h.status==="running"){var pct=h.total?Math.round(h.done/h.total*100):0;document.getElementById("fill").style.width=pct+"%";document.getElementById("count").textContent=h.done+" of "+(h.total||"…")+" projects";
+var s=Date.parse(h.started_at||"");if(h.done>=5&&h.total&&isFinite(s)){var m=Math.max(1,Math.round((Date.now()-s)/h.done*(h.total-h.done)/60000));document.getElementById("left").textContent="about "+m+" min left";}
+document.title=pct+"% · Building ${name}";setTimeout(tick,5000);return;}
+if(h.status==="failed"){document.getElementById("count").textContent="Stopped at "+h.done+" of "+(h.total||"…")+": "+(h.error||"")+" Resume it from the Signup Suite.";return;}
+location.replace("/portal/");}).catch(function(){setTimeout(tick,8000);});}tick();})();<\/script></body></html>`);
+            doc.close();
+            return true;
+        } catch (error) { return false; }
+    }
+
     async function launchNow(layer, btn) {
         const body = launchBody(layer);
         const d = draft(layer);
@@ -1250,6 +1570,7 @@
             if (d.org.logo && d.org.colors) organization.colors = { primary: d.org.colors.primary, secondary: d.org.colors.secondary };
             if (Object.keys(organization).length) body.organization = organization;
         }
+        const wait = layer === 'configured' && state.ui.wait;
         btn.disabled = true;
         btn.classList.add('busy');
         btn.querySelector('span').textContent = 'Launching…';
@@ -1259,20 +1580,23 @@
             const errors = (payload.setup_report || []).filter((entry) => entry && entry.error);
             if (payload.name_suffixed) toast(`That name was taken: launched as “${payload.org_name}”.`);
             else if (errors.length) toast(`Launched; ${errors.length} setup item${errors.length === 1 ? '' : 's'} did not finish (see the instance).`);
-            sendTab(tab, payload.redirect || '/portal/');
-            // This tab stays on the launch form (GP-280); only the Instances count catches up.
-            if (tab) {
-                state.views = {};
-                state.data = await api('/state').catch(() => state.data);
-                renderCounts();
-            }
+            const instance = payload.instance || {};
+            const building = (payload.setup_report || []).some((entry) => entry && entry.synthetic && !entry.synthetic.error);
+            const held = wait && building && holdTab(tab, instance.id, payload.org_name || instance.org_name);
+            if (!held) sendTab(tab, payload.redirect || '/portal/');
+            state.launched = { layer, instance_id: instance.id, org_name: payload.org_name || instance.org_name || '', wait: held };
+            // This tab stays on the launch form (GP-280); the rail and the launched panel show the new organization.
+            state.views = {};
+            state.data = await api('/state').catch(() => state.data);
+            render();
         } catch (error) {
             closeTab(tab);
             throw error;
         } finally {
             btn.disabled = false;
             btn.classList.remove('busy');
-            btn.querySelector('span').textContent = `Launch ${LAUNCH[layer].title.toLowerCase()}`;
+            const label_ = btn.querySelector('span');
+            if (label_) label_.textContent = 'Launch';
         }
     }
 
@@ -1308,6 +1632,7 @@
             if (suite.preset_id) chips.appendChild(chip(suite.preset_id, 'preset'));
             chips.appendChild(instance.signup_closed_at ? chip('signup closed', 'ok') : chip('signup open', 'open'));
             item.appendChild(chips);
+            if (showsHistory(instance)) item.appendChild(historyNode(instance.id, { compact: true }));
             const counts = instance.counts || {};
             const foot = el('div', 'ss-item-foot');
             foot.appendChild(el('div', 'ss-item-meta', `${plural(counts.variables || 0, 'variable')} · ${plural(counts.flags || 0, 'flag change')} · ${plural(counts.setups || 0, 'setup')}`));
@@ -1405,39 +1730,7 @@
         if (state.route.tab === 'instances' && shownId() === id) render();
     }
 
-    // A Fully set up launch writes its demo history after the launch (development/demo-history). While it runs the
-    // instance view says how far it is: one line, patched in place, polled every few seconds while the page is seen,
-    // stopping once the run is over or the line is gone.
-    function demoHistoryNode(id) {
-        const node = el('span', 'ss-demo-history');
-        node.appendChild(el('span', '', 'Checking…'));
-        // Report copies and job photos are the steps a repair retries (development/demo-history repairableFailures).
-        const repairable = (h) => ['report', 'complete', 'photos.samples'].reduce((n, k) => n + (Number(h.failures?.[k]?.count) || 0), 0);
-        const describe = (h) => h.status === 'running' ? `${h.repair ? 'Retrying failed steps' : 'Building'}… ${h.done}/${h.total || '…'} projects`
-            : h.status === 'complete' ? `${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}${repairable(h) ? ` (${repairable(h)} report or photo steps failed)` : ''}`
-            : h.status === 'failed' ? `Stopped: ${h.error || 'unknown error'} (Resume continues it)` : 'None';
-        const tick = async () => {
-            if (!node.isConnected && node.dataset.started) return;
-            node.dataset.started = '1';
-            let history = { status: 'idle' };
-            try { history = (await api(`/instances/${encodeURIComponent(id)}/demo-history`)).history || history; } catch (_) { /* keep the last line */ }
-            const text = describe(history);
-            if (node.firstChild?.textContent !== text) {
-                node.replaceChildren(el('span', '', text));
-                // A stopped run (a dev release restarts its worker) resumes where it stopped.
-                // A finished run whose report copies or photos failed retries just those.
-                if (history.status === 'failed' || (history.status === 'complete' && repairable(history))) node.appendChild(button(history.status === 'failed' ? 'Resume' : 'Retry failed steps', '', () => guarded(async () => {
-                    await api(`/instances/${encodeURIComponent(id)}/demo-history/resume`, { method: 'POST', body: {} });
-                    tick();
-                }), 'fa-rotate-right'));
-            }
-            if (history.status !== 'running') return;
-            const next = () => { if (!node.isConnected) return; if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; } tick(); };
-            setTimeout(next, 4000);
-        };
-        setTimeout(tick, 0);
-        return node;
-    }
+    function demoHistoryNode(id) { return historyNode(id); }
 
     function renderInstance(main, id) {
         const instance = instances().find((entry) => entry.id === id);
