@@ -270,8 +270,7 @@ Signup Suite's master company is its first user.
   saved cards and autopay, provider and integration state, outboxes, agent
   jobs and schedules, realtime, AI usage and billing, session replay, live
   calls), `unsupported` with why (a store the copy cannot place yet: the
-  copy fails while the organization has rows there, today FirstMeasure
-  orders and their catalog) or `global` (not an organization's data). A table
+  copy fails while the organization has rows there; none today) or `global` (not an organization's data). A table
   with no rule stops the copy before anything is written, and
   `tests/org-copy-rules.test.ts` fails for any table the code creates or any
   registered collection without a rule, and for a skip without a why. Object
@@ -301,11 +300,23 @@ Signup Suite's master company is its first user.
   server-side into the new organization's own prefix (`copySharedObjectPrefix`
   in Spaces, a file copy locally, rewriting the organization id inside JSON
   sidecars), so a copy never writes the source's objects.
+- **FirstMeasure orders** (measurement reports; a demo company has one per
+  measured project) are keyed by order id across every organization, so each
+  of the organization's `projects` rows gets a new order id through the same
+  mapping, and everything that names it follows: the project's link
+  (`measurement_project`), report, summary and XML URLs, published datasets,
+  the manifest, its queue history and file catalog. The order's files
+  (`ORDER_OBJECTS`: `projects/<order id>/` in Spaces, or under the
+  FirstMeasure storage root) are copied server-side to the new id, eight
+  orders at a time, with the ids inside their JSON and XML rewritten (the
+  saved editor state names its order). The source's files are only read.
+  Known limit: the report PDFs were rendered under the master's name and logo
+  and are copied as rendered.
 - **Merchant accounts** are copied only when they are the simulator or the
   shared Forward sandbox account; any other is the source's own.
 - **Deleting a copy** (`deleteOrganizationData`) removes every row the rules
   copy, children first, the identities the copy made with their sessions,
-  and its objects. The signing ledger's entries stay: it is one append-only
+  and its objects, its FirstMeasure orders' files included. The signing ledger's entries stay: it is one append-only
   chain.
 - **Time.** A 120-project demo company (about 18,000 rows, 2,900 documents,
   144 media objects) copies in about 13 seconds on embedded PostgreSQL; the

@@ -19,7 +19,7 @@ import path from "node:path";
 import type { PoolClient } from "pg";
 import { env } from "../../src/config/env.js";
 import { isFirstMeasurePostgresEnabled, withPostgresClient } from "../../src/database/postgres.js";
-import { COLLECTION_RULES, OBJECT_PREFIXES, TABLE_RULES, type TableRule } from "./rules.js";
+import { COLLECTION_RULES, OBJECT_PREFIXES, ORDER_OBJECTS, TABLE_RULES, type TableRule } from "./rules.js";
 
 type Json = Record<string, unknown>;
 type Column = { name: string; type: string; udt: string; hasDefault: boolean; serial: boolean };
@@ -207,6 +207,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   for (const [from, to] of Object.entries(options.also || {})) map.add(from, to);
   const rows: Record<string, number> = {};
   const identities: CopyResult["identities"] = [];
+  let orders: Array<[string, string]> = [];
 
   await withPostgresClient(async (client) => {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
@@ -268,6 +269,13 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
           for (const [value] of values.rows as Array<[string | null]>) if (value && value.length >= 10) map.add(value, freshId(value, salt));
         }
       }
+      // FirstMeasure orders: their files are copied to the new order ids after the rows commit.
+      if (tables.has("projects")) {
+        const ids = (await client.query({ text: "SELECT id FROM projects WHERE organization_id = $1", values: [sourceOrgId], rowMode: "array" })).rows as Array<[string]>;
+        orders = ids.map(([id]) => [id, map.tokens.get(id) || ""]);
+        const unmapped = orders.filter(([, next]) => !next).map(([id]) => id);
+        if (unmapped.length) throw new OrgCopyError(`FirstMeasure orders without a new id: ${unmapped.slice(0, 5).join(", ")}.`, { table: "projects" });
+      }
       lap("map");
 
       const { digest } = await import("../../documents/signing/model.js");
@@ -309,7 +317,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   });
 
   let objects = 0;
-  try { objects = await copyObjects(sourceOrgId, target, map); }
+  try { objects = await copyObjects(sourceOrgId, target, map, orders); }
   catch (error) { await deleteOrganizationData(target).catch(() => undefined); throw error; }
   lap("objects");
   return { org_id: target, ms: Date.now() - started, rows, objects, identities, timings };
@@ -403,35 +411,58 @@ async function appendLedger(client: PoolClient, source: string, target: string, 
   return rows.length;
 }
 
-function localRoot(kind: string) {
+async function localRoot(kind: string) {
+  if (kind === "firstmeasure") return (await import("../../firstmeasure/storage.js")).resolveFirstMeasureStorageRoot();
   return kind === "messaging" ? env.messagingStorageRoot : env.platformStorageRoot;
 }
 
-/** Stored files: server-side copies in object storage, or file copies under the storage roots (metadata rewritten). */
-async function copyObjects(source: string, target: string, map: Rewriter) {
+const JSON_FILE = /\.json$/i;
+
+/** Runs `work` over `items`, at most `limit` at a time. */
+async function inParallel<T>(items: T[], limit: number, work: (item: T) => Promise<number>) {
+  let next = 0, total = 0;
+  const worker = async () => { while (next < items.length) total += await work(items[next++]!); };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return total;
+}
+
+/**
+ * Stored files: server-side copies in object storage, or file copies under the storage roots, with the ids inside
+ * JSON (and an order's XML) rewritten. The organization's prefixes, then each FirstMeasure order's files under its new
+ * id. The source's objects are only read.
+ */
+async function copyObjects(source: string, target: string, map: Rewriter, orders: Array<[string, string]>) {
   const { isSpacesArtifactStorageEnabled, copySharedObjectPrefix } = await import("../../src/storage/project_artifacts.js");
+  const spaces = isSpacesArtifactStorageEnabled();
+  const rewrite = (pattern: RegExp) => ({ test: (key: string) => pattern.test(key), apply: (text: string) => map.rewrite(text) });
+  const copyLocal = async (local: string, from: string, to: string, pattern: RegExp) => {
+    const kind = local.slice(0, local.indexOf(":")), relative = local.slice(local.indexOf(":") + 1);
+    const root = await localRoot(kind);
+    const source = path.resolve(root, relative.replace(":org", from).replace(":id", from));
+    const destination = path.resolve(root, relative.replace(":org", to).replace(":id", to));
+    if (!(await stat(source).catch(() => null))) return 0;
+    await cp(source, destination, { recursive: true, errorOnExist: false });
+    return rewriteFiles(destination, map, pattern);
+  };
   let copied = 0;
   for (const prefix of OBJECT_PREFIXES) {
-    if (isSpacesArtifactStorageEnabled()) {
-      copied += await copySharedObjectPrefix(prefix.key.replace(":org", source).replace(/\/$/, ""), prefix.key.replace(":org", target).replace(/\/$/, ""));
-      continue;
-    }
-    const kind = prefix.local.slice(0, prefix.local.indexOf(":")), relative = prefix.local.slice(prefix.local.indexOf(":") + 1);
-    const from = path.resolve(localRoot(kind), relative.replace(":org", source));
-    const to = path.resolve(localRoot(kind), relative.replace(":org", target));
-    if (!(await stat(from).catch(() => null))) continue;
-    await cp(from, to, { recursive: true, errorOnExist: false });
-    copied += await rewriteJsonFiles(to, map);
+    copied += spaces
+      ? await copySharedObjectPrefix(prefix.key.replace(":org", source).replace(/\/$/, ""), prefix.key.replace(":org", target).replace(/\/$/, ""), 24, rewrite(JSON_FILE))
+      : await copyLocal(prefix.local, source, target, JSON_FILE);
   }
+  // Orders: a few at a time, each with a few files in flight, so a large company stays a light load.
+  copied += await inParallel(orders.map(([from, to]) => [from.toLowerCase(), to.toLowerCase()] as const), 8, ([from, to]) => spaces
+    ? copySharedObjectPrefix(ORDER_OBJECTS.key.replace(":id", from).replace(/\/$/, ""), ORDER_OBJECTS.key.replace(":id", to).replace(/\/$/, ""), 6, rewrite(ORDER_OBJECTS.rewrite))
+    : copyLocal(ORDER_OBJECTS.local, from, to, ORDER_OBJECTS.rewrite));
   return copied;
 }
 
-async function rewriteJsonFiles(dir: string, map: Rewriter): Promise<number> {
+async function rewriteFiles(dir: string, map: Rewriter, pattern: RegExp): Promise<number> {
   let files = 0;
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) files += await rewriteJsonFiles(full, map);
-    else { files += 1; if (entry.name.endsWith(".json")) await writeFile(full, map.rewrite(await readFile(full, "utf8"))); }
+    if (entry.isDirectory()) files += await rewriteFiles(full, map, pattern);
+    else { files += 1; if (pattern.test(entry.name)) await writeFile(full, map.rewrite(await readFile(full, "utf8"))); }
   }
   return files;
 }
@@ -445,10 +476,12 @@ export async function deleteOrganizationData(orgId: string) {
   if (env.isProduction) throw new OrgCopyError("Organizations are removed this way on development only.");
   if (!isFirstMeasurePostgresEnabled()) return { rows: 0 };
   let removed = 0;
+  let orders: string[] = [];
   await withPostgresClient(async (client) => {
     await client.query("BEGIN");
     try {
       const tables = await readSchema(client);
+      if (tables.has("projects")) orders = ((await client.query({ text: "SELECT id FROM projects WHERE organization_id = $1", values: [orgId], rowMode: "array" })).rows as Array<[string]>).map(([id]) => id.toLowerCase());
       const rollout = (await import("../capabilities.js")).platformRolloutConfigurationKey(orgId);
       const plans = [...tables.values()].map((table) => {
         const rule = TABLE_RULES[table.name];
@@ -459,7 +492,9 @@ export async function deleteOrganizationData(orgId: string) {
         return where ? { table, where } : null;
       }).filter(Boolean) as Array<{ table: Table; where: string }>;
       // Children first.
-      const order = ordered(plans.map((plan) => ({ table: plan.table, rule: { copy: "copy" }, where: plan.where, orgColumn: "", fresh: [], renumber: [] }) as Plan)).reverse();
+      // Tables found through another table (an order's files, its queue history) go before it.
+      const order = ordered(plans.map((plan) => ({ table: plan.table, rule: { copy: "copy" }, where: plan.where, orgColumn: "", fresh: [], renumber: [] }) as Plan)).reverse()
+        .sort((a, b) => Number(/\bSELECT\b/i.test(b.where)) - Number(/\bSELECT\b/i.test(a.where)));
       for (const plan of order) {
         if (plan.table.name === "document_signing_ledger") continue;
         const result = await client.query(`DELETE FROM ${q(plan.table.name)} WHERE ${plan.where}`, plan.where.includes("$2") ? [orgId, rollout] : [orgId]);
@@ -476,9 +511,14 @@ export async function deleteOrganizationData(orgId: string) {
     } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
   });
   const { isSpacesArtifactStorageEnabled, deleteSharedObjectPrefix } = await import("../../src/storage/project_artifacts.js");
-  for (const prefix of OBJECT_PREFIXES) {
-    if (isSpacesArtifactStorageEnabled()) await deleteSharedObjectPrefix(prefix.key.replace(":org", orgId).replace(/\/$/, "")).catch(() => 0);
-    else { const kind = prefix.local.slice(0, prefix.local.indexOf(":")), relative = prefix.local.slice(prefix.local.indexOf(":") + 1); await rm(path.resolve(localRoot(kind), relative.replace(":org", orgId)), { recursive: true, force: true }); }
-  }
+  const remove = async (key: string, local: string, value: string) => {
+    if (isSpacesArtifactStorageEnabled()) { await deleteSharedObjectPrefix(key.replace(value === orgId ? ":org" : ":id", value).replace(/\/$/, "")).catch(() => 0); return 0; }
+    const kind = local.slice(0, local.indexOf(":")), relative = local.slice(local.indexOf(":") + 1);
+    await rm(path.resolve(await localRoot(kind), relative.replace(":org", value).replace(":id", value)), { recursive: true, force: true });
+    return 0;
+  };
+  for (const prefix of OBJECT_PREFIXES) await remove(prefix.key, prefix.local, orgId);
+  // The organization's own orders' files (never another organization's: the ids come from its own rows).
+  await inParallel(orders.filter(Boolean), 8, (id) => remove(ORDER_OBJECTS.key, ORDER_OBJECTS.local, id));
   return { rows: removed };
 }
