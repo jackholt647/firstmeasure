@@ -35,7 +35,9 @@ export async function resumeStoppedSuiteHistories() {
 
 function scheduleStoppedHistoryResume(app: FastifyInstance) {
   if (env.isProduction || env.isTest) return;
-  const sweep = () => { void resumeStoppedSuiteHistories().then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Demo histories resumed after a restart"); }, (error) => app.log.warn(error, "Demo history resume sweep failed; it runs again")); };
+  // Then the pool of ready demo companies is kept full, one build at a time (pool.ts).
+  const sweep = () => { void resumeStoppedSuiteHistories().then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Demo histories resumed after a restart"); }, (error) => app.log.warn(error, "Demo history resume sweep failed; it runs again"))
+    .then(() => import("./pool.js")).then((pool) => pool.refillPool()).then((refill) => { if (refill && (refill.started || refill.removed.length)) app.log.info({ refill }, "Signup Suite demo pool refilled"); }, (error) => app.log.warn(error, "Signup Suite demo pool refill failed; it runs again")); };
   // A worker stopped by this restart is judged gone once its heartbeat is stale (90 s), so the first look waits for that.
   const first = setTimeout(sweep, 100_000), every = setInterval(sweep, 120_000);
   first.unref(); every.unref();
@@ -85,6 +87,7 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
       trades: TRADES,
       logo_max_bytes: LOGO_MAX_BYTES,
       instances: await listInstances(),
+      pool: await import("./pool.js").then((pool) => pool.poolSummary()).catch(() => null),
       csrf_cookie: `${env.platformSessionCookieName}_csrf`
     };
   });
@@ -94,11 +97,13 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   // { layer: "signup" | "org" | "configured", preset_id?, workflow_id?, incoming?, signup?, setup?, label?, organization? }
   // A logo comes in the body (base64, at most 4 MB), hence the larger limit.
   app.post("/launch", { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
-    const result = await launch(body(request));
+    // Answers once the organization exists (or a ready demo company is claimed); a Fully set up setup goes on in the
+    // background and its progress is read from /instances/:id/demo-history.
+    const result = await launch(body(request), { background: true });
     setPlatformAuthCookies(request, reply, result.authContext.sessionId, result.authContext.csrfToken);
     await rememberPlatformAccount(request, reply, result.authContext);
     const { password: _password, ...instance } = result.testOrg;
-    return { ok: true, instance, redirect: result.redirect, setup_report: result.setup_report, ...(result.org_name ? { org_name: result.org_name, name_suffixed: result.name_suffixed } : {}), auth: publicAuthContext(result.authContext) };
+    return { ok: true, instance, redirect: result.redirect, setup_report: result.setup_report, claimed: result.claimed === true, ...(result.setup ? { setup: result.setup } : {}), ...(result.org_name ? { org_name: result.org_name, name_suffixed: result.name_suffixed } : {}), auth: publicAuthContext(result.authContext) };
   });
   app.get("/instances", async () => ({ ok: true, instances: await listInstances() }));
   app.get("/instances/:id", async (request) => ({ ok: true, ...(await readInstance(param(request, "id"))) }));
@@ -107,8 +112,19 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   app.get("/instances/:id/demo-history", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request, reply) => {
     const record = await sandboxStore.readTestOrg(param(request, "id"));
     if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
-    return { ok: true, history: await (await import("../development/demo-history/index.js")).demoHistoryStatus(String(record.org_id)) };
+    // While the launch's setup runs in the background (the demo company, before its history starts), say so.
+    const setup = (record.suite as Record<string, any>).setup || {};
+    return { ok: true, history: await (await import("../development/demo-history/index.js")).demoHistoryStatus(String(record.org_id)), ...(setup.status ? { setup: { status: setup.status, started_at: setup.started_at || "", ...(setup.error ? { error: setup.error } : {}) } } : {}) };
   });
+  // The pool of ready demo companies (pool.ts): how many are ready and building, Refill, and its size.
+  app.get("/pool", async () => ({ ok: true, pool: await (await import("./pool.js")).poolSummary() }));
+  app.post("/pool/refill", async () => {
+    const pool = await import("./pool.js");
+    // Starting a build creates an organization (seconds): it goes on after the answer.
+    void pool.refillPool().catch(() => null);
+    return { ok: true, pool: await pool.poolSummary() };
+  });
+  app.post("/pool/size", async (request) => ({ ok: true, pool: await (await import("./pool.js")).setPoolSize(body(request).size) }));
   // Resume a Fully set up launch's demo history that stopped, as the organization's owner.
   app.post("/instances/:id/demo-history/resume", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request, reply) => {
     const record = await sandboxStore.readTestOrg(param(request, "id"));

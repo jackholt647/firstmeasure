@@ -19,6 +19,11 @@
   const READY_MS = 8000;
   /** A run that ended longer ago than this is old news: nothing is shown for it. */
   const RECENT_MS = 6 * 60 * 60 * 1000;
+  /** A launch opens the organization while its company is still being set up, before the history starts (it reads
+   *  `idle` then): a sandbox organization is asked again now and then for this long after the page opened. */
+  const SETUP_WINDOW_MS = 10 * 60 * 1000;
+  const SETUP_POLL_MS = 30000;
+  const openedAt = Date.now();
 
   let history = null;
   let sawRunning = false;
@@ -75,10 +80,23 @@
     return payload && payload.history ? payload.history : null;
   }
 
+  let waitingPoll = null;
+  /** Idle in a sandbox organization just opened: its setup may still be going. Ask again slowly for a few minutes. */
+  function waitForStart() {
+    if (waitingPoll || Date.now() - openedAt > SETUP_WINDOW_MS || !root.PlatformAttention?.every) return;
+    waitingPoll = root.PlatformAttention.every(SETUP_POLL_MS, () => {
+      if (Date.now() - openedAt > SETUP_WINDOW_MS) { waitingPoll.stop(); waitingPoll = null; return; }
+      tick();
+    });
+  }
+  function stopWaiting() { if (waitingPoll) { waitingPoll.stop(); waitingPoll = null; } }
+
   async function tick() {
     let next = null;
     try { next = await read(); } catch (_) { return; /* a network blip: try again next tick */ }
-    if (!next || next.status === 'idle') { stop(); if (history) { history = null; changed(); } return; }
+    if (!next) { stop(); stopWaiting(); if (history) { history = null; changed(); } return; }
+    if (next.status === 'idle') { stop(); if (history) { history = null; changed(); } waitForStart(); return; }
+    stopWaiting();
     const before = history && history.status;
     const signature = history && `${history.status}:${history.done}/${history.total}`;
     history = next;

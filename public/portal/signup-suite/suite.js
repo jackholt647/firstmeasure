@@ -383,6 +383,7 @@
     // The Launch tab's rail: what was launched lately, with a Fully set up launch's sample data progress, so it is
     // plain which organizations are ready to use. The three launch kinds are a switch above the form.
     function renderLaunchSide(side) {
+        if (state.data && state.data.pool) side.appendChild(poolCard(state.data.pool));
         const head = el('div', 'ss-side-heading');
         head.appendChild(el('span', '', 'Recent launches'));
         if (instances().length) head.appendChild(button('All', 'ss-link-btn', () => go('#instances')));
@@ -390,6 +391,64 @@
         const recent = instances().slice(0, 12);
         if (!recent.length) { side.appendChild(el('div', 'ss-empty ss-rail-empty', 'Nothing launched yet. What you launch shows here, with its sample data progress.')); return; }
         for (const instance of recent) side.appendChild(recentItem(instance));
+    }
+
+    // Ready demo companies (v1/signup-suite/pool.ts): built ahead, one at a time, so a Fully set up launch that matches
+    // opens in about a minute. The card says how many are ready and building, with Refill and the pool's size.
+    function poolCard(pool) {
+        const root = el('section', 'ss-pool');
+        const head = el('div', 'ss-pool-head');
+        head.appendChild(icon('fa-layer-group'));
+        head.appendChild(el('strong', '', 'Ready demo companies'));
+        const size = select([0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Keep ${n}` })), String(pool.size), (value) => guarded(async () => {
+            state.data.pool = (await api('/pool/size', { method: 'POST', body: { size: Number(value) } })).pool;
+            render();
+        }), 'How many ready companies to keep');
+        size.classList.add('ss-pool-size');
+        head.appendChild(size);
+        root.appendChild(head);
+        for (const target of pool.targets || []) {
+            const row = el('div', 'ss-pool-row');
+            row.appendChild(el('div', 'ss-pool-label', target.label));
+            const parts = [`${target.ready} ready`];
+            const building = (target.entries || []).find((entry) => entry.state === 'building');
+            if (building) parts.push(building.total ? `1 building (${building.done}/${building.total})` : '1 building (setting up)');
+            row.appendChild(el('div', `ss-pool-count${target.ready ? ' ok' : ''}`, parts.join(' · ')));
+            root.appendChild(row);
+        }
+        if (!(pool.targets || []).length) root.appendChild(el('div', 'ss-hint', 'No default Fully set up preset to keep ready.'));
+        const foot = el('div', 'ss-pool-foot');
+        foot.appendChild(el('span', 'ss-hint', 'Built one at a time in the background; a company older than a day is rebuilt.'));
+        foot.appendChild(button('Refill', 'ss-link-btn', () => guarded(async () => {
+            state.data.pool = (await api('/pool/refill', { method: 'POST', body: {} })).pool;
+            toast('Refill asked: a build starts when no other demo build is running.');
+            render();
+            watchPool();
+        })));
+        root.appendChild(foot);
+        watchPool();
+        return root;
+    }
+
+    // While a pool company is building, its count is read again every 30 s while this page is seen.
+    let poolTimer = 0;
+    function watchPool() {
+        const pool = state.data && state.data.pool;
+        const busy = pool && (pool.targets || []).some((target) => target.building);
+        if (!busy || poolTimer) return;
+        const next = () => {
+            if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; }
+            api('/pool').then((answer) => {
+                poolTimer = 0;
+                const before = JSON.stringify(state.data.pool);
+                state.data.pool = answer.pool;
+                // Patch the card alone; the form is left as it is.
+                const card = document.querySelector('.ss-pool');
+                if (card && before !== JSON.stringify(answer.pool)) card.replaceWith(poolCard(answer.pool));
+                else watchPool();
+            }, () => { poolTimer = 0; });
+        };
+        poolTimer = setTimeout(next, 30000);
     }
 
     function recentItem(instance) {
@@ -759,7 +818,8 @@
                 const on = tradeList().filter((trade) => effectiveTrades(layer)[trade.id]).map((trade) => trade.label);
                 parts.push(on.length ? on.join(', ') : 'no trades');
                 if (preview && preview.projects) parts.push(`~${preview.projects} projects`);
-                if (preview && preview.minutes) parts.push(minutesText(preview.minutes));
+                if (preview && preview.pool && preview.pool.ready) parts.push('a ready company: opens in about a minute');
+                else if (preview && preview.minutes) parts.push(`no ready company for this choice, building: ${minutesText(preview.minutes).replace(' to build', '')}`);
             } else parts.push(preset ? preset.data.title : 'No preset', 'no sample data');
             if (plan && plan.setup.setups.length) parts.push(plural(plan.setup.setups.length, 'setup') + ' finished');
             parts.push('tutorials off');
@@ -964,7 +1024,7 @@
         const what = el('div', 'ss-launched-what');
         what.appendChild(icon('fa-circle-check'));
         what.appendChild(el('strong', '', launched.org_name || 'Launched'));
-        what.appendChild(el('span', 'ss-muted', launched.wait ? ' launched; its tab opens it when the sample data is ready' : ' launched in a new tab'));
+        what.appendChild(el('span', 'ss-muted', launched.claimed ? ' opened in a new tab: a ready company, sample data already in' : launched.wait ? ' launched; its tab opens it when the sample data is ready' : ' launched in a new tab'));
         top.appendChild(what);
         const actions = el('div', 'ss-launched-actions');
         const instance = instances().find((entry) => entry.id === launched.instance_id);
@@ -1381,6 +1441,9 @@
 
     function historyText(h) {
         if (!h) return { line: 'Checking sample data…', tone: '' };
+        // The launch's setup (the demo company) runs before the history starts.
+        if (h.status === 'idle' && h.setup && h.setup.status === 'running') return { line: 'Setting up the company…', tone: 'running', hint: 'The sample data starts after it. Don’t edit the organization yet.' };
+        if (h.status === 'idle' && h.setup && h.setup.status === 'failed') return { line: 'Setup failed', tone: 'failed', hint: h.setup.error || '' };
         if (h.status === 'running') {
             const left = minutesLeft(h);
             return { line: `${h.repair ? 'Retrying failed steps' : 'Building sample data'}: ${h.total ? `${h.done}/${h.total} projects` : 'starting'}${left ? ` · about ${left} min left` : ''}`, tone: 'running', hint: h.repair ? '' : 'Don’t edit the organization yet.' };
@@ -1394,7 +1457,7 @@
         const id = node.dataset.historyFor;
         const t = historyText(h);
         node.className = `ss-history ${t.tone}${node.dataset.compact ? ' compact' : ''}`;
-        node.hidden = !!node.dataset.compact && (!h || h.status === 'idle');
+        node.hidden = !!node.dataset.compact && (!h || (h.status === 'idle' && !(h.setup && h.setup.status !== 'complete')));
         const signature = JSON.stringify([t, h && h.done, h && h.total, h && h.status]);
         if (node.dataset.signature === signature) return;
         node.dataset.signature = signature;
@@ -1449,14 +1512,14 @@
         if (entry && entry.polling && !now) return;
         const tick = async () => {
             let h = null;
-            try { h = (await api(`/instances/${encodeURIComponent(id)}/demo-history`)).history || null; } catch (_) { h = histories.get(id) || null; }
+            try { const answer = await api(`/instances/${encodeURIComponent(id)}/demo-history`); h = answer.history ? { ...answer.history, ...(answer.setup ? { setup: answer.setup } : {}) } : null; } catch (_) { h = histories.get(id) || null; }
             if (h) {
                 histories.set(id, h);
                 const instance = instances().find((item) => item.id === id);
                 if (instance && h.status !== 'idle') instance.demo_history = h;
             }
             for (const node of document.querySelectorAll(`[data-history-for="${CSS.escape(id)}"]`)) paintHistory(node, h);
-            if (!h || h.status !== 'running') { historyPolls.delete(id); return; }
+            if (!h || !(h.status === 'running' || (h.setup && h.setup.status === 'running'))) { historyPolls.delete(id); return; }
             const next = () => { if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; } tick(); };
             historyPolls.set(id, setTimeout(next, 5000));
         };
@@ -1548,9 +1611,11 @@ h1{font-size:19px;margin:0 0 4px}p{margin:0;color:#5f6368}.bar{height:8px;backgr
 a{color:#1a73e8;font-size:13px}</style></head><body><main><h1>Building ${name}</h1><p>The sample data is being written. This tab opens the organization when it is ready, so nothing is edited meanwhile.</p>
 <div class="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px"><a href="/portal/" id="now">Open it now anyway</a></p></main>
 <script>(function(){var route=${JSON.stringify(route)};function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
+if(h.status==="idle"&&p.setup&&p.setup.status==="running"){document.getElementById("count").textContent="Setting up the company…";setTimeout(tick,5000);return;}
 if(h.status==="running"){var pct=h.total?Math.round(h.done/h.total*100):0;document.getElementById("fill").style.width=pct+"%";document.getElementById("count").textContent=h.total?h.done+" of "+h.total+" projects":"Starting…";
 var s=Date.parse(h.started_at||"");if(h.done>=5&&h.total&&isFinite(s)){var m=Math.max(1,Math.round((Date.now()-s)/h.done*(h.total-h.done)/60000));document.getElementById("left").textContent="about "+m+" min left";}
 document.title=pct+"% · Building ${name}";setTimeout(tick,5000);return;}
+if(h.status==="idle"&&p.setup&&p.setup.status==="failed"){document.getElementById("count").textContent="Setup failed: "+(p.setup.error||"")+" See the Signup Suite.";return;}
 if(h.status==="failed"){document.getElementById("count").textContent="Stopped at "+h.done+" of "+(h.total||"…")+": "+(h.error||"")+" Resume it from the Signup Suite.";return;}
 location.replace("/portal/");}).catch(function(){setTimeout(tick,8000);});}tick();})();<\/script></body></html>`);
             doc.close();
@@ -1579,12 +1644,14 @@ location.replace("/portal/");}).catch(function(){setTimeout(tick,8000);});}tick(
             const payload = await api('/launch', { method: 'POST', body });
             const errors = (payload.setup_report || []).filter((entry) => entry && entry.error);
             if (payload.name_suffixed) toast(`That name was taken: launched as “${payload.org_name}”.`);
+            else if (payload.claimed) toast('Opened a ready demo company: its sample data is already there.');
             else if (errors.length) toast(`Launched; ${errors.length} setup item${errors.length === 1 ? '' : 's'} did not finish (see the instance).`);
             const instance = payload.instance || {};
-            const building = (payload.setup_report || []).some((entry) => entry && entry.synthetic && !entry.synthetic.error);
+            // Built now (not a ready company from the pool): its setup goes on in the background, then its history.
+            const building = layer === 'configured' && !payload.claimed && (payload.setup === 'running' || (payload.setup_report || []).some((entry) => entry && entry.synthetic && !entry.synthetic.error));
             const held = wait && building && holdTab(tab, instance.id, payload.org_name || instance.org_name);
             if (!held) sendTab(tab, payload.redirect || '/portal/');
-            state.launched = { layer, instance_id: instance.id, org_name: payload.org_name || instance.org_name || '', wait: held };
+            state.launched = { layer, instance_id: instance.id, org_name: payload.org_name || instance.org_name || '', wait: held, claimed: payload.claimed === true };
             // This tab stays on the launch form (GP-280); the rail and the launched panel show the new organization.
             state.views = {};
             state.data = await api('/state').catch(() => state.data);

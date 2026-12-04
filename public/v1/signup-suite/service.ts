@@ -195,7 +195,7 @@ export async function planLaunch(input: LaunchInput) {
   });
   if (!overrides.success) throw badRequest("suite_launch_input", overrides.error.issues.map((issue) => `${issue.path.join(".") || "body"}: ${issue.message}`).join(" "));
   resolved = layer(resolved, overrides.data, "");
-  return { layer: launchLayer, needs: LAYER_NEEDS[launchLayer], plan: resolved, ...(launchLayer === "configured" ? { preview: await demoPreview(resolved.setup.synthetic) } : {}) };
+  return { layer: launchLayer, needs: LAYER_NEEDS[launchLayer], plan: resolved, ...(launchLayer === "configured" ? { preview: await demoPreview(resolved) } : {}) };
 }
 
 /** Seconds a demo history project takes in the worker, measured on dev (424 projects in about 57 minutes). */
@@ -206,7 +206,8 @@ const previews = new Map<string, { at: number; projects: number }>();
  * on, and how many projects its demo history writes (the history's own plan over the report corpus) and about how long
  * that takes. Null when the launch makes no demo company (no profile) or the plan cannot be read here.
  */
-async function demoPreview(synthetic: Resolved["setup"]["synthetic"]) {
+async function demoPreview(plan: Resolved) {
+  const synthetic = plan.setup.synthetic;
   const { companyProfile, DEFAULT_COMPANY_PROFILE, tradeSelection } = await import("./company-profiles.js");
   if (!synthetic || !Object.values(synthetic.categories || {}).some(Boolean)) return null;
   const profile = companyProfile(synthetic.profile || DEFAULT_COMPANY_PROFILE);
@@ -221,7 +222,9 @@ async function demoPreview(synthetic: Resolved["setup"]["synthetic"]) {
       previews.set(key, cached);
     } catch { cached = { at: Date.now(), projects: 0 }; }
   }
-  return { profile: profile.id, profile_label: profile.label, trades, projects: cached.projects, minutes: cached.projects ? Math.max(1, Math.round((cached.projects * DEMO_SECONDS_PER_PROJECT) / 60)) : 0 };
+  // Whether a ready demo company in the pool matches this launch (pool.ts): then it opens in about a minute.
+  const pool = await import("./pool.js").then((tools) => tools.poolAvailability(plan as unknown as JsonObject)).catch(() => null);
+  return { profile: profile.id, profile_label: profile.label, trades, projects: cached.projects, minutes: cached.projects ? Math.max(1, Math.round((cached.projects * DEMO_SECONDS_PER_PROJECT) / 60)) : 0, ...(pool ? { pool } : {}) };
 }
 
 async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"]) {
@@ -313,25 +316,43 @@ async function placeOwnerInEveryDepartment(ctx: PlatformAuthContext): Promise<Js
   return { departments: [] };
 }
 
+/** How a launch runs: `background` answers once the organization exists and finishes its setup layer afterwards (the
+ * Suite's route; a Fully set up setup takes minutes); `pool` builds a ready demo company for the pool (pool.ts). */
+export type LaunchOptions = { background?: boolean; pool?: { key: string; target: string }; /** Tests: no refill after a claim. */ refill?: boolean };
+
 /**
  * Makes a test organization and brings it to the asked layer. Returns the sandbox test org record, the owner's auth
- * context (the API signs the browser in as them) and where to go.
+ * context (the API signs the browser in as them) and where to go. A Fully set up launch that a ready demo company in the
+ * pool matches takes that company instead (`claimed`), with the launch's own name and logo put on it.
  */
-export async function launch(input: LaunchInput) {
+export async function launch(input: LaunchInput, options: LaunchOptions = {}) {
   const { layer: launchLayer, plan } = await planLaunch(input);
   const organization = launchOrganization(input.organization);
   await ensureSeedData();
-  const named = organization.name ? await uniqueOrganizationName(organization.name) : null;
   const presetId = text(input.preset_id, 80);
+  if (launchLayer === "configured" && !options.pool) {
+    const pool = await import("./pool.js");
+    const claimed = await pool.claimPoolOrganization(plan as unknown as JsonObject).catch(() => "");
+    if (claimed) {
+      const taken = await takePoolOrganization(claimed, input, plan, organization, presetId);
+      // Refill behind it (one build at a time; it waits if another demo build is going).
+      if (options.refill !== false) void pool.refillPool().catch(() => null);
+      return taken;
+    }
+  }
+  const named = organization.name ? await uniqueOrganizationName(organization.name) : null;
   return withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, async () => {
     const created = await createTestInstance(plan.workflow_id, { label: named?.name || text(input.label, 120) });
     const orgId = String(created.testOrg.org_id);
+    const instanceId = String(created.testOrg.id);
     const branding = await applyBranding(orgId, organization);
-    const suite = { layer: launchLayer, preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: nowIso(),
-      ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}), ...(Object.keys(branding).length ? { branding } : {}) };
+    const suite: JsonObject = { layer: launchLayer, preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: nowIso(),
+      ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}), ...(Object.keys(branding).length ? { branding } : {}),
+      ...(options.pool ? { pool: { key: options.pool.key, target: options.pool.target, built_at: nowIso() } } : {}) };
     await startSignup(orgId, { origin: "signup_suite", incoming: plan.incoming, source: { preset_id: presetId || null, launch_layer: launchLayer } });
     let redirect = created.redirect;
     let setupReport: JsonObject[] = [];
+    let stageIds: string[] = [];
     if (launchLayer !== "signup") {
       if (Object.keys(plan.signup.variables).length) await setSignupVariables(orgId, plan.signup.variables);
       if (Object.keys(plan.signup.app_flags).length) {
@@ -345,21 +366,68 @@ export async function launch(input: LaunchInput) {
       const at = nowIso();
       await saveGlobal(orgId, { data: { onboarding_completed: true, onboarding_completed_at: at } });
       const workflow = await sandboxStore.readWorkflow(plan.workflow_id);
-      const stageIds = (Array.isArray(workflow?.stages) ? workflow.stages : []).map((stage) => String(object(stage).id));
+      stageIds = (Array.isArray(workflow?.stages) ? workflow.stages : []).map((stage) => String(object(stage).id));
       await closeSignup(orgId, { reason: "suite_preset", source: { preset_id: presetId || null } });
-      if (launchLayer === "configured") setupReport = await runSetupLayer(created.authContext as unknown as PlatformAuthContext, plan.setup);
-      await sandboxStore.saveTestOrg({ ...created.testOrg, completed_stage_ids: stageIds });
       redirect = "/portal/";
     }
-    const testOrg = await sandboxStore.saveTestOrg({ ...(await sandboxStore.readTestOrg(String(created.testOrg.id)) || created.testOrg), suite: { ...suite, setup_report: setupReport } });
-    return { testOrg, authContext: created.authContext, redirect, setup_report: setupReport, ...(named ? { org_name: named.name, name_suffixed: named.suffixed } : {}) };
+    const startedAt = nowIso();
+    await sandboxStore.saveTestOrg({ ...(await sandboxStore.readTestOrg(instanceId) || created.testOrg), ...(stageIds.length ? { completed_stage_ids: stageIds } : {}),
+      suite: { ...suite, ...(launchLayer === "configured" ? { setup: { status: "running", started_at: startedAt } } : {}), setup_report: [] } });
+    if (launchLayer === "configured") {
+      // The setup layer (setups, the demo company, which starts its history, setup actions) takes minutes: in the
+      // background the launch answers at once and the record says how the setup is going.
+      const finish = async () => {
+        let setup: JsonObject = { status: "complete", started_at: startedAt };
+        try { setupReport = await runSetupLayer(created.authContext as unknown as PlatformAuthContext, plan.setup); }
+        catch (error) { setup = { status: "failed", started_at: startedAt, error: String((error as Error).message || error).slice(0, 500) }; }
+        const current = await sandboxStore.readTestOrg(instanceId) || created.testOrg;
+        await sandboxStore.saveTestOrg({ ...current, suite: { ...object(current.suite), setup: { ...setup, finished_at: nowIso() }, setup_report: setupReport } });
+        if (setup.status === "failed") throw badRequest("suite_setup", String(setup.error));
+      };
+      if (options.background) void withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, finish).catch(() => null);
+      else await finish();
+    }
+    const testOrg = await sandboxStore.readTestOrg(instanceId) || created.testOrg;
+    const setupState = object(object(testOrg.suite).setup).status;
+    return { testOrg, authContext: created.authContext, redirect, setup_report: setupReport, claimed: false, ...(setupState ? { setup: String(setupState) } : {}), ...(named ? { org_name: named.name, name_suffixed: named.suffixed } : {}) };
+  });
+}
+
+/**
+ * A claimed pool organization becomes this launch: the launch's name (unique, as always) and logo and colors are put on
+ * it, it is listed from now as launched now, and the browser signs in as its owner (the profile's owner, John Doe,
+ * named when it was built). Only those choices differ from the pool's plan, or it would not have matched.
+ */
+async function takePoolOrganization(instanceId: string, input: LaunchInput, plan: Resolved, organization: ReturnType<typeof launchOrganization>, presetId: string) {
+  const record = await sandboxStore.readTestOrg(instanceId);
+  if (!record) throw notFound("suite_pool_gone", "The ready company was removed while it was being claimed; launch again.");
+  const orgId = String(record.org_id);
+  const named = organization.name ? await uniqueOrganizationName(organization.name) : null;
+  return withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, async () => {
+    // The organization record is where every surface reads the name (portal, account menu, documents as they render).
+    if (named) {
+      const { patchOrganization } = await import("../platform/storage.js");
+      await patchOrganization(orgId, { name: named.name });
+    }
+    const branding = await applyBranding(orgId, organization);
+    const at = nowIso();
+    const before = object(record.suite);
+    const suite: JsonObject = { ...before, layer: "configured", preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: at,
+      ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}), ...(Object.keys(branding).length ? { branding } : {}),
+      pool: { ...object(before.pool), claimed_at: at } };
+    const testOrg = await sandboxStore.saveTestOrg({ ...record, ...(named ? { org_name: named.name } : {}), created_at: at, suite });
+    const { loginPlatformIdentity } = await import("../platform/auth.js");
+    const authContext = await loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: orgId, metadata: { source: "signup_suite_pool_claim", sandbox_instance_id: instanceId } });
+    return { testOrg, authContext, redirect: "/portal/", setup_report: (Array.isArray(before.setup_report) ? before.setup_report : []) as JsonObject[], claimed: true, setup: "complete",
+      org_name: named ? named.name : String(record.org_name || ""), name_suffixed: named ? named.suffixed : false };
   });
 }
 
 // ---- Instances -------------------------------------------------------------------------------------------------------
 
 export async function listInstances() {
-  const records = (await sandboxStore.listTestOrgs()).filter((record) => record.suite);
+  const { isUnclaimedPoolRecord } = await import("./pool.js");
+  const records = (await sandboxStore.listTestOrgs()).filter((record) => record.suite && !isUnclaimedPoolRecord(record));
   const rows = await Promise.all(records.map(async (record) => {
     const view = await readJourney(String(record.org_id)).catch(() => null);
     const journey = view?.journey;
