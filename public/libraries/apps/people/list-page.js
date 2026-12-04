@@ -8,8 +8,10 @@
  *     title: 'Users',                         // the single title (no pre-title)
  *     subtitle: '42 users, 3 never signed in',// the count, in English
  *     search: { placeholder, value, onInput(query) },
- *     filters: { items:[{ id, label, count, tooltip }], value, onChange(id) },   // chips before the search; list.setFilters(items, value) updates them
- *     actions: [{ id, label, icon, primary, menu, tooltip, onClick(button) }],   // right of the search, one line
+ *     filters: { label, items:[{ id, label, count, tooltip }], value, onChange(id) },   // a Filter button before the search that opens them as a menu
+ *                                             // (the first item is "everything"; hidden with fewer than two); list.setFilters(items, value) updates them
+ *     actions: [{ id, label, name, icon, primary, menu, tooltip, onClick(button) }],   // right of the search, one line; name is the accessible name when
+ *                                             // the label is short ("New" for "New group")
  *                                             // list.controlHost: an empty slot between the search and the actions (the branch filter)
  *     empty: { icon, title, action:{ label, onClick(button) } },   // no rows: one line and one action
  *     embedded: true,                         // inside a modal tab: no icon or title, the count leads the line
@@ -56,27 +58,32 @@
     style.id = 'pp_list_css';
     style.textContent = `
       .pp-list{display:flex;flex-direction:column;min-width:0;container-type:inline-size}
-      .pp-list-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 0 32px;background:var(--pp-panel)}
-      .pp-list-heading{display:flex;align-items:center;gap:11px;min-width:0}
+      .pp-list-head{position:sticky;top:0;z-index:3;display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:14px;padding:0 0 32px;background:var(--pp-panel)}
+      .pp-list-heading{display:flex;align-items:center;gap:11px;flex:0 0 auto;min-width:0;max-width:45%}
       .pp-list.embedded .pp-list-sub{color:var(--pp-strong);font-size:13px;font-weight:650}
       .pp-list-heading>i{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:15px}
       .pp-list-heading>div{display:grid;gap:2px;min-width:0}
       .pp-list-heading h2{margin:0;color:var(--pp-text);font-size:18px;font-weight:700;line-height:1.2;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pp-list-sub{margin:0;min-height:15px;color:var(--pp-muted);font-size:12px;font-weight:400;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .pp-list-head{flex-wrap:wrap;row-gap:10px}
       /* Stuck over scrolled rows, the header covers everything up to the top of its card and fades into the rows below. */
       .pp-list-head::before,.pp-list-head::after{content:"";position:absolute;left:0;right:0;pointer-events:none;opacity:0;transition:opacity .12s ease}
       .pp-list-head::before{bottom:100%;height:var(--pp-head-cover,0px);background:var(--pp-panel)}
       .pp-list-head::after{top:100%;height:18px;background:linear-gradient(to bottom,var(--pp-panel),rgba(255,255,255,0))}
       .pp-list-head.stuck::before,.pp-list-head.stuck::after{opacity:1}
       .pp-list.embedded .pp-list-head::before,.pp-list.embedded .pp-list-head::after{display:none}
-      .pp-list-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex:1 1 auto}
+      /* One line (GP-498). The tools start after a spacer, so whatever does not fit overflows to the right, where
+         fitHead() can measure it and drop the labels of everything but the primary action. */
+      .pp-list-tools{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+      .pp-list-tools::before{content:"";flex:1 0 0;margin-right:-8px}
+      .pp-list-tools>*,.pp-list-control>*{flex:none}
+      .pp-list-tools>.pp-search{flex:0 1 240px;min-width:180px}
+      .pp-list-head.compact .pp-list-tools>.pp-search{min-width:130px}
       .pp-list-control{display:contents}
       .pp-row-title>.pp-name-mark{flex:none;margin-left:0}
-      .pp-list-filters{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
-      .pp-list-filters::-webkit-scrollbar{display:none}
-      .pp-list-filters~.pp-search{flex-basis:170px}
-      .pp-list-filters .pp-seg-count{background:var(--pp-hover);color:var(--pp-muted)}
+      .pp-list-filter.on{border-color:rgba(var(--pp-accent-rgb,217,48,37),.32);background:rgba(var(--pp-accent-rgb,217,48,37),.09);color:var(--pp-accent)}
+      .pp-list-head.compact .pp-list-tools .pp-btn:not(.primary){padding:0 10px}
+      .pp-list-head.compact .pp-list-tools .pp-btn:not(.primary)>.pp-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      .pp-list-head.compact .pp-list-tools .pp-branch-text{display:none}
 
       /* Two columns of rows, read down the first and then the second. A grid, not CSS columns: a row holds positioned controls, and those misplace inside fragmented columns. */
       .pp-list-body,.pp-list-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr);column-gap:28px;margin:0;padding:0}
@@ -135,9 +142,10 @@
 
       @container (max-width:640px){
         .pp-list-head{flex-wrap:wrap;gap:10px}
+        .pp-list-heading{max-width:100%}
         .pp-list-tools{flex:1 1 100%;flex-wrap:wrap}
-        .pp-list-filters{flex:1 1 100%;order:3}
-        .pp-search{flex:1 1 auto}
+        .pp-list-tools::before{display:none}
+        .pp-list-tools>.pp-search{flex:1 1 auto;min-width:120px}
         .pp-list-tools .pp-btn{padding:0 10px}
         .pp-list-tools .pp-btn>.pp-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
         .pp-list-tools .pp-btn.primary>.pp-btn-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
@@ -169,10 +177,10 @@
       <header class="pp-list-head">
         <div class="pp-list-heading">${options.embedded ? '' : `<i class="fas ${esc(options.icon || 'fa-users')}" aria-hidden="true"></i>`}<div>${options.embedded ? '' : `<h2>${esc(options.title || '')}</h2>`}<p class="pp-list-sub" aria-live="polite">${esc(options.subtitle || '')}</p></div></div>
         <div class="pp-list-tools">
-          ${options.filters ? `<div class="pp-seg pp-list-filters" role="group" aria-label="${esc(options.filters.label || t('show', 'Show'))}" data-list-filters></div>` : ''}
+          ${options.filters ? `<button type="button" class="pp-btn pp-list-filter" data-list-filters aria-haspopup="menu" aria-expanded="false" hidden><i class="fas fa-sliders" aria-hidden="true"></i><span class="pp-btn-label"></span></button>` : ''}
           ${options.search ? `<label class="pp-search"><i class="fas ${kit.ICONS.search}" aria-hidden="true"></i><input type="search" data-list-search placeholder="${esc(options.search.placeholder || t('search', 'Search'))}" aria-label="${esc(options.search.placeholder || t('search', 'Search'))}" value="${esc(options.search.value || '')}" autocomplete="off" spellcheck="false"></label>` : ''}
           <div class="pp-list-control" data-list-control></div>
-          ${actions.map((action, index) => `<button type="button" class="pp-btn ${action.primary ? 'primary' : ''}" data-list-action="${index}" ${action.menu ? 'aria-haspopup="menu" aria-expanded="false"' : ''} aria-label="${esc(action.label)}"${tip(action.tooltip)}>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="pp-btn-label">${esc(action.label)}</span>${action.menu ? `<i class="fas fa-chevron-down pp-caret" aria-hidden="true"></i>` : ''}</button>`).join('')}
+          ${actions.map((action, index) => `<button type="button" class="pp-btn ${action.primary ? 'primary' : ''}" data-list-action="${index}" ${action.menu ? 'aria-haspopup="menu" aria-expanded="false"' : ''} aria-label="${esc(action.name || action.label)}"${tip(action.tooltip)}>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="pp-btn-label">${esc(action.label)}</span>${action.menu ? `<i class="fas fa-chevron-down pp-caret" aria-hidden="true"></i>` : ''}</button>`).join('')}
         </div>
       </header>
       <div class="pp-list-body" role="list" aria-label="${esc(options.title || '')}" aria-busy="true"></div>
@@ -473,21 +481,85 @@
       const value = event.target.value;
       searchTimer = window.setTimeout(() => { searching = value.trim() !== ''; options.search.onInput?.(value); }, 90);
     });
-    /* Filter chips: which rows are shown. The page owns the meaning; the list draws the chips and their counts. */
+    /*
+     * Filters: which rows are shown, behind one Filter button (like the feed's Shown button). The page owns the
+     * meaning; the list draws the button and the menu with each choice's count. The first item shows everything:
+     * any other choice names itself on the button and tints it.
+     */
     let filterValue = options.filters?.value || options.filters?.items?.[0]?.id || '';
+    let filterItems = (options.filters?.items || []).filter(Boolean);
+    let filterMenu = null;
+    const filterButton = root.querySelector('[data-list-filters]');
     function drawFilters(items){
-      const host = root.querySelector('[data-list-filters]');
-      if (!host) return;
-      // Pages set the chips again on every store update: only chips whose label, count or state changed are touched.
-      kit.patch(host, (items || options.filters.items).filter(Boolean).map((item) => `<button type="button" data-list-filter="${esc(item.id)}" aria-pressed="${item.id === filterValue}"${tip(item.tooltip)}>${esc(item.label)}${item.count ? `<span class="pp-seg-count">${esc(item.count)}</span>` : ''}</button>`).join(''), { key:(node) => node.dataset?.listFilter ?? null });
+      if (!filterButton) return;
+      if (items) filterItems = items.filter(Boolean);
+      const current = filterItems.find((item) => item.id === filterValue) || filterItems[0];
+      const narrowed = !!current && current !== filterItems[0];
+      const text = narrowed ? current.label : t('filter', 'Filter');
+      const name = `${options.filters.label || t('show', 'Show')}: ${current?.label || ''}`;
+      // Pages set the filters again on every store update: write only what changed.
+      const label = filterButton.querySelector('.pp-btn-label');
+      if (label.textContent !== text) label.textContent = text;
+      if (filterButton.getAttribute('aria-label') !== name) { filterButton.setAttribute('aria-label', name); filterButton.setAttribute('data-fm-tooltip', name); }
+      if (filterButton.classList.contains('on') !== narrowed) filterButton.classList.toggle('on', narrowed);
+      const hidden = filterItems.length < 2;
+      if (filterButton.hidden !== hidden) { filterButton.hidden = hidden; if (hidden) filterMenu?.close(); }
+      scheduleFitHead();
     }
-    if (options.filters) drawFilters();
+    function openFilters(){
+      if (filterMenu) { filterMenu.close(); return; }
+      filterMenu = kit.menu(filterButton, {
+        label:options.filters.label || t('show', 'Show'),
+        items:filterItems.map((item) => ({ id:item.id, label:item.label, checked:item.id === filterValue, hint:item.count ? String(item.count) : '', tooltip:item.tooltip })),
+        onSelect(item, menu){
+          menu.close();
+          if (item.id === filterValue) return;
+          filterValue = item.id;
+          drawFilters();
+          options.filters.onChange?.(filterValue);
+        },
+        onClose(){ filterMenu = null; }
+      });
+    }
     root.querySelector('.pp-list-tools').addEventListener('click', (event) => {
-      const filter = event.target.closest('[data-list-filter]');
-      if (filter) { filterValue = filter.dataset.listFilter; root.querySelectorAll('[data-list-filter]').forEach((other) => other.setAttribute('aria-pressed', String(other === filter))); options.filters.onChange?.(filterValue); return; }
+      if (filterButton && event.target.closest('[data-list-filters]') === filterButton) { openFilters(); return; }
       const button = event.target.closest('[data-list-action]');
       if (button) actions[Number(button.dataset.listAction)]?.onClick?.(button);
     });
+    /*
+     * The header stays on one line: when the tools do not fit beside the title, every action but the primary
+     * one (and the Filter and branch buttons) shows only its icon, its label kept as the accessible name and
+     * tooltip. Measured, not a fixed width, because each page has its own actions and languages differ.
+     */
+    const tools = root.querySelector('.pp-list-tools');
+    let headFitFrame = 0;
+    let headWidth = 0;
+    function fitHead(){
+      headFitFrame = 0;
+      if (!head.isConnected || !head.clientWidth) return;
+      const was = head.classList.contains('compact');
+      if (was) head.classList.remove('compact');
+      const compact = tools.scrollWidth > tools.clientWidth + 1;
+      if (compact) head.classList.add('compact');
+      if (compact === was) return;
+      // An icon-only action names itself in a tooltip.
+      actions.forEach((action, index) => {
+        if (action.tooltip || action.primary) return;
+        const button = tools.querySelector(`[data-list-action="${index}"]`);
+        if (compact) button?.setAttribute('data-fm-tooltip', action.name || action.label); else button?.removeAttribute('data-fm-tooltip');
+      });
+    }
+    function scheduleFitHead(){ if (!headFitFrame) headFitFrame = requestAnimationFrame(fitHead); }
+    const headObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      if (Math.abs(head.clientWidth - headWidth) < 1) return;
+      headWidth = head.clientWidth;
+      scheduleFitHead();
+    }) : null;
+    headObserver?.observe(head);
+    // The branch filter draws its own button into the control slot and renames it as the choice changes.
+    const controlObserver = typeof MutationObserver === 'function' ? new MutationObserver(scheduleFitHead) : null;
+    controlObserver?.observe(root.querySelector('[data-list-control]'), { childList:true, subtree:true, characterData:true });
+    if (options.filters) drawFilters();
     render();
 
     return {
@@ -514,7 +586,7 @@
       rowElement:(key) => body.querySelector(`[data-row-key="${CSS.escape(String(key))}"]`),
       actionButton:(id) => root.querySelector(`[data-list-action="${actions.findIndex((action) => action.id === id)}"]`),
       focusSearch(){ root.querySelector('[data-list-search]')?.focus(); },
-      destroy(){ window.clearTimeout(searchTimer); cancelAnimationFrame(fitFrame); cancelAnimationFrame(headFrame); scroller.removeEventListener('scroll', onScroll); resizeObserver?.disconnect(); container.replaceChildren(); }
+      destroy(){ window.clearTimeout(searchTimer); cancelAnimationFrame(fitFrame); cancelAnimationFrame(headFrame); cancelAnimationFrame(headFitFrame); filterMenu?.close(); scroller.removeEventListener('scroll', onScroll); resizeObserver?.disconnect(); headObserver?.disconnect(); controlObserver?.disconnect(); container.replaceChildren(); }
     };
   }
 
