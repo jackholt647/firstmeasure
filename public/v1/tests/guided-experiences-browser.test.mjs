@@ -70,6 +70,8 @@ const TOUR={id:'materials.tab_tutorial',version:1,kind:'overlay',scope:'person',
     {id:'lists',targets:['.mt-resource-column'],placement:'auto',title:t('gx_mt_lists_title','Your lists'),body:t('gx_w','Click any quantity.'),advance:'next',wait_ms:300}],
   completion:{action:null,say:[],then:[]},progress:null};
 const FAQS={'project.materials':{tab:'project.materials',questions:[{id:'materials.how_generate',text:t('gx_faq_mat_how_generate','How do I generate the materials list?'),action:'ask'},{id:'materials.tour',text:t('gx_faq_mat_tour','Show me the tutorial again'),action:'play',experience:'materials.tab_tutorial'}]},
+  'portal.financials':{tab:'portal.financials',questions:[{id:'financials.owed',text:t('gx_faq_financials_owed','Who owes us money?'),action:'ask'}]},
+  'portal.financials.cashflow':{tab:'portal.financials.cashflow',questions:[{id:'financials_cashflow.next_month',text:t('gx_faq_financials_cashflow_next_month','What will our cash look like next month?'),action:'ask'}]},
   'project.photos':{tab:'project.photos',questions:[{id:'photos.add',text:t('gx_faq_photos_add','How do I add photos to this project?'),action:'ask'}]},
   'project.docs':{tab:'project.docs',questions:[...['How do I make a proposal for this project?','How does the customer sign?','Can I send a document by text message?','What happens after the customer signs?','How do I change a price on a sent proposal?','Where do signed documents go?'].map((text,i)=>({id:'docs.q'+i,text:t('gx_faq_docs_'+i,text),action:'ask'})),{id:'docs.tour',text:t('gx_faq_mat_tour','Show me the tutorial again'),action:'play',experience:'materials.tab_tutorial'}]}};
 
@@ -606,6 +608,25 @@ test('the assistant suggests questions for the open tab, and "Show me the tutori
     await page.evaluate(()=>{window.route={project:'p1',projectTab:'photos'};window.dispatchEvent(new CustomEvent('fm:route-state:updated'));});
     await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='How do I add photos to this project?');
     assert.equal(await page.locator('.gx-faq').count(),1,'Photos questions on the Photos tab');
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+});
+
+// GP-513: beside a portal app the questions are its open sub-tab's (Financials › Cash flow), else the app's; the
+// assistant hears each change (the docked greeting offers them as replies); an app's own assistant gets none.
+test('the assistant beside a portal app suggests its sub-tab\'s questions, then the app\'s',async()=>{
+  const browser=await launch();
+  try{
+    const {page,errors}=await load(browser);
+    await page.evaluate(()=>{window.heard=[];window.place={surface:'global',app:'portal.financials',tab:'financials',subtab:'cashflow'};
+      window.faqHandle=window.FirstMateGuides.attachAssistant(document.querySelector('.fma-drawer'),{getContext:()=>window.place,ask(){},onQuestions:(tab,questions)=>window.heard.push([tab,questions.map(q=>q.id)])});});
+    await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='What will our cash look like next month?');
+    assert.deepEqual(await page.evaluate(()=>window.heard.at(-1)),['portal.financials.cashflow',['financials_cashflow.next_month']]);
+    await page.evaluate(()=>{window.place={surface:'global',app:'portal.financials',tab:'financials',subtab:'payouts'};window.dispatchEvent(new CustomEvent('fm:route-state:updated'));});
+    await page.waitForFunction(()=>document.querySelector('.gx-faq')?.textContent==='Who owes us money?');
+    assert.equal(await page.evaluate(()=>window.faqHandle.current().tab),'portal.financials','no Payouts questions: the app\'s');
+    assert.deepEqual(await page.evaluate(()=>window.FirstMateGuides.faqTabs({surface:'stats'})),[],'an app\'s own assistant');
+    assert.deepEqual(await page.evaluate(()=>window.FirstMateGuides.faqTabs({surface:'global',app:'portal.financials.cashflow',tab:'financials.cashflow'})),['portal.financials.cashflow','portal.financials'],'a pinned sub-tab falls back to its app');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 });

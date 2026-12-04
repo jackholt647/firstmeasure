@@ -52,3 +52,13 @@ test('the Portal tab lays its body out by the width the dock leaves it', () => {
   assert.match(portal, /@container cpo-body \(max-width: 724px\)\{\s*\.cpo-body\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.doesNotMatch(portal, /@container cpo \([^)]*\)\{[^}]*\.cpo-body\{/);
 });
+
+// GP-513: docked beside an app (or in a window's tab) the greeting's replies are that tab's suggested questions
+// (guided_tab_faqs, through FirstMateGuides.attachAssistant's onQuestions), patched in place when the tab changes;
+// the fixed questions only where the tab has none. One set shows: the strip waits while the greeting is up.
+test('the docked greeting offers the open tab\'s questions as its replies', () => {
+  assert.match(SOURCE, /onQuestions: \(\) => patchOpenerReplies\(\)/);
+  assert.match(SOURCE, /const fromTab = dockedBesideApp\(\) \? array\(tabQuestions\?\.current\?\.\(\)\?\.questions\) : \[\];/);
+  assert.match(SOURCE, /if \(faq\) \{ if \(!state\.pending\) tabQuestions\?\.answer\?\.\(faq\.dataset\.fmaFaq\); return; \}/);
+  assert.match(SOURCE, /\[data-fma-opener-shown\] \.gx-faqs-wrap\{display:none!important;\}/);
+});
