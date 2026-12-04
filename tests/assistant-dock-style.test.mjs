@@ -35,3 +35,20 @@ test('a settings change (moving sides) never closes an open docked assistant', (
   assert.match(SOURCE, /dockFollowTab\(\{ keepOpen:true \}\);/);
   assert.match(SOURCE, /else if \(!want && target\.isOpen\(\) && !keepOpen\) target\.close\(\);/);
 });
+
+// GP-504: in a window tab, the docked agent pushes only the content beside it. Side-by-side siblings (the Schedule
+// tab's calendar and its To place column) give up its width once, through the one on its side.
+test('the window dock pushes only the sibling on its side of a row', () => {
+  assert.match(SOURCE, /return besideOnly\(headerSiblings\(header, panel\), near\);/);
+  assert.match(SOURCE, /const targets = targetsOf\(panel, header, near\);/);
+  assert.match(SOURCE, /return near === 'left' \? o\.right <= box\.left \+ 1 : o\.left >= box\.right - 1;/);
+});
+
+// GP-504: the dock narrows the Portal tab's scroll area (a margin), not its panel, so the body's layout answers to
+// the scroll's own width.
+test('the Portal tab lays its body out by the width the dock leaves it', () => {
+  const portal = readFileSync(new URL('../public/libraries/apps/customer-portal/project.js', import.meta.url), 'utf8');
+  assert.match(portal, /\.cpo-scroll\{[^}]*container:cpo-body \/ inline-size\}/);
+  assert.match(portal, /@container cpo-body \(max-width: 724px\)\{\s*\.cpo-body\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.doesNotMatch(portal, /@container cpo \([^)]*\)\{[^}]*\.cpo-body\{/);
+});
