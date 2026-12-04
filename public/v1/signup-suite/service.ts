@@ -217,7 +217,7 @@ async function demoPreview(synthetic: Resolved["setup"]["synthetic"]) {
   if (!cached || Date.now() - cached.at > 10 * 60_000) {
     try {
       const [{ planDemoHistory }, { demoReportAddresses }] = await Promise.all([import("../development/demo-history/plan.js"), import("../development/demo-reports/index.js")]);
-      cached = { at: Date.now(), projects: planDemoHistory({ now: Date.now(), addresses: await demoReportAddresses(), trades }).length };
+      cached = { at: Date.now(), projects: planDemoHistory({ now: Date.now(), addresses: (await demoReportAddresses()) as unknown as Parameters<typeof planDemoHistory>[0]["addresses"], trades }).length };
       previews.set(key, cached);
     } catch { cached = { at: Date.now(), projects: 0 }; }
   }
@@ -229,9 +229,21 @@ async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"])
   if (setup.synthetic && Object.values(setup.synthetic.categories || {}).some(Boolean)) {
     try {
       const tools = await import("../development/synthetic-data.js");
-      const { DEFAULT_COMPANY_PROFILE, tradeSelection } = await import("./company-profiles.js");
+      const { DEFAULT_COMPANY_PROFILE, companyProfile, tradeSelection } = await import("./company-profiles.js");
       const input = { ...setup.synthetic, profile: setup.synthetic.profile || DEFAULT_COMPANY_PROFILE, trades: tradeSelection(setup.synthetic.trades) };
+      // A demo company launch: the owner is the profile's owner before anything is written as them, so everything the
+      // history writes (and the worker reads back from storage) carries that name.
+      const owner = companyProfile(input.profile)?.owner;
+      if (owner) {
+        try { ctx = await nameOwner(ctx, owner); report.push({ owner: { name: owner.name, title: owner.title } }); }
+        catch (error) { report.push({ owner: { error: (error as Error).message } }); }
+      }
       report.push({ synthetic: await tools.generateSyntheticData(ctx, input) as unknown as JsonObject });
+      // The demo company's departments exist now: the owner runs the whole company, so they are in every one.
+      if (owner) {
+        try { report.push({ owner_departments: await placeOwnerInEveryDepartment(ctx) }); }
+        catch (error) { report.push({ owner_departments: { error: (error as Error).message } }); }
+      }
     } catch (error) { report.push({ synthetic: { error: (error as Error).message } }); }
   }
   if (setup.steps.length) {
@@ -267,6 +279,38 @@ async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"])
     report.push({ guides: await finishEveryGuide(ctx, userIds) as unknown as JsonObject });
   } catch (error) { report.push({ guides: { error: (error as Error).message } }); }
   return report;
+}
+
+/**
+ * The demo company's owner: the sandbox's tester becomes the profile's owner (name, display name, title on their user;
+ * the account's name, which the account menu shows). The login email stays the sandbox's own, which is unique. Returns
+ * the context with the new name, for what is written in this request.
+ */
+async function nameOwner(ctx: PlatformAuthContext, owner: { name: string; title: string }) {
+  const { patchIdentity, readDocument, upsertDocument } = await import("../platform/storage.js");
+  const user = await readDocument(ctx.orgId, "users", ctx.userId);
+  await upsertDocument(ctx.orgId, "users", { id: ctx.userId, data: { name: owner.name, display_name: owner.name, job_title: owner.title } }, { replace: false });
+  const identityId = text(object(user.data).identity_id, 200) || ctx.identityId;
+  if (identityId) await patchIdentity(identityId, { name: owner.name });
+  return { ...ctx, user: { ...object(ctx.user), name: owner.name, display_name: owner.name, job_title: owner.title }, identity: { ...object(ctx.identity), name: owner.name } } as PlatformAuthContext;
+}
+
+/** Every active department, through the department writer; their other members stay. */
+async function placeOwnerInEveryDepartment(ctx: PlatformAuthContext): Promise<JsonObject> {
+  const departments = await import("../workforce/departments.js");
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const current = await departments.readOrganizationDepartments(ctx.orgId);
+    const ids = current.departments.filter((row) => row.status !== "archived").map((row) => row.id);
+    if (!ids.length) return { departments: [] };
+    try {
+      await departments.saveDepartmentAssignment(ctx, { kind: "user", id: ctx.userId, department_ids: ids, revision: current.revision, ...(current.legacy_token ? { legacy_token: current.legacy_token } : {}) });
+      return { departments: ids };
+    } catch (error) {
+      // Someone saved the catalog first (the history may): read it again.
+      if (attempt === 2 || !/revision|conflict/i.test(String((error as Error).message) + String((error as { code?: string }).code || ""))) throw error;
+    }
+  }
+  return { departments: [] };
 }
 
 /**
