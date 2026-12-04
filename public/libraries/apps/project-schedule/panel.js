@@ -330,7 +330,7 @@
       .r-schedule-assignees{display:grid;gap:6px}.r-schedule-assignee-chips{display:flex;flex-wrap:wrap;gap:5px}.r-schedule-assignee-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:26px;padding:0 4px 0 9px;border-radius:999px;background:#f2f4f7;color:#344054;font-size:11px;font-weight:900;text-transform:none;letter-spacing:0}.r-schedule-assignee-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r-schedule-assignee-chip button{width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:#667085;cursor:pointer;font-size:10px}.r-schedule-assignee-chip button:hover{background:#e4e7ec;color:#b42318}.r-schedule-assignee-empty{color:#667085;font-size:11px;font-style:italic;font-weight:850;text-transform:none;letter-spacing:0}
       .r-schedule-event-popover-action.danger{color:#b42318}.r-schedule-event-popover-action.danger:hover{background:#fef3f2;color:#912018}
       .r-schedule-event-popover-action.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
-      .r-schedule-crew-option{display:flex;align-items:center;gap:8px}.r-schedule-crew-option .check{width:12px;flex:0 0 12px;color:var(--primary,#d93025);font-size:10px}.r-schedule-crew-option span{min-width:0;overflow:hidden;text-overflow:ellipsis}.r-schedule-crew-option:disabled{cursor:progress;color:#98a2b3;font-style:italic}.r-schedule-crew-hint{padding:2px 10px 4px;color:#667085;font-size:10px;font-weight:850}.r-schedule-crew-more{height:30px;border:0;border-top:1px solid rgba(15,23,42,.08);border-radius:0 0 8px 8px;background:#fff;color:#475467;font:inherit;font-size:11px;font-weight:950;text-align:left;padding:0 10px;cursor:pointer}.r-schedule-crew-more:hover{background:#f2f4f7}
+      .r-schedule-crew-option{display:flex;align-items:center;gap:8px}.r-schedule-crew-option .check{width:12px;flex:0 0 12px;color:var(--primary,#d93025);font-size:10px}.r-schedule-crew-option span{min-width:0;overflow:hidden;text-overflow:ellipsis}.r-schedule-crew-option:disabled{cursor:progress;color:#98a2b3;font-style:italic}.r-schedule-crew-option.covered{cursor:default;color:#98a2b3;background:#fff}.r-schedule-crew-option small{margin-left:auto;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#98a2b3;font-size:10px;font-weight:800}.r-schedule-crew-hint{padding:2px 10px 4px;color:#667085;font-size:10px;font-weight:850}.r-schedule-crew-more{height:30px;border:0;border-top:1px solid rgba(15,23,42,.08);border-radius:0 0 8px 8px;background:#fff;color:#475467;font:inherit;font-size:11px;font-weight:950;text-align:left;padding:0 10px;cursor:pointer}.r-schedule-crew-more:hover{background:#f2f4f7}
       .r-schedule-panel .prs-month-bar>.prs-work-chip{container-type:inline-size}@container (max-width:120px){.r-schedule-panel .prs-month-bar .prs-work-chip .prs-assignee{display:none}}
       .r-schedule-other-tile{display:block;width:100%;box-sizing:border-box;font:inherit;cursor:pointer}.r-schedule-other-tile:hover .r-schedule-tile-title{color:var(--primary-readable,var(--primary,#d93025))}
       .r-recurrence-tile{width:100%;min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden;text-align:left;cursor:pointer}.r-recurrence-tile.cancelled{opacity:.62}.r-recurrence-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.r-recurrence-meta>.r-schedule-tile-title{flex:1 1 auto;min-width:0}.r-recurrence-tile .r-schedule-tile-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r-recurrence-pill{flex:none;border-radius:999px;padding:3px 7px;background:#eef4ff;color:#175cd3;font-size:9px;font-weight:1000;text-transform:uppercase}.r-recurrence-pill.cancelled{background:#f2f4f7;color:#667085}
@@ -2417,9 +2417,24 @@
     const user = scheduleCachedUsers.find((item) => String(item?.id || '') === key);
     return String(user?.name || user?.email || '').trim();
   }
-  // -> [{ kind, id, name, unit_id? }], the primary assignee first.
+  // A group's members as user ids (lead first), from the loaded resources.
+  function scheduleGroupMemberIds(groupId = ''){
+    const key = String(groupId || '');
+    const group = scheduleCachedWorkResources.find((item) => String(item.id || '') === key);
+    return (Array.isArray(group?.members) ? group.members : [])
+      .map((member) => String(member && typeof member === 'object' ? (member.user_id || member.id || '') : member || '').trim())
+      .filter(Boolean);
+  }
+  // "Members: Chris, Jamie" for a group's hover, or '' when it has none.
+  function scheduleGroupMembersTitle(groupId = ''){
+    const names = scheduleGroupMemberIds(groupId).map((id) => workResourceName(id) || id);
+    return names.length ? `Members: ${names.join(', ')}` : '';
+  }
+  // -> [{ kind, id, name, unit_id? }], the primary assignee first. People
+  // already on the item through one of its groups are not listed again: the
+  // group is the assignee (GP-491).
   function eventWorkAssignees(event = {}){
-    const shared = window.PlatformScheduling?.eventWorkAssignees?.(event || {}) || {};
+    const shared = window.PlatformScheduling?.eventWorkAssignees?.(event || {}, { membersOf:scheduleGroupMemberIds }) || {};
     const primaryId = workCrewId(event);
     const list = [
       ...(Array.isArray(shared.crews) ? shared.crews : []).map((ref) => ({ kind:workRefKind(ref?.kind) || 'resource_group', id:String(ref?.id || '').trim(), name:String(ref?.name || '').trim(), ...(ref?.unit_id ? { unit_id:String(ref.unit_id) } : {}) })),
@@ -2547,11 +2562,12 @@
       return `<select data-schedule-assignee-unit="${escapeHtml(ref.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" style="max-width:120px;height:22px;border:0;border-left:1px solid #d0d5dd;background:transparent;color:inherit;font:inherit;cursor:pointer"><option value="">Any unit</option>${units.map((unit) => `<option value="${escapeHtml(unit.id || '')}" ${String(unit.id || '') === String(ref.unit_id || '') ? 'selected' : ''}>${escapeHtml(unit.name || unit.id || '')}</option>`).join('')}</select>`;
     };
     const assignedIds = new Set(assigned.map((ref) => ref.id));
+    assigned.forEach((ref) => { if (ref.kind === 'resource_group') scheduleGroupMemberIds(ref.id).forEach((id) => assignedIds.add(id)); });
     const ready = scheduleResourcesReady();
     const resources = workAssignmentResources(event).filter((resource) => !assignedIds.has(String(resource.id || '')));
     const label = `${workforceTerm('resource_group', 'plural')} / people`;
     const chips = assigned.length
-      ? assigned.map((ref) => `<span class="r-schedule-assignee-chip"><span>${escapeHtml(ref.name || ref.id)}</span>${unitSelect(ref)}<button type="button" data-schedule-assignee-remove="${escapeHtml(ref.id)}" aria-label="${escapeHtml(`Remove ${ref.name || 'assignee'}`)}" title="${escapeHtml(`Remove ${ref.name || 'assignee'}`)}"><i class="fas fa-xmark"></i></button></span>`).join('')
+      ? assigned.map((ref) => `<span class="r-schedule-assignee-chip"${ref.kind === 'resource_group' && scheduleGroupMembersTitle(ref.id) ? ` title="${escapeHtml(scheduleGroupMembersTitle(ref.id))}"` : ''}><span>${escapeHtml(ref.name || ref.id)}</span>${unitSelect(ref)}<button type="button" data-schedule-assignee-remove="${escapeHtml(ref.id)}" aria-label="${escapeHtml(`Remove ${ref.name || 'assignee'}`)}" title="${escapeHtml(`Remove ${ref.name || 'assignee'}`)}"><i class="fas fa-xmark"></i></button></span>`).join('')
       : `<span class="r-schedule-assignee-empty">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_8a993ed9b573b4","Unassigned") ?? "Unassigned")}</span>`;
     const options = ready
       ? `<option value="">${escapeHtml(assigned.length ? '+ Add another…' : '+ Assign…')}</option>${resources.map((resource) => `<option value="${escapeHtml(resource.id || '')}">${escapeHtml(resource.name || resource.id || '')}</option>`).join('')}`
@@ -3317,15 +3333,22 @@
       const assignedIds = new Set(assigned.map((ref) => ref.id));
       const multi = assigned.length > 1;
       const resources = workAssignmentResources(source);
+      // Someone on the item through an assigned group shows under it, not
+      // as a separate pick (GP-491).
+      const coveredBy = new Map();
+      assigned.forEach((ref) => { if (ref.kind === 'resource_group') scheduleGroupMemberIds(ref.id).forEach((id) => { if (!coveredBy.has(id)) coveredBy.set(id, ref.name || ref.id); }); });
       const option = (id, label) => {
         const active = id ? assignedIds.has(String(id)) : !assigned.length;
-        return `<button type="button" class="r-schedule-crew-option ${active ? 'active' : ''}" role="option" aria-selected="${active ? 'true' : 'false'}" data-work-crew-option="${escapeHtml(id || '')}"><i class="fas fa-check check" style="visibility:${active ? 'visible' : 'hidden'}"></i><span>${escapeHtml(label)}</span></button>`;
+        const group = coveredBy.get(String(id || ''));
+        const title = group ? `On this through ${group}` : scheduleGroupMembersTitle(id);
+        return `<button type="button" class="r-schedule-crew-option ${active ? 'active' : ''} ${group ? 'covered' : ''}" role="option" aria-selected="${active ? 'true' : 'false'}"${group ? ' aria-disabled="true"' : ''} data-work-crew-option="${escapeHtml(id || '')}"${title ? ` title="${escapeHtml(title)}"` : ''}><i class="fas fa-check check" style="visibility:${active ? 'visible' : 'hidden'}"></i><span>${escapeHtml(label)}</span>${group ? `<small>${escapeHtml(group)}</small>` : ''}</button>`;
       };
       menu.innerHTML = `${multi ? `<div class="r-schedule-crew-hint">${escapeHtml(`${assigned.length} assigned — click to add or remove`)}</div>` : ''}${option('', 'Unassigned')}${resources.map((resource) => option(resource.id, resource.name || resource.id)).join('')}<button type="button" class="r-schedule-crew-more" data-work-crew-more><i class="fas fa-users"></i> ${escapeHtml(multi ? 'Edit crews…' : 'Assign several…')}</button>`;
       menu.querySelectorAll('[data-work-crew-option]').forEach((button) => button.addEventListener('click', (clickEvent) => {
         clickEvent.preventDefault();
         clickEvent.stopPropagation();
         const id = String(button.dataset.workCrewOption || '');
+        if (coveredBy.has(id)) return;
         if (multi && id) {
           // Several crews: toggle this one, keeping the others.
           const next = assignedIds.has(id)
@@ -3376,8 +3399,10 @@
         includeEquipment:equipmentSchedulingEnabled()
       }) || [],
       ...payload,
-      // The chip label comes from the current assignees, not a stored label.
+      // The chip label comes from the current assignees, not a stored label;
+      // its tooltip lists the same names (a group, never its members).
       assignee_label:'',
+      __assignee_names:assignees.map((ref) => ref.name),
       ...(multi ? { crew_label:workAssigneesLabel(assignees), awaiting_crew:false } : {})
     };
   }
