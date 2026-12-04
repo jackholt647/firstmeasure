@@ -42,23 +42,56 @@ export async function installDemoMoney(ctx: PlatformAuthContext) {
   return { payment_settings: DEMO_PAYMENT_SETTINGS };
 }
 
-/** The checklists setup's roofing picks (crew safety, work completion, the customer's punch list) as the default checklists. */
+/**
+ * The demo company's default checklists, in Checklist settings like any organization's (the owner edits them there and
+ * picks their stages in the Automations Hub): the checklists setup's roofing picks, with
+ * - a Safety checklist on every project from its first stage, worded for any exterior job (roof, gutters or siding);
+ * - Work completion from Scheduled on;
+ * - the Customer punch list on Completed only, empty: its items are what each customer asks for after the install.
+ */
+const SAFETY = {
+  title: 'Safety checklist', description: 'Confirmed by the crew before work starts each day.',
+  items: [
+    'PPE on: hard hat, safety glasses, gloves and work boots',
+    'Overhead power lines located; ladders and material kept 10 ft clear',
+    'Ladders footed, set at 4 to 1 and tied off at the top',
+    'Fall protection anchored and harnesses checked for work over 6 ft',
+    'Weather checked: no climbing in rain, ice or wind over 25 mph',
+    'Tarps over landscaping, AC units and the driveway; ground below the work marked off',
+    'First aid kit and fire extinguisher on site'
+  ]
+};
+
 export async function installDemoChecklists(ctx: PlatformAuthContext) {
   const { libraryData } = await import('../../config-library/library.js');
-  const { saveSetupDefaults, readDefaultChecklistSettings } = await import('../../workforce/checklist-defaults.js') as unknown as {
-    saveSetupDefaults: (orgId: string, chosen: JsonObject[], actorUserId: string) => Promise<void>; readDefaultChecklistSettings: (orgId: string) => Promise<{ checklists: JsonObject[] }>;
+  const { saveSetupDefaults, readDefaultChecklistSettings, saveChecklistDefaults } = await import('../../workforce/checklist-defaults.js') as unknown as {
+    saveSetupDefaults: (orgId: string, chosen: JsonObject[], actorUserId: string) => Promise<void>;
+    readDefaultChecklistSettings: (orgId: string) => Promise<{ checklists: JsonObject[]; pipelines: Record<string, { checklists: Record<string, unknown> }> }>;
+    saveChecklistDefaults: (orgId: string, projectId: string, input: JsonObject, actorUserId: string) => Promise<unknown>;
   };
+  const { DEMO_BOARD_ID, DEMO_STAGES } = await import('./board.js');
   const setup = object(libraryData('guided_experience', 'checklists.setup'));
   const roofing = list(setup.variants).map(object).find((variant) => text(variant.id) === 'roofing');
   const useCases = list(object(object(object(roofing).content).use_cases).use_cases).map(object);
-  const punch = ['Driveway, lawn and beds swept for nails', 'Gutters and downspouts clear of debris', 'All slopes and flashing match the proposal', 'Final photos shared with the customer'];
   const chosen = useCases.map((entry): JsonObject => ({ use_case: text(entry.id), ...object(entry.checklist) }))
-    .map((entry) => entry.use_case === 'punchlist' && !list(entry.items).length ? { ...entry, items: punch.map((title) => ({ title })) } : entry);
+    .map((entry) => entry.use_case === 'crew_safety' ? { ...entry, title: SAFETY.title, description: SAFETY.description, items: SAFETY.items.map((title) => ({ title })) }
+      : entry.use_case === 'punchlist' ? { ...entry, items: [] } : entry);
   if (!chosen.length) return { checklists: 0 };
   const current = await readDefaultChecklistSettings(ctx.orgId);
-  if (chosen.every((entry) => current.checklists.some((row) => text(row.use_case) === entry.use_case))) return { checklists: 0 };
-  await saveSetupDefaults(ctx.orgId, chosen, ctx.userId);
-  return { checklists: chosen.length };
+  let saved = 0;
+  if (!chosen.every((entry) => current.checklists.some((row) => text(row.use_case) === entry.use_case))) { await saveSetupDefaults(ctx.orgId, chosen, ctx.userId); saved = chosen.length; }
+  // Which stages of the board add each one. Set once: after that it is the owner's.
+  if (!current.pipelines[DEMO_BOARD_ID]) {
+    const ids = (keys: Array<keyof typeof DEMO_STAGES>) => keys.map((key) => DEMO_STAGES[key][0]);
+    const has = new Set((await readDefaultChecklistSettings(ctx.orgId)).checklists.map((row) => text(row.use_case)));
+    const stages: JsonObject = {
+      ...(has.has('crew_safety') ? { crew_safety: 'all' } : {}),
+      ...(has.has('work_completion') ? { work_completion: ids(['scheduled', 'in_production', 'completed']) } : {}),
+      ...(has.has('punchlist') ? { punchlist: ids(['completed']) } : {})
+    };
+    await saveChecklistDefaults(ctx.orgId, '', { pipeline: { id: DEMO_BOARD_ID, checklists: stages } }, ctx.userId);
+  }
+  return { checklists: saved };
 }
 
 /** The company's time zone, where the platform keeps it (platform/timezone.ts): scheduling, appointments and agents read it. */
