@@ -154,7 +154,10 @@ and is only offered when that experience exists for the person.
 (`subject_id = ''`) or the person. It holds the variant, bucket, status
 (`started`, `completed`, `dismissed`), the current step, the selections so far
 (bounded, plain values, 16 KB) and, for an agentic setup, the conversation it is
-bound to. A finished row stays finished; only a `replay` restarts it.
+bound to. A finished row stays finished; only a `replay` restarts it. On development, a Signup Suite
+organization launched fully set up has every experience finished for the
+organization and each of its users at once (`finishEveryGuide`, no action
+and no events; [signup journey](signup-journey.md), "Signup Suite").
 
 `guided_events` is append-only: `exposure` (once per unit), `start`,
 `step_view`, `step_done`, `step_skip`, `back`, `dismiss`, `complete`, `replay`,

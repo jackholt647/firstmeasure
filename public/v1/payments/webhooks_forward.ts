@@ -4,7 +4,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { env } from "../src/config/env.js";
 import { listDocuments, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { findOrganizationByForwardIds, getMerchantConfigForOps, maybeNotifyMerchantApproved, upsertMerchantConfig } from "./merchant_config.js";
-import { findCheckoutByPaymentId, finishCheckoutFromProvider } from "./intake.js";
+import { findCheckoutByPaymentId, finishCheckoutFromProvider, PAYMENT_CHECKOUT_COLLECTION } from "./intake.js";
 import { refundInFlight } from "./provider_refunds.js";
 import { createForwardBoardingAdapter, forwardConfigured } from "./providers/forward.js";
 import {
@@ -272,6 +272,21 @@ async function findTransactionForPaymentEvent(orgId: string, data: JsonObject) {
   return match ?? null;
 }
 
+/**
+ * Whether a payment-side event refers to this organization's own records (our
+ * payment, intent or checkout ids it echoes back). Reads by id only.
+ */
+async function eventRefersToOrganization(orgId: string, data: JsonObject) {
+  for (const reference of ourReferenceIds(data)) {
+    if (await readDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, reference).catch(() => null)) return true;
+    if (await readDocument(orgId, PAYMENT_INTENT_COLLECTION, reference).catch(() => null)) return true;
+    // A checkout's id follows its payment's (checkout_<x> for payment_<x>).
+    if (reference.startsWith("payment_")
+      && await readDocument(orgId, PAYMENT_CHECKOUT_COLLECTION, `checkout_${reference.slice("payment_".length)}`).catch(() => null)) return true;
+  }
+  return false;
+}
+
 async function handlePaymentIntentEvent(orgId: string, eventType: string, data: JsonObject) {
   const references = ourReferenceIds(data);
   for (const reference of references) {
@@ -528,7 +543,13 @@ export const registerForwardWebhooks: FastifyPluginAsync = async (app) => {
       return { ok: false, error: "event_type_missing" };
     }
     const ids = forwardEventIds(event);
-    let resolved = await findOrganizationByForwardIds(ids);
+    // A payment-side event on an account several organizations share goes to
+    // the one it names or whose records it refers to.
+    const paymentSide = /^v2\.(payment|payment_intent|refund|reversal|dispute)\./.test(eventType);
+    let resolved = await findOrganizationByForwardIds(ids, paymentSide ? {
+      organizationId: cleanText(asObject(asObject(event.data).user_fields).organization_id),
+      belongs: (orgId) => eventRefersToOrganization(orgId, asObject(event.data))
+    } : {});
     if (!resolved && ids.external_account_id) {
       // A new account names our organization id before we know its id.
       const config = await getMerchantConfigForOps(ids.external_account_id).catch(() => null);

@@ -1423,8 +1423,11 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/merchant-portal/login-url", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
-    const boarding = await requireBoardingProvider(orgId);
     const config = await getMerchantConfig(orgId);
+    // An organization charging through a shared sandbox account has no
+    // merchant portal of its own (the portal would show the owner's account).
+    if (config.forward.merchant_portal_hidden) throw badRequest("merchant_portal_unavailable", "The merchant portal is not available for this organization.");
+    const boarding = await requireBoardingProvider(orgId);
     // Prefer the application's control signer — Forward creates the portal
     // identity around the signer; fall back to the calling user.
     let email = "";

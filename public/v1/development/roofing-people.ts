@@ -14,8 +14,9 @@
  *
  * Nothing here sends anything. People are organization user records with no login identity and are never invited;
  * addresses are @example.test and phone numbers are in the 555-01xx range set aside for fiction. Companies are
- * unlinked. People get no notification roles (`roles` stays empty), so lead notifications that target those roles
- * never select them.
+ * unlinked. People get no scheduling or notification roles (`roles`) unless their definition names some (`userRoles`):
+ * the 40-person company names none, so lead notifications that target those roles never select them; a company whose
+ * sales people are booked for sales appointments gives them `sales_appointments`. They have no login, so nothing reaches them.
  */
 import { appDefinitions, type AppDefinition } from '../platform/app-experience/registry.js';
 import { deviceTypeIds } from '../platform/app-experience/devices.js';
@@ -102,7 +103,8 @@ export const ROOFING_ROLES: RoleSpec[] = [
 ];
 
 // ---- People -------------------------------------------------------------------------------------------------------
-type Person = { key: string; name: string; title: string; roles: string[]; contractor?: boolean; tags?: string[]; fields?: JsonObject };
+/** `roles` are access roles; `userRoles` are scheduling and notification roles (`sales_appointments`: may be booked for sales appointments). */
+export type Person = { key: string; name: string; title: string; roles: string[]; userRoles?: string[]; contractor?: boolean; tags?: string[]; fields?: JsonObject };
 const CREW = { osha_10: true, shirt_size: 'L' };
 /** 40 people. The first six keys are the original team in roofing-company.ts. Repair technicians hold the seeded Repairman role and belong to no group. */
 export const ROOFING_PEOPLE: Person[] = [
@@ -167,7 +169,7 @@ export const RETIRED_GROUP_TYPES = [['shingle_crew', 'Shingle crew'], ['low_slop
 export const RETIRED_GROUPS = [{ key: 'service', names: ['Service & Repair (sample)'] }];
 const lead = (label: string) => ({ id: 'lead', label, count: 1, where: { rules: [{ field: 'type_ids', operator: 'contains', value: 'crew_foreman' }] } });
 const cdl = { id: 'cdl', label: 'CDL driver', count: 1, where: { rules: [{ field: 'fields.has_cdl', operator: 'equals', value: true }] } };
-type GroupSpec = { key: string; name: string; formerNames: string[]; type: string; lead: string; members: string[]; tags: string[]; scopes: string[]; kinds: string[]; staffing: JsonObject[]; truck?: string };
+export type GroupSpec = { key: string; name: string; formerNames: string[]; type: string; lead: string; members: string[]; tags: string[]; scopes: string[]; kinds: string[]; staffing: JsonObject[]; truck?: string };
 /**
  * `scopes` are the kinds of work a crew is marked as doing (scope templates, `capability_scope_ids`); `kinds` are its
  * declared capabilities (labor/capabilities.ts). Crews 1 and 2 and the low-slope crew are the sample pay sheets' Crew A,
@@ -185,7 +187,7 @@ export const ROOFING_GROUPS: GroupSpec[] = [
 
 // ---- Outside companies ----------------------------------------------------------------------------------------------
 export const COMPANY_TYPES = [['install_subcontractor', 'Install subcontractor', 'Overflow roofing crews paid per committed labor list.'], ['gutter_subcontractor', 'Gutter subcontractor', 'Seamless gutters when our crew is booked.'], ['siding_subcontractor', 'Siding subcontractor', 'Siding and exterior trim.'], ['haul_off', 'Dumpster & haul-off', 'Roll-off dumpsters and debris removal.'], ['delivery_partner', 'Supplier delivery partner', 'Delivers material to the roof or the driveway.']] as const;
-type CompanySpec = { key: string; name: string; legal: string; types: string[]; tags: string[]; contact: [string, string]; roles?: string[]; fields: JsonObject; scopes?: string[]; kinds?: string[] };
+export type CompanySpec = { key: string; name: string; legal: string; types: string[]; tags: string[]; contact: [string, string]; roles?: string[]; fields: JsonObject; scopes?: string[]; kinds?: string[] };
 /** Summit and Ridgeline keep the names the sample pay sheets give them. */
 export const ROOFING_COMPANIES: CompanySpec[] = [
   { key: 'summit', name: 'Summit Roofing (sample subcontractor)', legal: 'Summit Roofing LLC (sample)', types: ['install_subcontractor'], tags: ['steep_slope', 'storm_restoration'], contact: ['Gary Summers', 'Owner'], roles: ['crew_foreman'], fields: { coi_expires: '2027-01-31', workers_comp_on_file: true }, scopes: ['roof_replacement', 'repairs'], kinds: ['roofing'] },
@@ -197,7 +199,7 @@ export const ROOFING_COMPANIES: CompanySpec[] = [
 ];
 
 // ---- Departments --------------------------------------------------------------------------------------------------
-type DepartmentSpec = { id: string; label: string; color: string; icon: string; roles: string[]; groupTypes: string[]; people: string[]; companies: string[] };
+export type DepartmentSpec = { id: string; label: string; color: string; icon: string; roles: string[]; groupTypes: string[]; people: string[]; companies: string[] };
 export const ROOFING_DEPARTMENTS: DepartmentSpec[] = [
   { id: 'leadership', label: 'Leadership', color: '#1f2937', icon: 'fa-briefcase', roles: [], groupTypes: [], people: ['owner', 'gm'], companies: [] },
   { id: 'office', label: 'Office & Admin', color: '#7c3aed', icon: 'fa-building', roles: ['office_manager', 'csr', 'bookkeeper'], groupTypes: [], people: [], companies: [] },
@@ -207,7 +209,8 @@ export const ROOFING_DEPARTMENTS: DepartmentSpec[] = [
   { id: 'warehouse', label: 'Warehouse & Fleet', color: '#64748b', icon: 'fa-warehouse', roles: ['warehouse_lead', 'delivery_driver'], groupTypes: [], people: [], companies: ['supply_delivery'] }
 ];
 /** Department-scoped roles: the sales and production managers manage inside their own departments only. */
-const SCOPED = [['derek', 'department_manager', ['sales']], ['alex', 'department_manager', ['production', 'service']]] as const;
+const SCOPED: ScopedGrant[] = [['derek', 'department_manager', ['sales']], ['alex', 'department_manager', ['production', 'service']]];
+export type ScopedGrant = readonly [person: string, role: string, departments: readonly string[]];
 
 // ---- Fields --------------------------------------------------------------------------------------------------------
 type FieldSpec = { path: string; label: string; type: string; options?: string[] };
@@ -254,7 +257,7 @@ export const PAY_SCHEDULES = [
   { id: 'sample_semi_monthly', name: 'Semi-monthly, 15th and last day (sample)', recurrence: { frequency: 'semi_monthly', days: [15, -1], adjust: 'previous_weekday' } },
   { id: 'sample_monthly_commission', name: 'Monthly commissions, 10th (sample)', recurrence: { frequency: 'monthly', day: 10, adjust: 'next_weekday' }, timing_basis: 'completed' }
 ] as const;
-type Pay = { hourly?: number; salary?: number; estimator?: number; booking?: number; sales?: boolean };
+export type Pay = { hourly?: number; salary?: number; estimator?: number; booking?: number; sales?: boolean };
 /** Pay defaults by role, in whole dollars. Hourly for installers and hourly staff, salary for the office, commission plans for sales. */
 export const ROLE_PAY: Record<string, Pay> = {
   crew_member: { hourly: 24 }, repairman: { hourly: 30 }, delivery_driver: { hourly: 26 }, warehouse_lead: { hourly: 27 }, csr: { hourly: 21 },
@@ -267,6 +270,17 @@ const OWN_PAY: Record<string, Pay> = { chris: { hourly: 32 }, mateo: { hourly: 3
 /** How a group's own earnings (a committed labor list, say) reach its members. */
 const GROUP_SPLIT: Record<string, JsonObject> = { crew: { method: 'rule', split_rule_id: 'by_hours_on_the_job' }, sales_team: { method: 'rule', split_rule_id: 'whole_team' } };
 const COMPANY_PAY = ['install_subcontractor', 'gutter_subcontractor', 'siding_subcontractor'];
+
+/**
+ * One company's people: who works there, its groups, outside companies, departments, department-scoped grants and
+ * personal pay. Roles, group types, company types, fields and pay defaults are shared by every company. With
+ * `onlyDepartments`, active departments the definition does not name are archived (a company that has exactly these).
+ */
+export type PeopleCompany = { people: Person[]; groups: GroupSpec[]; companies: CompanySpec[]; departments: DepartmentSpec[]; scoped: ScopedGrant[]; ownPay: Record<string, Pay>; onlyDepartments?: boolean };
+/** The 40-person residential and commercial contractor: six departments. */
+export const ROOFING_COMPANY: PeopleCompany = { people: ROOFING_PEOPLE, groups: ROOFING_GROUPS, companies: ROOFING_COMPANIES, departments: ROOFING_DEPARTMENTS, scoped: SCOPED, ownPay: OWN_PAY };
+/** The ids a run gave each key of its definition. */
+export type PeopleIds = { people: Map<string, string>; groups: Map<string, string>; companies: Map<string, string>; departments: Map<string, string> };
 
 // ---- The run ----------------------------------------------------------------------------------------------------
 type Counts = Record<string, number>;
@@ -369,13 +383,13 @@ async function seedWorkforceConfiguration(orgId: string, roleId: (role: string) 
 }
 
 
-async function seedUsers(orgId: string, roleId: (role: string) => string, result: PeopleResult) {
+async function seedUsers(orgId: string, roleId: (role: string) => string, result: PeopleResult, company: PeopleCompany) {
   const access = await import('../workforce/access.js');
   const roles = await access.listAccessRoles(orgId);
   const known = new Set(roles.map((role) => role.id));
   const users = new Map((await listDocuments(orgId, 'users')).map((doc) => [doc.id, doc]));
   const ids = new Map<string, string>();
-  for (const [index, person] of ROOFING_PEOPLE.entries()) {
+  for (const [index, person] of company.people.entries()) {
     const id = stableId(orgId, `person:${person.key}`);
     ids.set(person.key, id);
     const found = users.get(id);
@@ -389,7 +403,7 @@ async function seedUsers(orgId: string, roleId: (role: string) => string, result
       email: text(data.email) || `${person.key}.${stableId(orgId, person.key).slice(-8)}@example.test`,
       phone: text(data.phone) || phoneOf(index),
       status: text(data.status) || 'active', branch_id: text(data.branch_id) || 'default', account_type: 'employee', role: 'viewer',
-      roles: strings(data.roles), access_role_ids: accessRoleIds,
+      roles: union(data.roles, person.userRoles), access_role_ids: accessRoleIds,
       permissions: obj(data.permissions), permission_overrides: obj(data.permission_overrides), app_access_overrides: obj(data.app_access_overrides),
       worker_classification: person.contractor ? 'independent_contractor' : 'employee',
       assignment_tag_ids: union(data.assignment_tag_ids, person.tags), custom_field_values: values, custom_fields: values,
@@ -413,7 +427,7 @@ async function seedUsers(orgId: string, roleId: (role: string) => string, result
   return ids;
 }
 
-async function seedGroups(orgId: string, people: Map<string, string>, counts: Counts) {
+async function seedGroups(orgId: string, people: Map<string, string>, counts: Counts, company: PeopleCompany) {
   const workforce = await import('../workforce/storage.js');
   const { listScopeTemplates } = await import('../scopes/storage.js');
   const scopes = new Set((await listScopeTemplates(orgId, 'default')).map((template) => text(template.id)));
@@ -425,7 +439,7 @@ async function seedGroups(orgId: string, people: Map<string, string>, counts: Co
     return { user_id: userId, role: leads ? 'lead' : role === 'lead' ? 'member' : role, is_lead: leads, status: inactive.has(userId) ? 'inactive' : status };
   };
   const ids = new Map<string, string>();
-  for (const spec of ROOFING_GROUPS) {
+  for (const spec of company.groups) {
     const id = stableId(orgId, `group:${spec.key}`);
     const found = existing.find((group) => group.id === id) || existing.find((group) => [spec.name, ...spec.formerNames].includes(group.name) && group.status !== 'archived');
     const leadId = people.get(spec.lead);
@@ -451,14 +465,14 @@ async function seedGroups(orgId: string, people: Map<string, string>, counts: Co
   return ids;
 }
 
-async function seedCompanies(orgId: string, roleId: (role: string) => string, actor: PlatformAuthContext, counts: Counts) {
+async function seedCompanies(orgId: string, roleId: (role: string) => string, actor: PlatformAuthContext, counts: Counts, company: PeopleCompany) {
   const connections = await import('../connections/storage.js');
   const base = await import('../assignees/base.js');
   const { listScopeTemplates } = await import('../scopes/storage.js');
   const scopes = new Set((await listScopeTemplates(orgId, 'default')).map((template) => text(template.id)));
   const existing = await connections.listOrganizationConnections(orgId, { include_archived: true, relationship_scope: 'all' });
   const ids = new Map<string, string>();
-  for (const [index, spec] of ROOFING_COMPANIES.entries()) {
+  for (const [index, spec] of company.companies.entries()) {
     const id = stableId(orgId, `company:${spec.key}`);
     const found = existing.find((row) => row.id === id) || existing.find((row) => row.name === spec.name && row.status !== 'archived');
     const contact = { id: 'primary', name: `${spec.contact[0]}`, role: spec.contact[1], email: `${spec.key}.${id.slice(-8)}@example.test`, phone: `(413) 555-01${String(60 + index).padStart(2, '0')}`, primary: true };
@@ -491,12 +505,12 @@ async function seedCompanies(orgId: string, roleId: (role: string) => string, ac
   return ids;
 }
 
-async function seedDepartments(ctx: PlatformAuthContext, roleId: (role: string) => string, people: Map<string, string>, companies: Map<string, string>, retiring: Set<string>, counts: Counts) {
+async function seedDepartments(ctx: PlatformAuthContext, roleId: (role: string) => string, people: Map<string, string>, companies: Map<string, string>, retiring: Set<string>, counts: Counts, company: PeopleCompany) {
   const departments = await import('../workforce/departments.js');
   const current = await departments.readOrganizationDepartments(ctx.orgId);
   const rows = current.departments.map((row) => ({ ...row }));
   const ids = new Map<string, string>();
-  for (const spec of ROOFING_DEPARTMENTS) {
+  for (const spec of company.departments) {
     // An existing department of the same id or name is the same department: it keeps its name, colour and settings and gains members.
     let row = rows.find((entry) => entry.id === spec.id) || rows.find((entry) => entry.label.toLowerCase() === spec.label.toLowerCase());
     // A single-branch company: its departments are in the default branch.
@@ -508,6 +522,10 @@ async function seedDepartments(ctx: PlatformAuthContext, roleId: (role: string) 
     row.subject_keys = union(row.subject_keys, spec.people.map((key) => people.get(key)).filter(Boolean).map((id) => `organization_user:${id}`), spec.companies.map((key) => companies.get(key)).filter(Boolean).map((id) => `organization_connection:${id}`));
     ids.set(spec.id, row.id);
   }
+  if (company.onlyDepartments) {
+    const kept = new Set(ids.values());
+    for (const row of rows) if (!kept.has(row.id) && row.status !== 'archived') { row.status = 'archived'; counts.archived = (counts.archived || 0) + 1; }
+  }
   if (current.revision && same(rows, current.departments)) return ids;
   counts.saved = 1;
   await departments.saveDepartmentSettings(ctx, { departments: rows, terminology: current.terminology, revision: current.revision, legacy_token: current.legacy_token || undefined });
@@ -515,12 +533,12 @@ async function seedDepartments(ctx: PlatformAuthContext, roleId: (role: string) 
 }
 
 /** Declared capabilities: the kinds of work each crew and company does, on top of what its scopes grant. Kinds only grow. */
-async function seedCapabilities(orgId: string, groups: Map<string, string>, companies: Map<string, string>, actor: PlatformAuthContext, counts: Counts) {
+async function seedCapabilities(orgId: string, groups: Map<string, string>, companies: Map<string, string>, actor: PlatformAuthContext, counts: Counts, company: PeopleCompany) {
   const capabilities = await import('../labor/capabilities.js');
   const declared = new Map((await capabilities.listDeclaredCapabilities(orgId)).map((row) => [`${row.assignee.type}:${row.assignee.id}`, row]));
   const targets = [
-    ...ROOFING_GROUPS.map((spec) => ({ assignee: { type: 'resource_group' as const, id: groups.get(spec.key) }, kinds: spec.kinds })),
-    ...ROOFING_COMPANIES.map((spec) => ({ assignee: { type: 'organization_connection' as const, id: companies.get(spec.key) }, kinds: spec.kinds || [] }))
+    ...company.groups.map((spec) => ({ assignee: { type: 'resource_group' as const, id: groups.get(spec.key) }, kinds: spec.kinds })),
+    ...company.companies.map((spec) => ({ assignee: { type: 'organization_connection' as const, id: companies.get(spec.key) }, kinds: spec.kinds || [] }))
   ];
   for (const target of targets) {
     if (!target.assignee.id || !target.kinds.length) continue;
@@ -580,17 +598,17 @@ async function retireGroupTypes(orgId: string, retiring: Set<string>, actor: { u
   counts.types_archived = archived.length;
 }
 
-async function seedScopedRoles(orgId: string, roleId: (role: string) => string, people: Map<string, string>, departmentIds: Map<string, string>) {
+async function seedScopedRoles(orgId: string, roleId: (role: string) => string, people: Map<string, string>, departmentIds: Map<string, string>, company: PeopleCompany) {
   const access = await import('../workforce/access.js');
   const { validateScopedAccessAssignments } = await import('../workforce/department-access.js');
   const { resolveOrganizationStructure } = await import('../workforce/organization-structure.js');
   const [roles, structure] = await Promise.all([access.listAccessRoles(orgId, { include_archived: true }), resolveOrganizationStructure(orgId)]);
-  for (const [key, role, scopes] of SCOPED) {
+  for (const [key, role, scopes] of company.scoped) {
     const userId = people.get(key);
     if (!userId) continue;
     const doc = await readDocument(orgId, 'users', userId);
     const currentList = list(obj(doc.data).scoped_access_assignments).map(obj);
-    const wanted = scopes.map((scope) => ({ role_id: roleId(role), scope: { kind: 'department' as const, id: departmentIds.get(scope)! } }));
+    const wanted = scopes.filter((scope) => departmentIds.has(scope)).map((scope) => ({ role_id: roleId(role), scope: { kind: 'department' as const, id: departmentIds.get(scope)! } }));
     const next = [...currentList, ...wanted.filter((entry) => !currentList.some((row) => row.role_id === entry.role_id && obj(row.scope).id === entry.scope.id))];
     if (next.length === currentList.length) continue;
     await upsertDocument(orgId, 'users', { id: userId, data: { scoped_access_assignments: validateScopedAccessAssignments(next, roles, structure) } }, { replace: false });
@@ -598,7 +616,7 @@ async function seedScopedRoles(orgId: string, roleId: (role: string) => string, 
 }
 
 /** Sample values for team and company fields, for the ones nobody has filled in. */
-async function seedSidecarValues(ctx: PlatformAuthContext, groups: Map<string, string>, companies: Map<string, string>, counts: Counts) {
+async function seedSidecarValues(ctx: PlatformAuthContext, groups: Map<string, string>, companies: Map<string, string>, counts: Counts, company: PeopleCompany) {
   const records = await import('../custom_fields/records.js');
   const { userPublicationContext } = await import('../platform/publication/context.js');
   const pctx = userPublicationContext(ctx, { mode: 'command' });
@@ -612,11 +630,11 @@ async function seedSidecarValues(ctx: PlatformAuthContext, groups: Map<string, s
     await records.writeFields(pctx, target, entity, { values: missingValues, expectedRevision: state.row?.revision || 0 });
     counts.values = (counts.values || 0) + Object.keys(missingValues).length;
   };
-  for (const spec of ROOFING_GROUPS) if (spec.truck && groups.get(spec.key)) await fill('team', groups.get(spec.key)!, { crew_truck: spec.truck });
-  for (const spec of ROOFING_COMPANIES) if (companies.get(spec.key)) await fill('company', companies.get(spec.key)!, spec.fields);
+  for (const spec of company.groups) if (spec.truck && groups.get(spec.key)) await fill('team', groups.get(spec.key)!, { crew_truck: spec.truck });
+  for (const spec of company.companies) if (companies.get(spec.key)) await fill('company', companies.get(spec.key)!, spec.fields);
 }
 
-async function seedPay(orgId: string, roleId: (role: string) => string, people: Map<string, string>, actor: { userId: string }, counts: Counts) {
+async function seedPay(orgId: string, roleId: (role: string) => string, people: Map<string, string>, actor: { userId: string }, counts: Counts, company: PeopleCompany) {
   const payroll = await import('../payroll/pay-rules.js');
   const storage = await import('../payroll/storage.js');
   const { payrollScheduleInputSchema } = await import('../payroll/schemas.js');
@@ -655,7 +673,7 @@ async function seedPay(orgId: string, roleId: (role: string) => string, people: 
   for (const [role, pay] of Object.entries(ROLE_PAY)) await saveDefault({ type: 'role', id: roleId(role) }, { entries: entriesFor(pay), schedules: schedulesFor(pay) });
   for (const [type, split] of Object.entries(GROUP_SPLIT)) await saveDefault({ type: 'group_type', id: type }, { entries: [], distribution: [{ effective_from: from, mode: 'split', ...split }] });
   for (const type of COMPANY_PAY) await saveDefault({ type: 'company_type', id: type }, { entries: [{ kind: 'plan', plan_id: 'labor_by_commitment', ...span }], schedules: [{ effective_from: from, earning_kind: '*', schedule_id: 'sample_weekly_friday', note: PAY_NOTE }] });
-  for (const [key, pay] of Object.entries(OWN_PAY)) {
+  for (const [key, pay] of Object.entries(company.ownPay)) {
     const userId = people.get(key);
     if (!userId) continue;
     const payee = { type: 'organization_user' as const, id: userId };
@@ -674,7 +692,12 @@ async function seedPay(orgId: string, roleId: (role: string) => string, people: 
  * Builds or refreshes the roofing company's people in a development sandbox. `ctx` acts for the owner: it must be
  * allowed to manage users and their permissions. Returns counts by part; `note` lists anything that was skipped.
  */
-export async function seedRoofingPeople(ctx: PlatformAuthContext): Promise<PeopleResult> {
+export async function seedRoofingPeople(ctx: PlatformAuthContext, company: PeopleCompany = ROOFING_COMPANY): Promise<PeopleResult> {
+  return (await seedPeopleCompany(ctx, company)).result;
+}
+
+/** `seedRoofingPeople` for any company definition, with the ids each of its keys was given. */
+export async function seedPeopleCompany(ctx: PlatformAuthContext, company: PeopleCompany): Promise<{ result: PeopleResult; ids: PeopleIds }> {
   const orgId = ctx.orgId;
   await requireSandbox(orgId);
   for (const permission of ['manage_company_settings', 'manage_company_users', 'manage_company_user_permissions']) {
@@ -685,10 +708,10 @@ export async function seedRoofingPeople(ctx: PlatformAuthContext): Promise<Peopl
   const roleId = await seedRoles(orgId, result.roles);
   await seedWorkforceConfiguration(orgId, roleId, result.groups);
   await seedFieldHomes(orgId, roleId, result.fields, skipped);
-  const people = await seedUsers(orgId, roleId, result);
-  if (people.size < ROOFING_PEOPLE.length) skipped.push(`${ROOFING_PEOPLE.length - people.size} sample ids belong to records the generator did not make`);
-  const groups = await seedGroups(orgId, people, result.groups);
-  for (const spec of ROOFING_GROUPS) {
+  const people = await seedUsers(orgId, roleId, result, company);
+  if (people.size < company.people.length) skipped.push(`${company.people.length - people.size} sample ids belong to records the generator did not make`);
+  const groups = await seedGroups(orgId, people, result.groups, company);
+  for (const spec of company.groups) {
     const groupId = groups.get(spec.key);
     if (!groupId || !spec.staffing.length) continue;
     const ref = { type: 'resource_group' as const, id: groupId };
@@ -696,15 +719,15 @@ export async function seedRoofingPeople(ctx: PlatformAuthContext): Promise<Peopl
     const staffing = [...saved.staffing_requirements, ...spec.staffing.filter((entry) => !saved.staffing_requirements.some((row) => row.id === entry.id))];
     if (staffing.length !== saved.staffing_requirements.length) await (await import('../assignees/base.js')).setGroupStaffingRequirements(orgId, { assignee: ref, staffing_requirements: staffing }, ctx);
   }
-  const companies = await seedCompanies(orgId, roleId, ctx, result.companies);
-  await seedCapabilities(orgId, groups, companies, ctx, result.groups);
+  const companies = await seedCompanies(orgId, roleId, ctx, result.companies, company);
+  await seedCapabilities(orgId, groups, companies, ctx, result.groups, company);
   await retireGroups(orgId, ctx, result.groups);
   const retiring = await retiringGroupTypes(orgId);
-  const departments = await seedDepartments(ctx, roleId, people, companies, retiring, result.departments);
-  await seedScopedRoles(orgId, roleId, people, departments);
-  await seedSidecarValues(ctx, groups, companies, result.fields);
-  await seedPay(orgId, roleId, people, { userId: ctx.userId }, result.pay);
+  const departments = await seedDepartments(ctx, roleId, people, companies, retiring, result.departments, company);
+  await seedScopedRoles(orgId, roleId, people, departments, company);
+  await seedSidecarValues(ctx, groups, companies, result.fields, company);
+  await seedPay(orgId, roleId, people, { userId: ctx.userId }, result.pay, company);
   await retireGroupTypes(orgId, retiring, { userId: ctx.userId }, result.groups);
   if (skipped.length) result.note = `Skipped: ${skipped.join('; ')}`;
-  return result;
+  return { result, ids: { people, groups, companies, departments } };
 }

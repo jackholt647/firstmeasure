@@ -1,0 +1,123 @@
+/**
+ * What the history needs from its sibling generators, behind one shape each.
+ *
+ * `demo-company` (people, crews, subs, board, templates, price book) and `demo-reports`
+ * (the city's report corpus) are built by other sessions; until they are present these
+ * adapters fall back to what the organization already has, so the history can run and be
+ * tested on its own. The real modules win as soon as they exist.
+ */
+import type { PlatformAuthContext } from '../../platform/auth.js';
+import type { JsonObject } from '../../platform/storage.js';
+import type { DemoAddress, Trade } from './plan.js';
+
+export type StageKey = 'first_call' | 'appointment' | 'proposal' | 'signed' | 'scheduled' | 'in_production' | 'completed';
+
+export interface HistoryCompany {
+  ownerId: string;
+  people: Record<string, string>;
+  gmId: string;
+  officeManagerId: string;
+  salesReps: string[];
+  productionManager: string;
+  serviceTech: string;
+  crews: { id: string; key?: string; name: string; leadId: string; memberIds: string[] }[];
+  subs: { gutters: string[]; siding: string[] };
+  boardId: string;
+  stages: Partial<Record<StageKey, string>>;
+  templates: { proposal: Partial<Record<Trade, string>>; invoice?: string };
+  pricebook: Partial<Record<Trade, Record<string, string>>>;
+  /** The company's deposit schedule rows (40 / 30 / 30), as its proposal templates carry them. */
+  paymentSchedule: JsonObject[];
+}
+
+export interface HistoryReports {
+  addresses: DemoAddress[];
+  attach: (projectId: string, key: string, options: { completedAt: string; orderedAt?: string; orderedBy?: { id: string; email: string; name: string } }) => Promise<unknown>;
+  real: boolean;
+}
+
+const text = (value: unknown) => String(value ?? '').trim();
+
+async function optional<T>(path: string): Promise<T | null> {
+  try { return await import(path) as T; }
+  catch (error: any) { if (['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'].includes(error?.code) && String(error.message).includes('demo-')) return null; throw error; }
+}
+
+export async function loadCompany(ctx: PlatformAuthContext, input: { profile?: string; trades?: Partial<Record<Trade, boolean>> }): Promise<HistoryCompany & { real: boolean }> {
+  const mod = await optional<{ demoCompany: (ctx: PlatformAuthContext, input: JsonObject) => Promise<HistoryCompany> }>('../demo-company/index.js');
+  // The company works where its reports are: a yard in Cincinnati.
+  if (mod) return { ...(await mod.demoCompany(ctx, { ...input, yard_address: { formatted: '4820 Spring Grove Ave, Cincinnati, OH 45232' } } as JsonObject)), real: true };
+  return { ...(await fallbackCompany(ctx)), real: false };
+}
+
+/** Without the company generator: the organization's own users and board, everyone doubling up. */
+async function fallbackCompany(ctx: PlatformAuthContext): Promise<HistoryCompany> {
+  const { listDocuments } = await import('../../platform/storage.js');
+  const { readIntakeRouting } = await import('../../scopes/router.js');
+  const users = (await listDocuments(ctx.orgId, 'users')).map(u => text(u.id)).filter(Boolean);
+  const others = users.filter(id => id !== ctx.userId);
+  const pick = (i: number) => others[i % Math.max(1, others.length)] || ctx.userId;
+  const routing = await readIntakeRouting(ctx.orgId, ctx.branchId || 'default').catch(() => ({} as JsonObject));
+  return {
+    ownerId: ctx.userId, people: {}, gmId: ctx.userId, officeManagerId: pick(0),
+    salesReps: [pick(1), pick(2), pick(3)], productionManager: pick(4), serviceTech: pick(5),
+    crews: [0, 1, 2].map(i => ({ id: `demo_history_crew_${i + 1}`, name: `Crew ${i + 1}`, leadId: pick(6 + i), memberIds: [pick(6 + i)] })),
+    subs: { gutters: [], siding: [] },
+    boardId: text((routing as JsonObject).default_template_id || (routing as JsonObject).manual_template_id),
+    stages: {},
+    templates: { proposal: {} },
+    pricebook: {},
+    paymentSchedule: [
+      { id: 'deposit_1', label: 'Deposit', kind: 'percent', percent: 40, payment_kind: 'deposit', due_rule: 'on_signature' },
+      { id: 'progress_2', label: 'Progress payment', kind: 'percent', percent: 30, payment_kind: 'progress', due_rule: 'manual' },
+      { id: 'final_3', label: 'Final payment', kind: 'percent', percent: 30, payment_kind: 'final', due_rule: 'project_completion' }
+    ]
+  };
+}
+
+export async function loadReports(ctx: PlatformAuthContext): Promise<HistoryReports> {
+  const mod = await optional<{ demoReportAddresses: () => DemoAddress[] | Promise<DemoAddress[]>; attachDemoReport: (ctx: PlatformAuthContext, projectId: string, key: string, options?: JsonObject) => Promise<unknown> }>('../demo-reports/index.js');
+  // Where the corpus is not present (a local test store), the history still runs on street addresses alone.
+  const addresses = mod ? await Promise.resolve(mod.demoReportAddresses()).catch(() => [] as DemoAddress[]) : [];
+  if (mod && addresses.length) return { addresses, attach: (projectId, key, options) => mod.attachDemoReport(ctx, projectId, key, options as JsonObject), real: true };
+  return { addresses: fallbackAddresses(), attach: async () => null, real: false };
+}
+
+const STREETS = ['Reemelin Rd', 'Glenway Ave', 'Harrison Ave', 'Werk Rd', 'Cleves Warsaw Pike', 'Montana Ave', 'Ridge Ave', 'Kenwood Rd', 'Madison Rd', 'Erie Ave', 'Observatory Ave', 'Paxton Ave', 'Beechmont Ave', 'Sutton Ave', 'Linwood Ave', 'Delta Ave', 'Ludlow Ave', 'Clifton Ave', 'Vine St', 'Colerain Ave', 'Galbraith Rd', 'Winton Rd', 'Daly Rd', 'North Bend Rd', 'Cheviot Rd'];
+/** Only until the report corpus lands: plausible Cincinnati street addresses, no reports. */
+function fallbackAddresses(): DemoAddress[] {
+  return Array.from({ length: 120 }, (_, i) => ({ key: `fallback-${i}`, address: `${1200 + ((i * 397) % 4800)} ${STREETS[i % STREETS.length]}, Cincinnati, OH 452${String(10 + (i % 40)).padStart(2, '0')}, USA`, city: 'Cincinnati' }));
+}
+
+/** Payment recording: the payments session's simulator when present, else recorded check/cash. */
+export interface HistoryPayments {
+  real: boolean;
+  warning?: string;
+  record: (input: { projectId: string; obligationId: string; amountCents: number; at: string; method: 'check' | 'cash' | 'card' | 'ach'; payer: { name: string; email: string }; reference: string }) => Promise<unknown>;
+  finish: () => Promise<void>;
+}
+
+export async function loadPayments(ctx: PlatformAuthContext, now: number): Promise<HistoryPayments> {
+  const { createPayment } = await import('../../payments/storage.js');
+  const offline = (input: Parameters<HistoryPayments['record']>[0], method: 'check' | 'cash') => createPayment(ctx.orgId, {
+    id: `demo_payment_${input.reference}`, amount_cents: input.amountCents, project_id: input.projectId, obligation_id: input.obligationId,
+    method: method === 'check' ? { type: 'check', label: `Check #${1000 + (Number.parseInt(input.reference.replace(/\D/g, '').slice(-4) || '0', 10) % 9000)}` } : { type: 'cash', label: 'Cash' },
+    received_at: input.at, settled_at: input.at, notes: '', metadata: { demo_history: true }
+  }, ctx);
+  const mod = await optional<typeof import('../demo-payments/index.js')>('../demo-payments/index.js');
+  if (mod) {
+    // Card and bank payments are dated charges on the development simulator; cash and check are recorded as such.
+    const pay = await mod.demoPayments(ctx);
+    // demo-company may already have given the org its own (simulator) merchant; the history only needs dated charges.
+    const ready = await pay.ensureReady().then(() => '', (error: any) => String(error?.code || error?.message || error));
+    return {
+      real: true, warning: ready,
+      record: (input) => input.method === 'check' || input.method === 'cash'
+        ? pay.recordOffline({ id: `demo_payment_${input.reference}`, projectId: input.projectId, obligationId: input.obligationId, amountCents: input.amountCents, method: input.method, checkNumber: input.method === 'check' ? String(1000 + (Number.parseInt(input.reference.replace(/\D/g, '').slice(-4) || '0', 10) % 9000)) : undefined, at: input.at, payer: { name: input.payer.name } })
+        : pay.charge({ id: `demo_payment_${input.reference}`, projectId: input.projectId, obligationId: input.obligationId, amountCents: input.amountCents, rail: input.method === 'ach' ? 'bank' : 'card', at: input.at, payer: { name: input.payer.name, email: input.payer.email }, initiatedBy: 'customer' }),
+      finish: async () => { await pay.settleThrough(new Date(now).toISOString()); }
+    };
+  }
+  // No processor in this build: only cash and check are ever recorded as paid without one.
+  return { real: false, record: (input) => offline(input, input.method === 'cash' ? 'cash' : 'check'), finish: async () => {} };
+}

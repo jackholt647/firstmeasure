@@ -8,6 +8,7 @@ export async function mount(root, { api, T, esc }) {
     <h3 class="fm-dc-h">${esc(T('dc_synthetic_categories', 'What to add'))} <span data-dev-count></span></h3><div data-dev-categories></div>
     <div class="fm-dc-actions"><button type="button" class="fm-dc-btn fm-dc-primary" data-dev-generate><i class="fas fa-plus" aria-hidden="true"></i> ${esc(T('dc_synthetic_add', 'Add synthetic data'))}</button></div>
     <div class="fm-dc-note" role="status" aria-live="polite" data-dev-results hidden></div>`;
+  demoHistoryNote(root, dev, T);
   for (const company of catalog.companies) root.querySelector('[data-dev-company]').append(new Option(company.label, company.id));
   for (const category of catalog.categories) {
     const row = document.createElement('label'); row.className = 'fm-dc-row';
@@ -56,4 +57,30 @@ export async function mount(root, { api, T, esc }) {
       busy = false; root.querySelectorAll('input,select').forEach((el) => { el.disabled = false; }); update();
     }
   };
+}
+
+/**
+ * A Fully set up launch writes its demo history after the launch (development/demo-history): while it runs, say how
+ * far it is. Polls on PlatformAttention.every (paused while unseen), patches one line, stops when the run is over.
+ */
+function demoHistoryNote(root, dev, T) {
+  const note = document.createElement('div'); note.className = 'fm-dc-note'; note.setAttribute('role', 'status'); note.hidden = true;
+  root.prepend(note);
+  let poll = null;
+  const show = (history) => {
+    const text = history.status === 'running'
+      ? T('dc_demo_history_running', 'Building demo history… {done}/{total}').replace('{done}', String(history.done)).replace('{total}', String(history.total || '…'))
+      : history.status === 'failed' ? T('dc_demo_history_failed', 'Demo history stopped: {error}').replace('{error}', history.error || '')
+      : history.status === 'complete' ? T('dc_demo_history_done', 'Demo history written: {count} projects').replace('{count}', String(history.total)) : '';
+    note.hidden = !text;
+    if (note.textContent !== text) note.textContent = text;
+  };
+  const tick = async () => {
+    if (!root.isConnected) { poll?.stop(); return; }
+    const { history } = await dev('/demo-history').catch(() => ({ history: { status: 'idle' } }));
+    show(history);
+    if (history.status !== 'running') poll?.stop();
+    return history.status;
+  };
+  tick().then((status) => { if (status === 'running' && window.PlatformAttention?.every) poll = window.PlatformAttention.every(3000, tick); });
 }

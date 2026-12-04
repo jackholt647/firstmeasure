@@ -57,6 +57,8 @@ NODE_READS = (
     'public/measure/internal/apple_key.json',
     # internal/crm/api.ts: lists and reads the landing pages.
     'public/portal/landing/',
+    # development/demo-history/run.ts: the demo company's job photos (development data only).
+    'public/portal/samples/full-exterior/',
 )
 
 # The public/v1 source files that build filesystem paths into measure/ or portal/; each read
@@ -66,6 +68,7 @@ READERS = (
     'public/v1/firstmeasure/apple.ts',
     'public/v1/firstmeasure/pdf_runtime.ts',
     'public/v1/firstmeasure/queue.ts',
+    'public/v1/development/demo-history/run.ts',
     'public/v1/forms/solar.ts',
     'public/v1/internal/api.ts',
     'public/v1/internal/crm/api.ts',

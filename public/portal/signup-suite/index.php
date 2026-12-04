@@ -21,7 +21,7 @@ if (!fm_signup_sandbox_available()) {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="/fonts.css">
     <link rel="stylesheet" href="../signup-sandbox/sandbox.css?v=6">
-    <link rel="stylesheet" href="suite.css?v=4">
+    <link rel="stylesheet" href="suite.css?v=5">
 </head>
 <body class="ss-body">
     <header class="sbx-topbar">
@@ -50,6 +50,6 @@ if (!fm_signup_sandbox_available()) {
         <div class="sbx-modal" id="sbx-modal" role="dialog" aria-modal="true"></div>
     </div>
     <div class="sbx-toast" id="sbx-toast" hidden></div>
-    <script src="suite.js?v=5"></script>
+    <script src="suite.js?v=7"></script>
 </body>
 </html>

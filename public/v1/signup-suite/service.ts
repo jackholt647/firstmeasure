@@ -45,6 +45,20 @@ function emptyResolved(): Resolved {
   return { layer: "incoming", workflow_id: "swf_mvp_platform", incoming: { sources: [], variables: {} }, signup: { variables: {}, app_flags: {}, settings: {} }, setup: { setups: [], steps: [] }, chain: [] };
 }
 
+type Synthetic = NonNullable<Resolved["setup"]["synthetic"]>;
+/**
+ * Synthetic data laid over what came before: the company profile and each trade as given, the rest kept. Categories
+ * are the later layer's when it turns any on; left all off, the earlier choice stays.
+ */
+function mergedSynthetic(onto: Synthetic | undefined, data: Partial<Synthetic> | undefined): Synthetic | undefined {
+  if (!data) return onto;
+  if (!onto) return { company: data.company || "roofing", categories: data.categories || {}, ...(data.profile ? { profile: data.profile } : {}), ...(data.trades ? { trades: data.trades } : {}) };
+  const categories = Object.values(data.categories || {}).some(Boolean) ? data.categories! : onto.categories;
+  const profile = data.profile || onto.profile;
+  const trades = data.trades || onto.trades ? { ...(onto.trades || {}), ...(data.trades || {}) } : undefined;
+  return { company: data.company || onto.company, categories, ...(profile ? { profile } : {}), ...(trades ? { trades } : {}) };
+}
+
 /** Lays one preset's data over what came before it (its `based_on` chain, or the launch's own overrides). */
 function layer(onto: Resolved, data: Partial<SignupSuitePresetData>, label: string): Resolved {
   const sources = [...onto.incoming.sources];
@@ -67,7 +81,7 @@ function layer(onto: Resolved, data: Partial<SignupSuitePresetData>, label: stri
     },
     setup: {
       setups,
-      ...((data.setup?.synthetic ?? onto.setup.synthetic) ? { synthetic: data.setup?.synthetic ?? onto.setup.synthetic } : {}),
+      ...(mergedSynthetic(onto.setup.synthetic, data.setup?.synthetic) ? { synthetic: mergedSynthetic(onto.setup.synthetic, data.setup?.synthetic)! } : {}),
       steps: [...onto.setup.steps, ...(data.setup?.steps || [])]
     },
     chain: label ? [...onto.chain, label] : onto.chain
@@ -106,7 +120,67 @@ function settingsPatch(data: JsonObject, settings: Record<string, unknown>) {
 
 // ---- Launch ----------------------------------------------------------------------------------------------------------
 
-export type LaunchInput = { layer?: unknown; preset_id?: unknown; workflow_id?: unknown; incoming?: unknown; signup?: unknown; setup?: unknown; label?: unknown };
+/**
+ * `organization`: the launched organization's own name (it must be unique: a name in use gets " 2", " 3"... and the
+ * response says so) and, optionally, its logo (`{ filename, content_type, data_base64 }`) with the brand colors read
+ * from it in the browser (`colors.primary` / `colors.secondary`, as the onboarding wizard's branding page reads them).
+ * The logo lands where that page puts it (`portalUploadLogo`), so the theme follows it as after a real signup.
+ * Left out, the sandbox's random name (or the label) is used.
+ */
+export type LaunchInput = { layer?: unknown; preset_id?: unknown; workflow_id?: unknown; incoming?: unknown; signup?: unknown; setup?: unknown; label?: unknown; organization?: unknown };
+
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif"];
+export const LOGO_MAX_BYTES = 4 * 1024 * 1024;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** The organization part of a launch, checked. */
+export function launchOrganization(input: unknown) {
+  const raw = object(input);
+  const name = text(raw.name, 120).replace(/\s+/g, " ");
+  const logoRaw = object(raw.logo);
+  let logo: { filename: string; content_type: string; bytes: Buffer } | null = null;
+  if (Object.keys(logoRaw).length) {
+    const contentType = text(logoRaw.content_type, 80).toLowerCase();
+    if (!LOGO_TYPES.includes(contentType)) throw badRequest("suite_logo_type", `A logo is a PNG, JPEG, WebP, GIF or SVG image (not ${contentType || "an unknown type"}).`);
+    const bytes = Buffer.from(String(logoRaw.data_base64 || ""), "base64");
+    if (!bytes.length) throw badRequest("suite_logo_empty", "The logo file is empty.");
+    if (bytes.length > LOGO_MAX_BYTES) throw badRequest("suite_logo_size", "A logo is at most 4 MB.");
+    logo = { filename: text(logoRaw.filename, 120) || "logo", content_type: contentType, bytes };
+  }
+  const colorsRaw = object(raw.colors);
+  const colors = { primary: HEX.test(text(colorsRaw.primary)) ? text(colorsRaw.primary) : "", secondary: HEX.test(text(colorsRaw.secondary)) ? text(colorsRaw.secondary) : "" };
+  return { name, logo, colors };
+}
+
+/** `name`, or the first of `name 2`, `name 3`... no organization has yet (compared without case or extra spaces). */
+export async function uniqueOrganizationName(name: string) {
+  const { listOrganizations } = await import("../platform/storage.js");
+  const key = (value: unknown) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const taken = new Set((await listOrganizations()).map((organization) => key((organization as JsonObject).name)));
+  if (!taken.has(key(name))) return { name, suffixed: false };
+  for (let n = 2; n < 1000; n++) if (!taken.has(key(`${name} ${n}`))) return { name: `${name} ${n}`, suffixed: true };
+  throw conflict("suite_org_name_taken", `Organizations named ${name} 2 to ${name} 999 all exist; choose another name.`);
+}
+
+/** The launch's logo and brand colors, written as the onboarding wizard's branding page writes them. */
+async function applyBranding(orgId: string, organization: ReturnType<typeof launchOrganization>) {
+  const result: JsonObject = {};
+  if (organization.logo) {
+    const { portalUploadLogo } = await import("../platform/api.js");
+    const saved = await portalUploadLogo(orgId, { __file: { filename: organization.logo.filename, mimetype: organization.logo.content_type, bytes_base64: organization.logo.bytes.toString("base64") } } as JsonObject);
+    result.logo = saved.logo;
+  }
+  if (organization.colors.primary || organization.colors.secondary) {
+    await mutateGlobal(orgId, (current) => {
+      const branding = object(object(object(current).data).branding);
+      const colors = object(branding.colors);
+      const primary = organization.colors.primary || String(colors.primary || colors.accent || "#d93025");
+      return { data: { branding: { ...branding, colors: { ...colors, primary, accent: primary, secondary: organization.colors.secondary || String(colors.secondary || "#111111") } } } };
+    });
+    result.colors = organization.colors;
+  }
+  return result;
+}
 
 /** What a launch will use: the preset (if any) with the launch's own data laid over it, checked like a preset. */
 export async function planLaunch(input: LaunchInput) {
@@ -129,7 +203,9 @@ async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"])
   if (setup.synthetic && Object.values(setup.synthetic.categories || {}).some(Boolean)) {
     try {
       const tools = await import("../development/synthetic-data.js");
-      report.push({ synthetic: await tools.generateSyntheticData(ctx, setup.synthetic) as unknown as JsonObject });
+      const { DEFAULT_COMPANY_PROFILE, tradeSelection } = await import("./company-profiles.js");
+      const input = { ...setup.synthetic, profile: setup.synthetic.profile || DEFAULT_COMPANY_PROFILE, trades: tradeSelection(setup.synthetic.trades) };
+      report.push({ synthetic: await tools.generateSyntheticData(ctx, input) as unknown as JsonObject });
     } catch (error) { report.push({ synthetic: { error: (error as Error).message } }); }
   }
   if (setup.steps.length) {
@@ -157,6 +233,13 @@ async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"])
       } catch (error) { report.push({ setup: entry.experience_id, error: (error as Error).message }); }
     }
   }
+  // Last, so it reaches everyone the synthetic data made: a set-up organization plays no setup, tour or tutorial.
+  try {
+    const { listDocuments } = await import("../platform/storage.js");
+    const userIds = (await listDocuments(ctx.orgId, "users")).map((user) => String(user.id));
+    const { finishEveryGuide } = await import("../guided-experiences/service.js");
+    report.push({ guides: await finishEveryGuide(ctx, userIds) as unknown as JsonObject });
+  } catch (error) { report.push({ guides: { error: (error as Error).message } }); }
   return report;
 }
 
@@ -166,12 +249,16 @@ async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"])
  */
 export async function launch(input: LaunchInput) {
   const { layer: launchLayer, plan } = await planLaunch(input);
+  const organization = launchOrganization(input.organization);
   await ensureSeedData();
+  const named = organization.name ? await uniqueOrganizationName(organization.name) : null;
   const presetId = text(input.preset_id, 80);
   return withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, async () => {
-    const created = await createTestInstance(plan.workflow_id, { label: text(input.label, 120) });
+    const created = await createTestInstance(plan.workflow_id, { label: named?.name || text(input.label, 120) });
     const orgId = String(created.testOrg.org_id);
-    const suite = { layer: launchLayer, preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: nowIso() };
+    const branding = await applyBranding(orgId, organization);
+    const suite = { layer: launchLayer, preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: nowIso(),
+      ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}), ...(Object.keys(branding).length ? { branding } : {}) };
     await startSignup(orgId, { origin: "signup_suite", incoming: plan.incoming, source: { preset_id: presetId || null, launch_layer: launchLayer } });
     let redirect = created.redirect;
     let setupReport: JsonObject[] = [];
@@ -195,7 +282,7 @@ export async function launch(input: LaunchInput) {
       redirect = "/portal/";
     }
     const testOrg = await sandboxStore.saveTestOrg({ ...(await sandboxStore.readTestOrg(String(created.testOrg.id)) || created.testOrg), suite: { ...suite, setup_report: setupReport } });
-    return { testOrg, authContext: created.authContext, redirect, setup_report: setupReport };
+    return { testOrg, authContext: created.authContext, redirect, setup_report: setupReport, ...(named ? { org_name: named.name, name_suffixed: named.suffixed } : {}) };
   });
 }
 

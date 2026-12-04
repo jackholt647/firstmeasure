@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
+
+const root = await mkdtemp(path.join(os.tmpdir(), "demo-company-"));
+Object.assign(process.env, {
+  NODE_ENV: "test", FIRSTMATE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(root, "platform"), PRICEBOOK_STORAGE_ROOT: path.join(root, "pricebook"),
+  SIGNUP_SANDBOX_STORAGE_ROOT: path.join(root, "sandbox"), MESSAGING_STORAGE_ROOT: path.join(root, "messaging"), CHANNELS_STORAGE_ROOT: path.join(root, "channels"),
+  CALLS_STORAGE_ROOT: path.join(root, "calls"), FIRSTMEASURE_STORAGE_ROOT: path.join(root, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(root, "index.sqlite"),
+  FIRSTMEASURE_DATA_ENVIRONMENT: "development", PLATFORM_HEARTBEAT_DISABLED: "1", EMAIL_OUTBOUND_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0", WORK_SCHEDULER_DISABLED: "1",
+  PLATFORM_SESSION_SECRET: "demo-company-test-secret", V1_LOG_LEVEL: "error"
+});
+after(async () => {
+  await (await import("./helpers/platform-fixture.js")).closePlatformFixtureStores().catch(() => undefined);
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
+});
+
+async function launch(label: string) {
+  const signup = await import("../signup-sandbox/service.js");
+  await signup.ensureSeedData();
+  // What the Signup Suite launches: the MVP platform configuration.
+  return (await signup.createTestInstance("swf_mvp_platform", { label })).authContext;
+}
+
+test("a fully set up roofing company: two departments, one board, three roofing groups, two gutter and two siding subcontractors, and its settings", async () => {
+  const { demoCompany, DEMO_STAGES } = await import("../development/demo-company/index.js");
+  const ctx = await launch("Demo company");
+  const org = ctx.orgId;
+  const company = await demoCompany(ctx, {});
+
+  // ---- Departments: only Sales and Production are active.
+  const { resolveOrganizationStructure } = await import("../workforce/organization-structure.js");
+  const structure = await resolveOrganizationStructure(org);
+  assert.deepEqual(structure.catalog.departments.filter((row: any) => row.status !== "archived").map((row: any) => row.label).sort(), ["Production", "Sales"]);
+  for (const id of company.salesReps) assert.ok(structure.users.find((row) => row.id === id)!.department_ids.includes(company.departments.sales));
+  assert.ok(structure.users.find((row) => row.id === company.productionManager)!.department_ids.includes(company.departments.production));
+
+  // ---- People: sub-users with fictional addresses, three roofing groups of a foreman and two installers.
+  assert.ok(Object.keys(company.people).length >= 12 && Object.keys(company.people).length <= 20);
+  const storage = await import("../platform/storage.js");
+  for (const id of Object.values(company.people)) assert.match(String(((await storage.readDocument(org, "users", id)).data as any).email), /@example\.test$/);
+  // Sales people can be booked for sales appointments; nobody else gets a scheduling role.
+  for (const [key, id] of Object.entries(company.people)) {
+    const roles = ((await storage.readDocument(org, "users", id)).data as any).roles;
+    assert.deepEqual(roles, ["derek", "sam", "jasmine"].includes(key) ? ["sales_appointments"] : [], key);
+  }
+  assert.equal(company.crews.length, 3);
+  const workforce = await import("../workforce/storage.js");
+  for (const crew of company.crews) {
+    const group = await workforce.readResourceGroup(org, crew.id);
+    assert.equal(group.kind_id, "crew");
+    assert.equal(group.primary_member_user_id, crew.leadId);
+    assert.equal(crew.memberIds.length, 3);
+  }
+  assert.equal(company.subs.gutters.length, 2);
+  assert.equal(company.subs.siding.length, 2);
+  const base = await import("../assignees/base.js");
+  for (const id of company.subs.gutters) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["gutter_subcontractor"]);
+  for (const id of company.subs.siding) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["siding_subcontractor"]);
+
+  // ---- One board on, with the stages history places projects on; new leads start on it.
+  const scopes = await import("../scopes/storage.js");
+  const enabled = (await scopes.listScopeTemplates(org, "default")).map((row: any) => row.id);
+  assert.deepEqual(enabled, [company.boardId]);
+  assert.deepEqual(Object.keys(company.stages), Object.keys(DEMO_STAGES));
+  const { readIntakeRouting } = await import("../scopes/router.js");
+  assert.equal((await readIntakeRouting(org, "default")).default_template_id, company.boardId);
+
+  // ---- Equipment, price book, pay sheets.
+  assert.ok(company.equipment.yardId && Object.keys(company.equipment.units).length >= 10);
+  const book = await (await import("../pricebook/storage.js")).getOrganizationPricebook(org);
+  const item = (id: string) => (book.catalog.items as any[]).find((row) => row.id === id);
+  assert.equal(item("gaf_hd").unit_price, 398);
+  assert.ok(item("gaf_hd").internal_cost > 0);
+  assert.equal(item("siding_panel").unit_price, 495);
+  assert.equal(item("demo_gutter_6in").unit_price, 17.5);
+  assert.ok(Object.keys(company.pricebook.siding).includes("demo_siding_fiber_cement"));
+  assert.ok((book.catalog.items as any[]).some((row) => String(row.id).startsWith("lib-shingle-gaf")), "the price book setup ran");
+  const sheets = await (await import("../labor/pay-sheets.js")).listPaySheets(org);
+  assert.equal(sheets.length, 7);
+  for (const crew of company.crews) assert.ok(sheets.some((sheet) => sheet.subject.id === crew.id && sheet.schema_ids.includes("roofing")));
+
+  // ---- Documents: the setup's templates are each type's default; proposals start at 40 / 30 / 30.
+  const docs = await import("../documents/storage.js");
+  const proposal = await docs.readDocumentTemplate(org, company.templates.proposal.roofing!) as any;
+  assert.equal(proposal.metadata.default_for_type, true);
+  assert.equal(proposal.metadata.document_setup.theme_id, "thm_clean");
+  for (const id of [company.templates.invoice, company.templates.change_order, company.templates.completion_certificate]) assert.ok(await docs.readDocumentTemplate(org, id));
+  assert.deepEqual(company.paymentSchedule.map((row: any) => row.percent), [40, 30, 30]);
+  for (const id of Object.values(company.templates.proposal)) {
+    const version = await docs.readDocumentTemplateVersion(org, id!) as any;
+    assert.deepEqual(version.definition.params.payment_schedule.default.map((row: any) => row.percent), [40, 30, 30], id);
+  }
+  const { readProposalDelivery } = await import("../documents/proposal-delivery.js");
+  assert.deepEqual((await readProposalDelivery(org)).payment_schedule!.map((row: any) => row.percent), [40, 30, 30]);
+
+  // ---- Money: invoice and tax settings; no merchant account (the payments demo sets that up).
+  const { getMerchantConfigForOps } = await import("../payments/merchant_config.js");
+  assert.equal(await getMerchantConfigForOps(org), null, "demoCompany writes no merchant account");
+  const { getInvoicePaymentSettings } = await import("../payments/invoices.js");
+  assert.equal((await getInvoicePaymentSettings(org)).default_due_days, 10);
+
+  // ---- Checklists and dashboards.
+  const { readDefaultChecklistSettings } = await import("../workforce/checklist-defaults.js");
+  assert.deepEqual((await readDefaultChecklistSettings(org)).checklists.map((row: any) => row.use_case).sort(), ["crew_safety", "punchlist", "work_completion"]);
+  const { listStatsViews } = await import("../stats/service.js");
+  assert.deepEqual((await listStatsViews(org)).map((view: any) => view.id).sort(), [...company.dashboards].sort());
+
+  // ---- Running again changes nothing and returns the same ids.
+  const again = await demoCompany(ctx, {});
+  assert.deepEqual(again, company);
+  assert.equal((await (await import("../labor/pay-sheets.js")).listPaySheets(org)).length, 7);
+});
+
+test("trades turned off leave out their subcontractors, price book items and proposals", async () => {
+  const { demoCompany } = await import("../development/demo-company/index.js");
+  const ctx = await launch("Demo company, roofing only");
+  const company = await demoCompany(ctx, { trades: { gutters: false, siding: false } });
+  assert.deepEqual(company.subs, { gutters: [], siding: [] });
+  assert.deepEqual(company.pricebook.gutters, {});
+  assert.deepEqual(Object.keys(company.templates.proposal), ["roofing"]);
+  assert.equal(company.crews.length, 3);
+
+  const ctx2 = await launch("Demo company, siding only");
+  const siding = await demoCompany(ctx2, { trades: { roofing: false, gutters: false } });
+  assert.equal(siding.crews.length, 0);
+  assert.equal(siding.subs.siding.length, 2);
+  assert.deepEqual(Object.keys(siding.templates.proposal), ["siding"]);
+});

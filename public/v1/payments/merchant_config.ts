@@ -71,6 +71,15 @@ export type ForwardMerchantConfig = {
   /** When the newest application event happened at Forward (older redeliveries are ignored). */
   application_event_at: string;
   last_event_at: string;
+  /**
+   * The account belongs to another organization and this one only charges
+   * through it (development: every demo organization shares one Forward
+   * sandbox account, payments.md "A shared sandbox account"). Its account and
+   * application events go to the owner, never here.
+   */
+  shared_account: boolean;
+  /** Settings › Money leaves out Forward's merchant portal (Accounts, Manage) and no portal login is minted. */
+  merchant_portal_hidden: boolean;
 };
 
 export type MerchantConfig = {
@@ -111,7 +120,9 @@ function normalizeForward(value: unknown): ForwardMerchantConfig {
     gateway_mid: cleanText(forward.gateway_mid),
     gateway_updated_at: cleanText(forward.gateway_updated_at),
     application_event_at: cleanText(forward.application_event_at),
-    last_event_at: cleanText(forward.last_event_at)
+    last_event_at: cleanText(forward.last_event_at),
+    shared_account: forward.shared_account === true,
+    merchant_portal_hidden: forward.merchant_portal_hidden === true
   };
 }
 
@@ -261,16 +272,22 @@ export async function maybeNotifyMerchantApproved(orgId: string) {
  * or business id. Webhooks arrive unauthenticated and carry only provider
  * identifiers, so this is the routing seam. Skips the money flag on purpose:
  * boarding events may arrive before an org's Money app is switched on.
+ *
+ * Several organizations can name one account when all but its owner share it
+ * (`shared_account`). Then a payment-side event goes to the sharing
+ * organization it names (`organizationId`, our id echoed in `user_fields`) or
+ * whose records it refers to (`belongs`), and anything else to the owner.
  */
 export async function findOrganizationByForwardIds(ids: {
   account_id?: string;
   application_id?: string;
   business_id?: string;
-}): Promise<{ orgId: string; config: MerchantConfig } | null> {
+}, options: { organizationId?: string; belongs?: (orgId: string) => Promise<boolean> } = {}): Promise<{ orgId: string; config: MerchantConfig } | null> {
   const accountId = cleanText(ids.account_id);
   const applicationId = cleanText(ids.application_id);
   const businessId = cleanText(ids.business_id);
   if (!accountId && !applicationId && !businessId) return null;
+  const matches: { orgId: string; config: MerchantConfig }[] = [];
   for (const organization of await listOrganizations()) {
     const orgId = cleanText(asObject(organization).id);
     if (!orgId) continue;
@@ -280,8 +297,22 @@ export async function findOrganizationByForwardIds(ids: {
     if ((accountId && config.forward.account_id === accountId)
       || (applicationId && config.forward.application_id === applicationId)
       || (businessId && config.forward.business_id === businessId)) {
-      return { orgId, config };
+      // The usual case, one organization per account, stops at its owner.
+      if (!config.forward.shared_account && !options.belongs && !options.organizationId) return { orgId, config };
+      matches.push({ orgId, config });
     }
   }
-  return null;
+  if (!matches.length) return null;
+  const named = cleanText(options.organizationId);
+  const sharers = matches.filter((match) => match.config.forward.shared_account);
+  const owner = matches.find((match) => !match.config.forward.shared_account) || null;
+  if (!sharers.length) return owner;
+  if (named) {
+    const match = matches.find((entry) => entry.orgId === named);
+    if (match) return match;
+  }
+  if (options.belongs) {
+    for (const match of sharers) if (await options.belongs(match.orgId).catch(() => false)) return match;
+  }
+  return owner;
 }

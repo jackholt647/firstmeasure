@@ -21,6 +21,7 @@
     "documents/**/*.ts",
     "equipment/**/*.ts",
     "domains/**/*.ts",
+    "development/demo-history/worker.ts",
     "firstmeasure/**/*.ts",
     "internal/crm/acquisition-export-thread.ts",
     "lead-intake/**/*.ts",

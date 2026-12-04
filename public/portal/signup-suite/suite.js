@@ -394,10 +394,12 @@
         }
     }
 
+    // A preset tagged `default` is the one each launch starts on (the Fully set up demo company), else the first.
     function defaultPreset(layer) {
         const needs = LAUNCH[layer].needs;
         const match = presets().filter((preset) => preset.data && preset.data.layer === needs);
-        return match.length ? match[0].id : '';
+        const tagged = match.find((preset) => (preset.data.tags || []).includes('default'));
+        return tagged ? tagged.id : match.length ? match[0].id : '';
     }
 
     function draft(layer) {
@@ -413,7 +415,10 @@
                 offersOn: false,
                 offers: [],
                 setups: {},
-                synthetic: {}
+                synthetic: {},
+                org: { name: '', logo: null, colors: null, reading: false, error: '' },
+                profile: '',
+                trades: {}
             };
         }
         return state.drafts[layer];
@@ -457,12 +462,172 @@
             if (setups.length) setup.setups = setups;
             // Every category is sent: one left out would default to on.
             const categories = syntheticCategories();
-            if (categories.some((category) => d.synthetic[category.id])) {
+            const picked = categories.some((category) => d.synthetic[category.id]);
+            if (picked) {
                 setup.synthetic = { company: 'roofing', categories: Object.fromEntries(categories.map((category) => [category.id, !!d.synthetic[category.id]])) };
+            }
+            // The company profile and its trades go with every Fully set up launch the server knows them for; with no
+            // categories picked here, the preset's categories stay (the server lays them over).
+            if (companyProfiles().length) {
+                setup.synthetic = { ...(setup.synthetic || { company: 'roofing', categories: {} }), profile: effectiveProfile(layer).id, trades: effectiveTrades(layer) };
             }
             if (Object.keys(setup).length) body.setup = setup;
         }
         return body;
+    }
+
+    // ---- Company profile and trades (Fully set up) -----------------------------
+
+    function companyProfiles() { return (state.data && state.data.company_profiles) || []; }
+    function tradeList() { return (state.data && state.data.trades) || []; }
+    function baseSynthetic(layer) {
+        const base = fromPreset(layer);
+        return (base && base.setup && base.setup.synthetic) || {};
+    }
+    function effectiveProfile(layer) {
+        const profiles = companyProfiles();
+        const id = draft(layer).profile || baseSynthetic(layer).profile;
+        return profiles.find((profile) => profile.id === id) || profiles.find((profile) => profile.default) || profiles[0];
+    }
+    // Every trade of the profile, on unless this launch or its preset turned it off.
+    function effectiveTrades(layer) {
+        const d = draft(layer);
+        const preset = objectOf(baseSynthetic(layer).trades);
+        const out = {};
+        for (const trade of tradeList()) {
+            out[trade.id] = d.trades[trade.id] !== undefined ? d.trades[trade.id] : preset[trade.id] !== undefined ? preset[trade.id] === true : true;
+        }
+        return out;
+    }
+
+    function companyEditor(layer) {
+        const d = draft(layer);
+        const wrap = el('div', 'ss-editor');
+        const profiles = companyProfiles();
+        const profile = effectiveProfile(layer);
+        wrap.appendChild(field('Company profile', select(profiles.map((entry) => ({ value: entry.id, label: entry.label })), profile.id,
+            (value) => { d.profile = value; schedulePlan(layer); render(); }, 'Company profile'), profile.description || ''));
+        const head = el('div', 'ss-editor-head');
+        head.appendChild(el('h4', '', 'Trades'));
+        wrap.appendChild(head);
+        const trades = effectiveTrades(layer);
+        const box = el('div', 'ss-trades');
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', 'Trades');
+        for (const trade of tradeList().filter((entry) => !profile.trades || profile.trades.includes(entry.id))) {
+            const on = trades[trade.id];
+            const btn = el('button', `ss-trade${on ? ' active' : ''}`);
+            btn.type = 'button';
+            btn.dataset.trade = trade.id;
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            if (trade.icon) btn.appendChild(icon(trade.icon));
+            btn.appendChild(el('span', '', trade.label));
+            btn.addEventListener('click', () => { d.trades[trade.id] = !on; schedulePlan(layer); render(); });
+            box.appendChild(btn);
+        }
+        wrap.appendChild(box);
+        const off = tradeList().filter((trade) => trades[trade.id] === false).map((trade) => trade.label.toLowerCase());
+        wrap.appendChild(el('div', 'ss-hint', off.length === tradeList().length ? 'Every trade is off: the company is made with no jobs of any trade.'
+            : off.length ? `${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} off: ${off.length === 1 ? 'its' : 'their'} jobs are left out, never turned into another trade.` : 'All trades on: mostly roofs, some with gutters, some siding.'));
+        return wrap;
+    }
+
+    // ---- Organization name and logo --------------------------------------------
+
+    function loadLogoColors() {
+        if (window.PlatformLogoColors) return Promise.resolve(window.PlatformLogoColors);
+        if (!loadLogoColors.promise) {
+            loadLogoColors.promise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = '/libraries/logo-colors/logo-colors.js?v=1';
+                script.onload = () => resolve(window.PlatformLogoColors);
+                script.onerror = () => { loadLogoColors.promise = null; reject(new Error('The logo color reader did not load.')); };
+                document.head.appendChild(script);
+            });
+        }
+        return loadLogoColors.promise;
+    }
+
+    function readFileBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || '').replace(/^data:[^,]*,/, ''));
+            reader.onerror = () => reject(new Error('The logo could not be read.'));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function takeLogo(layer, file) {
+        const d = draft(layer);
+        const max = (state.data && state.data.logo_max_bytes) || 4 * 1024 * 1024;
+        d.org.error = '';
+        if (!file) return;
+        if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) { d.org.error = 'Choose a PNG, JPEG, WebP, GIF or SVG image.'; render(); return; }
+        if (file.size > max) { d.org.error = `A logo is at most ${Math.round(max / 1048576)} MB.`; render(); return; }
+        d.org.reading = true;
+        render();
+        try {
+            const [data, colors] = await Promise.all([readFileBase64(file), loadLogoColors().then((reader) => reader.fromFile(file)).catch(() => null)]);
+            if (d.org.logo && d.org.logo.url) URL.revokeObjectURL(d.org.logo.url);
+            d.org.logo = { filename: file.name || 'logo', content_type: file.type, data_base64: data, url: URL.createObjectURL(file) };
+            d.org.colors = colors;
+        } catch (error) {
+            d.org.error = String(error.message || error);
+        } finally {
+            d.org.reading = false;
+            render();
+        }
+    }
+
+    function organizationEditor(layer) {
+        const d = draft(layer);
+        const wrap = el('div', 'ss-editor');
+        wrap.appendChild(field('Organization name', input(d.org.name, { placeholder: 'A random test name when left empty', ariaLabel: 'Organization name', onInput: (value) => { d.org.name = value; } }),
+            'Names are unique: a name already in use gets a number (“Summit Roofing 2”), and the launch says so.'));
+        const logoField = el('div', 'sbx-field');
+        logoField.appendChild(el('label', '', 'Logo'));
+        const row = el('div', 'ss-logo-row');
+        const pick = el('label', `ss-logo-pick${d.org.logo ? ' has-logo' : ''}`);
+        const file = el('input');
+        file.type = 'file';
+        file.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+        file.setAttribute('aria-label', 'Logo file');
+        file.addEventListener('change', () => takeLogo(layer, file.files && file.files[0]));
+        pick.appendChild(file);
+        if (d.org.logo) {
+            const img = el('img');
+            img.src = d.org.logo.url;
+            img.alt = 'Logo';
+            pick.appendChild(img);
+        } else {
+            pick.appendChild(icon(d.org.reading ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'));
+            pick.appendChild(el('span', '', d.org.reading ? 'Reading…' : 'Upload a logo'));
+        }
+        row.appendChild(pick);
+        if (d.org.logo) {
+            const side = el('div', 'ss-logo-side');
+            if (d.org.colors) {
+                const swatches = el('div', 'ss-logo-colors');
+                for (const [label, color] of [['Primary', d.org.colors.primary], ['Secondary', d.org.colors.secondary]]) {
+                    const swatch = el('span', 'ss-swatch');
+                    swatch.title = `${label} ${color}`;
+                    const dot = el('i', 'ss-swatch-dot');
+                    dot.style.background = color;
+                    swatch.appendChild(dot);
+                    swatch.appendChild(el('code', '', color));
+                    swatches.appendChild(swatch);
+                }
+                side.appendChild(swatches);
+                side.appendChild(el('div', 'ss-hint', 'Brand colors read from the logo, as signup reads them.'));
+            } else side.appendChild(el('div', 'ss-hint', 'No colors could be read from this logo; the default colors stay.'));
+            side.appendChild(button('Remove', 'ss-btn-small', () => { if (d.org.logo && d.org.logo.url) URL.revokeObjectURL(d.org.logo.url); d.org.logo = null; d.org.colors = null; render(); }, 'fa-xmark'));
+            row.appendChild(side);
+        }
+        logoField.appendChild(row);
+        if (d.org.error) logoField.appendChild(el('div', 'ss-warn', d.org.error));
+        else if (!d.org.logo) logoField.appendChild(el('div', 'ss-hint', 'Optional. Stored where the branding setup keeps it; the app’s colors follow it.'));
+        wrap.appendChild(logoField);
+        return wrap;
     }
 
     function syntheticCategories() {
@@ -575,6 +740,18 @@
         advanced.appendChild(field('Label', input(d.label, { placeholder: 'Optional, e.g. “ad X, variant 3”', onInput: (value) => { d.label = value; } })));
         start.body.appendChild(advanced);
         form.appendChild(start.root);
+
+        // The organization's own name and logo, where the server takes them (logo_max_bytes says it does).
+        if (layer !== 'signup' && state.data && state.data.logo_max_bytes) {
+            const org = card('Organization', 'fa-building', 'What the company is called, and its logo.');
+            org.body.appendChild(organizationEditor(layer));
+            form.appendChild(org.root);
+        }
+        if (layer === 'configured' && companyProfiles().length) {
+            const company = card('Company', 'fa-helmet-safety', 'What kind of company the sample data makes, and which of its trades it does.');
+            company.body.appendChild(companyEditor(layer));
+            form.appendChild(company.root);
+        }
 
         // Incoming
         const incoming = card('Incoming', 'fa-arrow-right-to-bracket', 'What we knew before signup: where they came from.');
@@ -1063,8 +1240,16 @@
 
     async function launchNow(layer, btn) {
         const body = launchBody(layer);
-        const label = draft(layer).label.trim();
+        const d = draft(layer);
+        const label = d.label.trim();
         if (label) body.label = label;
+        if (layer !== 'signup' && state.data && state.data.logo_max_bytes) {
+            const organization = {};
+            if (d.org.name.trim()) organization.name = d.org.name.trim();
+            if (d.org.logo) organization.logo = { filename: d.org.logo.filename, content_type: d.org.logo.content_type, data_base64: d.org.logo.data_base64 };
+            if (d.org.logo && d.org.colors) organization.colors = { primary: d.org.colors.primary, secondary: d.org.colors.secondary };
+            if (Object.keys(organization).length) body.organization = organization;
+        }
         btn.disabled = true;
         btn.classList.add('busy');
         btn.querySelector('span').textContent = 'Launching…';
@@ -1072,7 +1257,8 @@
         try {
             const payload = await api('/launch', { method: 'POST', body });
             const errors = (payload.setup_report || []).filter((entry) => entry && entry.error);
-            if (errors.length) toast(`Launched; ${errors.length} setup item${errors.length === 1 ? '' : 's'} did not finish (see the instance).`);
+            if (payload.name_suffixed) toast(`That name was taken: launched as “${payload.org_name}”.`);
+            else if (errors.length) toast(`Launched; ${errors.length} setup item${errors.length === 1 ? '' : 's'} did not finish (see the instance).`);
             sendTab(tab, payload.redirect || '/portal/');
             // This tab stays on the launch form (GP-280); only the Instances count catches up.
             if (tab) {
@@ -1219,6 +1405,29 @@
         if (state.route.tab === 'instances' && shownId() === id) render();
     }
 
+    // A Fully set up launch writes its demo history after the launch (development/demo-history). While it runs the
+    // instance view says how far it is: one line, patched in place, polled every few seconds while the page is seen,
+    // stopping once the run is over or the line is gone.
+    function demoHistoryNode(id) {
+        const node = el('span', 'ss-demo-history', 'Checking…');
+        const describe = (h) => h.status === 'running' ? `Building… ${h.done}/${h.total || '…'} projects`
+            : h.status === 'complete' ? `${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}`
+            : h.status === 'failed' ? `Stopped: ${h.error || 'unknown error'} (launching again resumes it)` : 'None';
+        const tick = async () => {
+            if (!node.isConnected && node.dataset.started) return;
+            node.dataset.started = '1';
+            let history = { status: 'idle' };
+            try { history = (await api(`/instances/${encodeURIComponent(id)}/demo-history`)).history || history; } catch (_) { /* keep the last line */ }
+            const text = describe(history);
+            if (node.textContent !== text) node.textContent = text;
+            if (history.status !== 'running') return;
+            const next = () => { if (!node.isConnected) return; if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; } tick(); };
+            setTimeout(next, 4000);
+        };
+        setTimeout(tick, 0);
+        return node;
+    }
+
     function renderInstance(main, id) {
         const instance = instances().find((entry) => entry.id === id);
         backBar(main, 'Instances', '#instances');
@@ -1246,6 +1455,7 @@
         if (suite.preset_id) fact('Preset', chainNode(suite.preset_id)); else fact('Preset', 'none');
         fact('Configuration', `${workflowTitle(instance.workflow_id)} (${instance.workflow_id})`);
         fact('Organization', instance.org_id);
+        if (suite.layer === 'configured') fact('Demo history', demoHistoryNode(instance.id));
         head.appendChild(facts);
         main.appendChild(head);
 
