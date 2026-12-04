@@ -133,6 +133,10 @@
   // "Saving…" through re-renders while it runs.
   let placementSaveInFlight = false;
   let placementSavingShown = false;
+  // GP-493: what the last render showed, so the banner and the selected rail
+  // item animate in only when they first appear.
+  let placementBannerEnterAt = { key:'', at:0 };
+  let railSelectedEnterAt = { key:'', at:0 };
   let productionScheduleProjectId = '';
   let productionScheduleEventId = '';
   let materialScheduleDraft = null;
@@ -511,7 +515,28 @@
     .dash-groups.view-only .dash-appt-tile,.dash-groups.view-only .dash-bundle-item,.dash-groups.view-only .dash-vehicle-bank-item{cursor:default}
     .dash-groups.view-only .dash-appt-tile:hover,.dash-groups.view-only .dash-bundle-item:hover{transform:none;box-shadow:none;border-color:rgba(15,23,42,.08)}
     .dash-groups .dash-group-body>.dash-empty{padding:9px 12px!important;font-size:12px;font-weight:850;color:#667085}
-    ${notPhoneCss('min-width:721px', `.dash-schedule-card:has(>.dash-placement-banner){position:relative}.dash-schedule-card>.dash-placement-banner{position:absolute;z-index:40;left:50%;bottom:14px;transform:translateX(-50%);width:max-content;max-width:min(760px,calc(100% - 32px));margin:0;background:#fff7f6;box-shadow:0 10px 28px rgba(15,23,42,.18)}.dash-schedule-card>.dash-placement-banner.past{background:#fffbeb}.dash-schedule-card:has(>.dash-placement-banner) :is(.prs-surface,.dash-schedule-pane:last-child .prs-resource-scroll){padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}`)}
+    /* GP-493: the placement banner floats over the calendar on every width and never takes height from it.
+     * It slides in once when placing starts (.enter, from bindPlacementBanner). Grids that scroll get room
+     * to bring their last row out from under it; the month grid fills the card and is not shortened. */
+    .dash-schedule-card:has(>.dash-placement-banner){position:relative}
+    .dash-schedule-card>.dash-placement-banner{position:absolute;z-index:40;left:16px;right:16px;bottom:calc(14px + var(--dash-banner-bottom,0px));width:max-content;max-width:min(760px,calc(100% - 32px));margin:0 auto;box-sizing:border-box;background:#fff7f6;box-shadow:0 10px 28px rgba(15,23,42,.18)}
+    .dash-schedule-card>.dash-placement-banner.past{background:#fffbeb}
+    .dash-schedule-card>.dash-placement-banner.enter{animation:dash-banner-in .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
+    @keyframes dash-banner-in{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+    .dash-schedule-card:has(>.dash-placement-banner) :is(.prs-surface:not(:has(>.prs-month)),.dash-schedule-pane:last-child .prs-resource-scroll){padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}
+    ${appWidthCss('phone', 'max-width:720px', `.dash-schedule-card>.dash-placement-banner{left:8px;right:8px;bottom:calc(8px + var(--dash-banner-bottom,0px));width:auto;max-width:none}`)}
+    /* GP-493: a waiting item eases into its selected look when it is picked (.select-enter, once per selection);
+     * one unselected in place fades back. */
+    .dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
+    .dash-appt-tile.selected.select-enter{animation:dash-select-tile .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
+    .dash-appt-tile.selected.select-enter:before{animation:dash-select-bar .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
+    .dash-appt-tile.selected.select-enter .dash-appt-title{animation:dash-select-title .24s ease var(--dash-enter-delay,0ms) both}
+    :is(.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile).selected.select-enter{animation:dash-select-fill .24s ease var(--dash-enter-delay,0ms) both}
+    @keyframes dash-select-tile{from{background-color:rgba(var(--primary-rgb),0);padding-left:0;padding-right:0;border-radius:0}}
+    @keyframes dash-select-bar{from{transform:scaleY(0);opacity:0}}
+    @keyframes dash-select-title{from{color:#101828}}
+    @keyframes dash-select-fill{from{background-color:transparent}}
+    @media(prefers-reduced-motion:reduce){.dash-schedule-card>.dash-placement-banner.enter,.select-enter,.select-enter:before,.select-enter .dash-appt-title{animation:none!important}.dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile{transition:none}}
     ${appWidthCss('phone', 'max-width:720px', `#dashEventCalendarView .prs-month-bar .prs-work-chip.has-confirm .prs-confirm{top:-10px;right:-6px;transform:none;width:24px;height:24px;z-index:3}#dashEventCalendarView .prs-work-chip.has-confirm .prs-confirm::after{content:"";position:absolute;inset:-5px;border-radius:999px}`)}
     .dash-placement-busy [data-prs-confirm],.dash-placement-busy .prs-draft-confirm{pointer-events:none;opacity:.5;cursor:progress}
     .dash-key-place:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
@@ -3134,10 +3159,42 @@
       cancelPlacement();
     }));
     // The floating banner must not cover the calendar's last row: the
-    // calendar scrollers get that much room at the bottom (CSS var).
+    // calendar scrollers get that much room at the bottom (CSS var). On a
+    // phone's routing view it floats above the "Projects to place" dock.
     const banner = (scope?.matches?.('[data-placement-banner]') ? scope : scope?.querySelector?.('.dash-schedule-card>[data-placement-banner]')) || null;
     const card = banner?.closest?.('.dash-schedule-card');
-    if (card && banner) requestAnimationFrame(() => { if (banner.isConnected) card.style.setProperty('--dash-banner-space', `${Math.ceil(banner.offsetHeight + 24)}px`); });
+    if (card && banner) requestAnimationFrame(() => {
+      if (!banner.isConnected) return;
+      card.style.setProperty('--dash-banner-space', `${Math.ceil(banner.offsetHeight + 24)}px`);
+      const dock = card.querySelector(':scope>.dash-routing-placement-dock');
+      card.style.setProperty('--dash-banner-bottom', `${dock ? Math.ceil(dock.offsetHeight) : 0}px`);
+    });
+    // GP-493: it slides in when placing starts, not on every re-render.
+    const shown = rootEl?.querySelector?.('.dash-schedule-card>[data-placement-banner]') || null;
+    placementBannerEnterAt = markEnter(shown ? [shown] : [], 'enter', shown ? 'banner' : '', placementBannerEnterAt);
+    markRailSelectionEnter();
+  }
+  /* GP-493: the class that plays an element's enter animation goes on once,
+   * when `key` first shows. A re-render inside the animation (a phone tap
+   * renders twice) continues it where it was instead of restarting it. */
+  function markEnter(nodes, className, key, last){
+    const now = performance.now();
+    if (!key) return { key:'', at:0 };
+    const at = key === last.key ? last.at : now;
+    const elapsed = now - at;
+    if (elapsed < 400) nodes.forEach((node) => {
+      node.classList.add(className);
+      if (elapsed > 0) node.style.setProperty('--dash-enter-delay', `${-Math.round(elapsed)}ms`);
+    });
+    return { key, at };
+  }
+  // GP-493: a waiting item eases into its selected look once, when it
+  // becomes selected (renders while it stays selected don't replay it).
+  function markRailSelectionEnter(){
+    const selected = [...(rootEl?.querySelectorAll?.(':is(.dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile).selected') || [])];
+    const first = selected[0];
+    const key = first ? (first.dataset.scheduleEventId || first.dataset.productionBundleChild || first.dataset.productionBundle || first.dataset.productionBundlePrimary || first.dataset.productionProjectId || '') : '';
+    railSelectedEnterAt = markEnter(selected, 'select-enter', key, railSelectedEnterAt);
   }
   // Updates the banner in place after a draft changes without a full render.
   function refreshPlacementBanner(){
@@ -8111,6 +8168,8 @@
       // render would detach the chip the editor is anchored to).
       rootEl?.querySelector('[data-placement-banner]')?.remove();
       rootEl?.querySelectorAll('.dash-right .selected[aria-pressed]').forEach((node) => { node.classList.remove('selected'); node.setAttribute('aria-pressed', 'false'); });
+      placementBannerEnterAt = { key:'', at:0 };
+      railSelectedEnterAt = { key:'', at:0 };
       vehiclePlacementUnitId = '';
       vehiclePlacementDraft = null;
     }
