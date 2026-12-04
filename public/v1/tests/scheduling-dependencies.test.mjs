@@ -247,6 +247,10 @@ test('resources live in resource_refs only', () => {
     crews:[{ kind:'resource_group', id:'rg_1', name:'North team', unit_id:'unit_2' }, { kind:'organization_connection', id:'conn_1', name:'Sub Co' }],
     people:[{ id:'U_2', name:'' }],
   });
+  // GP-491: a group is one assignee; its members are not listed again as people.
+  const crewJob = { id:'e2', resource_refs:[{ kind:'resource_group', id:'crew_1', name:'Crew 1', role:'crew' }], assigned_user_ids:['chris', 'jamie', 'pat'] };
+  assert.deepEqual(plain(Scheduling.eventWorkAssignees(crewJob, { membersOf:(id) => (id === 'crew_1' ? ['chris', 'jamie'] : []) }).people), [{ id:'pat', name:'' }]);
+  assert.deepEqual(plain(Scheduling.eventWorkAssignees(crewJob).people).map((person) => person.id), ['chris', 'jamie', 'pat']);
 
   const reassigned = Scheduling.setEventWorkAssignees(event, [
     { kind:'resource_group', id:'rg_9', name:'South team', unit_id:'unit_7' },
