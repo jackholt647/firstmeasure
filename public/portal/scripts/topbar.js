@@ -1138,6 +1138,18 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return true;
   }
 
+  // A message in a contact's own notes (GP-523) opens the contact with its Notes tray.
+  function openContactNotification(item = {}){
+    const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
+    const contactId = String(action.kind || '').trim() === 'open_contact' ? String(action.contact_id || '').trim() : '';
+    const open = window.Portal?.modules?.contacts?.open;
+    if (!contactId || typeof open !== 'function') return false;
+    const show = (contact) => open(contact, { layout:{ tray:'notes' } }).catch(() => open(contact));
+    if (!window.PlatformAPI?.contacts?.get) void show({ id: contactId });
+    else void window.PlatformAPI.contacts.get(orgId(), contactId).then((result) => show(result?.contact || { id: contactId })).catch(() => show({ id: contactId }));
+    return true;
+  }
+
   function openMerchantPortalNotification(item = {}){
     const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
     if (String(action.kind || '').trim() !== 'open_merchant_portal') return false;
@@ -1757,7 +1769,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   async function openNotificationItem(item){
     if (!item) return;
     window.PlatformNotifications?.markSeen(orgId(), item.id, notificationLoadOptions({ reload:true })).catch(() => null);
-    if (openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
+    if (openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
       closeNotificationMenus();
     } else if (notificationOpensProject(item) || (!item.frontend_action?.kind && (item.context?.project_id || item.data?.project_id))) {
       await openNotificationProject(item);
