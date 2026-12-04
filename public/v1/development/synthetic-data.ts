@@ -142,8 +142,10 @@ export async function generateSyntheticData(ctx: PlatformAuthContext, raw: unkno
    // its documents, schedule, money and activity, and runs on after this request (demo-history/index.ts).
    const run=async(key:string,fn:()=>Promise<unknown>)=>{try{results[key]={...(await fn() as JsonObject),status:'complete'};}catch(e:any){results[key]={status:'failed',error:String(e.message||'Generation failed')};}};
    const {profile,trades,wait}=parsed.data;
-   await run('company',async()=>{const {loadCompany}=await import('./demo-history/adapters.js');const c=await loadCompany(ctx,{profile,trades});return {real:c.real,crews:c.crews.length,sales_reps:c.salesReps.length};});
-   await run('history',async()=>{const {startDemoHistory}=await import('./demo-history/index.js');return await startDemoHistory(ctx,{profile,trades,wait:wait===true}) as unknown as JsonObject;});
+   // The company is set up once, here; the history worker gets its ids (and keeps them to resume) rather than setting it up again.
+   let company:JsonObject|undefined;
+   await run('company',async()=>{const {loadCompany}=await import('./demo-history/adapters.js');const c=await loadCompany(ctx,{profile,trades});company=c as unknown as JsonObject;return {real:c.real,crews:c.crews.length,sales_reps:c.salesReps.length};});
+   await run('history',async()=>{const {startDemoHistory}=await import('./demo-history/index.js');const job=await startDemoHistory(ctx,{profile,trades,company,wait:wait===true}) as unknown as JsonObject;return {...job,job_status:job.status};});
    for(const key of Object.keys(selected))if(selected[key]&&!results[key])results[key]={status:'complete',included_in:'profile'};
    return {organization_id:ctx.orgId,amount:1,profile,trades,results};
   }

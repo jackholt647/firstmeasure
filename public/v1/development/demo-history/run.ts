@@ -29,6 +29,8 @@ export interface HistoryInput {
   onProgress?: (done: number, total: number, checkpoints: Record<string, string[]>) => void;
   /** Phases finished by an earlier run of this history (resume). */
   checkpoints?: Record<string, string[]>;
+  /** The company demo-company already set up (its ids); without one it is set up here. */
+  company?: HistoryCompany & { real: boolean };
 }
 
 export interface HistoryResult {
@@ -49,7 +51,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   await prepareDemoClock();
   const started = realTime();
   const now = input.now ?? started;
-  const company = await loadCompany(ctx, { profile: input.profile, trades: input.trades });
+  const company = input.company?.salesReps ? input.company : await loadCompany(ctx, { profile: input.profile, trades: input.trades });
   const reports = await loadReports(ctx);
   const payments = await loadPayments(ctx, now);
   let plans = planDemoHistory({ now, addresses: reports.addresses, trades: input.trades });
@@ -122,13 +124,23 @@ class HistoryRun {
       const keys: StageKey[] = ['first_call', 'appointment', 'proposal', 'signed', 'scheduled', 'in_production', 'completed'];
       keys.forEach((key, i) => { const id = stages[Math.min(stages.length - 1, Math.round(i * (stages.length - 1) / (keys.length - 1)))]; if (id) this.stageIds[key] = id; });
     }
-    const { readFile } = await import('node:fs/promises');
+    // The job photos are the portal's sample exterior shots. This module runs from source (public/v1/development/...)
+    // or from the build (public/v1/dist/development/...), so look for public/portal from each ancestor.
+    const { readFile, access } = await import('node:fs/promises');
     const { fileURLToPath } = await import('node:url');
-    const dir = fileURLToPath(new URL('../../../portal/samples/full-exterior/', import.meta.url));
+    const path = await import('node:path');
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const roots = [1, 2, 3, 4, 5].map(up => path.resolve(here, ...Array(up).fill('..'))).concat([process.cwd(), path.resolve(process.cwd(), '..')]);
+    let dir = '';
+    for (const root of roots) {
+      const candidate = path.join(root, 'portal', 'samples', 'full-exterior');
+      if (await access(path.join(candidate, 'front.jpg')).then(() => true, () => false)) { dir = candidate; break; }
+    }
     for (const name of ['front.jpg', 'back.jpg', 'front-left.jpg', 'back-right.jpg', 'left.jpg', 'front-right.jpg']) {
-      const bytes = await readFile(dir + name).catch(() => null);
+      const bytes = dir ? await readFile(path.join(dir, name)).catch(() => null) : null;
       if (bytes) this.photos.push(bytes);
     }
+    if (!this.photos.length) this.failures['photos.samples'] = { count: 1, first: `No sample job photos found from ${here}.` };
   }
 
   /** Writes as a member of the company. Sub-users have no login: the owner's access, their name. */
@@ -230,7 +242,9 @@ class HistoryRun {
       // Upcoming appointments have their report already (ordered ahead of the visit).
       const when = plan.inspected_at || plus(plan.contacted_at || plan.lead_at, 3 * 3_600_000);
       const repUser = object((await this.persona(rep)).user);
-      await this.step('report', () => atTime(when, () => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } })));
+      // On the real clock: the report's own dates are its options, and copying its files to object storage is a
+      // signed request that a shifted clock would make the store refuse ("request time too skewed").
+      await this.step('report', () => (async () => this.reports.attach(projectId, plan.address.key, { completedAt: when, orderedAt: plus(when, -26 * 3_600_000) < plan.lead_at ? plan.lead_at : plus(when, -26 * 3_600_000), orderedBy: { id: rep, email: text(repUser.email), name: text(repUser.name) } }))());
     });
     // 4. Proposal, presented or sent; signed or lost.
     const documentId = plan.proposal_at ? demoId(this.org, `${plan.key}:proposal`) : '';
@@ -411,7 +425,9 @@ class HistoryRun {
       : this.company.paymentSchedule;
     await createDocumentInstance(this.org, projectId, { id, document_type: 'proposal', template_id: template, title: `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`, params: { scope_items: items, payment_schedule: schedule }, metadata: { demo_history: true } }, ctx, { createOnly: true });
     // Out to the customer with no portal link and no PDF: the history sends nothing.
-    const sent = await sendDocument(this.org, id, { recipients: [{ name, email: plan.customer.email, role: 'customer', signer_id: 'customer' }], include_portal: false, include_pdf: false, expires_at: new Date(Date.now() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
+    const sent = await sendDocument(this.org, id, { recipients: [{ name, email: plan.customer.email, role: 'customer', signer_id: 'customer' }], include_portal: false, include_pdf: false,
+      // Expiry on the real clock: the platform's signing sweep runs on it and would expire a backdated one at once.
+      expires_at: new Date(realTime() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
     const token = text((sent.signing?.invitations || []).map(i => object(i).token).find(Boolean));
     if (token) this.invitations.set(id, token);
     return id;

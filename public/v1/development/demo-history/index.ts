@@ -10,8 +10,11 @@
  */
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { Trade } from './plan.js';
+import type { JsonObject } from '../../platform/storage.js';
 import { ensureDemoHistoryFeatures } from './features.js';
 import { publicStatus, readStatus, saveStatus, type DemoHistoryStatus } from './status.js';
 
@@ -22,12 +25,20 @@ export async function demoHistoryStatus(orgId: string) {
   return publicStatus(await reconcile(orgId, await readStatus(orgId)));
 }
 
-const alive = (pid?: number) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
+/** A worker that has not said it is alive for this long is gone (it writes every few seconds). */
+export const HEARTBEAT_STALE_MS = 90_000;
 
-/** A run whose worker is gone is not running any more: it failed, and can be resumed. */
+/**
+ * A run whose worker is gone is not running any more: it failed, and can be resumed. Dev web is a
+ * pool whose nodes are clones (same hostname), and the worker runs beside the web process that
+ * forked it, so no node can judge it by pid: only its heartbeat says it is alive. The web process
+ * that forked it also records an exit as it happens.
+ */
 async function reconcile(orgId: string, status: DemoHistoryStatus) {
-  if (status.status !== 'running' || !status.pid || alive(status.pid)) return status;
-  const next = { ...status, status: 'failed' as const, error: status.error || 'The history worker stopped. Launch again to resume.', finished_at: new Date().toISOString() };
+  if (status.status !== 'running') return status;
+  const beat = Date.parse(status.heartbeat_at || status.started_at || '');
+  if (Number.isFinite(beat) && Date.now() - beat <= HEARTBEAT_STALE_MS) return status;
+  const next = { ...status, status: 'failed' as const, error: status.error || 'The history worker stopped. Resume it to continue.', finished_at: new Date().toISOString() };
   await saveStatus(orgId, next).catch(() => null);
   return next;
 }
@@ -44,7 +55,7 @@ function workerExecArgv() {
   return out;
 }
 
-export interface StartInput { profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number; /** Tests: only the first N projects. */ limit?: number }
+export interface StartInput { /** The company demo-company set up in this request (its ids). */ company?: JsonObject; profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number; /** Tests: only the first N projects. */ limit?: number }
 
 /**
  * Turns on the apps the history writes into, then forks the worker. With `wait`, returns when
@@ -59,15 +70,18 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
   const now = resume ? prior.now! : input.now ?? Date.now();
   const started_at = resume && prior.started_at ? prior.started_at : new Date().toISOString();
   const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
-  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit })], {
+  const run_id = randomUUID();
+  // The lease is recorded before the worker starts, so the worker never finds an older run in it.
+  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
+  await saveStatus(ctx.orgId, lease);
+  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit })], {
     execArgv: workerExecArgv(), stdio: ['ignore', 'inherit', 'inherit', 'ipc']
   });
-  await saveStatus(ctx.orgId, { status: 'running', done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, pid: child.pid, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {} });
   const exited = new Promise<number>((resolve) => {
     child.once('exit', async (code) => {
       // A worker that died without recording why: say so, so the next launch resumes it.
       const status = await readStatus(ctx.orgId).catch(() => null);
-      if (status?.status === 'running' && status.pid === child.pid) await saveStatus(ctx.orgId, { ...status, status: 'failed', finished_at: new Date().toISOString(), error: `The history worker exited (${code ?? 'signal'}). Launch again to resume.` }).catch(() => null);
+      if (status?.status === 'running' && status.run_id === run_id) await saveStatus(ctx.orgId, { ...status, status: 'failed', finished_at: new Date().toISOString(), error: `The history worker exited (${code ?? 'signal'}). Resume it to continue.` }).catch(() => null);
       resolve(code ?? 1);
     });
   });
@@ -75,4 +89,11 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
   child.channel?.unref();
   if (input.wait) { await exited; return { ...(await demoHistoryStatus(ctx.orgId)), features, resumed: resume }; }
   return { status: 'running' as const, done: 0, total: 0, started_at, features, resumed: resume };
+}
+
+/** Resumes a stopped run with what it was started with (its profile, trades, launch time and company). */
+export async function resumeDemoHistory(ctx: PlatformAuthContext) {
+  const prior = await reconcile(ctx.orgId, await readStatus(ctx.orgId));
+  if (prior.status !== 'failed') return { ...publicStatus(prior), resumed: false };
+  return startDemoHistory(ctx, { profile: prior.profile || undefined, trades: (prior.trades || {}) as never });
 }

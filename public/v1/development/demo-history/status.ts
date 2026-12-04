@@ -9,6 +9,10 @@ export interface DemoHistoryStatus {
   done: number; total: number; started_at: string; finished_at: string;
   /** The launch time the plan is relative to; a resumed run keeps it. */
   now?: number; pid?: number; profile?: string; trades?: JsonObject;
+  /** The run's lease: which run, on which host, and when its worker last said it was alive (real time). */
+  run_id?: string; host?: string; heartbeat_at?: string;
+  /** The company's ids from demo-company, kept so a resumed run never sets the company up again. */
+  company?: JsonObject;
   checkpoints?: Record<string, string[]>; error?: string; result?: unknown;
 }
 
@@ -41,6 +45,6 @@ export function publicStatus(status: DemoHistoryStatus) {
   return {
     status: status.status, done: status.done, total: status.total, started_at: status.started_at, finished_at: status.finished_at,
     ...(status.error ? { error: status.error } : {}),
-    ...(result ? { seconds: result.seconds, created: result.created, plan: result.plan } : {})
+    ...(result ? { seconds: result.seconds, created: result.created, plan: result.plan, failures: result.failures, timings_ms: result.timings_ms, step_counts: result.step_counts } : {})
   };
 }
