@@ -143,9 +143,10 @@
       @container (max-width:640px){
         .pp-list-head{flex-wrap:wrap;gap:10px}
         .pp-list-heading{max-width:100%}
-        .pp-list-tools{flex:1 1 100%;flex-wrap:wrap}
+        .pp-list-tools{flex:1 1 100%}
         .pp-list-tools::before{display:none}
-        .pp-list-tools>.pp-search{flex:1 1 auto;min-width:120px}
+        .pp-list-tools>.pp-search{flex:1 1 auto;min-width:96px}
+        .pp-list-tools .pp-branch-text{display:none}
         .pp-list-tools .pp-btn{padding:0 10px}
         .pp-list-tools .pp-btn>.pp-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
         .pp-list-tools .pp-btn.primary>.pp-btn-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
