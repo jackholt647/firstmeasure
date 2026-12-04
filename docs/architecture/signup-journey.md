@@ -133,13 +133,39 @@ by hand until the website sends it (a tracking token later).
     No completion action runs and no event is recorded. Apps the
     organization was only offered still show their welcome until started: a
     preset that wants every app on sets `signup.app_offers: []`.
-  On the Suite page each launch offers only presets of its own layer, as
-  buttons, starting on the one tagged `default` (the Fully set up default is
-  `demo_roofing_company`, the demo roofing company: every offered app
-  started, all synthetic categories); the sandbox configuration comes from the preset unless changed
-  under Advanced. The Suite page's Launch button (top right of the launch form) opens the
-  launched organization in a new tab and leaves the Suite tab as it was
-  (GP-280); Open on an instance also opens a new tab.
+  **The launch page** is one sheet, laid out by its pane's width (container
+  queries), with everything used every time in view at 1440x900: a switch for
+  the three kinds (Into the signup flow, As a new org, Fully set up, which is
+  the default), the kind's presets as compact pills starting on the one tagged
+  `default` (the Fully set up default is `demo_roofing_company`, the demo
+  roofing company: every offered app started, all synthetic categories), the
+  Organization (name, logo by click or drop, colors read from it) and the
+  Sample company (profile, trades) side by side, and a one-line summary
+  beside Launch ("Roofing company · Roofing, Gutters, Siding · ~424 projects ·
+  about an hour to build · tutorials off · …"). The plan is behind Details;
+  the configuration, label, incoming and signup data, flags, offered apps,
+  setups and sample data parts are under one closed Advanced. `POST
+  /launch/plan` returns `preview` for a Fully set up launch (profile, trades,
+  `projects` from `planDemoHistory`, `minutes` at about 8 s a project) for the
+  summary. Launch opens the organization in a new tab and leaves the Suite
+  tab as it was (GP-280), showing what was launched; Open on an instance also
+  opens a new tab.
+  **Sample data progress.** A Fully set up launch's demo history takes about
+  an hour after the organization opens. The Suite shows its progress (done
+  of total, minutes left from the pace so far, stopped with Resume, Retry
+  failed steps) on the launched panel, the Launch tab's recent launches, the
+  Instances list (`demo_history` on each configured row) and the instance,
+  read from `GET /instances/:id/demo-history` every 5 s while the page is
+  seen and only while it runs. "Open when the sample data is ready"
+  (remembered) makes the new tab a holding page with the same progress that
+  goes to the portal when the run ends. Inside the organization,
+  `libraries/demo-history-notice` (loaded by `portal/index.php` only where
+  the sandbox is available) puts "Still building sample data, don't edit yet"
+  with progress in the portal's attention bar (a PlatformBanners client
+  source), then "Sample data ready" briefly, or "Sample data stopped". It
+  reads `GET /v1/signup-sandbox/development/demo-history` on
+  `PlatformAttention.every`; an organization that is not a sandbox test
+  organization, or has no run, gets nothing after the first read. No stream.
 - **Instances** (`GET /v1/signup-suite/instances[/:id]`): each launched
   organization with its journey, its setups and its flags now;
   `POST /instances/:id/snapshot` saves what it went through as a preset at a

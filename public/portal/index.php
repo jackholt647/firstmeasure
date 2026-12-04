@@ -2649,6 +2649,8 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
        test org (and /v1/signup-sandbox is dead in production entirely). -->
   <?php require_once __DIR__ . '/signup-sandbox/available.php'; if (fm_signup_sandbox_available()): ?>
   <script src="signup-sandbox/devbar.js?v=<?= portalAssetVersion('signup-sandbox/devbar.js') ?>" defer></script>
+  <!-- A Signup Suite demo launch's sample data progress (development only; nothing for any other organization). -->
+  <script src="../libraries/demo-history-notice/demo-history-notice.js?v=<?= portalAssetVersion('../libraries/demo-history-notice/demo-history-notice.js') ?>" defer></script>
   <?php endif; ?>
 
   <!-- Mobile sidebar toggle -->
