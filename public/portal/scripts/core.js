@@ -2733,6 +2733,8 @@
     const sidebar = document.getElementById('mainSidebar');
     const enabled = sidebarTodoFeatureEnabled();
     sidebar?.classList.toggle('todo-list-enabled', enabled);
+    // GP-488: the top bar's To Do button shows only while To Do is not in the left column.
+    window.Portal?.TodoTray?.refresh?.();
     if (!enabled) {
       sidebarTodoController?.destroy?.();
       sidebarTodoController = null;
