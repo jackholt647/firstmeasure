@@ -2777,11 +2777,16 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     mediaDisplayName(photo = this.current()){
       return cleanText(photo.label || photo.name || photo.alt || photo.title || photo.file_name || photo.fileName);
     }
-    // A photo or video still called by the file it was uploaded as ("IMG_2041.jpg"): the name means nothing to anyone, so
-    // the titles say what it is and the name waits in its details. A name someone gave it is a title again (GP-499).
-    nameIsFileName(photo = this.current()){
+    // A photo or video is told by who added it and when, not by its name: the side panel has no name heading and the name
+    // waits in its details (GP-499).
+    namedInFacts(photo = this.current()){
       const kind = mediaKind(photo);
-      if (kind !== 'image' && kind !== 'video') return false;
+      return kind === 'image' || kind === 'video';
+    }
+    // One still called by the file it was uploaded as ("IMG_2041.jpg") is titled by what it is; a name someone gave it
+    // stays the header's title.
+    nameIsFileName(photo = this.current()){
+      if (!this.namedInFacts(photo)) return false;
       const name = this.mediaDisplayName(photo);
       if (!name) return false;
       const file = cleanText(photo.file_name || photo.fileName || photo.metadata?.file_name || photo.metadata?.original_name);
@@ -2813,7 +2818,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         return;
       }
       // The side panel renames in place; a phone (or a collapsed panel) asks in a dialog.
-      if (!this.mobile && !this.el.classList.contains('side-collapsed') && !this.el.classList.contains('is-narrow') && !this.nameIsFileName(photo)) {
+      if (!this.mobile && !this.el.classList.contains('side-collapsed') && !this.el.classList.contains('is-narrow') && !this.namedInFacts(photo)) {
         this.startInlineRename();
         return;
       }
@@ -3198,7 +3203,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       const side = this.el.querySelector('[data-photo-side-title]');
       if (side) {
         side.textContent = name;
-        side.parentElement.hidden = fileNamed;
+        side.parentElement.hidden = this.namedInFacts(photo);
         const renameable = this.canRename(photo);
         side.classList.toggle('can-rename', renameable);
         side.title = renameable ? ((globalThis.PlatformLanguage?.text("markup","m_viewer_click_rename","Click to rename") ?? "Click to rename")) : '';
@@ -3278,7 +3283,10 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       const up = uploader(photo);
       const L = (key, text) => globalThis.PlatformLanguage?.text("markup", key, text) ?? text;
       const rows = [];
-      const fileName = cleanText(photo.file_name || photo.fileName || meta.file_name || meta.original_name || (this.nameIsFileName(photo) ? this.mediaDisplayName(photo) : ''));
+      const fileNamed = this.nameIsFileName(photo);
+      const name = this.namedInFacts(photo) && !fileNamed ? this.mediaDisplayName(photo) : '';
+      const fileName = cleanText(photo.file_name || photo.fileName || meta.file_name || meta.original_name || (fileNamed ? this.mediaDisplayName(photo) : ''));
+      if (name && name !== fileName) rows.push([L("m_viewer_fact_name", "Name"), name]);
       if (fileName) rows.push([L("m_viewer_fact_file_name", "File name"), fileName]);
       if (up.at) rows.push([L("m_viewer_fact_uploaded", "Uploaded"), formatDateTime(up.at)]);
       if (up.takenAt && formatDateTime(up.takenAt)) rows.push([L("m_viewer_fact_taken", "Taken"), formatDateTime(up.takenAt)]);

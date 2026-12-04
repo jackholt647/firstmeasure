@@ -10495,7 +10495,16 @@
     "m_b9ca172c33964b": "Lascia un commento. Digita @ per menzionare qualcuno.",
     "m_9d84df54ce758c": "Non è possibile eliminare questa foto da qui.",
     "m_fe99e3347c6980": "Eliminazione non disponibile",
-    "m_6daba3159863bd": "Nessun commento."
+    "m_6daba3159863bd": "Nessun commento.",
+    "m_viewer_facts": "Dettagli del file",
+    "m_viewer_fact_file_name": "Nome del file",
+    "m_viewer_fact_uploaded": "Caricato",
+    "m_viewer_fact_taken": "Scattata",
+    "m_viewer_fact_dimensions": "Dimensioni",
+    "m_viewer_fact_duration": "Durata",
+    "m_viewer_fact_pages": "Pagine",
+    "m_viewer_fact_size": "Dimensione",
+    "m_viewer_fact_name": "Nome"
   },
   "platform-api": {
     "m_7b2459374254fa": {

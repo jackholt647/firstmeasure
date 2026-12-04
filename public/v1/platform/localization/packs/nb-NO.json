@@ -10835,7 +10835,16 @@
     "m_b9ca172c33964b": "Legg igjen en kommentar. Skriv @ for å tagge noen.",
     "m_9d84df54ce758c": "Dette bildet kan ikke slettes herfra.",
     "m_fe99e3347c6980": "Sletting utilgjengelig",
-    "m_6daba3159863bd": "Ingen kommentarer ennå."
+    "m_6daba3159863bd": "Ingen kommentarer ennå.",
+    "m_viewer_facts": "Fildetaljer",
+    "m_viewer_fact_file_name": "Filnavn",
+    "m_viewer_fact_uploaded": "Lastet opp",
+    "m_viewer_fact_taken": "Tatt",
+    "m_viewer_fact_dimensions": "Dimensjoner",
+    "m_viewer_fact_duration": "Lengde",
+    "m_viewer_fact_pages": "Sider",
+    "m_viewer_fact_size": "Størrelse",
+    "m_viewer_fact_name": "Navn"
   },
   "platform-api": {
     "m_7b2459374254fa": {

@@ -811,10 +811,11 @@ is answered from the stored file) and a repeat replaces the same record:
   (`lastModified`) for a chosen file. `metadata.uploaded_at` is when the app sent it to be uploaded and the
   record's `created_at` is when it arrived. The server stores `taken_at` as sent; the project's photo list entry
   carries it too.
-- Lists sort and show by `taken_at` where there is one (the gallery and the Feed through `photoTakenAt` in
-  `feed.js`, the viewer through `uploader()` in `firstmate-markup.js`), so a photo that waited is listed under
-  the day it was taken, and so is an older picture chosen from the device today. A Feed post's time and the
-  five-minute grouping of posts still follow `uploaded_at`.
+- Lists sort and show by when the photo was added, never by `taken_at` (GP-499: pictures chosen from a
+  computer carry their own, often years-old, dates): `metadata.uploaded_at` first, so a photo that waited on the
+  device is listed when it was taken there, then `created_at` (`photoUploadedAt` in `feed.js`, `uploader().at`
+  in `firstmate-markup.js`). `taken_at` shows only in the viewer's details panel (the (i) beside the uploader,
+  `uploader().takenAt`) and in the markup timestamp stamp.
 
 ### While a photo waits
 

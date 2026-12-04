@@ -10843,7 +10843,16 @@
     "m_b9ca172c33964b": "Deixe um comentário. Digite @ para mencionar alguém.",
     "m_9d84df54ce758c": "Esta foto não pode ser excluída daqui.",
     "m_fe99e3347c6980": "Exclusão indisponível",
-    "m_6daba3159863bd": "Ainda não há comentários."
+    "m_6daba3159863bd": "Ainda não há comentários.",
+    "m_viewer_facts": "Detalhes do arquivo",
+    "m_viewer_fact_file_name": "Nome do arquivo",
+    "m_viewer_fact_uploaded": "Enviado",
+    "m_viewer_fact_taken": "Tirada",
+    "m_viewer_fact_dimensions": "Dimensões",
+    "m_viewer_fact_duration": "Duração",
+    "m_viewer_fact_pages": "Páginas",
+    "m_viewer_fact_size": "Tamanho",
+    "m_viewer_fact_name": "Nome"
   },
   "platform-api": {
     "m_7b2459374254fa": {

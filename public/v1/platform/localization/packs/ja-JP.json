@@ -10843,7 +10843,16 @@
     "m_b9ca172c33964b": "コメントを入力してください。@でメンションできます。",
     "m_9d84df54ce758c": "この写真はここから削除できません。",
     "m_fe99e3347c6980": "削除できません",
-    "m_6daba3159863bd": "コメントはまだありません。"
+    "m_6daba3159863bd": "コメントはまだありません。",
+    "m_viewer_facts": "ファイルの詳細",
+    "m_viewer_fact_file_name": "ファイル名",
+    "m_viewer_fact_uploaded": "アップロード日時",
+    "m_viewer_fact_taken": "撮影日時",
+    "m_viewer_fact_dimensions": "サイズ（ピクセル）",
+    "m_viewer_fact_duration": "長さ",
+    "m_viewer_fact_pages": "ページ数",
+    "m_viewer_fact_size": "ファイルサイズ",
+    "m_viewer_fact_name": "名前"
   },
   "platform-api": {
     "m_7b2459374254fa": {

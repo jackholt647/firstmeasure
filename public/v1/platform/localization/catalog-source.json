@@ -18319,7 +18319,16 @@
     "m_markup_thickness": "Line thickness",
     "m_markup_timestamp": "Timestamp",
     "m_markup_cancel": "Cancel",
-    "m_markup_done": "Done"
+    "m_markup_done": "Done",
+    "m_viewer_facts": "File details",
+    "m_viewer_fact_file_name": "File name",
+    "m_viewer_fact_uploaded": "Uploaded",
+    "m_viewer_fact_taken": "Taken",
+    "m_viewer_fact_dimensions": "Dimensions",
+    "m_viewer_fact_duration": "Length",
+    "m_viewer_fact_pages": "Pages",
+    "m_viewer_fact_size": "Size",
+    "m_viewer_fact_name": "Name"
   },
   "platform-api": {
     "m_7b2459374254fa": {
