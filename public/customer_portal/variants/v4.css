@@ -354,6 +354,15 @@ html[data-cp-variant="4"] .cp-doc-card strong { font-weight: 600; color: var(--v
 html[data-cp-variant="4"] .cp-doc-task-panel { border-color: var(--v4-line); border-radius: var(--v4-radius); box-shadow: none; }
 html[data-cp-variant="4"] .cp-doc-task-head span { font-size: 14px; font-weight: 700; color: var(--v4-text); }
 html[data-cp-variant="4"] .cp-payment-table { border-color: var(--v4-line); border-radius: var(--v4-radius); }
+/* "Past payments" under the Payments head: a small label, not a second title. */
+html[data-cp-variant="4"] .cp-payment-section h3 {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--v4-muted);
+}
 
 /* ── Phones and narrow windows ─────────────────────────────────────────────── */
 @media (max-width: 960px) and (min-width: 761px) {
