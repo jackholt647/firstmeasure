@@ -34,7 +34,7 @@ async function appsAndCapabilities(orgId: string) {
   return { capabilities: await capabilityValuesForUser(orgId, undefined, undefined, true), apps };
 }
 
-test("a fully set up roofing company: two departments, one board, three roofing groups, two gutter and two siding subcontractors, and its settings", async () => {
+test("a fully set up roofing company: two departments, a Sales board and a board per trade, three roofing groups, two gutter and two siding subcontractors, and its settings", async () => {
   const { demoCompany, DEMO_STAGES } = await import("../development/demo-company/index.js");
   // The development host's one verified test line, as on dev: even with it there, no phone setup is made up.
   const voice = await import("../comms/calls/storage.js");
@@ -80,10 +80,22 @@ test("a fully set up roofing company: two departments, one board, three roofing 
   for (const id of company.subs.gutters) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["gutter_subcontractor"]);
   for (const id of company.subs.siding) assert.deepEqual(await base.assigneeTypeIds(org, { type: "organization_connection", id }), ["siding_subcontractor"]);
 
-  // ---- One board on, with the stages history places projects on; new leads start on it.
+  // ---- Sales and a production board per trade on, nothing else; new leads start on Sales, and its Signed stage starts
+  // each trade's board the job has (bindings with a condition on the project's tags: data the owner can rewire).
   const scopes = await import("../scopes/storage.js");
   const enabled = (await scopes.listScopeTemplates(org, "default")).map((row: any) => row.id);
-  assert.deepEqual(enabled, [company.boardId]);
+  assert.deepEqual(company.productionBoards, { roofing: "demo_roofing", gutters: "demo_gutters", siding: "demo_siding" });
+  assert.deepEqual([...enabled].sort(), [company.boardId, "demo_gutters", "demo_roofing", "demo_siding"].sort());
+  const { templateCategoryIds } = await import("../scopes/categories.js");
+  const sales = (await scopes.readScopeTemplate(org, "default", company.boardId)) as any;
+  assert.deepEqual([sales.name, templateCategoryIds(sales.definition)], ["Sales", ["sales"]]);
+  const signedStage = sales.definition.work_plan.root_nodes[0].children.at(-1);
+  assert.deepEqual(signedStage.automation_bindings.onCompleted.map((b: any) => [b.automation, b.input.template_id, b.conditions.rules[0].value]),
+    [["scopes.activateTemplate.v1", "demo_roofing", "Roofing"], ["scopes.activateTemplate.v1", "demo_gutters", "Gutters"], ["scopes.activateTemplate.v1", "demo_siding", "Siding"]]);
+  for (const id of ["demo_roofing", "demo_gutters", "demo_siding"]) {
+    const board = (await scopes.readScopeTemplate(org, "default", id)) as any;
+    assert.deepEqual([templateCategoryIds(board.definition), board.definition.work_plan.root_nodes[0].children.map((s: any) => s.title)], [["production"], ["Materials", "Scheduled", "In production", "Completed", "Closed out"]]);
+  }
   assert.deepEqual(Object.keys(company.stages), Object.keys(DEMO_STAGES));
   const { readIntakeRouting } = await import("../scopes/router.js");
   assert.equal((await readIntakeRouting(org, "default")).default_template_id, company.boardId);
@@ -129,7 +141,11 @@ test("a fully set up roofing company: two departments, one board, three roofing 
 
   // ---- Checklists and dashboards.
   const { readDefaultChecklistSettings } = await import("../workforce/checklist-defaults.js");
-  assert.deepEqual((await readDefaultChecklistSettings(org)).checklists.map((row: any) => row.use_case).sort(), ["crew_safety", "punchlist", "work_completion"]);
+  const checklistSettings = await readDefaultChecklistSettings(org);
+  assert.deepEqual(checklistSettings.checklists.map((row: any) => row.use_case).sort(), ["crew_safety", "punchlist", "work_completion"]);
+  // Safety on every stage of every board; work completion and the punch list on the production boards.
+  assert.deepEqual(checklistSettings.pipelines[company.boardId]?.checklists, { crew_safety: "all" });
+  assert.deepEqual(checklistSettings.pipelines.demo_gutters?.checklists, { crew_safety: "all", work_completion: ["demo_scheduled", "demo_in_production", "demo_completed"], punchlist: ["demo_completed"] });
   const { listStatsViews } = await import("../stats/service.js");
   assert.deepEqual((await listStatsViews(org)).map((view: any) => view.id).sort(), [...company.dashboards].sort());
 
@@ -145,6 +161,7 @@ test("trades turned off leave out their subcontractors, price book items and pro
   const ctx = await launch("Demo company, roofing only");
   const company = await demoCompany(ctx, { trades: { gutters: false, siding: false } });
   assert.deepEqual(company.subs, { gutters: [], siding: [] });
+  assert.deepEqual(company.productionBoards, { roofing: "demo_roofing" });
   assert.deepEqual(company.pricebook.gutters, {});
   assert.deepEqual(Object.keys(company.templates.proposal), ["roofing"]);
   assert.equal(company.crews.length, 3);

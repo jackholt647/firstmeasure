@@ -10,7 +10,9 @@ import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
 import type { DemoAddress, Trade } from './plan.js';
 
-export type StageKey = 'first_call' | 'appointment' | 'proposal' | 'signed' | 'scheduled' | 'in_production' | 'completed';
+export type StageKey = 'first_call' | 'appointment' | 'proposal' | 'signed' | 'materials' | 'scheduled' | 'in_production' | 'completed' | 'closed_out';
+/** Stages of the Sales board; the rest are on each trade's production board when the company has them. */
+export const SALES_STAGE_KEYS: readonly StageKey[] = ['first_call', 'appointment', 'proposal', 'signed'];
 
 export interface HistoryCompany {
   ownerId: string;
@@ -22,7 +24,10 @@ export interface HistoryCompany {
   serviceTech: string;
   crews: { id: string; key?: string; name: string; leadId: string; memberIds: string[] }[];
   subs: { gutters: string[]; siding: string[] };
+  /** The board every lead starts on (Sales). */
   boardId: string;
+  /** Each trade's production board, started when the sale is signed. Without them the one board runs the whole job. */
+  productionBoards?: Partial<Record<Trade, string>>;
   stages: Partial<Record<StageKey, string>>;
   templates: { proposal: Partial<Record<Trade, string>>; invoice?: string };
   pricebook: Partial<Record<Trade, Record<string, string>>>;

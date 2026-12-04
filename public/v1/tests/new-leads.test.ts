@@ -71,6 +71,14 @@ test("a lead routing leaves unscoped is a new lead until a scope, a loss or a me
   assert.deepEqual([intakePlan?.sales, (intakePlan?.metadata as Record<string, unknown>).hide_from_boards, (routed.project.data.lifecycle as Record<string, unknown>).new_lead], [false, true, true]);
   assert.ok(!(await listWorkBoards(ORG, {})).some(b => b.id === "call_then_route"), "an intake scope is never a board");
 
+  // A to-do on a project is a plan with no scope and no stage: a task, never a board of its own.
+  const { createTodo } = await import("../work/todos.js");
+  const owner = { orgId: ORG, userId: "owner", branchId: "default", role: "owner", permissions: {} } as never;
+  await createTodo(ORG, { id: "todo_delivery", project_id: "lead_web", title: "Confirm material delivery for Ada", department_ids: [] }, owner);
+  const withTodo = await listWorkBoards(ORG, { include_completed: "1" });
+  assert.ok(!withTodo.some(b => b.id === "manual_todo" || b.title === "Confirm material delivery for Ada"), "a to-do is never a board");
+  assert.ok(withTodo.some(b => b.id === "sales_pipeline"), "the scope boards are still listed");
+
   // Starting a sales scope routes it: the intake plan completes and the opportunity is the sales plan.
   await instantiateScopeTemplateWorkPlan(ORG, { project_id: "lead_intake", template: await readScopeTemplate(ORG, "default", "roofing_sales_appointment") });
   const plans = await listPlanRecords(ORG, { project_id: "lead_intake" });

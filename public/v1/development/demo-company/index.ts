@@ -2,7 +2,7 @@
  * Development-only: a set-up roofing company, everything it has before any project exists (the Signup Suite's "Fully
  * set up" launch; the project history is development/demo-history). One profile so far: a roofing company with three
  * in-house roofing groups that does gutters and siding through subcontractors, in two departments (Sales and
- * Production) on one board. Trades can be turned off at launch; a trade that is off has no subcontractors, price book
+ * Production) on a Sales board and a production board per trade. Trades can be turned off at launch; a trade that is off has no subcontractors, price book
  * items or proposal template.
  *
  * Everything is written through the domains' own writers, as the launching owner: the people generator
@@ -27,7 +27,7 @@ import { installDemoPricebook } from './pricebook.js';
 import { demoProfile, demoProfileTimezone, demoTrades, type DemoProfileId, type DemoTrade, type DemoTrades } from './profile.js';
 import { installDemoChecklists, installDemoMoney, installDemoProfile, installDemoTimezone } from './settings.js';
 
-export { DEMO_STAGES, DEMO_BOARD_ID, DEMO_LOST_COLUMN, type DemoStageKey } from './board.js';
+export { DEMO_STAGES, DEMO_BOARD_ID, DEMO_LOST_COLUMN, DEMO_PRODUCTION_BOARDS, type DemoStageKey } from './board.js';
 export { DEMO_PROFILES, DEMO_TRADES, DEFAULT_DEMO_PROFILE, demoProfileTimezone, demoTrades, type DemoTrade, type DemoTrades, type DemoProfileId } from './profile.js';
 
 export type DemoCompanyInput = { profile?: DemoProfileId | string; trades?: Partial<Record<DemoTrade, boolean>> | null; yard_address?: JsonObject; /** IANA zone; default the profile's (America/New_York). */ time_zone?: string };
@@ -48,7 +48,10 @@ export type DemoCompany = {
   crews: { id: string; key: string; name: string; leadId: string; memberIds: string[] }[];
   subs: { gutters: string[]; siding: string[] };
   equipment: { yardId: string; units: Record<string, string> };
+  /** The Sales board: every new lead and project starts on it. */
   boardId: string;
+  /** Each trade's production board, started when a sale of that trade is signed. */
+  productionBoards: Partial<Record<DemoTrade, string>>;
   boardRootId: string;
   lostColumnId: string;
   stages: Record<DemoStageKey, string>;
@@ -66,7 +69,7 @@ export async function demoCompany(ctx: PlatformAuthContext, input: DemoCompanyIn
   const { ids } = await seedPeopleCompany(ctx, demoPeopleCompany(trades));
   await installDemoProfile(ctx, trades);
   const timeZone = await installDemoTimezone(ctx, input.time_zone || demoProfileTimezone(profile));
-  const board = await installDemoBoard(ctx);
+  const board = await installDemoBoard(ctx, trades);
   const equipment = await installDemoEquipment(ctx.orgId, input.yard_address || { formatted: '1180 Industrial Park Road (synthetic)' });
   const pricebook = await installDemoPricebook(ctx, trades);
   const person = (key: string) => ids.people.get(key) || '';
@@ -79,7 +82,7 @@ export async function demoCompany(ctx: PlatformAuthContext, input: DemoCompanyIn
   const paySheets = await installDemoPaySheets(ctx, { crews, gutters: subs.gutters, siding: subs.siding });
   const documents = await installDemoDocuments(ctx, trades);
   await installDemoMoney(ctx);
-  await installDemoChecklists(ctx);
+  await installDemoChecklists(ctx, Object.values(board.productionBoards));
   const dashboards = await installDemoDashboards(ctx.orgId, ctx.userId);
   return {
     profile, trades, timeZone, ownerId: ctx.userId,
@@ -89,7 +92,7 @@ export async function demoCompany(ctx: PlatformAuthContext, input: DemoCompanyIn
     productionManager: person('alex'), serviceTech: person('frank'),
     crews, subs: { gutters: subs.gutters.map((entry) => entry.id), siding: subs.siding.map((entry) => entry.id) },
     equipment: { yardId: equipment.yardId, units: equipment.units },
-    boardId: board.boardId, boardRootId: board.boardRootId, lostColumnId: board.lostColumnId, stages: board.stages,
+    boardId: board.boardId, productionBoards: board.productionBoards, boardRootId: board.boardRootId, lostColumnId: board.lostColumnId, stages: board.stages,
     templates: documents.templates, pricebook: pricebook.ids, paymentSchedule: documents.paymentSchedule, paySheets, dashboards
   };
 }

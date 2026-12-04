@@ -934,6 +934,11 @@ export async function listWorkBoards(orgId: string, options: JsonObject = {}, ct
     const legacySalesPlan = cleanText(plan.source_type) === "project_sales"
       && ["", "sales"].includes(cleanText(plan.template_id));
     if (legacySalesPlan && projectsWithCurrentSalesPipeline.has(cleanText(plan.project_id))) continue;
+    const stages = (await listNodeRecords(orgId, { plan_id: plan.id }))
+      .filter((node) => cleanText(node.terminology_key).endsWith("stage"));
+    // A board's columns are a scope's stages. A plan with neither a scope nor a stage (a to-do, a follow-up,
+    // a review) is a task on the project, never a board of its own.
+    if (!cleanText(plan.template_id) && !legacySalesPlan && !stages.length) continue;
     const boardId = legacySalesPlan
       ? "sales_pipeline"
       : cleanText(plan.template_id || plan.source_type || root.template_node_id || "general");
@@ -998,8 +1003,6 @@ export async function listWorkBoards(orgId: string, options: JsonObject = {}, ct
         cards: []
       });
     }
-    const stages = (await listNodeRecords(orgId, { plan_id: plan.id }))
-      .filter((node) => cleanText(node.terminology_key).endsWith("stage"));
     for (const stage of stages) {
       const stageId = canonicalStageId(stage.template_node_id);
       const configuredStage = configuredStages.find((item) => cleanText(item.id) === stageId);
