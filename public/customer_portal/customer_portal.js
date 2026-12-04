@@ -1689,6 +1689,7 @@
   // per-project gating and audience targeting all live in one place. The legacy
   // path below stays as a fallback: an older payload, a failed tab computation,
   // or a stale cached response must render exactly what it always did.
+  function hasTab(id){ return tabs().some((tab) => tab.id === id); }
   function tabs(){
     const active = activeProjectPayload();
     const served = Array.isArray(active?.tabs) && active.tabs.length ? active.tabs : state.payload?.tabs;
@@ -2972,13 +2973,15 @@
   }
   function overviewSteps(payload, orgName){
     const appointment = portalAppointment(payload);
-    const steps = [{
+    // The appointment step belongs to the Schedule tab: an organization that does
+    // not schedule in FirstMate has no Schedule tab and is not asked for one (GP-470).
+    const steps = appointment || hasTab('schedule') ? [{
       id: 'appointment',
       label: (globalThis.PlatformLanguage?.text("customer-portal","m_a59fd86ded6b33","On-site Appointment") ?? "On-site Appointment"),
       detail: appointmentSummary(appointment),
       complete: appointmentComplete(appointment),
-      tab: 'schedule'
-    }];
+      tab: hasTab('schedule') ? 'schedule' : ''
+    }] : [];
     const documentSteps = documentList(payload).flatMap((doc) => [documentStep(doc), paymentStep(doc, orgName)]).filter(Boolean);
     if (!documentSteps.length) {
       steps.push({
@@ -3454,6 +3457,7 @@
     }
     document.title = ((v0) => globalThis.PlatformLanguage?.text("customer-portal","m_54e5b0a0f75f6f",`${v0} - Customer Portal`,{v0}) ?? `${v0} - Customer Portal`)(orgName);
     const guestAccess = cleanText(state.payload?.access?.mode) === 'guest';
+    const tabStripScroll = mount.querySelector('.cp-tabs-list')?.scrollLeft || 0;
     mount.className = `cp-shell${isPreviewMode() ? ' preview' : ''}${guestAccess ? ' guest' : ''}`;
     const activeTabHtml = (() => {
       const activeDescriptor = tabList.find((tab) => tab.id === state.activeTab) || {};
@@ -3474,15 +3478,17 @@
       // has pointed at a designed page.
       if (String(state.activeTab).startsWith('page:')) return customPagePanel();
       if (tabList.some((tab) => tab.id === state.activeTab && tab.kind === 'custom' && tab.pageId)) return customPagePanel();
+      // Photos and documents show on the summary only when the portal offers them (GP-470).
+      const summaryWidgets = [
+        media.length || hasTab('photos') ? photoWidget(media, { compact: true }) : '',
+        documentList(payload).length || tabList.some((tab) => tab.id === 'documents' || tab.sourceType === 'document_group') ? documentsWidget(payload, { compact: true }) : ''
+      ].join('');
       return `
         ${projectSummaryHeader(displayName, address, contactRows)}
         ${feedbackCard(payload)}
-        <div class="cp-summary-layout">
+        <div class="cp-summary-layout${summaryWidgets ? '' : ' no-widgets'}">
           ${overviewPanel(payload, orgName)}
-          <div class="cp-widget-grid">
-            ${photoWidget(media, { compact: true })}
-            ${documentsWidget(payload, { compact: true })}
-          </div>
+          ${summaryWidgets ? `<div class="cp-widget-grid">${summaryWidgets}</div>` : ''}
         </div>
         ${summaryExtensionPanel(cleanText(activeDescriptor.extensionPageId))}
       `;
@@ -3529,6 +3535,7 @@
     mount.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => setActiveTab(btn.dataset.tab || 'summary'));
     });
+    bindTabStrip(tabStripScroll);
     mount.querySelectorAll('[data-project-switch-toggle]').forEach((btn) => {
       btn.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -3670,6 +3677,41 @@
     // Idempotent: only starts the widget on the first render that has a grant.
     syncPortalChat();
   }
+  // Phones: the tab strip scrolls sideways. A redraw keeps where it was, and the
+  // active tab is brought fully into view, so a tapped tab is never left cut off
+  // at the edge. The strip marks which edges have more tabs (a fade, in CSS).
+  function bindTabStrip(previousScrollLeft){
+    const list = mount.querySelector('.cp-tabs-list');
+    if (!list) return;
+    if (previousScrollLeft) list.scrollLeft = previousScrollLeft;
+    const active = list.querySelector('button.active');
+    if (active && list.scrollWidth > list.clientWidth) {
+      const strip = list.getBoundingClientRect();
+      const tab = active.getBoundingClientRect();
+      const margin = 28;
+      if (tab.left < strip.left) list.scrollLeft -= strip.left - tab.left + margin;
+      else if (tab.right > strip.right) list.scrollLeft += tab.right - strip.right + margin;
+    }
+    const markEdges = () => {
+      const more = list.scrollWidth - list.clientWidth;
+      const start = more > 1 && list.scrollLeft > 1;
+      const end = more > 1 && list.scrollLeft < more - 1;
+      if (list.classList.contains('more-start') !== start) list.classList.toggle('more-start', start);
+      if (list.classList.contains('more-end') !== end) list.classList.toggle('more-end', end);
+    };
+    markEdges();
+    list.addEventListener('scroll', markEdges, { passive: true });
+  }
+  // After a tab change, a page scrolled past the tab bar returns to the top of
+  // the new tab (the bar sticks on phones, so its own position cannot be read).
+  function scrollToTabPanel(){
+    const nav = mount.querySelector('.cp-tabs');
+    const wrap = mount.querySelector('.cp-wrap');
+    if (!nav || !wrap) return;
+    const stuckAt = parseFloat(getComputedStyle(nav).top) || 0;
+    const top = wrap.getBoundingClientRect().top + window.scrollY - nav.offsetHeight - (getComputedStyle(nav).position === 'sticky' ? stuckAt : 0);
+    if (window.scrollY > top + 1) window.scrollTo(0, Math.max(0, top));
+  }
   function setActiveProject(projectId){
     const next = cleanText(projectId);
     state.projectMenuOpen = false;
@@ -3690,6 +3732,7 @@
     if (state.activeTab === next) return;
     state.activeTab = next;
     render();
+    scrollToTabPanel();
     track('tab_opened', { tab: next });
   }
   function openMedia(index){
@@ -3702,14 +3745,14 @@
     node.className = 'cp-modal';
     node.innerHTML = `
       <div class="cp-modal-inner" role="dialog" aria-modal="true">
-        <button type="button" class="cp-icon-btn cp-close" data-close aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_3742924668fb10","Close") ?? "Close")}">x</button>
-        ${media.length > 1 ? `<button type="button" class="cp-icon-btn cp-nav prev" data-prev aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_bb31fd73cbfe3b","Previous") ?? "Previous")}">${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_c92214e41976a3","&lt;") ?? "&lt;")}</button><button type="button" class="cp-icon-btn cp-nav next" data-next aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_5e03a7c216f500","Next") ?? "Next")}">${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_6d53ddeac23dcc","&gt;") ?? "&gt;")}</button>` : ''}
+        <button type="button" class="cp-icon-btn cp-close" data-close aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_3742924668fb10","Close") ?? "Close")}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        ${media.length > 1 ? `<button type="button" class="cp-icon-btn cp-nav prev" data-prev aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><button type="button" class="cp-icon-btn cp-nav next" data-next aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>` : ''}
         <div class="cp-modal-stage">
           ${isVideo ? `<video src="${escapeHtml(item.src)}" controls autoplay playsinline></video>` : markedImageHtml(item, item.src, item.label || 'Shared media')}
         </div>
         <div class="cp-modal-meta">
           <strong>${escapeHtml(item.label || (isVideo ? 'Video' : 'Photo'))}</strong>
-          <a class="cp-icon-btn" href="${escapeHtml(item.src)}" download aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_871659bb2df660","Download") ?? "Download")}" data-media-download>${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_9bc843cc6db724","DL") ?? "DL")}</a>
+          <a class="cp-icon-btn" href="${escapeHtml(item.src)}" download aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_871659bb2df660","Download") ?? "Download")}" data-media-download><i class="fa-solid fa-download" aria-hidden="true"></i></a>
         </div>
         ${mediaCommentsHtml(item.media_id || item.id)}
       </div>
