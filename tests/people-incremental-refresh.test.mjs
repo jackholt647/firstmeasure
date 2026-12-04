@@ -25,8 +25,12 @@ test('the shared list draws rows by key: unchanged rows are left alone, nothing 
   assert.match(listPage, /data-row-sig="\$\{rowSignature\(inner\)\}" data-patch-opaque/, 'a row is opaque with a signature');
 });
 
-test('the filter chips and subtitle are written only when they change', () => {
-  assert.match(slice(listPage, 'function drawFilters(', '\n    }\n'), /kit\.patch\(host,/);
+test('the Filter button and subtitle are written only when they change', () => {
+  // GP-498: the filters are one button and a menu; a store update rewrites the button only where it differs.
+  const draw = slice(listPage, 'function drawFilters(', '\n    }\n');
+  assert.doesNotMatch(draw, /innerHTML/);
+  assert.match(draw, /if \(label\.textContent !== text\) label\.textContent = text;/);
+  assert.match(draw, /if \(filterButton\.classList\.contains\('on'\) !== narrowed\)/);
   assert.match(listPage, /setSubtitle\(text\)\{ const sub = root\.querySelector\('\.pp-list-sub'\); if \(sub\.textContent !== \(text \|\| ''\)\)/);
 });
 

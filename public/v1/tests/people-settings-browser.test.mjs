@@ -386,6 +386,21 @@ function multiBranch(){
   Object.entries({ c1:[], c2:['asheville'], c3:['knox'], c4:['boone'] }).forEach(([id, branches]) => { people.connections.find((entry) => entry.id === id).branch_ids = branches; });
 }
 
+/* GP-498: the list filters sit behind one Filter button; pick a choice from its menu. */
+async function pickFilter(page, label){
+  await page.locator('.pp-list-head [data-list-filters]').click();
+  await page.locator('.pp-menu-item').filter({ has:page.locator('.pp-menu-label', { hasText:new RegExp(`^${label}$`) }) }).click();
+  await page.waitForFunction(() => !document.querySelector('.pp-menu'));
+}
+const filterChoices = (page) => page.evaluate(async () => {
+  document.querySelector('.pp-list-head [data-list-filters]').click();
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  const choices = [...document.querySelectorAll('.pp-menu-item')].map((item) => `${item.querySelector('.pp-menu-label').textContent}${item.querySelector('.pp-menu-hint')?.textContent || ''}${item.getAttribute('aria-checked') === 'true' ? '*' : ''}`);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
+  return choices;
+});
+const actionLabels = (page) => page.locator('.pp-list-tools [data-list-action]').allInnerTexts().then((texts) => texts.map((text) => text.trim()));
+
 async function openPage(browser, viewport, options = {}){
   const page = await browser.newPage({ viewport });
   const errors = [];
@@ -429,7 +444,8 @@ test('People category: Users list, hover card, user and role modals, invitations
     assert.equal(await page.locator('.pp-list-head h2').innerText(), 'Users');
     assert.equal(await page.locator('.pp-list-sub').innerText(), '42 users, 3 never signed in, 1 suspended');
     assert.equal(await page.locator('.pp-list-heading > i').count(), 1);
-    assert.deepEqual(await page.locator('.pp-list-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Roles', 'Invite user']);
+    assert.deepEqual(await actionLabels(page), ['Roles', 'New']);
+    assert.equal(await page.locator('.pp-list-tools [data-list-action="1"]').getAttribute('aria-label'), 'Invite user', 'the short New button still says what it does');
     assert.equal(await page.locator('.pp-list-head [aria-label*="efresh"]').count(), 0);
     const headBoxes = await page.evaluate(() => ['.pp-search input', '[data-list-action="0"]', '[data-list-action="1"]'].map((selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top + document.querySelector(selector).getBoundingClientRect().height / 2)));
     assert.ok(Math.max(...headBoxes) - Math.min(...headBoxes) <= 1, 'search and buttons share one line');
@@ -854,7 +870,8 @@ test('Groups: rows, types with roles on joining, members and what joining gave, 
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'groups' });
     assert.equal(await page.locator('.pp-list-head h2').innerText(), 'User Groups');
     assert.match(await page.locator('.pp-list-sub').innerText(), /^5 groups, \d+ people in one$/);
-    assert.deepEqual(await page.locator('.pp-list-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Types', 'Tags', 'New group']);
+    assert.deepEqual(await actionLabels(page), ['Types', 'Tags', 'New']);
+    assert.equal(await page.locator('.pp-list-head [data-list-filters]').isHidden(), true, 'GP-498: no All / No members toggle');
     const north = page.locator('[data-row-key="g1"]');
     // Groups sit under their type's section, and the row does not repeat the type.
     assert.deepEqual(await page.locator('.pp-list-section-name').allInnerTexts(), ['Install crews', 'Sales teams', 'Service teams']);
@@ -1099,7 +1116,9 @@ test('Subcontractors: several types, link status, overview, link, payment terms;
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'subcontractors' });
     assert.equal(await page.locator('.pp-list-head h2').innerText(), 'Subcontractors');
     assert.equal(await page.locator('.pp-list-sub').innerText(), '4 subcontractors, 1 linked');
-    assert.deepEqual(await page.locator('.pp-list-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Types', 'New subcontractor']);
+    assert.deepEqual(await actionLabels(page), ['Types', 'New']);
+    assert.equal(await page.locator('.pp-list-tools [data-list-action="1"]').getAttribute('aria-label'), 'New subcontractor');
+    assert.deepEqual(await filterChoices(page), ['All*', 'Linked1', 'Not linked3'], 'GP-498: linked or not is a Filter menu');
     const summit = page.locator('[data-row-key="c1"]');
     assert.equal(await summit.locator('.pp-pill.ok').innerText(), 'Linked');
     assert.match(await summit.locator('.pp-row-secondary').innerText(), /Dale Whitaker · dale@summitroofing\.example/);
@@ -1455,19 +1474,22 @@ test('Users: status filter chips, photo at invite, activity, and roles held in o
       window.Portal.cfg = { serverEndpoint:'http://people.test/upload' };
     } });
     await page.route('http://people.test/upload', (route) => route.fulfill({ contentType:'application/json', body:JSON.stringify({ success:true, avatar_url:'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>' }) }));
-    assert.deepEqual(await page.locator('[data-list-filter]').evaluateAll((chips) => chips.map((chip) => chip.textContent.trim())), ['All', 'Active38', 'Never signed in3', 'Suspended1', 'Archived1']);
+    assert.deepEqual(await filterChoices(page), ['All*', 'Active38', 'Never signed in3', 'Suspended1', 'Archived1']);
     const filterBox = await page.locator('[data-list-filters]').boundingBox();
     const searchBox = await page.locator('.pp-search').boundingBox();
-    assert.ok(Math.abs((filterBox.y + filterBox.height / 2) - (searchBox.y + searchBox.height / 2)) <= 2, 'chips sit on the header line');
-    await page.locator('[data-list-filter="never"]').click();
+    assert.ok(Math.abs((filterBox.y + filterBox.height / 2) - (searchBox.y + searchBox.height / 2)) <= 2, 'the Filter button sits on the header line');
+    assert.equal(await page.locator('[data-list-filters]').innerText(), 'Filter');
+    await pickFilter(page, 'Never signed in');
+    assert.equal(await page.locator('[data-list-filters]').innerText(), 'Never signed in', 'a narrowed list names its filter on the button');
+    assert.ok(await page.locator('[data-list-filters]').evaluate((button) => button.classList.contains('on')));
     assert.equal(await page.locator('.pp-row').count(), 3);
     assert.match(await page.locator('.pp-list-sub').innerText(), /^3 of 42 users/);
-    await page.locator('[data-list-filter="archived"]').click();
+    await pickFilter(page, 'Archived');
     assert.equal(await page.locator('.pp-row').count(), 1);
     assert.match(await page.locator('.pp-row').innerText(), /Otto Former[\s\S]*Archived/);
     assert.deepEqual(await page.locator('.pp-row [data-row-action]').evaluateAll((buttons) => buttons.map((button) => button.dataset.rowAction)), ['restore'], 'an archived person is shown for the record, and can be restored');
     await shot(page, 'users-filter-archived');
-    await page.locator('[data-list-filter="all"]').click();
+    await pickFilter(page, 'All');
     await shot(page, 'users-filter-chips');
 
     // Invite with a photo.
@@ -1509,7 +1531,8 @@ test('Departments: no units or categories, the channel switch, app visibility an
   const browser = await launch();
   try {
     const { page, errors } = await openPage(browser, { width:1440, height:900 }, { view:'departments' });
-    assert.deepEqual(await page.locator('.pp-list-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['New department']);
+    assert.deepEqual(await actionLabels(page), ['New']);
+    assert.equal(await page.locator('.pp-list-tools [data-list-action="0"]').getAttribute('aria-label'), 'New department');
     assert.equal(await page.locator('.pp-list-section').count(), 0, 'one branch: departments are not sectioned');
     await page.locator('.pp-list-body [data-row-key="office"] .pp-row-name').click();
     const dialog = page.getByRole('dialog', { name:'Office' });
@@ -1575,8 +1598,7 @@ test('Groups: the tag list, a role inside the group in the organization\'s own w
     await shot(page, 'group-modal-member-role-invite');
     await page.locator('[data-modal-close]').click();
     await page.waitForFunction(() => !document.querySelector('.pp-modal-back'));
-    await page.locator('[data-list-filter="empty"]').click();
-    assert.deepEqual(await page.locator('.pp-row .pp-row-name').allInnerTexts(), ['Canvassers']);
+    assert.equal(await page.locator('.pp-list-head [data-list-filters]').isHidden(), true, 'GP-498: no All / No members toggle on Groups');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -1603,8 +1625,16 @@ test('Overview: what needs attention opens the page filtered, Wording is one act
     await page.locator('[data-home-card="departments"] strong', { hasText:'Teams' }).waitFor();
     await page.locator('[data-home-attention="never"]').click();
     await page.locator('.pp-list-body[aria-busy="false"] .pp-row').first().waitFor();
-    assert.equal(await page.locator('[data-list-filter="never"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('[data-list-filters]').innerText(), 'Never signed in');
     assert.equal(await page.locator('.pp-row').count(), 3);
+    // GP-498: Groups has no members toggle, but "with no members" still opens it filtered, with the Filter button to clear it.
+    await openView(page, 'home');
+    await page.locator('[data-home-attention="empty_groups"]').click();
+    await page.locator('.pp-list-body[aria-busy="false"] .pp-row').first().waitFor();
+    assert.equal(await page.locator('.pp-list-head [data-list-filters]').innerText(), 'No members');
+    assert.deepEqual(await page.locator('.pp-row .pp-row-name').allInnerTexts(), ['Canvassers']);
+    await pickFilter(page, 'All');
+    assert.equal(await page.locator('.pp-list-head [data-list-filters]').isHidden(), true);
     assert.deepEqual(errors, []);
 
     // Fixed copy never names a group: every fallback string in People's own files is checked.
@@ -1868,7 +1898,7 @@ test('FirstMeasure-only organization: People is Users alone, with only what the 
     assert.equal(await page.locator('.pp-list-head h2').innerText(), 'Users');
     assert.equal(await page.locator('.fm-settings-subtabs, [data-settings-subtabs-proxy]').count(), 0, 'no sub-tab bar and no Overview');
     assert.equal(await page.locator('.pp-card').count(), 0);
-    assert.deepEqual(await page.locator('.pp-list-tools .pp-btn').allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['Invite user'], 'no Roles menu without roles');
+    assert.deepEqual(await actionLabels(page), ['New'], 'no Roles menu without roles');
     assert.equal(await page.locator('[data-row-key="u2"] .pp-chip.role').first().innerText(), 'Viewer', 'the admin level stands where roles would');
     assert.equal(await page.locator('.pp-row .pp-chip-dot').count(), 0, 'no departments');
     assert.equal(await page.locator('[data-name-mark]').count(), 0, 'no contractor icon without payroll');
@@ -2348,7 +2378,7 @@ test('Archive a person (kept, cannot sign in, restorable) and restore them from 
     await form.locator('[type="submit"]').click();
     await page.waitForFunction(() => !document.querySelector('.pp-list-body [data-row-key="u21"]'));
     assert.deepEqual(await page.evaluate(() => window.__people.calls.find((call) => call.op === 'remove')), { op:'remove', id:'u21', reason:'Left the company' });
-    await page.locator('[data-list-filter="archived"]').click();
+    await pickFilter(page, 'Archived');
     const row = page.locator('.pp-list-body [data-row-key="u21"]');
     await row.waitFor();
     assert.match(await row.locator('.pp-pill').getAttribute('data-fm-tooltip'), /Left the company/);
@@ -2360,13 +2390,13 @@ test('Archive a person (kept, cannot sign in, restorable) and restore them from 
     assert.equal(call.target.id, 'u21');
     assert.ok(call.idempotencyKey);
     await page.locator('.pp-list-body [data-row-key="u21"]').waitFor({ state:'detached' });
-    await page.locator('[data-list-filter="all"]').click();
+    await pickFilter(page, 'All');
     await page.locator('.pp-list-body [data-row-key="u21"]').first().waitFor();
     assert.deepEqual(errors, []);
     await page.close();
     // A FirstMeasure-only organization archives too, but restoring needs the workforce actions, so it is not offered.
     const legacy = await openPage(browser, { width:1440, height:900 }, { view:'direct', flags:{ 'platform.people_access':false, 'platform.expanded_access':false }, setup:() => { window.__people.users.find((user) => user.id === 'u30').deleted = true; } });
-    await legacy.page.locator('[data-list-filter="archived"]').click();
+    await pickFilter(legacy.page, 'Archived');
     await legacy.page.locator('.pp-list-body [data-row-key="u30"]').waitFor();
     assert.equal(await legacy.page.locator('.pp-list-body [data-row-action="restore"]').count(), 0);
     assert.deepEqual(legacy.errors, []);
