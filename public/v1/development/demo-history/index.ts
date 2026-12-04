@@ -28,19 +28,16 @@ export async function demoHistoryStatus(orgId: string) {
 /** A worker that has not said it is alive for this long is gone (it writes every few seconds). */
 export const HEARTBEAT_STALE_MS = 90_000;
 
-const alive = (pid?: number) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
-
 /**
  * A run whose worker is gone is not running any more: it failed, and can be resumed. Dev web is a
- * pool, and the worker runs beside the web process that forked it, so another node cannot see its
- * pid: only the host that runs it may judge by pid; every node judges by the worker's heartbeat.
+ * pool whose nodes are clones (same hostname), and the worker runs beside the web process that
+ * forked it, so no node can judge it by pid: only its heartbeat says it is alive. The web process
+ * that forked it also records an exit as it happens.
  */
 async function reconcile(orgId: string, status: DemoHistoryStatus) {
   if (status.status !== 'running') return status;
   const beat = Date.parse(status.heartbeat_at || status.started_at || '');
-  const stale = !Number.isFinite(beat) || Date.now() - beat > HEARTBEAT_STALE_MS;
-  const gone = status.host === hostname() && !!status.pid && !alive(status.pid);
-  if (!stale && !gone) return status;
+  if (Number.isFinite(beat) && Date.now() - beat <= HEARTBEAT_STALE_MS) return status;
   const next = { ...status, status: 'failed' as const, error: status.error || 'The history worker stopped. Resume it to continue.', finished_at: new Date().toISOString() };
   await saveStatus(orgId, next).catch(() => null);
   return next;
