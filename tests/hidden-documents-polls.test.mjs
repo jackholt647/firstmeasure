@@ -48,7 +48,6 @@ const ALLOWED = {
   "libraries/platform-banners/platform-banners.js": 1,
   "libraries/platform-offline/offline-ui.js": 1,
   "libraries/platform-offline/platform-offline.js": 3,
-  "libraries/platform-schedule-view/platform-schedule-view.js": 1,
   "libraries/platform-widgets/payroll-widgets.js": 1,
   "libraries/project-trays/project-trays.js": 1,
   "libraries/session-replay/session-replay-recorder.js": 1,
