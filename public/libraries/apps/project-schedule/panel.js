@@ -6068,6 +6068,7 @@
           project_title: activeBaseProject?.title || activeBaseProject?.name || activeBaseProject?.customer_name || activeBaseProject?.customer?.name || activeBaseProject?.address || materialEvent.project_title || '',
           project_address: activeBaseProject?.address || materialEvent.project_address || '',
           title: materialDeliveryTitle(materialEvent),
+          __project_names: scheduleProjectNames(),
           all_day: true,
           schedule_granularity: 'date',
           // A click places it with its own planned length (never the
