@@ -179,7 +179,7 @@ async function currentLocalTime(run: AgentRun) {
 // ── Tools ──────────────────────────────────────────────────────────────────
 
 /** What the Stats Agent keeps where the company-wide assistant is off (allowTool): stats, pointing, its tour. */
-const STATS_ONLY_TOOLS = new Set(["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "create_view_from_preset", "delete_view", "run_stats_queries", "platform_navigate", "tutorial_go"]);
+const STATS_ONLY_TOOLS = new Set(["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries", "platform_navigate", "tutorial_go"]);
 const TOOLS: AgentTool[] = [
   ...connectionTools,
   ...leadTools,

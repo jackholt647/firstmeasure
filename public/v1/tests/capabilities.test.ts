@@ -369,6 +369,19 @@ test("window view editor choices are personal preferences, kept per window kind 
   assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { window_views: { portal: {} } })).statusCode, 400);
 });
 
+test("whether the assistant beside an app was open is a personal preference, kept per app (GP-487)", async () => {
+  const client = createSessionClient();
+  await register(client);
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.assistant_open, {});
+  await client.request("PATCH", "/v1/platform/me/preferences", { assistant_open: { stats: false } });
+  await client.request("PATCH", "/v1/platform/me/preferences", { assistant_open: { crm: true } });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.assistant_open, { stats: false, crm: true }, "a patch keeps the other apps");
+  await client.request("PATCH", "/v1/platform/me/preferences", { assistant_open: { stats: true } });
+  assert.equal((await client.request("GET", "/v1/platform/me/preferences")).preferences.assistant_open.stats, true);
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { assistant_open: { stats: "yes" } })).statusCode, 400);
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { assistant_open: { "not an id": true } })).statusCode, 400);
+});
+
 test("left-column subview pins are personal preferences that survive a reload", async () => {
   const client = createSessionClient();
   await register(client);

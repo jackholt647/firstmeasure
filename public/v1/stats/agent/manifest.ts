@@ -55,12 +55,21 @@ A dashboard view definition:
   "widgets": [
     { "id": "stable_id", "type": "kpi|line|bar|donut|table|leaderboard|funnel",
       "size": "sm|md|lg|xl", "title": "...", "format": "number|money|percent|days",
+      "time_preset": "last_12_months",
       "metric": { ...spec... } }
   ]
 }
 Multi-series charts may use "metrics": [{ "key": "Sold", "spec": {...} }, ...]
-instead of "metric". Widgets inherit the view's time_default when their spec
-has an empty or preset-less time; explicit presets/ranges in a widget win.
+instead of "metric". Widgets inherit the view's period (time_default, or the
+period the person picked at the top) when their spec has an empty or
+preset-less time; explicit presets/ranges in a spec win.
+A widget's own period is "time_preset" (any time preset; leave it out to follow
+the view's period). It overrides the view's period and every preset or range in
+the widget's specs, so one dashboard can mix periods: "this year" totals beside
+"this week" activity. The person can set it from the small period menu on each
+card. Point-in-time specs (time: {}) are never given a period. For a monthly
+trend prefer last_3_months, last_6_months or last_12_months: whole calendar
+months, this one included, so the chart shows exactly that many months.
 Layout flows in widget order: "sm" cards (KPIs) share a row and wrap to fit,
 "md" cards sit about two per row, "lg"/"xl" take a full row. Keep related KPIs
 adjacent (they form a stat row) and put full-width charts after them.

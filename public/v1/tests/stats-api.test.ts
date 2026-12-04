@@ -289,6 +289,25 @@ test("views seed from presets, validate widgets, and support CRUD", async () => 
   });
   assert.equal(updated.view.definition.widgets.length, 1);
 
+  // A widget's own period (GP-487) is saved with the view; an unknown one is refused.
+  const ownPeriod = { id: "sold_year", type: "line", title: "Sold by month", format: "money", time_preset: "last_12_months", metric: { source: "projects", agg: "sum", measure: "contract_cents", time: { field: "sold_at", bucket: "month" } } };
+  const withPeriod = await client.request("PUT", `/v1/stats/organizations/${orgId}/views/${viewId}`, { title: "My Custom View", definition: { title: "My Custom View", widgets: [ownPeriod] } });
+  assert.equal(withPeriod.view.definition.widgets[0].time_preset, "last_12_months");
+  // The assistant sets one widget's period, or makes it follow the view's again, without resending the widget.
+  const { statsTools } = await import("../stats/assistant.js");
+  const setPeriod = statsTools().find((tool) => tool.name === "set_widget_period")!;
+  const run = { orgId, agentId: "stats", subjectId: viewId, userId: "", scratch: {}, changeLog: [] as string[] } as any;
+  assert.equal((await setPeriod.execute(run, { widget_id: "sold_year", time_preset: "this_week" }) as any).time_preset, "this_week");
+  assert.equal((await client.request("GET", `/v1/stats/organizations/${orgId}/views/${viewId}`)).view.definition.widgets[0].time_preset, "this_week");
+  await setPeriod.execute(run, { widget_id: "sold_year", time_preset: "view" });
+  const following = (await client.request("GET", `/v1/stats/organizations/${orgId}/views/${viewId}`)).view.definition.widgets[0];
+  assert.equal(following.time_preset, undefined);
+  assert.equal(following.metric.measure, "contract_cents", "the rest of the widget is kept");
+  assert.match(JSON.stringify(await setPeriod.execute(run, { widget_id: "nope", time_preset: "this_week" })), /No widget 'nope'/);
+  const badPeriod = await client.raw("PUT", `/v1/stats/organizations/${orgId}/views/${viewId}`, { title: "My Custom View", definition: { title: "My Custom View", widgets: [{ ...ownPeriod, time_preset: "fortnight" }] } });
+  assert.equal(badPeriod.statusCode, 400);
+  assert.ok(badPeriod.data.details.errors.some((message: string) => message.includes("time_preset 'fortnight'")));
+
   const invalid = await client.raw("PUT", `/v1/stats/organizations/${orgId}/views/${viewId}`, {
     title: "My Custom View",
     definition: {
@@ -454,7 +473,7 @@ test("stats is part of the global assistant: the Stats tab conversation renders 
     assert.equal(chart.stats_widget.data["Jobs sold this month"][0].value, 2);
 
     const tools = (mock.calls[0] as any).tools.map((tool: any) => tool.name);
-    for (const name of ["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "create_view_from_preset", "delete_view", "run_stats_queries"]) {
+    for (const name of ["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries"]) {
       assert.ok(tools.includes(name), `the assistant has ${name}`);
     }
     const systemText = String((mock.calls[0] as any).input[0].content);

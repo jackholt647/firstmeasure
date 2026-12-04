@@ -114,6 +114,11 @@ export function validateViewDefinition(definitionValue: unknown) {
     if (widget.format !== undefined && !WIDGET_FORMATS.includes(cleanText(widget.format) as never)) {
       errors.push(`${label}: unknown format '${cleanText(widget.format)}'.`);
     }
+    // The widget's own period (GP-487): over the view's, for every time-bound metric in it.
+    const timePreset = cleanText(widget.time_preset);
+    if (widget.time_preset !== undefined && widget.time_preset !== null && timePreset && !TIME_PRESETS.includes(timePreset as never)) {
+      errors.push(`${label}: unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")}, or leave it out to follow the view's period.`);
+    }
     const series = asArray(widget.metrics);
     const specs = series.length ? series.map((entry) => asObject(entry).spec) : widget.metric !== undefined ? [widget.metric] : [];
     if (!specs.length) errors.push(`${label}: needs a 'metric' spec (or a 'metrics' array of {key, spec}).`);
