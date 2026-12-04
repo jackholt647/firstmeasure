@@ -101,7 +101,7 @@
   })());
 
 
-  const TILE_PROJECT_LIMIT = 6;
+  const TILE_PROJECT_LIMIT = 3;
   const LS_VIEW_KEY = 'fm_contacts_view_v2';
   const LS_SORT_KEY = 'fm_contacts_sort_v1';
   // GP-233: which kinds of contact show is the contact-type filter (contact-types.js), kept under this list name.
@@ -128,6 +128,8 @@
     loading: false,
     loadedAt: 0,
     tagCatalog:[],
+    // GP-497: list rows whose projects are opened out under the row (desktop).
+    expanded: new Set(),
     error: ''
   };
 
@@ -355,39 +357,31 @@
     return `<span class="ct-avatar">${escapeHtml(letter)}</span>`;
   }
 
+  // GP-497: one project as a small tile: a tile's project list and a list row's opened projects.
+  function projectButton(project){
+    return `
+      <button type="button" class="ct-project-row" data-ct-project="${escapeHtml(project.id)}" data-fm-tooltip="Open project">
+        <i class="fas fa-folder" aria-hidden="true"></i>
+        <span class="ct-project-main">
+          <span>${escapeHtml(project.title)}</span>
+          <small>${escapeHtml(project.address || project.stage)}</small>
+        </span>
+        <span class="ct-project-meta">${escapeHtml(project.dateLabel)}</span>
+      </button>
+    `;
+  }
+
   function projectRows(contact, limit = TILE_PROJECT_LIMIT){
-    const usesOverflowSlot = contact.projects.length > limit;
-    const visibleLimit = usesOverflowSlot ? Math.max(0, limit - 1) : limit;
-    const visible = contact.projects.slice(0, visibleLimit);
-    const more = Math.max(0, contact.projects.length - visible.length);
-    const slots = [
-      ...visible.map((project) => ({ type: 'project', project })),
-      ...(more ? [{ type: 'more', more }] : [])
-    ];
-    while (slots.length < limit) slots.push({ type: 'empty' });
+    if (!contact.projects.length) return '';
+    const visible = contact.projects.length > limit ? contact.projects.slice(0, limit - 1) : contact.projects;
+    const more = contact.projects.length - visible.length;
     return `
       <div class="ct-project-list">
-        ${slots.map((slot) => {
-          if (slot.type === 'more') {
-            return `
-              <div class="ct-project-slot ct-more">
-                <strong>${((v0) => globalThis.PlatformLanguage?.htmlText("contacts","m_bdd2018a2c9640",`... ${v0} more`,{v0}) ?? `... ${v0} more`)(escapeHtml(String(slot.more)))}</strong>
-                <small>${((v1) => globalThis.PlatformLanguage?.htmlText("contacts","m_1ef3679187884e",`${v1} total projects`,{v1}) ?? `${v1} total projects`)(escapeHtml(String(contact.projectCount)))}</small>
-              </div>
-            `;
-          }
-          if (slot.type === 'empty') return '<div class="ct-project-slot empty" aria-hidden="true"></div>';
-          const project = slot.project;
-          return `
-            <button type="button" class="ct-project-row ct-project-slot" data-ct-project="${escapeHtml(project.id)}" data-fm-tooltip="Open project">
-              <span class="ct-project-main">
-                <span>${escapeHtml(project.title)}</span>
-                <small>${escapeHtml(project.address || project.stage)}</small>
-              </span>
-              <span class="ct-project-meta">${escapeHtml(project.dateLabel)}</span>
-            </button>
-          `;
-        }).join('')}
+        ${visible.map(projectButton).join('')}
+        ${more ? `<button type="button" class="ct-more" data-ct-open-contact="${escapeHtml(contact.key)}">
+          <strong>${((v0) => globalThis.PlatformLanguage?.htmlText("contacts","m_bdd2018a2c9640",`... ${v0} more`,{v0}) ?? `... ${v0} more`)(escapeHtml(String(more)))}</strong>
+          <small>${((v1) => globalThis.PlatformLanguage?.htmlText("contacts","m_1ef3679187884e",`${v1} total projects`,{v1}) ?? `${v1} total projects`)(escapeHtml(String(contact.projectCount)))}</small>
+        </button>` : ''}
       </div>
     `;
   }
@@ -472,11 +466,16 @@
     return `<a href="tel:${escapeHtml(phoneDigits(contact.phone))}"${callAttributes(contact)}>${escapeHtml(contact.phone)}</a>`;
   }
 
+  // GP-497: on desktop a row never runs off sideways. With room it shows two project chips; short of room the
+  // Projects column is a count. "+N more" or the count opens every project as tiles under the row.
   function renderListRow(contact){
-    const projects = contact.projects.slice(0, 3);
+    const projects = contact.projects.slice(0, 2);
     const more = Math.max(0, contact.projects.length - projects.length);
+    const open = contact.projects.length > 0 && state.expanded.has(contact.key);
+    const count = contact.projects.length;
+    const countText = ((v5,v6) => globalThis.PlatformLanguage?.htmlText("contacts","m_b51be3af96e69d",`${v5} project${v6}`,{v5,v6}) ?? `${v5} project${v6}`)(escapeHtml(String(count)), count === 1 ? '' : 's');
     return `
-      <div class="ct-table-row" data-ct-contact="${escapeHtml(contact.key)}">
+      <div class="ct-table-row${open ? ' ct-open' : ''}" data-ct-contact="${escapeHtml(contact.key)}">
         <button type="button" class="ct-list-contact" data-ct-open-contact="${escapeHtml(contact.key)}">
           ${contactAvatar(contact)}
           <span>
@@ -496,10 +495,28 @@
               <small>${escapeHtml(project.address || project.stage)}</small>
             </button>
           `).join('')}
-          ${more ? `<span class="ct-chip-more">${((v0) => globalThis.PlatformLanguage?.htmlText("contacts","m_1d44c767357f4a",`+${v0} more`,{v0}) ?? `+${v0} more`)(escapeHtml(String(more)))}</span>` : ''}
+          ${more ? `<button type="button" class="ct-chip-more" data-ct-expand aria-expanded="${open}">${((v0) => globalThis.PlatformLanguage?.htmlText("contacts","m_1d44c767357f4a",`+${v0} more`,{v0}) ?? `+${v0} more`)(escapeHtml(String(more)))}</button>` : ''}
         </div>
+        <div class="ct-list-count">${count
+          ? `<button type="button" data-ct-expand aria-expanded="${open}"><i class="fas fa-folder" aria-hidden="true"></i><span>${countText}</span><i class="fas fa-chevron-down ct-list-caret" aria-hidden="true"></i></button>`
+          : '<span class="ct-list-none">—</span>'}</div>
+        ${open ? `<div class="ct-list-drawer">${contact.projects.map(projectButton).join('')}</div>` : ''}
       </div>
     `;
+  }
+
+  function toggleRowProjects(key, from){
+    const contact = state.contacts.find((item) => item.key === key);
+    const row = state.root?.querySelector(`.ct-table-row[data-ct-contact="${CSS.escape(key)}"]`);
+    if (!contact || !row) return;
+    if (state.expanded.has(key)) state.expanded.delete(key); else state.expanded.add(key);
+    const holder = document.createElement('div');
+    holder.innerHTML = renderListRow(contact).trim();
+    const next = holder.firstElementChild;
+    row.replaceWith(next);
+    bindResultActions(bindingRoot(next));
+    const again = [...next.querySelectorAll('[data-ct-expand]')].find((button) => button.getClientRects().length && (!from || button.className === from.className));
+    again?.focus({ preventScroll:true });
   }
 
   function renderResults(){
@@ -780,6 +797,13 @@
         openContact(button.dataset.ctOpenContact || '');
       });
     });
+    root.querySelectorAll('[data-ct-expand]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleRowProjects(button.closest('[data-ct-contact]')?.dataset.ctContact || '', button);
+      });
+    });
     root.querySelectorAll('[data-ct-project]').forEach((button) => {
       button.addEventListener('click', (event) => {
         event.preventDefault();
@@ -968,8 +992,9 @@
       .ct-shell .ct-new,.ct-shell .ct-new:hover{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.ct-shell .ct-new:hover{filter:brightness(.94)}
       .ct-icon{width:38px;height:38px;border:1px solid #d0d5dd;border-radius:10px;flex:0 0 auto}
       .ct-icon:hover,.ct-open-contact:hover,.ct-project-row:hover,.ct-chip:hover{border-color:rgba(var(--primary-rgb,217,48,37),.28);color:var(--primary-readable,var(--primary,#d93025))}
-      .ct-body{flex:1 1 auto;min-height:0;overflow:auto;padding:0 2px 16px}
-      .ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;align-items:start}
+      /* GP-497: the results never scroll sideways (a sideways scroll here used to drag the docked assistant with it); rows and tiles fit the width they get. */
+      .ct-body{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior-x:contain;padding:0 2px 16px;container:ct-results/inline-size}
+      .ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;align-items:start}
       .ct-card{border:1px solid #eaecf0;border-radius:13px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
       .ct-profile-photo{width:100%;height:180px;object-fit:cover;border-radius:9px}.ct-avatar-photo{object-fit:cover}
       .ct-card:hover{border-color:#d0d5dd;box-shadow:0 12px 28px rgba(15,23,42,.07)}
@@ -984,30 +1009,39 @@
       .ct-open-contact{width:32px;height:32px;border:1px solid #e5e7eb;border-radius:8px;flex:0 0 auto}
       .ct-card-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#667085;font-size:12px;font-weight:900}
       .ct-card-meta span{display:inline-flex;align-items:center;gap:6px;min-width:0}
-      .ct-project-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));grid-auto-rows:76px;gap:8px;min-width:0}
-      .ct-project-slot{min-width:0;min-height:0;border:1px solid #eef2f7;border-radius:8px;background:#f8fafc;padding:10px}
-      .ct-project-slot.empty{background:linear-gradient(180deg,#fbfcfd,#f8fafc);border-style:dashed;opacity:.65}
-      .ct-project-row{appearance:none;width:100%;color:#344054;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:4px;text-align:left;cursor:pointer}
-      .ct-project-main{min-width:0;display:grid;gap:2px}
+      .ct-project-list{display:grid;gap:6px;min-width:0}
+      .ct-project-row{appearance:none;width:100%;min-width:0;border:1px solid #eef2f7;border-radius:10px;background:#f8fafc;padding:8px 10px;color:#344054;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;font:inherit;cursor:pointer}
+      .ct-project-row>i{width:28px;height:28px;border-radius:8px;border:1px solid #eef2f7;background:#fff;display:grid;place-items:center;color:#98a2b3;font-size:11px}
+      .ct-project-row:hover{background:#fff}.ct-project-row:hover>i{color:var(--primary-readable,var(--primary,#d93025))}
+      .ct-project-main{min-width:0;display:grid;gap:1px}
       .ct-project-main span,.ct-chip span{font-size:13px;font-weight:1000;color:#182230;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ct-project-main small,.ct-chip small{font-size:12px;font-weight:800;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .ct-project-meta{font-size:11px;font-weight:900;color:#667085;white-space:nowrap}
-      .ct-more{display:flex;flex-direction:column;justify-content:center;gap:2px;color:#667085}
-      .ct-more strong{font-size:12px;font-weight:1000;color:#344054}
-      .ct-more small{font-size:10px;font-weight:850;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .ct-chip-more{font-size:12px;font-weight:900;color:#667085;padding:2px 4px}
+      .ct-project-meta{font-size:11px;font-weight:900;color:#98a2b3;white-space:nowrap}
+      .ct-more{appearance:none;width:100%;border:1px dashed #e4e7ec;border-radius:10px;background:#fff;padding:7px 10px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:inherit;color:#667085;cursor:pointer;text-align:left}
+      .ct-more:hover{border-color:rgba(var(--primary-rgb,217,48,37),.28);color:var(--primary-readable,var(--primary,#d93025))}
+      .ct-more strong{font-size:12px;font-weight:1000;color:inherit}
+      .ct-more small{font-size:11px;font-weight:850;color:#98a2b3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .ct-chip-more{appearance:none;border:0;border-radius:8px;background:transparent;font:inherit;font-size:12px;font-weight:900;color:#667085;padding:6px 8px;cursor:pointer}.ct-chip-more:hover,.ct-chip-more[aria-expanded=true]{background:#eef2f6;color:var(--primary-readable,var(--primary,#d93025))}
       .ct-tags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
       .ct-tag{display:inline-flex;align-items:center;gap:4px;border:1px solid #e4e7ec;border-radius:999px;background:#f8fafc;color:#475467;font-size:10px;font-weight:900;padding:2px 8px;line-height:1.4;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ct-tag i{font-size:9px;flex:0 0 auto}
       .ct-tag-supplier{border-color:#f2ca72;background:#fff7e0;color:#7a4b00}
       .ct-tools .ct-type-filter{height:38px;border-radius:10px;padding:0 12px;font-size:12px;font-weight:900;max-width:220px}
       .ct-tag-more{color:#98a2b3}
-      .ct-table{min-width:860px;border:1px solid #eaecf0;border-radius:13px;background:#fff;padding:8px;display:grid;gap:4px}
-      .ct-table-head,.ct-table-row{display:grid;grid-template-columns:minmax(220px,1.2fr) minmax(130px,.6fr) minmax(170px,.9fr) minmax(240px,1.5fr);gap:12px;align-items:center}
-      .ct-table-head{position:sticky;top:0;z-index:1;background:#f9fafb;border-radius:8px;padding:12px 14px;margin-bottom:4px;color:#667085;font-size:12px;font-weight:900}
-      .ct-table-row{padding:14px;border-radius:8px;background:#f8fafc}
-      .ct-table-row:hover{background:#eef2f6}
-      .ct-table-row:last-child{border-bottom:0}
+      .ct-table{border:1px solid #eaecf0;border-radius:13px;background:#fff;padding:6px;display:grid;gap:2px;min-width:0}
+      .ct-table-head,.ct-table-row{display:grid;grid-template-columns:minmax(0,1.3fr) 124px minmax(0,1.2fr) minmax(0,1.5fr);column-gap:16px;align-items:center}
+      .ct-table-head{position:sticky;top:0;z-index:1;background:#f9fafb;border-radius:8px;padding:10px 12px;margin-bottom:2px;color:#667085;font-size:12px;font-weight:900}
+      .ct-table-row{padding:10px 12px;border-radius:8px;background:#fff;row-gap:10px}
+      .ct-table-row:hover,.ct-table-row.ct-open{background:#f8fafc}
+      .ct-table-row+.ct-table-row{box-shadow:0 -1px 0 #f2f4f7}
+      .ct-list-count{display:none;min-width:0}
+      .ct-list-count button{appearance:none;max-width:100%;height:32px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#344054;padding:0 9px;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12px;font-weight:900;white-space:nowrap;cursor:pointer}
+      .ct-list-count button>i:first-child{font-size:11px;color:#98a2b3}
+      .ct-list-count button span{overflow:hidden;text-overflow:ellipsis}
+      .ct-list-caret{font-size:9px;color:#98a2b3;transition:transform .18s ease}
+      .ct-list-count button:hover,.ct-list-count button[aria-expanded=true]{border-color:rgba(var(--primary-rgb,217,48,37),.3);color:var(--primary-readable,var(--primary,#d93025))}
+      .ct-list-count button[aria-expanded=true] .ct-list-caret{transform:rotate(180deg)}
+      .ct-list-drawer{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px;padding-left:46px;min-width:0}
       .ct-list-contact{appearance:none;border:0;background:transparent;padding:0;display:flex;align-items:center;gap:10px;text-align:left;min-width:0;cursor:pointer}
       .ct-list-contact>span:not(.ct-avatar){display:grid;justify-items:start;gap:3px;min-width:0}
       .ct-list-contact>span>:is(strong,small){max-width:100%}
@@ -1017,11 +1051,23 @@
       .ct-list-projects{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
       .ct-chip{appearance:none;border:1px solid #eef2f7;border-radius:8px;background:#f8fafc;padding:6px 8px;display:grid;gap:1px;min-width:0;max-width:190px;text-align:left;cursor:pointer}
       .ct-chip span i{margin-right:6px;font-size:10px;color:#98a2b3}
-      .ct-list-projects .ct-chip{flex:0 1 auto;min-width:64px}.ct-list-projects .ct-chip-more{flex:0 0 auto;white-space:nowrap}
+      .ct-list-projects .ct-chip{flex:0 1 auto;min-width:64px;background:#fff}.ct-list-projects .ct-chip-more{flex:0 0 auto;white-space:nowrap}
       .ct-list-phone,.ct-list-email{min-width:0;font-size:13px;font-weight:800;color:#475467;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ct-list-phone a,.ct-list-email a{color:#344054;text-decoration:none}.ct-list-phone a:hover,.ct-list-email a:hover{text-decoration:underline}
       .ct-list-none{color:#98a2b3}
-      @media(min-width:961px){.ct-list-contact .ct-list-line{display:none}}
+      @media(min-width:821px){
+        .ct-list-contact .ct-list-line{display:none}
+        @container ct-results (max-width:999px){
+          .ct-table-head,.ct-table-row{grid-template-columns:minmax(0,1.3fr) 124px minmax(0,1.2fr) 124px}
+          .ct-list-projects{display:none}
+          .ct-list-count{display:block}
+        }
+        @container ct-results (max-width:579px){
+          .ct-table-head,.ct-table-row{grid-template-columns:minmax(0,1fr) 124px}
+          .ct-table-head>:is(:nth-child(2),:nth-child(3)),.ct-list-phone,.ct-list-email{display:none}
+          .ct-list-contact .ct-list-line{display:flex}
+        }
+      }
       .ct-state{height:100%;min-height:280px;display:grid;place-items:center;align-content:center;gap:10px;color:#667085;font-size:13px;font-weight:900;text-align:center}
       .ct-state i{font-size:22px;color:#98a2b3}
       .ct-state.error{color:#b42318}
@@ -1037,13 +1083,16 @@
         .ct-top{align-items:stretch;flex-direction:column;padding:0 0 14px}
         .ct-tools{flex-wrap:wrap;justify-content:flex-start}
         .ct-body{padding:0 2px 16px}
+      }
+      @media(max-width:820px){
         .ct-grid{grid-template-columns:1fr}
-        .ct-table{min-width:0}
         .ct-table-head{display:none}
         .ct-table-row{grid-template-columns:1fr auto;gap:12px}
         .ct-list-contact,.ct-list-projects{grid-column:1/-1}
-        .ct-list-phone,.ct-list-email{display:none}
+        .ct-list-phone,.ct-list-email,.ct-list-drawer{display:none}
         .ct-list-projects{flex-wrap:wrap}
+        .ct-list-projects .ct-chip{background:#f8fafc}
+        .ct-list-projects .ct-chip-more{pointer-events:none;padding:2px 4px;background:transparent;color:#667085}
       }
       .ct-shell :is(.ct-mobile-count,.ct-row-quick,.ct-row-meta,.ct-sheet-head){display:none}
       /* Phone: the portal's mobile top bar carries the title, so the content starts with one compact control row. */
@@ -1108,9 +1157,6 @@
         .ct-shell .ct-card .ct-project-list{display:none}
         .ct-shell .ct-card:active{transform:scale(.985)}
         .ct-shell .ct-open-contact{width:40px;height:40px;border-radius:12px}
-        .ct-shell .ct-project-list{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:64px}
-        .ct-shell .ct-project-slot.empty{display:none}
-        .ct-shell .ct-project-list:not(:has(>.ct-project-row,>.ct-more)){display:none}
         .ct-shell .ct-workspace-head{padding:8px 12px;gap:10px;background:#fff;border:0}
         .ct-shell .ct-workspace-body{background:#fff;padding:0 0 env(safe-area-inset-bottom,0px)}
         .ct-shell .ct-workspace-body>[data-ct-settings-host]{padding:0;border:0;border-radius:0;background:transparent}
