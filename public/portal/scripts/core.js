@@ -5662,11 +5662,25 @@
     });
     return result;
   }
+  // The open one of an app's views (its manifest `subviews` and AppChrome sub-tabs, as the left column's pins list
+  // them): the one whose route params the route holds, the most specific when several do.
+  function currentSubtab(appId, route){
+    try {
+      const items = window.FirstMateLeftColumnPins?.subviews?.(appId) || window.AppChrome?.subtabs?.(appId) || [];
+      const matches = (item) => { const params = Object.entries(item?.route || {}); return params.length && params.every(([key, value]) => cleanText(route[key]) === cleanText(value)) ? params.length : 0; };
+      const item = items.reduce((best, entry) => matches(entry) > matches(best) ? entry : best, null);
+      return item ? { subtab:cleanText(item.id), subtab_label:cleanText(item.label).slice(0, 160) } : null;
+    } catch (_) { return null; }
+  }
   function assistantContext(){
     const route = shortContextValues(routeState(), 32);
     const tab = TabRegistry.tabs.get(TabRegistry.activeId) || TabRegistry.tabs.get(route.tab);
     const context = { surface:'global', route };
     if (tab) Object.assign(context, { app:tab.appId, tab:tab.id, app_label:terminologyLabel(tab.terminologyKey, tab.title).slice(0, 160) });
+    // The app's open sub-tab (Financials › Cash flow, Documents › Invoices; GP-513), from the route param its
+    // AppChrome sub-tabs declare. The assistant's suggested questions are per sub-tab (portal.financials.cashflow).
+    const subtab = tab && currentSubtab(tab.appId, route);
+    if (subtab) Object.assign(context, subtab);
     if (route.project) Object.assign(context, { projectId:route.project, projectOpen:true });
     if (route.contact) context.contactId = route.contact;
     const hook = tab && (assistantContextHooks.get(tab.id) || assistantContextHooks.get(tab.appId));

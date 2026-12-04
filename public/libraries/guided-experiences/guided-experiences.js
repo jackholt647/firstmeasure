@@ -1880,8 +1880,33 @@
     return entry ? array(entry.questions) : [];
   }
   /**
+   * The tab ids whose questions fit where an assistant is, most specific first (GP-513): a sub-tab or sub-view
+   * (`portal.financials.cashflow`, `portal.documents.invoices`) before its app (`portal.financials`). `context` is
+   * the assistant's: a project window's ({ surface: 'project', tab }), a contact window's ({ surface: 'contact' }) or
+   * the portal's (Portal.assistantContext: { app, tab, subtab, route }).
+   */
+  function faqTabs(context, doc){
+    const surface = clean(context.surface), tab = clean(context.tab), route = object(context.route);
+    const out = [];
+    const add = (id) => { for (let next = clean(id); next && !out.includes(next); next = next.split('.').length > 2 ? next.replace(/\.[^.]+$/, '') : '') out.push(next); };
+    if (surface === 'project' || (!surface && tab)) { if (tab) add(tab.includes('.') ? tab : `project.${tab}`); return out; }
+    if (surface === 'contact') { add('contact'); add('portal.contacts'); return out; }
+    // An app's own assistant (Stats, a form or flow editor) has its own introduction: no tab's questions.
+    if (surface && surface !== 'global') return out;
+    // The portal with a project window open over it: the window's tab.
+    if (clean(route.project) && clean(route.projectTab)) add(clean(route.projectTab).includes('.') ? clean(route.projectTab) : `project.${clean(route.projectTab)}`);
+    const app = clean(context.app) || (tab ? (tab.includes('.') ? tab : `portal.${tab}`) : '');
+    const subtab = clean(context.subtab || object(context.detail).subtab).toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+    if (app && subtab && /^[a-z]/.test(subtab)) add(`${app}.${subtab}`);
+    add(app);
+    if (!out.length) add((doc?.defaultView?.FirstMateGuides?.where?.() || where()).tab);
+    return out;
+  }
+  /**
    * Draws the current tab's suggested questions above an assistant composer. `ask(text)` sends a question in that
    * conversation; `getContext()` names the project and tab the assistant is showing (the project tray's context).
+   * `onQuestions(tab, questions)` hears every change of what is shown (the docked agent's greeting offers the same
+   * questions as its replies, GP-513); `answer(id)` answers one of them as a click on it would.
    */
   function attachAssistant(drawer, assistant = {}){
     if (!drawer || drawer.querySelector('.gx-faqs-wrap')) return null;
@@ -1899,13 +1924,28 @@
     const strip = doc.createElement('div'); strip.className = 'gx-faqs'; strip.dataset.collapsed = 'true'; strip.setAttribute('role', 'list'); strip.setAttribute('aria-label', L('gx_ui_suggested', 'Suggested questions'));
     wrap.append(strip);
     composer.insertBefore(wrap, shell);
-    let shownTab = '';
-    // The tab the assistant says it is showing; else the route of the frame the drawer is in.
-    const tabNow = () => { const context = object(assistant.getContext?.()); return clean(context.tab) ? (clean(context.tab).includes('.') ? clean(context.tab) : `project.${clean(context.tab)}`) : (doc.defaultView?.FirstMateGuides?.where?.() || where()).tab; };
+    let shownTab = '', heard = null;
+    // The most specific tab (sub-tab, then app) the assistant is showing that has questions; those not read yet are
+    // read, and drawn when they arrive.
+    const tabNow = () => {
+      const tabs = faqTabs(object(assistant.getContext?.()), doc);
+      for (const tab of tabs) {
+        if (!state.faqs.has(tab)) { loadFaqs(tab).then(() => { if (state.faqs.has(tab)) render(); }); return tab; }
+        if (faqs(tab).length) return tab;
+      }
+      return tabs[0] || '';
+    };
+    const tell = (tab, questions) => {
+      const key = `${tab}|${questions.map((question) => question.id).join(',')}`;
+      if (heard === key) return;
+      heard = key;
+      try { assistant.onQuestions?.(tab, questions); } catch (error) { console.warn('[guides] assistant questions hook failed', error); }
+    };
     const render = () => {
       const tab = tabNow();
       const questions = faqs(tab);
-      if (!questions.length) { wrap.hidden = true; strip.innerHTML = ''; shownTab = tab; if (tab && !state.faqs.has(tab)) loadFaqs(tab).then(() => { if (faqs(tab).length) render(); }); return; }
+      tell(tab, questions);
+      if (!questions.length) { wrap.hidden = true; strip.innerHTML = ''; shownTab = tab; return; }
       if (tab === shownTab && !wrap.hidden) return;
       shownTab = tab;
       // A replay ("Show me the tutorial again") leads, so it is never behind "More".
@@ -1934,23 +1974,26 @@
     }
     strip.addEventListener('click', (event) => {
       if (event.target.closest?.('[data-gx-more]')) { toggleMore(); return; }
-      const id = event.target.closest?.('[data-gx-faq]')?.dataset.gxFaq;
+      answer(event.target.closest?.('[data-gx-faq]')?.dataset.gxFaq);
+    });
+    function answer(id){
       const question = faqs(tabNow()).find((entry) => entry.id === id);
-      if (!question) return;
+      if (!question) return false;
       const experience = question.experience && state.experiences.get(question.experience);
       root.FirstMateStatsig?.track?.('guided_faq', { question: question.id, tab: tabNow() });
       if (experience) api.event(experience.id, { type: 'faq', tab: tabNow(), project_id: where().projectId, properties: { question: question.id } }).catch(() => null);
       // A tour plays in the frame that shows the tab it points at, where the tray is.
       if (question.action === 'play') (doc.defaultView?.FirstMateGuides?.play || play)(question.experience, { replay: true });
       else assistant.ask?.(L(question.prompt || question.text));
-    });
+      return true;
+    }
     const onChange = () => render();
     // The tray may sit in a project window frame: follow its tab changes there as well as here.
     const windows = [...new Set([root, doc.defaultView].filter(Boolean))];
     const names = ['fm:guides:updated', 'fm:route-state:updated', 'fm:project-window:placement', 'fm:project-tab:opened'];
     windows.forEach((win) => names.forEach((name) => win.addEventListener(name, onChange)));
     render();
-    return { render, destroy(){ windows.forEach((win) => names.forEach((name) => win.removeEventListener(name, onChange))); wrap.remove(); } };
+    return { render, answer, current: () => { const tab = tabNow(); return { tab, questions: faqs(tab) }; }, destroy(){ windows.forEach((win) => names.forEach((name) => win.removeEventListener(name, onChange))); wrap.remove(); } };
   }
 
   // ── Revealing tabs (onboarding sequencing) ─────────────────────────────
@@ -2195,11 +2238,11 @@
   root.FirstMateGuides = {
     /** Development: re-reads the editing switch (the dev console on the page above calls it on project frames). */
     syncDevEditing: () => devDocs.forEach(syncEditing),
-    copyHtml: H, installDev, isDevEditor: () => devState.editor,
+    copyHtml: H, copyText: (copy) => L(copy), installDev, isDevEditor: () => devState.editor,
     /** Development: draws the guided experiences tools into a dev console section (development editors only). */
     devPanel: (container) => devState.editor ? devPanel(container) : null,
     filterProjectTabs, projectFacts,
-    refresh: () => refresh(true), play, preview, test, faqs, attachAssistant, overlay, where, follow,
+    refresh: () => refresh(true), play, preview, test, faqs, faqTabs, attachAssistant, overlay, where, follow,
     /** The agent navigator's hold on triggered experiences while it drives the screen; returns { release({ quiet }) }. */
     defer, isDeferred: deferred,
     /**
