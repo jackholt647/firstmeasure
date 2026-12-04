@@ -449,7 +449,7 @@ html[data-cp-variant="5"] .cp-doc-stage .fmdoc-page { border-radius: 6px; box-sh
   html[data-cp-variant="5"] .cp-project-switch-btn .cp-project-address::before { content: none; }
 
   html[data-cp-variant="5"] .cp-shell .cp-tabs { padding: 0 6px 0 16px; box-shadow: 0 2px 8px rgba(16, 24, 40, .06); }
-  html[data-cp-variant="5"] .cp-tabs-list { gap: 20px; padding-right: 10px; }
+  html[data-cp-variant="5"] .cp-tabs-list { gap: 20px; }
   html[data-cp-variant="5"] .cp-shell .cp-tabs-list button { flex: 0 0 auto; min-width: 0; padding: 0 1px; font-size: 13.5px; }
 
   html[data-cp-variant="5"] .cp-wrap { padding: 0 0 44px; }
