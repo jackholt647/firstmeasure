@@ -5,7 +5,8 @@
 // hundred projects took most of a minute to appear and every person and device looked them up again. Here the
 // address is looked up once, when the project is saved (`noteProjectSaved`, called by `upsertDocument`), and the
 // point is written to the project's `lat`/`lng`, where the map, the project tile and the satellite image already
-// read it. The platform worker's `project-locations` task (`sweepProjectLocations`) fills in projects saved before
+// read it. Google answers first; Azure Maps and the U.S. Census geocoder stand in while Google's Geocoding API is
+// off for the server key (dev, December 2026). The platform worker's `project-locations` task (`sweepProjectLocations`) fills in projects saved before
 // this existed and any lookup that failed for a passing reason.
 //
 // `location_lookup` on the project records which address was looked up and what came back, so an address is looked
@@ -41,6 +42,12 @@ export function projectNeedsLocation(data: JsonObject) {
   return clean(lookup.status) === "found" && Number(lookup.lat) === Number(data.lat) && Number(lookup.lng) === Number(data.lng);
 }
 
+const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
+const validLatLng = (lat: number, lng: number): GeocodeResult | null =>
+  Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)
+    ? { status: "found", lat: round6(lat), lng: round6(lng) } : null;
+const failure = (error: unknown): GeocodeResult => ({ status: "error", error: error instanceof Error ? error.message : String(error) });
+
 async function googleGeocode(address: string): Promise<GeocodeResult> {
   const key = clean(env.googleMapsApiKey);
   if (!key) return { status: "error", error: "missing_google_api_key" };
@@ -53,15 +60,54 @@ async function googleGeocode(address: string): Promise<GeocodeResult> {
     const status = clean(body.status);
     if (status === "ZERO_RESULTS") return { status: "not_found" };
     const location = obj(obj(obj(Array.isArray(body.results) ? body.results[0] : null).geometry).location);
-    const lat = Number(location.lat), lng = Number(location.lng);
-    if (response.ok && status === "OK" && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-      return { status: "found", lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
-    }
-    // Quota, key and server errors are passing: nothing is recorded, so the sweep tries again later.
-    return { status: "error", error: status || `http_${response.status}` };
-  } catch (error) {
-    return { status: "error", error: error instanceof Error ? error.message : String(error) };
+    const found = response.ok && status === "OK" ? validLatLng(Number(location.lat), Number(location.lng)) : null;
+    // Quota, key and server errors (REQUEST_DENIED when the Geocoding API is off for the key) are not answers.
+    return found || { status: "error", error: status || `http_${response.status}` };
+  } catch (error) { return failure(error); }
+}
+
+// Azure Maps, already the server's alternate geocoder (commerce/property-market.ts).
+async function azureGeocode(address: string): Promise<GeocodeResult> {
+  const key = clean(env.azureMapsSubscriptionKey);
+  if (!key) return { status: "error", error: "missing_azure_maps_key" };
+  const url = new URL("https://atlas.microsoft.com/geocode");
+  url.searchParams.set("api-version", "2025-01-01");
+  url.searchParams.set("query", address);
+  try {
+    const response = await fetch(url, { headers: { "subscription-key": key }, signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) return { status: "error", error: `http_${response.status}` };
+    const features = obj(await response.json().catch(() => ({}))).features;
+    if (!Array.isArray(features) || !features.length) return { status: "not_found" };
+    const coordinates = obj(obj(features[0]).geometry).coordinates;
+    const [lng, lat] = Array.isArray(coordinates) ? coordinates.map(Number) : [];
+    return validLatLng(Number(lat), Number(lng)) || { status: "error", error: "azure_bad_coordinates" };
+  } catch (error) { return failure(error); }
+}
+
+// The U.S. Census geocoder needs no key but knows only U.S. addresses, so its "no match" is never final: the address
+// is tried again on a later sweep, when a keyed geocoder may answer.
+async function censusGeocode(address: string): Promise<GeocodeResult> {
+  const url = new URL("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress");
+  url.searchParams.set("address", address);
+  url.searchParams.set("benchmark", "Public_AR_Current");
+  url.searchParams.set("format", "json");
+  try {
+    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) return { status: "error", error: `census_http_${response.status}` };
+    const matches = obj(obj(await response.json().catch(() => ({}))).result).addressMatches;
+    const coordinates = obj(obj(Array.isArray(matches) ? matches[0] : null).coordinates);
+    return validLatLng(Number(coordinates.y), Number(coordinates.x)) || { status: "error", error: "census_no_match" };
+  } catch (error) { return failure(error); }
+}
+
+/** Google, then Azure Maps, then the Census geocoder: the first answer wins; only a keyed geocoder's "none" is final. */
+async function serverGeocode(address: string): Promise<GeocodeResult> {
+  let last: GeocodeResult = { status: "error", error: "no_geocoder" };
+  for (const geocoder of [googleGeocode, azureGeocode, censusGeocode]) {
+    last = await geocoder(address);
+    if (last.status !== "error") return last;
   }
+  return last;
 }
 
 let geocoderOverride: ProjectGeocoder | null = null;
@@ -69,8 +115,8 @@ let geocoderOverride: ProjectGeocoder | null = null;
 export function setProjectGeocoder(geocoder: ProjectGeocoder | null) { geocoderOverride = geocoder; }
 function activeGeocoder(): ProjectGeocoder | null {
   if (geocoderOverride) return geocoderOverride;
-  if (env.isTest || env.nodeEnv === "test" || !clean(env.googleMapsApiKey)) return null;
-  return googleGeocode;
+  if (env.isTest || env.nodeEnv === "test") return null;
+  return serverGeocode;
 }
 
 /** Looks up one project's address and stores the point. The project is re-read, so a later edit always wins. */
