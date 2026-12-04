@@ -36,7 +36,7 @@ function summaryContext({ boards, departments=[], projects=[] }){
   workBoards:boards,allProjects:projects,activeWorkBoardId:'',viewMode:'stages',workDepartmentId:'',
   workDepartmentContext:{show_selector:departments.length>1,departments,department_label:'Department',departments_label:'Departments'},
   panelEl:{},$:(selector)=>selector==='#vWorkBoardSummary'?summary:null,escapeHtml:String,
-  document:{createElement:fakeElement,addEventListener(){}},loadWorkBoards(){},selectWorkBoard(){},globalThis:{}
+  document:{createElement:fakeElement,addEventListener(){}},loadWorkBoards(){},selectWorkBoard(){},syncHeaderFit(){},headerFullWidth:0,globalThis:{}
  });
  const from=(name)=>source.indexOf(`  function ${name}(`);
  vm.runInContext(source.slice(source.indexOf('  function workBoardProjectCount('),source.indexOf('  // Starts the active board\'s scope')),context);
@@ -84,6 +84,8 @@ test('one department shows no department picker; two show it, even beside a sing
  assert.equal(two.summary.classList.contains('visible'),true);
  assert.doesNotMatch(two.summary.innerHTML,/v-board-trigger/);
  assert.equal(two.summary.children.filter(child=>child.tag==='select').length,1);
+ // GP-495: the select has its own style, never the board button's (width:100%, button padding).
+ assert.equal(two.summary.children.find(child=>child.tag==='select').className,'v-dept-picker');
 });
 test('list and map never stay on All boards when there is only one board',()=>{
  assert.match(source,/value === 'all' && workBoardPickerOffered\(\) && \(viewMode === 'list' \|\| viewMode === 'map'\)/);
