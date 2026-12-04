@@ -930,3 +930,17 @@ after auditing what `core.js` reads; build only the fields the resolve route ret
 **Why it can wait.** GP-448 cut boot responses from 75 MB to 5.5 MB; these are the larger part of what remains but
 each needs a payload or cross-document decision. See [frontend performance](architecture/frontend-performance.md),
 rule 14.
+
+## Forward webhook routing reads every merchant config
+
+**Today.** `findOrganizationByForwardIds` (`payments/merchant_config.ts`) reads every organization's merchant config to
+find which one a Forward event belongs to. It used to stop at the first match; since several organizations can share
+one sandbox account (payments.md, "A shared sandbox account"), a payment-side event reads them all to choose between the
+owner and the sharers.
+
+**Where the change goes.** Index merchant configs by Forward account, application and business id (a small lookup
+collection written by `upsertMerchantConfig`).
+
+**Why it can wait.** One read per organization per webhook; production has few organizations with merchant configs and
+no shared accounts, and the early stop still applies there when no routing hint is given.
+

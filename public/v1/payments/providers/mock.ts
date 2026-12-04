@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { badRequest, notFound } from "../../platform/errors.js";
 import { readDocument, upsertDocument, type JsonObject } from "../../platform/storage.js";
 import { getMerchantConfig } from "../merchant_config.js";
+import { env } from "../../src/config/env.js";
 import { generatedForwardMessageId, ingestForwardEvent } from "../webhooks_forward.js";
 import type {
   ApplicationInput,
@@ -1394,5 +1395,312 @@ async function openMockDispute(orgId: string, input: JsonObject) {
     return record;
   });
   await emitMockEvent(orgId, "v2.dispute.created", { ...dispute });
+  return { dispute: mapMockDispute(dispute) };
+}
+
+// --- Dated history (development data only) ------------------------------------
+
+/**
+ * A charge the simulator made in the past, for an organization's history on
+ * development data (the demo company's 18 months). Each one is a real simulator
+ * charge: an intent and a captured payment in the simulator's state, with the
+ * plan's fees, so it can be refunded, settled into a payout and disputed like
+ * any other simulator payment. Nothing calls this on production data
+ * (`mockProviderAllowed()` is checked by the caller and again here).
+ */
+export type SimulatorHistoryChargeInput = {
+  /** Our payment id: the intent's reference id, as a live checkout would set it. */
+  payment_id: string;
+  amount_cents: number;
+  rail: "card" | "bank";
+  /** When the customer paid. */
+  at: string;
+  brand?: string;
+  last4?: string;
+  holder_name?: string;
+  zip?: string;
+  initiated_by?: "customer" | "merchant";
+  invoice_id?: string;
+  project_id?: string;
+  organization_id?: string;
+};
+
+export type SimulatorHistoryCharge = {
+  payment_id: string;
+  provider_payment_id: string;
+  provider_intent_id: string;
+  payment_method_id: string;
+  amount_cents: number;
+  fee_cents: number;
+  merchant_amount_cents: number;
+  rail: "card" | "bank";
+  brand: string;
+  last4: string;
+  auth_code: string;
+  at: string;
+};
+
+function bankFeeCents(planId: string, amountCents: number) {
+  const plan = MOCK_PROCESSING_PLANS.find((entry) => cleanText(entry.id) === cleanText(planId)) || asObject(MOCK_PROCESSING_PLANS[0]);
+  const bank = asObject(asObject(plan.fees).bank);
+  const variable = Math.round(Math.max(0, amountCents) * cents(bank.rate_bps) / 10_000);
+  return cents(bank.cap_cents) ? Math.min(cents(bank.cap_cents), variable) : variable;
+}
+
+function requireDevelopmentSimulator() {
+  if (env.dataEnvironment === "production") {
+    throw badRequest("simulator_unavailable", "The payment simulator never runs on production data.");
+  }
+}
+
+/** Charges many dated payments in one write of the simulator's state (idempotent per payment id). */
+export async function chargeSimulatorHistory(orgId: string, charges: SimulatorHistoryChargeInput[]): Promise<SimulatorHistoryCharge[]> {
+  requireDevelopmentSimulator();
+  return withMockState(orgId, async (state) => {
+    const planId = await resolveMockPlanId(orgId, state);
+    const results: SimulatorHistoryCharge[] = [];
+    for (const input of charges) {
+      const paymentId = cleanText(input.payment_id);
+      const amount = cents(input.amount_cents);
+      const at = new Date(cleanText(input.at));
+      if (!paymentId || amount <= 0 || !Number.isFinite(at.getTime())) {
+        throw badRequest("simulator_history_invalid", "A history charge needs a payment id, an amount and a date.");
+      }
+      const key = `fm-history-${paymentId}`;
+      const remembered = rememberedId(state, key, "payment");
+      const existing = remembered ? state.payments[remembered] : null;
+      if (existing) {
+        const method = asObject(state.payment_methods[cleanText(existing.payment_method_id)]);
+        results.push({
+          payment_id: paymentId,
+          provider_payment_id: cleanText(existing.id),
+          provider_intent_id: cleanText(existing.payment_intent_id),
+          payment_method_id: cleanText(existing.payment_method_id),
+          amount_cents: cents(existing.amount),
+          fee_cents: cents(existing.fee),
+          merchant_amount_cents: cents(existing.merchant_amount),
+          rail: cleanText(existing.payment_rail_type) === "bank" ? "bank" : "card",
+          brand: cleanText(method.brand),
+          last4: cleanText(method.last4),
+          auth_code: cleanText(existing.auth_code),
+          at: cleanText(existing.created_at)
+        });
+        continue;
+      }
+      const iso = at.toISOString();
+      const rail = input.rail === "bank" ? "bank" : "card";
+      const brand = rail === "bank" ? "Bank" : (cleanText(input.brand) || "Visa");
+      const last4 = (cleanText(input.last4).replace(/\D/g, "").slice(-4)) || (rail === "bank" ? "6789" : "4242");
+      const fee = rail === "bank" ? bankFeeCents(planId, amount) : mockCardFeeCents(planId, amount);
+      const userFields = {
+        payment_id: paymentId,
+        ...(cleanText(input.organization_id) ? { organization_id: cleanText(input.organization_id) } : {}),
+        ...(cleanText(input.project_id) ? { project_id: cleanText(input.project_id) } : {})
+      };
+      const merchantInitiated = input.initiated_by === "merchant";
+      const orderDetails = {
+        card_not_present_type: "ecommerce",
+        initiated_by: merchantInitiated ? "merchant" : "customer",
+        ...(cleanText(input.invoice_id) ? { invoice_id: cleanText(input.invoice_id) } : {}),
+        ...(cleanText(input.zip) ? { ship_to_zip: cleanText(input.zip) } : {})
+      };
+      const methodId = mockId("pm");
+      state.payment_methods[methodId] = {
+        id: methodId,
+        type: rail,
+        brand,
+        last4,
+        exp_month: rail === "card" ? 1 + (amount % 12) : 0,
+        exp_year: rail === "card" ? at.getUTCFullYear() + 3 : 0,
+        ...(rail === "bank" ? { account_type: "checking" } : {}),
+        holder_name: cleanText(input.holder_name),
+        billing_details: cleanText(input.zip) ? { address: { postal_code: cleanText(input.zip) } } : {},
+        user_fields: userFields,
+        created_at: iso
+      };
+      const intentId = mockId("pi");
+      state.payment_intents[intentId] = {
+        id: intentId,
+        status: "captured",
+        amount,
+        currency: "USD",
+        reference_id: paymentId,
+        user_fields: userFields,
+        order_details: orderDetails,
+        payment_method_types: [rail],
+        auto_capture: true,
+        description: "",
+        client_secret: `${intentId}_secret_${randomBytes(8).toString("hex")}`,
+        amount_captured: amount,
+        amount_refunded: 0,
+        amount_voided: 0,
+        created_at: iso
+      };
+      const providerPaymentId = mockId("pay");
+      const authCode = rail === "card" ? `A${randomBytes(3).toString("hex").toUpperCase()}` : "";
+      state.payments[providerPaymentId] = {
+        id: providerPaymentId,
+        payment_intent_id: intentId,
+        payment_method_id: methodId,
+        payment_method: rail === "card" ? { card: { brand, last_four_digits: last4 } } : { bank: { last_four_digits: last4 } },
+        payment_rail_type: rail,
+        status: "captured",
+        amount,
+        currency: "USD",
+        fee,
+        merchant_amount: Math.max(0, amount - fee),
+        processing_plan_id: planId,
+        auth_code: authCode,
+        authorization_code: authCode,
+        decline_category: "",
+        decline_category_text: "",
+        reference_id: paymentId,
+        user_fields: userFields,
+        order_details: orderDetails,
+        billing_details: cleanText(input.zip) ? { address: { postal_code: cleanText(input.zip) } } : {},
+        amount_refunded: 0,
+        amount_voided: 0,
+        payout_id: "",
+        history: true,
+        created_at: iso
+      };
+      remember(state, key, "payment", providerPaymentId);
+      results.push({
+        payment_id: paymentId,
+        provider_payment_id: providerPaymentId,
+        provider_intent_id: intentId,
+        payment_method_id: methodId,
+        amount_cents: amount,
+        fee_cents: fee,
+        merchant_amount_cents: Math.max(0, amount - fee),
+        rail,
+        brand,
+        last4,
+        auth_code: authCode,
+        at: iso
+      });
+    }
+    return results;
+  });
+}
+
+/** Business days a captured payment waits before it is paid out (Forward pays card and bank in about two). */
+const SETTLEMENT_BUSINESS_DAYS = 2;
+
+/**
+ * Pays out every captured simulator payment whose payout date (two business
+ * days after the charge) is on or before `through`: one payout per payout
+ * day, net of fees and refunds, created on that day and arriving one business
+ * day later. Each payout goes through the same `v2.payout.created` and
+ * `v2.payout.completed` events Forward's webhooks deliver, so the payout
+ * records, their payments and the cleared dates are written by the one
+ * projection. Payments whose payout day is later stay captured.
+ */
+export async function settleSimulatorHistory(orgId: string, input: { through: string }) {
+  requireDevelopmentSimulator();
+  const through = new Date(cleanText(input.through));
+  if (!Number.isFinite(through.getTime())) throw badRequest("simulator_history_invalid", "Settling needs a date.");
+  const payouts = await withMockState(orgId, (state) => {
+    const byDay = new Map<string, JsonObject[]>();
+    for (const payment of Object.values(state.payments)) {
+      if (cleanText(payment.status) !== "captured" || cleanText(payment.payout_id)) continue;
+      const created = new Date(cleanText(payment.created_at));
+      if (!Number.isFinite(created.getTime())) continue;
+      const payoutDay = addBusinessDays(created, SETTLEMENT_BUSINESS_DAYS);
+      payoutDay.setUTCHours(14, 0, 0, 0);
+      if (payoutDay.getTime() > through.getTime()) continue;
+      const key = payoutDay.toISOString();
+      byDay.set(key, [...(byDay.get(key) || []), payment]);
+    }
+    const created: JsonObject[] = [];
+    for (const [day, members] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const id = mockId("po");
+      const arrival = addBusinessDays(new Date(day), 1);
+      const record: JsonObject = {
+        id,
+        status: "completed",
+        amount: members.reduce((sum, payment) => sum + Math.max(0, cents(payment.merchant_amount) - cents(payment.amount_refunded)), 0),
+        fee: members.reduce((sum, payment) => sum + Math.max(0, cents(payment.fee)), 0),
+        currency: "USD",
+        expected_arrival_date: arrival.toISOString(),
+        arrived_at: arrival.toISOString(),
+        payment_ids: members.map((payment) => cleanText(payment.id)),
+        created_at: day
+      };
+      for (const payment of members) {
+        payment.payout_id = id;
+        payment.status = "settled";
+      }
+      state.payouts[id] = record;
+      created.push(record);
+    }
+    return created;
+  });
+  for (const payout of payouts) {
+    const eventBase = {
+      id: cleanText(payout.id),
+      amount: cents(payout.amount),
+      fee: cents(payout.fee),
+      currency: "USD",
+      expected_arrival_date: cleanText(payout.expected_arrival_date),
+      payment_ids: asArray(payout.payment_ids).map(cleanText),
+      created_at: cleanText(payout.created_at)
+    };
+    await emitMockEvent(orgId, "v2.payout.created", { ...eventBase, status: "created" });
+    await emitMockEvent(orgId, "v2.payout.completed", { ...eventBase, status: "completed", arrived_at: cleanText(payout.arrived_at) });
+  }
+  return { payouts: payouts.map((payout) => ({ id: cleanText(payout.id), amount_cents: cents(payout.amount), fee_cents: cents(payout.fee), created_at: cleanText(payout.created_at), payments: asArray(payout.payment_ids).length })) };
+}
+
+/**
+ * A dispute the simulator opened in the past, already decided: the card
+ * network's answer (`won` or `lost`) came back before today. Goes through the
+ * same `v2.dispute.*` events as a live one.
+ */
+export async function disputeSimulatorHistory(orgId: string, input: { provider_payment_id: string; at: string; outcome: "won" | "lost" | "open"; reason?: string }) {
+  requireDevelopmentSimulator();
+  const at = new Date(cleanText(input.at));
+  if (!Number.isFinite(at.getTime())) throw badRequest("simulator_history_invalid", "A dispute needs a date.");
+  const dispute = await withMockState(orgId, (state) => {
+    const payment = state.payments[cleanText(input.provider_payment_id)];
+    if (!payment) throw notFound("mock_payment_not_found", "Simulator payment was not found for the dispute.");
+    const reason = MOCK_DISPUTE_REASONS[cleanText(input.reason)] ? cleanText(input.reason) : "product_not_received";
+    const respondBy = addBusinessDays(at, 10).toISOString();
+    const closedAt = input.outcome === "open" ? "" : addBusinessDays(at, 30).toISOString();
+    const authCode = cleanText(payment.auth_code);
+    const record: JsonObject = {
+      id: mockId("dp"),
+      entity: "dispute",
+      payment_id: cleanText(payment.id),
+      payment_intent_id: cleanText(payment.payment_intent_id),
+      status: input.outcome === "open" ? "created" : input.outcome,
+      amount: cents(payment.amount),
+      currency: cleanText(payment.currency || "USD"),
+      reason,
+      reason_disputed: MOCK_DISPUTE_REASONS[reason]!.text,
+      reason_disputed_code: MOCK_DISPUTE_REASONS[reason]!.code,
+      respond_by: respondBy,
+      response_due_date: respondBy.slice(0, 10),
+      original_response_due_date: respondBy.slice(0, 10),
+      dispute_date: at.toISOString().slice(0, 10),
+      dispute_received_date: at.toISOString().slice(0, 10),
+      ...(closedAt ? { closed_date: closedAt.slice(0, 10) } : {}),
+      reference_meta: {
+        card_last_four: cleanText(asObject(asObject(payment.payment_method).card).last_four_digits) || "4242",
+        authorization_code: authCode,
+        transaction_date: cleanText(payment.created_at).slice(0, 10),
+        transaction_amount: cents(payment.amount)
+      },
+      notes: [],
+      attachments: [],
+      reference_id: cleanText(payment.reference_id),
+      user_fields: asObject(payment.user_fields),
+      created_at: at.toISOString()
+    };
+    state.disputes[cleanText(record.id)] = record;
+    return record;
+  });
+  await emitMockEvent(orgId, "v2.dispute.created", { ...dispute, status: "created" });
+  if (input.outcome !== "open") await emitMockEvent(orgId, `v2.dispute.${input.outcome}`, { ...dispute });
   return { dispute: mapMockDispute(dispute) };
 }

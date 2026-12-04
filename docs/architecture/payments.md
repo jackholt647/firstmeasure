@@ -263,6 +263,52 @@ portal come back only as file ids, so they cannot be shown here.
   webhook. Run `npm run test:payments` and
   `tests/payments-widgets-browser.test.mjs` (with `CHROME_PATH`) for changes here.
 
+## A shared sandbox account (demo organizations, development only)
+
+Forward cannot create an approved merchant account by API: a person finishes
+the hosted application. So the demo organizations a Signup Suite launch makes
+("Fully set up") all charge through **one Forward sandbox merchant account**
+that a real organization boarded: `FORWARD_SHARED_SANDBOX_ACCOUNT_ID` (dev
+env; defaults to the certification account until a dedicated "FirstMate Demo
+Payments" account is boarded).
+
+- `connectSharedSandboxAccount(orgId, { hideMerchantPortal })`
+  (`payments/shared_sandbox.ts`) reads the account from Forward, refuses if
+  Forward has processing off, turns on taking payments and merchant processing,
+  and writes the organization's merchant config onto that account, approved,
+  with `shared_account: true` and `approval_notified_at` set (no "Payments are
+  on" notification). Readiness is then the ordinary answer: a demo payment is a
+  real charge through Forward's card or bank element on Forward's sandbox.
+  Refused on production data and against Forward's production API, and for an
+  organization that has its own application or account.
+- **Webhooks.** Several organizations name the account; the owner is the one
+  without `shared_account`. Account and application events go to the owner. A
+  payment, intent, refund, reversal or dispute event goes to the sharer named in
+  `user_fields.organization_id` (every checkout sets it), else the sharer whose
+  payment, intent or checkout id it echoes, else the owner
+  (`findOrganizationByForwardIds`). The dispute pull keeps only disputes that
+  name the sharer.
+- **Merchant portal.** Forward's portal would show the shared account, not the
+  demo company, so `merchant_portal_hidden` (set by the demo configuration
+  through `hideMerchantPortal`, never a check for "demo") leaves Settings ›
+  Money › Accounts and Manage out and refuses the portal login.
+- **History.** The 18 months before launch are charges on the in-process
+  simulator, dated in the past (`chargeSimulatorHistory`,
+  `settleSimulatorHistory`, `disputeSimulatorHistory` in `providers/mock.ts`):
+  each is a captured simulator charge with the plan's fees, recorded through
+  `createPayment` with provider `mock` and the simulator's ids, refunded
+  through the simulator (refunds follow the payment's own provider), paid out
+  in one payout per day two business days later through the same
+  `v2.payout.*` events Forward sends, and disputable. A payout keeps the date
+  the processor made it. The simulator refuses on production data. The demo
+  history calls these through `demoPayments(ctx)`
+  (`development/demo-payments/index.ts`).
+
+Run `tests/demo-payments.test.ts` (in `npm run test:payments`) for changes
+here, and `scripts/demo-payments-sandbox-check.mjs` against dev (readiness,
+card and void through Forward's element, the webhook reaching the demo
+organization, a history refund at the simulator, the bank element).
+
 ## Webhooks
 
 `payments/webhooks_forward.ts` verifies the Svix signature, routes by Forward
@@ -289,6 +335,8 @@ which drives the real Forward adapter against a fake Forward API) and
   (staff check the FirstMate filing list).
 - The FirstMate filing list reads every organization's disputes ([the
   optimization backlog](../optimization-backlog.md#dispute-filing-queue-scans-organizations)).
+- Routing a payment-side webhook reads every organization's merchant config
+  ([the optimization backlog](../optimization-backlog.md#forward-webhook-routing-reads-every-merchant-config)).
 - Two full scans are listed in [the optimization backlog](../optimization-backlog.md#payment-checkouts-and-refunds-scan-collections):
   finding a checkout by payment id without its derived id, and listing a
   payment's refunds.

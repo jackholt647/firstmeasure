@@ -4529,7 +4529,22 @@
     const MONEY_WIDGET_VIEWS = ['payouts', 'disputes'];
     const MONEY_SETTINGS_VIEWS = ['payments', ...MONEY_WIDGET_VIEWS, ...Object.keys(HOSTED_MONEY_SETTINGS_VIEWS)];
     const moneyWidgetsAvailable = () => appFlag('money', 'merchant_processing') && !!window.FirstMatePaymentsWidgets;
-    const moneyViewAvailable = (view) => MONEY_SETTINGS_VIEWS.includes(view) && (!MONEY_WIDGET_VIEWS.includes(view) || moneyWidgetsAvailable());
+    // A merchant account that leaves out Forward's portal (an organization
+    // charging through a shared sandbox account, payments.md) has no Accounts
+    // or Manage view: the portal would show the account's owner, not it.
+    let moneyPortalHidden = false;
+    const moneyPortalAvailable = () => !moneyPortalHidden;
+    const loadMoneyPortalOption = async () => {
+      const orgId = currentOrgId();
+      if (!orgId || !appFlag('money', 'merchant_processing') || !window.PaymentsAPI?.merchantConfig?.get) { moneyPortalHidden = false; return; }
+      try {
+        const result = await window.PaymentsAPI.merchantConfig.get(orgId);
+        moneyPortalHidden = result?.merchant_config?.forward?.merchant_portal_hidden === true;
+      } catch { moneyPortalHidden = false; }
+    };
+    const moneyViewAvailable = (view) => MONEY_SETTINGS_VIEWS.includes(view)
+      && (!MONEY_WIDGET_VIEWS.includes(view) || moneyWidgetsAvailable())
+      && (!HOSTED_MONEY_SETTINGS_VIEWS[view] || moneyPortalAvailable());
     // Forward's embedded portal does not reliably support starting two bank
     // links back-to-back in one page session. A full browser refresh resets
     // this guard and creates a fresh authenticated portal session.
@@ -5504,6 +5519,7 @@
         }
         @media(max-width:820px){.money-settings-shell,.money-settings-view,.money-settings-frame{min-height:520px}.cs-main>.cs-card.money-payments-view:has(>#csPaneMoney.active){padding:16px}}
       `);
+      await loadMoneyPortalOption();
       const moneySubtabs = window.FirstMateSettingsPages?.subTabs?.({
         id:'money',
         active:moneySettingsView(),
@@ -5514,15 +5530,17 @@
             { id:'payouts', label:(globalThis.PlatformLanguage?.text("settings","m_e06874e8b912d9","Payouts") ?? "Payouts") },
             { id:'disputes', label:(globalThis.PlatformLanguage?.text("settings","m_9b7a2edd995dfe","Disputes") ?? "Disputes") }
           ] : []),
-          { id:'accounts', label:(globalThis.PlatformLanguage?.text("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts") },
-          { id:'manage', label:(globalThis.PlatformLanguage?.text("settings","m_0e74f1bca1ead4","Manage") ?? "Manage") }
+          ...(moneyPortalAvailable() ? [
+            { id:'accounts', label:(globalThis.PlatformLanguage?.text("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts") },
+            { id:'manage', label:(globalThis.PlatformLanguage?.text("settings","m_0e74f1bca1ead4","Manage") ?? "Manage") }
+          ] : [])
         ]
       }) || `<div class="fm-settings-subtabs" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_092fc5f2fd5665","Money settings") ?? "Money settings")}">
         <button class="fm-settings-subtab" type="button" role="tab" data-money-view="payments">${(globalThis.PlatformLanguage?.htmlText("settings","m_5842802f6c8cbb","Payments") ?? "Payments")}</button>
         ${moneyWidgetsAvailable() ? `<button class="fm-settings-subtab" type="button" role="tab" data-money-view="payouts">${(globalThis.PlatformLanguage?.htmlText("settings","m_e06874e8b912d9","Payouts") ?? "Payouts")}</button>
         <button class="fm-settings-subtab" type="button" role="tab" data-money-view="disputes">${(globalThis.PlatformLanguage?.htmlText("settings","m_9b7a2edd995dfe","Disputes") ?? "Disputes")}</button>` : ''}
-        <button class="fm-settings-subtab" type="button" role="tab" data-money-view="accounts">${(globalThis.PlatformLanguage?.htmlText("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts")}</button>
-        <button class="fm-settings-subtab" type="button" role="tab" data-money-view="manage">${(globalThis.PlatformLanguage?.htmlText("settings","m_0e74f1bca1ead4","Manage") ?? "Manage")}</button>
+        ${moneyPortalAvailable() ? `<button class="fm-settings-subtab" type="button" role="tab" data-money-view="accounts">${(globalThis.PlatformLanguage?.htmlText("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts")}</button>
+        <button class="fm-settings-subtab" type="button" role="tab" data-money-view="manage">${(globalThis.PlatformLanguage?.htmlText("settings","m_0e74f1bca1ead4","Manage") ?? "Manage")}</button>` : ''}
       </div>`;
       paneMoney.innerHTML = `
         <div class="money-settings-shell">
@@ -5885,6 +5903,8 @@
       // portal-only features (disputes, bank accounts) can be explored, and the hosted signup harness.
       const moreMenuHtml = () => {
         if (!devToolsShown()) return '';
+        // No portal or application of its own (a shared sandbox account).
+        if (mp.config?.forward?.merchant_portal_hidden === true) return '';
         const hasApplication = !!mcText(mp.config?.forward?.application_id);
         const testTag = `<span class="mp-more-tag">${escapeHtml(ML("m_7068831b41c117", "Test"))}</span>`;
         return `

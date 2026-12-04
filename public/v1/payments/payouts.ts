@@ -58,7 +58,8 @@ function documentView(doc: unknown): JsonObject {
   return {
     ...documentData(doc),
     id: cleanText(documentData(doc).id || source.id),
-    created_at: cleanText(source.created_at || documentData(doc).created_at),
+    // The record's own date first: a payout carries when the processor made it.
+    created_at: cleanText(documentData(doc).created_at || source.created_at),
     updated_at: cleanText(source.updated_at || documentData(doc).updated_at)
   };
 }
@@ -139,7 +140,8 @@ export async function upsertPayoutFromEvent(orgId: string, eventType: string, ev
     transaction_ids: transactionIds,
     provider_payment_ids: Array.from(new Set([...asArray(existing.provider_payment_ids).map(cleanText).filter(Boolean), ...providerPaymentIds])),
     last_event_type: eventType,
-    created_at: cleanText(existing.created_at) || now,
+    // When the payout was made at the processor, when it says so.
+    created_at: cleanText(existing.created_at) || cleanText(data.created_at) || now,
     updated_at: now
   };
   const doc = await upsertDocument(orgId, PAYMENT_PAYOUT_COLLECTION, {
