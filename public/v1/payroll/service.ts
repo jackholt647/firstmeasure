@@ -11,7 +11,7 @@ import {
   generatedId,
   getPayrollDatabase,
   listPayrollBatches,
-  listPayrollLedgerEntries,
+  listAllPayrollLedgerEntries,
   listPayrollSchedules,
   nowIso,
   readPayrollBatch,
@@ -309,7 +309,7 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
   const diagnostics: JsonObject[] = [];
 
   for (const schedule of schedules) {
-    const entries = (await listPayrollLedgerEntries(orgId, { schedule_id: schedule.id, open_only: true, limit: 5000 }))
+    const entries = (await listAllPayrollLedgerEntries(orgId, { schedule_id: schedule.id, open_only: true }))
       .filter((entry) => cleanText(entry.state) === "accrued" || (includeProjected && cleanText(entry.state) === "projected"))
       .map((entry) => ({ ...entry, remaining_cents: Number(entry.remaining_cents || 0) } as PreviewEntry));
     for (const occurrence of payrollOccurrences(schedule, from, through)) {
@@ -356,7 +356,8 @@ export async function upcomingPayroll(orgId: string, options: JsonObject = {}) {
       });
     }
   }
-  const unassigned = (await listPayrollLedgerEntries(orgId, { open_only: true, limit: 5000 })).filter((entry) => !cleanText(entry.schedule_id));
+  // Asked of the database directly: reading the oldest open entries and filtering here missed unassigned ones in a long ledger.
+  const unassigned = (await listAllPayrollLedgerEntries(orgId, { open_only: true, unassigned_only: true }));
   if (unassigned.length) diagnostics.push({ code: "unassigned_entries", count: unassigned.length, entry_ids: unassigned.slice(0, 50).map((entry) => entry.id) });
   upcoming.sort((left, right) => cleanText(left.pay_date).localeCompare(cleanText(right.pay_date)) || cleanText(asObject(left.schedule).name).localeCompare(cleanText(asObject(right.schedule).name)));
   return { from, through, schedules, upcoming, diagnostics };
@@ -459,12 +460,11 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
   if (prior) throw conflict("payroll_batch_exists", "A payroll batch already exists for this schedule and pay date.", { batch_id: prior.id });
   const batchId = generatedId("pay_batch");
   (await withPayrollTransaction(async (db) => {
-    const entries = (await listPayrollLedgerEntries(orgId, {
+    const entries = (await listAllPayrollLedgerEntries(orgId, {
       schedule_id: schedule.id,
       state: "accrued",
       eligible_through: occurrence.cutoff_at,
-      open_only: true,
-      limit: 5000
+      open_only: true
     })).filter((entry) => !asArray(input.entry_ids).length || asArray(input.entry_ids).map(cleanText).includes(cleanText(entry.id)));
     if (asArray(input.entry_ids).length) {
       const found = new Set(entries.map((entry) => cleanText(entry.id)));
@@ -530,7 +530,7 @@ async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes
     (await db.prepare("DELETE FROM payroll_allocations WHERE organization_id=? AND batch_id=?").run(orgId, cleanText(batch.id)));
     (await db.prepare("DELETE FROM payroll_batch_items WHERE organization_id=? AND batch_id=?").run(orgId, cleanText(batch.id)));
     const groups = new Map<string, JsonObject[]>();
-    for (const entry of (await listPayrollLedgerEntries(orgId, { schedule_id: schedule.id, state: "accrued", eligible_through: cutoffAt, open_only: true, limit: 5000 }))
+    for (const entry of (await listAllPayrollLedgerEntries(orgId, { schedule_id: schedule.id, state: "accrued", eligible_through: cutoffAt, open_only: true }))
       .filter((row) => !skipEntryIds?.has(cleanText(row.id)))) {
       const payee = entryPayee(entry);
       const key = `${payee.type}:${payee.id}`;

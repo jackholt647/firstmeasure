@@ -16,7 +16,7 @@ import { PAY_RULE_KINDS } from "./pay-rules.js";
 import { isOffCyclePayment, recordPayrollLedgerEntries } from "./service.js";
 import { PAYROLL_PAYEE_TYPES, isoDateSchema } from "./schemas.js";
 import {
-  asObject, cleanText, generatedId, getPayrollDatabase, listPayrollLedgerEntries, nowIso, readPayrollLedgerEntry, voidPayrollLedgerEntry,
+  asObject, cleanText, generatedId, getPayrollDatabase, listAllPayrollLedgerEntries, nowIso, readPayrollLedgerEntry, voidPayrollLedgerEntry,
   type JsonObject
 } from "./storage.js";
 
@@ -101,8 +101,8 @@ function offCycleView(entry: JsonObject, uses: Use[]) {
 
 /** Every recorded off-cycle payment, newest first, with how much of it pay runs have taken off and which runs. */
 export async function listOffCyclePayments(orgId: string, options: { payee_type?: string; payee_id?: string; include_removed?: boolean } = {}) {
-  const entries = (await listPayrollLedgerEntries(orgId, {
-    subgroup: "off_cycle", limit: 5000,
+  const entries = (await listAllPayrollLedgerEntries(orgId, {
+    subgroup: "off_cycle",
     ...(options.payee_id ? { payee_id: options.payee_id, payee_type: options.payee_type || "organization_user" } : {})
   })).filter((entry) => Object.keys(asObject(asObject(entry.metadata).off_cycle_payment)).length && (options.include_removed || cleanText(entry.state) !== "void"));
   const uses = new Map<string, Use[]>();

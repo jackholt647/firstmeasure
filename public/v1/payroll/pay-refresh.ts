@@ -964,10 +964,10 @@ export async function listUnresolvedPay(orgId: string) {
 
 /** Corrections waiting on a person: held for review, and back pay asked to go on an off-cycle run and not yet in one. Reads only. */
 export async function listPayReview(orgId: string) {
-  const { listPayrollLedgerEntries } = await import("./storage.js");
+  const { listAllPayrollLedgerEntries } = await import("./storage.js");
   const fromRules = (entry: { metadata: JsonObject }) => entry.metadata.source === "pay_rule";
-  const held = (await listPayrollLedgerEntries(orgId, { state: "projected", limit: 5000 })).filter((entry) => fromRules(entry) && entry.metadata.review_required === true);
-  const offCycle = (await listPayrollLedgerEntries(orgId, { state: "accrued", open_only: true, limit: 5000 })).filter((entry) => fromRules(entry) && entry.metadata.off_cycle_requested === true);
+  const held = (await listAllPayrollLedgerEntries(orgId, { state: "projected" })).filter((entry) => fromRules(entry) && entry.metadata.review_required === true);
+  const offCycle = (await listAllPayrollLedgerEntries(orgId, { state: "accrued", open_only: true })).filter((entry) => fromRules(entry) && entry.metadata.off_cycle_requested === true);
   return { held, off_cycle: offCycle };
 }
 
