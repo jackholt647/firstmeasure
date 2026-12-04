@@ -7,7 +7,7 @@ import type { JsonObject } from '../../platform/storage.js';
 
 const sold = [{ field: 'sold_at', op: 'is_set' }];
 const open = [{ field: 'status', op: 'eq', value: 'open' }];
-const year = 'last_365_days';
+const year = 'last_12_months';
 const w = (id: string, type: string, size: string, title: string, format: string, metric: JsonObject) => ({ id, type, size, title, format, metric });
 
 export const DEMO_DASHBOARDS: { id: string; title: string; icon: string; color: string; description: string; definition: JsonObject }[] = [
