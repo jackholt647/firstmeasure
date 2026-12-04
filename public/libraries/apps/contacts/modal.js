@@ -946,7 +946,7 @@
       const result=await window.PlatformAPI.contacts.get(orgId(),reference);
       if(!state.open || !relationshipRows().some(row=>row.key===key&&row.ref.contact_id===reference.contact_id))return;
       state.relationshipContacts[key]=result.contact || {};
-      state.relationshipNames[key]=result.contact?.name || 'Linked contact';
+      state.relationshipNames[key]=result.contact?.name || state.relationshipNames[key] || 'Linked contact';
       renderRelationships();
     }catch(error){if(state.open)setMeta(error.message || 'Could not load linked contact.');}
   }
