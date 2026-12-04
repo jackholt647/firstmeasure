@@ -281,44 +281,6 @@ export async function requestProjectFeedback(orgId: string, input: EnsureFeedbac
   return { request_id: ensured.document.id, created: ensured.created, ...sent };
 }
 
-// Built-in delivery timing is intentionally narrow. The default "workflow"
-// mode remains under the scope/automation engine's control; these opt-in modes
-// turn well-defined work events into one idempotent feedback request.
-export async function handleFeedbackDeliveryEvent(event: JsonObject) {
-  const orgId = cleanText(event.organization_id);
-  const projectId = cleanText(event.project_id);
-  if (!orgId || !projectId) return { skipped: true, reason: "missing_scope" };
-  const branchId = cleanText(event.branch_id) || "default";
-  const { settings } = await readFeedbackSettings(orgId, branchId);
-  if (settings.enabled === false) return { skipped: true, reason: "feedback_disabled" };
-  const trigger = cleanText(asObject(settings.delivery).trigger) || "workflow";
-  const eventType = cleanText(event.type || event.event);
-  const payload = asObject(event.payload);
-  const matches = trigger === "project_completed"
-    ? eventType === "work.plan.completed"
-    : trigger === "final_payment"
-      ? eventType === "payment.received" && cleanText(payload.payment_kind).toLowerCase() === "final"
-      : trigger === "crew_completed"
-        ? eventType === "crew.checklist.completed"
-        : false;
-  if (!matches) return { skipped: true, reason: "delivery_trigger_not_matched" };
-  const { isCapabilityEnabled } = await import("../platform/capabilities.js");
-  if (!(await isCapabilityEnabled(orgId, "feedback.review_requests").catch(() => false))) {
-    return { skipped: true, reason: "app_flag_disabled" };
-  }
-  return await requestProjectFeedback(orgId, {
-    project_id: projectId,
-    branch_id: branchId,
-    source_key: `delivery:${trigger}:${projectId}`,
-    source: {
-      type: "system",
-      id: "feedback_delivery_trigger",
-      trigger,
-      trigger_event_id: cleanText(event.id)
-    }
-  });
-}
-
 // ── Public rating page flows ────────────────────────────────────────────────
 
 function reviewOutcome(settings: JsonObject, rating: number) {
