@@ -1,8 +1,7 @@
 /**
  * Development-only: the demo company's settings, through each domain's own writer: what kind of company it is (the
- * company profile setup steps' answers), invoice and tax settings, the payments simulator as its merchant account
- * (development data only: payments/readiness.ts refuses the simulator on production data), and its default
- * checklists (the checklists setup's roofing picks, read from the config library).
+ * company profile setup steps' answers), invoice and tax settings, and its default checklists (the checklists setup's
+ * roofing picks, read from the config library). Payments readiness (the merchant account) is the payments demo's.
  */
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
@@ -39,19 +38,8 @@ export async function installDemoMoney(ctx: PlatformAuthContext) {
   if (Object.entries(DEMO_PAYMENT_SETTINGS).some(([key, value]) => current[key] !== value)) {
     await saveBranchModule(ctx.orgId, 'default', 'payment_settings', { data: { ...current, ...DEMO_PAYMENT_SETTINGS } }, { replace: true });
   }
-  // The payments simulator as the merchant account, approved: deposits and progress payments can be taken on dev.
-  const { env } = await import('../../src/config/env.js');
-  if (env.dataEnvironment === 'production') return { payments: 'skipped' };
-  const { saveCapabilityValues } = await import('../../platform/capabilities.js');
-  await import('../../platform/capability_defs.js');
-  await saveCapabilityValues(ctx.orgId, { 'platform.money': true, 'money.take_payment': true, 'money.merchant_processing': true, 'money.payment_schedules': true });
-  const { getMerchantConfig, upsertMerchantConfig } = await import('../../payments/merchant_config.js');
-  const config = object(await getMerchantConfig(ctx.orgId).catch(() => ({})));
-  const forward = object(config.forward);
-  if (text(config.provider) !== 'mock' || forward.boarding_status !== 'APPROVED' || forward.processing_enabled !== true) {
-    await upsertMerchantConfig(ctx.orgId, { provider: 'mock', forward: { account_id: `acct_mock_${ctx.orgId.slice(-12)}`, boarding_status: 'APPROVED', processing_enabled: true, payouts_enabled: true } }, { skipFlag: true });
-  }
-  return { payments: 'simulator' };
+  // The merchant account and payments readiness are the payments demo's (demoPayments.ensureReady), not set here.
+  return { payment_settings: DEMO_PAYMENT_SETTINGS };
 }
 
 /** The checklists setup's roofing picks (crew safety, work completion, the customer's punch list) as the default checklists. */

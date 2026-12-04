@@ -41,6 +41,11 @@ test("a fully set up roofing company: two departments, one board, three roofing 
   assert.ok(Object.keys(company.people).length >= 12 && Object.keys(company.people).length <= 20);
   const storage = await import("../platform/storage.js");
   for (const id of Object.values(company.people)) assert.match(String(((await storage.readDocument(org, "users", id)).data as any).email), /@example\.test$/);
+  // Sales people can be booked for sales appointments; nobody else gets a scheduling role.
+  for (const [key, id] of Object.entries(company.people)) {
+    const roles = ((await storage.readDocument(org, "users", id)).data as any).roles;
+    assert.deepEqual(roles, ["derek", "sam", "jasmine"].includes(key) ? ["sales_appointments"] : [], key);
+  }
   assert.equal(company.crews.length, 3);
   const workforce = await import("../workforce/storage.js");
   for (const crew of company.crews) {
@@ -91,14 +96,9 @@ test("a fully set up roofing company: two departments, one board, three roofing 
   const { readProposalDelivery } = await import("../documents/proposal-delivery.js");
   assert.deepEqual((await readProposalDelivery(org)).payment_schedule!.map((row: any) => row.percent), [40, 30, 30]);
 
-  // ---- Money: payments are ready on the simulator once the configuration's offered apps are started (the Suite's
-  // launch starts them, as someone who has used the platform for a while would have); tax settings saved.
-  await storage.mutateGlobal(org, (current: any) => {
-    const offers: string[] = (current.data?.app_offers || []).map(String);
-    return { data: { app_offers: [], app_activations: { ...(current.data?.app_activations || {}), ...Object.fromEntries(offers.map((id) => [id, { started_at: new Date().toISOString(), user_id: ctx.userId }])) } } };
-  });
-  const { requirePaymentsReady } = await import("../payments/readiness.js");
-  await requirePaymentsReady(org);
+  // ---- Money: invoice and tax settings; no merchant account (the payments demo sets that up).
+  const { getMerchantConfigForOps } = await import("../payments/merchant_config.js");
+  assert.equal(await getMerchantConfigForOps(org), null, "demoCompany writes no merchant account");
   const { getInvoicePaymentSettings } = await import("../payments/invoices.js");
   assert.equal((await getInvoicePaymentSettings(org)).default_due_days, 10);
 
