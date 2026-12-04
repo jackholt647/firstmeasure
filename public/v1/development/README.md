@@ -141,7 +141,9 @@ company instead of the fixtures: `demo-company/` makes the people, board and set
   stable id and is create-only, so running it again finishes what is missing.
 - `features.ts` turns on the apps it writes into and starts pending app offers as the owner.
 
-Tests: `tests/demo-history.test.ts` (plan, clock, a small generation).
+Tests: `tests/demo-history.test.ts` (plan, clock, a small generation); the whole history on PostgreSQL, timed, with
+the stats the assistant reads: `DEMO_FULL=1 node tests/run-embedded-postgres.mjs tests/demo-history-postgres.test.ts`
+(about 15 minutes at 6 projects at a time).
 ||||||| cf2f05e7e
 
 ## Demo company (`demo-company/`)

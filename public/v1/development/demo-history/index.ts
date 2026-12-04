@@ -41,7 +41,7 @@ export interface StartInput { profile?: string; trades?: Partial<Record<Trade, b
  * `wait`, before returning). A second start while one runs in this process is refused.
  */
 export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInput = {}) {
-  if (running.has(ctx.orgId)) return { status: 'running' as const, ...(await demoHistoryStatus(ctx.orgId)) };
+  if (running.has(ctx.orgId)) return { ...(await demoHistoryStatus(ctx.orgId)), status: 'running' as const };
   const features = await ensureDemoHistoryFeatures(ctx);
   running.add(ctx.orgId);
   const started_at = new Date().toISOString();

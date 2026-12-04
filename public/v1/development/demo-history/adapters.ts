@@ -40,7 +40,7 @@ const text = (value: unknown) => String(value ?? '').trim();
 
 async function optional<T>(path: string): Promise<T | null> {
   try { return await import(path) as T; }
-  catch (error: any) { if (error?.code === 'ERR_MODULE_NOT_FOUND' && String(error.message).includes('demo-')) return null; throw error; }
+  catch (error: any) { if (['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'].includes(error?.code) && String(error.message).includes('demo-')) return null; throw error; }
 }
 
 export async function loadCompany(ctx: PlatformAuthContext, input: { profile?: string; trades?: Partial<Record<Trade, boolean>> }): Promise<HistoryCompany & { real: boolean }> {
@@ -77,7 +77,9 @@ async function fallbackCompany(ctx: PlatformAuthContext): Promise<HistoryCompany
 
 export async function loadReports(ctx: PlatformAuthContext): Promise<HistoryReports> {
   const mod = await optional<{ demoReportAddresses: () => DemoAddress[] | Promise<DemoAddress[]>; attachDemoReport: (ctx: PlatformAuthContext, projectId: string, key: string, options?: JsonObject) => Promise<unknown> }>('../demo-reports/index.js');
-  if (mod) return { addresses: await mod.demoReportAddresses(), attach: (projectId, key, options) => mod.attachDemoReport(ctx, projectId, key, options as JsonObject), real: true };
+  // Where the corpus is not present (a local test store), the history still runs on street addresses alone.
+  const addresses = mod ? await Promise.resolve(mod.demoReportAddresses()).catch(() => [] as DemoAddress[]) : [];
+  if (mod && addresses.length) return { addresses, attach: (projectId, key, options) => mod.attachDemoReport(ctx, projectId, key, options as JsonObject), real: true };
   return { addresses: fallbackAddresses(), attach: async () => null, real: false };
 }
 
@@ -90,6 +92,7 @@ function fallbackAddresses(): DemoAddress[] {
 /** Payment recording: the payments session's simulator when present, else recorded check/cash. */
 export interface HistoryPayments {
   real: boolean;
+  warning?: string;
   record: (input: { projectId: string; obligationId: string; amountCents: number; at: string; method: 'check' | 'cash' | 'card' | 'ach'; payer: { name: string; email: string }; reference: string }) => Promise<unknown>;
   finish: () => Promise<void>;
 }
@@ -101,15 +104,18 @@ export async function loadPayments(ctx: PlatformAuthContext, now: number): Promi
     method: method === 'check' ? { type: 'check', label: `Check #${1000 + (Number.parseInt(input.reference.replace(/\D/g, '').slice(-4) || '0', 10) % 9000)}` } : { type: 'cash', label: 'Cash' },
     received_at: input.at, settled_at: input.at, notes: '', metadata: { demo_history: true }
   }, ctx);
-  const mod = await optional<{ demoPayments: (input: JsonObject) => Promise<any> }>('../../payments/demo/index.js');
+  const mod = await optional<typeof import('../demo-payments/index.js')>('../demo-payments/index.js');
   if (mod) {
-    const pay = await mod.demoPayments({ orgId: ctx.orgId, auth: ctx, now: new Date(now).toISOString() });
-    await pay.ensureReady?.();
+    // Card and bank payments are dated charges on the development simulator; cash and check are recorded as such.
+    const pay = await mod.demoPayments(ctx);
+    // demo-company may already have given the org its own (simulator) merchant; the history only needs dated charges.
+    const ready = await pay.ensureReady().then(() => '', (error: any) => String(error?.code || error?.message || error));
     return {
-      real: true,
-      record: (input) => input.method === 'check' || input.method === 'cash' ? offline(input, input.method)
-        : pay.charge({ projectId: input.projectId, obligationId: input.obligationId, amountCents: input.amountCents, rail: input.method === 'ach' ? 'bank' : 'card', at: input.at, payer: { ...input.payer, zip: '' }, initiatedBy: 'customer' }),
-      finish: async () => { await pay.settleThrough?.(new Date(now).toISOString()); }
+      real: true, warning: ready,
+      record: (input) => input.method === 'check' || input.method === 'cash'
+        ? pay.recordOffline({ id: `demo_payment_${input.reference}`, projectId: input.projectId, obligationId: input.obligationId, amountCents: input.amountCents, method: input.method, checkNumber: input.method === 'check' ? String(1000 + (Number.parseInt(input.reference.replace(/\D/g, '').slice(-4) || '0', 10) % 9000)) : undefined, at: input.at, payer: { name: input.payer.name } })
+        : pay.charge({ id: `demo_payment_${input.reference}`, projectId: input.projectId, obligationId: input.obligationId, amountCents: input.amountCents, rail: input.method === 'ach' ? 'bank' : 'card', at: input.at, payer: { name: input.payer.name, email: input.payer.email }, initiatedBy: 'customer' }),
+      finish: async () => { await pay.settleThrough(new Date(now).toISOString()); }
     };
   }
   // No processor in this build: only cash and check are ever recorded as paid without one.

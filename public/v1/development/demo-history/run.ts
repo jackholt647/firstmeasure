@@ -54,6 +54,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   const summary = summarizePlan(plans, now);
   if (input.limit) plans = plans.slice(0, input.limit);
   const run = new HistoryRun(ctx, company, reports, payments, now);
+  if (payments.warning) run.failures['payments.ready'] = { count: 1, first: payments.warning };
   await run.prepare();
   let done = 0, created = 0, skipped = 0;
   const queue = [...plans];
@@ -316,7 +317,7 @@ class HistoryRun {
       // An assignee the event type's policy refuses (a fallback company without the sales role, say)
       // falls back to the owner, then to unassigned, and the run notes it.
       if (error?.code !== 'event_assignment_not_allowed') throw error;
-      const note = this.failures['event.assignee_refused'] ||= { count: 0, first: text(JSON.stringify(error.details?.rejected)) };
+      const note = this.failures[`event.assignee_refused.${text(body.event_type_default_id)}`] ||= { count: 0, first: text(JSON.stringify({ rejected: error.details?.rejected, rules: error.details?.policy?.rules })).slice(0, 500) };
       note.count++;
       try { return await saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: { ...body, assigned_user_ids: [this.ctx.userId], resource_refs: [{ kind: 'user', id: this.ctx.userId, role: 'assignee' }] } }); }
       catch { return saveProjectScheduleEvent(this.org, projectId, this.ctx, { branch_id: this.branch, event: { ...body, assigned_user_ids: [], resource_refs: [] } }); }
@@ -373,7 +374,7 @@ class HistoryRun {
     await createDocumentInstance(this.org, projectId, { id, document_type: 'proposal', template_id: template, title: `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`, params: { scope_items: items, payment_schedule: schedule }, metadata: { demo_history: true } }, ctx, { createOnly: true });
     // Out to the customer with no portal link and no PDF: the history sends nothing.
     const sent = await sendDocument(this.org, id, { recipients: [{ name, email: plan.customer.email, role: 'customer', signer_id: 'customer' }], include_portal: false, include_pdf: false, expires_at: new Date(Date.now() + 120 * 86_400_000).toISOString(), consent_contact: 'office@example.test', message: '' }, ctx);
-    const token = text((sent.signing?.invitations || []).find(i => text(i.token))?.token);
+    const token = text((sent.signing?.invitations || []).map(i => object(i).token).find(Boolean));
     if (token) this.invitations.set(id, token);
     return id;
   }
