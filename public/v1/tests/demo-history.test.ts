@@ -127,9 +127,9 @@ test('a sample of the demo history is written through the writers with backdated
   // Dev web is a pool: a run on another node (a pid this host cannot see) is alive while its heartbeat is fresh.
   const { saveStatus } = await import('../development/demo-history/status.js');
   const { HEARTBEAT_STALE_MS } = await import('../development/demo-history/index.js');
-  const elsewhere = { status: 'running' as const, run_id: 'other-node-run', host: 'another-web-node', pid: 1, done: 3, total: 8, started_at: new Date().toISOString(), finished_at: '', now: NOW };
+  const elsewhere = { status: 'running' as const, run_id: 'other-node-run', host: (await import('node:os')).hostname(), pid: 2_147_000_000, done: 3, total: 8, started_at: new Date().toISOString(), finished_at: '', now: NOW };
   await saveStatus(ctx.orgId, { ...elsewhere, heartbeat_at: new Date().toISOString() });
-  assert.equal((await demoHistoryStatus(ctx.orgId)).status, 'running', 'a fresh heartbeat from another node is alive');
+  assert.equal((await demoHistoryStatus(ctx.orgId)).status, 'running', 'a fresh heartbeat from another node is alive, even with this hostname and a pid not running here (dev web nodes are clones)');
   assert.equal((await startDemoHistory(ctx, { limit: 8, wait: true })).status, 'running', 'no second worker while it runs');
   await saveStatus(ctx.orgId, { ...elsewhere, heartbeat_at: new Date(Date.now() - HEARTBEAT_STALE_MS - 1000).toISOString() });
   assert.equal((await demoHistoryStatus(ctx.orgId)).status, 'failed', 'a stale heartbeat is a stopped worker');
