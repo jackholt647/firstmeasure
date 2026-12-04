@@ -342,7 +342,7 @@ html[data-cp-variant="5"] .cp-feedback-btn { border-radius: 999px; box-shadow: n
 
 /* ── Schedule ──────────────────────────────────────────────────────────────── */
 html[data-cp-variant="5"] .cp-schedule-page { gap: 18px; padding-top: 0; }
-html[data-cp-variant="5"] .cp-schedule-header h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; color: var(--cp-v5-ink); }
+html[data-cp-variant="5"] .cp-schedule-header h1 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: var(--cp-v5-ink); }
 html[data-cp-variant="5"] .cp-schedule-header p { margin-top: 4px; font-size: 13.5px; font-weight: 500; color: var(--cp-v5-muted); }
 html[data-cp-variant="5"] .cp-schedule-event-card {
   border-color: var(--cp-v5-line);
@@ -369,7 +369,7 @@ html[data-cp-variant="5"] .cp-schedule-disclaimer {
 html[data-cp-variant="5"] .cp-schedule-disclaimer > span { background: rgba(var(--cp-primary-rgb), .07); box-shadow: none; }
 
 /* ── Payments ──────────────────────────────────────────────────────────────── */
-html[data-cp-variant="5"] .cp-payments-panel > .cp-section-head h2 { font-size: 20px; }
+html[data-cp-variant="5"] .cp-payments-panel > .cp-section-head h2 { font-size: 22px; letter-spacing: -.01em; }
 html[data-cp-variant="5"] .cp-payment-section { gap: 10px; margin-top: 16px; }
 html[data-cp-variant="5"] .cp-payment-section h3 { color: var(--cp-v5-text); font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 html[data-cp-variant="5"] .cp-payment-table {
@@ -472,8 +472,8 @@ html[data-cp-variant="5"] .cp-doc-stage .fmdoc-page { border-radius: 6px; box-sh
   html[data-cp-variant="5"] .cp-project-summary .cp-customer-card { flex-direction: column; gap: 8px; padding: 12px 14px; }
   html[data-cp-variant="5"] .cp-project-summary .cp-title { font-size: 20px; }
 
-  html[data-cp-variant="5"] .cp-schedule-header h1 { font-size: 22px; }
-  html[data-cp-variant="5"] .cp-payments-panel > .cp-section-head h2 { font-size: 18px; }
+  html[data-cp-variant="5"] .cp-schedule-header h1 { font-size: 20px; }
+  html[data-cp-variant="5"] .cp-payments-panel > .cp-section-head h2 { font-size: 20px; }
   html[data-cp-variant="5"] .cp-payment-table .row { padding: 12px 14px; }
   html[data-cp-variant="5"] .cp-doc-card.active { box-shadow: inset 0 0 0 1px var(--cp-primary); }
 }
