@@ -86,8 +86,8 @@ test('a Fully set up launch takes a unique name and a logo, keeps profile and tr
   const plan=await suite.planLaunch({layer:'configured',preset_id:'test_demo',setup:{synthetic:{categories:{},trades:{gutters:false}}}});
   assert.deepEqual(plan.plan.setup.synthetic,{company:'roofing',categories:{projects:true},profile:'roofing_with_subs',trades:{siding:false,gutters:false}});
   // The one-line summary's numbers: what the demo history would write for this profile and these trades.
-  assert.equal(plan.preview.profile,'roofing_with_subs');
-  assert.ok(plan.preview.projects>0&&plan.preview.minutes>0,JSON.stringify(plan.preview));
+  assert.equal(plan.preview?.profile,'roofing_with_subs');
+  assert.ok(plan.preview&&plan.preview.projects>0&&plan.preview.minutes>0,JSON.stringify(plan.preview));
   assert.equal((await suite.planLaunch({layer:'configured',setup:{synthetic:{categories:{}}}})).preview,null);
 
   assert.throws(()=>suite.launchOrganization({name:'X',logo:{content_type:'application/pdf',data_base64:'AAAA'}}),/PNG, JPEG/);
@@ -102,6 +102,21 @@ test('a Fully set up launch takes a unique name and a logo, keeps profile and tr
   assert.equal(branding.logo_node_url,branding.logo);
   assert.deepEqual([branding.colors.primary,branding.colors.accent,branding.colors.secondary],['#2E7D32','#2E7D32','#1B1B1B']);
   assert.deepEqual(((await readGlobal(String(first.testOrg.org_id))).data as any).app_offers,[],'the preset starts every offered app');
+
+  // A demo company's owner is the profile's owner (John Doe), on their user and their account, and in every department.
+  {
+   const orgId=String(first.testOrg.org_id),ownerId=String((first.authContext as any).userId);
+   const {readDocument,readIdentity}=await import('../platform/storage.js');
+   const user=(await readDocument(orgId,'users',ownerId)).data as any;
+   assert.deepEqual([user.name,user.display_name,user.job_title,user.role],['John Doe','John Doe','Owner','owner']);
+   assert.match(user.email,/@/,'the login email stays the sandbox address');
+   assert.equal((await readIdentity(String(user.identity_id))).name,'John Doe');
+   assert.deepEqual((first.setup_report as any[]).find((entry)=>entry.owner)?.owner,{name:'John Doe',title:'Owner'});
+   const {readOrganizationDepartments}=await import('../workforce/departments.js');
+   const active=(await readOrganizationDepartments(orgId)).departments.filter((row)=>row.status!=='archived');
+   assert.ok(active.length,'the demo company has departments');
+   for (const row of active) assert.ok(row.subject_keys.includes(`organization_user:${ownerId}`),`the owner is in ${row.label}`);
+  }
 
   const second=await suite.launch({layer:'configured',preset_id:'test_demo',setup:{synthetic:{categories:{}}},organization:{name:'summit ridge roofing'}});
   assert.equal(second.org_name,'summit ridge roofing 2','a name in use gets a number');

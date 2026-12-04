@@ -23,6 +23,12 @@ export type CompanyProfile = {
   trades: TradeId[];
   /** The profile a launch uses when none is named. Exactly one. */
   default?: boolean;
+  /**
+   * Who the launching owner is in the demo company: their name and title replace the sandbox's own ("Sandbox Tester")
+   * before any sample data is written, and they are placed in every department, as an owner/operator is. The login
+   * email stays the sandbox's unique address.
+   */
+  owner: { name: string; title: string };
 };
 
 export const COMPANY_PROFILES: CompanyProfile[] = [
@@ -32,6 +38,7 @@ export const COMPANY_PROFILES: CompanyProfile[] = [
     description: "A small to mid roofing contractor: three in-house roof crews, two gutter and two siding subcontractors, Sales and Production, about 18 months of history.",
     company: "roofing",
     trades: ["roofing", "gutters", "siding"],
+    owner: { name: "John Doe", title: "Owner" },
     default: true
   }
 ];
