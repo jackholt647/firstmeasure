@@ -1274,6 +1274,10 @@ export async function upsertDocument(orgId: string, collectionValue: string, inp
   if (collectionValue === "users" && saved?.id && ("access_role_ids" in data || "roles" in data || options.replace)) {
     await import("../assignees/base.js").then(({ noteAssigneeTypes }) => noteAssigneeTypes(orgId, { type: "organization_user", id: String(saved.id) })).catch(() => undefined);
   }
+  // A project's address is looked up once and its point stored, for the projects map (projects/location.ts). Not awaited.
+  if (collectionValue === "projects" && saved?.id) {
+    void import("../projects/location.js").then(({ noteProjectSaved }) => noteProjectSaved(orgId, saved)).catch(() => undefined);
+  }
   return saved;
 }
 

@@ -109,22 +109,31 @@ writer, or answer it from an indexed query on `resource_type`; the answer stays 
 **Why it can wait.** Only organizations that skipped the step and still have nobody to do labor reach the read, and
 those are new organizations with few lists. Every other case answers before it.
 
-## Projects map loads every project and geocodes addresses in the browser
+## Projects map loads every project
 
 **Today.** My Projects > Map (`public/libraries/apps/projects/map-view.js`) asks `list_projects` for every project
-(`limit: 0`, as Stages and the board list already do) and places each one from its stored pins or lat/lng. A project
-with only an address is geocoded in the viewer's browser with the Google Maps geocoder, one at a time (at most 250 a
-session), and the result is cached in that browser's localStorage (`fm_projects_map_geocode_v1`), so every person and
-device geocodes the same addresses again and nothing is shared.
+(`limit: 0`, as Stages and the board list already do) and places each one from its stored pins or lat/lng. Since
+2026-12-04 the server looks up a project's address once when it is saved and stores the point on the project
+(`public/v1/projects/location.ts`); the browser geocoder (8 at a time, cached in localStorage) only covers projects the
+server has not placed yet.
 
-**Where the change goes.** Store a geocoded point on the platform project when its address is written (lead intake,
-`createProject`, address edits) and backfill existing projects once; the map then reads the point from the project
-record like it does pins today, and the browser geocoder and its cache go away. For very large organizations, a
-bounds-limited projects query (only what is in view, clustered on the server) replaces loading every project. The pins
-shown stay the same.
+**Where the change goes.** For very large organizations, a bounds-limited projects query (only what is in view,
+clustered on the server) replaces loading every project. The pins shown stay the same. Once every project carries its
+point, the browser geocoder and its cache can go.
 
-**Why it can wait.** Organizations have hundreds of projects, most FirstMeasure orders already carry pins, and the
-cache means an address is looked up once per browser; Google's geocoder allows far more than this per second.
+**Why it can wait.** Organizations have hundreds of projects, and with points stored the map draws them all at once.
+
+## Project locations sweep reads every project
+
+**Today.** The platform worker's `project-locations` task (`sweepProjectLocations` in `public/v1/projects/location.ts`)
+runs hourly and lists every project of every organization to find the few with an address and no point (projects saved
+before lookups were stored, and lookups that failed for a passing reason).
+
+**Where the change goes.** Keep the ids of projects that still need a lookup in a small queue written by the save hook
+(`noteProjectSaved`) and by a failed lookup, and have the sweep read only those; the points stored stay the same.
+
+**Why it can wait.** Saves already look up their own address, so the sweep finds almost nothing, and listing projects
+hourly is cheap at today's organization counts.
 
 ## Website forum search reads every thread file
 

@@ -41,6 +41,8 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: "collaboration-contacts", interval: 15000, run: async () => (await import("../collaboration/service.js")).repairCollaborationContacts() },
   { name: "notification-delivery", interval: 2000, run: async () => (await import("../platform/notifications/delivery.js")).drainNotifications() },
   { name: "platform-billing", interval: 3600000, run: async () => (await import("../platform-billing/metering.js")).sweepBilling() },
+  // Projects with an address and no point yet (projects/location.ts); the first run after a start fills in old ones.
+  { name: "project-locations", interval: 3600000, run: async () => (await import("../projects/location.js")).sweepProjectLocations() },
   { name: "session-replay-archive", interval: 3600000, run: async () => (await import("../session-replay/archive.js")).runScheduledReplayArchive() },
   { name: "payroll-outbox", interval: 2000, run: () => payroll.drainPayrollWorkEvents() },
   { name: "work-scheduler", interval: 5000, run: () => work.runWorkSchedulerTick() },

@@ -229,7 +229,8 @@ class HistoryRun {
           contacts: [{ first_name: plan.customer.first, last_name: plan.customer.last, name, email: plan.customer.email, phone: plan.customer.phone }],
           address: plan.address.address, title: `${plan.customer.last} — ${scope}`,
           summary: plan.kind === 'repair' ? 'Roof leak / repair request' : `${scope} estimate request`,
-          project_data: { assigned_user_id: rep, sales_rep_id: rep, project_type: 'residential', property_type: 'residential', estimated_value: plan.total, tags: [plan.kind === 'repair' ? 'Repair' : 'Replacement', ...plan.trades.map(t => t[0]!.toUpperCase() + t.slice(1))], demo_history: { key: plan.key, stage: plan.stage } },
+          // A report address carries its point; one with only a street is looked up on save (projects/location.ts).
+          project_data: { ...(Number.isFinite(plan.address.lat) && Number.isFinite(plan.address.lng) ? { lat: plan.address.lat, lng: plan.address.lng } : {}), assigned_user_id: rep, sales_rep_id: rep, project_type: 'residential', property_type: 'residential', estimated_value: plan.total, tags: [plan.kind === 'repair' ? 'Repair' : 'Replacement', ...plan.trades.map(t => t[0]!.toUpperCase() + t.slice(1))], demo_history: { key: plan.key, stage: plan.stage } },
           notification: false
         });
       }));
