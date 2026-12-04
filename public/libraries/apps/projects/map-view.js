@@ -922,7 +922,19 @@
   function revealRow(id){
     if (!state.trayOpen) return;
     const row = state.root?.querySelector(`.pm-row[data-id="${CSS.escape(id)}"]`);
-    row?.scrollIntoView({ block:'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    const list = row?.closest('.pm-list');
+    if (!row || !list) return;
+    // GP-489: the row's sticky stage header covers the top of the list, so the row must land
+    // below it (scrollIntoView only keeps it inside the list, where a stage's only row hides).
+    const head = row.parentElement?.querySelector(':scope > .pm-group-head');
+    // A stuck header sits at the list's padding edge plus its own `top`.
+    const covered = head ? Math.max(0, (parseFloat(getComputedStyle(list).paddingTop) || 0) + (parseFloat(getComputedStyle(head).top) || 0) + head.offsetHeight) : 0;
+    const listTop = list.getBoundingClientRect().top + list.clientTop;
+    const box = row.getBoundingClientRect();
+    const top = listTop + covered + 4;
+    const bottom = listTop + list.clientHeight - 4;
+    const delta = box.top < top ? box.top - top : box.bottom > bottom ? Math.min(box.bottom - bottom, box.top - top) : 0;
+    if (Math.abs(delta) >= 1) list.scrollTo({ top:list.scrollTop + delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }
 
   function select(id, options = {}){
