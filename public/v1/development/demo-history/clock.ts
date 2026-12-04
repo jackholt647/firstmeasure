@@ -76,3 +76,12 @@ export async function atTime<T>(when: string | number | Date, run: () => Promise
 
 /** The real time, whatever scope the caller is in. */
 export const realTime = () => realNow();
+
+/**
+ * Runs `run` on the real clock, even inside a shifted scope. For signed requests to outside services (object
+ * storage), which a shifted clock would make the service refuse, and whose client may keep a "correction" for the
+ * skew it saw and apply it to every later request, shifted or not.
+ */
+export function onRealClock<T>(run: () => T): T {
+  return scopes.run({ offset: 0, active: false }, run);
+}
