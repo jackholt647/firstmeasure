@@ -1284,6 +1284,11 @@ window.PlatformCommerce.onReady(function(){
   }
 
   function reportCompletePlaceholderHtml(kind){
+    const projectId = activeMeasurementProjectId();
+    const checked = projectId ? measurementAssetCache.get(projectId) : null;
+    // Starts the check, or repeats one that found nothing a minute ago; a no-op otherwise.
+    if (projectId) ensureReportAssets(projectId);
+    if (checked?.hasCheckedArtifacts && !(kind === 'customer' ? checked.summaryUrl : checked.reportUrl)) return reportFileUnavailableHtml(kind);
     const title = kind === 'customer' ? (globalThis.PlatformLanguage?.text("measurements","m_4f9decb4fef708","Customer Report Processing") ?? "Customer Report Processing") : (kind === 'instant' ? (globalThis.PlatformLanguage?.text("measurements","m_4d7c3696ea7819","Instant Report Pending") ?? "Instant Report Pending") : (globalThis.PlatformLanguage?.text("measurements","m_b754ff36345be0","Standard Report Pending") ?? "Standard Report Pending"));
     return `
       <div class="r-report-pending">
@@ -1291,6 +1296,20 @@ window.PlatformCommerce.onReady(function(){
           <i class="fas fa-circle-notch fa-spin"></i>
           <h3>${String(escapeHtml(title))}</h3>
           <p>${(globalThis.PlatformLanguage?.htmlText("measurements","m_1562c7e202c869","We are checking for the report file. It will appear here as soon as it is available.") ?? "We are checking for the report file. It will appear here as soon as it is available.")}</p>
+        </div>
+      </div>`;
+  }
+
+  function reportFileUnavailableHtml(kind){
+    const title = kind === 'customer'
+      ? (globalThis.PlatformLanguage?.text("measurements","report_file_unavailable_customer_title","Customer report not available") ?? "Customer report not available")
+      : (globalThis.PlatformLanguage?.text("measurements","report_file_unavailable_title","Report file not available") ?? "Report file not available");
+    return `
+      <div class="r-report-pending">
+        <div class="r-report-pending-card" data-report-file-unavailable>
+          <i class="fas fa-file-circle-exclamation" aria-hidden="true"></i>
+          <h3>${String(escapeHtml(title))}</h3>
+          <p>${(globalThis.PlatformLanguage?.htmlText("measurements","report_file_unavailable_body","This order has no report file we can show yet. We check again every minute; if it does not appear, contact support.") ?? "This order has no report file we can show yet. We check again every minute; if it does not appear, contact support.")}</p>
         </div>
       </div>`;
   }
@@ -3972,10 +3991,31 @@ window.PlatformCommerce.onReady(function(){
     return data.xmlUrl||data.exteriorUrl?data:null;
   }
 
+  // A check that found no report file is repeated after a minute: the file can arrive after the order reads finished.
+  const REPORT_FILE_RECHECK_MS = 60000;
+  function reportAssetCheckIsStale(assets){
+    if (!assets?.hasCheckedArtifacts) return true;
+    if (assets.reportUrl || assets.summaryUrl) return false;
+    return Date.now() - Number(assets.checkedAt || 0) >= REPORT_FILE_RECHECK_MS;
+  }
+
+  // The report file check for the project shown, wherever its order status is drawn (the Reports tab or the
+  // project's Measurements card): runs at most once at a time and redraws both when it finishes.
+  function ensureReportAssets(projectId = activeMeasurementProjectId()){
+    if (!projectId || !fmJson || !fmUrl || measurementAssetLoads.has(projectId)) return null;
+    if (!reportAssetCheckIsStale(measurementAssetCache.get(projectId))) return measurementAssetCache.get(projectId);
+    return loadMeasurementAssets(projectId).then((assets) => {
+      if (activeMeasurementProjectId() !== projectId) return assets;
+      renderMeasurementsPanel();
+      document.dispatchEvent(new CustomEvent('fm:measure-order-status'));
+      return assets;
+    });
+  }
+
   async function loadMeasurementAssets(projectId){
     if (!projectId || !fmJson || !fmUrl) return null;
     const cached = measurementAssetCache.get(projectId) || null;
-    if (cached?.hasCheckedArtifacts) {
+    if (cached?.hasCheckedArtifacts && !reportAssetCheckIsStale(cached)) {
       if (activeMeasurementProjectId() === projectId && (reportOrderReleaseHoldIsActive() || reportOrderIsRejected() || reportOrderIsCancelled())) {
         const next = { ...cached, reportUrl: '', summaryUrl: '', xmlUrl: '' };
         measurementAssetCache.set(projectId, next);
@@ -4034,6 +4074,8 @@ window.PlatformCommerce.onReady(function(){
           }))
         ],
         hasCheckedArtifacts: true,
+        checkedAt: Date.now(),
+        checkFailed: false,
       };
       measurementAssetCache.set(projectId, assets);
       if (reportOrderState?.ordered && !terminalWithoutReport && (reportReturned || assets.reportUrl || assets.summaryUrl)) {
@@ -4041,7 +4083,11 @@ window.PlatformCommerce.onReady(function(){
       }
       return assets;
     } catch (error) {
-      return null;
+      // An order whose report cannot be read (missing, not allowed) is checked all the same: the card says the file is
+      // not available instead of checking forever, and the check repeats after a minute.
+      const failed = { ...(cached || {}), hasCheckedArtifacts: true, checkedAt: Date.now(), checkFailed: true };
+      measurementAssetCache.set(projectId, failed);
+      return failed;
     } finally {
       measurementAssetLoads.delete(projectId);
     }
@@ -4571,10 +4617,8 @@ window.PlatformCommerce.onReady(function(){
     }
     if (changes) changes.innerHTML = reportChangesPanelHtml();
     renderReportFollowupButton(cachedAssets);
-    if (projectId && (!cachedAssets || !cachedAssets.hasCheckedArtifacts) && !measurementAssetLoads.has(projectId)) {
-      loadMeasurementAssets(projectId).then((assets) => {
-        if (assets?.hasCheckedArtifacts && reportOrderState?.ordered && activeMeasurementProjectId() === projectId) renderMeasurementsPanel();
-      });
+    if (projectId && hasReportOrdered() && reportAssetCheckIsStale(cachedAssets) && !measurementAssetLoads.has(projectId)) {
+      ensureReportAssets(projectId);
     }
     document.querySelectorAll('[data-download-xml]').forEach((button) => {
       button.addEventListener('click', () => downloadXmlModel(cachedAssets?.xmlUrl || '', projectId));
@@ -4752,6 +4796,8 @@ window.PlatformCommerce.onReady(function(){
     selectPendingReportExpedite,
     pendingReportHtml,
     reportCompletePlaceholderHtml,
+    reportFileUnavailableHtml,
+    ensureReportAssets,
     cancelledReportHtml,
     staleSubmittedReportHtml,
     normalizeProjectTypeLabel,

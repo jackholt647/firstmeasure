@@ -372,7 +372,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261201-gp440'), versionedBundle('measurements/holiday-lights.js', '20261201-gp440'), versionedBundle('measurements/project.js', '20261201-gp440')]
+      bundles: [...widgetBundles, versionedBundle('measurements/roof-viewer.js', '20261201-gp440'), versionedBundle('measurements/holiday-lights.js', '20261201-gp440'), versionedBundle('measurements/project.js', '20261204-report-file-check')]
     },
     {
       id: 'project.checklists',
