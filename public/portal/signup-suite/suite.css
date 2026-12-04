@@ -435,3 +435,22 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .ss-tl-caret { transition: none; } }
+
+/* Fully set up: trade toggles, the organization's logo and the colors read from it. */
+.ss-trades { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ss-trade { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ss-touch); padding: 0 14px; border: 1px solid var(--sbx-border); border-radius: 999px; background: #fff; color: var(--sbx-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.ss-trade:hover { border-color: #c6cbd4; }
+.ss-trade.active { border-color: var(--primary); background: #fffafa; color: var(--sbx-text, #202124); font-weight: 600; box-shadow: 0 0 0 1px var(--primary) inset; }
+.ss-trade.active i { color: var(--primary); }
+.ss-logo-row { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.ss-logo-pick { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 132px; height: 88px; border: 1px dashed #c6cbd4; border-radius: var(--sbx-radius); background: #fafbfc; color: var(--sbx-muted); font-size: 12.5px; cursor: pointer; overflow: hidden; }
+.ss-logo-pick:hover { border-color: var(--primary); color: var(--primary); }
+.ss-logo-pick.has-logo { border-style: solid; background: #fff; padding: 8px; }
+.ss-logo-pick img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ss-logo-pick input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ss-logo-pick i { font-size: 18px; }
+.ss-logo-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.ss-logo-side .ss-hint { margin-top: 0; }
+.ss-logo-colors { display: flex; gap: 12px; flex-wrap: wrap; }
+.ss-swatch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.ss-swatch-dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .12); display: inline-block; }

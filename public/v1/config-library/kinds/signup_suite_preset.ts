@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { LibraryKind } from "../contracts.js";
 import { capabilityValuesErrors, capabilityValueSchema, CAPABILITY_KEY } from "./capability_values.js";
 import { SANDBOX_CONFIGURATION_KIND } from "./sandbox_configuration.js";
+import { companyProfile, TRADES } from "../../signup-suite/company-profiles.js";
 
 /**
  * A Signup Suite preset (docs/architecture/signup-journey.md, "Signup Suite"): a saved starting point at one layer of
@@ -42,8 +43,15 @@ export const signupSchema = z.object({
 export const setupLayerSchema = z.object({
   /** Guided setups finished, with the selections a person would have made (completeGuided). */
   setups: z.array(z.object({ experience_id: z.string().min(1).max(160), selections: z.record(json).default({}), tab: z.string().max(80).optional() }).strict()).max(40).default([]),
-  /** Development synthetic data (development/synthetic-data.ts): a company and the categories to make. */
-  synthetic: z.object({ company: z.string().max(40).default("roofing"), categories: z.record(z.boolean()).default({}) }).strict().optional(),
+  /** Development synthetic data (development/synthetic-data.ts): a company and the categories to make, and for a Fully
+   * set up launch the company profile and its trades turned on (signup-suite/company-profiles.ts; left out, the
+   * default profile with every trade on). */
+  synthetic: z.object({
+    company: z.string().max(40).default("roofing"),
+    categories: z.record(z.boolean()).default({}),
+    profile: z.string().regex(/^[a-z0-9_]{2,60}$/).optional(),
+    trades: z.record(z.string().regex(/^[a-z0-9_]{2,40}$/), z.boolean()).optional()
+  }).strict().optional(),
   /** Published actions run as the owner, in order, like a sandbox configuration's setup steps. */
   steps: z.array(z.object({ action: z.string().regex(/^[a-z][A-Za-z0-9_.-]{2,159}$/), input: z.record(json).default({}), on_error: z.enum(["stop", "continue"]).default("continue") }).strict()).max(40).default([])
 }).strict();
@@ -80,6 +88,9 @@ export const signupSuitePresetKind: LibraryKind<SignupSuitePresetData> = {
     if (data.based_on === ctx.id) errors.push("based_on: a preset cannot be based on itself.");
     else if (data.based_on && !ctx.registries.entry(SIGNUP_SUITE_PRESET_KIND, data.based_on)) errors.push(`based_on: there is no preset ${data.based_on}.`);
     if (!ctx.registries.entry(SANDBOX_CONFIGURATION_KIND, data.workflow_id)) errors.push(`workflow_id: there is no sandbox configuration ${data.workflow_id}.`);
+    const synthetic = data.setup?.synthetic;
+    if (synthetic?.profile && !companyProfile(synthetic.profile)) errors.push(`setup.synthetic.profile: there is no company profile ${synthetic.profile} (signup-suite/company-profiles.ts).`);
+    for (const trade of Object.keys(synthetic?.trades || {})) if (!TRADES.some((entry) => entry.id === trade)) errors.push(`setup.synthetic.trades.${trade}: not a trade (${TRADES.map((entry) => entry.id).join(", ")}).`);
     for (const [index, step] of (data.setup?.steps || []).entries()) if (!ctx.registries.action(step.action)) errors.push(`setup.steps.${index}.action: there is no published action ${step.action}.`);
     return errors;
   },

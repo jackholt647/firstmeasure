@@ -56,3 +56,70 @@ test('the Signup Suite launches at signup or as a signed-up org from layered pre
   await assert.rejects(suite.planLaunch({layer:'sideways'}),/Launch at one of/);
  } finally { process.chdir(home); }
 });
+
+// A Fully set up launch: the organization's own name (made unique), its logo and colors where branding keeps them, the
+// company profile and trades carried into synthetic data, and every guided experience finished, so no tab plays one.
+test('a Fully set up launch takes a unique name and a logo, keeps profile and trades, and leaves no guide to play',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'fm-signup-suite-configured-'));
+ Object.assign(process.env,{FIRSTMATE_ENV:'development',FIRSTMEASURE_DATA_ENVIRONMENT:'development',FIRSTMEASURE_DATABASE_MODE:'sqlite',PLATFORM_STORAGE_ROOT:path.join(root,'platform'),SIGNUP_SANDBOX_STORAGE_ROOT:path.join(root,'sandbox'),PLATFORM_SESSION_SECRET:'isolated-signup-suite-test-secret',FIRSTMEASURE_STORAGE_ROOT:path.join(root,'firstmeasure'),FIRSTMEASURE_INDEX_DB_PATH:path.join(root,'firstmeasure-index.sqlite')});
+ await import('../platform/capability_defs.js');
+ await import('../platform/widgets/catalog.js');
+ const {saveLibraryEntry}=await import('../platform/capability-library.js');
+ const suite=await import('../signup-suite/service.js');
+ const {registerExperienceForTests}=await import('../guided-experiences/registry.js');
+ const guides=await import('../guided-experiences/service.js');
+ const {listProgress}=await import('../guided-experiences/store.js');
+ const t=(key:string,text:string)=>({key,text});
+ // One of each: an organization setup on a tab, a person's tour on a tab, an announcement when the app loads.
+ registerExperienceForTests({id:'test.suite_setup',version:1,kind:'overlay',scope:'organization',title:t('gx_test_suite_setup','Setup'),variants:[{id:'a',weight:1}],triggers:[{kind:'tab_opened',tab:'portal.scheduling'}],steps:[{id:'one',title:t('gx_test_suite_s1','One'),body:t('gx_test_suite_s1b','First'),targets:[]}]} as any);
+ registerExperienceForTests({id:'test.suite_tour',version:1,kind:'overlay',scope:'person',replayable:true,title:t('gx_test_suite_tour','Tour'),variants:[{id:'a',weight:1},{id:'b',weight:1}],triggers:[{kind:'tab_opened',tab:'project.photos'},{kind:'manual'}],steps:[{id:'one',title:t('gx_test_suite_1','One'),body:t('gx_test_suite_1b','First'),targets:['#one']}]} as any);
+ registerExperienceForTests({id:'test.suite_news',version:1,kind:'overlay',scope:'person',title:t('gx_test_suite_news','News'),variants:[{id:'a',weight:1}],triggers:[{kind:'app_loaded'}],steps:[{id:'one',title:t('gx_test_suite_n1','One'),body:t('gx_test_suite_n1b','First'),targets:[]}]} as any);
+ const home=process.cwd();
+ process.chdir(root);
+ try {
+  const author={kind:'person' as const,id:'operator@1m8.test'};
+  await saveLibraryEntry('signup_suite_preset','test_demo',{title:'Demo roofing company',layer:'configured',signup:{variables:{},app_flags:{},settings:{},app_offers:[]},setup:{synthetic:{company:'roofing',categories:{projects:true},profile:'roofing_with_subs',trades:{siding:false}}},tags:['default']},author);
+  await assert.rejects(saveLibraryEntry('signup_suite_preset','test_bad_profile',{title:'Bad',layer:'configured',setup:{synthetic:{categories:{},profile:'no_such_profile'}}},author),/company profile/);
+  await assert.rejects(saveLibraryEntry('signup_suite_preset','test_bad_trade',{title:'Bad',layer:'configured',setup:{synthetic:{categories:{},trades:{plumbing:true}}}},author),/not a trade/);
+
+  // The launch's own profile and trades are laid over the preset's, trade by trade; its categories only when it picks any.
+  const plan=await suite.planLaunch({layer:'configured',preset_id:'test_demo',setup:{synthetic:{categories:{},trades:{gutters:false}}}});
+  assert.deepEqual(plan.plan.setup.synthetic,{company:'roofing',categories:{projects:true},profile:'roofing_with_subs',trades:{siding:false,gutters:false}});
+
+  assert.throws(()=>suite.launchOrganization({name:'X',logo:{content_type:'application/pdf',data_base64:'AAAA'}}),/PNG, JPEG/);
+  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const {readGlobal}=await import('../platform/storage.js');
+  // Whatever synthetic data does here (it is the history session's to test), the guides are finished after it.
+  const first=await suite.launch({layer:'configured',preset_id:'test_demo',setup:{synthetic:{categories:{}}},organization:{name:'Summit  Ridge Roofing',logo:{filename:'logo.png',content_type:'image/png',data_base64:png},colors:{primary:'#2E7D32',secondary:'#1B1B1B'}}});
+  assert.equal(first.org_name,'Summit Ridge Roofing');
+  assert.equal(first.name_suffixed,false);
+  const branding=((await readGlobal(String(first.testOrg.org_id))).data as any).branding;
+  assert.match(branding.logo,/\/media\/.+\/logo\?rev=/,'the logo is where the branding page puts it');
+  assert.equal(branding.logo_node_url,branding.logo);
+  assert.deepEqual([branding.colors.primary,branding.colors.accent,branding.colors.secondary],['#2E7D32','#2E7D32','#1B1B1B']);
+  assert.deepEqual(((await readGlobal(String(first.testOrg.org_id))).data as any).app_offers,[],'the preset starts every offered app');
+
+  const second=await suite.launch({layer:'configured',preset_id:'test_demo',setup:{synthetic:{categories:{}}},organization:{name:'summit ridge roofing'}});
+  assert.equal(second.org_name,'summit ridge roofing 2','a name in use gets a number');
+  assert.equal(second.name_suffixed,true);
+
+  // Nothing is left to play for the owner: every experience they could see is finished and arms no trigger but manual.
+  const owner=first.authContext as any;
+  const listed=(await guides.availableExperiences(owner,{tab:'project.photos'})).experiences;
+  for (const entry of listed) {
+   assert.notEqual(entry.progress?.status??'none','started',`${entry.id} is finished`);
+   assert.ok(entry.progress,`${entry.id} has progress`);
+   assert.deepEqual(entry.triggers.filter((trigger:any)=>trigger.kind!=='manual'),[],`${entry.id} arms no trigger`);
+  }
+  assert.equal(listed.some((entry)=>entry.id==='test.suite_setup'),false,'a finished setup that is not replayable is not listed');
+  assert.ok(listed.some((entry)=>entry.id==='test.suite_tour'),'a replayable tour stays listed, finished, for "show me again"');
+  // Everyone the launch made is covered too, and again it is a no-op.
+  const report=(first.setup_report as any[]).find((entry)=>entry.guides)?.guides;
+  assert.ok(report && report.finished>=3,'the launch reports what it finished');
+  const again=await guides.finishEveryGuide(owner,['usr_crew_lead']);
+  const rows=await listProgress(String(first.testOrg.org_id),['usr_crew_lead']);
+  assert.deepEqual(rows.filter((row)=>row.experience_id.startsWith('test.suite_')).map((row)=>[row.experience_id,row.status]).sort(),[['test.suite_news','completed'],['test.suite_tour','completed']]);
+  assert.equal((await guides.finishEveryGuide(owner,['usr_crew_lead'])).finished,0,'already finished rows are left alone');
+  assert.ok(again.finished>=2);
+ } finally { process.chdir(home); }
+});
