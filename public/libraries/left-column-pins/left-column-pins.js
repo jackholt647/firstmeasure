@@ -16,6 +16,10 @@
  * left column while More apps is open (`left_column_pin_places`). Whole apps keep their
  * organization placement (`app_placements`); dragging an app onto the left
  * column pins it exactly as the apps overlay's pin does (the shell's pinApp).
+ * An app whose subviews are its own data (the CRM's saved views, GP-508) marks
+ * its manifest entry `dynamicSubviews` and declares them with
+ * AppChrome.registerSubtabs when its bundle loads; a pin of one not declared
+ * yet loads that bundle once, and the app calls refresh() when its list changes.
  * Docs: docs/architecture/app-experience.md ("Left-column pins").
  */
 (function(root){
@@ -37,6 +41,7 @@
   let lastPinsSignature = null;
   let arrivingKey = '';
   let lastLayoutSignature = '';
+  const preparedApps = new Set();
 
   const clean = (value) => String(value ?? '').trim();
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -168,6 +173,7 @@
   // The left column's pinned subviews by place: { top:[...], after:Map(tab id -> [...]) }, each list in the pins' order,
   // a pin with no place (or whose place is not among `tabIds`) after its own app, in the app's subview order.
   function placedSubviews(tabIds = []){
+    prepareDynamicApps();
     const tabs = new Set(tabIds.map((id) => clean(id)));
     const places = pinPlaces();
     const top = [], after = new Map(), followers = new Map();
@@ -185,6 +191,19 @@
       list.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)).forEach((subview) => add(after, tabId, subview));
     });
     return { top, after };
+  }
+
+  // A pin of a `dynamicSubviews` app that its subviews do not hold yet: load the app's bundle (once), which declares
+  // them, then draw the pins again.
+  function prepareDynamicApps(){
+    pinnedKeys().forEach((key) => {
+      const appId = appOfKey(key);
+      if (preparedApps.has(appId) || manifestFor(appId)?.dynamicSubviews !== true || subviewByKey(key)) return;
+      const prepare = root.FirstMateEmbeddableApps?.prepare;
+      if (typeof prepare !== 'function') return;
+      preparedApps.add(appId);
+      Promise.resolve().then(() => prepare(appId)).then(() => emitPinsUpdated(), () => {});
+    });
   }
 
   // Apps redraw their switchers when the pins, their order, or the pin the route opened, change.
@@ -1131,6 +1150,8 @@
     setSubviewOrder,
     pinPlaces,
     placedSubviews,
+    // An app's dynamic subviews changed (a CRM view saved, renamed or deleted): draw the pins again.
+    refresh:() => emitPinsUpdated(),
     open,
     routeMatches,
     syncActive,
