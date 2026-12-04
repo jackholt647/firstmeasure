@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+// Every store points at a scratch folder before anything reads the environment.
+const root = await mkdtemp(path.join(os.tmpdir(), 'demo-history-'));
+Object.assign(process.env, Object.fromEntries(['PLATFORM', 'PRICEBOOK', 'SIGNUP_SANDBOX', 'MESSAGING', 'CHANNELS', 'CALLS'].map(key => [key + '_STORAGE_ROOT', path.join(root, key.toLowerCase())])));
+Object.assign(process.env, { FIRSTMATE_ENV: 'test', NODE_ENV: 'test', FIRSTMEASURE_DATA_ENVIRONMENT: 'development', PLATFORM_HEARTBEAT_DISABLED: '1', EMAIL_OUTBOUND_DISABLED: '1', PLATFORM_SESSION_SECRET: 'demo-history-test-secret', FIRSTMEASURE_STORAGE_ROOT: path.join(root, 'fm') });
+
+const NOW = Date.parse('2026-12-03T18:00:00Z');
+const DAY = 86_400_000;
+const addresses = Array.from({ length: 397 }, (_, i) => ({ key: `cin-${i}`, address: `${100 + i} Example St, Cincinnati, OH 45248, USA`, city: 'Cincinnati', squares: 18 + (i % 25), has_gutters_lf: i % 20 ? null as unknown as number : 160 }));
+
+// docs/architecture: the demo company's history (development/demo-history), the plan alone.
+test('the demo history plan matches the profile, relative to launch', async () => {
+  const { planDemoHistory, summarizePlan } = await import('../development/demo-history/plan.js');
+  const plans = planDemoHistory({ now: NOW, addresses });
+  const again = planDemoHistory({ now: NOW, addresses });
+  assert.deepEqual(again, plans, 'deterministic');
+  const s = summarizePlan(plans, NOW);
+  assert.ok(s.by_stage.new! >= 3 && s.by_stage.new! <= 5);
+  assert.ok(s.by_stage.appointment! >= 6 && s.by_stage.appointment! <= 9);
+  assert.ok(s.by_stage.proposal! >= 18 && s.by_stage.proposal! <= 25);
+  assert.ok(s.by_stage.signed! >= 8 && s.by_stage.signed! <= 12);
+  assert.ok(s.by_stage.production! >= 3 && s.by_stage.production! <= 6);
+  assert.ok(s.by_stage.completed! >= 130 && s.by_stage.completed! <= 160);
+  assert.ok(s.by_stage.lost! >= 90 && s.by_stage.lost! <= 120);
+  assert.ok(Math.abs(s.trailing_12m_invoiced - 1_600_000) < 20_000, `revenue ${s.trailing_12m_invoiced}`);
+  assert.ok(s.overdue > 0 && s.outstanding > s.overdue, 'some finals are still open, a few past due');
+  const iso = (t: number) => new Date(t).toISOString();
+  for (const p of plans) {
+    assert.ok(p.lead_at >= iso(NOW - 19 * 31 * DAY) && p.lead_at < iso(NOW), `${p.key} lead in the window`);
+    const order = [p.lead_at, p.contacted_at, p.inspected_at, p.proposal_at, p.signed_at, p.completed_at].filter(Boolean) as string[];
+    assert.deepEqual([...order].sort(), order, `${p.key} walks the lifecycle in order`);
+    if (p.stage === 'completed') assert.ok(p.completed_at! < iso(NOW) && p.invoices.length && p.report);
+    if (p.stage === 'appointment') assert.ok(p.appointment_at! > iso(NOW) && p.appointment_at! < iso(NOW + 8 * DAY) && p.report);
+    if (p.stage === 'new') assert.ok(p.lead_at > iso(NOW - 2 * DAY) && !p.contacted_at);
+    if (p.stage === 'signed') assert.ok(p.work[0]!.start_at > iso(NOW) && p.work[0]!.start_at < iso(NOW + 6 * 7 * DAY));
+    if (p.stage === 'lost') assert.ok(p.lost_reason && p.lost_at! < iso(NOW));
+    if (p.kind === 'replacement' && p.invoices.length === 3) assert.deepEqual(p.invoices.map(i => i.percent), [40, 30, 30]);
+    for (const inv of p.invoices) if (inv.paid_at) assert.ok(inv.paid_at < iso(NOW) && inv.paid_at >= inv.issued_at);
+    if (p.report) assert.ok(!p.address.key.startsWith('fallback'));
+  }
+  const winter = plans.filter(p => p.completed_at && [11, 0, 1].includes(new Date(p.completed_at).getUTCMonth())).length;
+  const summer = plans.filter(p => p.completed_at && [5, 6, 7].includes(new Date(p.completed_at).getUTCMonth())).length;
+  assert.ok(summer > winter, `seasonal: summer ${summer} > winter ${winter}`);
+  // No two roof jobs on one crew the same day.
+  const busy = new Set<string>();
+  for (const w of plans.flatMap(p => p.work)) if (w.assignee.kind === 'crew') {
+    for (let d = +new Date(w.start_at); d <= +new Date(w.end_at); d += DAY) {
+      const key = `${w.assignee.index}:${new Date(d).toISOString().slice(0, 10)}`;
+      assert.ok(!busy.has(key), `crew double-booked ${key}`); busy.add(key);
+    }
+  }
+  const noGutters = planDemoHistory({ now: NOW, addresses, trades: { gutters: false } });
+  assert.ok(noGutters.length < plans.length && noGutters.every(p => !p.trades.includes('gutters')), 'a trade turned off drops its jobs');
+  assert.equal(planDemoHistory({ now: NOW, addresses, trades: { roofing: false, gutters: false, siding: false } }).length, 0);
+});
+
+test('the demo clock shifts writers only inside its scope', async () => {
+  const { atTime, prepareDemoClock } = await import('../development/demo-history/clock.js');
+  await prepareDemoClock();
+  const then = Date.parse('2025-06-01T15:00:00Z');
+  const inside = await atTime(then, async () => { await new Promise(r => setTimeout(r, 5)); return [Date.now(), new Date().getTime(), new Date(0).getTime(), new Date() instanceof Date] as const; });
+  assert.ok(Math.abs(inside[0] - then) < 1000 && Math.abs(inside[1] - then) < 1000);
+  assert.equal(inside[2], 0, 'explicit dates are untouched');
+  assert.equal(inside[3], true);
+  assert.ok(Math.abs(Date.now() - new (globalThis.Date)().getTime()) < 50 && Date.now() > Date.parse('2026-01-01'), 'outside a scope the clock is real');
+  let leaked = 0;
+  await atTime(then, async () => { setTimeout(() => { leaked = Date.now(); }, 30); });
+  await new Promise(r => setTimeout(r, 60));
+  assert.ok(leaked > Date.parse('2026-01-01'), 'a timer started in a scope reads the real clock after it ends');
+});
+
+test('a sample of the demo history is written through the writers with backdated times', { timeout: 600_000 }, async () => {
+  const signup = await import('../signup-sandbox/service.js'); await signup.ensureSeedData();
+  const { authContext: ctx } = await signup.createTestInstance('swf_instant_full_org');
+  const { ensureDemoHistoryFeatures } = await import('../development/demo-history/features.js');
+  const features = await ensureDemoHistoryFeatures(ctx);
+  assert.deepEqual(features.unavailable, []);
+  const { generateDemoHistory } = await import('../development/demo-history/run.js');
+  const result = await generateDemoHistory(ctx, { now: NOW, limit: 8, concurrency: 2 });
+  assert.equal(result.created, 8);
+  assert.deepEqual(Object.keys(result.failures).filter(k => k !== 'event.assignee_refused'), [], JSON.stringify(result.failures));
+  const storage = await import('../platform/storage.js');
+  const projects = await storage.listDocuments(ctx.orgId, 'projects');
+  assert.equal(projects.length, 8);
+  for (const p of projects) {
+    const d = p.data as any;
+    assert.ok(d.created_at < '2025-12-01' && d.lead_source?.received_at === d.created_at, 'the lead arrived when the plan says');
+    assert.ok(d.lead_source?.kind);
+  }
+  const documents = (await storage.listDocuments(ctx.orgId, 'documents')).map(d => d.data as any).filter(d => d.document_type === 'proposal');
+  assert.ok(documents.some(d => d.status === 'completed' || d.status === 'signed'), 'signed through the acceptance path');
+  assert.ok(documents.every(d => String(d.delivery?.sent_at) < '2026-01-01'));
+  const obligations = await storage.listDocuments(ctx.orgId, 'payment_obligations');
+  const transactions = await storage.listDocuments(ctx.orgId, 'payment_transactions');
+  assert.ok(obligations.length && transactions.length);
+  assert.ok(transactions.every(t => ['check', 'cash'].includes(String((t.data as any).method?.type))), 'no processor here: recorded check or cash only');
+  const { listEventRecords } = await import('../work/storage.js');
+  const activity = (await listEventRecords(ctx.orgId, { visibility: 'activity', limit: 500 })).filter((e: any) => e.type === 'lead.received');
+  assert.ok(activity.length && activity.every((e: any) => String(e.created_at) < '2026-01-01'), 'activity is dated when it happened');
+  // Running it again adds nothing.
+  assert.equal((await generateDemoHistory(ctx, { now: NOW, limit: 8 })).created, 0);
+});

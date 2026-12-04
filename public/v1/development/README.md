@@ -109,3 +109,36 @@ New company scenarios are isolated in this library. The old sandbox fixtures are
 preserved for that older API. Prior generated projects are not deleted or reset;
 the project viewer's No board group exposes records with no workflow, and No stage
 exposes cards missing a stage. Additional sample batches preserve user edits.
+
+## Demo history (`demo-history/`)
+
+A `profile` in the synthetic-data request (the Signup Suite's "Fully set up" launch) builds a demo
+company instead of the fixtures: `demo-company/` makes the people, board and settings, and
+`demo-history/` writes about eighteen months of a roofing company's jobs into it.
+
+- `plan.ts` is the history as data, pure and deterministic: ~300 projects placed relative to the
+  launch time (new leads, upcoming appointments, proposals out, signed, in production, ~135
+  completed, ~118 lost with reasons), lead sources, trade mix, seasonality, ticket sizes, a
+  crew calendar with no double-booking, the 40 / 30 / 30 invoices and when each was paid. Prices
+  come from each address's measured roof and are scaled so the trailing twelve months invoice
+  about $1.6M. A trade turned off drops its jobs. `summarizePlan` reports the numbers.
+- `run.ts` writes each project through the domain writers, stopping at its stage: `receiveLead`
+  with its source, the first call, the appointment, the measurement report (`demo-reports/`),
+  a proposal from the company's template sent with no portal link and signed through the real
+  acceptance path (in person when presented on the spot), receivables, material list, checklist,
+  crew or subcontractor on the schedule, customer portal, invoices and payments, completion with
+  photos, lost outcomes with reasons, notes, calls and to-dos by the company's people, and the
+  shared channels. Finished jobs complete their board so stats has a completion date.
+- `clock.ts` gives every write its time. No writer takes a caller time, so `atTime(when, run)`
+  shifts `Date.now()` / `new Date()` for that work only (AsyncLocalStorage); everything else in
+  the process, and anything still running after the scope ends, reads the real clock. Database
+  `now()` columns (sync watermarks) stay real, so incremental syncs still see the records.
+- Nothing is sent: no portal link or PDF email, executed copies are not mailed, appointment
+  confirmations are off, payments are recorded check/cash (or the payments simulator when it
+  exists), never a processor charge.
+- `index.ts` runs it as a background job (`startDemoHistory`) because it takes minutes; progress
+  is `onboarding_events/development_demo_history` (`demoHistoryStatus`). Every record has a
+  stable id and is create-only, so running it again finishes what is missing.
+- `features.ts` turns on the apps it writes into and starts pending app offers as the owner.
+
+Tests: `tests/demo-history.test.ts` (plan, clock, a small generation).

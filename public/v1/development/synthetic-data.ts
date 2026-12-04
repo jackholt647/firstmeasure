@@ -24,7 +24,9 @@ export const CATEGORIES = [
  { id: 'communication', label: 'Communication', description: 'Sample inbox messages and channel replies', icon: 'fa-comments' }
 ];
 const selection = z.object(Object.fromEntries(CATEGORIES.map(c => [c.id, z.boolean().default(true)]))).strict();
-const inputSchema = z.object({ company: z.literal('roofing').default('roofing'), categories: selection, amount: z.number().int().min(1).max(10).default(1), request_id: z.string().uuid().optional() }).strict();
+const trades = z.object({ roofing: z.boolean().default(true), gutters: z.boolean().default(true), siding: z.boolean().default(true) }).strict();
+// `profile` asks for a demo company (people, board, settings and eighteen months of history) instead of the fixtures.
+const inputSchema = z.object({ company: z.literal('roofing').default('roofing'), categories: selection, amount: z.number().int().min(1).max(10).default(1), request_id: z.string().uuid().optional(), profile: z.string().trim().regex(/^[a-z0-9_]{1,64}$/).optional(), trades: trades.default({}), wait: z.boolean().optional() }).strict();
 const metadata = { synthetic: true, source: 'development_tools', version: 1 };
 export async function requireDevelopmentOrganization(ctx: PlatformAuthContext) {
  if (env.isProduction || env.dataEnvironment !== 'development') throw sandboxError(404, 'not_found', 'Not found.');
@@ -122,7 +124,7 @@ export async function generateSyntheticData(ctx: PlatformAuthContext, raw: unkno
  const requirements:Record<string,[string,string]>={events:['platform.scheduling','manage_projects'],equipment:['apps.equipment','equipment.manage'],projects:['apps.projects','manage_projects'],contacts:['platform.contacts','manage_projects'],material_lists:['platform.materials','manage_projects'],document_types:['platform.documents','manage_documents'],users:['','manage_company_users'],channels:['apps.channels','manage_channels'],communication:['apps.messaging','send_communications']};
  for(const [key,[capability,permission]]of Object.entries(requirements))if(selected[key]) {
   if(!hasPermission(ctx,permission))throw sandboxError(403,'permission_denied',`You need ${permission} access to generate ${key.replaceAll('_',' ')}.`);
-  if(capability && !await isCapabilityEnabled(ctx.orgId,capability))throw sandboxError(400,'feature_disabled',`Enable ${key.replaceAll('_',' ')} for this organization, or turn its toggle off.`);
+  if(capability && !parsed.data.profile && !await isCapabilityEnabled(ctx.orgId,capability))throw sandboxError(400,'feature_disabled',`Enable ${key.replaceAll('_',' ')} for this organization, or turn its toggle off.`);
  }
  // Durable lease serializes concurrent clicks across development web nodes.
  const leaseId='development_synthetic_data_lease';const prior=await maybe(ctx.orgId,'onboarding_events',leaseId);
@@ -131,6 +133,16 @@ export async function generateSyntheticData(ctx: PlatformAuthContext, raw: unkno
  const results:Record<string,any>={};
  const addCounts=(a:any,b:any):any=>typeof b==='number'?(Number(a)||0)+b:b&&typeof b==='object'?Object.fromEntries(Object.entries(b).map(([k,v])=>[k,addCounts(a?.[k],v)])):b;
  try {
+  if(parsed.data.profile){
+   // A demo company: the company generator owns people, board and settings; the history owns every job,
+   // its documents, schedule, money and activity, and runs on after this request (demo-history/index.ts).
+   const run=async(key:string,fn:()=>Promise<unknown>)=>{try{results[key]={...(await fn() as JsonObject),status:'complete'};}catch(e:any){results[key]={status:'failed',error:String(e.message||'Generation failed')};}};
+   const {profile,trades,wait}=parsed.data;
+   await run('company',async()=>{const {loadCompany}=await import('./demo-history/adapters.js');const c=await loadCompany(ctx,{profile,trades});return {real:c.real,crews:c.crews.length,sales_reps:c.salesReps.length};});
+   await run('history',async()=>{const {startDemoHistory}=await import('./demo-history/index.js');return await startDemoHistory(ctx,{profile,trades,wait:wait===true}) as unknown as JsonObject;});
+   for(const key of Object.keys(selected))if(selected[key]&&!results[key])results[key]={status:'complete',included_in:'profile'};
+   return {organization_id:ctx.orgId,amount:1,profile,trades,results};
+  }
   for(let batch=0;batch<parsed.data.amount;batch++)await withSyntheticBatch(parsed.data.request_id ? `${parsed.data.request_id}:${batch}` : batch?`amount:${batch}`:'',async()=>{
   const run=async(key:string,fn:()=>Promise<unknown>)=>{if(!selected[key])return;try{const value=await fn() as JsonObject;const previous=results[key];results[key]={...addCounts(previous,value),status:previous?.status==='failed'?'failed':'complete',...(previous?.error?{error:previous.error}:{})};}catch(e:any){results[key]={...results[key],status:'failed',error:String(e.message||'Generation failed')};}};
   await run('users',()=>seedRoofingPeople(ctx));
