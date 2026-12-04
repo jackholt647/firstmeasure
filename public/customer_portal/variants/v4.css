@@ -1,2 +1,454 @@
 /* Customer portal style variant 4 (GP-478), loaded over customer_portal.css by boot.js for ?v=4.
- * Scope every rule to html[data-cp-variant="4"]. */
+ * Scope every rule to html[data-cp-variant="4"].
+ *
+ * The staff app's look: a white app bar (company left, project right) with underlined tabs under it, a grey page,
+ * white 12px cards with hairline borders, small uppercase labels. The summary opens on the next steps: one card of
+ * rows with a progress bar (v4.js sets --v4-progress), documents and photos beside it on a desktop and below it on a
+ * phone. The company colour (--cp-primary and friends) marks only what matters: the active tab, the current step,
+ * progress and the main buttons, so any colour works. */
+
+html[data-cp-variant="4"] {
+  --v4-bg: #f0f2f5;
+  --v4-line: #e3e6ea;
+  --v4-line-strong: #d4d8dd;
+  --v4-text: #202124;
+  --v4-muted: #5f6368;
+  --v4-radius: 12px;
+  --v4-banner-h: 30px;
+  --v4-tabs-h: 48px;
+  --v4-pad: 24px;
+  --cp-bg: var(--v4-bg);
+  --cp-border: var(--v4-line);
+  --cp-text: var(--v4-text);
+  --cp-muted: var(--v4-muted);
+}
+html[data-cp-variant="4"] body { background: var(--v4-bg); color: var(--v4-text); -webkit-font-smoothing: antialiased; }
+
+/* ── Preview / guest banners: one slim line ─────────────────────────────────── */
+html[data-cp-variant="4"] .cp-preview-banner {
+  box-sizing: border-box;
+  height: var(--v4-banner-h);
+  min-height: 0;
+  padding: 0 16px;
+  background: #202124;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: var(--v4-banner-h);
+  letter-spacing: 0;
+  text-transform: none;
+}
+html[data-cp-variant="4"] .cp-preview-banner-full,
+html[data-cp-variant="4"] .cp-preview-banner-short { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-cp-variant="4"] .cp-guest-banner { padding: 8px 16px; font-size: 12px; }
+
+/* ── App bar: company and project ──────────────────────────────────────────── */
+html[data-cp-variant="4"] .cp-header {
+  background: #fff;
+  border-bottom: 0;
+}
+html[data-cp-variant="4"] .cp-header-inner {
+  max-width: 1184px;
+  min-height: 64px;
+  padding: 10px var(--v4-pad);
+  gap: 20px;
+}
+html[data-cp-variant="4"] .cp-brand { gap: 12px; }
+html[data-cp-variant="4"] .cp-logo { max-width: 120px; max-height: 38px; border-radius: 8px; }
+html[data-cp-variant="4"] .cp-logo-fallback {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+html[data-cp-variant="4"] .cp-brand strong { font-size: 16px; font-weight: 700; line-height: 1.25; color: var(--v4-text); }
+html[data-cp-variant="4"] .cp-brand span { display: block; font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--v4-muted); }
+html[data-cp-variant="4"] .cp-project-id { gap: 1px; }
+html[data-cp-variant="4"] .cp-project-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--v4-muted); }
+html[data-cp-variant="4"] .cp-project-id strong { font-size: 14px; font-weight: 700; color: var(--v4-text); max-width: 360px; }
+html[data-cp-variant="4"] .cp-project-address { font-size: 12px; font-weight: 500; max-width: 360px; }
+html[data-cp-variant="4"] .cp-project-switch-btn {
+  border: 1px solid var(--v4-line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px 12px;
+}
+html[data-cp-variant="4"] .cp-project-switch-btn:hover { border-color: var(--v4-line-strong); background: #f8f9fa; }
+html[data-cp-variant="4"] .cp-project-menu { border-radius: 12px; border-color: var(--v4-line); box-shadow: 0 12px 32px rgba(32, 33, 36, .14); }
+
+/* ── Tabs: underlined, in the same white band as the app bar, sticky ───────── */
+html[data-cp-variant="4"] .cp-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  width: 100%;
+  max-width: none;
+  min-height: var(--v4-tabs-h);
+  margin: 0;
+  padding: 0 max(var(--v4-pad), calc((100% - 1136px) / 2));
+  gap: 12px;
+  align-items: stretch;
+  border: 0;
+  border-bottom: 1px solid var(--v4-line);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+html[data-cp-variant="4"] .cp-shell.preview .cp-tabs { top: var(--v4-banner-h); }
+html[data-cp-variant="4"] .cp-tabs-list { gap: 4px; align-items: stretch; margin-left: -12px; }
+html[data-cp-variant="4"] .cp-tabs-list button {
+  flex: 0 0 auto;
+  min-width: 0;
+  position: relative;
+  border-radius: 0;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--v4-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  transition: color .15s ease;
+}
+html[data-cp-variant="4"] .cp-tabs-list button::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+}
+html[data-cp-variant="4"] .cp-tabs-list button:hover { color: var(--v4-text); }
+html[data-cp-variant="4"] .cp-tabs-list button.active { background: transparent; color: var(--v4-text); font-weight: 700; }
+html[data-cp-variant="4"] .cp-tabs-list button.active::after { background: var(--cp-primary); }
+html[data-cp-variant="4"] .cp-tabs-list button:focus-visible { outline: 2px solid rgba(var(--cp-primary-rgb), .35); outline-offset: -4px; border-radius: 8px; }
+html[data-cp-variant="4"] .cp-tabs-share {
+  align-self: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--v4-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--v4-muted);
+}
+html[data-cp-variant="4"] .cp-tabs-share:hover { border-color: var(--v4-line-strong); background: #f8f9fa; color: var(--v4-text); }
+
+/* ── Page ──────────────────────────────────────────────────────────────────── */
+html[data-cp-variant="4"] .cp-wrap { max-width: 1184px; padding: 20px var(--v4-pad) 56px; }
+html[data-cp-variant="4"] .cp-tab-panel { min-height: 320px; }
+
+/* Section heads: a plain title and a muted count, no coloured bar. */
+html[data-cp-variant="4"] .cp-section-head { margin: 24px 0 10px; }
+html[data-cp-variant="4"] .cp-section-head h2 {
+  border-left: 0;
+  padding-left: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--v4-text);
+}
+html[data-cp-variant="4"] .cp-section-head span { font-size: 12px; font-weight: 600; color: var(--v4-muted); }
+
+/* ── Summary: the project's people, one slim card ──────────────────────────── */
+html[data-cp-variant="4"] .cp-project-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--v4-line);
+  border-radius: var(--v4-radius);
+  background: #fff;
+}
+/* The header already names the project (v4.js marks a title that only repeats it). */
+html[data-cp-variant="4"] .cp-project-summary.v4-title-in-header > div:first-child { display: none; }
+html[data-cp-variant="4"] .cp-project-summary.v4-title-in-header { justify-content: flex-start; }
+html[data-cp-variant="4"] .cp-project-summary.v4-empty { display: none; }
+html[data-cp-variant="4"] .cp-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--v4-text);
+}
+html[data-cp-variant="4"] .cp-address { margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--v4-muted); }
+html[data-cp-variant="4"] .cp-customer-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+html[data-cp-variant="4"] .cp-customer-card div + div { margin-top: 0; }
+html[data-cp-variant="4"] .cp-customer-card div { min-width: 0; }
+html[data-cp-variant="4"] .cp-customer-card span {
+  margin-bottom: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--v4-muted);
+}
+html[data-cp-variant="4"] .cp-customer-card strong { font-size: 14px; font-weight: 600; color: var(--v4-text); }
+
+html[data-cp-variant="4"] .cp-feedback-card { margin: 0 0 16px; border-radius: var(--v4-radius); padding: 14px 18px; }
+html[data-cp-variant="4"] .cp-feedback-btn { border-radius: 10px; color: var(--cp-on-primary); box-shadow: none; }
+
+/* ── Summary layout: next steps first ──────────────────────────────────────── */
+html[data-cp-variant="4"] .cp-summary-layout {
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 20px;
+}
+html[data-cp-variant="4"] .cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 600px); }
+html[data-cp-variant="4"] .cp-overview {
+  top: calc(var(--v4-tabs-h) + 16px);
+  border: 1px solid var(--v4-line);
+  border-radius: var(--v4-radius);
+  background: #fff;
+  overflow: hidden;
+}
+html[data-cp-variant="4"] .cp-shell.preview .cp-overview { top: calc(var(--v4-banner-h) + var(--v4-tabs-h) + 16px); }
+html[data-cp-variant="4"] .cp-overview-head {
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin: 0;
+  padding: 14px 16px 14px;
+  border-bottom: 1px solid var(--v4-line);
+}
+html[data-cp-variant="4"] .cp-overview-head h2 {
+  border-left: 0;
+  padding-left: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--v4-text);
+}
+html[data-cp-variant="4"] .cp-overview-head span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f3f4;
+  color: var(--v4-muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Progress: the share of steps done (v4.js); an empty track without it. */
+html[data-cp-variant="4"] .cp-overview-head::after {
+  content: "";
+  flex: 1 0 100%;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--cp-primary) var(--v4-progress, 0%), #eceef1 var(--v4-progress, 0%));
+}
+html[data-cp-variant="4"] .cp-step-list { gap: 0; }
+html[data-cp-variant="4"] .cp-step {
+  position: relative;
+  grid-template-columns: 22px minmax(0, 1fr) 10px;
+  gap: 12px;
+  align-items: center;
+  border: 0;
+  border-top: 1px solid var(--v4-line);
+  border-radius: 0;
+  padding: 12px 16px;
+  background: #fff;
+  box-shadow: none;
+  transition: background-color .15s ease;
+}
+html[data-cp-variant="4"] .cp-step:first-child { border-top: 0; }
+html[data-cp-variant="4"] .cp-step:not(:disabled):hover { background: #f8f9fa; box-shadow: none; }
+html[data-cp-variant="4"] .cp-step.current,
+html[data-cp-variant="4"] .cp-step.current:not(:disabled):hover {
+  background: rgba(var(--cp-primary-rgb), .06);
+  box-shadow: inset 3px 0 0 var(--cp-primary);
+}
+html[data-cp-variant="4"] .cp-step:focus-visible { outline: 2px solid rgba(var(--cp-primary-rgb), .4); outline-offset: -2px; }
+/* A chevron on the steps that open something. */
+html[data-cp-variant="4"] .cp-step:not(:disabled)::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid #9aa0a6;
+  border-right: 2px solid #9aa0a6;
+  transform: rotate(45deg);
+  justify-self: start;
+}
+html[data-cp-variant="4"] .cp-step.current::after { border-color: var(--cp-primary-readable); }
+html[data-cp-variant="4"] .cp-step-indicator { width: 20px; height: 20px; margin-top: 0; }
+html[data-cp-variant="4"] .cp-step-copy { gap: 2px; }
+html[data-cp-variant="4"] .cp-step-copy strong { font-size: 14px; font-weight: 600; color: var(--v4-text); }
+html[data-cp-variant="4"] .cp-step-copy small { font-size: 12px; font-weight: 500; }
+html[data-cp-variant="4"] .cp-step.complete .cp-step-copy strong { color: var(--v4-muted); font-weight: 500; }
+html[data-cp-variant="4"] .cp-step.current .cp-step-copy strong { font-weight: 700; }
+html[data-cp-variant="4"] .cp-step:disabled:not(.complete) .cp-step-copy strong { color: var(--v4-muted); }
+
+/* Widgets beside the steps: documents first, then photos, one column. */
+html[data-cp-variant="4"] .cp-summary-layout .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+html[data-cp-variant="4"] .cp-summary-layout .cp-documents-widget { order: -1; }
+html[data-cp-variant="4"] .cp-summary-layout .cp-widget .cp-section-head { margin-top: 0; }
+html[data-cp-variant="4"] .cp-summary-layout .cp-summary-doc-list {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+/* Document cards (summary): a short page preview over a small body. */
+html[data-cp-variant="4"] .cp-summary-doc-card { border-color: var(--v4-line); border-radius: var(--v4-radius); }
+html[data-cp-variant="4"] .cp-summary-doc-card:not(:disabled):hover {
+  border-color: var(--v4-line-strong);
+  box-shadow: 0 4px 16px rgba(32, 33, 36, .08);
+  transform: none;
+}
+html[data-cp-variant="4"] .cp-summary-doc-preview {
+  height: 150px;
+  min-height: 150px;
+  max-height: 150px;
+  padding: 12px 16px 0;
+  background: #f1f3f4;
+  border-bottom-color: var(--v4-line);
+}
+html[data-cp-variant="4"] .cp-summary-doc-preview::after { background: linear-gradient(180deg, rgba(241, 243, 244, 0), rgba(241, 243, 244, .94)); }
+html[data-cp-variant="4"] .cp-summary-doc-preview-fallback { min-height: 126px; padding: 16px; }
+html[data-cp-variant="4"] .cp-summary-doc-preview-fallback i { font-size: 24px; }
+html[data-cp-variant="4"] .cp-summary-doc-body { gap: 4px; padding: 12px 14px; }
+html[data-cp-variant="4"] .cp-summary-doc-top { flex-wrap: wrap; gap: 6px; }
+html[data-cp-variant="4"] .cp-summary-doc-title { font-size: 14px; font-weight: 600; }
+html[data-cp-variant="4"] .cp-summary-doc-meta { font-size: 12px; font-weight: 500; }
+html[data-cp-variant="4"] .cp-summary-doc-cta { font-size: 13px; font-weight: 600; }
+html[data-cp-variant="4"] .cp-summary-doc-badge { font-size: 11px; font-weight: 600; border-radius: 999px; }
+
+/* ── Shared pieces on every tab ────────────────────────────────────────────── */
+html[data-cp-variant="4"] .cp-empty {
+  border: 1px dashed var(--v4-line-strong);
+  border-radius: var(--v4-radius);
+  background: #fff;
+  color: var(--v4-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+html[data-cp-variant="4"] .cp-card,
+html[data-cp-variant="4"] .cp-panel { border-color: var(--v4-line); border-radius: var(--v4-radius); box-shadow: none; }
+html[data-cp-variant="4"] .cp-media-tile { border-radius: 10px; }
+
+/* Schedule: a page title the size of the staff app's, quiet neutral cards. */
+html[data-cp-variant="4"] .cp-schedule-page { gap: 16px; padding-top: 0; }
+html[data-cp-variant="4"] .cp-schedule-header h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; color: var(--v4-text); }
+html[data-cp-variant="4"] .cp-schedule-header p { margin-top: 4px; font-size: 13.5px; font-weight: 500; color: var(--v4-muted); }
+html[data-cp-variant="4"] .cp-schedule-past-toggle { border-color: var(--v4-line); }
+html[data-cp-variant="4"] .cp-schedule-empty { padding: 36px 20px; border: 1px dashed var(--v4-line-strong); border-radius: var(--v4-radius); }
+html[data-cp-variant="4"] .cp-schedule-empty h2 { margin-top: 14px; font-size: 17px; font-weight: 700; }
+html[data-cp-variant="4"] .cp-schedule-event-card { border-color: var(--v4-line); border-radius: var(--v4-radius); box-shadow: none; }
+html[data-cp-variant="4"] .cp-schedule-event-card:hover { transform: none; border-color: var(--v4-line-strong); box-shadow: 0 4px 16px rgba(32, 33, 36, .08); }
+html[data-cp-variant="4"] .cp-schedule-disclaimer { border-color: var(--v4-line); border-radius: var(--v4-radius); background: #fff; }
+html[data-cp-variant="4"] .cp-schedule-disclaimer > span { box-shadow: none; background: rgba(var(--cp-primary-rgb), .08); }
+
+/* Documents and payments: the same hairline cards. */
+html[data-cp-variant="4"] .cp-doc-card { border-color: var(--v4-line); border-radius: var(--v4-radius); }
+html[data-cp-variant="4"] .cp-doc-card:hover { border-color: var(--v4-line-strong); }
+html[data-cp-variant="4"] .cp-doc-card.active { border-color: var(--cp-primary); box-shadow: inset 0 0 0 1px var(--cp-primary); }
+html[data-cp-variant="4"] .cp-doc-card-type { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; }
+html[data-cp-variant="4"] .cp-doc-card strong { font-weight: 600; color: var(--v4-text); }
+html[data-cp-variant="4"] .cp-doc-task-panel { border-color: var(--v4-line); border-radius: var(--v4-radius); box-shadow: none; }
+html[data-cp-variant="4"] .cp-doc-task-head span { font-size: 14px; font-weight: 700; color: var(--v4-text); }
+html[data-cp-variant="4"] .cp-payment-table { border-color: var(--v4-line); border-radius: var(--v4-radius); }
+/* "Past payments" under the Payments head: a small label, not a second title. */
+html[data-cp-variant="4"] .cp-payment-section h3 {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--v4-muted);
+}
+
+/* ── Phones and narrow windows ─────────────────────────────────────────────── */
+@media (max-width: 960px) and (min-width: 761px) {
+  html[data-cp-variant="4"] .cp-summary-layout { grid-template-columns: minmax(280px, 320px) minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  html[data-cp-variant="4"] { --v4-banner-h: 28px; --v4-tabs-h: 46px; --v4-pad: 16px; }
+  /* App bar: logo, company, and the project on a second line (a single project too). */
+  html[data-cp-variant="4"] .cp-header-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 1px;
+    align-items: center;
+    min-height: 0;
+    padding: 10px var(--v4-pad);
+  }
+  html[data-cp-variant="4"] .cp-brand { display: contents; }
+  html[data-cp-variant="4"] .cp-brand > .cp-logo,
+  html[data-cp-variant="4"] .cp-brand > .cp-logo-fallback { grid-row: 1 / span 2; align-self: center; }
+  html[data-cp-variant="4"] .cp-brand > div:not(.cp-logo-fallback) { grid-column: 2; min-width: 0; align-self: end; }
+  html[data-cp-variant="4"] .cp-brand strong { font-size: 15px; }
+  html[data-cp-variant="4"] .cp-brand span { display: none; }
+  html[data-cp-variant="4"] .cp-logo { max-width: 96px; max-height: 36px; }
+  html[data-cp-variant="4"] .cp-logo-fallback { width: 36px; height: 36px; font-size: 15px; }
+  html[data-cp-variant="4"] .cp-header-actions,
+  html[data-cp-variant="4"] .cp-header-actions.cp-single-project {
+    display: flex;
+    grid-column: 2;
+    align-self: start;
+    width: auto;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+  html[data-cp-variant="4"] .cp-project-id {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+  }
+  html[data-cp-variant="4"] .cp-project-eyebrow { display: none; }
+  html[data-cp-variant="4"] .cp-project-id strong { flex: 0 1 auto; max-width: none; font-size: 12.5px; font-weight: 600; color: var(--v4-muted); }
+  html[data-cp-variant="4"] .cp-project-address { flex: 1 1 0; max-width: none; font-size: 12.5px; }
+  html[data-cp-variant="4"] .cp-project-address::before { content: "·"; margin-right: 6px; }
+  html[data-cp-variant="4"] .cp-project-switch { width: 100%; }
+  html[data-cp-variant="4"] .cp-project-switch-btn { width: 100%; border: 0; padding: 0; background: none; gap: 8px; }
+  html[data-cp-variant="4"] .cp-project-switch-btn:hover { background: none; }
+
+  html[data-cp-variant="4"] .cp-tabs { padding: 0 6px 0 var(--v4-pad); gap: 6px; box-shadow: none; }
+  html[data-cp-variant="4"] .cp-tabs-list { gap: 2px; margin-left: -10px; }
+  html[data-cp-variant="4"] .cp-tabs-list button { flex: 0 0 auto; min-width: 0; padding: 0 10px; font-size: 14px; }
+  html[data-cp-variant="4"] .cp-tabs-share { flex-basis: 36px; margin-right: 4px; }
+
+  html[data-cp-variant="4"] .cp-wrap { padding: 0 0 40px; }
+  html[data-cp-variant="4"] .cp-tab-panel { padding: 0 var(--v4-pad); }
+  html[data-cp-variant="4"] .cp-tab-panel > :first-child { margin-top: 14px; }
+
+  html[data-cp-variant="4"] .cp-project-summary { gap: 10px 24px; margin-bottom: 14px; padding: 12px 14px; }
+  html[data-cp-variant="4"] .cp-project-summary .cp-title { font-size: 18px; }
+  html[data-cp-variant="4"] .cp-project-summary .cp-address { font-size: 13px; }
+  html[data-cp-variant="4"] .cp-project-summary .cp-customer-card { margin-top: 0; padding: 0; gap: 8px 20px; }
+  html[data-cp-variant="4"] .cp-customer-card strong { font-size: 13.5px; }
+
+  html[data-cp-variant="4"] .cp-summary-layout,
+  html[data-cp-variant="4"] .cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  html[data-cp-variant="4"] .cp-overview { position: static; }
+  html[data-cp-variant="4"] .cp-step { padding: 12px 14px; min-height: 56px; }
+  html[data-cp-variant="4"] .cp-schedule-header h1 { font-size: 22px; }
+
+  /* Documents: a sideways row of cards, the next one peeking in. */
+  html[data-cp-variant="4"] .cp-summary-layout .cp-summary-doc-list {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(220px, 72%);
+    gap: 10px;
+    margin: 0 calc(-1 * var(--v4-pad));
+    padding: 0 var(--v4-pad) 4px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 var(--v4-pad);
+    scrollbar-width: none;
+  }
+  html[data-cp-variant="4"] .cp-summary-layout .cp-summary-doc-list::-webkit-scrollbar { display: none; }
+  html[data-cp-variant="4"] .cp-summary-layout .cp-summary-doc-card { scroll-snap-align: start; }
+}
