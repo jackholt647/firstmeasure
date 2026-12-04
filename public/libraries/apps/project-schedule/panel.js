@@ -5903,8 +5903,10 @@
       events: calendarEvents,
       drafts: calendarDrafts,
       activeDraftId: calendarActiveDraftId,
+      // While an item is chosen in the strip, a click on a day places it
+      // there, or moves it there when it is already on the calendar.
       allowCreate: materialScheduleModeActive
-        ? !!materialEvent && !materialEventIsScheduled(materialEvent) && canEditSchedule()
+        ? !!materialEvent && canEditSchedule()
         : (canEditSchedule() && workScheduleModeActive && !activeWorkDraft()?.event_id) || allowProjectMobileCreate || clickToCreate,
       allowEdit: canEditSchedule(),
       allowAssign: canEditSchedule(),
@@ -6021,6 +6023,8 @@
       onDraftSelect(draft, meta = {}){
         if (!draft?.id) return;
         if (draftIsMaterial(draft)) {
+          // A click on the sample that follows the pointer places it there.
+          if (materialScheduleModeActive && materialScheduleDraft?.__hover) { saveMaterialScheduleDraft(materialScheduleDraft); return; }
           renderScheduleLeft();
           return;
         }
