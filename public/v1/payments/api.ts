@@ -69,6 +69,7 @@ import {
 } from "./invoices.js";
 import { OPENAI_FILE_INPUT_LIMIT_BYTES } from "./receipt_extraction.js";
 import { renderPaymentReceiptPdf } from "./payment_receipts.js";
+import { attachPaymentFile, PAYMENT_ATTACHMENT_MAX_BYTES, paymentAttachmentUploadSchema, readPaymentAttachmentFile } from "./payment_attachments.js";
 import {
   actOnReimbursementRequest,
   listReimbursementRequests,
@@ -242,6 +243,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       uninvoiced: "/organizations/:orgId/uninvoiced",
       payments: "/organizations/:orgId/payments",
       refunds: "/organizations/:orgId/payments/:paymentId/refunds",
+      paymentAttachments: "/organizations/:orgId/payments/:paymentId/attachments",
       paymentIntents: "/organizations/:orgId/payment-intents",
       payables: "/organizations/:orgId/payables",
       disbursements: "/organizations/:orgId/disbursements",
@@ -841,6 +843,28 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     await requirePlatformAuth(request, { orgId, permission: "view_projects" });
     const payment = await readPayment(orgId, getParam(request.params, "paymentId"));
     return { ok: true, payment };
+  });
+
+  // A receipt or invoice that goes with a payment (GP-481, payment_attachments.ts).
+  app.post("/organizations/:orgId/payments/:paymentId/attachments", { bodyLimit: Math.ceil(PAYMENT_ATTACHMENT_MAX_BYTES * 4 / 3) + 64 * 1024 }, async (request, reply) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    await requireMoneyFeature(orgId, "take_payment", "Taking payments");
+    const body = paymentAttachmentUploadSchema.parse(request.body ?? {});
+    const result = await attachPaymentFile(orgId, getParam(request.params, "paymentId"), body, ctx);
+    reply.code(201);
+    return { ok: true, ...result };
+  });
+
+  app.get("/organizations/:orgId/payments/:paymentId/attachments/:mediaId", async (request, reply) => {
+    const orgId = getParam(request.params, "orgId");
+    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    const file = await readPaymentAttachmentFile(orgId, getParam(request.params, "paymentId"), getParam(request.params, "mediaId"));
+    reply.header("Content-Type", file.contentType || "application/octet-stream");
+    reply.header("Content-Disposition", `inline; filename="${safeDownloadName(file.fileName)}"`);
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Cache-Control", "private, no-store");
+    return reply.send(file.bytes);
   });
 
   app.post("/organizations/:orgId/payments/:paymentId/refunds", async (request, reply) => {
