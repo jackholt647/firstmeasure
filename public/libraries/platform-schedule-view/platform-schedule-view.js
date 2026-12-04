@@ -2769,6 +2769,12 @@
     return dayBandRange(range);
   }
 
+  // The current-time line's minute tick and resize observer (GP-515).
+  function stopNowLine(container){
+    try { container.__prsNowTimer?.stop?.(); } catch {}
+    container.__prsNowTimer = null;
+  }
+
   function renderProjectRangeScheduler(container, options = {}){
     if (!container) return;
     // A page turned by a swipe hands its preview to this render (GP-41); an
@@ -2778,10 +2784,7 @@
     container.__prsSwipeHeld?.();
     const listenerSignal = resetContainerListeners(container);
     setContainerKeyHandler(container, null);
-    if (container.__prsNowTimer) {
-      clearInterval(container.__prsNowTimer);
-      container.__prsNowTimer = null;
-    }
+    stopNowLine(container);
     injectCss();
     const Scheduling = options.Scheduling || root.PlatformScheduling;
     const mode = ['list','day','4day','week','month'].includes(options.mode) ? options.mode : 'month';
@@ -3418,33 +3421,48 @@
         scheduleViewports.set(viewportMemoryKey, { top:surfaceNode.scrollTop, left:surfaceNode.scrollLeft, spacer:monthRevealSpacer(surfaceNode) });
       }, { passive:true, signal:listenerSignal });
     }
-    // Current-time line across today's column in Day / 4 Day / Week.
+    // Current-time line across today's column in Day / 4 Day / Week. It is
+    // drawn only while its slot has a size: a grid rendered unseen (a hidden
+    // tab, the spare project frame, a minimized window) reads every offset as
+    // 0, which left a lone red dot on the 12 AM row (GP-515). The grid's
+    // resize observer draws it once the layout is real, and again when the
+    // columns change width.
     const paintNowLine = () => {
       const grid = container.querySelector('.prs-time-body');
       if (!grid || !grid.isConnected) return false;
-      grid.querySelectorAll('.prs-now-line').forEach((node) => node.remove());
+      const lines = [...grid.querySelectorAll('.prs-now-line')];
       const now = new Date();
       const nowMinute = now.getHours() * 60 + now.getMinutes();
-      if (nowMinute < workStart || nowMinute >= workEnd) return true;
       const rowMinute = workStart + Math.floor((nowMinute - workStart) / renderSlotMinutes) * renderSlotMinutes;
-      const slot = grid.querySelector(`.prs-slot[data-prs-date="${dateKey(now)}"][data-prs-time="${timeString(rowMinute)}"]`);
-      if (!slot) return true;
-      const line = document.createElement('div');
-      line.className = 'prs-now-line';
-      line.setAttribute('aria-hidden', 'true');
-      line.style.left = `${slot.offsetLeft}px`;
-      line.style.width = `${slot.offsetWidth}px`;
-      line.style.top = `${slot.offsetTop + ((nowMinute - rowMinute) / renderSlotMinutes) * slot.offsetHeight - 1}px`;
-      grid.appendChild(line);
+      const slot = nowMinute >= workStart && nowMinute < workEnd
+        ? grid.querySelector(`.prs-slot[data-prs-date="${dateKey(now)}"][data-prs-time="${timeString(rowMinute)}"]`)
+        : null;
+      const width = slot ? slot.offsetWidth : 0;
+      const height = slot ? slot.offsetHeight : 0;
+      if (!width || !height) {
+        lines.forEach((node) => node.remove());
+        return true;
+      }
+      lines.slice(1).forEach((node) => node.remove());
+      let line = lines[0];
+      if (!line) {
+        line = document.createElement('div');
+        line.className = 'prs-now-line';
+        line.setAttribute('aria-hidden', 'true');
+        grid.appendChild(line);
+      }
+      const place = { left:`${slot.offsetLeft}px`, width:`${width}px`, top:`${slot.offsetTop + ((nowMinute - rowMinute) / renderSlotMinutes) * height - 1}px` };
+      Object.entries(place).forEach(([key, value]) => { if (line.style[key] !== value) line.style[key] = value; });
       return true;
     };
     if (!['list','month'].includes(mode) && paintNowLine()) {
-      container.__prsNowTimer = setInterval(() => {
-        if (!paintNowLine()) {
-          clearInterval(container.__prsNowTimer);
-          container.__prsNowTimer = null;
-        }
-      }, 60000);
+      const tick = () => { if (!paintNowLine()) stopNowLine(container); };
+      const attention = root.PlatformAttention;
+      const timer = attention?.every ? attention.every(60000, tick) : { stop:clearInterval.bind(null, setInterval(tick, 60000)) }; // PlatformAttention fallback
+      const grid = container.querySelector('.prs-time-body');
+      const observer = typeof ResizeObserver === 'function' && grid ? new ResizeObserver(() => paintNowLine()) : null;
+      observer?.observe(grid);
+      container.__prsNowTimer = { stop(){ timer.stop(); observer?.disconnect(); } };
     }
     container.querySelectorAll('[data-prs-nav]').forEach((btn) => btn.addEventListener('click', () => {
       const delta = Number(btn.dataset.prsNav || 0);
@@ -3885,8 +3903,7 @@
       const host = peek?.host;
       if (!host) return;
       try { host.__prsListenerAbort?.abort?.(); } catch {}
-      if (host.__prsNowTimer) clearInterval(host.__prsNowTimer);
-      host.__prsNowTimer = null;
+      stopNowLine(host);
       setContainerKeyHandler(host, null);
       host.remove();
     };
