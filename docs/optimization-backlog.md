@@ -408,7 +408,7 @@ contacts. (docs/architecture/contacts.md)
 
 **Today.** A CRM query (`crm/records.ts`, `crm/views.ts` `runQuery`) reads every project, plan, contact link and user
 of the organization, builds a row for each, then filters, sorts and groups in memory; the opportunities collection
-also reads every open actionable node for next follow-ups, every result for last touch, and (`crm/funnel.ts`
+also reads every open actionable node for next follow-ups, every active node for days in stage, every result for last touch, and (`crm/funnel.ts`
 `projectMilestones`) every work event of the funnel's types, plus every node when a step names a scope step. The rail
 counts run one such query per pinned view, and the funnel report builds the whole opportunities collection.
 

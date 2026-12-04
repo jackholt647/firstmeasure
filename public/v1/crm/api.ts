@@ -45,7 +45,10 @@ export async function collectionFor(ctx: PlatformAuthContext | null, orgId: stri
   if (collection === "contacts") return contactRows(src, ctx);
   if (collection === "follow_ups") return followUpRows(src, ctx);
   if (collection === "appointments") return appointmentRows(src, ctx);
-  const [catalog, touches, nodes] = await Promise.all([readSourceCatalog(orgId), lastResults(orgId), listNodeRecords(orgId, { actionable: true, open_only: true })]);
+  const [catalog, touches, nodes, active] = await Promise.all([readSourceCatalog(orgId), lastResults(orgId), listNodeRecords(orgId, { actionable: true, open_only: true }), listNodeRecords(orgId, { status: "active" })]);
+  // When each plan reached the stage it is in (days in stage, GP-521), keyed by plan and stage.
+  const stageEntered = new Map<string, string>();
+  for (const node of active) if (text(node.terminology_key).endsWith("stage") && text(node.started_at || node.ready_at)) stageEntered.set(`${text(node.plan_id)}:${text(node.template_node_id)}`, text(node.started_at || node.ready_at));
   const followUps = new Map<string, string>();
   for (const node of nodes.filter(isFollowUpWorkNode)) {
     const at = text(node.due_at), projectId = text(node.project_id);
@@ -53,7 +56,7 @@ export async function collectionFor(ctx: PlatformAuthContext | null, orgId: stri
   }
   const funnel = options.withMilestones !== false ? await readFunnel(orgId) : null;
   const milestones = funnel ? milestoneFields(await projectMilestones(orgId, funnel)) : undefined;
-  const result = await opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones });
+  const result = await opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones, stageEntered });
   if (funnel) for (const m of funnel.milestones) result.fields.push({ key: `milestone.${m.id}`, label: m.label, term: m.term || undefined, type: "date", group: "funnel", groupable: false });
   return result;
 }

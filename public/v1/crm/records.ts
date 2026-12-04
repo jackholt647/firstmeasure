@@ -149,7 +149,7 @@ export function leadState(project: JsonObject) {
   return "closed";
 }
 
-export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { milestones?: Map<string, JsonObject>; sources?: Map<string, JsonObject>; followUps?: Map<string, string>; touches?: Map<string, string> } = {}): Promise<CollectionResult> {
+export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { milestones?: Map<string, JsonObject>; sources?: Map<string, JsonObject>; followUps?: Map<string, string>; touches?: Map<string, string>; stageEntered?: Map<string, string> } = {}): Promise<CollectionResult> {
   const access = rowAccess(ctx);
   const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
   const now = Date.now();
@@ -192,7 +192,8 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       stage_id: text(plan?.template_id) && text(instance.stage_id) ? `${text(plan?.template_id)}:${text(instance.stage_id)}` : "",
       stage_title: text(instance.stage_title), plan_id: text(plan?.id),
       // In its stage since the plan reached it (the work projection) or, with no scope yet, since it came in.
-      stage_entered_at: text(plan?.template_id) ? text(instance.stage_entered_at || instance.manually_set_at) : text(project.created_at),
+      // A stage set by hand counts from when it was set; otherwise from the stage node (stageEntered) or the projection.
+      stage_entered_at: text(plan?.template_id) ? text(instance.manually_set_at || extras.stageEntered?.get(`${text(plan?.id)}:${text(instance.stage_id)}`) || instance.stage_entered_at) : text(project.created_at),
       source_kind: text(lead.kind || project.source), source_provider: text(lead.provider),
       source_id: sourceId, source_channel: text(source?.channel), referrer_contact_id: text(lead.referrer_contact_id),
       value_cents: proposalValue(project),
