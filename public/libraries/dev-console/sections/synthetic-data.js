@@ -73,7 +73,20 @@ function demoHistoryNote(root, dev, T) {
       : history.status === 'failed' ? T('dc_demo_history_failed', 'Demo history stopped: {error}').replace('{error}', history.error || '')
       : history.status === 'complete' ? T('dc_demo_history_done', 'Demo history written: {count} projects').replace('{count}', String(history.total)) : '';
     note.hidden = !text;
-    if (note.textContent !== text) note.textContent = text;
+    if (note.firstChild?.textContent === text) return;
+    const line = document.createElement('span'); line.textContent = text;
+    note.replaceChildren(line);
+    // A stopped run (a dev release restarts its worker) resumes where it stopped.
+    if (history.status === 'failed') {
+      const resume = document.createElement('button'); resume.type = 'button'; resume.className = 'fm-dc-btn'; resume.style.marginLeft = '8px';
+      resume.textContent = T('dc_demo_history_resume', 'Resume');
+      resume.onclick = async () => {
+        resume.disabled = true;
+        await dev('/demo-history/resume', { method: 'POST', body: {} }).catch(() => null);
+        if ((await tick()) === 'running' && window.PlatformAttention?.every) { poll?.stop(); poll = window.PlatformAttention.every(3000, tick); }
+      };
+      note.append(resume);
+    }
   };
   const tick = async () => {
     if (!root.isConnected) { poll?.stop(); return; }

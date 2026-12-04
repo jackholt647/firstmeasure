@@ -96,6 +96,12 @@ export const registerSignupSandboxApi: FastifyPluginAsync = async (app) => {
     await (await import("../development/synthetic-data.js")).requireDevelopmentOrganization(ctx);
     return { ok: true, history: await (await import("../development/demo-history/index.js")).demoHistoryStatus(ctx.orgId) };
   });
+  // Resume a demo history that stopped (a dev release restarts the web service and its worker with it).
+  app.post("/development/demo-history/resume", { config: { access: "customer" } }, async (request) => {
+    const ctx = await requirePlatformAuth(request, { permission: "manage_company_settings", csrf: true });
+    await (await import("../development/synthetic-data.js")).requireDevelopmentOrganization(ctx);
+    return { ok: true, history: await (await import("../development/demo-history/index.js")).resumeDemoHistory(ctx) };
+  });
   // The dev console's Leads section: made-up leads sent through receiveLead, as real ones arrive.
   app.get("/development/synthetic-leads", async (request) => {
     const ctx = await requirePlatformAuth(request, { permission: "manage_company_settings" });

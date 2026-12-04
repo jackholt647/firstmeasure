@@ -11,6 +11,8 @@ export interface DemoHistoryStatus {
   now?: number; pid?: number; profile?: string; trades?: JsonObject;
   /** The run's lease: which run, on which host, and when its worker last said it was alive (real time). */
   run_id?: string; host?: string; heartbeat_at?: string;
+  /** The company's ids from demo-company, kept so a resumed run never sets the company up again. */
+  company?: JsonObject;
   checkpoints?: Record<string, string[]>; error?: string; result?: unknown;
 }
 

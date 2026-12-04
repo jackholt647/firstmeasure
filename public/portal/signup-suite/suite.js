@@ -1409,17 +1409,25 @@
     // instance view says how far it is: one line, patched in place, polled every few seconds while the page is seen,
     // stopping once the run is over or the line is gone.
     function demoHistoryNode(id) {
-        const node = el('span', 'ss-demo-history', 'Checking…');
+        const node = el('span', 'ss-demo-history');
+        node.appendChild(el('span', '', 'Checking…'));
         const describe = (h) => h.status === 'running' ? `Building… ${h.done}/${h.total || '…'} projects`
             : h.status === 'complete' ? `${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}`
-            : h.status === 'failed' ? `Stopped: ${h.error || 'unknown error'} (launching again resumes it)` : 'None';
+            : h.status === 'failed' ? `Stopped: ${h.error || 'unknown error'} (Resume continues it)` : 'None';
         const tick = async () => {
             if (!node.isConnected && node.dataset.started) return;
             node.dataset.started = '1';
             let history = { status: 'idle' };
             try { history = (await api(`/instances/${encodeURIComponent(id)}/demo-history`)).history || history; } catch (_) { /* keep the last line */ }
             const text = describe(history);
-            if (node.textContent !== text) node.textContent = text;
+            if (node.firstChild?.textContent !== text) {
+                node.replaceChildren(el('span', '', text));
+                // A stopped run (a dev release restarts its worker) resumes where it stopped.
+                if (history.status === 'failed') node.appendChild(button('Resume', '', () => guarded(async () => {
+                    await api(`/instances/${encodeURIComponent(id)}/demo-history/resume`, { method: 'POST', body: {} });
+                    tick();
+                }), 'fa-rotate-right'));
+            }
             if (history.status !== 'running') return;
             const next = () => { if (!node.isConnected) return; if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; } tick(); };
             setTimeout(next, 4000);
