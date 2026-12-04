@@ -124,13 +124,23 @@ class HistoryRun {
       const keys: StageKey[] = ['first_call', 'appointment', 'proposal', 'signed', 'scheduled', 'in_production', 'completed'];
       keys.forEach((key, i) => { const id = stages[Math.min(stages.length - 1, Math.round(i * (stages.length - 1) / (keys.length - 1)))]; if (id) this.stageIds[key] = id; });
     }
-    const { readFile } = await import('node:fs/promises');
+    // The job photos are the portal's sample exterior shots. This module runs from source (public/v1/development/...)
+    // or from the build (public/v1/dist/development/...), so look for public/portal from each ancestor.
+    const { readFile, access } = await import('node:fs/promises');
     const { fileURLToPath } = await import('node:url');
-    const dir = fileURLToPath(new URL('../../../portal/samples/full-exterior/', import.meta.url));
+    const path = await import('node:path');
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const roots = [1, 2, 3, 4, 5].map(up => path.resolve(here, ...Array(up).fill('..'))).concat([process.cwd(), path.resolve(process.cwd(), '..')]);
+    let dir = '';
+    for (const root of roots) {
+      const candidate = path.join(root, 'portal', 'samples', 'full-exterior');
+      if (await access(path.join(candidate, 'front.jpg')).then(() => true, () => false)) { dir = candidate; break; }
+    }
     for (const name of ['front.jpg', 'back.jpg', 'front-left.jpg', 'back-right.jpg', 'left.jpg', 'front-right.jpg']) {
-      const bytes = await readFile(dir + name).catch(() => null);
+      const bytes = dir ? await readFile(path.join(dir, name)).catch(() => null) : null;
       if (bytes) this.photos.push(bytes);
     }
+    if (!this.photos.length) this.failures['photos.samples'] = { count: 1, first: `No sample job photos found from ${here}.` };
   }
 
   /** Writes as a member of the company. Sub-users have no login: the owner's access, their name. */
