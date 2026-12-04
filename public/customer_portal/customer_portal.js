@@ -75,7 +75,7 @@
       if (!text.startsWith('#')) text = `#${text}`;
       if (/^#[0-9A-Fa-f]{6}$/.test(text)) return text.toUpperCase();
     }
-    return '#2563EB';
+    return '#D93025';
   }
   function readableOnWhite(hex){
     const { r, g, b } = hexToRgb(hex);
