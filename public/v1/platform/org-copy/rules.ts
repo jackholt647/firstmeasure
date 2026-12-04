@@ -145,10 +145,13 @@ export const TABLE_RULES: Record<string, TableRule> = {
   ...group({ copy: "global", why: "Platform-wide flag console audit and keys." } as TableRule, ["feature_flag_audit", "feature_flag_keys"]),
   ...group({ copy: "global", why: "The platform config library." } as TableRule, ["config_library_heads", "config_library_revisions", "config_library_meta", "config_library_assets", "config_library_keys"]),
 
-  // FirstMeasure orders: keyed by project id across every organization, with report files in object storage by
-  // project id. A copy would need new order ids and file copies; demo companies have none.
-  ...group({ copy: "unsupported", why: "FirstMeasure orders and their report files are keyed by order id across every organization." } as TableRule, ["projects", "project_queue_events", "firstmeasure_import_projects"]),
-  firstmeasure_artifact_catalog: { copy: "unsupported", why: "FirstMeasure report files, by order.", where: "project_id IN (SELECT id FROM projects WHERE organization_id = :org)" },
+  // FirstMeasure orders (measurement reports): keyed by order id across every organization, so the copy's orders get
+  // new ids through the one mapping (project links, datasets, report URLs and the manifests all follow), and their
+  // files under `projects/<order id>/` are copied to the new ids (ORDER_OBJECTS).
+  projects: { copy: "copy", note: "The organization's FirstMeasure orders, with new order ids." },
+  project_queue_events: { copy: "copy", where: "project_id IN (SELECT id FROM projects WHERE organization_id = :org)", note: "Each order's queue history." },
+  firstmeasure_artifact_catalog: { copy: "copy", where: "project_id IN (SELECT id FROM projects WHERE organization_id = :org)", note: "What each order's file listing holds; the files are copied with it." },
+  firstmeasure_import_projects: { copy: "skip", why: "Which orders a cluster import run brought in: bookkeeping of that run, not the organization's." },
   ...group({ copy: "global", why: "FirstMeasure's queue, locks, workers and migrations." } as TableRule, ["firstmeasure_jobs", "firstmeasure_locks", "firstmeasure_worker_heartbeats", "firstmeasure_migration_state", "firstmeasure_schema_migrations", "firstmeasure_clone_runs", "firstmeasure_data_environment", "project_queue_counters", "project_index_meta", "project_search", "artifact_sync_files", "artifact_sync_runs"]),
 
   // Staff (FirstMate's own) data.
@@ -172,3 +175,10 @@ export const OBJECT_PREFIXES = [
   { key: "platform/organizations/:org/media/", local: "platform:organizations/:org/media", why: "Photos, logos, documents and sealed PDFs." },
   { key: "communications/call-recordings/:org/", local: "messaging:call-recordings/:org", why: "Call recordings." }
 ];
+
+/**
+ * Each FirstMeasure order's files (report PDFs, the drawn model, saved editor state, aerial images, the manifest
+ * mirror), by order id: copied to the copy's new order id, with the ids inside its JSON and XML rewritten. `projects`
+ * rows of the organization name the orders.
+ */
+export const ORDER_OBJECTS = { key: "projects/:id/", local: "firstmeasure:projects/:id", rewrite: /\.(json|xml)$/i, why: "Measurement report files." };

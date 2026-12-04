@@ -590,10 +590,12 @@ export async function deleteSharedObject(keyValue: string) {
 }
 
 /**
- * Every shared object under one logical prefix (`platform/organizations/<org>/media/`), copied server-side to another
- * prefix: copying an organization (platform/org-copy). The source objects are only read. Returns how many were copied.
+ * Every shared object under one logical prefix (`platform/organizations/<org>/media/`, `projects/<order id>/`), copied
+ * server-side to another prefix: copying an organization (platform/org-copy). The source objects are only read. A
+ * file `rewrite` matches (JSON, XML) is read and written again with its text rewritten; every other object is a
+ * server-side copy. Returns how many were copied.
  */
-export async function copySharedObjectPrefix(fromPrefix: string, toPrefix: string, concurrency = 24) {
+export async function copySharedObjectPrefix(fromPrefix: string, toPrefix: string, concurrency = 24, rewrite?: { test: (key: string) => boolean; apply: (text: string) => string }) {
   const from = objectKeyForPrefix(sharedPrefix(), fromPrefix) + "/";
   const to = objectKeyForPrefix(sharedPrefix(), toPrefix) + "/";
   const keys: string[] = [];
@@ -607,7 +609,14 @@ export async function copySharedObjectPrefix(fromPrefix: string, toPrefix: strin
   const worker = async () => {
     while (next < keys.length) {
       const key = keys[next++]!;
-      await client().send(new CopyObjectCommand({ Bucket: env.spacesBucket, CopySource: `${env.spacesBucket}/${key.split("/").map(encodeURIComponent).join("/")}`, Key: to + key.slice(from.length) }));
+      const destination = to + key.slice(from.length);
+      if (rewrite?.test(key)) {
+        const response = await client().send(new GetObjectCommand({ Bucket: env.spacesBucket, Key: key }));
+        const text = Buffer.from(await response.Body!.transformToByteArray()).toString("utf8");
+        await client().send(new PutObjectCommand({ Bucket: env.spacesBucket, Key: destination, Body: Buffer.from(rewrite.apply(text), "utf8"), ContentType: response.ContentType || "application/octet-stream" }));
+      } else {
+        await client().send(new CopyObjectCommand({ Bucket: env.spacesBucket, CopySource: `${env.spacesBucket}/${key.split("/").map(encodeURIComponent).join("/")}`, Key: destination }));
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, keys.length) }, worker));

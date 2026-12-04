@@ -24,6 +24,19 @@ test("an organization copies exactly into a new one, with new logins, and shares
   const history = await generateDemoHistory(ctx, { limit: Number(process.env.DEMO_LIMIT || 12), concurrency: 1 });
   console.log("BUILT", Math.round((Date.now() - built) / 1000) + "s", "failures", JSON.stringify(history.failures).slice(0, 600));
 
+  // A FirstMeasure order on one project, as demo-reports attaches one: the order owned by the organization, its files
+  // (the saved editor state names the order), and the project's link with the report URLs.
+  const fm = await import("../firstmeasure/storage.js");
+  const storageEarly = await import("../platform/storage.js");
+  const orderId = "a1b2c3d4e5f6a7b8c9d0e1f200000000";
+  const linkedProject = (await storageEarly.listDocuments(ctx.orgId, "projects"))[0]!;
+  await fm.createProject({ id: orderId, address: "1 Copy Test Way, Cincinnati, OH", project_type: "residential", lat: 39.1, lng: -84.5, organization_ref: { id: ctx.orgId }, owner_ref: { id: ctx.userId, email: ctx.identity?.email || "" }, issuer: { name: "Owner", email: ctx.identity?.email || "" }, status: "development_copying", report_mode: "full" });
+  const reportPdf = Buffer.from("%PDF-1.4 copy test report");
+  await fm.saveArtifact(orderId, "Report.pdf", reportPdf);
+  await fm.saveArtifact(orderId, "pdf_state.json", JSON.stringify({ folderId: orderId, pages: [] }));
+  const reportUrl = `/v1/firstmeasure/projects/${orderId}/artifacts/Report.pdf`;
+  await storageEarly.upsertDocument(ctx.orgId, "projects", { id: String(linkedProject.id), data: { ...(linkedProject.data as Record<string, unknown>), measurement_project_id: orderId, measurement_project: { id: orderId, folder: orderId, status: "completed", report_url: reportUrl }, report_url: reportUrl } }, { replace: true });
+
   const { copyOrganization, deleteOrganizationData } = await import("../platform/org-copy/copy.js");
   const { TABLE_RULES, COLLECTION_RULES } = await import("../platform/org-copy/rules.js");
   const { hashPassword, loginPlatformIdentity } = await import("../platform/auth.js");
@@ -108,6 +121,23 @@ test("an organization copies exactly into a new one, with new logins, and shares
   if (ledger.n) assert.equal((await verifyLedgerFrom(Number(ledger.seq))).ok, true, "the ledger verifies with the copy's entries");
   console.log("SIGNING packages", packages.length, "signed", signed, "ledger entries", ledger.n);
 
+  // FirstMeasure orders: the copy's order has a new id, belongs to the copy, its link and URLs follow, its files are its
+  // own (the saved state names the new order), and the source's order is untouched.
+  const copiedOrders = (await queryPostgres("SELECT id, manifest_json FROM projects WHERE organization_id = $1", [target])).rows;
+  assert.equal(copiedOrders.length, (await queryPostgres("SELECT id FROM projects WHERE organization_id = $1", [source])).rows.length);
+  const newOrder = String(copiedOrders.find((row) => row.manifest_json.address === "1 Copy Test Way, Cincinnati, OH")?.id || "");
+  assert.match(newOrder, /^[0-9a-f]{32}$/);
+  assert.notEqual(newOrder, orderId);
+  assert.equal(((await fm.readManifest(newOrder)) as Record<string, any>).organization_ref.id, target);
+  const link = (await storage.readDocument(target, "projects", String(linkedProject.id))).data as Record<string, any>;
+  assert.equal(link.measurement_project_id, newOrder);
+  assert.equal(link.report_url, `/v1/firstmeasure/projects/${newOrder}/artifacts/Report.pdf`);
+  assert.deepEqual((await fm.readArtifact(newOrder, "Report.pdf")).content, reportPdf);
+  assert.equal(JSON.parse(String((await fm.readArtifact(newOrder, "pdf_state.json")).content)).folderId, newOrder);
+  assert.equal(JSON.parse(String((await fm.readArtifact(orderId, "pdf_state.json")).content)).folderId, orderId, "the source's order files are unchanged");
+  assert.equal(((await fm.readManifest(orderId)) as Record<string, any>).organization_ref.id, source);
+  assert.equal(((await storage.readDocument(source, "projects", String(linkedProject.id))).data as Record<string, any>).measurement_project_id, orderId);
+
   // Media: the copy's files are its own.
   const mediaDir = path.join(process.env.PLATFORM_STORAGE_ROOT!, "organizations", target, "media");
   const files = await readdir(mediaDir).catch(() => []);
@@ -124,7 +154,11 @@ test("an organization copies exactly into a new one, with new logins, and shares
   console.log("SECOND COPY ms", second.ms);
 
   // Removing a copy removes every row it had and leaves the source whole.
+  const secondOrders = (await queryPostgres("SELECT id FROM projects WHERE organization_id = $1", [second.org_id])).rows.map((row) => String(row.id));
+  assert.equal(secondOrders.includes(newOrder), false, "two copies share no order");
   await deleteOrganizationData(second.org_id);
+  for (const id of secondOrders) assert.equal(await fm.readManifest(id).catch(() => null), null, "a removed copy's orders are gone");
+  assert.deepEqual((await fm.readArtifact(orderId, "Report.pdf")).content, reportPdf, "the source's report survives removing a copy");
   // The signing ledger is one append-only chain: its entries stay (removing them would break every later entry).
   assert.deepEqual(ledgerless(await counted(second.org_id)), {});
   assert.deepEqual(ledgerless(await counted(source)), ledgerless(before));
