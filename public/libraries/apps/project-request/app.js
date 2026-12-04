@@ -4692,21 +4692,39 @@ window.PlatformCommerce.onReady(async function(){
     return projectTagBoardsPromise;
   }
 
+  // GP-518: the Value pill is the project's published value (project-summary.value: the total of the documents the
+  // customer accepted, else the revenue the Money tab schedules), read once per opened project and again only after a
+  // money, document or project change; the 10 s bar tick reuses it. It is never guessed from the project record, so no
+  // value hides the pill and zero is a real value. Same source as the shared priority fields (priority_fields/publication.ts).
+  const projectValueStates = new Map();
+  function requestProjectValue(project = activeBaseProject){
+    const projectId = projectIdentity(project), orgId = projectOrgId();
+    if (!projectId || !orgId || !moneyEnabled() || !window.PlatformAPI?.publication?.read) return null;
+    const key = orgId + ':' + projectId, signature = JSON.stringify([project?.updated_at, project?.revision]);
+    const previous = projectValueStates.get(key);
+    if (previous && !previous.stale && previous.signature === signature) return previous;
+    const state = { signature, pending:true, amount:previous ? previous.amount : null };
+    projectValueStates.set(key, state);
+    window.PlatformAPI.publication.read(orgId, { provider:'project-summary', export:'value', target:{ scope:'project', organizationId:orgId, projectId } })
+      .then((result) => {
+        const amount = result?.value?.amount;
+        return result?.status === 'ready' && typeof amount === 'number' && Number.isFinite(amount) ? amount : null;
+      }, () => state.amount)
+      .then((amount) => {
+        if (projectValueStates.get(key) !== state) return;
+        state.pending = false;
+        if (state.amount === amount && previous) return;
+        state.amount = amount;
+        if (projectIdentity(activeBaseProject) === projectId) renderProjectStageBar();
+      });
+    return state;
+  }
   function projectTagTotal(project = activeBaseProject){
-    const values = [
-      project?.project_total, project?.project_total_amount, project?.contract_total, project?.contract_value,
-      project?.sale_total, project?.sold_total, project?.total_amount, project?.total_price,
-      project?.financials?.project_total, project?.financials?.contract_total,
-      project?.money?.project_total, project?.money?.project_total_cents != null ? Number(project.money.project_total_cents) / 100 : null
-    ];
-    const direct = values.map(Number).find((value) => Number.isFinite(value) && value > 0);
-    if (direct != null) return direct;
-    const proposalList = projectTagProposals(project);
-    const accepted = signedProjectProposal(project) || proposalList[0];
-    const proposalTotal = Number(accepted?.total ?? accepted?.grand_total ?? accepted?.total_amount ?? accepted?.amount);
-    if (Number.isFinite(proposalTotal) && proposalTotal > 0) return proposalTotal;
-    const calculatedTotal = Number(proposalPricingSummary(accepted)?.total);
-    return Number.isFinite(calculatedTotal) && calculatedTotal >= 0 ? calculatedTotal : 0;
+    const amount = projectValueStates.get(projectOrgId() + ':' + projectIdentity(project))?.amount;
+    return typeof amount === 'number' ? amount : null;
+  }
+  function markProjectValueStale(projectId = ''){
+    projectValueStates.forEach((state, key) => { if (!projectId || key.endsWith(':' + projectId)) state.stale = true; });
   }
 
   function projectTagDate(value){
@@ -5456,7 +5474,7 @@ window.PlatformCommerce.onReady(async function(){
     const definitions = {
       scope_type: { icon:'fa-layer-group', value:scopeSet?.name || '', cls:'scope', style:`--tag-color:${scopeColor}`, title:(globalThis.PlatformLanguage?.text("project-request","m_db64d2c3e595d5","Scope set") ?? "Scope set") },
       stage: { icon:'fa-circle-dot', value:projectTagStatus(project), cls:'status' },
-      dollar_value: { value:`$${fmtWholeMoney(projectTagTotal(project))}`, cls:'total' },
+      dollar_value: { value:projectTagTotal(project) == null ? '' : `$${fmtWholeMoney(projectTagTotal(project))}`, cls:'total' },
       start_date: { icon:'fa-calendar-day', value:projectTagDate(project?.start_date || project?.starts_at || project?.scheduled_start), cls:'' },
       end_date: { icon:'fa-calendar-check', value:projectTagDate(project?.end_date || project?.ends_at || project?.scheduled_end), cls:'' },
       customer: { icon:'fa-user', value:cleanStageText(contact?.name || project?.customer_name || project?.primary_contact_name), cls:'' },
@@ -5626,6 +5644,7 @@ window.PlatformCommerce.onReady(async function(){
       return;
     }
     loadProjectTagBoards().catch(() => null);
+    if (!window.FirstMatePriorityFields) requestProjectValue(activeBaseProject);
     const pills = projectHeaderPillsHtml(activeBaseProject);
     if (!pills) { bar.hidden = true; patchProjectStageBar(bar, ''); return; }
     bar.hidden = false;
@@ -12970,7 +12989,9 @@ window.PlatformCommerce.onReady(async function(){
   });
 
   window.addEventListener('fm:perms:updated', updateButtonVisibility);
-  for(const type of ['fm:perms:updated','fm:platform-session:updated','fm:projects:refresh','fm:custom-fields:definitions-updated','fm:priority-fields:updated','fm:app-flags:updated'])window.addEventListener(type,()=>{priorityFieldStates.forEach(state=>{state.stale=true;});renderProjectStageBar();});
+  for(const type of ['fm:perms:updated','fm:platform-session:updated','fm:projects:refresh','fm:custom-fields:definitions-updated','fm:priority-fields:updated','fm:app-flags:updated'])window.addEventListener(type,()=>{priorityFieldStates.forEach(state=>{state.stale=true;});markProjectValueStale();renderProjectStageBar();});
+  // GP-518: what changes the project's value (an invoice, a payment schedule, a document) reads it again.
+  for(const type of ['fm:money:invoice-made','fm:money:updated','fm:documents:refresh'])window.addEventListener(type,(event)=>{const id=cleanStageText(event?.detail?.projectId || event?.detail?.project_id);priorityFieldStates.forEach((state,key)=>{if(!id || key.endsWith(':'+id))state.stale=true;});markProjectValueStale(id);renderProjectStageBar();});
   const stageBarTick=()=>{if(!document.hidden && document.getElementById('rOverlay')?.classList.contains('active'))renderProjectStageBar();};
   // Paused while nobody sees this document (GP-441).
   if(window.PlatformAttention)window.PlatformAttention.every(10000,stageBarTick);else window.setInterval(stageBarTick,10000);
