@@ -11,7 +11,7 @@
  * (`/v1/platform/organizations/:orgId/projects`), never the address that was asked for or its query string.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { env } from "./config/env.js";
 
@@ -106,7 +106,7 @@ export function runWithRequestRecord<T>(operation: (record: RequestRecord) => T)
  * The completion line's `res` object: the status Fastify already logged, plus the method, the route pattern, the
  * organization, and the request's database checkouts and total wait for a connection.
  */
-export function completionLogFields(reply: FastifyReply) {
+export function completionLogFields(reply: { statusCode: number; request?: unknown }) {
   const fields: Record<string, unknown> = { statusCode: reply.statusCode };
   const request = reply.request as FastifyRequest | undefined;
   if (!request) return fields;
