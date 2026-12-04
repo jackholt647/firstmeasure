@@ -5945,9 +5945,14 @@
     applyEditorPatch(patch);
   }
   /* The people on an item as { id, name }: its assigned_user_ids plus anyone
-   * listed as an assignee in its resource_refs. */
+   * listed as an assignee in its resource_refs, less anyone already on it
+   * through one of its groups (the group is the assignee, GP-491). */
+  function groupMemberIds(groupId = ''){
+    const group = workforceResources.find((resource) => clean(resource.id) === clean(groupId));
+    return (Array.isArray(group?.members) ? group.members : []).map((member) => clean(member && typeof member === 'object' ? (member.user_id || member.id) : member)).filter(Boolean);
+  }
   function editorAssignmentUserList(event = {}){
-    return (window.PlatformScheduling?.eventWorkAssignees?.(event || {})?.people || []).map((person) => ({ id:person.id, name:clean(person.name) || userDisplayName(person.id) }));
+    return (window.PlatformScheduling?.eventWorkAssignees?.(event || {}, { membersOf:groupMemberIds })?.people || []).map((person) => ({ id:person.id, name:clean(person.name) || userDisplayName(person.id) }));
   }
   function updateEditorAssignees(list = []){
     const current = eventEditorContext()?.event || {};
@@ -7415,7 +7420,8 @@
     const assignees = editorAssignmentUserList(draft);
     const eligible = assignmentResourcesForEvent(draft);
     const eligibleIds = new Set(eligible.map((resource) => clean(resource.id)));
-    const assigneeChip = (id, name, icon = '') => ("<span class=\"dash-event-assignee-chip " + String(eligibleIds.has(id) ? '' : 'warn') + "\" " + String(eligibleIds.has(id) ? '' : 'title="Not eligible for this event type — saving may be rejected"') + ">" + (icon ? `<i class="fas ${icon}" aria-hidden="true"></i> ` : '') + String(escapeHtml(name)) + "<button type=\"button\" data-event-assign-remove=\"" + String(escapeHtml(id)) + "\" aria-label=\"" + ((v4) => globalThis.PlatformLanguage?.text("scheduling","m_ab4ce544c27195",`Remove ${v4}`,{v4}) ?? `Remove ${v4}`)(escapeHtml(name)) + "\">" + (globalThis.PlatformLanguage?.text("scheduling","m_dd0c616953d455","&times;") ?? "&times;") + "</button></span>");
+    const membersTitle = (id) => { const names = groupMemberIds(id).map(userDisplayName).filter(Boolean); return names.length ? ` title="${escapeHtml(`Members: ${names.join(', ')}`)}"` : ''; };
+    const assigneeChip = (id, name, icon = '') => ("<span class=\"dash-event-assignee-chip " + String(eligibleIds.has(id) ? '' : 'warn') + "\" " + String(eligibleIds.has(id) ? (icon ? membersTitle(id) : '') : 'title="Not eligible for this event type — saving may be rejected"') + ">" + (icon ? `<i class="fas ${icon}" aria-hidden="true"></i> ` : '') + String(escapeHtml(name)) + "<button type=\"button\" data-event-assign-remove=\"" + String(escapeHtml(id)) + "\" aria-label=\"" + ((v4) => globalThis.PlatformLanguage?.text("scheduling","m_ab4ce544c27195",`Remove ${v4}`,{v4}) ?? `Remove ${v4}`)(escapeHtml(name)) + "\">" + (globalThis.PlatformLanguage?.text("scheduling","m_dd0c616953d455","&times;") ?? "&times;") + "</button></span>");
     const chips = [
       ...crews.map((crew) => assigneeChip(crew.id, crew.name || userDisplayName(crew.id), 'fa-users')),
       ...assignees.map((user) => assigneeChip(user.id, user.name))
@@ -7425,10 +7431,10 @@
     const isPerson = (resource) => clean(resource.subject_type || resource.resource_kind) === 'organization_user';
     const crewsFirst = isProductionEvent(draft);
     const options = eligible
-      .filter((resource) => !crews.some((crew) => crew.id === clean(resource.id)) && !assignees.some((user) => user.id === clean(resource.id)))
+      .filter((resource) => !crews.some((crew) => crew.id === clean(resource.id) || groupMemberIds(crew.id).includes(clean(resource.id))) && !assignees.some((user) => user.id === clean(resource.id)))
       .slice()
       .sort((a, b) => ((isPerson(a) === crewsFirst ? 1 : 0) - (isPerson(b) === crewsFirst ? 1 : 0)) || clean(a.name).localeCompare(clean(b.name), undefined, { sensitivity:'base' }))
-      .map((resource) => `<button type="button" data-event-assign-id="${escapeHtml(resource.id)}">${escapeHtml(resource.name)}${clean(resource.subject_type || resource.resource_kind) === 'organization_user' ? '' : ` <small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d3cad057a8d23c","(assigns the whole team as one unit)") ?? "(assigns the whole team as one unit)")}</small>`}</button>`)
+      .map((resource) => `<button type="button" data-event-assign-id="${escapeHtml(resource.id)}"${isPerson(resource) ? '' : membersTitle(clean(resource.id))}>${escapeHtml(resource.name)}${clean(resource.subject_type || resource.resource_kind) === 'organization_user' ? '' : ` <small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d3cad057a8d23c","(assigns the whole team as one unit)") ?? "(assigns the whole team as one unit)")}</small>`}</button>`)
       .join('');
     // One row: who is on it, scrolling sideways when it is long, and a
     // round add button the height of a chip that never scrolls away.
