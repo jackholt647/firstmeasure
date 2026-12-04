@@ -40,7 +40,7 @@ async function ensureProviderResource(orgId:string,kind:string,name:string,path:
     if(matches.length===1){const found=matches[0]!;return (await s.saveResource(orgId,kind,"default",{status:"ready",kind,name},text(found.id)));}
     throw conflict("voice_provision_reconciliation","A previous provider request has an uncertain result. Verify the named resource in Telnyx before retrying setup.",{kind,name});
   }
-  (await s.transaction(async ()=>{current=(await s.resource(orgId,kind));if(current&&current.status!=='failed')throw conflict("voice_setup_in_progress","Voice setup is already in progress.");(await s.saveResource(orgId,kind,"default",{status:"creating",kind,name}));}));
+  (await s.transaction(async ()=>{current=(await s.resource(orgId,kind));if(current&&current.status!=='failed')throw conflict("voice_setup_in_progress","Voice setup is already in progress.");(await s.saveResource(orgId,kind,"default",{status:"creating",kind,name}));}, orgId));
   try{const created=await create();if(!text(created.id))throw new Error("Provider did not return a resource ID");return (await s.saveResource(orgId,kind,"default",{status:"ready",kind,name},text(created.id)));}
   catch(error){(await s.saveResource(orgId,kind,"default",{status:error instanceof TelnyxError&&object(error.details).submission_unknown!==true?'failed':'uncertain',kind,name}));throw error;}
 }
@@ -58,7 +58,7 @@ export async function configureVoice(ctx:PlatformAuthContext,input:unknown){
     const lock=(await s.resource(ctx.orgId,'settings_lock'));if(lock&&text(lock.expires_at)>s.now())throw conflict('settings_busy','Another phone settings update is in progress.');
     if(settings.revision!==undefined&&Number((await s.resource(ctx.orgId,'settings'))?.revision||0)!==settings.revision)throw conflict('settings_revision_conflict','Phone settings changed. Refresh before saving.');
     (await s.saveResource(ctx.orgId,'settings_lock','default',{lease,expires_at:new Date(Date.now()+90000).toISOString()}));
-  }));
+  }, ctx.orgId));
   try{
     const profile=(await s.resource(ctx.orgId,'outbound_profile'));
     const development=(await developmentCallStatus(ctx.orgId))?.onboarded;
@@ -109,7 +109,7 @@ export async function withEndpointLease<T>(orgId:string,userId:string,action:()=
     const lock=(await s.resource(orgId,"endpoint_lock",userId));
     if(lock&&text(lock.expires_at)>s.now())throw conflict("endpoint_busy","Your phone is already connecting. Wait a moment and retry.");
     (await s.saveResource(orgId,"endpoint_lock",userId,{lease,expires_at:new Date(Date.now()+90_000).toISOString()}));
-  }));
+  }, orgId));
   try{return await action();}finally{
     const lock=(await s.resource(orgId,"endpoint_lock",userId));if(lock?.lease===lease)(await s.database().prepare("DELETE FROM customer_voice_resources WHERE organization_id=? AND kind='endpoint_lock' AND id=?").run(orgId,userId));
   }
@@ -185,7 +185,7 @@ export async function startDiagnostic(ctx:PlatformAuthContext,deviceId:string){
     (await s.enqueue(ctx.orgId,call.id,"provider",{path:"dial",role:"agent",payload:{connection_id:app.provider_id,to:`sip:${text(endpoint.sip_username)}@sip.telnyx.com`,from:number.phone_number,timeout_secs:15,time_limit_secs:30,
       client_state:Buffer.from(JSON.stringify({call_id:call.id,role:"agent"})).toString("base64"),custom_headers:[{name:"X-FirstMate-Call",value:call.id}]}},`${call.id}:diagnostic`));
     return {call_id:call.id};
-  }));
+  }, ctx.orgId));
 }
 export async function providerCommand(call:CustomerCall,controlId:string,action:string,payload:Json={},key:string=randomUUID()){
   return (await s.enqueue(call.organization_id,call.id,"provider",{path:action,control_id:controlId,payload},`${call.id}:${key}`));
@@ -204,20 +204,20 @@ export async function callAction(ctx:PlatformAuthContext,callId:string,input:unk
         await providerCommand(call,text(leg.control_id),'answer',{},op.id);
       }else await removeParticipant(call,guest.id,op.id,body.action==='decline'?'declined':'left');
       await s.finishOperation(ctx.orgId,op.id,{call_id:call.id});
-    });
+    }, ctx.orgId);
     return {call,participants:publicParticipants(await participants(ctx.orgId,callId))};
   }
   if(await supervisionCallControl(ctx,call,body))return {call:await s.readCall(ctx.orgId,callId)};
   const consultation=text(object(call.metadata.transfer).target_user_id)===ctx.userId&&call.owner_user_id!==ctx.userId&&['dialing','consulting'].includes(text(object(call.metadata.transfer).state));
   if(consultation&&['accept','decline','hangup'].includes(body.action)){
     const leg=(await s.legs(ctx.orgId,callId)).find(l=>l.role==='consult'&&l.state!=='ended');if(!leg)throw conflict('consult_not_ready','The consultation is still connecting.');
-    (await s.transaction(async ()=>{const op=(await s.operation(ctx.orgId,'action',body.operation_id,call.id,{...body,actor:ctx.userId}));if(!op.existing){(await providerCommand(call,text(leg.control_id),body.action==='accept'?'answer':'hangup',{},op.id));(await s.finishOperation(ctx.orgId,op.id,{call_id:call.id}));}}));return {call};
+    (await s.transaction(async ()=>{const op=(await s.operation(ctx.orgId,'action',body.operation_id,call.id,{...body,actor:ctx.userId}));if(!op.existing){(await providerCommand(call,text(leg.control_id),body.action==='accept'?'answer':'hangup',{},op.id));(await s.finishOperation(ctx.orgId,op.id,{call_id:call.id}));}}, ctx.orgId));return {call};
   }
   if(call.metadata.phone_routing&&!call.connected_at&&['accept','decline'].includes(body.action)){
     if(!s.strings(call.metadata.offered_user_ids).includes(ctx.userId))throw forbidden('call_not_offered','This call was not offered to you.');
     const leg=(await s.legs(ctx.orgId,callId)).find(l=>l.role==='agent'&&object(l.data).ring_user_id===ctx.userId&&l.state!=='ended');
     if(!leg)throw conflict('call_leg_not_ready','Your phone is still ringing.');
-    await s.transaction(async()=>{const op=await s.operation(ctx.orgId,'action',body.operation_id,call.id,{...body,actor:ctx.userId});if(!op.existing){await providerCommand(call,text(leg.control_id),body.action==='accept'?'answer':'hangup',{},op.id);await s.finishOperation(ctx.orgId,op.id,{call_id:call.id});}});return {call};
+    await s.transaction(async()=>{const op=await s.operation(ctx.orgId,'action',body.operation_id,call.id,{...body,actor:ctx.userId});if(!op.existing){await providerCommand(call,text(leg.control_id),body.action==='accept'?'answer':'hangup',{},op.id);await s.finishOperation(ctx.orgId,op.id,{call_id:call.id});}}, ctx.orgId);return {call};
   }
   requireCallAccess(ctx,call,true);
   if((body.action.startsWith('record_')||body.action==='consent')&&!hasResourcePermission(ctx,'record_calls|manage_communications|manage_company_settings',callDepartmentResource(call)))throw forbidden('recording_forbidden','You do not have permission to record this call.');
@@ -290,5 +290,5 @@ export async function callAction(ctx:PlatformAuthContext,callId:string,input:unk
     }
     (await s.appendEvent(ctx.orgId,call.id,`communication.call.action.${body.action}`,{actor_user_id:ctx.userId},op.id));
     (await s.finishOperation(ctx.orgId,op.id,{call_id:call.id}));return {call:updated,participants:publicParticipants(await participants(ctx.orgId,callId))};
-  }));
+  }, ctx.orgId));
 }

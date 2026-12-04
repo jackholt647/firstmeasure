@@ -72,7 +72,7 @@ export async function maintainReputation(){
     const previous=await s.resource(org,'phone_reputation');
     if(s.text(previous?.next_poll_at)>s.now())continue;
     // A short lease across web/worker instances prevents duplicate inventory polls.
-    let acquired=false;await s.transaction(async()=>{const latest=await s.resource(org,'phone_reputation');if(s.text(latest?.next_poll_at)>s.now())return;await s.saveResource(org,'phone_reputation','default',{...latest,next_poll_at:new Date(Date.now()+15*60000).toISOString()});acquired=true;});
+    let acquired=false;await s.transaction(async()=>{const latest=await s.resource(org,'phone_reputation');if(s.text(latest?.next_poll_at)>s.now())return;await s.saveResource(org,'phone_reputation','default',{...latest,next_poll_at:new Date(Date.now()+15*60000).toISOString()});acquired=true;}, org);
     if(!acquired)continue;
     try{await refreshProduct(org);if(await enterpriseId(org))await syncReputation(org);}catch{const latest=await s.resource(org,'phone_reputation');await s.saveResource(org,'phone_reputation','default',{...latest,last_error:'Carrier monitoring could not be refreshed. Existing scores may be out of date.'});}
     const latest=await s.resource(org,'phone_reputation');await s.saveResource(org,'phone_reputation','default',{...latest,next_poll_at:new Date(Date.now()+15*60000).toISOString()});

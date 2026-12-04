@@ -49,7 +49,7 @@ export async function updateParticipant(orgId: string, callId: string, id: strin
       if (endpoint?.offered_call_id === callId) await s.saveResource(orgId, 'endpoint', text(p.user_id), {...endpoint, offered_call_id:'', availability:'unavailable'});
     }
     return next;
-  });
+  }, orgId);
 }
 export async function inviteParticipant(call: CustomerCall, actorId: string, input: Json, operationId: string) {
   if (!['connected','held'].includes(call.state) || !text(call.metadata.conference_id)) throw conflict('conference_not_ready', 'Connect the call before adding someone.');

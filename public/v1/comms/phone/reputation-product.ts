@@ -41,11 +41,11 @@ export async function operation(org:string,key:string,action:string,input:unknow
   const a=await account(org);if(a?.busy)throw conflict('reputation_operation_pending','Another reputation request is being processed. Refresh its status first.');
   await s.saveResource(org,'phone_reputation_operation',key,{action,digest,request:input,state:'running',actor,started_at:s.now(),quantity});
   await s.saveResource(org,'phone_reputation_account','default',{...a,busy:key});
- });
+ }, org);
  if(replay)return replay;
  try{
   const result=await run();
-  await s.transaction(async()=>{const op=(await s.resource(org,'phone_reputation_operation',key))!;await s.saveResource(org,'phone_reputation_operation',key,{...op,state:'completed',result,completed_at:s.now()});const a=await account(org);await s.saveResource(org,'phone_reputation_account','default',{...a,busy:''});});
+  await s.transaction(async()=>{const op=(await s.resource(org,'phone_reputation_operation',key))!;await s.saveResource(org,'phone_reputation_operation',key,{...op,state:'completed',result,completed_at:s.now()});const a=await account(org);await s.saveResource(org,'phone_reputation_account','default',{...a,busy:''});}, org);
   return result;
  }catch(e){
   // A rejection before any known provider effect can be retried with a new request. Network/5xx and local commit failures remain uncertain.
@@ -81,7 +81,9 @@ export async function registerBusiness(ctx:PlatformAuthContext,input:unknown){
 async function bindEnterprise(org:string,id:string,reference:string){
  let map:s.Json={};try{map=s.object(JSON.parse(process.env.TELNYX_REPUTATION_ENTERPRISES||'{}'));}catch{}
  if(Object.entries(map).some(([key,value])=>key!==org&&value===id))throw conflict('reputation_enterprise_owned');
- await s.transaction(async()=>{const owner=await s.resourceByProvider('phone_reputation_account',id);if(owner&&owner.organization_id!==org)throw conflict('reputation_enterprise_owned','This business registration is linked to another company.');const a=await account(org);await s.saveResource(org,'phone_reputation_account','default',{...a,enterprise_id:id,customer_reference:reference,status:'registered'},id);});
+ // Keyed by the registration, not the organization: one registration may be linked to one company only,
+ // so two companies binding the same one must meet on the same key.
+ await s.transaction(async()=>{const owner=await s.resourceByProvider('phone_reputation_account',id);if(owner&&owner.organization_id!==org)throw conflict('reputation_enterprise_owned','This business registration is linked to another company.');const a=await account(org);await s.saveResource(org,'phone_reputation_account','default',{...a,enterprise_id:id,customer_reference:reference,status:'registered'},id);}, `@reputation-enterprise:${id}`);
 }
 export async function renderAuthorization(ctx:PlatformAuthContext,input:unknown={}){
  assertManage(ctx);carrier();const a0=await account(ctx.orgId);if(a0?.busy)throw conflict('reputation_operation_pending');
@@ -167,5 +169,5 @@ export async function resolveAttempt(ctx:PlatformAuthContext,input:unknown){
  return s.transaction(async()=>{const a=await account(ctx.orgId),op=await s.resource(ctx.orgId,'phone_reputation_operation',v.id);
  if(!op||a?.busy!==v.id||!['uncertain','running'].includes(s.text(op.state))||Date.now()-Date.parse(s.text(op.started_at))<120000)throw conflict('reputation_operation_not_reviewable');
  await s.saveResource(ctx.orgId,'phone_reputation_operation',v.id,{...op,state:'reviewed',reviewed_by:ctx.userId,reviewed_at:s.now(),evidence:v.evidence});
- await s.saveResource(ctx.orgId,'phone_reputation_account','default',{...a,busy:''});return {reviewed:true};});
+ await s.saveResource(ctx.orgId,'phone_reputation_account','default',{...a,busy:''});return {reviewed:true};}, ctx.orgId);
 }

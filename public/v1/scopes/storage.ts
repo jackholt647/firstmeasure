@@ -70,7 +70,9 @@ function scopeEnabled(flags: Record<string, boolean>, templateId: string) {
   return Object.prototype.hasOwnProperty.call(flags, templateId) ? flags[templateId] !== false : true;
 }
 
-let updatingDefaultTemplates = false;
+// Organizations whose default templates this process is updating right now. Per organization: updates of
+// different organizations run at the same time since store transactions are keyed by organization.
+const updatingDefaultTemplates = new Set<string>();
 
 function checksum(definition: ScopeTemplateDefinition) {
   return createHash("sha256").update(JSON.stringify(definition)).digest("hex");
@@ -119,12 +121,12 @@ async function insertVersion(orgId: string, branchId: string, definitionValue: S
  */
 export async function ensureDefaultScopeTemplates(orgId: string, branchId = "default") {
   return (await getWorkDatabase().transaction(async () => {
-  if (updatingDefaultTemplates) return;
+  if (updatingDefaultTemplates.has(orgId)) return;
   const db = getWorkDatabase();
   const library = scopeLibraryEntries();
   const defaults = library.filter((entry) => !isIndustryScopeEntry(entry));
   const count = Number(asObject((await db.prepare("SELECT COUNT(*) AS count FROM scope_templates WHERE organization_id = ? AND branch_id = ?").get(orgId, branchId))).count || 0);
-  updatingDefaultTemplates = true;
+  updatingDefaultTemplates.add(orgId);
   try {
     if (count === 0) {
       const now = nowIso();
@@ -165,10 +167,10 @@ export async function ensureDefaultScopeTemplates(orgId: string, branchId = "def
       }
     }
   } finally {
-    updatingDefaultTemplates = false;
+    updatingDefaultTemplates.delete(orgId);
   }
 
-  }));
+  }, orgId));
 }
 
 function librarySortOrder(definition: unknown, fallback: number) {
@@ -341,7 +343,7 @@ export async function patchScopeFlags(orgId: string, inputValue: JsonObject, bra
       WHERE organization_id = ?`)
       .run(currentRevision + 1, JSON.stringify(flags), now, orgId));
   
-  });
+  }, orgId);
   return (await readScopeFlagState(orgId, branchId));
 }
 
@@ -425,7 +427,7 @@ export async function saveScopeTemplate(orgId: string, branchId: string, inputVa
     }
     (await insertVersion(orgId, branchId, definition, nextVersion));
   
-  });
+  }, orgId);
   const savedTemplate=await readScopeTemplate(orgId, branchId, parsedDefinition.id);
   if(savedTemplate)await (await import('../integrations/usage.js')).indexConnectionUses(orgId,`scope:${branchId}:${parsedDefinition.id}`,savedTemplate);
   return savedTemplate;
@@ -493,5 +495,5 @@ export async function restoreDefaultScopeTemplates(orgId: string, branchId: stri
   (await ensureDefaultScopeTemplates(orgId, branchId));
   return (await listScopeTemplates(orgId, branchId));
 
-  }));
+  }, orgId));
 }

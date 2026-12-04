@@ -137,7 +137,7 @@ async function authorizeRefs(ctx:PlatformAuthContext,refs:Ref[]) {
   return resolved;
 }
 async function feedChannel(orgId:string) {
-  try {return await store.getChannelsDatabase().transaction(async()=>await store.findChannelByDmKey(orgId,"company-feed") || store.createChannelRecord({organization_id:orgId,type:"feed",name:"Company feed",created_by:"system",dm_key:"company-feed",settings:{feed:true}}));}
+  try {return await store.getChannelsDatabase().transaction(async()=>await store.findChannelByDmKey(orgId,"company-feed") || store.createChannelRecord({organization_id:orgId,type:"feed",name:"Company feed",created_by:"system",dm_key:"company-feed",settings:{feed:true}}), orgId);}
   catch(error){const existing=await store.findChannelByDmKey(orgId,"company-feed");if(existing)return existing;throw error;}
 }
 async function createRootRecord(input:Parameters<typeof store.createMessageRecord>[0]) {

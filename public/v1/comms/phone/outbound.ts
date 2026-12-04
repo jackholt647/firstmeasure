@@ -63,12 +63,12 @@ export async function voicemailDropEvent(call:s.CustomerCall,type:string,payload
     await s.patchCall(call.organization_id,call.id,{metadata:{...call.metadata,voicemail_drop:next}});
     await providerCommand(call,control,'playback_start',{audio_url:greetingUrl(call.organization_id,s.text(drop.media_id)),loop:1,client_state:Buffer.from(JSON.stringify({call_id:call.id,role:'customer',phase:'outgoing_voicemail_drop'})).toString('base64')},'outgoing-voicemail-drop');
     await s.appendEvent(call.organization_id,call.id,'phone.voicemail_drop.started',{},`${call.id}:drop-started`);return true;
-  });
+  }, call.organization_id);
 }
 
 export async function expireVoicemailDetection(call:s.CustomerCall){
   return s.transaction(async()=>{call=await s.readCall(call.organization_id,call.id);const drop=s.object(call.metadata.voicemail_drop);
     if(s.terminal.has(call.state)||!['pending','machine'].includes(s.text(drop.state)))return;
     await s.patchCall(call.organization_id,call.id,{metadata:{...call.metadata,voicemail_drop:{...drop,state:'skipped',reason:'no_confirmed_beep'}}});
-  });
+  }, call.organization_id);
 }

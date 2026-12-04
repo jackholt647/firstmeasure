@@ -107,7 +107,7 @@ export async function recordFlagAudit(actor: FlagActor, entry: { action: string;
       await tx.prepare(`INSERT INTO feature_flag_audit_orgs (audit_id, org_id, org_name, before_json, after_json) VALUES ${batch.map(() => "(?,?,?,?,?)").join(",")}`)
         .run(...batch.flatMap((org) => [id, org.org_id, org.org_name.slice(0, 200), JSON.stringify(org.before ?? null), JSON.stringify(org.after ?? null)]));
     }
-  });
+  }, `@audit:${id}`);
   return id;
 }
 

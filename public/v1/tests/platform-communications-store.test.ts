@@ -64,7 +64,7 @@ test("communications, chat and customer calls share atomic records, search and r
     await store.createMessageRecord({ organization_id: org, channel: "email", text_body: "Rollback marker", idempotency_key: "rollback" });
     await chat.rotateWidgetKey(org);
     throw new Error("rollback fixture");
-  }), /rollback fixture/);
+  }, org), /rollback fixture/);
   assert.equal((await comms.searchCommunicationMessages(org, "rollback")).length, 0);
   assert.equal((await chat.ensureWidgetKey(org)).widget_key, keys[0]!.widget_key);
 });

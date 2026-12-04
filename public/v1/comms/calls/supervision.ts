@@ -101,7 +101,7 @@ export async function superviseCall(ctx: PlatformAuthContext, callId: string, in
     }
     await s.appendEvent(ctx.orgId, callId, 'communication.call.supervision_requested', {actor_user_id: ctx.userId, mode: body.mode}, op.id);
     await s.finishOperation(ctx.orgId, op.id, {call_id: callId, session_id: session?.id || ''});
-  }));
+  }, ctx.orgId));
   const call = await s.readCall(ctx.orgId, callId); return {call, supervision: await supervisionView(ctx, call)};
 }
 
@@ -118,7 +118,7 @@ export async function supervisionCallControl(ctx: PlatformAuthContext, call: Cus
     if (body.action !== 'accept') await save(session, {state: 'leaving', generation: randomUUID()});
     await providerCommand(call, text(session.control_id), body.action === 'accept' ? 'answer' : 'hangup', {}, op.id);
     await s.finishOperation(ctx.orgId, op.id, {call_id: call.id});
-  }); return true;
+  }, ctx.orgId); return true;
 }
 
 function participantPayload(session: Json, agentId: string) {
@@ -154,7 +154,7 @@ export async function completeSupervisionTakeover(session: Json, call: CustomerC
     for (const agent of agents) await providerCommand(call, text(agent.control_id), 'hangup', {}, `takeover:${session.id}:${agent.id}`);
     if (call.state === 'held') { const customer = (await s.legs(call.organization_id, call.id)).find(v => v.role === 'customer' && v.state !== 'ended'); if (customer) await providerCommand(call, text(customer.control_id), 'conference_unhold', {}, `takeover:${session.id}:resume`); }
     await s.appendEvent(call.organization_id, call.id, 'communication.call.taken_over', {actor_user_id: session.user_id, previous_owner_user_id: previousOwner}, `takeover:${session.id}`);
-  });
+  }, call.organization_id);
 }
 
 /** Provider jobs reload both human authority and the server-owned target. */

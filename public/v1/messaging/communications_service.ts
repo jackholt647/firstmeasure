@@ -549,7 +549,7 @@ export async function sendCommunication(organizationId: string, input: SendCommu
       }));
     }
     (await touchConversationForMessage(organizationId, cleanText(message.conversation_id), now));
-  }));
+  }, organizationId));
 
   const created = createdResult!;
   if (!created.created) {
@@ -631,7 +631,7 @@ export async function sendCommunication(organizationId: string, input: SendCommu
           failed_recipient_count: outcomes.length - accepted
         }
       }));
-    }));
+    }, organizationId));
   }
   const current = (await readMessageRecord(organizationId, cleanText(created.message.id)));
   await publishWorkCommunicationEvent(
@@ -684,7 +684,7 @@ export async function simulateMessageStatus(organizationId: string, messageId: s
       ...(status === "delivered" || status === "opened" || status === "clicked" ? { delivered_at: cleanText(message.delivered_at) || now } : {}),
       ...(status === "failed" || status === "bounced" ? { failed_at: now } : {})
     }));
-  }));
+  }, organizationId));
   const updated = (await readMessageRecord(organizationId, messageId));
   await publishWorkCommunicationEvent(
     status === "sent" ? "communication.sent" : "communication.delivery_updated",

@@ -43,7 +43,7 @@ export async function ensurePhotoDiscussion(ctx:PlatformAuthContext,mediaId:stri
     await store.createMessageRecord({organization_id:ctx.orgId,channel_id:channel!.id,author_id:authorId,client_msg_id:'legacy-photo:'+legacyId,text:clean(comment.text),created_at:clean(comment.created_at)||undefined,mention_users:Array.isArray(comment.mentions)?comment.mentions.map(object):[],metadata:{project_note:true,photo_comment:true,legacy_photo_author:matched?undefined:{id:authorId,name:clean(comment.author_name)||email||'Former member',email,avatar:''}}});
    }
    await store.updateChannelRecord(ctx.orgId,channel!.id,{settings:{...fresh.settings,photo_comments_imported:true}});
-  });
+  }, ctx.orgId);
  }
  return getChannel(ctx,channel.id);
 }

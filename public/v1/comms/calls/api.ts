@@ -106,7 +106,7 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
   app.patch("/organizations/:orgId/calls/:callId/draft",async req=>({ok:true,call:(await saveDraft(await auth(req,true),param(req,"callId"),body(req)))}));
   app.post('/organizations/:orgId/calls/:callId/lease',async req=>{
     const ctx=await auth(req,true),call=requireCallAccess(ctx,(await s.readCall(ctx.orgId,param(req,'callId'))),true);
-    if(!s.terminal.has(call.state))(await s.transaction(async ()=>{(await s.claimResource(ctx.orgId,`phone:${call.customer_number}`,ctx.userId,call.id));if(call.entry_id)(await s.claimResource(ctx.orgId,`entry:${call.entry_id}`,ctx.userId,call.id));}));
+    if(!s.terminal.has(call.state))(await s.transaction(async ()=>{(await s.claimResource(ctx.orgId,`phone:${call.customer_number}`,ctx.userId,call.id));if(call.entry_id)(await s.claimResource(ctx.orgId,`entry:${call.entry_id}`,ctx.userId,call.id));}, ctx.orgId));
     return {ok:true};
   });
   app.post("/organizations/:orgId/calls/:callId/wrap-up",async req=>({ok:true,...await saveWrapUp(await auth(req,true),param(req,"callId"),body(req))}));
@@ -164,7 +164,7 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
     await projectContext(ctx,input.project_id);return {ok:true,entry:await upsertCallListEntry(ctx.orgId,param(req,"listKey"),{source_key:`manual:${ctx.userId}:${input.operation_id}`,project_id:input.project_id,subject_id:input.contact_id,subject_type:input.project_id?"project":"contact",title:input.title,due_at:input.due_at,payload:{name:input.name,phone:input.phone,contact_id:input.contact_id}})};
   });
   app.post("/organizations/:orgId/call-list-entries/:entryId/claim",async req=>{
-    const ctx=await auth(req,true);await readEntry(ctx,param(req,"entryId"));(await s.transaction(async ()=>(await s.claimResource(ctx.orgId,`entry:${param(req,"entryId")}`,ctx.userId))));return {ok:true};
+    const ctx=await auth(req,true);await readEntry(ctx,param(req,"entryId"));(await s.transaction(async ()=>(await s.claimResource(ctx.orgId,`entry:${param(req,"entryId")}`,ctx.userId)), ctx.orgId));return {ok:true};
   });
   app.post("/organizations/:orgId/call-list-entries/:entryId/skip",async req=>{
     const ctx=await auth(req,true);const {entry}=await readEntry(ctx,param(req,"entryId"));const session=z.object({session_id:boundedId}).parse(body(req));

@@ -95,7 +95,7 @@ test('tracking report publishes typed attribution and rechecks every captured so
 });
 test('phone outbox commits atomically, ignores timestamp-only polls and deduplicates webhook repeats',async()=>{
  const before=await count('customer_call_jobs');
- await assert.rejects(store.transaction(async()=>{await store.saveResource(orgId,'phone_port','rollback',{status:'draft'});throw Error('rollback');}));
+ await assert.rejects(store.transaction(async()=>{await store.saveResource(orgId,'phone_port','rollback',{status:'draft'});throw Error('rollback');}, orgId));
  assert.equal(await store.resource(orgId,'phone_port','rollback'),null);assert.equal(await count('customer_call_jobs'),before);
  const old=(await store.resource(orgId,'phone_reputation_number',number))!;
  await store.saveResource(orgId,'phone_reputation_number',number,{...old,synced_at:new Date().toISOString()});assert.equal(await count('customer_call_jobs'),before);

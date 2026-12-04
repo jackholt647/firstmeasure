@@ -44,13 +44,15 @@ const SEED_CATEGORIES: Array<{ seed_key: string; name: string; icon: string }> =
 ];
 
 export async function ensureEquipmentSeed(orgId: string) {
+  // Four read routes call this: an organization that is already seeded takes no lock at all.
+  if ((await countCategoriesWithSeedKey(orgId)) > 0) return;
   return (await getEquipmentDatabase().transaction(async () => {
   if ((await countCategoriesWithSeedKey(orgId)) > 0) return;
   for (const [index, category] of SEED_CATEGORIES.entries()) {
     (await saveCategory(orgId, { name: category.name, icon: category.icon, sort_order: (index + 1) * 10, seed_key: category.seed_key }));
   }
 
-  }));
+  }, orgId));
 }
 
 /* Module settings ----------------------------------------------------------- */

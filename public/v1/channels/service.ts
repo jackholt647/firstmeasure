@@ -604,7 +604,7 @@ export async function readPersonalInboxEntry(ctx: PlatformAuthContext, input: {e
     await getChannelsDatabase().transaction(async () => {
       const current = JSON.parse(await readChannelsMeta(key) || "{}");
       current[entryId] = nowIso(); await writeChannelsMeta(key, JSON.stringify(current));
-    });
+    }, ctx.orgId);
     await publishRealtimeEvent({organization_id:ctx.orgId, topic:"channels.unreads.changed", user_ids:[ctx.userId], payload:{channel_id:entry.channel_id}});
     return {read:true};
   }
@@ -626,7 +626,7 @@ export async function readPersonalInboxEntry(ctx: PlatformAuthContext, input: {e
     for (const [id, at] of Object.entries(current)) if (String(at) < cutoff) delete current[id];
     current[entryId] = nowIso();
     await writeChannelsMeta(key, JSON.stringify(current));
-  });
+  }, ctx.orgId);
   await publishRealtimeEvent({organization_id:ctx.orgId, topic:"channels.unreads.changed", user_ids:[ctx.userId], payload:{channel_id:message.channel_id}});
   return { read:true };
 }
@@ -902,7 +902,7 @@ export async function joinPublicChannel(ctx: PlatformAuthContext, channelId: str
     await publishRealtimeEvent({organization_id:ctx.orgId,topic:"channels.channel.updated",user_ids:await realtimeTargets(channel),payload:{channel_id:channelId,action:"members_changed"}});
   }
   return channelView(ctx,channel);
-  });
+  }, ctx.orgId);
 }
 
 export async function setChannelMemberRole(ctx: PlatformAuthContext, channelId: string, userId: string, role: "owner" | "admin" | "member") {
@@ -914,7 +914,7 @@ export async function setChannelMemberRole(ctx: PlatformAuthContext, channelId: 
     if (!member || userId.startsWith("agent_")) throw badRequest("channel_member_required","Choose a person in this channel.");
     if (role === "member" && member.role !== "member" && (await listChannelMembers(channelId)).filter(item => item.role !== "member").length <= 1) throw badRequest("last_channel_manager","Assign another channel manager first.");
     await upsertChannelMember({...member,role:role === "member" ? "member" : "admin"});
-  });
+  }, ctx.orgId);
   const {channel} = await requireChannelAccess(ctx,channelId);
   await publishRealtimeEvent({organization_id:ctx.orgId,topic:"channels.channel.updated",user_ids:await realtimeTargets(channel),payload:{channel_id:channelId,action:"members_changed"}});
   return channelView(ctx,channel);
@@ -1204,7 +1204,7 @@ export async function removeMember(ctx: PlatformAuthContext, channelId: string, 
     payload: { channel_id: channelId, action: "members_changed" }
   }));
   return { ok: true };
-  });
+  }, ctx.orgId);
 }
 
 // --- messages -----------------------------------------------------------------
@@ -1379,7 +1379,7 @@ export async function postMessage(ctx: PlatformAuthContext, channelId: string, i
 
     if (input.pin) await setMessagePinned(ctx.orgId, message.id, ctx.userId);
     return message;
-  });
+  }, ctx.orgId);
 
   const [hydrated] = await hydrateMessages(ctx, channel, [(await readMessageRecord(ctx.orgId, message.id))!]);
   if (parentId && channel.type !== "feed") {
@@ -1788,7 +1788,7 @@ export async function shareProjectNote(ctx: PlatformAuthContext, messageId: stri
     await publishMessageEvent("channels.message.updated", channel, updated, hydrated);
     if (await separateProjectNotes(ctx)) await messageWorkEvent(ctx, channel, updated, "shared", shared.at);
     return {...posted, note:hydrated, already_shared:false};
-  });
+  }, ctx.orgId);
 }
 
 export async function pinnedMessages(ctx: PlatformAuthContext, channelId: string, view: "messages" | "notes" | "all" = "messages") {

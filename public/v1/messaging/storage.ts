@@ -237,7 +237,7 @@ export async function ensureMessagingOrganization(externalOrganizationIdValue: s
   (await persistOrganization(organization));
   return organization;
 
-  }));
+  }, sanitizeId(externalOrganizationIdValue, "organization_id")));
 }
 
 export async function saveMessagingOrganization(organization: MessagingOrganization) {
@@ -254,7 +254,7 @@ export async function setDefaultSmsComplianceProfile(profile: SmsComplianceProfi
     const next = { ...organization, default_sms_compliance_profile_id: profile.id, updated_at: nowIso() };
     (await persistOrganization(next));
     return next;
-  }));
+  }, profile.external_organization_id));
 }
 
 export async function listSmsComplianceProfiles(messagingOrganizationId: string) {
@@ -351,7 +351,7 @@ export async function createSmsComplianceProfile(messagingOrganization: Messagin
       const nextOrganization = { ...messagingOrganization, default_sms_compliance_profile_id: profile.id, updated_at: now };
       (await persistOrganization(nextOrganization));
     }
-  }));
+  }, messagingOrganization.external_organization_id));
   return profile;
 }
 
@@ -395,7 +395,7 @@ export async function appendSmsComplianceEvent(profile: SmsComplianceProfile, ev
     };
     (await persistProfile(next));
     return next;
-  }));
+  }, profile.external_organization_id));
 }
 
 /**
@@ -454,7 +454,7 @@ export async function commitSmsComplianceProviderSuccess(
     (await persistProfile(next));
     await input.side_effect?.(next);
     return next;
-  }));
+  }, profile.external_organization_id));
 }
 
 export type SmsComplianceAtomicMutation<T> = {
@@ -493,7 +493,7 @@ export async function mutateSmsComplianceProfileAtomically<T>(
     };
     (await persistProfile(next));
     return { profile: next, result: mutation.result };
-  }));
+  }, profile.external_organization_id));
 }
 
 export function publicMessagingOrganization(organization: MessagingOrganization) {
