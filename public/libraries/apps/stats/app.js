@@ -134,8 +134,9 @@
       .st-view-pick.st-range-pick{flex:none;padding:0 11px 0 13px;}
       .st-range-pick[aria-expanded="true"] .st-pick-caret{transform:rotate(180deg);}
       /* Period menus float in the shell, under the button that opened them (GP-487). */
-      .st-menu-pop.st-period-pop{width:230px;max-width:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;}
+      .st-menu-pop.st-period-pop{width:max-content;min-width:200px;max-width:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;}
       .st-period-pop .st-menu-item{flex:none;}
+      .st-period-pop .st-mi-name{flex:1 0 auto;}
       .st-period-pop .st-mi-sub{flex:none;color:#98a2b3;font-weight:600;font-size:12px;}
       .st-period-pop .st-mi-sub + .st-mi-check{margin-left:0;}
       .st-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:#344054;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,transform .12s ease;}
@@ -337,10 +338,14 @@
     const min = Math.min(...values, 0);
     const x = (index) => buckets.length === 1 ? width / 2 : padX + (index * (width - padX * 2)) / (buckets.length - 1);
     const y = (value) => height - padY - ((value - min) / (max - min || 1)) * (height - padY * 2);
+    // A label that reads the same as the one below it (an all-zero money chart: $0 five times) is left off.
+    let lastLabel = null;
     const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
       const value = min + frac * (max - min);
-      return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y(value)}" y2="${y(value)}"></line>`
-        + `<text class="st-axis" x="${padX - 6}" y="${y(value) + 4}" text-anchor="end">${esc(formatValue(value, format))}</text>`;
+      const label = formatValue(value, format);
+      const text = label === lastLabel ? '' : `<text class="st-axis" x="${padX - 6}" y="${y(value) + 4}" text-anchor="end">${esc(label)}</text>`;
+      lastLabel = label;
+      return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y(value)}" y2="${y(value)}"></line>${text}`;
     }).join('');
     const step = Math.max(1, Math.ceil(buckets.length / 10));
     const xLabels = buckets.map((bucket, index) => index % step ? '' :
