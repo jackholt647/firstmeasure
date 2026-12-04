@@ -257,7 +257,7 @@ html[data-cp-variant="3"] .v3-summary > .cp-project-summary {
   display: block;
 }
 html[data-cp-variant="3"] .v3-summary > .cp-project-summary .cp-customer-card { display: grid; gap: 10px; }
-html[data-cp-variant="3"] .v3-summary > .cp-project-summary > div:first-child + .cp-customer-card {
+html[data-cp-variant="3"] .v3-summary > .cp-project-summary:not(.v3-same-as-header) > div:first-child + .cp-customer-card {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--v3-line);
@@ -266,7 +266,7 @@ html[data-cp-variant="3"] .v3-summary .cp-overview { grid-area: steps; }
 html[data-cp-variant="3"] .v3-summary .cp-widget-grid { grid-area: widgets; }
 html[data-cp-variant="3"] .v3-summary > .cp-summary-custom { grid-area: custom; }
 /* No photos or documents offered: the steps and the card, side by side. */
-html[data-cp-variant="3"] .v3-summary:not(:has(.cp-widget-grid)) { grid-template-areas: "feedback feedback" "steps card" "custom custom"; grid-template-rows: auto auto auto; }
+html[data-cp-variant="3"] .v3-summary.v3-no-widgets { grid-template-areas: "feedback feedback" "steps card" "custom custom"; grid-template-rows: auto auto auto; }
 
 /* Without v3.js (it has not run yet): the same order, in the portal's own grid. */
 html[data-cp-variant="3"] .cp-summary-layout {
@@ -501,7 +501,9 @@ html[data-cp-variant="3"] .cp-payment-table .row strong { color: var(--v3-head);
 html[data-cp-variant="3"] .cp-payment-row { border-color: var(--v3-line); border-radius: var(--v3-radius); }
 
 /* ── Documents tab ──────────────────────────────────────────────────────────── */
-html[data-cp-variant="3"] .cp-documents-panel { grid-template-columns: 260px minmax(0, 1fr); gap: 20px; }
+@media (min-width: 861px) {
+  html[data-cp-variant="3"] .cp-documents-panel { grid-template-columns: 260px minmax(0, 1fr); gap: 20px; }
+}
 html[data-cp-variant="3"] .cp-doc-sidebar { top: 64px; }
 html[data-cp-variant="3"] .cp-shell.preview .cp-doc-sidebar { top: 96px; max-height: calc(100vh - 110px); }
 html[data-cp-variant="3"] .cp-doc-list {
@@ -612,6 +614,16 @@ html[data-cp-variant="3"] .cp-guest-banner { font-size: 12px; }
   html[data-cp-variant="3"] .cp-project-summary.v3-same-as-header .cp-customer-card { margin-top: 0; }
   html[data-cp-variant="3"] .cp-customer-card strong { font-size: 13.5px; }
 
+  /* Summary on a phone: one column, the next steps first. The card that only holds the customer's own contact
+     details goes after the photos and documents; a project with its own title keeps it on top. */
+  html[data-cp-variant="3"] .cp-tab-panel.v3-summary { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+  html[data-cp-variant="3"] .cp-tab-panel.v3-summary > :first-child { margin-top: 0; }
+  html[data-cp-variant="3"] .v3-summary > .cp-project-summary,
+  html[data-cp-variant="3"] .v3-summary > .cp-feedback-card,
+  html[data-cp-variant="3"] .v3-summary > .cp-summary-custom { margin: 0; }
+  html[data-cp-variant="3"] .v3-summary > .cp-project-summary.v3-same-as-header { order: 3; }
+  html[data-cp-variant="3"] .v3-summary > .cp-summary-custom { order: 4; }
+  html[data-cp-variant="3"] .v3-summary > .cp-project-summary .cp-customer-card { display: flex; gap: 8px 22px; }
   html[data-cp-variant="3"] .cp-summary-layout,
   html[data-cp-variant="3"] .cp-summary-layout.no-widgets,
   html[data-cp-variant="3"] .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -628,9 +640,14 @@ html[data-cp-variant="3"] .cp-guest-banner { font-size: 12px; }
   html[data-cp-variant="3"] .cp-feedback-card { margin-bottom: 12px; }
 
   html[data-cp-variant="3"] .cp-schedule-header h1 { font-size: 20px; }
-  html[data-cp-variant="3"] .cp-documents-panel { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  /* Document picker on a phone: the base CSS makes it a sideways row of cards; keep those as cards. */
-  html[data-cp-variant="3"] .cp-doc-list { gap: 8px; border: 0; border-radius: 0; background: transparent; overflow: visible; }
+}
+}
+
+/* Documents below 860px (where the base CSS turns the picker into a sideways row): cards in a scrolling row. */
+@media (max-width: 860px) {
+  html[data-cp-variant="3"] .cp-documents-panel { gap: 14px; }
+  html[data-cp-variant="3"] .cp-shell.preview .cp-doc-sidebar { top: auto; max-height: none; }
+  html[data-cp-variant="3"] .cp-doc-list { gap: 8px; border: 0; border-radius: 0; background: transparent; overflow-x: auto; overflow-y: hidden; }
   html[data-cp-variant="3"] .cp-doc-card,
   html[data-cp-variant="3"] .cp-doc-card + .cp-doc-card { border: 1px solid var(--v3-line); border-radius: 10px; background: #fff; }
   html[data-cp-variant="3"] .cp-doc-card.active { border-color: var(--cp-primary); background: rgba(var(--cp-primary-rgb), .05); box-shadow: inset 0 0 0 1px var(--cp-primary); }

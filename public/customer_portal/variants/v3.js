@@ -1,7 +1,7 @@
 /* Customer portal style variant 3 (GP-478), loaded by boot.js for ?v=3. Optional markup tweaks only:
  * window.CustomerPortalVariant.afterRender(mount) runs after every render of the portal.
  *
- * Two small additions, both redone on every render (the portal redraws #customerPortalApp each time):
+ * Three small additions, all redone on every render (the portal redraws #customerPortalApp each time):
  * - a progress bar under the "Next steps" heading, from how many steps are complete;
  * - the summary's title and address are hidden when they only repeat the project the header already names
  *   (the contact details stay). A project with its own title keeps it;
@@ -38,7 +38,10 @@
   // The summary's parts are laid out together by v3.css (next steps first); mark the panel that holds them.
   function summaryPanel(mount){
     var panel = mount.querySelector('.cp-tab-panel');
-    if (panel) panel.classList.toggle('v3-summary', !!panel.querySelector(':scope > .cp-summary-layout'));
+    if (!panel) return;
+    var layout = panel.querySelector(':scope > .cp-summary-layout');
+    panel.classList.toggle('v3-summary', !!layout);
+    panel.classList.toggle('v3-no-widgets', !!layout && !layout.querySelector(':scope > .cp-widget-grid'));
   }
   function apply(mount){
     if (!mount) return;
