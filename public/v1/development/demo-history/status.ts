@@ -9,6 +9,8 @@ export interface DemoHistoryStatus {
   done: number; total: number; started_at: string; finished_at: string;
   /** The launch time the plan is relative to; a resumed run keeps it. */
   now?: number; pid?: number; profile?: string; trades?: JsonObject;
+  /** The run's lease: which run, on which host, and when its worker last said it was alive (real time). */
+  run_id?: string; host?: string; heartbeat_at?: string;
   checkpoints?: Record<string, string[]>; error?: string; result?: unknown;
 }
 

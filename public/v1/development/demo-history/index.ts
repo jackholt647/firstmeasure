@@ -10,6 +10,8 @@
  */
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { Trade } from './plan.js';
 import { ensureDemoHistoryFeatures } from './features.js';
@@ -22,11 +24,22 @@ export async function demoHistoryStatus(orgId: string) {
   return publicStatus(await reconcile(orgId, await readStatus(orgId)));
 }
 
+/** A worker that has not said it is alive for this long is gone (it writes every few seconds). */
+export const HEARTBEAT_STALE_MS = 90_000;
+
 const alive = (pid?: number) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
 
-/** A run whose worker is gone is not running any more: it failed, and can be resumed. */
+/**
+ * A run whose worker is gone is not running any more: it failed, and can be resumed. Dev web is a
+ * pool, and the worker runs beside the web process that forked it, so another node cannot see its
+ * pid: only the host that runs it may judge by pid; every node judges by the worker's heartbeat.
+ */
 async function reconcile(orgId: string, status: DemoHistoryStatus) {
-  if (status.status !== 'running' || !status.pid || alive(status.pid)) return status;
+  if (status.status !== 'running') return status;
+  const beat = Date.parse(status.heartbeat_at || status.started_at || '');
+  const stale = !Number.isFinite(beat) || Date.now() - beat > HEARTBEAT_STALE_MS;
+  const gone = status.host === hostname() && !!status.pid && !alive(status.pid);
+  if (!stale && !gone) return status;
   const next = { ...status, status: 'failed' as const, error: status.error || 'The history worker stopped. Launch again to resume.', finished_at: new Date().toISOString() };
   await saveStatus(orgId, next).catch(() => null);
   return next;
@@ -59,15 +72,18 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
   const now = resume ? prior.now! : input.now ?? Date.now();
   const started_at = resume && prior.started_at ? prior.started_at : new Date().toISOString();
   const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
-  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit })], {
+  const run_id = randomUUID();
+  // The lease is recorded before the worker starts, so the worker never finds an older run in it.
+  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {} };
+  await saveStatus(ctx.orgId, lease);
+  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit })], {
     execArgv: workerExecArgv(), stdio: ['ignore', 'inherit', 'inherit', 'ipc']
   });
-  await saveStatus(ctx.orgId, { status: 'running', done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, pid: child.pid, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {} });
   const exited = new Promise<number>((resolve) => {
     child.once('exit', async (code) => {
       // A worker that died without recording why: say so, so the next launch resumes it.
       const status = await readStatus(ctx.orgId).catch(() => null);
-      if (status?.status === 'running' && status.pid === child.pid) await saveStatus(ctx.orgId, { ...status, status: 'failed', finished_at: new Date().toISOString(), error: `The history worker exited (${code ?? 'signal'}). Launch again to resume.` }).catch(() => null);
+      if (status?.status === 'running' && status.run_id === run_id) await saveStatus(ctx.orgId, { ...status, status: 'failed', finished_at: new Date().toISOString(), error: `The history worker exited (${code ?? 'signal'}). Launch again to resume.` }).catch(() => null);
       resolve(code ?? 1);
     });
   });

@@ -8,38 +8,56 @@
  * for the platform worker, delivery workers and stats sync never start, and signing events are
  * delivered for this organization only (`drainSigningOutboxFor`).
  *
- * Input: one JSON argument { orgId, userId, profile, trades, now }. Progress and resume
+ * Input: one JSON argument { run_id, orgId, userId, profile, trades, now }. The worker holds the run's lease
+ * (`run_id`), writes a heartbeat every 5 s so any web node can tell it is alive, and stops if another run takes over. Progress and resume
  * checkpoints go to the organization's `onboarding_events/development_demo_history`.
  */
 process.env.DEPLOYMENT_TOPOLOGY = 'cluster';
 process.env.PLATFORM_PROCESS_ROLE = 'demo_history';
 process.env.PLATFORM_HEARTBEAT_DISABLED = '1';
 process.env.FIRSTMEASURE_JOB_WORKERS = '0';
+// A web process has one database connection; this process writes several projects at once, and a writer's
+// transaction can wait on a nested query, so it needs a few (dev worker pools are 4; well inside the budget).
+if (Number(process.env.POSTGRES_POOL_MAX || 1) < 4) process.env.POSTGRES_POOL_MAX = '4';
 
-const input = JSON.parse(process.argv[2] || '{}') as { orgId: string; userId: string; profile?: string; trades?: Record<string, boolean>; now: number; concurrency?: number; limit?: number };
+const input = JSON.parse(process.argv[2] || '{}') as { run_id: string; orgId: string; userId: string; profile?: string; trades?: Record<string, boolean>; now: number; concurrency?: number; limit?: number };
 
 async function main() {
+  const { hostname } = await import('node:os');
   const { backgroundAuthContext } = await import('../../platform/auth.js');
   const { generateDemoHistory } = await import('./run.js');
   const { readStatus, saveStatus } = await import('./status.js');
   const ctx = await backgroundAuthContext(input.orgId, input.userId);
   const prior = await readStatus(input.orgId);
-  const checkpoints = prior.checkpoints || {};
+  // This worker owns the status record while its lease (run_id) is the one recorded; every write is the whole record.
+  const state: Record<string, unknown> = { ...prior, status: 'running', run_id: input.run_id, host: hostname(), pid: process.pid, now: input.now, profile: input.profile || '', trades: input.trades || {}, checkpoints: prior.checkpoints || {}, error: '', finished_at: '' };
+  const write = async (patch: Record<string, unknown> = {}) => {
+    Object.assign(state, patch, { heartbeat_at: new Date().toISOString() });
+    const stored = await readStatus(input.orgId);
+    // Another run took over (a later launch after this one was judged gone): stop, writing nothing.
+    if (stored.run_id && stored.run_id !== input.run_id) { console.error('Demo history: another run holds the lease; stopping', input.orgId); process.exit(0); }
+    await saveStatus(input.orgId, state as never);
+  };
+  await write();
+  // A heartbeat every few seconds, on the real clock (this timer starts outside any shifted scope), so any node
+  // can tell this run is alive without seeing this process.
+  const heartbeat = setInterval(() => { void write().catch(() => null); }, 5000);
   let last = 0;
-  const base = { status: 'running' as const, started_at: prior.started_at, now: input.now, pid: process.pid, profile: input.profile || '', trades: input.trades || {} };
   const result = await generateDemoHistory(ctx, {
-    profile: input.profile, trades: input.trades as never, now: input.now, concurrency: input.concurrency, limit: input.limit, checkpoints,
+    profile: input.profile, trades: input.trades as never, now: input.now, concurrency: input.concurrency, limit: input.limit, checkpoints: prior.checkpoints || {},
     onProgress: (done, total, marks) => {
-      // At most every two seconds: progress is for a person watching, not a log.
       // Tests stand in for a crash: the process dies after N projects, with its checkpoints saved.
       const crashAfter = process.env.NODE_ENV === 'test' ? Number(process.env.DEMO_HISTORY_TEST_EXIT_AFTER || 0) : 0;
-      if (crashAfter && done >= crashAfter) { void saveStatus(input.orgId, { ...base, done, total, checkpoints: marks }).then(() => process.exit(3)); return; }
+      if (crashAfter && done >= crashAfter) { clearInterval(heartbeat); void write({ done, total, checkpoints: marks }).then(() => process.exit(3)); return; }
+      Object.assign(state, { done, total, checkpoints: marks });
+      // At most every two seconds: progress is for a person watching, not a log.
       if (done !== total && Date.now() - last < 2000) return;
       last = Date.now();
-      void saveStatus(input.orgId, { ...base, done, total, checkpoints: marks }).catch(() => null);
+      void write().catch(() => null);
     }
   });
-  await saveStatus(input.orgId, { ...base, status: 'complete', done: result.created + result.skipped, total: result.created + result.skipped, finished_at: new Date().toISOString(), checkpoints: {}, result });
+  clearInterval(heartbeat);
+  await write({ status: 'complete', done: result.created + result.skipped, total: result.created + result.skipped, finished_at: new Date().toISOString(), checkpoints: {}, result });
 }
 
 main().then(() => process.exit(0), async (error) => {
@@ -47,7 +65,7 @@ main().then(() => process.exit(0), async (error) => {
   try {
     const { readStatus, saveStatus } = await import('./status.js');
     const prior = await readStatus(input.orgId);
-    await saveStatus(input.orgId, { ...prior, status: 'failed', finished_at: new Date().toISOString(), error: String(error?.message || error).slice(0, 500) });
+    if (!prior.run_id || prior.run_id === input.run_id) await saveStatus(input.orgId, { ...prior, status: 'failed', finished_at: new Date().toISOString(), error: String(error?.message || error).slice(0, 500) });
   } catch { /* the parent records the exit */ }
   process.exit(1);
 });
