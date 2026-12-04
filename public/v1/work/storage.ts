@@ -510,7 +510,8 @@ export async function listDependents(nodeId: string) {
   return (await getWorkDatabase().prepare("SELECT * FROM work_dependencies WHERE depends_on_node_id = ?").all(nodeId)).map(rowObject);
 }
 
-export async function createEventRecord(input: JsonObject) {
+/** `occurredAt` dates the event's created_at when it is in the past (see emitWorkEvent); available_at stays now. */
+export async function createEventRecord(input: JsonObject, options: { occurredAt?: string } = {}) {
   return (await getWorkDatabase().transaction(async () => {
   const db = getWorkDatabase();
   const orgId = cleanText(input.organization_id);
@@ -518,6 +519,8 @@ export async function createEventRecord(input: JsonObject) {
   const existing = (await db.prepare("SELECT * FROM work_events WHERE organization_id = ? AND idempotency_key = ?").get(orgId, key));
   if (existing) return { event: eventFromRow(existing), created: false };
   const now = nowIso();
+  const occurred = Date.parse(cleanText(options.occurredAt));
+  const createdAt = Number.isFinite(occurred) && occurred < Date.parse(now) ? new Date(occurred).toISOString() : now;
   const id = cleanText(input.id) || `work_event_${randomUUID().replace(/-/g, "")}`;
   const visibility = cleanText(input.visibility) === "activity" || cleanText(input.visibility) === "system"
     ? cleanText(input.visibility)
@@ -529,7 +532,7 @@ export async function createEventRecord(input: JsonObject) {
     .run(
       id, orgId, cleanText(input.branch_id || "default") || "default", cleanText(input.project_id) || null,
       cleanText(input.plan_id) || null, cleanText(input.node_id) || null, cleanText(input.type), key,
-      json(input.payload), json(input.context), visibility, actorUserId, cleanText(input.available_at || now), now, now
+      json(input.payload), json(input.context), visibility, actorUserId, cleanText(input.available_at || now), createdAt, now
     ));
   if (!Number(inserted.changes || 0)) {
     const concurrent = (await db.prepare("SELECT * FROM work_events WHERE organization_id = ? AND idempotency_key = ?").get(orgId, key));

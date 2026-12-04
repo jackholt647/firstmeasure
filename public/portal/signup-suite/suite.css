@@ -573,3 +573,4 @@
 .ss-link-btn, .sbx-btn.ss-link-btn { background: none; border: none; box-shadow: none; padding: 2px 4px; min-height: 0; color: var(--accent, #1a73e8); font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .ss-link-btn:hover { text-decoration: underline; background: none; }
 .ss-panel-body .ss-hint + .ss-field { margin-top: 12px; }
+.ss-history[hidden] { display: none; }

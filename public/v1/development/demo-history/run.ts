@@ -221,7 +221,7 @@ class HistoryRun {
 
     // 1. The lead arrives.
     await phase('lead', async () => {
-      const lead = await this.step('lead', () => atTime(plan.lead_at, async () => {
+      const lead = await this.step('lead', () => this.past(plan.lead_at, async () => {
         const { receiveLead } = await import('../../leads/receive.js');
         return receiveLead(this.org, {
           branch_id: this.branch, project_id: projectId,
@@ -238,7 +238,7 @@ class HistoryRun {
     }).catch(() => null);
     if (!done.has('lead')) return false;
     const planId = await this.boardPlan(projectId);
-    const stage = (key: StageKey, at: string, by: string) => this.step('stage', () => atTime(at, async () => {
+    const stage = (key: StageKey, at: string, by: string) => this.step('stage', () => this.past(at, async () => {
       const id = this.stageIds[key]; if (!planId || !id) return;
       // Earlier stages are done and this one is under way: the board and stats read the first active stage, as for
       // any organization's work. Never a manual override: it marks the card MANUAL and outranks the canceled column a
@@ -250,9 +250,9 @@ class HistoryRun {
     // 2. First call and the appointment.
     await phase('front', async () => {
       await stage('first_call', plan.lead_at, this.company.officeManagerId || rep);
-      if (plan.contacted_at) await this.step('call', () => atTime(plan.contacted_at!, () => this.call(plan, projectId, rep, name, '', 'first')));
+      if (plan.contacted_at) await this.step('call', () => this.past(plan.contacted_at!, () => this.call(plan, projectId, rep, name, '', 'first')));
       if (plan.appointment_at) {
-        await this.step('appointment', () => atTime(plan.contacted_at!, () => this.event(projectId, {
+        await this.step('appointment', () => this.past(plan.contacted_at!, () => this.event(projectId, {
           id: demoId(this.org, `${plan.key}:appointment`), title: plan.kind === 'repair' ? `Repair visit — ${plan.customer.last}` : `Inspection — ${plan.customer.last}`,
           // A repair visit is the service tech's (Production), a sales inspection the rep's.
           event_type_default_id: plan.kind === 'repair' ? 'project_work' : 'sales_appointment', start_at: plan.appointment_at, end_at: plus(plan.appointment_at!, 90 * MIN),
@@ -277,20 +277,20 @@ class HistoryRun {
     const documentId = plan.proposal_at ? demoId(this.org, `${plan.key}:proposal`) : '';
     await phase('proposal', async () => {
       if (!plan.proposal_at) return;
-      await this.step('proposal', () => atTime(plan.proposal_at!, () => this.proposal(plan, projectId, rep, name)));
+      await this.step('proposal', () => this.past(plan.proposal_at!, () => this.proposal(plan, projectId, rep, name)));
       await stage('proposal', plan.proposal_at, rep);
     });
     await phase('outcome', async () => {
-      if (plan.signed_at && documentId) await this.step('sign', () => atTime(plan.signed_at!, () => this.sign(plan, documentId, rep, name)));
+      if (plan.signed_at && documentId) await this.step('sign', () => this.past(plan.signed_at!, () => this.sign(plan, documentId, rep, name)));
       if (plan.signed_at) {
-        await this.step('won', () => atTime(plan.signed_at!, async () => {
+        await this.step('won', () => this.past(plan.signed_at!, async () => {
           const { setOpportunityOutcome } = await import('../../work/opportunities.js');
           await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'won', actor_user_id: rep });
         }));
         await stage('signed', plan.signed_at, rep);
       }
       if (plan.lost_at) {
-        await this.step('lost', () => atTime(plan.lost_at!, async () => {
+        await this.step('lost', () => this.past(plan.lost_at!, async () => {
           const { setOpportunityOutcome } = await import('../../work/opportunities.js');
           await setOpportunityOutcome(this.org, { project_id: projectId, outcome: 'lost', reason: plan.lost_reason || '', actor_user_id: rep });
         }));
@@ -299,23 +299,23 @@ class HistoryRun {
     // 5. Production: hand-off, materials, checklist, schedule, portal, completion.
     await phase('production', async () => {
       if (!plan.handed_at) return;
-      await this.step('materials', () => atTime(plan.materials_at!, () => this.materials(plan, projectId)));
+      await this.step('materials', () => this.past(plan.materials_at!, () => this.materials(plan, projectId)));
       // The signed proposal's materials, generated as the office would with Generate materials, and the work order
       // priced on each assignee's pay sheet: what the job costs, so its margin is real.
       // Only a roof replacement: every proposal template's recipe is the roofing one, which builds a material list
       // from the shingles on the proposal; a repair's or a gutter or siding job's has none to build from.
-      if (documentId && plan.kind !== 'repair' && plan.trades.includes('roofing')) await this.step('materials.generate', () => atTime(plan.materials_at!, () => this.generateMaterials(projectId)));
-      await this.step('work_order', () => atTime(plan.materials_at!, () => this.workOrder(plan, projectId)));
-      await this.step('checklist', () => atTime(plan.materials_at!, () => this.checklist(plan, projectId)));
+      if (documentId && plan.kind !== 'repair' && plan.trades.includes('roofing')) await this.step('materials.generate', () => this.past(plan.materials_at!, () => this.generateMaterials(projectId)));
+      await this.step('work_order', () => this.past(plan.materials_at!, () => this.workOrder(plan, projectId)));
+      await this.step('checklist', () => this.past(plan.materials_at!, () => this.checklist(plan, projectId)));
       for (const [i, work] of plan.work.entries()) {
-        await this.step('schedule', () => atTime(plan.scheduled_at!, () => this.event(projectId, {
+        await this.step('schedule', () => this.past(plan.scheduled_at!, () => this.event(projectId, {
           id: demoId(this.org, `${plan.key}:work:${i}`), title: `${{ roofing: plan.kind === 'repair' ? 'Roof repair' : 'Roof replacement', gutters: 'Gutter install', siding: 'Siding install' }[work.trade]} — ${plan.customer.last}`,
           event_type_default_id: 'project_work', start_at: work.start_at, end_at: work.end_at, customer_visible: true, customer_show_crew: true,
           ...this.assignee(work.assignee)
         }, work.end_at < new Date(this.now).toISOString())));
       }
       await stage('scheduled', plan.scheduled_at!, this.company.productionManager || rep);
-      if (plan.portal_at) await this.step('portal', () => atTime(plan.portal_at!, () => this.portal(plan, projectId, name)));
+      if (plan.portal_at) await this.step('portal', () => this.past(plan.portal_at!, () => this.portal(plan, projectId, name)));
       // Jobs still under way talk on their project channel; finished ones said what they needed to in notes.
       if (!plan.completed_at && +new Date(plan.scheduled_at!) > this.now - 45 * 86_400_000) await this.step('project_thread', () => this.projectThread(plan, projectId));
       const start = plan.work[0]?.start_at;
@@ -323,10 +323,10 @@ class HistoryRun {
     });
     await phase('complete', async () => {
       if (!plan.completed_at) return;
-      await this.step('complete', () => atTime(plan.completed_at!, () => this.complete(plan, projectId)));
+      await this.step('complete', () => this.past(plan.completed_at!, () => this.complete(plan, projectId)));
       await stage('completed', plan.completed_at, this.company.productionManager || rep);
       // The job is done: its board finishes too, so its completion date is a fact stats and the assistant read.
-      if (planId) await this.step('finish', () => atTime(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, this.company.productionManager || rep)));
+      if (planId) await this.step('finish', () => this.past(plus(plan.completed_at!, 5 * MIN), () => this.finishPlan(planId, this.company.productionManager || rep)));
     });
     // 6. Money: invoices on the schedule, payments when they came in.
     await phase('money', async () => {
@@ -335,9 +335,9 @@ class HistoryRun {
     // 7. Notes, follow-ups and to-dos along the way.
     await phase('touches', async () => {
       for (const [i, touch] of plan.touches.entries()) {
-        if (touch.kind === 'todo') await this.step('todo', () => atTime(+new Date(touch.at) > this.now ? this.now - 3_600_000 : touch.at, () => this.todo(plan, projectId, touch)));
-        else if (touch.kind === 'note') await this.step('note', () => atTime(touch.at, () => this.note(projectId, this.who(plan, touch.by), touch.text)));
-        else if (touch.kind === 'call' && touch.at !== plan.contacted_at) await this.step('call', () => atTime(touch.at, () => this.call(plan, projectId, this.who(plan, touch.by), name, touch.text, String(i))));
+        if (touch.kind === 'todo') await this.step('todo', () => this.past(+new Date(touch.at) > this.now ? this.now - 3_600_000 : touch.at, () => this.todo(plan, projectId, touch)));
+        else if (touch.kind === 'note') await this.step('note', () => this.past(touch.at, () => this.note(projectId, this.who(plan, touch.by), touch.text)));
+        else if (touch.kind === 'call' && touch.at !== plan.contacted_at) await this.step('call', () => this.past(touch.at, () => this.call(plan, projectId, this.who(plan, touch.by), name, touch.text, String(i))));
       }
     });
     done.add('all');
@@ -383,6 +383,16 @@ class HistoryRun {
     if (!ids.length) return;
     for (const id of ids) await mutateMediaDescriptionMetadata(this.org, id, metadata => text(metadata.uploaded_at) === at ? null : { ...metadata, uploaded_at: at });
     await updateProjectData(this.org, projectId, data => ({ ...object(data), photos: (object(data).photos as unknown[] | undefined || []).map(raw => { const p = object(raw); return satellite(p) ? { ...p, uploaded_at: at, metadata: { ...object(p.metadata), uploaded_at: at } } : raw; }) }));
+  }
+
+  /**
+   * Runs at a planned time, but never after launch: a job scheduled for next week was scheduled, given its materials
+   * and moved on the board before now. Its own dates (the install on the calendar) stay in the future; what the office
+   * did about it is history, never feed activity from tomorrow.
+   */
+  past<T>(when: string | number, run: () => Promise<T>) {
+    const latest = this.now - 20 * MIN;
+    return atTime(+new Date(when) > latest ? latest : when, run);
   }
 
   async boardPlan(projectId: string) {
@@ -573,7 +583,7 @@ Thank you. Your signed proposal is attached for your records.`, rep);
     // Priced at what the company pays (projected_unit_price), so the job's cost forecast includes its materials.
     const items = plan.lines.flatMap((l, i) => MATERIALS[l.trade]?.(l.quantity, plan.kind).map(({ cost, ...m }, j) => ({ id: `${l.trade}_${i}_${j}`, ...m, projected_unit_price: cost })) || []);
     if (!items.length) return;
-    await createMaterialList(this.org, projectId, { id: demoId(this.org, `${plan.key}:materials`), title: plan.kind === 'repair' ? 'Repair materials' : 'Job materials', items, metadata: { demo_history: true } }, await this.persona(this.company.productionManager));
+    await createMaterialList(this.org, projectId, { id: demoId(this.org, `${plan.key}:materials`), title: plan.kind === 'repair' ? 'Repair materials' : 'Material order', items, metadata: { demo_history: true } }, await this.persona(this.company.productionManager));
   }
 
   /**
@@ -631,7 +641,40 @@ Thank you. Your signed proposal is attached for your records.`, rep);
       const qty = (trade: Trade) => plan.lines.find(l => l.trade === trade)?.quantity;
       const legacy = { ...(qty('roofing') ? { roofSquares: { value: qty('roofing')!, unit: 'roofing_square' } } : {}), ...(qty('gutters') ? { eavesLf: { value: qty('gutters')!, unit: 'ft' } } : {}), ...(qty('siding') ? { wallNetArea: { value: qty('siding')!, unit: 'ft2' } } : {}) };
       await generateLaborList(this.org, { list_id: id, legacy_measurements: legacy }, by);
+      await this.typeUnpriced(id, { 'roof.squares': qty('roofing'), 'roof.eave_length': qty('gutters'), 'exterior_wall.net_area': qty('siding') }, by);
     }
+  }
+
+  /**
+   * A work order line the pay sheet could not price because the measurement report does not have its figure (a roof
+   * report has no wall area for a siding job) gets the job's own quantity from the estimate, at the sheet's rate, as the
+   * office would type it. It is a person's line, not a generated one, so generating again keeps it.
+   */
+  async typeUnpriced(listId: string, quantities: Record<string, number | undefined>, by: PlatformAuthContext) {
+    const { readMaterialList, createMaterialVersion } = await import('../../materials/storage.js');
+    const { readPaySheet } = await import('../../labor/pay-sheets.js');
+    const list = await readMaterialList(this.org, listId);
+    const items = (Array.isArray(list.current_items) ? list.current_items : []).map(object);
+    if (!items.some(item => object(item.metadata).unresolved === true)) return;
+    const sheetId = text(object(object(list.metadata).labor_generation).pay_sheet_id);
+    const sheet = sheetId ? await readPaySheet(this.org, sheetId).catch(() => null) : null;
+    if (!sheet) return;
+    let changed = false;
+    const next = items.map(item => {
+      const meta = object(item.metadata);
+      if (meta.unresolved !== true) return item;
+      const index = sheet.entries.findIndex((e, i) => (e.id || `entry_${i + 1}`) === text(meta.pay_entry_id));
+      const entry = sheet.entries[index];
+      const source = entry && sheet.inputs.find(input => input.name === entry.input)?.source;
+      const value = source?.kind === 'measurement' ? quantities[source.definition] : undefined;
+      if (!entry || !value) return item;
+      const quantity = Math.round(value * (entry.multiplier ?? 1) * 100) / 100;
+      const total = Math.max(Math.round(quantity * entry.rate_cents), entry.minimum_cents || 0) / 100;
+      changed = true;
+      return { id: text(item.id).replace('ps_unresolved_', 'ps_typed_'), section: 'labor', name: entry.label, quantity, unit: entry.unit || 'ea', projected_unit_price: Math.round(total / quantity * 100) / 100, projected_total: total,
+        metadata: { pay_sheet_id: sheet.id, pay_entry_id: text(meta.pay_entry_id), compensation_kind: 'piece_rate', quantity_label: 'From the estimate', demo_history: true } };
+    });
+    if (changed) await createMaterialVersion(this.org, listId, { expected_revision: Number(list.revision), reason: 'revision', notes: 'Quantities from the estimate', items: next }, by);
   }
 
   /** The assignee a work order is for: the crew or the subcontractor on the schedule. A repair is the tech's time. */
@@ -721,6 +764,9 @@ Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due $
    * replies in threads. Written straight to the store with their own times; nothing is notified.
    */
   async companyChannels(plans: ProjectPlan[]) {
+    // Only where the organization has the Channels app: talk in channels nobody can open is not history.
+    const { isCapabilityEnabled } = await import('../../platform/capabilities.js');
+    if (!(await isCapabilityEnabled(this.org, 'apps.channels').catch(() => false))) return;
     const channels = await import('../../channels/storage.js');
     const existing = await channels.listChannelRecords(this.org, { includeArchived: true });
     const c = this.company;
@@ -857,10 +903,14 @@ const SOURCE_LABELS: Record<string, string> = { referral: 'Referral', google: 'G
 
 const PRICEBOOK_KEYS: Record<Trade, string[]> = { roofing: ['gaf_hd', 'gaf_uhdz', 'owens_duration'], gutters: ['demo_gutter_6in', 'gutter_replace'], siding: ['siding_panel', 'demo_siding_fiber_cement'] };
 
-/** What a job's materials are and what the company pays for each (`cost`, dollars; placeholder supplier prices). */
+/**
+ * What a job's materials are and what the company pays for each (`cost`, dollars, at 2026 supplier prices). With each
+ * assignee's pay sheet on the work order, a replacement forecasts the gross margin a residential company runs: about 45%
+ * on a roof or siding, nearer 40% on gutters.
+ */
 const MATERIALS: Partial<Record<Trade, (qty: number, kind: string) => (JsonObject & { cost: number })[]>> = {
-  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle', cost: 38 }, { name: 'Pipe boot', quantity: 1, unit: 'ea', cost: 18 }, { name: 'Roofing sealant', quantity: 2, unit: 'tube', cost: 9 }]
-    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle', cost: 38 }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll', cost: 95 }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll', cost: 120 }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle', cost: 55 }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle', cost: 70 }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc', cost: 9 }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box', cost: 45 }],
-  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf', cost: 2.1 }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf', cost: 2.4 }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea', cost: 1.8 }],
-  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq', cost: 135 }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll', cost: 160 }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc', cost: 7 }]
+  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle', cost: 44 }, { name: 'Pipe boot', quantity: 1, unit: 'ea', cost: 18 }, { name: 'Roofing sealant', quantity: 2, unit: 'tube', cost: 9 }]
+    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle', cost: 44 }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll', cost: 95 }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll', cost: 120 }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle', cost: 55 }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle', cost: 70 }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc', cost: 9 }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box', cost: 45 }, { name: 'Plywood decking (replace as found)', quantity: Math.ceil(sq / 5), unit: 'sheet', cost: 38 }, { name: 'Pipe boots and box vents', quantity: 1, unit: 'set', cost: 85 }, { name: 'Landfill disposal', quantity: 1, unit: 'load', cost: 325 }],
+  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf', cost: 2.1 }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf', cost: 2.4 }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea', cost: 1.8 }, { name: 'Outlets, end caps and elbows', quantity: Math.ceil(lf / 40), unit: 'set', cost: 28 }],
+  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq', cost: 185 }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll', cost: 160 }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc', cost: 7 }, { name: 'Starter strip', quantity: Math.ceil(sqft / 80), unit: 'pc', cost: 9 }, { name: 'Outside corners', quantity: Math.ceil(sqft / 250), unit: 'pc', cost: 32 }, { name: 'Trim coil', quantity: Math.ceil(sqft / 400), unit: 'roll', cost: 85 }, { name: 'Landfill disposal', quantity: 1, unit: 'load', cost: 325 }]
 };

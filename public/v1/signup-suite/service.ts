@@ -195,7 +195,33 @@ export async function planLaunch(input: LaunchInput) {
   });
   if (!overrides.success) throw badRequest("suite_launch_input", overrides.error.issues.map((issue) => `${issue.path.join(".") || "body"}: ${issue.message}`).join(" "));
   resolved = layer(resolved, overrides.data, "");
-  return { layer: launchLayer, needs: LAYER_NEEDS[launchLayer], plan: resolved };
+  return { layer: launchLayer, needs: LAYER_NEEDS[launchLayer], plan: resolved, ...(launchLayer === "configured" ? { preview: await demoPreview(resolved.setup.synthetic) } : {}) };
+}
+
+/** Seconds a demo history project takes in the worker, measured on dev (424 projects in about 57 minutes). */
+const DEMO_SECONDS_PER_PROJECT = 8;
+const previews = new Map<string, { at: number; projects: number }>();
+/**
+ * What a Fully set up launch's sample data will be, for the Suite's one-line summary: the company profile, the trades
+ * on, and how many projects its demo history writes (the history's own plan over the report corpus) and about how long
+ * that takes. Null when the launch makes no demo company (no profile) or the plan cannot be read here.
+ */
+async function demoPreview(synthetic: Resolved["setup"]["synthetic"]) {
+  const { companyProfile, DEFAULT_COMPANY_PROFILE, tradeSelection } = await import("./company-profiles.js");
+  if (!synthetic || !Object.values(synthetic.categories || {}).some(Boolean)) return null;
+  const profile = companyProfile(synthetic.profile || DEFAULT_COMPANY_PROFILE);
+  if (!profile) return null;
+  const trades = tradeSelection(synthetic.trades);
+  const key = `${profile.id}:${JSON.stringify(trades)}`;
+  let cached = previews.get(key);
+  if (!cached || Date.now() - cached.at > 10 * 60_000) {
+    try {
+      const [{ planDemoHistory }, { demoReportAddresses }] = await Promise.all([import("../development/demo-history/plan.js"), import("../development/demo-reports/index.js")]);
+      cached = { at: Date.now(), projects: planDemoHistory({ now: Date.now(), addresses: await demoReportAddresses(), trades }).length };
+      previews.set(key, cached);
+    } catch { cached = { at: Date.now(), projects: 0 }; }
+  }
+  return { profile: profile.id, profile_label: profile.label, trades, projects: cached.projects, minutes: cached.projects ? Math.max(1, Math.round((cached.projects * DEMO_SECONDS_PER_PROJECT) / 60)) : 0 };
 }
 
 async function runSetupLayer(ctx: PlatformAuthContext, setup: Resolved["setup"]) {
@@ -293,7 +319,12 @@ export async function listInstances() {
   const rows = await Promise.all(records.map(async (record) => {
     const view = await readJourney(String(record.org_id)).catch(() => null);
     const journey = view?.journey;
+    // A Fully set up launch's demo history (development/demo-history), so the list shows which are still building.
+    const history = object(record.suite).layer === "configured"
+      ? await import("../development/demo-history/index.js").then((tools) => tools.demoHistoryStatus(String(record.org_id))).catch(() => null)
+      : null;
     return {
+      ...(history && history.status !== "idle" ? { demo_history: { status: history.status, done: history.done, total: history.total, started_at: history.started_at, finished_at: history.finished_at, ...(history.error ? { error: history.error } : {}) } } : {}),
       id: record.id, org_id: record.org_id, org_name: record.org_name, created_at: record.created_at, workflow_id: record.workflow_id, suite: record.suite,
       signup_started_at: journey?.signup_started_at || "", signup_closed_at: journey?.signup_closed_at || "",
       sources: object(journey?.incoming).sources || [], counts: {

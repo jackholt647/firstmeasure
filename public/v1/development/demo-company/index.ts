@@ -8,8 +8,8 @@
  * Everything is written through the domains' own writers, as the launching owner: the people generator
  * (roofing-people.ts), scope templates and intake routing, the equipment registry, the price book setup and catalog,
  * pay sheets, the document setup, the proposal delivery defaults, payment settings, default checklists and stats
- * views, the organization's time zone and the Communications setup's texts and calls (on development, the simulated
- * carrier approval with the host's test line: nothing is bought or registered). The merchant account and payments readiness are the payments demo's (demoPayments.ensureReady). Nothing is sent and nobody is invited.
+ * views, and the organization's time zone. It never turns on an app, capability or offer: what the organization has is the
+ * launch's configuration (a test checks it). Texts and calls are set up only where the configuration has them. The merchant account and payments readiness are the payments demo's (demoPayments.ensureReady). Nothing is sent and nobody is invited.
  *
  * Safe to run again: stable ids, and each part leaves what is already there (or what someone changed) as it is.
  * Development sandbox organizations only.
@@ -25,7 +25,7 @@ import { installDemoPaySheets } from './pay.js';
 import { DEMO_DEPARTMENT_IDS, DEMO_GROUPS, DEMO_SUBS, demoPeopleCompany } from './people.js';
 import { installDemoPricebook } from './pricebook.js';
 import { demoProfile, demoProfileTimezone, demoTrades, type DemoProfileId, type DemoTrade, type DemoTrades } from './profile.js';
-import { installDemoChecklists, installDemoMoney, installDemoPhone, installDemoProfile, installDemoTimezone } from './settings.js';
+import { installDemoChecklists, installDemoMoney, installDemoProfile, installDemoTimezone } from './settings.js';
 
 export { DEMO_STAGES, DEMO_BOARD_ID, DEMO_LOST_COLUMN, type DemoStageKey } from './board.js';
 export { DEMO_PROFILES, DEMO_TRADES, DEFAULT_DEMO_PROFILE, demoProfileTimezone, demoTrades, type DemoTrade, type DemoTrades, type DemoProfileId } from './profile.js';
@@ -35,8 +35,6 @@ export type DemoCompany = {
   profile: DemoProfileId;
   trades: DemoTrades;
   timeZone: string;
-  /** ready: texts and calls work (simulated approval, the host's test line); pending: the host has no test line. */
-  phone: 'ready' | 'pending';
   ownerId: string;
   departments: { sales: string; production: string };
   /** Person key (roofing-people.ts) -> user id, for every sub-user the company has. */
@@ -83,9 +81,8 @@ export async function demoCompany(ctx: PlatformAuthContext, input: DemoCompanyIn
   await installDemoMoney(ctx);
   await installDemoChecklists(ctx);
   const dashboards = await installDemoDashboards(ctx.orgId, ctx.userId);
-  const { phone } = await installDemoPhone(ctx);
   return {
-    profile, trades, timeZone, phone, ownerId: ctx.userId,
+    profile, trades, timeZone, ownerId: ctx.userId,
     departments: { sales: ids.departments.get(DEMO_DEPARTMENT_IDS.sales) || DEMO_DEPARTMENT_IDS.sales, production: ids.departments.get(DEMO_DEPARTMENT_IDS.production) || DEMO_DEPARTMENT_IDS.production },
     people: Object.fromEntries(ids.people),
     gmId: person('gm'), officeManagerId: person('morgan'), salesReps: ['derek', 'sam', 'jasmine'].map(person).filter(Boolean),

@@ -139,7 +139,8 @@ test('a sample of the demo history is written through the writers with backdated
   assert.equal(new Set(invoicedIds).size, invoicedIds.length, 'each obligation invoiced once');
   // The board shows each job where its work is: stages are started, never overridden, in the board's own order.
   const { listWorkBoards } = await import('../work/service.js');
-  const board = ((await listWorkBoards(ctx.orgId, { include_completed: true })) as any[]).find(b => b.id === 'generic_roofing');
+  // Asked as the board app asks (the query string's "1"), so lost jobs are in its Lost column.
+  const board = ((await listWorkBoards(ctx.orgId, { include_completed: '1' })) as any[]).find(b => b.id === 'generic_roofing');
   const column = new Map<string, string>(board.columns.flatMap((c: any) => (c.cards || []).map((card: any) => [card.project_id, c.title])));
   const expected: Record<string, string[]> = { new: ['First call'], appointment: ['Appointment'], proposal: ['Proposal'], signed: ['Signed', 'Scheduled'], production: ['Scheduled', 'In production'], completed: ['Completed'], lost: ['Lost'] };
   for (const p of projects) {
@@ -153,20 +154,35 @@ test('a sample of the demo history is written through the writers with backdated
   for (const p of projects.filter(p => ['signed', 'production', 'completed'].includes(String((p.data as any).demo_history?.stage)))) {
     const subjects = ((await projectEmailThreads(ctx.orgId, p.id)) as any[]).map(t => String(t.subject));
     assert.ok(subjects.some(s => s.startsWith('Proposal:')) && subjects.some(s => s.startsWith('Signed:')), JSON.stringify(subjects));
+    // The header's value: what the customer accepted.
+    const { acceptedDocumentsValueCents } = await import('../documents/summary.js');
+    const { listProjectDocuments } = await import('../documents/storage.js');
+    assert.ok(Number(await acceptedDocumentsValueCents(ctx.orgId, await listProjectDocuments(ctx.orgId, p.id))) > 0, `${p.id} has a value`);
+    // Every work order is priced: nothing waits for a figure the report does not have.
+    const labor = ((await listProjectMaterialLists(ctx.orgId, p.id)) as any[]).filter(l => l.resource_type === 'labor');
+    for (const list of labor) assert.ok(list.current_items?.every((i: any) => !i.metadata?.unresolved) && list.current_items.reduce((t: number, i: any) => t + Number(i.projected_total || 0), 0) > 0, JSON.stringify(list.current_items));
   }
+  // Signing is dated when the customer signed, and nothing the office did is dated after launch.
+  const allEvents = await listEventRecords(ctx.orgId, { limit: 500 }) as any[];
+  const signedEvents = await listEventRecords(ctx.orgId, { type: 'document.signed', limit: 500 }) as any[];
+  assert.ok(signedEvents.length && signedEvents.every(e => String(e.created_at) < '2026-01-01'), JSON.stringify(signedEvents.map(e => e.created_at)));
+  assert.ok(allEvents.every(e => Date.parse(e.created_at) <= Date.now()), 'no activity from the future');
   // The company channels: steady talk over the last weeks, every message on a weekday in working hours (Eastern).
   const channelStore = await import('../channels/storage.js');
   const { configuredOrganizationTimezone } = await import('../platform/timezone.js');
   const zone = (await configuredOrganizationTimezone(ctx.orgId, ctx.branchId || 'default')) || 'America/New_York';
   const company = (await channelStore.listChannelRecords(ctx.orgId, { includeArchived: true })).filter((c: any) => c.settings?.demo_history_key);
   const said = (await Promise.all(company.map((c: any) => channelStore.listMessageRecords(ctx.orgId, c.id, { limit: 500 } as any)))).flat() as any[];
-  assert.ok(said.length >= 30, `${said.length} company messages`);
+  // Only with the Channels app on (the MVP configuration has it off): the history never turns an app on.
+  const { isCapabilityEnabled } = await import('../platform/capabilities.js');
+  const channelsApp = await isCapabilityEnabled(ctx.orgId, 'apps.channels');
+  assert.ok(channelsApp ? said.length >= 30 : said.length === 0, `${said.length} company messages, Channels app ${channelsApp}`);
   for (const m of said) {
     const local = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', weekday: 'short', hour: '2-digit' }).formatToParts(new Date(m.created_at));
     const hour = Number(local.find(x => x.type === 'hour')!.value), weekday = local.find(x => x.type === 'weekday')!.value;
     assert.ok(hour >= 6 && hour < 18 && weekday !== 'Sat' && weekday !== 'Sun', `${m.text} at ${m.created_at}`);
   }
-  assert.ok(said.some(m => m.parent_id), 'some replies are threads');
+  if (channelsApp) assert.ok(said.some(m => m.parent_id), 'some replies are threads');
   // Dev web is a pool: a run on another node (a pid this host cannot see) is alive while its heartbeat is fresh.
   const { saveStatus } = await import('../development/demo-history/status.js');
   const { HEARTBEAT_STALE_MS } = await import('../development/demo-history/index.js');
@@ -179,4 +195,20 @@ test('a sample of the demo history is written through the writers with backdated
   assert.equal((await startDemoHistory(ctx, { limit: 8, wait: true })).status, 'complete', 'and the next start resumes it');
   // Starting a finished history again does nothing.
   assert.equal((await startDemoHistory(ctx, { limit: 8, wait: true })).status, 'complete');
+  // A run stopped by a restart is resumed by itself, by exactly one node, and not again if it made no progress.
+  const { claimStoppedDemoHistory, isStoppedRun } = await import('../development/demo-history/index.js');
+  const finished = await readStatus(ctx.orgId);
+  const stale = new Date(Date.now() - HEARTBEAT_STALE_MS - 1000).toISOString();
+  await saveStatus(ctx.orgId, { ...finished, status: 'running', run_id: 'stopped-by-release', heartbeat_at: stale, done: 3, total: 8, result: undefined });
+  assert.ok(isStoppedRun(await readStatus(ctx.orgId)));
+  const claims = (await Promise.all([claimStoppedDemoHistory(ctx.orgId), claimStoppedDemoHistory(ctx.orgId)])).filter(Boolean);
+  assert.equal(claims.length, 1, 'one node takes it');
+  const taken = await readStatus(ctx.orgId);
+  assert.ok(taken.status === 'running' && taken.run_id === claims[0] && taken.auto_resumed_at_done === 3);
+  assert.equal(await claimStoppedDemoHistory(ctx.orgId), '', 'a fresh lease is not taken again');
+  await saveStatus(ctx.orgId, { ...taken, heartbeat_at: stale });
+  assert.equal(await claimStoppedDemoHistory(ctx.orgId), '', 'no progress since it last resumed by itself: left for a person');
+  await saveStatus(ctx.orgId, { ...taken, status: 'failed', stopped: false, error: 'boom' });
+  assert.equal(isStoppedRun(await readStatus(ctx.orgId)), false, "the run's own failure is not a stop");
+  await saveStatus(ctx.orgId, finished);
 });

@@ -1386,7 +1386,7 @@
             return { line: `${h.repair ? 'Retrying failed steps' : 'Building sample data'}: ${h.total ? `${h.done}/${h.total} projects` : 'starting'}${left ? ` · about ${left} min left` : ''}`, tone: 'running', hint: h.repair ? '' : 'Don’t edit the organization yet.' };
         }
         if (h.status === 'complete') return { line: `Sample data ready: ${h.total} projects${h.seconds ? ` in ${Math.round(h.seconds / 60)} min` : ''}`, tone: repairable(h) ? 'warn' : 'done', hint: repairable(h) ? `${repairable(h)} report or photo steps failed.` : '' };
-        if (h.status === 'failed') return { line: `Sample data stopped at ${h.done}/${h.total || '…'}`, tone: 'failed', hint: h.error || '' };
+        if (h.status === 'failed') return { line: h.total ? `Sample data stopped at ${h.done}/${h.total}` : 'Sample data stopped before it started', tone: 'failed', hint: h.error || '' };
         return { line: 'No sample data', tone: 'idle' };
     }
 
@@ -1548,7 +1548,7 @@ h1{font-size:19px;margin:0 0 4px}p{margin:0;color:#5f6368}.bar{height:8px;backgr
 a{color:#1a73e8;font-size:13px}</style></head><body><main><h1>Building ${name}</h1><p>The sample data is being written. This tab opens the organization when it is ready, so nothing is edited meanwhile.</p>
 <div class="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px"><a href="/portal/" id="now">Open it now anyway</a></p></main>
 <script>(function(){var route=${JSON.stringify(route)};function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
-if(h.status==="running"){var pct=h.total?Math.round(h.done/h.total*100):0;document.getElementById("fill").style.width=pct+"%";document.getElementById("count").textContent=h.done+" of "+(h.total||"…")+" projects";
+if(h.status==="running"){var pct=h.total?Math.round(h.done/h.total*100):0;document.getElementById("fill").style.width=pct+"%";document.getElementById("count").textContent=h.total?h.done+" of "+h.total+" projects":"Starting…";
 var s=Date.parse(h.started_at||"");if(h.done>=5&&h.total&&isFinite(s)){var m=Math.max(1,Math.round((Date.now()-s)/h.done*(h.total-h.done)/60000));document.getElementById("left").textContent="about "+m+" min left";}
 document.title=pct+"% · Building ${name}";setTimeout(tick,5000);return;}
 if(h.status==="failed"){document.getElementById("count").textContent="Stopped at "+h.done+" of "+(h.total||"…")+": "+(h.error||"")+" Resume it from the Signup Suite.";return;}

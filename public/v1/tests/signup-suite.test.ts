@@ -85,6 +85,10 @@ test('a Fully set up launch takes a unique name and a logo, keeps profile and tr
   // The launch's own profile and trades are laid over the preset's, trade by trade; its categories only when it picks any.
   const plan=await suite.planLaunch({layer:'configured',preset_id:'test_demo',setup:{synthetic:{categories:{},trades:{gutters:false}}}});
   assert.deepEqual(plan.plan.setup.synthetic,{company:'roofing',categories:{projects:true},profile:'roofing_with_subs',trades:{siding:false,gutters:false}});
+  // The one-line summary's numbers: what the demo history would write for this profile and these trades.
+  assert.equal(plan.preview.profile,'roofing_with_subs');
+  assert.ok(plan.preview.projects>0&&plan.preview.minutes>0,JSON.stringify(plan.preview));
+  assert.equal((await suite.planLaunch({layer:'configured',setup:{synthetic:{categories:{}}}})).preview,null);
 
   assert.throws(()=>suite.launchOrganization({name:'X',logo:{content_type:'application/pdf',data_base64:'AAAA'}}),/PNG, JPEG/);
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
