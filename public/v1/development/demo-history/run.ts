@@ -93,6 +93,8 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   };
   await Promise.all(Array.from({ length: Math.max(1, input.concurrency ?? 4) }, worker));
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
+  // No project keeps a report link to an order that was never made (a copy that failed in an earlier run or version).
+  await run.step('reports.repair', () => onRealClock(() => reports.repairLinks()));
   return { created, skipped, plan: summary, timings_ms: run.timings, step_counts: run.counts, failures: run.failures, adapters: { company: company.real, reports: reports.real, payments: payments.real }, seconds: Math.round((realTime() - started) / 100) / 10 };
 }
 
