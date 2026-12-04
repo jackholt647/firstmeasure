@@ -63,12 +63,13 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     const organizations = async () => Number((await queryPostgres("SELECT count(*)::int AS n FROM platform_organizations")).rows[0]!.n);
     const before = await organizations();
     await queryPostgres("CREATE UNIQUE INDEX test_leftover_uq ON platform_documents (collection, id) WHERE collection = 'projects'");
-    const flagged = await masters.checkMasterCopy();
-    assert.ok(flagged.problems.some((problem) => problem.constraint === "test_leftover_uq"), JSON.stringify(flagged.problems));
-    assert.ok(flagged.keys.some((key) => key.index === "test_leftover_uq"), "the index is listed as one the rules do not keep apart");
+    const flagged = (await masters.checkMasterCopy("", { wait: true })).check as any;
+    assert.ok(flagged.problems.some((problem: any) => problem.constraint === "test_leftover_uq"), JSON.stringify(flagged.problems));
+    assert.ok(flagged.keys.some((key: any) => key.index === "test_leftover_uq"), "the index is listed as one the rules do not keep apart");
     assert.equal(await organizations(), before, "a dry run writes nothing");
     await queryPostgres("DROP INDEX test_leftover_uq");
-    assert.deepEqual((await masters.checkMasterCopy()).problems, [], "the master copies cleanly");
+    assert.deepEqual(((await masters.checkMasterCopy("", { wait: true })).check as any).problems, [], "the master copies cleanly");
+    assert.equal(((await masters.masterSummary()).last_check as any)?.status, "complete", "the check's findings are kept");
 
     // The launch copies it: the launch's name and logo, its own owner login, the master's data.
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";

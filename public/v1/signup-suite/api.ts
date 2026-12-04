@@ -126,7 +126,8 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
   // with what the sweep did (started, waiting for another build, busy) so the Suite can say why nothing builds.
   app.get("/master", async () => ({ ok: true, masters: await (await import("./master.js")).masterSummary() }));
   // A dry run of copying a master (master.ts checkMasterCopy): every key, rule or row the copy would refuse, found at
-  // once and rolled back. Writes nothing; { instance_id } picks a master, else the one a default launch copies.
+  // once and rolled back. Writes nothing; { instance_id } picks a master, else the one a default launch copies. It runs
+  // in the background (a full company outlasts a request); its findings are `last_check` in GET /master.
   app.post("/master/check", async (request) => ({ ok: true, check: await (await import("./master.js")).checkMasterCopy(String((body(request) as Record<string, unknown>).instance_id || "")) }));
   app.post("/master/rebuild", async () => {
     const masters = await import("./master.js");

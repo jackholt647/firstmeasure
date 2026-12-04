@@ -42,7 +42,7 @@ const text = (value: unknown) => String(value ?? "").trim();
 
 type Entry = { key: string; target: string; version: string; created_at: string };
 type Sweep = { at: string; result: string };
-type MasterDoc = { masters: Record<string, Entry>; lease?: { holder: string; until: number }; last_sweep?: Sweep };
+type MasterDoc = { masters: Record<string, Entry>; lease?: { holder: string; until: number }; last_sweep?: Sweep; last_check?: JsonObject };
 
 function readDoc(raw: JsonObject | null): MasterDoc {
   const data = object(raw);
@@ -52,7 +52,8 @@ function readDoc(raw: JsonObject | null): MasterDoc {
     if (text(entry.key)) masters[id] = { key: text(entry.key), target: text(entry.target), version: text(entry.version), created_at: text(entry.created_at) };
   }
   const lease = object(data.lease), sweep = object(data.last_sweep);
-  return { masters, ...(text(lease.holder) ? { lease: { holder: text(lease.holder), until: Number(lease.until) || 0 } } : {}), ...(text(sweep.at) ? { last_sweep: { at: text(sweep.at), result: text(sweep.result) } } : {}) };
+  const check = object(data.last_check);
+  return { masters, ...(text(check.started_at) ? { last_check: check } : {}), ...(text(lease.holder) ? { lease: { holder: text(lease.holder), until: Number(lease.until) || 0 } } : {}), ...(text(sweep.at) ? { last_sweep: { at: text(sweep.at), result: text(sweep.result) } } : {}) };
 }
 
 const mutate = (change: (doc: MasterDoc) => MasterDoc | void) => mutatePlatformConfiguration(CONFIG, (current) => {
@@ -186,6 +187,7 @@ export async function masterSummary() {
   return {
     enabled: !env.isProduction, copies: copySupported(), version: current, rebuild_after: new Date(lastRebuildTime()).toISOString(),
     last_sweep: doc.last_sweep || null,
+    last_check: doc.last_check || null,
     targets: await Promise.all(targets.map(async (target) => {
       const mine = masters.filter((entry) => entry.key === target.key);
       const ready = pickReady(mine);
@@ -307,9 +309,12 @@ export function isMasterRecord(record: JsonObject) {
 
 /**
  * A dry run of copying a master: the whole copy runs in its transaction and is rolled back, recording every refusal
- * (a repeated key, a missing rule) instead of stopping at the first. Nothing is written and no file is copied.
+ * (a repeated key, a missing rule) instead of stopping at the first. Nothing is written and no file is copied. A full
+ * company takes longer than a request may, so it runs in the background and its findings are kept as `last_check`
+ * (read with GET /master); one at a time per process.
  */
-export async function checkMasterCopy(instanceId = "") {
+let checking: Promise<unknown> | null = null;
+export async function checkMasterCopy(instanceId = "", options: { wait?: boolean } = {}) {
   if (env.isProduction || !copySupported()) throw new Error("Copies are checked on development with PostgreSQL only.");
   const { masters } = await masterStatus();
   let master = instanceId ? masters.find((entry) => entry.id === instanceId) : null;
@@ -317,9 +322,27 @@ export async function checkMasterCopy(instanceId = "") {
     for (const target of await masterTargets()) { master = pickReady(masters.filter((entry) => entry.key === target.key)); if (master) break; }
   }
   if (!master?.org_id) throw new Error("There is no ready master to check.");
-  const { copyOrganization } = await import("../platform/org-copy/copy.js");
-  const record = await sandboxStore.readTestOrg(master.id);
-  const result = await copyOrganization(master.org_id, { dryRun: true, ownerIdentityId: String(record?.identity_id || ""),
-    login: (person) => ({ email: person.isOwner ? `check-${randomUUID()}@signup-sandbox.test` : person.email.replace("@", "+check@"), password_hash: "x", password_algo: "bcrypt" }) });
-  return { master: master.id, org_id: master.org_id, ms: result.ms, timings: result.timings, rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), problems: result.problems || [], keys: result.keys || [] };
+  if (checking) return { started: false, running: true, master: master.id };
+  const chosen = master;
+  const started_at = new Date().toISOString();
+  await mutate((doc) => { doc.last_check = { master: chosen.id, org_id: chosen.org_id, started_at, status: "running" }; });
+  const run = (async () => {
+    let check: JsonObject;
+    try {
+      const { copyOrganization } = await import("../platform/org-copy/copy.js");
+      const record = await sandboxStore.readTestOrg(chosen.id);
+      const result = await copyOrganization(chosen.org_id, { dryRun: true, ownerIdentityId: String(record?.identity_id || ""),
+        login: (person) => ({ email: person.isOwner ? `check-${randomUUID()}@signup-sandbox.test` : person.email.replace("@", "+check@"), password_hash: "x", password_algo: "bcrypt" }) });
+      check = { master: chosen.id, org_id: chosen.org_id, started_at, finished_at: new Date().toISOString(), status: "complete", ms: result.ms, timings: result.timings,
+        rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), problems: result.problems || [], keys: result.keys || [] };
+    } catch (error) {
+      check = { master: chosen.id, org_id: chosen.org_id, started_at, finished_at: new Date().toISOString(), status: "failed", error: String((error as Error).message || error).slice(0, 1000) };
+    }
+    await mutate((doc) => { doc.last_check = check; });
+    return check;
+  })().finally(() => { checking = null; });
+  checking = run;
+  if (options.wait) return { started: true, master: chosen.id, check: await run };
+  run.catch(() => null);
+  return { started: true, master: chosen.id };
 }
