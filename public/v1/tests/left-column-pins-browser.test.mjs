@@ -327,11 +327,25 @@ test('an app\'s views move up and down its More apps list, and its pinned views 
     const rows = () => page.$$eval('.fm-advanced-subview', (nodes) => nodes.map((node) => node.dataset.pinDragSubview.split(':')[1]));
     assert.deepEqual(await rows(), ['list', 'tiles', 'map']);
     const target = await page.locator('[data-pin-drag-subview="portal.viewer:list"]').boundingBox();
+    // Rows that change places slide there with a transform (GP-511), never snap.
+    await page.evaluate(() => {
+      window.slid = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function(keyframes, options){
+        if (this.matches('.fm-advanced-subview')) window.slid.push([this.dataset.pinDragSubview.split(':')[1], keyframes[0]?.transform || '']);
+        return animate.call(this, keyframes, options);
+      };
+    });
     await dragTo(page, '[data-pin-drag-subview="portal.viewer:map"] .fm-advanced-subview-open', target.x + target.width / 2, target.y + 4, { release: false });
     assert.equal(await page.locator('.fm-pin-ghost').count(), 0, 'on its list the row moves; it is not pinned');
     assert.deepEqual(await rows(), ['map', 'list', 'tiles'], 'the row moves as it is dragged');
+    const slid = await page.evaluate(() => window.slid);
+    assert.ok(['list', 'tiles'].every((id) => slid.some(([row, from]) => row === id && /^translateY\(-?\d+px\)$/.test(from))), `the rows it passes slide to their places: ${JSON.stringify(slid)}`);
+    assert.ok(!slid.some(([row]) => row === 'map'), 'the dragged row is not animated while it follows the pointer');
+    assert.match(await page.getAttribute('[data-pin-drag-subview="portal.viewer:map"]', 'style') || '', /translateY\(/, 'the dragged row stays under the pointer');
     await page.mouse.up();
     await page.waitForFunction(() => window.serverPrefs.app_subview_order);
+    assert.doesNotMatch(await page.getAttribute('[data-pin-drag-subview="portal.viewer:map"]', 'style') || '', /transform/, 'the dropped row settles into its place');
     assert.deepEqual(await page.evaluate(() => window.serverPrefs), { app_subview_order: { 'portal.viewer': ['map', 'list', 'tiles'] } });
     assert.deepEqual(await page.evaluate(() => FirstMateLeftColumnPins.subviews('portal.viewer').map((item) => item.id)), ['map', 'list', 'tiles'], 'the app\'s views follow');
     assert.equal(await page.evaluate(() => window.navigations.length), 0, 'a drag does not also open the view');

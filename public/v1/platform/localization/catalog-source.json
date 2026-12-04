@@ -1621,7 +1621,16 @@
     "slot_import": "Import contacts",
     "slot_manage_view": "Manage view",
     "m_b8071e017821d8": "Agent",
-    "m_9fe5dda360d18e": "Edit contact view"
+    "m_9fe5dda360d18e": "Edit contact view",
+    "m_d56560cd88e403": "Employer",
+    "m_5f95479952c67d": "Spouse",
+    "m_4a04382820d2e1": "Other",
+    "m_d6f41645a40436": "Add other relationship",
+    "m_96834d2fc9c9a5": "New",
+    "m_3742924668fb10": "Close",
+    "m_6fe082da60f3b0": "Contacts",
+    "m_8c8abe20a6e8d6": "Create and link",
+    "m_0dfe18de034061": "Back to search"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -2433,7 +2442,13 @@
     "m_2ad63b8358bed2": {
       "message": "Drives: {lists}",
       "format": "icu"
-    }
+    },
+    "docs_filter_choose_another": "Choose another filter.",
+    "docs_filter": "Filter",
+    "docs_filter_tooltip": "Filter these documents",
+    "docs_filter_all": "All",
+    "docs_filter_clear": "Clear",
+    "docs_filters": "Filters"
   },
   "documents": {
     "m_939ec72e8123ba": "Dictate into document",
@@ -3272,7 +3287,26 @@
     "m_01c46992f2600b": "Agentic flows (server)",
     "m_d0a4c0f6093a4c": "Documents setup tool (server)",
     "m_3597c92ce46e3c": "Document flows (server)",
-    "m_3fd1d51fc02cf9": "Invoice flow (server)"
+    "m_3fd1d51fc02cf9": "Invoice flow (server)",
+    "docs_kind_filter_payment": "Payment",
+    "docs_kind_unpaid": "Unpaid",
+    "docs_kind_overdue": "Overdue",
+    "docs_kind_partly_paid": "Partly paid",
+    "docs_kind_paid": "Paid",
+    "docs_kind_draft": "Draft",
+    "docs_kind_filter_image": "Image",
+    "docs_kind_photo": "Photo",
+    "docs_kind_pdf": "PDF",
+    "docs_kind_no_image": "No image",
+    "docs_kind_filter_paired": "Paired",
+    "docs_kind_paired": "Paired with a project",
+    "docs_kind_unpaired": "Not paired",
+    "docs_kind_filter_status": "Status",
+    "docs_kind_needs_review": "Needs review",
+    "docs_kind_ready": "Ready",
+    "docs_kind_applied": "Applied",
+    "docs_kind_filter_type": "Type",
+    "docs_kind_all_documents": "All documents"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -4062,7 +4096,14 @@
     "m_4aaef822b47692": "FirstMate Assistant",
     "m_b34fe21ea2f9e3": "Partners",
     "m_a677e3388e9b31": "Automations Hub",
-    "m_f1586a53cd5e9e": "App Studio"
+    "m_f1586a53cd5e9e": "App Studio",
+    "subview_documents_proposals": "Proposals",
+    "subview_documents_reports": "Reports",
+    "subview_documents_receipts": "Receipts",
+    "subview_documents_invoices": "Invoices",
+    "m_d16d521f3e4c9f": "Overview 1",
+    "m_8eae7b3177ec85": "Overview 2",
+    "m_516e3fe940502b": "Overview 3"
   },
   "firstmeasure": {
     "m_0747045bf3d919": "New Project",
@@ -8047,7 +8088,8 @@
     "m_8441977801a24a": "1 day",
     "m_c0c4660a17eb91": "Show other projects",
     "m_706382522db0c5": "Unlock this item before changing how long it runs.",
-    "m_29c41c89d5fb81": "Add section"
+    "m_29c41c89d5fb81": "Add section",
+    "m_391edfb5b7d1b1": "Already placed"
   },
   "projects": {
     "m_f6128467e18fe0": "Note:",
@@ -21921,7 +21963,29 @@
     "invoice_flow_permission": "Making invoices needs project management access.",
     "document_style_user": "A signed-in user is required to change a document's style.",
     "document_style_permission": "Changing a document's style needs access to projects.",
-    "material_lists_empty": "There are no materials on these lists yet."
+    "material_lists_empty": "There are no materials on these lists yet.",
+    "demo_payments_org_missing": "Demo payments need an organization.",
+    "demo_payments_unavailable": "Demo payment history is for development data only.",
+    "demo_payment_project_missing": "A demo payment needs its project.",
+    "demo_payment_amount_invalid": "A demo payment needs an amount.",
+    "demo_refund_not_simulator": "Only simulator history payments are refunded here; refund live sandbox payments from Money.",
+    "demo_dispute_not_simulator": "Only simulator history payments can be disputed here.",
+    "agentic_conversation_not_found": "This conversation was not found.",
+    "agentic_message_not_found": "This message is not in the conversation.",
+    "agentic_rollback_handoff": "After this message the conversation went on into another flow or project, so it cannot go back there. Roll back to a later message, or Restart.",
+    "merchant_portal_unavailable": "The merchant portal is not available for this organization.",
+    "payment_attachment_direction": "Only received payments take a receipt here.",
+    "payment_attachment_type": "Attach a PDF or a photo.",
+    "payment_attachment_empty": "This file is empty.",
+    "payment_attachment_too_large": "A file can be up to 10 MB.",
+    "payment_attachment_not_found": "This file is not attached to the payment.",
+    "simulator_unavailable": "The payment simulator never runs on production data.",
+    "shared_sandbox_unavailable": "A shared sandbox account is only for development data on Forward's sandbox.",
+    "shared_sandbox_unconfigured": "FORWARD_SHARED_SANDBOX_ACCOUNT_ID is not set.",
+    "shared_sandbox_not_processing": "Forward has processing off for the shared sandbox account.",
+    "suite_logo_empty": "The logo file is empty.",
+    "suite_logo_size": "A logo is at most 4 MB.",
+    "suite_master_gone": "The master company was removed while it was being copied; launch again."
   },
   "notifications": {
     "document_greeting": {
@@ -24017,5 +24081,17 @@
   "window-view-editor": {
     "m_b549b0348f526c": "Your view could not be saved.",
     "m_9ad60b9d23ff2b": "Edit view"
+  },
+  "project-overview-1": {
+    "m_4af76b9567f544": "Overview 1 is being built.",
+    "m_d16d521f3e4c9f": "Overview 1"
+  },
+  "project-overview-2": {
+    "m_b5281d6034c579": "Overview 2 is being built.",
+    "m_8eae7b3177ec85": "Overview 2"
+  },
+  "project-overview-3": {
+    "m_557ae924c30050": "Overview 3 is being built.",
+    "m_516e3fe940502b": "Overview 3"
   }
 }

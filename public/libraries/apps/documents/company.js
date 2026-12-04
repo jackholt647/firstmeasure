@@ -7,6 +7,9 @@
  * in More apps and not pinned to the left column by default. A document written from an invoice opens in the
  * Invoices app, which shows it in the same viewer with the invoice's actions.
  * The open document is the route's `doc` (global search opens documents here with it).
+ * Its views Proposals, Reports, Receipts and Invoices (GP-511, the manifest's `subviews`, pinnable to the left column)
+ * are the route's `documentsKind`: the gallery of that one category, with its icon and title, no Shown menu and a
+ * Filter menu of its own (KIND_FILTERS). Invoices read their Money invoice for whether they are paid.
  */
 (function(){
   'use strict';
@@ -47,6 +50,78 @@
     noneYet:{ message:(globalThis.PlatformLanguage?.text("documents","m_6009e8cc8c2f4e","Proposals, contracts, invoices and every other document your company makes will be listed here.") ?? "Proposals, contracts, invoices and every other document your company makes will be listed here.") }
   };
   const SHOWN_DESCRIPTION = 'Choose the document categories shown, on every project.';
+  const T = (key, text) => globalThis.PlatformLanguage?.text("documents", key, text) ?? text;
+  const KINDS = ['proposal', 'report', 'receipt', 'invoice'];
+
+  // Each view's filters (mountDocumentGallery `filters`): valueOf(entry, ctx) reads a gallery entry, an engine
+  // document's record being entry.__engineDoc and a receipt's its receipt; labels of values found in the data
+  // (statuses, report types) are kept as they are read.
+  function kindFilters(kind, ctx){
+    const seen = new Map();
+    const remember = (filterId, value, label) => { if (value && label) seen.set(`${filterId}:${value}`, label); return value; };
+    const labelOf = (filterId) => (value) => seen.get(`${filterId}:${value}`) || value;
+    const record = (entry) => object(entry.__engineDoc);
+    if (kind === 'invoice') return [{
+      id:'payment', label:T('docs_kind_filter_payment', 'Payment'), icon:'fa-dollar-sign',
+      options:[
+        { id:'unpaid', label:T('docs_kind_unpaid', 'Unpaid') }, { id:'overdue', label:T('docs_kind_overdue', 'Overdue') },
+        { id:'partly_paid', label:T('docs_kind_partly_paid', 'Partly paid') }, { id:'paid', label:T('docs_kind_paid', 'Paid') },
+        { id:'draft', label:T('docs_kind_draft', 'Draft') }
+      ],
+      valueOf(entry){
+        const doc = record(entry);
+        const invoice = ctx.invoiceFor(doc);
+        const summary = object(doc.summary);
+        const status = clean(invoice?.status, ctx.describe(doc).statusKey).toLowerCase();
+        const total = Number(invoice ? invoice.total_cents : summary.total_cents) || 0;
+        const due = invoice ? Number(invoice.balance_due_cents) || 0 : Math.max(0, total - (Number(summary.paid_cents) || 0));
+        if (status === 'draft') return 'draft';
+        if (status === 'paid' || status === 'completed' || (total > 0 && due <= 0)) return 'paid';
+        if (status === 'overdue') return 'overdue';
+        return due > 0 && due < total ? 'partly_paid' : 'unpaid';
+      }
+    }];
+    if (kind === 'receipt') return [
+      {
+        id:'image', label:T('docs_kind_filter_image', 'Image'), icon:'fa-image',
+        options:[{ id:'photo', label:T('docs_kind_photo', 'Photo'), icon:'fa-camera' }, { id:'pdf', label:T('docs_kind_pdf', 'PDF'), icon:'fa-file-pdf' }, { id:'none', label:T('docs_kind_no_image', 'No image'), icon:'fa-ban' }],
+        valueOf(entry){
+          const type = clean(entry.content_type, object(ctx.receiptFor(entry)?.file).content_type, record(entry).content_type).toLowerCase();
+          if (!clean(entry.url, entry.media_id) && !type) return 'none';
+          if (type.startsWith('image/')) return 'photo';
+          return type === 'application/pdf' || /\.pdf$/i.test(clean(entry.file_name)) ? 'pdf' : (type ? 'photo' : 'none');
+        }
+      },
+      {
+        id:'paired', label:T('docs_kind_filter_paired', 'Paired'), icon:'fa-link',
+        options:[{ id:'paired', label:T('docs_kind_paired', 'Paired with a project') }, { id:'unpaired', label:T('docs_kind_unpaired', 'Not paired') }],
+        valueOf:(entry) => clean(ctx.receiptFor(entry)?.project_id, object(entry.project).id, record(entry).project_id) ? 'paired' : 'unpaired'
+      },
+      {
+        id:'status', label:T('docs_kind_filter_status', 'Status'), icon:'fa-circle-check', labelOf:labelOf('status'),
+        options:[{ id:'needs_review', label:T('docs_kind_needs_review', 'Needs review') }, { id:'ready', label:T('docs_kind_ready', 'Ready') }, { id:'applied', label:T('docs_kind_applied', 'Applied') }],
+        valueOf:(entry) => clean(ctx.receiptFor(entry)?.status, record(entry).status).toLowerCase()
+      }
+    ];
+    if (kind === 'report') return [{
+      id:'type', label:T('docs_kind_filter_type', 'Type'), icon:'fa-tags', labelOf:labelOf('type'),
+      valueOf:(entry) => remember('type', clean(entry.document_type).toLowerCase(), clean(entry.type_label))
+    }];
+    if (kind === 'proposal') return [
+      {
+        id:'status', label:T('docs_kind_filter_status', 'Status'), icon:'fa-circle-check', labelOf:labelOf('status'),
+        valueOf(entry){
+          const described = ctx.describe(record(entry));
+          return remember('status', clean(described.statusKey).toLowerCase(), clean(described.statusLabel));
+        }
+      },
+      {
+        id:'type', label:T('docs_kind_filter_type', 'Type'), icon:'fa-tags', labelOf:labelOf('type'),
+        valueOf:(entry) => remember('type', clean(entry.document_type).toLowerCase(), clean(entry.type_label))
+      }
+    ];
+    return [];
+  }
 
   function mount(context = {}){
     const root = context.roots?.main || context.root;
@@ -63,18 +138,39 @@
       orgId:clean(context.orgId, context.currentUser?.organization_id, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId),
       docs:[], receipts:[], projects:new Map(), loading:true, error:'', loadedAt:0, loadToken:0, destroyed:false, active:context.active !== false,
       openDocId:clean(route.tab) === 'documents' ? clean(route.doc) : '',
-      viewer:null, viewerDocId:'', gallery:null
+      kind:clean(route.tab) === 'documents' ? routeKind(route) : '',
+      invoices:[], viewer:null, viewerDocId:'', gallery:null, galleryKind:''
     };
 
+    function routeKind(value){
+      const kind = clean(value?.documentsKind).toLowerCase();
+      return KINDS.includes(kind) ? kind : '';
+    }
     const describe = (doc) => window.FMDocViewer?.describe?.(doc) || { type:clean(doc.document_type) || 'document', typeLabel:clean(doc.document_type) || 'Document', icon:'fa-file-lines', color:'#64748b', statusKey:clean(doc.status), statusLabel:clean(doc.status), tone:'muted', totalCents:0, invoiceId:'' };
     // What the person chose to show (the Shown menu) is kept for them in this company, on this device.
     const shownKey = () => `firstmate.documents.company.shown.${state.orgId}.${clean(window.Portal?.cfg?.userId, window.__APP?.userId)}`;
     function savedShown(){
       try { const saved = JSON.parse(localStorage.getItem(shownKey()) || 'null'); return Array.isArray(saved) ? saved : undefined; } catch { return undefined; }
     }
+    // Each view's chosen filters, kept the same way.
+    const filtersKey = (kind) => `firstmate.documents.company.filters.${kind}.${state.orgId}.${clean(window.Portal?.cfg?.userId, window.__APP?.userId)}`;
+    function savedFilters(kind){
+      try { const saved = JSON.parse(localStorage.getItem(filtersKey(kind)) || 'null'); return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}; } catch { return {}; }
+    }
+    // Shown on its own from its left-column pin (GP-474), the view has no way back to all documents; opened from
+    // More apps, it has one.
+    const standalone = () => !!window.FirstMateLeftColumnPins?.standalone?.('portal.documents', navigation?.read?.());
+    const filterContext = {
+      describe,
+      invoiceFor:(doc) => {
+        const id = clean(object(doc.metadata).source_invoice_id, window.FMDocViewer?.invoiceIdOf?.(doc));
+        return id ? state.invoices.find((invoice) => clean(invoice.id) === id) || null : null;
+      },
+      receiptFor:(entry) => state.receipts.find((receipt) => clean(receipt.id) === clean(entry.receipt_id, object(entry.metadata).receipt_id)) || null
+    };
 
     function routePatch(patch, history = 'replace'){
-      navigation?.[history === 'push' ? 'push' : 'replace']?.(patch, { source:'documents-company', ownedKeys:['doc'] });
+      navigation?.[history === 'push' ? 'push' : 'replace']?.(patch, { source:'documents-company', ownedKeys:Object.keys(patch) });
     }
 
     // Receipts name their project by id only: the documents' own projects name most of them, the project list the rest.
@@ -95,14 +191,19 @@
       try {
         const api = window.DocumentsAPI?.documents;
         if (!api?.listOrganization) throw new Error(clean(COPY.unavailable.message));
-        const [result, receiptResult] = await Promise.all([
+        const [result, receiptResult, invoiceResult] = await Promise.all([
           api.listOrganization(state.orgId),
           // Every receipt of the company for people who see every project, else the person's own; none without access.
           window.PaymentsAPI?.receipts?.listFor
             ? window.PaymentsAPI.receipts.listFor(state.orgId, { kind:'organization', id:state.orgId }).catch(() => ({ receipts:[] }))
-            : Promise.resolve({ receipts:[] })
+            : Promise.resolve({ receipts:[] }),
+          // The Invoices view says what Money says of each invoice (paid, partly paid, overdue); none without access.
+          state.kind === 'invoice' && window.PaymentsAPI?.invoices?.listAll
+            ? window.PaymentsAPI.invoices.listAll(state.orgId).catch(() => ({ invoices:[] }))
+            : Promise.resolve(null)
         ]);
         if (token !== state.loadToken || state.destroyed) return;
+        if (invoiceResult) state.invoices = array(invoiceResult?.invoices).map(object);
         state.docs = array(result?.documents).map(object).filter((doc) => clean(doc.status).toLowerCase() !== 'void');
         const receipts = array(receiptResult?.receipts).map(object).filter((receipt) => clean(receipt.id) && clean(receipt.status).toLowerCase() !== 'void');
         await loadReceiptProjects(receipts);
@@ -161,21 +262,38 @@
         documents:state.docs,
         files:state.receipts.map(receiptEntry),
         receiptsById:new Map(state.receipts.map((receipt) => [clean(receipt.id), receipt])),
+        invoices:state.invoices,
         boundsTarget:root
       };
       let holder = root.querySelector('[data-fmdc-gallery]');
-      if (state.gallery && holder) { state.gallery.update(options); return; }
+      if (state.gallery && holder && state.galleryKind === state.kind) { state.gallery.update(options); return; }
+      state.gallery?.destroy?.();
       root.innerHTML = '<div class="fmdc" data-fm-documents-company><div class="fmdc-gallery" data-fmdc-gallery></div></div>';
       holder = root.querySelector('[data-fmdc-gallery]');
+      const kind = state.kind;
+      state.galleryKind = kind;
       state.gallery = window.Portal.ProjectDocsTab.mountDocumentGallery(holder, {
         ...options,
-        title:COPY.title.label,
-        icon:'fa-file-signature',
-        menuDescription:esc(SHOWN_DESCRIPTION),
+        ...(kind ? {
+          // One category: the gallery takes its title and icon.
+          category:kind,
+          filters:kindFilters(kind, filterContext),
+          filterValues:savedFilters(kind),
+          onFiltersChange:(values) => { try { localStorage.setItem(filtersKey(kind), JSON.stringify(values)); } catch {} },
+          toolbarActions:standalone() ? [] : [{
+            id:'all_documents', label:T('docs_kind_all_documents', 'All documents'), icon:'fa-layer-group', showLabel:true,
+            tooltip:T('docs_kind_all_documents', 'All documents'),
+            onClick:() => routePatch({ documentsKind:null }, 'push')
+          }]
+        } : {
+          title:COPY.title.label,
+          icon:'fa-file-signature',
+          menuDescription:esc(SHOWN_DESCRIPTION),
+          visibleCategories:savedShown(),
+          onCategoriesChange:(ids) => { try { localStorage.setItem(shownKey(), JSON.stringify(ids)); } catch {} }
+        }),
         searchPlaceholder:'Search documents, projects, or dates',
         emptyMessage:COPY.noneYet.message,
-        visibleCategories:savedShown(),
-        onCategoriesChange:(ids) => { try { localStorage.setItem(shownKey(), JSON.stringify(ids)); } catch {} },
         onOpenDocument:(record) => { openDoc(clean(record?.id)); return null; }
       });
     }
@@ -242,6 +360,13 @@
       immediate:true,
       apply(nextRoute){
         if (nextRoute.tab !== 'documents') return;
+        // Another view (a pin, More apps, All documents): the gallery is drawn for it; invoices are read for Invoices.
+        const nextKind = routeKind(nextRoute);
+        if (nextKind !== state.kind) {
+          state.kind = nextKind;
+          if (nextKind === 'invoice' && !state.invoices.length) load({ silent:true });
+          render();
+        }
         const nextDoc = clean(nextRoute.doc);
         if (!nextDoc && state.viewer) { state.openDocId = ''; closeViewer(); }
         if (nextDoc && nextDoc !== state.viewerDocId) { state.openDocId = nextDoc; if (!state.loading) openDoc(nextDoc, { fromRoute:true }); }
