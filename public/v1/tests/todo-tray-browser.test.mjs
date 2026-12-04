@@ -33,6 +33,13 @@ test('header to-dos work without a left column, retain the list across placement
     await page.evaluate(()=>{flag=false;window.dispatchEvent(new Event('fm:capabilities:updated'));});
     assert.equal(await page.locator('#platformTodoSlot').isVisible(),false);assert.equal(await page.locator('.fm-todo-tray').isVisible(),false);
     await page.evaluate(()=>{flag=true;window.dispatchEvent(new Event('fm:capabilities:updated'));});
+    // GP-488: To Do lives in one place on a desktop; with it in the person's left column the top bar has no button.
+    await page.getByRole('button',{name:'To Do',exact:true}).first().click();await page.getByText('Call Jane',{exact:true}).waitFor();
+    await page.evaluate(()=>{Portal.util={hasPerm:key=>key==='view_projects'};Portal.currentUser={identity:{preferences:{left_column_todo_list:true}}};Portal.TodoTray.refresh();});
+    assert.equal(await page.locator('#platformTodoSlot').isVisible(),false);assert.equal(await page.locator('.fm-todo-tray').isVisible(),false);
+    await page.evaluate(()=>{Portal.currentUser.identity.preferences.left_column_todo_list=false;Portal.TodoTray.refresh();});
+    assert.equal(await page.locator('#platformTodoSlot').isVisible(),true);
+    await page.evaluate(()=>{Portal.currentUser.identity.preferences.left_column_todo_list=true;Portal.TodoTray.refresh();});
     await page.setViewportSize({width:390,height:844});
     await page.locator('#mobilePlatformMoreTodos').click();await page.getByText('Call Jane',{exact:true}).waitFor();
     const box=await page.locator('.fm-todo-tray').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=391&&box.y+box.height<=845,JSON.stringify(box));
