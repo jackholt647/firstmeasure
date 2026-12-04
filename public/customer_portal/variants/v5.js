@@ -10,6 +10,9 @@
     // render() resets the mount's className each time, so these are set again on every render.
     mount.classList.toggle('cp-v5-has-project', !!mount.querySelector('.cp-header .cp-project-id'));
     mount.classList.toggle('cp-v5-summary', !!mount.querySelector('.cp-tab-panel > .cp-summary-layout'));
+    // The document's Download icon shows its own animated label in v5; the browser's title tooltip would repeat it.
+    var download = mount.querySelector('.cp-doc-toolbar-actions > .cp-doc-icon-btn[title]');
+    if (download) download.removeAttribute('title');
     var overview = mount.querySelector('.cp-overview');
     // The customer's contact card sits under the next steps (GP-478, Jack): a plain card with no controls, so moving
     // it binds nothing. render() draws it again in the summary header each time, so it is moved again each time.
