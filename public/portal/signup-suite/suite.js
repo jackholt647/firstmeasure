@@ -1486,6 +1486,14 @@
                 watchHistory(id, true);
             }), 'fa-rotate-right'));
         }
+        // A running build can be stopped: it keeps the projects it made, and Resume continues it.
+        if (!node.dataset.compact && h && h.status === 'running' && !h.repair) {
+            node.appendChild(button('Stop', 'ss-btn-small', () => guarded(async () => {
+                if (!window.confirm('Stop building this organization’s sample data? It keeps what it has made; Resume continues it.')) return;
+                await api(`/instances/${encodeURIComponent(id)}/demo-history/stop`, { method: 'POST', body: {} });
+                watchHistory(id, true);
+            }), 'fa-circle-stop'));
+        }
     }
 
     // An instance whose sample data is (or may still be) being written: the list says so (a newer server puts it in

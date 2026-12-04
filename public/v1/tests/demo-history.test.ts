@@ -210,5 +210,17 @@ test('a sample of the demo history is written through the writers with backdated
   assert.equal(await claimStoppedDemoHistory(ctx.orgId), '', 'no progress since it last resumed by itself: left for a person');
   await saveStatus(ctx.orgId, { ...taken, status: 'failed', stopped: false, error: 'boom' });
   assert.equal(isStoppedRun(await readStatus(ctx.orgId)), false, "the run's own failure is not a stop");
+  // A person's Stop takes the lease (its worker exits at its next write), and the sweep leaves it for Resume.
+  const { stopDemoHistory, STOPPED_BY_PERSON } = await import('../development/demo-history/index.js');
+  await saveStatus(ctx.orgId, { ...taken, status: 'running', heartbeat_at: new Date().toISOString(), done: 4, total: 8 });
+  const stoppedView = await stopDemoHistory(ctx.orgId, { settleMs: 0 });
+  assert.equal(stoppedView.status, 'failed');
+  const stoppedRun = await readStatus(ctx.orgId);
+  assert.ok(stoppedRun.run_id && stoppedRun.run_id !== taken.run_id, 'the worker no longer holds the lease');
+  assert.equal(stoppedRun.error, STOPPED_BY_PERSON);
+  assert.equal(stoppedRun.done, 4, 'it keeps its progress');
+  assert.equal(isStoppedRun(stoppedRun), false, 'not resumed by itself');
+  assert.equal(await claimStoppedDemoHistory(ctx.orgId), '');
+  assert.equal((await stopDemoHistory(ctx.orgId, { settleMs: 0 })).status, 'failed', 'stopping a stopped run does nothing');
   await saveStatus(ctx.orgId, finished);
 });
