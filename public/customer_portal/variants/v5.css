@@ -430,6 +430,82 @@ html[data-cp-variant="5"] .cp-doc-change-step { border-color: var(--cp-v5-line);
 html[data-cp-variant="5"] .cp-doc-change-step { font-weight: 700; }
 html[data-cp-variant="5"] .cp-doc-stage .fmdoc-page { border-radius: 6px; box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 8px 24px rgba(16, 24, 40, .08); }
 
+/* Desktop: the document's actions are a small rail of round icons beside the page, not buttons above it that read
+ * like an editor's toolbar. Each label slides out like a tooltip on hover or keyboard focus (GP-478). */
+@media (min-width: 861px) {
+  html[data-cp-variant="5"] .cp-doc-viewer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40px;
+    column-gap: 14px;
+    row-gap: 16px;
+    align-items: start;
+  }
+  html[data-cp-variant="5"] .cp-doc-viewer > * { grid-column: 1; }
+  html[data-cp-variant="5"] .cp-doc-viewer > .cp-doc-toolbar { display: contents; }
+  html[data-cp-variant="5"] .cp-doc-toolbar > .cp-doc-complete-note { grid-column: 1; }
+  html[data-cp-variant="5"] .cp-doc-toolbar > .cp-doc-toolbar-actions {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    position: sticky;
+    top: calc(var(--cp-v5-stuck) + 16px);
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding-top: 4px;
+  }
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-icon-btn,
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-change-step {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--cp-v5-line);
+    border-radius: 999px;
+    background: var(--cp-panel);
+    color: var(--cp-v5-text);
+    font-size: 15px;
+    box-shadow: var(--cp-v5-shadow);
+    transition: border-color .15s ease, color .15s ease, box-shadow .15s ease;
+  }
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-change-step i::before { content: "\f1de"; } /* sliders */
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > :is(.cp-doc-icon-btn, .cp-doc-change-step):is(:hover, :focus-visible) {
+    border-color: rgba(var(--cp-primary-rgb), .45);
+    color: var(--cp-primary-readable);
+    box-shadow: 0 2px 8px rgba(16, 24, 40, .1);
+  }
+  /* The label: the button's own text for Change selections, the link's aria-label for Download. */
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-change-step span,
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-icon-btn::after {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 10px);
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--cp-v5-ink);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(6px, -50%);
+    transition: opacity .16s ease, transform .16s ease;
+  }
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-icon-btn::after { content: attr(aria-label); }
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-change-step:is(:hover, :focus-visible) span,
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-icon-btn:is(:hover, :focus-visible)::after {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+@media (min-width: 861px) and (prefers-reduced-motion: reduce) {
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-change-step span,
+  html[data-cp-variant="5"] .cp-doc-toolbar-actions > .cp-doc-icon-btn::after { transition: none; }
+}
+
 /* ── Phone ─────────────────────────────────────────────────────────────────── */
 @media (max-width: 760px) {
   html[data-cp-variant="5"] { --cp-v5-tabs: 46px; }
