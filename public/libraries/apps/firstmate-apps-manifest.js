@@ -47,7 +47,7 @@
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
     versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
-    versionedBundle('../project-trays/project-trays.js', '20261201-gp403-patch')
+    versionedBundle('../project-trays/project-trays.js', '20261204-gp480-centre')
   ];
   const fieldApprovalBundles = [
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
