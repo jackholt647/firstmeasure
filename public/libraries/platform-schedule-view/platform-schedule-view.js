@@ -2139,7 +2139,7 @@
     return Math.max(1, Math.round((startOfDay(end) - startOfDay(start)) / 86400000) || 1);
   }
   function dayCountLabel(count){
-    return Number(count) === 1 ? '1 day' : `${count} days`;
+    return Number(count) === 1 ? (globalThis.PlatformLanguage?.text("platform-schedule-view","m_8441977801a24a","1 day") ?? "1 day") : ((v1) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_fae5f7b0e82d12",`${v1} days`,{v1}) ?? `${v1} days`)(count);
   }
 
   /* The day-count pill's menu: pick how many days the item runs. One menu at
@@ -2160,7 +2160,7 @@
     const menu = doc.createElement('div');
     menu.className = 'prs-days-menu';
     menu.setAttribute('role', 'listbox');
-    menu.setAttribute('aria-label', 'How many days');
+    menu.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("platform-schedule-view","m_a7e16b714f986f","How many days") ?? "How many days"));
     const counts = Array.from(new Set([1, 2, 3, 4, 5, 6, 7, 10, 14, Number(current) || 1])).sort((a, b) => a - b);
     menu.innerHTML = counts.map((count) => `<button type="button" role="option" class="prs-days-option${count === Number(current) ? ' is-current' : ''}" data-prs-days-option="${count}" aria-selected="${count === Number(current) ? 'true' : 'false'}">${esc(dayCountLabel(count))}</button>`).join('');
     doc.body.appendChild(menu);
@@ -2548,7 +2548,7 @@
     const dayCount = !materialDelivery && !timed && showDetails && !continuation && !(preview && !draft) ? itemDayCount(item, range) : 0;
     const daysPill = dayCount
       ? (daysEditable
-        ? `<button type="button" class="prs-days-pill" data-prs-days="${dayCount}" tabindex="-1" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`Runs ${dayCountLabel(dayCount)}. Change how many days`)}">${esc(dayCountLabel(dayCount))}</button>`
+        ? `<button type="button" class="prs-days-pill" data-prs-days="${dayCount}" tabindex="-1" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(((v1) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_ff5b026d658a09",`Runs ${v1}. Change how many days`,{v1}) ?? `Runs ${v1}. Change how many days`)(dayCountLabel(dayCount)))}">${esc(dayCountLabel(dayCount))}</button>`
         : `<span class="prs-days-pill readonly">${esc(dayCountLabel(dayCount))}</span>`)
       : '';
     const ordered = materialDelivery && materialDeliveryIsOrdered(item);
