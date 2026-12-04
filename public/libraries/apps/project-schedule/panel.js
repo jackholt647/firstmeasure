@@ -1526,7 +1526,7 @@
       const label = parent ? `${hint} (part of ${scheduleWaitingTitle(parent)})` : hint;
       const icon = placed && !active && !along ? 'fa-circle-check' : span ? 'fa-layer-group' : productionResourceIcon(event);
       const days = scheduleItemDayCount(event);
-      const daysPill = days ? `<button type="button" class="r-schedule-waiting-days ${state}" data-schedule-waiting-days="${escapeHtml(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(`${title} runs ${scheduleDayCountLabel(days)}. Change how many days`)}">${escapeHtml(scheduleDayCountLabel(days))}</button>` : '';
+      const daysPill = days ? `<button type="button" class="r-schedule-waiting-days ${state}" data-schedule-waiting-days="${escapeHtml(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(((v1, v2) => globalThis.PlatformLanguage?.text("project-schedule","m_8b01958ce966ea",`${v1} runs ${v2}. Change how many days`,{v1, v2}) ?? `${v1} runs ${v2}. Change how many days`)(title, scheduleDayCountLabel(days)))}">${escapeHtml(scheduleDayCountLabel(days))}</button>` : '';
       const button = `<button type="button" class="r-schedule-waiting-item ${state}${span ? ' is-job' : ''}${parent ? ' is-child' : ''}${daysPill ? ' has-days' : ''}" data-schedule-waiting="${escapeHtml(id)}" data-schedule-waiting-kind="${kind}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(title)}</span></button>`;
       return `${parent ? '<span class="r-schedule-waiting-branch" aria-hidden="true"></span>' : ''}${daysPill ? `<span class="r-schedule-waiting-entry">${button}${daysPill}</span>` : button}`;
     };
@@ -1543,7 +1543,7 @@
     return Math.max(1, Math.round((minutes > 0 ? minutes : 1440) / 1440));
   }
   function scheduleDayCountLabel(count){
-    return Number(count) === 1 ? '1 day' : `${count} days`;
+    return Number(count) === 1 ? (globalThis.PlatformLanguage?.text("project-schedule","m_8441977801a24a","1 day") ?? "1 day") : ((v1) => globalThis.PlatformLanguage?.text("project-schedule","m_fae5f7b0e82d12",`${v1} days`,{v1}) ?? `${v1} days`)(count);
   }
   /* The pill's pick: an item on the calendar keeps its first day and runs
    * that many days; one not placed yet will be placed at that length. */
@@ -1553,7 +1553,7 @@
     const source = scheduleProjectEvents().find((event) => String(event.id || '') === String(id));
     if (!source || !(count > 0)) return;
     if (materialEventIsLocked(source)) {
-      showToast('Schedule locked', 'Unlock this item before changing how long it runs.', false);
+      showToast((globalThis.PlatformLanguage?.text("project-schedule","m_88e13d64071885","Schedule locked") ?? "Schedule locked"), (globalThis.PlatformLanguage?.text("project-schedule","m_706382522db0c5","Unlock this item before changing how long it runs.") ?? "Unlock this item before changing how long it runs."), false);
       return;
     }
     if (materialEventIsScheduled(source)) {
@@ -3647,7 +3647,7 @@
       ${canEditSchedule() && !scheduleIsWidget() ? '<button type="button" class="r-schedule-new-appointment" data-project-new-appointment data-new-appointment><i class="fas fa-plus" aria-hidden="true"></i> Appointment</button>' : ''}
       ${String(isScheduling && !isGantt ? `<span class="r-schedule-view-group target"><span class="r-schedule-view-label">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_fc05a804bd034c","Schedule") ?? "Schedule")}</span>${targetButton('production', escapeHtml(terminology('scheduling.production_view', 'Production')))}${targetButton('sales', escapeHtml(terminology('scheduling.sales_view', 'Sales')))}</span>` : '')}
       ${String(isGantt ? (!canEditSchedule() ? '' : `<span class="r-schedule-view-group"><button type="button" class="r-schedule-view-btn" data-gantt-add-group><i class="fas fa-layer-group"></i> Add section</button></span>`) : `<span class="r-schedule-view-group ${isScheduling ? 'scheduling' : ''}"><span class="r-schedule-view-label">${isScheduling ? escapeHtml(routingLabel) : 'Calendar'}</span>${modes.map(button).join('')}</span>`)}
-      ${String(!isScheduling && !isGantt ? `<span class="r-schedule-view-group others"><button type="button" class="r-schedule-view-btn icon ${scheduleShowOtherProjects ? 'active' : ''}" data-schedule-show-others aria-pressed="${scheduleShowOtherProjects ? 'true' : 'false'}" title="Show other projects" aria-label="Show other projects"><i class="fas ${scheduleShowOtherProjects ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i></button></span>` : '')}
+      ${String(!isScheduling && !isGantt ? `<span class="r-schedule-view-group others"><button type="button" class="r-schedule-view-btn icon ${scheduleShowOtherProjects ? 'active' : ''}" data-schedule-show-others aria-pressed="${scheduleShowOtherProjects ? 'true' : 'false'}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_c0c4660a17eb91","Show other projects") ?? "Show other projects")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_c0c4660a17eb91","Show other projects") ?? "Show other projects")}"><i class="fas ${scheduleShowOtherProjects ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i></button></span>` : '')}
       ${String(surfaces.length > 1 ? `<span class="r-schedule-view-group surface">${surfaces.map(([id, label]) => surfaceButton(id, escapeHtml(label))).join('')}</span>` : '')}
       <span class="r-schedule-view-group navigation"><button type="button" class="r-schedule-anchor-nav" data-schedule-anchor-nav="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_bb31fd73cbfe3b","Previous") ?? "Previous")}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button><button type="button" class="r-schedule-anchor-nav today" data-schedule-anchor-nav="0">${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_23929ba4ba84dd","Today") ?? "Today")}</button><button type="button" class="r-schedule-anchor-nav" data-schedule-anchor-nav="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_5e03a7c216f500","Next") ?? "Next")}" title="${(globalThis.PlatformLanguage?.htmlText("project-schedule","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button></span>
     </div>`;
