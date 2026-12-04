@@ -215,13 +215,31 @@
 
 /* Drawer */
 .crm-drawer{position:absolute;top:0;right:0;bottom:0;width:min(460px,100%);z-index:30;background:#fff;border-left:1px solid var(--crm-line);box-shadow:-12px 0 32px rgba(16,24,40,.08);display:flex;flex-direction:column}
-.crm-drawer-head{display:flex;align-items:flex-start;gap:12px;padding:16px 16px 12px;border-bottom:1px solid var(--crm-line)}
-.crm-drawer-head .crm-avatar{width:40px;height:40px;font-size:14px}
-.crm-drawer-head h3{margin:0;font-size:17px;font-weight:800;line-height:1.25}
-.crm-drawer-head .crm-sub{color:var(--crm-muted);margin-top:2px}
-.crm-drawer-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;padding:10px 16px 12px;border-bottom:1px solid var(--crm-line)}
-.crm-drawer-actions .crm-btn{height:auto;min-height:52px;flex-direction:column;gap:5px;padding:8px 4px;font-size:11.5px;font-weight:700;white-space:normal;line-height:1.15;text-align:center}
-.crm-drawer-actions .crm-btn i{font-size:14px;color:var(--crm-accent-ink)}
+/* The record (GP-522): a small contact viewer in the contact window's family. A head with the person, one row of icon
+   actions named by their tooltips, then Details, Notes and History (the project window's own Notes and Activity). */
+.crm-drawer-head{display:flex;align-items:flex-start;gap:12px;padding:16px 12px 12px 16px}
+.crm-drawer-head .crm-avatar{width:44px;height:44px;font-size:15px}
+.crm-drawer-who{flex:1;min-width:0}
+.crm-drawer-head h3{margin:0;font-size:17px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.crm-drawer-name{all:unset;cursor:pointer;border-radius:4px}
+.crm-drawer-name:hover{color:var(--crm-accent-ink);text-decoration:underline;text-underline-offset:3px}
+.crm-drawer-name:focus-visible{outline:2px solid rgba(var(--crm-accent-rgb),.55);outline-offset:2px}
+.crm-drawer-head .crm-sub{color:var(--crm-muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-drawer-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.crm-drawer-actions{display:flex;align-items:center;gap:6px;padding:0 16px 12px;border-bottom:1px solid var(--crm-line)}
+.crm-dact{flex:none;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--crm-line-strong);border-radius:10px;background:#fff;color:var(--crm-accent-ink);cursor:pointer;font-size:14px;text-decoration:none;transition:background .12s ease,border-color .12s ease}
+.crm-dact:hover{background:rgba(var(--crm-accent-rgb),.07);border-color:rgba(var(--crm-accent-rgb),.35)}
+.crm-dact:active i{transform:scale(.92)}
+.crm-dact-label{display:none}
+.crm-dact-gap{flex:1 1 0;min-width:4px}
+.crm-drawer-tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--crm-line)}
+.crm-drawer-tabs button{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 10px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;cursor:pointer;color:var(--crm-muted);font-size:13px;font-weight:700}
+.crm-drawer-tabs button i{font-size:12px}
+.crm-drawer-tabs button:hover{color:var(--crm-text)}
+.crm-drawer-tabs button[aria-selected="true"]{color:var(--crm-accent-ink);border-bottom-color:var(--crm-accent)}
+.crm-drawer-pane{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.crm-drawer-history{overflow:auto;padding:14px 16px 24px}
+.crm-drawer-pane-error{padding:16px}
 a.crm-btn{text-decoration:none}
 .crm-drawer-body{flex:1;overflow:auto;padding:4px 16px 24px}
 .crm-section{padding:14px 0;border-bottom:1px solid var(--crm-line)}
@@ -230,6 +248,12 @@ a.crm-btn{text-decoration:none}
 .crm-kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 10px;font-size:13px}
 .crm-kv dt{color:var(--crm-muted)}
 .crm-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+/* In the record, a field's label sits above its value, as in the contact window's details column. */
+.crm-drawer .crm-kv{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.crm-drawer .crm-f{min-width:0}
+.crm-drawer .crm-f.wide{grid-column:1/-1}
+.crm-drawer .crm-kv dt{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--crm-muted);margin-bottom:2px}
+.crm-drawer .crm-kv dd{color:var(--crm-text)}
 .crm-opp{border:1px solid var(--crm-line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
 .crm-opp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
 .crm-timeline{list-style:none;margin:0;padding:0}
@@ -459,11 +483,15 @@ a.crm-btn{text-decoration:none}
   .crm-drawer{width:100%;border-left:0;box-shadow:none;animation:crm-slide-in .24s cubic-bezier(.22,1,.36,1)}
   .crm-drawer-head{padding:12px 12px 12px 16px}
   .crm-drawer-head .crm-btn.icon{width:40px;height:40px;border-radius:12px;font-size:16px}
-  .crm-drawer-actions{display:flex;gap:2px;overflow-x:auto;padding:10px 8px 12px;scrollbar-width:none}
+  .crm-drawer-actions{align-items:flex-start;gap:2px;overflow-x:auto;padding:4px 8px 10px;scrollbar-width:none}
   .crm-drawer-actions::-webkit-scrollbar{display:none}
-  .crm-drawer-actions .crm-btn{flex:1 0 66px;min-height:66px;justify-content:flex-start;gap:6px;padding:4px 2px;border:0;background:none;color:var(--crm-soft);font-size:11px;font-weight:700}
-  .crm-drawer-actions .crm-btn i{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:rgba(var(--crm-accent-rgb),.09);font-size:15px}
-  .crm-drawer-actions .crm-btn:active i{transform:scale(.92)}
+  .crm-dact{flex:1 0 76px;max-width:88px;min-width:0;width:auto;height:auto;min-height:62px;flex-direction:column;justify-content:flex-start;gap:5px;padding:4px 2px;border:0;background:none;color:var(--crm-soft);font-size:11px;font-weight:700}
+  .crm-dact:hover{background:none}
+  .crm-dact i{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:rgba(var(--crm-accent-rgb),.09);color:var(--crm-accent-ink);font-size:15px}
+  .crm-dact-label{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:100%;overflow:hidden;text-align:center;font-size:11px;line-height:1.2;font-weight:600;color:var(--crm-soft)}
+  .crm-dact-gap{display:none}
+  .crm-drawer-tabs{padding:0 8px}
+  .crm-drawer-tabs button{flex:1;justify-content:center;height:44px}
   .crm-drawer-body{padding:4px 16px calc(24px + env(safe-area-inset-bottom,0px))}
   .crm-kv{grid-template-columns:104px minmax(0,1fr)}
   .crm-disposition{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px 12px;padding:0 16px;scrollbar-width:none}

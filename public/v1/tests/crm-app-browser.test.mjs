@@ -224,9 +224,22 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await settle(page);
     await page.locator('.crm-content tbody tr[data-row]').first().click();
     await page.waitForSelector('.crm-drawer:not([hidden]) .crm-drawer-actions');
-    const drawer = await page.locator('.crm-drawer').innerText();
-    assert.ok(/Call|Text/.test(drawer) && /history/i.test(drawer), 'the drawer shows actions and history');
+    // GP-522: the actions are icons named by their tooltips, none spilling out of the tray, then Details, Notes and
+    // History tabs; History is the project's own Activity.
+    const drawer = await page.evaluate(() => {
+      const box = document.querySelector('.crm-drawer').getBoundingClientRect();
+      const actions = [...document.querySelectorAll('.crm-drawer .crm-dact')];
+      return { labels: actions.map((b) => b.getAttribute('aria-label')), tips: actions.every((b) => b.dataset.fmTooltip === b.getAttribute('aria-label')),
+        inside: actions.every((b) => { const r = b.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && b.scrollWidth <= b.clientWidth + 1; }),
+        tabs: [...document.querySelectorAll('.crm-drawer [data-drawer-tab]')].map((b) => b.dataset.drawerTab) };
+    });
+    assert.ok(drawer.labels.includes('Text') && drawer.labels.includes('Open project') && drawer.tips && drawer.inside, `the drawer's actions are icons with tooltips inside the tray: ${JSON.stringify(drawer)}`);
+    assert.ok(drawer.tabs.includes('details') && drawer.tabs.includes('history'), `the drawer has Details and History: ${JSON.stringify(drawer.tabs)}`);
     await shot(page, '04-drawer');
+    await page.locator('.crm-drawer [data-drawer-tab="history"]').click();
+    await page.waitForSelector('.crm-drawer [data-drawer-pane="history"] .fm-activity-widget', { timeout: 10000 });
+    assert.ok(await page.locator('.crm-drawer .crm-drawer-body').isHidden(), 'History replaces Details');
+    await page.locator('.crm-drawer [data-drawer-tab="details"]').click();
     await page.keyboard.press('Escape');
 
     // Work this list: record a result and move on.
