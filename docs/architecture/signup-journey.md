@@ -165,7 +165,63 @@ by hand until the website sends it (a tracking token later).
   source), then "Sample data ready" briefly, or "Sample data stopped". It
   reads `GET /v1/signup-sandbox/development/demo-history` on
   `PlatformAttention.every`; an organization that is not a sandbox test
-  organization, or has no run, gets nothing after the first read. No stream.
+  organization gets nothing after the first read, and a sandbox organization
+  with no run yet keeps looking every 30 s for ten minutes after the page
+  opened (the run starts once the launch's background setup is done). No
+  stream.
+  **The launch answers at once.** `POST /launch` returns as soon as the
+  organization exists and its owner is signed in; a Fully set up launch's
+  setup (setups, the demo company, starting the history) goes on in the
+  background (`launch(input, { background: true })`) and is recorded on the
+  instance as `suite.setup` (`running`, then `complete` or `failed` with its
+  error). `GET /instances/:id/demo-history` returns it as `setup` beside
+  `history`, so the launched panel, recent launches and the holding page show
+  "Setting up the company…" before the history's own progress. A setup lost
+  to a restart is judged failed after 30 minutes. This replaced a launch that
+  did the setup inside the request and timed out (504) under load.
+  **Ready demo companies** (`signup-suite/pool.ts`). So a Fully set up launch
+  does not wait an hour, the Suite keeps finished demo companies ready: for
+  each target (now one, the preset tagged `default` at the `configured`
+  layer, with the default profile and every trade on), `size` of them (default
+  2, 0 to 5, a setting stored with the pool). The pool is the platform
+  configuration document `signup_suite_pool` (entries by instance id with the
+  target's key and when each was built or claimed, and a lease), changed only
+  through `mutatePlatformConfiguration`, which is locked.
+  - *Matching.* A launch's key (`poolKey`) is a hash of what its organization
+    is made of: workflow, incoming and signup data, setups, steps, and the
+    synthetic company, categories, profile and trades, normalized so the
+    Suite page's body and the bare preset agree. Organization name, logo,
+    colors and label are not in it. Only a launch whose key matches a target
+    claims; any other choice is built live, and the summary beside Launch says
+    which ("a ready company: opens in about a minute" or "no ready company for
+    this choice, building: about an hour").
+  - *Claim.* `claimPoolOrganization` takes the oldest ready entry inside the
+    lock, so two launches never get the same company. The launch then applies
+    only its own choices: the organization name (`patchOrganization`, which
+    everything reads live, documents included), logo and colors, the launch
+    time, and signs in as its owner (already John Doe, Owner, in every
+    department). It then starts a refill in the background. Known limit:
+    signed document versions are stored whole and keep the name the company
+    was built with.
+  - *One build at a time.* `refillPool` (the restart sweep runs it every two
+    minutes; Refill in the Suite runs it at once) holds a lease, removes
+    expired, failed and vanished entries (deleting their organizations) and
+    claimed entries older than a week, and starts one build only when no pool
+    build is running and no other Suite demo history is running. A launch
+    that does not match is never made to wait for the pool.
+  - *Age.* A ready company older than 24 hours (from its history's start) is
+    expired: never handed out, deleted and rebuilt. Rebuilding was chosen over
+    shifting its dates because the dates live in append-only and sealed
+    stores (document revisions, signed versions, project history, ledgers)
+    that are never edited.
+  - *Visibility.* A pool company is nobody's launch: it is left out of
+    Instances and recent launches until claimed, then listed as launched at
+    the claim. The Launch rail's "Ready demo companies" card shows each
+    target's ready and building counts (with the build's progress), the size
+    (Keep) and Refill: `GET /pool`, `POST /pool/refill`, `POST /pool/size
+    { size }`; `/state` carries the same summary as `pool`, and `POST
+    /launch/plan`'s `preview.pool` says how many are ready for that choice.
+    The card polls `/pool` every 30 s only while something builds.
 - **Instances** (`GET /v1/signup-suite/instances[/:id]`): each launched
   organization with its journey, its setups and its flags now;
   `POST /instances/:id/snapshot` saves what it went through as a preset at a
