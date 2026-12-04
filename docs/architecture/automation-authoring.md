@@ -238,6 +238,9 @@ edited as data on dev, not code:
   (routing, contact rules, the editor, the Automations Agent) do not freeze a
   default into the organization's rules.
 
+Feedback timing is three such defaults, all off until the feedback setup switches one on for the organization
+([guided experiences](guided-experiences.md#feedback-setup), `feedback/setup.ts`).
+
 ## Pushing a template change to running instances
 
 A plan runs the template version it was created from, so a saved edit affects

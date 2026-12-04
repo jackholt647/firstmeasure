@@ -1,0 +1,20 @@
+{
+  "kind": "automation_rule_default",
+  "id": "platform_feedback_after_crew_closeout",
+  "revision": 1,
+  "sha256": "ce39b9b8c228e8373c50e090fddc684877cca4beb22c66878bf7c2f89a706232",
+  "title": "Ask for feedback when the crew closes out",
+  "updated_at": "2026-12-04T23:04:10.712Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "id": "platform_feedback_after_crew_closeout",
+    "sort_order": 402,
+    "enabled": false,
+    "title": "Ask for feedback when the crew closes out",
+    "explainer": "When the crew completes a project checklist, the customer gets one feedback request by the channels in Feedback settings. Switched on by the feedback setup.",
+    "customer_visible": true,
+    "event": "crew.checklist.completed",
+    "automation": "feedback.requestReview.v1",
+    "input": {}
+  }
+}

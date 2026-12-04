@@ -1,0 +1,30 @@
+{
+  "kind": "automation_rule_default",
+  "id": "platform_feedback_after_final_payment",
+  "revision": 1,
+  "sha256": "8496f89ac0aa0e3f6fead4b16dc2d9ae217c10e4d3588021e49330ee283f5e1b",
+  "title": "Ask for feedback after the final payment",
+  "updated_at": "2026-12-04T23:04:11.095Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "id": "platform_feedback_after_final_payment",
+    "sort_order": 401,
+    "enabled": false,
+    "title": "Ask for feedback after the final payment",
+    "explainer": "When the final payment is received, the customer gets one feedback request by the channels in Feedback settings. Switched on by the feedback setup.",
+    "customer_visible": true,
+    "event": "payment.received",
+    "conditions": {
+      "match": "all",
+      "rules": [
+        {
+          "field": "payload.payment_kind",
+          "operator": "equals",
+          "value": "final"
+        }
+      ]
+    },
+    "automation": "feedback.requestReview.v1",
+    "input": {}
+  }
+}
