@@ -30,11 +30,12 @@ function database() {
   const filename = path.resolve(process.cwd(), env.platformStorageRoot, "publication-actions.sqlite");
   if (db && dbPath === filename) return db;
   void closeActionDatabase(); dbPath = filename;
-  db = openSqlStore({ id: "publication_actions", filename, schemaVersion: 1, initialize: async store => {
+  db = openSqlStore({ id: "publication_actions", filename, schemaVersion: 2, initialize: async store => {
     await store.exec(`CREATE TABLE IF NOT EXISTS publication_action_receipts (
       id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, request_hash TEXT NOT NULL,
       state TEXT NOT NULL, result_json TEXT NOT NULL DEFAULT 'null', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     )`);
+    await store.exec("CREATE INDEX IF NOT EXISTS publication_action_receipts_org ON publication_action_receipts(organization_id, created_at)");
   } });
   return db;
 }

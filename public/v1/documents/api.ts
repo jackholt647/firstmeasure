@@ -1,3 +1,4 @@
+import { platformTimersRunOnWorker } from "../platform/runtime.js";
 import { canAccessDepartmentResource, hasResourcePermission, matchesDepartmentFilter, relevantDepartmentContext } from "../workforce/department-access.js";
 import { documentSummary } from "./summary.js";
 import { DEFAULT_PINNED_TEMPLATE_IDS, readDocumentDeliveryDefaults, readOrganizationDocumentTypes, readPinnedTemplateIds, saveOrganizationDocumentTypes, savePinnedTemplateIds } from "./settings.js";
@@ -189,8 +190,10 @@ async function themesWithCurrentDefinitions(orgId: string, themes: JsonObject[])
 
 export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
   const signing = await import("./signing/service.js");
-  const signingWorker = setInterval(() => { void signing.drainSigningOutbox().catch(error => app.log.error(error, "Signing event delivery failed; retained for retry.")); }, 10000);
-  signingWorker.unref();
+  // Signing requests drain the outbox themselves; this retry loop runs on the platform worker in a cluster ("signing-outbox").
+  const signingWorker = platformTimersRunOnWorker() ? undefined
+    : setInterval(() => { void signing.drainSigningOutbox().catch(error => app.log.error(error, "Signing event delivery failed; retained for retry.")); }, 10000);
+  signingWorker?.unref();
   app.addHook("onClose", async () => { clearInterval(signingWorker); await signing.drainSigningOutbox(); });
   // Collaboration (presence + serialized command log) and version-history
   // checkpoints live in their own modules; they self-manage auth per route.
