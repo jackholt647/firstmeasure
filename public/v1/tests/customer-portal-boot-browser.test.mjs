@@ -118,3 +118,14 @@ test('a gateway timeout is not shown as a status code (GP-199: "Platform API req
     await context.close();
   }finally{await browser.close();}
 });
+
+test('a broken link with no company brand fails in FirstMate red, not a generic blue (GP-477)', async()=>{
+  const browser=await chromium.launch({executablePath:chrome});
+  try{
+    const portalScript=`<script>window.PlatformAPI={customerPortals:{publicGet:()=>Promise.reject(Object.assign(new Error('not found'),{status:404,data:{ok:false,error:'not_found'}}))}};</script><script defer src="/customer_portal/customer_portal.js"></script>`;
+    const {context,tab}=await open(browser,{portalScript,brand:{status:404,body:{ok:false,error:'not_found'}}});
+    await tab.waitForSelector('.cp-boot.is-plain.is-error');
+    assert.equal(await tab.$eval('[data-cp-boot-retry]',el=>getComputedStyle(el).backgroundColor),'rgb(217, 48, 37)');
+    await context.close();
+  }finally{await browser.close();}
+});
