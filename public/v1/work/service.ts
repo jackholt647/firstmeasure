@@ -601,8 +601,10 @@ async function workflowPlanStageSnapshot(orgId: string, plan: JsonObject) {
   return active ? {
     stage_id: cleanText(active.template_node_id),
     stage_title: cleanText(active.title),
-    stage_color: cleanText(asObject(active.metadata).color)
-  } : { stage_id: "", stage_title: "", stage_color: "" };
+    stage_color: cleanText(asObject(active.metadata).color),
+    // When the plan reached this stage (the CRM board's days in stage).
+    stage_entered_at: cleanText(active.started_at || active.ready_at || active.completed_at || active.skipped_at)
+  } : { stage_id: "", stage_title: "", stage_color: "", stage_entered_at: "" };
 }
 
 async function planStageSnapshot(orgId: string, plan: JsonObject) {
@@ -614,6 +616,7 @@ async function planStageSnapshot(orgId: string, plan: JsonObject) {
       stage_color: cleanText(manual.stage_color),
       manual_override: true,
       manually_set_at: cleanText(manual.set_at),
+      stage_entered_at: cleanText(manual.set_at),
       manually_set_by_user_id: cleanText(manual.set_by_user_id)
     };
   }

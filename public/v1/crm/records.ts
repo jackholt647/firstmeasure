@@ -191,6 +191,8 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       scope_template_id: text(plan?.template_id), scope_name: text(plan?.template_id) ? (scopes.get(text(plan?.template_id)) || text(plan?.title)) : "",
       stage_id: text(plan?.template_id) && text(instance.stage_id) ? `${text(plan?.template_id)}:${text(instance.stage_id)}` : "",
       stage_title: text(instance.stage_title), plan_id: text(plan?.id),
+      // In its stage since the plan reached it (the work projection) or, with no scope yet, since it came in.
+      stage_entered_at: text(plan?.template_id) ? text(instance.stage_entered_at || instance.manually_set_at) : text(project.created_at),
       source_kind: text(lead.kind || project.source), source_provider: text(lead.provider),
       source_id: sourceId, source_channel: text(source?.channel), referrer_contact_id: text(lead.referrer_contact_id),
       value_cents: proposalValue(project),
@@ -207,6 +209,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       tags: strings(project.tags),
       department_ids: list(project.department_ids)
     };
+    row.days_in_stage = Number.isFinite(time(row.stage_entered_at)) ? Math.max(0, Math.floor((now - time(row.stage_entered_at)) / DAY)) : null;
     const values = object(project.custom_field_values || project.custom_fields);
     for (const def of [...await fieldsOfBranch(text(project.branch_id) || "default"), ...projectFieldDefs(project)]) {
       if (!FIELD_TYPE[def.type]) continue;
@@ -240,6 +243,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     { key: "last_touch_at", label: "Last touch", type: "date", groupable: false },
     { key: "created_at", label: "Created", type: "date", column: true, groupable: false },
     { key: "age_days", label: "Age (days)", type: "number", groupable: false },
+    { key: "days_in_stage", label: "Days in stage", type: "number", groupable: false },
     { key: "won_at", label: "Won", type: "date", groupable: false },
     { key: "lost_at", label: "Lost", type: "date", groupable: false },
     { key: "rescission_until", label: "Can cancel until", term: "crm.rescission_until", type: "date", groupable: false },
