@@ -73,6 +73,8 @@ html[data-cp-variant="5"] .cp-header-actions {
 html[data-cp-variant="5"] .cp-header-actions:not(.cp-single-project) { border-left: 0; padding-left: 0; }
 html[data-cp-variant="5"] .cp-project-id { text-align: left; gap: 1px; }
 html[data-cp-variant="5"] .cp-project-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--cp-v5-muted); }
+/* One project: the customer and the address say enough, without a "Project" label (GP-478). "Project 1 of 3" stays. */
+html[data-cp-variant="5"] .cp-single-project .cp-project-eyebrow { display: none; }
 html[data-cp-variant="5"] .cp-project-id strong { max-width: 520px; font-size: 14px; font-weight: 700; color: var(--cp-v5-ink); }
 html[data-cp-variant="5"] .cp-project-address { max-width: 520px; font-size: 12px; color: var(--cp-v5-muted); }
 html[data-cp-variant="5"] .cp-project-switch-btn { border-color: var(--cp-v5-line); border-radius: 10px; box-shadow: var(--cp-v5-shadow); }
@@ -179,6 +181,13 @@ html[data-cp-variant="5"] .cp-summary-layout {
   gap: 18px;
 }
 html[data-cp-variant="5"] .cp-summary-layout.no-widgets { grid-template-columns: minmax(0, 600px); }
+/* The contact card sits under the next steps, in the left column (v5.js moves it there); the documents and photos
+ * column spans both rows, and any extra height goes below the card, never between it and the steps. */
+html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout { grid-template-rows: auto 1fr; }
+html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout > .cp-overview { grid-column: 1; grid-row: 1; }
+html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout > .cp-customer-card { grid-column: 1; grid-row: 2; align-self: start; }
+html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout > .cp-widget-grid { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+html[data-cp-variant="5"] .cp-v5-contact-left.cp-v5-has-project .cp-project-summary { display: none; }
 
 /* The next steps: one card, one list. */
 html[data-cp-variant="5"] .cp-overview {
@@ -333,6 +342,18 @@ html[data-cp-variant="5"] .cp-project-summary .cp-customer-card {
   background: var(--cp-panel);
   box-shadow: var(--cp-v5-shadow);
 }
+html[data-cp-variant="5"] .cp-summary-layout > .cp-customer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--cp-v5-line);
+  border-radius: var(--cp-v5-radius);
+  background: var(--cp-panel);
+  box-shadow: var(--cp-v5-shadow);
+}
+html[data-cp-variant="5"] .cp-summary-layout > .cp-customer-card strong { overflow-wrap: anywhere; }
 html[data-cp-variant="5"] .cp-customer-card div + div { margin-top: 0; }
 html[data-cp-variant="5"] .cp-customer-card span { margin-bottom: 2px; color: var(--cp-v5-muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 html[data-cp-variant="5"] .cp-customer-card strong { color: var(--cp-v5-ink); font-size: 14px; font-weight: 600; }
@@ -459,6 +480,11 @@ html[data-cp-variant="5"] .cp-doc-stage .fmdoc-page { border-radius: 6px; box-sh
   html[data-cp-variant="5"] .cp-v5-summary .cp-tab-panel > :first-child { margin-top: 0; }
   html[data-cp-variant="5"] .cp-summary-layout,
   html[data-cp-variant="5"] .cp-widget-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout { grid-template-rows: none; }
+  html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout > .cp-overview,
+  html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout > .cp-customer-card,
+  html[data-cp-variant="5"] .cp-v5-contact-left .cp-summary-layout > .cp-widget-grid { grid-column: auto; grid-row: auto; }
+  html[data-cp-variant="5"] .cp-summary-layout > .cp-customer-card { gap: 8px; padding: 12px 14px; }
   html[data-cp-variant="5"] .cp-step { padding: 12px 14px; min-height: 56px; }
   html[data-cp-variant="5"] .cp-overview-head { padding: 12px 14px 15px; }
   html[data-cp-variant="5"] .cp-overview-head::before,
