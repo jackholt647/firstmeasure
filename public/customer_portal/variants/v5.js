@@ -2,7 +2,8 @@
  * window.CustomerPortalVariant.afterRender(mount) runs after every render of the portal.
  *
  * v5 only marks state the stylesheet cannot read cheaply (no broad :has()): whether the header names the project,
- * whether the Summary is showing, and how far through the next steps the customer is. Nothing is moved or bound. */
+ * whether the Summary is showing, and how far through the next steps the customer is. The one thing it moves is the
+ * contact card, under the next steps; nothing is bound. */
 (function(){
   function afterRender(mount){
     if (!mount || !mount.querySelector) return;
@@ -10,6 +11,12 @@
     mount.classList.toggle('cp-v5-has-project', !!mount.querySelector('.cp-header .cp-project-id'));
     mount.classList.toggle('cp-v5-summary', !!mount.querySelector('.cp-tab-panel > .cp-summary-layout'));
     var overview = mount.querySelector('.cp-overview');
+    // The customer's contact card sits under the next steps (GP-478, Jack): a plain card with no controls, so moving
+    // it binds nothing. render() draws it again in the summary header each time, so it is moved again each time.
+    var layout = mount.querySelector('.cp-tab-panel > .cp-summary-layout');
+    var contact = mount.querySelector('.cp-project-summary > .cp-customer-card');
+    if (layout && contact && overview && overview.parentNode === layout) layout.insertBefore(contact, overview.nextSibling);
+    mount.classList.toggle('cp-v5-contact-left', !!(layout && layout.querySelector(':scope > .cp-customer-card')));
     if (overview) {
       var steps = overview.querySelectorAll('.cp-step').length;
       var done = overview.querySelectorAll('.cp-step.complete').length;
