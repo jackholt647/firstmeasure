@@ -163,7 +163,9 @@ export function contactReferenceAdapters(): ReferenceAdapter[] {
     jsonColumnAdapter("todo-contact-refs", async () => (await import("../work/storage.js")).getWorkDatabase(), "work_nodes", "metadata_json", "contact"),
     jsonColumnAdapter("contact-relationships", async () => (await import("./store.js")).contactStore(), "contacts", "custom_field_values_json", "contact"),
     documentsAdapter("contact", allCollections),
-    mediaAdapter("contact")
+    mediaAdapter("contact"),
+    // A contact's notes thread (GP-523) is keyed by contact in channels.dm_key, so it is moved by its own adapter.
+    { id: "contact-notes", async repoint(org, fromId, toId) { return (await import("../channels/contact-notes.js")).contactNotesReferenceAdapter().repoint(org, fromId, toId); } }
   ];
 }
 

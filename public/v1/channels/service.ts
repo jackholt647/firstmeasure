@@ -100,7 +100,7 @@ async function messageWorkEvent(ctx: PlatformAuthContext, channel: ChannelRow, m
   const note = message.metadata.project_note === true && await separateProjectNotes(ctx);
   if (note && message.parent_id) return;
   await emitChannelsEvent(note ? `project.note.${action === "posted" ? "created" : action}` : `channels.message.${action}`, ctx,
-    {channel_id:channel.id, message_id:message.id, actor_name:cleanText(ctx.identity.name) || "A teammate", at}, channel.project_id);
+    {channel_id:channel.id, message_id:message.id, actor_name:cleanText(ctx.identity.name) || "A teammate", at, ...(contactThread(channel) ? {contact_id:cleanText(channel.settings.contact_id)} : {})}, channel.project_id);
 }
 
 const AUDIENCE_GROUPS = ["office", "crew", "sales"] as const;
@@ -297,14 +297,24 @@ function canAccessProjectChannels(ctx: PlatformAuthContext) {
 function itemDiscussion(channel: ChannelRow) {
   return !!(cleanText(channel.settings.photo_media_id) || cleanText(channel.settings.document_project_id));
 }
-const ITEM_DISCUSSION_SETTINGS = ["photo_media_id", "photo_comments_imported", "document_project_id", "document_id"];
+const ITEM_DISCUSSION_SETTINGS = ["photo_media_id", "photo_comments_imported", "document_project_id", "document_id", "contact_id", "merged_into_channel_id"];
+
+/** A contact's own notes thread (GP-523, `contact-notes.ts`): a project-type thread owned by a contact, not a project.
+ * It follows the contact's access and is reached only from the contact, never listed with the channels. */
+function contactThread(channel: ChannelRow) {
+  return !!cleanText(channel.settings.contact_id);
+}
+/** The action a notification about a message in a contact's thread opens: the contact. */
+function contactMessageAction(channel: ChannelRow, message: Pick<MessageRow, "id" | "parent_id">, parentId: string | null = message.parent_id) {
+  return contactThread(channel) ? { kind: "open_contact", contact_id: cleanText(channel.settings.contact_id), channel_id: channel.id, message_id: message.id, parent_id: parentId } : null;
+}
 
 export function canManageChannels(ctx: PlatformAuthContext) {
   return hasPermission(ctx, "manage_channels");
 }
 
 // Callers who reach project notes without the Channels app (off, or offered and not yet started; FM-482): they
-// see project threads and photo discussions, the places notes live, and no other channel.
+// see project threads, contacts' notes threads and photo discussions, the places notes live, and no other channel.
 const projectNotesOnly = new WeakSet<PlatformAuthContext>();
 export function limitToProjectNotes(ctx: PlatformAuthContext) {
   projectNotesOnly.add(ctx);
@@ -326,6 +336,8 @@ export async function requireChannelAccess(ctx: PlatformAuthContext, channelId: 
     await (await import("./photo-comments.js")).authorizePhotoDiscussion(ctx,cleanText(channel.settings.photo_media_id),!!(options.write || options.post));
   } else if (channel.settings.document_project_id) {
     await (await import("./document-comments.js")).authorizeDocumentDiscussion(ctx,cleanText(channel.settings.document_project_id));
+  } else if (contactThread(channel)) {
+    await (await import("./contact-notes.js")).authorizeContactNotes(ctx,cleanText(channel.settings.contact_id));
   } else if (requiresChannelMembership(channel)) {
     // Ordinary channels are member-only, including for organization admins.
     if (!membership && !departmentMembers?.includes(ctx.userId)) throw forbidden("channel_forbidden", "You are not a member of this channel.");
@@ -418,7 +430,7 @@ export async function personalInbox(ctx: PlatformAuthContext, options: { limit?:
       channel_name: channel.type === "dm" || channel.type === "group_dm"
         ? cleanText(channel.display_name)
         : channel.type === "project"
-          ? "Project notes"
+          ? cleanText(asObject(channel.settings).contact_id) ? "Contact notes" : "Project notes"
           : `#${cleanText(channel.name) || "untitled"}`,
       project_id: entry.project_id || channel.project_id || null
     });
@@ -870,7 +882,7 @@ export async function listChannelsForUser(ctx: PlatformAuthContext, options: { i
   for(const channel of all){const members=await departmentChannelMembers(channel);if(members){if(members.includes(ctx.userId))membershipIds.add(channel.id);else membershipIds.delete(channel.id);}}
   const canSeeProjects = canAccessProjectChannels(ctx);
   const visible = all.filter((channel) => {
-    if (itemDiscussion(channel)) return false;
+    if (itemDiscussion(channel) || contactThread(channel)) return false;
     if (requiresChannelMembership(channel)) return membershipIds.has(channel.id);
     if (channel.type === "project") return membershipIds.has(channel.id) && canSeeProjects && channel.last_message_at;
     return true;
@@ -1094,6 +1106,11 @@ export async function findProjectChannel(ctx: PlatformAuthContext, projectId: st
   return channelView(ctx, existing);
 }
 
+/** A channel row as `ctx` sees it, for the thread adapters that find their own rows (contact-notes.ts). */
+export async function channelViewFor(ctx: PlatformAuthContext, channel: ChannelRow) {
+  return channelView(ctx, channel);
+}
+
 export async function getChannel(ctx: PlatformAuthContext, channelId: string) {
   const { channel } = await requireChannelAccess(ctx, channelId);
   return channelView(ctx, channel);
@@ -1101,7 +1118,7 @@ export async function getChannel(ctx: PlatformAuthContext, channelId: string) {
 
 export async function updateChannel(ctx: PlatformAuthContext, channelId: string, patch: { name?: string; topic?: string; settings?: JsonObject }) {
   const { channel } = await requireChannelAccess(ctx, channelId);
-  if (itemDiscussion(channel) || patch.settings && ITEM_DISCUSSION_SETTINGS.some(key => Object.hasOwn(patch.settings!, key))) throw badRequest("photo_discussion_owned", "Photo and document discussions are managed with their item.");
+  if (itemDiscussion(channel) || contactThread(channel) || patch.settings && ITEM_DISCUSSION_SETTINGS.some(key => Object.hasOwn(patch.settings!, key))) throw badRequest("photo_discussion_owned", "Photo and document discussions are managed with their item.");
   if (!(await channelAdminAllowed(ctx, channel))) throw forbidden("permission_denied", "Only channel admins can update this channel.");
   if (channel.type === "dm" || channel.type === "group_dm") throw badRequest("dm_not_editable", "Direct messages cannot be renamed.");
   if(patch.settings&&Object.hasOwn(patch.settings,'department_id')&&patch.settings.department_id!==channel.settings.department_id)throw badRequest('department_channel_owned','Department channels are managed in department settings.');
@@ -1499,9 +1516,9 @@ export async function postAgentMessage(orgId: string, channelId: string, input: 
         source: "channels_agent",
         target_user_ids: audience,
         branch_id: branchId,
-        frontend_action: channel.type === "project"
+        frontend_action: contactMessageAction(channel, message, parentId) || (channel.type === "project"
           ? { kind: "open_project_message", project_id: channel.project_id, channel_id: channel.id, message_id: message.id, parent_id: parentId }
-          : { kind: "open_channel_message", channel_id: channel.id, message_id: message.id, parent_id: parentId }
+          : { kind: "open_channel_message", channel_id: channel.id, message_id: message.id, parent_id: parentId })
       });
       (await publishRealtimeEvent({ organization_id: orgId, topic: "channels.unreads.changed", user_ids: audience, payload: { channel_id: channel.id } }));
     }
@@ -2292,7 +2309,7 @@ export async function createActionItemFromMessage(ctx: PlatformAuthContext, mess
     project_ids: channel.project_id ? [channel.project_id] : [],
     source: "channels",
     payload: source,
-    frontend_action: {
+    frontend_action: contactMessageAction(channel, message, null) || {
       kind: channel.type === "project" ? "open_project_message" : "open_channel_message",
       channel_id: channel.id,
       project_id: channel.project_id,
@@ -2634,6 +2651,7 @@ export async function searchMessages(ctx: PlatformAuthContext, query: string, op
       const normalized = value.replace(/^#/, "");
       return channel.id === value || channel.name.toLowerCase() === normalized;
     })) return false;
+    if (contactThread(channel)) return false;
     if (requiresChannelMembership(channel)) return membershipIds.has(channel.id);
     if (channel.type === "project") return canSeeProjects;
     return true;
@@ -2815,6 +2833,8 @@ async function notifyMentions(ctx: PlatformAuthContext, channel: ChannelRow, mes
     const photo = channel.settings.photo_media_id ? await (await import("../platform/storage.js")).readMediaMetadata(ctx.orgId, cleanText(channel.settings.photo_media_id)) : null;
     const frontendAction = channel.settings.photo_media_id
       ? { kind: "open_project_photo", project_id: asObject(photo?.owner).id, photo_id: channel.settings.photo_media_id, channel_id: channel.id, message_id: message.id, parent_id: message.parent_id }
+      : contactThread(channel)
+      ? contactMessageAction(channel, message)
       : channel.settings.document_project_id
       ? { kind: "open_project_document", project_id: channel.settings.document_project_id, document_id: channel.settings.document_id, channel_id: channel.id, message_id: message.id, parent_id: message.parent_id }
       : channel.type === "project"
@@ -2919,9 +2939,9 @@ async function notifyMessageSubscribers(ctx: { orgId: string; userId: string; br
       target_user_ids: targets,
       branch_id: branchId,
       source: channel.type === "project" ? "project_message" : "channel_message",
-      frontend_action: channel.type === "project"
+      frontend_action: contactMessageAction(channel, message) || (channel.type === "project"
         ? { kind: "open_project_message", project_id: channel.project_id, channel_id: channel.id, message_id: message.id, parent_id: message.parent_id }
-        : { kind: "open_channel_message", channel_id: channel.id, message_id: message.id, parent_id: message.parent_id },
+        : { kind: "open_channel_message", channel_id: channel.id, message_id: message.id, parent_id: message.parent_id }),
       context: { channel_id: channel.id, message_id: message.id, actor_user_id: ctx.userId }
     });
     }
