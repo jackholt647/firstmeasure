@@ -287,7 +287,8 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
     return options.force || !newest || newest.version !== generatorVersion() || Date.parse(newest.built_at) < lastRebuildTime();
   });
   if (!due) return { ...result, fresh: true };
-  const running = await anyBuildRunning();
+  // The automatic sweep builds one at a time; Rebuild is a person choosing to build now, beside a launch that is building.
+  const running = options.force ? "" : await anyBuildRunning();
   if (running) return { ...result, waiting: running };
   const build = options.build || (async (chosen: MasterTarget) => {
     const { launch } = await import("./service.js");
