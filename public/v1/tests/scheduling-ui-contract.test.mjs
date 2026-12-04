@@ -1166,7 +1166,7 @@ test('delivery entries use compact titles and no redundant colored bar', () => {
 
 test('calendar chips render event title, with a caller-supplied secondary line taking precedence', () => {
   assert.match(scheduleViewSource, /const projectTitle = clean\(item\.project_title \|\| item\.project_name/);
-  assert.match(scheduleViewSource, /const title = esc\(clean\(item\.title \|\| item\.event_title\)/);
+  assert.match(scheduleViewSource, /const title = esc\(titleWithoutProject\(item\)/);
   // secondary_label lets templated-title events (customer name as the title)
   // show the address underneath; without it the project title remains.
   assert.match(scheduleViewSource, /const bottomLabel = showSecondary \? \(clean\(item\.secondary_label\) \|\| projectTitle \|\|/);
@@ -1431,7 +1431,7 @@ test('the work strip groups each job with its deliveries as sub items', () => {
     ['orphan', []]
   ]);
   assert.match(projectScheduleSource, /class="r-schedule-waiting-family" role="group" data-schedule-waiting-family=/);
-  assert.match(projectScheduleSource, /\$\{parent \? ' is-child' : ''\}" data-schedule-waiting="\$\{escapeHtml\(id\)\}" data-schedule-waiting-kind="\$\{kind\}"/);
+  assert.match(projectScheduleSource, /\$\{parent \? ' is-child' : ''\}\$\{daysPill \? ' has-days' : ''\}" data-schedule-waiting="\$\{escapeHtml\(id\)\}" data-schedule-waiting-kind="\$\{kind\}"/);
   assert.match(projectScheduleSource, /<span class="r-schedule-waiting-branch" aria-hidden="true"><\/span>/);
 });
 
