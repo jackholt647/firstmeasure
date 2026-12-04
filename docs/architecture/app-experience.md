@@ -301,7 +301,12 @@ needs. An app's sub-tabs count as subviews too: an app group's members
 (`AppChrome.registerGroup` with a `routeParam`) or what it declares with
 `AppChrome.registerSubtabs` (GP-113: Financials, Communications, Payroll and the
 Call Center), listed after its manifest subviews
-(docs/architecture/app-groups-and-headers.md). A pinned subview is a personal preference, `left_column_pins` on
+(docs/architecture/app-groups-and-headers.md). Subviews that are an
+organization's data (the CRM's saved views, GP-508) are declared that way when
+the app's bundle loads; its manifest entry says `dynamicSubviews: true`, so a
+pin the column cannot resolve yet loads the bundle once
+(`FirstMateEmbeddableApps.prepare`), and the app calls
+`FirstMateLeftColumnPins.refresh()` when its list changes. A pinned subview is a personal preference, `left_column_pins` on
 `/me/preferences`, stored as `"<app id>:<subview id>"`, so it survives reloads
 and follows the person to their phone. It shows only while the person has the
 app and its flags are on, and opens the app with its route.
