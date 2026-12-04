@@ -528,7 +528,7 @@
         wrap.appendChild(box);
         const off = tradeList().filter((trade) => trades[trade.id] === false).map((trade) => trade.label.toLowerCase());
         wrap.appendChild(el('div', 'ss-hint', off.length === tradeList().length ? 'Every trade is off: the company is made with no jobs of any trade.'
-            : off.length ? `Jobs that are only ${off.join(' or ')} are left out; mixed jobs keep their other trades.` : 'All trades on: mostly roofs, some with gutters, some siding.'));
+            : off.length ? `${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} off: ${off.length === 1 ? 'its' : 'their'} jobs are left out, never turned into another trade.` : 'All trades on: mostly roofs, some with gutters, some siding.'));
         return wrap;
     }
 
