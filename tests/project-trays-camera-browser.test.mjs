@@ -68,3 +68,40 @@ test('a desktop window has no camera button, and gets it only while the window i
   await page.evaluate(() => window.__trays.update());
   assert.equal(await page.locator('[data-tray-camera]').count(), 0);
 });
+
+// GP-480: a person can turn bar buttons off (GP-336); with an odd number left the camera still sits at the exact
+// centre of the bar, and the side with fewer buttons widens them instead.
+test('the camera stays centred whatever number of buttons the bar shows', async (t) => {
+  for (const width of [360, 412, 700]) {
+    const page = await phone(t, width);
+    const all = await page.evaluate(() => [...document.querySelectorAll('.fm-project-tray-tabs [data-tray]')].map((button) => button.dataset.tray));
+    assert.ok(all.length >= 3, `trays ${all.join(',')}`);
+    for (let shown = all.length; shown >= 0; shown--) {
+      await page.evaluate((keep) => {
+        window.FirstMateWindowViewEditor = { headerShown: (_scope, key) => keep.includes(key) };
+        window.__trays.update();
+      }, all.slice(0, shown));
+      const layout = await page.evaluate(() => {
+        const bar = document.querySelector('.fm-project-tray-tabs').getBoundingClientRect();
+        const camera = document.querySelector('[data-tray-camera]').getBoundingClientRect();
+        const buttons = [...document.querySelectorAll('.fm-project-tray-tabs [data-tray]')].map((button) => {
+          const box = button.getBoundingClientRect();
+          return { left: box.left, right: box.right, width: box.width };
+        });
+        return { bar: { left: bar.left, right: bar.right }, camera: { left: camera.left, right: camera.right }, buttons };
+      });
+      const label = `${shown} buttons at ${width}px: ${JSON.stringify(layout)}`;
+      assert.equal(layout.buttons.length, shown, label);
+      const centre = (layout.bar.left + layout.bar.right) / 2;
+      assert.ok(Math.abs((layout.camera.left + layout.camera.right) / 2 - centre) < 1, `camera centred, ${label}`);
+      const start = layout.buttons.filter((box) => box.right <= layout.camera.left + 0.5);
+      const end = layout.buttons.filter((box) => box.left >= layout.camera.right - 0.5);
+      assert.equal(start.length + end.length, shown, `every button beside the camera, ${label}`);
+      assert.equal(start.length, Math.floor(shown / 2), label);
+      for (const box of layout.buttons) assert.ok(box.left >= layout.bar.left - 0.5 && box.right <= layout.bar.right + 0.5 && box.width >= 40, `button inside the bar, ${label}`);
+      // Both halves are the same width, so a lone button on one side is as wide as two on the other.
+      const span = (side) => side.reduce((sum, box) => sum + box.width, 0);
+      if (start.length && end.length) assert.ok(Math.abs(span(start) - span(end)) < 1, `equal halves, ${label}`);
+    }
+  }
+});
