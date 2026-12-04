@@ -117,6 +117,8 @@ test("an organization copies exactly into a new one, with new logins, and shares
     const document = await storage.readDocument(target, "documents", row.document_id).catch(() => null);
     if (document && Object.keys(pkg.receipts || {}).length) { assert.equal(digest(signingSource(document.data as Record<string, unknown>)), pkg.source_hash, `document ${row.document_id} still matches what was signed`); signed += 1; }
   }
+  const pdfs = async (orgId: string) => (await queryPostgres("SELECT md5(coalesce(value_json::jsonb->>'review_pdf','') || '|' || coalesce(value_json::jsonb->>'final_pdf','')) AS h FROM document_signing_packages WHERE organization_id = $1", [orgId])).rows.map((row) => String(row.h)).sort();
+  assert.deepEqual(await pdfs(target), await pdfs(source), "every package's PDFs are the source's, byte for byte");
   const ledger = (await queryPostgres("SELECT min(seq)::int AS seq, count(*)::int AS n FROM document_signing_ledger WHERE organization_id = $1", [target])).rows[0]!;
   if (ledger.n) assert.equal((await verifyLedgerFrom(Number(ledger.seq))).ok, true, "the ledger verifies with the copy's entries");
   console.log("SIGNING packages", packages.length, "signed", signed, "ledger entries", ledger.n);

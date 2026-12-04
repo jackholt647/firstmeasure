@@ -222,6 +222,12 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   let keys: NonNullable<CopyResult["keys"]> = [];
   const refuse = (problem: CopyProblem) => { if (!dry) throw new OrgCopyError(problem.message, problem as unknown as Json); if (!problems.some((seen) => seen.table === problem.table && seen.constraint === problem.constraint && seen.message === problem.message)) problems.push(problem); };
 
+  // A deadlock or serialization failure with another writer rolls the whole copy back; it is tried again (up to three
+  // times) from the start.
+  for (let attempt = 1; ; attempt += 1) {
+  for (const name of Object.keys(rows)) delete rows[name];
+  identities.length = 0;
+  try {
   await withPostgresClient(async (client) => {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     try {
@@ -293,8 +299,12 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
       lap("map");
 
       const { digest } = await import("../../documents/signing/model.js");
+      // Where the row time goes, summed over every table: reading batches, rewriting them here, inserting them.
+      let fetchMs = 0, rewriteMs = 0, insertMs = 0, fetchedAt = Date.now();
       for (const plan of plans) {
         const table = plan.table;
+        const tableStarted = Date.now();
+        let tableInsert = 0, tableBytes = 0;
         const params = plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId];
         if (table.name === "document_signing_ledger") continue;
         const columns = table.columns.filter((column) => !plan.renumber.includes(column.name));
@@ -304,6 +314,8 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
         const revisions = plan.rule.then === "document_revisions" ? await revisionRewriter(columns, map) : null;
         const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, map) : null;
         for await (const batch of batches(client, `SELECT ${selectList(table, plan.renumber)} FROM ${q(table.name)} WHERE ${plan.where}${order}`, params)) {
+          fetchMs += Date.now() - fetchedAt;
+          const rewriteStarted = Date.now();
           const out = batch.map((row) => {
             const next = row.map((value, index) => value !== null && rewritten[index] ? map.rewrite(value) : value);
             if (table.name === "platform_identities") identityRow(columns, next, logins, sourceOrgId, target, map);
@@ -312,6 +324,9 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
             heads?.(next);
             return next;
           });
+          rewriteMs += Date.now() - rewriteStarted;
+          for (const row of out) for (const value of row) tableBytes += value ? value.length : 0;
+          const insertStarted = Date.now();
           if (dry) await client.query("SAVEPOINT org_copy_batch");
           const failed = await insertRows(client, table, columns, out).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
           if (failed) {
@@ -322,10 +337,16 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
             continue;
           }
           if (dry) await client.query("RELEASE SAVEPOINT org_copy_batch");
+          insertMs += Date.now() - insertStarted;
+          tableInsert += Date.now() - insertStarted;
+          fetchedAt = Date.now();
           count += out.length;
         }
         if (count) rows[table.name] = count;
+        // Where the time goes: every table that took a quarter second or more.
+        if (Date.now() - tableStarted >= 250) Object.assign(timings, { [`table:${table.name}`]: Date.now() - tableStarted, [`table:${table.name}:insert`]: tableInsert, [`table:${table.name}:mb`]: Math.round(tableBytes / 1e5) / 10 });
       }
+      Object.assign(timings, { rows_fetch: fetchMs, rows_rewrite: rewriteMs, rows_insert: insertMs });
       lap("rows");
 
       // The signing ledger last, so its lock is held only for the moment before commit.
@@ -339,6 +360,14 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
       throw error;
     }
   });
+  break;
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (dry || attempt >= 3 || (code !== "40P01" && code !== "40001")) throw error;
+    timings[`retry_${attempt}`] = Date.now() - mark;
+    mark = Date.now();
+  }
+  }
 
   if (dry) return { org_id: target, ms: Date.now() - started, rows, objects: 0, identities, timings, problems, keys };
   let objects = 0;
