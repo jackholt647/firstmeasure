@@ -335,6 +335,13 @@ export const env = {
   forwardSdkUrl: process.env.FORWARD_SDK_URL ?? "",
   forwardPrivateKey: process.env.FORWARD_PRIVATE_KEY ?? "",
   forwardWebhookSecret: process.env.FORWARD_WEBHOOK_SECRET ?? "",
+  /**
+   * Development only: the Forward sandbox merchant account organizations
+   * share when they connect to it instead of boarding their own (demo
+   * organizations, payments.md "A shared sandbox account"). Defaults to the
+   * certification account until a dedicated demo account is boarded.
+   */
+  forwardSharedSandboxAccountId: process.env.FORWARD_SHARED_SANDBOX_ACCOUNT_ID ?? "acct_3Kk1k0lydGHJHFkaHKOF2bR5k4J",
   forwardRequestTimeoutMs: readNumber("FORWARD_REQUEST_TIMEOUT_MS", 20_000),
   forwardWebhookToleranceSeconds: readNumber("FORWARD_WEBHOOK_TOLERANCE_SECONDS", 300),
   telnyxWebhookPublicKey: process.env.TELNYX_WEBHOOK_PUBLIC_KEY ?? "",

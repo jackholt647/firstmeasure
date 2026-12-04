@@ -216,7 +216,11 @@ export async function syncDisputesFromProvider(orgId: string, options: { force?:
   const provider = await getPaymentProvider(orgId).catch(() => null);
   if (!provider) return { ok: true, available: false, synced: 0 };
   lastSyncAt.set(orgId, Date.now());
-  const accountId = cleanText((await getMerchantConfig(orgId).catch(() => null))?.forward?.account_id);
+  const merchant = (await getMerchantConfig(orgId).catch(() => null))?.forward;
+  const accountId = cleanText(merchant?.account_id);
+  // On an account several organizations share, a dispute is this one's only
+  // when it names this organization (the owner's come by webhook).
+  const shared = merchant?.shared_account === true;
   const seen = new Set<string>();
   let synced = 0;
   let cursor = "";
@@ -232,6 +236,7 @@ export async function syncDisputesFromProvider(orgId: string, options: { force?:
         added += 1;
         // The partner key can see every merchant; keep only this account's.
         if (accountId && cleanText(raw.account_id) && cleanText(raw.account_id) !== accountId) continue;
+        if (shared && cleanText(asObject(raw.user_fields).organization_id) !== orgId) continue;
         await saveProviderDispute(orgId, { ...raw, id }, {
           status: cleanText(raw.status).toLowerCase() || "new",
           source: "sync"
