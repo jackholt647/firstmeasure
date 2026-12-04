@@ -255,7 +255,7 @@ test('a phone opens the schedules on three days unless a view was chosen; Materi
   assert.match(projectScheduleSource, /focusMaterialDelivery: focusMaterialDeliveryFromMaterials,/);
   // Global Schedule: the link, then the view this person last used, then 3 Day on a phone (Week otherwise).
   assert.match(schedulingSource, /let viewMode = 'week';/);
-  assert.match(schedulingSource, /const remembered = readSchedulePref\(SCHEDULE_VIEW_PREF_KEY\);\n\s*if \(scheduleViewAllowed\(remembered\)\) \{[\s\S]*?\} else if \(isMobileScheduleLayout\(\)\) \{\n[^\n]*\n\s*viewMode = '4day';/);
+  assert.match(schedulingSource, /const remembered = clean\(prefs\.view\);\n\s*if \(scheduleViewAllowed\(remembered\)\) \{[\s\S]*?\} else if \(isMobileScheduleLayout\(\)\) \{\n[^\n]*\n\s*viewMode = '4day';/);
 });
 
 test('phones place with a tap, pinch the hour rows and show events in one shared bottom tray (FM-441)', () => {
@@ -1628,8 +1628,28 @@ test('GP-354: the layout follows the app width and the empty waiting rail folds'
   assert.match(schedulingSource, /const railAside = railFolded \? '' : `<aside class="dash-right">\$\{railHtml\}<\/aside>`;/);
   assert.match(schedulingSource, /\.dash-body\.rail-folded,\.dash-body\.schedule-mode\.rail-folded\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(schedulingSource, /column:viewMode !== 'gantt' \? \{ open:!schedulingRailFolded\(\), count:schedulingRailCount\(\), attrs:'data-rail-toggle' \} : null/);
-  assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => \{ railChoice = schedulingRailFolded\(\); render\(\); \}\);/);
+  assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => \{\n\s*railChoice = schedulingRailFolded\(\);/);
   assert.doesNotMatch(schedulingSource, /data-rail-reopen|dash-rail-reopen/);
+});
+
+test('GP-494: view, Show chips and the waiting column are remembered per person, in their account', () => {
+  // Every change goes to the person's own scheduling preferences (account + this browser), never a per-browser key only.
+  assert.doesNotMatch(schedulingSource, /writeSchedulePref\(/);
+  assert.match(schedulingSource, /scheduleStateTouched = true;\n\s*persistSchedulePreference\(\{ view:viewMode \}\);/);
+  assert.match(schedulingSource, /persistSchedulePreference\(\{ types:typesValue \|\| '' \}\);/);
+  assert.match(schedulingSource, /persistSchedulePreference\(\{ rail_open:railChoice \}\);/);
+  assert.match(schedulingSource, /persistSchedulePreference\(\{ rail_collapsed:rail \}\);/);
+  // The department chips (Sales / Production / departments) are remembered too, in the link and the account.
+  assert.match(schedulingSource, /persistSchedulePreference\(\{ types:typesValue \|\| '', hidden_departments:\[\.\.\.hiddenAppointmentDepartments\] \}\);/);
+  assert.match(schedulingSource, /else hiddenAppointmentDepartments\.add\(id\);\n\s*rememberShownSchedules\(\);/);
+  // The account copy is read from the session user the portal already holds, so the first paint uses it.
+  assert.match(schedulingSource, /const session = window\.Portal\?\.currentUser\?\.user\?\.preferences\?\.scheduling;/);
+  // A save sends the whole scheduling object built from every known copy (the server merges per top-level key).
+  assert.match(schedulingSource, /const scheduling = \{ \.\.\.schedulePreferences\(\), \.\.\.patch \};/);
+  // The link still wins, and a later account read never overrides what the person just changed.
+  assert.match(schedulingSource, /if \(!scheduleStateTouched\) \{\n\s*const view = clean\(prefs\.view\);\n\s*if \(!routeNamedView && scheduleViewAllowed\(view\)/);
+  assert.match(schedulingSource, /const types = routeNamedTypes \? null : rememberedScheduleTypes\(prefs\);/);
+  assert.match(schedulingSource, /rememberedScheduleTypes\(\) \|\| SCHEDULE_TYPE_KEYS\);/);
 });
 
 test('GP-479: one schedule header and a right-hand "to place" column for both schedules, with no gutter', () => {
