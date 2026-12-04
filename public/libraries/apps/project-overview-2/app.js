@@ -49,6 +49,7 @@
     agentObserver: null,
     agentOpen: false,
     busy: new Set(),
+    justChecked: new Map(),
     loadedAt: 0,
     generation: 0
   };
@@ -309,7 +310,8 @@
       return { list, items, done: items.filter((item) => item.completed).length };
     }).filter((entry) => entry.items.length);
     const open = [];
-    for (const entry of lists) for (const item of entry.items) if (!item.completed && clean(item.item_type || 'check') !== 'rating') open.push({ list: entry.list, item });
+    // An item ticked here a moment ago stays in place (done, with Undo) until its undo window closes.
+    for (const entry of lists) for (const item of entry.items) if ((!item.completed || state.justChecked.has(item.id)) && clean(item.item_type || 'check') !== 'rating') open.push({ list: entry.list, item });
     return { lists, open, total: lists.reduce((sum, entry) => sum + entry.items.length, 0), done: lists.reduce((sum, entry) => sum + entry.done, 0) };
   }
 
@@ -573,8 +575,10 @@
     }).join('');
     const open = facts.open.slice(0, 4).map(({ list, item }) => {
       const busy = state.busy.has(item.id);
-      return `<button type="button" class="po2-check" data-po2-act="check" data-po2-list="${esc(list.id)}" data-po2-item="${esc(item.id)}" data-po2-key="ci-${esc(item.id)}"${busy ? ' disabled aria-busy="true"' : ''} aria-label="${esc(T('mark_done', 'Mark “{title}” done', { title: clean(item.title) }))}">
-        <span class="po2-box">${busy ? icon('fa-spinner fa-spin') : ''}</span><span class="po2-check-text">${esc(clean(item.title))}${facts.lists.length > 1 ? `<small>${esc(firstText(list.title))}</small>` : ''}</span>
+      const done = !!item.completed;
+      const sub = facts.lists.length > 1 ? `<small>${esc(firstText(list.title))}</small>` : '';
+      return `<button type="button" class="po2-check${done ? ' is-done' : ''}" data-po2-act="${done ? 'uncheck' : 'check'}" data-po2-list="${esc(list.id)}" data-po2-item="${esc(item.id)}" data-po2-key="ci-${esc(item.id)}"${busy ? ' disabled aria-busy="true"' : ''} aria-label="${esc(done ? T('mark_not_done', 'Undo “{title}”', { title: clean(item.title) }) : T('mark_done', 'Mark “{title}” done', { title: clean(item.title) }))}">
+        <span class="po2-box">${busy ? icon('fa-spinner fa-spin') : (done ? icon('fa-check') : '')}</span><span class="po2-check-text">${esc(clean(item.title))}${sub}</span>${done && !busy ? `<span class="po2-undo">${esc(T('undo', 'Undo'))}</span>` : ''}
       </button>`;
     }).join('');
     return card({
@@ -738,17 +742,21 @@
     window.Portal?.ProjectCallTray?.open?.({ project_id: state.projectId });
   }
 
-  async function checkItem(listId, itemId){
+  /** Ticks (or, within its undo window, unticks) a checklist item through the Checklists app's own writer. */
+  async function checkItem(listId, itemId, completed = true){
     if (!listId || !itemId || state.busy.has(itemId) || !window.CrewAPI?.projects?.updateItemInChecklist) return;
     state.busy.add(itemId);
+    clearTimeout(state.justChecked.get(itemId));
+    state.justChecked.delete(itemId);
     render();
     try {
-      await window.CrewAPI.projects.updateItemInChecklist(state.orgId, state.projectId, listId, itemId, { completed:true });
+      await window.CrewAPI.projects.updateItemInChecklist(state.orgId, state.projectId, listId, itemId, { completed });
       const list = array(state.data.checklists).find((entry) => entry.id === listId);
       const item = array(list?.items).find((entry) => entry.id === itemId);
-      if (item) { item.completed = true; item.completed_at = new Date().toISOString(); }
+      if (item) { item.completed = completed; item.completed_at = completed ? new Date().toISOString() : null; }
+      if (completed) state.justChecked.set(itemId, setTimeout(() => { state.justChecked.delete(itemId); render(); }, 6000));
     } catch (error) {
-      toast(T('check_failed', 'That item could not be marked done.'), error?.message || '');
+      toast(completed ? T('check_failed', 'That item could not be marked done.') : T('uncheck_failed', 'That item could not be put back.'), error?.message || '');
     } finally {
       state.busy.delete(itemId);
       render();
@@ -772,7 +780,8 @@
     if (act === 'text') return openTray('messages');
     if (act === 'email') return void email();
     if (act === 'call') return call();
-    if (act === 'check') return void checkItem(button.dataset.po2List, button.dataset.po2Item);
+    if (act === 'check') return void checkItem(button.dataset.po2List, button.dataset.po2Item, true);
+    if (act === 'uncheck') return void checkItem(button.dataset.po2List, button.dataset.po2Item, false);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -1010,7 +1019,10 @@ button.po2-card-title:hover .po2-chev{transform:translateX(2px);color:#475467}
 .po2-check{display:flex;align-items:center;gap:10px;width:100%;padding:6px;border-radius:9px}
 .po2-box{flex:none;width:18px;height:18px;border-radius:5px;border:1.5px solid #d0d5dd;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#667085;background:#fff;transition:border-color .15s}
 .po2-check:hover .po2-box{border-color:var(--primary,#d93025)}
-.po2-check-text{display:flex;flex-direction:column;min-width:0}
+.po2-check-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.po2-check.is-done .po2-box{background:#12b76a;border-color:#12b76a;color:#fff}
+.po2-check.is-done .po2-check-text{color:#98a2b3;text-decoration:line-through}
+.po2-undo{flex:none;font-size:12px;font-weight:600;color:var(--primary,#d93025)}
 .po2-check-text,.po2-check-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .po2-check-text small{color:#98a2b3;font-size:11px}
 .po2-msg-icon{flex:none;width:30px;height:30px;border-radius:50%;background:#f2f4f7;color:#475467;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
@@ -1130,6 +1142,8 @@ button.po2-card-title:hover .po2-chev{transform:translateX(2px);color:#475467}
     Object.assign(state, { root:null, body:null, host:null, context:null, projectId:'', orgId:'', data:{}, off:{}, loading:{}, lastHtml:'', agentOpen:false });
     state.dirty.clear();
     state.busy.clear();
+    state.justChecked.forEach((timer) => clearTimeout(timer));
+    state.justChecked.clear();
   }
 
   function setActive(active, context = {}){
