@@ -374,10 +374,10 @@
     @media(max-width:760px){
       .fmcl-head.has-list{gap:5px;padding:8px 10px 8px 12px}
       .fmcl-head-list{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px}
-      .fmcl-head-list .fmcl-cl-copy{flex:0 1 auto;min-width:0;display:grid;gap:0}
+      .fmcl-head-list .fmcl-cl-copy{flex:0 1 auto;min-width:min-content;display:grid;gap:0}
       .fmcl-head-list .fmcl-list-title{min-width:4ch;max-width:100%;height:27px;margin:0;padding:0 4px 0 0;field-sizing:content;font-size:17px;font-weight:1000;text-overflow:ellipsis}
-      .fmcl-head-list .fmcl-cl-copy .fmcl-cl-tags{flex-wrap:nowrap;gap:5px;overflow:hidden}.fmcl-head-list .fmcl-cl-copy .fmcl-signature{padding:0 6px;font-size:10px}
-      .fmcl-head-list .fmcl-cl-copy .fmcl-progress{display:block;margin:0;color:#667085;font-size:12px;font-weight:800;line-height:1.2;white-space:nowrap}
+      .fmcl-head-list .fmcl-cl-copy .fmcl-cl-tags{flex-wrap:nowrap;gap:5px}.fmcl-head-list .fmcl-cl-copy .fmcl-signature{padding:0 6px;font-size:10px}
+      .fmcl-head-list .fmcl-cl-copy .fmcl-progress{display:block;flex:0 1 auto;min-width:0;margin:0;color:#667085;font-size:12px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .fmcl-head-list .fmcl-cl-copy .fmcl-default-tag[data-fmcl-default]{display:none}
       .fmcl-head.has-list>.fmcl-menu-wrap{flex:none;margin-left:-3px}
       .fmcl-head.has-list>.fmcl-menu-wrap .fmcl-more-btn{width:26px;height:38px;border:0;background:transparent;color:#475467;font-size:15px}
