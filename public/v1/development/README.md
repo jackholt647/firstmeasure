@@ -177,11 +177,9 @@ picks and three stats views (Sales, Production, Money). The people come from
 
 Sales people hold the `sales_appointments` role so sales appointments can be
 booked to them. The organization's time zone is the profile's (`America/New_York`,
-or `time_zone` at launch). Texts and calls are set up as the Communications setup
-leaves them: its switches, the company inbox, and on development the simulated
-carrier approval with the host's one verified test line (as Phone Settings' "Skip
-to fully onboarded"); nothing is bought or registered, and without that line the
-result says `phone: 'pending'`. Not here: the merchant account and payments readiness
+or `time_zone` at launch). It never turns on an app, capability or offer: the
+launch's configuration decides what the organization has (the test checks it), so
+it sets up no texts or calls in a configuration without them. Not here: the merchant account and payments readiness
 (`demoPayments.ensureReady()`), app flags and offers (the Suite starts offered
 apps and turns on Stats), guided experiences, projects and their history.
 Test: `tests/demo-company.test.ts`.

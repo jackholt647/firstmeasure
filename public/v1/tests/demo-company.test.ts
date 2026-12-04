@@ -24,16 +24,31 @@ async function launch(label: string) {
   return (await signup.createTestInstance("swf_mvp_platform", { label })).authContext;
 }
 
+/** Everything that decides which apps a person sees: every capability value (offered ones included), and the
+ * organization's app offers, activations, placements, order and groups. */
+async function appsAndCapabilities(orgId: string) {
+  const { capabilityValuesForUser } = await import("../platform/capabilities.js");
+  const { readGlobal } = await import("../platform/storage.js");
+  const data = ((await readGlobal(orgId)).data || {}) as Record<string, unknown>;
+  const apps = Object.fromEntries(Object.entries(data).filter(([key]) => /^app_|flag/.test(key)).map(([key, value]) => [key, key === "app_flags" ? undefined : value]));
+  return { capabilities: await capabilityValuesForUser(orgId, undefined, undefined, true), apps };
+}
+
 test("a fully set up roofing company: two departments, one board, three roofing groups, two gutter and two siding subcontractors, and its settings", async () => {
   const { demoCompany, DEMO_STAGES } = await import("../development/demo-company/index.js");
-  // The development host's one verified test line (as on dev): phone onboarding reuses it, and buys nothing.
+  // The development host's one verified test line, as on dev: even with it there, no phone setup is made up.
   const voice = await import("../comms/calls/storage.js");
   const host = (await launch("Development host")).orgId;
   for (const kind of ["application", "connection", "outbound_profile"]) await voice.saveResource(host, kind, "default", { status: "ready" }, `fixture-${kind}`);
   await voice.saveResource(host, "number", "+12065550199", { status: "active", phone_number: "+12065550199", branch_id: "default" }, "fixture-number");
   const ctx = await launch("Demo company");
   const org = ctx.orgId;
+  const configured = await appsAndCapabilities(org);
   const company = await demoCompany(ctx, {});
+
+  // ---- The configuration decides which apps and capabilities the company has; the demo adds data, never apps.
+  assert.deepEqual(await appsAndCapabilities(org), configured);
+  assert.equal(await voice.resource(org, "development_onboarding"), null, "no phone setup without texts and calls in the configuration");
 
   // ---- Departments: only Sales and Production are active.
   const { resolveOrganizationStructure } = await import("../workforce/organization-structure.js");
@@ -112,15 +127,6 @@ test("a fully set up roofing company: two departments, one board, three roofing 
   const { configuredOrganizationTimezone } = await import("../platform/timezone.js");
   assert.equal(await configuredOrganizationTimezone(org, "default"), "America/New_York");
 
-  // ---- Texts and calls: the Communications setup finished, with the simulated approval and the host's test line.
-  assert.equal(company.phone, "ready");
-  const { commsSetupStatus } = await import("../comms/setup.js");
-  const { userPublicationContext } = await import("../platform/publication/context.js");
-  const comms = await commsSetupStatus(userPublicationContext(ctx, { mode: "command" }));
-  assert.deepEqual(comms.phone.channels, { texts: "ready", calls: "ready" });
-  assert.equal(comms.done.phone, true);
-  assert.equal((await voice.resource(org, "number", "+12065550199"))?.development_shared, true, "the host's line, shared; no number was bought");
-
   // ---- Checklists and dashboards.
   const { readDefaultChecklistSettings } = await import("../workforce/checklist-defaults.js");
   assert.deepEqual((await readDefaultChecklistSettings(org)).checklists.map((row: any) => row.use_case).sort(), ["crew_safety", "punchlist", "work_completion"]);
@@ -130,6 +136,7 @@ test("a fully set up roofing company: two departments, one board, three roofing 
   // ---- Running again changes nothing and returns the same ids.
   const again = await demoCompany(ctx, {});
   assert.deepEqual(again, company);
+  assert.deepEqual(await appsAndCapabilities(org), configured);
   assert.equal((await (await import("../labor/pay-sheets.js")).listPaySheets(org)).length, 7);
 });
 
