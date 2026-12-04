@@ -3,7 +3,8 @@
  * search, sharing, drafts) on the portal's Google map, coloured by stage (or by
  * board when every board is shown), with a collapsible tray listing all of them
  * under a header per stage (or board), in stage order. A collapsed header hides
- * its projects from the list and the map, and stays collapsed between sessions.
+ * its projects from the list and the map, and stays collapsed between sessions,
+ * for that person, by its id in that board and by its name everywhere (GP-472).
  *
  * The viewer owns filtering and opening a project; this file only draws what it
  * is given. The map fills the viewer's whole content area: the viewer's header
@@ -20,6 +21,7 @@
   const MAP_TYPE_STORAGE_KEY = 'fm_projects_map_type_v1';
   const COLLAPSED_STORAGE_KEY = 'fm_projects_map_collapsed_v1';
   const COLLAPSED_SCOPE_LIMIT = 50;
+  const COLLAPSED_NAME_LIMIT = 200;
   const GEOCODE_CACHE_LIMIT = 2000;
   const GEOCODE_FAILURE_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
   const GEOCODE_SESSION_LIMIT = 250;
@@ -210,6 +212,7 @@
     // Stages (or boards) whose header is collapsed: their projects leave the list and the map.
     collapsedGroups: new Set(),
     collapsedKey: '',
+    collapsedNamesKey: '',
     scopeKey: null,
     selectedId: '',
     hotId: '',
@@ -443,9 +446,38 @@
     for (let i = 0; i < keys.length - COLLAPSED_SCOPE_LIMIT; i++) delete stored[keys[i]];
     writeStorage(state.collapsedKey, stored);
   }
+  // The same header can come with another id: the stages drawn before the boards load
+  // (or when shared projects are shown) are not the board's columns. Its name, as the
+  // person last left it, decides; ids remembered for the board are the fallback.
+  const groupName = (title) => String(title || '').trim().toLowerCase();
+  function storedCollapsedNames(){
+    const stored = readStorage(state.collapsedNamesKey, {});
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  }
+  function applyCollapsedNames(){
+    const names = storedCollapsedNames();
+    for (const group of Array.isArray(state.model?.groups) ? state.model.groups : []) {
+      const collapsed = names[groupName(group.title)];
+      if (collapsed === true) state.collapsedGroups.add(String(group.id));
+      else if (collapsed === false) state.collapsedGroups.delete(String(group.id));
+    }
+  }
+  function rememberCollapsedName(id, collapsed){
+    const group = (Array.isArray(state.model?.groups) ? state.model.groups : []).find((item) => String(item.id) === id);
+    const name = groupName(group?.title);
+    if (!name) return;
+    const names = storedCollapsedNames();
+    delete names[name];
+    names[name] = collapsed;
+    const keys = Object.keys(names);
+    for (let i = 0; i < keys.length - COLLAPSED_NAME_LIMIT; i++) delete names[keys[i]];
+    writeStorage(state.collapsedNamesKey, names);
+  }
   function toggleGroup(id){
     if (state.collapsedGroups.has(id)) state.collapsedGroups.delete(id);
     else state.collapsedGroups.add(id);
+    rememberCollapsedName(id, state.collapsedGroups.has(id));
+    applyCollapsedNames();
     rememberCollapsed();
     const selected = state.items.get(state.selectedId);
     if (selected && state.collapsedGroups.has(selected.groupId)) select('', { pan:false });
@@ -488,6 +520,8 @@
       const stored = storedCollapsed()[scopeKey];
       state.collapsedGroups = new Set(Array.isArray(stored) ? stored.map(String) : []);
     }
+    state.collapsedNamesKey = `${COLLAPSED_STORAGE_KEY}:names:${person}`;
+    applyCollapsedNames();
     const previous = state.items;
     state.items = new Map();
     state.order = [];
