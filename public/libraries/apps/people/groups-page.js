@@ -229,7 +229,7 @@
       search:{ placeholder:t('search', 'Search'), onInput(value){ query = value.trim().toLowerCase(); renderList(); } },
       filters:{ items:[{ id:'all', label:t('filter_all', 'All') }], value:filter, onChange(next){ filter = next; renderList(); } },
       actions:[
-        { id:'types', needs:'groups.view', label:t('types', 'Types'), icon:'fa-tags', onClick:(button) => pageKit.typesModal({ kind:'resource_group', opener:button }) },
+        { id:'types', needs:'groups.view', label:t('types', 'Types'), icon:'fa-shapes', onClick:(button) => pageKit.typesModal({ kind:'resource_group', opener:button }) },
         People.paySheets ? { id:'pay_sheets', needs:'pay_sheets', label:t('pay_sheets', 'Pay sheets'), icon:'fa-file-invoice-dollar', onClick:(button) => People.paySheets.openList({ opener:button, assigneeKind:'resource_group' }) } : null, /* pay-sheets-list.js */
         { id:'tags', needs:'groups.edit', label:t('tags', 'Tags'), icon:'fa-tag', onClick:(button) => People.lists.tags({ opener:button }) },
         can.settings ? { id:'new', needs:'groups.edit', label:t('new', 'New'), name:t('new_group', 'New {group}', { group:singular().toLowerCase() }), tooltip:t('new_group', 'New {group}', { group:singular().toLowerCase() }), icon:'fa-plus', primary:true, onClick:create } : null
