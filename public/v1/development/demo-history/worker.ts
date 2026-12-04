@@ -20,13 +20,21 @@ process.env.FIRSTMEASURE_JOB_WORKERS = '0';
 // transaction can wait on a nested query, so it needs a few (dev worker pools are 4; well inside the budget).
 if (Number(process.env.POSTGRES_POOL_MAX || 1) < 4) process.env.POSTGRES_POOL_MAX = '4';
 
-const input = JSON.parse(process.argv[2] || '{}') as { run_id: string; orgId: string; userId: string; profile?: string; trades?: Record<string, boolean>; now: number; concurrency?: number; limit?: number };
+const input = JSON.parse(process.argv[2] || '{}') as { run_id: string; orgId: string; userId: string; profile?: string; trades?: Record<string, boolean>; now: number; concurrency?: number; limit?: number; repair?: boolean };
 
 async function main() {
   const { hostname } = await import('node:os');
   const { backgroundAuthContext } = await import('../../platform/auth.js');
   const { generateDemoHistory } = await import('./run.js');
   const { readStatus, saveStatus } = await import('./status.js');
+  // Every request to object storage (report copies, photos, files) is signed with the time it is sent, and the store
+  // refuses one more than a few minutes off. The S3 client is shared by every scope in this process, and on a refusal it
+  // keeps a clock "correction" it then applies to every later request, so one backdated request spoils the real-clock
+  // ones too. So every storage request is sent on the real clock, whatever scope it is made from.
+  const { S3Client } = await import('@aws-sdk/client-s3');
+  const { onRealClock } = await import('./clock.js');
+  const send = S3Client.prototype.send;
+  S3Client.prototype.send = function (this: unknown, ...args: unknown[]) { return onRealClock(() => (send as (...a: unknown[]) => unknown).apply(this, args)); } as typeof send;
   const ctx = await backgroundAuthContext(input.orgId, input.userId);
   const prior = await readStatus(input.orgId);
   // This worker owns the status record while its lease (run_id) is the one recorded; every write is the whole record.
@@ -50,7 +58,7 @@ async function main() {
   const heartbeat = setInterval(() => { void write().catch(() => null); }, 5000);
   let last = 0;
   const result = await generateDemoHistory(ctx, {
-    profile: input.profile, trades: input.trades as never, now: input.now, concurrency: input.concurrency, limit: input.limit, checkpoints: prior.checkpoints || {}, company: state.company as never,
+    profile: input.profile, trades: input.trades as never, now: input.now, concurrency: input.concurrency, limit: input.limit, checkpoints: prior.checkpoints || {}, company: state.company as never, repair: input.repair, legacyIds: state.id_scheme !== 'project',
     onProgress: (done, total, marks) => {
       // Tests stand in for a crash: the process dies after N projects, with its checkpoints saved.
       const crashAfter = process.env.NODE_ENV === 'test' ? Number(process.env.DEMO_HISTORY_TEST_EXIT_AFTER || 0) : 0;
@@ -63,7 +71,13 @@ async function main() {
     }
   });
   clearInterval(heartbeat);
-  await write({ status: 'complete', done: result.created + result.skipped, total: result.created + result.skipped, finished_at: new Date().toISOString(), checkpoints: {}, result });
+  const counts = { status: 'complete', done: result.created + result.skipped, total: result.created + result.skipped, finished_at: new Date().toISOString(), checkpoints: {} };
+  if (!input.repair) { await write({ ...counts, result }); return; }
+  // A repair: the original run's result stays, with the retried steps' failures replaced by what is still failing.
+  const original = (state.result || {}) as { failures?: Record<string, unknown> };
+  const failures = { ...(original.failures || {}) };
+  for (const key of ['report', 'complete', 'photos.samples', 'checklist.item']) { if (result.failures[key]) failures[key] = result.failures[key]; else delete failures[key]; }
+  await write({ ...counts, repairing: false, repair_result: result, result: { ...original, failures } });
 }
 
 main().then(() => process.exit(0), async (error) => {

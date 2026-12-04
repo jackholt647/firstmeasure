@@ -67,19 +67,23 @@ function demoHistoryNote(root, dev, T) {
   const note = document.createElement('div'); note.className = 'fm-dc-note'; note.setAttribute('role', 'status'); note.hidden = true;
   root.prepend(note);
   let poll = null;
+  // Report copies and job photos are the steps a repair retries (development/demo-history repairableFailures).
+  const repairable = (h) => ['report', 'complete', 'photos.samples'].reduce((n, k) => n + (Number(h.failures?.[k]?.count) || 0), 0);
   const show = (history) => {
     const text = history.status === 'running'
       ? T('dc_demo_history_running', 'Building demo history… {done}/{total}').replace('{done}', String(history.done)).replace('{total}', String(history.total || '…'))
       : history.status === 'failed' ? T('dc_demo_history_failed', 'Demo history stopped: {error}').replace('{error}', history.error || '')
+      : history.status === 'complete' && repairable(history) ? T('dc_demo_history_done_failed', 'Demo history written: {count} projects; {failed} report or photo steps failed').replace('{count}', String(history.total)).replace('{failed}', String(repairable(history)))
       : history.status === 'complete' ? T('dc_demo_history_done', 'Demo history written: {count} projects').replace('{count}', String(history.total)) : '';
     note.hidden = !text;
     if (note.firstChild?.textContent === text) return;
     const line = document.createElement('span'); line.textContent = text;
     note.replaceChildren(line);
     // A stopped run (a dev release restarts its worker) resumes where it stopped.
-    if (history.status === 'failed') {
+    // A finished run whose report copies or photos failed retries just those.
+    if (history.status === 'failed' || (history.status === 'complete' && repairable(history))) {
       const resume = document.createElement('button'); resume.type = 'button'; resume.className = 'fm-dc-btn'; resume.style.marginLeft = '8px';
-      resume.textContent = T('dc_demo_history_resume', 'Resume');
+      resume.textContent = history.status === 'failed' ? T('dc_demo_history_resume', 'Resume') : T('dc_demo_history_retry', 'Retry failed steps');
       resume.onclick = async () => {
         resume.disabled = true;
         await dev('/demo-history/resume', { method: 'POST', body: {} }).catch(() => null);

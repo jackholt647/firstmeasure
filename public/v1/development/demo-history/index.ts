@@ -55,7 +55,7 @@ function workerExecArgv() {
   return out;
 }
 
-export interface StartInput { /** The company demo-company set up in this request (its ids). */ company?: JsonObject; profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number; /** Tests: only the first N projects. */ limit?: number }
+export interface StartInput { /** The company demo-company set up in this request (its ids). */ company?: JsonObject; /** Retry a finished run's failed report copies and job photos (`repairableFailures`). */ repair?: boolean; profile?: string; trades?: Partial<Record<Trade, boolean>>; now?: number; wait?: boolean; concurrency?: number; /** Tests: only the first N projects. */ limit?: number }
 
 /**
  * Turns on the apps the history writes into, then forks the worker. With `wait`, returns when
@@ -64,17 +64,18 @@ export interface StartInput { /** The company demo-company set up in this reques
 export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInput = {}) {
   const features = await ensureDemoHistoryFeatures(ctx);
   const prior = await reconcile(ctx.orgId, await readStatus(ctx.orgId));
-  if (prior.status === 'running' || prior.status === 'complete') return { ...publicStatus(prior), features };
+  const repair = !!input.repair && prior.status === 'complete' && !!prior.now && repairableFailures(prior) > 0;
+  if (prior.status === 'running' || (prior.status === 'complete' && !repair)) return { ...publicStatus(prior), features };
   // Resume a failed run where it stopped, relative to the same launch time; else start fresh.
-  const resume = prior.status === 'failed' && !!prior.now;
+  const resume = (prior.status === 'failed' || repair) && !!prior.now;
   const now = resume ? prior.now! : input.now ?? Date.now();
   const started_at = resume && prior.started_at ? prior.started_at : new Date().toISOString();
   const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
   const run_id = randomUUID();
   // The lease is recorded before the worker starts, so the worker never finds an older run in it.
-  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
+  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, id_scheme: resume ? prior.id_scheme || 'demo' : 'project', ...(repair ? { repairing: true, result: prior.result } : {}), ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
   await saveStatus(ctx.orgId, lease);
-  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit })], {
+  const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit, repair })], {
     execArgv: workerExecArgv(), stdio: ['ignore', 'inherit', 'inherit', 'ipc']
   });
   const exited = new Promise<number>((resolve) => {
@@ -88,12 +89,22 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
   child.unref();
   child.channel?.unref();
   if (input.wait) { await exited; return { ...(await demoHistoryStatus(ctx.orgId)), features, resumed: resume }; }
-  return { status: 'running' as const, done: 0, total: 0, started_at, features, resumed: resume };
+  return { status: 'running' as const, done: 0, total: 0, started_at, features, resumed: resume, repair };
 }
 
-/** Resumes a stopped run with what it was started with (its profile, trades, launch time and company). */
+/** Steps of a finished run that a repair retries: report copies and job photos (safe to run again). */
+export function repairableFailures(status: DemoHistoryStatus) {
+  const failures = ((status.result as JsonObject | undefined)?.failures || {}) as Record<string, { count?: number }>;
+  return ['report', 'complete', 'photos.samples'].reduce((n, key) => n + (Number(failures[key]?.count) || 0), 0);
+}
+
+/**
+ * Resumes a stopped run with what it was started with (its profile, trades, launch time and company). A finished run
+ * whose report copies or job photos failed is repaired instead: those steps are retried on every project.
+ */
 export async function resumeDemoHistory(ctx: PlatformAuthContext) {
   const prior = await reconcile(ctx.orgId, await readStatus(ctx.orgId));
-  if (prior.status !== 'failed') return { ...publicStatus(prior), resumed: false };
-  return startDemoHistory(ctx, { profile: prior.profile || undefined, trades: (prior.trades || {}) as never });
+  const repair = prior.status === 'complete' && repairableFailures(prior) > 0;
+  if (prior.status !== 'failed' && !repair) return { ...publicStatus(prior), resumed: false };
+  return startDemoHistory(ctx, { profile: prior.profile || undefined, trades: (prior.trades || {}) as never, repair });
 }

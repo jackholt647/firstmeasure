@@ -14,6 +14,10 @@ export interface DemoHistoryStatus {
   /** The company's ids from demo-company, kept so a resumed run never sets the company up again. */
   company?: JsonObject;
   checkpoints?: Record<string, string[]>; error?: string; result?: unknown;
+  /** A repair of a finished run is going (or went): `result` is the original run's, `repair_result` the repair's. */
+  repairing?: boolean; repair_result?: unknown;
+  /** `project`: demo projects have `project_` ids; missing on runs started before (they keep `demo_` ids). */
+  id_scheme?: string;
 }
 
 export async function readStatus(orgId: string): Promise<DemoHistoryStatus> {
@@ -45,6 +49,8 @@ export function publicStatus(status: DemoHistoryStatus) {
   return {
     status: status.status, done: status.done, total: status.total, started_at: status.started_at, finished_at: status.finished_at,
     ...(status.error ? { error: status.error } : {}),
+    ...(status.repairing ? { repair: true } : {}),
+    ...(status.repair_result ? { repair_result: { seconds: (status.repair_result as JsonObject).seconds, failures: (status.repair_result as JsonObject).failures } } : {}),
     ...(result ? { seconds: result.seconds, created: result.created, plan: result.plan, failures: result.failures, timings_ms: result.timings_ms, step_counts: result.step_counts } : {})
   };
 }
