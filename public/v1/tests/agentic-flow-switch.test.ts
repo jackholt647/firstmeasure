@@ -98,6 +98,30 @@ test("Generate Invoice: the agent's changes to the draft, and the Finances invoi
   assert.equal(input.due_date, "2026-12-15");
 });
 
+test("Generate Invoice opening (GP-531): the project's account, and the payments it could bill as replies", async () => {
+  const { projectLine, billChoices, accountSummary } = await import("../documents/invoice-assistant.js");
+  const account = {
+    has_contract: true, total_cents: 1200000, paid_cents: 300000, balance_cents: 900000,
+    schedule: [
+      { id: "obl_1", label: "Deposit", amount_cents: 300000, paid_cents: 300000, balance_cents: 0, due_text: "Paid" },
+      { id: "obl_2", label: "Progress payment", amount_cents: 400000, paid_cents: 0, balance_cents: 400000, due_text: "Due on completion" },
+      { id: "obl_3", label: "Final payment", amount_cents: 500000, paid_cents: 0, balance_cents: 500000, due_text: "Not yet scheduled" }
+    ],
+    bill_options: [
+      { value: "obl_2", label: "Progress payment", description: "Due on completion", price_cents: 400000 },
+      { value: "obl_3", label: "Final payment", description: "Not yet scheduled", price_cents: 500000 },
+      { value: "balance", label: "Remaining balance", description: "All 2 open payments", price_cents: 900000 },
+      { value: "obl_1", label: "Deposit", description: "Paid", price_cents: 300000 }
+    ]
+  };
+  const resolved = { scope: { project: { title: "12 Oak St" }, customer: { name: "Jane Doe" }, params: { account } } };
+  assert.equal(projectLine(resolved), "Let's generate an invoice for 12 Oak St (Jane Doe). The agreement is $12,000.00: $3,000.00 paid so far and $9,000.00 still owed. Next up is the progress payment, $4,000.00 (due on completion).");
+  // A paid payment is not offered; the replies say what each would bill.
+  assert.deepEqual(billChoices({ account }).map((choice) => choice.reply), ["Progress payment ($4,000.00)", "Final payment ($5,000.00)", "Remaining balance ($9,000.00)"]);
+  assert.equal(accountSummary(resolved).owed, "$9,000.00");
+  assert.match(projectLine({ scope: { project: { title: "New job" }, params: { account: { has_contract: false } } } }), /no signed agreement or payment schedule/);
+});
+
 test("Generate Change Order and Completion Certificate (GP-395): switches, the opening on the draft, a step at a time, the agent's changes", async () => {
   await import("../src/app.js").catch(() => null);
   const agentic = await import("../flows/agentic.js");
