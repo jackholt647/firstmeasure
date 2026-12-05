@@ -15,6 +15,10 @@ export const appointmentConfigurationSchema=z.object({
   customer_texts:z.object({reminder:z.boolean().default(false),on_my_way:z.boolean().default(true)}).strict().optional(),
   // Whether a booking of this type must name a project (FM-557): No project and a bare address are not offered. Absent: requiresProject decides.
   requires_project:z.boolean().optional(),
+  // How a visit of this type is timed (docs/architecture/assignee-tracking.md, "Visit timers"): `manual` (the person presses
+  // I've arrived and Complete), `location` (the phone's location starts each person's timer on arriving at the project
+  // and stops it on leaving), or `both` (whichever comes first). Absent is manual.
+  visit_timing:z.enum(['manual','location','both']).optional(),
   recurrence:z.object({frequency:z.enum(['daily','weekly','monthly','quarterly','yearly']),interval:z.number().int().min(1).max(52).default(1),occurrence_count:z.number().int().min(2).max(52).default(8)}).strict().nullable().default(null)
 }).strict().refine(v=>v.timing_mode==='days'||v.window_minutes>=v.duration_minutes,{message:'Arrival window must be at least the appointment duration.',path:['window_minutes']});
 export type AppointmentConfiguration=z.infer<typeof appointmentConfigurationSchema>;

@@ -155,6 +155,76 @@ When production moves to `app.1m8.ai`, only `PORTAL_ORIGIN` changes: the domain 
 
 The Android APK builds and its JVM tests pass on a PC. The iOS sources were written without a compiler. On a Mac, expect to fix small compile errors first in: `Sources/OfflineUploadRules.swift`, `Sources/OfflineUploadStore.swift`, `Sources/OfflineUploader.swift`, `Sources/PhotoLibrarySaver.swift`, `Sources/OfflineScreen.swift`, the changes in `Sources/PortalController.swift` and `Sources/AppDelegate.swift`, and `Tests/OfflineUploadTests.swift`. Also check that XcodeGen puts `en.lproj/Localizable.strings` in the app (the text falls back to English without it) and writes `WKAppBoundDomains` as an array.
 
+## Location tracking
+
+While a person is clocked in, the app records where the phone is, also with the app closed, so Payroll › Timesheets can show the route of the shift (the server, the contract and the map are described in the assignee tracking architecture; the shared contract is `assignee-tracking-contract.md`). It records only between `start` and `stop`, which the page sends to match the server: a browser never tracks. Bridge capability `locationTracking`, Android 1.0.10 and iOS 1.0.5; an older app does not report it and the page does nothing. On the server it is the organization switch `crew.location_tracking` (a field app switch, off by default, which needs `crew.time_clock`); while it is off, or the person is left out, the server answers `enabled: false` and the phone stops.
+
+### Bridge contract
+
+Version-1 envelope, main frame on the portal origin only, at most 32 KB of JSON, wrapped by `PhoneFeatures.locationTracking.*` in `public/libraries/phone-features/phone-features.js`. The page side is `public/libraries/assignee-tracking/tracking-client.js` (loaded at page start).
+
+| Method | Payload | Answer |
+|---|---|---|
+| `locationTracking.status` | `{}` | status (below) |
+| `locationTracking.start` | `{ shiftId, orgId, userId, uploadUrl, sampling, csrfCookie }` | status |
+| `locationTracking.stop` | `{ shiftId? }`: stops when no shift is named or it is the one recording | status; what waits is still sent |
+| `locationTracking.requestPermission` | `{ level: "foreground" \| "background" }` | the `permission` object; a refusal is not an error |
+| `locationTracking.openSettings` | `{ target: "app" \| "battery" \| "location" }` | `true` (iOS opens the app's settings page for every target) |
+
+- Status: `{ recording, wanted, shiftId, permission, queued, lastFixAt, lastUploadAt, lastError, waitingForSignIn, sampling, platform, appVersion }`. `wanted`: a shift is open as far as the phone knows; `recording`: it is also sampling (Android: the service runs; iOS: the permission allows it). `lastError`: `null`, `permission_denied`, `service_not_started`, `waiting_for_app`, `needs_sign_in`, `signed_in_as_someone_else`, `network`, `server_<status>`, `rejected_<status>`, `shift_ended`, `unconfirmed_shift`, `queue_full`.
+- `permission`: the contract's object (`foreground`, `background`, `precise`, `services_enabled`, `battery_unrestricted`, `low_power_mode`, `notifications`, and `changed_at` when sent). iOS sends `battery_unrestricted` and `notifications` as `null` and adds `background_refresh`.
+- `start` checks `uploadUrl` like an offline upload's `url` (portal origin, under `/v1/`) and also that its path ends in `/location-points`; ids match `[A-Za-z0-9._:-]{1,128}`. Errors: `invalid_request`, `untrusted_url`, `storage_failed`. `requestPermission` also answers `permission_in_progress` and `foreground_required` (background before foreground).
+- `PhoneFeatures` waits up to 120 s for `requestPermission`.
+
+### Permission flow
+
+Both steps are asked right after the person clocks in (the page asks only then; at page start and on return it shows a tap to fix instead), each after an in-app disclosure that says what is collected, that it continues with the app closed, why, and that it stops at clock-out (Google Play's "prominent disclosure"; iOS shows the same text before its prompts).
+
+1. **While using the app.** Android: fine and coarse location, and on Android 13+ the notification permission (the tracking notification needs it). iOS: When In Use.
+2. **All the time.** Android 10: the system dialog offers "Allow all the time". Android 11+: Android opens the app's location settings page, where the person chooses "Allow all the time". iOS: Always ("Change to Always Allow").
+3. **Battery** (Android). `openSettings battery` opens the battery optimization list; the page suggests it when `battery_unrestricted` is false. The app does not ask for `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+
+A permission change (granted, revoked, location services off, precise turned off, battery saver) is sent to the server as a batch without points, so the map can show why a track has a gap.
+
+### Sampling
+
+The server's `sampling` (clamped: moving 5 to 300 s, still 30 to 1,800 s, distance 5 to 500 m, accuracy 10 to 2,000 m, batch 1 to 500 points, upload 15 to 3,600 s).
+
+- **Moving or still** from the fixes alone (no motion-activity permission): moving when a fix with accuracy of 50 m or better reports 1 m/s or more, or a fix lies at least 50 m (or twice its accuracy) from where the person stood; still after 3 minutes without that. A shift starts as moving.
+- **Android.** Fused location: while moving, high accuracy every `moving_interval_s`; while still, balanced power every `still_interval_s`, and the significant-motion sensor (a low-power hardware trigger) switches back to fast sampling the moment the person sets off.
+- **iOS.** Standard updates with `allowsBackgroundLocationUpdates`, the blue location indicator and `pausesLocationUpdatesAutomatically`: best accuracy and a `distance_filter_m` filter while moving, 100 m accuracy and a 50 m filter while still. When iOS pauses updates, a 100 m region around the last fix and significant-change monitoring bring them back when the person leaves.
+- **Kept points.** Accuracy within `max_accuracy_m`, newer than the last kept point, and either `distance_filter_m` away from it or, while standing, one point per `still_interval_s` (proof the phone was there and tracking). Each point carries the contract's fields, including battery level, charging and `mock` (Android `isMock`, iOS `isSimulatedBySoftware`).
+
+### Queue and uploads
+
+| | Android | iOS |
+|---|---|---|
+| Directory | `filesDir/location-tracking/` | `Application Support/LocationTracking/` (excluded from backup) |
+| Recording state | `state.json`, replaced in one step | the same |
+| Points not yet in a batch | `points.jsonl`, one line each, appended; a line cut short is skipped | the same |
+| Batch being sent | `pending.json`, written before its points leave `points.jsonl` | the same |
+| Refused batches | `failed/`, kept 30 days | the same |
+
+- A batch is the oldest points of one owner (organization, person and upload URL as they were when recorded), at most `batch_max_points` and 200 KB. Its `batch_id` is `lb_<device>_<sequence>`, and it has its own `Idempotency-Key` `fmo1-<uuid>`, kept with it in `pending.json` (the platform's offline idempotency layer answers a repeated key with the first answer); it is sent again under the same id and key, after a restart too, until the server answers it. A crash between writing the batch and trimming the points file sends some points twice; the server ignores a repeated (person, device, time).
+- Points recorded for one person are never sent with another's session: each waits for its own owner's batch.
+- Upload: `POST` of JSON with `Cookie` (the web view's, read at each attempt), `X-Platform-CSRF` (the cookie named by `csrfCookie`), `Origin`, `X-FM-Offline-User`, `X-FM-Offline-Org`, `Idempotency-Key`. Android: WorkManager unique work `location-uploads` with a connected-network constraint, started every `upload_every_s` while recording, at `batch_max_points`, when sampling stops, at app start and after every page load. iOS: background `URLSession` `<bundle id>.location-uploads`, one batch at a time, from a file.
+- Answers follow the offline uploader's table ("What the uploader does"), with one difference: after repeated 5xx the points are never given up; the wait doubles up to an hour. 401, 403 `csrf_required` and 409 `offline_identity_mismatch` wait for a sign-in (the batch's owner only); no CSRF cookie sends nothing; any other 4xx sets the batch aside in `failed/` so the points after it still go.
+- The server's answer steers the phone: `tracking.recording: false` stops recording (the shift ended); `true` confirms it and its `sampling` replaces the phone's. Without a confirming answer for 20 hours recording stops by itself (`unconfirmed_shift`).
+
+### Surviving the app being closed
+
+- **Android.** A foreground service of type `location` (`LocationTrackingService`) with an ongoing, low-importance notification ("Location is shared while you're clocked in"; tapping it opens the app) runs while a shift is open; it is `START_STICKY`, so after the system kills the process it comes back, and the first batch asks the server whether the shift is still open. After a reboot or an app update, `LocationBootReceiver` restarts it, which Android allows only with "Allow all the time"; without it, sampling resumes when the app is next opened and the permission is reported. Swiping the app away from recents does not stop it; "Force stop" in Settings does, until the app is opened again.
+- **iOS.** Background location updates keep the app running while it moves. When the system terminates the app, significant-change monitoring and the region relaunch it in the background (launch option `.location`), where `LocationTracker.start()` continues. A force-quit from the app switcher stops all of it until the app is opened again; that is how iOS works and cannot be changed.
+
+### Store review
+
+- **Google Play.** `ACCESS_BACKGROUND_LOCATION` needs the Permissions Declaration Form (Location permissions) in Play Console: the core feature is "time and route records for field workers while clocked in", with a short video of the flow (clock in, disclosure, both prompts, the notification, background tracking, clock out). `FOREGROUND_SERVICE_LOCATION` needs the foreground service declaration with the same video. The in-app disclosure (above) precedes each prompt and must stay in the build. Data safety: precise and approximate location, collected, shared with the person's employer (the organization), not sold, required for the time clock feature only while clocked in; also device ids and app info (the install id, app and OS version).
+- **App Store.** Purpose strings `NSLocationWhenInUseUsageDescription` and `NSLocationAlwaysAndWhenInUseUsageDescription` and `UIBackgroundModes: location` (in `project.yml`). In review notes explain that location is recorded only between clock in and clock out for the organization's timesheets, and give a test account that can clock in. Privacy nutrition label: precise location, linked to the user, used for app functionality, not tracking.
+
+### Not verified without a Mac or a phone
+
+The Android APK builds and `LocationTrackingRulesTest` and `LocationUploadTest` pass on a PC; the service, worker, boot receiver and permission flow were exercised on the emulator (see the hand-over of 2026-12-04). The iOS sources were written without a compiler. On a Mac, expect to fix small compile errors first in `Sources/LocationTrackingRules.swift`, `Sources/LocationQueue.swift`, `Sources/LocationTracker.swift`, the changes in `Sources/PortalController.swift` and `Sources/AppDelegate.swift`, and `Tests/LocationTrackingTests.swift`; check that the generated `Info.plist` has `UIBackgroundModes` as an array with `location` and both location usage strings. On a real iPhone check that tracking continues with the app in the background and after the system terminates it (Xcode › Debug › Simulate Background Fetch does not cover this: lock the phone and walk or drive), that the blue indicator shows, and that clock-out stops it.
+
 ## Development tools
 
 Development builds (Android flavor `development`, iOS `APP_ENVIRONMENT=development`) add two capabilities for the portal's dev tray ([docs/architecture/dev-console.md](../../docs/architecture/dev-console.md), "Dev tray"). Production builds neither report nor answer them (`unsupported`). Android 1.0.9 and iOS 1.0.4 have them.
@@ -173,6 +243,8 @@ The status bar and the navigation bar (Android) or home indicator strip (iOS) si
 ## Android
 
 The next Android build adds `MODIFY_AUDIO_SETTINGS` (GP-259): Android's web view refuses the page's microphone (`getUserMedia({ audio })`, used by camera videos, walkthroughs and audio notes) without it, even when `RECORD_AUDIO` is granted. Until a build with it is installed, the camera explains the refused microphone and offers the app settings.
+
+Version 1.0.10 (version code 11) adds location tracking while clocked in (see Location tracking): `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION`, `RECEIVE_BOOT_COMPLETED`, the `LocationTrackingService` foreground service (type `location`), `LocationBootReceiver`, and `com.google.android.gms:play-services-location`. The app now starts a foreground service of its own; update the Play data-safety and permissions declarations before a store build.
 
 Version 1.0.9 (version code 10) adds the development tools above (`shake`, `screenshot`) to development builds; production builds are unchanged.
 
@@ -237,6 +309,8 @@ For iPhone, enable Push Notifications for both bundle IDs and use profiles with 
 
 ## iPhone and iPad
 
+Version 1.0.5 (build 6) adds location tracking while clocked in (see Location tracking): `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription` and `UIBackgroundModes: [location]` in the generated `Info.plist`, and a second background `URLSession` (`.location-uploads`). It needs a first compile on a Mac (Location tracking, "Not verified without a Mac or a phone").
+
 Version 1.0.4 (build 5) adds the development tools above (`shake`, `screenshot`) to the Development configuration. On a Mac, check first that `motionEnded` reaches `PortalController` while a text field in the web view is focused.
 
 Version 1.0.3 (build 4) adds the offline capabilities described under Offline, including App-Bound Domains and the list of what still needs a first compile on a Mac. It adds `NSPhotoLibraryAddUsageDescription` and `WKAppBoundDomains` to the generated `Info.plist`. iOS has no native camera in this host, so uploads are handed over with `offlineUploads.put`.
@@ -253,7 +327,7 @@ Test downloads require **both** `mobile.developer_downloads=true` for the organi
 
 ## Verification and release gate
 
-Run `public/v1` tests `mobile-api.test.ts`, `phone-features.test.mjs`, `localization-api.test.ts`, `localization-browser.test.mjs`, plus the settings layout contract. The Android JVM tests (`testDevelopmentDebugUnitTest`) cover the offline upload rules, store, runner, transport and capture store; the iOS unit tests (`OfflineUploadTests`) cover the same rules and store. The mobile workflow builds both native projects, runs Android emulator tests and iPhone simulator tests, and uploads artifacts; it never deploys or publishes to stores. Keep CI green and complete physical-device camera/photo/PDF checks before a wider pilot.
+Run `public/v1` tests `mobile-api.test.ts`, `phone-features.test.mjs`, `localization-api.test.ts`, `localization-browser.test.mjs`, plus the settings layout contract. The Android JVM tests (`testDevelopmentDebugUnitTest`) cover the offline upload rules, store, runner, transport and capture store, and the location tracking rules, queue and uploader; the iOS unit tests (`OfflineUploadTests`) cover the same rules and store. The mobile workflow builds both native projects, runs Android emulator tests and iPhone simulator tests, and uploads artifacts; it never deploys or publishes to stores. Keep CI green and complete physical-device camera/photo/PDF checks before a wider pilot.
 
 Manual acceptance on each phone: existing account login/logout; organization switch; old organization with unset flags; metric/imperial and US/UK language; roof and exterior ordering; multi-photo selection, camera capture and cancellation; rejected upload/retry; delivered PDF open/save/share; generated PDF export; external links; keyboard/rotation/back gestures; losing/restoring connectivity; app background/resume; settings permission denial. Offline, on each phone, signed in on dev: (1) with the connection off, take or choose several photos, close the app completely, turn the connection on and confirm, without opening the app, that they arrive on the server (iOS: allow a few minutes; then repeat after a force-quit from the app switcher and confirm they arrive after the next launch); (2) queue photos, sign out or let the session end, confirm they wait and then upload after the same person signs in, and that they do not upload when someone else signs in; (3) with camera-roll saving off, confirm no photo appears in the phone's gallery; turn it on, take a photo and confirm exactly one copy appears (Android: `DCIM/FirstMate`; Android 8 and 9 and iOS ask for permission the first time: deny it once and confirm the upload still happens); (4) open the app once online, close it, turn the connection off and launch it: the portal opens from the device; on a fresh install without a connection the native "No connection yet" screen shows, Retry works, and the app loads by itself when the connection returns; (5) install the next build over this one with uploads queued: the queue, the saved data and the sign-in survive; (6) kill the app while an upload is running and confirm it finishes later and appears once on the server; (7) iOS only: `navigator.serviceWorker` exists and the portal's worker is active, `PhoneFeatures.info()` still answers, browser sign-in returns into the app, a PDF download opens, the payment element loads, and uploads still carry the session after the app was relaunched in the background; (8) Android only: a native camera capture is still readable after the app is killed before it was queued, and a video too large to send in ten minutes arrives with the app open. Desktop: compare Company logo, Users list, navigation and ordering before/after. No payment or live report orders should be used for testing.
 

@@ -914,6 +914,14 @@ const definitions: CapabilityDefinition[] = [
     description: "Field clock in/out, for everyone given the time clock permission.",
   },
   {
+    key: "crew.location_tracking",
+    kind: "feature",
+    parent: "apps.crew",
+    requires: ["crew.time_clock"],
+    label: "Location Tracking",
+    description: "While someone is clocked in, the FirstMate phone app records where they go; Timesheets shows each day as a journey on a map.",
+  },
+  {
     key: "crew.receipts",
     kind: "feature",
     parent: "apps.crew",

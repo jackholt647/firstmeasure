@@ -91,6 +91,7 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
         pathMonitor.start(queue: DispatchQueue(label: "ai.firstmeasure.mobile.network"))
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
             OfflineUploader.shared.sessionChanged()
+            LocationTracker.shared.sessionChanged()
         }
     }
     override var canBecomeFirstResponder: Bool { devTools }
@@ -120,6 +121,7 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
         deliverPendingNotification()
         // Someone may have signed in: uploads that waited for a session go again.
         OfflineUploader.shared.sessionChanged()
+        LocationTracker.shared.sessionChanged()
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { offlineScreen.isHidden = true; systemBars(top: false, bottom: false) }
     func openNotification(_ id: String) { pendingNotificationId = id; deliverPendingNotification() }
@@ -211,7 +213,7 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
             authentication?.presentationContextProvider = self
             if authentication?.start() == true { reply(id, result: true) } else { reply(id, error: "authentication_unavailable") }
         case "info":
-            var capabilities = ["files", "camera", "liveCamera", "share", "download", "haptic", "settings", "push", "offlineUploads", "photoLibrarySave", "offlineShell", "systemBars"]
+            var capabilities = ["files", "camera", "liveCamera", "share", "download", "haptic", "settings", "push", "offlineUploads", "photoLibrarySave", "offlineShell", "systemBars", "locationTracking"]
             if devTools { capabilities += ["shake", "screenshot"] }
             reply(id, result: ["bridgeVersion": 1, "platform": "ios", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0", "environment": Bundle.main.object(forInfoDictionaryKey: "AppEnvironment") as? String ?? "development", "capabilities": capabilities])
         case "screenshot":
@@ -252,6 +254,10 @@ final class PortalController: UIViewController, WKNavigationDelegate, WKUIDelega
         case "offlineUploads.put", "offlineUploads.enqueue", "offlineUploads.status", "offlineUploads.ack", "offlineUploads.cancel", "photoLibrarySave":
             OfflineUploader.shared.perform(method ?? "", payload: payload) { [weak self] result, error in
                 if let error { self?.reply(id, error: error) } else { self?.reply(id, result: result ?? NSNull()) }
+            }
+        case "locationTracking.status", "locationTracking.start", "locationTracking.stop", "locationTracking.requestPermission", "locationTracking.openSettings":
+            LocationTracker.shared.perform(method ?? "", payload: payload) { [weak self] result, error in
+                DispatchQueue.main.async { if let error { self?.reply(id, error: error) } else { self?.reply(id, result: result ?? NSNull()) } }
             }
         default: reply(id, error: "unsupported")
         }

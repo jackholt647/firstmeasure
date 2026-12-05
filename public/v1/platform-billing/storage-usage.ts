@@ -102,6 +102,13 @@ const SOURCES: Source[] = [
     }
   },
   {
+    id: "location_history", label: "Location history",
+    async measure(org) {
+      const usage = await (await import("../assignee-tracking/store.js")).storageUsage(org);
+      const amounts: Amounts = {}; add(amounts, "data", usage.bytes, usage.items); return amounts;
+    }
+  },
+  {
     id: "records", label: "Projects, contacts, documents and other records",
     async measure(org) {
       const { isFirstMeasurePostgresEnabled, queryPostgres } = await import("../src/database/postgres.js");

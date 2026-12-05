@@ -108,6 +108,7 @@
     "invoices-batch"
   ],
   "namespaces": {
+    "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
     "billing": "billing.7aa55f2b61e0a538.json",
     "canvassing": "canvassing.97d38dba9a5cc50e.json",
     "channels": "channels.0a1e8c8a958a3b23.json",
@@ -130,7 +131,7 @@
     "measurements": "measurements.6f9adaec78e7c0ed.json",
     "money": "money.6ddb6a15da515266.json",
     "onboarding": "onboarding.653746189c18c32d.json",
-    "payroll": "payroll.d9bc1c5252231375.json",
+    "payroll": "payroll.639db95686a99745.json",
     "photos": "photos.782c27632f9001e3.json",
     "project-map": "project-map.e09f8fc7044a8da9.json",
     "project-request": "project-request.76f3e2c2b01b7e67.json",

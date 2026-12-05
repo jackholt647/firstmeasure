@@ -2,3 +2,8 @@
    Add a <language>.lproj copy of this file to translate it. */
 "offline.no_connection" = "No connection yet. Connect once to set this device up for offline use.";
 "offline.retry" = "Retry";
+"location.disclosure.title" = "Share your location while clocked in";
+"location.disclosure.message" = "FirstMate collects your location while you're clocked in, even when the app is closed or not in use, so your company can see your route and job visits for the shift in Timesheets. It stops when you clock out, and iOS shows the location indicator the whole time it is on.";
+"location.disclosure.background" = "To keep sharing while the app is closed, choose \"Change to Always Allow\" when iOS asks. Location is still only collected while you're clocked in.";
+"location.disclosure.continue" = "Continue";
+"location.disclosure.not_now" = "Not now";
