@@ -605,12 +605,11 @@ test('production Routing keeps deliveries in a compact materials row beneath cre
   assert.match(scheduleViewSource, /options\.canPlaceItemInResource[\s\S]*?canPlaceItemInResource\(activeDrag\.item \|\| localActiveDraft/);
 });
 
-test('production delivery children are collapsed behind a count by default in every global view', () => {
-  assert.match(schedulingSource, /const expandedProductionBundles = new Set\(\);/);
-  assert.match(schedulingSource, /const expanded = expandedProductionBundles\.has\(group\.key\) \|\| childSelected;/);
-  assert.match(schedulingSource, /data-production-bundle-toggle=/);
-  assert.match(schedulingSource, /\$\{expanded \? 'Hide' : 'Show'\} \$\{escapeHtml\(dependentLabel\)\}/);
-  assert.match(schedulingSource, /group\.dependents\.length && expanded \? group\.dependents\.map\(\(event\) => childRow\(event, project\)\)/);
+test('production children show under their job in the rail, folded by the chevron beside it (GP-516)', () => {
+  assert.match(schedulingSource, /const collapsedProductionBundles = new Set\(\);/);
+  assert.match(schedulingSource, /const expanded = !collapsedProductionBundles\.has\(group\.key\) \|\| childSelected;/);
+  assert.match(schedulingSource, /class="dash-wait-fold" data-production-bundle-toggle=/);
+  assert.match(schedulingSource, /group\.dependents\.length && expanded \? group\.dependents\.map\(\(event\) => childRow\(event, project, selected && !primaryIsMaterial\)\)/);
 });
 
 test('Production Routing opens the selected crew settings inside a route-neutral modal', () => {
@@ -1237,7 +1236,8 @@ test('waiting production events render their project title instead of the addres
   // Waiting work (bundles, including lone deliveries) renders through eventPile;
   // the unused eventTile/materialTile markup was removed.
   // GP-516: the project heads its pile; the item reads without the project's name.
-  assert.match(schedulingSource, /function renderProductionScheduleGroups\(\)[\s\S]*?const eventPile = \(group\) => \{[\s\S]*?<div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"><\/i><span>\$\{escapeHtml\(projectTitle\(project, primary\)\)\}<\/span>\$\{missingAddress/);
+  assert.match(schedulingSource, /const projectLine = \(project, event, missingAddress\) => `<span class="dash-wait-sub">\$\{missingAddress \? missingAddressLabel\(\) : escapeHtml\(projectTitle\(project, event\)\)\}<\/span>`;/);
+  assert.match(schedulingSource, /const eventPile = \(group\) => \{[\s\S]*?\$\{projectLine\(project, primary, missingAddress\)\}/);
 });
 
 const roofingFamily = (spanRange = {}) => {
@@ -1707,4 +1707,8 @@ test('GP-516: the Scheduling rail places and stretches like the project window\'
   assert.match(schedulingSource, /openDayCountMenu\?\.\(pill, railItemDayCount\(item\), \(count\) => setRailItemDays\(id, count\)\)/);
   assert.match(schedulingSource, /bound\.all\('\[data-rail-drag\]'\)\.forEach\(bindRailDrag\)/);
   assert.match(schedulingSource, /\.dash-wait-days\{flex:0 0 auto;display:inline-flex/);
+  // Colour states in the primary: waiting light + dashed, placing solid, placed along light + solid edge.
+  assert.match(schedulingSource, /\.dash-wait-item,\.dash-wait-item\.dash-bundle-item\{[^}]*border:1px dashed var\(--dash-wait-edge\);[^}]*background:var\(--dash-wait-light\)/);
+  assert.match(schedulingSource, /\.dash-wait-item\.is-active,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-c\)/);
+  assert.match(schedulingSource, /\.dash-wait-item\.is-along,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-mid\)/);
 });
