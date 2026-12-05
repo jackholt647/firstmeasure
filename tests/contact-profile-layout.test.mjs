@@ -1,16 +1,18 @@
-// The contact window's profile photo is a centred round avatar with Remove as a badge on it, and on a phone the
-// full-screen window covers the backdrop sliver the window manager's whole-pixel width leaves at the right edge (GP-285).
+// The contact window's profile photo is a round avatar with Remove as a badge on it, at the left of the first row with
+// first and last name beside it (GP-552), and on a phone the full-screen window covers the backdrop sliver the window manager's whole-pixel width leaves at the right edge (GP-285).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../public/libraries/apps/contacts/modal.js', import.meta.url), 'utf8');
 
-test('the profile photo and its Remove badge share one centred wrap', () => {
+test('the profile photo and its Remove badge share one wrap, beside the name fields', () => {
   const render = source.slice(source.indexOf('function renderProfile()'), source.indexOf('function markWaiting('));
   assert.match(render, /mount\.innerHTML=`<div class="fm-contact-photo-wrap">/);
   assert.match(render, /id="fmContactPhotoRemove"[^`]*<\/div>`;/, 'Remove sits inside the wrap, not beside the photo');
-  assert.match(source, /\.fm-contact-profile\{[^}]*justify-content:center/);
+  assert.match(source, /<div class="fm-contact-head"><div class="fm-contact-profile" id="fmContactProfile"><\/div>\s*<div class="fm-contact-name-fields">/);
+  assert.match(source, /\.fm-contact-head\{display:flex;align-items:center/);
+  assert.match(source, /\.fm-contact-head>\.fm-contact-name-fields\{[^}]*grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(source, /\.fm-contact-photo-remove\{position:absolute/);
 });
 
