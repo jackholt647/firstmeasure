@@ -760,7 +760,7 @@
     if (!Number.isFinite(number)) return '';
     const compact = options.compact === true && Math.abs(number) >= 10000;
     if (unit === 'currency') {
-      const digits = compact ? 1 : (Number.isInteger(number) || Math.abs(number) >= 100 ? 0 : 2);
+      const digits = compact ? 1 : (Number.isInteger(number) || (Math.abs(number) >= 100 && !options.exact) ? 0 : 2);
       return new Intl.NumberFormat(undefined, { style:'currency', currency:options.currency || 'USD', notation:compact ? 'compact' : 'standard', minimumFractionDigits:0, maximumFractionDigits:digits }).format(number);
     }
     if (unit === 'percent') return `${new Intl.NumberFormat(undefined, { maximumFractionDigits:1 }).format(number)}%`;
@@ -791,7 +791,7 @@
 
   function tip(text){ return ` data-tip="${esc(text)}"`; }
 
-  function cartesianSvg(widget, width){
+  function cartesianSvg(widget, width, height = 220){
     const labels = array(widget.labels);
     const series = array(widget.series).map(object);
     const unit = clean(widget.unit);
@@ -802,7 +802,6 @@
     const ticks = niceTicks(maxValue - minValue > 0 ? maxValue : 1);
     const top = ticks[ticks.length - 1] || 1;
     const bottom = minValue < 0 ? -niceTicks(-minValue).slice(-1)[0] : 0;
-    const height = 220;
     const axisWidth = Math.min(72, 14 + Math.max(...ticks.map((tick) => formatValue(tick, unit, { compact:true, currency }).length)) * 6.6);
     const plot = { left:axisWidth, right:width - 10, top:12, bottom:height - 28 };
     const y = (value) => plot.bottom - ((value - bottom) / (top - bottom || 1)) * (plot.bottom - plot.top);
@@ -902,7 +901,7 @@
   function tableHtml(widget){
     const columns = array(widget.columns);
     const rows = array(widget.rows);
-    return `<div class="fma-table-wrap"><table class="fma-table"><thead><tr>${columns.map((column) => `<th>${esc(column)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${array(row).map((cell) => typeof cell === 'number' ? `<td class="num">${esc(formatValue(cell, clean(widget.unit), { currency:clean(widget.currency) || 'USD' }))}</td>` : `<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    return `<div class="fma-table-wrap"><table class="fma-table">${columns.some((column) => clean(column)) ? `<thead><tr>${columns.map((column) => `<th>${esc(column)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((row) => `<tr>${array(row).map((cell) => typeof cell === 'number' ? `<td class="num">${esc(formatValue(cell, clean(widget.unit), { currency:clean(widget.currency) || 'USD', exact:widget.exact === true }))}</td>` : `<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
 
   // Legacy artifact payloads remain readable; new chat UI uses panels with child widgets.
@@ -911,9 +910,9 @@
     return entry.type === 'artifact' ? {...entry,type:'panel',widgets:[{...entry,type:'visualization'}]} : entry;
   }
 
-  function visualizationHtml(widget, width){
+  function visualizationHtml(widget, width, options = {}){
     const kind = clean(widget.kind);
-    if (kind === 'bar' || kind === 'line') return cartesianSvg(widget, Math.max(240, Math.floor(width)));
+    if (kind === 'bar' || kind === 'line') return cartesianSvg(widget, Math.max(240, Math.floor(width)), options.height);
     if (kind === 'pie' || kind === 'donut') return pieHtml(widget, width);
     if (kind === 'metrics') return metricsHtml(widget);
     if (kind === 'table') return tableHtml(widget);
@@ -942,7 +941,9 @@
       // Resize visualization children without destroying mounted platform widgets.
       body.querySelectorAll('[data-panel-visualization]').forEach(section => {
         const widget = array(panel.widgets)[Number(section.dataset.panelVisualization)];
-        if (widget) section.querySelector('[data-visualization-body]').innerHTML = visualizationHtml(widget,width);
+        // Drawn at the card's content width, so a chart stays inside its card (GP-554).
+        const target = section.querySelector('[data-visualization-body]');
+        if (widget) target.innerHTML = visualizationHtml(widget,target.clientWidth || width);
       });
       body.dataset.renderedWidth = width;
     });
@@ -955,6 +956,104 @@
       <button type="button" class="fma-icon-btn fma-floating-close" ${options.itemId ? `data-board-close="${esc(options.itemId)}"` : `data-panel-dismiss="${esc(panel.id)}"`} title="Close" aria-label="Close ${esc(panel.title)}"><span aria-hidden="true">&#215;</span></button>
       <div class="fma-panel-body" data-panel-id="${esc(panel.id)}" data-rendered-width="${options.width || 360}">${panelBodyHtml(panel, options.width || 360, options)}</div>
     </article>`;
+  }
+
+  // ── Enlarged chart or table (GP-554) ─────────────────────────────────────
+  // A tap on a chart or a table in the conversation opens it large, to check the numbers. It is one modal on the
+  // portal's stack, so Escape and the backdrop close only it.
+
+  let zoom = null;
+
+  function zoomTarget(event){
+    if (event.target.closest('a,button,input,select,textarea,label,[data-fma-live],fm-platform-widget')) return null;
+    // Selecting numbers to copy them is not a tap.
+    const selection = window.getSelection?.();
+    if (selection && !selection.isCollapsed && event.target.closest('.fma-visualization,.fm-markdown-table')?.contains(selection.anchorNode)) return null;
+    const section = event.target.closest('[data-panel-visualization]');
+    if (section) {
+      const panel = panelRegistry.get(section.closest('[data-panel-id]')?.dataset.panelId);
+      const widget = panel && array(panel.widgets)[Number(section.dataset.panelVisualization)];
+      return widget ? { widget, title:clean(widget.title || panel.title), subtitle:clean(widget.subtitle) } : null;
+    }
+    const table = event.target.closest('.fma-msg .fm-markdown-table')?.querySelector('table');
+    return table ? { table:table.outerHTML } : null;
+  }
+
+  function zoomHtml(widget, width){
+    const kind = clean(widget.kind);
+    const html = visualizationHtml(widget, width, { height:Math.round(Math.max(220, Math.min(420, window.innerHeight * 0.45))) });
+    if (kind !== 'bar' && kind !== 'line') return html;
+    // The numbers behind the chart, one row per label.
+    const series = array(widget.series).map(object);
+    return html + tableHtml({ ...widget, exact:true, columns:['', ...series.map((entry) => series.length > 1 ? clean(entry.name) : '')], rows:array(widget.labels).map((label, index) => [clean(label), ...series.map((entry) => Number(array(entry.values)[index]) || 0)]) });
+  }
+
+  function closeZoom(){
+    if (!zoom) return;
+    if (zoom.handle) zoom.handle.close('programmatic');
+    else zoom.teardown();
+  }
+
+  function openZoom(target){
+    closeZoom();
+    const overlay = document.createElement('div');
+    overlay.className = 'fma-zoom';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    if (target.title) overlay.setAttribute('aria-label', target.title);
+    overlay.innerHTML = `<div class="fma-zoom-card" tabindex="-1"><header class="fma-zoom-head"><div>${target.title ? `<h3>${esc(target.title)}</h3>` : ''}${target.subtitle ? `<p>${esc(target.subtitle)}</p>` : ''}</div><button type="button" class="fma-icon-btn fma-zoom-close" data-zoom-close aria-label="Close"><span aria-hidden="true">&#215;</span></button></header><div class="fma-zoom-body${target.table ? ' fma-zoom-markdown' : ''}" data-zoom-body></div></div><div class="fma-tooltip" hidden></div>`;
+    document.body.appendChild(overlay);
+    const body = overlay.querySelector('[data-zoom-body]');
+    const tooltip = overlay.querySelector('.fma-tooltip');
+    const chart = ['bar', 'line', 'pie', 'donut'].includes(clean(target.widget?.kind));
+    let drawn = 0;
+    let frame = 0;
+    const draw = () => {
+      const style = getComputedStyle(body);
+      const width = body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      if (!width || Math.abs(width - drawn) < 2) return;
+      drawn = width;
+      body.innerHTML = target.widget ? zoomHtml(target.widget, width) : `<div class="fm-markdown"><div class="fm-markdown-table">${target.table}</div></div>`;
+    };
+    draw();
+    const onResize = () => { if (!chart) return; cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); };
+    const onKey = (event) => {
+      if (event.key !== 'Escape' || zoom?.overlay !== overlay || zoom.handle?.isTop?.() === false) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      closeZoom();
+    };
+    const onClick = (event) => { if (event.target === overlay || event.target.closest('[data-zoom-close]')) closeZoom(); };
+    const onMove = (event) => {
+      const tip = event.target.closest?.('[data-tip]');
+      tooltip.hidden = !tip;
+      if (!tip) return;
+      tooltip.textContent = tip.getAttribute('data-tip');
+      tooltip.style.left = `${event.clientX}px`;
+      tooltip.style.top = `${event.clientY}px`;
+    };
+    const returnFocus = document.activeElement;
+    const entry = {
+      overlay,
+      handle:null,
+      teardown(){
+        if (zoom !== entry) return;
+        zoom = null;
+        cancelAnimationFrame(frame);
+        window.removeEventListener('resize', onResize);
+        window.removeEventListener('keydown', onKey, true);
+        overlay.remove();
+        if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll:true });
+      }
+    };
+    zoom = entry;
+    window.addEventListener('resize', onResize);
+    // Window capture runs before the project window's and the drawer's own Escape handling.
+    window.addEventListener('keydown', onKey, true);
+    overlay.addEventListener('click', onClick);
+    overlay.addEventListener('pointermove', onMove);
+    overlay.addEventListener('pointerleave', () => { tooltip.hidden = true; });
+    entry.handle = window.Portal?.modals?.register?.(overlay, { id:'assistant-zoom', closeOnEscape:true, closeOnBackdrop:false, onClose:() => entry.teardown() }) || null;
+    overlay.querySelector('.fma-zoom-card').focus({ preventScroll:true });
   }
 
   // ── CSS ──────────────────────────────────────────────────────────────────
@@ -1069,13 +1168,17 @@
       /* The divider shows only while hovered or dragged (GP-311). */
       .fma-drawer[data-board=open] .fma-split{display:block;}
       .fma-panel{position:relative;background:transparent;border:0;padding:0;box-shadow:none;display:flex;flex-direction:column;gap:10px;min-width:0;}
-      .fma-panel.inline{align-self:stretch;max-width:calc(100% - 32px);padding:0;}
-      .fma-panel>.fma-floating-close{position:absolute;right:-28px;top:0;z-index:2;width:24px;height:24px;min-width:24px;min-height:24px;border-radius:7px;background:#fff;border:1px solid #e4e7ec;box-shadow:0 1px 3px #10182812;color:#667085;}
+      .fma-panel.inline{align-self:stretch;max-width:100%;padding:0;}
+      /* The close button sits inside the card's top right corner, where the chat's edge never clips it (GP-554). */
+      .fma-panel>.fma-floating-close{position:absolute;right:8px;top:8px;z-index:2;width:24px;height:24px;min-width:24px;min-height:24px;border-radius:7px;background:#fff;border:1px solid #e4e7ec;box-shadow:0 1px 3px #10182812;color:#667085;}
+      .fma-panel>.fma-panel-body>.fma-visualization:first-child>h4{padding-right:26px;}
+      .fma-panel>.fma-panel-body>.fm-widget-presentation:first-child{margin-top:36px;}
       .fma-panel .fm-widget-presentation{margin:0;}
       .fma-panel-body{min-width:0;overflow:visible;display:flex;flex-direction:column;gap:12px;}
       .fma-visualization{background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:14px 16px 16px;box-shadow:0 1px 2px #1018280a;min-width:0;}
       .fma-visualization>h4{margin:0 0 10px;font-size:14px;font-weight:600;color:#101828;}
       .fma-visualization-subtitle{margin:0 0 10px;font-size:12px;color:#667085;}
+      .fma-visualization,.fma-msg .fm-markdown-table{cursor:zoom-in;}
       .fma-panel.flash{animation:fmaFlash 1.2s ease;}
       @keyframes fmaFlash{0%,100%{box-shadow:0 1px 2px #1018280a}30%{box-shadow:0 0 0 3px rgba(var(--primary-rgb,23,92,211),.35)}}
       .fma-chart{display:block;overflow:visible;}
@@ -1108,6 +1211,26 @@
       .fma-table td{border-bottom:1px solid #f2f4f7;padding:6px 8px;color:#101828;}
       .fma-table .num{text-align:right;font-variant-numeric:tabular-nums;}
       .fma-panel-text{font-size:13.5px;line-height:1.5;}
+      .fma-zoom{position:fixed;inset:0;z-index:2147483200;display:flex;align-items:center;justify-content:center;padding:32px;background:rgba(16,24,40,.5);color:#101828;font-size:14px;}
+      .fma-zoom-card{display:flex;flex-direction:column;width:min(1100px,100%);max-height:100%;background:#fff;border-radius:16px;box-shadow:0 24px 48px #10182838;overflow:hidden;cursor:default;outline:none;}
+      .fma-zoom-head{flex:0 0 auto;display:flex;align-items:flex-start;gap:12px;padding:16px 16px 6px 22px;}
+      .fma-zoom-head>div{flex:1;min-width:0;}
+      .fma-zoom-head h3{margin:0;font-size:17px;font-weight:700;line-height:1.35;}
+      .fma-zoom-head p{margin:4px 0 0;font-size:13px;color:#667085;}
+      .fma-zoom-close{flex:0 0 auto;width:34px;height:34px;border:1px solid #e4e7ec;border-radius:9px;background:#fff;color:#475467;font-size:20px;cursor:pointer;}
+      .fma-zoom-close:hover{background:#f2f4f7;}
+      .fma-zoom-body{flex:1;min-height:0;overflow:auto;padding:8px 22px 22px;display:flex;flex-direction:column;gap:16px;}
+      .fma-zoom-body .fma-table-wrap{max-height:none;overflow:visible;}
+      .fma-zoom-body .fma-table{font-size:13.5px;}
+      .fma-zoom-body .fma-table th{background:#f9fafb;}
+      .fma-zoom-markdown .fm-markdown-table{margin:0;}
+      .fma-zoom-markdown .fm-markdown-table table{font-size:14px;}
+      @media (max-width:640px){
+        .fma-zoom{padding:calc(env(safe-area-inset-top,0px) + 10px) 10px calc(env(safe-area-inset-bottom,0px) + 10px);}
+        .fma-zoom-card{border-radius:14px;}
+        .fma-zoom-head{padding:12px 12px 4px 16px;}
+        .fma-zoom-body{padding:6px 12px 16px;}
+      }
       .fma-drawer.fma-embedded{position:relative;inset:auto;width:100%;height:100%;min-height:0;flex:1;box-shadow:none;border:0;border-radius:0;}
       .fma-drawer.fma-embedded .fma-head{flex-shrink:0;}
       /* One conversation only (surface.conversations false, GP-304): no conversations list and no head above the messages. */
@@ -1155,6 +1278,13 @@
       .fma-msg.assistant ul,.fma-msg.assistant ol{margin:4px 0;padding-left:20px;display:flex;flex-direction:column;gap:2px;}
       .fma-msg.assistant code{background:#e7ebf0;border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}
       .fma-msg.assistant a{color:var(--primary-readable, var(--primary, #175cd3));font-weight:600;}
+      /* Tables in a reply: start with the text, keep whole words, scroll inside their own frame when too wide (GP-554). */
+      .fma-msg .fm-markdown-table,.fma-zoom-markdown .fm-markdown-table{max-width:100%;overflow-x:auto;margin:8px 0;border:1px solid #e4e7ec;border-radius:10px;background:#fff;overflow-wrap:normal;-webkit-overflow-scrolling:touch;}
+      .fma-msg .fm-markdown-table table,.fma-zoom-markdown .fm-markdown-table table{width:100%;min-width:0;margin:0;border-collapse:collapse;font-size:12.5px;line-height:1.4;font-variant-numeric:tabular-nums;}
+      .fma-msg .fm-markdown-table :is(th,td),.fma-zoom-markdown .fm-markdown-table :is(th,td){border:0;border-bottom:1px solid #eaecf0;padding:6px 10px;white-space:normal;word-break:normal;overflow-wrap:normal;hyphens:none;vertical-align:top;}
+      .fma-msg .fm-markdown-table th,.fma-zoom-markdown .fm-markdown-table th{background:#f9fafb;color:#475467;font-weight:700;}
+      .fma-msg .fm-markdown-table tbody tr:last-child td,.fma-zoom-markdown .fm-markdown-table tbody tr:last-child td{border-bottom:0;}
+      .fma-msg .fm-markdown-table td[style*="right"],.fma-zoom-markdown .fm-markdown-table td[style*="right"]{white-space:nowrap;}
       .fma-msg.assistant.failed{background:#fffaeb;border:1px solid #fedf89;color:#93370d;}
       .fma-msg-source{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0 2px;margin-bottom:-6px;font:inherit;font-size:11.5px;font-weight:700;color:#667085;cursor:pointer;}
       .fma-msg-source:hover{color:var(--primary-readable,var(--primary,#175cd3));}
@@ -1467,7 +1597,7 @@
     els.visualsToggle.addEventListener('click', () => setBoardHidden(!state.boardHidden));
     els.boardItems.addEventListener('click', async (event) => {
       const button = event.target.closest('[data-board-close],[data-panel-dismiss]');
-      if (!button) return;
+      if (!button) { const zoomed = zoomTarget(event); if (zoomed) openZoom(zoomed); return; }
       if (button.dataset.panelDismiss) {
         dismissedPanels.add(button.dataset.panelDismiss);closedInlinePanels.add(button.dataset.panelDismiss);reopenedPanels.delete(button.dataset.panelDismiss);
         syncLayout();renderMessages({keepScroll:true});return;
@@ -2102,6 +2232,8 @@
     if (flowChip) { let render = null; try { render = JSON.parse(flowChip.dataset.agenticFlowOpen); } catch (_) {} if (render) void openAgenticFlow(render); return; }
     const dismiss=event.target.closest('[data-panel-dismiss]');
     if(dismiss){closedInlinePanels.add(dismiss.dataset.panelDismiss);reopenedPanels.delete(dismiss.dataset.panelDismiss);renderMessages({keepScroll:true});return;}
+    const zoomed = zoomTarget(event);
+    if (zoomed) { openZoom(zoomed); return; }
     const widget = event.target.closest('[data-focus-widget]');
     if (widget) {
       const target = [...els.boardItems.querySelectorAll('fm-platform-widget')].find(el => el.getAttribute('reference') === widget.dataset.focusWidget);
@@ -3565,7 +3697,7 @@
     if (reportedWorking) reportActivity(null);
     lifetime.abort(); observers.forEach(observer => observer.disconnect());
     clearInterval(refreshTimer); clearTimeout(historySearchTimer); cancelAnimationFrame(boardRenderFrame);
-    els?.tooltip?.remove(); assistantWindow?.destroy();
+    els?.tooltip?.remove(); closeZoom(); assistantWindow?.destroy();
     if (els && surface.composerHost) els.composer.remove();
     // What speaks here (an agentic tutorial) stops with the conversation.
     tellTurn('closed'); turnWatchers.clear();
