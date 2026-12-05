@@ -68,10 +68,13 @@ Phone viewport, CPU throttled 4x, measured with `tools/frontend-perf/` (below):
    15 % (GP-450). What is slow is rules that are expensive to match or invalidate: `:has()`, a universal or
    tag-only rightmost selector (`*`, `div`), long descendant chains on common classes, and custom properties set
    on big subtrees. Do not split stylesheets for speed; key selectors on a specific class or id.
+   The portal page itself leaves out files only an app needs until that app is opened
+   ([lazy apps](lazy-apps.md)); a new script tag in `index.php` is for something the shell needs at start.
 10. **Versioned files come from the device.** Load portal browser files with `?v=<?= portalAssetVersion('…') ?>`
     (the content hash), never a hand-written `?v=`, and add no other parameter: the service worker serves only a
     content-hash `?v=` cache-first, after checking it against the stored copy's `X-FM-Sha`. Bypass it with
-    `cache: 'reload'`/`'no-cache'` or the live layer (GP-443, `offline.md`).
+    `cache: 'reload'`/`'no-cache'` or the live layer (GP-443, `offline.md`). Files an app's manifest entry lists are
+    asked for at the server's content version too ([lazy apps](lazy-apps.md), "Content versions").
 11. **Start the slow thing first; never poll for readiness.** A tap that opens the camera calls
     `FirstMateCamera.prestart()` synchronously before any tab switch, window open or markup. Wait for a tab or
     element with its mount promise or a ready event and one timeout, never a `setTimeout` poll. On the way to

@@ -1034,6 +1034,16 @@
     'portal.pricebook': { visible:true, fullBleed:true },
     'portal.automations_hub': { visible:true, fullBleed:true },
     'portal.documents': { visible:true, fullBleed:true },
+    // Apps whose files wait until they are opened (libraries/app-runtime/lazy-files.json): what the shell shows of
+    // them before that is declared here, exactly as their own file registers it.
+    'documents.studio': { visible:true, fullBleed:true, order:58 },
+    'portal.web_editor': { visible:true, fullBleed:true, order:59 },
+    'portal.invoices': { visible:true, fullBleed:true },
+    'portal.stats': { visible:true, fullBleed:true },
+    'portal.training': { visible:undefined, fullBleed:true, tabId:'training' },
+    'portal.training_studio': { visible:undefined, fullBleed:true, tabId:'training_studio' },
+    'portal.equipment': { visible:undefined, fullBleed:true, tabId:'equipment' },
+    'project.documents': { order:26, panelHtml:'<div data-fmdx-panel style="height:100%"></div>' },
     'portal.assistant': {
       visible:true,
       mount(context){
