@@ -76,6 +76,7 @@ import { organizationUserProfileView } from "./user_profile.js";
 import { DEFAULT_ACCESS_ROLE_IDS, notificationAccessPermissions, resolveAccessProfile, resolveAppEntitlements, type EffectiveAppEntitlement, type ResolvedAccessProfile } from "../workforce/access.js";
 import { deviceTypesForClient } from "./app-experience/devices.js";
 import { appIds, launcherAppIds, organizationAppDefinitions, CUSTOM_APP_PREFIX } from "./app-experience/registry.js";
+import { experienceOptionDefinitions } from "./app-experience/experience-options.js";
 import { relevantDepartmentContext, resolveScopedAccessGrants, canUseScopedPermission, type ScopedAccessGrant, type OrganizationStructureAccess } from '../workforce/department-access.js';
 import { resolveOrganizationStructure } from '../workforce/organization-structure.js';
 export { hasResourcePermission, assertResourcePermission, canUseScopedPermission, relevantDepartmentContext, matchesDepartmentFilter, canAccessDepartmentResource } from '../workforce/department-access.js';
@@ -409,7 +410,10 @@ export function publicAuthContext(ctx: PlatformAuthContext) {
       device_types: deviceTypesForClient(),
       // The organization's own apps are declared here too, so an app it turned off is hidden like any other.
       app_ids: [...appIds(), ...appEntitlements.filter((entry) => entry.id.startsWith(CUSTOM_APP_PREFIX)).map((entry) => entry.id)],
-      launcher_app_ids: [...launcherAppIds(), ...appEntitlements.filter((entry) => entry.id.startsWith(CUSTOM_APP_PREFIX) && entry.surface === "portal_tab").map((entry) => entry.id)]
+      launcher_app_ids: [...launcherAppIds(), ...appEntitlements.filter((entry) => entry.id.startsWith(CUSTOM_APP_PREFIX) && entry.surface === "portal_tab").map((entry) => entry.id)],
+      // Settings of the whole experience (GP-563, experience-options.ts): whether they arrange their own apps, which
+      // project window buttons show by default. Without a resolved profile every option is its default.
+      options: accessProfile?.experience_options?.values || Object.fromEntries(experienceOptionDefinitions().map((option) => [option.key, option.default]))
     },
     impersonation: impersonatedByEmail ? {
       active: true,

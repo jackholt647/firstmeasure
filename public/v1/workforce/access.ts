@@ -11,6 +11,7 @@ import type { AppWelcome } from '../config-library/kinds/app_welcome.js';
 import { placeholderWelcome } from '../platform/app-experience/offers.js';
 import { appDefinitions, canonicalAppId, organizationAppDefinitions, type AppDefinition, type AppSurface } from "../platform/app-experience/registry.js";
 import { deviceTypeIds, isDeviceTypeId, type DeviceId } from "../platform/app-experience/devices.js";
+import { EXPERIENCE_SETTINGS_ID, experienceOptionDefinitions, projectWindowButtonOption } from "../platform/app-experience/experience-options.js";
 import { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS } from "./permission-keys.js";
 
 export { CREW_PERMISSION_KEYS, PAYROLL_PERMISSION_KEYS, SALES_PERMISSION_KEYS };
@@ -120,6 +121,8 @@ export type ResolvedAccessProfile = {
   app_entitlements: EffectiveAppEntitlement[];
   app_entitlements_by_id: Record<string, EffectiveAppEntitlement>;
   allowed_app_ids: string[];
+  /** Settings of the whole experience (arranging their own apps, the project window's buttons): experience-options.ts. */
+  experience_options: ExperienceOptions;
   user_revision: number;
   scoped_access_grants?: ScopedAccessGrant[];
   organization_structure?: OrganizationStructure;
@@ -319,20 +322,30 @@ function onlyApps(shown: Record<string, PersonaApp>): Record<string, AppSetting>
 // The apps every field persona starts from. Change orders are visible to every
 // field role; write access is governed by crew.change_orders.manage so members
 // get a read-only view.
-function fieldPersonaApps(options: { checklists_mode: string; time_clock: boolean; extra?: Record<string, PersonaApp> }) {
-  return onlyApps({
-    "portal.crew_overview": { options: { time_clock: options.time_clock } },
-    "portal.crew_schedule": true,
-    "portal.crew_payouts": true,
-    "portal.crew_receipts": true,
-    "project.crew_overview": true,
-    "project.field_customer": true,
+function fieldPersonaApps(options: { checklists_mode: string; time_clock: boolean; arrange_apps?: boolean; extra?: Record<string, PersonaApp> }) {
+  return {
+    ...onlyApps({
+      "portal.crew_overview": { options: { time_clock: options.time_clock } },
+      "portal.crew_schedule": true,
+      "portal.crew_payouts": true,
+      "portal.crew_receipts": true,
+      "project.crew_overview": true,
+      "project.field_customer": true,
+      // GP-563: the camera files into the project's photos, so the crew has the Photos tab to see them.
+      "project.photos": true,
     "project.crew_materials": true,
     "project.crew_payouts": true,
-    "project.crew_checklists": { params: { mode: options.checklists_mode } },
-    "project.crew_change_orders": true,
-    ...(options.extra || {})
-  });
+      "project.crew_checklists": { params: { mode: options.checklists_mode } },
+      "project.crew_change_orders": true,
+      ...(options.extra || {})
+    }),
+    // GP-563: the crew keep the apps and buttons they are given (no More apps, no Edit view), and the project window
+    // shows them Notes, the camera and the Agent: no To Do or Activity unless the organization turns them on.
+    ...(options.arrange_apps === false ? { [EXPERIENCE_SETTINGS_ID]: {
+      visible: {}, params: {}, layout: {},
+      options: { arrange_apps: false, [projectWindowButtonOption("todo")]: false, [projectWindowButtonOption("activity")]: false }
+    } } : {})
+  };
 }
 
 export type FactoryPersonaDefinition = {
@@ -460,7 +473,7 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
       name: "Crew Member",
       description: "Assigned work, time, receipts, materials, earnings and checklists, with read-only change orders.",
       permissions: crewMemberPermissions,
-      app_defaults: fieldPersonaApps({ checklists_mode: "complete", time_clock: true }),
+      app_defaults: fieldPersonaApps({ checklists_mode: "complete", time_clock: true, arrange_apps: false }),
       level: 10,
       metadata: { field_mode: "crew" },
       capability_requirements: ["apps.crew"]
@@ -470,7 +483,7 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
       name: "Repairman",
       description: "Solo technician assigned work directly: crew access plus managing their own job checklists.",
       permissions: repairmanPermissions,
-      app_defaults: fieldPersonaApps({ checklists_mode: "manage", time_clock: true }),
+      app_defaults: fieldPersonaApps({ checklists_mode: "manage", time_clock: true, arrange_apps: false }),
       level: 15,
       metadata: { field_mode: "solo" },
       capability_requirements: ["apps.crew"]
@@ -480,7 +493,7 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
       name: "Crew Foreman",
       description: "Crew Member access plus managing checklists. Payments and change orders belong to the closing-out role.",
       permissions: crewForemanPermissions,
-      app_defaults: fieldPersonaApps({ checklists_mode: "manage", time_clock: true }),
+      app_defaults: fieldPersonaApps({ checklists_mode: "manage", time_clock: true, arrange_apps: false }),
       level: 20,
       metadata: { field_mode: "crew" },
       capability_requirements: ["apps.crew"]
@@ -580,7 +593,7 @@ export async function initializeAccessSchema(orgIdValue?: string) {
   return { schema_version: ACCESS_SCHEMA_VERSION, initialized: true };
 }
 
-const ACCESS_ROLE_PRESET_REVISION = 9;
+const ACCESS_ROLE_PRESET_REVISION = 10;
 
 // The role table keeps its older application_id and application_ids_json
 // columns; nothing reads them and every write stores them empty.
@@ -908,6 +921,56 @@ export function organizationAppCatalog(effectiveByKey: Record<string, unknown>, 
 export type MembershipAppLayer = { source: "department_default" | "group_default"; defaults: Record<string, MembershipAppSetting> };
 
 /**
+ * One option of an app (or of the experience, `EXPERIENCE_SETTINGS_ID`) for one person: its default, then their roles
+ * (any role turning it on is enough; a role that says nothing contributes the default), then their groups and
+ * departments, then their own setting.
+ */
+function resolveOption(
+  entryId: string,
+  option: { key: string; default: boolean },
+  roles: AccessRole[],
+  membershipSettings: { source: MembershipAppLayer["source"]; setting: MembershipAppSetting }[],
+  override: AppSetting | undefined
+): { on: boolean; source: AppSettingSource } {
+  let on = option.default;
+  let source: AppSettingSource = "app_default";
+  if (roles.some((role) => role.app_defaults[entryId]?.options?.[option.key] !== undefined)) {
+    on = roles.some((role) => role.app_defaults[entryId]?.options?.[option.key] ?? option.default);
+    source = "role_default";
+  }
+  const explicitMembership = membershipSettings.filter(({ setting }) => setting.options?.[option.key] !== undefined);
+  if (explicitMembership.length) {
+    on = explicitMembership.some(({ setting }) => setting.options?.[option.key] === true);
+    source = explicitMembership.at(-1)!.source;
+  }
+  if (override?.options?.[option.key] !== undefined) {
+    on = override.options?.[option.key] === true;
+    source = "user_override";
+  }
+  return { on, source };
+}
+
+export type ExperienceOptions = { values: Record<string, boolean>; sources: Record<string, AppSettingSource> };
+
+/** The experience options (`experience-options.ts`) for one person, through the same layers as an app's options. */
+export function resolveExperienceOptions(input: { roles?: AccessRole[]; membership?: MembershipAppLayer[]; overrides?: Record<string, AppSetting> }): ExperienceOptions {
+  const roles = (input.roles || []).filter((role) => role.status === "active");
+  const membershipSettings = (input.membership || []).flatMap((layer) => {
+    const setting = layer.defaults[EXPERIENCE_SETTINGS_ID];
+    return setting ? [{ source: layer.source, setting }] : [];
+  });
+  const override = (input.overrides || {})[EXPERIENCE_SETTINGS_ID];
+  const values: Record<string, boolean> = {};
+  const sources: Record<string, AppSettingSource> = {};
+  for (const option of experienceOptionDefinitions()) {
+    const { on, source } = resolveOption(EXPERIENCE_SETTINGS_ID, option, roles, membershipSettings, override);
+    values[option.key] = on;
+    sources[option.key] = source;
+  }
+  return { values, sources };
+}
+
+/**
  * Resolve every app the organization has on for one person, one device at a
  * time: the app's default, then their roles (any role showing it is enough),
  * then their groups and departments, then their own setting. A restricted app
@@ -976,21 +1039,7 @@ export function resolveAppEntitlements(input: {
     const optionValues: Record<string, boolean> = {};
     const optionSources: Record<string, AppSettingSource> = {};
     for (const option of app.options) {
-      let on = option.default;
-      let source: AppSettingSource = "app_default";
-      if (roles.length && roleSettings.some(({ setting }) => setting.options?.[option.key] !== undefined)) {
-        on = roles.some((role) => role.app_defaults[app.id]?.options?.[option.key] ?? option.default);
-        source = "role_default";
-      }
-      const explicitMembership = membershipSettings.filter(({ setting }) => setting.options?.[option.key] !== undefined);
-      if (explicitMembership.length) {
-        on = explicitMembership.some(({ setting }) => setting.options?.[option.key] === true);
-        source = explicitMembership.at(-1)!.source;
-      }
-      if (override?.options?.[option.key] !== undefined) {
-        on = override.options?.[option.key] === true;
-        source = "user_override";
-      }
+      const { on, source } = resolveOption(app.id, option, roles, membershipSettings, override);
       optionValues[option.key] = on;
       optionSources[option.key] = source;
       params[option.param] = on;
@@ -1075,6 +1124,11 @@ export async function resolveAccessProfile(
     permissions: effectivePermissions
   });
   const byId = Object.fromEntries(entitlements.map((entitlement) => [entitlement.id, entitlement]));
+  const experienceOptions = resolveExperienceOptions({
+    roles: [...roles, ...scopedRoles.filter((role) => !roles.includes(role))],
+    membership,
+    overrides: normalizeAppDefaults(user.app_access_overrides)
+  });
   return {
     schema_version: ACCESS_SCHEMA_VERSION,
     organization_id: orgId,
@@ -1087,6 +1141,7 @@ export async function resolveAccessProfile(
     app_entitlements: entitlements,
     app_entitlements_by_id: byId,
     allowed_app_ids: entitlements.filter((entitlement) => entitlement.allowed).map((entitlement) => entitlement.id),
+    experience_options: experienceOptions,
     user_revision: Number(user.revision || 0),
     scoped_access_grants: scopedGrants,
     // Restrictions also name apps outside the registry, such as a capability's runtime id.

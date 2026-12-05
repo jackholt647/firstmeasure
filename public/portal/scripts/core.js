@@ -4286,9 +4286,11 @@
       item.innerHTML = `<div class="ic">${iconHtml}</div><div class="tx">${label}</div>`;
       return item;
     };
-    const catalogEnabled = capabilities?.current?.()
+    // Someone who does not arrange their own apps (App experience's experience option `arrange_apps`, off for crew
+    // roles, GP-563) has no More apps: they keep the apps they are given, where they are given.
+    const catalogEnabled = (capabilities?.current?.()
       ? capabilities.value?.('platform.more_apps', false) === true
-      : flags?.value?.('platform', 'more_apps', false) === true;
+      : flags?.value?.('platform', 'more_apps', false) === true) && window.Portal?.appExperience?.options?.arrange_apps !== false;
     if (catalogEnabled) {
       const launcherLabel = hasMoreApps ? 'More apps' : 'Apps';
       const resolvedLauncherLabel = advancedMenu ? 'Apps' : launcherLabel;

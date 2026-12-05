@@ -8,8 +8,10 @@ which apps and buttons it has. It is never an access decision: a window lists on
 
 ## What the person sees
 
-- A thin `+` tab at the end of the tab strip, its name only in its tooltip ("Edit view"). It shows whenever the
-  window has apps or buttons to arrange, so a pin, the order or a button can always be changed back; a dot on it
+- A thin `+` tab at the end of the tab strip, its name only in its tooltip ("Edit view"). It is never drawn for
+  someone who does not arrange their own apps (App experience's `arrange_apps`, off for crew roles, GP-563,
+  [app experience](app-experience.md#experience-options)). Otherwise it shows whenever the window has apps or buttons
+  to arrange, so a pin, the order or a button can always be changed back; a dot on it
   says something is not shown yet (an app that is not a tab, unpinned or offered and not started, or a button that
   is off).
 - Choosing it opens the editor over the open tab, under a grey translucent scrim, as the portal's More apps does.
@@ -42,7 +44,8 @@ the person changes it, by dragging a tile in the editor or a tab while the edito
 Personal, in the person's preferences: `window_views` on `/v1/platform/me/preferences`,
 `{ project: { pinned, unpinned, header_on, header_off, order }, contact: { ... } }`, lists of ids. Pins and buttons
 keep only differences from the window's defaults: an app's default is App experience's "Project window tab" option (`show_as_tab`;
-every other app is a tab), a button's default is the window's (project trays on; the contact Agent will be off).
+every other app is a tab), a button's default is the window's (project trays on unless App experience's `project_button_<id>` option says
+otherwise, `headerDefault`; the contact Agent off).
 A PATCH replaces only the lists it names. The editor shows a choice at once, saves it, and puts it back if the save
 fails; other frames (the project window is its own frame) hear it on the `fm-window-views` broadcast channel and
 redraw.

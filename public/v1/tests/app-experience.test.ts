@@ -223,6 +223,34 @@ test("seeded roles give each kind of work its apps and nothing else", async () =
   assert.equal(sales.has("portal.crew_overview"), false);
 });
 
+test("crew roles have the project's Photos, keep their apps as given, and see Notes, the camera and the Agent (GP-563)", async () => {
+  const { factoryPersonaDefinitions, resolveAppEntitlements, resolveExperienceOptions, normalizeMembershipAppDefaults } = await import("../workforce/access.js");
+  const effectiveByKey = await everythingOn();
+  const persona = (id: string) => { const entry = factoryPersonaDefinitions().find((item) => item.id === id)!; return role(entry.id, entry.app_defaults, entry.permissions); };
+  for (const id of ["crew_member", "crew_foreman", "repairman"]) {
+    const apps = resolveAppEntitlements({ effectiveByKey, roles: [persona(id)] });
+    assert.equal(apps.find((entry) => entry.id === "project.photos")?.allowed, true, `${id} has the project's Photos tab`);
+    const options = resolveExperienceOptions({ roles: [persona(id)] }).values;
+    assert.equal(options.arrange_apps, false, `${id} does not arrange their own apps`);
+    assert.equal(options.project_button_todo, false, id);
+    assert.equal(options.project_button_activity, false, id);
+    assert.equal(options.project_button_notes, true, id);
+    assert.equal(options.project_button_agent, true, id);
+  }
+  assert.equal(resolveAppEntitlements({ effectiveByKey, roles: [persona("supervisor")] }).find((entry) => entry.id === "project.photos")?.allowed, true);
+  // Office roles keep the defaults; the options resolve like an app's: any role turning one on is enough.
+  assert.equal(resolveExperienceOptions({ roles: [persona("manager")] }).values.arrange_apps, true);
+  assert.equal(resolveExperienceOptions({ roles: [persona("crew_member"), persona("manager")] }).values.arrange_apps, true);
+  assert.equal(resolveExperienceOptions({}).values.project_button_todo, true);
+  const department = { source: "department_default" as const, defaults: normalizeMembershipAppDefaults({ experience: { options: { project_button_activity: true } } }) };
+  const withDepartment = resolveExperienceOptions({ roles: [persona("crew_member")], membership: [department] });
+  assert.equal(withDepartment.values.project_button_activity, true);
+  assert.equal(withDepartment.sources.project_button_activity, "department_default");
+  const own = resolveExperienceOptions({ roles: [persona("crew_member")], overrides: normalizeAppDefaults({ experience: { options: { arrange_apps: true } } }) });
+  assert.equal(own.values.arrange_apps, true);
+  assert.equal(own.sources.arrange_apps, "user_override");
+});
+
 // ---------------------------------------------------------------------------
 // Through the server.
 

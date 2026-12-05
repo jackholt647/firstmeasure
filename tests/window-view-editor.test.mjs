@@ -10,12 +10,12 @@ import vm from 'node:vm';
 const root = path.resolve(import.meta.dirname, '..');
 const source = fs.readFileSync(path.join(root, 'public/libraries/window-view-editor/window-view-editor.js'), 'utf8');
 
-function editor({ views = {}, fail = false } = {}){
+function editor({ views = {}, fail = false, experience = null } = {}){
   const patches = [];
   const events = [];
   const toasts = [];
   const window = {
-    Portal: { currentUser: { identity: { preferences: { window_views: views } } } },
+    Portal: { currentUser: { identity: { preferences: { window_views: views } } }, ...(experience ? { appExperience: { options: experience } } : {}) },
     PlatformAPI: { preferences: { patch: async (body) => {
       patches.push(JSON.parse(JSON.stringify(body)));
       if (fail) throw new Error('offline');
@@ -46,6 +46,29 @@ test('top-right buttons follow their defaults until switched', () => {
   assert.equal(api.headerShown('project', 'notes', true), true);
   assert.equal(api.headerShown('contact', 'agent', false), true);
   assert.equal(api.headerShown('project', 'agent', false), false);
+});
+
+test('App experience gives a button its default and decides whether the person arranges their apps (GP-563)', () => {
+  const crew = editor({ experience: { arrange_apps: false, project_button_todo: false, project_button_activity: false, project_button_notes: true } });
+  assert.equal(crew.api.arrangeable(), false);
+  assert.equal(crew.api.headerDefault('project', 'todo'), false);
+  assert.equal(crew.api.headerDefault('project', 'activity'), false);
+  assert.equal(crew.api.headerDefault('project', 'notes'), true);
+  assert.equal(crew.api.headerDefault('project', 'call'), true, 'a button with no option keeps the window default');
+  assert.equal(crew.api.headerDefault('contact', 'agent', false), false);
+  const office = editor();
+  assert.equal(office.api.arrangeable(), true, 'with no options sent everyone arranges');
+  assert.equal(office.api.headerDefault('project', 'todo'), true);
+  // The "+" (Edit view) is not drawn for someone who does not arrange their apps.
+  assert.match(source, /add\.hidden = !isOpen\(\) && \(!arrangeable\(\) \|\|/);
+  // The project window's buttons and its editor list take App experience's default.
+  const trays = fs.readFileSync(path.join(root, 'public/libraries/project-trays/project-trays.js'), 'utf8');
+  assert.match(trays, /headerShown\?\.\('project',key,editor\.headerDefault/);
+  const project = fs.readFileSync(path.join(root, 'public/libraries/apps/project-request/app.js'), 'utf8');
+  assert.match(project, /defaultShown: editor\.headerDefault\?\.\('project', item\.id, true\)/);
+  // More apps is not offered to someone who does not arrange their apps.
+  const core = fs.readFileSync(path.join(root, 'public/portal/scripts/core.js'), 'utf8');
+  assert.match(core, /const catalogEnabled = [\s\S]{0,260}appExperience\?\.options\?\.arrange_apps !== false/);
 });
 
 test('a choice is shown at once and saved as only the difference from the default', async () => {

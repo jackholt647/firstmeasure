@@ -77,6 +77,28 @@ An entitlement (`EffectiveAppEntitlement`) carries `visible` per device,
 the resolved `params` and `layout`, and where each device's answer came from
 (`sources`).
 
+### Experience options
+
+Some settings are about the person's whole experience rather than one app (GP-563). They are declared as data in
+`public/v1/platform/app-experience/experience-options.ts`:
+
+- `arrange_apps` (default on): whether the person arranges their own apps: More apps in the left column
+  (`renderSidebarLaunchers` in `portal/scripts/core.js`) and Edit view, the `+` of the project and contact windows
+  ([window view editor](window-view-editor.md)). Off, they keep the apps and buttons they are given, where they are
+  given.
+- `project_button_<id>` (default on) for each of the project window's built-in top-right buttons (`notes`, `todo`,
+  `messages`, `activity`, `agent`): whether it is shown before the person changes it in Edit view. Its tray still
+  opens when something asks for it. A button with no option (one a script registers) is on by default.
+
+They are neither apps nor permissions, and they never hide an app. Every layer stores them with its app settings, as
+the options of the entry `experience` (`{ experience: { options: { arrange_apps: false } } }`), and they resolve like
+an app's options (`resolveExperienceOptions` in `workforce/access.ts`): the default, then roles (any role turning one
+on is enough), then groups and departments, then the person. The session sends the resolved values as
+`app_experience.options` (`Portal.appExperience.options` in the browser); the People › App experience grid shows them
+as one more tile, Experience, with options and no devices (the access catalog's `experience`). Crew Member, Crew
+Foreman and Repairman turn off `arrange_apps`, `project_button_todo` and `project_button_activity`: a crew member has
+Notes, the camera and the Agent, and no More apps or Edit view.
+
 Group types do not hold app settings of their own. A group type gives roles
 on joining (`member_role_ids`), and those roles bring their apps
 ([assignee base](assignee-base.md)).
