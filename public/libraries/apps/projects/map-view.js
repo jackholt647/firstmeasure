@@ -477,8 +477,7 @@
     const saved = savedCollapsed();
     return { ...(saved ? plainObject(saved.names) : plainObject(readStorage(state.collapsedNamesKey, {}))) || {} };
   }
-  function applyCollapsedNames(){
-    const names = storedCollapsedNames();
+  function applyCollapsedNames(names = storedCollapsedNames()){
     for (const group of Array.isArray(state.model?.groups) ? state.model.groups : []) {
       const collapsed = names[groupName(group.title)];
       if (collapsed === true) state.collapsedGroups.add(String(group.id));
@@ -521,7 +520,7 @@
     if (state.collapsedGroups.has(id)) state.collapsedGroups.delete(id);
     else state.collapsedGroups.add(id);
     const names = rememberCollapsedName(id, state.collapsedGroups.has(id));
-    applyCollapsedNames();
+    applyCollapsedNames(names);
     saveCollapsed(names, rememberCollapsed());
     const selected = state.items.get(state.selectedId);
     if (selected && state.collapsedGroups.has(selected.groupId)) select('', { pan:false });
