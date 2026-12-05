@@ -544,7 +544,10 @@
     .v-dept-picker:only-child{flex-grow:1}
     .v-dept-picker+.v-board-trigger{flex:1 1 auto;width:auto;border-left:1px solid #eaecf0;border-radius:0 9px 9px 0}.v-dept-picker:not(:only-child){border-radius:9px 0 0 9px}
     .v-dept-picker+.v-board-trigger .v-board-trigger-label{max-width:260px}
-    .v-stages-board{flex:1 1 auto; min-height:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(270px, 1fr); gap:12px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 12px; scroll-snap-type:x proximity; scrollbar-width:thin}
+    .v-stages-board{flex:1 1 auto; min-height:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(270px, 1fr); gap:12px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 4px; scroll-snap-type:x proximity; scrollbar-width:thin}
+    /* GP-537: on a desktop the board reaches nearly to the bottom of the page: its scrollbar sits just under the
+       columns and the portal keeps only a little padding below it. */
+    @media (min-width: 821px){.main-panels:has(>.fm-tabpanel.active.v-stages-fit){padding-bottom:8px}}
     /* GP-528: columns and cards look and move as every stage board does (libraries/stage-board/stage-board.js, .fm-stage-*);
        only what is this board's own is here. */
     .v-stage-col{min-width:270px; scroll-snap-align:start}
@@ -760,6 +763,7 @@
     .sb-logout-low:hover{color:var(--primary-readable, var(--primary,#d93025))}
     .sb-logout-slot{margin-top:auto}
     .v-pagination{display:flex; align-items:center; justify-content:center; gap:8px; padding:12px 0 2px; flex-wrap:wrap; flex:0 0 auto; min-height:0}
+    .v-pagination:empty{display:none}
     .v-pgbtn{background:#fff; border:1px solid rgba(0,0,0,0.10); border-radius:10px; padding:8px 14px; font-weight:950; font-size:12px; color:#333; cursor:pointer; transition:.16s ease; user-select:none}
     .v-pgbtn:hover:not(.disabled):not(.active){border-color:rgba(var(--primary-rgb,217,48,37),0.45); color:var(--primary-readable, var(--primary,#d93025))}
     .v-pgbtn.active{border-color:rgba(var(--primary-rgb,217,48,37),0.55); background:var(--primary,#d93025); color:var(--on-primary, #fff)}
@@ -6491,6 +6495,7 @@
     if (!panelEl) return;
     const map = viewMode === 'map';
     panelEl.classList.toggle('v-map-bleed', map);
+    panelEl.classList.toggle('v-stages-fit', viewMode === 'stages');
     const wrap = $('.v-wrap', panelEl);
     const chrome = $('.v-chrome', panelEl);
     if (!wrap || !chrome) return;
