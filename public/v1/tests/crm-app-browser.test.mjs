@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
@@ -27,9 +27,17 @@ before(async () => {
     FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, 'firstmeasure'), FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, 'firstmeasure', 'projects_index.sqlite'),
     PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, 'pricebook'), EMAIL_OUTBOUND_DISABLED: '1', V1_LOG_LEVEL: 'error', CORS_ALLOWED_ORIGINS: ORIGIN
   });
+  // The platform's list actions are config library data (tools/list-actions/defaults), written as an operator does.
+  process.env.CONFIG_LIBRARY_SOURCE = 'store';
   const { buildApp } = await import('../src/app.js');
   app = await buildApp();
   await app.ready();
+  const { saveEntry } = await import('../config-library/writes.js');
+  const defaults = path.resolve(PUBLIC, '../tools/list-actions/defaults');
+  for (const file of (await readdir(defaults)).filter((name) => name.endsWith('.json')).sort()) {
+    const data = JSON.parse(await readFile(path.join(defaults, file), 'utf8'));
+    await saveEntry({ kind: 'list_action', id: data.id, data }, { kind: 'person', id: 'operator@1m8.test' }, 'create');
+  }
   const { nextTestPhone, enableExpandedPlatformFixture } = await import('./helpers/platform-fixture.js');
   const suffix = Math.random().toString(36).slice(2, 8);
   const registered = await app.inject({ method: 'POST', url: '/v1/platform/auth/register', payload: {
@@ -123,6 +131,12 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 // The shared assistant is on the page (FM-551); the CRM draws no AI chip or bar of its own for it (GP-362).
 window.PlatformAssistant={mountSurface(container,options){window.__agent=options;container.innerHTML='<div class="fma-drawer fma-embedded"><div class="fma-head"><span class="fma-head-title"></span><button type="button" data-fma="closeSurface">x</button></div><div class="fma-body"><div class="fma-stage"></div><div class="fma-composer"><textarea data-fma="input" placeholder="Ask"></textarea></div></div></div>';container.querySelector('[data-fma=closeSurface]').onclick=()=>options.onClose?.();return {ready:Promise.resolve(),refresh(){},destroy(){},endVoice(){}};}};
 </script>
+<script src="/libraries/conditions/conditions.js"></script>
+<script src="/libraries/app-runtime/slot-resolve.js"></script>
+<script src="/libraries/list-actions/list-actions.js?v=test"></script>
+<script src="/libraries/list-actions/handlers-core.js?v=test"></script>
+<script src="/libraries/list-actions/list-actions-editor.js?v=test"></script>
+<script src="/libraries/apps/crm/actions.js?v=test"></script>
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 
@@ -207,6 +221,63 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     assert.ok(await page.locator('.crm-board .crm-col').count() >= 2, 'stage columns');
     await shot(page, '02-pipeline-board');
 
+    // List actions (docs/architecture/list-actions.md): every column has an action button at the right of its head,
+    // stage name on the left; the view has one in the header where the Worklist button was.
+    const columns = await page.locator('.crm-board .crm-col').evaluateAll((cols) => cols.map((col) => {
+      const title = col.querySelector('.crm-col-title').getBoundingClientRect(), button = col.querySelector('.crm-col-actions [data-fla-button]')?.getBoundingClientRect(), head = col.querySelector('.crm-col-head').getBoundingClientRect();
+      return { has: !!button, right: !!button && button.left > title.left && button.right <= head.right + 1, row: !!button && Math.abs((button.top + button.bottom) / 2 - (title.top + title.bottom) / 2) < 6, cards: col.querySelectorAll('.crm-card').length, disabled: col.querySelector('[data-fla-button]')?.disabled };
+    }));
+    assert.ok(columns.every((c) => c.has && c.right && c.row), `every column has its action button on the right of the stage name: ${JSON.stringify(columns)}`);
+    assert.ok(columns.every((c) => c.disabled === (c.cards === 0)), 'an empty column has nothing to act on');
+    assert.equal(await page.locator('.crm-head [data-worklist]').count(), 0, 'the global Worklist button is gone');
+    assert.equal(await page.locator('.crm-head [data-crm-actions] [data-fla-button]').count(), 1, 'the view has an action button');
+    // A stage's dropdown: bulk actions, lists, then a quiet More with Edit these actions for an admin.
+    const stageColumn = page.locator('.crm-board .crm-col[data-col*=":"]').filter({ has: page.locator('.crm-card') }).first();
+    const stageValue = await stageColumn.getAttribute('data-col');
+    const stageCards = await stageColumn.locator('.crm-card').count();
+    await stageColumn.locator('[data-fla-button]').click();
+    await page.waitForSelector('.fla-pop [data-fla-run="todo"]');
+    assert.deepEqual((await page.locator('.fla-pop h5').allInnerTexts()).map((t) => t.toLowerCase()), ['bulk actions', 'lists']);
+    assert.equal(await page.locator('.fla-pop [data-fla-run="text"]').isDisabled(), true, 'an action whose handler another library owns shows as unavailable');
+    assert.equal(await page.locator('.fla-pop [data-fla-run="worklist"]').isDisabled(), false);
+    await shot(page, '02b-stage-actions');
+    // Add a to-do about every lead in the stage, through the to-do writer.
+    await page.locator('.fla-pop [data-fla-run="todo"]').click();
+    await page.waitForSelector('.fla-pop [data-fla-todo-title]');
+    await page.locator('.fla-pop [data-fla-todo-title]').fill('Check the stage');
+    await shot(page, '02c-stage-todo');
+    await page.locator('.fla-pop [data-fla-go]').click();
+    await page.waitForFunction(() => !document.querySelector('.fla-pop'));
+    await settle(page);
+    const todos = (await inject('GET', `/v1/work/organizations/${orgId}/todos`)).todos.filter((t) => t.title === 'Check the stage');
+    assert.equal(todos.length, stageCards, `one to-do for each lead in the stage: ${todos.length} of ${stageCards}`);
+    // Edit these actions: hide Email on this pipeline; its stages lose it, another pipeline's keep it.
+    await page.locator(`.crm-board .crm-col[data-col="${stageValue}"] [data-fla-button]`).click();
+    await page.waitForSelector('.fla-pop [data-fla-more]');
+    await page.locator('.fla-pop [data-fla-more]').click();
+    await page.locator('.fla-pop [data-fla-edit]').click();
+    await page.waitForSelector('.fla-editor [data-fla-row="email"]');
+    await shot(page, '02d-edit-actions');
+    await page.locator('.fla-editor [data-fla-row="email"] [data-fla-hide]').click();
+    await page.locator('.fla-editor [data-fla-save]').click();
+    await page.waitForFunction(() => !document.querySelector('.fla-editor'));
+    const savedMenus = (await inject('GET', `/v1/platform/organizations/${orgId}/list-actions`)).menus;
+    assert.deepEqual(savedMenus[`crm.stage|p|${stageValue.split(':')[0]}`].changes, { email: { hidden: true } });
+    await page.locator(`.crm-board .crm-col[data-col="${stageValue}"] [data-fla-button]`).click();
+    await page.waitForSelector('.fla-pop [data-fla-run="todo"]');
+    assert.equal(await page.locator('.fla-pop [data-fla-run="email"]').count(), 0, 'Email is hidden on this pipeline');
+    await page.keyboard.press('Escape');
+    const otherColumn = page.locator(`.crm-board .crm-col[data-col*=":"]:not([data-col^="${stageValue.split(':')[0]}:"])`).filter({ has: page.locator('.crm-card') }).first();
+    if (await otherColumn.count()) {
+      await otherColumn.locator('[data-fla-button]').click();
+      await page.waitForSelector('.fla-pop [data-fla-run="todo"]');
+      assert.equal(await page.locator('.fla-pop [data-fla-run="email"]').count(), 1, 'another pipeline keeps Email');
+      await page.keyboard.press('Escape');
+    }
+    // More than one sales pipeline: each has its own board, named after it, beside Pipeline.
+    const boards = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.filter((v) => v.id.startsWith('view_pipeline_'));
+    assert.ok(boards.length >= 2 && boards.every((v) => v.definition.layout === 'board' && v.definition.group_by === 'stage_id'), `a board per sales pipeline: ${boards.map((v) => v.name)}`);
+
     // A list with every open lead; a filter changes the view and offers Save.
     await pickView(page, 'Gone quiet').catch(() => null);
     await pickView(page, 'New leads');
@@ -243,7 +314,24 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await page.keyboard.press('Escape');
 
     // Work this list: record a result and move on.
-    await page.locator('[data-worklist]').first().click();
+    // Checked rows get the bulk bar, drawn from the organization's menu: today's bulk list as registered actions.
+    await page.locator('.crm-content tbody tr[data-row] [data-select]').nth(0).check();
+    await page.locator('.crm-content tbody tr[data-row] [data-select]').nth(1).check();
+    await page.waitForSelector('.crm-bulkbar:not([hidden]) [data-fla-run]');
+    assert.match(await page.locator('.crm-bulkbar').innerText(), /2 selected/);
+    assert.deepEqual(await page.locator('.crm-bulkbar [data-fla-run]').evaluateAll((els) => els.map((el) => el.dataset.flaRun)), ['worklist', 'assign', 'start_scope', 'follow_up', 'mark_lost']);
+    await shot(page, '04b-bulk-bar');
+    await page.locator('.crm-bulkbar [data-fla-rest]').click();
+    await page.waitForSelector('.fla-pop [data-fla-run="merge"]');
+    await page.keyboard.press('Escape');
+    await page.locator('.crm-bulkbar [data-fla-clear]').click();
+    await page.waitForFunction(() => document.querySelector('.crm-bulkbar').hidden);
+    assert.equal(await page.locator('.crm-content [data-select]:checked').count(), 0, 'the selection is cleared');
+    // The view's action button: Work this list is an action now.
+    await page.locator('.crm-head [data-crm-actions] [data-fla-button]').click();
+    await page.waitForSelector('.fla-pop [data-fla-run="worklist"]');
+    await shot(page, '04c-view-actions');
+    await page.locator('.fla-pop [data-fla-run="worklist"]').click();
     await page.waitForSelector('.crm-worklist:not([hidden]) .crm-wl-body .crm-outcomes');
     await shot(page, '05-worklist');
     const before = await page.locator('.crm-wl-head .crm-dim').innerText();
@@ -490,6 +578,13 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     assert.equal(await page.locator('.crm-rail [data-open-view] .crm-ai-tag').count(), 1, 'only on views the AI made');
     assert.equal(await page.locator('.crm-pick-line .crm-ai-tag').count(), 1, 'and by the title');
     assert.equal(await page.locator('.crm-pick-line .crm-ai-tag').isVisible(), true, 'the tag stays in view beside a long name');
+    // A list the assistant made is an ordinary view: it has the view's action button, with the same actions.
+    assert.equal(await page.locator('.crm-head [data-crm-actions] [data-fla-button]').count(), 1, 'an AI-made view has the action button');
+    if (await page.locator('.crm-head [data-crm-actions] [data-fla-button]').isEnabled()) {
+      await page.locator('.crm-head [data-crm-actions] [data-fla-button]').click();
+      await page.waitForSelector('.fla-pop [data-fla-run="todo"]');
+      await page.keyboard.press('Escape');
+    }
     await shot(page, '15-phone-filter-row');
     // On a desktop Filter follows the chips.
     const desk = await openPage(browser, { width: 1440, height: 900 });
