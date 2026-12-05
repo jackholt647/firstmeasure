@@ -68,6 +68,59 @@ FirstMateListActions.run(actionId, { subjects, scope, anchor })
 runs. A handler confirms with the person before anything is sent, saying how many
 will get it and how many are skipped and why (no phone, opted out).
 
+## Lists (lists session)
+
+**Store and routes.** A list is a row of the call list store with a `list_kind`:
+`call`, `mixed` (a worklist) or `flow` (plays `flow_id` per entry). Entries are
+projects or contacts with a state (`pending`, `done`, `skipped`), a result and, on a
+flow list, the flow run. Claims keep two people off one entry. The whole server
+contract (routes under `/v1/lists`, access, `lists.add.v1` / `lists.remove.v1`,
+published `crm.lists` and `crm.list_entries`, the assistant's `crm_list_*` tools) is
+in [`public/v1/comms/CALL_LISTS.md`](../../public/v1/comms/CALL_LISTS.md), "Lists of
+any kind". Browser calls go through `PlatformAPI.lists`.
+
+**The runner** (`public/libraries/list-actions/list-runner.js`,
+`window.FirstMateListRunner`):
+
+```js
+const handle = FirstMateListRunner.open({
+  el,            // a panel to draw in; without one the runner covers the page
+  orgId, title,
+  rows,          // a transient set: rows with project_id / contact_id (and entry_id / node_id for follow-ups)
+  listKey,       // or a saved list, worked through /v1/lists (claims, state, resume)
+  kind,          // "call" | "mixed" | "flow"; flowId for a flow list
+  outcomes, features, loadRecord, timeline, toast, canSave, onClose
+})
+handle.close(); handle.key(event); handle.isOpen()
+```
+
+One look and one set of keys (`S` skip, `Esc` close, Back) for every kind. It lays
+itself out by its own width (a container query), not the screen's. On a saved list,
+skip is remembered for a worklist or a flow list and lasts the sitting on a call list
+(the call is still owed). Which flow an entry plays, first match: the entry's open
+run, the list's flow, an open waiting run on the project, the entry's own `flow_id`
+(a call script). A run left unfinished stays on the entry and is continued next time.
+
+**The actions** (`public/libraries/list-actions/lists.js`, `window.FirstMateLists`)
+register three handlers:
+
+| Handler | Does |
+|---|---|
+| `worklist` | Opens the runner on the subjects as a transient worklist (it can be saved from there). |
+| `call_list` | Asks which call list (a new one, with a name, who works it and optionally a call script, or an existing one), adds the subjects, reports how many were added, already there or left out, and offers **Start working it**. |
+| `flow` | Plays `action.run.flow_id` per subject: confirms, makes a `flow` list and opens it in the runner. Every `run.kind: "flow"` action uses this one handler, so an organization's "flow that takes a list" needs no code. |
+
+Subjects may carry `row` (the CRM row), or `row_id`, `entry_id` and `node_id`, so a
+follow-up row is worked through its own entry. `FirstMateLists.work({ rows | subjects,
+title, orgId })` and `FirstMateLists.openList({ key })` are for any app (My Projects'
+bulk bar); `FirstMateLists.registerHost({ open })` lets an app draw the runner in its
+own panel, as the CRM does. After a run `fm:list-actions:done` is dispatched so a view
+can patch itself.
+
+**Where lists are worked.** Call lists: the Calls tab and the CRM's follow-ups, as
+before. Every saved list, of any kind, that still has entries: the **Lists** section
+of the CRM's views menu. Nothing else was added.
+
 ## Who owns what (2026-12-04 build)
 
 | Session | Owns |

@@ -116,7 +116,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [bookingBundle, versionedBundle('crm/app.js', '20261204-gp508-view-pins')]
+      bundles: [bookingBundle, versionedBundle('crm/app.js', '20261204-list-runner')]
     },
     {
       id: 'portal.contacts',

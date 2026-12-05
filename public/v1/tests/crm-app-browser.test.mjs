@@ -123,6 +123,8 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 // The shared assistant is on the page (FM-551); the CRM draws no AI chip or bar of its own for it (GP-362).
 window.PlatformAssistant={mountSurface(container,options){window.__agent=options;container.innerHTML='<div class="fma-drawer fma-embedded"><div class="fma-head"><span class="fma-head-title"></span><button type="button" data-fma="closeSurface">x</button></div><div class="fma-body"><div class="fma-stage"></div><div class="fma-composer"><textarea data-fma="input" placeholder="Ask"></textarea></div></div></div>';container.querySelector('[data-fma=closeSurface]').onclick=()=>options.onClose?.();return {ready:Promise.resolve(),refresh(){},destroy(){},endVoice(){}};}};
 </script>
+<script src="/libraries/list-actions/list-runner.js?v=test"></script>
+<script src="/libraries/list-actions/lists.js?v=test"></script>
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 

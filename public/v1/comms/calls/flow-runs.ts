@@ -54,8 +54,15 @@ export async function entryRunFinished(orgId: string, run: { id: string; flow_id
   const { ensureCallListDatabase, getCallListDatabase } = await import("../call-lists.js");
   await ensureCallListDatabase();
   const at = store.now();
-  await getCallListDatabase().prepare("UPDATE crm_call_list_entries SET status='completed',result_json=?,updated_at=?,completed_at=? WHERE organization_id=? AND id=? AND status='pending'")
-    .run(JSON.stringify({ flow_run_id: run.id, flow_id: run.flow_id, outcome_id: run.outcome_id }), at, at, orgId, entryId);
+  await getCallListDatabase().prepare("UPDATE crm_call_list_entries SET status='completed',result_json=?,updated_at=?,completed_at=?,flow_run_id=?,worked_by_user_id=?,claimed_by_user_id='',claim_expires_at='' WHERE organization_id=? AND id=? AND status='pending'")
+    .run(JSON.stringify({ state: "done", flow_run_id: run.id, flow_id: run.flow_id, outcome_id: run.outcome_id, by_user_id: text((run as { started_by?: string }).started_by), at }), at, at, run.id, text((run as { started_by?: string }).started_by), orgId, entryId);
+}
+
+/** A run started for a list entry is how that entry is being worked: the entry keeps its id, so the list resumes on it. */
+export async function entryRunStarted(orgId: string, run: { id: string; source: Record<string, unknown> }) {
+  const entryId = text(object(run.source).entry_id);
+  if (!entryId) return;
+  await (await import("../call-lists.js")).attachEntryRun(orgId, entryId, run.id);
 }
 
 /**

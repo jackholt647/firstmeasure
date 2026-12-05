@@ -45,7 +45,8 @@ const GUIDE = `A CRM view is { collection, filter, sort, group_by, layout, colum
 - A filter that matches nothing is not an error: check with crm_rows or crm_stats before you show it, and say so if nothing matches.`;
 
 export const crmInstructions = `## CRM
-The CRM tab shows saved views (filtered, sorted and grouped lists, boards and agendas) of leads, contacts, follow-ups and appointments. With crm_fields (the fields, their values and the view format; call it before your first filter on a collection), crm_rows (fetch matching rows) and crm_stats (counts, sums, averages, medians, percentiles and breakdowns by any field or by day, week or month) you can answer questions about the pipeline and decide on filters from the data itself. crm_views lists saved views. crm_show changes what the CRM tab shows (only in the CRM tab's own conversation); crm_save_view saves a view for the user, private unless they ask to share it. Describe filters in plain words, never as JSON or field keys.`;
+The CRM tab shows saved views (filtered, sorted and grouped lists, boards and agendas) of leads, contacts, follow-ups and appointments. With crm_fields (the fields, their values and the view format; call it before your first filter on a collection), crm_rows (fetch matching rows) and crm_stats (counts, sums, averages, medians, percentiles and breakdowns by any field or by day, week or month) you can answer questions about the pipeline and decide on filters from the data itself. crm_views lists saved views. crm_show changes what the CRM tab shows (only in the CRM tab's own conversation); crm_save_view saves a view for the user, private unless they ask to share it. Describe filters in plain words, never as JSON or field keys.
+A list is a set of leads, projects or contacts someone works one entry at a time: a call list (every entry is a call, also shown in the Calls tab), a worklist (mixed: they choose per entry to call, text, email or skip) or a list that plays a flow per entry. crm_lists shows the user's lists and how far each is; crm_list_create makes one from a view's rows or from ids, and crm_list_add puts more on one. Check how many rows match before you make a list, tell the user how many went on and how many were left out, and that they open it from the CRM's views menu under Lists (a call list also from the Calls tab). Never make a list the user did not ask for.`;
 
 function auth(run: AgentRun): PlatformAuthContext {
   if (!run.ctx) throw forbidden("crm_user", "A signed-in user is required to work with the CRM.");
@@ -428,6 +429,89 @@ export const crmTools: AgentTool[] = [
     return { ok: true, view_id: saved.id, name: saved.name, shared: saved.visibility !== "private", ...(await viewSummary(run, collection, saved.definition)), ...(inCrm(run) ? { status: "opened in the CRM tab" } : {}) };
   })
 ];
+
+// ---- Lists (docs/architecture/list-actions.md, "Lists") ----------------------------------------
+
+const MAX_LIST_SUBJECTS = 2000;
+
+/** The subjects a tool call names: the rows of a view or definition (read as the person), and project or contact ids. */
+async function subjectsFrom(run: AgentRun, args: JsonObject) {
+  const subjects: JsonObject[] = [];
+  let matched = 0;
+  const fromView = cleanText(args.view_id) || cleanText(args.definition) || (cleanText(args.collection) && !list(args.project_ids).length && !list(args.contact_ids).length);
+  if (fromView) {
+    const view = cleanText(args.view_id) ? await readView(auth(run), cleanText(args.view_id)) : null;
+    const { ctx, collection, result } = await collectionOf(run, view?.collection || args.collection);
+    const given = cleanText(args.definition) ? asObject(parseJsonArg(args.definition, "definition")) : {};
+    const checked = definitionFrom({ ...(view?.definition || {}), ...given }, collection, result.fields);
+    if (checked.errors.length || !checked.definition) return { errors: checked.errors };
+    for (let offset = 0; offset < MAX_LIST_SUBJECTS; offset += 1000) {
+      const page = runQuery(result, { definition: checked.definition, search: cleanText(args.search), offset, limit: 1000 }, ctx);
+      matched = page.total;
+      for (const row of page.rows) {
+        const projectId = cleanText(row.project_id || (collection === "opportunities" ? row.id : "")), contactId = cleanText(row.contact_id || (collection === "contacts" ? row.id : ""));
+        if (collection === "contacts" ? contactId : projectId) subjects.push(collection === "contacts" ? { type: "contact", contact_id: contactId } : { type: "project", project_id: projectId, ...(contactId ? { contact_id: contactId } : {}) });
+      }
+      if (offset + 1000 >= page.total) break;
+    }
+  }
+  for (const id of list(args.project_ids).map(cleanText).filter(Boolean)) subjects.push({ type: "project", project_id: id });
+  for (const id of list(args.contact_ids).map(cleanText).filter(Boolean)) subjects.push({ type: "contact", contact_id: id });
+  if (!subjects.length) return { errors: ["Nothing to put on the list: give a view, a definition that matches rows, or project or contact ids."] };
+  return { subjects: subjects.slice(0, MAX_LIST_SUBJECTS), matched: Math.max(matched, subjects.length), errors: [] as string[] };
+}
+
+const listSourceArgs = {
+  collection: collectionArg,
+  definition: definitionArg,
+  view_id: { type: "string", description: "Use the rows of this saved view." },
+  search: string,
+  project_ids: { type: "array", items: string, description: "Projects (leads) to put on the list, by id, instead of or besides a view." },
+  contact_ids: { type: "array", items: string, description: "Contacts to put on the list, by id." }
+};
+
+const listSummary = (value: { key: string; title: string; list_kind: string; flow_id: string; counts: JsonObject }) => ({ list_key: value.key, title: value.title, list_kind: value.list_kind, ...(value.flow_id ? { flow_id: value.flow_id } : {}), counts: value.counts });
+
+export const crmListTools: AgentTool[] = [
+  tool("crm_lists", "The lists the user may work (call lists, worklists and lists that play a flow per entry): key, title, kind and how many entries are pending, done and skipped.", {}, [], "read", async (run) => {
+    const { myLists } = await import("../comms/lists.js");
+    return { lists: (await myLists(auth(run))).map(listSummary) };
+  }),
+  tool("crm_list_create", "Make a list for the user to work one entry at a time, from the rows of a view or definition, or from project or contact ids. list_kind: call (every entry is a call; also shown in the Calls tab), mixed (a worklist: they choose per entry to call, text, email or skip) or flow (plays flow_id once per entry). It is the user's own list unless assigned_user_ids or assigned_role_ids say who works it. Only rows the user can see go on; the result says how many were left out.", {
+    name: { type: "string", description: "The list's name, short and in the user's words." },
+    list_kind: { type: "string", enum: ["call", "mixed", "flow"] },
+    flow_id: { type: "string", description: "The flow a flow list plays per entry (required for flow); on a call list, the call script." },
+    assigned_user_ids: { type: "array", items: string, description: "Who works it. Default: the user." },
+    assigned_role_ids: { type: "array", items: string },
+    ...listSourceArgs
+  }, ["name", "list_kind"], "write", async (run, args) => {
+    const source = await subjectsFrom(run, args);
+    if (source.errors.length || !source.subjects) return toolError(...source.errors);
+    const { createList } = await import("../comms/lists.js");
+    const made = await createList(auth(run), {
+      title: cleanText(args.name).slice(0, 160) || "List", list_kind: cleanText(args.list_kind) || "call", ...(cleanText(args.flow_id) ? { flow_id: cleanText(args.flow_id) } : {}),
+      assigned_user_ids: list(args.assigned_user_ids).map(cleanText).filter(Boolean), assigned_role_ids: list(args.assigned_role_ids).map(cleanText).filter(Boolean),
+      subjects: source.subjects, origin: { kind: "assistant" }
+    });
+    run.changeLog.push(`Made the list "${made.list.title}" with ${made.added} ${made.added === 1 ? "entry" : "entries"}.`);
+    return { ok: true, ...listSummary(made.list), added: made.added, left_out: made.left_out + Math.max(0, (source.matched || 0) - source.subjects.length), where: "The CRM's views menu, under Lists; a call list is also in the Calls tab." };
+  }),
+  tool("crm_list_add", "Put more leads, projects or contacts on one of the user's lists (list_key from crm_lists), from the rows of a view or definition or from ids. Someone already on the list keeps their one entry.", {
+    list_key: { type: "string" },
+    reopen: { type: "boolean", description: "false leaves entries that were already worked as they are. Default: they go back to pending." },
+    ...listSourceArgs
+  }, ["list_key"], "write", async (run, args) => {
+    const source = await subjectsFrom(run, args);
+    if (source.errors.length || !source.subjects) return toolError(...source.errors);
+    const { addToList } = await import("../comms/lists.js");
+    const result = await addToList(auth(run), cleanText(args.list_key), { subjects: source.subjects, ...(args.reopen === false ? { reopen: false } : {}) });
+    run.changeLog.push(`Added ${result.added} to the list "${result.list.title}".`);
+    return { ok: true, ...listSummary(result.list), added: result.added, already_on_it: result.existing, left_out: result.left_out };
+  })
+];
+
+// One tool list for the assistant's definition.
+crmTools.push(...crmListTools);
 
 /** The person's private CRM conversation, the one the CRM tab's AI bar used (no longer opened since GP-362). */
 export async function ensureCrmConversation(ctx: PlatformAuthContext) {

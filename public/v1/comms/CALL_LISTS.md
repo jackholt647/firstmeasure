@@ -27,6 +27,48 @@ An empty assignment means organization-wide visibility. If users or roles are pr
 
 For backward compatibility, the queue read ensures the `new_leads`, `follow_ups`, and `new_customers` list objects exist. `new_leads` is synchronized from current project stage, while `new_customers` is populated by scope automation rather than stage inference. The `follow_ups` list is a read projection of open, due Work nodes tagged `follow_up`; it does not own separate follow-up state. Legacy project follow-up date fields are migrated into tagged Work nodes and cleared when the queue synchronizes.
 
+## Lists of any kind
+
+A call list is one kind of **list** ([list actions](../../../docs/architecture/list-actions.md), "Lists"). The same store (`crm-call-lists`, `comms/call-lists.ts`) holds all three, told apart by `list_kind`:
+
+| `list_kind` | What an entry is | Worked with |
+|---|---|---|
+| `call` (the default; every list made before this) | a call | the Calls tab, the CRM's follow-ups, the list runner |
+| `mixed` | a worklist entry: call, text, email or skip | the list runner |
+| `flow` | one run of the list's `flow_id` | the list runner, which plays the flow |
+
+The older `kind` column is unchanged: it is the list's purpose label (`follow_up`, `signature`). A list's `list_kind` is fixed once made (`list_kind_fixed`). Only `call` lists appear in the Calls tab queue, `GET /call-lists` and the CRM's follow-ups collection.
+
+**Entries** point at a project (`project_id`, with `contact_id` when known) or at a contact alone (`subject_type: "contact"`, source key `contact:<id>`). Each has a `state` (`pending`, `done`, `skipped`; stored as `status`, where `completed` is done and `removed` is hidden), a `result`, the `flow_run_id` it is being worked with, and `worked_by_user_id`.
+
+**Two people on one list.** `claimNextListEntry` hands out the next pending entry with a conditional update, so two callers never get the same one; a claim (`claimed_by_user_id`, `claim_expires_at`) lasts `ENTRY_CLAIM_MS` (15 minutes), is renewed by asking for the same entry again, and is let go by `releaseListClaims` or by finishing the entry. An entry someone else holds is passed over and counted in `held_by_others`.
+
+**Leaving and resuming.** State is on the entry, so a list reopens at its first pending entry. A flow list's run is attached when the run starts (`entryRunStarted`, from `startRun` with source `{ kind: "call_list_entry", entry_id }`) and the entry is done when the run finishes (`entryRunFinished`); reopening continues the same run.
+
+**Who sees a list.** A list made by a person belongs to them (`owner_user_id`) and is assigned to them unless they name users or roles, or say `visibility: "everyone"` (unassigned: anyone who works lists). The owner always sees their list; managers (`manage_communications` or `manage_company_settings`) see all.
+
+### Routes (`/v1/lists`, `comms/lists-api.ts`, service `comms/lists.ts`)
+
+Every route needs a session and one of `view_projects`, `view_contacts`, `manage_projects`; a list the caller cannot see answers 404. Subjects are checked with the CRM's row access (`rowAccess`): what the caller cannot see is counted in `left_out`, never added. Making a `call` list needs the capability `crm.call_lists`; `mixed` and `flow` need `crm.worklists`.
+
+- `GET /organizations/:orgId/lists?kinds=call,mixed,flow&mine=1` the caller's lists with counts.
+- `POST /organizations/:orgId/lists` `{ title, list_kind, flow_id?, visibility?, assigned_user_ids?, assigned_role_ids?, subjects, origin?, key? }` makes a list (with an existing `key`, adds to it).
+- `GET /organizations/:orgId/lists/:listKey` the list and its entries.
+- `POST /organizations/:orgId/lists/:listKey/entries` `{ subjects, reopen? }`; someone already on the list is not added twice.
+- `DELETE /organizations/:orgId/lists/:listKey/entries/:entryId`.
+- `POST /organizations/:orgId/lists/:listKey/next` `{ entry_id?, exclude_ids? }` claims and returns the next entry; `.../release` lets go of the caller's claims; `.../archive` puts the list away (its maker or a manager).
+- `POST /organizations/:orgId/list-entries/:entryId/state` `{ state, result? }`.
+
+A call on a call-list entry is still recorded by the disposition route below; a worklist touch that is not a call is a CRM result (`POST /v1/crm/.../results` with `entry_id`), which marks the entry done.
+
+### Automations
+
+`lists.add.v1` puts the node's project (or `subject: "contact"`, its primary contact) on a list of any kind, creating the list from `list: { key, title, list_kind, flow_id }` when missing. `per_day: true` adds to that day's list instead (`<key>_<YYYY-MM-DD>` in the organization's time zone, created on first use), which is how "add to a daily call list" is written. `lists.remove.v1` removes the project or contact from `list_key`, or from every list. `crm.callLists.add.v1` and `crm.callLists.remove.v1` work as before.
+
+### Published data and the assistant
+
+The `crm` provider publishes `lists` and `list_entries` (read-only, filtered by the same visibility). The assistant has `crm_lists`, `crm_list_create` (from a view definition or rows) and `crm_list_add`, which run through `comms/lists.ts` as the person. Run `tests/lists.test.ts` and `tests/list-runner-browser.test.mjs` for changes here.
+
 ## Follow-ups
 
 A follow-up is a normal dated Work to-do with `metadata.kind: "follow_up"` and `metadata.type_tags` containing `follow_up`. It is checked off through the configured follow-up outcome API rather than through an independent Calls-only record. Rescheduling completes the current node and creates an assigned successor node, booking a sales appointment completes it through the project event trigger, and the lost outcome updates the project stage before completion.

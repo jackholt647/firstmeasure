@@ -93,6 +93,21 @@ export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
     title: template("Entry title", "What the caller sees for this entry.")
   }, ["list"]) },
   "crm.callLists.remove.v1": { title: "Remove from call lists", category: "tasks", input_schema: schema() },
+  "lists.add.v1": { title: "Add to a list", category: "tasks", input_schema: schema({
+    list: { type: "object", additionalProperties: true, title: "List", description: "The list is created if it does not exist.", "x-control": "call_list", required: ["key"],
+      properties: { key: { type: "string", title: "Key" }, title: { type: "string", title: "Name" }, description: { type: "string", title: "Description" },
+        list_kind: { type: "string", enum: ["call", "mixed", "flow"], title: "What the list is", description: "call: every entry is a call. mixed: a worklist, the person chooses to call, text, email or skip. flow: a flow is played per entry.", default: "call" },
+        flow_id: { type: "string", title: "Flow", description: "The flow a flow list plays per entry; on a call list, the call script." },
+        assigned_role_ids: roles, assigned_user_ids: users, metadata: json("Advanced", "List metadata.") } },
+    subject: choice("What goes on the list", "The project, or its contact alone.", ["project", "contact"], "project"),
+    per_day: { type: "boolean", title: "A new list each day", description: "Keeps one list per day, such as today's calls.", default: false },
+    reopen: { type: "boolean", title: "Put back if already worked", description: "false leaves an entry that was already worked as it is.", default: true },
+    title: template("Entry title", "What the person working the list sees for this entry.")
+  }, ["list"]) },
+  "lists.remove.v1": { title: "Remove from a list", category: "tasks", input_schema: schema({
+    list_key: template("List", "The list's key; empty removes from every list."),
+    subject: choice("What comes off", "The project, or its contact alone.", ["project", "contact"], "project")
+  }) },
   "contacts.startLead.v1": { title: "Start a lead for the contact", category: "pipeline", input_schema: schema({
     title: template("Lead title", "Defaults to the contact's address or name."),
     summary: longText("What it is for", "Shown on the new lead, such as Yearly gutter cleaning."),

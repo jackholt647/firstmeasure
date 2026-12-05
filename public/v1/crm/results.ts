@@ -42,6 +42,12 @@ export async function resultOutcomes(orgId: string, branchId = "default") {
 export async function recordResult(ctx: PlatformAuthContext, value: unknown) {
   const input = resultSchema.parse(value);
   if (!input.project_id && !input.entry_id && !input.node_id && !input.contact_id) throw badRequest("crm_result_target", "Name the project, contact or to-do the result is for.");
+  // An entry of a worklist or a flow list that was not worked by calling: the result is the project's (below), and the
+  // entry is done with it. A call, and every entry of a call list, takes the call list's own disposition path.
+  const listEntry = input.entry_id ? await (await import("../comms/call-lists.js")).readListEntry(ctx.orgId, input.entry_id) : null;
+  const listTouch = !!listEntry && listEntry.list_kind !== "call" && input.channel !== "call";
+  if (listTouch && !input.project_id && listEntry!.project_id) input.project_id = listEntry!.project_id;
+  if (listTouch && !input.contact_id && listEntry!.contact_id) input.contact_id = listEntry!.contact_id;
   const project = input.project_id ? await readDocument(ctx.orgId, "projects", input.project_id) : null;
   const branchId = text(object(project?.data).branch_id) || ctx.branchId || "default";
   const outcomes = await resultOutcomes(ctx.orgId, branchId);
@@ -51,7 +57,7 @@ export async function recordResult(ctx: PlatformAuthContext, value: unknown) {
   const actor = { actor_user_id: ctx.userId, actor_email: text(ctx.identity?.email || ctx.user?.email) };
   let path = "logged", detail: JsonObject = {};
 
-  if (input.entry_id) {
+  if (input.entry_id && !listTouch) {
     // A call-list row: the call list's own disposition path.
     const { recordCallListDisposition } = await import("../comms/call-lists.js");
     const callDisposition = ["voicemail", "no_answer"].includes(input.disposition) ? input.disposition : "answered";
@@ -94,6 +100,8 @@ export async function recordResult(ctx: PlatformAuthContext, value: unknown) {
   }
   await crmViewStore().prepare(`INSERT INTO crm_results(organization_id,id,project_id,contact_id,outcome_id,action,channel,note,follow_up_at,source_row,actor_user_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(ctx.orgId, id, input.project_id, input.contact_id, outcome.id, outcome.action, input.channel, input.note, input.follow_up_at, input.entry_id ? `entry:${input.entry_id}` : input.node_id ? `node:${input.node_id}` : "", ctx.userId, createdAt);
+  if (listTouch) await (await import("../comms/call-lists.js")).setListEntryState(ctx.orgId, input.entry_id, { state: "done", user_id: ctx.userId,
+    result: { result_id: id, disposition: input.disposition, outcome_id: outcome.id, action: outcome.action, channel: input.channel } });
   await emitWorkEvent({
     organization_id: ctx.orgId, branch_id: branchId, project_id: input.project_id || undefined,
     type: "crm.disposition.recorded", idempotency_key: `crm.disposition.recorded:${id}`,
