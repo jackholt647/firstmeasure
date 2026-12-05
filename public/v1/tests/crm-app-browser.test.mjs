@@ -139,6 +139,7 @@ window.PlatformAssistant={mountSurface(container,options){window.__agent=options
 <script src="/libraries/apps/crm/actions.js?v=test"></script>
 <script src="/libraries/list-actions/list-runner.js?v=test"></script>
 <script src="/libraries/list-actions/lists.js?v=test"></script>
+<script src="/libraries/stage-board/stage-board.js?v=test"></script>
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 
