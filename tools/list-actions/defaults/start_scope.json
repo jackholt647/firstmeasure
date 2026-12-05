@@ -1,0 +1,25 @@
+{
+  "id": "start_scope",
+  "label": {
+    "key": "list-actions.action_start_scope",
+    "fallback": "Start a scope"
+  },
+  "icon": "fa-diagram-project",
+  "group": "bulk",
+  "subjects": [
+    "project"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "start_scope"
+  },
+  "surfaces": {
+    "crm.selection": {
+      "priority": 30
+    },
+    "projects.selection": {
+      "priority": 130,
+      "more": true
+    }
+  }
+}

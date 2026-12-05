@@ -1,0 +1,36 @@
+{
+  "id": "move_stage",
+  "label": {
+    "key": "list-actions.action_move_stage",
+    "fallback": "Move to a stage"
+  },
+  "icon": "fa-arrow-right-arrow-left",
+  "description": {
+    "key": "list-actions.action_move_stage_tip",
+    "fallback": "Move every one to another stage."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "move_stage"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 130,
+      "more": true
+    },
+    "crm.selection": {
+      "priority": 110
+    },
+    "projects.stage": {
+      "priority": 130,
+      "more": true
+    },
+    "projects.selection": {
+      "priority": 50
+    }
+  }
+}

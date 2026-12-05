@@ -37,7 +37,8 @@ export async function organizationSlotChecks(orgId: string, slotId?: string): Pr
 export async function slotsForOrganization(orgId: string) {
   const defaults = Object.fromEntries(libraryEntries<SlotDefaults>(SLOT_DEFAULTS_KIND).map((entry) => [entry.id, entry.data.items]));
   const library = Object.fromEntries(libraryEntries<SlotLibraryOverlay>(SLOT_OVERLAY_KIND).map((entry) => [entry.id, { added: entry.data.added, changes: entry.data.changes }]));
-  const overlays = await readSlotOverlays(orgId);
+  // Rows that start `list_actions:` are list action menus kept in this store (docs/architecture/list-actions.md); they are not slots.
+  const overlays = Object.fromEntries(Object.entries(await readSlotOverlays(orgId)).filter(([id]) => !id.startsWith("list_actions:")));
   const revisions = Object.values(overlays).map((overlay) => `${overlay.slot}:${overlay.revision}`).join(",");
   return { version: `${libraryVersion()}:${revisions}`, declarations: declarationsForClient(), defaults, library, overlays };
 }

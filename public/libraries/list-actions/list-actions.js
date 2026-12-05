@@ -71,10 +71,10 @@
     }
     return catalogs.get(key);
   }
-  const emptyCatalog = () => ({ version: '', actions: [], menus: {}, can_edit: false });
+  const emptyCatalog = () => ({ version: '', actions: [], menus: {}, actions_revision: 0, can_edit: false });
   function normalizeCatalog(result){
     const value = obj(result);
-    return { version: text(value.version), actions: arr(value.actions).filter((a) => text(a?.id)), menus: obj(value.menus), can_edit: value.can_edit === true };
+    return { version: text(value.version), actions: arr(value.actions).filter((a) => text(a?.id)), menus: obj(value.menus), actions_revision: Number(value.actions_revision) || 0, can_edit: value.can_edit === true };
   }
   /** Tests and surfaces with their own data hand a catalog in instead of reading the route. */
   function setCatalog(orgId, catalog){ catalogs.set(text(orgId), Promise.resolve(normalizeCatalog(catalog))); redrawOpen(); }
@@ -359,8 +359,11 @@
       const catalog = await load(text(current.orgId) || currentOrg());
       if (turn !== sequence) return;
       const resolved = resolveMenu(catalog, current.surface, scopeOf(), { subjectTypes: current.subjectTypes });
-      const inline = resolved.main.slice(0, Number.isFinite(current.inline) ? current.inline : 5);
-      const rest = [...resolved.main.slice(inline.length), ...resolved.more];
+      // An action that takes a set number of subjects (merge: two) is in the bar only while that many are checked.
+      const fits = (a) => { const r = obj(a.count); return !(Number.isFinite(r.min) && n < r.min) && !(Number.isFinite(r.max) && n > r.max); };
+      const main = resolved.main.filter(fits);
+      const inline = main.slice(0, Number.isFinite(current.inline) ? current.inline : 5);
+      const rest = [...main.slice(inline.length), ...resolved.more.filter(fits)];
       const cls = esc(text(current.buttonClass) || 'fla-btn fla-small');
       const html = `<span class="fla-bar-count">${esc(L('selected', '{n} selected', { n }))}</span>${inline.map((a) => {
         const why = unavailable(a, n), label = labelText(a.label);
