@@ -1554,28 +1554,33 @@ export async function unreadSummary(orgId: string, userId: string, channelIds: s
 
 // --- search ---------------------------------------------------------------------
 
+/**
+ * Full-text search, best match first. `channelIds` restricts the search to those channels inside the query, before
+ * the limit, so results the caller may see are never crowded out by better-ranked matches in channels they may not.
+ */
 export async function searchMessageRecords(orgId: string, query: string, options: { channelIds?: string[] | null; limit?: number } = {}) {
   const db = getChannelsDatabase();
   const limit = Math.min(Math.max(Number(options.limit) || 20, 1), 100);
   const sanitized = query.replace(/["*]/g, " ").trim();
   if (!sanitized) return [];
+  const restricted = Array.isArray(options.channelIds);
+  if (restricted && !options.channelIds!.length) return [];
   const match = sanitized.split(/\s+/).map((term) => `"${term}"`).join(" ");
+  // The channel list travels as one JSON parameter, so a member of thousands of channels stays within bind limits.
+  const channels = restricted ? [JSON.stringify([...new Set(options.channelIds!)])] : [];
   const rows = (await db.prepare(`
     SELECT m.* FROM messages_fts f
     JOIN messages m ON m.id = f.message_id
     WHERE f.organization_id = ? AND messages_fts MATCH ? AND m.deleted_at IS NULL
+      ${restricted ? "AND m.channel_id IN (SELECT value FROM json_each(?))" : ""}
     ORDER BY rank
     LIMIT ?
   `, `WITH criteria AS (SELECT ?::text AS org, plainto_tsquery('simple', ?) AS term)
     SELECT m.* FROM messages_fts f JOIN messages m ON m.id=f.message_id CROSS JOIN criteria
     WHERE f.organization_id=criteria.org AND f.search_vector @@ criteria.term AND m.deleted_at IS NULL
-    ORDER BY ts_rank(f.search_vector, criteria.term) DESC, m.created_at DESC LIMIT ?`).all(orgId, match, limit * 5)) as JsonObject[];
-  let messages = rows.map(messageFromRow);
-  if (options.channelIds) {
-    const allowed = new Set(options.channelIds);
-    messages = messages.filter((message) => allowed.has(message.channel_id));
-  }
-  return messages.slice(0, limit);
+      ${restricted ? "AND m.channel_id IN (SELECT jsonb_array_elements_text(?::jsonb))" : ""}
+    ORDER BY ts_rank(f.search_vector, criteria.term) DESC, m.created_at DESC LIMIT ?`).all(orgId, match, ...channels, limit)) as JsonObject[];
+  return rows.map(messageFromRow);
 }
 
 export async function resetChannelsStorageForTests() {

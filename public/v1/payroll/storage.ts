@@ -714,11 +714,12 @@ function batchItemView(rowValue: unknown) {
 }
 
 const BATCH_READ_CHUNK = 500;
+type BatchItemEntry = ReturnType<typeof ledgerEntryView> & { allocation_cents: number };
+type BatchItem = ReturnType<typeof batchItemView> & { entries: BatchItemEntry[] };
 
 /** Items and their ledger entries for many pay runs in two queries per 500 ids, instead of one per run and per item. */
 async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof batchView>[]) {
-  type Entry = ReturnType<typeof ledgerEntryView> & { allocation_cents: number };
-  type Item = ReturnType<typeof batchItemView> & { entries: Entry[] };
+  type Item = BatchItem;
   const itemsByBatch = new Map<string, Item[]>();
   const itemsById = new Map<string, Item>();
   const batchIds = batches.map((batch) => batch.id);
@@ -764,7 +765,8 @@ export async function listPayrollBatches(orgId: string, options: JsonObject = {}
   const limit = Math.max(1, Math.min(500, Math.floor(Number(options.limit || 100))));
   params.push(limit, Math.max(0, Math.floor(Number(options.offset || 0))));
   const batches = (await getPayrollDatabase().prepare(`SELECT * FROM payroll_batches WHERE ${conditions.join(" AND ")} ORDER BY pay_date DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...params)).map(batchView);
-  return withPayrollBatchItems(orgId, options.headers_only === true ? [] : batches).then((full) => options.headers_only === true ? batches.map((batch) => ({ ...batch, items: [] as typeof full[number]["items"] })) : full);
+  if (options.headers_only === true) return batches.map((batch) => ({ ...batch, items: [] as BatchItem[] }));
+  return withPayrollBatchItems(orgId, batches);
 }
 
 export async function readPayrollBatchItem(orgId: string, batchId: string, itemId: string) {
