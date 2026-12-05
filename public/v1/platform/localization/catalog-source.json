@@ -1663,7 +1663,12 @@
       "format": "icu"
     },
     "m_6d3d932a0459b4": "To Do",
-    "m_3fe33cd11f8a29": "History"
+    "m_3fe33cd11f8a29": "History",
+    "m_fc289e92b6825b": "Drag to move · scroll or pinch to zoom",
+    "m_204b90c01248fc": "Photo crop area. Drag or use the arrow keys to move the photo, scroll or pinch to zoom.",
+    "m_acf282d479dddf": "Zoom out",
+    "m_a593d968057ce9": "Zoom in",
+    "m_f87546db2da642": "Crop profile photo"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -4193,7 +4198,14 @@
     "m_0521b08dbbdbae": "Money out",
     "m_da1f869d4dcc48": "Bills, material orders and payroll in this period: what was paid, and what is still to pay on its due date, delivery date or pay date.",
     "m_d15ad9c2396f7c": "Was due",
-    "m_46cb9f97edfd48": "Expected"
+    "m_46cb9f97edfd48": "Expected",
+    "m_27136d1254783a": "Open project",
+    "m_c5f8fe917b2dd4": {
+      "message": "Open {v17}",
+      "format": "icu"
+    },
+    "m_e17f9eaa3f43a2": "Current",
+    "m_99d8423a305b83": "Based on "
   },
   "firstmate-apps-manifest": {
     "m_1a8d3340c06415": "My Projects",
@@ -7125,7 +7137,245 @@
     "m_5edac2f8933450": "QuickBooks Payroll: employees",
     "m_f59ae134c0d8dd": "One row per employee and pay item.",
     "m_9ff2e21dcaf60e": "QuickBooks: contractor bills",
-    "m_3914b677cfab36": "Contractors as bills to vendors."
+    "m_3914b677cfab36": "Contractors as bills to vendors.",
+    "journey_perm_ok": "Tracking",
+    "journey_perm_ok_why": "Location is shared in the background while clocked in.",
+    "journey_perm_no_app": "No app",
+    "journey_perm_no_app_why": "They have not installed the FirstMate app on a phone, so there is no track. Clocking in from a browser or tablet records no location.",
+    "journey_perm_never": "Location never allowed",
+    "journey_perm_never_short": "Not allowed",
+    "journey_perm_never_why": "The app asked for their location and they have not allowed it, so nothing was recorded.",
+    "journey_perm_foreground": "Only while the app is open",
+    "journey_perm_foreground_short": "App open only",
+    "journey_perm_foreground_why": "Background location is denied, so the track stops whenever the app is closed or the phone is locked. Ask them to allow location \"All the time\".",
+    "journey_perm_denied": "Location turned off",
+    "journey_perm_denied_short": "Turned off",
+    "journey_perm_denied_why": "They turned off location for the app in their phone settings.",
+    "journey_perm_services": "Location services off",
+    "journey_perm_services_short": "Location off",
+    "journey_perm_services_why": "Location services were switched off on the phone, for every app.",
+    "journey_perm_tracking_off": "Tracking off",
+    "journey_perm_tracking_off_why": "Tracking was switched off on their phone, so nothing was recorded.",
+    "journey_perm_not_included": "Not included",
+    "journey_perm_not_included_why": "They are not included in location tracking.",
+    "journey_ev_clock_in": "Clocked in",
+    "journey_ev_clock_out": "Clocked out",
+    "journey_ev_break_start": "Started a break",
+    "journey_ev_break_end": "Ended a break",
+    "journey_ev_visit_start": "Arrived",
+    "journey_ev_visit_stop": "Left",
+    "journey_ev_note": "Note",
+    "journey_ev_photo": "Photos",
+    "journey_ev_checklist": "Checklist done",
+    "journey_ev_task": "Task done",
+    "journey_ev_receipt": "Receipt",
+    "journey_ev_payment": "Payment",
+    "journey_ev_permission": "Location permission changed",
+    "journey_located_device_acc": {
+      "message": "From the phone at that moment (within {m})",
+      "format": "icu"
+    },
+    "journey_located_device": "From the phone at that moment",
+    "journey_located_breadcrumb_acc": {
+      "message": "The nearest reading on their track (within {m})",
+      "format": "icu"
+    },
+    "journey_located_breadcrumb": "The nearest reading on their track",
+    "journey_located_project": "The project’s address: the phone gave no location",
+    "journey_located_none": "No location",
+    "journey_dur_min": {
+      "message": "{m} min",
+      "format": "icu"
+    },
+    "journey_dur_h_m": {
+      "message": "{h} h {m} m",
+      "format": "icu"
+    },
+    "journey_dur_h": {
+      "message": "{h} h",
+      "format": "icu"
+    },
+    "journey_dist_ft": {
+      "message": "{n} ft",
+      "format": "icu"
+    },
+    "journey_dist_mi": {
+      "message": "{n} mi",
+      "format": "icu"
+    },
+    "journey_dist_m": {
+      "message": "{n} m",
+      "format": "icu"
+    },
+    "journey_dist_km": {
+      "message": "{n} km",
+      "format": "icu"
+    },
+    "journey_tl_clock_in_at": {
+      "message": "Clocked in at {place}",
+      "format": "icu"
+    },
+    "journey_tl_clock_in": "Clocked in",
+    "journey_tl_break": "Break",
+    "journey_tl_clock_out_at": {
+      "message": "Clocked out at {place}",
+      "format": "icu"
+    },
+    "journey_tl_clock_out": "Clocked out",
+    "journey_tl_gap": {
+      "message": "No location for {d}",
+      "format": "icu"
+    },
+    "journey_tl_gap_why": "Phone off, no signal or the app was closed",
+    "journey_tl_walk_to": {
+      "message": "Walked {d} to {place}",
+      "format": "icu"
+    },
+    "journey_tl_walk": {
+      "message": "Walked {d}",
+      "format": "icu"
+    },
+    "journey_tl_drive_to": {
+      "message": "Drove {d} to {place}",
+      "format": "icu"
+    },
+    "journey_tl_drive": {
+      "message": "Drove {d}",
+      "format": "icu"
+    },
+    "journey_tl_straight": "Few readings: drawn as a straight line",
+    "journey_tl_on_site": {
+      "message": "On site at {place}",
+      "format": "icu"
+    },
+    "journey_tl_at_base": {
+      "message": "At {place}",
+      "format": "icu"
+    },
+    "journey_home_base": "the shop",
+    "journey_tl_stop_at": {
+      "message": "Stop at {place}",
+      "format": "icu"
+    },
+    "journey_tl_stop": "Stopped",
+    "journey_open_project": "Open project",
+    "journey_tl_receipt": {
+      "message": "Bought materials at {vendor}, {time}, {total}",
+      "format": "icu"
+    },
+    "journey_supplier": "a supplier",
+    "journey_open_receipt": "Receipt",
+    "journey_open": "Open",
+    "journey_timeline": "Timeline",
+    "journey_toggle_sheet": "Show or hide the timeline",
+    "journey_group": "Group",
+    "journey_groups": "Groups",
+    "journey_load_failed": "The day could not be loaded.",
+    "journey_prev_day": "Previous day",
+    "journey_day": "Day",
+    "journey_next_day": "Next day",
+    "journey_all_people": "Everyone",
+    "journey_all_groups": {
+      "message": "All {groups}",
+      "format": "icu"
+    },
+    "journey_all_branches": "All branches",
+    "journey_all_projects": "All projects",
+    "journey_clear": "Clear",
+    "journey_retry": "Try again",
+    "journey_loading": "Loading the day…",
+    "journey_disabled": "Location tracking is off",
+    "journey_disabled_text": "Your organization has not switched on location tracking for people on the clock. An administrator can turn it on in Settings.",
+    "journey_nobody": {
+      "message": "Nobody clocked in on {date}",
+      "format": "icu"
+    },
+    "journey_nobody_text": "Pick another day.",
+    "journey_no_match": "Nobody matches these filters",
+    "journey_no_tracks": {
+      "message": "No tracks on {date}",
+      "format": "icu"
+    },
+    "journey_no_tracks_text": "Nobody shown was tracked: the timeline says why for each person.",
+    "journey_map_failed": "The map could not be loaded.",
+    "journey_map_failed_text": "The timeline still shows the day.",
+    "journey_legend": "Legend",
+    "journey_change_color": {
+      "message": "Change the {group} color",
+      "format": "icu"
+    },
+    "journey_color_of": {
+      "message": "Color of {name}",
+      "format": "icu"
+    },
+    "journey_no_group": {
+      "message": "No {group}",
+      "format": "icu"
+    },
+    "journey_lines": "Lines",
+    "journey_line_solid_roads": "Route from the phone’s readings, along roads",
+    "journey_line_solid": "Route from the phone’s readings",
+    "journey_line_dashed": "Few readings: joined with a straight line",
+    "journey_line_dotted": "No location: phone off, no signal or permission",
+    "journey_people_one": "1 person",
+    "journey_people_count": {
+      "message": "{n} people",
+      "format": "icu"
+    },
+    "journey_now": "now",
+    "journey_moving": {
+      "message": "{d} moving",
+      "format": "icu"
+    },
+    "journey_no_shift": "No shift on this day.",
+    "journey_replay": "Replay the day",
+    "journey_whole_day": "Whole day",
+    "journey_pause": "Pause",
+    "journey_play": "Replay the day",
+    "journey_all_day": "All day",
+    "journey_stack_people": {
+      "message": "{n} people here",
+      "format": "icu"
+    },
+    "journey_stack_items": {
+      "message": "{n} here",
+      "format": "icu"
+    },
+    "journey_close": "Close",
+    "journey_stop": "Stop",
+    "journey_gap_label": {
+      "message": "No location {d}",
+      "format": "icu"
+    },
+    "journey_who_lost": {
+      "message": "{name}: last seen {time}",
+      "format": "icu"
+    },
+    "journey_not_seen": "Not seen here",
+    "journey_geofence": {
+      "message": "Arrival circle {m}",
+      "format": "icu"
+    },
+    "journey_happened_here": "Here today",
+    "journey_who_still": {
+      "message": "Stopped since {time}",
+      "format": "icu"
+    },
+    "journey_who_moving": {
+      "message": "Moving at {time}",
+      "format": "icu"
+    },
+    "journey_method_straight": "Few readings here, so this is a straight line between them, not the road taken.",
+    "journey_method_roads": "Readings matched to the roads.",
+    "journey_method_smoothed": "Readings smoothed into a path.",
+    "journey_walked": "Walked",
+    "journey_drove": "Drove",
+    "journey_color_failed": "The color was not saved",
+    "journey_show_as": "Show as",
+    "journey_list": "List",
+    "journey_map": "Map",
+    "journey_route_of": "Where they went",
+    "journey_route_tip": "Map of where they went on this shift."
   },
   "photos": {
     "m_fc54001a0cc000": "Receipts",
@@ -7470,6 +7720,10 @@
     "slot_gallery_upload": "Upload",
     "m_b5dd71a2253a52": {
       "message": "Open project: {v3}",
+      "format": "icu"
+    },
+    "m_9d9046b4248149": {
+      "message": "Remove {v0}",
       "format": "icu"
     }
   },
@@ -21060,7 +21314,7 @@
     "department_requirement": "Staffing departments must also be selected for this appointment.",
     "appointment_booking_pending": "This booking is still being saved. Refresh the calendar before trying again.",
     "not_project_conversation": "Only project conversations can be transferred.",
-    "agent_busy": "Wait for the current agent action to finish before transferring.",
+    "agent_busy": "Wait for the current agent action to finish before moving the conversation.",
     "agent_disabled": "The assistant is turned off for this company.",
     "invalid_channel_recap": "Automatic recaps are only available in channel assistant conversations.",
     "channel_context_requires_user": "Open this channel conversation while signed in.",
@@ -22268,7 +22522,22 @@
     "feedback_user": "A signed-in user is required to work with Feedback.",
     "suite_copy": "The launch was removed while it was being copied.",
     "stats_offset_invalid": "previous_period needs a period (not all_time).",
-    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100."
+    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100.",
+    "conversation_place_invalid": "Choose portal, a project (project_id) or a contact (contact_id).",
+    "conversation_not_yours": "Only your own conversations can move.",
+    "conversation_not_movable": "This conversation belongs to its workspace and stays there.",
+    "message_empty": "A comment needs text, a GIF or an attachment.",
+    "document_busy": "This document is being prepared. Try again in a moment.",
+    "document_lock_lost": "This document took too long to prepare and was released. Try again.",
+    "invalid_schedule_range": "from and until must be dates, with until after from.",
+    "project_card_copy": "This copy of the project is a list card and cannot be saved. Read the project and save that.",
+    "overview_layout_person": "An overview layout belongs to a person; ask as them.",
+    "collection_not_listed": "This collection has no paged list.",
+    "suite_not_copy": "This launch is not a copy of a master.",
+    "suite_copy_not_running": "This copy is not running.",
+    "suite_copy_not_stopped": "Only a stopped copy is resumed.",
+    "stats_order_by_invalid": "order_by orders groups: give group_by and no time bucket.",
+    "stats_rollup_invalid": "rollup is avg, sum, min, max, median or count."
   },
   "notifications": {
     "document_greeting": {
@@ -24371,5 +24640,8 @@
       "format": "icu"
     },
     "m_6e4c87d6b652fd": "Esc"
+  },
+  "project-overview": {
+    "m_48e068bcfcdee1": "&nbsp;"
   }
 }

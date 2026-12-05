@@ -170,6 +170,7 @@
   "libraries/apps/partners/share-dialog.js",
   "libraries/apps/partners/shared-list.js",
   "libraries/apps/payroll/app.js",
+  "libraries/apps/payroll/journey-map.js",
   "libraries/apps/payroll/my-pay.js",
   "libraries/apps/people/app-grid.js",
   "libraries/apps/people/branches.js",
