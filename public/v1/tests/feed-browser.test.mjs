@@ -11,6 +11,10 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   await page.route('http://feed.test/**',r=>r.fulfill({contentType:r.request().url().endsWith('.svg')?'image/svg+xml':'text/html',body:r.request().url().endsWith('.svg')?'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#87a5b8"/><path d="M0 430L350 80L650 380L900 180V600H0" fill="#365d71"/></svg>':'<html><body></body></html>'}));
   await page.route('http://feed.test/libraries/gif-picker/giphy-sdk.js*',r=>r.fulfill({contentType:'text/javascript',body:`export class GiphyFetch { constructor(key){this.key=key} async trending(){return {data:[]}} async search(){return {data:[]}} } export function renderGrid(options,container){const button=document.createElement('button');button.type='button';button.textContent='Choose birthday GIF';button.onclick=event=>options.onGifClick({id:'birthday123',title:'Birthday GIF',images:{fixed_width:{url:'https://media1.giphy.com/media/birthday123/giphy.gif',width:'200',height:'150'}}},event);container.append(button);return()=>button.remove();}`}));
   await page.route('http://feed.test/libraries/platform-widgets/pickers.js*',async r=>r.fulfill({contentType:'text/javascript',body:await readFile(process.env.PICKERS_BROWSER_SCRIPT || new URL('../../libraries/platform-widgets/pickers.js',import.meta.url),'utf8')}));
+  // GP-519: the Shown menu's presets come from the config library.
+  await page.route('http://feed.test/v1/config-library/read/feed_view_preset',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({entries:[
+   {id:'all',data:{label:{key:'feed_preset_all',text:'Everything'},icon:'fa-layer-group',order:10,activity:['payments','documents','engagement','calls','messages','media','uploads','project','scheduling','field']}},
+   {id:'media',data:{label:{key:'feed_preset_media',text:'Photos & videos'},icon:'fa-images',order:20,activity:['media']}}]})}));
   await page.route('http://feed.test/missing-thumb.svg',r=>r.fulfill({status:404,body:'Thumbnail not generated'}));
   await page.goto('http://feed.test/');
   await page.setContent('<main id="feed" style="height:830px;margin:25px"></main>');
@@ -62,6 +66,27 @@ test('feed layouts, upload collages, comments, reactions and mobile controls',as
   assert.equal(await mediaTile.locator('.pf-tile-actor strong').textContent(),'Sam Rivera');
   assert.equal(await mediaTile.locator('.pf-tile-customer').textContent(),'Oak Street renovation');
   assert.equal(await mediaTile.locator('.pf-tile-address').textContent(),'104 Oak Street');
+  // GP-519: a preset turns on only its kinds of activity; Customize changes what it shows, saved in the person's preferences.
+  await page.evaluate(()=>{window.Portal.currentUser={identity:{preferences:{}}};window.prefPatches=[];window.PlatformAPI.preferences={patch:async patch=>{window.prefPatches.push(patch);return {ok:true};}};});
+  await page.locator('[data-feed-shown]').click();
+  await page.locator('[data-feed-preset="media"]').click();
+  const shownActivity=()=>page.locator('[data-feed-filter-group="activity"][aria-pressed="true"]').evaluateAll(b=>b.map(e=>e.dataset.feedFilterId));
+  assert.deepEqual(await shownActivity(),['media'],'a preset shows only its kinds of activity');
+  assert.equal(await page.locator('.pf-preset.active').getAttribute('data-feed-preset'),'media');
+  await page.locator('[data-feed-preset-customize]').click();
+  await page.locator('[data-feed-filter-id="uploads"]').click();
+  await page.waitForFunction(()=>window.prefPatches.length===1);
+  assert.deepEqual(await page.evaluate(()=>window.prefPatches[0]),{feed_presets:{media:['media','uploads']}});
+  assert.equal(await page.locator('.pf-preset.active').getAttribute('data-feed-preset'),'media','the preset being customized stays selected');
+  await page.locator('[data-feed-filter-id="media"]').click();await page.locator('[data-feed-filter-id="uploads"]').click();
+  assert.deepEqual(await shownActivity(),['uploads'],'a preset keeps at least one kind of activity');
+  await page.locator('[data-feed-preset-reset]').click();
+  await page.waitForFunction(()=>window.prefPatches.at(-1)?.feed_presets?.media===null);
+  assert.deepEqual(await shownActivity(),['media'],'Reset takes the preset back to its default');
+  await page.locator('[data-feed-preset-done]').click();
+  await page.locator('[data-feed-preset="all"]').click();
+  assert.equal((await shownActivity()).length,10);
+  await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Small tiles',exact:true}).click();
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.pf-feed-grid')).gridTemplateColumns.split(' ').length===8);
   await page.waitForFunction(()=>document.querySelector('.pf-feed-note-card'));
