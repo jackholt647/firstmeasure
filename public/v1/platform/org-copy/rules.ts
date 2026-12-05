@@ -10,6 +10,9 @@
  *   the copy is rewritten with the same mapping, as is the organization id; `fresh` names more columns to treat so (a
  *   column of a key that spans several columns). `then` names a step for rows that hold more
  *   than plain data (revision chains, signing ledger, stored objects).
+ *   `settle` is for a table that is both history and a queue: a row still waiting to run or send in the source (its
+ *   `column` holds one of `open`) arrives in the copy finished (`to`), with the `set` columns written (`:source` is
+ *   the source organization's id), so the copy shows what its source had and runs or sends none of it again.
  * - `skip`: not copied, with the reason: credentials, sessions, tokens, provider and processor state, live state,
  *   pending deliveries, usage and billing, recordings of people. Rows with an organization column are still removed
  *   when a copy is deleted.
@@ -17,8 +20,10 @@
  * - `global`: platform-wide; it holds no organization's rows.
  */
 
+export type Settle = { column: string; open: string[]; to: string; set?: Record<string, string | null> };
+
 export type TableRule =
-  | { copy: "copy"; where?: string; then?: "document_revisions" | "document_revision_heads" | "signing_ledger"; fresh?: string[]; note?: string }
+  | { copy: "copy"; where?: string; then?: "document_revisions" | "document_revision_heads" | "signing_ledger"; fresh?: string[]; settle?: Settle; note?: string }
   | { copy: "skip"; why: string }
   | { copy: "unsupported"; why: string; where?: string }
   | { copy: "global"; why: string };
@@ -89,6 +94,9 @@ export const TABLE_RULES: Record<string, TableRule> = {
 
   // Work, scopes, automations, history.
   ...group(copy(), ["work_plans", "work_nodes", "work_events", "work_automation_executions", "scope_templates", "scope_template_versions", "organization_scope_settings", "automation_cron_state", "scope_agent_threads", "scope_agent_messages", "project_changes", "generation_runs", "flow_versions", "flow_heads", "flow_runs", "flow_run_events", "publication_action_receipts", "publication_binding_captures", "lead_deliveries", "guided_progress", "guided_events", "signup_journeys", "signup_journey_events", "edit_mode_changesets", "edit_mode_changeset_targets", "edit_mode_drafts", "ui_overlays", "config_library_initial_states"]),
+  // The event history is also the automation queue: an event the source had not run yet would run in every copy.
+  work_events: { copy: "copy", settle: { column: "status", open: ["pending", "processing"], to: "skipped", set: { error: "Copied from :source: not run in the copy.", lease_owner: null, lease_until: null } },
+    note: "Events waiting or being processed in the source arrive skipped, so the copy's worker replays nothing; finished, skipped and failed events are copied as they are." },
   work_dependencies: { copy: "copy", where: "node_id IN (SELECT id FROM work_nodes WHERE organization_id = :org)" },
 
   // People, assignees, workforce, payroll, equipment, training.
@@ -111,7 +119,10 @@ export const TABLE_RULES: Record<string, TableRule> = {
   ...group(copy(), ["communication_conversations", "communication_messages", "communication_events", "communication_sms_consents", "communication_sms_consent_events", "communication_sender_identities", "customer_calls", "customer_call_legs", "customer_call_events", "customer_call_departments", "customer_call_claims", "customer_call_artifacts", "customer_communication_workflow", "customer_communication_read_markers", "comms_agent_threads", "comms_agent_messages", "comms_auto_replies", "comms_templates", "chat_visitors", "chat_conversation_state", "chat_read_state"]),
   // A delivery is found by the provider's message id across every organization (a unique index on provider and that
   // id, on databases that still hold the older index), so the copy's deliveries get new ones.
-  communication_deliveries: { copy: "copy", fresh: ["provider_message_id"], note: "Provider message ids are unique across organizations." },
+  communication_deliveries: { copy: "copy", fresh: ["provider_message_id"],
+    settle: { column: "status", open: ["queued", "scheduled", "retry_pending", "group_pending", "cancel_pending", "submitting", "cancelling"], to: "failed",
+      set: { error_json: '{"code":"copied_not_sent","message":"Copied from :source: not sent from the copy."}', lease_owner: "", lease_until: null, next_attempt_at: null } },
+    note: "Provider message ids are unique across organizations. A text still waiting to be sent, scheduled or cancelled in the source arrives failed: the copy's delivery worker would otherwise send it to the customer again." },
   ...group({ copy: "skip", why: WHY.provider } as TableRule, ["messaging_organizations", "messaging_phone_number_ownership", "messaging_provider_operations", "sms_compliance_profiles", "email_tenants", "customer_voice_resources", "customer_call_operations", "phone_tracking_sessions", "phone_tracking_call_index", "phone_broadcast_recipients"]),
   ...group({ copy: "skip", why: WHY.usage } as TableRule, ["communication_usage_events", "communication_billing_commitments", "customer_voice_usage", "chat_ai_usage_events", "platform_billing_records", "platform_billing_usage", "platform_billing_sms_reservations"]),
   customer_call_jobs: { copy: "skip", why: WHY.pending },
@@ -134,6 +145,9 @@ export const TABLE_RULES: Record<string, TableRule> = {
 
   // Notifications.
   ...group(copy(), ["notification_rules", "notification_rule_outputs", "notification_rule_tombstones", "notification_rule_history", "notification_rule_samples", "notification_personal_configurations", "notification_organization_defaults", "notification_organization_locks", "notification_configuration_history", "notification_occurrences", "notification_recipients"]),
+  // A notification the source had not worked out yet would be worked out, and sent, for every copy's people.
+  notification_occurrences: { copy: "copy", settle: { column: "state", open: ["pending"], to: "materialized" }, note: "An occurrence not yet turned into recipients in the source arrives as done." },
+  notification_recipients: { copy: "copy", settle: { column: "state", open: ["pending", "evaluating"], to: "cancelled", set: { token: "", lease_until: "" } }, note: "A recipient not yet decided in the source arrives cancelled, so nothing is delivered from the copy." },
   ...group({ copy: "skip", why: "Delivered notifications and how they were grouped: what reached the source's people." } as TableRule, ["notification_deliveries", "notification_groups", "notification_group_members"]),
 
   // Appointments: customer-facing links and holds.
