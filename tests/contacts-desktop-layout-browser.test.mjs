@@ -23,12 +23,13 @@ const PORTAL_STUB = `
     navigation:{ read:() => ({ ...window.__route }), push(){}, replace(){}, backOrClose(){}, registerHandler(){ return () => {}; }, registerSchema(){} }
   };
   const people = ['Alexis Holloway','Avery Kelly','Blair Pruitt','Cameron Price'];
-  const contacts = people.map((name, index) => ({ id:'contact_' + index, name, email:name.toLowerCase().replace(' ', '.') + '.1170@example.com', phone:'513-555-11' + (70 + index) }));
+  const contacts = people.map((name, index) => ({ id:'contact_' + index, name, email:name.toLowerCase().replace(' ', '.') + '.1170@example.com', phone:'(513) 555-11' + (70 + index), ...(index === 1 ? { profile_media_id:'media_photo' } : {}) }));
   const documents = [];
   people.forEach((name, index) => { for (let n = 0; n < index + 1; n += 1) documents.push({ id:'project_' + index + '_' + n, data:{ title:name.split(' ')[1] + ' — Roof replacement ' + n, address:(417 + n) + ' McAlpin Avenue, Cincinnati, OH 45220', contacts:[{ id:'contact_' + index }] } }); });
   window.PlatformAPI = {
     projects:{ list:async () => ({ documents }) },
-    contacts:{ listAll:async () => contacts, settings:async () => ({ settings:{ tags:[] } }) }
+    contacts:{ listAll:async () => contacts, settings:async () => ({ settings:{ tags:[] } }) },
+    media:{ thumbnailUrl:(org, id, size) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + (size || 800) + '" height="' + (size || 800) + '"><rect width="100%" height="100%" fill="#d93025"/></svg>') }
   };`;
 
 async function open(browser, view, panelWidth){
@@ -93,6 +94,14 @@ test('desktop tiles: two columns at the reporter width, projects as a short list
     assert.ok(tiles.columns >= 2, `at least two columns (got ${tiles.columns})`);
     assert.deepEqual(tiles.rows, [1, 2, 3, 3], 'up to three entries, no empty placeholders');
     assert.match(tiles.more, /2 more/);
+    // GP-571: one avatar (the profile photo when there is one, never a second big picture) and the whole phone number.
+    const faces = await page.evaluate(() => [...document.querySelectorAll('.ct-card')].map((card) => {
+      const phone = card.querySelector('.ct-card-phone'), avatar = card.querySelector('.ct-avatar').getBoundingClientRect();
+      return { images: card.querySelectorAll('img').length, photo: !!card.querySelector('img.ct-avatar-photo'), avatar: Math.round(avatar.width), phoneCut: phone.scrollWidth > phone.clientWidth || phone.getBoundingClientRect().right > card.getBoundingClientRect().right };
+    }));
+    assert.deepEqual(faces.map((face) => face.images), [0, 1, 0, 0], 'only the avatar is a picture');
+    assert.equal(faces[1].photo, true, 'the profile photo is the avatar');
+    for (const face of faces) { assert.ok(face.avatar >= 44, `avatar ${face.avatar}px`); assert.equal(face.phoneCut, false, 'the phone number is not cut off'); }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
