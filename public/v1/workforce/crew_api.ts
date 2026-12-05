@@ -86,6 +86,7 @@ import {
 } from "./crew_storage.js";
 import { normalizePortalSignature } from "../platform/portal_signatures.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
+import { trackingStateFor } from "../assignee-tracking/service.js";
 import { generateChecklistDocument } from "./checklist-documents.js";
 
 type CrewActor = {
@@ -1749,7 +1750,9 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const body = requestBody(request);
     const result = (await performCrewTimeClockAction(orgId, actor.ctx.userId, body.action, clockActionMetadata(request, body.metadata)));
     await emitTimeClockWorkEvent(orgId, actor.ctx.userId, cleanText(result.action), result);
-    return { ok: true, ...result };
+    // What the phone's location tracker should do now (docs/architecture/assignee-tracking.md).
+    const tracking = await trackingStateFor(orgId, actor.ctx.userId).catch(() => null);
+    return { ok: true, ...result, tracking };
   });
 
   app.get("/organizations/:orgId/crew/projects/:projectId", async (request) => {

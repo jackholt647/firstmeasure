@@ -57,6 +57,9 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: "platform-billing", interval: 3600000, run: async () => (await import("../platform-billing/metering.js")).sweepBilling() },
   // Projects with an address and no point yet (projects/location.ts); the first run after a start fills in old ones.
   { name: "project-locations", interval: 3600000, run: async () => (await import("../projects/location.js")).sweepProjectLocations() },
+  { name: "assignee-tracking-retention", interval: 86400000, run: async () => (await import("../assignee-tracking/service.js")).purgeExpiredTracking() },
+  // Drives of shifts that closed lately, snapped to roads once and stored (assignee-tracking/snap.ts).
+  { name: "assignee-tracking-snap", interval: 600000, run: async () => (await import("../assignee-tracking/snap.js")).snapRecentShifts() },
   { name: "session-replay-archive", interval: 3600000, run: async () => (await import("../session-replay/archive.js")).runScheduledReplayArchive() },
   { name: "payroll-outbox", interval: 2000, run: () => payroll.drainPayrollWorkEvents() },
   { name: "work-scheduler", interval: 5000, run: () => work.runWorkSchedulerTick() },

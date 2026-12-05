@@ -523,6 +523,13 @@ names a measurement schema. Evaluation is deterministic and leaves a line
 unresolved rather than pricing it at zero; an agent may author a sheet but never
 computes pay. Run `tests/labor-pay-sheets.test.ts` and `tests/pay-sheets-editor-browser.test.mjs` for changes here.
 
+Read [assignee location tracking](docs/architecture/assignee-tracking.md) before
+changing what the phone app records, the time clock's `tracking` answer, or the
+Timesheets map. Locations are kept only inside a person's shifts and only while
+the organization's `payroll.location_tracking` switch is on; the day view reads
+and never writes (road snapping is a worker task). Run
+`tests/assignee-tracking.test.ts` for changes here.
+
 Read [pay rules](docs/architecture/pay-rules.md) before changing how anyone is
 paid, payroll earnings, pay runs or time clock pay. Earnings are derived: a pay
 rule declares its inputs as selections over published data, runs in the sandbox

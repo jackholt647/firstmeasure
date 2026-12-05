@@ -136,6 +136,20 @@ point, the browser geocoder and its cache can go.
 
 **Why it can wait.** Organizations have hundreds of projects, and with points stored the map draws them all at once.
 
+## The tracking day reads every project and receipt
+
+**Today.** `GET /v1/payroll/organizations/:orgId/tracking/day` (`public/v1/assignee-tracking/service.ts`) lists every
+project of the organization to find each person's assignments and nearby geofences, and every receipt to find the ones
+captured that day; geofences are checked against every fifth kept fix. Action points come from `work_events` by actor
+and time, which has no index on (organization, actor, created_at).
+
+**Where the change goes.** Ask the schedule for the day's assigned work (it has a date index), keep a spatial index of
+project points (a geohash column) to find fences near a track, read receipts by uploader and date, and add a
+`work_events (organization_id, actor_user_id, created_at)` index. The day stays the same.
+
+**Why it can wait.** It runs only when someone opens the map, organizations have hundreds of projects, and a day has a
+few thousand fixes per person.
+
 ## Project locations sweep reads every project
 
 **Today.** The platform worker's `project-locations` task (`sweepProjectLocations` in `public/v1/projects/location.ts`)
