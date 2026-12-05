@@ -94,7 +94,7 @@ test("a fully set up roofing company: two departments, a Sales board and a board
     [["scopes.activateTemplate.v1", "demo_roofing", "Roofing"], ["scopes.activateTemplate.v1", "demo_gutters", "Gutters"], ["scopes.activateTemplate.v1", "demo_siding", "Siding"]]);
   for (const id of ["demo_roofing", "demo_gutters", "demo_siding"]) {
     const board = (await scopes.readScopeTemplate(org, "default", id)) as any;
-    assert.deepEqual([templateCategoryIds(board.definition), board.definition.work_plan.root_nodes[0].children.map((s: any) => s.title)], [["production"], ["Materials", "Scheduled", "In production", "Completed", "Closed out"]]);
+    assert.deepEqual([templateCategoryIds(board.definition), board.definition.work_plan.root_nodes[0].children.map((s: any) => s.title)], [["production"], ["Pre-production", "Scheduled", "In production", "Completed", "Closed out"]]);
   }
   assert.deepEqual(Object.keys(company.stages), Object.keys(DEMO_STAGES));
   const { readIntakeRouting } = await import("../scopes/router.js");
