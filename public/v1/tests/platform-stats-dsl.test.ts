@@ -83,6 +83,10 @@ test("stats DSL answers out-of-distribution requests: crews, rolling windows, of
   await store.replaceRecords(org, "call", [{ record_id: "c1", project_id: "p1", type: "outbound", occurred_at: "2026-11-30T10:03:00.000Z" }], "test");
   assert.equal(Math.round((await run({ agg: "avg", measure: "minutes_to_first_contact", filters: [{ field: "project_id", op: "eq", value: "p1" }], time: { preset: "all_time" } }))[0]!.value!), 3);
   assert.equal((await run({ source: "assignments", agg: "sum", measure: "project_call_count", filters: [{ field: "assignee_id", op: "eq", value: "user_mia" }], time: { preset: "all_time" } }))[0]!.value, 1);
+  // order_by + limit picks the latest groups; rollup turns the groups into one number.
+  const latest = await run({ agg: "sum", measure: "contract_cents", group_by: "project_id", order_by: { field: "sold_at", dir: "desc" }, filters: [{ field: "sold_at", op: "is_set" }], limit: 2, time: { preset: "all_time" } });
+  assert.deepEqual(latest.map((row) => row.group), ["p2", "p1"]);
+  assert.equal((await run({ agg: "sum", measure: "contract_cents", group_by: "project_id", order_by: { field: "sold_at", dir: "desc" }, filters: [{ field: "sold_at", op: "is_set" }], limit: 2, rollup: "avg", time: { preset: "all_time" } }))[0]!.value, 2_000);
   // New project columns.
   assert.equal((await run({ agg: "count", group_by: "city", time: { preset: "all_time" } }))[0]!.group, "Cincinnati");
   // A rebuilt kind replaces its rows; an unknown source or field is refused with what exists.

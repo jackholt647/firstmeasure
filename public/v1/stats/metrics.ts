@@ -180,10 +180,15 @@ function projectMilestoneFields(prefix: string): FieldDef[] {
     { key: "message_count", sql: count("message"), kind: "measure", label: "Texts and emails", description: "Texts and emails on the project" },
     { key: "photo_count", sql: count("media"), kind: "measure", label: "Photos", description: "Photos and files on the project" },
     { key: "document_count", sql: count("document"), kind: "measure", label: "Documents", description: "Documents made on the project" },
-    { key: "visit_count", sql: count("schedule", "r2.status <> 'canceled'"), kind: "measure", label: "Visits / trips", description: "Schedule events (not canceled) on the project: more than 1 after the sale = return trips" },
+    { key: "visit_count", sql: count("schedule", "r2.status <> 'canceled'"), kind: "measure", label: "Visits", description: "Schedule events (not canceled) on the project, sales appointments included" },
+    { key: "work_visit_count", sql: count("schedule", `r2.status <> 'canceled' AND ${outer("sold_at")} IS NOT NULL AND r2.occurred_at >= ${outer("sold_at")}`), kind: "measure", label: "Work trips", description: "Schedule events (not canceled) on or after the sale: more than 1 = a return trip" },
     { key: "canceled_event_count", sql: count("schedule", "r2.status = 'canceled'"), kind: "measure", label: "Canceled appointments", description: "Schedule events canceled on the project (no-shows and cancellations)" },
     {
-      key: "touches_before_sale", kind: "measure", label: "Touches before sale", description: "Activity events logged on the project before it was sold (all of them while unsold)",
+      key: "touches_before_sale", kind: "measure", label: "Customer touches before sale", description: "Calls, outbound texts and emails, and appointments with the customer before the sale (all of them while unsold)",
+      sql: records("COUNT(*)", `((r2.kind = 'call') OR (r2.kind = 'message' AND ${direction} = 'outbound') OR (r2.kind = 'schedule' AND r2.status <> 'canceled')) AND (${outer("sold_at")} IS NULL OR r2.occurred_at < ${outer("sold_at")})`)
+    },
+    {
+      key: "activity_before_sale", kind: "measure", label: "Activity before sale", description: "Every activity event logged on the project (notes, documents, stage work, ...) before the sale",
       sql: `(SELECT COUNT(*) FROM stats_events e2 WHERE e2.organization_id = ${outer("organization_id")} AND e2.project_id = ${outer("project_id")} AND e2.visibility = 'activity' AND (${outer("sold_at")} IS NULL OR e2.created_at < ${outer("sold_at")}))`
     },
     {
@@ -747,6 +752,15 @@ function compileMetric(orgId: string, spec: JsonObject, now: Date, context: Quer
 
   compileFilters(spec.filters, source, where, params, joins, context.tzMinutes);
 
+  // order_by: groups ordered by a field ("the last 20 jobs closed": group_by project_id, order_by completed_at desc, limit 20).
+  const orderBy = asObject(spec.order_by);
+  let orderSql = "";
+  if (cleanText(orderBy.field)) {
+    if (!groupKey || bucket) throw badRequest("stats_order_by_invalid", "order_by orders groups: give group_by and no time bucket.");
+    const field = resolveField(cleanText(orderBy.field), source);
+    if (field.join) joins.add(field.join);
+    orderSql = `MAX(${field.sql}) ${cleanText(orderBy.dir).toLowerCase() === "asc" ? "ASC" : "DESC"}`;
+  }
   const projectJoin = (left: string) => ` LEFT JOIN stats_projects p ON p.organization_id = ${left}.organization_id AND p.project_id = ${left}.project_id`;
   const from = source === "events"
     ? `stats_events e${joins.has("project") ? projectJoin("e") : ""}`
@@ -766,7 +780,7 @@ function compileMetric(orgId: string, spec: JsonObject, now: Date, context: Quer
 
   select.push(`${aggSql} AS value`, "COUNT(*) AS row_count");
 
-  const order = sortKey === "value_asc" ? "value ASC"
+  const order = orderSql ? orderSql : sortKey === "value_asc" ? "value ASC"
     : sortKey === "group_asc" ? (groupBy.includes("grp") ? "grp ASC" : "value DESC")
       : sortKey === "bucket_asc" ? (groupBy.length ? groupBy.join(", ") : "value DESC")
         : groupBy.length ? "value DESC" : "";
@@ -1172,6 +1186,24 @@ export async function executeMetricSpec(orgId: string, specValue: unknown, now =
     ? { structure: structureOrContext as OrganizationStructure }
     : (structureOrContext as ExecuteContext) || {};
   const spec = asObject(specValue);
+  // rollup: the rows (groups) as one number per bucket: the average of each job's margin, the sum of a formula's rows.
+  const rollup = cleanText(spec.rollup);
+  if (rollup) {
+    if (!["avg", "sum", "min", "max", "median", "count"].includes(rollup)) throw badRequest("stats_rollup_invalid", "rollup is avg, sum, min, max, median or count.");
+    const { rollup: _rollup, ...inner } = spec;
+    const rows = await executeMetricSpec(orgId, inner, now, context);
+    const buckets = new Map<string, number[]>();
+    for (const row of rows) if (row.value !== null) buckets.set(cleanText(row.bucket), [...(buckets.get(cleanText(row.bucket)) || []), row.value]);
+    const bucketed = rows.some((row) => row.bucket !== undefined);
+    const keys = bucketed ? [...new Set(rows.map((row) => cleanText(row.bucket)))].sort() : [""];
+    return keys.map((key) => {
+      const values = buckets.get(key) || [];
+      const total = values.reduce((sum, value) => sum + value, 0);
+      const value = rollup === "count" ? values.length : !values.length ? (rollup === "sum" ? 0 : null)
+        : rollup === "sum" ? total : rollup === "avg" ? total / values.length : rollup === "min" ? Math.min(...values) : rollup === "max" ? Math.max(...values) : percentileOf(values, 50);
+      return { ...(bucketed ? { bucket: key } : {}), value, row_count: values.length };
+    });
+  }
   if (cleanText(spec.formula)) {
     const inputs = asObject(spec.inputs);
     const names = Object.keys(inputs).slice(0, 8);
@@ -1260,6 +1292,7 @@ export async function executeMetricSpec(orgId: string, specValue: unknown, now =
 // Validates a spec without running it (used before saving views).
 export function validateMetricSpec(specValue: unknown) {
   const spec = asObject(specValue);
+  if (cleanText(spec.rollup) && !["avg", "sum", "min", "max", "median", "count"].includes(cleanText(spec.rollup))) throw badRequest("stats_rollup_invalid", "rollup is avg, sum, min, max, median or count.");
   if (cleanText(spec.formula)) {
     const inputs = asObject(spec.inputs);
     const names = Object.keys(inputs);

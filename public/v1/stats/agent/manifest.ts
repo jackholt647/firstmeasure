@@ -56,6 +56,8 @@ A metric spec is a JSON object:
   "rolling": 7, "rolling_agg": "sum|avg",   // trailing window over the buckets (a rolling 7-day average: bucket day, rolling 7, rolling_agg avg)
   "share": "total",                         // each group as a percent of its bucket's total ("split" = within each group)
   "sort": "value_desc" | "value_asc" | "group_asc" | "bucket_asc",
+  "order_by": { "field": "completed_at", "dir": "desc" },   // order groups by a field: the last 20 jobs closed = group_by project_id + order_by + limit 20
+  "rollup": "avg" | "sum" | "min" | "max" | "median" | "count",   // the groups (or a formula's rows) as one number per bucket: the average of each job's deposit %
   "limit": 50
 }
 Periods: any rolling window works: last_<N>_days|weeks|months|quarters|years
@@ -99,7 +101,8 @@ Rules of thumb:
   days_appointment_to_proposal, days_proposal_to_signed, days_sold_to_install, days_complete_to_paid, days_sold_to_paid;
   their dates (first_contact_at, first_appointment_at, proposal_sent_at, signed_at, install_started_at, paid_in_full_at)
   filter and bucket like any date. Per-project counts: call_count, message_count, photo_count, document_count,
-  visit_count (return trips), canceled_event_count, touches_before_sale, customer_project_count (repeat customers).
+  visit_count, work_visit_count (more than 1 = return trips), canceled_event_count, touches_before_sale (calls, texts,
+  emails, appointments before the sale), activity_before_sale, customer_project_count (repeat customers).
 - Compare two groups of projects with filters on these (minutes_to_first_contact lte 5 vs gt 5, close rate each).
 - Answer rate: calls avg answered (x100). Average rating: reviews avg rating.
 
