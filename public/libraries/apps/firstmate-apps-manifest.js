@@ -393,7 +393,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261201-gp440'), versionedBundle('comms/phone-tray.js', '20261201-gp440'), versionedBundle('comms/calling-runtime.js', '20261201-gp401-patch'), versionedBundle('comms/phone-modal.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('comms/workspace.js', '20261204-gp474'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261201-gp401-patch')]
+      bundles: [versionedBundle('../comms-api/comms-api.js', '20261204-shared-reads'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261201-gp440'), versionedBundle('comms/phone-tray.js', '20261201-gp440'), versionedBundle('comms/calling-runtime.js', '20261201-gp401-patch'), versionedBundle('comms/phone-modal.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('comms/workspace.js', '20261204-gp474'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261201-gp401-patch')]
     },
     {
       id: 'project.measurements',
@@ -608,7 +608,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'chat',
       bundles: [
-        versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'),
+        versionedBundle('../comms-api/comms-api.js', '20261204-shared-reads'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('comms/communications-ui.js', '20261201-gp440'),

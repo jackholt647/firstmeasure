@@ -576,7 +576,7 @@
   async function chatRequest(path, options = {}){
     const platformBase = (clean(window.__APP?.platformApiBase) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/i, '/chat').replace(/\/+$/, '');
     const csrf = readPlatformCsrfToken();
-    const response = await fetch(`${platformBase}${path}`, { credentials:'include', cache:'no-store', ...options, headers:{ Accept:'application/json', ...(options.body ? {'Content-Type':'application/json'} : {}), ...(String(options.method || 'GET').toUpperCase() !== 'GET' && csrf ? {'X-Platform-CSRF':csrf} : {}), ...(options.headers || {}) } });
+    const response = await (globalThis.PlatformAPI?.fetch || fetch)(`${platformBase}${path}`, { credentials:'include', cache:'no-store', ...options, headers:{ Accept:'application/json', ...(options.body ? {'Content-Type':'application/json'} : {}), ...(String(options.method || 'GET').toUpperCase() !== 'GET' && csrf ? {'X-Platform-CSRF':csrf} : {}), ...(options.headers || {}) } });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok === false) throw new Error(data.message || 'Live chat settings could not be saved.');
     return data;
@@ -599,7 +599,7 @@
     const base = platformBase
       ? platformBase.replace(/\/v1\/platform\/?$/i, '/v1/messaging').replace(/\/+$/, '')
       : `${location.origin}/v1/messaging`;
-    const response = await fetch(`${base}/organizations/${encodeURIComponent(orgId)}/sms/setup`, { credentials:'include', cache:'no-store', headers:{ Accept:'application/json' } });
+    const response = await (globalThis.PlatformAPI?.fetch || fetch)(`${base}/organizations/${encodeURIComponent(orgId)}/sms/setup`, { credentials:'include', cache:'no-store', headers:{ Accept:'application/json' } });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok === false) return 'not_started';
     const profile = array(data.profiles)[0];

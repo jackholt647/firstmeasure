@@ -1407,17 +1407,39 @@
         include_all: true, include_instant_only: true, summary_ids: ids.slice(offset, offset + 100).sort() });
       for (const row of response.projects || []) if (row.project?.summary_only) summaries.set(String(row.id), row.project);
     }
+    // The summaries the batch left out are read one by one below; a list of them goes out as a few combined reads.
+    readFirstMeasureSummariesTogether([...new Set(page.projects.map((project) => {
+      const id = firstMeasureIdOfProject(project);
+      return id && id !== cleanText(project.platform_project_id) && !summaries.has(id) ? id : '';
+    }).filter(Boolean))]);
     page.projects = await Promise.all(page.projects.map((project) => hydratePlatformProjectFromFirstMeasure(project, { summaryOnly: true, summaries })));
     return page;
   }
 
   const firstMeasureSummaryCache = new Map();
+  const firstMeasureSummaryPath = (id, prior) => `projects/${encodeURIComponent(id)}?view=portal-card${prior?.project?.revision ? '&revision=' + encodeURIComponent(prior.project.revision) : ''}`;
+  /**
+   * Announces the summary reads a list is about to make, so they travel as combined reads of 20
+   * (docs/architecture/shared-reads.md). Each read is still made, and answered, as itself.
+   */
+  function readFirstMeasureSummariesTogether(ids) {
+    const together = window.PlatformAPI?.readTogether, fm = window.FirstMeasureAPI;
+    if (typeof together !== 'function' || typeof fm?.url !== 'function' || ids.length < 2) return;
+    const actor = currentActor(), paths = [];
+    for (const id of ids) {
+      try {
+        const url = new URL(fm.url(firstMeasureSummaryPath(id, firstMeasureSummaryCache.get(JSON.stringify([actor, id])))), location.href);
+        if (url.origin === location.origin) paths.push(url.pathname + url.search);
+      } catch (_) { /* read on its own */ }
+    }
+    for (let offset = 0; offset < paths.length; offset += 20) void together(paths.slice(offset, offset + 20));
+  }
   async function readFirstMeasureSummary(id) {
     const actor = currentActor();
     const key = JSON.stringify([actor, id]);
     const prior = firstMeasureSummaryCache.get(key);
     let data;
-    try { data = await fmJson(`projects/${encodeURIComponent(id)}?view=portal-card${prior?.project?.revision ? '&revision=' + encodeURIComponent(prior.project.revision) : ''}`); }
+    try { data = await fmJson(firstMeasureSummaryPath(id, prior)); }
     catch (error) { firstMeasureSummaryCache.delete(key); throw error; }
     if (data?.unchanged && prior) return prior;
     firstMeasureSummaryCache.delete(key); firstMeasureSummaryCache.set(key, data);
@@ -1425,8 +1447,8 @@
     return data;
   }
 
-  async function hydratePlatformProjectFromFirstMeasure(project = {}, options = {}){
-    const measurementId = cleanMeasurementText(
+  function firstMeasureIdOfProject(project = {}){
+    return cleanMeasurementText(
       project?.measurement_project?.id,
       project?.measurement?.id,
       project?.id,
@@ -1445,6 +1467,10 @@
         project?.measurement?.xml_url
       )
     );
+  }
+
+  async function hydratePlatformProjectFromFirstMeasure(project = {}, options = {}){
+    const measurementId = firstMeasureIdOfProject(project);
     if (!measurementId || measurementId === cleanText(project.platform_project_id)) return project;
     try {
       // The batched summary omits some ids (visibility filters, Full House ids); those read their own

@@ -1374,6 +1374,8 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
       userOrgId: <?= json_encode($userOrgId) ?>,
       userId: <?= json_encode((string)($_SESSION['platform_user_id'] ?? '')) ?>,
       userBranchId: <?= json_encode($userBranchId) ?>,
+      // The start-up reads go out as one request (docs/architecture/shared-reads.md).
+      portalBootstrap: true,
       apnsEnvironment: <?= json_encode(strtolower((string)getenv('FIRSTMATE_ENV')) === 'production' ? 'production' : 'sandbox') ?>,
       platformExpandedAssets: <?= $platformExpandedAssets ? 'true' : 'false' ?>,
       platformSessionCookieName: <?= json_encode(portalPlatformSessionCookieName()) ?>,
