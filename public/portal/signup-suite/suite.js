@@ -1785,10 +1785,11 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
         }
     }
 
-    async function openInstance(instance) {
-        const tab = pendingTab(`Opening ${instance.org_name || 'the organization'}…`);
+    // With a person, signs in as them (their apps, permissions and styles) instead of the owner.
+    async function openInstance(instance, person) {
+        const tab = pendingTab(person ? `Signing in as ${person.name}…` : `Opening ${instance.org_name || 'the organization'}…`);
         try {
-            const payload = await api(`/instances/${encodeURIComponent(instance.id)}/open`, { method: 'POST', body: {} });
+            const payload = await api(`/instances/${encodeURIComponent(instance.id)}/open`, { method: 'POST', body: person ? { user_id: person.id } : {} });
             sendTab(tab, payload.redirect || '/portal/');
         } catch (error) {
             closeTab(tab);
@@ -1901,11 +1902,43 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
         if (suite.layer === 'configured') fact('Demo history', demoHistoryNode(instance.id));
         head.appendChild(facts);
         main.appendChild(head);
+        if (!suite.master) main.appendChild(peopleSection(instance));
 
         const entry = state.views[id];
         if (!entry || entry.loading) { if (!entry) loadView(id); main.appendChild(el('div', 'ss-hint', 'Loading the journey…')); return; }
         if (entry.error) { main.appendChild(el('div', 'ss-error', entry.error)); return; }
         main.appendChild(timeline(entry.view, instance));
+    }
+
+    // Everyone in the company who can sign in, each with Sign in as (to see it as a crew member, a salesperson…).
+    function peopleSection(instance) {
+        const part = section('People', 'fa-users', '', false, '');
+        part.root.classList.add('ss-people');
+        let loaded = false;
+        const load = () => {
+            if (loaded) return;
+            loaded = true;
+            part.body.replaceChildren(el('div', 'ss-hint', 'Loading people…'));
+            api(`/instances/${encodeURIComponent(instance.id)}/people`).then((answer) => {
+                const people = answer.people || [];
+                const count = part.root.querySelector('.ss-tl-heading');
+                if (count) count.appendChild(el('span', 'ss-tl-count', String(people.length)));
+                part.body.replaceChildren();
+                if (!people.length) { part.body.appendChild(el('div', 'ss-muted', 'Nobody yet.')); return; }
+                for (const person of people) {
+                    const row = el('div', 'ss-person');
+                    const who = el('div', 'ss-person-who');
+                    who.appendChild(el('div', 'ss-person-name', person.name + (person.owner ? ' (owner)' : '')));
+                    const detail = [person.title, (person.roles || []).join(', ')].filter(Boolean).join(' · ');
+                    if (detail) who.appendChild(el('div', 'ss-person-detail', detail));
+                    row.appendChild(who);
+                    row.appendChild(button('Sign in as', '', () => guarded(() => openInstance(instance, person.owner ? null : person)), 'fa-right-to-bracket'));
+                    part.body.appendChild(row);
+                }
+            }, (error) => { loaded = false; part.body.replaceChildren(el('div', 'ss-error', String(error && error.message || error))); });
+        };
+        part.root.addEventListener('toggle', () => { if (part.root.open) load(); });
+        return part.root;
     }
 
     // ---- Timeline ----------------------------------------------------------

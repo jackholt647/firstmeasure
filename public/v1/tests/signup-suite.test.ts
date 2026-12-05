@@ -142,3 +142,40 @@ test('a Fully set up launch takes a unique name and a logo, keeps profile and tr
   assert.ok(again.finished>=2);
  } finally { process.chdir(home); }
 });
+
+// Sign in as: a generated person has no login, gets one the first time (no password, this organization only, removed
+// with the company) and the same one after that; the session is theirs, not the owner's.
+test('the Signup Suite lists a launched company\'s people and signs in as one of them',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'fm-signup-suite-people-'));
+ Object.assign(process.env,{FIRSTMATE_ENV:'development',FIRSTMEASURE_DATA_ENVIRONMENT:'development',FIRSTMEASURE_DATABASE_MODE:'sqlite',PLATFORM_STORAGE_ROOT:path.join(root,'platform'),SIGNUP_SANDBOX_STORAGE_ROOT:path.join(root,'sandbox'),PLATFORM_SESSION_SECRET:'isolated-signup-suite-test-secret',FIRSTMEASURE_STORAGE_ROOT:path.join(root,'firstmeasure'),FIRSTMEASURE_INDEX_DB_PATH:path.join(root,'firstmeasure-index.sqlite')});
+ await import('../platform/capability_defs.js');
+ await import('../platform/widgets/catalog.js');
+ const suite=await import('../signup-suite/service.js');
+ const people=await import('../signup-suite/people.js');
+ const storage=await import('../platform/storage.js');
+ const {loginPlatformVerifiedIdentity}=await import('../platform/auth.js');
+ const home=process.cwd();
+ process.chdir(root);
+ try {
+  const org=await suite.launch({layer:'org',label:'People org'});
+  const orgId=String(org.testOrg.org_id);
+  await storage.upsertDocument(orgId,'users',{id:'user_crew_jamie',data:{name:'Jamie Reyes',title:'Installer',email:'jamie.abc12345@example.test',role:'member',access_role_ids:['crew_member']}});
+  const listed=await people.listSuitePeople(orgId);
+  assert.equal(listed[0]!.owner,true,'the owner is first');
+  const jamie=listed.find((entry)=>entry.id==='user_crew_jamie')!;
+  assert.equal(jamie.has_login,false);
+  assert.ok(jamie.roles.length===1&&jamie.roles[0]!.length>0);
+
+  const identity=await people.loginForPerson(orgId,'user_crew_jamie');
+  assert.equal(identity.password_hash,'','nobody knows its password');
+  assert.deepEqual((identity.memberships as any[]).map((entry)=>[entry.organization_id,entry.user_id]),[[orgId,'user_crew_jamie']]);
+  assert.equal((identity.metadata as any).org_copy.organization_id,orgId,'deleting the company removes it');
+  assert.equal(((await storage.readDocument(orgId,'users','user_crew_jamie')).data as any).identity_id,identity.id);
+  assert.equal(((await storage.readDocument(orgId,'users','user_crew_jamie')).data as any).title,'Installer','the rest of the person is kept');
+  assert.equal((await people.loginForPerson(orgId,'user_crew_jamie')).id,identity.id,'the same login the second time');
+  const ctx=await loginPlatformVerifiedIdentity({identity,organizationId:orgId});
+  assert.equal(ctx.userId,'user_crew_jamie');
+  assert.equal(ctx.orgId,orgId);
+  await assert.rejects(people.loginForPerson(orgId,'user_nobody'),/not in this company/);
+ } finally { process.chdir(home); }
+});

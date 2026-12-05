@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { publicAuthContext, rememberPlatformAccount, setPlatformAuthCookies, loginPlatformIdentity } from "../platform/auth.js";
+import { publicAuthContext, rememberPlatformAccount, setPlatformAuthCookies, loginPlatformIdentity, loginPlatformVerifiedIdentity } from "../platform/auth.js";
 import { env } from "../src/config/env.js";
 import { gatedAccounts, experimentalAdmin, requireAdminOrigin } from "../signup-sandbox/admin.js";
 import { sandboxStore } from "../signup-sandbox/storage.js";
@@ -166,10 +166,21 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
     // A master is only ever copied; a copy still being made has nothing to open yet.
     if ((record.suite as Record<string, any>).master) return reply.code(409).send({ ok: false, error: "The master company is never opened; launch a copy of it." });
     if ((record.suite as Record<string, any>).copy && (record.suite as Record<string, any>).setup?.status !== "complete") return reply.code(409).send({ ok: false, error: "This company is still being copied." });
-    const ctx = await loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: String(record.org_id), metadata: { source: "signup_suite_open", sandbox_instance_id: record.id } });
+    // { user_id } signs in as that person instead of the owner (giving them a login the first time; people.ts).
+    const userId = String((body(request) as Record<string, unknown>).user_id || "").trim();
+    const metadata = { source: "signup_suite_open", sandbox_instance_id: record.id, ...(userId ? { signed_in_as: userId } : {}) };
+    const ctx = userId
+      ? await loginPlatformVerifiedIdentity({ identity: await (await import("./people.js")).loginForPerson(String(record.org_id), userId), organizationId: String(record.org_id), metadata })
+      : await loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: String(record.org_id), metadata });
     setPlatformAuthCookies(request, reply, ctx.sessionId, ctx.csrfToken);
     await rememberPlatformAccount(request, reply, ctx);
     return { ok: true, redirect: "/portal/" };
+  });
+  // Everyone in a launched company who can sign in, for Sign in as.
+  app.get("/instances/:id/people", async (request, reply) => {
+    const record = await sandboxStore.readTestOrg(param(request, "id"));
+    if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
+    return { ok: true, people: await (await import("./people.js")).listSuitePeople(String(record.org_id)) };
   });
   // Save what an organization went through as a preset at a layer: { layer, id, title?, description? }.
   app.post("/instances/:id/snapshot", async (request) => {
