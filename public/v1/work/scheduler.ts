@@ -1,5 +1,5 @@
 import { platformBackgroundAllowed } from "../platform/runtime.js";
-import { getWorkDatabase, createEventRecord, dueNodeRecords, existingEventKeys, readCronState, saveCronState, timerCandidateNodes, workPairKey, type JsonObject } from "./storage.js";
+import { getWorkDatabase, createEventRecord, dueNodeRecords, existingEventKeys, plansAwaitingManualStageStart, readCronState, saveCronState, timerCandidateNodes, workPairKey, type JsonObject } from "./storage.js";
 import { drainWorkEvents, emitWorkEvent } from "./engine.js";
 import { latestCronFire } from "./cron.js";
 
@@ -33,12 +33,15 @@ async function emitDueNodeTimers(now: number) {
   let emitted = 0;
   for (const node of (await timerCandidateNodes())) {
     const timers = asArray(asObject(node.metadata).timers).map(asObject);
+    const rerunAt = cleanText(asObject(node.metadata).rerun_at);
     for (const declaration of timers) {
       const timerId = cleanText(declaration.id);
       if (!timerId) continue;
       const anchorColumn = TIMER_ANCHOR_COLUMNS[cleanText(declaration.anchor) || "ready"] || "ready_at";
       const anchorAt = Date.parse(cleanText(node[anchorColumn]));
       if (!Number.isFinite(anchorAt)) continue;
+      // Work that was re-entered (a manual stage move) counts its timers again from the new anchor, under a new key.
+      if (rerunAt && anchorAt < Date.parse(rerunAt)) continue;
       const fireAt = anchorAt + Math.max(0, Number(declaration.offset_minutes || 0)) * 60_000;
       if (fireAt > now) continue;
       await emitWorkEvent({
@@ -48,7 +51,7 @@ async function emitDueNodeTimers(now: number) {
         plan_id: node.plan_id,
         node_id: node.id,
         type: "work.node.timer",
-        idempotency_key: `${cleanText(node.id)}:timer:${timerId}`,
+        idempotency_key: `${cleanText(node.id)}:timer:${timerId}${rerunAt ? `:${rerunAt}` : ""}`,
         payload: { timer_id: timerId, anchor: cleanText(declaration.anchor) || "ready", fire_at: new Date(fireAt).toISOString() }
       }, { process: false });
       emitted += 1;
@@ -179,6 +182,14 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
       emitted += 1;
     }
     emitted += await emitDueNodeTimers(now);
+    // Manual stage moves whose wait has ended: one event per move, so the stage starts once whoever ticks.
+    const { emitManualStageDue } = await import("./service.js");
+    for (const plan of await plansAwaitingManualStageStart()) {
+      const dueAt = Date.parse(cleanText(asObject(asObject(plan.metadata).manual_stage_override).start_due_at));
+      if (!Number.isFinite(dueAt) || dueAt > now) continue;
+      await emitManualStageDue(plan, false);
+      emitted += 1;
+    }
     tickCount += 1;
     // Cron rules only need minute resolution — sweep every 12th tick (~60s).
     if (options.cron === true || tickCount % 12 === 0) {

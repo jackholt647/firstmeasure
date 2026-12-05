@@ -43,7 +43,7 @@ export const DEFAULT_WORK_CONFIGURATION: WorkConfiguration = {
     board: "Board"
   },
   follow_ups: DEFAULT_FOLLOW_UP_CONFIGURATION,
-  stage_moves: { start_automations: true }
+  stage_moves: { start_automations: true, settle_seconds: 60, no_repeat_hours: 24 }
 };
 
 function asObject(value: unknown): JsonObject {

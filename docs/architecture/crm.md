@@ -476,12 +476,14 @@ until the automation is saved again. Nothing here moves a lead to another stage:
 registered automation does that.
 
 **A lead moved by hand** (dragged on the board, the Move stage action, the assistant)
-starts the stage it lands in as if the pipeline had reached it: the stage's automations
-run, counted from the move. The stage it left stops, stages passed over send nothing, and
-moving back does not send a cadence a second time
-([a stage set by hand](automation-authoring.md#a-stage-set-by-hand)). An organization can
-turn this off (`stage_moves.start_automations` in the work configuration); a move is then
-only shown.
+starts the stage it lands in as if the pipeline had reached it, after a short wait (one
+minute unless the organization changes it) and only if the lead is still there: in, out
+and back in starts it once, and a move undone in time sends nothing. The stage it left
+stops and stages passed over send nothing. A lead moved back into a stage it was in
+during the last 24 hours is not sent again what that stage already sent; later it is
+([a stage set by hand](automation-authoring.md#a-stage-set-by-hand)). The automation
+editor says so under each stage automation. The settings (`stage_moves` in the work
+configuration: on or off, the wait, the no-repeat window) have no screen yet.
 
 **Who a save reaches.** Every save says it applies to leads that enter the stage from now
 on, and offers, unticked, to also apply it to leads already on the pipeline (the explicit
