@@ -14,7 +14,8 @@ function load(flags){
   const extensions = [];
   const window = {
     Portal:{ capabilities:{ current:() => ({ effective_by_key:flags }) } },
-    FirstMatePayrollTimesheets:{ extend:(extension) => extensions.push(extension) }
+    FirstMatePayrollTimesheets:{ extend:(extension) => extensions.push(extension) },
+    addEventListener(){}
   };
   const document = { readyState:'complete', addEventListener(){}, getElementById(){ return null; }, head:{ appendChild(){} } };
   const context = vm.createContext({ window, document, globalThis:null, navigator:{ language:'en-US' }, console, URL, Intl, Date, Math });

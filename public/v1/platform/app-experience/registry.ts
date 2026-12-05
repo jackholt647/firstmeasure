@@ -126,6 +126,9 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.invoices", "Invoices", "fa-file-invoice-dollar", 51, { terminology_key: "invoices.portal_tab", description: "Outstanding invoices, aging, projects that still need billing, and invoice sending.", capabilities: ["money.invoices"], default_visible: false, default_params: { invoicesView: "outstanding" }, launcher: false }),
   tab("portal.financials", "Financials", "fa-chart-line", 52, { terminology_key: "financials.portal_tab", description: "Project profitability, revenue history, obligations, and cash flow forecasts.", capabilities: ["money.profitability"], default_visible: false, default_params: { financialView: "projects", financialGrain: "month" } }),
   tab("portal.stats", "Stats", "fa-chart-column", 53, { terminology_key: "stats.portal_tab", description: "Sales and production statistics.", capabilities: ["apps.stats"] }),
+  // docs/architecture/timesheets.md. Shown to everyone the organization has it for: a payroll manager approves
+  // everyone's shifts here, someone with Today's time clock sees their own, and anyone else is told what it is for.
+  tab("portal.timesheets", "Timesheets", "fa-business-time", 54, { description: "Hours clocked from Today: fix and approve them, and with Pay for hours, what they are worth and marking it paid.", capabilities: ["apps.timesheets"] }),
   tab("portal.payroll", "Payroll", "fa-money-check-dollar", 55, { terminology_key: "payroll.portal_tab", description: "Upcoming payroll, projections, pay runs, commissions, and payment history.", capabilities: ["apps.payroll"], default_visible: false }),
   tab("portal.feedback", "Feedback", "fa-star", 56, { terminology_key: "feedback.portal_tab", description: "Customer feedback and ratings.", capabilities: ["apps.feedback"] }),
   tab("portal.equipment", "Equipment", "fa-truck-pickup", 57, { terminology_key: "equipment.portal_tab", description: "Equipment, its use and its upkeep.", capabilities: ["apps.equipment"] }),

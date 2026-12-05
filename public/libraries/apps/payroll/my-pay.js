@@ -136,7 +136,10 @@
     injectCss();
     const orgId = clean(options.orgId || window.__APP?.userOrgId || window.__APP?.orgId);
     const projectId = clean(options.projectId);
-    const commissions = options.presentation === 'commissions';
+    // Commissions first only while the organization offers commission pay (payroll.commissions); otherwise the page is
+    // the ordinary My pay, and any commission already earned still shows there under its own kind.
+    const commissionPay = (() => { try { return window.PlatformAPI?.appFlags?.has?.('payroll', 'commissions') === true; } catch (_) { return false; } })();
+    const commissions = options.presentation === 'commissions' && commissionPay;
     let destroyed = false, token = 0;
     const data = { loading:true };
     // The time clock is Today's App experience option, not a permission (docs/architecture/app-experience.md).
