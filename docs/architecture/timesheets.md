@@ -92,12 +92,18 @@ Another library adds to the Timesheets view without editing it, through
 the top of `apps/payroll/app.js`):
 
 - `rowActions(shift, { all })` returns buttons for a shift's actions column:
-  `[{ id, label, icon, tooltip, run(shift, { orgId, anchor }) }]`. The column
-  appears for anyone a library gives an action to, not only managers.
+  `[{ id, label, icon, tooltip, run(shift, { orgId, anchor, showView }) }]`.
+  The column appears for anyone a library gives an action to, not only
+  managers. `showView(viewId, params)` switches to a view and hands it `params`
+  (say `{ shiftId }`).
 - `views` are shown beside the list (a List / ... switch in the shift card):
-  `{ id, label, icon, mount(host, data) }` returning `{ update(data), destroy() }`,
-  with `data` = `{ orgId, from, through, person, shifts }`. The view's host is
-  kept across redraws, so what it draws survives them and gets `update()`.
+  `{ id, label, icon, available({ all }), mount(host, data) }` returning
+  `{ update(data), destroy() }`, with `data` =
+  `{ orgId, from, through, person, shifts, params }`. `available` (optional) is
+  asked on every redraw; false leaves the view out and falls back to the list.
+  The view's host is kept across redraws, so what it draws survives them and
+  gets `update()`. `FirstMatePayrollTimesheets.refresh()` redraws an open view
+  when something `available` reads has loaded.
 
 Extending is not a way to change who may see or do something: a library's
 action is checked on the server like any other.

@@ -78,17 +78,22 @@
   const payeeKey = (payee) => `${clean(payee?.type)}:${clean(payee?.id)}`;
   // Timesheets extensions (docs/architecture/timesheets.md, "Extending"): another library adds buttons to each shift's
   // actions and views beside the shift list, without editing this file. `rowActions(shift, { all })` returns
-  // [{ id, label, icon, tooltip, run(shift, { orgId, anchor }) }]; a view is { id, label, icon, mount(host, data) }
-  // returning { update(data), destroy() }, where data is { orgId, from, through, person, shifts }. The view's host
-  // element is kept across redraws, so what it drew (a map) survives them; it gets update() instead.
+  // [{ id, label, icon, tooltip, run(shift, { orgId, anchor, showView(viewId, params) }) }]; a view is
+  // { id, label, icon, available({ all }), mount(host, data) } returning { update(data), destroy() }, where data is
+  // { orgId, from, through, person, shifts, params } (params: what showView passed). `available` is optional and asked
+  // on every redraw: false leaves the view out, and a selected view falls back to the list. The view's host element is
+  // kept across redraws, so what it drew (a map) survives them; it gets update() instead. refresh() redraws an open
+  // Timesheets view, for when something `available` reads has loaded.
   const timesheetExtensions = { rowActions:[], views:[] };
   window.FirstMatePayrollTimesheets = {
     extend(extension = {}){
       if (typeof extension.rowActions === 'function') timesheetExtensions.rowActions.push(extension.rowActions);
       for (const view of arr(extension.views)) if (clean(view?.id) && clean(view.id) !== 'shifts' && typeof view.mount === 'function' && !timesheetExtensions.views.some((known) => known.id === view.id)) timesheetExtensions.views.push(view);
       document.dispatchEvent(new CustomEvent('firstmate:payroll-timesheets-extended'));
-    }
+    },
+    refresh(){ document.dispatchEvent(new CustomEvent('firstmate:payroll-timesheets-extended')); }
   };
+  const availableViews = (all) => timesheetExtensions.views.filter((view) => { try { return typeof view.available !== 'function' || view.available({ all }) !== false; } catch (_) { return false; } });
   const shiftExtensionActions = (shift, all) => timesheetExtensions.rowActions.flatMap((list) => { try { return arr(list(shift, { all })).filter((action) => clean(action?.id) && clean(action?.label)); } catch (_) { return []; } });
 
   // Names only, for people who cannot read the vocabulary (it is payroll management's): what kinds are offered always
@@ -432,7 +437,7 @@
       data:{}, errors:{}, loading:false, busy:false, destroyed:false, token:0,
       branch:clean(context.params?.branch_ids),
       structure:null, vocabulary:null, rules:null, directory:null, settings:null,
-      ts:{ ...twoWeeks(today), ...(clean(context.params?.from) ? { from:clean(context.params.from) } : {}), ...(clean(context.params?.through) ? { through:clean(context.params.through) } : {}), status:'pending', search:'', person:'', view:'shifts' },
+      ts:{ ...twoWeeks(today), ...(clean(context.params?.from) ? { from:clean(context.params.from) } : {}), ...(clean(context.params?.through) ? { through:clean(context.params.through) } : {}), status:'pending', search:'', person:'', view:'shifts', viewParams:{} },
       reports:{ from:addDays(today, -30), through:today },
       payeeSearch:'', projected:null,
       // A widget may ask for its own dates; the tab looks two months ahead.
@@ -446,10 +451,10 @@
     function dropExtensionView(){ try { extView.handle?.destroy?.(); } catch (_) {} extView = { id:'', host:null, handle:null }; }
     function placeExtensionView(){
       const slot = root.querySelector('[data-ts-ext-view]');
-      const view = slot ? timesheetExtensions.views.find((known) => known.id === state.ts.view) : null;
+      const view = slot ? availableViews(can('timesheets.all')).find((known) => known.id === state.ts.view) : null;
       if (!view) { if (extView.id) dropExtensionView(); return; }
       const scoped = shiftsInScope();
-      const data = { orgId:state.orgId, from:state.ts.from, through:state.ts.through, person:state.ts.person, shifts:state.ts.person ? scoped.filter((shift) => clean(shift.user_id || shift.user?.id) === state.ts.person) : scoped };
+      const data = { orgId:state.orgId, from:state.ts.from, through:state.ts.through, person:state.ts.person, params:{ ...obj(state.ts.viewParams) }, shifts:state.ts.person ? scoped.filter((shift) => clean(shift.user_id || shift.user?.id) === state.ts.person) : scoped };
       if (extView.id === view.id && extView.host) { slot.replaceWith(extView.host); try { extView.handle?.update?.(data); } catch (_) {} return; }
       dropExtensionView();
       const host = document.createElement('div');
@@ -1249,7 +1254,8 @@
       const personColumn = all && !state.ts.person;
       const extActions = (shift) => shiftExtensionActions(shift, all).map((action) => `<button type="button" class="pp-btn quiet" data-ts-ext-action="${esc(action.id)}" data-ts-ext-shift="${esc(shift.id)}"${action.tooltip ? tip(clean(action.tooltip)) : ''}>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(action.label)}</button>`).join('');
       const actionsColumn = all || shown.some((shift) => shiftExtensionActions(shift, all).length);
-      const extView = state.ts.view !== 'shifts' ? timesheetExtensions.views.find((view) => view.id === state.ts.view) : null;
+      const views = availableViews(all);
+      const extView = state.ts.view !== 'shifts' ? views.find((view) => view.id === state.ts.view) || null : null;
       const columns = [...(personColumn ? [{ label:t('person', 'Person') }] : []), { label:t('day', 'Day') }, { label:t('in_out', 'In \u2013 out') }, { label:t('break', 'Break'), cls:'num' }, { label:t('worked', 'Worked'), cls:'num' }, { label:t('project', 'Project') }, { label:t('where', 'Where') }, { label:t('status', 'Status') }, ...(actionsColumn ? [{ label:'', cls:'act' }] : [])];
       const body = shown.map((shift) => `<tr data-shift="${esc(shift.id)}">
         ${personColumn ? td(nameCell(clean(shift.user?.name) || clean(shift.user_id), clean(shift.manager_note)), t('person', 'Person'), 'lead') : ''}
@@ -1279,7 +1285,7 @@
         ${all ? peopleCard(scoped) : ''}
         ${card({ id:'timesheets', title, tooltip:all ? t('timesheets_tip', 'Approving, fixing or rejecting a shift changes the time clock; each person\u2019s pay rules price approved hours at the next earnings refresh. A change to a shift already paid comes out as a correction.') : t('your_timesheets_tip', 'Your clocked shifts and whether each was approved.'), count:`${shown.length} \u00b7 ${hours(workedTotal)}`,
           actions:[
-            timesheetExtensions.views.length ? `<div class="pp-seg" role="group" aria-label="${esc(t('ts_view', 'View'))}">${[{ id:'shifts', label:t('ts_list', 'List'), icon:'fa-list' }, ...timesheetExtensions.views].map((view) => `<button type="button" data-ts-view="${esc(view.id)}" aria-pressed="${(extView ? extView.id : 'shifts') === view.id}">${view.icon ? `<i class="fas ${esc(view.icon)}" aria-hidden="true"></i> ` : ''}${esc(clean(view.label) || view.id)}</button>`).join('')}</div>` : '',
+            views.length ? `<div class="pp-seg" role="group" aria-label="${esc(t('ts_view', 'View'))}">${[{ id:'shifts', label:t('ts_list', 'List'), icon:'fa-list' }, ...views].map((view) => `<button type="button" data-ts-view="${esc(view.id)}" aria-pressed="${(extView ? extView.id : 'shifts') === view.id}">${view.icon ? `<i class="fas ${esc(view.icon)}" aria-hidden="true"></i> ` : ''}${esc(clean(view.label) || view.id)}</button>`).join('')}</div>` : '',
             person ? `<button type="button" class="pp-btn quiet" data-ts-person-clear><i class="fas fa-xmark" aria-hidden="true"></i>${esc(t('ts_everyone', 'Everyone'))}</button>` : '',
             `<div class="pp-seg" role="group" aria-label="${esc(t('show', 'Show'))}">${segments.map(([id, label]) => `<button type="button" data-ts-status="${esc(id)}" aria-pressed="${state.ts.status === id}">${esc(label)}${id !== 'all' && counts[id] ? ` <span class="pp-seg-count">${counts[id]}</span>` : ''}</button>`).join('')}</div>`,
             all && pendingClosed.length && state.ts.status === 'pending' ? button('timesheets.approve', context, { label:t('approve_all_shown', 'Approve all {count} shown', { count:pendingClosed.length }), icon:'fa-check-double', attrs:'data-ts-approve-all' }) : ''
@@ -1697,12 +1703,12 @@
       const history = event.target.closest('[data-batch]');
       if (history) { const batch = arr(state.data.batches).find((item) => item.id === history.dataset.batch); if (batch) openRun({ batch, fromHistory:true, occurrence:null }); return; }
       const tsView = event.target.closest('[data-ts-view]');
-      if (tsView) { state.ts.view = clean(tsView.dataset.tsView) || 'shifts'; render(); return; }
+      if (tsView) { state.ts.view = clean(tsView.dataset.tsView) || 'shifts'; state.ts.viewParams = {}; render(); return; }
       const extAction = event.target.closest('[data-ts-ext-action]');
       if (extAction) {
         const shift = shiftsInScope().find((row) => clean(row.id) === clean(extAction.dataset.tsExtShift));
         const action = shift ? shiftExtensionActions(shift, can('timesheets.all')).find((item) => item.id === extAction.dataset.tsExtAction) : null;
-        if (action && typeof action.run === 'function') { try { await action.run(shift, { orgId:state.orgId, anchor:extAction }); } catch (error) { toast(t('ts_action_failed', 'That did not work'), clean(error?.message), false); } }
+        if (action && typeof action.run === 'function') { try { await action.run(shift, { orgId:state.orgId, anchor:extAction, showView:(viewId, params = {}) => { state.ts.view = clean(viewId) || 'shifts'; state.ts.viewParams = { ...obj(params) }; render(); } }); } catch (error) { toast(t('ts_action_failed', 'That did not work'), clean(error?.message), false); } }
         return;
       }
       const week = event.target.closest('[data-ts-week]');
