@@ -34,10 +34,14 @@ let signerOverride: Signer | null = null;
 /** Tests only: stands in for the bucket's signer (file storage has no bucket). Null restores the real one. */
 export function setMediaDirectSignerForTests(signer: Signer | null) { signerOverride = signer; }
 
-/** `MEDIA_DIRECT_URLS=off` turns direct URLs and redirects off on a host. Otherwise on wherever media lives in the bucket. */
+/** `MEDIA_DIRECT_URLS=off` turns direct URLs and redirects off on a host; `on` forces them where a read fallback prefix is set. Otherwise on wherever media lives in the bucket. */
 export function directMediaEnabled() {
   if (["off", "0", "false"].includes(text(process.env.MEDIA_DIRECT_URLS).toLowerCase())) return false;
-  return !!signerOverride || (isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled());
+  if (signerOverride) return true;
+  // A host that also reads objects from a fallback prefix (dev's overlay) has media a signed URL for the main prefix
+  // cannot reach: the picture would answer 404 at storage. Such a host keeps the file route unless it says "on".
+  if (text(process.env.SPACES_READ_FALLBACK_PREFIX) && text(process.env.MEDIA_DIRECT_URLS).toLowerCase() !== "on") return false;
+  return isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled();
 }
 
 /** The signing window in seconds (`MEDIA_DIRECT_URL_WINDOW_SECONDS`, 5 minutes to 1 day, default 1 hour). */
