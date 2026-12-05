@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { ASSIGNEE_TYPES, type Assignee } from "../labor/assignees.js";
+import { PAY_CAPABILITY } from "./capability-gates.js";
 import { hasPermission } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { registerAction } from "../platform/publication/actions.js";
@@ -28,7 +29,7 @@ import { assertPayeeManageable, payeeScope } from "./payee-scope.js";
 import { listPayrollSchedules } from "./storage.js";
 
 /** Pay rules decide what people are paid, so reading and changing them is payroll management. */
-const manage: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: ["apps.payroll"], authorize: (ctx) => {
+const manage: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: [PAY_CAPABILITY], authorize: (ctx) => {
   if (ctx.auth && !hasPermission(ctx.auth, "manage_payroll|manage_company_settings")) throw forbidden("payroll_access", "Payroll management access is required.");
 } };
 /**

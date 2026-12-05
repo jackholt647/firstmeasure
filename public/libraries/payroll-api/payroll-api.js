@@ -266,7 +266,9 @@
     mine(orgId, options = {}){ return request(orgPath(orgId, `/timesheets/me${queryString(options)}`)); },
     update(orgId, shiftId, patch = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}`), { method:'PATCH', body:patch }); },
     approve(orgId, shiftId, payload = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}/approve`), { method:'POST', body:payload }); },
-    reject(orgId, shiftId, payload = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}/reject`), { method:'POST', body:payload }); }
+    reject(orgId, shiftId, payload = {}){ return request(orgPath(orgId, `/timesheets/${enc(shiftId)}/reject`), { method:'POST', body:payload }); },
+    // What people's hours are worth from their pay rules (payroll/timesheets.ts timesheetPay): reads the ledger, works nothing out.
+    pay(orgId, { from, through, userIds = [], branch_ids } = {}){ return published.read(orgId, 'timesheet_pay', { ...(from ? { from } : {}), ...(through ? { through } : {}), payees:userIds.slice(0, 100).map((id) => ({ type:'organization_user', id })), ...(branch_ids ? { branch_ids } : {}) }); }
   };
 
   // Published reads and actions with no HTTP shape of their own.

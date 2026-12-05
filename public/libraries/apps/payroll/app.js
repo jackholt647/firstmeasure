@@ -50,6 +50,9 @@
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   }
   function addDays(key, days){ const date = new Date(`${clean(key)}T12:00:00`); date.setDate(date.getDate() + Number(days || 0)); return dayKey(date); }
+  /* Timesheets look at whole weeks from Monday, as the sample hourly rule pays them: last week and this week. */
+  function mondayOf(key){ const date = new Date(`${clean(key)}T12:00:00`); return addDays(key, -((date.getDay() + 6) % 7)); }
+  function twoWeeks(key){ const monday = mondayOf(key); return { from:addDays(monday, -7), through:addDays(monday, 6) }; }
   const locale = () => globalThis.PlatformLanguage?.formatLocale?.() || undefined;
   function dateLabel(value, options = {}){
     const raw = clean(value);
@@ -102,6 +105,11 @@
   }
   const CAPABILITIES = {
     payroll_app:() => feature('apps.payroll'),
+    // Timesheets are Payroll's or the Timesheets app's; pay is Payroll's or Timesheets' Pay for hours (v1/payroll/capability-gates.ts).
+    timesheets_on:() => feature('apps.payroll') || feature('apps.timesheets'),
+    pay_engine:() => feature('apps.payroll') || feature('timesheets.hours_pay'),
+    // Timesheets marks hours paid only where Payroll's pay runs do not pay them.
+    hours_paid_here:() => feature('timesheets.hours_pay') && !feature('payroll.pay_runs'),
     pay_runs:() => feature('payroll.pay_runs'),
     self_service:() => feature('payroll.self_service_earnings'),
     time_clock_feature:() => feature('crew.time_clock'),
@@ -115,7 +123,7 @@
   const ACTIONS = Object.freeze({
     'view.runs':{ all:['payroll_app', 'manage_payroll'], server:'payroll.dashboard (manage_payroll | manage_company_settings)' },
     'view.review':{ all:['payroll_app', 'manage_payroll'], server:'payroll.pay_review, pay_unresolved, off_cycle_payments, finalized_work' },
-    'view.timesheets':{ all:['payroll_app'], any:['manage_payroll', 'time_clock'], server:'payroll.timesheets | payroll.my_timesheets (Today time clock option)' },
+    'view.timesheets':{ all:['timesheets_on'], any:['manage_payroll', 'time_clock'], server:'payroll.timesheets | payroll.my_timesheets (Today time clock option)' },
     'view.payees':{ all:['payroll_app', 'manage_payroll'], server:'payroll.upcoming, payroll.projected_earnings' },
     'view.history':{ all:['payroll_app', 'manage_payroll'], server:'payroll.batches' },
     'view.reports':{ all:['payroll_app', 'manage_payroll'], server:'payroll.export_catalog, payroll.artifacts' },
@@ -140,10 +148,13 @@
     'review.decline':{ all:['payroll_app', 'manage_payroll'], server:'payroll.correction.decline' },
     'offcycle.record':{ all:['payroll_app', 'manage_payroll'], server:'payroll.offCycle.record' },
     'offcycle.remove':{ all:['payroll_app', 'manage_payroll'], server:'payroll.offCycle.remove' },
-    'timesheets.all':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheets' },
-    'timesheets.approve':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.approve' },
-    'timesheets.reject':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.reject' },
-    'timesheets.correct':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.correct' },
+    'timesheets.all':{ all:['timesheets_on', 'manage_payroll'], server:'payroll.timesheets' },
+    'timesheets.approve':{ all:['timesheets_on', 'manage_payroll'], server:'payroll.timesheet.approve' },
+    'timesheets.reject':{ all:['timesheets_on', 'manage_payroll'], server:'payroll.timesheet.reject' },
+    'timesheets.correct':{ all:['timesheets_on', 'manage_payroll'], server:'payroll.timesheet.correct' },
+    'timesheets.pay':{ all:['timesheets_on', 'pay_engine', 'manage_payroll'], server:'payroll.timesheet_pay (what approved hours are worth, from the ledger)' },
+    'timesheets.refresh_pay':{ all:['pay_engine', 'manage_payroll'], server:'payroll.earnings.refresh' },
+    'timesheets.mark_paid':{ all:['hours_paid_here', 'manage_payroll'], server:'payroll.earnings.refresh, payroll.offCycle.record (kind hourly)' },
     'timesheets.mine':{ all:['time_clock_feature', 'time_clock'], server:'payroll.timesheets.me (Today time clock option)' },
     'reports.generate':{ all:['payroll_app', 'manage_payroll'], server:'payroll.artifact.generate' },
     'mine.projected':{ all:['self_service', 'own_projection'], server:'payroll.projectedEarnings.me (payroll.view_own_projected_earnings)' }
@@ -236,6 +247,14 @@
       .fmp-modal-section .fmp-table{border:1px solid var(--pp-line);border-radius:10px;overflow:hidden;border-collapse:separate;border-spacing:0}
       .fmp-reason{color:var(--pp-danger);font-size:12px}
       .fmp-muted{color:var(--pp-muted)}
+      .fmp-week{display:inline-flex;align-items:center;gap:2px}
+      .fmp-steps.fmp-steps-inset{margin:12px 14px;align-items:center}
+      .fmp-week .pp-btn{height:34px;padding:0 10px}
+      .fmp-week .fmp-week-label{min-width:150px;font-weight:650;font-variant-numeric:tabular-nums}
+      .fmp-warn-text{color:var(--pp-warn);font-weight:650}
+      .fmp-sub-line{display:block;color:var(--pp-muted);font-size:11px;font-weight:500}
+      .fmp-table tr.fmp-selected td{background:var(--pp-soft);box-shadow:inset 0 -1px 0 var(--pp-line)}
+      .fmp-table tr.fmp-selected td:first-child{box-shadow:inset 3px 0 0 var(--pp-accent)}
       .fmp-state{padding:48px 16px;text-align:center;color:var(--pp-muted)}
       .fmp-state>strong{display:block;margin-bottom:6px;color:var(--pp-strong);font-size:14px}
       .fmp-busy{opacity:.6;pointer-events:none}
@@ -396,7 +415,7 @@
       data:{}, errors:{}, loading:false, busy:false, destroyed:false, token:0,
       branch:clean(context.params?.branch_ids),
       structure:null, vocabulary:null, rules:null, directory:null, settings:null,
-      ts:{ from:clean(context.params?.from) || addDays(today, -14), through:clean(context.params?.through) || today, status:'pending', search:'' },
+      ts:{ ...twoWeeks(today), ...(clean(context.params?.from) ? { from:clean(context.params.from) } : {}), ...(clean(context.params?.through) ? { through:clean(context.params.through) } : {}), status:'pending', search:'', person:'' },
       reports:{ from:addDays(today, -30), through:today },
       payeeSearch:'', projected:null,
       // A widget may ask for its own dates; the tab looks two months ahead.
@@ -444,7 +463,18 @@
       }
       if (view === 'timesheets') {
         tasks.timesheets = can('timesheets.all')
-          ? () => api.timesheets.list(state.orgId, { from:state.ts.from, through:state.ts.through, limit:1000, ...branchArgs() })
+          ? async () => {
+            const result = await api.timesheets.list(state.orgId, { from:state.ts.from, through:state.ts.through, limit:1000, ...branchArgs() });
+            if (!can('timesheets.pay')) return result;
+            // Pay is read for the people in these dates once their shifts are known; a failure leaves the hours shown.
+            const userIds = [...new Set(arr(result?.timesheets).map((shift) => clean(shift.user_id || shift.user?.id)).filter(Boolean))];
+            if (!userIds.length) return result;
+            if (!options.payFresh && !payRefreshed.has(payKey(userIds))) await refreshPay(userIds);
+            // Where Timesheets pays hours itself it also says how often (the organization's pay schedule for hours).
+            const payConfig = can('timesheets.mark_paid') ? await api.published.read(state.orgId, 'configuration').catch(() => null) : null;
+            try { return { ...result, payConfig, pay:await api.timesheets.pay(state.orgId, { from:state.ts.from, through:state.ts.through, userIds, ...branchArgs() }) }; }
+            catch (error) { return { ...result, payConfig, payError:clean(error?.message) || t('ts_pay_unavailable', 'Pay for these hours could not be read.') }; }
+          }
           : () => api.timesheets.mine(state.orgId, { from:state.ts.from, through:state.ts.through });
       }
       if (view === 'history') { tasks.batches = () => api.batches.list(state.orgId, { limit:100, ...branchArgs() }).then((result) => arr(result?.batches)); tasks.schedules = () => api.schedules.list(state.orgId, { includeArchived:true }).then((result) => result.schedules); tasks.offCycle = () => api.offCycle.list(state.orgId, branchArgs()); }
@@ -460,6 +490,17 @@
       state.loading = false;
       render();
       rerenderModal();
+    }
+    /*
+     * Earnings are worked out when someone asks (pay-rules.md, "When a refresh happens"): opening Timesheets with pay
+     * shown asks once for the people in its dates, and approving, fixing or rejecting their shifts asks again for them.
+     */
+    const payRefreshed = new Set();
+    const payKey = (userIds) => [...userIds].sort().join(',');
+    async function refreshPay(userIds){
+      if (!can('timesheets.refresh_pay') || !userIds.length) return null;
+      payRefreshed.add(payKey(userIds));
+      return window.PayrollAPI.pay.refreshEarnings(state.orgId, userIds.slice(0, 100).map((id) => ({ type:'organization_user', id }))).catch(() => null);
     }
     async function perform(label, work, success = ''){
       if (state.busy) return null;
@@ -1032,40 +1073,179 @@
     function scheduleName(id){ return clean(arr(state.data.dashboard?.schedules).find((schedule) => schedule.id === id)?.name) || t('pay_schedule', 'Pay schedule'); }
 
     // -- Timesheets --
+    /*
+     * One view (docs/architecture/timesheets.md): who worked how long, what needs approval and, where pay is on, what
+     * approved hours are worth, above the shifts themselves. The same view is Payroll's Timesheets tab and the
+     * Timesheets app; which parts show follows the organization's switches (ACTIONS), never which app it is in.
+     */
+    const statusOfShift = (shift) => clean(shift.status) === 'active' ? 'active' : clean(shift.approval_status || 'pending');
+    function shiftsInScope(){
+      const search = state.ts.search.toLowerCase();
+      return arr(state.data.timesheets?.timesheets).filter((shift) => !search || `${clean(shift.user?.name)} ${clean(shift.project?.title)}`.toLowerCase().includes(search));
+    }
+    function peopleOf(rows){
+      const people = new Map();
+      for (const shift of rows) {
+        const id = clean(shift.user_id || shift.user?.id);
+        if (!id) continue;
+        const person = people.get(id) || { id, name:clean(shift.user?.name) || id, approved:0, pending:0, pendingCount:0, active:false, rejected:0 };
+        const status = statusOfShift(shift);
+        if (status === 'active') person.active = true;
+        else if (status === 'approved') person.approved += num(shift.worked_seconds);
+        else if (status === 'pending') { person.pending += num(shift.worked_seconds); person.pendingCount += 1; }
+        else if (status === 'rejected') person.rejected += 1;
+        people.set(id, person);
+      }
+      return [...people.values()].sort((a, b) => b.pendingCount - a.pendingCount || a.name.localeCompare(b.name));
+    }
+    function weekLabel(){
+      const from = state.ts.from, through = state.ts.through;
+      return from && through ? `${dateLabel(from)} \u2013 ${dateLabel(through)}` : '';
+    }
+    function payOf(userId){ return arr(obj(state.data.timesheets?.pay).people).find((row) => clean(row.user_id) === userId) || null; }
+    function payCell(person, pay){
+      if (state.data.timesheets?.payError) return `<span class="fmp-muted">\u2014</span>`;
+      if (!pay) return `<span class="fmp-muted">\u2026</span>`;
+      const problems = arr(pay.unresolved);
+      if (problems.length) return `<span class="fmp-reason"${tip(problems.map((problem) => `${clean(problem.rule_name)}: ${clean(problem.reason)}`).join('\n'))}><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ${esc(clean(problems[0].reason) || t('ts_not_worked_out', 'Could not be worked out'))}</span>`;
+      if (!pay.worked_out) return person.approved > 0 ? pill(t('ts_no_hourly_pay', 'No hourly pay set up'), 'warn', t('ts_no_hourly_pay_tip', 'Nothing in their pay prices clocked hours yet. Set their hourly rate on their Compensation tab in People.')) : '<span class="fmp-muted">\u2014</span>';
+      return esc(money(pay.earned_cents, pay.currency));
+    }
+    function owedCell(pay){
+      if (!pay || !pay.worked_out) return '<span class="fmp-muted">\u2014</span>';
+      return `<b>${esc(money(pay.owed_cents, pay.currency))}</b>${pay.last_paid_on ? `<small class="fmp-sub-line">${esc(t('ts_last_paid', 'Last paid {date}', { date:dateLabel(pay.last_paid_on) }))}</small>` : ''}`;
+    }
+    /*
+     * How often hours are paid. Pay rules post an earning to the pay schedule that pays it, so with none chosen nothing
+     * is worked out. Payroll chooses it in its settings; where Timesheets pays hours itself it is chosen here, written
+     * with Payroll's own writers (a pay schedule, and the organization's choice of it for hourly earnings).
+     */
+    const PAY_EVERY = [
+      ['weekly', 'ts_pay_weekly', 'Every week, on Friday', { frequency:'weekly', weekday:5 }],
+      ['biweekly', 'ts_pay_biweekly', 'Every two weeks, on Friday', { frequency:'biweekly', weekday:5 }],
+      ['semi_monthly', 'ts_pay_semi_monthly', 'Twice a month, on the 15th and the last day', { frequency:'semi_monthly', days:[15, -1] }],
+      ['monthly', 'ts_pay_monthly', 'Every month, on the last day', { frequency:'monthly', day:-1 }]
+    ];
+    function hoursScheduleChosen(){
+      const config = state.data.timesheets?.payConfig;
+      if (!config) return true;
+      return arr(config.schedule_choices).some((choice) => ['*', 'hourly'].includes(clean(choice.earning_kind) || '*') && (!clean(choice.effective_through) || clean(choice.effective_through) >= today));
+    }
+    function payEveryStrip(){
+      if (!can('timesheets.mark_paid') || hoursScheduleChosen()) return '';
+      return `<div class="fmp-steps fmp-steps-inset"><p><strong>${esc(t('ts_pay_every_title', 'How often do you pay for hours?'))}</strong> ${esc(t('ts_pay_every_note', 'Pay for approved hours is worked out by pay period, so amounts show once you choose.'))}</p>
+        <div class="fmp-steps-actions">${kit().select({ name:'pay_every', value:'weekly', options:PAY_EVERY.map(([value, key, fallback]) => ({ value, label:t(key, fallback) })), label:t('ts_pay_every_title', 'How often do you pay for hours?'), attrs:'data-ts-pay-every' })}${button('timesheets.mark_paid', context, { label:t('save', 'Save'), attrs:'data-ts-pay-every-save' })}</div></div>`;
+    }
+    async function choosePayEvery(value){
+      const [, key, fallback, recurrence] = PAY_EVERY.find((entry) => entry[0] === value) || PAY_EVERY[0];
+      const friday = addDays(mondayOf(today), 4);
+      await perform(t('ts_pay_every_saved', 'Pay period saved'), async () => {
+        const schedule = await window.PayrollAPI.schedules.create(state.orgId, { name:t(key, fallback), recurrence:{ ...recurrence, ...(recurrence.frequency === 'biweekly' ? { anchor_date:friday } : {}) }, timezone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+        const subject = { type:'organization', id:state.orgId };
+        const current = obj(await window.PayrollAPI.pay.default(state.orgId, subject).catch(() => ({})));
+        const pick = (value, keys) => Object.fromEntries(keys.filter((name) => value[name] !== undefined && value[name] !== null && value[name] !== '').map((name) => [name, value[name]]));
+        await window.PayrollAPI.pay.saveDefault(state.orgId, {
+          subject,
+          entries:arr(current.entries).map((entry) => pick(obj(entry), ['kind', 'plan_id', 'rule_id', 'params', 'replacement_rule_id', 'effective_from', 'effective_through', 'note'])),
+          ...(arr(current.distribution).length ? { distribution:current.distribution } : {}),
+          // Every hour not yet paid is paid on it, however long ago it was worked.
+          schedules:[...arr(current.schedules).map((choice) => pick(obj(choice), ['effective_from', 'effective_through', 'earning_kind', 'schedule_id', 'timing_basis', 'clawback_cap_percent', 'note'])), { effective_from:'2000-01-01', earning_kind:'hourly', schedule_id:clean(obj(schedule.schedule).id) }],
+          ...(num(current.revision) ? { expected_revision:num(current.revision) } : {})
+        });
+        payRefreshed.clear();
+        await refreshPay(peopleOf(shiftsInScope()).map((person) => person.id));
+      }, t('ts_pay_every_saved', 'Pay period saved'));
+    }
+    function peopleCard(rows){
+      const people = peopleOf(rows);
+      const showPay = can('timesheets.pay');
+      const markPaid = can('timesheets.mark_paid');
+      const pays = people.map((person) => payOf(person.id));
+      const owedTotal = pays.reduce((sum, pay) => sum + (pay?.worked_out && !arr(pay.unresolved).length ? num(pay.owed_cents) : 0), 0);
+      const currency = clean(pays.find(Boolean)?.currency || 'USD');
+      const owing = people.filter((person, index) => pays[index]?.worked_out && num(pays[index].owed_cents) > 0);
+      const columns = [
+        { label:t('person', 'Person') },
+        { label:t('ts_approved_hours', 'Approved'), cls:'num', tooltip:t('ts_approved_hours_tip', 'Hours approved in these dates.') },
+        { label:t('needs_approval', 'Needs approval'), cls:'num' },
+        ...(showPay ? [
+          { label:t('ts_earned', 'Earned'), cls:'num', tooltip:t('ts_earned_tip', 'What their pay rules make of approved hours in these dates. A weekly rule counts a week on its last day, so choose whole weeks.') },
+          { label:t('ts_owed', 'Owed for hours'), cls:'num', tooltip:t('ts_owed_tip', 'Earned for hours and not paid yet, whenever it was earned.') }
+        ] : []),
+        { label:'', cls:'act' }
+      ];
+      const body = people.map((person, index) => {
+        const pay = pays[index];
+        const selected = state.ts.person === person.id;
+        const actions = [
+          person.pendingCount ? button('timesheets.approve', context, { label:t('ts_approve_count', 'Approve {count}', { count:person.pendingCount }), attrs:`data-ts-approve-person="${esc(person.id)}"`, tooltip:t('ts_approve_person_tip', 'Approve every shift of theirs that needs approval in these dates.') }) : '',
+          markPaid && pay?.worked_out && !arr(pay.unresolved).length && num(pay.owed_cents) > 0 ? button('timesheets.mark_paid', context, { label:t('ts_mark_paid', 'Mark paid'), tone:'quiet', attrs:`data-ts-mark-paid="${esc(person.id)}"`, tooltip:t('ts_mark_paid_tip', 'Record that you paid what they are owed for hours.') }) : ''
+        ].join('');
+        return `<tr data-ts-person="${esc(person.id)}" data-open tabindex="0" class="${selected ? 'fmp-selected' : ''}" aria-selected="${selected}">
+          ${td(nameCell(person.name, person.active ? t('on_the_clock', 'On the clock') : person.rejected ? t('ts_rejected_count', '{count} rejected', { count:person.rejected }) : ''), t('person', 'Person'), 'lead')}
+          ${td(esc(hours(person.approved)), t('ts_approved_hours', 'Approved'), 'num')}
+          ${td(person.pendingCount ? `<span class="fmp-warn-text">${esc(hours(person.pending))}</span>` : '<span class="fmp-muted">\u2014</span>', t('needs_approval', 'Needs approval'), 'num')}
+          ${showPay ? td(payCell(person, pay), t('ts_earned', 'Earned'), 'num') + td(owedCell(pay), t('ts_owed', 'Owed for hours'), 'num') : ''}
+          ${td(actions, '', 'act')}
+        </tr>`;
+      });
+      const approvedTotal = people.reduce((sum, person) => sum + person.approved, 0);
+      const actions = [
+        showPay && can('timesheets.refresh_pay') ? button('timesheets.refresh_pay', context, { label:t('ts_refresh_pay', 'Refresh pay'), tone:'quiet', icon:'fa-rotate', attrs:'data-ts-refresh-pay', tooltip:t('ts_refresh_pay_tip', 'Work out everyone\u2019s pay again from their pay rules and the approved hours.') }) : '',
+        markPaid && owing.length > 1 ? button('timesheets.mark_paid', context, { label:t('ts_mark_all_paid', 'Mark all paid ({amount})', { amount:money(owedTotal, currency) }), icon:'fa-check-double', attrs:'data-ts-mark-all-paid' }) : ''
+      ].join('');
+      const payNote = showPay && !markPaid && can('timesheets.pay') && feature('payroll.pay_runs')
+        ? `<div class="fmp-note">${esc(t('ts_paid_in_runs', 'What is owed is paid in Payroll\u2019s pay runs.'))} ${allows('view.runs', context) ? `<button type="button" class="fmp-link" data-ts-open-runs>${esc(t('ts_open_pay_runs', 'Open pay runs'))}</button>` : ''}</div>`
+        : '';
+      return card({ id:'timesheet-people', title:t('ts_people', 'People'), tooltip:t('ts_people_tip', 'Hours by person for these dates. Choose a person to see only their shifts.'),
+        count:`${people.length} \u00b7 ${hours(approvedTotal)}${showPay && owedTotal ? ` \u00b7 ${t('ts_owed_short', '{amount} owed', { amount:money(owedTotal, currency) })}` : ''}`,
+        actions,
+        body:payEveryStrip() + table(columns, body, { empty:t('no_shifts', 'No shifts in these dates.'), label:t('ts_people', 'People') }) + payNote + (state.data.timesheets?.payError ? `<div class="fmp-note fmp-reason">${esc(state.data.timesheets.payError)}</div>` : '') });
+    }
     function timesheetsView(){
       const all = can('timesheets.all');
-      const result = obj(state.data.timesheets);
-      const rows = arr(result.timesheets);
-      const search = state.ts.search.toLowerCase();
-      const statusOf = (shift) => clean(shift.status) === 'active' ? 'active' : clean(shift.approval_status || 'pending');
-      const shown = rows.filter((shift) => (state.ts.status === 'all' || statusOf(shift) === state.ts.status) && (!search || `${clean(shift.user?.name)} ${clean(shift.project?.title)}`.toLowerCase().includes(search)));
-      const counts = rows.reduce((total, shift) => { total[statusOf(shift)] = (total[statusOf(shift)] || 0) + 1; return total; }, {});
+      const scoped = shiftsInScope();
+      const rows = all && state.ts.person ? scoped.filter((shift) => clean(shift.user_id || shift.user?.id) === state.ts.person) : scoped;
+      const shown = rows.filter((shift) => state.ts.status === 'all' || statusOfShift(shift) === state.ts.status);
+      const counts = rows.reduce((total, shift) => { total[statusOfShift(shift)] = (total[statusOfShift(shift)] || 0) + 1; return total; }, {});
       const segments = [['pending', t('needs_approval', 'Needs approval')], ['approved', t('approved', 'Approved')], ['rejected', t('rejected', 'Rejected')], ['active', t('on_the_clock', 'On the clock')], ['all', t('all', 'All')]];
-      const statusPill = (shift) => ({ active:pill(t('on_the_clock', 'On the clock'), 'role'), pending:pill(t('needs_approval', 'Needs approval'), 'warn'), approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[statusOf(shift)] || '';
-      const where = (shift) => { const location = obj(shift.clock_in_location); if (location.status !== 'captured') return `<span class="fmp-muted"${tip(t('no_location_tip', 'No location was recorded when they clocked in.'))}><i class="fas fa-location-crosshairs"></i></span>`; const meters = num(location.distance_to_project_meters); return location.distance_to_project_meters === undefined || location.distance_to_project_meters === null ? '' : `<span class="${meters > 300 ? 'fmp-reason' : 'fmp-muted'}"${tip(t('distance_tip', 'How far from the project they clocked in.'))}>${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`}</span>`; };
-      const pendingClosed = shown.filter((shift) => statusOf(shift) === 'pending' && clean(shift.status) === 'closed');
-      const columns = [...(all ? [{ label:t('person', 'Person') }] : []), { label:t('day', 'Day') }, { label:t('in_out', 'In \u2013 out') }, { label:t('break', 'Break'), cls:'num' }, { label:t('worked', 'Worked'), cls:'num' }, { label:t('project', 'Project') }, { label:t('where', 'Where') }, { label:t('status', 'Status') }, ...(all ? [{ label:'', cls:'act' }] : [])];
+      const statusPill = (shift) => ({ active:pill(t('on_the_clock', 'On the clock'), 'role'), pending:pill(t('needs_approval', 'Needs approval'), 'warn'), approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[statusOfShift(shift)] || '';
+      const where = (shift) => { const location = obj(shift.clock_in_location); if (location.status !== 'captured') return `<span class="fmp-muted"${tip(t('no_location_tip', 'No location was recorded when they clocked in.'))}><i class="fas fa-location-crosshairs"></i></span>`; const meters = num(location.distance_to_project_meters); return location.distance_to_project_meters === undefined || location.distance_to_project_meters === null ? '' : `<span class="${meters > 300 ? 'fmp-reason' : 'fmp-muted'}"${tip(meters > 300 ? t('ts_far_tip', 'They clocked in this far from the project. Check the shift before approving it.') : t('distance_tip', 'How far from the project they clocked in.'))}>${meters > 300 ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`}</span>`; };
+      const pendingClosed = shown.filter((shift) => statusOfShift(shift) === 'pending' && clean(shift.status) === 'closed');
+      const personColumn = all && !state.ts.person;
+      const columns = [...(personColumn ? [{ label:t('person', 'Person') }] : []), { label:t('day', 'Day') }, { label:t('in_out', 'In \u2013 out') }, { label:t('break', 'Break'), cls:'num' }, { label:t('worked', 'Worked'), cls:'num' }, { label:t('project', 'Project') }, { label:t('where', 'Where') }, { label:t('status', 'Status') }, ...(all ? [{ label:'', cls:'act' }] : [])];
       const body = shown.map((shift) => `<tr data-shift="${esc(shift.id)}">
-        ${all ? td(nameCell(clean(shift.user?.name) || clean(shift.user_id), clean(shift.manager_note)), t('person', 'Person'), 'lead') : ''}
-        ${td(esc(dateLabel(shift.clocked_in_at, { weekday:true })), t('day', 'Day'), all ? '' : 'lead')}
+        ${personColumn ? td(nameCell(clean(shift.user?.name) || clean(shift.user_id), clean(shift.manager_note)), t('person', 'Person'), 'lead') : ''}
+        ${td(personColumn ? esc(dateLabel(shift.clocked_in_at, { weekday:true })) : nameCell(dateLabel(shift.clocked_in_at, { weekday:true }), clean(shift.manager_note)), t('day', 'Day'), personColumn ? '' : 'lead')}
         ${td(esc(`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`) + (shift.corrected ? ` ${pill(t('corrected', 'Corrected'), 'role', t('corrected_tip', 'A manager changed the times.'))}` : ''), t('in_out', 'In \u2013 out'))}
         ${td(esc(hours(shift.break_seconds)), t('break', 'Break'), 'num')}
         ${td(clean(shift.status) === 'closed' ? `<b>${esc(hours(shift.worked_seconds))}</b>` : '\u2014', t('worked', 'Worked'), 'num')}
         ${td(esc(clean(shift.project?.title) || '\u2014'), t('project', 'Project'))}
         ${td(where(shift), t('where', 'Where'))}
         ${td(statusPill(shift), t('status', 'Status'))}
-        ${all ? td(clean(shift.status) === 'closed' ? [statusOf(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOf(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : '', '', 'act') : ''}
+        ${all ? td(clean(shift.status) === 'closed' ? [statusOfShift(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOfShift(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : '', '', 'act') : ''}
       </tr>`);
       const workedTotal = shown.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0);
+      const person = state.ts.person ? peopleOf(scoped).find((entry) => entry.id === state.ts.person) : null;
+      const title = person ? t('ts_shifts_of', 'Shifts: {name}', { name:person.name }) : all ? t('ts_shifts', 'Shifts') : t('your_timesheets', 'Your timesheets');
       return `<div class="fmp-bar">
-          <div class="pp-seg" role="group" aria-label="${esc(t('show', 'Show'))}">${segments.map(([id, label]) => `<button type="button" data-ts-status="${esc(id)}" aria-pressed="${state.ts.status === id}">${esc(label)}${id !== 'all' && counts[id] ? ` <span class="pp-seg-count">${counts[id]}</span>` : ''}</button>`).join('')}</div>
+          <div class="fmp-week" role="group" aria-label="${esc(t('ts_dates', 'Dates'))}">
+            <button type="button" class="pp-btn quiet" data-ts-week="-1" aria-label="${esc(t('ts_earlier_week', 'A week earlier'))}"${tip(t('ts_earlier_week', 'A week earlier'))}><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" class="pp-btn quiet fmp-week-label" data-ts-week="0"${tip(t('ts_this_week_tip', 'Back to this week and last week'))}>${esc(weekLabel())}</button>
+            <button type="button" class="pp-btn quiet" data-ts-week="1" aria-label="${esc(t('ts_later_week', 'A week later'))}"${tip(t('ts_later_week', 'A week later'))}><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
           <label class="fmp-date">${esc(t('from', 'From'))}<input class="pp-input" type="date" data-ts-from value="${esc(state.ts.from)}"></label>
           <label class="fmp-date">${esc(t('to', 'To'))}<input class="pp-input" type="date" data-ts-through value="${esc(state.ts.through)}"></label>
           ${all ? `<label class="pp-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-ts-search placeholder="${esc(t('search_people', 'Search people or projects'))}" value="${esc(state.ts.search)}" aria-label="${esc(t('search_people', 'Search people or projects'))}"></label>` : ''}
           ${all ? branchControl() : ''}
         </div>
-        ${card({ id:'timesheets', title:all ? t('timesheets', 'Timesheets') : t('your_timesheets', 'Your timesheets'), tooltip:all ? t('timesheets_tip', 'Approving, fixing or rejecting a shift changes the time clock; each person\u2019s pay rules price approved hours at the next earnings refresh. A change to a shift already paid comes out as a correction.') : t('your_timesheets_tip', 'Your clocked shifts and whether each was approved.'), count:`${shown.length} \u00b7 ${hours(workedTotal)}`,
-          actions:all && pendingClosed.length && state.ts.status === 'pending' ? button('timesheets.approve', context, { label:t('approve_all_shown', 'Approve all {count} shown', { count:pendingClosed.length }), icon:'fa-check-double', attrs:'data-ts-approve-all' }) : '',
+        ${all ? peopleCard(scoped) : ''}
+        ${card({ id:'timesheets', title, tooltip:all ? t('timesheets_tip', 'Approving, fixing or rejecting a shift changes the time clock; each person\u2019s pay rules price approved hours at the next earnings refresh. A change to a shift already paid comes out as a correction.') : t('your_timesheets_tip', 'Your clocked shifts and whether each was approved.'), count:`${shown.length} \u00b7 ${hours(workedTotal)}`,
+          actions:[
+            person ? `<button type="button" class="pp-btn quiet" data-ts-person-clear><i class="fas fa-xmark" aria-hidden="true"></i>${esc(t('ts_everyone', 'Everyone'))}</button>` : '',
+            `<div class="pp-seg" role="group" aria-label="${esc(t('show', 'Show'))}">${segments.map(([id, label]) => `<button type="button" data-ts-status="${esc(id)}" aria-pressed="${state.ts.status === id}">${esc(label)}${id !== 'all' && counts[id] ? ` <span class="pp-seg-count">${counts[id]}</span>` : ''}</button>`).join('')}</div>`,
+            all && pendingClosed.length && state.ts.status === 'pending' ? button('timesheets.approve', context, { label:t('approve_all_shown', 'Approve all {count} shown', { count:pendingClosed.length }), icon:'fa-check-double', attrs:'data-ts-approve-all' }) : ''
+          ].join(''),
           body:table(columns, body, { empty:state.errors.timesheets || t('no_shifts', 'No shifts in these dates.'), label:t('timesheets', 'Timesheets') }) })}`;
     }
 
@@ -1473,20 +1653,40 @@
       if (run) { const occurrence = findOccurrence(run.dataset.run); if (occurrence) openRun({ key:run.dataset.run, occurrence, batch:occurrence.batch }); return; }
       const history = event.target.closest('[data-batch]');
       if (history) { const batch = arr(state.data.batches).find((item) => item.id === history.dataset.batch); if (batch) openRun({ batch, fromHistory:true, occurrence:null }); return; }
+      const week = event.target.closest('[data-ts-week]');
+      if (week) {
+        const step = num(week.dataset.tsWeek);
+        Object.assign(state.ts, step ? { from:addDays(state.ts.from, step * 7), through:addDays(state.ts.through, step * 7) } : twoWeeks(today));
+        load(); return;
+      }
+      if (event.target.closest('[data-ts-pay-every-save]')) { await choosePayEvery(clean(root.querySelector('[data-ts-pay-every]')?.value)); return; }
+      if (event.target.closest('[data-ts-person-clear]')) { state.ts.person = ''; render(); return; }
+      if (event.target.closest('[data-ts-open-runs]')) { window.Portal?.navigation?.navigate?.({ tab:'payroll', payrollView:'upcoming' }, { source:'timesheets', ownedKeys:['payrollView'] }); return; }
+      if (event.target.closest('[data-ts-refresh-pay]')) {
+        const userIds = peopleOf(shiftsInScope()).map((person) => person.id);
+        const result = await perform(t('refreshed', 'Earnings refreshed'), () => window.PayrollAPI.pay.refreshEarnings(state.orgId, userIds.map((id) => ({ type:'organization_user', id }))));
+        if (result) toast(t('refreshed', 'Earnings refreshed'), t('refresh_result', '{posted} changes posted, {held} held for review, {unresolved} could not be worked out.', { posted:num(result.posted_count), held:num(result.held_count), unresolved:num(result.unresolved_count) }), !num(result.unresolved_count));
+        return;
+      }
+      const markPaid = event.target.closest('[data-ts-mark-paid]');
+      if (markPaid || event.target.closest('[data-ts-mark-all-paid]')) { await markHoursPaid(markPaid ? [markPaid.dataset.tsMarkPaid] : peopleOf(shiftsInScope()).map((person) => person.id), markPaid || event.target.closest('[data-ts-mark-all-paid]')); return; }
+      const approvePerson = event.target.closest('[data-ts-approve-person]');
+      if (approvePerson) { await approveShifts(pendingShifts().filter((shift) => clean(shift.user_id || shift.user?.id) === approvePerson.dataset.tsApprovePerson)); return; }
+      const person = event.target.closest('tr[data-ts-person]');
+      if (person && !event.target.closest('button, a, input, select')) { state.ts.person = state.ts.person === person.dataset.tsPerson ? '' : person.dataset.tsPerson; render(); return; }
       const status = event.target.closest('[data-ts-status]');
       if (status) { state.ts.status = status.dataset.tsStatus; render(); return; }
       const tsApprove = event.target.closest('[data-ts-approve]');
-      if (tsApprove) { const shift = shiftOf(tsApprove.dataset.tsApprove); if (shift) await perform(t('approved_shift', 'Shift approved'), () => window.PayrollAPI.timesheets.approve(state.orgId, shift.id, { expected_revision:num(shift.revision) }), t('approved_shift', 'Shift approved')); return; }
+      if (tsApprove) { const shift = shiftOf(tsApprove.dataset.tsApprove); if (shift) await approveShifts([shift]); return; }
       if (event.target.closest('[data-ts-approve-all]')) {
-        const shifts = arr(state.data.timesheets?.timesheets).filter((shift) => clean(shift.status) === 'closed' && clean(shift.approval_status || 'pending') === 'pending' && (!state.ts.search || `${clean(shift.user?.name)} ${clean(shift.project?.title)}`.toLowerCase().includes(state.ts.search.toLowerCase())));
-        await perform(t('approved_shifts', 'Shifts approved'), async () => { for (const shift of shifts) await window.PayrollAPI.timesheets.approve(state.orgId, shift.id, { expected_revision:num(shift.revision) }); }, t('approved_count', '{count} shifts approved', { count:shifts.length }));
+        await approveShifts(pendingShifts().filter((shift) => !state.ts.person || clean(shift.user_id || shift.user?.id) === state.ts.person));
         return;
       }
       const tsReject = event.target.closest('[data-ts-reject]');
       if (tsReject) {
         const shift = shiftOf(tsReject.dataset.tsReject);
         const values = shift && await kit().form(tsReject, { title:t('reject_shift', 'Reject this shift'), submitLabel:t('reject', 'Reject'), fields:[{ id:'note', label:t('why_rejected', 'Why'), required:true }] });
-        if (values) await perform(t('rejected_shift', 'Shift rejected'), () => window.PayrollAPI.timesheets.reject(state.orgId, shift.id, { expected_revision:num(shift.revision), manager_note:values.note }), t('rejected_shift', 'Shift rejected'));
+        if (values) await perform(t('rejected_shift', 'Shift rejected'), async () => { await window.PayrollAPI.timesheets.reject(state.orgId, shift.id, { expected_revision:num(shift.revision), manager_note:values.note }); await refreshPay([clean(shift.user_id)]); }, t('rejected_shift', 'Shift rejected'));
         return;
       }
       const tsEdit = event.target.closest('[data-ts-edit]');
@@ -1499,7 +1699,7 @@
           { id:'break', label:t('break_minutes', 'Break (minutes)'), type:'number', value:String(Math.round(num(shift.break_seconds) / 60)) },
           { id:'note', label:t('note_optional', 'Note (optional)'), value:clean(shift.manager_note) }
         ], submit:(form) => window.PayrollAPI.timesheets.update(state.orgId, shift.id, { expected_revision:num(shift.revision), clocked_in_at:new Date(form.in).toISOString(), clocked_out_at:new Date(form.out).toISOString(), break_seconds:Math.max(0, Math.round(num(form.break) * 60)), ...(form.note ? { manager_note:form.note } : {}) }) });
-        if (values) { toast(t('fixed', 'Shift fixed'), t('fixed_note', 'Pay rules price the new hours at the next earnings refresh.')); await load({ silent:true }); }
+        if (values) { await refreshPay([clean(shift.user_id)]); toast(t('fixed', 'Shift fixed'), can('timesheets.pay') ? t('ts_fixed_needs_approval', 'A fixed shift needs approving again; its pay follows the approval.') : t('fixed_note', 'Pay rules price the new hours at the next earnings refresh.')); await load({ silent:true }); }
         return;
       }
       const ownReport = event.target.closest('[data-report-template]');
@@ -1548,6 +1748,53 @@
       }
     }
     const shiftOf = (id) => arr(state.data.timesheets?.timesheets).find((shift) => shift.id === id);
+    const pendingShifts = () => shiftsInScope().filter((shift) => clean(shift.status) === 'closed' && clean(shift.approval_status || 'pending') === 'pending');
+    async function approveShifts(shifts){
+      if (!shifts.length) return;
+      await perform(t('approved_shifts', 'Shifts approved'), async () => {
+        for (const shift of shifts) await window.PayrollAPI.timesheets.approve(state.orgId, shift.id, { expected_revision:num(shift.revision) });
+        // Approving posts no pay: the people's pay rules are asked again, as Refresh pay does (pay-rules.md, Time clock).
+        await refreshPay([...new Set(shifts.map((shift) => clean(shift.user_id || shift.user?.id)).filter(Boolean))]);
+      }, shifts.length === 1 ? t('approved_shift', 'Shift approved') : t('approved_count', '{count} shifts approved', { count:shifts.length }));
+    }
+    /*
+     * Marking hours paid records what was owed for hours as a payment made outside a pay run (payroll.offCycle.record,
+     * kind hourly), the same record Payroll keeps for "we paid Sam $500 on the 10th": if the organization later turns
+     * Payroll on, its pay runs count it as already paid. The amount is what the pay rules say right now: each person's
+     * pay is worked out again first, and a person whose amount moved since the screen was drawn is left for a second look.
+     */
+    async function markHoursPaid(userIds, anchor){
+      const names = new Map(peopleOf(shiftsInScope()).map((person) => [person.id, person.name]));
+      const shown = new Map(userIds.map((id) => [id, payOf(id)]).filter(([, pay]) => pay?.worked_out && !arr(pay.unresolved).length && num(pay.owed_cents) > 0));
+      if (!shown.size) return;
+      const currency = clean([...shown.values()][0].currency || 'USD');
+      const total = [...shown.values()].reduce((sum, pay) => sum + num(pay.owed_cents), 0);
+      const only = shown.size === 1 ? [...shown.keys()][0] : '';
+      const values = await kit().form(anchor, {
+        title:only ? t('ts_mark_paid_title', 'Mark {amount} paid to {name}', { amount:money(total, currency), name:names.get(only) || t('someone', 'Someone') }) : t('ts_mark_all_paid_title', 'Mark {amount} paid to {count} people', { amount:money(total, currency), count:shown.size }),
+        note:t('ts_mark_paid_note', 'Everything they are owed for approved hours, whenever it was earned. Pay them outside FirstMate; this records that you did.'),
+        submitLabel:t('ts_mark_paid', 'Mark paid'),
+        fields:[
+          { id:'paid_on', label:t('paid_on', 'Paid on'), type:'date', value:today, required:true },
+          { id:'reference', label:t('reference_optional', 'Reference (optional)'), value:'' }
+        ],
+        submit:async (form) => {
+          await refreshPay([...shown.keys()]);
+          const fresh = await window.PayrollAPI.timesheets.pay(state.orgId, { from:state.ts.from, through:state.ts.through, userIds:[...shown.keys()], ...branchArgs() });
+          const moved = [];
+          for (const [id, before] of shown) {
+            const now = arr(fresh?.people).find((row) => clean(row.user_id) === id);
+            if (!now || num(now.owed_cents) !== num(before.owed_cents) || arr(now.unresolved).length) { moved.push(names.get(id) || id); if (now) shown.set(id, now); continue; }
+            await window.PayrollAPI.offCycle.record(state.orgId, { payee:{ type:'organization_user', id }, kind:'hourly', amount_cents:num(now.owed_cents), paid_on:form.paid_on, ...(form.reference ? { reference:form.reference } : {}), note:t('ts_mark_paid_record_note', 'Hours marked paid in Timesheets') });
+            // Marked once: a second try after another person's amount moved leaves this one alone.
+            shown.delete(id);
+          }
+          if (moved.length) throw new Error(t('ts_amount_moved', 'Pay changed for {names} since this was shown. Check the new amount and mark it again.', { names:moved.join(', ') }));
+        }
+      });
+      if (values) toast(t('ts_marked_paid', 'Marked paid'), t('ts_marked_paid_note', 'Recorded as paid for hours.'));
+      await load({ silent:true, payFresh:true });
+    }
     function onKeydown(event){
       if (event.key !== 'Enter' && event.key !== ' ') return;
       const row = event.target.closest?.('tr[data-open]');
@@ -1710,7 +1957,48 @@
     // Which views open is decided inside by permission and app flag (ACTIONS); who has the tab is App experience.
     mount:createTab
   });
+  /*
+   * Timesheets as its own app (docs/architecture/timesheets.md): the same Timesheets view, alone under its own header.
+   * Whoever has it (App experience) finds Timesheets there and not again inside Payroll; anyone else with Payroll keeps
+   * Payroll's Timesheets tab.
+   */
+  function hasTimesheetsApp(){
+    if (!feature('apps.timesheets')) return false;
+    const entitlements = window.Portal?.currentUser?.appEntitlements;
+    const entry = Array.isArray(entitlements) ? entitlements.find((app) => app?.id === 'portal.timesheets') : null;
+    return entry ? entry.allowed === true && !entry.offered : false;
+  }
+  function createTimesheetsTab(context = {}){
+    const root = context.roots?.main || context.root;
+    if (!root) return { destroy(){} };
+    root.innerHTML = `<div style="height:100%;display:flex;flex-direction:column;min-height:0">${window.AppChrome?.header ? window.AppChrome.header({ title:t('timesheets', 'Timesheets'), icon:'fa-business-time', tabs:'' }) : ''}<div data-timesheets-host style="flex:1;min-height:0;overflow:auto"></div></div>`;
+    const host = root.querySelector('[data-timesheets-host]');
+    const view = allows('view.timesheets', context) ? createApp({ ...context, root:host, roots:{ main:host }, params:{ ...context.params, standalone:'timesheets' } }) : null;
+    if (!view) host.innerHTML = `<div class="fmp-state" style="padding:48px;text-align:center;color:#667085"><strong>${esc(t('ts_nothing_title', 'No timesheets for you here'))}</strong>${esc(t('ts_nothing_note', 'Timesheets show hours clocked in and out from Today. Your own appear here once the time clock is on for you; approving everyone’s needs payroll management.'))}</div>`;
+    return {
+      destroy(){ view?.destroy?.(); root.replaceChildren(); },
+      setActive(value){ view?.setActive?.(value); },
+      refresh(){ return view?.refresh?.(); },
+      update(next){ view?.update?.(next); }
+    };
+  }
+  runtime.registerApp({
+    id:'portal.timesheets',
+    package:'timesheets',
+    kind:'portal_tab',
+    title:t('timesheets', 'Timesheets'),
+    label:t('timesheets', 'Timesheets'),
+    icon:'fa-business-time',
+    order:54,
+    surfaces:['portal_tab'],
+    regions:['main'],
+    visible:true,
+    fullBleed:true,
+    // What shows inside follows the organization's switches and the viewer's permissions (ACTIONS); who has the app is App experience.
+    mount:createTimesheetsTab
+  });
+
   window.AppChrome.registerGroup({ id:'payroll', parent:'portal.payroll', routeParam:'payrollView', title:t('payroll', 'Payroll'), icon:'fa-money-check-dollar', default:'upcoming',
-    members:VIEWS.map(([id, title, needs, description]) => ({ id, title:t(`view_${id}`, title), description, available:(context) => allows(needs, context) })),
+    members:VIEWS.map(([id, title, needs, description]) => ({ id, title:t(`view_${id}`, title), description, available:(context) => allows(needs, context) && !(id === 'timesheets' && hasTimesheetsApp()) })),
     mount:(view, context) => createTab({ ...context, params:{ ...context.params, standalone:view } }) });
 })();

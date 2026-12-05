@@ -598,6 +598,26 @@ const definitions: CapabilityDefinition[] = [
     runtime_app_id: "payroll"
   },
   {
+    // docs/architecture/timesheets.md: the time clock's shifts, their approval and, with Pay for hours, what approved
+    // hours are worth. Inside Payroll its Timesheets view is the same screen; with this on too, Timesheets is its own app.
+    key: "apps.timesheets",
+    kind: "app",
+    icon: "fa-business-time",
+    category: "Field & Workforce",
+    label: "Timesheets",
+    description: "Hours clocked from Today: see them, fix them and approve them.",
+    catalog_stub: "Approve clocked hours.",
+    requires: ["crew.time_clock"],
+    runtime_app_id: "timesheets"
+  },
+  {
+    key: "timesheets.hours_pay",
+    kind: "feature",
+    parent: "apps.timesheets",
+    label: "Pay for Hours",
+    description: "What each person's approved hours are worth from their pay rules, and marking it paid. Payroll's pay runs pay it instead when Payroll is on."
+  },
+  {
     key: "apps.crew",
     kind: "app",
     icon: "fa-helmet-safety",

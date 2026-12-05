@@ -798,7 +798,10 @@ clocked in on site selects
 way. Rates live in pay rule parameters.
 
 The payroll timesheet screens (`payroll.timesheets`, approve, correct, reject)
-manage this data; they are not a pay system.
+manage this data; they are not a pay system. The same screen is the Timesheets app when an
+organization has Timesheets without Payroll, or beside it
+([timesheets](timesheets.md)); there it reads what the hourly rules posted and
+never prices hours itself.
 
 ## Paid with payroll or through payables
 
@@ -1055,7 +1058,8 @@ would be divided, member by member;
     (`payroll.finalized_work`), and reimbursements waiting to be paid.
   - *Timesheets*: everyone's shifts for payroll managers (fix, approve, reject);
     your own for someone with only Today's time clock option
-    (`payroll.my_timesheets`).
+    (`payroll.my_timesheets`). Hidden when the organization has the separate
+    Timesheets app ([timesheets](timesheets.md)).
   - *Earnings*: each payee's amount owed and projected, and "Why" (rules and
     the layer each came from, schedules and who chose them, what each rule
     worked out, how pay was divided, ledger entries, projected earnings,
