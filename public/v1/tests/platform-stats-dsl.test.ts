@@ -87,6 +87,12 @@ test("stats DSL answers out-of-distribution requests: crews, rolling windows, of
   const latest = await run({ agg: "sum", measure: "contract_cents", group_by: "project_id", order_by: { field: "sold_at", dir: "desc" }, filters: [{ field: "sold_at", op: "is_set" }], limit: 2, time: { preset: "all_time" } });
   assert.deepEqual(latest.map((row) => row.group), ["p2", "p1"]);
   assert.equal((await run({ agg: "sum", measure: "contract_cents", group_by: "project_id", order_by: { field: "sold_at", dir: "desc" }, filters: [{ field: "sold_at", op: "is_set" }], limit: 2, rollup: "avg", time: { preset: "all_time" } }))[0]!.value, 2_000);
+  // Marketing spend against the CRM source catalog: cost per lead by source.
+  await store.upsertProjectFact({ organization_id: org, project_id: "p6", title: "Project p6", status: "open", created_at: "2026-12-03T09:00:00.000Z", lead_source_id: "google_ads", lead_source_label: "Paid › Google Ads" });
+  await store.upsertProjectFact({ organization_id: org, project_id: "p7", title: "Project p7", status: "open", created_at: "2026-12-04T09:00:00.000Z", lead_source_id: "google_ads", lead_source_label: "Paid › Google Ads" });
+  await store.replaceRecords(org, "spend", [{ record_id: "s1", subject_kind: "source", subject_id: "google_ads", subject_label: "Paid › Google Ads", amount_cents: 50_000, occurred_at: "2026-12-01", ended_at: "2026-12-31" }], "test");
+  const costPerLead = await run({ formula: "spend / leads", inputs: { spend: { source: "marketing_spend", agg: "sum", measure: "amount_cents", group_by: "lead_source_id", time: { preset: "all_time" } }, leads: { agg: "count", group_by: "lead_source_id", filters: [{ field: "lead_source_id", op: "is_set" }], time: { preset: "all_time" } } } });
+  assert.deepEqual(costPerLead.map((row) => [row.group_label, row.value]), [["Paid › Google Ads", 25_000]]);
   // New project columns.
   assert.equal((await run({ agg: "count", group_by: "city", time: { preset: "all_time" } }))[0]!.group, "Cincinnati");
   // A rebuilt kind replaces its rows; an unknown source or field is refused with what exists.
@@ -95,6 +101,6 @@ test("stats DSL answers out-of-distribution requests: crews, rolling windows, of
   await assert.rejects(run({ source: "weather", agg: "count" }), /Unknown source 'weather'/);
   await assert.rejects(run({ source: "assignments", agg: "sum", measure: "rainfall" }), /assignments fields: .*assignee_id/);
   const coverage = await store.warehouseCoverage(org);
-  assert.equal(coverage.projects.count, 5);
+  assert.equal(coverage.projects.count, 7);
   assert.equal(coverage.records.assignment?.count, 1);
 });

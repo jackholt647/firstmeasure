@@ -65,7 +65,7 @@ const READ_MARK_INTERVAL_MS = 5 * 60_000;
 const RECENT_READ_MS = 24 * 60 * 60_000;
 // Raise when a project row gains a column: every organization's rows are rebuilt once on its next records refresh.
 const FACT_SHAPE_KEY = "@fact_shape";
-const FACT_SHAPE = "gp-538";
+const FACT_SHAPE = "gp-538b";
 const DISCOVER_BATCH = 2_000;
 
 const syncing = new Set<string>();
@@ -358,6 +358,9 @@ export async function refreshProjectFacts(orgId: string, projectIds: string[], o
         ...addressParts(data),
         contact_id: cleanText(data.contact_id || asArray(data.contact_ids)[0]),
         contact_name: cleanText(data.customer_name || data.contact_name),
+        // The CRM source catalog's attribution (crm/sources.ts), which marketing spend is entered against.
+        lead_source_id: cleanText(asObject(data.lead_source).source_id),
+        lead_source_label: cleanText(asObject(data.lead_source).source_path || asObject(data.lead_source).label),
         event_count: eventCounts.get(projectId) || 0,
         schedule_count: asArray(data.events).length,
         ...projectMoneyFacts(projectId, moneyGroups)
