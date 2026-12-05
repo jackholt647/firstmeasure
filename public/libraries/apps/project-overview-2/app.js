@@ -1082,7 +1082,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-photo-cam:hover{background:var(--primary-dark,var(--p));transform:scale(1.05)}
 .po2-photo-video{position:absolute;left:8px;bottom:8px;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center}
 .po2-photo-more{position:absolute;inset:0;background:rgba(16,24,40,.5);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
-.po2-body>.po2-tiles:last-child{flex:1 1 auto;grid-auto-rows:minmax(0,1fr);max-height:400px}
+.po2-body>.po2-tiles:last-child{flex:1 1 auto;grid-auto-rows:minmax(0,1fr);max-height:620px}
 .po2-body>.po2-tiles:last-child .po2-tile{min-height:220px}
 .po2-body>.po2-tiles:last-child .po2-tile-body{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px}
 .po2-body>.po2-tiles:last-child .po2-tile-text{align-items:center;max-width:100%}
