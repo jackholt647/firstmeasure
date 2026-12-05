@@ -150,7 +150,7 @@ test('a sample of the demo history is written through the writers with backdated
   const columnOn = (b: any) => new Map<string, string>(b.columns.flatMap((c: any) => (c.cards || []).map((card: any) => [card.project_id, c.title])));
   const column = columnOn(board);
   const expected: Record<string, string[]> = { new: ['First call'], appointment: ['Appointment'], proposal: ['Proposal'], signed: ['Signed'], production: ['Signed'], completed: ['Signed'], lost: ['Lost'] };
-  const expectedProduction: Record<string, string[]> = { signed: ['Materials', 'Scheduled'], production: ['Scheduled', 'In production'], completed: ['Completed', 'Closed out'] };
+  const expectedProduction: Record<string, string[]> = { signed: ['Pre-production', 'Scheduled'], production: ['Scheduled', 'In production'], completed: ['Completed', 'Closed out'] };
   for (const p of projects) {
     const d = p.data as any, stage = String(d.demo_history?.stage);
     assert.ok(expected[stage]?.includes(column.get(p.id) || ''), `${stage} job is in ${column.get(p.id)}`);
