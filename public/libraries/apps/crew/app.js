@@ -64,28 +64,6 @@
   const showToast = (title, message, ok = true) => Portal.ui?.showToast?.(title, message, ok);
   const RECEIPT_ACCEPT = 'image/*,.pdf,.doc,.docx,.dot,.odt,.rtf,.pages,.xls,.xlsx,.csv,.tsv,.iif,.ppt,.pptx,.txt,.md,.json,.xml,.html,.htm,.eml,.mht,.tif,.tiff,.avif,.bmp,.heic,.heif';
 
-  function clockLocationEvidence(){
-    const capturedAt = new Date().toISOString();
-    if (!window.isSecureContext) return Promise.resolve({ status:'unavailable', reason:'secure_context_required', captured_at:capturedAt });
-    if (!navigator.geolocation?.getCurrentPosition) return Promise.resolve({ status:'unavailable', reason:'geolocation_unsupported', captured_at:capturedAt });
-    return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
-      (position) => resolve({
-        status:'captured',
-        latitude:Number(position.coords.latitude),
-        longitude:Number(position.coords.longitude),
-        accuracy_meters:Number(position.coords.accuracy || 0),
-        altitude_meters:Number.isFinite(Number(position.coords.altitude)) ? Number(position.coords.altitude) : null,
-        captured_at:new Date(position.timestamp || Date.now()).toISOString()
-      }),
-      (error) => resolve({
-        status:error?.code === 1 ? 'denied' : 'unavailable',
-        reason:error?.code === 1 ? 'permission_denied' : error?.code === 3 ? 'timed_out' : 'position_unavailable',
-        captured_at:new Date().toISOString()
-      }),
-      { enableHighAccuracy:true, timeout:8000, maximumAge:30000 }
-    ));
-  }
-
   const css = `
     .crew-shell{--crew-ink:#101828;--crew-muted:#667085;--crew-line:#e4e7ec;--crew-soft:#f6f8fb;min-height:100%;box-sizing:border-box;padding:clamp(14px,2.5vw,28px);background:linear-gradient(180deg,#f8fafc 0,#f3f6fa 100%);color:var(--crew-ink);font-family:inherit}
     .crew-page{width:min(1120px,100%);margin:0 auto;display:grid;gap:16px}.crew-page.narrow{width:min(760px,100%)}.crew-dashboard{display:grid;gap:16px}
@@ -341,21 +319,10 @@
         const action = button.dataset.clockAction;
         button.disabled = true;
         try {
-          const captureLocation = action === 'clock_in' || action === 'clock_out';
-          const location = captureLocation ? await clockLocationEvidence() : null;
           const projectIdForShift = clean(obj(clock.metadata).project_id || clockRoot.querySelector('[data-clock-project]')?.value || (clockProjects.length === 1 ? projectFields(clockProjects[0]).id : ''));
-          const result = await window.CrewAPI.me.timeAction(orgId(context), action, {
-            metadata:{
-              ...(location ? { location } : {}),
-              ...(projectIdForShift ? { project_id:projectIdForShift } : {}),
-              timezone:Intl.DateTimeFormat(globalThis.PlatformLanguage?.formatLocale?.()).resolvedOptions().timeZone,
-              client_path:window.location.pathname
-            }
-          });
-          clock = clockState(result);
-          renderClock();
+          // Every view of the clock (this card, the New button's time clock) follows fm:crew:time-updated.
+          const result = await window.CrewAPI.me.clock(orgId(context), action, { projectId:projectIdForShift, source:'today' });
           if (action === 'clock_out') shiftSummaryModal(result);
-          window.dispatchEvent(new CustomEvent('fm:crew:time-updated', { detail:result }));
         } catch (error) {
           showToast((globalThis.PlatformLanguage?.text("crew","m_dbf79908eea881","Time clock") ?? "Time clock"), statusError(error, 'Could not update your shift.'), false);
           button.disabled = false;
@@ -420,12 +387,21 @@
       }
       void loadMyTodos();
     };
-    timer = timeClockEnabled ? setInterval(() => {
+    const tickClock = () => {
       const node = root.querySelector('[data-clock-elapsed]');
-      if (node) node.textContent = durationText(activeShiftSeconds(clock));
-    }, 1000) : null;
+      const text = durationText(activeShiftSeconds(clock));
+      if (node && node.textContent !== text) node.textContent = text;
+    };
+    timer = timeClockEnabled ? (window.PlatformAttention?.every?.(1000, tickClock) || { stop:clearInterval.bind(null, setInterval(tickClock, 1000)) }) : null; // PlatformAttention fallback
+    // Clocking from here or from the New button's time clock (GP-565): the card shows the answer.
+    const onTimeUpdated = (event) => {
+      if (destroyed || !timeClockEnabled) return;
+      clock = clockState(event.detail);
+      renderClock();
+    };
+    window.addEventListener('fm:crew:time-updated', onTimeUpdated);
     load();
-    return { destroy(){ destroyed = true; clearInterval(timer); root.innerHTML = ''; } };
+    return { destroy(){ destroyed = true; timer?.stop(); window.removeEventListener('fm:crew:time-updated', onTimeUpdated); root.innerHTML = ''; } };
   }
 
   function receiptCard(receiptValue = {}){

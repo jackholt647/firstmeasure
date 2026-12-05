@@ -1,7 +1,7 @@
 /**
  * Settings of a person's whole app experience rather than of one app (GP-563, docs/architecture/app-experience.md,
- * "Experience options"): whether they arrange their own apps, and which top-right buttons the project window shows
- * them by default.
+ * "Experience options"): whether they arrange their own apps, which top-right buttons the project window shows
+ * them by default, and whether the New button is their time clock (GP-565).
  *
  * They are not apps and not permissions. Every layer (role, group, department, person) stores them where it stores its
  * app settings, as the options of the entry `experience` (`{ experience: { options: { arrange_apps: false } } }`), and
@@ -37,6 +37,14 @@ const EXPERIENCE_OPTIONS: ExperienceOptionDefinition[] = [
     label: "Arrange own apps",
     description: "More apps in the left column and Edit view (+) in project and contact windows. Off, the person keeps the apps and buttons they are given, where they are given.",
     default: true
+  },
+  {
+    // GP-565: only for someone whose Today time clock is on (`portal.crew_overview` option `time_clock`); with the
+    // time clock off they keep New. Drawn by libraries/time-clock-button over the portal's New button.
+    key: "new_button_time_clock",
+    label: "New button: Clock in",
+    description: "The New button is the time clock instead: Clock in, or Clock out with the shift's length and a break in its menu. Only for people whose Today time clock is on; everyone else keeps New.",
+    default: false
   },
   ...PROJECT_WINDOW_BUTTONS.map(({ id, label }) => ({
     key: projectWindowButtonOption(id),

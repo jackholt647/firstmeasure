@@ -149,8 +149,49 @@
     timeClock(orgId){ return request(orgPath(orgId, '/crew/me/time-clock')); },
     timeAction(orgId, action, payload = {}){
       return request(orgPath(orgId, '/crew/me/time-clock/actions'), { method:'POST', body:{ action, ...payload } });
+    },
+    /**
+     * One time clock action as everything that clocks does it (Today's card, the New button's time clock, GP-565):
+     * where the person is when they clock in or out, their time zone and the page, then `fm:crew:time-updated` with
+     * the answer so every view of the clock follows.
+     */
+    async clock(orgId, action, options = {}){
+      const location = action === 'clock_in' || action === 'clock_out' ? await clockLocationEvidence() : null;
+      const projectId = clean(options.projectId);
+      const result = await me.timeAction(orgId, action, {
+        metadata:{
+          ...(location ? { location } : {}),
+          ...(projectId ? { project_id:projectId } : {}),
+          timezone:Intl.DateTimeFormat(root.PlatformLanguage?.formatLocale?.()).resolvedOptions().timeZone,
+          client_path:root.location.pathname
+        }
+      });
+      root.dispatchEvent(new CustomEvent('fm:crew:time-updated', { detail:{ ...object(result), source:clean(options.source) } }));
+      return result;
     }
   };
+
+  function clockLocationEvidence(){
+    const capturedAt = new Date().toISOString();
+    if (!root.isSecureContext) return Promise.resolve({ status:'unavailable', reason:'secure_context_required', captured_at:capturedAt });
+    if (!navigator.geolocation?.getCurrentPosition) return Promise.resolve({ status:'unavailable', reason:'geolocation_unsupported', captured_at:capturedAt });
+    return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
+      (position) => resolve({
+        status:'captured',
+        latitude:Number(position.coords.latitude),
+        longitude:Number(position.coords.longitude),
+        accuracy_meters:Number(position.coords.accuracy || 0),
+        altitude_meters:Number.isFinite(Number(position.coords.altitude)) ? Number(position.coords.altitude) : null,
+        captured_at:new Date(position.timestamp || Date.now()).toISOString()
+      }),
+      (error) => resolve({
+        status:error?.code === 1 ? 'denied' : 'unavailable',
+        reason:error?.code === 1 ? 'permission_denied' : error?.code === 3 ? 'timed_out' : 'position_unavailable',
+        captured_at:new Date().toISOString()
+      }),
+      { enableHighAccuracy:true, timeout:8000, maximumAge:30000 }
+    ));
+  }
 
   function projectPath(orgId, projectId, suffix = ''){
     return orgPath(orgId, `/crew/projects/${enc(projectId)}${suffix}`);

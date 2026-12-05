@@ -251,6 +251,31 @@ test("crew roles have the project's Photos, keep their apps as given, and see No
   assert.equal(own.sources.arrange_apps, "user_override");
 });
 
+test("whoever clocks in from Today has the New button as their time clock (GP-565)", async () => {
+  const { factoryPersonaDefinitions, resolveExperienceOptions, resolveAppEntitlements } = await import("../workforce/access.js");
+  const effectiveByKey = await everythingOn();
+  const personaRole = (personaId: string) => {
+    const persona = factoryPersonaDefinitions().find((entry) => entry.id === personaId)!;
+    return role(persona.id, persona.app_defaults, persona.permissions);
+  };
+  const clockButton = (roles: any[]) => resolveExperienceOptions({ roles }).values.new_button_time_clock;
+  for (const personaId of ["crew_member", "crew_foreman", "repairman", "supervisor"]) {
+    const persona = personaRole(personaId);
+    assert.equal(clockButton([persona]), true, `${personaId} clocks in from the New button`);
+    const today = resolveAppEntitlements({ effectiveByKey, roles: [persona] }).find((entry) => entry.id === "portal.crew_overview")!;
+    assert.equal(today.option_values.time_clock, true, `${personaId}'s time clock is on, so the button can show`);
+  }
+  for (const personaId of ["viewer", "manager", "admin", "salesperson"]) {
+    assert.equal(clockButton([personaRole(personaId)]), false, `${personaId} keeps New`);
+  }
+  assert.equal(clockButton([]), false, "off unless something turns it on");
+  // A person's own setting comes last, like every option.
+  assert.equal(resolveExperienceOptions({
+    roles: [personaRole("crew_member")],
+    overrides: { experience: { visible: {}, options: { new_button_time_clock: false }, params: {}, layout: {} } }
+  }).values.new_button_time_clock, false);
+});
+
 // ---------------------------------------------------------------------------
 // Through the server.
 
@@ -386,6 +411,8 @@ test("the server gives each person their apps and gates routes by them", async (
     const today = (value.app_entitlements as Json[]).find((entry) => entry.id === "portal.crew_overview")!;
     assert.deepEqual(today.visible, { mobile: true, desktop: true });
     assert.equal(today.params.time_clock_enabled, true);
+    assert.equal(value.app_experience.options.new_button_time_clock, true, "the crew's New button is their time clock (GP-565)");
+    assert.equal((await session(office)).app_experience.options.new_button_time_clock, false);
     assert.equal(value.membership.application_access, undefined);
     assert.equal(value.access_profile.application_access, undefined);
     const crewApps = await allowed(crew);
