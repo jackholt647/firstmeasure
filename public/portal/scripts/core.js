@@ -4809,9 +4809,9 @@
       .fm-tabpanel.active{display:block;height:100%}
       .main-panels:has(>.fm-tabpanel.active.full-bleed){padding:0;overflow:hidden}
       .fm-tabpanel.full-bleed{height:100%;min-height:0;overflow:hidden}
-      @keyframes fm-tabpanel-slide-in{from{opacity:0;transform:translateX(28px)}55%{opacity:1}to{opacity:1;transform:none}}
+      @keyframes fm-tabpanel-slide-in{from{opacity:0;transform:translateX(32px)}45%{opacity:1}to{opacity:1;transform:none}}
       @keyframes fm-tabpanel-fade-in{from{opacity:0}to{opacity:1}}
-      .fm-tabpanel.active.fm-tabpanel-enter{animation:fm-tabpanel-slide-in .5s cubic-bezier(.22,1,.36,1)}
+      .fm-tabpanel.active.fm-tabpanel-enter{animation:fm-tabpanel-slide-in .5s cubic-bezier(.25,.8,.25,1)}
       .fm-tabpanel.active.fm-tabpanel-enter[data-fm-transition="fade"]{animation-name:fm-tabpanel-fade-in;animation-duration:.3s}
       .main-panels.fm-tabpanels-entering{overflow-x:hidden}
       @media(prefers-reduced-motion:reduce){.fm-tabpanel.active.fm-tabpanel-enter{animation:none}}
