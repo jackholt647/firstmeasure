@@ -1,7 +1,7 @@
 import { userPublicationContext } from "../platform/publication/context.js";
 import { readFields } from "../custom_fields/records.js";
 import type { FastifyInstance } from "fastify";
-import { requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
+import { hasPermission, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { readDocument } from "../platform/storage.js";
 import { assertManageBranches, assertSeeBranches, branchScope } from "../workforce/branch-scope.js";
 import { contactSettings, saveContactSettings, contactOptions } from "./service.js";
@@ -51,6 +51,17 @@ export function registerContactRoutes(app: FastifyInstance) {
     assertVisible(ctx, contact);
     const fields = await readFields(userPublicationContext(ctx), { scope: "organization", organizationId: orgId, id: contact.id }, "contact");
     return { ok: true, contact: { ...contact, custom_field_values: fields.values }, reference: { contact_id: contact.id }, revision: contact.revision, project_ids: await contactProjectIds(orgId, contact.id) };
+  });
+  // A contact's history (GP-533): its own contact events and, for someone who may view projects, the activity of the
+  // projects it is linked to. The contact window's History tray reads it; `before` pages older entries.
+  app.get("/organizations/:orgId/contacts/:contactId/activity", async request => {
+    const orgId = text(params(request).orgId), ctx = await requirePlatformAuth(request, { orgId, permission: "view_contacts" }), query = asObject(request.query);
+    const contact = await readContact(orgId, text(params(request).contactId));
+    assertVisible(ctx, contact);
+    const projectIds = hasPermission(ctx, "view_projects") ? await contactProjectIds(orgId, contact.id) : [];
+    const { listContactActivityRecords } = await import("../work/storage.js");
+    const page = await listContactActivityRecords(orgId, { contact_id: contact.id, project_ids: projectIds, before: text(query.before), limit: Number(query.limit) || 100 });
+    return { ok: true, contact_id: contact.id, project_ids: projectIds, events: page.events, count: page.events.length, next_before: page.next_before };
   });
   app.patch("/organizations/:orgId/contacts/:contactId", async request => {
     const orgId = text(params(request).orgId), ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });

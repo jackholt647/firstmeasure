@@ -155,6 +155,24 @@ It is never listed with the channels. A merge carries it to the survivor
 workspace on that thread; the contact window shows it as its Notes tray.
 Project notes stay on projects.
 
+## Contact window trays
+
+The contact window's top right has the project window's trays for a contact
+(GP-533), each listed under "Top right" in the window view editor:
+
+- **Notes**: the contact's own notes thread (above).
+- **To Do**: the to-do list (`PlatformActionItems.renderTodayList`) scoped to
+  the contact: to-dos that name it (`contact_refs`) and its linked projects'.
+  One added there names the contact.
+- **History**: the project Activity timeline for a contact
+  (`FirstMateProjectTrays.mountContactActivity`), read from
+  `GET /v1/platform/organizations/:org/contacts/:contactId/activity`: the
+  contact's own events (`contact.created`, `.updated`, `.tagged`, `.merged`)
+  and, for someone with `view_projects`, its linked projects' activity, each
+  marked with its project; its notes join the timeline. Access is the contact's
+  (`view_contacts` and its branches).
+- **Agent**: off until turned on.
+
 ## Contact types
 
 What kind of contact someone is (GP-233) is worked out where it is shown,
@@ -257,6 +275,8 @@ change source and, for a person, `actor_user_id`.
   edit rewrites every linked project's projection, and contact import and the
   partner-sharing contact list page through every contact
   ([optimization backlog](../optimization-backlog.md#contact-options-and-projection-fan-out)).
+- A contact's history finds its own events by the contact id in their payload
+  ([optimization backlog](../optimization-backlog.md#a-contacts-history-matches-contact-events-by-payload-text)).
 
 ## Phases
 

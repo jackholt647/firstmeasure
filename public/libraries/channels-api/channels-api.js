@@ -190,6 +190,8 @@
       // A contact's own notes thread (GP-523): found or made, with the contact's access.
       ensureContact: (orgId, contactId) => request(orgPath(orgId, `/channels/contact/${enc(contactId)}`), { method: 'POST' })
         .catch((error) => contactChannelOnDevice(orgId, contactId, error)),
+      // The contact's notes thread as the caller already sees it, without making or joining it (404 when there is none).
+      contact: (orgId, contactId) => request(orgPath(orgId, `/channels/contact/${enc(contactId)}`)),
       addMembers: (orgId, channelId, userIds) => request(orgPath(orgId, `/channels/${enc(channelId)}/members`), { method: 'POST', body: { user_ids: userIds } }),
       removeMember: (orgId, channelId, userId) => request(orgPath(orgId, `/channels/${enc(channelId)}/members/${enc(userId)}`), { method: 'DELETE' }),
       setNotifyLevel: (orgId, channelId, userId, level) => request(orgPath(orgId, `/channels/${enc(channelId)}/members/${enc(userId)}`), { method: 'PATCH', body: { notify_level: level } })
