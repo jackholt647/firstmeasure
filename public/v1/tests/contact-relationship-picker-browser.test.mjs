@@ -13,24 +13,24 @@ const PHONE={viewport:{width:390,height:844},userAgent:UA,isMobile:true,hasTouch
 const shot=async(page,name)=>{if(process.env.RELATIONSHIP_SHOTS)await page.screenshot({path:`${process.env.RELATIONSHIP_SHOTS}/${name}.png`});};
 const box=locator=>locator.evaluate(e=>{const r=e.getBoundingClientRect();return{top:Math.round(r.top),bottom:Math.round(r.bottom),left:Math.round(r.left),right:Math.round(r.right)};});
 
-async function contactWindow(browser,options){
+async function contactWindow(browser,options,{noBusinesses=false}={}){
  const context=await browser.newContext(options),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('https://contact.test/**',r=>r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}main{position:relative;width:100vw;height:100vh}</style><main class="main"><div id="mainPanels"></div></main>'}));
  // Libraries the window loads on demand (the view editor) come from this checkout.
  await page.route('https://contact.test/libraries/**',async r=>r.fulfill({contentType:'text/javascript',body:await readFile(new URL(new URL(r.request().url()).pathname.replace('/libraries/',''),lib),'utf8')}));
  await page.goto('https://contact.test/');
- await page.evaluate(()=>{
-  const people=[{contact_id:'c2',name:'Jamie Morgan',contact_kind:'human'},{contact_id:'c3',name:'Morgan & Sons Roofing',contact_kind:'org'},{contact_id:'c4',name:'Riley Chen',contact_kind:'human'},{contact_id:'c1',name:'Avery Morgan',contact_kind:'human'}];
+ await page.evaluate(noBusinesses=>{
+  const people=[{contact_id:'c2',name:'Jamie Morgan',contact_kind:'human'},{contact_id:'c3',name:'Morgan & Sons Roofing',contact_kind:'org'},{contact_id:'c4',name:'Riley Chen',contact_kind:'human'},{contact_id:'c1',name:'Avery Morgan',contact_kind:'human'}].filter(p=>!noBusinesses||p.contact_kind!=='org');
   window.Portal={cfg:{orgId:'org'},modules:{},ui:{showToast(){}},PhotoFeed:{mountProjectGallery(node){node.innerHTML='<p>Media</p>';}}};
   window.PlatformAPI={contacts:{
    settings:async()=>({settings:{tags:[]}}),projects:async()=>({projects:[]}),media:async()=>({media:[]}),
    options:async(_o,kind)=>{window.optionKinds=[...(window.optionKinds||[]),kind];return {contacts:people.filter(p=>kind==='either'||p.contact_kind===kind)};},
-   get:async(_o,ref)=>{const id=ref?.contact_id||ref;const p=people.find(p=>p.contact_id===id);return {contact:{id,name:p?.name||'Someone',phone:'(555) 010-0000'}};},
+   get:async(_o,ref)=>{const id=ref?.contact_id||ref;const p=people.find(p=>p.contact_id===id);return {contact:{id,name:p?.name||'Someone',contact_kind:p?.contact_kind||'human',phone:'(555) 010-0000'}};},
    create:async(_o,contact)=>{window.created=contact;return {contact:{id:'c9',...contact}};},
    update:async(_o,id,changes)=>{(window.saved=window.saved||[]).push(changes);return {contact:{id,...changes}};}
   },media:{fileUrl:()=>''}};
- });
+ },noBusinesses);
  for(const file of ['window-manager/window-manager.js','window-manager/window-shell.js','apps/contacts/modal.js'])await page.addScriptTag({content:await readFile(new URL(file,lib),'utf8')});
  await page.evaluate(()=>Portal.modules.contacts.open({id:'c1',name:'Avery Morgan',first_name:'Avery',last_name:'Morgan',phone:'5552013344',email:'avery@example.test'},{projects:[],projectsComplete:true}));
  await page.waitForSelector('#fmContactOverlay.active');
@@ -87,6 +87,7 @@ test('relationship picker: a dropdown over Call/Text/Email with search and New a
   await page.waitForFunction(()=>window.saved?.length,null,{timeout:3000});
   assert.deepEqual((await lastSaved(page)).employer,{contact_id:'c3'});
   assert.match(await page.locator('.fm-contact-relationship-match').first().textContent(),/Employer.*Morgan & Sons Roofing/);
+  assert.equal(await page.locator('.fm-contact-relationship-open i.fa-building').count(),1,'a linked business shows a building');
   assert.deepEqual(errors,[]);
   await context.close();
  }finally{await browser.close();}
@@ -126,6 +127,52 @@ test('relationship picker: Other takes a label, links any contact, lists each wi
   await page.locator('[data-remove-relationship="other:c2"]').click();
   await page.waitForFunction(()=>window.saved?.at(-1)?.custom_field_values?.relationships?.other?.length===1,null,{timeout:3000});
   assert.deepEqual((await lastSaved(page)).other,[{contact_id:'c9',label:'Accountant'}]);
+  assert.deepEqual(errors,[]);
+  await context.close();
+ }finally{await browser.close();}
+});
+
+// GP-529: Employer listed only businesses with nothing saying so; an organization with none saw "No contacts yet".
+test('relationship picker: a filter beside the X names what is listed, switches people and businesses, and the empty state offers the other kind',async()=>{
+ const browser=await chromium.launch({executablePath:CHROME,headless:true});
+ try{
+  const {page,errors,context}=await contactWindow(browser,{viewport:{width:1600,height:1000}},{noBusinesses:true});
+  const pop=page.locator('#fmContactRelationshipPanel'),filter=pop.locator('[data-relationship-filter]');
+  await page.locator('[data-add-relationship="employer"]').click();
+  await page.waitForSelector('.fm-contact-rel-pop-empty:not(:has-text("Loading"))');
+  assert.equal((await filter.textContent()).trim(),'Businesses','the chip says an employer lists businesses');
+  assert.equal(await pop.locator('[data-relationship-search]').getAttribute('placeholder'),'Search businesses');
+  assert.match(await pop.locator('.fm-contact-rel-pop-empty').textContent(),/No businesses yet\. Show people too/);
+  await shot(page,'employer-empty');
+  await pop.getByRole('button',{name:'Show people too'}).click();
+  assert.equal((await filter.textContent()).trim(),'All');
+  assert.deepEqual(await pop.locator('.fm-contact-rel-pop-option').allTextContents(),['Jamie Morgan','Riley Chen']);
+  assert.deepEqual(await page.evaluate(()=>window.optionKinds),['either'],'loaded once, filtered in the page');
+  // The menu: untick Businesses (people only); unticking the only kind left switches to the other.
+  await filter.click();
+  await shot(page,'employer-filter-menu');
+  await pop.locator('[data-relationship-kind="org"]').click();
+  assert.equal((await filter.textContent()).trim(),'People');
+  assert.equal(await pop.locator('[data-relationship-kind="human"]').getAttribute('aria-checked'),'true');
+  assert.equal(await pop.locator('[data-relationship-kind="org"]').getAttribute('aria-checked'),'false');
+  await pop.locator('[data-relationship-kind="human"]').click();
+  assert.equal((await filter.textContent()).trim(),'Businesses');
+  await pop.locator('[data-relationship-kind="human"]').click();
+  await pop.locator('[data-relationship-kind="org"]').click();
+  assert.equal((await filter.textContent()).trim(),'People');
+  // Escape closes the menu first, then the picker.
+  await page.keyboard.press('Escape');
+  assert.equal(await pop.locator('[data-relationship-kinds-menu]').isHidden(),true);
+  assert.equal(await pop.count(),1);
+  // New follows the filter: a person employer has first and last name.
+  await pop.locator('[data-relationship-search]').fill('Pat Lee');
+  await pop.getByRole('button',{name:'New'}).click();
+  assert.equal(await pop.locator('[data-related-last]').inputValue(),'Lee');
+  await pop.locator('[data-relationship-back]').click();
+  await pop.locator('[data-relationship-search]').fill('');
+  await pop.locator('.fm-contact-rel-pop-option',{hasText:'Riley'}).click();
+  await page.waitForSelector('#fmContactRelationshipPanel',{state:'detached'});
+  assert.equal(await page.locator('.fm-contact-relationship-open i.fa-user').count(),1,'a linked person shows a person icon');
   assert.deepEqual(errors,[]);
   await context.close();
  }finally{await browser.close();}
