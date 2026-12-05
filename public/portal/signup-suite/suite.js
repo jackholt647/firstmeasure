@@ -1446,7 +1446,7 @@
     // are most of the time, files the rest; a copy still planning has no progress yet.
     function copyPercent(p) {
         if (!p) return 0;
-        if (p.phase === 'rows') return p.rows_total ? Math.floor((p.rows_done / p.rows_total) * 90) : 0;
+        if (p.phase === 'rows' || !p.phase) return p.rows_total ? Math.floor((p.rows_done / p.rows_total) * 90) : 0;
         if (p.phase === 'ledger') return 90;
         if (p.phase === 'files') return 90 + (p.files_total ? Math.floor((p.files_done / p.files_total) * 9) : 9);
         return p.phase === 'complete' ? 100 : 99;
@@ -1455,7 +1455,7 @@
     function copyLine(p) {
         if (!p) return 'Planning the copy…';
         const n = (value) => Number(value || 0).toLocaleString();
-        if (p.phase === 'rows') return `Copying ${String(p.table || '').replace(/_/g, ' ')} ${n(p.table_done)} / ${n(p.table_total)} · ${copyPercent(p)}%`;
+        if (p.phase === 'rows' || !p.phase) return `Copying ${n(p.rows_done)} / ${n(p.rows_total)} rows${p.table ? ` (${String(p.table).replace(/_/g, ' ')})` : ''} · ${copyPercent(p)}%`;
         if (p.phase === 'ledger') return `Copying the signing ledger · ${copyPercent(p)}%`;
         if (p.phase === 'files') return `Copying files ${n(p.files_done)} / ${n(p.files_total)} · ${copyPercent(p)}%`;
         return 'Finishing the copy · 99%';
@@ -1467,7 +1467,7 @@
         if (!h) return { line: 'Checking sample data…', tone: '' };
         if (copying(h)) {
             const p = h.setup.progress;
-            if (h.setup.status === 'running') return { line: copyLine(p), tone: 'running', hint: 'A restart doesn’t lose it: the copy continues where it was.' };
+            if (h.setup.status === 'running') return { line: copyLine(p), tone: 'running', hint: Number(h.setup.attempt) > 1 ? 'Server restarted, picking up again where it was.' : 'A restart doesn’t lose it: the copy continues where it was.' };
             if (h.setup.status === 'stopped') return { line: `Copy stopped at ${copyPercent(p)}%`, tone: 'warn', hint: 'Resume continues it where it stopped.' };
             if (h.setup.status === 'failed') return { line: 'Copy failed', tone: 'failed', hint: h.setup.error || '' };
         }
@@ -1673,13 +1673,13 @@ h1{font-size:19px;margin:0 0 4px}p{margin:0;color:#5f6368}.bar{height:8px;backgr
 a{color:#1a73e8;font-size:13px}</style></head><body><main><h1>Building ${name}</h1><p>${intro}</p>
 <div class="bar" id="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px">${copied ? '' : '<a href="/portal/" id="now">Open it now anyway</a>'}</p></main>
 <script>(function(){var route=${JSON.stringify(route)},open=${JSON.stringify(open)},began=Date.now();
-function n(v){return Number(v||0).toLocaleString();}function pct(q){if(!q)return 0;if(q.phase==="rows")return q.rows_total?Math.floor(q.rows_done/q.rows_total*90):0;if(q.phase==="ledger")return 90;if(q.phase==="files")return 90+(q.files_total?Math.floor(q.files_done/q.files_total*9):9);return q.phase==="complete"?100:99;}
+function n(v){return Number(v||0).toLocaleString();}function pct(q){if(!q)return 0;if(q.phase==="rows"||!q.phase)return q.rows_total?Math.floor(q.rows_done/q.rows_total*90):0;if(q.phase==="ledger")return 90;if(q.phase==="files")return 90+(q.files_total?Math.floor(q.files_done/q.files_total*9):9);return q.phase==="complete"?100:99;}
 function copyTick(s){var bar=document.getElementById("bar"),fill=document.getElementById("fill"),count=document.getElementById("count"),left=document.getElementById("left"),q=s.progress;
 var since=Date.parse(s.started_at||"");var secs=Math.max(0,Math.round((Date.now()-(isFinite(since)?since:began))/1000));left.textContent=(secs>=60?Math.floor(secs/60)+" min ":"")+(secs%60)+" s";
 if(s.status==="failed"){bar.className="bar";fill.style.width="0";count.textContent="The copy failed: "+(s.error||"")+" See the Signup Suite.";left.textContent="";document.title="Copy failed";return;}
 if(s.status==="stopped"){bar.className="bar";fill.style.width=pct(q)+"%";count.textContent="Stopped at "+pct(q)+"%. Resume it from the Signup Suite.";document.title="Stopped · Building ${name}";setTimeout(tick,5000);return;}
-if(!q){bar.className="bar moving";count.textContent="Planning the copy…";}else{bar.className="bar";fill.style.width=pct(q)+"%";
-count.textContent=q.phase==="rows"?"Copying "+String(q.table||"").replace(/_/g," ")+" "+n(q.table_done)+" / "+n(q.table_total)+" · "+pct(q)+"%":q.phase==="files"?"Copying files "+n(q.files_done)+" / "+n(q.files_total)+" · "+pct(q)+"%":q.phase==="ledger"?"Copying the signing ledger · 90%":"Finishing the copy · 99%";document.title=pct(q)+"% · Building ${name}";}
+if(!q){bar.className="bar moving";count.textContent=s.attempt>1?"Server restarted, picking up again…":"Planning the copy…";}else{bar.className="bar";fill.style.width=pct(q)+"%";
+count.textContent=(s.attempt>1?"Server restarted, picking up again. ":"")+(q.phase==="rows"||!q.phase?"Copying "+n(q.rows_done)+" / "+n(q.rows_total)+" rows"+(q.table?" ("+String(q.table).replace(/_/g," ")+")":"")+" · "+pct(q)+"%":q.phase==="files"?"Copying files "+n(q.files_done)+" / "+n(q.files_total)+" · "+pct(q)+"%":q.phase==="ledger"?"Copying the signing ledger · 90%":"Finishing the copy · 99%");document.title=pct(q)+"% · Building ${name}";}
 setTimeout(tick,3000);}function go(){fetch(open,{method:"POST",credentials:"include",headers:{Accept:"application/json","Content-Type":"application/json"},body:"{}"}).then(function(r){return r.json()}).then(function(p){if(p&&p.ok)location.replace(p.redirect||"/portal/");else{document.getElementById("count").textContent=(p&&p.error)||"It could not be opened. See the Signup Suite.";}}).catch(function(){setTimeout(go,5000);});}function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
 if(h.status==="idle"&&p.setup&&p.setup.copy&&p.setup.status!=="complete"){copyTick(p.setup);return;}
 if(h.status==="idle"&&p.setup&&p.setup.status==="running"){document.getElementById("count").textContent="Setting up the company…";setTimeout(tick,5000);return;}

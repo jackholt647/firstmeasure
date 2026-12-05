@@ -478,13 +478,15 @@ async function saveSetup(instanceId: string, change: (setup: JsonObject, suite: 
  * resume; one that cannot finish (a refusal, a unit that failed three times) has what it wrote removed and the launch
  * marked failed with the copier's reason.
  */
-export async function resumeCopy(instanceId: string): Promise<"complete" | "stopped" | "failed" | "busy" | "skipped"> {
+export async function resumeCopy(instanceId: string, options: { resumed?: boolean } = {}): Promise<"complete" | "stopped" | "failed" | "busy" | "skipped"> {
   const record = await sandboxStore.readTestOrg(instanceId);
   const suite = object(record?.suite), copy = object(suite.copy), setup = object(suite.setup);
   if (!record || !Object.keys(copy).length || setup.status !== "running") return "skipped";
   const lock = await tryHoldCopyLock(instanceId);
   if (!lock) return "busy";
   try {
+    // A restart stopped it: counted, and the building page says it is picking up again.
+    if (options.resumed) await saveSetup(instanceId, (now) => now.status === "running" ? { ...now, attempt: Number(now.attempt || 1) + 1, resumed_at: nowIso() } : null);
     const orgId = String(record.org_id), email = String(record.email), password = String(record.password);
     const { runCopyJob, copyProgress, deleteOrganizationData, OrgCopyError } = await import("../platform/org-copy/copy.js");
     const { hashPassword } = await import("../platform/auth.js");
@@ -494,18 +496,29 @@ export async function resumeCopy(instanceId: string): Promise<"complete" | "stop
     const ownerIdentityId = text(copy.owner_identity_id) || text(legacy.owner_identity_id) || String((await sandboxStore.readTestOrg(text(copy.master)))?.identity_id || "");
     // A launch started before copies were resumable has no checkpoints: what it wrote is removed and it is copied afresh.
     if (Object.keys(legacy).length && !(await copyProgress(orgId))) await deleteOrganizationData(orgId);
+    let savedAt = 0, saving: Promise<unknown> = Promise.resolve();
     let result: Awaited<ReturnType<typeof runCopyJob>>;
     try {
-      result = await runCopyJob(text(copy.master_org_id), { targetOrgId: orgId, ownerIdentityId, also: { [text(copy.master)]: instanceId },
+      // Where it stands is also kept on the record (setup.progress), every few seconds.
+      const onProgress = (_step: string, detail?: unknown) => {
+        const p = object(detail);
+        if (p.phase !== "rows" || Date.now() - savedAt < 3_000) return;
+        savedAt = Date.now();
+        const progress = { rows_done: Number(p.rows_done) || 0, rows_total: Number(p.rows_total) || 0, table: text(p.table) };
+        saving = saving.then(() => saveSetup(instanceId, (now) => now.status === "running" ? { ...now, progress } : null)).catch(() => null);
+      };
+      result = await runCopyJob(text(copy.master_org_id), { targetOrgId: orgId, ownerIdentityId, also: { [text(copy.master)]: instanceId }, onProgress,
         login: (person) => person.isOwner ? { email, password_hash: ownerHash, password_algo: "bcrypt" } : { email: person.email.replace("@", `+${tag}@`), password_hash: otherHash, password_algo: "bcrypt" } });
     } catch (error) {
       if (!(error instanceof OrgCopyError)) throw error;
+      await saving;
       // It cannot finish: what it wrote is removed, and the launch says why.
       await deleteOrganizationData(orgId).catch(() => null);
       await forgetLaunchBranding(instanceId);
       await saveSetup(instanceId, (now) => ({ ...now, status: "failed", finished_at: nowIso(), error: String(error.message).slice(0, 500) }));
       return "failed";
     }
+    await saving;
     if (result.stopped) {
       await saveSetup(instanceId, (now) => now.status === "running" ? { ...now, status: "stopped", stopped_at: nowIso() } : null);
       return "stopped";
@@ -537,7 +550,7 @@ export async function resumeStoppedCopies(now = Date.now()) {
   for (const entry of await copyRecords(now)) {
     if (entry.alive) continue;
     started.push(entry.id);
-    void resumeCopy(entry.id).catch((error) => console.warn("Signup Suite copy stopped again; the sweep resumes it", entry.id, error));
+    void resumeCopy(entry.id, { resumed: true }).catch((error) => console.warn("Signup Suite copy stopped again; the sweep resumes it", entry.id, error));
   }
   return started;
 }
@@ -570,7 +583,8 @@ export async function copyState(instanceId: string) {
   if (!record || !Object.keys(object(suite.copy)).length) return null;
   const progress = setup.status === "complete" ? null : await (await import("../platform/org-copy/copy.js")).copyProgress(String(record.org_id)).catch(() => null);
   return { status: text(setup.status), started_at: text(setup.started_at), ...(setup.finished_at ? { finished_at: text(setup.finished_at) } : {}), ...(setup.error ? { error: text(setup.error) } : {}),
-    seconds: Number(object(suite.copy).seconds) || 0, ...(progress ? { progress } : {}) };
+    seconds: Number(object(suite.copy).seconds) || 0, ...(Number(setup.attempt) > 1 ? { attempt: Number(setup.attempt), resumed_at: text(setup.resumed_at) } : {}),
+    ...(progress ? { progress } : setup.progress ? { progress: setup.progress } : {}) };
 }
 
 // ---- Instances -------------------------------------------------------------------------------------------------------
