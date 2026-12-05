@@ -1,0 +1,65 @@
+{
+  "kind": "project_overview_layout",
+  "id": "default",
+  "revision": 1,
+  "sha256": "725acbf6a0135817308f5c74dea8a3adf3e4268f7e0880de65ff589ef2425602",
+  "title": "Default overview",
+  "updated_at": "2026-12-05T04:58:52.091Z",
+  "updated_by": "generator",
+  "data": {
+    "version": 1,
+    "tiles": [
+      {
+        "key": "photos-work",
+        "tile": "photos",
+        "w": 4,
+        "h": 3,
+        "stages": [
+          "work",
+          "done",
+          "lost"
+        ]
+      },
+      {
+        "key": "schedule",
+        "tile": "schedule",
+        "w": 1,
+        "h": 1
+      },
+      {
+        "key": "proposal",
+        "tile": "proposal",
+        "w": 1,
+        "h": 1
+      },
+      {
+        "key": "checklists",
+        "tile": "checklists",
+        "w": 1,
+        "h": 1
+      },
+      {
+        "key": "materials",
+        "tile": "materials",
+        "w": 1,
+        "h": 1
+      },
+      {
+        "key": "money",
+        "tile": "money",
+        "w": 1,
+        "h": 1
+      },
+      {
+        "key": "photos",
+        "tile": "photos",
+        "w": 4,
+        "h": 3,
+        "stages": [
+          "lead",
+          "sold"
+        ]
+      }
+    ]
+  }
+}

@@ -1,32 +1,29 @@
-/* public/libraries/apps/project-overview-2/app.js
- * Overview 2 (GP-503; round two in GP-541): one of the competing redesigns of the project window's Overview tab.
+/* public/libraries/apps/project-overview/app.js
+ * The project Overview (GP-503, docs/architecture/project-overview.md): where the job is, at a glance.
  *
- * Where is this job, at a glance. It sits beside the open details tray (contact, address and measurements live there,
- * so nothing here repeats them) and shows only what matters at the project's stage:
- *   - the journey: Lead, Sold, In progress, Done, as four coloured steps with the current one lit, and under it the
- *     one thing that happens next (an appointment, a proposal waiting to be signed, work to schedule, the crew's next
- *     day on site, the last payment) with the one button that does it;
- *   - two or three picture-like tiles chosen by stage (a calendar page, a proposal's state, money, materials and
- *     checklist rings), each one tap from its tab;
- *   - the photos, large, once work has started (a small strip before that).
- * Nothing else: the stage decides which tiles appear and which data is read at all.
+ * It sits beside the open details tray (contact, address and measurements live there, so nothing here repeats them):
+ *   - the header: the journey (Lead, Sold, In progress, Done, the current one lit) and, on the same row, the one thing
+ *     that happens next with the one button that does it. It is the tab's app header, so the project's agent opens
+ *     under it, inside the overview;
+ *   - tiles from a layout: a grid of 4 columns whose rows share the tab's height. The layout is data
+ *     (project-overview.layout: the person's own, else the config library's default), each tile a kind drawn here
+ *     (schedule, proposal, money, materials, checklists, photos, a Stats number, a platform widget) with a width, a
+ *     height share and the stages it shows at. The person's agent changes it with overview.layout.save; the open tab
+ *     hears it on the realtime topic overview.layout and redraws.
+ * The tab never scrolls on a desktop: photos shrink first, and rows that still do not fit wait behind "Show N more".
  *
- * The agent: the journey's sparkle button opens the window's own agent tray (fm:project-trays:select). While the tray
- * is open the journey offers two or three questions that fit the stage; they go through the tray's composer, so the
- * person sees the same conversation.
- *
- * Quick actions use each app's own dialog or writer (book through the schedule app, take a payment in Money, a new
- * document in Docs, the camera from Photos). Data comes from each app's browser API; there are no routes of our own.
- * Background updates (realtime, other apps' refresh events, a slow PlatformAttention poll while the tab shows) re-read
- * only what they concern and patch the drawn nodes with PlatformUI.patchChildren (docs/architecture/incremental-refresh.md).
- * The original Overview (project-map/app.js) and the report order's map are not touched: no #rMap, no
- * Portal.modules.projectMap.
+ * Quick actions use each app's own dialog or writer (book through the schedule app, take a payment in Money, a
+ * proposal in Docs, photos into the Photos tab's upload). Data comes from each app's browser API; there are no routes
+ * of our own. Background updates (realtime, other apps' refresh events, a slow PlatformAttention poll while the tab
+ * shows) re-read only what they concern and patch the drawn nodes with PlatformUI.patchChildren
+ * (docs/architecture/incremental-refresh.md). The old Overview (project-map/app.js) keeps the report order's map: no
+ * #rMap, no Portal.modules.projectMap here.
  */
 (function(){
   const runtime = window.FirstMateEmbeddableApps;
   if (!runtime?.registerApp) return;
 
-  const NS = 'project-overview-2';
+  const NS = 'project-overview';
   /** User-visible text, through the platform language catalog. `{name}` placeholders take `values`. */
   function T(key, english, values){
     const text = globalThis.PlatformLanguage?.text(NS, key, english, values) ?? english;
@@ -53,7 +50,18 @@
     agentObserver: null,
     agentOpen: false,
     loadedAt: 0,
-    generation: 0
+    generation: 0,
+    // The layout (project-overview.layout), kept across projects: it is the person's, not the project's.
+    layout: null,
+    layoutSource: '',
+    layoutLoading: false,
+    // Rows that fit the tab's height (Infinity until measured), and whether the person asked for the rest.
+    fitRows: Infinity,
+    showAll: false,
+    resize: null,
+    // Stats numbers by tile key: { status: 'loading' | 'ready' | 'off', value, signature }.
+    stats: {},
+    widgetsLoading: false
   };
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -216,14 +224,13 @@
   // does not have is `off` and its tile is left out.
 
   const SECTIONS = ['plans', 'photos', 'events', 'materials', 'money', 'docs', 'checklists'];
-  const NEEDS = {
-    lead: ['plans', 'photos', 'docs'],
-    sold: ['photos', 'materials', 'money', 'docs'],
-    work: ['photos', 'materials', 'checklists', 'money'],
-    done: ['photos', 'money', 'checklists'],
-    lost: ['photos']
-  };
-  function needed(phase = state.phase){ return NEEDS[phase] || []; }
+  // What the header's next step reads at each stage; the tiles add their own (TILE_SECTIONS).
+  const HEADER_NEEDS = { lead: ['plans', 'docs'], sold: [], work: [], done: ['money'], lost: [] };
+  function needed(phase = state.phase){
+    const names = new Set(HEADER_NEEDS[phase] || []);
+    for (const tile of layoutTiles(phase)) for (const name of TILE_SECTIONS[tile.tile] || []) names.add(name);
+    return [...names];
+  }
 
   function sectionEnabled(name){
     const ctx = state.context || {};
@@ -509,26 +516,6 @@
     };
   }
 
-  /** Questions for the open agent tray, by stage. */
-  function agentQuestions(facts){
-    const q = (key, label, prompt) => ({ key, label, prompt });
-    const out = [q('catch', T('ask_catch_up', 'Catch me up'), T('ask_catch_up_prompt', 'Catch me up on this project: where it stands, what happened last, and what should happen next.'))];
-    if (facts.phase === 'lead') {
-      const key = keyDocument();
-      if (key && WAITING_DOC.has(key.status)) out.push(q('follow', T('ask_follow_up', 'Draft a follow-up'), T('ask_follow_up_prompt', 'The proposal “{title}” was sent but is not signed yet. Draft a short, friendly follow-up to the customer. Do not send anything.', { title: firstText(key.doc.title, T('proposal', 'Proposal')) })));
-      else out.push(q('win', T('ask_win', 'How do we win this?'), T('ask_win_prompt', 'What should we do next to win this lead, and when?')));
-    } else if (facts.phase === 'sold') {
-      out.push(q('start', T('ask_before_start', 'What’s left before we start?'), T('ask_before_start_prompt', 'This job is sold. What still has to happen before work can start (scheduling, materials, deposit, permits)?')));
-      if (!facts.scheduled) out.push(q('when', T('ask_when', 'When can we start?'), T('ask_when_prompt', 'When could we schedule the work on this project? Suggest a date and who could do it. Do not book anything.')));
-    } else if (facts.phase === 'work') {
-      out.push(q('today', T('ask_today', 'What happens today?'), T('ask_today_prompt', 'What is happening on this job today and what is left to finish it?')));
-      out.push(q('risk', T('ask_risks', 'Anything at risk?'), T('ask_risks_prompt', 'Look over this job (schedule, materials, checklists, money) and tell me anything that looks late, missing or at risk.')));
-    } else if (facts.phase === 'done') {
-      out.push(q('profit', T('ask_profit', 'How did we do?'), T('ask_profit_prompt', 'This job is finished. How did it go: price, costs, profit and time taken?')));
-    }
-    return out.slice(0, 3);
-  }
-
   function hero(facts){
     const phase = PHASES.find((entry) => entry.id === facts.phase);
     const color = phase ? phase.color : LOST_COLOR;
@@ -664,60 +651,234 @@
     });
   }
 
-  function photosBand(facts, big){
+  // ---- photos: a mosaic that fills its cell, or with none yet a place to add them
+
+  function photosCell(){
     if (state.off.photos) return '';
     const label = T('photos', 'Photos');
-    if (pending('photos')) return `<section class="po2-photos${big ? ' is-big' : ''}" data-po2-key="photos" aria-busy="true"><div class="po2-mosaic" data-count="3"><span class="po2-photo is-skel"></span><span class="po2-photo is-skel"></span><span class="po2-photo is-skel"></span></div></section>`;
+    if (pending('photos')) return `<section class="po2-photos" data-po2-key="photos" aria-busy="true"><div class="po2-mosaic" data-count="3"><span class="po2-photo is-skel"></span><span class="po2-photo is-skel"></span><span class="po2-photo is-skel"></span></div></section>`;
     const photos = array(state.data.photos);
-    // With none yet, the camera is a tile among the others (photoTile).
-    if (!photos.length) return '';
-    // A mosaic: the newest photo large, a few more beside it, the count of the rest on the last one.
+    if (!photos.length) {
+      // On a desktop the empty area takes dropped files; on a phone it opens the camera.
+      const touch = touchDevice();
+      return `<button type="button" class="po2-photos-empty" data-po2-key="photos-empty" data-po2-act="camera"${touch ? '' : ' data-po2-drop'}>
+        <span class="po2-photos-empty-icon">${icon(photoAction().icon)}</span>
+        <strong>${esc(touch ? T('take_photos', 'Take photos') : T('add_photos', 'Add photos'))}</strong>
+        <small>${esc(touch ? T('none_yet', 'None yet') : T('drop_photos', 'Drop photos here, or click to choose'))}</small>
+      </button>`;
+    }
+    // The newest photo large, a few more beside it, the count of the rest on the last one.
     const capacity = photos.length >= 5 ? 5 : (photos.length >= 3 ? 3 : photos.length);
     const shown = photos.slice(0, capacity);
     const extra = photos.length - shown.length;
     const thumbs = shown.map((photo, index) => `<button type="button" class="po2-photo" data-po2-act="open" data-po2-tab="photos" data-po2-key="ph-${esc(photo.id || index)}" title="${esc(photo.label || label)}"><img src="${esc(photo.thumb)}" alt="${esc(photo.label)}" loading="lazy" decoding="async">${photo.video ? `<span class="po2-photo-video">${icon('fa-play')}</span>` : ''}${index === shown.length - 1 && extra > 0 ? `<span class="po2-photo-more">+${extra}</span>` : ''}</button>`).join('');
-    return `<section class="po2-photos${big ? ' is-big' : ''}" data-po2-key="photos" aria-label="${esc(label)}">
+    return `<section class="po2-photos" data-po2-key="photos" aria-label="${esc(label)}">
       <div class="po2-mosaic" data-count="${shown.length}" data-po2-key="mosaic">${thumbs}${shown.length === 1 ? `<button type="button" class="po2-photo-add" data-po2-act="camera" data-po2-drop>${icon(photoAction().icon)}<span>${esc(T('add_photos', 'Add photos'))}</span></button>` : ''}</div>
       ${shown.length > 1 ? `<button type="button" class="po2-photo-cam" data-po2-act="camera" title="${esc(photoAction().label)}" aria-label="${esc(photoAction().label)}">${icon(photoAction().icon)}</button>` : ''}
     </section>`;
   }
 
-  /** No photos yet: a tile that opens the camera, where photos matter (before the sale and while work goes on). */
-  function photoTile(facts){
-    if (state.off.photos || pending('photos') || array(state.data.photos).length || !['lead', 'work'].includes(facts.phase)) return '';
-    return tile({
-      key:'photos', tone:'slate', iconName:'fa-images', label: T('photos', 'Photos'), act:'camera', attrs: touchDevice() ? '' : ' data-po2-drop',
-      visual:`<span class="po2-badge-icon is-camera">${icon(photoAction().icon)}</span>`,
-      value: esc(touchDevice()
-        ? (facts.phase === 'work' ? T('take_progress_photos', 'Progress photos') : T('take_photos', 'Take photos'))
-        : T('add_photos', 'Add photos')),
-      sub: esc(touchDevice() ? T('none_yet', 'None yet') : T('drop_photos', 'Drop photos here, or click to choose'))
+  // ---- a number from Stats about this project (tile kind `stat`)
+
+  function statSpec(tile){
+    const metric = object(tile.config?.metric);
+    // This project only: the filter is ours, whatever the layout says.
+    return { ...metric, filters: [...array(metric.filters).filter((filter) => clean(filter?.field) !== 'project_id'), { field:'project_id', op:'eq', value: state.projectId }] };
+  }
+  function statValue(value, config){
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    const format = clean(config.format) || 'number';
+    if (format === 'currency') {
+      const cents = /_cents$/.test(clean(object(config.metric).measure));
+      return money(cents ? n : n * 100);
+    }
+    if (format === 'percent') return `${Math.round(Math.abs(n) <= 1 ? n * 100 : n)}%`;
+    const text = new Intl.NumberFormat(locale(), { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 1 }).format(n);
+    return config.unit ? `${text} ${config.unit}` : text;
+  }
+  function statTile(tile){
+    const config = object(tile.config);
+    const entry = state.stats[tile.key];
+    if (entry?.status === 'off') return '';
+    const label = clean(config.label) || T('stat', 'Stat');
+    if (!entry || entry.status === 'loading') return `<div class="po2-tile is-loading" data-po2-key="stat-${esc(tile.key)}" aria-busy="true"><span class="po2-tile-label">${icon('fa-chart-simple')}${esc(label)}</span><span class="po2-skel"></span><span class="po2-skel short"></span></div>`;
+    const goal = Number(config.goal);
+    const ringed = clean(config.visual) === 'ring' && goal > 0 && Number.isFinite(Number(entry.value));
+    const fraction = ringed ? Number(entry.value) / goal : 0;
+    const visual = ringed ? ring(fraction, 'var(--primary,#d93025)', `${Math.round(fraction * 100)}%`) : `<span class="po2-stat-number">${esc(statValue(entry.value, config))}</span>`;
+    return `<div class="po2-tile is-stat" data-po2-key="stat-${esc(tile.key)}">
+      <span class="po2-tile-label">${icon('fa-chart-simple')}${esc(label)}</span>
+      <span class="po2-tile-body">${visual}${ringed ? `<span class="po2-tile-text"><strong>${esc(statValue(entry.value, config))}</strong><small>${esc(T('of_goal', 'of {goal}', { goal: statValue(goal, config) }))}</small></span>` : ''}</span>
+    </div>`;
+  }
+  /** Reads the Stats numbers of the stat tiles on screen (one request), when a tile or the project changed. */
+  async function loadStats(tiles){
+    const oid = state.orgId, pid = state.projectId, generation = state.generation;
+    const wanted = tiles.filter((tile) => {
+      const entry = state.stats[tile.key];
+      const signature = `${pid}:${JSON.stringify(tile.config?.metric || {})}`;
+      return !entry || entry.signature !== signature;
     });
+    if (!wanted.length || !oid || !pid) return;
+    const queries = {};
+    for (const tile of wanted) {
+      state.stats[tile.key] = { status:'loading', signature: `${pid}:${JSON.stringify(tile.config?.metric || {})}` };
+      queries[tile.key] = statSpec(tile);
+    }
+    // The Stats route itself (what StatsAPI.query calls); people without Stats get no stat tiles.
+    let results = null;
+    try {
+      const url = new URL(`/v1/stats/organizations/${encodeURIComponent(oid)}/query`, location.origin).href;
+      results = object((await window.PlatformAPI.request(url, { method:'POST', body:{ queries } }))?.results);
+    } catch (_) { results = null; }
+    if (generation !== state.generation) return;
+    for (const tile of wanted) {
+      const rows = array(object(results?.[tile.key]).rows);
+      const value = rows.length ? (rows[0].value ?? rows[0].v ?? null) : 0;
+      state.stats[tile.key] = { ...state.stats[tile.key], status: results ? 'ready' : 'off', value };
+    }
+    render();
   }
 
-  function tiles(facts){
-    // The journey's next step already says one of these; its tile is not repeated.
+  // ---- a platform widget on the project surface (tile kind `widget`), drawn by the widget runtime
+
+  function widgetTile(tile){
+    const config = object(tile.config);
+    if (!clean(config.id)) return '';
+    if (!window.FirstMateWidgets && !state.widgetsLoading) {
+      state.widgetsLoading = true;
+      Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateWidgets')).catch(() => null).finally(() => { state.widgetsLoading = false; render(); });
+    }
+    const reference = { id: config.id, version: clean(config.version) || '1', config: object(config.config), target: { scope:'project', organizationId: state.orgId, projectId: state.projectId } };
+    return `<div class="po2-widget" data-po2-key="widget-${esc(tile.key)}"><fm-platform-widget reference="${esc(JSON.stringify(reference))}" surface="project"></fm-platform-widget></div>`;
+  }
+
+  // ---- the layout
+
+  const COLUMNS = 4;
+  const ALL_STAGES = ['lead', 'sold', 'work', 'done', 'lost'];
+  /** A tile kind's own stages, when the layout does not say (the same as platform/overview/layout.ts). */
+  const TILE_STAGES = {
+    schedule: ['lead', 'sold', 'work'], proposal: ['lead', 'sold'], money: ['sold', 'work', 'done'],
+    materials: ['sold', 'work'], checklists: ['work', 'done'], photos: ALL_STAGES, stat: ['lead', 'sold', 'work', 'done'], widget: ALL_STAGES
+  };
+  /** What each tile kind reads. */
+  const TILE_SECTIONS = { schedule: [], proposal: ['docs'], money: ['money'], materials: ['materials'], checklists: ['checklists'], photos: ['photos'], stat: [], widget: [] };
+  /** The least height a tile still reads at; the photos give way first. */
+  const TILE_MIN = { photos: 170, widget: 220, stat: 120 };
+  const minHeight = (tile) => TILE_MIN[tile.tile] || 128;
+  const GAP = 12;
+
+  function layoutTiles(phase = state.phase){
+    return array(state.layout?.tiles)
+      .filter((tile) => TILE_STAGES[tile?.tile])
+      .filter((tile) => (array(tile.stages).length ? tile.stages : TILE_STAGES[tile.tile]).includes(phase));
+  }
+
+  /** One tile's markup, or '' when there is nothing to show (an app that is off, a fact the header already says). */
+  function cellHtml(tile, facts, about){
+    switch (tile.tile) {
+      case 'schedule': return about === 'appointment' || about === 'work' ? '' : (facts.phase === 'lead' ? appointmentTile(facts) : workTile(facts));
+      case 'proposal': return about === 'docs' ? '' : proposalTile(facts);
+      case 'money': return about === 'money' ? '' : moneyTile(facts);
+      case 'materials': return materialsTile(facts);
+      case 'checklists': return checklistTile(facts);
+      case 'photos': return photosCell();
+      case 'stat': return statTile(tile);
+      case 'widget': return widgetTile(tile);
+      default: return '';
+    }
+  }
+
+  /** Tiles into rows of 4 columns, in order; a row's spare columns go to its tiles, so no row has a hole. */
+  function packRows(cells){
+    const rows = [];
+    let row = null;
+    for (const cell of cells) {
+      const w = Math.min(COLUMNS, Math.max(1, Number(cell.tile.w) || 1));
+      if (!row || row.used + w > COLUMNS) { row = { cells: [], used: 0, h: 1, min: 0 }; rows.push(row); }
+      row.cells.push({ ...cell, w });
+      row.used += w;
+      row.h = Math.max(row.h, Math.min(4, Math.max(1, Number(cell.tile.h) || 1)));
+      row.min = Math.max(row.min, minHeight(cell.tile));
+    }
+    for (const each of rows) {
+      for (let spare = COLUMNS - each.used, index = 0; spare > 0; spare -= 1, index += 1) each.cells[index % each.cells.length].w += 1;
+    }
+    return rows;
+  }
+
+  function grid(facts){
+    if (!state.layout) return `<section class="po2-grid is-loading" data-po2-key="grid" aria-busy="true"></section>`;
     const about = nextStep(facts).about || '';
-    const list = {
-      lead: [['appointment', appointmentTile], ['docs', proposalTile]],
-      sold: [['work', workTile], ['money', moneyTile], ['materials', materialsTile], ['docs', proposalTile]],
-      work: [['work', workTile], ['checklists', checklistTile], ['materials', materialsTile], ['money', moneyTile]],
-      done: [['money', moneyTile], ['checklists', checklistTile]],
-      lost: []
-    }[facts.phase] || [];
-    const shown = [...list.filter(([key]) => key !== about).map(([, draw]) => draw(facts)), photoTile(facts)].filter(Boolean);
-    if (!shown.length) return '';
-    return `<section class="po2-tiles" style="--n:${shown.length}" data-po2-key="tiles">${shown.join('')}</section>`;
+    const cells = layoutTiles(facts.phase).map((tile) => ({ tile, html: cellHtml(tile, facts, about) })).filter((cell) => cell.html);
+    const stats = cells.filter((cell) => cell.tile.tile === 'stat').map((cell) => cell.tile);
+    if (stats.length) void loadStats(stats);
+    if (!cells.length) return '';
+    const rows = packRows(cells);
+    const shown = state.showAll ? rows.length : Math.max(1, Math.min(rows.length, state.fitRows));
+    const hidden = rows.slice(shown).reduce((count, row) => count + row.cells.length, 0);
+    const template = rows.slice(0, shown).map((row) => `minmax(${row.min}px, ${row.h}fr)`).join(' ');
+    const html = rows.slice(0, shown).flatMap((row) => row.cells.map((cell) => `<div class="po2-cell is-${esc(cell.tile.tile)}" data-po2-key="cell-${esc(cell.tile.key)}" style="--span:${cell.w};--min:${row.min}px">${cell.html}</div>`)).join('');
+    state.rows = rows.map((row) => row.min);
+    return `<section class="po2-grid${state.showAll ? ' is-all' : ''}" data-po2-key="grid" data-rows="${shown}" style="--rows:${esc(template)}">${html}</section>${hidden ? `<button type="button" class="po2-more" data-po2-key="more" data-po2-act="more">${icon('fa-angles-down')}<span>${esc(T('show_more', 'Show {n} more', { n: hidden }))}</span></button>` : ''}`;
   }
 
   function markup(){
     if (!state.projectId) return `<div class="po2-draft" data-po2-key="draft">${icon('fa-route')}<p>${esc(T('draft_project', 'Save this project to see where it is.'))}</p></div>`;
     const facts = stage();
-    // Pictures lead once there is work to show; before that the stage's few facts come first.
-    const big = facts.phase === 'work' || facts.phase === 'done';
-    return big
-      ? `${hero(facts)}${photosBand(facts, true)}${tiles(facts)}`
-      : `${hero(facts)}${tiles(facts)}${photosBand(facts, false)}`;
+    return `${hero(facts)}${grid(facts)}`;
+  }
+
+  /** How many rows fit under the header without scrolling (all of them on a phone, or once the person asked). */
+  function measureFit(){
+    if (!state.root?.isConnected || !state.body) return;
+    let rows = Infinity;
+    const phone = state.root.clientWidth <= 560;
+    if (!phone && !state.showAll && array(state.rows).length) {
+      const style = getComputedStyle(state.root);
+      const hero = state.body.querySelector('.po2-hero');
+      const room = state.root.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0) - (hero ? hero.offsetHeight + 16 : 0);
+      let used = 0;
+      rows = 0;
+      for (const [index, min] of state.rows.entries()) {
+        const more = index < state.rows.length - 1 ? 44 : 0; // the "Show more" button, if this is not the last row
+        if (rows > 0 && used + GAP + min + more > room) break;
+        used += (rows ? GAP : 0) + min;
+        rows += 1;
+      }
+      if (rows >= state.rows.length) rows = Infinity;
+    }
+    if (rows !== state.fitRows) { state.fitRows = rows; render(); }
+  }
+  function watchSize(){
+    if (state.resize || typeof ResizeObserver !== 'function' || !state.root) return;
+    let frame = 0;
+    state.resize = new ResizeObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; measureFit(); }); });
+    state.resize.observe(state.root);
+  }
+
+  /** The person's layout (their own, else the default), read once and then kept by the realtime topic. */
+  async function loadLayout(){
+    const oid = state.orgId;
+    if (!oid || state.layoutLoading || !window.PlatformAPI?.publication?.read) return;
+    state.layoutLoading = true;
+    try {
+      const response = await window.PlatformAPI.publication.read(oid, { provider:'project-overview', export:'layout', target:{ scope:'organization', organizationId: oid } });
+      const value = object(object(response?.result ?? response).value);
+      if (value.layout) applyLayout(value.layout, value.source);
+    } catch (_) {
+      if (!state.layout) applyLayout({ version: 1, tiles: [] }, 'none');
+    } finally { state.layoutLoading = false; }
+  }
+  function applyLayout(layout, source){
+    state.layout = { version: 1, tiles: array(layout?.tiles) };
+    state.layoutSource = source || '';
+    state.fitRows = Infinity;
+    render();
+    loadMissing();
+    requestAnimationFrame(measureFit);
   }
 
   function render(){
@@ -729,8 +890,12 @@
     const first = !state.lastHtml;
     state.lastHtml = html;
     const patch = window.PlatformUI?.patchChildren;
-    if (first || typeof patch !== 'function') { state.body.innerHTML = html; return; }
-    patch(state.body, html, { key: (node) => node?.dataset?.po2Key || '' });
+    if (first || typeof patch !== 'function') state.body.innerHTML = html;
+    else patch(state.body, html, { key: (node) => node?.dataset?.po2Key || '' });
+    state.body.classList.toggle('is-all', state.showAll);
+    // New rows (another stage, another layout): measure what fits again once they are drawn.
+    const rows = array(state.rows).join(',');
+    if (rows !== state.rowsMeasured) { state.rowsMeasured = rows; requestAnimationFrame(measureFit); }
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -855,7 +1020,7 @@
   async function newDocument(){
     openTab('docs');
     const docs = await whenReady('docs', () => (typeof window.Portal?.ProjectDocsTab?.openNewDocument === 'function' ? window.Portal.ProjectDocsTab : null));
-    const opened = await Promise.resolve(docs?.openNewDocument?.({ document_type:'proposal', choose:true }, { onFinish: () => openTab('overview_2') })).catch(() => false);
+    const opened = await Promise.resolve(docs?.openNewDocument?.({ document_type:'proposal', choose:true }, { onFinish: () => openTab('overview') })).catch(() => false);
     if (!opened) toast(T('proposal_failed', 'The proposal could not be started'), T('open_docs', 'Open Docs to create it.'), false);
   }
 
@@ -878,6 +1043,7 @@
     if (act === 'money') return moneyDialog(button.dataset.po2View);
     if (act === 'new-doc') return void newDocument();
     if (act === 'doc') return openDocument(button.dataset.po2Doc);
+    if (act === 'more') { state.showAll = true; render(); }
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -938,6 +1104,8 @@
     window.addEventListener('fm:project-modal:hydrated', hydrated);
     state.stopRealtime = window.PlatformRealtime?.subscribe?.(state.orgId, '', (event) => {
       const payload = event?.payload || {};
+      // The person's layout changed (by them or their agent, in any window): draw it at once.
+      if (clean(event?.topic) === 'overview.layout') { if (payload.layout) applyLayout(payload.layout, payload.source); return; }
       const id = clean(payload.project_id || payload.projectId || payload.context?.project_id);
       if (!id || id !== state.projectId) return;
       const topic = clean(event.topic);
@@ -946,6 +1114,7 @@
     }, { onResync: () => queue(SECTIONS) }) || null;
     startPoll();
     watchAgent();
+    watchSize();
   }
 
   // A slow safety net while the tab shows; PlatformAttention pauses it when nobody sees this window.
@@ -963,6 +1132,8 @@
     state.poll = null;
     state.agentObserver?.disconnect();
     state.agentObserver = null;
+    state.resize?.disconnect();
+    state.resize = null;
     clearTimeout(state.refreshTimer);
     state.refreshTimer = 0;
   }
@@ -999,7 +1170,19 @@
 :where(.po2) *{box-sizing:border-box}
 :where(.po2) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;box-shadow:none;min-height:0;text-transform:none;letter-spacing:normal}
 :where(.po2) button:focus-visible{outline:2px solid var(--stage);outline-offset:2px}
-.po2-body{display:flex;flex-direction:column;gap:16px;min-height:100%}
+.po2-body{display:flex;flex-direction:column;gap:16px;height:100%}
+.po2-body.is-all{height:auto;min-height:100%}
+/* The tiles: 4 columns, rows that share the height (--rows from the layout), cells that size their pictures to
+   themselves (container units), so the tab fills the window without scrolling. */
+.po2-grid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:var(--rows);gap:12px}
+.po2-grid.is-loading{min-height:160px}
+.po2-cell{grid-column:span var(--span);min-width:0;min-height:0;display:flex;container-type:size;container-name:po2cell}
+.po2-cell>*{flex:1 1 auto;min-width:0;min-height:0}
+.po2-body.is-all .po2-grid{flex:none;grid-template-rows:none;grid-auto-rows:auto}
+.po2-body.is-all .po2-cell{height:max(var(--min),180px)}
+.po2-cell.is-photos{min-height:0}
+.po2-more{align-self:center;flex:none;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:16px;background:color-mix(in srgb,var(--p) 8%,#fff);color:var(--pt);font-weight:600;font-size:13px}
+.po2-more:hover{background:color-mix(in srgb,var(--p) 14%,#fff)}
 .po2-hero{position:relative;border-radius:20px;padding:22px 22px 18px;background:linear-gradient(135deg,color-mix(in srgb,var(--stage) 13%,#fff) 0%,color-mix(in srgb,var(--stage) 4%,#fff) 60%,#fff 100%);border:1px solid color-mix(in srgb,var(--stage) 16%,#fff)}
 .po2-journey{display:flex;list-style:none;margin:0 0 20px;padding:0}
 .po2-step{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center}
@@ -1018,8 +1201,8 @@
 .po2-next{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
 /* One row (GP-503): the journey on the left, the next step on its right, so the header stays short. */
 .po2-hero{display:flex;align-items:center;gap:22px;padding:16px 18px}
-.po2-hero>.po2-journey{flex:1.15 1 0;min-width:0;margin:0}
-.po2-hero>.po2-next{flex:1 1 0;min-width:0}
+.po2-hero>.po2-journey{flex:1 1 0;min-width:0;margin:0}
+.po2-hero>.po2-next{flex:1.2 1 0;min-width:0}
 .po2-next-icon{flex:none;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;background:color-mix(in srgb,var(--stage) 12%,#fff);color:var(--pt)}
 .po2-hero.is-attention .po2-next-icon{background:#fff4e5;color:#e47b00}
 .po2-next-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -1029,13 +1212,6 @@
 .po2-primary{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:12px;background:var(--stage);color:#fff;font-weight:700;font-size:14px;white-space:nowrap;transition:filter .15s,transform .15s}
 .po2-primary:hover{filter:brightness(.94)}
 .po2-primary:active{transform:scale(.98)}
-.po2-spark{width:42px;height:42px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:var(--pt);background:color-mix(in srgb,var(--p) 10%,#fff);transition:background .15s}
-.po2-spark:hover,.po2-spark.is-on{background:color-mix(in srgb,var(--p) 18%,#fff)}
-.po2-questions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.po2-question{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:17px;background:#fff;border:1px solid color-mix(in srgb,var(--p) 22%,#fff);color:var(--pt);font-size:13px;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.po2-question i{font-size:11px;color:var(--p)}
-.po2-question:hover{background:color-mix(in srgb,var(--p) 6%,#fff);border-color:color-mix(in srgb,var(--p) 45%,#fff)}
-.po2-tiles{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px}
 .po2-tile{--tc:var(--pt);--tb:color-mix(in srgb,var(--p) 7%,#fff);display:flex;flex-direction:column;gap:12px;min-width:0;min-height:132px;padding:14px 16px 16px;border-radius:18px;background:var(--tb);transition:transform .15s,box-shadow .15s}
 button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix(in srgb,var(--p) 18%,transparent)}
 .po2-tile-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--tc);text-transform:uppercase;letter-spacing:.05em}
@@ -1067,8 +1243,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-badge-icon.is-empty{box-shadow:none;border:2px dashed color-mix(in srgb,var(--p) 40%,#fff);background:transparent;font-size:18px}
 .po2-photos{position:relative;min-width:0}
 .po2-mosaic{--h:200px;display:grid;gap:8px;height:var(--h);grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
-.po2-photos.is-big .po2-mosaic{--h:320px}
-.po2-mosaic[data-count="1"],.po2-photos.is-big .po2-mosaic[data-count="1"]{--h:220px;grid-template-columns:2fr 1fr}
+.po2-mosaic[data-count="1"]{grid-template-columns:2fr 1fr}
 .po2-mosaic[data-count="2"]{grid-template-columns:1fr 1fr}
 .po2-photo-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed color-mix(in srgb,var(--p) 35%,#fff);border-radius:14px;color:var(--pt);background:color-mix(in srgb,var(--p) 4%,#fff);font-weight:600;transition:border-color .15s,color .15s}
 .po2-photo-add i{font-size:22px;color:var(--p)}
@@ -1084,23 +1259,35 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-photo-cam:hover{background:var(--primary-dark,var(--p));transform:scale(1.05)}
 .po2-photo-video{position:absolute;left:8px;bottom:8px;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center}
 .po2-photo-more{position:absolute;inset:0;background:rgba(16,24,40,.5);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
-.po2-body>.po2-tiles:last-child{flex:1 1 auto;grid-auto-rows:minmax(0,1fr);max-height:620px}
-.po2-body>.po2-tiles:last-child .po2-tile{min-height:220px}
-.po2-body>.po2-tiles:last-child .po2-tile-body{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px}
-.po2-body>.po2-tiles:last-child .po2-tile-text{align-items:center;max-width:100%}
-.po2-body>.po2-tiles:last-child .po2-tile-text strong{font-size:22px}
-.po2-body>.po2-tiles:last-child .po2-tile-text small{font-size:14px}
-.po2-body>.po2-tiles:last-child .po2-cal{width:84px;height:90px;border-radius:16px}
-.po2-body>.po2-tiles:last-child .po2-cal small{height:24px;line-height:24px;font-size:12px}
-.po2-body>.po2-tiles:last-child .po2-cal strong{font-size:36px}
-.po2-body>.po2-tiles:last-child .po2-cal.is-empty strong{font-size:24px}
-.po2-body>.po2-tiles:last-child .po2-ring{width:96px;height:96px}
-.po2-body>.po2-tiles:last-child .po2-ring-center{font-size:18px}
-.po2-body>.po2-tiles:last-child .po2-badge-icon{width:84px;height:90px;border-radius:16px;font-size:34px}
-.po2-body>.po2-tiles:last-child .po2-badge-icon em{width:30px;height:30px;font-size:13px}
-.po2-body>.po2-photos:last-child{flex:1 1 auto;display:flex;flex-direction:column}
-.po2-body>.po2-photos:last-child .po2-mosaic{flex:1 1 auto;height:auto;min-height:var(--h);max-height:560px}
 .po2-tile.is-loading{cursor:default}
+.po2-cell>.po2-tile{height:100%;min-height:0;overflow:hidden}
+.po2-cell .po2-ring{width:clamp(56px,40cqmin,124px);height:clamp(56px,40cqmin,124px)}
+.po2-cell .po2-ring-center{font-size:clamp(12px,9cqmin,22px)}
+.po2-cell .po2-cal,.po2-cell .po2-badge-icon{width:clamp(52px,32cqmin,92px);height:clamp(56px,34cqmin,98px);font-size:clamp(22px,13cqmin,36px)}
+.po2-cell .po2-cal strong{font-size:clamp(22px,15cqmin,40px)}
+.po2-cell .po2-cal small{height:clamp(18px,8cqmin,26px);line-height:clamp(18px,8cqmin,26px)}
+/* A tile stretched across a wide, low cell keeps its picture and words together in the middle. */
+@container po2cell (min-aspect-ratio: 3/1){
+  .po2-tile-body{justify-content:center}
+}
+@container po2cell (min-height:190px){
+  .po2-tile-body{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px}
+  .po2-tile-text{align-items:center;max-width:100%}
+  .po2-tile-text strong{font-size:clamp(18px,7cqmin,24px)}
+}
+.po2-stat-number{font-size:clamp(26px,20cqmin,56px);font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--pt)}
+.po2-tile.is-stat{cursor:default}
+.po2-tile.is-stat .po2-tile-body{justify-content:center}
+.po2-widget{display:flex;border-radius:18px;overflow:hidden;background:#fff;border:1px solid color-mix(in srgb,var(--p) 12%,#eaecf0)}
+.po2-widget>fm-platform-widget{display:block;flex:1;min-width:0;min-height:0}
+.po2-photos-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:18px;background:color-mix(in srgb,var(--p) 5%,#fff);outline:2px dashed color-mix(in srgb,var(--p) 35%,transparent);outline-offset:-8px;color:#101828;text-align:center;padding:16px;transition:background .15s,outline-color .15s}
+.po2-photos-empty:hover{background:color-mix(in srgb,var(--p) 9%,#fff)}
+.po2-photos-empty.is-over{outline-color:var(--p);background:color-mix(in srgb,var(--p) 14%,#fff)}
+.po2-photos-empty-icon{display:grid;place-items:center;width:clamp(48px,20cqmin,84px);height:clamp(48px,20cqmin,84px);border-radius:18px;background:var(--p);color:#fff;font-size:clamp(20px,8cqmin,32px);box-shadow:0 6px 16px color-mix(in srgb,var(--p) 30%,transparent)}
+.po2-photos-empty strong{font-size:clamp(16px,6cqmin,22px);font-weight:700}
+.po2-photos-empty small{font-size:13px;color:#667085}
+.po2-cell>.po2-photos{display:flex;flex-direction:column}
+.po2-cell .po2-mosaic{flex:1 1 auto;height:auto;min-height:0}
 .po2-tile[data-po2-drop],.po2-photo-add[data-po2-drop]{outline:2px dashed color-mix(in srgb,var(--p) 35%,transparent);outline-offset:-8px;transition:outline-color .15s,background .15s}
 .po2-tile[data-po2-drop].is-over,.po2-photo-add[data-po2-drop].is-over{outline-color:var(--p);background:color-mix(in srgb,var(--p) 14%,#fff)}
 .po2-skel{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(255,255,255,.7),rgba(255,255,255,1),rgba(255,255,255,.7));background-size:200% 100%;animation:po2-shimmer 1.2s ease-in-out infinite}
@@ -1114,10 +1301,15 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
   .po2-hero{flex-direction:column;align-items:stretch;gap:18px;padding:20px 20px 16px}
 }
 @container po2 (max-width:760px){
-  .po2-tiles{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr))}
   .po2-next{flex-wrap:wrap}
   .po2-next-acts{width:100%}
   .po2-primary{flex:1;justify-content:center}
+}
+@container po2 (max-width:560px){
+  .po2-body{height:auto;min-height:100%}
+  .po2-grid{flex:none;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto}
+  .po2-cell{grid-column:span 1;height:max(var(--min),150px)}
+  .po2-cell.is-photos,.po2-cell.is-widget{grid-column:1/-1;height:240px}
 }
 @container po2 (max-width:520px){
   .po2{padding:12px 12px 24px}
@@ -1136,19 +1328,13 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
   .po2-next-icon{width:40px;height:40px;font-size:16px;border-radius:12px}
   .po2-next-text strong{font-size:16px}
   .po2-tile{min-height:0;padding:12px;gap:10px;border-radius:16px}
-  .po2-body>.po2-tiles:last-child{flex:none}
-  .po2-body>.po2-tiles:last-child .po2-tile{min-height:170px}
   .po2-tile-body{flex-direction:column;align-items:flex-start;gap:10px}
   .po2-tile-text strong{font-size:16px;white-space:normal}
   .po2-cal,.po2-badge-icon{width:50px;height:54px}
   .po2-ring{width:54px;height:54px}
   .po2-mosaic{--h:170px;gap:6px}
-  .po2-photos.is-big .po2-mosaic{--h:240px}
   .po2-photo{border-radius:12px}
   .po2-photo-cam{left:10px;bottom:10px;width:44px;height:44px;font-size:17px}
-  .po2-questions{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y;margin-right:-12px;padding-right:12px}
-  .po2-questions::-webkit-scrollbar{display:none}
-  .po2-question{flex:none}
 }
 `;
 
@@ -1165,7 +1351,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
   // Lifecycle
 
   function panelHtml(){
-    return '<div class="po2" data-project-overview-2><div class="po2-body"></div></div>';
+    return '<div class="po2" data-project-overview><div class="po2-body"></div></div>';
   }
 
   function adoptContext(context = {}){
@@ -1173,8 +1359,8 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
     state.host = context.projectWorkspace || context.host?.projectWorkspace || context.host || state.host || null;
     const root = context.panelRoot || context.roots?.main || null;
     if (root) {
-      let mine = root.querySelector('[data-project-overview-2]');
-      if (!mine) { root.innerHTML = panelHtml(); mine = root.querySelector('[data-project-overview-2]'); }
+      let mine = root.querySelector('[data-project-overview]');
+      if (!mine) { root.innerHTML = panelHtml(); mine = root.querySelector('[data-project-overview]'); }
       if (state.root !== mine) {
         state.root?.removeEventListener('click', onClick);
         state.root?.removeEventListener('dragover', onDragOver);
@@ -1204,8 +1390,12 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
     state.loadedAt = 0;
     state.dirty.clear();
     state.lastHtml = '';
+    state.stats = {};
+    state.showAll = false;
+    state.fitRows = Infinity;
     render();
     startWatching();
+    if (!state.layout) void loadLayout();
     return true;
   }
 
@@ -1247,7 +1437,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
     state.root?.removeEventListener('dragleave', onDragLeave);
     state.root?.removeEventListener('drop', onDrop);
     state.generation += 1;
-    Object.assign(state, { root:null, body:null, host:null, context:null, projectId:'', orgId:'', phase:'', data:{}, off:{}, loading:{}, lastHtml:'', agentOpen:false, loadedAt:0 });
+    Object.assign(state, { root:null, body:null, host:null, context:null, projectId:'', orgId:'', phase:'', data:{}, off:{}, loading:{}, lastHtml:'', agentOpen:false, loadedAt:0, stats:{}, showAll:false, fitRows:Infinity });
     state.dirty.clear();
   }
 
@@ -1269,12 +1459,13 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
   };
 
   runtime.registerApp({
-    id: 'project.overview_2',
+    id: 'project.overview',
     kind: 'project_modal_app',
-    title: T('app_title', 'Overview 2'),
-    label: T('app_label', 'Overview 2'),
+    title: T('app_title', 'Overview'),
+    label: T('app_label', 'Overview'),
+    terminologyKey: 'projects.overview_tab',
     icon: 'fa-gauge-high',
-    order: 12,
+    order: 10,
     visible: true,
     surfaces: ['project_modal'],
     regions: ['main'],

@@ -1014,6 +1014,15 @@ When server code starts reading another file there, add it to that list. Run
 `tests/release-node-readers.test.mjs` and `tests/release-fast-path.test.mjs`
 for changes here.
 
+## Project overview
+
+Read [project overview](docs/architecture/project-overview.md) before changing the project window's Overview tab
+(`apps/project-overview/`), its tiles or its layout. What it shows is a layout (data): the default is the config
+library entry `project_overview_layout/default`, a person's own is their preferences, changed by them or their agent
+through `overview.layout.save`. Add a tile kind in `platform/overview/layout.ts` and the app's renderers together;
+never put markup or script in a layout. Brand colour only, no scrolling on a desktop. `project-map` keeps the report
+order's map. Run `tests/project-overview-layout.test.ts` for changes here.
+
 ## Project window content ownership
 
 Read [project content layout](docs/architecture/project-content-layout.md) before changing project modal tabs or sidebars. The project details tray (`#rDetailsTray`) owns the project-details form and measurements; Overview is just the overview. Other apps own their own content rails. There is no configurable shared modal left region or left-column override API; do not recreate one.
