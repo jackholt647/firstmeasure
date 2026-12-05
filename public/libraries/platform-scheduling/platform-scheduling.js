@@ -1143,7 +1143,9 @@
     const scheduling = mergeSchedulingModule(schedulingRaw);
     const mappings = mergeMappingsModule(mappingsRaw);
     const config = withMappedLabels({ scheduling, mappings });
-    if (window.PlatformAPI?.workforce?.departments) {
+    // options.departments === false: a reader without the workforce directory (Crew's Schedule tab, GP-564) gets the
+    // configuration without the department catalog, never cached, so a full read later still adds it.
+    if (options.departments !== false && window.PlatformAPI?.workforce?.departments) {
       const departments = await window.PlatformAPI.workforce.departments(orgId);
       config.appointment_catalog = { ...config.scheduling.appointment_catalog, departments:departments.departments, groups:departments.groups };
       config.scheduling.appointment_catalog = config.appointment_catalog;
@@ -1154,6 +1156,7 @@
     // defaults above are a stand-in only. Never cache them or save them over
     // the organization's real configuration.
     if (options.ensureDefaults === true && !moduleMap) return config;
+    if (options.departments === false) return config;
     cache.set(key, config);
     if (options.ensureDefaults === true) {
       if (!schedulingRaw || !Object.keys(objectValue(schedulingRaw.event_types)).length) saveModule(orgId, branchId, MODULES.scheduling, scheduling).catch(() => null);
