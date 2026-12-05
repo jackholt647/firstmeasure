@@ -80,7 +80,9 @@
   const DEFAULT_SECTIONS = () => [
     { id:'portal_tab', label:t('apps', 'Apps'), icon:'fa-table-columns' },
     { id:'project_modal', label:t('project_views', 'Project views'), icon:'fa-window-maximize' },
-    { id:'contact_modal', label:t('contact_views', 'Contact views'), icon:'fa-address-card' }
+    { id:'contact_modal', label:t('contact_views', 'Contact views'), icon:'fa-address-card' },
+    // Settings of the whole experience, not of one app (GP-563): one tile with only options.
+    { id:'experience', label:t('experience', 'Experience'), icon:'fa-sliders' }
   ];
   const DEFAULT_PLATFORMS = () => [
     { id:'desktop', label:t('desktop', 'Desktop'), icon:kit.ICONS.desktop },
@@ -145,6 +147,7 @@
     const gridEl = root.querySelector('.pp-apps-grid');
 
     function inheritedText(app){
+      if (!(app.devices || []).length) return '';
       const from = above(app.id);
       const on = (app.devices || []).filter((device) => from.visible[device] === true).map(deviceLabel);
       const where = on.length ? t('inherits_shown_on', 'Inherited: shown on {devices}', { devices:on.join(', ') }) : t('inherits_hidden', 'Inherited: hidden');
@@ -154,9 +157,11 @@
     function tileHtml(app){
       const isOverridden = overridden(app.id);
       const isRestricted = restricted(app.id);
-      const anyShown = platforms.some((platform) => exists(app, platform.id) && shown(app.id, platform.id));
+      // A tile with no devices (the experience's settings) has only options: no cells, and never drawn as off.
+      const deviceless = !(app.devices || []).length;
+      const anyShown = deviceless || platforms.some((platform) => exists(app, platform.id) && shown(app.id, platform.id));
       const inherited = inheritedText(app);
-      const cells = platforms.map((platform) => {
+      const cells = deviceless ? '' : platforms.map((platform) => {
         if (!exists(app, platform.id)) return `<span class="pp-app-cell absent" role="img" aria-label="${esc(t('not_on_platform', 'Not available on {platform}', { platform:platform.label }))}"${tip(t('not_on_platform', 'Not available on {platform}', { platform:platform.label }))}><i class="fas ${esc(platform.icon)}" aria-hidden="true"></i></span>`;
         const on = shown(app.id, platform.id);
         const label = `${platform.label}: ${on ? t('shown', 'shown') : t('hidden', 'hidden')}`;
@@ -168,7 +173,7 @@
         const from = above(app.id).options[option.key] === true;
         return `<div class="pp-app-option${own ? ' overridden' : ''}" data-apps-option-row="${esc(option.key)}"><span class="pp-app-option-label"${tip([option.description, own ? (from ? t('inherits_on', 'Inherited: on') : t('inherits_off', 'Inherited: off')) : ''].filter(Boolean).join(' • '))}>${esc(option.label)}</span><button type="button" class="pp-app-switch" role="switch" data-apps-option="${esc(option.key)}" aria-checked="${on}" aria-label="${esc(`${app.title}: ${option.label}`)}" ${readOnly || isRestricted ? 'disabled' : ''}></button></div>`;
       }).join('');
-      const restrictButton = restrictable ? `<button type="button" class="pp-icon-btn pp-app-restrict" data-apps-restrict aria-pressed="${isRestricted}" aria-label="${esc(t('restrict_app', 'Restrict: hidden everywhere and refused by the server'))}"${tip(t('restrict_app', 'Restrict: hidden everywhere and refused by the server'))} ${readOnly ? 'disabled' : ''}><i class="fas fa-lock" aria-hidden="true"></i></button>` : '';
+      const restrictButton = restrictable && !deviceless ? `<button type="button" class="pp-icon-btn pp-app-restrict" data-apps-restrict aria-pressed="${isRestricted}" aria-label="${esc(t('restrict_app', 'Restrict: hidden everywhere and refused by the server'))}"${tip(t('restrict_app', 'Restrict: hidden everywhere and refused by the server'))} ${readOnly ? 'disabled' : ''}><i class="fas fa-lock" aria-hidden="true"></i></button>` : '';
       return `<div class="pp-app${isOverridden ? ' overridden' : ''}${isRestricted ? ' restricted' : ''}${anyShown ? '' : ' off'}" data-apps-id="${esc(app.id)}"><div class="pp-app-main"><i class="fas ${esc(app.icon || 'fa-table-cells-large')}" aria-hidden="true"></i><span class="pp-app-title"${tip([app.description, isOverridden ? inherited : ''].filter(Boolean).join(' • '))}>${esc(app.title)}</span><span class="pp-app-cells">${cells}</span>${restrictButton}<button type="button" class="pp-icon-btn pp-app-reset" data-apps-reset aria-label="${esc(t('reset_to_inherited', 'Back to inherited'))}"${tip(t('reset_to_inherited', 'Back to inherited'))} ${readOnly || !isOverridden ? 'disabled' : ''}><i class="fas ${kit.ICONS.inherited}" aria-hidden="true"></i></button></div>${optionRows}</div>`;
     }
     const sectionIndex = (app) => { const index = sections.findIndex((section) => section.id === (app.surface || 'portal_tab')); return index < 0 ? sections.length : index; };

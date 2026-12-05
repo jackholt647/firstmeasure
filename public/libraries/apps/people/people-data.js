@@ -261,7 +261,10 @@
         const catalog = catalogResult.value;
         state.roles = records(catalog, 'roles', 'access_roles').map((role) => ({ ...role, id:text(role.id, role.role_id) }));
         // Every app the organization has on, with the devices it exists on and its options (docs/architecture/app-experience.md).
-        state.apps = records(catalog, 'apps').map((app) => ({
+        // The experience's own settings (GP-563: arranging one's own apps, the project window's buttons) are one more
+        // tile with options and no devices, stored with each level's app settings under its id.
+        const experience = catalog.experience && typeof catalog.experience === 'object' && text(catalog.experience.id) ? [catalog.experience] : [];
+        state.apps = [...records(catalog, 'apps'), ...experience].map((app) => ({
           ...app, id:text(app.id), title:text(app.title, app.id),
           surface:text(app.surface, 'portal_tab'), devices:arr(app.devices), options:arr(app.options), default_visible:app.default_visible === true
         }));

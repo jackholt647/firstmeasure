@@ -45,6 +45,21 @@
     if (lists.header_off.includes(item)) return false;
     return fallback !== false;
   }
+  // App experience's experience options (GP-563, docs/architecture/app-experience.md "Experience options"): settings of
+  // the person's whole experience, sent with the session. A project window frame reads its own, else the portal's.
+  function experienceOption(optionKey, fallback = true){
+    for (const scope of [root, (() => { try { return root.parent; } catch (_) { return null; } })()]) {
+      try {
+        const value = scope?.Portal?.appExperience?.options?.[optionKey];
+        if (typeof value === 'boolean') return value;
+      } catch (_) {}
+    }
+    return fallback;
+  }
+  /** Whether the person arranges their own apps (Edit view, More apps). Off for crew roles by default. */
+  function arrangeable(){ return experienceOption('arrange_apps', true) !== false; }
+  /** A top-right button's default: App experience's `<kind>_button_<id>` option where there is one, else `fallback`. */
+  function headerDefault(kind, id, fallback = true){ return experienceOption(`${key(kind)}_button_${key(id)}`, fallback !== false); }
   const channel = (() => { try { return new BroadcastChannel('fm-window-views'); } catch (_) { return null; } })();
   function adopt(views){
     const person = identity();
@@ -242,7 +257,8 @@
       add.setAttribute('aria-expanded', String(isOpen()));
       // Shown whenever the window has something to arrange (its tabs' order and pins, its top-right buttons), so a
       // choice can always be undone; marked when something is not shown yet (an unpinned or offered app, a button off).
-      add.hidden = !isOpen() && !apps().length && !header().length;
+      // Someone who does not arrange their own apps (crew, GP-563) has no "+": the window is as App experience gives it.
+      add.hidden = !isOpen() && (!arrangeable() || (!apps().length && !header().length));
       add.classList.toggle('has-hidden', hasHidden());
       tabs.classList.toggle('fm-wve-editing', isOpen());
       tabs.classList.toggle('fm-wve-has-add', !add.hidden);
@@ -496,6 +512,6 @@
     };
   }
 
-  root.FirstMateWindowViewEditor = { create, pinned, headerShown, setPinned, setHeaderShown, setOrder, sortByOrder, placeShown, ensureOrder, view, styles };
+  root.FirstMateWindowViewEditor = { create, pinned, headerShown, headerDefault, arrangeable, setPinned, setHeaderShown, setOrder, sortByOrder, placeShown, ensureOrder, view, styles };
   root.dispatchEvent(new CustomEvent('fm:window-views:updated', { detail:{ views:allViews() } }));
 })(window);

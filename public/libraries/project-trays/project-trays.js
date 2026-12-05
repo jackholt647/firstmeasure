@@ -431,7 +431,9 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       if (selected && !allowed.some(([key]) => key === selected)) close();
       const focused = tabs.contains(document.activeElement) ? document.activeElement.dataset.tray : '';
       // A button the person turned off in the window view editor (GP-336) is not drawn; its tray still opens when asked.
-      const buttons = allowed.filter(([key]) => key === selected || root.FirstMateWindowViewEditor?.headerShown?.('project',key,true) !== false).map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
+      // Its default is App experience's (GP-563: crew roles have no To Do or Activity button unless turned on).
+      const editor = root.FirstMateWindowViewEditor;
+      const buttons = allowed.filter(([key]) => key === selected || editor?.headerShown?.('project',key,editor.headerDefault?.('project',key,true) ?? true) !== false).map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
       // GP-259: on a phone the bar has the camera in its middle, a round button in the organization's colour.
       // Only there: a desktop window's header has no camera (GP-292), nor has a narrow desktop window's footer bar (GP-525).
       // GP-480: the camera stays at the exact centre however many buttons are shown: each side is half the bar and
