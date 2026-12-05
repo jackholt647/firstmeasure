@@ -121,8 +121,12 @@ test("a new proposal starts with the work the project has", async () => {
     // Nothing known: the template's own default, the roof.
     job_unknown: [["roof_replacement", "options"]]
   });
+  // The documents app sends every param at its template default: the default pieces are not a choice.
+  const defaults = (made.job_unknown as [string, string][]).length ? (await createDocumentInstance(ORG, "job_unknown", { document_type: "proposal", template_id: "tpl_instant_roofing_options" }, owner)).document.params as any : null;
+  const fromApp = await createDocumentInstance(ORG, "job_gutters", { document_type: "proposal", template_id: "tpl_instant_roofing_options", params: { scope_pieces: defaults.scope_pieces } }, owner);
+  assert.deepEqual(((fromApp.document.params as any).scope_pieces as any[]).map((piece) => piece.template_id), ["gutters"]);
   // A proposal that names its work keeps it.
-  const { document } = await createDocumentInstance(ORG, "job_gutters", { document_type: "proposal", template_id: "tpl_instant_roofing_options", params: { scope_pieces: [SIDING] } }, owner);
+  const { document } =await createDocumentInstance(ORG, "job_gutters", { document_type: "proposal", template_id: "tpl_instant_roofing_options", params: { scope_pieces: [SIDING] } }, owner);
   assert.deepEqual((document.params as any).scope_pieces, [SIDING]);
 });
 
