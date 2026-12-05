@@ -388,7 +388,7 @@
       const orgId = text(current.orgId) || currentOrg();
       const catalog = await load(orgId);
       if (pop?.anchor === anchor) { closePopover(); return; }
-      const actions = catalog.actions.filter((a) => keep.has(a.id));
+      const actions = [...keep].map((id) => catalog.actions.find((a) => a.id === id)).filter(Boolean);
       const editor = catalog.can_edit && root.FirstMateListActionsEditor?.open;
       const elPop = popover(anchor, `${groupsHtml(actions, countOf())}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}`, { width: 264, role: 'menu', label: L('more', 'More'), className: 'fla-menu' });
       elPop.addEventListener('click', (event) => {

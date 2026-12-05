@@ -93,10 +93,39 @@ preferences, source spend and results. Every organization gets the base views
 (`crm/presets.ts`, `BASE_VIEWS`) on first load; presets install views by a stable
 `preset_key`, never overwrite one, and a preset view someone deleted stays deleted.
 
-**Bulk actions** on selected rows run in the browser through the existing writers,
-four at a time, reporting what failed: work these, assign a person field, start a
-scope, schedule a follow-up, mark lost with a reason, tag, and merge two contacts or
-two projects.
+## Actions on a list
+
+The CRM is built around one idea: take a set of leads or contacts and do something
+to them ([list actions](list-actions.md)). There are three places, all drawn by
+`FirstMateListActions` from the organization's menus; the CRM only says what the
+subjects are (`libraries/apps/crm/actions.js`):
+
+- **The view's action button**, in the header where the Worklist button was
+  (surface `crm.view`): everything in the view as filtered and searched, up to 1,000
+  rows. Work this list is one of its actions.
+- **A stage's action button**, at the right of every board column's head (surface
+  `crm.stage`): the rows of that column as filtered. On a board of stages the scope
+  names the pipeline and the stage, so the stage's or the pipeline's own menu
+  applies; on a board grouped by anything else it is the surface's menu.
+- **The bulk bar** on checked rows (surface `crm.selection`): the first five actions
+  as buttons, the rest behind More. What used to be a fixed list (work these, assign
+  a person field, start a scope, schedule a follow-up, mark lost with a reason, tag,
+  merge two) is now registered actions (`libraries/list-actions/handlers-core.js`)
+  that run through the same writers, four at a time, reporting what failed.
+
+A lead row is a project subject with its contact; a contact row is a contact
+subject, and only actions that can act on a contact are offered there. The CRM has
+no list of actions of its own: adding one is a `list_action` entry and a handler.
+
+### A board per pipeline
+
+With one sales pipeline, the base **Pipeline** view is its board. When an
+organization has more than one scope template in the `sales` category, each gets its
+own board view named after the pipeline (`ensurePipelineViews`, preset key
+`pipeline_<template id>`): open leads in that pipeline, by stage, pinned. Pipeline
+stays and still shows every pipeline's stages side by side. Like every preset this
+only adds: a board someone renamed, changed or deleted is left as they left it. The
+check runs when views are listed, at most once a minute per organization in a process.
 
 ## Worklists
 
@@ -398,13 +427,14 @@ The tab:
   ([left-column pins](app-experience.md)). Settings › CRM's styles are scoped to
   `.crm-settings`: an unscoped `.crm-head` rule there once hid the picker.
 - **View header**: name and count, layout switch, filter chips and Add filter,
-  Display (group, sort, columns), search, Worklist, the view menu (pin, rename,
+  Display (group, sort, columns), search, the view's action button, the view menu (pin, rename,
   duplicate, share, hide, delete), and the save bar when changed.
 - **List**: selectable rows, groups with counts and value, the bulk bar on selection,
   load more. At phone width rows are cards.
 - **Board**: columns by the group-by field; stage columns are the stages of the
   scopes present plus New leads. Dragging to a stage starts or moves the scope;
-  dragging to a person sets that field.
+  dragging to a person sets that field. Each column's head has the stage name on the
+  left and its count and action button on the right.
 - **Agenda** for appointments, by day.
 - **Lead drawer** on row select; the **worklist** as a focused full panel.
 - **Funnel**: period and grouping, bars and the table, each cell a link to its leads.
@@ -461,6 +491,10 @@ beside the tab) is what the removed bar used; nothing in the tab opens it now.
 view stays marked, and a copy a person makes is not. Marked views carry the magic icon in
 the views list and by the title. Tests: `tests/crm-assistant.test.ts` and the second test
 in `tests/crm-app-browser.test.mjs` (which also checks the filter row has no AI chip).
+
+A list the assistant makes is an ordinary saved view (`definition.origin: "ai"`), so it has the view's action
+button, board columns have theirs and its rows can be checked: nothing about actions is
+special for an AI-made view.
 
 ## Not built
 

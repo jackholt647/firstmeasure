@@ -49,11 +49,77 @@ pipelines.
 **Menus.** A menu is the ordered action ids for a surface, resolved most specific
 first: the stage, the pipeline, the surface, the platform default. Surfaces:
 `crm.stage`, `crm.view`, `crm.selection`, `projects.stage`, `projects.selection`.
-The dropdown shows the common actions, then a quiet **More** with the rest and, for
-people with `manage_company_settings`, **Edit these actions** (add an existing
-action, create one from a flow, reorder, hide). Prefer the slots system
-([slots](slots.md)) for storing and resolving menus where it fits; do not build a
-second overlay mechanism.
+The dropdown shows two groups, **Bulk actions** and **Lists**, then a quiet **More**
+with the rest and, for people with `manage_company_settings`, **Edit these actions**
+(add an existing action, create one from a flow, reorder, hide).
+
+## Server (`public/v1/platform/list-actions/`)
+
+**Platform actions** are entries of the config library kind `list_action`
+(`config-library/kinds/list_action.ts`), id = the action id. An entry's `surfaces`
+says which surfaces' platform default menus list it, at which `priority`, and whether
+behind More. The entries the platform ships are in `tools/list-actions/defaults/`
+(one JSON file each); `node tools/list-actions/put-defaults.mjs` writes them to the
+dev library once, and from then on they are edited there like any default
+(`node tools/config-library/cli.mjs put list_action todo todo.json`). Export the
+snapshot before a production release.
+
+**What an organization adds** is kept in the slot overlay store
+(`platform/slots/store.ts`: one row per organization and id, a revision, lost-update
+checks, an append-only history) under ids that start `list_actions:`, so there is no
+second overlay mechanism:
+
+- `list_actions:actions`: the organization's own actions. An organization's action
+  runs a flow once per subject (id `flow:<flow id>`) or a published action per
+  subject (id `org:<name>`), has a plain text label and no `surfaces`. It cannot name
+  a browser handler (those are code) or take a platform action's id.
+- `list_actions:menu:<key>`: one **layer** of a menu, a patch in the slot overlay's
+  shape: `{ added: [{ id, group?, priority? }], changes: { [id]: { hidden?, group?, priority? } } }`
+  with `group` `"menu"` or `"more"`. The key is the surface (`crm.stage`), a pipeline on
+  it (`crm.stage|p|<template id>`) or one stage (`crm.stage|p|<template id>|s|<stage id>`).
+
+**Resolution** is `resolveSlot` (the slots resolver, also the browser's): the
+platform default (every action that names the surface), then the surface's layer,
+the pipeline's and the stage's, each a patch over the one below, so the most specific
+wins and a platform action added later still reaches a menu someone edited. Because
+a layer links actions by id, one action is on as many pipelines as link it.
+`resolveListActionMenu` on the server and `FirstMateListActions.resolveMenu` in the
+browser give `{ main, more, hidden }`.
+
+| Route (under `/v1/platform`) | Access | Also checks | What |
+|---|---|---|---|
+| `GET /organizations/:orgId/list-actions` | `customer_or_staff` | member of `:orgId` | `{ actions, actions_revision, menus, can_edit, version }`: every action the organization has (one whose `requires.capability` is off is left out; one whose `requires.permission` the person lacks is marked `unavailable: "permission"`, drawn disabled) and every menu layer by key. The browser resolves. |
+| `PUT /organizations/:orgId/list-actions/menu` | `customer_or_staff` | CSRF; `manage_company_settings` | `{ surface, template_id?, stage_id?, menu, expected_revision }` saves one layer (`menu: null` resets it); 409 on a lost update; every added id must be an action the organization has. |
+| `PUT /organizations/:orgId/list-actions/actions` | `customer_or_staff` | CSRF; `manage_company_settings` | `{ action, expected_revision }` saves one of the organization's own actions; the flow or published action must exist. |
+| `DELETE /organizations/:orgId/list-actions/actions/:actionId?expected_revision=` | `customer_or_staff` | CSRF; `manage_company_settings` | removes one; menus that still name it stop showing it. |
+
+A save publishes `platform.list_actions.updated` on the platform event stream; open
+pages read the catalog again. `manage_company_settings` is the permission to change
+a menu; it never decides what an action may do, which its own writer checks as the
+person.
+
+## Editing a menu (`list-actions-editor.js`)
+
+Edit these actions opens on the layer the button is about: a stage button starts on
+its **pipeline's** layer (an action is linked to a pipeline), with Everywhere and
+This stage beside it. Rows can be moved, kept behind More or hidden; Add an action
+links an existing one; New action from a flow asks for the flow and a name, saves the
+action and links it. Save writes only what differs from the layer below
+(`patchFor`): order is written only when it changed. Reset deletes the layer.
+
+## Handlers in `handlers-core.js`
+
+| Action | What it does | Writer |
+|---|---|---|
+| `todo` | One to-do about each subject, for a person, a role or anyone, with an optional due day | `POST /v1/work/.../todos` (`createTodo`), one id per subject and run |
+| `tag` | Adds a tag to each contact (a lead's contact, once) | the contact writer, with its revision |
+| `assign` | Sets one of the project's person fields | published action `custom-fields.project.write` |
+| `move_stage` | Moves each lead to a stage; from a stage or a pipeline's view only that pipeline's stages are offered; a lead not in the pipeline is started on it | `setManualStage`, `startOnProject` |
+| `start_scope`, `follow_up`, `mark_lost`, `merge` | The CRM's old bulk list | scopes, the CRM result writer, `markProjectLost`, contact and project merge |
+
+`text`, `email`, `direct_mail`, `call_list`, `worklist` and `flow` are registered by
+the libraries that own them. Until the lists library registers `worklist`, the CRM
+registers one that opens its own worklist on the rows (`crm/actions.js`).
 
 ## Browser API (`public/libraries/list-actions/list-actions.js`, `window.FirstMateListActions`)
 

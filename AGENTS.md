@@ -462,6 +462,21 @@ Presets only add what an organization lacks. Run `tests/crm-views.test.ts`,
 `tests/crm-rescission.test.ts` and `tests/crm-app-browser.test.mjs` for changes
 here.
 
+## List actions
+
+Read [list actions](docs/architecture/list-actions.md) before adding something that
+is done to a set of leads, projects or contacts, or a button that offers such things.
+An action is data: a config library entry of kind `list_action` (or an organization's
+own, made from a flow) that menus name by id; what it does is a handler another
+library registers with `FirstMateListActions.registerHandler`, going through the
+existing writers as the person. A surface never hard-codes its list: it calls
+`FirstMateListActions.button` or `.bar` with a surface, a scope and a function that
+returns the subjects. Menus resolve stage, pipeline, surface, platform default and are
+stored with the slot overlay store; do not add another menu mechanism. Changing a
+menu needs `manage_company_settings`; a menu never grants what an action does. Run
+`tests/list-actions.test.ts` and `tests/list-actions-browser.test.mjs` in `public/v1`
+for changes here.
+
 ## Completion and closeout
 
 Read [closeout](docs/architecture/closeout.md) before changing how a labor list
