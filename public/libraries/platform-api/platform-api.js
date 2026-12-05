@@ -1462,8 +1462,8 @@
   /* Baselines that came from a list card (projects.listPage with `card`): the card's measurement records are
    * shortened, so the first whole read of the project puts the whole records in their place. */
   const projectCardBaselines = new Set();
-  const PROJECT_CARD_HOLDERS = ['measurement', 'measurement_project'];
-  const isProjectCardCopy = (value) => !!value && typeof value === 'object' && (value._same_as !== undefined || value.raw?._card_view === true);
+  const PROJECT_CARD_HOLDERS = ['measurement', 'measurement_project', 'work_projection'];
+  const isProjectCardCopy = (value) => !!value && typeof value === 'object' && (value._same_as !== undefined || value.raw?._card_view === true || value._card_view === true);
 
   function rememberProjectBaseline(document, card = false){
     const id = cleanText(document?.id);
