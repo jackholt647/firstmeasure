@@ -6,8 +6,23 @@ import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 import type { Point } from "../assignee-tracking/core.js";
-import { applyTimerDecision, decideVisitTimers, visitTimingOf, type TimerCandidate } from "../assignee-tracking/visit-timers.js";
-import { appointmentConfigurationSchema } from "../appointments/planning-contracts.js";
+import type { TimerCandidate } from "../assignee-tracking/visit-timers.js";
+
+// Storage points at a temporary folder before anything that opens it is loaded.
+const storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-visit-timers-test-"));
+process.env.NODE_ENV = "test";
+process.env.PLATFORM_HEARTBEAT_DISABLED = "1";
+process.env.WORK_SCHEDULER_DISABLED = "1";
+process.env.EMAIL_OUTBOUND_DISABLED = "1";
+process.env.OPENAI_API_KEY = "";
+process.env.PLATFORM_STORAGE_ROOT = path.join(storageRoot, "platform");
+process.env.CRM_STORAGE_ROOT = path.join(storageRoot, "crm");
+process.env.FIRSTMEASURE_STORAGE_ROOT = path.join(storageRoot, "firstmeasure");
+process.env.FIRSTMEASURE_INDEX_DB_PATH = path.join(storageRoot, "firstmeasure", "projects_index.sqlite");
+process.env.PRICEBOOK_STORAGE_ROOT = path.join(storageRoot, "pricebook");
+process.env.V1_LOG_LEVEL = "error";
+const { applyTimerDecision, decideVisitTimers, visitTimingOf } = await import("../assignee-tracking/visit-timers.js");
+const { appointmentConfigurationSchema } = await import("../appointments/planning-contracts.js");
 
 type Json = Record<string, any>;
 const SITE = { lat: 40.0, lng: -75.0 };
@@ -91,7 +106,6 @@ test("the first arrival moves the visit on; each person keeps their own timer", 
 // End to end through the phone's upload ---------------------------------------------------------------------------
 
 let app: any = null;
-let storageRoot = "";
 function readCookie(setCookie: string[] | string | undefined, name: string) {
   const values = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
   return values.find((value) => value.startsWith(`${name}=`))?.split(";")[0] || "";
@@ -112,18 +126,6 @@ function client() {
 }
 
 before(async () => {
-  storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-visit-timers-test-"));
-  process.env.NODE_ENV = "test";
-  process.env.PLATFORM_HEARTBEAT_DISABLED = "1";
-  process.env.WORK_SCHEDULER_DISABLED = "1";
-  process.env.EMAIL_OUTBOUND_DISABLED = "1";
-  process.env.OPENAI_API_KEY = "";
-  process.env.PLATFORM_STORAGE_ROOT = path.join(storageRoot, "platform");
-  process.env.CRM_STORAGE_ROOT = path.join(storageRoot, "crm");
-  process.env.FIRSTMEASURE_STORAGE_ROOT = path.join(storageRoot, "firstmeasure");
-  process.env.FIRSTMEASURE_INDEX_DB_PATH = path.join(storageRoot, "firstmeasure", "projects_index.sqlite");
-  process.env.PRICEBOOK_STORAGE_ROOT = path.join(storageRoot, "pricebook");
-  process.env.V1_LOG_LEVEL = "error";
   const { buildApp } = await import("../src/app.js");
   app = await buildApp();
   await app.ready();
