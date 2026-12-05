@@ -194,3 +194,27 @@ test('the project Schedule tab keeps the calendar mount when a swipe turns the p
   assert.match(panel, /const keepMount = scheduleKeepCalendarMount \|\|/, 'a swipe keeps the mount');
   assert.match(panel, /replaceSchedulePanelHtml\(panel, `[\s\S]*?<div class="r-schedule-calendar work-calendar"><\/div>[\s\S]*?`, keepMount\);/, 'and redraws the panel around the kept mount');
 });
+
+// GP-549: Next, previous and Today slide the new period in from the side it
+// comes from; a redraw of the same period (new data) does not move. A swipe
+// keeps its own motion (above).
+test('next and previous slide the new period in from the side it comes from', async () => {
+  const browser = await launch();
+  try {
+    const { page } = await open(browser, 'month');
+    const slides = () => page.evaluate(() => document.getAnimations()
+      .map((animation) => animation.effect?.getKeyframes?.()[0]?.translate)
+      .filter((translate) => translate && !translate.startsWith('calc')));
+    assert.deepEqual(await slides(), [], 'the first render does not move');
+    await page.evaluate(() => { const next = new Date('2026-12-16T12:00:00.000Z'); window.redraw = (date) => window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode: 'month', date, events: [], showToolbar: false, mobileLayout: true }); window.redraw(next); });
+    const forward = await slides();
+    assert.ok(forward.length >= 5, `every week row slides (${forward.length})`);
+    assert.ok(forward.every((translate) => /^36px/.test(translate)), `from the right: ${forward[0]}`);
+    await page.evaluate(() => { document.getAnimations().forEach((animation) => animation.finish()); window.redraw(new Date('2026-12-02T12:00:00.000Z')); });
+    assert.deepEqual(await slides(), [], 'the same month drawn again does not move');
+    await page.evaluate(() => window.redraw(new Date('2026-11-02T12:00:00.000Z')));
+    assert.ok((await slides()).every((translate) => /^-36px/.test(translate)), 'back: from the left');
+  } finally {
+    await browser.close();
+  }
+});
