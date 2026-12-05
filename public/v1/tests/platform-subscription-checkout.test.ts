@@ -134,7 +134,7 @@ test("usage auto-collection survives a lost response, cannot duplicate charges a
  }finally{f.restore();}
 });
 test("storage limits serialize uploads, credit replaced bytes, and retain files after cancellation",async()=>{
- await org("storage_quota");await caps.saveCapabilityValues("storage_quota",{"platform.free_storage_gb":0});
+ await org("storage_quota");await caps.saveCapabilityValues("storage_quota",{"platform.free_storage_gb":0,"platform.storage_grace_mb":0});
  const price=await service.createPrice({product_id:"storage",name:"Tiny storage fixture",capability_key:"platform.purchasable_storage",monthly_cents:5,allowances:{storage_bytes:10}},"operator");await service.publishPrice(price.id,"operator");
  const local=await service.subscribe("storage_quota",price.id,"storage-accept","owner");
  const effective=await service.applyEntitlements("storage_quota",{"platform.storage_limits":true,"platform.free_storage_gb":0});assert.equal(Number(effective["platform.free_storage_gb"])*1073741824,10,"Existing upload controls receive purchased capacity");
@@ -188,11 +188,46 @@ test("storage usage counts every store by kind and the allowance includes more t
   assert.equal(measured.sources.find(s=>s.id==="payroll_exports")?.bytes,11);
   const summary=await usage.storageSummary("storage_everything");assert.equal(summary.free_bytes,1073741824);assert.equal(summary.allowance_bytes,1073741824);assert.equal(summary.used_bytes,measured.used_bytes);assert.equal(summary.plan,null);assert.equal(summary.monthly_cents,0);
   // Storage of other kinds fills the allowance media uploads are checked against.
-  await caps.saveCapabilityValues("storage_everything",{"platform.free_storage_gb":0});
+  await caps.saveCapabilityValues("storage_everything",{"platform.free_storage_gb":0,"platform.storage_grace_mb":0});
   const price=await service.createPrice({product_id:"storage",plan_key:"everything",name:"Storage fixture",capability_key:"platform.purchasable_storage",monthly_cents:5,allowances:{storage_bytes:measured.used_bytes+2}},"operator");await service.publishPrice(price.id,"operator");
   await service.subscribe("storage_everything",price.id,"storage-everything","owner");
   await assert.rejects(storage.storeMediaUpload("storage_everything",{id:"more",fileName:"m.txt",contentType:"text/plain",bytes:Buffer.alloc(3)}),{code:"billing_storage_allowance"});
   const planned=await usage.storageSummary("storage_everything",{fresh:true});assert.equal(planned.plan?.storage_bytes,measured.used_bytes+2);assert.equal(planned.monthly_cents,5);assert.equal(planned.available_bytes,2);
+});
+test("GP-526: going over storage gives the extra storage once, says so, and stops uploads only past it",async()=>{
+  await org("storage_grace");await caps.saveCapabilityValues("storage_grace",{"platform.free_storage_gb":0,"platform.storage_grace_mb":1});
+  const usage=await import("../platform-billing/storage-usage.js");const {storageAttentionEntries}=await import("../platform-billing/storage-attention.js");
+  const MB=1048576;
+  const price=await service.createPrice({product_id:"storage",plan_key:"grace",name:"Grace fixture",capability_key:"platform.purchasable_storage",monthly_cents:5,allowances:{storage_bytes:MB}},"operator");await service.publishPrice(price.id,"operator");
+  const first=await service.subscribe("storage_grace",price.id,"storage-grace","owner");
+  const base=(await usage.organizationStorageUsage("storage_grace",{fresh:true})).used_bytes;
+  const upload=(id:string,n:number)=>storage.storeMediaUpload("storage_grace",{id,fileName:"fixture.txt",contentType:"text/plain",bytes:Buffer.alloc(n)});
+  const owner={role:"owner"} as any,crew={role:"member",accessProfile:{roles:[]},permissions:{}} as any,viewer={role:"member",accessProfile:{roles:[]},permissions:{view_platform_billing:true}} as any;
+  const standing=async()=>{const s=await usage.storageSummary("storage_grace",{fresh:true});return {summary:s,standing:{state:s.state,percent_used:s.percent_used,grace_bytes:s.grace_bytes,grace_given_at:s.grace_given_at}};};
+
+  await upload("half",Math.floor(MB/2)-base);
+  assert.equal((await standing()).summary.state,"ok");assert.deepEqual(storageAttentionEntries((await standing()).standing,owner),[],"no banner under 90 %");
+  await upload("near",Math.ceil(MB*0.45)+1);
+  let now=await standing();assert.equal(now.summary.state,"near");assert.equal(now.summary.percent_used,95);
+  const [near]=storageAttentionEntries(now.standing,owner);assert.equal(near?.title,"You're using 95% of your storage");assert.equal(near?.cta_label,"Get more storage");assert.ok(near!.priority>100,"above the payments setup banner");assert.deepEqual(near?.frontend_action,{route:{tab:"company_settings",sub:"billing",settingsView:"storage"}});
+  assert.deepEqual(storageAttentionEntries(now.standing,crew),[],"nearly full is only for billing");
+  assert.equal(storageAttentionEntries(now.standing,viewer)[0]?.cta_label,"View storage");
+
+  // Past the allowance: the upload goes through, the extra storage is given once and said.
+  await upload("over",Math.floor(MB/2));
+  now=await standing();assert.equal(now.summary.state,"over");assert.ok(now.summary.grace_given_at);assert.equal(now.summary.grace_bytes,MB);
+  const [over]=storageAttentionEntries(now.standing,owner);assert.equal(over?.title,"You went over your storage");assert.match(over!.body,/given you 1 MB extra/);assert.equal(over?.tone,"danger");
+  const [overCrew]=storageAttentionEntries(now.standing,crew);assert.match(overCrew!.body,/Ask a billing administrator/);assert.equal(overCrew?.cta_label,"");
+  const given=now.summary.grace_given_at;await upload("more",1000);assert.equal((await standing()).summary.grace_given_at,given,"given once");
+  // Past the extra storage too: refused, and said as such.
+  await assert.rejects(upload("too_much",MB),{code:"storage_grace_used"});
+  await upload("fill",(now.summary.allowance_bytes+MB)-(await usage.organizationStorageUsage("storage_grace",{fresh:true})).used_bytes);
+  now=await standing();assert.equal(now.summary.state,"full");assert.match(storageAttentionEntries(now.standing,owner)[0]!.body,/used the extra 1 MB too/);
+  // More storage starts over: the next time it goes over, it is said again.
+  const bigger=await service.createPrice({product_id:"storage",plan_key:"grace",name:"Grace fixture 2",capability_key:"platform.purchasable_storage",monthly_cents:9,allowances:{storage_bytes:4*MB}},"operator");await service.publishPrice(bigger.id,"operator");
+  await service.cancelSubscription("storage_grace",first.id,"owner");const ended=await store.record<any>("storage_grace","subscription",first.id);ended.ends_at="2000-01-01T00:00:00Z";await store.put("storage_grace","subscription",first.id,ended);
+  await service.subscribe("storage_grace",bigger.id,"storage-grace-2","owner");
+  now=await standing();assert.equal(now.summary.state,"ok");assert.equal(now.summary.grace_given_at,null);
 });
 test("GP-253: checkout returns to the setup it was bought from, through the app when bought there, and never off the portal",async()=>{
   const id="00000000-0000-4000-8000-000000000253";

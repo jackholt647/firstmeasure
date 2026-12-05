@@ -92,6 +92,21 @@ costs per month (`GET /v1/platform-billing/organizations/:orgId/storage`, open t
 anyone who may see billing, with or without platform billing). The old Settings ›
 Storage tab is an alias of Billing › Storage. Measuring scans each store per
 request; see the [optimization backlog](../optimization-backlog.md#storage-totals-measure-every-store-on-request).
+
+Running out is a soft stop (GP-526). An upload may go past the allowance by the
+extra storage `platform.storage_grace_mb` (100 MB unless set); the first upload
+that does records it as given (`storage-grace` billing record, for the allowance
+it was given against, so a new allowance starts over), and only an upload past
+that is refused: `billing_storage_allowance`, or `storage_grace_used` once the
+extra was given. The storage summary carries `state` (`ok`, `near` from 90 %,
+`over` while in the extra storage, `full`), `percent_used`, `grace_bytes` and
+`grace_given_at`. The `storage` attention source
+(`platform-billing/storage-attention.ts`) turns `near` into a banner for people
+who see billing and `over`/`full` into one for everyone, with Get more storage
+for those who can buy it. In the browser PlatformAPI hands either refusal to
+`PlatformUI.storageLimit`: a dialog offering more storage (or telling someone
+without billing to ask an administrator), and the error toast with the same
+words is dropped.
 Hourly snapshots integrate bytes over elapsed time and divide by the
 calendar month's duration. Set units per price to 1073741824 for GiB-month pricing.
 Included storage is prorated to the active portion of the month. Before the first

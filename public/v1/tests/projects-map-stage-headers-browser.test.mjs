@@ -152,6 +152,20 @@ test('a collapsed header is saved in the person\'s preferences, so a full localS
     await again.evaluate((preferences) => { window.Portal = { currentUser:{ identity:{ preferences } } }; }, saved);
     await draw(again);
     assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 false']);
+    // Toggled again over what was saved: the page and the save follow the click, not the saved names.
+    await again.evaluate(() => {
+      window.__patches = [];
+      window.PlatformAPI = { preferences:{ patch:async (body) => { window.__patches.push(body); return { ok:true }; } } };
+    });
+    await again.locator('.pm-group-head[data-group="won"]').click();
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 true']);
+    await again.locator('.pm-group-head[data-group="lead"]').click();
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 false', '# Proposal 1 true', '# Won 1 true']);
+    await again.waitForFunction(() => window.__patches.length === 2);
+    assert.deepEqual(await again.evaluate(() => window.__patches.map((body) => body.projects_map_collapsed.org_a)), [
+      { names:{ won:false }, scopes:{} },
+      { names:{ won:false, 'new lead':true }, scopes:{ 'board:sales':['lead'] } }
+    ]);
     // Another organization's collapse does not reach this one.
     await again.evaluate(() => { window.__APP.userOrgId = 'org_b'; });
     await draw(again);

@@ -18621,7 +18621,14 @@
     "m_7aa5218edc4733": "Confirmation withdrawn"
   },
   "platform-ui": {
-    "m_8cb6b086a0e69c": "Done"
+    "m_8cb6b086a0e69c": "Done",
+    "m_424ce81c07dac7": "Storage limit reached",
+    "m_bc80df36602194": "You're out of storage",
+    "m_98f60ac8d96df1": "Ask a billing administrator to get more storage.",
+    "m_b23b8e8dca2a84": "Get more storage",
+    "m_3763f8d0602f01": "View storage",
+    "m_2d4675a22ab6bd": "Not now",
+    "m_36c94f5d447847": "OK"
   },
   "portal-widgets": {
     "m_8a61d5ab2b73c6": "Materials delivered",
@@ -20660,7 +20667,7 @@
     "billing_period_open": "Invoices close 72 hours after the UTC month ends, allowing provider usage to settle.",
     "billing_negative_invoice": "Apply only enough credit to offset this invoice; carry remaining credit to another period.",
     "billing_invoice_closed": "Apply the adjustment to an open period.",
-    "billing_storage_allowance": "Your storage allowance is full. Upgrade storage in Billing or remove files before uploading.",
+    "billing_storage_allowance": "That would put you over your storage limit. Get more storage or remove files first.",
     "billing_feature_unavailable": "This feature must be enabled for your organization before it can be added.",
     "billing_subscription_review_required": "This subscription needs a billing review before it can be changed here.",
     "billing_checkout_pending": "Finish or cancel your pending checkout first.",
@@ -22082,7 +22089,8 @@
     "list_actions_conflict": "Someone else changed this; load it again.",
     "list_action_flow_unknown": "That flow does not exist.",
     "list_action_limit": "An organization has at most 200 actions of its own.",
-    "list_action_not_found": "That is not one of this organization's actions."
+    "list_action_not_found": "That is not one of this organization's actions.",
+    "storage_grace_used": "You have used the extra storage too. Get more storage or remove files to keep adding."
   },
   "notifications": {
     "document_greeting": {

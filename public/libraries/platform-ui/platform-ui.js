@@ -154,6 +154,7 @@
   }
   function showToast(t1, t2, ok = true){
     if (window.FirstMateSettingsPages?.consumeAutosaveToast?.(t1, t2, ok)) return;
+    if (storageLimitToast(t1, t2)) return;
     ensureToast();
     document.getElementById('fmToastT1').textContent = t1 || 'Done';
     document.getElementById('fmToastT2').textContent = t2 || '';
@@ -727,8 +728,67 @@
     root.prompt = (message = '', defaultValue = '', options = {}) => promptUi(message, defaultValue, options);
   }
 
+  /* Over the organization's storage (GP-526): a dialog that offers more storage, never an error toast. PlatformAPI
+   * calls this for an upload the server refused (billing_storage_allowance, storage_grace_used) and notes the message,
+   * so the toast the caller then shows with the same words is dropped. Drawn in the portal (a project window's frame
+   * asks the page that holds it), once for a batch of refused uploads. */
+  const STORAGE_ROUTE = { tab: 'company_settings', sub: 'billing', settingsView: 'storage' };
+  function storageLimitToast(t1, t2){
+    const notice = root.FirstMateStorageLimitNotice;
+    if (!notice || Date.now() - notice.at > 5000) return false;
+    return [t1, t2].some((text) => String(text || '').trim() && String(text).includes(notice.message));
+  }
+  function storageLimitCopy(){
+    return {
+      reached: { title: (globalThis.PlatformLanguage?.text("platform-ui","m_424ce81c07dac7","Storage limit reached") ?? "Storage limit reached") },
+      out: { title: (globalThis.PlatformLanguage?.text("platform-ui","m_bc80df36602194","You're out of storage") ?? "You're out of storage") },
+      ask: { message: (globalThis.PlatformLanguage?.text("platform-ui","m_98f60ac8d96df1","Ask a billing administrator to get more storage.") ?? "Ask a billing administrator to get more storage.") },
+      buy: { label: (globalThis.PlatformLanguage?.text("platform-ui","m_b23b8e8dca2a84","Get more storage") ?? "Get more storage") },
+      view: { label: (globalThis.PlatformLanguage?.text("platform-ui","m_3763f8d0602f01","View storage") ?? "View storage") },
+      later: { label: (globalThis.PlatformLanguage?.text("platform-ui","m_2d4675a22ab6bd","Not now") ?? "Not now") },
+      ok: { label: (globalThis.PlatformLanguage?.text("platform-ui","m_36c94f5d447847","OK") ?? "OK") },
+    };
+  }
+  function storageLimitHost(){
+    try { if (root.top !== root && root.top.PlatformUI?.storageLimit) return root.top; } catch (_) {}
+    return root;
+  }
+  async function storageLimitUi(detail = {}){
+    const host = storageLimitHost();
+    if (host !== root) return host.PlatformUI.storageLimit(detail);
+    if (state.storageDialogOpen) return false;
+    state.storageDialogOpen = true;
+    try {
+      const copy = storageLimitCopy();
+      const perm = (key) => { try { return !!root.Portal?.util?.hasPerm?.(key); } catch (_) { return false; } };
+      const canBuy = perm('manage_platform_billing') || perm('manage_billing');
+      const canView = canBuy || perm('view_platform_billing');
+      const title = detail.code === 'storage_grace_used' ? copy.out.title : copy.reached.title;
+      const message = String(detail.message || '').trim();
+      if (!canView) {
+        await alertUi([message, copy.ask.message].filter(Boolean).join(' '), { title, okLabel: copy.ok.label });
+        return false;
+      }
+      const go = await confirmUi(message, { title, okLabel: canBuy ? copy.buy.label : copy.view.label, cancelLabel: copy.later.label });
+      if (!go) return false;
+      const billing = root.FirstMatePlatformBilling;
+      const orgId = String(root.__APP?.userOrgId || root.__APP?.orgId || root.Portal?.cfg?.userOrgId || '').trim();
+      const navigate = () => root.Portal?.navigation?.navigate?.({ ...STORAGE_ROUTE }, { source: 'storage-limit' });
+      if (canBuy && orgId && billing?.choose && billing.isEnabled?.() !== false) {
+        try { await billing.choose({ orgId, productId: 'storage', title: copy.buy.label, icon: 'fa-hard-drive' }); }
+        catch (_) { navigate(); }
+      } else {
+        navigate();
+      }
+      return true;
+    } finally {
+      state.storageDialogOpen = false;
+    }
+  }
+
   const api = {
     __initialized: true,
+    storageLimit: storageLimitUi,
     escapeHtml,
     initTooltips,
     showTooltip,
