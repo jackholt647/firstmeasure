@@ -720,7 +720,10 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
     const version = await readDocumentWorkflowVersion(orgId, cleanText(workflow.workflow_ref.workflow_id), Number(workflow.workflow_ref.version));
     Object.assign(outputDefs, asObject(asObject(asObject(version).definition).contract).outputs || {});
     // What the proposal covers starts as the work the project already has, when its workflow asks (proposal-pieces.ts).
-    if (asObject(input.params).scope_pieces === undefined && projectId) {
+    // The documents app sends every param at its default, so the template's own default pieces count as none chosen.
+    const sentPieces = asObject(input.params).scope_pieces;
+    const untouched = sentPieces === undefined || (paramDefs.scope_pieces !== undefined && JSON.stringify(sentPieces) === JSON.stringify(FMDocModel.paramDefaultValue(asObject(paramDefs.scope_pieces))));
+    if (untouched && projectId) {
       const { prefillScopePieces } = await import("./proposal-pieces.js");
       const pieces = await prefillScopePieces(orgId, projectId, asObject(version).definition).catch(() => null);
       if (pieces) params.scope_pieces = pieces;
