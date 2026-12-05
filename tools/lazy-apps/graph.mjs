@@ -153,10 +153,20 @@ export function problems(surveyed) {
   // the waiting ones out of what is sent.
   const tagged = new Set(surveyed.scripts.map((script) => script.file));
   const onPage = new Set([...tagged].filter((file) => !lazy.has(file)));
+  // Apps whose tab the manifest declares before their code loads: the keys of its initialAppDefinitions.
+  const manifestSource = read(MANIFEST);
+  const definitionsAt = manifestSource.indexOf('const initialAppDefinitions = {');
+  const definitionsBlock = definitionsAt < 0 ? '' : manifestSource.slice(definitionsAt, manifestSource.indexOf('\n  };', definitionsAt));
+  const initialDefinitions = new Set([...definitionsBlock.matchAll(/^\s*['"]([^'"]+)['"]\s*:/gm)].map((match) => match[1]));
   for (const file of lazy) {
     if (!exists(file)) found.push(`${file}: listed as waiting but there is no such file.`);
     if (!tagged.has(file)) found.push(`${file}: listed as waiting but ${PAGE} has no script tag for it, so nothing says when it runs among the others. A file only an app loads needs no listing.`);
     if (stored.start?.[file]) found.push(`${file}: listed both as waiting and under "start".`);
+    // A file that registers its own tab when it runs leaves no tab while it waits, unless the manifest declares the
+    // tab's initial definition (GP-555: My Contacts and Scheduling disappeared).
+    for (const match of (surveyed.sources[file] || '').matchAll(/\bregisterPortalApp\s*\?{0,1}\.?\s*\(\s*\{\s*id\s*:\s*['"]([^'"]+)['"]/g)) {
+      if (!initialDefinitions.has(match[1])) found.push(`${file}: registers the ${match[1]} tab itself when it runs, and ${MANIFEST} has no initialAppDefinitions entry for it, so while the file waits the tab never appears. Take it off "lazy".`);
+    }
   }
   for (const app of surveyed.apps) for (const file of app.files) if (!exists(file)) found.push(`${app.id}: declares ${file}, which does not exist.`);
   // Nothing at start may refer to something only a waiting file defines, except through the loader.

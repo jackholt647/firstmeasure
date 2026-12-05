@@ -60,6 +60,8 @@ The check sees names. It does not see what a file does when it runs. Before addi
 1. **Fields the shell calls before the app is opened.** `visible()`, `enabled()`, `panelHtml()` and similar on
    `registerApp`. The manifest's `initialAppDefinitions` can carry a plain value; a function cannot be declared
    there today. The harness's shell snapshot shows this: a tab that disappears, or an app whose definition differs.
+   A file that registers its own tab (`Portal.apps.registerPortalApp`) leaves no tab while it waits unless the
+   manifest declares that tab in `initialAppDefinitions`; the check refuses it (GP-555).
 2. **Registries filled at load.** Widget kinds, document widget kinds, banner sources, left column groups.
 3. **Things started at load.** Polling an unread count, applying the theme, binding into another app's page.
 4. **Events it listens for at load** that something else sends before the app is opened (`fm:modal:open`).
@@ -67,11 +69,11 @@ The check sees names. It does not see what a file does when it runs. Before addi
 Then measure with and without (below) and compare the snapshots: the tabs, the shell's elements and every app
 definition must be the same, and each tab must open and show the same thing.
 
-## What waits (19 files, 3.9 MB)
+## What waits (16 files, 2.9 MB)
 
 stats-api, doc-agent, training-api, doc-editor, visual-editor, the presentation editor (2 files), the workflow
-editor, `apps/documents/project.js` and `studio.js`, and the apps contacts, scheduling, invoices, stats, training,
-training studio, equipment, web editor and canvassing. Eight manifest entries got plain initial values
+editor, `apps/documents/project.js` and `studio.js`, and the apps invoices, stats, training, training studio,
+equipment and web editor. Eight manifest entries got plain initial values
 (`visible`, `fullBleed`, `order`, `tabId`, the Documents project tab's `panelHtml`) so their tabs list before
 their code loads.
 
@@ -81,6 +83,7 @@ The reason for each file is in `lazy-files.json` under `start`. In groups:
 
 | Stays at start | Size | Why |
 | --- | --- | --- |
+| contacts, scheduling, canvassing | 1,000 KB | each registers its own tab when it runs, only when the organization has it on, which an initial value cannot say; waiting, the tab was gone (GP-555) |
 | materials and money project tabs | 1,049 KB | a project window calls their `enabled()` and `panelHtml()` before the tab is opened |
 | People (24 files) | 791 KB | binds itself into Settings at page start (`people-settings.js`) |
 | livekit client | 446 KB | calling uses it by a global of its own that the check cannot see |
