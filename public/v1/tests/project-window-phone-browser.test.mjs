@@ -289,10 +289,10 @@ test('on a touch screen the roof viewer speaks touch, sizes its key for fingers 
   } finally { await browser.close(); }
 });
 
-test('Reports sub-tabs show labels and Refresh reads as a button on a phone only', () => {
+test('Reports sub-tabs show labels on a phone and a narrow desktop window (GP-525); Refresh reads as a button on a phone only', () => {
   const measurements = (async () => file('libraries/apps/measurements/project.js'))();
   return measurements.then(source => {
-    assert.match(app, /\.r-overlay\.window-managed\.window-mobile\.report-ordered:not\(\.mobile-order\) \.r-measure-tab \.pv-tab-label\{display:block/);
+    assert.match(app, /\.r-overlay\.window-managed:is\(\.window-mobile,\.window-narrow\)\.report-ordered:not\(\.mobile-order\) \.r-measure-tab \.pv-tab-label\{display:block/);
     assert.match(source, /data-import-project-measurements><i class="fas fa-rotate r-report-summary-phone-icon" aria-hidden="true"><\/i>/);
     assert.match(source, /\.r-report-summary-phone-icon\{display:none\}/);
   });

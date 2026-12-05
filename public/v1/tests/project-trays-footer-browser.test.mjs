@@ -11,7 +11,7 @@ const phoneAgent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWe
 const BRANDS=[{primary:'#0e7490',rgb:'14,116,144',secondary:'#f59e0b',primaryCss:'rgb(14, 116, 144)',secondaryCss:'rgb(245, 158, 11)'},
   {primary:'#7c2d12',rgb:'124,45,18',secondary:'#16a34a',primaryCss:'rgb(124, 45, 18)',secondaryCss:'rgb(22, 163, 74)'}];
 const shots=process.env.TRAY_SHOTS;
-async function project(browser,{width,height,mobile,keyboard=false}){
+async function project(browser,{width,height,mobile,narrow=false,camera=false,keyboard=false}){
   const page=await browser.newPage({viewport:{width,height},...(mobile?{userAgent:phoneAgent,isMobile:true,hasTouch:true}:{})});const errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>m.type()==='error'&&errors.push('console '+m.text()));
   await page.route('http://trays.test/**',async route=>{const path=new URL(route.request().url()).pathname;if(path.startsWith('/libraries/'))return route.fulfill({contentType:'application/javascript',body:await asset(path.slice('/libraries/'.length))});return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>'});});
@@ -32,10 +32,10 @@ async function project(browser,{width,height,mobile,keyboard=false}){
   const frame=page.frames().find(f=>f!==page.mainFrame());
   await frame.waitForLoadState();
   // The project window's markup: a header (title row and tabs) over the app, laid out by window-shell.
-  await frame.evaluate(({mobile})=>{
+  await frame.evaluate(({mobile,narrow})=>{
     document.body.innerHTML=`<style>html,body{height:100%;margin:0;font-family:Arial,sans-serif}#shell{display:flex;flex-direction:column;height:100%}.r-preview{flex:1;min-height:0;position:relative;background:#eef2f6}</style>
       <div class="r-overlay project-layout-prototype"><div class="r-win fm-window fm-entity-window" style="position:fixed;inset:0;display:flex;flex-direction:column"><div id="shell" class="r-right">
-      <header class="r-modal-header r-window-bar fm-shell-header" data-header-rows="2" data-window-mobile="${mobile}"><div class="r-window-identity fm-shell-identity"><span id="rWindowProjectTitle">2205 Mimosa Pl</span></div>
+      <header class="r-modal-header r-window-bar fm-shell-header" data-header-rows="2" data-window-mobile="${mobile}" data-window-narrow="${narrow}"><div class="r-window-identity fm-shell-identity"><span id="rWindowProjectTitle">2205 Mimosa Pl</span></div>
       <div class="r-tabbar fm-shell-tabs" data-tab-style="underline">${['Overview','Reports','Photos','Docs','Materials','Portal'].map((t,i)=>`<button data-tab="t${i}" aria-selected="${i===2}">${t}</button>`).join('')}</div>
       <div class="modal-shell-actions"></div><div class="r-window-bar-actions"><div class="fm-window-controls"><button data-window-action="close" aria-label="Close">x</button></div></div></header>
       <main class="r-preview"><p style="margin:16px">Photos</p></main></div></div></div>`;
@@ -44,15 +44,15 @@ async function project(browser,{width,height,mobile,keyboard=false}){
     window.PlatformAssistant={mountProject:(...a)=>parent.PlatformAssistant.mountProject(...a)};
     window.PlatformActionItems={renderTodayList(node){node.innerHTML='<p>Call the homeowner</p>';return{load:async()=>{},destroy(){}};}};
     window.PlatformAPI={work:{activity:async()=>({events:[{id:'e1',type:'project.scope.created',payload:{summary:'Scope created'},created_at:new Date().toISOString()}]})},userActivity:{listForProject:async()=>({events:[]})}};
-  },{mobile});
+  },{mobile,narrow});
   for(const f of ['window-manager/window-shell.js','project-trays/activity-presenter.js','project-trays/project-trays.js','platform-widgets/runtime.js','camera-capture/camera-capture.js'])await frame.addScriptTag({url:'http://trays.test/libraries/'+f});
-  await frame.evaluate(()=>{
+  await frame.evaluate(camera=>{
     FirstMateWindowShell.ensureStyles();
     // A module's own tray: whatever the right-hand rail offers, the footer offers too.
     FirstMateProjectTrays.register({id:'checklist',label:'Checklist',icon:'fa-clipboard-check',mount(node){node.innerHTML='<p>Roof checklist</p>';return{destroy(){}};}});
-    window.trays=FirstMateProjectTrays.mount(document.querySelector('#shell'),{project:{id:'1'}});
+    window.trays=FirstMateProjectTrays.mount(document.querySelector('#shell'),{project:{id:'1'},...(camera?{camera:{available:()=>true,open(){window.cameraOpened=true;}}}:{})});
     window.cam=FirstMateCamera.mount(document.querySelector('.r-preview'),{});
-  });
+  },camera);
   return {page,frame,errors};
 }
 const box=(frame,selector)=>frame.locator(selector).first().evaluate(e=>{const r=e.getBoundingClientRect();return{top:Math.round(r.top),bottom:Math.round(r.bottom),left:Math.round(r.left),width:Math.round(r.width),height:Math.round(r.height)};});
@@ -263,6 +263,45 @@ test('desktop is unchanged: header tray icons, a 380px right-hand tray, no foote
     await shot(page,'desktop-agent');
     await frame.getByRole('button',{name:'Close assistant',exact:true}).click();
     assert.equal(await frame.locator('.fm-project-tray-panel:not([hidden])').count(),0,'closing on desktop is as before');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('narrow desktop window (GP-525): the phone footer bar and sheets without the camera; widened, the icons go back to the header',async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try{
+    // A 540px window on a desktop: the window manager marks it data-window-narrow, never data-window-mobile.
+    const {page,frame,errors}=await project(browser,{width:540,height:900,mobile:false,narrow:true,camera:true});
+    assert.equal(await frame.locator('.fm-project-tray-tabs').getAttribute('data-placement'),'footer');
+    assert.equal(await frame.locator('.r-modal-header .fm-project-tray-tabs').count(),0,'no tray buttons in the header');
+    const footer=await box(frame,'.fm-project-tray-tabs'),content=await box(frame,'.fm-project-content');
+    assert.equal(footer.bottom,900,'the footer is along the bottom of the window');assert.equal(footer.width,540);
+    assert.equal(content.bottom,footer.top,'the app ends on the footer');
+    assert.equal(await frame.locator('.fm-project-tray-tabs [data-tray-camera]').count(),0,'no camera on a desktop, even where the project has one');
+    assert.equal(await frame.locator('.fm-tray-label').first().isVisible(),true,'the buttons name themselves');
+    assert.equal(await frame.locator('.fm-project-content').getAttribute('data-phone'),'false','not a phone');
+    // The header is the phone's two rows: the title row keeps the window controls, the tabs take the full width under it.
+    const tabs=await box(frame,'.fm-shell-tabs');
+    assert.equal(tabs.width,540,'the tabs use the full width');assert.ok(tabs.top>=48,'under the title row: '+tabs.top);
+    assert.equal(await frame.locator('[data-window-action=close]').isVisible(),true);
+    // Trays open as bottom sheets above the footer, and the agent is the bottom bar.
+    await frame.getByRole('tab',{name:'Notes',exact:true}).click();await settled(frame);
+    assert.equal(await frame.locator('.fm-project-content').getAttribute('data-tray-mode'),'sheet');
+    assert.equal((await box(frame,'.fm-project-tray')).bottom,footer.top,'the sheet sits on the footer');
+    await frame.getByRole('button',{name:'Close project tray',exact:true}).click();await settled(frame);
+    await frame.getByRole('tab',{name:'Agent',exact:true}).click();
+    await frame.waitForSelector('.fma-msg',{state:'attached'});await settled(frame);
+    assert.equal(await frame.locator('.fm-project-content').getAttribute('data-agent-compact'),'true','the agent is the bottom bar');
+    await shot(page,'narrow-agent');
+    await frame.getByRole('tab',{name:'Agent',exact:true}).click({force:true}).catch(()=>{});
+    await frame.evaluate(()=>window.trays.close());await settled(frame);
+    // Widened past narrowWidth, the window manager clears the flag: header icons, no footer, a right-hand tray.
+    await frame.evaluate(()=>{document.querySelector('.r-window-bar').dataset.windowNarrow='false';});await settled(frame);
+    assert.equal(await frame.locator('.fm-project-tray-tabs').getAttribute('data-placement'),null);
+    assert.equal(await frame.locator('.r-modal-header .fm-project-tray-tabs [data-tray]').count()>0,true,'the tray icons are back in the header');
+    await frame.getByRole('tab',{name:'Notes',exact:true}).click();await settled(frame);
+    assert.equal(await frame.locator('.fm-project-content').getAttribute('data-tray-mode'),null,'a right-hand tray again');
+    assert.equal(await frame.evaluate(()=>window.cameraOpened),undefined);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
