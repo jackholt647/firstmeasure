@@ -96,6 +96,8 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   };
   await Promise.all(Array.from({ length: Math.max(1, input.concurrency ?? 4) }, worker));
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
+  // The time clock last, over the jobs just written: about three weeks of shifts for Timesheets, then their pay.
+  if (!input.repair) await run.step('timesheets', () => run.timesheets(plans));
   // No project keeps a report link to an order that was never made (a copy that failed in an earlier run or version).
   await run.step('reports.repair', () => onRealClock(() => reports.repairLinks()));
   return { created, skipped, plan: summary, timings_ms: run.timings, step_counts: run.counts, failures: run.failures, adapters: { company: company.real, reports: reports.real, payments: payments.real }, seconds: Math.round((realTime() - started) / 100) / 10 };
@@ -970,6 +972,18 @@ Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due $
       }
     }
     return { posted };
+  }
+
+  /**
+   * About three weeks of time clock shifts on the jobs just written, reviewed as a manager would, and what the approved
+   * hours earned (timesheets.ts). Only where the organization has the time clock.
+   */
+  async timesheets(plans: ProjectPlan[]) {
+    const { isCapabilityEnabled } = await import('../../platform/capabilities.js');
+    if (!(await isCapabilityEnabled(this.org, 'crew.time_clock').catch(() => false))) return null;
+    const { writeDemoTimesheets } = await import('./timesheets.js');
+    return writeDemoTimesheets({ ctx: this.ctx, now: this.now, zone: await this.timezone(), plans, company: this.company,
+      projectId: (key) => demoProjectId(this.org, key, this.legacyIds), step: (name, run) => this.step(name, run) });
   }
 
   /** The organization's time zone (as its calendar and stats read it); Eastern for a company that has none set. */

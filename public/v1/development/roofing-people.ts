@@ -20,6 +20,7 @@
  */
 import { appDefinitions, type AppDefinition } from '../platform/app-experience/registry.js';
 import { deviceTypeIds } from '../platform/app-experience/devices.js';
+import { EXPERIENCE_SETTINGS_ID } from '../platform/app-experience/experience-options.js';
 import { createHash } from 'node:crypto';
 import { env } from '../src/config/env.js';
 import type { PlatformAuthContext } from '../platform/auth.js';
@@ -303,6 +304,8 @@ function appDefaults(spec: RoleSpec, catalog: AppDefinition[]) {
     if (shown) defaults[app.id] = { visible: every(true), options, params: obj(spec.params?.[app.id]), layout: {} };
     else if (hidden) defaults[app.id] = { visible: every(false), options: {}, params: {}, layout: {} };
   }
+  // GP-565: whoever clocks in from Today has the New button as their time clock, as the seeded field roles do.
+  if (spec.clock) defaults[EXPERIENCE_SETTINGS_ID] = { visible: {}, options: { new_button_time_clock: true }, params: {}, layout: {} };
   return defaults;
 }
 
