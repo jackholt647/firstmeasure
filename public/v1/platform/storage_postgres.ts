@@ -9,6 +9,8 @@ import { mediaQuality, mediaVariantEntry, uploadThumbnailSettings } from "./medi
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DATA_FIELDS, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 import { formatIdentityPhone, identifierLooksLikeEmail, normalizeIdentityPhone } from "./identity_phone.js";
 import { companyVersionTriggerSql } from "./company-cache.js";
+import { SCHEDULE_INDEX_COLLECTIONS } from "../scheduling/event-index.js";
+import { SCHEDULE_INDEX_SCHEMA_SQL, deleteOrganizationScheduleIndex, syncScheduleIndex } from "../scheduling/event-index-postgres.js";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -168,6 +170,8 @@ export async function ensurePostgresPlatformStorage() {
         );
         CREATE INDEX IF NOT EXISTS platform_lookups_organization_idx ON platform_lookups(organization_id);
         `);
+        // The schedule event index, written with the documents below (scheduling/event-index-postgres.ts).
+        await client.query(SCHEDULE_INDEX_SCHEMA_SQL);
         // Writes to company data bump the organization's cache version (platform/company-cache.ts).
         await client.query(companyVersionTriggerSql(["platform_organizations", "platform_documents", "platform_branch_modules", "platform_control_documents"]));
       } finally {
@@ -471,6 +475,7 @@ export async function deleteOrganization(orgId: string) {
     await client.query("DELETE FROM platform_branch_modules WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_documents WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_lookups WHERE organization_id = $1", [id]);
+    await deleteOrganizationScheduleIndex(client, id);
     await client.query("DELETE FROM platform_organizations WHERE id = $1", [id]);
   });
 }
@@ -718,6 +723,8 @@ export async function upsertDocument(orgId: string, collectionValue: string, inp
     await client.query(`INSERT INTO platform_documents(organization_id, collection, id, document, updated_at) VALUES ($1,$2,$3,$4::jsonb,now())
       ON CONFLICT (organization_id, collection, id) DO UPDATE SET document = EXCLUDED.document, updated_at = now()`, [organizationId, collection, id, JSON.stringify(next)]);
     if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeLookups(client, organizationId, collection, id, documentLookupKeys(collection, current), documentLookupKeys(collection, next));
+    // A project's events and calendar events are indexed in this transaction (docs/architecture/schedule-events.md).
+    if (SCHEDULE_INDEX_COLLECTIONS.includes(collection)) await syncScheduleIndex(client, organizationId, collection, id, current, next);
     return next;
   });
 }
@@ -729,6 +736,7 @@ export async function deleteDocument(orgId: string, collectionValue: string, doc
     const existing = await documentByQuery(client, "SELECT document FROM platform_documents WHERE organization_id = $1 AND collection = $2 AND id = $3 FOR UPDATE", [organizationId, collection, id]);
     await client.query("DELETE FROM platform_documents WHERE organization_id = $1 AND collection = $2 AND id = $3", [organizationId, collection, id]);
     if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeLookups(client, organizationId, collection, id, documentLookupKeys(collection, existing), []);
+    if (SCHEDULE_INDEX_COLLECTIONS.includes(collection)) await syncScheduleIndex(client, organizationId, collection, id, existing, null);
     return existing;
   });
 }

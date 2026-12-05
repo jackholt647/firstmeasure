@@ -596,6 +596,9 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   // The copy wrote its records as rows, not through the storage layer, so their lookup rows are written here.
   await (await import("../lookups.js")).rebuildOrganizationLookups(target);
   lap("lookups");
+  // The same goes for the schedule event index (scheduling/event-store.ts).
+  await (await import("../../scheduling/event-store.js")).rebuildOrganizationScheduleIndex(target);
+  lap("schedule_index");
   return { org_id: target, ms: Date.now() - started, rows, objects, identities, timings };
 }
 

@@ -10,7 +10,8 @@ calendar event write call into it.
 
 An event is one time range plus the resources it uses for that whole range.
 Project events live in `project.events[]`; events with no project live in the
-`calendar_events` collection. Both have the same shape.
+`calendar_events` collection. Both have the same shape. Those documents are the
+store; reads by time go through [the event index](#the-event-index).
 
 Anything that needs a different range from its event is a **child event**. A
 resource never carries its own dates.
@@ -202,6 +203,67 @@ when a host has no batch call. Any change to slot rules goes in the evaluation
 step and must keep a range and its days equal: `tests/appointment-booking.test.ts`
 checks `/preview/days` against `/preview` date by date.
 
+## The event index
+
+"What is scheduled in this range" must not cost a read of every project. On
+PostgreSQL every stored event also has a row in `platform_schedule_events`, and
+every assignee on an event that holds a range has a row in
+`platform_schedule_event_resources`. The code is `scheduling/event-index.ts`
+(what a document contributes, pure), `event-index-postgres.ts` (tables, writes,
+reads) and `event-store.ts` (what readers call).
+
+- **The documents stay the store.** `project.events[]` and `calendar_events`
+  are still what every writer writes and what a project read returns. A row is
+  a copy of the stored event plus the columns range reads filter on.
+- **One writer, one transaction.** The storage layer writes the rows inside the
+  transaction that writes the project or calendar event document
+  (`upsertDocument` and `deleteDocument` in `platform/storage_postgres.ts` call
+  `syncScheduleIndex`). No domain writer knows the index exists, so the project
+  event write, placement, recurrence, equipment downtime, merges and deletes
+  cannot leave it behind, and history, rules and realtime events fire exactly
+  as before. Never write the tables from anywhere else. A save that leaves a
+  project's events and its `title`, `customer_name` and `address` as they were
+  runs no index statement.
+- **Readers ask `scheduleSources(orgId, query)`.** It returns the documents a
+  reader used to list, cut down to the events in the range (optionally only
+  those naming given assignees, plus events named outright), in `listDocuments`
+  order with each project's events in stored order. The reader loops over them
+  and applies its own rules exactly as it does to a whole read, so the index
+  only has to return at least the events those rules keep. A row's range is
+  the widest any reader gives the event (`looseEventWindow`: equipment still
+  honours a legacy `start` / `end`), never narrower.
+- **Until the backfill is recorded, nothing changes.** `scheduleSources` reads
+  the documents whole, as before, until the platform configuration
+  `schedule_events_index` records a completed backfill for
+  `SCHEDULE_INDEX_VERSION`; local file storage always does. A change to how a
+  row is derived bumps the version, and readers go back to the documents until
+  the backfill is run again.
+- **Range reads look back a bounded time.** An event that holds at most 31 days
+  (`SCHEDULE_INDEX_LONG_MS`) is found by when it starts, between the range's
+  end and 31 days before its start; the few longer ones have an index of their
+  own. Do not replace this with "ends after the range starts" alone: that walks
+  a company's whole history.
+
+Readers on the index: `assessAssigneeOverlap`, `readEventRosters`
+(`schedule-roster.events`), the assignee base's `scheduledWork`, the equipment
+booking reads (`scheduledEquipmentEvents`) and the calendar range read below.
+Saving an event reads the events that can conflict with it and no project but
+its own.
+
+`GET /v1/platform/organizations/:orgId/schedule/events?from=&until=` (at most
+400 days) returns `{ indexed, projects: [{ id, data: { title, customer_name,
+address, events } }], calendar_events: [{ id, data }] }`: every event that
+holds part of the range, grouped as it is stored. Unscheduled and cancelled
+events hold no range and are not in it. The Scheduling app does not use it yet
+([optimization backlog](../optimization-backlog.md#the-scheduling-app-downloads-every-project)).
+
+`scripts/backfill-schedule-events.ts` fills the index from the documents,
+rewriting only rows that differ, and records it complete; `--verify` compares
+every row with its document and changes nothing (`verifyScheduleIndex`),
+`--clear` sends readers back to the documents. Run the backfill after every
+process is on a release that writes the index, and `--clear` before rolling
+back to one that does not. An organization copy rebuilds its own rows.
+
 ## What a write returns
 
 `POST /v1/platform/organizations/:orgId/projects/:projectId/events` returns,
@@ -302,11 +364,13 @@ No screen lets someone accept a roster warning: a save keeps
 carries it with the event. Working hours are applied
 when offering appointment slots, not when checking an overlap. A committed labor
 list does not learn that its event moved. `assigned_user_ids` is still a second
-place people are named. The roster read scans every project's events
-([optimization backlog](../optimization-backlog.md#schedule-roster-reads-every-project)),
-and so does preparing appointment slots, once per request
-([optimization backlog](../optimization-backlog.md#appointment-slots-read-every-projects-events)).
+place people are named. The roster read loads the assignee directory once per
+event ([optimization backlog](../optimization-backlog.md#schedule-roster-loads-the-assignee-directory-once-per-event)),
+and preparing appointment slots still reads every project's events, once per
+request ([optimization backlog](../optimization-backlog.md#appointment-slots-read-every-projects-events)).
 
 Run `tests/schedule-events.test.ts`, `tests/scheduling-event-writes.test.ts`,
 `tests/schedule-roster.test.ts` and `tests/schedule-roster-browser.test.mjs`
-for changes here.
+for changes here, and
+`node tests/run-embedded-postgres.mjs tests/schedule-event-index-postgres.test.ts`
+for changes to the event index or to a reader on it.

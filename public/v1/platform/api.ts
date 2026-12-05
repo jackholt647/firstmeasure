@@ -2226,6 +2226,25 @@ app.get("/auth/google/config", async () => ({
     return { ok: true, ...result, assignee_conflicts: [...result.assignee_conflicts, ...roster.person_conflicts], roster_warnings: roster.roster_warnings, ...(roster.roster_error ? { roster_error: roster.roster_error } : {}) };
   });
 
+  // The calendar's range read: the events that hold part of a range, from the schedule event index
+  // (docs/architecture/schedule-events.md, "The event index"). Readable by whoever may list projects and calendar
+  // events, with the calendar events' department rule.
+  app.get("/organizations/:orgId/schedule/events", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, allowScopedPermission: true });
+    const query = asObject(request.query);
+    const from = Date.parse(cleanText(query.from)), until = Date.parse(cleanText(query.until));
+    const { MAX_SCHEDULE_RANGE_DAYS, readScheduleRange } = await import("../scheduling/event-store.js");
+    if (!Number.isFinite(from) || !Number.isFinite(until) || until <= from) throw badRequest("invalid_schedule_range", "from and until must be dates, with until after from.");
+    if (until - from > MAX_SCHEDULE_RANGE_DAYS * 86_400_000) throw badRequest("schedule_range_too_long", `A schedule read covers at most ${MAX_SCHEDULE_RANGE_DAYS} days.`);
+    const read = await readScheduleRange(orgId, from, until);
+    return {
+      ok: true, from: new Date(from).toISOString(), until: new Date(until).toISOString(), indexed: read.indexed,
+      projects: read.projects,
+      calendar_events: read.calendar.filter((document) => canViewAppointmentDepartment(ctx, document.data as JsonObject))
+    };
+  });
+
   app.get("/organizations/:orgId/assignee-scheduling", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requirePlatformAuth(request, { orgId, permission: "manage_schedule|manage_projects|manage_company_settings", allowScopedPermission: true });
