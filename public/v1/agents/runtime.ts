@@ -43,7 +43,7 @@ const REPORT_RESULT_TOOL: AgentTool = {
     properties: {
       status: { type: "string", enum: ["success", "needs_input", "failed"] },
       summary: { type: "string", description: "One or two plain-language sentences for the customer." },
-      suggested_replies: { type: "array", items: { type: "string" }, description: "Optional: up to 3 short replies the person can tap to answer your closing question or offer, in their voice (\"Add it to the Sales dashboard\")." }
+      suggested_replies: { type: "array", items: { type: "string" }, description: "Whenever your reply ends with a question or an offer, up to 3 short replies the person can tap to answer it, in their voice (\"Add it to the Sales dashboard\", \"Not now\"). Leave out only when you ask nothing." }
     },
     required: ["status", "summary"],
     additionalProperties: false
