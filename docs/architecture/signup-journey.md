@@ -221,7 +221,8 @@ by hand until the website sends it (a tracking token later).
     masters (deleting their organizations), and starts one build when a
     target has no ready master, its master was built by another generator
     version (`generatorVersion`, a hash of the demo-company, demo-history,
-    demo-payments and demo-reports code and the company profiles), or it was
+    demo-payments and demo-reports code and the company profiles, leaving out
+    how a run is started, resumed and watched, which shapes no data), or it was
     built before the last 03:00 America/New_York. It builds only when no
     other Suite demo build is running, through the ordinary Fully set up
     launch (`launch(input, { master })`, about an hour). The previous master

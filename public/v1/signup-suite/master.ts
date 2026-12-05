@@ -107,17 +107,22 @@ export async function masterTargets(): Promise<MasterTarget[]> {
 }
 
 let version = "";
-/** The demo generator's code (demo-company, demo-history, demo-payments, demo-reports, company profiles): a change rebuilds the master. */
+/** How a run is started, resumed, watched and stopped, and the report corpus tools: none of it shapes the data, so a
+ * change there does not rebuild the master. */
+const PLUMBING = new Set(["demo-history/index", "demo-history/status", "demo-history/worker", "demo-reports/cli", "demo-reports/build-corpus"]);
+/** The demo generator's code that shapes the data (demo-company, demo-history, demo-payments, demo-reports, company
+ * profiles; not PLUMBING): a change rebuilds the master. */
 export function generatorVersion() {
   if (version) return version;
   const here = path.dirname(fileURLToPath(import.meta.url));
   const hash = createHash("sha256");
+  const generator = path.join(here, "..", "development");
   const add = (target: string) => {
     let entries: string[] = [];
     try { entries = statSync(target).isDirectory() ? readdirSync(target).sort().map((name) => path.join(target, name)) : [target]; } catch { return; }
     for (const entry of entries) {
       if (statSync(entry).isDirectory()) add(entry);
-      else if (/\.(ts|js|json)$/.test(entry)) hash.update(path.basename(entry)).update(readFileSync(entry));
+      else if (/\.(ts|js|json)$/.test(entry) && !PLUMBING.has(path.relative(generator, entry).split(path.sep).join("/").replace(/\.(ts|js)$/, ""))) hash.update(path.basename(entry)).update(readFileSync(entry));
     }
   };
   for (const dir of ["demo-company", "demo-history", "demo-payments", "demo-reports"]) add(path.join(here, "..", "development", dir));
