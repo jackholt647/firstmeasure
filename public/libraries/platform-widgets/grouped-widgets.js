@@ -124,7 +124,7 @@
   if(!global.FirstMatePickerWidgets)await load('pickers.js?v=20261012-photo-picker-layer-v3');const card=shell(root,config.prompt||'Choose a GIF');const picker=global.FirstMatePickerWidgets.createGifPickerButton({orgId:(reference.target||context.target).organizationId,onSelect:item=>{const url=item.url||item.src;if(url&&url.length<=512)notifySelection({value:url},{confirmed:true,label:'GIF'});}});card.append(picker);return {destroy(){picker.destroy();root.replaceChildren();}};
  });
  // Any object producer can opt in with type + target attributes. Hosts do not switch on object kind.
- // GP-545: the box opens at once at full size (a still skeleton) with one ~0.45 s animation while the widget loads hidden
+ // GP-545: the box opens at once at full size (a still skeleton) with one ~0.5 s animation while the widget loads hidden
  // inside it; the drawn card then fades in over the skeleton, and any difference in height is clipped open or shut
  // (transform, opacity and clip-path only: no layout per frame). Heights are remembered per type so the next open fits.
  if(!document.getElementById('fm-summary-hover-styles')){const style=document.createElement('style');style.id='fm-summary-hover-styles';style.textContent=`
@@ -134,7 +134,7 @@
   .fm-summary-hover-skeleton>.is-avatar{width:80px;height:80px;border-radius:12px}
   .fm-summary-hover-content{position:absolute;top:0;left:0;right:0;visibility:hidden;pointer-events:none}
  `;document.head.append(style);}
- let hover,owner,handle,generation=0,closeTimer;const hoverHeights=new Map(),hoverEase='cubic-bezier(.22,1,.36,1)';
+ let hover,owner,handle,generation=0,closeTimer;const hoverHeights=new Map(),hoverEase='cubic-bezier(.2,.8,.2,1)';
  const reducedMotion=()=>global.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
  function close(){clearTimeout(closeTimer);generation++;handle?.destroy();handle=null;hover?.remove();hover=null;owner=null;}
  function scheduleClose(){clearTimeout(closeTimer);closeTimer=setTimeout(close,250);}
@@ -152,7 +152,7 @@
   const box=hover=element('div');box.setAttribute('role',projectPreview?'group':'tooltip');if(projectPreview)box.setAttribute('aria-label','Project preview');box.setAttribute('aria-busy','true');box.style.cssText=`position:fixed;z-index:2147483646;width:min(${width}px,calc(100vw - 24px));max-height:75vh;overflow:hidden;box-shadow:0 12px 40px #0002;border-radius:14px`;
   const skeleton=hoverSkeleton(projectPreview,height),layer=element('div');layer.className='fm-summary-hover-content';box.append(skeleton,layer);document.body.append(box);
   const rect=target.getBoundingClientRect(),left=Math.max(12,Math.min(rect.left,innerWidth-box.offsetWidth-12));box.style.left=left+'px';box.style.top=Math.max(12,Math.min(rect.bottom+6,innerHeight-Math.min(projectPreview?420:280,innerHeight*.75)-12))+'px';
-  if(!reducedMotion()){box.style.transformOrigin=`${Math.round(Math.max(0,Math.min(box.offsetWidth,rect.left+rect.width/2-left)))}px 0`;box.animate([{opacity:0,transform:'translateY(-8px) scale(.94)'},{opacity:1,transform:'none'}],{duration:450,easing:hoverEase});}
+  if(!reducedMotion()){box.style.transformOrigin=`${Math.round(Math.max(0,Math.min(box.offsetWidth,rect.left+rect.width/2-left)))}px 0`;box.animate([{opacity:0,transform:'translateY(-8px) scale(.94)'},{opacity:1,transform:'none'}],{duration:480,easing:hoverEase});}
   const result=await global.PlatformAPI.publication.resolveWidget(organizationId,{type,surface:'hover',target:ref});
   if(current!==generation)return;if(result.status!=='ready'){close();return;}
   handle=W.mount(layer,{...result.widget,target:ref},{surface:'hover'});await handle.ready;
