@@ -956,6 +956,7 @@
     }
   }
 
+  let restoringContact = '';
   function restoreContactRoute(){
     const route = window.Portal?.navigation?.read?.() || window.Portal?.routeState?.get?.() || {};
     const routedView = route.contactView === 'tiles' ? 'tiles' : route.contactView === 'list' ? 'list' : '';
@@ -967,8 +968,14 @@
       }
       return;
     }
+    if (document.getElementById('fmContactOverlay')?.classList.contains('active') || restoringContact === contactId) return;
     const match = state.contacts.find((entry) => entry.key === contactId || cleanText(entry.id) === contactId);
-    if (match && !document.getElementById('fmContactOverlay')?.classList.contains('active')) openContact(match.key, { fromRoute:true });
+    if (match) { openContact(match.key, { fromRoute:true }); return; }
+    // A contact the list does not show (another tab's list, a contact opened from search) still reopens after a refresh:
+    // the contact window reads it by id, and an id that is no contact opens nothing (GP-557).
+    if (!Portal.modules?.contacts?.open) return;
+    restoringContact = contactId;
+    Portal.modules.contacts.open({ id:contactId }, { fromRoute:true }).catch(() => null).finally(() => { restoringContact = ''; });
   }
 
   function injectCss(){
