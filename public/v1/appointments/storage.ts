@@ -10,7 +10,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import type { SQLInputValue } from "node:sqlite";
-import { openSqlStore, ensureSqlColumn, WHOLE_STORE_LOCK, type SqlStore } from "../platform/sql_store.js";
+import { openSqlStore, ensureSqlColumn, type SqlStore } from "../platform/sql_store.js";
 
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
@@ -628,15 +628,16 @@ export async function listConfirmationRows(filters: {
  * together so a customer with several appointments gets exactly one message.
  */
 export async function claimDueConfirmationGroups(now = new Date(), leaseSeconds = 120, maxGroups = 25) {
-  // Whole store on purpose: this leases due confirmations of every organization, and saving an appointment
-  // rewrites the same rows under its organization's key. To key it: list the due groups, then lease each
-  // one under its own organization's key.
-  return (await getAppointmentsDatabase().transaction(async () => {
+  // The due groups of every organization are listed with no lock. Saving an appointment rewrites these rows
+  // under its organization's key, so each group is then leased under its own organization's key (a group is
+  // one organization's), and only if it is still due and unleased when read again there: two ticks, or a tick
+  // and a save, never both act on one group. No organization waits on another's.
   const db = getAppointmentsDatabase();
   const nowIsoValue = now.toISOString();
+  const due = "status='pending' AND send_at<=? AND (lease_until IS NULL OR lease_until<?)";
   const groups = (await db.prepare(`
-    SELECT group_key FROM appointment_confirmations
-    WHERE status='pending' AND send_at<=? AND (lease_until IS NULL OR lease_until<?)
+    SELECT group_key, MIN(organization_id) AS organization_id FROM appointment_confirmations
+    WHERE ${due}
     GROUP BY group_key
     ORDER BY MIN(send_at) ASC
     LIMIT ?
@@ -646,22 +647,23 @@ export async function claimDueConfirmationGroups(now = new Date(), leaseSeconds 
   for (const group of groups) {
     const groupKey = cleanText(group.group_key);
     if (!groupKey) continue;
-    (await db.prepare(`
-      UPDATE appointment_confirmations
-      SET lease_until=?, attempts=attempts+1, updated_at=?
-      WHERE group_key=? AND status='pending' AND send_at<=?
-    `).run(leaseUntil, nowIsoValue, groupKey, nowIsoValue));
-    const rows = (await db.prepare(`
-      SELECT * FROM appointment_confirmations
-      WHERE group_key=? AND status='pending' AND lease_until=?
-      ORDER BY starts_at ASC
-    `).all(groupKey, leaseUntil)) as Record<string, unknown>[];
-    const mapped = rows.map(mapRow).filter(Boolean) as ConfirmationRow[];
+    const mapped = await db.transaction(async () => {
+      if (!(await db.prepare(`SELECT 1 AS due FROM appointment_confirmations WHERE group_key=? AND ${due} LIMIT 1`).get(groupKey, nowIsoValue, nowIsoValue))) return [];
+      (await db.prepare(`
+        UPDATE appointment_confirmations
+        SET lease_until=?, attempts=attempts+1, updated_at=?
+        WHERE group_key=? AND status='pending' AND send_at<=?
+      `).run(leaseUntil, nowIsoValue, groupKey, nowIsoValue));
+      const rows = (await db.prepare(`
+        SELECT * FROM appointment_confirmations
+        WHERE group_key=? AND status='pending' AND lease_until=?
+        ORDER BY starts_at ASC
+      `).all(groupKey, leaseUntil)) as Record<string, unknown>[];
+      return rows.map(mapRow).filter(Boolean) as ConfirmationRow[];
+    }, cleanText(group.organization_id));
     if (mapped.length) claimed.push(mapped);
   }
   return claimed;
-
-  }, WHOLE_STORE_LOCK));
 }
 
 export async function patchConfirmationRow(id: string, patch: JsonObject) {

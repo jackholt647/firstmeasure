@@ -858,12 +858,113 @@
     return true;
   }
 
+  // Files the page left for later (portal/lazy-files.php, docs/architecture/lazy-apps.md):
+  //   lazy      path -> the address its script tag had, in the order the page runs them
+  //   needs     path -> waiting files that file refers to
+  //   provides  global name -> the waiting file that defines it (for need())
+  //   versions  path -> content version of every other file an app declares
+  // A page without it (anything but the portal) loads bundles exactly as the manifest writes them.
+  const appFiles = root.__FM_APP_FILES && typeof root.__FM_APP_FILES === 'object' ? root.__FM_APP_FILES : null;
+  const waitingOrder = new Map(Object.keys(appFiles?.lazy || {}).map((file, index) => [file, index]));
+
+  function bundlePath(src){
+    try { return decodeURIComponent(new URL(src, document.baseURI).pathname).replace(/^\/+/, ''); }
+    catch (_) { return ''; }
+  }
+
+  /** The address to load a file from: its tag's own for a waiting file, else the given one at its content version. */
+  function bundleUrl(path, declared){
+    if (appFiles?.lazy?.[path]) return appFiles.lazy[path];
+    const version = appFiles?.versions?.[path];
+    if (!version || !declared) return declared || '';
+    try { const url = new URL(declared, document.baseURI); url.searchParams.set('v', version); return url.href; }
+    catch (_) { return declared; }
+  }
+
+  /**
+   * What to load for a list of bundles: first every waiting file they lead to, in the order the page runs them
+   * (as when the page loaded them all at start), then the rest in the order given.
+   */
+  function expandBundles(bundles = []){
+    if (!appFiles) return bundles;
+    const paths = bundles.map(bundlePath);
+    const seen = new Set();
+    const waiting = [];
+    const visit = (path) => {
+      if (!path || seen.has(path)) return;
+      seen.add(path);
+      if (waitingOrder.has(path)) waiting.push(path);
+      (appFiles.needs?.[path] || []).forEach(visit);
+    };
+    paths.forEach(visit);
+    waiting.sort((a, b) => waitingOrder.get(a) - waitingOrder.get(b));
+    return [
+      ...waiting.map((path) => bundleUrl(path)),
+      ...bundles.map((bundle, index) => (waitingOrder.has(paths[index]) ? '' : bundleUrl(paths[index], bundle))).filter(Boolean)
+    ];
+  }
+
   async function ensureBundles(definition = {}){
-    const bundles = normalizeBundleList(definition);
+    const bundles = expandBundles(normalizeBundleList(definition));
     const namespaces = bundles.map(bundle => String(bundle).match(/\/libraries\/apps\/([^/]+)/)?.[1]).filter(Boolean);
     await root.PlatformLanguage?.ensure?.(namespaces);
     for (const bundle of bundles) await ensureBundle(bundle);
     return true;
+  }
+
+  // Loads of the same files asked for at once are one load; a failed one is forgotten so the next ask tries again.
+  const fileLoads = new Map();
+  function ensureFiles(files = []){
+    const bundles = [].concat(files).map(cleanText).filter(Boolean);
+    const key = bundles.join('\n');
+    if (!fileLoads.has(key)) {
+      const load = ensureBundles({ bundles }).finally(() => { if (fileLoads.get(key) === load) fileLoads.delete(key); });
+      fileLoads.set(key, load);
+    }
+    return fileLoads.get(key);
+  }
+
+  /**
+   * Something a waiting file defines, loaded first if it is not there yet: `await need('FirstMateX')` in code that
+   * runs at page start and may only reach a waiting file through here (lazy-files.json "routed"). Resolves with the
+   * global (a dotted name reads through, `Portal.modules.x`), or undefined when nothing provides it.
+   */
+  async function need(name){
+    const read = () => String(name || '').split('.').reduce((value, key) => (value == null ? undefined : value[key]), root);
+    const present = read();
+    if (present !== undefined) return present;
+    const file = appFiles?.provides?.[name];
+    if (!file) return undefined;
+    await ensureFiles(['/' + file]);
+    return read();
+  }
+
+  // Fetching ahead: the files of apps the person is likely to open are put in the browser's cache while the page is
+  // idle, without running them, so opening the app does not wait for the network.
+  const fetchedAhead = new Set();
+  function fetchAhead(appIds = []){
+    if (!appFiles || !document.head) return 0;
+    let added = 0;
+    const seenApps = new Set();
+    const collect = (id) => {
+      if (seenApps.has(id)) return [];
+      seenApps.add(id);
+      const manifest = manifests.get(id);
+      if (!manifest || apps.get(id)?.mount || apps.get(id)?.render) return [];
+      return [...normalizeDependencyList(manifest.dependencies).flatMap(collect), ...expandBundles(normalizeBundleList(manifest))];
+    };
+    for (const url of [].concat(appIds).map(cleanText).flatMap(collect)) {
+      const key = bundleKey(url);
+      if (fetchedAhead.has(key) || loadedBundles.has(key) || presentScript(key)) continue;
+      fetchedAhead.add(key);
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.as = 'script';
+      link.href = url;
+      document.head.appendChild(link);
+      added += 1;
+    }
+    return added;
   }
 
   async function ensureAppReady(appId, seen = new Set()){
@@ -1107,6 +1208,11 @@
     unmount,
     // Loads an app's bundles without mounting it (a pinned view of the CRM, GP-508: left-column-pins.js).
     prepare: prepareApp,
+    // Files the page left for later (docs/architecture/lazy-apps.md).
+    need,
+    ensureFiles,
+    fetchAhead,
+    waitingFiles: () => [...waitingOrder.keys()],
     createContext,
     createProjectContext,
     createStore,

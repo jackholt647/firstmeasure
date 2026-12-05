@@ -149,6 +149,23 @@ change: no commit, no `submit.mjs`, no rollout.
 Run `tests/config-library.test.ts` and `tests/config-library-api.test.ts` for
 changes to the library.
 
+## Apps load when they are opened
+
+Read [lazy apps](docs/architecture/lazy-apps.md) before adding a script tag to
+`portal/index.php`, a file to an app's `bundles`, or anything that expects an
+app's code to be on the page at start. `portal/index.php` keeps one tag per
+file (the order files run in); `libraries/app-runtime/lazy-files.json` lists
+the files whose tags are taken out of the page that is sent, and the apps
+runtime loads them when an app that needs them is first opened. A file may wait
+only if nothing at page start refers to what it defines or relies on what it
+does when it runs (a function field the shell calls, a registry it fills, a
+poll it starts); code at start that must reach one uses
+`FirstMateEmbeddableApps.need()`. Do not add another loader, and do not delete
+a tag to make a file wait. New files an app needs go in its manifest `bundles`,
+not in a new tag, unless the shell needs them at start. Run
+`node tools/lazy-apps/report.mjs`, `tests/lazy-apps.test.mjs` and
+`tests/lazy-apps-loader-browser.test.mjs` for changes here.
+
 ## Live frontend iteration on dev
 
 For frontend development where you need fast iteration and feedback on quick

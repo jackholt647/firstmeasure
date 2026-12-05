@@ -7,6 +7,10 @@
  * signs a fixture owner in, opens /portal/ in Chromium and lists every /v1/ request by endpoint with its count and
  * bytes (response bodies, uncompressed). Requests to other hosts are cut. Run it before and after a change to what
  * the page asks for at start (docs/architecture/shared-reads.md).
+ *
+ * With --files it also counts every file the page loads (scripts, styles, language files) and times the start;
+ * --open a,b opens those portal tabs and reports what each had to load; --snapshot file writes what the shell shows
+ * so two runs can be compared (docs/architecture/lazy-apps.md).
  */
 import { spawn, spawnSync } from "node:child_process";
 import http from "node:http";
@@ -22,6 +26,11 @@ const PROJECTS = Number(arg("projects", "30"));
 const PLAIN = args.includes("--plain");   // an organization without the platform apps
 const SETTLE_MS = Number(arg("settle", "9000"));
 const OUT = arg("out", "");
+const FILES = args.includes("--files");                       // count every file the page loads, and time its start
+const OPEN = arg("open", "").split(",").filter(Boolean);       // portal tabs to open after the start, e.g. crm,scheduling
+const OPEN_ALL = args.includes("--open-all");                 // open every tab in the left column
+const SNAPSHOT = arg("snapshot", "");
+const EAGER = args.includes("--eager");                       // every file at start, as before lazy apps (FIRSTMATE_LAZY_APPS=0)                         // write what the shell shows, to compare two runs
 const publicRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 async function freePort() {
@@ -77,7 +86,7 @@ for (let index = 0; index < PROJECTS; index++) {
 step("fixture ready");
 const phpBinary = spawnSync("php", ["-r", "echo PHP_BINARY;"], { encoding: "utf8" }).stdout.trim();
 const php = spawn(phpBinary, ["-S", `127.0.0.1:${phpPort}`, "-t", publicRoot], {
-  env: { ...process.env, TEMP: storageRoot, TMP: storageRoot, TMPDIR: storageRoot, FIRSTMEASURE_NODE_BASE_URL: `http://127.0.0.1:${nodePort}/v1/platform` },
+  env: { ...process.env, TEMP: storageRoot, TMP: storageRoot, TMPDIR: storageRoot, FIRSTMEASURE_NODE_BASE_URL: `http://127.0.0.1:${nodePort}/v1/platform`, ...(EAGER ? { FIRSTMATE_LAZY_APPS: "0" } : {}) },
   stdio: "ignore"
 });
 // One origin for the page and its API, as in every deployment.
@@ -97,22 +106,38 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
   const [name, value] = owner.cookie.split(/=(.*)/s);
   await context.addCookies([{ name, value, url: origin }, { name: `${name}_csrf`, value: owner.csrf, url: origin }]);
+  // Long tasks, for "when could the person use the page" (the end of the last one before the page went quiet).
+  await context.addInitScript(() => {
+    const perf = ((window as any).__fmPerf = { long: [] as number[][] });
+    try { new PerformanceObserver((list) => { for (const entry of list.getEntries()) perf.long.push([Math.round(entry.startTime), Math.round(entry.duration)]); }).observe({ type: "longtask", buffered: true }); } catch { /* not supported */ }
+  });
+  // The TypeScript loader wraps named functions in a helper that pages do not have.
+  await context.addInitScript("globalThis.__name = globalThis.__name || ((value) => value);");
   const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Performance.enable");
   step("browser ready");
-  const rows: { endpoint: string; url: string; status: number; bytes: number; frame: string }[] = [];
+  type Row = { endpoint: string; url: string; status: number; bytes: number; frame: string; phase: string };
+  const rows: Row[] = [];     // API requests
+  const files: Row[] = [];    // everything else this site served: scripts, styles, language files, images
+  let phase = "start";
   const pending: Promise<unknown>[] = [];
   await page.route("**/*", (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()));
   page.on("response", (response) => {
     const url = response.url();
-    if (!url.startsWith(`${origin}/v1/`)) return;
+    if (!url.startsWith(`${origin}/`)) return;
     const request = response.request();
     const frame = request.frame() === page.mainFrame() ? "page" : "frame";
+    const api = url.startsWith(`${origin}/v1/`);
+    const at = phase;
+    const endpoint = api ? endpointOf(request.method(), url, owner.orgId) : new URL(url).pathname;
     // The realtime stream never ends; it is counted, not measured.
-    if ((response.headers()["content-type"] || "").includes("text/event-stream")) { rows.push({ endpoint: endpointOf(request.method(), url, owner.orgId), url, status: response.status(), bytes: 0, frame }); return; }
-    pending.push(response.body().then((body) => rows.push({ endpoint: endpointOf(request.method(), url, owner.orgId), url, status: response.status(), bytes: body.length, frame }), () => undefined));
+    if ((response.headers()["content-type"] || "").includes("text/event-stream")) { rows.push({ endpoint, url, status: response.status(), bytes: 0, frame, phase: at }); return; }
+    pending.push(response.body().then((body) => (api ? rows : files).push({ endpoint, url, status: response.status(), bytes: body.length, frame, phase: at }), () => undefined));
   });
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(String(error.message).slice(0, 200)));
+  page.on("pageerror", (error) => errors.push(`[${phase}] ${String(error.message).slice(0, 300)}`));
+  page.on("console", (message) => { if (message.type() === "error" && !/Failed to load resource|ERR_FAILED|ERR_BLOCKED/.test(message.text())) errors.push(`[${phase}] console: ${message.text().slice(0, 300)}`); });
   await page.goto(`${origin}/portal/`, { waitUntil: "load", timeout: 120_000 });
   if (/login\.php/.test(page.url())) throw new Error("The fixture session was not accepted by the portal page.");
   step("page loaded");
@@ -135,15 +160,89 @@ try {
   const summary = { requests: rows.length, in_frames: rows.filter((row) => row.frame === "frame").length, endpoints: table.length, bytes: rows.reduce((sum, row) => sum + row.bytes, 0),
     repeated: table.filter((row) => row.count > 1).length, projects: PROJECTS, settle_ms: SETTLE_MS, page_errors: errors.length };
   console.log(JSON.stringify(summary));
-  for (const row of table) console.log(`${String(row.count).padStart(3)} ${String(row.in_frames).padStart(3)}  ${String(row.bytes).padStart(9)}  ${row.statuses.padEnd(7)}  ${row.endpoint}`);
-  if (errors.length) console.log(`page errors: ${[...new Set(errors)].slice(0, 8).join(" | ")}`);
-  if (OUT) await writeFile(OUT, JSON.stringify({ summary, table, urls: rows.map((row) => `${row.frame} ${row.status} ${row.bytes} ${row.url.replace(origin, "")}`) }, null, 1));
+  if (!FILES) for (const row of table) console.log(`${String(row.count).padStart(3)} ${String(row.in_frames).padStart(3)}  ${String(row.bytes).padStart(9)}  ${row.statuses.padEnd(7)}  ${row.endpoint}`);
+
+  // Files: how many and how large, by kind and by document, and how long the page's scripts ran.
+  const kindOf = (pathname: string) => (/\.js$/.test(pathname) ? "script" : /\.css$/.test(pathname) ? "style" : /\.json$/.test(pathname) ? "json" : /\.(png|jpe?g|svg|gif|webp|ico)$/.test(pathname) ? "image" : /\.(woff2?|ttf|otf)$/.test(pathname) ? "font" : "other");
+  const tally = (list: Row[]) => {
+    const kinds: Record<string, { files: number; bytes: number }> = {};
+    for (const row of list) { const entry = (kinds[kindOf(row.endpoint)] ||= { files: 0, bytes: 0 }); entry.files++; entry.bytes += row.bytes; }
+    return { files: list.length, bytes: list.reduce((sum, row) => sum + row.bytes, 0), distinct: new Set(list.map((row) => row.endpoint)).size,
+      distinct_bytes: [...new Map(list.map((row) => [row.endpoint, row.bytes])).values()].reduce((sum, bytes) => sum + bytes, 0), kinds };
+  };
+  const timing = await page.evaluate(() => {
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+    const long = ((window as any).__fmPerf?.long || []) as number[][];
+    // Usable: after the page's own scripts ran, the end of the last long task that another followed within 2 s.
+    let usable = Math.round(navigation.domContentLoadedEventEnd);
+    for (const [start, duration] of long) { if (start > usable + 2000) break; usable = Math.max(usable, start + duration); }
+    return { dom_content_loaded_ms: Math.round(navigation.domContentLoadedEventEnd), load_ms: Math.round(navigation.loadEventEnd), usable_ms: usable,
+      long_tasks: long.length, long_task_ms: long.reduce((sum, entry) => sum + entry[1], 0), scripts_in_document: document.scripts.length };
+  });
+  const metrics = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((metric: { name: string; value: number }) => [metric.name, metric.value]));
+  const startFiles = { all: tally(files), page: tally(files.filter((row) => row.frame === "page")), frame: tally(files.filter((row) => row.frame === "frame")) };
+  const fileSummary = { ...startFiles, timing: { ...timing, script_s: Number(metrics.ScriptDuration?.toFixed(2)), task_s: Number(metrics.TaskDuration?.toFixed(2)), heap_mb: Math.round((metrics.JSHeapUsedSize || 0) / 1048576) } };
+  if (FILES) console.log(JSON.stringify(fileSummary, null, 1));
+
+  // What the shell shows and knows once started: compare it between two runs to see that nothing changed.
+  const snapshot = async () => page.evaluate(() => {
+    const visible = (node: Element) => !!(node as HTMLElement).offsetParent || getComputedStyle(node).position === "fixed";
+    const plain = (value: unknown, depth = 0): unknown => {
+      if (typeof value === "function") return "(function)";
+      if (value === null || typeof value !== "object") return value;
+      if (value instanceof Node || depth > 5) return "(object)";
+      if (Array.isArray(value)) return value.map((entry) => plain(entry, depth + 1));
+      return Object.fromEntries(Object.keys(value as object).sort().map((key) => [key, plain((value as Record<string, unknown>)[key], depth + 1)]));
+    };
+    const runtime = (window as any).FirstMateEmbeddableApps;
+    let apps: unknown = null;
+    try {
+      const ids = (((window as any).FirstMateAppsManifest?.apps || []) as { id: string }[]).map((app) => app.id).sort();
+      apps = ids.map((id) => { const { bundles, bundle, mount, render, ...rest } = runtime.getApp(id) || {}; return plain({ id, ...rest }); });
+    } catch (error) { apps = String(error); }
+    return {
+      tabs: [...document.querySelectorAll(".fm-link")].map((node) => ({ tab: (node as HTMLElement).dataset.tab || "", text: (node.textContent || "").trim().replace(/\s+/g, " "), icon: node.querySelector("i")?.className || "", shown: visible(node) })),
+      shell: [...document.querySelectorAll("[id]")].filter((node) => !node.closest(".fm-tabpanel") && !/^(fm-opening|tab_)/.test(node.id)).map((node) => `${node.id}${visible(node) ? "" : " (hidden)"}`).sort(),
+      apps
+    };
+  });
+  const shellSnapshot = SNAPSHOT || OPEN.length || OPEN_ALL ? await snapshot() : null;
+
+  // Opening apps: how long until the app is on screen, what it had to load, what went wrong.
+  const opened: Record<string, unknown>[] = [];
+  const toOpen = OPEN_ALL ? (shellSnapshot!.tabs.filter((tab) => tab.tab && tab.shown).map((tab) => tab.tab)) : OPEN;
+  for (const id of [...new Set(toOpen)]) {
+    phase = `open ${id}`;
+    const filesBefore = files.length, requestsBefore = rows.length, errorsBefore = errors.length, began = Date.now();
+    const clicked = await page.evaluate((tab) => { const link = document.querySelector(`.fm-link[data-tab="${tab}"]`) as HTMLElement | null; link?.click(); return !!link; }, id);
+    let ready = clicked;
+    if (clicked) {
+      ready = await page.waitForFunction((tab) => {
+        const panel = document.getElementById(`tab_${tab}`);
+        return !!panel && panel.classList.contains("active") && panel.children.length > 0 && !panel.querySelector(".fm-tab-loading:not(.is-overlay), .fm-opening-status");
+      }, id, { timeout: 30_000 }).then(() => true, () => false);
+    }
+    const ms = Date.now() - began;
+    await page.waitForTimeout(1500);
+    await Promise.race([Promise.all(pending), new Promise((resolve) => setTimeout(resolve, 3000))]);
+    const panel = await page.evaluate((tab) => { const node = document.getElementById(`tab_${tab}`); return node ? { elements: node.querySelectorAll("*").length, text: (node.textContent || "").trim().replace(/\s+/g, " ").slice(0, 160) } : null; }, id);
+    const loaded = files.slice(filesBefore);
+    opened.push({ app: id, clicked, ready, ready_ms: ms, files: loaded.length, scripts: loaded.filter((row) => kindOf(row.endpoint) === "script").length, bytes: loaded.reduce((sum, row) => sum + row.bytes, 0),
+      requests: rows.length - requestsBefore, errors: errors.slice(errorsBefore), panel });
+    step(`opened ${id}`);
+  }
+  if (opened.length) for (const entry of opened) console.log(JSON.stringify(entry));
+  if (errors.length) console.log(`page errors: ${[...new Set(errors)].slice(0, 30).join("\n  ")}`);
+  if (SNAPSHOT) await writeFile(SNAPSHOT, JSON.stringify({ shell: shellSnapshot, opened: opened.map((entry) => ({ app: entry.app, ready: entry.ready, errors: entry.errors, panel: entry.panel })) }, null, 1));
+  if (OUT) await writeFile(OUT, JSON.stringify({ summary, table, files: fileSummary, opened, errors,
+    urls: rows.map((row) => `${row.frame} ${row.status} ${row.bytes} ${row.url.replace(origin, "")}`),
+    file_urls: files.map((row) => `${row.phase} ${row.frame} ${row.status} ${row.bytes} ${row.endpoint}`) }, null, 1));
 } catch (error) {
   console.error(error);
   exitCode = 1;
 } finally {
   // The page keeps its event stream and kept-alive connections open, so nothing here may wait on them: a run that
-  // never exits holds the machine-wide heavy lock.
+  // never exits holds whatever started it.
   const within = (work: Promise<unknown>, ms: number) => Promise.race([work.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, ms))]);
   await within(browser.close(), 5000);
   php.kill();

@@ -1052,6 +1052,32 @@ written, backfilled once) with an index on `(organization_id, contact_id, create
 **Why it can wait.** It runs when someone opens a contact's History tray and on its 30-second refresh while open, and
 stops at the first page of 100.
 
+## A typed event claim reads past other types
+
+**Today.** `claimEvents` with `eventTypes` (`work/storage.ts`; only `drainPhoneEvents` on the compatibility host
+passes them) takes each organization's oldest claimable event of those types by walking that organization's open
+events in order (`work_events_turn_idx`) until one matches. Where general events are never drained, an organization's
+open events of other types are read on every claim.
+
+**Where the change goes.** A second partial index with the type before the order,
+`(organization_id, type, created_at, event_sequence)` over open events, and one probe per requested type.
+
+**Why it can wait.** The typed claim runs only on the compatibility host, for phone events, where organizations
+without expanded access record no work events at all.
+
+## The SMS queue claims scan deliveries
+
+**Today.** `claimNextSmsDelivery`, `claimNextSmsCancellation` and `recoverExpiredSmsDeliveryLeases`
+(`messaging/communications_storage.ts`) find their candidates among every organization's deliveries by status and
+lease with no index that starts with those columns, on the delivery worker's two-second poll.
+
+**Where the change goes.** Three partial indexes on `communication_deliveries` (unsent by
+`COALESCE(next_attempt_at, queued_at, created_at)`, `cancel_pending` by `updated_at`, leased by `lease_until`), with
+the store's `schemaVersion` raised so they are built.
+
+**Why it can wait.** Deliveries are few today, and the claims no longer hold the store while they look
+(`docs/scaling/work-event-queue.md`).
+
 ## Stats record kinds are rebuilt from whole stores
 
 **Today.** The stats warehouse's record kinds (GP-538, `public/v1/stats/records.ts`: schedule events and their
