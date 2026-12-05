@@ -1,6 +1,7 @@
 // FM-545: contact preferences show every organization contact setting, not only the time-zone checkbox. The matching
 // preference (`auto_attach_exact`: use an existing contact with the same email or phone) has its own checkbox, and
 // saving tags or preferences sends it back, so a save from this page never turns matching back on by itself.
+// GP-568: tags and preferences are one Settings view with one Save; the old `tags` and `preferences` views open it.
 // Runs the real contacts settings in Chromium against a stubbed portal and API.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +47,7 @@ test('preferences show the stored matching preference and save both preferences'
     assert.equal(await page.isChecked('[data-cti-auto-attach]'), false, 'an organization that turned matching off sees it off');
     await page.check('[data-cti-auto-attach]');
     await page.uncheck('[data-cti-time-zones]');
-    await page.click('[data-cti-save-preferences]');
+    await page.click('[data-cti-save-settings]');
     await page.waitForFunction(() => window.__saves.length === 1);
     const save = await page.evaluate(() => window.__saves[0]);
     assert.equal(save.track_time_zones, false);
@@ -61,7 +62,8 @@ test('saving tags keeps the matching preference as stored', async () => {
   try {
     const { page, errors } = await openSettings(browser, 'tags');
     await page.waitForSelector('[data-catalog-id=customer]');
-    await page.click('[data-catalog-save]');
+    assert.equal(await page.isChecked('[data-cti-auto-attach]'), false, 'the preferences show beside the tags');
+    await page.click('[data-cti-save-settings]');
     await page.waitForFunction(() => window.__saves.length === 1);
     const save = await page.evaluate(() => window.__saves[0]);
     assert.equal(save.auto_attach_exact, false, 'saving tags does not turn matching back on');

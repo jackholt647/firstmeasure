@@ -53,7 +53,7 @@
       .cti-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
       .cti-btn{appearance:none;border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:8px;min-height:36px;padding:0 12px;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}
       .cti-btn:hover{background:#f9fafb}.cti-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.cti-btn.primary:hover{filter:brightness(.95);background:var(--primary,#d93025)}
-      .cti-btn.danger{color:#b42318}.cti-btn.ghost{border-color:transparent;background:transparent;padding:0 8px}.cti-btn.ghost:hover{background:#f2f4f7}.cti-btn:disabled{opacity:.55;cursor:not-allowed}
+      .cti-btn.danger{color:#b42318}.cti-btn.ghost{border-color:transparent;background:transparent}.cti-btn.ghost:hover{background:#f2f4f7}.cti-btn:disabled{opacity:.55;cursor:not-allowed}
       .cti-icon-btn{appearance:none;border:0;background:transparent;width:32px;height:32px;border-radius:8px;display:inline-grid;place-items:center;color:#98a2b3;cursor:pointer;flex:none}.cti-icon-btn:hover{background:#f2f4f7;color:#b42318}
       .cti-info{appearance:none;border:0;background:transparent;padding:0 2px;color:#98a2b3;cursor:help;font-size:12px;vertical-align:baseline}.cti-info:hover,.cti-info:focus-visible{color:#475467}
       .cti-section{padding:0 0 18px;margin:0 0 18px;border-bottom:1px solid #f2f4f7}.cti-section:last-child{border-bottom:0;margin-bottom:0}
@@ -105,8 +105,7 @@
       .cti-history-counts{font-size:12px;color:#475467;line-height:1.5}
       .cti-history-row>.cti-actions{align-items:center}
       .cti-tag-table{display:grid;gap:6px;margin-bottom:10px}
-      .cti-settings{max-width:640px}
-      .cti-tag-line{display:grid;grid-template-columns:minmax(0,320px) auto auto;justify-content:start;align-items:center;gap:14px}
+      .cti-tag-line{display:grid;grid-template-columns:minmax(0,320px) auto auto;align-items:center;gap:12px}
       .cti-tag-line .cti-check{align-items:center}.cti-tag-line .cti-check input{margin:0}
       .cti-empty{padding:28px 16px;text-align:center;color:#667085;font-size:13px}
       .cti-loading{display:grid;place-items:center;min-height:200px;color:#667085;font-size:13px}
@@ -578,11 +577,11 @@
     function settingsMarkup(){
       const orgTerm = root.PlatformTerminology?.get?.('contacts.org','Org') || 'Org';
       const rows = state.catalog.filter(row=>row.id!=='org');
-      return `<div class="cti-settings">${state.catalogError?`<div class="cti-error">${esc(state.catalogError)}</div>`:''}
+      return `${state.catalogError?`<div class="cti-error">${esc(state.catalogError)}</div>`:''}
         <div class="cti-section">
-          <div class="cti-section-head"><h4>${esc(lt("contacts_tags_heading","Tags"))}${info(lt("contacts_tags_help",`Tags people can put on contacts. Removing a tag here leaves it on contacts that have it. The built-in ${orgTerm} tag follows the contact type; rename it in Terminology.`,{v0:orgTerm}))}</h4></div>
+          <div class="cti-section-head"><h4>${esc(lt("contacts_tags_heading","Tags"))}${info(lt("contacts_tags_help",`Tags people can put on contacts. Removing a tag here leaves it on contacts that have it. The built-in ${orgTerm} tag follows the contact type; rename it in Terminology.`,{v0:orgTerm}))}</h4>
+            <button class="cti-btn ghost" type="button" data-catalog-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(lt("contacts_tag_add","Add tag"))}</button></div>
           <div class="cti-tag-table">${rows.map(row=>`<div class="cti-tag-line" data-catalog-id="${esc(row.id)}"><input class="cti-input" data-catalog-label value="${esc(row.label)}" maxlength="80" aria-label="${esc(lt("contacts_tag_name","Tag name"))}"><label class="cti-check"><input type="checkbox" data-catalog-enabled ${row.enabled!==false?'checked':''}><span>${esc(lt("contacts_tag_available","Available"))}</span></label><button class="cti-icon-btn" type="button" data-catalog-remove="${esc(row.id)}" aria-label="${esc(lt("contacts_tag_remove",`Remove ${row.label} tag`,{v0:row.label}))}" data-fm-tooltip="${esc(lt("contacts_tag_remove_short","Remove"))}"><i class="fas fa-trash-can" aria-hidden="true"></i></button></div>`).join('') || `<div class="cti-note">${esc(lt("contacts_tags_none","No tags yet."))}</div>`}</div>
-          <button class="cti-btn ghost" type="button" data-catalog-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(lt("contacts_tag_add","Add tag"))}</button>
         </div>
         <div class="cti-section">
           <div class="cti-section-head"><h4>${esc(lt("contacts_preferences_heading","Preferences"))}</h4></div>
@@ -591,7 +590,7 @@
             <label class="cti-check"><input type="checkbox" data-cti-auto-attach ${state.autoAttachExact?'checked':''}><span>${esc(lt("contacts_pref_auto_attach","Reuse contacts with the same email or phone"))}<small>${esc(lt("contacts_pref_auto_attach_hint","A new lead or contact with a known email or phone number uses that contact instead of creating another."))}</small></span></label>
           </div>
         </div>
-        <div class="cti-footer"><span class="cti-status" data-cti-status></span><div class="cti-actions"><button class="cti-btn primary" type="button" data-cti-save-settings>${esc(lt("contacts_settings_save","Save"))}</button></div></div></div>`;
+        <div class="cti-footer"><span class="cti-status" data-cti-status></span><div class="cti-actions"><button class="cti-btn primary" type="button" data-cti-save-settings>${esc(lt("contacts_settings_save","Save"))}</button></div></div>`;
     }
     async function saveSettings(button){
       collectCatalog();
