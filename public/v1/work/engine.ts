@@ -25,6 +25,17 @@ import { bindingExecutionId, bindingsForEvent } from "./bindings.js";
 const deferredEvents=new AsyncLocalStorage<boolean>();
 /** Record events during domain transactions; dispatch only after their commit. */
 export function withDeferredWorkEvents<T>(operation:()=>Promise<T>){return deferredEvents.run(true,operation);}
+const historyEvents=new AsyncLocalStorage<boolean>();
+/**
+ * Development only (development/demo-history): every event `run` emits is history that already happened, recorded as
+ * delivered (`completed`) and never run. Delivering it would apply today's rules, notifications, integrations and
+ * bindings to months-old work, long after the history is built; what the history wants of a delivery (Feed posts) it
+ * writes itself.
+ */
+export function recordingWorkHistory<T>(run:()=>Promise<T>){
+  if(env.isProduction)throw new Error("Work history is recorded only on development.");
+  return historyEvents.run(true,run);
+}
 export async function dispatchDeferredWorkEvents(){
   if(deferredEvents.getStore()||!(env.deploymentTopology==="single"||process.env.PLATFORM_PROCESS_ROLE==="worker"))return;
   if(env.isTest||process.env.NODE_ENV==="test")await drainWorkEvents();else scheduleWorkEventDrain();
@@ -475,7 +486,8 @@ export async function emitWorkEvent(input: JsonObject, options: { process?: bool
     type: cleanText(input.type || input.event) === "proposal.signed" ? "document.signed" : cleanText(input.type || input.event),
     ...(cleanText(input.type || input.event) === "proposal.signed" ? { payload: { ...asObject(input.payload), document_type: "proposal", document_tags: ["proposal"], document_source: "proposals", document_id: asObject(input.payload).proposal_id } } : {}),
     idempotency_key: cleanText(input.idempotency_key) || `${cleanText(input.type || input.event)}:${randomUUID()}`
-  }, { occurredAt: options.occurredAt }));
+  }, { occurredAt: options.occurredAt, delivered: historyEvents.getStore() === true }));
+  if (historyEvents.getStore() === true) return result.event;
   if (!deferredEvents.getStore() && options.process !== false && (env.deploymentTopology === "single" || process.env.PLATFORM_PROCESS_ROLE === "worker")) {
     // Test runs drain inline so assertions see automation effects; NODE_ENV is
     // read at call time because suites set it after importing the config.

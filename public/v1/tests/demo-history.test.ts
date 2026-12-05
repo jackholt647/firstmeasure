@@ -207,6 +207,29 @@ test('a sample of the demo history is written through the writers with backdated
   const signedEvents = await listEventRecords(ctx.orgId, { type: 'document.signed', limit: 500 }) as any[];
   assert.ok(signedEvents.length && signedEvents.every(e => String(e.created_at) < '2026-01-01'), JSON.stringify(signedEvents.map(e => e.created_at)));
   assert.ok(allEvents.every(e => Date.parse(e.created_at) <= Date.now()), 'no activity from the future');
+  // Every event is history, recorded as delivered: nothing waits for a worker, which would apply today's rules and
+  // notifications to it once the company is ready. Its Feed posts the history wrote itself, dated when it happened.
+  const { countOpenEventRecords } = await import('../work/storage.js');
+  assert.equal(await countOpenEventRecords(ctx.orgId), 0, 'no work events left for a worker');
+  // The company's setup (today) ran here as usual; the history's own events (dated in the past) were never run.
+  const history = allEvents.filter(e => String(e.created_at) < '2026-01-01');
+  assert.ok(history.length && history.every(e => e.status === 'completed' && Number(e.attempts) === 0), JSON.stringify([...new Set(history.map(e => `${e.type}:${e.status}:${e.attempts}`))]));
+  if (await (await import('../platform/capabilities.js')).isCapabilityEnabled(ctx.orgId, 'platform.photos_feed')) {
+    const channels = await import('../channels/storage.js');
+    const feed = await channels.findChannelByDmKey(ctx.orgId, 'company-feed');
+    const posts: any[] = [];
+    for (let after = -1; feed;) {
+      const page = await channels.listMessageRecords(ctx.orgId, feed.id, { after, limit: 200 }) as any[];
+      posts.push(...page);
+      if (page.length < 200) break;
+      after = Number(page[page.length - 1].seq);
+    }
+    const byKey = new Map(posts.map(m => [String(m.metadata?.feed_key), m]));
+    for (const e of activity) {
+      const post = byKey.get(`activity:${e.id}`);
+      assert.ok(post && String(post.created_at) === String(e.created_at), `a Feed post for ${e.type} ${e.id}, dated ${e.created_at}: ${post?.created_at}`);
+    }
+  }
   // The company channels: steady talk over the last weeks, every message on a weekday in working hours (Eastern).
   const channelStore = await import('../channels/storage.js');
   const { configuredOrganizationTimezone } = await import('../platform/timezone.js');
