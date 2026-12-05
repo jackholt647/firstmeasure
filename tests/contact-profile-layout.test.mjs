@@ -25,3 +25,13 @@ test('every contact tab sits on the docs gray', () => {
   assert.match(source, new RegExp(`\\.fm-contact-right\\{[^}]*background:${gray}`));
   assert.doesNotMatch(source, /#eef2f6/);
 });
+
+// GP-544: opening a contact or project that is already open but minimized brings its window back, never leaves it in
+// the minimized bar (View contact from a project closed the project and showed nothing).
+test('opening a contact or project restores its minimized window', () => {
+  const open = source.slice(source.indexOf('async function open(contact'), source.indexOf('async function close('));
+  assert.match(open, /contactWindow\?\.setVisible\(true\);\s*\/\/[^\n]*\n\s*if \(contactWindow\?\.state\?\.mode === 'minimized'\) \{ contactWindow\.restore\?\.\(\);/);
+  const windows = readFileSync(new URL('../public/libraries/window-manager/project-windows.js', import.meta.url), 'utf8');
+  assert.match(windows, /const shouldFocus = [^;]*existing\.controller\?\.state\?\.mode === 'minimized';/);
+  assert.match(windows, /if \(shouldFocus\) \{ existing\.controller\?\.restore\(\);/);
+});
