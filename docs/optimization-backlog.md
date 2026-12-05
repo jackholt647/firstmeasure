@@ -1121,3 +1121,53 @@ top of `confirmUploadedDocument` and group its writes. Sends: a queued send with
 
 **Why it can wait.** None of these holds a pool connection across a render for an ordinary request any more, which
 was what exhausted the pool. Upload confirmation is rare.
+
+## Paged lists: what still reads whole collections
+
+Paged lists ([paged lists](architecture/paged-lists.md)) moved the portal's project list and the `projects` and
+`users` list routes to pages of cards. Left on purpose, in the order they will hurt:
+
+**Server code that lists every project to find a few** (50 places). Worst first: `workforce/assignment_scope.ts:97`
+(`assignedProjectIdsForUser`, on requests of people limited to their own projects), `scheduling/occupancy.ts:99` and
+`scheduling/roster.ts:207` (each schedule read; the events table work moves these), `platform/api.ts:4115`
+(`buildPlatformSearchIndex`, the top bar search), `platform/api.ts:3897` (`cachedContactProjectSummaryDocuments`),
+`crm/records.ts:113` (every CRM collection read), `work/service.ts:869` (boards), `channels/feed.ts:263`,
+`routing/service.ts:232`, `comms/lists.ts:78`. All of them: `appointments/availability.ts:310`, `assignees/roster.ts:290`, `assistant/agent/definition.ts:316`, `channels/feed.ts:263`, `collaboration/resources.ts:37`, `comms/call-lists.ts:426`, `comms/calls/migration.ts:13`, `comms/calls/service.ts:55,295`, `comms/calls/worker.ts:51`, `comms/lists.ts:78`, `comms/phone/service.ts:121`, `contacts/migration.ts:14,54`, `crm/api.ts:72`, `crm/publication.ts:77`, `crm/records.ts:113`, `development/demo-reports/index.ts:306`, `development/software-layers.ts:70`, `development/synthetic-data.ts:54`, `documents/api.ts:739`, `equipment/service.ts:206`, `financials/read_model.ts:622`, `firstmeasure/project-events.ts:98`, `internal/api.ts:3705,3823,4775`, `payments/invoices.ts:317`, `payments/payouts.ts:197`, `payments/storage.ts:916`, `payroll/pay-sources.ts:80,132`, `payroll/roster-sources.ts:30`, `platform/api.ts:3897,4115,5287,11428`, `platform/portal_widgets.ts:563`, `platform/publication/firstmeasure-datasets.ts:117`, `projects/location.ts:191`, `routing/service.ts:232`, `scheduling/occupancy.ts:99`, `scheduling/roster.ts:207`, `scopes/agent/definition.ts:466`, `stats/sync.ts:450`, `websites/api.ts:259`, `work/service.ts:869`, `workforce/assignment_scope.ts:97`, `workforce/crew_api.ts:753`, `workforce/sales_api.ts:197`.
+Where the change goes: `queryDocuments` with `ids`, a tag (add the key to the projects deriver and bump its
+version) or a search, instead of `listDocuments`. Why it can wait: each returns the same rows as before; the largest
+dev organization has 3,504 projects.
+
+**Server code that lists every user** (54 places): `appointments/sales-team.ts:64`, `assignees/adapters.ts:91`, `canvassing/service.ts:359`, `channels/service.ts:213,247`, `collaboration/api.ts:45`, `comms/calls/migration.ts:14`, `comms/calls/service.ts:289`, `comms/phone/notifications.ts:7`, `comms/phone/service.ts:125`, `crm/records.ts:86`, `development/demo-history/adapters.ts:64`, `development/demo-reports/cli.ts:51`, `development/fixtures.ts:116`, `development/roofing-company.ts:24`, `development/roofing-people.ts:390,436`, `equipment/service.ts:486`, `firstmeasure/notifications.ts:36`, `internal/api.ts:1686,3415,3704,3822,4774`, `labor/labor-setup.ts:250`, `messaging/approval_notifications.ts:28`, `payments/merchant_config.ts:277`, `payroll/export-templates.ts:514`, `payroll/operations.ts:24`, `payroll/pay-refresh.ts:890`, `payroll/pay-rule-publication.ts:73`, `payroll/payables.ts:55`, `payroll/timesheets.ts:36`, `platform/api.ts:6000,6016,6029,10411,10650,10681`, `platform/auth.ts:628`, `platform/flag-console.ts:450`, `platform/notification_delivery.ts:179`, `platform/notification_events.ts:23`, `platform/notifications/delivery.ts:59,73`, `platform/notifications/subscriptions.ts:26`, `signup-sandbox/service.ts:774,803`, `signup-suite/service.ts:282`, `stats/service.ts:59`, `websites/api.ts:252`, `work/context.ts:110`, `workforce/service.ts:102,114`. Same change; the notification and
+permission scans come first.
+
+**Browser code that still asks for every project**: the top bar search fallback, the contacts app, the schedule and
+the pickers call `PlatformAPI.projects.list`; `existingPlatformProjectsByMeasurementKey` and
+`bonusDiagnosticsLoadProjects` in `portal/scripts/core.js` too. Where the change goes: `PlatformAPI.projects.listPage`
+with a search or ids. The People list and the people pickers likewise still read `PlatformAPI.users.list`; the `users`
+route already pages and searches (`limit`, `search`, `branch_ids`).
+
+**Stages are filled from the loaded list.** A column's cards and counts come from the boards read and the projects
+the page holds, so a long list is complete only when its last page has arrived (pages of 500 behind the first 200).
+Where the change goes: the stage as a list tag written when a plan moves, a count grouped by tag, and a page per
+column. The CRM's collections are built on the server from whole collections the same way (`crm/records.ts`).
+
+**Search scans.** A search is `strpos` over `list_search` of the organization's rows (no trigram index; `pg_trgm`
+is not installed on dev). Fine to tens of thousands of rows per organization.
+
+**A numbered page far into a list** (`offset`) reads the index entries before it. Tiles asks for 25 at a time; a
+continued list uses `after` and does not.
+
+**The first list read of an organization after a release, or after the rule changes, writes its keys** (100
+documents a statement). `scripts/backfill-list-keys.ts` does it ahead of time.
+
+**Rows with exactly the same date.** One row that stands for several projects of one order is placed by its own
+write time; the browser used the newest write among them. Same rows; the order can differ only among rows whose
+dates are equal to the millisecond, and only for such rows.
+
+**A changed project's order-mates.** After a `projects.changed` event a long list re-reads the projects named. If
+the change made a different project of the same order the one that is listed, that one is picked up by the next
+whole read.
+
+**The empty-draft rule hides nothing.** A listed project always has a title ("New Project" when it has no other), so
+`isDraftPlatformProject` is never true and `hide_drafts` removes no platform project. Kept as it is (the server key
+copies the rule); deciding what a draft is belongs to the projects app.

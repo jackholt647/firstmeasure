@@ -9,6 +9,7 @@ import { mediaQuality, mediaVariantEntry, uploadThumbnailSettings } from "./medi
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DATA_FIELDS, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 import { formatIdentityPhone, identifierLooksLikeEmail, normalizeIdentityPhone } from "./identity_phone.js";
 import { companyVersionTriggerSql } from "./company-cache.js";
+import { LIST_SAME_AS, decodeListCursor, documentListDeriver, DOCUMENT_LIST_DERIVERS, encodeListCursor, listPageSize, type DocumentListKeys, type DocumentListPage, type DocumentListQuery } from "./list-keys.js";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -168,6 +169,7 @@ export async function ensurePostgresPlatformStorage() {
         );
         CREATE INDEX IF NOT EXISTS platform_lookups_organization_idx ON platform_lookups(organization_id);
         `);
+        await ensureListKeySchema(client);
         // Writes to company data bump the organization's cache version (platform/company-cache.ts).
         await client.query(companyVersionTriggerSql(["platform_organizations", "platform_documents", "platform_branch_modules", "platform_control_documents"]));
       } finally {
@@ -471,6 +473,8 @@ export async function deleteOrganization(orgId: string) {
     await client.query("DELETE FROM platform_branch_modules WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_documents WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_lookups WHERE organization_id = $1", [id]);
+    await client.query("DELETE FROM platform_list_state WHERE organization_id = $1", [id]);
+    await client.query("DELETE FROM platform_list_stale WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_organizations WHERE id = $1", [id]);
   });
 }
@@ -682,6 +686,202 @@ export async function readDocuments(orgId: string, collectionValue: string, docu
   const byId = new Map(found.map((document) => [String(document.id), document]));
   return ids.map((id) => byId.get(id) ?? null);
 }
+// ---------------------------------------------------------------------------
+// Paged lists (list-keys.ts, docs/architecture/paged-lists.md). The list columns hold each document's keys; a page is
+// an index scan over them. Kept apart from the functions above on purpose: nothing here changes how a document is read.
+// ---------------------------------------------------------------------------
+
+const LIST_COLLECTIONS = Object.keys(DOCUMENT_LIST_DERIVERS);
+const LIST_COLLECTIONS_SQL = LIST_COLLECTIONS.map((name) => `'${name}'`).join(", ");
+const LIST_AT_SQL = `to_char(d.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+function listKeyValues(keys: DocumentListKeys | null) {
+  return keys ? [keys.sort, keys.search, keys.hidden, keys.tags, keys.group, keys.rank] : [null, null, null, null, null, null];
+}
+async function ensureListKeySchema(client: DbExecutor) {
+  // ALTER TABLE takes the table's exclusive lock even when there is nothing to add, so it runs only when a column is missing.
+  const columns = await client.query<{ column_name: string }>("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'platform_documents' AND column_name LIKE 'list\\_%'");
+  if (columns.rows.length < 7) {
+    await client.query(`ALTER TABLE platform_documents
+      ADD COLUMN IF NOT EXISTS list_sort TEXT COLLATE "C", ADD COLUMN IF NOT EXISTS list_search TEXT, ADD COLUMN IF NOT EXISTS list_hidden BOOLEAN,
+      ADD COLUMN IF NOT EXISTS list_tags TEXT[], ADD COLUMN IF NOT EXISTS list_group TEXT, ADD COLUMN IF NOT EXISTS list_rank TEXT COLLATE "C",
+      ADD COLUMN IF NOT EXISTS list_at TIMESTAMPTZ`);
+  }
+  await client.query(`
+    CREATE INDEX IF NOT EXISTS platform_documents_listkeys_idx
+      ON platform_documents(organization_id, collection, list_sort DESC, updated_at DESC, (id COLLATE "C") DESC) WHERE list_sort IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS platform_documents_listgroup_idx
+      ON platform_documents(organization_id, collection, list_group) WHERE list_sort IS NOT NULL AND list_group <> '';
+    CREATE TABLE IF NOT EXISTS platform_list_state (
+      organization_id TEXT NOT NULL, collection TEXT NOT NULL, version INTEGER NOT NULL,
+      PRIMARY KEY (organization_id, collection)
+    );
+    CREATE TABLE IF NOT EXISTS platform_list_stale (
+      organization_id TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL,
+      PRIMARY KEY (organization_id, collection, id)
+    );
+    CREATE OR REPLACE FUNCTION platform_list_stale_mark_v1() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+      INSERT INTO platform_list_stale(organization_id, collection, id) VALUES (NEW.organization_id, NEW.collection, NEW.id) ON CONFLICT DO NOTHING;
+      RETURN NULL;
+    END $fn$;`);
+  // A document written with a new write time and no list keys (anything but upsertDocument) is marked, so the next
+  // list read of its organization repairs it. The condition is false for every ordinary write, which then costs
+  // nothing. The trigger's name carries the collections it watches: a new listed collection makes a new trigger.
+  const name = `platform_list_stale_${createHash("sha256").update(LIST_COLLECTIONS_SQL).digest("hex").slice(0, 8)}`;
+  const triggers = await client.query<{ tgname: string }>("SELECT tgname FROM pg_trigger WHERE tgrelid = 'platform_documents'::regclass AND tgname LIKE 'platform\\_list\\_stale\\_%' AND NOT tgisinternal");
+  if (!triggers.rows.some((row) => row.tgname === name)) {
+    for (const row of triggers.rows) await client.query(`DROP TRIGGER IF EXISTS ${row.tgname} ON platform_documents`);
+    await client.query(`CREATE TRIGGER ${name} AFTER INSERT OR UPDATE ON platform_documents FOR EACH ROW
+      WHEN (NEW.collection IN (${LIST_COLLECTIONS_SQL}) AND NEW.list_at IS DISTINCT FROM NEW.updated_at) EXECUTE FUNCTION platform_list_stale_mark_v1()`);
+  }
+}
+function listCollection(collectionValue: string) {
+  const collection = assertCollection(collectionValue);
+  const deriver = documentListDeriver(collection);
+  if (!deriver) throw badRequest("collection_not_listed", "This collection has no paged list.");
+  return { collection, deriver };
+}
+/**
+ * Writes the list keys of documents that lack current ones: all of the organization's documents in the collection
+ * (`all`, after the collection's rule changed) or only those marked as stored without keys by something other than
+ * upsertDocument (platform_list_stale). Only the list columns change; a document written meanwhile keeps the keys its writer gave it.
+ */
+export async function rebuildDocumentListKeys(orgId: string, collectionValue: string, options: { all?: boolean } = {}) {
+  await ensurePostgresPlatformStorage();
+  const organizationId = sanitizeId(orgId, "organization_id");
+  const { collection, deriver } = listCollection(collectionValue);
+  let after = "", written = 0;
+  for (;;) {
+    // Marked documents: the marks are taken first, so a document written again while this runs is marked again.
+    const marked = options.all ? null : (await queryPostgres<{ id: string }>(`DELETE FROM platform_list_stale WHERE (organization_id, collection, id) IN (
+      SELECT organization_id, collection, id FROM platform_list_stale WHERE organization_id = $1 AND collection = '${collection}' LIMIT 100) RETURNING id`, [organizationId])).rows.map((row) => row.id);
+    if (marked && !marked.length) break;
+    const batch = await queryPostgres<{ id: string; document: JsonObject; stamp: string }>(`SELECT id, document, updated_at::text AS stamp FROM platform_documents d
+      WHERE organization_id = $1 AND collection = '${collection}' AND ${marked ? "id = ANY($2::text[])" : "id > $2"} ORDER BY id LIMIT 100`, [organizationId, marked ?? after]);
+    if (!batch.rows.length) { if (marked) continue; break; }
+    after = batch.rows[batch.rows.length - 1]!.id;
+    const keys = batch.rows.map((row) => deriver.derive(asObject(row.document)));
+    const result = await queryPostgres(`UPDATE platform_documents d SET list_sort = k.sort, list_search = k.search, list_hidden = k.hidden,
+        list_tags = ARRAY(SELECT jsonb_array_elements_text(k.tags::jsonb)), list_group = k.grp, list_rank = k.rank, list_at = d.updated_at
+      FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::boolean[], $7::text[], $8::text[], $9::text[]) AS k(id, stamp, sort, search, hidden, tags, grp, rank)
+      WHERE d.organization_id = $1 AND d.collection = '${collection}' AND d.id = k.id AND d.updated_at = k.stamp::timestamptz`,
+      [organizationId, batch.rows.map((row) => row.id), batch.rows.map((row) => row.stamp), keys.map((entry) => entry.sort), keys.map((entry) => entry.search),
+        keys.map((entry) => entry.hidden), keys.map((entry) => JSON.stringify(entry.tags)), keys.map((entry) => entry.group), keys.map((entry) => entry.rank)]);
+    written += result.rowCount ?? 0;
+  }
+  if (options.all) {
+    await queryPostgres(`DELETE FROM platform_list_stale s WHERE s.organization_id = $1 AND s.collection = '${collection}' AND NOT EXISTS (
+      SELECT 1 FROM platform_documents d WHERE d.organization_id = s.organization_id AND d.collection = s.collection AND d.id = s.id AND d.list_at IS DISTINCT FROM d.updated_at)`, [organizationId]);
+    await queryPostgres(`INSERT INTO platform_list_state(organization_id, collection, version) VALUES ($1, $2, $3)
+      ON CONFLICT (organization_id, collection) DO UPDATE SET version = EXCLUDED.version`, [organizationId, collection, deriver.version]);
+  }
+  return written;
+}
+// Organizations whose keys this process has seen at the current rule version: only the cheap "any document without
+// keys" check is repeated for them.
+const listKeysCurrent = new Set<string>();
+async function ensureDocumentListKeys(organizationId: string, collection: PlatformCollection, version: number) {
+  const known = listKeysCurrent.has(`${organizationId}\n${collection}`);
+  const state = await queryPostgres<{ version: number | null; stale: boolean }>(`SELECT
+      ${known ? `${version}::integer` : `(SELECT s.version FROM platform_list_state s WHERE s.organization_id = o.id AND s.collection = '${collection}')`} AS version,
+      EXISTS (SELECT 1 FROM platform_list_stale s WHERE s.organization_id = o.id AND s.collection = '${collection}') AS stale
+    FROM platform_organizations o WHERE o.id = $1`, [organizationId]);
+  if (!state.rows.length) throw notFound("not_found", "The requested platform record was not found.");
+  const current = Number(state.rows[0]!.version ?? 0) === version;
+  if (!current) await rebuildDocumentListKeys(organizationId, collection, { all: true });
+  else if (state.rows[0]!.stale) await rebuildDocumentListKeys(organizationId, collection);
+  listKeysCurrent.add(`${organizationId}\n${collection}`);
+}
+export function resetDocumentListKeyStateForTests() { listKeysCurrent.clear(); }
+function listQuerySql(organizationId: string, collection: PlatformCollection, descending: boolean, query: DocumentListQuery) {
+  const values: unknown[] = [organizationId];
+  const bind = (value: unknown) => { values.push(value); return `$${values.length}`; };
+  const where = [`d.organization_id = $1`, `d.collection = '${collection}'`, `d.list_sort IS NOT NULL`];
+  // One row per group: a document loses to another of its group that has the greater rank, or the same rank and an
+  // earlier write.
+  where.push(`(d.list_group = '' OR NOT EXISTS (SELECT 1 FROM platform_documents w WHERE w.organization_id = d.organization_id AND w.collection = d.collection
+    AND w.list_sort IS NOT NULL AND w.list_group <> '' AND w.list_group = d.list_group AND w.id <> d.id
+    AND (w.list_rank > d.list_rank OR (w.list_rank = d.list_rank AND (w.updated_at, w.id COLLATE "C") < (d.updated_at, d.id COLLATE "C")))))`);
+  if (!query.includeHidden) where.push(`NOT d.list_hidden`);
+  const needle = String(query.search ?? "").trim().toLowerCase();
+  if (needle) where.push(`strpos(d.list_search, ${bind(needle)}) > 0`);
+  if (query.tags) where.push(`(d.list_tags && ${bind(query.tags)}::text[]${query.alwaysIds?.length ? ` OR d.id = ANY(${bind(query.alwaysIds)}::text[])` : ""})`);
+  if (query.ids) where.push(`d.id = ANY(${bind(query.ids)}::text[])`);
+  const filtered = where.join(" AND ");
+  const countValues = [...values];
+  const cursor = decodeListCursor(query.after);
+  if (query.after && !cursor) throw badRequest("invalid_cursor", "The list position is not valid.");
+  const compare = descending ? "<" : ">";
+  const direction = descending ? "DESC" : "ASC";
+  const position = cursor ? ` AND (d.list_sort, d.updated_at, d.id COLLATE "C") ${compare} (${bind(cursor.sort)}, ${bind(cursor.at)}::timestamptz, ${bind(cursor.id)})` : "";
+  const limit = listPageSize(query.limit);
+  const offset = !cursor && query.offset ? Math.max(0, Math.floor(Number(query.offset) || 0)) : 0;
+  // What is left out of each returned document (projectListedDocument in list-keys.ts is the same rule), applied to
+  // the rows of the page only, one step after another: each step reads the document the step before made, once.
+  // (Written as one nested expression the document would be repeated in it once per path, doubling each time.)
+  // OFFSET 0 keeps the planner from folding the steps back into that expression. A field that repeats another is
+  // replaced first, so the paths are then taken out of one copy, not two. A path is removed only where its parent
+  // is an object, so an unusual document is returned whole and never fails the page.
+  const steps: string[] = [];
+  const step = (expression: (doc: string) => string) => {
+    const from = steps.length ? `s${steps.length}.doc` : "p.doc";
+    steps.push(`CROSS JOIN LATERAL (SELECT ${expression(from)} AS doc OFFSET 0) s${steps.length + 1}`);
+  };
+  for (const [field, sameAs] of query.omitSame ?? []) {
+    step((doc) => `CASE WHEN (${doc}->'data'->${bind(field)}) = (${doc}->'data'->${bind(sameAs)})
+      THEN jsonb_set(${doc}, ${bind(["data", field])}::text[], jsonb_build_object('${LIST_SAME_AS}', ${bind(sameAs)}::text)) ELSE ${doc} END`);
+  }
+  for (const path of query.omitPaths ?? []) {
+    if (path.length) step((doc) => `CASE WHEN jsonb_typeof(${doc} #> ${bind(path.slice(0, -1))}::text[]) = 'object' THEN ${doc} #- ${bind(path)}::text[] ELSE ${doc} END`);
+  }
+  return {
+    limit, values, countValues, descending,
+    page: `SELECT ${steps.length ? `s${steps.length}.doc` : "p.doc"} AS document, p.list_sort, p.at, p.id FROM (
+      SELECT d.document AS doc, d.list_sort, ${LIST_AT_SQL} AS at, d.id
+      FROM platform_documents d WHERE ${filtered}${position}
+      ORDER BY d.list_sort ${direction}, d.updated_at ${direction}, d.id COLLATE "C" ${direction} LIMIT ${limit + 1} OFFSET ${offset}) p
+    ${steps.join("\n    ")}`,
+    count: `SELECT count(*) AS total FROM platform_documents d WHERE ${filtered}`
+  };
+}
+/**
+ * One page of a collection's list: filtered, sorted and cut by the database from the list columns, with only the
+ * requested part of each document. Same organization check as listDocuments. See DocumentListQuery (list-keys.ts);
+ * queryListedDocuments there is the same query over whole documents and the two must agree.
+ */
+export async function queryDocuments(orgId: string, collectionValue: string, query: DocumentListQuery = {}): Promise<DocumentListPage<JsonObject>> {
+  await ensurePostgresPlatformStorage();
+  const organizationId = sanitizeId(orgId, "organization_id");
+  const { collection, deriver } = listCollection(collectionValue);
+  await ensureDocumentListKeys(organizationId, collection, deriver.version);
+  const sql = listQuerySql(organizationId, collection, deriver.descending, query);
+  if (query.count && query.countOnly) {
+    const counted = await queryPostgres<{ total: string }>(sql.count, sql.countValues);
+    return { documents: [], next: null, total: Number(counted.rows[0]?.total ?? 0) };
+  }
+  const page = await queryPostgres<{ document: JsonObject; list_sort: string; at: string; id: string }>(sql.page, sql.values);
+  // The page is cut in order by the inner query; the steps after it keep that order in practice, and this makes it so.
+  const bytes = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+  page.rows.sort((a, b) => (bytes(a.list_sort, b.list_sort) || bytes(a.at, b.at) || bytes(a.id, b.id)) * (sql.descending ? -1 : 1));
+  const rows = page.rows.slice(0, sql.limit);
+  const last = rows[rows.length - 1];
+  const result: DocumentListPage<JsonObject> = {
+    documents: rows.map((row) => asObject(row.document)),
+    next: page.rows.length > sql.limit && last ? encodeListCursor({ sort: last.list_sort, at: last.at, id: last.id }) : null
+  };
+  if (query.count) {
+    const counted = await queryPostgres<{ total: string }>(sql.count, sql.countValues);
+    result.total = Number(counted.rows[0]?.total ?? 0);
+  }
+  return result;
+}
+/** The plans PostgreSQL chooses for a list page and its count, for the tests that require the list indexes. */
+export async function explainDocumentQueryForTests(orgId: string, collectionValue: string, query: DocumentListQuery = {}) {
+  const { collection, deriver } = listCollection(collectionValue);
+  const sql = listQuerySql(sanitizeId(orgId, "organization_id"), collection, deriver.descending, query);
+  const plan = async (text: string, values: unknown[]) => (await queryPostgres<{ "QUERY PLAN": string }>(`EXPLAIN ${text}`, values)).rows.map((row) => row["QUERY PLAN"]).join("\n");
+  return { page: await plan(sql.page, sql.values), count: await plan(sql.count, sql.countValues) };
+}
 export async function readDocument(orgId: string, collectionValue: string, documentId: string) {
   await ensurePostgresPlatformStorage();
   const collection = assertCollection(collectionValue);
@@ -715,8 +915,14 @@ export async function upsertDocument(orgId: string, collectionValue: string, inp
     }
     const next = current ? { ...current, data: options.replace ? data : { ...asObject(current.data), ...data }, metadata: options.replace ? metadata : { ...asObject(current.metadata), ...metadata }, revision: Number(current.revision ?? 0) + 1, updated_at: now }
       : { schema_version: SCHEMA_VERSION, id, organization_id: organizationId, collection, data, metadata, revision: 1, created_at: now, updated_at: now };
-    await client.query(`INSERT INTO platform_documents(organization_id, collection, id, document, updated_at) VALUES ($1,$2,$3,$4::jsonb,now())
-      ON CONFLICT (organization_id, collection, id) DO UPDATE SET document = EXCLUDED.document, updated_at = now()`, [organizationId, collection, id, JSON.stringify(next)]);
+    // The list keys (list-keys.ts) are written with the document, so a paged list never reads a stale row.
+    const keys = documentListDeriver(collection)?.derive(next) ?? null;
+    await client.query(`INSERT INTO platform_documents(organization_id, collection, id, document, updated_at, list_sort, list_search, list_hidden, list_tags, list_group, list_rank, list_at)
+      VALUES ($1,$2,$3,$4::jsonb,now(),$5,$6,$7,$8::text[],$9,$10,CASE WHEN $11::boolean THEN now() END)
+      ON CONFLICT (organization_id, collection, id) DO UPDATE SET document = EXCLUDED.document, updated_at = now(), list_sort = EXCLUDED.list_sort,
+        list_search = EXCLUDED.list_search, list_hidden = EXCLUDED.list_hidden, list_tags = EXCLUDED.list_tags, list_group = EXCLUDED.list_group,
+        list_rank = EXCLUDED.list_rank, list_at = EXCLUDED.list_at`,
+      [organizationId, collection, id, JSON.stringify(next), ...listKeyValues(keys), keys !== null]);
     if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeLookups(client, organizationId, collection, id, documentLookupKeys(collection, current), documentLookupKeys(collection, next));
     return next;
   });

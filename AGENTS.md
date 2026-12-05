@@ -798,6 +798,20 @@ must get exactly the answer its own request would have got. Measure a page start
 `public/v1/scripts/measure-page-start.ts` before and after. Run `tests/platform-api-shared-reads.test.mjs` and
 `tests/platform-reads.test.ts` in `public/v1`, and `tests/offline-core.test.mjs`, for changes here.
 
+## Paged lists
+
+Read [paged lists](docs/architecture/paged-lists.md) before listing an organization's projects or users, changing
+what the portal's project list shows or how it orders, or adding a collection that needs a paged list. A list is
+read with `queryDocuments` (pages, filters, order and counts from the list keys `upsertDocument` writes with each
+document); never write SQL for one and never read a whole collection to show a page of it. The projects keys are a
+copy of the portal's list rules in `portal/scripts/core.js`: change both, bump the deriver's `version`, and keep
+`tests/project-list-keys-parity.test.ts` passing. Who may see a row is a filter on the query, before the cut. A
+project card (`view=card`) is never saved: it is marked, and the write routes refuse it. Tell pages about changes
+with the `projects.changed` event, not a timer that reads the list again. Run
+`tests/paged-lists-postgres.test.ts` and `tests/paged-list-routes-postgres.test.ts` (with
+`tests/run-embedded-postgres.mjs`), `tests/project-list-keys-parity.test.ts`,
+`tests/portal-paged-project-list.test.ts` and `tests/projects-selection-browser.test.mjs` for changes here.
+
 ## Company cache
 
 Read [company cache](docs/architecture/company-cache.md) before changing what

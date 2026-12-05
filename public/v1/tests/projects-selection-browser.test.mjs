@@ -24,7 +24,7 @@ const REAL_LIBRARY = path.join(publicDir, 'libraries/list-actions/list-actions.j
 const shots = process.env.PROJECTS_SELECTION_SCREENSHOTS === '1' ? path.join(repo, 'output', 'projects-selection') : '';
 
 /** The viewer in a stub portal with 30 projects (two pages of Tiles), one board of two stages and a stub actions library. */
-async function mountProjects({ width = 'desktop', view = 'tiles', slots = false, library = 'stub' } = {}){
+async function mountProjects({ width = 'desktop', view = 'tiles', slots = false, library = 'stub', count = 30, paged = false } = {}){
   const size = WIDTHS[width];
   const context = await browser.newContext(size.mobile ? { viewport: size.viewport, userAgent: MOBILE_UA, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: size.viewport, deviceScaleFactor: 1 });
   const page = await context.newPage();
@@ -40,11 +40,12 @@ async function mountProjects({ width = 'desktop', view = 'tiles', slots = false,
   });
   await page.goto('https://fm.test/');
   await page.evaluate(async () => { await document.fonts.load('900 16px "Font Awesome 6 Free"'); await document.fonts.ready; });
-  await page.evaluate(({ view, panelWidth, stubLibrary }) => {
+  await page.evaluate(({ view, panelWidth, stubLibrary, count, paged }) => {
     if (panelWidth) document.getElementById('mainPanels').style.width = `${panelWidth}px`;
-    const projects = Array.from({ length: 30 }, (unused, index) => {
+    const projects = Array.from({ length: count }, (unused, index) => {
       const n = index + 1;
-      return { id: `p${n}`, address: `${n} Main St, Austin, TX 78701`, title: `${n} Main St`, lat: 30.26 + n / 1000, lng: -97.74, created_at: `2026-10-${String(31 - n).padStart(2, '0')} 10:00:00`, status: 'project',
+      const created = count > 30 ? new Date(Date.UTC(2026, 9, 31) - n * 3600000).toISOString() : `2026-10-${String(31 - n).padStart(2, '0')} 10:00:00`;
+      return { id: `p${n}`, address: `${n} Main St, Austin, TX 78701`, title: `${n} Main St`, lat: 30.26 + n / 1000, lng: -97.74, created_at: created, status: 'project',
         ...(n % 3 === 0 ? {} : { primary_contact_id: `c${n}`, customer_name: `Customer ${n}` }) };
     });
     const card = (project) => ({ project_id: project.id, plan_id: `plan_${project.id}` });
@@ -70,6 +71,17 @@ async function mountProjects({ width = 'desktop', view = 'tiles', slots = false,
         postAction: async (action, payload = {}) => {
           if (action !== 'list_projects') return { data: {} };
           window.listRequests.push({ ...payload });
+          if (paged && !Number(payload.limit)) {
+            // The paged route, as core.js answers it: only the projects named; or one page and the position of the
+            // next (`progressive` on a first load, then `after`); or, asked plainly, every project.
+            const answer = (rows, next) => ({ data: { projects: rows.map((p) => ({ ...p })), unfiltered_count: projects.length, pagination: { current_page: 1, page: 1, limit: 0, total_pages: 1, total_count: projects.length, ...(next ? { next } : {}) } } });
+            if (Array.isArray(payload.ids)) return answer(projects.filter((p) => payload.ids.includes(p.id)));
+            if (payload.progressive || payload.after) {
+              const from = Number(payload.after) || 0, to = from + (from ? 500 : 200);
+              return answer(projects.slice(from, to), to < projects.length ? String(to) : '');
+            }
+            return answer(projects);
+          }
           const limit = Number(payload.limit) || 0, at = Math.max(1, Number(payload.page) || 1);
           const rows = limit ? projects.slice((at - 1) * limit, at * limit) : projects;
           return { data: { projects: rows.map((p) => ({ ...p })), pagination: { total_pages: limit ? Math.ceil(projects.length / limit) : 1, total_count: projects.length } } };
@@ -86,6 +98,8 @@ async function mountProjects({ width = 'desktop', view = 'tiles', slots = false,
       modules: { request: { openProject(project){ window.opened.push(String(project?.id || '')); } } }
     };
     window.PlatformAPI = { work: { boards: async () => ({ boards: [board] }) } };
+    window.stubProjects = projects;
+    window.PlatformRealtime = { subscribe(orgId, topic, handler, options){ window.projectEvents = { orgId, topic, handler, options }; return () => {}; } };
     if (stubLibrary) {
       // What the contract says a surface hands the library; the stub draws a button and keeps the options.
       window.listActionCalls = { button: [], bar: [], updates: 0, refreshes: [] };
@@ -95,7 +109,7 @@ async function mountProjects({ width = 'desktop', view = 'tiles', slots = false,
         bar(el, options){ window.listActionCalls.bar.push(options); el.innerHTML = '<button type="button" class="la-bar" style="height:34px;border:0;border-radius:9px;background:#d93025;color:#fff;font:800 12px Arial;padding:0 12px"><i class="fas fa-message"></i> Text</button><button type="button" class="la-bar" style="height:34px;border:0;border-radius:9px;background:#f2f4f7;color:#101828;font:800 12px Arial;padding:0 12px"><i class="fas fa-phone"></i> Call list</button>'; return { update(){ window.listActionCalls.updates += 1; }, destroy(){} }; }
       };
     }
-  }, { view, panelWidth: size.panelWidth || 0, stubLibrary: library === 'stub' });
+  }, { view, panelWidth: size.panelWidth || 0, stubLibrary: library === 'stub', count, paged });
   if (slots) {
     for (const content of libraries) await page.addScriptTag({ content });
     await page.evaluate((answer) => window.AppSlots.receive(answer), { declarations: declarationsForClient(), defaults: { 'projects.header.end': headerDefaults.items, [DOCK]: dockDefaults.items }, library: {}, overlays: {}, version: 'test' });
@@ -388,4 +402,40 @@ test('With the real list actions library: each stage\'s menu and the dock\'s act
       await save(phone.page, 'list-phone-real');
     } finally { await phone.context.close(); }
   }
+});
+
+// docs/architecture/paged-lists.md: a view that shows every project draws its first page, reads the rest behind it,
+// and afterwards re-reads only the projects a "projects.changed" event names.
+test('A long list: the first page at once, the rest behind it, and a change event re-reads only the changed projects', async () => {
+  const { context, page, errors } = await mountProjects({ view: 'list', count: 450, paged: true });
+  const asked = () => page.evaluate(() => window.listRequests.map((request) => ({ limit: Number(request.limit) || 0, progressive: request.progressive || '', after: request.after || '', ids: request.ids || null })));
+  try {
+    await page.waitForFunction(() => window.listRequests.length >= 2, null, { timeout: 5000 });
+    await settle(page);
+    assert.deepEqual(await asked(), [{ limit: 0, progressive: '1', after: '', ids: null }, { limit: 0, progressive: '', after: '200', ids: null }]);
+    assert.deepEqual(await page.evaluate(() => window.projectEvents && [window.projectEvents.orgId, window.projectEvents.topic]), ['org_test', 'projects.changed']);
+    assert.ok(await page.locator('#vResults [data-id="p3"]').count(), 'the newest projects are drawn');
+
+    // One project is renamed, one deleted, one is new; the server names all three.
+    await page.evaluate(() => {
+      window.stubProjects.find((project) => project.id === 'p3').address = '3 Changed Ave, Austin, TX 78701';
+      window.stubProjects.splice(window.stubProjects.findIndex((project) => project.id === 'p5'), 1);
+      window.listRequests.length = 0;
+      window.projectEvents.handler({ topic: 'projects.changed', payload: { ids: ['p3'] } });
+      window.projectEvents.handler({ topic: 'projects.changed', payload: { ids: ['p5'] } });
+    });
+    await page.waitForFunction(() => window.listRequests.length >= 1, null, { timeout: 6000 });
+    await settle(page);
+    assert.deepEqual(await asked(), [{ limit: 0, progressive: '', after: '', ids: ['p3', 'p5'] }], 'one request, for the changed projects only');
+    assert.match(await page.locator('#vResults [data-id="p3"]').first().innerText(), /3 Changed Ave/);
+    assert.equal(await page.locator('#vResults [data-id="p5"]').count(), 0, 'a project the list no longer has is taken out');
+    assert.ok(await page.locator('#vResults [data-id="p4"]').count(), 'the rows around it stay');
+
+    // Events were missed (the stream reconnected): the list reads itself again, whole, in one step.
+    await page.evaluate(() => { window.listRequests.length = 0; window.projectEvents.options.onResync(); });
+    await page.waitForFunction(() => window.listRequests.length >= 1, null, { timeout: 6000 });
+    await settle(page);
+    assert.deepEqual(await asked(), [{ limit: 0, progressive: '', after: '', ids: null }]);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
 });
