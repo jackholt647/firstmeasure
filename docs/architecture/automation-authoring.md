@@ -142,6 +142,39 @@ a stage with no children. This is how a cadence sits on a stage: its own work it
 ends the cadence and not the stage, and leaving the stage ends the cadence. It is a
 rule of roll-up in `recalculateWorkPlan`, not sequencing.
 
+### A stage set by hand
+
+Moving a project to a stage by hand (a card dragged on a board, the `move_stage` list
+action, the assistant) is `setManualPlanStage`, and it goes through the engine's own
+transitions (`moveWorkflowToStage` in `work/service.ts`), so the stage starts exactly as
+it does when the pipeline reaches it: its ready and start bindings run and its sequence
+timers count from the time of the move. There is no second path and nothing is fired by
+the move itself.
+
+- **Forward.** Every stage before the target that is not finished is skipped with its
+  open work (reason `manual_stage_move`), and recalculation opens the target. The stage
+  left stops: its work items are finished, so their timers are no longer candidates, and
+  its cadences end (`parent_finished`). Its completion bindings do not run; it was
+  skipped, not completed. A stage passed over was never ready or started, so none of its
+  automations run.
+- **Back.** The stages after the target wait again (blocked) with the work the move had
+  skipped, and the target reopens with its skipped work, as the engine's reopen does.
+  The stage starts again, so bindings on the stage itself run again. A cadence does not:
+  it ended when its stage was left, a move back ends the cadences of the stages it
+  leaves too, and a sequence step is one shot per work item. Nothing sent is sent twice.
+- **Shown only.** A stage whose own work is all finished cannot be held open (roll-up
+  would finish it again), and the canceled column or a column kept from an older
+  template has no work item in the plan. Those moves keep the earlier behaviour: the
+  plan's `manual_stage_override` shows the project there and nothing runs, until the
+  workflow catches up (`releaseCaughtUpManualStage`).
+
+Moving to the stage the project is already in does nothing. Whether a manual move
+starts the stage is the organization's choice: `stage_moves.start_automations` in the
+work configuration (per branch, default on, saved through the work configuration
+route). Off, every move is shown only. Each move is recorded in project history
+(`scope`, `stage_moved`) and still emits `work.plan.stage_manually_set`
+(`workflow_moved: true` when the engine moved).
+
 ## Organization rules run several actions
 
 A rule keeps one trigger (`event` or `schedule.cron`) and conditions, and may

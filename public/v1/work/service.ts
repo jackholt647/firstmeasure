@@ -322,6 +322,24 @@ async function setNodeStatus(orgId: string, node: JsonObject, status: WorkNodeSt
   return next;
 }
 
+// After work is reopened, open work that now waits on it goes back to blocked.
+async function blockOpenWorkBehindReopened(orgId: string, planId: string, exceptNodeId = "") {
+  for (let pass = 0; pass < 100; pass += 1) {
+    let changed = false;
+    const nodes = (await listNodeRecords(orgId, { plan_id: planId }));
+    const byId = new Map(nodes.map((entry) => [cleanText(entry.id), entry]));
+    for (const entry of nodes) {
+      const entryStatus = cleanText(entry.status);
+      if (!['ready', 'active'].includes(entryStatus) || cleanText(entry.id) === exceptNodeId) continue;
+      const parent = cleanText(entry.parent_id) ? byId.get(cleanText(entry.parent_id)) : null;
+      if (parentOpenFor(entry, parent) && (await dependenciesSatisfied(entry))) continue;
+      await setNodeStatus(orgId, entry, 'blocked', { reason:'dependency_reopened' });
+      changed = true;
+    }
+    if (!changed) break;
+  }
+}
+
 export async function transitionWorkNode(orgId: string, nodeId: string, statusValue: string, input: JsonObject = {}) {
   const result=await withDeferredWorkEvents(()=>getWorkDatabase().transaction(async()=>{
   const status = workNodeStatusSchema.parse(statusValue);
@@ -355,20 +373,7 @@ export async function transitionWorkNode(orgId: string, nodeId: string, statusVa
       parentId = cleanText(parent.parent_id);
     }
 
-    for (let pass = 0; pass < 100; pass += 1) {
-      let changed = false;
-      const nodes = (await listNodeRecords(orgId, { plan_id:cleanText(next.plan_id) }));
-      const byId = new Map(nodes.map((entry) => [cleanText(entry.id), entry]));
-      for (const entry of nodes) {
-        const entryStatus = cleanText(entry.status);
-        if (!['ready', 'active'].includes(entryStatus) || cleanText(entry.id) === cleanText(next.id)) continue;
-        const parent = cleanText(entry.parent_id) ? byId.get(cleanText(entry.parent_id)) : null;
-        if (parentOpenFor(entry, parent) && (await dependenciesSatisfied(entry))) continue;
-        await setNodeStatus(orgId, entry, 'blocked', { reason:'dependency_reopened' });
-        changed = true;
-      }
-      if (!changed) break;
-    }
+    await blockOpenWorkBehindReopened(orgId, cleanText(next.plan_id), cleanText(next.id));
   }
   await recalculateWorkPlan(orgId, cleanText(next.plan_id));
   if (statusChanged) await releaseCaughtUpManualStage(orgId, cleanText(next.plan_id));
@@ -642,6 +647,81 @@ async function planStageSnapshot(orgId: string, plan: JsonObject) {
   return (await workflowPlanStageSnapshot(orgId, plan));
 }
 
+export const MANUAL_STAGE_MOVE_REASON = "manual_stage_move";
+
+/* A manual stage move through the engine's own transitions, so the stage a
+ * person picks starts exactly as it does when the pipeline reaches it: its
+ * ready and start bindings run and its sequence timers count from the move.
+ *
+ * Forward: every stage before the target that is not finished, and its open
+ * work, is skipped (reason `manual_stage_move`); recalculation then opens the
+ * target. A stage passed over was never ready or started, so nothing of its
+ * runs. Back: the stages after the target go back to waiting and the target is
+ * reopened with the work the forward move skipped. A stage's sequences are one
+ * shot per work item and its cadences ended when it was left, so nothing
+ * already sent is sent again. A stage whose own work is all finished cannot be
+ * held open by the engine; that move, like one to a column with no work item
+ * in this plan, returns false and is only shown (the override). */
+async function moveWorkflowToStage(orgId: string, plan: JsonObject, target: JsonObject, input: JsonObject) {
+  const planId = cleanText(plan.id);
+  const moved = await withDeferredWorkEvents(() => getWorkDatabase().transaction(async () => {
+    const workflowStageId = (await workflowPlanStageSnapshot(orgId, plan)).stage_id;
+    const nodes = (await listNodeRecords(orgId, { plan_id: planId }));
+    const stages = nodes.filter((node) => cleanText(node.terminology_key).endsWith("stage"));
+    const targetIndex = stages.findIndex((node) => cleanText(node.id) === cleanText(target.id));
+    const workflowIndex = stages.findIndex((node) => cleanText(node.template_node_id) === cleanText(workflowStageId));
+    if (targetIndex < 0 || workflowIndex < 0 || targetIndex === workflowIndex) return false;
+    const childrenOf = (id: string) => nodes.filter((node) => cleanText(node.parent_id) === id);
+    const descendantsOf = (id: string): JsonObject[] => childrenOf(id).flatMap((child) => [...descendantsOf(cleanText(child.id)), child]);
+    const move = { reason: MANUAL_STAGE_MOVE_REASON, actor_user_id: cleanText(input.actor_user_id), actor_email: cleanText(input.actor_email), payload: asObject(input.payload) };
+    if (targetIndex > workflowIndex) {
+      for (const stage of stages.slice(0, targetIndex)) {
+        if (terminalNodeStatus(stage.status)) continue;
+        // Cadences beside the stage are closed by recalculation, as when any stage finishes.
+        for (const node of descendantsOf(cleanText(stage.id))) {
+          if (!terminalNodeStatus(node.status) && !backgroundNode(node)) await setNodeStatus(orgId, node, "skipped", move);
+        }
+        await setNodeStatus(orgId, stage, "skipped", move);
+      }
+    } else {
+      const own = childrenOf(cleanText(target.id)).filter((child) => !backgroundNode(child));
+      const skippedByMove = (node: JsonObject) => cleanText(node.status) === "skipped" && lastTransitionReason(node) === MANUAL_STAGE_MOVE_REASON;
+      if (own.length && !own.some((child) => !terminalNodeStatus(child.status) || skippedByMove(child))) return false;
+      for (const stage of stages.slice(targetIndex + 1)) {
+        // A stage this move skipped waits again with its work, so it is a real stage when the pipeline returns to it.
+        for (const node of descendantsOf(cleanText(stage.id))) {
+          if (skippedByMove(node) && !backgroundNode(node)) await setNodeStatus(orgId, node, "blocked", { ...move, allow_reopen: true });
+          // A cadence ends when its stage is left, in either direction, and does not run again for this project.
+          if (backgroundNode(node) && ["ready", "active"].includes(cleanText(node.status))) await setNodeStatus(orgId, node, "skipped", move);
+        }
+        if (!["pending", "blocked"].includes(cleanText(stage.status))) await setNodeStatus(orgId, stage, "blocked", { ...move, allow_reopen: true });
+      }
+      for (const node of descendantsOf(cleanText(target.id))) {
+        if (skippedByMove(node) && !backgroundNode(node)) await setNodeStatus(orgId, node, "blocked", { ...move, allow_reopen: true });
+      }
+      if (terminalNodeStatus(target.status)) await setNodeStatus(orgId, target, "blocked", { ...move, allow_reopen: true });
+      await blockOpenWorkBehindReopened(orgId, planId);
+    }
+    await recalculateWorkPlan(orgId, planId);
+    const after = (await readPlanRecord(orgId, planId)) || plan;
+    return cleanText((await workflowPlanStageSnapshot(orgId, after)).stage_id) === cleanText(target.template_node_id);
+  }, orgId));
+  await dispatchDeferredWorkEvents();
+  return moved;
+}
+
+async function recordManualStageMove(orgId: string, plan: JsonObject, payload: JsonObject, workflowMoved: boolean, userId: string) {
+  if (!cleanText(plan.project_id)) return;
+  const { recordProjectChange } = await import("../history/storage.js");
+  await recordProjectChange(orgId, {
+    project_id: cleanText(plan.project_id), domain: "scope", subject_type: "work_plan", subject_id: cleanText(plan.id), op: "stage_moved",
+    summary: `Moved to ${cleanText(payload.to_stage_title)}${cleanText(payload.from_stage_title) ? ` from ${cleanText(payload.from_stage_title)}` : ""}`,
+    before: { stage_id: payload.from_stage_id, stage_title: payload.from_stage_title },
+    after: { stage_id: payload.to_stage_id, stage_title: payload.to_stage_title, workflow_moved: workflowMoved },
+    user_id: userId
+  });
+}
+
 export async function setManualPlanStage(orgId: string, planId: string, stageIdValue: string, input: JsonObject = {}) {
   const plan = (await readPlanRecord(orgId, planId));
   if (!plan) throw notFound("work_plan_not_found", "Work plan was not found.");
@@ -699,9 +779,34 @@ export async function setManualPlanStage(orgId: string, planId: string, stageIdV
   }
   const now = new Date().toISOString();
   const previous = (await planStageSnapshot(orgId, plan));
+  const stagePayload = { from_stage_id: cleanText(previous.stage_id), from_stage_title: cleanText(previous.stage_title), to_stage_id: stageId, to_stage_title: stageTitle };
+  const target = stages.find((node) => cleanText(node.template_node_id) === stageId);
+  const configuration = asObject(asObject(await readWorkConfiguration(orgId, planBranchId)).stage_moves);
+  if (target && configuration.start_automations !== false && (await moveWorkflowToStage(orgId, plan, target, { ...input, payload: stagePayload }))) {
+    const { manual_stage_override: _released, ...metadata } = asObject((await readPlanRecord(orgId, planId))?.metadata);
+    (await updatePlanRecord(orgId, planId, { metadata }));
+    await emitWorkEvent({
+      organization_id: orgId,
+      branch_id: plan.branch_id,
+      project_id: plan.project_id,
+      plan_id: planId,
+      type: "work.plan.stage_manually_set",
+      idempotency_key: `${planId}:manual_stage:${stageId}:${now}`,
+      payload: { ...stagePayload, workflow_moved: true },
+      context: { actor_user_id: cleanText(input.actor_user_id), actor_email: cleanText(input.actor_email) }
+    });
+    await recordManualStageMove(orgId, plan, stagePayload, true, cleanText(input.actor_user_id));
+    if (cleanText(plan.project_id)) await syncProjectWorkProjection(orgId, cleanText(plan.project_id));
+    const moved = (await readPlanRecord(orgId, planId)) || plan;
+    return {
+      plan: moved,
+      stage: { ...(await workflowPlanStageSnapshot(orgId, moved)), manual_override: false, workflow_moved: true },
+      projection: cleanText(plan.project_id) ? (await projectWorkProjection(orgId, cleanText(plan.project_id))) : null
+    };
+  }
   (await updatePlanRecord(orgId, planId, {
     metadata: {
-      ...asObject(plan.metadata),
+      ...asObject((await readPlanRecord(orgId, planId))?.metadata || plan.metadata),
       manual_stage_override: {
         stage_id: stageId,
         stage_title: stageTitle,
@@ -719,14 +824,10 @@ export async function setManualPlanStage(orgId: string, planId: string, stageIdV
     plan_id: planId,
     type: "work.plan.stage_manually_set",
     idempotency_key: `${planId}:manual_stage:${stageId}:${now}`,
-    payload: {
-      from_stage_id: cleanText(previous.stage_id),
-      from_stage_title: cleanText(previous.stage_title),
-      to_stage_id: stageId,
-      to_stage_title: stageTitle
-    },
+    payload: stagePayload,
     context: { actor_user_id: cleanText(input.actor_user_id), actor_email: cleanText(input.actor_email) }
   });
+  await recordManualStageMove(orgId, plan, stagePayload, false, cleanText(input.actor_user_id));
   if (cleanText(plan.project_id)) await syncProjectWorkProjection(orgId, cleanText(plan.project_id));
   return {
     plan: (await readPlanRecord(orgId, planId)),

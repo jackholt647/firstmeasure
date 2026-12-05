@@ -42,7 +42,8 @@ export const DEFAULT_WORK_CONFIGURATION: WorkConfiguration = {
     task: "To-do",
     board: "Board"
   },
-  follow_ups: DEFAULT_FOLLOW_UP_CONFIGURATION
+  follow_ups: DEFAULT_FOLLOW_UP_CONFIGURATION,
+  stage_moves: { start_automations: true }
 };
 
 function asObject(value: unknown): JsonObject {
@@ -111,7 +112,8 @@ export async function saveWorkConfiguration(orgId: string, branchId: string, val
       ...asObject(current.terminology),
       ...asObject(patch.terminology)
     },
-    follow_ups: patch.follow_ups || current.follow_ups
+    follow_ups: patch.follow_ups || current.follow_ups,
+    stage_moves: { ...asObject(currentData.stage_moves), ...asObject(patch.stage_moves) }
   });
   const document = await saveBranchModule(orgId, branchId || "default", WORK_CONFIGURATION_MODULE_ID, {
     expected_revision: input.expected_revision,

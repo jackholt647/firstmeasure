@@ -475,6 +475,14 @@ the same work item on every stage, sharing the id; a stage added later shows as 
 until the automation is saved again. Nothing here moves a lead to another stage: no
 registered automation does that.
 
+**A lead moved by hand** (dragged on the board, the Move stage action, the assistant)
+starts the stage it lands in as if the pipeline had reached it: the stage's automations
+run, counted from the move. The stage it left stops, stages passed over send nothing, and
+moving back does not send a cadence a second time
+([a stage set by hand](automation-authoring.md#a-stage-set-by-hand)). An organization can
+turn this off (`stage_moves.start_automations` in the work configuration); a move is then
+only shown.
+
 **Who a save reaches.** Every save says it applies to leads that enter the stage from now
 on, and offers, unticked, to also apply it to leads already on the pipeline (the explicit
 push in `scopes/instances.ts`). Deleting leaves it running on leads already in it until

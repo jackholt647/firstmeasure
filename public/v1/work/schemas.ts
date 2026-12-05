@@ -90,7 +90,10 @@ export const followUpConfigurationSchema = jsonObjectSchema.extend({
 export const workConfigurationSchema = jsonObjectSchema.extend({
   schema_version: z.number().int().positive().default(WORK_SCHEMA_VERSION),
   terminology: workTerminologySchema.default({ phase: "Phase", stage: "Stage", task: "To-do", board: "Board" }),
-  follow_ups: followUpConfigurationSchema
+  follow_ups: followUpConfigurationSchema,
+  // Moving a project to a stage by hand starts that stage as the pipeline reaching it does (work/service.ts,
+  // moveWorkflowToStage). Off: the move is only shown, and nothing of the stage runs.
+  stage_moves: z.object({ start_automations: z.boolean().default(true) }).passthrough().default({ start_automations: true })
 }).passthrough();
 
 export const workNodeDefinitionSchema: z.ZodType<any> = z.lazy(() => jsonObjectSchema.extend({
