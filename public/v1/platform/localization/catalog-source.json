@@ -7375,7 +7375,67 @@
     "journey_list": "List",
     "journey_map": "Map",
     "journey_route_of": "Where they went",
-    "journey_route_tip": "Map of where they went on this shift."
+    "journey_route_tip": "Map of where they went on this shift.",
+    "journey_located_offset": {
+      "message": "{d} from that moment",
+      "format": "icu"
+    },
+    "journey_receipt_time_uploaded": "Time it was uploaded: no time printed on the receipt",
+    "journey_receipt_time_printed": "Time printed on the receipt",
+    "journey_settings": "Tracking settings",
+    "journey_roads_on": "Lines of closed shifts follow the roads.",
+    "journey_roads_later": "Lines follow the roads once a shift is closed.",
+    "journey_roads_off": "Lines are not matched to roads: road matching is unavailable.",
+    "journey_dropped_accuracy": {
+      "message": "{n} too inaccurate",
+      "format": "icu"
+    },
+    "journey_dropped_speed": {
+      "message": "{n} impossible jumps",
+      "format": "icu"
+    },
+    "journey_dropped": {
+      "message": "Readings left out: {list}",
+      "format": "icu"
+    },
+    "journey_unit_ft": "feet",
+    "journey_unit_m": "meters",
+    "journey_settings_failed": "The settings could not be loaded.",
+    "journey_loading_settings": "Loading…",
+    "journey_set_retention": "Keep location history (days)",
+    "journey_set_retention_hint": "Older readings are deleted every night.",
+    "journey_set_geofence": {
+      "message": "Arrival circle around a project ({unit})",
+      "format": "icu"
+    },
+    "journey_set_geofence_hint": "Inside it, someone counts as at the project.",
+    "journey_set_breaks": "Record location during breaks",
+    "journey_set_excluded": "Never record",
+    "journey_set_excluded_more": {
+      "message": "And {n} more not on this day.",
+      "format": "icu"
+    },
+    "journey_set_excluded_hint": "Their phone records nothing, even while they are clocked in.",
+    "journey_set_phone": "How often the phone reads its location",
+    "journey_set_moving": "Moving: every (seconds)",
+    "journey_set_still": "Still: every (seconds)",
+    "journey_set_distance": {
+      "message": "Or after moving ({unit})",
+      "format": "icu"
+    },
+    "journey_set_accuracy": {
+      "message": "Ignore readings worse than ({unit})",
+      "format": "icu"
+    },
+    "journey_set_phone_hint": "More often is more exact and uses more battery.",
+    "journey_cancel": "Cancel",
+    "journey_saving": "Saving…",
+    "journey_save": "Save",
+    "journey_set_invalid": {
+      "message": "{field}: enter a number from {min} to {max}.",
+      "format": "icu"
+    },
+    "journey_settings_save_failed": "The settings were not saved."
   },
   "photos": {
     "m_fc54001a0cc000": "Receipts",
@@ -22537,7 +22597,9 @@
     "suite_copy_not_running": "This copy is not running.",
     "suite_copy_not_stopped": "Only a stopped copy is resumed.",
     "stats_order_by_invalid": "order_by orders groups: give group_by and no time bucket.",
-    "stats_rollup_invalid": "rollup is avg, sum, min, max, median or count."
+    "stats_rollup_invalid": "rollup is avg, sum, min, max, median or count.",
+    "tracking_access": "Payroll management access is required.",
+    "color_invalid": "Choose a colour as #rrggbb."
   },
   "notifications": {
     "document_greeting": {

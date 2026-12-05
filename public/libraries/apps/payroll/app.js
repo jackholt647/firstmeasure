@@ -117,7 +117,7 @@
     own_projection:(context) => perm('payroll.view_own_projected_earnings', context),
     named_approver:() => num(approvalsSeen.get(orgOf())) > 0,
     // Where people on the clock went (docs: assignee location tracking); the organization switch, off by default.
-    location_tracking:() => featureOn('assignee_location_tracking')
+    location_tracking:() => featureOn('payroll.location_tracking')
   };
   /* Every control, the capabilities it needs (all of `all`, one of `any`) and what it calls on the server. */
   const ACTIONS = Object.freeze({
@@ -1098,7 +1098,7 @@
       const start = () => {
         if (state.destroyed || !host.isConnected) return;
         if (!window.FirstMateJourneyMap?.mount) { host.innerHTML = `<div class="fmp-state"><strong>${esc(t('not_loaded', 'Payroll could not be loaded.'))}</strong></div>`; return; }
-        journeyHandle = window.FirstMateJourneyMap.mount(host, { orgId:state.orgId, shiftId, date:state.ts.through || dayKey(), canEditColors:can('timesheets.all'), onOpen:(url) => { if (url) window.location.assign(url); } });
+        journeyHandle = window.FirstMateJourneyMap.mount(host, { orgId:state.orgId, shiftId, date:state.ts.through || dayKey(), canEditColors:can('timesheets.all'), canManage:can('timesheets.all') });
       };
       if (window.FirstMateJourneyMap?.mount || !runtime.ensureFiles || !JOURNEY_MAP_FILE) start();
       else runtime.ensureFiles([JOURNEY_MAP_FILE]).then(start, start);

@@ -78,10 +78,15 @@ async function mount(page, day, options = {}){
   await page.evaluate(({ day, options }) => {
     window.saved = [];
     window.queries = [];
+    window.opened = [];
+    window.settingsCalls = [];
+    const defaults = { retention_days:90, excluded_user_ids:['u_gone'], geofence_m:150, record_breaks:true, sampling:{ moving_interval_s:15, still_interval_s:300, distance_filter_m:25, max_accuracy_m:100, batch_max_points:200, upload_every_s:120 } };
     window.handle = window.FirstMateJourneyMap.mount(document.getElementById('host'), {
       orgId:'org_1', date:'2026-12-04', canEditColors:true, mapsTimeoutMs:300, ...options,
       load:async (query) => { window.queries.push(query); return JSON.parse(JSON.stringify(day)); },
-      saveGroupColor:async (groupId, color) => { window.saved.push([groupId, color]); return { ok:true }; }
+      saveGroupColor:async (groupId, color) => { window.saved.push([groupId, color]); return { ok:true }; },
+      settings:async (body) => { window.settingsCalls.push(body ?? null); return { ok:true, settings:body ? { ...defaults, ...body, sampling:{ ...defaults.sampling, ...body.sampling } } : defaults }; },
+      onOpen:(what) => { window.opened.push(what); return true; }
     });
   }, { day, options });
   await page.waitForSelector('[data-jm-person-card]');
@@ -128,10 +133,17 @@ test('journey map draws the seeded day honestly and replays it', async () => {
     await page.click('[data-jm-person="u_ben"]');
     const ben = await page.$$eval('[data-jm-person-card="u_ben"] .jm-row', (rows) => rows.map((row) => row.textContent.replace(/\s+/g, ' ').trim()));
     assert.ok(ben.some((row) => row.includes('Drove 14 min to Home Depot')), ben.join('\n'));
+    // No URLs from the server: the receipt opens by its id and project, and says where its time came from.
+    assert.ok(ben.some((row) => row.includes('Time printed on the receipt')), ben.join('\n'));
+    assert.ok(ben.some((row) => /The nearest reading on their track \(within .+\) · 2 min from that moment/.test(row)), ben.join('\n'));
+    assert.match(await page.textContent('[data-jm-person-card="u_ben"] .jm-dropped'), /Readings left out: 1 too inaccurate, 1 impossible jumps/);
+    await page.click('[data-jm-person-card="u_ben"] [data-jm-open^="receipt:"]');
+    assert.deepEqual(await page.evaluate(() => window.opened), [{ type:'receipt', id:'rc_ben_1', project_id:'p_maple' }]);
+    assert.match(await page.textContent('[data-jm-legend]'), /Lines of closed shifts follow the roads/);
     assert.ok(ben.some((row) => row.includes('Stop at Home Depot') && row.includes('23 min')));
     assert.ok(ben.some((row) => row.includes('Bought materials at Home Depot, 10:42 AM, $184.20')));
     assert.ok(ben.some((row) => row.includes('Few readings: drawn as a straight line')));
-    assert.equal(await page.$eval('[data-jm-person-card="u_ben"] a[href="#receipts/rc_ben_1"]', (a) => a.textContent), 'Receipt');
+    assert.equal(await page.$eval('[data-jm-person-card="u_ben"] [data-jm-open="receipt:rc_ben_1:p_maple"]', (el) => el.textContent), 'Receipt');
     assert.equal(await page.evaluate(() => window.handle.inspect().focus), 'u_ben');
     // A row opens a card on the map for it.
     await page.click('[data-jm-person-card="u_ben"] .jm-row.stop >> nth=2');
@@ -180,6 +192,27 @@ test('journey map draws the seeded day honestly and replays it', async () => {
     await page.$eval('[data-jm-group-color="g_gut"]', (input) => { input.value = '#9333ea'; input.dispatchEvent(new Event('change', { bubbles:true })); });
     await page.waitForFunction((n) => window.queries.length > n, loads);
     assert.deepEqual(await page.evaluate(() => window.saved), [['g_gut', '#9333ea']]);
+
+    // Tracking settings: read, leave someone out, saved whole (distances back in meters), then the day again.
+    await page.waitForSelector('[data-jm-settings-open]');
+    await page.click('[data-jm-settings-open]');
+    await page.waitForSelector('[data-jm-settings-form] input[name=geofence_m]');
+    assert.equal(await page.$eval('[data-jm-settings-form] input[name=geofence_m]', (el) => el.value), '492');
+    await page.check('[data-jm-settings-form] input[name=excluded][value=u_carla]');
+    await page.fill('[data-jm-settings-form] input[name=retention_days]', '3');
+    await page.click('[data-jm-settings-form] button[type=submit]');
+    assert.match(await page.textContent('[data-jm-settings-form] .jm-error'), /from 7 to 730/);
+    await page.fill('[data-jm-settings-form] input[name=retention_days]', '60');
+    await page.screenshot({ path:shotPath('desktop-settings') });
+    const before = await page.evaluate(() => window.queries.length);
+    await page.click('[data-jm-settings-form] button[type=submit]');
+    await page.waitForFunction((n) => window.queries.length > n, before);
+    const saved = await page.evaluate(() => window.settingsCalls.at(-1));
+    assert.equal(saved.retention_days, 60);
+    assert.equal(saved.geofence_m, 150);
+    assert.deepEqual(saved.excluded_user_ids.sort(), ['u_carla', 'u_gone']);
+    assert.equal(saved.sampling.max_accuracy_m, 100);
+    assert.equal(await page.$eval('[data-jm-settings]', (el) => el.hidden), true);
     assert.deepEqual(errors, []);
     await page.close();
   } finally {
@@ -194,7 +227,9 @@ test('journey map: one shift, a phone-width sheet, switched off, and no map', as
     // The shift button: the person comes from the shift; on a narrow container the timeline is a bottom sheet.
     const phone = await openPage(browser, { width:390, height:844 });
     await mount(phone.page, trackingDay, { shiftId:'time_shift_dev_1204' });
-    assert.deepEqual(await phone.page.evaluate(() => window.queries), [{ shift_id:'time_shift_dev_1204' }]);
+    const first = await phone.page.evaluate(() => window.queries[0]);
+    assert.equal(first.shift_id, 'time_shift_dev_1204');
+    assert.ok(first.tz, 'the browser time zone goes with every day request');
     assert.deepEqual(await phone.page.evaluate(() => window.handle.inspect().people), ['u_dev']);
     assert.equal(await phone.page.$eval('[data-jm-panel]', (el) => getComputedStyle(el).position), 'absolute');
     const dev = await phone.page.$$eval('[data-jm-person-card="u_dev"] .jm-row', (rows) => rows.map((row) => row.textContent.replace(/\s+/g, ' ').trim()));
@@ -206,7 +241,7 @@ test('journey map: one shift, a phone-width sheet, switched off, and no map', as
     // Moving a day reads that date.
     await phone.page.click('[data-jm-day="-1"]');
     await phone.page.waitForFunction(() => window.queries.length === 2);
-    assert.deepEqual(await phone.page.evaluate(() => window.queries[1]), { date:'2026-12-03' });
+    assert.equal(await phone.page.evaluate(() => window.queries[1].date), '2026-12-03');
     assert.deepEqual(phone.errors, []);
     await phone.page.close();
 

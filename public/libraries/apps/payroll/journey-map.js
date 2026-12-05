@@ -17,8 +17,11 @@
  * Layout follows the space it is given (container queries): a side panel on a wide container, a bottom sheet on a
  * narrow one. Google Maps comes from the portal's own tag, as in projects/map-view.js; the timeline works without it.
  *
- *   FirstMateJourneyMap.mount(host, { orgId, date, shiftId, canEditColors, load?, saveGroupColor?, onOpen? })
+ *   FirstMateJourneyMap.mount(host, { orgId, date, shiftId, canEditColors, canManage, load?, saveGroupColor?, settings?, onOpen?, openTarget? })
  *     → { destroy(), refresh(), setDate(date) }
+ * Projects and receipts open by id (the server sends no URLs): projects through Portal.navigation, receipts in their
+ * project's Finances (else Receipts), as Financials does. canManage shows the tracking settings (GET/PUT …/tracking/settings).
+ * Every day request carries the browser's time zone (tz).
  */
 (function(){
   'use strict';
@@ -74,6 +77,21 @@
     project:() => t('located_project', 'The project’s address: the phone gave no location'),
     none:() => t('located_none', 'No location')
   };
+  function locatedText(item){
+    const base = (LOCATED[item?.located] || LOCATED.device)(item?.acc);
+    const offset = Math.abs(num(item?.offset_s));
+    return item?.located === 'breadcrumb' && offset >= 60 ? `${base} · ${t('located_offset', '{d} from that moment', { d:durationLabel(offset) })}` : base;
+  }
+  // What a receipt's time means: printed on it, or when it was uploaded.
+  const receiptTimeNote = (receipt) => receipt?.time_from === 'uploaded' ? t('receipt_time_uploaded', 'Time it was uploaded: no time printed on the receipt') : receipt?.time_from === 'printed' ? t('receipt_time_printed', 'Time printed on the receipt') : '';
+  // Things a card or row can open: a project, a receipt (in its project's Finances, else Receipts), or a plain link.
+  const projectLink = (project, label) => project?.id ? { open:`project:${project.id}`, url:clean(project.url), label } : null;
+  const receiptLink = (id, projectId, url, label) => id ? { open:`receipt:${id}:${clean(projectId)}`, url:clean(url), label } : null;
+  function linkHtml(link, cls = ''){
+    if (!link) return '';
+    if (link.url) return `<a href="${esc(link.url)}" class="${cls}" data-jm-link>${esc(link.label)}</a>`;
+    return `<button type="button" class="jm-link ${cls}" data-jm-open="${esc(link.open)}">${esc(link.label)}</button>`;
+  }
   const STOP_ICONS = { project:'fa-house-chimney', receipt:'fa-receipt', home_base:'fa-warehouse', unknown:'fa-circle-pause' };
 
   // ---- Time, distance and geometry ---------------------------------------------------------------------------
@@ -198,12 +216,12 @@
       const inEvent = events.find((event) => event.kind === 'clock_in' && Math.abs(ms(event.at) - a) < 5 * MINUTE);
       const outEvent = events.find((event) => event.kind === 'clock_out' && b != null && Math.abs(ms(event.at) - b) < 5 * MINUTE);
       const where = (time) => placeName(stopAt(time));
-      if (a != null) rows.push({ at:a, order:0, kind:'clock_in', icon:EVENTS.clock_in.icon, text:where(a) ? t('tl_clock_in_at', 'Clocked in at {place}', { place:where(a) }) : t('tl_clock_in', 'Clocked in'), point:pointOf(inEvent), event:inEvent?.id, note:inEvent && inEvent.located !== 'device' ? LOCATED[inEvent.located || 'none']?.(inEvent.acc) : '' });
+      if (a != null) rows.push({ at:a, order:0, kind:'clock_in', icon:EVENTS.clock_in.icon, text:where(a) ? t('tl_clock_in_at', 'Clocked in at {place}', { place:where(a) }) : t('tl_clock_in', 'Clocked in'), point:pointOf(inEvent), event:inEvent?.id, note:inEvent && inEvent.located !== 'device' ? locatedText({ ...inEvent, located:inEvent.located || 'none' }) : '' });
       for (const pause of arr(shift.breaks)) {
         const s = ms(pause.start), e = ms(pause.end);
         if (s != null) rows.push({ at:s, end:e, order:3, kind:'break', icon:EVENTS.break_start.icon, text:t('tl_break', 'Break'), duration:e != null ? (e - s) / 1000 : null, tone:'quiet' });
       }
-      if (b != null) rows.push({ at:b, order:9, kind:'clock_out', icon:EVENTS.clock_out.icon, text:where(b) ? t('tl_clock_out_at', 'Clocked out at {place}', { place:where(b) }) : t('tl_clock_out', 'Clocked out'), point:pointOf(outEvent), event:outEvent?.id, note:outEvent && outEvent.located !== 'device' ? LOCATED[outEvent.located || 'none']?.(outEvent.acc) : '' });
+      if (b != null) rows.push({ at:b, order:9, kind:'clock_out', icon:EVENTS.clock_out.icon, text:where(b) ? t('tl_clock_out_at', 'Clocked out at {place}', { place:where(b) }) : t('tl_clock_out', 'Clocked out'), point:pointOf(outEvent), event:outEvent?.id, note:outEvent && outEvent.located !== 'device' ? locatedText({ ...outEvent, located:outEvent.located || 'none' }) : '' });
     }
     for (const segment of arr(person.track?.segments)) {
       const a = ms(segment.start), b = ms(segment.end);
@@ -230,12 +248,12 @@
         : kind === 'home_base' ? t('tl_at_base', 'At {place}', { place:name || t('home_base', 'the shop') })
         : name ? t('tl_stop_at', 'Stop at {place}', { place:name }) : t('tl_stop', 'Stopped');
       const project = kind === 'project' ? projects.get(stop.place.project_id) : null;
-      rows.push({ at:stop.a, end:stop.b, order:1, kind:'stop', place:kind, icon:STOP_ICONS[kind] || STOP_ICONS.unknown, text, duration, point:pointOf(stop), stop:stop.id, link:project?.url ? { url:project.url, label:t('open_project', 'Open project') } : null });
+      rows.push({ at:stop.a, end:stop.b, order:1, kind:'stop', place:kind, icon:STOP_ICONS[kind] || STOP_ICONS.unknown, text, duration, point:pointOf(stop), stop:stop.id, link:projectLink(project, t('open_project', 'Open project')) });
       for (const receipt of receipts.filter((entry) => entry.stop_id === stop.id)) rows.push(receiptRow(receipt));
     }
     for (const receipt of receipts.filter((entry) => !stops.some((stop) => stop.id === entry.stop_id))) rows.push(receiptRow(receipt));
     function receiptRow(receipt){
-      return { at:ms(receipt.at), order:4, kind:'receipt', icon:EVENTS.receipt.icon, tone:'money', text:t('tl_receipt', 'Bought materials at {vendor}, {time}, {total}', { vendor:clean(receipt.vendor) || t('supplier', 'a supplier'), time:timeLabel(receipt.at), total:money(receipt.total_cents) }), point:pointOf(receipt), link:receipt.url ? { url:receipt.url, label:t('open_receipt', 'Receipt') } : null };
+      return { at:ms(receipt.at), order:4, kind:'receipt', icon:EVENTS.receipt.icon, tone:'money', text:t('tl_receipt', 'Bought materials at {vendor}, {time}, {total}', { vendor:clean(receipt.vendor) || t('supplier', 'a supplier'), time:timeLabel(receipt.at), total:money(receipt.total_cents) }), point:pointOf(receipt), link:receiptLink(receipt.id, receipt.project_id, receipt.url, t('open_receipt', 'Receipt')), note:receiptTimeNote(receipt) };
     }
     const folded = new Set(['clock_in', 'clock_out', 'break_start', 'break_end', 'receipt']);
     for (const event of events) {
@@ -244,7 +262,7 @@
       if (folded.has(event.kind) && (event.kind !== 'receipt' || receipts.length)) continue;
       if ((event.kind === 'visit_start' || event.kind === 'visit_stop') && stops.some((stop) => stop.place?.project_id === event.project_id)) continue;
       const kind = eventOf(event.kind);
-      rows.push({ at:when, order:5, kind:'event', icon:kind.icon, tone:event.kind === 'permission' ? 'warn' : 'minor', text:clean(event.label) || kind.label(), point:pointOf(event), event:event.id, link:event.ref?.url ? { url:event.ref.url, label:t('open', 'Open') } : null, note:event.located && event.located !== 'device' ? LOCATED[event.located]?.(event.acc) : '' });
+      rows.push({ at:when, order:5, kind:'event', icon:kind.icon, tone:event.kind === 'permission' ? 'warn' : 'minor', text:clean(event.label) || kind.label(), point:pointOf(event), event:event.id, link:event.ref?.type === 'receipt' ? receiptLink(event.ref.id, event.project_id, event.ref.url, t('open_receipt', 'Receipt')) : event.ref?.url ? { url:event.ref.url, label:t('open', 'Open') } : null, note:event.located && event.located !== 'device' ? locatedText(event) : '' });
     }
     return rows.filter((row) => row.at != null).sort((a, b) => a.at - b.at || a.order - b.order);
   }
@@ -254,7 +272,10 @@
     return arr(day.people).filter((person) => {
       if (filters.person && person.user_id !== filters.person) return false;
       if (filters.group && clean(person.group_id) !== filters.group) return false;
-      if (filters.branch && clean(person.branch_id) !== filters.branch) return false;
+      if (filters.branch) {
+        const branches = arr(person.branch_ids).length ? arr(person.branch_ids) : [clean(person.branch_id)].filter(Boolean);
+        if (branches.length && !branches.includes(filters.branch)) return false;
+      }
       if (filters.project) {
         const project = projects.get(filters.project);
         const assigned = arr(project?.assigned_user_ids).includes(person.user_id);
@@ -336,6 +357,30 @@
   .jm-row-text small{display:block;color:#667085;font-size:11.5px;font-weight:600}
   .jm-row-text a{color:var(--primary-readable,var(--primary,#d93025));font-weight:800;text-decoration:none;margin-left:4px;white-space:nowrap}
   .jm-row-text a:hover{text-decoration:underline}
+  .jm-link{border:0;padding:0;background:none;font:inherit;color:var(--primary-readable,var(--primary,#d93025));font-weight:800;cursor:pointer;white-space:nowrap}
+  .jm-row-text .jm-link{margin-left:4px}
+  .jm-link:hover{text-decoration:underline}
+  .jm-dropped{margin:0 4px 8px 8px;color:#667085;font-size:11.5px;line-height:1.4}
+  .jm-dropped i{margin-right:5px}
+  .jm-gear{margin-left:auto;width:34px;height:34px;flex:0 0 auto;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#475467;cursor:pointer}
+  .jm-gear[aria-expanded="true"]{border-color:var(--primary,#d93025);color:var(--primary,#d93025)}
+  .jm-settings{position:absolute;right:12px;top:12px;z-index:25;width:min(340px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border-radius:14px;background:#fff;box-shadow:0 18px 44px rgba(15,23,42,.24),0 0 0 1px rgba(15,23,42,.06);font-size:12.5px;color:#344054}
+  .jm-settings form{display:grid;gap:10px;padding:12px 14px 14px}
+  .jm-settings h3{margin:0;font-size:14px;font-weight:900;color:#101828}
+  .jm-settings label{display:grid;gap:4px;font-weight:700}
+  .jm-settings label small,.jm-settings .jm-hint{color:#667085;font-weight:550;font-size:11.5px;line-height:1.35}
+  .jm-settings input[type=number]{height:32px;width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:8px;padding:0 8px;font:inherit}
+  .jm-settings .jm-check{display:flex;align-items:flex-start;gap:8px;font-weight:650}
+  .jm-settings .jm-check input{margin-top:2px}
+  .jm-settings fieldset{margin:0;padding:0;border:0;display:grid;gap:5px}
+  .jm-settings legend{padding:0;margin-bottom:2px;font-weight:700}
+  .jm-settings details summary{cursor:pointer;font-weight:700}
+  .jm-settings details[open]{display:grid;gap:8px}
+  .jm-settings .jm-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .jm-settings .jm-actions{display:flex;justify-content:flex-end;gap:8px}
+  .jm-settings .jm-actions button{height:32px;border-radius:8px;padding:0 12px;font:inherit;font-weight:800;cursor:pointer;border:1px solid #d0d5dd;background:#fff;color:#344054}
+  .jm-settings .jm-actions button[type=submit]{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+  .jm-settings .jm-error{color:#b42318;font-weight:700}
   .jm-row-side{color:#475467;font-weight:700;white-space:nowrap;margin-left:6px}
   .jm-row.minor .jm-row-text{font-weight:550;color:#475467}
   .jm-row.quiet .jm-row-icon{color:#667085}
@@ -448,6 +493,7 @@
     .jm-toolbar{flex-wrap:nowrap;overflow-x:auto;padding:8px;scrollbar-width:none}
     .jm-toolbar::-webkit-scrollbar{display:none}
     .jm-select,.jm-date,.jm-clear{flex:0 0 auto;max-width:170px}
+    .jm-settings{right:8px;top:8px;width:calc(100% - 16px)}
   }
   `;
   function injectCss(){
@@ -511,6 +557,20 @@
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => clean(value)));
     return requestJson(`${apiBase()}/organizations/${encodeURIComponent(orgId)}/tracking/day?${query}`);
   };
+  const defaultSettings = (orgId, body) => requestJson(`${apiBase()}/organizations/${encodeURIComponent(orgId)}/tracking/settings`, body ? { method:'PUT', body } : {});
+  // Opens a project or a receipt the way the rest of the portal does (financials' receipts, the navigator's projects).
+  function defaultOpen(target){
+    const nav = window.Portal?.navigation;
+    if (target.type === 'project') {
+      if (nav?.navigate) return void nav.navigate({ project:target.id }, { source:'journey-map', ownedKeys:['project'] });
+      return void window.FirstMateProjectWindows?.open?.({ id:target.id });
+    }
+    if (target.type === 'receipt') {
+      if (target.project_id && nav?.navigate) return void nav.navigate({ project:target.project_id, projectTab:'money', receipt:target.id }, { source:'journey-map', ownedKeys:['project', 'projectTab', 'receipt'] });
+      return void nav?.push?.({ tab:'receipts', receipt:target.id }, { source:'journey-map', ownedKeys:['receipt'] });
+    }
+  }
+  const browserZone = () => { try { return clean(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch (_) { return ''; } };
   const defaultSaveColor = (orgId, groupId, color) => requestJson(`${apiBase()}/organizations/${encodeURIComponent(orgId)}/tracking/groups/${encodeURIComponent(groupId)}/color`, { method:'PUT', body:{ color } });
 
   function todayKey(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
@@ -526,10 +586,12 @@
       filters:{ person:clean(options.userId), group:'', branch:'', project:'' },
       focus:'', open:new Set(), time:null, playing:false, speed:1, sheetLow:false,
       map:null, layer:null, mapsFailed:false, overlays:{ lines:[], circles:[], accuracy:null },
-      markers:[], card:null, expanded:'', destroyed:false, raf:0, lastFrame:0, rows:new Map()
+      markers:[], card:null, expanded:'', destroyed:false, settings:null, raf:0, lastFrame:0, rows:new Map()
     };
     const load = options.load || ((params) => defaultLoad(state.orgId, params));
     const saveGroupColor = options.saveGroupColor || ((groupId, color) => defaultSaveColor(state.orgId, groupId, color));
+    const settingsApi = options.settings || ((body) => defaultSettings(state.orgId, body));
+    const openTarget = options.openTarget || defaultOpen;
 
     host.innerHTML = `<div class="jm-root" data-journey-map>
       <div class="jm-toolbar" data-jm-toolbar></div>
@@ -537,6 +599,7 @@
         <div class="jm-stage">
           <div class="jm-canvas" data-jm-canvas></div>
           <details class="jm-legend" data-jm-legend></details>
+          <div class="jm-settings" data-jm-settings hidden></div>
           <div class="jm-state" data-jm-state hidden></div>
           <div class="jm-scrub" data-jm-scrub hidden></div>
         </div>
@@ -559,6 +622,7 @@
     const groupById = (id) => arr(day().groups).find((group) => group.id === id);
     const colorOf = (person) => safeColor(person?.color || person?.group_color);
     const canEdit = () => options.canEditColors === true;
+    const canManage = () => (options.canManage ?? options.canEditColors) === true;
     const tracked = (person) => arr(person.track?.segments).some((segment) => segment.kind !== 'gap' && arr(segment.path).length);
     function dayRange(){
       let a = Infinity, b = -Infinity;
@@ -574,7 +638,7 @@
       state.loading = true; state.error = '';
       root.classList.toggle('is-off', !state.day);
       drawState();
-      const params = state.shiftId ? { shift_id:state.shiftId } : { date:state.date };
+      const params = { ...(state.shiftId ? { shift_id:state.shiftId } : { date:state.date }), tz:browserZone() };
       try {
         const data = await load(params);
         if (state.destroyed) return;
@@ -582,7 +646,7 @@
         zone = clean(state.day.timezone);
         if (state.day.date) state.date = clean(state.day.date);
         if (state.shiftId) {
-          const owner = arr(state.day.people).find((person) => arr(person.shifts).some((shift) => shift.id === state.shiftId));
+          const owner = arr(state.day.people).find((person) => arr(person.shifts).some((shift) => shift.focus === true || shift.id === state.shiftId));
           if (owner) { state.filters.person = owner.user_id; state.focus = owner.user_id; state.open = new Set([owner.user_id]); }
           state.shiftId = '';
         }
@@ -608,10 +672,11 @@
           <button type="button" data-jm-day="1" aria-label="${esc(t('next_day', 'Next day'))}"><i class="fas fa-chevron-right"></i></button>
         </div>
         ${!off() ? `${select('person', t('all_people', 'Everyone'), arr(d.people).map((person) => [person.user_id, person.name]))}
-        ${arr(d.groups).length ? select('group', t('all_groups', 'All {groups}', { groups:terms().groups.toLowerCase() }), arr(d.groups).map((group) => [group.id, group.name])) : ''}
+        ${arr(d.groups).length ? select('group', t('all_groups', 'All {groups}', { groups:terms().groups.toLowerCase() }), arr(d.groups).filter((group) => !state.filters.branch || !arr(group.branch_ids).length || arr(group.branch_ids).includes(state.filters.branch)).map((group) => [group.id, group.name])) : ''}
         ${branches.length > 1 ? select('branch', t('all_branches', 'All branches'), branches.map((branch) => [branch.id, branch.name])) : ''}
         ${arr(d.projects).length ? select('project', t('all_projects', 'All projects'), arr(d.projects).map((project) => [project.id, project.title])) : ''}
-        ${any ? `<button type="button" class="jm-clear" data-jm-clear>${esc(t('clear', 'Clear'))}</button>` : ''}` : ''}`;
+        ${any ? `<button type="button" class="jm-clear" data-jm-clear>${esc(t('clear', 'Clear'))}</button>` : ''}` : ''}
+        ${canManage() && state.day && !state.error ? `<button type="button" class="jm-gear" data-jm-settings-open aria-expanded="${!!state.settings}" aria-label="${esc(t('settings', 'Tracking settings'))}" title="${esc(t('settings', 'Tracking settings'))}"><i class="fas fa-gear"></i></button>` : ''}`;
     }
 
     // -- States --
@@ -631,6 +696,17 @@
       el.innerHTML = html;
     }
 
+    // Road matching: lines follow roads once a closed shift is matched; say so, or why it cannot be.
+    function roadsNote(){
+      const snapping = day().tracking?.road_snapping;
+      const state = clean(typeof snapping === 'object' && snapping ? snapping.state : snapping);
+      const snapped = people().some((person) => arr(person.track?.segments).some((segment) => segment.method === 'roads'));
+      if (snapped) return t('roads_on', 'Lines of closed shifts follow the roads.');
+      if (state === 'on') return t('roads_later', 'Lines follow the roads once a shift is closed.');
+      if (state === 'refused' || state === 'no_key') return t('roads_off', 'Lines are not matched to roads: road matching is unavailable.');
+      return '';
+    }
+
     // -- Legend --
     function drawLegend(){
       const el = $('[data-jm-legend]');
@@ -646,11 +722,19 @@
         ${groups.map((group) => `<div class="jm-lg"><span class="jm-swatch${canEdit() ? ' is-edit' : ''}" style="--c:${safeColor(group.color)}"${canEdit() ? ` title="${esc(t('change_color', 'Change the {group} color', { group:terms().group.toLowerCase() }))}"` : ''}>${canEdit() ? `<input type="color" data-jm-group-color="${esc(group.id)}" value="${esc(safeColor(group.color))}" aria-label="${esc(t('color_of', 'Color of {name}', { name:group.name }))}">` : ''}</span><span>${esc(group.name)}</span><span class="jm-shades">${members(group).map((person) => `<i style="--c:${colorOf(person)}" title="${esc(person.name)}"></i>`).join('')}</span></div>`).join('')}
         ${ungrouped.length ? `<div class="jm-lg"><span class="jm-swatch" style="--c:${FALLBACK_COLOR}"></span><span>${esc(t('no_group', 'No {group}', { group:terms().group.toLowerCase() }))}</span><span class="jm-shades">${ungrouped.map((person) => `<i style="--c:${colorOf(person)}" title="${esc(person.name)}"></i>`).join('')}</span></div>` : ''}
         <h4>${esc(t('lines', 'Lines'))}</h4>
-        <div class="jm-lg"><span class="jm-line"></span><span>${esc(day().tracking?.road_snapping === 'google_roads' ? t('line_solid_roads', 'Route from the phone’s readings, along roads') : t('line_solid', 'Route from the phone’s readings'))}</span></div>
+        <div class="jm-lg"><span class="jm-line"></span><span>${esc(t('line_solid', 'Route from the phone’s readings'))}</span></div>
+        ${roadsNote() ? `<div class="jm-lg"><span class="jm-line" style="opacity:.0"></span><span class="jm-hint">${esc(roadsNote())}</span></div>` : ''}
         <div class="jm-lg"><span class="jm-line dashed"></span><span>${esc(t('line_dashed', 'Few readings: joined with a straight line'))}</span></div>
         <div class="jm-lg"><span class="jm-line dotted"></span><span>${esc(t('line_dotted', 'No location: phone off, no signal or permission'))}</span></div>
       </div>`;
       el.open = wasOpen;
+    }
+
+    function droppedNote(person){
+      const accuracy = num(person.track?.dropped?.accuracy), speed = num(person.track?.dropped?.speed);
+      if (!accuracy && !speed) return '';
+      const parts = [accuracy ? t('dropped_accuracy', '{n} too inaccurate', { n:accuracy }) : '', speed ? t('dropped_speed', '{n} impossible jumps', { n:speed }) : ''].filter(Boolean).join(', ');
+      return `<div class="jm-dropped"><i class="fas fa-filter"></i>${esc(t('dropped', 'Readings left out: {list}', { list:parts }))}</div>`;
     }
 
     // -- Panel --
@@ -683,10 +767,11 @@
           </button>
           <div class="jm-person-body"${open ? '' : ' hidden'}>
             ${permissionNote}
+            ${droppedNote(person)}
             ${rows.length ? `<ol class="jm-tl">${rows.map((row, index) => `<li class="jm-row ${esc(row.kind)} ${esc(row.tone || '')}" data-jm-row="${esc(person.user_id)}:${index}" tabindex="0">
               <time>${esc(timeLabel(row.at))}</time>
               <span class="jm-row-icon"><i class="fas ${esc(row.icon)}"></i></span>
-              <span class="jm-row-text">${esc(row.text)}${row.duration ? `<span class="jm-row-side">${esc(durationLabel(row.duration))}</span>` : ''}${row.detail ? `<span class="jm-row-side">${esc(row.detail)}</span>` : ''}${row.link ? `<a href="${esc(row.link.url)}" data-jm-link>${esc(row.link.label)}</a>` : ''}${row.note ? `<small>${esc(row.note)}</small>` : ''}</span>
+              <span class="jm-row-text">${esc(row.text)}${row.duration ? `<span class="jm-row-side">${esc(durationLabel(row.duration))}</span>` : ''}${row.detail ? `<span class="jm-row-side">${esc(row.detail)}</span>` : ''}${linkHtml(row.link)}${row.note ? `<small>${esc(row.note)}</small>` : ''}</span>
             </li>`).join('')}</ol>` : `<div class="jm-empty-person">${esc(t('no_shift', 'No shift on this day.'))}</div>`}
           </div>
         </section>`;
@@ -1006,14 +1091,14 @@
         }).join('');
         const happened = people().flatMap((person) => arr(person.events).filter((event) => finite(event.lat) && finite(event.lng) && haversine([item.lat, item.lng], [Number(event.lat), Number(event.lng)]) <= Math.max(60, num(project.geofence_m)) * 1.5).map((event) => ({ person, event }))).sort((a, b) => ms(a.event.at) - ms(b.event.at));
         const events = happened.map(({ person, event }) => `<li><span class="jm-av" style="--c:${colorOf(person)}">${esc(person.initials || '')}</span><span>${esc(clean(event.label) || eventOf(event.kind).label())}</span><em>${esc(timeLabel(event.at))}</em></li>`).join('');
-        openCard(item.lat, item.lng, `<h3>${esc(project.title)}</h3><p class="jm-meta">${esc(project.address || '')}${num(project.geofence_m) ? ` · ${esc(t('geofence', 'Arrival circle {m}', { m:distanceLabel(project.geofence_m, true) }))}` : ''}</p>${lines ? `<ul>${lines}</ul>` : ''}${events ? `<p class="jm-meta" style="margin-top:8px">${esc(t('happened_here', 'Here today'))}</p><ul>${events}</ul>` : ''}${project.url ? `<p><a href="${esc(project.url)}" data-jm-link>${esc(t('open_project', 'Open project'))}</a></p>` : ''}`, '#101828');
+        openCard(item.lat, item.lng, `<h3>${esc(project.title)}</h3><p class="jm-meta">${esc(project.address || '')}${num(project.geofence_m) ? ` · ${esc(t('geofence', 'Arrival circle {m}', { m:distanceLabel(project.geofence_m, true) }))}` : ''}</p>${lines ? `<ul>${lines}</ul>` : ''}${events ? `<p class="jm-meta" style="margin-top:8px">${esc(t('happened_here', 'Here today'))}</p><ul>${events}</ul>` : ''}<p>${linkHtml(projectLink(project, t('open_project', 'Open project')))}</p>`, '#101828');
         return;
       }
       const person = item.person;
       if (item.group === 'stop') {
         const stop = item.stop;
         const receipts = arr(person.receipts).filter((receipt) => receipt.stop_id === stop.id);
-        openCard(item.lat, item.lng, `<h3>${esc(clean(stop.place?.label) || t('stop', 'Stop'))}</h3><p class="jm-meta">${esc(person.name)} · ${esc(timeLabel(stop.arrived_at))}–${esc(timeLabel(stop.left_at))} · ${esc(durationLabel(stop.duration_s ?? (ms(stop.left_at) - ms(stop.arrived_at)) / 1000))}</p>${receipts.map((receipt) => `<p><i class="fas fa-receipt"></i> ${esc(t('tl_receipt', 'Bought materials at {vendor}, {time}, {total}', { vendor:clean(receipt.vendor) || t('supplier', 'a supplier'), time:timeLabel(receipt.at), total:money(receipt.total_cents) }))}${receipt.url ? ` <a href="${esc(receipt.url)}" data-jm-link>${esc(t('open_receipt', 'Receipt'))}</a>` : ''}</p>`).join('')}`, colorOf(person));
+        openCard(item.lat, item.lng, `<h3>${esc(clean(stop.place?.label) || t('stop', 'Stop'))}</h3><p class="jm-meta">${esc(person.name)} · ${esc(timeLabel(stop.arrived_at))}–${esc(timeLabel(stop.left_at))} · ${esc(durationLabel(stop.duration_s ?? (ms(stop.left_at) - ms(stop.arrived_at)) / 1000))}</p>${receipts.map((receipt) => `<p><i class="fas fa-receipt"></i> ${esc(t('tl_receipt', 'Bought materials at {vendor}, {time}, {total}', { vendor:clean(receipt.vendor) || t('supplier', 'a supplier'), time:timeLabel(receipt.at), total:money(receipt.total_cents) }))} ${linkHtml(receiptLink(receipt.id, receipt.project_id, receipt.url, t('open_receipt', 'Receipt')))}${receiptTimeNote(receipt) ? `<br><small class="jm-meta">${esc(receiptTimeNote(receipt))}</small>` : ''}</p>`).join('')}`, colorOf(person));
         return;
       }
       if (item.group === 'event') {
@@ -1021,7 +1106,7 @@
         const kind = eventOf(event.kind);
         const project = arr(day().projects).find((entry) => entry.id === event.project_id);
         if (num(event.acc) && state.map) state.overlays.accuracy = new window.google.maps.Circle({ map:state.map, center:{ lat:item.lat, lng:item.lng }, radius:num(event.acc), strokeColor:colorOf(person), strokeOpacity:.7, strokeWeight:1.5, fillColor:colorOf(person), fillOpacity:.12, clickable:false, zIndex:50 });
-        openCard(item.lat, item.lng, `<h3><i class="fas ${kind.icon}"></i> ${esc(clean(event.label) || kind.label())}</h3><p class="jm-meta">${esc(person.name)} · ${esc(timeLabel(event.at))}${project ? ` · ${esc(project.title)}` : ''}</p><p>${esc((LOCATED[event.located] || LOCATED.device)(event.acc))}</p>${event.ref?.url ? `<p><a href="${esc(event.ref.url)}" data-jm-link>${esc(t('open', 'Open'))}</a></p>` : ''}`, colorOf(person));
+        openCard(item.lat, item.lng, `<h3><i class="fas ${kind.icon}"></i> ${esc(clean(event.label) || kind.label())}</h3><p class="jm-meta">${esc(person.name)} · ${esc(timeLabel(event.at))}${project ? ` · ${esc(project.title)}` : ''}</p><p>${esc(locatedText(event))}</p>${event.ref?.type === 'receipt' ? `<p>${linkHtml(receiptLink(event.ref.id, event.project_id, event.ref.url, t('open_receipt', 'Receipt')))}</p>` : event.ref?.url ? `<p>${linkHtml({ url:event.ref.url, label:t('open', 'Open') })}</p>` : ''}`, colorOf(person));
         return;
       }
       if (item.group === 'who') {
@@ -1094,8 +1179,18 @@
       const target = event.target;
       if (event.currentTarget === root && state.layer?.div?.contains(target)) return;
       const link = target.closest('[data-jm-link]');
-      if (link && typeof options.onOpen === 'function') { event.preventDefault(); options.onOpen(link.getAttribute('href')); return; }
+      if (link && typeof options.onOpen === 'function') { event.preventDefault(); options.onOpen({ type:'url', url:link.getAttribute('href') }); return; }
       if (link) return;
+      const opener = target.closest('[data-jm-open]');
+      if (opener) {
+        const [type, id, projectId] = opener.dataset.jmOpen.split(':');
+        const what = { type, id, project_id:projectId || '' };
+        if (typeof options.onOpen === 'function' && options.onOpen(what) !== false) return;
+        openTarget(what);
+        return;
+      }
+      if (target.closest('[data-jm-settings-open]')) { toggleSettings(); return; }
+      if (target.closest('[data-jm-settings-cancel]')) { toggleSettings(false); return; }
       const dayStep = target.closest('[data-jm-day]');
       if (dayStep) { state.date = shiftDay(state.date, Number(dayStep.dataset.jmDay)); reload(); return; }
       if (target.closest('[data-jm-clear]')) { state.filters = { person:'', group:'', branch:'', project:'' }; state.focus = ''; drawAll({ fit:true }); return; }
@@ -1120,6 +1215,87 @@
       const marker = target.closest('[data-jm-marker]');
       if (marker) { event.stopPropagation(); const id = marker.dataset.jmMarker; if (id.startsWith('w:') || id.startsWith('s:') || id.startsWith('e:')) { const person = id.split(':')[1]; if (state.focus !== person) { state.focus = person; state.open.add(person); drawPanel(); drawTracks(); } } openMarker(id); }
     }
+    // -- Settings: what is recorded, kept and left out (GET/PUT …/tracking/settings) --
+    const toUnit = (m, short = true) => useMiles() ? Math.round(m * 3.28084) : Math.round(m);
+    const fromUnit = (v) => useMiles() ? Math.round(num(v) / 3.28084) : Math.round(num(v));
+    const unitName = () => useMiles() ? t('unit_ft', 'feet') : t('unit_m', 'meters');
+    async function toggleSettings(open = !state.settings){
+      const el = $('[data-jm-settings]');
+      if (!open) { state.settings = null; el.hidden = true; el.innerHTML = ''; drawToolbar(); return; }
+      state.settings = { loading:true, error:'' };
+      drawToolbar(); drawSettings();
+      try {
+        const data = await settingsApi();
+        if (state.destroyed || !state.settings) return;
+        state.settings = { value:data.settings || {}, error:'' };
+      } catch (error) { if (!state.settings) return; state.settings = { error:clean(error?.message) || t('settings_failed', 'The settings could not be loaded.') }; }
+      drawSettings();
+    }
+    function drawSettings(){
+      const el = $('[data-jm-settings]');
+      const s = state.settings;
+      if (!s) { el.hidden = true; return; }
+      el.hidden = false;
+      const head = `<h3>${esc(t('settings', 'Tracking settings'))}</h3>`;
+      if (s.loading || !s.value) { el.innerHTML = `<form>${head}<p>${s.error ? `<span class="jm-error">${esc(s.error)}</span>` : esc(t('loading_settings', 'Loading…'))}</p><div class="jm-actions"><button type="button" data-jm-settings-cancel>${esc(t('close', 'Close'))}</button></div></form>`; return; }
+      const v = s.value, sampling = v.sampling || {};
+      const excluded = new Set(arr(v.excluded_user_ids));
+      const everyone = arr(day().people);
+      const others = [...excluded].filter((id) => !everyone.some((person) => person.user_id === id)).length;
+      const field = (name, label, value, min, max, hint = '') => `<label>${esc(label)}<input type="number" name="${name}" value="${esc(value)}" min="${min}" max="${max}" step="1" required>${hint ? `<small>${esc(hint)}</small>` : ''}</label>`;
+      el.innerHTML = `<form data-jm-settings-form novalidate>${head}
+        ${field('retention_days', t('set_retention', 'Keep location history (days)'), v.retention_days, 7, 730, t('set_retention_hint', 'Older readings are deleted every night.'))}
+        ${field('geofence_m', t('set_geofence', 'Arrival circle around a project ({unit})', { unit:unitName() }), toUnit(v.geofence_m), toUnit(30), toUnit(2000), t('set_geofence_hint', 'Inside it, someone counts as at the project.'))}
+        <label class="jm-check"><input type="checkbox" name="record_breaks"${v.record_breaks ? ' checked' : ''}><span>${esc(t('set_breaks', 'Record location during breaks'))}</span></label>
+        ${everyone.length || others ? `<fieldset><legend>${esc(t('set_excluded', 'Never record'))}</legend>
+          ${everyone.map((person) => `<label class="jm-check"><input type="checkbox" name="excluded" value="${esc(person.user_id)}"${excluded.has(person.user_id) ? ' checked' : ''}><span>${esc(person.name)}</span></label>`).join('')}
+          ${others ? `<span class="jm-hint">${esc(t('set_excluded_more', 'And {n} more not on this day.', { n:others }))}</span>` : ''}
+          <span class="jm-hint">${esc(t('set_excluded_hint', 'Their phone records nothing, even while they are clocked in.'))}</span></fieldset>` : ''}
+        <details><summary>${esc(t('set_phone', 'How often the phone reads its location'))}</summary>
+          <div class="jm-two">
+            ${field('moving_interval_s', t('set_moving', 'Moving: every (seconds)'), sampling.moving_interval_s, 5, 600)}
+            ${field('still_interval_s', t('set_still', 'Still: every (seconds)'), sampling.still_interval_s, 30, 3600)}
+            ${field('distance_filter_m', t('set_distance', 'Or after moving ({unit})', { unit:unitName() }), toUnit(sampling.distance_filter_m), toUnit(5), toUnit(500))}
+            ${field('max_accuracy_m', t('set_accuracy', 'Ignore readings worse than ({unit})', { unit:unitName() }), toUnit(sampling.max_accuracy_m), toUnit(10), toUnit(1000))}
+          </div>
+          <span class="jm-hint">${esc(t('set_phone_hint', 'More often is more exact and uses more battery.'))}</span>
+        </details>
+        <span class="jm-error" data-jm-settings-error role="alert"></span>
+        <div class="jm-actions"><button type="button" data-jm-settings-cancel>${esc(t('cancel', 'Cancel'))}</button><button type="submit"${s.saving ? ' disabled' : ''}>${esc(s.saving ? t('saving', 'Saving…') : t('save', 'Save'))}</button></div>
+      </form>`;
+    }
+    function showError(){
+      const s = state.settings, el = $('[data-jm-settings]');
+      const error = el.querySelector('[data-jm-settings-error]'), submit = el.querySelector('button[type=submit]');
+      if (error) error.textContent = s?.error || '';
+      if (submit) { submit.disabled = !!s?.saving; submit.textContent = s?.saving ? t('saving', 'Saving…') : t('save', 'Save'); }
+    }
+    async function saveSettings(form){
+      const s = state.settings;
+      if (!s?.value || s.saving) return;
+      const value = (name) => form.elements[name]?.value;
+      const keep = arr(s.value.excluded_user_ids).filter((id) => !arr(day().people).some((person) => person.user_id === id));
+      const body = {
+        retention_days:Math.round(num(value('retention_days'))), geofence_m:fromUnit(value('geofence_m')), record_breaks:!!form.elements.record_breaks?.checked,
+        excluded_user_ids:[...keep, ...[...form.querySelectorAll('input[name=excluded]:checked')].map((input) => input.value)],
+        sampling:{ moving_interval_s:Math.round(num(value('moving_interval_s'))), still_interval_s:Math.round(num(value('still_interval_s'))), distance_filter_m:fromUnit(value('distance_filter_m')), max_accuracy_m:fromUnit(value('max_accuracy_m')) }
+      };
+      const bad = [...form.querySelectorAll('input[type=number]')].find((input) => { const n = num(input.value); return !input.value || n < num(input.min) || n > num(input.max); });
+      if (bad) { s.error = t('set_invalid', '{field}: enter a number from {min} to {max}.', { field:clean(bad.closest('label')?.firstChild?.textContent), min:bad.min, max:bad.max }); showError(); return; }
+      s.saving = true; s.error = ''; showError();
+      try {
+        await settingsApi(body);
+        if (state.destroyed) return;
+        toggleSettings(false);
+        reload();
+      } catch (error) {
+        if (!state.settings) return;
+        s.saving = false; s.error = clean(error?.message) || t('settings_save_failed', 'The settings were not saved.');
+        showError();
+      }
+    }
+    function onSubmit(event){ if (event.target.matches('[data-jm-settings-form]')) { event.preventDefault(); saveSettings(event.target); } }
+
     function onChange(event){
       const target = event.target;
       if (target.matches('[data-jm-date]')) { if (/^\d{4}-\d{2}-\d{2}$/.test(target.value)) { state.date = target.value; reload(); } return; }
@@ -1158,6 +1334,7 @@
     root.addEventListener('change', onChange);
     root.addEventListener('input', onInput);
     root.addEventListener('keydown', onKey);
+    root.addEventListener('submit', onSubmit);
     document.addEventListener('visibilitychange', onVisibility);
 
     reload();
@@ -1166,7 +1343,7 @@
         state.destroyed = true; stop();
         clearOverlays();
         state.layer?.setMap?.(null);
-        root.removeEventListener('click', onClick); root.removeEventListener('change', onChange); root.removeEventListener('input', onInput); root.removeEventListener('keydown', onKey);
+        root.removeEventListener('click', onClick); root.removeEventListener('change', onChange); root.removeEventListener('input', onInput); root.removeEventListener('keydown', onKey); root.removeEventListener('submit', onSubmit);
         document.removeEventListener('visibilitychange', onVisibility);
         host.replaceChildren();
       },

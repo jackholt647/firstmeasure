@@ -92,8 +92,8 @@ const ana = {
   events:[
     ev('e_ana_1', 'clock_in', '07:02', SHOP, { label:'Clocked in' }),
     ev('e_ana_2', 'visit_start', '07:26', P1, { label:'Arrived at 14 Maple St', project_id:'p_maple' }),
-    ev('e_ana_3', 'checklist', '08:10', P1, { label:'Safety checklist done', project_id:'p_maple', ref:{ type:'checklist', id:'cl_1', url:'#checklist/cl_1' } }),
-    ev('e_ana_4', 'photo', '09:42', P1, { label:'4 photos: tear-off', project_id:'p_maple', ref:{ type:'photo', id:'ph_1', url:'#photos/ph_1' } }),
+    ev('e_ana_3', 'checklist', '08:10', P1, { label:'Safety checklist done', project_id:'p_maple' }),
+    ev('e_ana_4', 'photo', '09:42', P1, { label:'4 photos: tear-off', project_id:'p_maple' }),
     ev('e_ana_5', 'break_start', '12:00', P1, { label:'Started a break' }),
     ev('e_ana_6', 'break_end', '12:30', P1, { label:'Ended the break' }),
     ev('e_ana_7', 'task', '14:55', P1, { label:'Task done: dry-in', project_id:'p_maple' }),
@@ -133,15 +133,15 @@ const ben = {
     ev('e_ben_1', 'clock_in', '07:01', SHOP, { label:'Clocked in' }),
     ev('e_ben_2', 'visit_start', '07:26', P1, { label:'Arrived at 14 Maple St', project_id:'p_maple' }),
     ev('e_ben_3', 'visit_stop', '10:15', P1, { label:'Left 14 Maple St', project_id:'p_maple' }),
-    ev('e_ben_4', 'receipt', '10:42', DEPOT, { label:'Bought materials at Home Depot', acc:14, ref:{ type:'receipt', id:'rc_ben_1', url:'#receipts/rc_ben_1' } }),
+    ev('e_ben_4', 'receipt', '10:42', DEPOT, { label:'Bought materials at Home Depot', acc:14, located:'breadcrumb', project_id:'p_maple', ref:{ type:'receipt', id:'rc_ben_1', url:null } }),
     ev('e_ben_5', 'visit_start', '11:05', P1, { label:'Arrived at 14 Maple St', project_id:'p_maple' }),
     ev('e_ben_6', 'break_start', '12:05', P1, { label:'Started a break' }),
     ev('e_ben_7', 'break_end', '12:35', P1, { label:'Ended the break' }),
-    ev('e_ben_8', 'note', '13:20', P1, { label:'Note: rotten decking on the north side', project_id:'p_maple', located:'breadcrumb', acc:22 }),
+    ev('e_ben_8', 'note', '13:20', P1, { label:'Note: rotten decking on the north side', project_id:'p_maple', located:'breadcrumb', acc:22, offset_s:140 }),
     ev('e_ben_9', 'visit_stop', '15:31', P1, { label:'Left 14 Maple St', project_id:'p_maple' }),
     ev('e_ben_10', 'clock_out', '16:00', SHOP, { label:'Clocked out' })
   ],
-  receipts:[{ id:'rc_ben_1', at:iso('10:42'), vendor:'Home Depot', total_cents:18420, lat:DEPOT.lat, lng:DEPOT.lng, stop_id:'st_ben_3', url:'#receipts/rc_ben_1' }]
+  receipts:[{ id:'rc_ben_1', at:iso('10:42'), vendor:'Home Depot', total_cents:18420, lat:DEPOT.lat, lng:DEPOT.lng, stop_id:'st_ben_3', time_from:'printed', currency:'USD', project_id:'p_maple', url:null }]
 };
 
 // ---- Carla: background location denied, so only while the app is open --------------------------------------
@@ -165,7 +165,7 @@ const carla = {
   events:[
     ev('e_carla_1', 'clock_in', '07:00', SHOP, { label:'Clocked in', acc:11 }),
     ev('e_carla_2', 'permission', '07:13', { lat:35.80100, lng:-78.66400 }, { label:'Background location denied', located:'breadcrumb', acc:35 }),
-    ev('e_carla_3', 'photo', '11:40', P1, { label:'2 photos: flashing', project_id:'p_maple', ref:{ type:'photo', id:'ph_2', url:'#photos/ph_2' } }),
+    ev('e_carla_3', 'photo', '11:40', P1, { label:'2 photos: flashing', project_id:'p_maple' }),
     { id:'e_carla_4', kind:'clock_out', at:iso('15:54'), lat:P1.lat, lng:P1.lng, acc:150, located:'project', label:'Clocked out', project_id:'p_maple' }
   ],
   receipts:[]
@@ -203,7 +203,7 @@ const dev = {
   events:[
     ev('e_dev_1', 'clock_in', '07:30', SHOP, { label:'Clocked in' }),
     ev('e_dev_2', 'visit_start', '07:55', P2, { label:'Arrived at 22 Oak Rd', project_id:'p_oak' }),
-    ev('e_dev_3', 'payment', '10:48', P2, { label:'Collected a payment: $1,250.00', project_id:'p_oak', ref:{ type:'payment', id:'pay_1', url:'#payments/pay_1' } }),
+    ev('e_dev_3', 'payment', '10:48', P2, { label:'Collected a payment: $1,250.00', project_id:'p_oak' }),
     ev('e_dev_4', 'visit_stop', '11:00', P2, { label:'Left 22 Oak Rd', project_id:'p_oak' }),
     ev('e_dev_5', 'visit_start', '11:27', P3, { label:'Arrived at 5 Birch Ln', project_id:'p_birch' }),
     ev('e_dev_6', 'break_start', '12:00', P3, { label:'Started a break' }),
@@ -227,7 +227,7 @@ const eli = {
   visits:[],
   events:[
     { id:'e_eli_1', kind:'clock_in', at:iso('07:31'), lat:null, lng:null, acc:null, located:'none', label:'Clocked in' },
-    { id:'e_eli_2', kind:'photo', at:iso('09:15'), lat:P2.lat, lng:P2.lng, acc:150, located:'project', label:'3 photos: gutters before', project_id:'p_oak', ref:{ type:'photo', id:'ph_3', url:'#photos/ph_3' } },
+    { id:'e_eli_2', kind:'photo', at:iso('09:15'), lat:P2.lat, lng:P2.lng, acc:150, located:'project', label:'3 photos: gutters before', project_id:'p_oak' },
     { id:'e_eli_3', kind:'clock_out', at:iso('15:36'), lat:null, lng:null, acc:null, located:'none', label:'Clocked out' }
   ],
   receipts:[]
@@ -236,19 +236,27 @@ const eli = {
 export const trackingDay = {
   ok:true, date:DATE, timezone:'America/New_York',
   terms:{ group:'Crew', groups:'Crews' },
-  tracking:{ enabled:true, retention_days:90, road_snapping:'google_roads' },
+  tracking:{ enabled:true, retention_days:90, geofence_m:150, road_snapping:{ provider:'google_roads', state:'on' } },
   groups:[
-    { id:'g_roof', name:'Roofing A', color:'#2563eb', member_user_ids:['u_ana', 'u_ben', 'u_carla'] },
-    { id:'g_gut', name:'Gutters', color:'#16a34a', member_user_ids:['u_dev', 'u_eli'] }
+    { id:'g_roof', name:'Roofing A', color:'#2563eb', type_id:'gt_crew', member_user_ids:['u_ana', 'u_ben', 'u_carla'], branch_ids:['b_raleigh'] },
+    { id:'g_gut', name:'Gutters', color:'#16a34a', type_id:'gt_crew', member_user_ids:['u_dev', 'u_eli'], branch_ids:['b_raleigh'] }
   ],
   branches:[{ id:'b_raleigh', name:'Raleigh' }, { id:'b_durham', name:'Durham' }],
   projects:[
-    { id:'p_maple', title:'14 Maple St', address:'14 Maple St, Raleigh, NC', lat:P1.lat, lng:P1.lng, geofence_m:150, assigned_user_ids:['u_ana', 'u_ben', 'u_carla'], url:'#projects/p_maple' },
-    { id:'p_oak', title:'22 Oak Rd', address:'22 Oak Rd, Raleigh, NC', lat:P2.lat, lng:P2.lng, geofence_m:150, assigned_user_ids:['u_dev', 'u_eli'], url:'#projects/p_oak' },
-    { id:'p_birch', title:'5 Birch Ln', address:'5 Birch Ln, Raleigh, NC', lat:P3.lat, lng:P3.lng, geofence_m:120, assigned_user_ids:['u_dev', 'u_eli'], url:'#projects/p_birch' }
+    { id:'p_maple', title:'14 Maple St', address:'14 Maple St, Raleigh, NC', lat:P1.lat, lng:P1.lng, geofence_m:150, assigned_user_ids:['u_ana', 'u_ben', 'u_carla'], branch_id:'b_raleigh', url:null },
+    { id:'p_oak', title:'22 Oak Rd', address:'22 Oak Rd, Raleigh, NC', lat:P2.lat, lng:P2.lng, geofence_m:150, assigned_user_ids:['u_dev', 'u_eli'], branch_id:'b_raleigh', url:null },
+    { id:'p_birch', title:'5 Birch Ln', address:'5 Birch Ln, Raleigh, NC', lat:P3.lat, lng:P3.lng, geofence_m:120, assigned_user_ids:['u_dev', 'u_eli'], branch_id:'b_raleigh', url:null }
   ],
-  people:[ana, ben, carla, dev, eli]
+  people:[ana, ben, carla, dev, eli].map(asServed)
 };
+
+// What the server adds to every person (assignee-tracking/service.ts buildTrackingDay).
+function asServed(person){
+  const dropped = { u_ana:{ accuracy:3, speed:0 }, u_ben:{ accuracy:1, speed:1 }, u_carla:{ accuracy:6, speed:0 } }[person.user_id] || { accuracy:0, speed:0 };
+  return { ...person, branch_ids:person.branch_id ? [person.branch_id] : [],
+    shifts:person.shifts.map((shift) => ({ ...shift, active:!shift.clocked_out_at, project_id:shift.project_id || '', focus:false })),
+    track:{ ...person.track, dropped } };
+}
 
 if (String(process.argv[1] || '').replaceAll('\\', '/').endsWith('tests/fixtures/tracking-day.mjs')) {
   process.stdout.write(`${JSON.stringify(trackingDay, null, 1)}\n`);

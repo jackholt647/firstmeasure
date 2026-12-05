@@ -9,26 +9,38 @@
  "tracking": {
   "enabled": true,
   "retention_days": 90,
-  "road_snapping": "google_roads"
+  "geofence_m": 150,
+  "road_snapping": {
+   "provider": "google_roads",
+   "state": "on"
+  }
  },
  "groups": [
   {
    "id": "g_roof",
    "name": "Roofing A",
    "color": "#2563eb",
+   "type_id": "gt_crew",
    "member_user_ids": [
     "u_ana",
     "u_ben",
     "u_carla"
+   ],
+   "branch_ids": [
+    "b_raleigh"
    ]
   },
   {
    "id": "g_gut",
    "name": "Gutters",
    "color": "#16a34a",
+   "type_id": "gt_crew",
    "member_user_ids": [
     "u_dev",
     "u_eli"
+   ],
+   "branch_ids": [
+    "b_raleigh"
    ]
   }
  ],
@@ -55,7 +67,8 @@
     "u_ben",
     "u_carla"
    ],
-   "url": "#projects/p_maple"
+   "branch_id": "b_raleigh",
+   "url": null
   },
   {
    "id": "p_oak",
@@ -68,7 +81,8 @@
     "u_dev",
     "u_eli"
    ],
-   "url": "#projects/p_oak"
+   "branch_id": "b_raleigh",
+   "url": null
   },
   {
    "id": "p_birch",
@@ -81,7 +95,8 @@
     "u_dev",
     "u_eli"
    ],
-   "url": "#projects/p_birch"
+   "branch_id": "b_raleigh",
+   "url": null
   }
  ],
  "people": [
@@ -123,7 +138,10 @@
        "start": "2026-12-04T17:00:00.000Z",
        "end": "2026-12-04T17:30:00.000Z"
       }
-     ]
+     ],
+     "active": false,
+     "project_id": "",
+     "focus": false
     }
    ],
    "track": {
@@ -1587,7 +1605,11 @@
        ]
       ]
      }
-    ]
+    ],
+    "dropped": {
+     "accuracy": 3,
+     "speed": 0
+    }
    },
    "stops": [
     {
@@ -1670,12 +1692,7 @@
      "acc": 8,
      "located": "device",
      "label": "Safety checklist done",
-     "project_id": "p_maple",
-     "ref": {
-      "type": "checklist",
-      "id": "cl_1",
-      "url": "#checklist/cl_1"
-     }
+     "project_id": "p_maple"
     },
     {
      "id": "e_ana_4",
@@ -1686,12 +1703,7 @@
      "acc": 8,
      "located": "device",
      "label": "4 photos: tear-off",
-     "project_id": "p_maple",
-     "ref": {
-      "type": "photo",
-      "id": "ph_1",
-      "url": "#photos/ph_1"
-     }
+     "project_id": "p_maple"
     },
     {
      "id": "e_ana_5",
@@ -1746,7 +1758,10 @@
      "label": "Clocked out"
     }
    ],
-   "receipts": []
+   "receipts": [],
+   "branch_ids": [
+    "b_raleigh"
+   ]
   },
   {
    "user_id": "u_ben",
@@ -1786,7 +1801,10 @@
        "start": "2026-12-04T17:05:00.000Z",
        "end": "2026-12-04T17:35:00.000Z"
       }
-     ]
+     ],
+     "active": false,
+     "project_id": "",
+     "focus": false
     }
    ],
    "track": {
@@ -3602,7 +3620,11 @@
        ]
       ]
      }
-    ]
+    ],
+    "dropped": {
+     "accuracy": 1,
+     "speed": 1
+    }
    },
    "stops": [
     {
@@ -3728,12 +3750,13 @@
      "lat": 35.811975,
      "lng": -78.704984,
      "acc": 14,
-     "located": "device",
+     "located": "breadcrumb",
      "label": "Bought materials at Home Depot",
+     "project_id": "p_maple",
      "ref": {
       "type": "receipt",
       "id": "rc_ben_1",
-      "url": "#receipts/rc_ben_1"
+      "url": null
      }
     },
     {
@@ -3776,7 +3799,8 @@
      "acc": 22,
      "located": "breadcrumb",
      "label": "Note: rotten decking on the north side",
-     "project_id": "p_maple"
+     "project_id": "p_maple",
+     "offset_s": 140
     },
     {
      "id": "e_ben_9",
@@ -3809,8 +3833,14 @@
      "lat": 35.812,
      "lng": -78.705,
      "stop_id": "st_ben_3",
-     "url": "#receipts/rc_ben_1"
+     "time_from": "printed",
+     "currency": "USD",
+     "project_id": "p_maple",
+     "url": null
     }
+   ],
+   "branch_ids": [
+    "b_raleigh"
    ]
   },
   {
@@ -3855,7 +3885,10 @@
      "id": "time_shift_carla_1204",
      "clocked_in_at": "2026-12-04T12:00:00.000Z",
      "clocked_out_at": "2026-12-04T20:54:00.000Z",
-     "breaks": []
+     "breaks": [],
+     "active": false,
+     "project_id": "",
+     "focus": false
     }
    ],
    "track": {
@@ -4016,7 +4049,11 @@
        ]
       ]
      }
-    ]
+    ],
+    "dropped": {
+     "accuracy": 6,
+     "speed": 0
+    }
    },
    "stops": [
     {
@@ -4072,12 +4109,7 @@
      "acc": 8,
      "located": "device",
      "label": "2 photos: flashing",
-     "project_id": "p_maple",
-     "ref": {
-      "type": "photo",
-      "id": "ph_2",
-      "url": "#photos/ph_2"
-     }
+     "project_id": "p_maple"
     },
     {
      "id": "e_carla_4",
@@ -4091,7 +4123,10 @@
      "project_id": "p_maple"
     }
    ],
-   "receipts": []
+   "receipts": [],
+   "branch_ids": [
+    "b_raleigh"
+   ]
   },
   {
    "user_id": "u_dev",
@@ -4145,7 +4180,10 @@
        "start": "2026-12-04T17:00:00.000Z",
        "end": "2026-12-04T17:20:00.000Z"
       }
-     ]
+     ],
+     "active": false,
+     "project_id": "",
+     "focus": false
     }
    ],
    "track": {
@@ -6206,7 +6244,11 @@
        ]
       ]
      }
-    ]
+    ],
+    "dropped": {
+     "accuracy": 0,
+     "speed": 0
+    }
    },
    "stops": [
     {
@@ -6309,12 +6351,7 @@
      "acc": 8,
      "located": "device",
      "label": "Collected a payment: $1,250.00",
-     "project_id": "p_oak",
-     "ref": {
-      "type": "payment",
-      "id": "pay_1",
-      "url": "#payments/pay_1"
-     }
+     "project_id": "p_oak"
     },
     {
      "id": "e_dev_4",
@@ -6400,7 +6437,10 @@
      "label": "Clocked out"
     }
    ],
-   "receipts": []
+   "receipts": [],
+   "branch_ids": [
+    "b_raleigh"
+   ]
   },
   {
    "user_id": "u_eli",
@@ -6430,7 +6470,10 @@
        "start": "2026-12-04T17:00:00.000Z",
        "end": "2026-12-04T17:30:00.000Z"
       }
-     ]
+     ],
+     "active": false,
+     "project_id": "",
+     "focus": false
     }
    ],
    "track": {
@@ -6438,7 +6481,11 @@
     "moving_s": 0,
     "raw_points": 0,
     "kept_points": 0,
-    "segments": []
+    "segments": [],
+    "dropped": {
+     "accuracy": 0,
+     "speed": 0
+    }
    },
    "stops": [],
    "visits": [],
@@ -6462,12 +6509,7 @@
      "acc": 150,
      "located": "project",
      "label": "3 photos: gutters before",
-     "project_id": "p_oak",
-     "ref": {
-      "type": "photo",
-      "id": "ph_3",
-      "url": "#photos/ph_3"
-     }
+     "project_id": "p_oak"
     },
     {
      "id": "e_eli_3",
@@ -6480,7 +6522,10 @@
      "label": "Clocked out"
     }
    ],
-   "receipts": []
+   "receipts": [],
+   "branch_ids": [
+    "b_raleigh"
+   ]
   }
  ]
 }
