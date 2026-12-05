@@ -941,7 +941,8 @@
         for (const event of arr(person.events)) add(event.lat, event.lng);
       }
       for (const project of arr(day().projects)) if (!state.focus && (!state.filters.project || project.id === state.filters.project) && projectVisible(project)) add(project.lat, project.lng);
-      if (!any) return;
+      // Nothing to show: open on where the organization works, not the whole continent.
+      if (!any) { const area = day().area; if (finite(area?.lat) && finite(area?.lng)) { state.map.setCenter({ lat:Number(area.lat), lng:Number(area.lng) }); state.map.setZoom(11); } return; }
       const wide = root.getBoundingClientRect().width > 760;
       const stage = $('.jm-stage').getBoundingClientRect().height || 400;
       // Below the scrubber, and on a narrow container above the timeline sheet, which covers the bottom of the map.
