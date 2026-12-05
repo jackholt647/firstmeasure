@@ -1052,7 +1052,7 @@
       .ct-shell{font-family:inherit;height:100%;min-height:0;display:flex;flex-direction:column;background:transparent;color:#101828;max-width:1500px;margin:0 auto;width:100%}
       .ct-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 0 14px;border:0;background:transparent}
       .ct-title{min-width:0;display:flex;align-items:center;gap:11px}
-      .ct-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+      .ct-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
       .ct-title>div{display:grid;gap:2px}
       .ct-title h2{margin:0;color:#101828;font-size:18px;font-weight:1000;letter-spacing:0;line-height:1.2}
       .ct-title span{font-size:12px;font-weight:400;color:#667085;white-space:nowrap}
