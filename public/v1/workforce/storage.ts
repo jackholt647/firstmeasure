@@ -251,8 +251,9 @@ async function initializeSchema(db: SqlStore) {
   await initializeWorkforceExtensions(db);
 }
 
-export async function withWorkforceTransaction<T>(operation: (db: SqlStore) => T | Promise<T>) {
-  return (await getWorkforceDatabase().transaction(operation));
+/** lockKey: the organization the work belongs to (see lockStore in platform/sql_store.ts). */
+export async function withWorkforceTransaction<T>(operation: (db: SqlStore) => T | Promise<T>, lockKey: string) {
+  return (await getWorkforceDatabase().transaction(operation, lockKey));
 }
 
 function mergedTerminology(value: unknown) {
@@ -401,7 +402,7 @@ export async function setResourceGroupKindMemberRoles(orgIdValue: string, kindId
     const kinds = current.resource_group_kinds.map((definition) => (cleanText(definition.id) === kindId ? { ...definition, member_role_ids: roleIds(roleIdsValue) } : definition));
     (await db.prepare("UPDATE workforce_configuration SET resource_group_kinds_json=?, revision=revision+1, updated_at=? WHERE organization_id=?").run(json(kinds), nowIso(), orgId));
     return configurationView((await db.prepare("SELECT * FROM workforce_configuration WHERE organization_id = ?").get(orgId)));
-  }));
+  }, orgId));
 }
 
 /**
@@ -475,7 +476,7 @@ export async function saveWorkforceConfiguration(orgIdValue: string, inputValue:
       revision=revision+1, updated_at=? WHERE organization_id=?`)
       .run(json(terminology), json(kinds), json(connectionTypes), json(tags), nowIso(), orgId));
     return configurationView((await db.prepare("SELECT * FROM workforce_configuration WHERE organization_id = ?").get(orgId)));
-  }));
+  }, orgId));
 }
 
 function platformUserSummary(documentValue: unknown) {
@@ -780,7 +781,7 @@ export async function createResourceGroup(orgIdValue: string, input: JsonObject)
           primaryMemberUserId || null, json(asObject(input.attributes)), json(asObject(input.metadata)), now, now));
       (await replaceGroupMembers(db, orgId, groupId, members));
       (await replaceGroupCapabilities(db, orgId, groupId, capabilities));
-    }));
+    }, orgId));
   } catch (error) {
     if (String(error).includes("UNIQUE constraint failed")) throw conflict("resource_group_exists", `Resource group '${groupId}' already exists.`);
     throw error;
@@ -846,7 +847,7 @@ export async function patchResourceGroup(orgIdValue: string, groupIdValue: strin
       ));
     if (hasMembers) (await replaceGroupMembers(db, orgId, groupId, members));
     if (hasCapabilities) (await replaceGroupCapabilities(db, orgId, groupId, capabilities));
-  }));
+  }, orgId));
   if (nextKindId !== cleanText(current.kind_id || "crew")) await (await import("../assignees/base.js")).noteAssigneeTypes(orgId, { type: "resource_group", id: groupId }).catch(() => undefined);
   // A replaced member list: whoever is an active member now and was not one before has joined.
   const before = new Set(activeMemberIds(current.members));
@@ -894,7 +895,7 @@ export async function putResourceGroupMember(orgIdValue: string, groupIdValue: s
       (await db.prepare(`UPDATE resource_groups SET revision=revision+1, updated_at=? WHERE organization_id=? AND id=?`).run(now, orgId, groupId));
     }
     await recordMembershipChanges(db, orgId, groupId, membershipDay(input.effective_from));
-  }));
+  }, orgId));
   // Adding a member, or making an inactive one active again, is joining. Changing a member who is already active is not.
   const joins = cleanText(input.status || "active") === "active" && current.status === "active" && !activeMemberIds(current.members).includes(userId);
   const memberRoleGrants = joins ? await grantGroupTypeRolesOnJoin(orgId, groupId, cleanText(current.kind_id || "crew"), [userId]) : [];
@@ -920,7 +921,7 @@ export async function removeResourceGroupMember(orgIdValue: string, groupIdValue
     (await db.prepare(`UPDATE resource_groups SET primary_member_user_id=CASE WHEN primary_member_user_id=? THEN NULL ELSE primary_member_user_id END,
       revision=revision+1, updated_at=? WHERE organization_id=? AND id=?`).run(userId, nowIso(), orgId, groupId));
     await recordMembershipChanges(db, orgId, groupId, leftOn);
-  }));
+  }, orgId));
   return await readResourceGroup(orgId, groupId);
 }
 

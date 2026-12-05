@@ -293,7 +293,7 @@ async function processOutbound(eventId: string, eventType: string, occurredAt: s
           provider_message_id: cleanText(row.provider_message_id) || cleanText(payload.group_message_id),
           response: { ...asObject(row.response), group_mms: true, group_message_id: payload.group_message_id }
         });
-      });
+      }, cleanText(groupRows[0]?.organization_id));
       const recipients = Array.isArray(payload.to) ? payload.to.map(asObject) : [];
       let matched = 0;
       for (const recipient of recipients) {
@@ -302,7 +302,7 @@ async function processOutbound(eventId: string, eventType: string, occurredAt: s
         matched += 1;
         const costRecipient = matched === 1 ? recipients.map(phone).sort().join(",") : "";
         await withCommunicationsTransaction(async () => processOutbound(eventId, eventType, occurredAt, { ...payload, to: [recipient] }, "",
-          await readDeliveryRecord(cleanText(row.organization_id), cleanText(row.id)), costRecipient));
+          await readDeliveryRecord(cleanText(row.organization_id), cleanText(row.id)), costRecipient), cleanText(row.organization_id));
       }
       if (!matched) throw new Error("Group MMS webhook does not identify a recorded recipient.");
       return;

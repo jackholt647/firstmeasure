@@ -54,6 +54,6 @@ export async function updateSharedWork(ctx:PlatformAuthContext,resource:Resource
       const result=await transitionWorkNode(resource.owner_org_id,input.node_id,input.status,{expected_updated_at:input.expected_updated_at,actor_user_id:`external_${ctx.orgId}_${ctx.userId}`,reason:"partner_progress",payload:{collaboration_actor:actor(decision.ctx)}});
       await audit(decision.grants[0]!,"collaboration.work.updated",actor(decision.ctx),{node_id:input.node_id,status:input.status});
       return {id:result.id,status:result.status,updated_at:result.updated_at};
-    });
+    }, resource.owner_org_id);
   });
 }

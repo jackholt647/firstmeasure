@@ -339,7 +339,7 @@ export async function saveCourse(orgId: string, input: JsonObject) {
   }
   return (await readCourse(orgId, courseId));
 
-  }));
+  }, orgId));
 }
 
 export async function archiveCourse(orgId: string, courseId: string) {
@@ -349,7 +349,7 @@ export async function archiveCourse(orgId: string, courseId: string) {
   if (!Number(result.changes || 0)) throw notFound("training_course_not_found", "Training course was not found.");
   return (await readCourse(orgId, courseId));
 
-  }));
+  }, orgId));
 }
 
 /* Decks -------------------------------------------------------------------- */
@@ -389,7 +389,7 @@ export async function saveDeck(orgId: string, input: JsonObject) {
   }
   return (await readDeck(orgId, deckId));
 
-  }));
+  }, orgId));
 }
 
 export async function archiveDeck(orgId: string, deckId: string) {
@@ -399,7 +399,7 @@ export async function archiveDeck(orgId: string, deckId: string) {
   if (!Number(result.changes || 0)) throw notFound("training_deck_not_found", "Flashcard deck was not found.");
   return (await readDeck(orgId, deckId));
 
-  }));
+  }, orgId));
 }
 
 /* Quizzes ------------------------------------------------------------------ */
@@ -439,7 +439,7 @@ export async function saveQuiz(orgId: string, input: JsonObject) {
   }
   return (await readQuiz(orgId, quizId));
 
-  }));
+  }, orgId));
 }
 
 export async function archiveQuiz(orgId: string, quizId: string) {
@@ -449,7 +449,7 @@ export async function archiveQuiz(orgId: string, quizId: string) {
   if (!Number(result.changes || 0)) throw notFound("training_quiz_not_found", "Practice quiz was not found.");
   return (await readQuiz(orgId, quizId));
 
-  }));
+  }, orgId));
 }
 
 /* Assignments --------------------------------------------------------------- */
@@ -480,7 +480,7 @@ export async function createAssignment(orgId: string, input: JsonObject) {
     .get(orgId, cleanText(input.subject_kind), cleanText(input.subject_id), cleanText(input.target_kind), cleanText(input.target_id)));
   return assignmentView(row);
 
-  }));
+  }, orgId));
 }
 
 export async function updateAssignment(orgId: string, assignmentId: string, input: JsonObject) {
@@ -491,7 +491,7 @@ export async function updateAssignment(orgId: string, assignmentId: string, inpu
   if (!Number(result.changes || 0)) throw notFound("training_assignment_not_found", "Assignment was not found.");
   return assignmentView((await db.prepare("SELECT * FROM training_assignments WHERE organization_id = ? AND id = ?").get(orgId, assignmentId)));
 
-  }));
+  }, orgId));
 }
 
 export async function deleteAssignment(orgId: string, assignmentId: string) {
@@ -500,7 +500,7 @@ export async function deleteAssignment(orgId: string, assignmentId: string) {
   if (!Number(result.changes || 0)) throw notFound("training_assignment_not_found", "Assignment was not found.");
   return { id: assignmentId, deleted: true };
 
-  }));
+  }, orgId));
 }
 
 /* Progress / unlocks / attempts --------------------------------------------- */
@@ -526,7 +526,7 @@ export async function recordLessonCompletion(orgId: string, userId: string, cour
     DO UPDATE SET score_percent = excluded.score_percent, passed = excluded.passed, completed_at = excluded.completed_at`)
     .run(newId("prog"), orgId, userId, courseId, lessonId, scorePercent, passed ? 1 : 0, now));
 
-  }));
+  }, orgId));
 }
 
 export async function resetLessonCompletion(orgId: string, userId: string, courseId: string, lessonId: string) {
@@ -534,7 +534,7 @@ export async function resetLessonCompletion(orgId: string, userId: string, cours
   (await getTrainingDatabase().prepare("DELETE FROM training_progress WHERE organization_id=? AND user_id=? AND course_id=? AND lesson_id=?")
     .run(orgId, userId, courseId, lessonId));
 
-  }));
+  }, orgId));
 }
 
 export async function listUnlocksForUser(orgId: string, userId: string, courseId = "") {
@@ -555,7 +555,7 @@ export async function grantManualUnlock(orgId: string, courseId: string, lessonI
     ON CONFLICT (organization_id, course_id, lesson_id, user_id) DO NOTHING`)
     .run(newId("unlock"), orgId, courseId, lessonId, userId, unlockedBy, nowIso()));
 
-  }));
+  }, orgId));
 }
 
 export async function revokeManualUnlock(orgId: string, courseId: string, lessonId: string, userId: string) {
@@ -563,7 +563,7 @@ export async function revokeManualUnlock(orgId: string, courseId: string, lesson
   (await getTrainingDatabase().prepare("DELETE FROM training_unlocks WHERE organization_id=? AND course_id=? AND lesson_id=? AND user_id=?")
     .run(orgId, courseId, lessonId, userId));
 
-  }));
+  }, orgId));
 }
 
 export async function recordAttempt(orgId: string, userId: string, input: JsonObject) {
@@ -577,7 +577,7 @@ export async function recordAttempt(orgId: string, userId: string, input: JsonOb
       Number(input.total_count || 0), JSON.stringify(input.detail ?? {}), nowIso()));
   return attemptView((await db.prepare("SELECT * FROM training_attempts WHERE id = ?").get(id)));
 
-  }));
+  }, orgId));
 }
 
 export async function listAttemptsForUser(orgId: string, userId: string, options: { subjectKind?: string; subjectId?: string; limit?: number } = {}) {

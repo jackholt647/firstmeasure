@@ -212,7 +212,7 @@ export async function createOrganizationConnection(orgIdValue: string, input: Js
         ));
       (await replaceBranches(db, orgId, connectionId, branchIds));
       (await replaceCapabilities(db, orgId, connectionId, capabilityScopeIds));
-    }));
+    }, orgId));
   } catch (error) {
     if (String(error).includes("UNIQUE constraint failed")) {
       throw conflict("organization_connection_exists", `Organization connection '${connectionId}' already exists.`);
@@ -270,7 +270,7 @@ export async function patchOrganizationConnection(orgIdValue: string, connection
     if (Object.prototype.hasOwnProperty.call(input, "capability_scope_ids") || Object.prototype.hasOwnProperty.call(input, "project_types")) {
       (await replaceCapabilities(db, orgId, connectionId, nextCapabilityScopeIds));
     }
-  }));
+  }, orgId));
   return (await readOrganizationConnection(orgId, connectionId));
 }
 

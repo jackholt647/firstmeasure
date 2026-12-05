@@ -234,7 +234,7 @@ export async function createRoomRecord(input: {
   }));
   return (await roomRecord(input.organization_id, id));
 
-  }));
+  }, input.organization_id));
 }
 
 export async function updateRoomThread(orgId: string, roomId: string, threadId: string) {
@@ -244,7 +244,7 @@ export async function updateRoomThread(orgId: string, roomId: string, threadId: 
   `).run(cleanText(threadId) || null, nowIso(), roomId, orgId));
   return (await roomRecord(orgId, roomId));
 
-  }));
+  }, orgId));
 }
 
 export async function joinRoomRecord(orgId: string, roomId: string, userId: string, displayName = "") {
@@ -268,7 +268,7 @@ export async function joinRoomRecord(orgId: string, roomId: string, userId: stri
   (await appendEventRecord(orgId, roomId, "participant_joined", userId));
   return (await roomRecord(orgId, roomId));
 
-  }));
+  }, orgId));
 }
 
 export async function updateParticipantMediaRecord(
@@ -298,7 +298,7 @@ export async function updateParticipantMediaRecord(
   ));
   return (await roomRecord(orgId, roomId));
 
-  }));
+  }, orgId));
 }
 
 export async function leaveRoomRecord(orgId: string, roomId: string, userId: string) {
@@ -323,7 +323,7 @@ export async function leaveRoomRecord(orgId: string, roomId: string, userId: str
   }
   return (await roomRecord(orgId, roomId));
 
-  }));
+  }, orgId));
 }
 
 export async function removeParticipantRecord(orgId: string, roomId: string, hostId: string, userId: string) {
@@ -343,7 +343,7 @@ export async function removeParticipantRecord(orgId: string, roomId: string, hos
   }
   return (await roomRecord(orgId, roomId));
 
-  }));
+  }, orgId));
 }
 
 export function isRoomAdmin(room: JsonObject, userId: string) {
@@ -368,7 +368,7 @@ export async function manageRoomRecord(orgId: string, roomId: string, userId: st
     await getCallsDatabase().prepare("UPDATE call_rooms SET settings_json=?,updated_at=? WHERE id=? AND organization_id=?").run(json(settings),nowIso(),roomId,orgId);
     await appendEventRecord(orgId,roomId,"call_settings_updated",userId,input);
     return roomRecord(orgId,roomId);
-  });
+  }, orgId);
 }
 
 export async function endRoomRecord(orgId: string, roomId: string, userId: string, channelManager = false) {
@@ -391,7 +391,7 @@ export async function endRoomRecord(orgId: string, roomId: string, userId: strin
   (await appendEventRecord(orgId, roomId, "call_ended", userId));
   return (await roomRecord(orgId, roomId));
 
-  }));
+  }, orgId));
 }
 
 export async function createSignalRecord(
@@ -417,7 +417,7 @@ export async function createSignalRecord(
   (await db.prepare("DELETE FROM call_signals WHERE expires_at < ?").run(now));
   return { id, room_id: roomId, sender_peer_id: senderPeerId, target_peer_id: cleanText(targetPeerId) || null, kind, payload, created_at: now };
 
-  }));
+  }, orgId));
 }
 
 export async function listSignalRecords(orgId: string, roomId: string, afterSeq: number, peerId: string): Promise<JsonObject[]> {
@@ -480,7 +480,7 @@ export async function createArtifactRecord(input: {
   }));
   return (await artifactRecord(input.organization_id, id));
 
-  }));
+  }, input.organization_id));
 }
 
 export async function artifactRecord(orgId: string, artifactId: string) {
@@ -508,7 +508,7 @@ export async function appendEventRecord(orgId: string, roomId: string, kind: str
   `).run(id, roomId, orgId, cleanText(kind), cleanText(actorId) || null, json(metadata), now));
   return { id, room_id: roomId, organization_id: orgId, kind, actor_id: cleanText(actorId) || null, metadata, created_at: now };
 
-  }));
+  }, orgId));
 }
 
 export async function listEvents(orgId: string, options: { roomId?: string; limit?: number } = {}) {

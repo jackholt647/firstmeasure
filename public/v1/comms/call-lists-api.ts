@@ -51,7 +51,7 @@ export const registerPlatformCallListApi: FastifyPluginAsync = async app => {
       await customerCalls.patchCall(ctx.orgId,call.id,{state:'ended',ended_at:customerCalls.now(),notes:callText(body.note_text),wrap_up_state:'processing_effects'});
       await customerCalls.enqueue(ctx.orgId,call.id,'wrap_up',{operation_id:op.id,legacy_disposition:legacy},`${op.id}:effects`);
       await customerCalls.releaseClaims(ctx.orgId,call.id);
-    });
+    }, ctx.orgId);
     await processOneJob(`legacy:${request.id}`,'background',call.id);
     const current=await customerCalls.readCall(ctx.orgId,call.id),response=callObject(current.metadata.legacy_response);
     const failed=(await customerCalls.jobs(ctx.orgId,call.id)).find(job=>job.state==='failed');

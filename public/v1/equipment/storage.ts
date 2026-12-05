@@ -391,7 +391,7 @@ export async function saveCategory(orgId: string, input: JsonObject) {
   }
   return (await readCategory(orgId, categoryId));
 
-  }));
+  }, orgId));
 }
 
 export async function archiveCategory(orgId: string, categoryId: string) {
@@ -401,7 +401,7 @@ export async function archiveCategory(orgId: string, categoryId: string) {
   if (!Number(result.changes || 0)) throw notFound("equipment_category_not_found", "Equipment category was not found.");
   return (await readCategory(orgId, categoryId));
 
-  }));
+  }, orgId));
 }
 
 export async function countCategoriesWithSeedKey(orgId: string) {
@@ -456,7 +456,7 @@ export async function saveType(orgId: string, input: JsonObject) {
   }
   return (await readType(orgId, typeId));
 
-  }));
+  }, orgId));
 }
 
 export async function archiveType(orgId: string, typeId: string) {
@@ -466,7 +466,7 @@ export async function archiveType(orgId: string, typeId: string) {
   if (!Number(result.changes || 0)) throw notFound("equipment_type_not_found", "Equipment type was not found.");
   return (await readType(orgId, typeId));
 
-  }));
+  }, orgId));
 }
 
 /* Units -------------------------------------------------------------------- */
@@ -546,7 +546,7 @@ export async function saveYard(orgId: string, input: JsonObject) {
   }
   return (await readYard(orgId, yardId));
 
-  }));
+  }, orgId));
 }
 
 export async function archiveYard(orgId: string, yardId: string) {
@@ -556,7 +556,7 @@ export async function archiveYard(orgId: string, yardId: string) {
   if (!Number(result.changes || 0)) throw notFound("equipment_yard_not_found", "Equipment yard was not found.");
   return (await readYard(orgId, yardId));
 
-  }));
+  }, orgId));
 }
 
 export async function saveUnit(orgId: string, input: JsonObject) {
@@ -597,7 +597,7 @@ export async function saveUnit(orgId: string, input: JsonObject) {
   }
   return (await readUnit(orgId, unitId));
 
-  }));
+  }, orgId));
 }
 
 export async function patchUnit(orgId: string, unitId: string, patch: JsonObject) {
@@ -605,7 +605,7 @@ export async function patchUnit(orgId: string, unitId: string, patch: JsonObject
   const current = (await readUnit(orgId, unitId));
   return (await saveUnit(orgId, { ...current, ...patch, id: unitId }));
 
-  }));
+  }, orgId));
 }
 
 export async function archiveUnit(orgId: string, unitId: string) {
@@ -615,7 +615,7 @@ export async function archiveUnit(orgId: string, unitId: string) {
   if (!Number(result.changes || 0)) throw notFound("equipment_unit_not_found", "Equipment unit was not found.");
   return (await readUnit(orgId, unitId));
 
-  }));
+  }, orgId));
 }
 
 /* Meter entries ------------------------------------------------------------ */
@@ -632,7 +632,7 @@ export async function recordMeterEntry(orgId: string, input: JsonObject) {
       cleanText(input.user_id), cleanText(input.notes), now));
   return meterEntryView((await db.prepare("SELECT * FROM equipment_meter_entries WHERE id = ?").get(id)));
 
-  }));
+  }, orgId));
 }
 
 export async function listMeterEntries(orgId: string, unitId: string, options: { kind?: string; limit?: number } = {}) {
@@ -716,7 +716,7 @@ export async function saveProgram(orgId: string, input: JsonObject) {
   }
   return (await readProgram(orgId, programId));
 
-  }));
+  }, orgId));
 }
 
 /* Work orders ----------------------------------------------------------------- */
@@ -799,7 +799,7 @@ export async function saveWorkOrder(orgId: string, input: JsonObject) {
   }
   return (await readWorkOrder(orgId, workOrderId));
 
-  }));
+  }, orgId));
 }
 
 export async function latestCompletedWorkOrder(orgId: string, unitId: string, programId: string) {
@@ -835,5 +835,5 @@ export async function writeSettingsRow(orgId: string, settings: JsonObject, expe
   }
   return (await readSettingsRow(orgId));
 
-  }));
+  }, orgId));
 }

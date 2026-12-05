@@ -146,7 +146,7 @@ async function emitDueCronRules() {
         payload: { rule_id: ruleId, fired_at: fireAt, cron }
       });
       await saveCronState(orgId, branchId, ruleId, fireAt);
-      });
+      }, orgId);
       emitted += 1;
     }
   }

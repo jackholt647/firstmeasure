@@ -270,11 +270,12 @@ export async function savePayrollSettings(orgId: string, input: { approval_requi
       ON CONFLICT(organization_id) DO UPDATE SET settings_json=excluded.settings_json, revision=payroll_settings.revision+1, updated_by=excluded.updated_by, updated_at=excluded.updated_at`)
       .run(orgId, settings, actorUserId, now);
     return readPayrollSettings(orgId);
-  }));
+  }, orgId));
 }
 
-export async function withPayrollTransaction<T>(operation: (db: SqlStore) => T | Promise<T>): Promise<T> {
-  return (await getPayrollDatabase().transaction(operation));
+/** lockKey: the organization the work belongs to (see lockStore in platform/sql_store.ts). */
+export async function withPayrollTransaction<T>(operation: (db: SqlStore) => T | Promise<T>, lockKey: string): Promise<T> {
+  return (await getPayrollDatabase().transaction(operation, lockKey));
 }
 
 function scheduleView(rowValue: unknown) {
@@ -328,7 +329,7 @@ export async function createPayrollSchedule(orgId: string, input: PayrollSchedul
   }
   return (await readPayrollSchedule(orgId, id));
 
-  }));
+  }, orgId));
 }
 
 export async function patchPayrollSchedule(orgId: string, scheduleId: string, input: JsonObject) {
@@ -347,7 +348,7 @@ export async function patchPayrollSchedule(orgId: string, scheduleId: string, in
       json(next.metadata), nowIso(), status === "archived" ? nowIso() : null, orgId, scheduleId));
   return (await readPayrollSchedule(orgId, scheduleId));
 
-  }));
+  }, orgId));
 }
 
 export async function archivePayrollSchedule(orgId: string, scheduleId: string, expectedRevision: number) {
@@ -604,7 +605,7 @@ export async function upsertPayrollLedgerEntry(orgId: string, input: PayrollLedg
       cleanText(input.description), json(input.metadata || {}), now, now, input.state === "void" ? now : null));
   return (await readPayrollLedgerEntry(orgId, id));
 
-  }));
+  }, orgId));
 }
 
 export async function voidPayrollLedgerEntry(orgId: string, entryId: string, metadataPatch: JsonObject = {}) {
@@ -616,7 +617,7 @@ export async function voidPayrollLedgerEntry(orgId: string, entryId: string, met
     .run(json({ ...asObject(current.metadata), ...metadataPatch }), now, now, orgId, entryId));
   return (await readPayrollLedgerEntry(orgId, entryId));
 
-  }));
+  }, orgId));
 }
 
 function batchView(rowValue: unknown) {
@@ -708,7 +709,7 @@ export async function createPayrollArtifact(orgId: string, input: JsonObject, ac
       json(asObject(input.metadata)), actorUserId, createdAt));
   return (await readPayrollArtifact(orgId, id));
 
-  }));
+  }, orgId));
 }
 
 export async function readPayrollArtifact(orgId: string, artifactId: string, includeContent = false) {
@@ -755,7 +756,7 @@ export async function savePayrollExportTemplate(orgId: string, input: { id: stri
         .run(input.name, cleanText(input.status || "active"), json(input.definition), actorUserId, now, orgId, input.id);
     }
     return readPayrollExportTemplate(orgId, input.id);
-  }));
+  }, orgId));
 }
 
 export async function listPayrollArtifacts(orgId: string, options: JsonObject = {}) {

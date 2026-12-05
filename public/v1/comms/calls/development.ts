@@ -33,7 +33,7 @@ export async function completeDevelopmentOnboarding(ctx:PlatformAuthContext){
     await store.saveResource(ctx.orgId,'settings','default',{...settings,enabled:true,service_location:settings.service_location||'Development test transport',emergency_policy_confirmed:true});
     await store.saveResource(ctx.orgId,'development_onboarding','default',{status:'complete',live_transport:true,actor_user_id:ctx.userId,registrations:{brand:'mock_approved',campaign_10dlc:'mock_approved',number:'test_transport',voice:'test_transport'},destination:DEVELOPMENT_CALL_DESTINATION});
     await store.appendEvent(ctx.orgId,'','development.onboarding_completed',{actor_user_id:ctx.userId,mock_registrations:true});
-  });
+  }, ctx.orgId);
   await mutateGlobal(ctx.orgId,global=>{const data=store.object(global.data),groups=store.object(data.app_groups),communications=store.object(groups.communications);data.app_groups={...groups,communications:{...communications,default:communications.default||'inbox',members:{...store.object(communications.members),center:'standalone'}}};return {data};});
   return developmentCallStatus(ctx.orgId);
 }

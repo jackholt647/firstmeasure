@@ -163,14 +163,14 @@ test('power dialing balances owned numbers, counts manual usage, and pauses at l
  const {selectPowerDialLine}=await import('../comms/phone/outbound.js');
  for(const number of numbers)await store.saveResource(orgId,'number',number,{phone_number:number,status:'active',branch_id:'default'});
  await store.saveResource(orgId,'phone_personal',w.user_id,{power_dial:{enabled:true,numbers,daily_limit:1,cooldown_seconds:0}});
- assert.equal((await store.transaction(()=>selectPowerDialLine(ctx,'default')))?.id,numbers[0]);
+ assert.equal((await store.transaction(()=>selectPowerDialLine(ctx,'default'), orgId))?.id,numbers[0]);
  await store.insertCall({id:store.id('call'),organization_id:orgId,branch_id:'default',mode:'browser',direction:'outbound',state:'ended',business_number:numbers[0]});
- assert.equal((await store.transaction(()=>selectPowerDialLine(ctx,'default')))?.id,numbers[1]);
+ assert.equal((await store.transaction(()=>selectPowerDialLine(ctx,'default'), orgId))?.id,numbers[1]);
  await store.saveResource(orgId,'phone_reputation_number',numbers[1]!,{reputation_data:{spam_risk:'high'}});
- await assert.rejects(()=>store.transaction(()=>selectPowerDialLine(ctx,'default')),/paused/);
+ await assert.rejects(()=>store.transaction(()=>selectPowerDialLine(ctx,'default'), orgId),/paused/);
  await store.saveResource(orgId,'phone_reputation_number',numbers[1]!,{reputation_data:{spam_risk:'low'}});
  await store.saveResource(orgId,'phone_line',numbers[1]!,{user_ids:['other-user']});
- await assert.rejects(()=>store.transaction(()=>selectPowerDialLine(ctx,'default')),/paused/);
+ await assert.rejects(()=>store.transaction(()=>selectPowerDialLine(ctx,'default'), orgId),/paused/);
 });
 
 test('voicemail drop waits for a beep and matching completed playback, with duplicate protection',async()=>{

@@ -153,7 +153,7 @@ export async function ensureWidgetKey(organizationId: string, branchId = "defaul
     .run(key, organizationId, branchId, nowIso()));
   return rowObject((await db.prepare("SELECT * FROM chat_widget_keys WHERE widget_key = ?").get(key)));
 
-  }));
+  }, organizationId));
 }
 
 export async function rotateWidgetKey(organizationId: string, branchId = "default") {
@@ -164,7 +164,7 @@ export async function rotateWidgetKey(organizationId: string, branchId = "defaul
     .run(now, organizationId, branchId));
   return (await ensureWidgetKey(organizationId, branchId));
 
-  }));
+  }, organizationId));
 }
 
 export async function findWidgetKey(widgetKey: string) {
@@ -218,7 +218,7 @@ export async function createVisitor(input: ChatJson) {
     ));
   return (await readVisitor(cleanText(input.organization_id) as string, id));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 const VISITOR_PATCH_COLUMNS = ["contact_id", "display_name", "email", "phone", "last_ip_hash", "user_agent", "page_url", "portal_customer_id"] as const;
@@ -238,7 +238,7 @@ export async function updateVisitor(organizationId: string, visitorId: string, p
   (await db.prepare(`UPDATE chat_visitors SET ${sets.join(", ")} WHERE organization_id = ? AND id = ?`).run(...params));
   return (await readVisitor(organizationId, visitorId));
 
-  }));
+  }, organizationId));
 }
 
 export async function findVisitorsByIpHash(organizationId: string, ipHash: string, excludeVisitorId = "", limit = 5) {
@@ -268,7 +268,7 @@ export async function createConversationState(input: ChatJson) {
     ));
   return (await readConversationState(cleanText(input.organization_id) as string, cleanText(input.conversation_id) as string));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readConversationState(organizationId: string, conversationId: string) {
@@ -299,7 +299,7 @@ export async function updateConversationState(organizationId: string, conversati
   (await db.prepare(`UPDATE chat_conversation_state SET ${sets.join(", ")} WHERE organization_id = ? AND conversation_id = ?`).run(...params));
   return (await readConversationState(organizationId, conversationId));
 
-  }));
+  }, organizationId));
 }
 
 export async function listConversationStatesForVisitor(organizationId: string, visitorId: string, limit = 20) {

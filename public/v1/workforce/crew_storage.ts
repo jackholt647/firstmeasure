@@ -256,7 +256,7 @@ export async function patchCrewTimeShift(orgId: string, shiftId: string, inputVa
     .run(start, end, breakSeconds, json(nextMetadata), now, orgId, shiftId));
   return (await readCrewTimeShift(orgId, shiftId));
 
-  }));
+  }, orgId));
 }
 
 export async function setCrewTimeShiftApproval(orgId: string, shiftId: string, inputValue: unknown, actorUserId: string) {
@@ -289,7 +289,7 @@ export async function setCrewTimeShiftApproval(orgId: string, shiftId: string, i
     WHERE organization_id=? AND id=?`).run(json({ ...metadata, timesheet }), at, orgId, shiftId));
   return (await readCrewTimeShift(orgId, shiftId));
 
-  }));
+  }, orgId));
 }
 
 async function insertTimeEvent(
@@ -382,9 +382,9 @@ export async function performCrewTimeClockAction(
       shift: shiftView(latest, now),
       clocked_out: action === "clock_out"
     };
-  }));
+  }, orgId));
 
-  }));
+  }, orgId));
 }
 
 export const CHECKLIST_AUDIENCES = ["crew", "supervisor"] as const;
@@ -646,9 +646,9 @@ export async function ensureProjectChecklists(
         .run(targetId, nowIso(), orgId, projectId));
     }
     return { created, checklists: (await activeChecklistRows(orgId, projectId)).map(checklistView) };
-  }));
+  }, orgId));
 
-  }));
+  }, orgId));
 }
 
 /** A project checklist someone made one of the organization's default checklists becomes that default here (GP-1). */
@@ -691,7 +691,7 @@ export async function removeUntouchedProjectChecklists(
   }
   return removed;
 
-  }));
+  }, orgId));
 }
 
 export async function listProjectChecklists(
@@ -803,7 +803,7 @@ export async function createProjectChecklist(orgId: string, projectId: string, i
     ...(input.signature_required !== undefined ? { signature_required: input.signature_required === true } : {})
   }, actorUserId));
 
-  }));
+  }, orgId));
 }
 
 async function readChecklistRow(orgId: string, projectId: string, checklistId: string) {
@@ -886,7 +886,7 @@ export async function patchProjectChecklist(orgId: string, projectId: string, ch
     ));
   return checklistView((await getWorkforceDatabase().prepare("SELECT * FROM crew_checklists WHERE id=?").get(checklistId)));
 
-  }));
+  }, orgId));
 }
 
 export async function deleteProjectChecklist(orgId: string, projectId: string, checklistId: string, actorUserId: string) {
@@ -901,7 +901,7 @@ export async function deleteProjectChecklist(orgId: string, projectId: string, c
     .run(now, now, orgId, projectId, checklistId));
   return { id: checklistId, deleted: true, deleted_at: now };
 
-  }));
+  }, orgId));
 }
 
 export async function createProjectChecklistItem(
@@ -953,7 +953,7 @@ export async function createProjectChecklistItem(
   if (!completed) await clearChecklistSignature(orgId, projectId, cleanText(checklistId));
   return checklistItemView((await getWorkforceDatabase().prepare("SELECT * FROM crew_checklist_items WHERE id=?").get(id)));
 
-  }));
+  }, orgId));
 }
 
 export async function patchProjectChecklistItem(
@@ -1072,7 +1072,7 @@ export async function patchProjectChecklistItem(
   if (current.completed && !completed) await clearChecklistSignature(orgId, projectId, current.checklist_id);
   return checklistItemView((await getWorkforceDatabase().prepare("SELECT * FROM crew_checklist_items WHERE id=?").get(itemId)));
 
-  }));
+  }, orgId));
 }
 
 async function clearChecklistSignature(orgId: string, projectId: string, checklistId: string) {
@@ -1112,7 +1112,7 @@ export async function signProjectChecklist(
     WHERE id=? AND organization_id=? AND project_id=?`).run(json(metadata), nowIso(), checklistId, orgId, projectId));
   return checklistView((await getWorkforceDatabase().prepare("SELECT * FROM crew_checklists WHERE id=?").get(checklistId)));
 
-  }));
+  }, orgId));
 }
 
 export async function addProjectChecklistItemAttachment(
@@ -1138,7 +1138,7 @@ export async function addProjectChecklistItemAttachment(
     metadata: { ...metadata, attachments: next }
   }, actorUserId, true));
 
-  }));
+  }, orgId));
 }
 
 export async function readProjectChecklistItem(orgId: string, projectId: string, itemId: string) {
@@ -1174,7 +1174,7 @@ export async function initializeProjectChecklistsFromScope(
   })) as ProjectChecklistDefinition[];
   return (await ensureProjectChecklists(orgId, projectId, { definitions }));
 
-  }));
+  }, orgId));
 }
 
 // Legacy single-list facade: preserved so older clients and routes keep working.
@@ -1207,7 +1207,7 @@ export async function createCrewChecklistItem(orgId: string, projectId: string, 
   }
   return (await createProjectChecklistItem(orgId, projectId, checklistId, input, actorUserId));
 
-  }));
+  }, orgId));
 }
 
 export async function patchCrewChecklistItem(
@@ -1221,7 +1221,7 @@ export async function patchCrewChecklistItem(
   return (await getWorkforceDatabase().transaction(async () => {
   return (await patchProjectChecklistItem(orgId, projectId, itemId, inputValue, actorUserId, manage));
 
-  }));
+  }, orgId));
 }
 
 export async function deleteCrewChecklistItem(orgId: string, projectId: string, itemId: string, actorUserId: string) {
@@ -1235,5 +1235,5 @@ export async function deleteCrewChecklistItem(orgId: string, projectId: string, 
   if (!Number(result.changes || 0)) throw notFound("checklist_item_not_found", "Checklist item was not found.");
   return { id: itemId, deleted: true, deleted_at: now };
 
-  }));
+  }, orgId));
 }

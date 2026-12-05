@@ -135,7 +135,7 @@ async function normalizedLedgerInput(orgId: string, inputValue: PayrollLedgerEnt
 export async function recordPayrollLedgerEntries(orgId: string, inputs: Array<PayrollLedgerEntryInput & JsonObject>) {
   // Which schedule pays each entry is read before the transaction opens: it reads the payees' own records, which live in other stores.
   const normalized = await Promise.all(inputs.map((input) => normalizedLedgerInput(orgId, input)));
-  return (await withPayrollTransaction(async () => (await Promise.all(normalized.map(async (input) => (await upsertPayrollLedgerEntry(orgId, input)))))));
+  return (await withPayrollTransaction(async () => (await Promise.all(normalized.map(async (input) => (await upsertPayrollLedgerEntry(orgId, input))))), orgId));
 }
 
 function storedEntryInput(entry: JsonObject) {
@@ -189,7 +189,7 @@ export async function accruePayrollProjection(orgId: string, entryId: string, in
   });
   return accrued;
 
-  }));
+  }, orgId));
 }
 
 export async function reversePayrollLedgerEntry(orgId: string, entryId: string, input: JsonObject) {
@@ -217,7 +217,7 @@ export async function reversePayrollLedgerEntry(orgId: string, entryId: string, 
     metadata: { ...asObject(input.metadata), reverses_ledger_entry_id: entry.id, original_amount_cents: entry.amount_cents }
   } as PayrollLedgerEntryInput & JsonObject))));
 
-  }));
+  }, orgId));
 }
 
 type PreviewEntry = JsonObject & { remaining_cents: number };
@@ -496,10 +496,10 @@ export async function createPayrollBatch(orgId: string, input: JsonObject, actor
     if (!itemCount) throw badRequest("payroll_batch_empty", "No accrued positive earnings are eligible for this payroll date.");
     (await db.prepare(`UPDATE payroll_batches SET total_cents=?, employee_total_cents=?, subcontractor_total_cents=? WHERE id=?`)
       .run(employeeTotal + subcontractorTotal, employeeTotal, subcontractorTotal, batchId));
-  }));
+  }, orgId));
   return (await readPayrollBatch(orgId, batchId));
 
-  }));
+  }, orgId));
 }
 
 async function syncBatchStatus(db: SqlStore, orgId: string, batchId: string) {
@@ -550,9 +550,9 @@ async function rebuildDraftPayrollBatch(orgId: string, batch: JsonObject, routes
     (await db.prepare(`UPDATE payroll_batches SET status='draft', total_cents=?, employee_total_cents=?, subcontractor_total_cents=?,
       run_at=NULL, paid_at=NULL, revision=revision+1, updated_at=? WHERE organization_id=? AND id=?`)
       .run(employeeTotal + subcontractorTotal, employeeTotal, subcontractorTotal, nowIso(), orgId, cleanText(batch.id)));
-  }));
+  }, orgId));
 
-  }));
+  }, orgId));
 }
 
 export async function patchPayrollBatchItem(orgId: string, batchId: string, itemId: string, input: JsonObject) {
@@ -572,10 +572,10 @@ export async function patchPayrollBatchItem(orgId: string, batchId: string, item
       .run(nextStatus, cleanText(input.payment_reference || current.payment_reference), JSON.stringify({ ...asObject(current.metadata), ...asObject(input.metadata) }),
         now, now, nextStatus, now, orgId, batchId, itemId));
     (await syncBatchStatus(db, orgId, batchId));
-  }));
+  }, orgId));
   return (await readPayrollBatch(orgId, batchId));
 
-  }));
+  }, orgId));
 }
 
 /**
@@ -665,7 +665,7 @@ export async function applyPayrollBatchAction(orgId: string, batchId: string, in
           JSON.stringify({ ...asObject(item.metadata), ...asObject(input.metadata) }), now, now, status, now, orgId, batchId, cleanText(item.id)));
     }
     (await syncBatchStatus(db, orgId, batchId));
-  }));
+  }, orgId));
   const updated = (await readPayrollBatch(orgId, batchId));
   // Org-scoped: payroll batches are not tied to a single project.
   await publishPayrollWorkEvent({
@@ -685,7 +685,7 @@ export async function applyPayrollBatchAction(orgId: string, batchId: string, in
   });
   return updated;
 
-  }));
+  }, orgId));
 }
 
 /**
@@ -719,7 +719,7 @@ export async function holdItemsForReimbursementPaidElsewhere(orgId: string, entr
       held++;
     }
     return held;
-  }));
+  }, orgId));
 }
 
 /**
@@ -743,7 +743,7 @@ export async function recordBillPaid(orgId: string, batchId: string, itemId: str
           JSON.stringify({ ...asObject(item.metadata), settlement: { ...settlement, paid_at: paidAt, recorded_at: now } }),
           now, now, paidAt, orgId, batchId, itemId));
       (await syncBatchStatus(db, orgId, batchId));
-    }));
+    }, orgId));
     return { changed: true, batch: (await readPayrollBatch(orgId, batchId)) };
-  }));
+  }, orgId));
 }

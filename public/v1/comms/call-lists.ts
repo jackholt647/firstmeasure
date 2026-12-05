@@ -15,7 +15,7 @@ function database() {
     initialize: initializeCallListDatabase });
 }
 export function getCallListDatabase() { return database(); }
-async function withCallListDb<T>(operation: (db: SqlStore) => T | Promise<T>) { return (await database().transaction(operation)); }
+async function withCallListDb<T>(operation: (db: SqlStore) => T | Promise<T>, orgId: string) { return (await database().transaction(operation, orgId)); }
 
 function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -231,12 +231,12 @@ export async function ensureCallList(orgIdValue: unknown, inputValue: JsonObject
         ));
     }
     return normalizeList((await db.prepare("SELECT * FROM crm_call_lists WHERE organization_id = ? AND list_key = ?").get(orgId, key)));
-  }));
+  }, orgId));
 }
 
 export async function readCallList(orgId:string,key:string){
   await ensureCallListDatabase();
-  return withCallListDb(async db=>{const row=await db.prepare('SELECT * FROM crm_call_lists WHERE organization_id=? AND list_key=?').get(orgId,listKey(key));return row?normalizeList(row):null;});
+  return withCallListDb(async db=>{const row=await db.prepare('SELECT * FROM crm_call_lists WHERE organization_id=? AND list_key=?').get(orgId,listKey(key));return row?normalizeList(row):null;}, orgId);
 }
 
 export async function upsertCallListEntry(orgIdValue: unknown, listKeyValue: unknown, inputValue: JsonObject = {}) {
@@ -277,7 +277,7 @@ export async function upsertCallListEntry(orgIdValue: unknown, listKeyValue: unk
         ));
     }
     return normalizeEntry((await db.prepare("SELECT e.*, l.list_key FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id WHERE e.organization_id=? AND e.call_list_id=? AND e.source_key=?").get(orgId, list.id, sourceKey)));
-  }));
+  }, orgId));
 }
 
 export async function removeCallListEntry(orgIdValue: unknown, inputValue: JsonObject = {}) {
@@ -301,7 +301,7 @@ export async function removeCallListEntry(orgIdValue: unknown, inputValue: JsonO
     const result = (await db.prepare(`UPDATE crm_call_list_entries SET status='removed', updated_at=?, completed_at=? WHERE ${conditions.join(" AND ")}`)
       .run(now, now, ...params));
     return { ok: true, success: true, removed: Number(result.changes || 0) };
-  }));
+  }, orgId));
 }
 
 function listVisibleTo(list: ReturnType<typeof normalizeList>, viewer: JsonObject) {
@@ -400,7 +400,7 @@ async function syncProjectBackedLists(orgId: string) {
       const row = rowObject(value);
       if (!desired.has(cleanText(row.source_key))) (await db.prepare("UPDATE crm_call_list_entries SET status='removed', updated_at=?, completed_at=? WHERE id=?").run(nowValue, nowValue, cleanText(row.id)));
     }
-  }));
+  }, orgId));
   return projects;
 }
 
@@ -416,7 +416,7 @@ export async function callListQueue(orgIdValue: unknown, viewerValue: JsonObject
       ...list,
       entries: ((await db.prepare("SELECT e.*, ? AS list_key FROM crm_call_list_entries e WHERE e.organization_id=? AND e.call_list_id=? AND e.status='pending' ORDER BY priority DESC, COALESCE(NULLIF(due_at,''), created_at) ASC").all(list.key, orgId, list.id)) as unknown[]).map(normalizeEntry)
     }))));
-  }));
+  }, orgId));
   // Reuse the projection's snapshot instead of reading every queued project again.
   const projects = new Map<string, JsonObject>(projectDocuments.map(document => [document.id, { id:document.id, ...asObject(document.data) }]));
   const branchId = cleanText(viewer.branch_id || viewer.branchId || "default") || "default";
@@ -428,7 +428,7 @@ export async function callListQueue(orgIdValue: unknown, viewerValue: JsonObject
       const tasks = (await Promise.all(list.entries.map(async (entry) => {
         const project = projects.get(entry.project_id) || {};
         const contact=contactForProject(project);
-        const sourceIds=(await withCallListDb(async db=>(await db.prepare("SELECT work_node_id FROM crm_call_entry_sources WHERE organization_id=? AND entry_id=?").all(orgId,entry.id)))) as unknown[];
+        const sourceIds=(await withCallListDb(async db=>(await db.prepare("SELECT work_node_id FROM crm_call_entry_sources WHERE organization_id=? AND entry_id=?").all(orgId,entry.id)), orgId)) as unknown[];
         return { ...entry, ...contact,phone:cleanText(asObject(entry.payload).phone)||contact.phone,name:cleanText(asObject(entry.payload).name)||contact.name,
           work_node_ids:[...new Set([...sourceIds.map(row=>cleanText(rowObject(row).work_node_id)),entry.work_node_id].filter(Boolean))],project, meta: cleanText(entry.title || list.title) };
       })));
@@ -444,7 +444,7 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
   const input = asObject(inputValue);
   const disposition = cleanText(input.disposition).toLowerCase();
   if (!["answered", "voicemail", "no_answer", "skipped"].includes(disposition)) throw badRequest("invalid_disposition", "A valid call disposition is required.");
-  const entry = (await withCallListDb(async (db) => normalizeEntry((await db.prepare("SELECT e.*, l.list_key FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id WHERE e.organization_id=? AND e.id=?").get(orgId, entryId)))));
+  const entry = (await withCallListDb(async (db) => normalizeEntry((await db.prepare("SELECT e.*, l.list_key FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id WHERE e.organization_id=? AND e.id=?").get(orgId, entryId))), orgId));
   if (!entry.id) throw notFound("call_list_entry_not_found", "The call-list entry was not found.");
   // Skipping is navigation within a work session, never an attempt or a Work completion.
   if (disposition === "skipped") return { ok:true,success:true,skipped:true,entry,note:null,follow_up_result:null };
@@ -540,7 +540,7 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
     });
   }
   (await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET status='completed', result_json=?, updated_at=?, completed_at=? WHERE organization_id=? AND id=?")
-    .run(json(event), completedAt, completedAt, orgId, entryId))));
+    .run(json(event), completedAt, completedAt, orgId, entryId)), orgId));
   await emitWorkEvent({
     organization_id: orgId,
     branch_id: branchId,
@@ -572,5 +572,5 @@ export async function listCallLists(orgIdValue: unknown) {
     ok: true, success: true,
     call_lists: ((await db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='pending') AS pending_count
       FROM crm_call_lists l WHERE l.organization_id=? ORDER BY l.sort_order ASC, l.created_at ASC`).all(orgId)) as unknown[]).map((row) => ({ ...normalizeList(row), pending_count: Number(rowObject(row).pending_count || 0) }))
-  })));
+  }), orgId));
 }

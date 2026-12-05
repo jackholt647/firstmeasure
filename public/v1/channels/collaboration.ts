@@ -54,7 +54,7 @@ export async function markUnreadRecord(orgId: string, channelId: string, userId:
   `).run(orgId, channelId, userId, target, now));
   return (await readStateRecord(channelId, userId));
 
-  }));
+  }, orgId));
 }
 
 export async function readStateRecord(channelId: string, userId: string) {
@@ -105,7 +105,7 @@ export async function markAllReadRecords(orgId: string, userId: string, channels
   });
   return { operation_id: operationId, expires_at: expiresAt };
 
-  }));
+  }, orgId));
 }
 
 export async function undoReadOperation(orgId: string, userId: string, operationId: string) {
@@ -145,7 +145,7 @@ export async function undoReadOperation(orgId: string, userId: string, operation
   });
   return { restored: snapshot.length };
 
-  }));
+  }, orgId));
 }
 
 export async function setThreadSubscriptionRecord(
@@ -171,7 +171,7 @@ export async function setThreadSubscriptionRecord(
   `).run(orgId, channelId, rootMessageId, userId, following ? 1 : 0, notifyLevel, now, now));
   return (await threadSubscriptionRecord(rootMessageId, userId));
 
-  }));
+  }, orgId));
 }
 
 export async function threadSubscriptionRecord(rootMessageId: string, userId: string) {
@@ -264,7 +264,7 @@ export async function markThreadReadRecord(orgId: string, userId: string, rootMe
   `).run(Math.max(0, Number(lastReplySeq) || 0), Math.max(0, Number(lastReplySeq) || 0), nowIso(), orgId, userId, rootMessageId));
   return (await threadSubscriptionRecord(rootMessageId, userId));
 
-  }));
+  }, orgId));
 }
 
 export async function recordAttentionForMessage(channel: ChannelRow, message: MessageRow) {
@@ -329,7 +329,7 @@ export async function recordAttentionForMessage(channel: ChannelRow, message: Me
   }
   return targets;
 
-  }));
+  }, channel.organization_id));
 }
 
 export async function recordReactionAttention(orgId: string, message: MessageRow, actorUserId: string, emoji: string) {
@@ -354,7 +354,7 @@ export async function recordReactionAttention(orgId: string, message: MessageRow
     now
   ));
 
-  }));
+  }, orgId));
 }
 
 export async function recordChannelEventAttention(channel: ChannelRow, message: MessageRow, kind: "huddle_started" | "huddle_ended") {
@@ -384,7 +384,7 @@ export async function recordChannelEventAttention(channel: ChannelRow, message: 
     ));
   }
 
-  }));
+  }, channel.organization_id));
 }
 
 export async function listAttentionRows(orgId: string, userId: string, options: { kind?: string; unreadOnly?: boolean; limit?: number } = {}) {
@@ -428,7 +428,7 @@ export async function updateAttentionRecord(orgId: string, userId: string, itemI
   `).run(readAt, clearedAt, snoozedUntil, now, itemId));
   return rowObject((await db.prepare("SELECT * FROM channel_attention_items WHERE id = ?").get(itemId)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function markAllAttentionReadRecords(orgId: string, userId: string) {
@@ -440,7 +440,7 @@ export async function markAllAttentionReadRecords(orgId: string, userId: string)
   `).run(now, now, orgId, userId));
   return { updated: Number(result.changes), read_at: now };
 
-  }));
+  }, orgId));
 }
 
 // --- preferences, drafts, and scheduled messages -----------------------------
@@ -483,7 +483,7 @@ export async function saveCollaborationPreferences(orgId: string, userId: string
   `).run(orgId, userId, json(next), now));
   return (await readCollaborationPreferences(orgId, userId));
 
-  }));
+  }, orgId));
 }
 
 export async function readDraftRecord(orgId: string, userId: string, draftKey: string) {
@@ -531,7 +531,7 @@ export async function saveDraftRecord(orgId: string, userId: string, draftKey: s
   ));
   return (await readDraftRecord(orgId, userId, draftKey));
 
-  }));
+  }, orgId));
 }
 
 export async function deleteDraftRecord(orgId: string, userId: string, draftKey: string) {
@@ -542,7 +542,7 @@ export async function deleteDraftRecord(orgId: string, userId: string, draftKey:
   `).run(nowIso(), nowIso(), orgId, userId, draftKey));
   return { deleted: true };
 
-  }));
+  }, orgId));
 }
 
 export async function listScheduledRecords(orgId: string, userId: string): Promise<JsonObject[]> {
@@ -598,7 +598,7 @@ export async function createScheduledRecord(orgId: string, userId: string, input
   ));
   return scheduledRow((await db.prepare("SELECT * FROM channel_scheduled_messages WHERE id = ?").get(id)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function updateScheduledRecord(orgId: string, userId: string, id: string, patch: JsonObject) {
@@ -627,7 +627,7 @@ export async function updateScheduledRecord(orgId: string, userId: string, id: s
   ));
   return scheduledRow((await db.prepare("SELECT * FROM channel_scheduled_messages WHERE id = ?").get(id)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function cancelScheduledRecord(orgId: string, userId: string, id: string) {
@@ -639,7 +639,7 @@ export async function cancelScheduledRecord(orgId: string, userId: string, id: s
   if (!Number(result.changes)) throw notFound("scheduled_message_not_found", "This scheduled message cannot be cancelled.");
   return { cancelled: true };
 
-  }));
+  }, orgId));
 }
 
 export async function saveMessageReminderRecord(orgId: string, userId: string, messageId: string, remindAt: string): Promise<JsonObject> {
@@ -659,7 +659,7 @@ export async function saveMessageReminderRecord(orgId: string, userId: string, m
     WHERE organization_id = ? AND user_id = ? AND message_id = ?
   `).get(orgId, userId, messageId)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function listMessageReminderRecords(orgId: string, userId: string): Promise<JsonObject[]> {
@@ -679,7 +679,7 @@ export async function removeMessageReminderRecord(orgId: string, userId: string,
   if (!Number(result.changes)) throw notFound("reminder_not_found", "This reminder does not exist.");
   return { removed: true };
 
-  }));
+  }, orgId));
 }
 
 // --- tabs, folders, resources, and personal sidebar --------------------------
@@ -735,7 +735,7 @@ export async function createTabRecord(orgId: string, channelId: string, userId: 
   ));
   return (await listTabRecords(orgId, channelId, userId)).find((tab) => tab.id === id);
 
-  }));
+  }, orgId));
 }
 
 export async function updateTabRecord(orgId: string, channelId: string, tabId: string, patch: JsonObject) {
@@ -756,7 +756,7 @@ export async function updateTabRecord(orgId: string, channelId: string, tabId: s
   ));
   return rowObject((await db.prepare("SELECT * FROM channel_tabs WHERE id = ?").get(tabId)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function deleteTabRecord(orgId: string, channelId: string, tabId: string) {
@@ -765,7 +765,7 @@ export async function deleteTabRecord(orgId: string, channelId: string, tabId: s
     .run(tabId, orgId, channelId));
   return { deleted: true };
 
-  }));
+  }, orgId));
 }
 
 export async function listFolderRecords(orgId: string, channelId: string) {
@@ -810,7 +810,7 @@ export async function createFolderRecord(orgId: string, channelId: string, userI
   ));
   return rowObject((await db.prepare("SELECT * FROM channel_resource_folders WHERE id = ?").get(id)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function updateFolderRecord(orgId: string, channelId: string, folderId: string, patch: JsonObject) {
@@ -833,7 +833,7 @@ export async function updateFolderRecord(orgId: string, channelId: string, folde
   ));
   return rowObject((await db.prepare("SELECT * FROM channel_resource_folders WHERE id = ?").get(folderId)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function deleteFolderRecord(orgId: string, channelId: string, folderId: string) {
@@ -845,7 +845,7 @@ export async function deleteFolderRecord(orgId: string, channelId: string, folde
     .run(folderId, orgId, channelId));
   return { deleted: true };
 
-  }));
+  }, orgId));
 }
 
 export async function listResourceRefRows(orgId: string, channelId: string, options: { type?: string; folderId?: string } = {}) {
@@ -899,7 +899,7 @@ export async function createResourceRefRecord(orgId: string, channelId: string, 
   ));
   return rowObject((await db.prepare("SELECT * FROM channel_resource_refs WHERE id = ?").get(id)) as JsonObject);
 
-  }));
+  }, orgId));
 }
 
 export async function deleteResourceRefRecord(orgId: string, channelId: string, refId: string) {
@@ -909,7 +909,7 @@ export async function deleteResourceRefRecord(orgId: string, channelId: string, 
   `).run(refId, orgId, channelId));
   return { deleted: true };
 
-  }));
+  }, orgId));
 }
 
 export async function listSidebarSections(orgId: string, userId: string): Promise<JsonObject[]> {
@@ -961,7 +961,7 @@ export async function saveSidebarSection(orgId: string, userId: string, input: J
   }
   return (await listSidebarSections(orgId, userId)).find((section) => section.id === id);
 
-  }));
+  }, orgId));
 }
 
 export async function deleteSidebarSection(orgId: string, userId: string, id: string) {
@@ -971,7 +971,7 @@ export async function deleteSidebarSection(orgId: string, userId: string, id: st
   `).run(id, orgId, userId));
   return { deleted: true };
 
-  }));
+  }, orgId));
 }
 
 // --- huddles -----------------------------------------------------------------
@@ -997,7 +997,7 @@ export async function createHuddleRecord(orgId: string, channelId: string, userI
   (await joinHuddleRecord(orgId, id, userId));
   return (await huddleRecord(orgId, id));
 
-  }));
+  }, orgId));
 }
 
 export async function huddleRecord(orgId: string, huddleId: string): Promise<JsonObject> {
@@ -1026,7 +1026,7 @@ export async function joinHuddleRecord(orgId: string, huddleId: string, userId: 
   `).run(huddleId, orgId, userId, now, now));
   return (await huddleRecord(orgId, huddleId));
 
-  }));
+  }, orgId));
 }
 
 export async function leaveHuddleRecord(orgId: string, huddleId: string, userId: string): Promise<JsonObject> {
@@ -1037,7 +1037,7 @@ export async function leaveHuddleRecord(orgId: string, huddleId: string, userId:
   `).run(nowIso(), nowIso(), huddleId, orgId, userId));
   return (await huddleRecord(orgId, huddleId));
 
-  }));
+  }, orgId));
 }
 
 export async function endHuddleRecord(orgId: string, huddleId: string, userId: string): Promise<JsonObject> {
@@ -1054,7 +1054,7 @@ export async function endHuddleRecord(orgId: string, huddleId: string, userId: s
     .run(now, now, huddleId));
   return (await huddleRecord(orgId, huddleId));
 
-  }));
+  }, orgId));
 }
 
 export async function setHuddleRecordingRecord(orgId: string, huddleId: string, mediaId: string): Promise<JsonObject> {
@@ -1067,7 +1067,7 @@ export async function setHuddleRecordingRecord(orgId: string, huddleId: string, 
   `).run(cleanText(mediaId), now, huddleId, orgId));
   return (await huddleRecord(orgId, huddleId));
 
-  }));
+  }, orgId));
 }
 
 export async function createHuddleSignalRecord(
@@ -1095,7 +1095,7 @@ export async function createHuddleSignalRecord(
   const row = (await db.prepare("SELECT * FROM channel_huddle_signals WHERE id = ?").get(id)) as JsonObject;
   return { ...rowObject(row), payload: parseJson(row.payload_json, {}) };
 
-  }));
+  }, orgId));
 }
 
 export async function listHuddleSignalRecords(
@@ -1120,6 +1120,10 @@ export async function listHuddleSignalRecords(
  * A killed transaction leaves the schedule eligible for the next worker. */
 export async function deliverScheduledRecord(id: string, deliver: (record: JsonObject) => Promise<string>) {
   const db = getChannelsDatabase();
+  // The owner is read first only to choose the lock: updates and cancellations of this schedule hold its
+  // organization's key, and the state is read again under that key before anything is sent.
+  const owner = await db.prepare("SELECT organization_id FROM channel_scheduled_messages WHERE id=?").get(id);
+  if (!owner) return false;
   return (await db.transaction(async () => {
     const current = await db.prepare("SELECT * FROM channel_scheduled_messages WHERE id=?").get(id);
     if (!current || !["scheduled", "sending"].includes(cleanText(current.state)) || cleanText(current.scheduled_at) > nowIso()) return false;
@@ -1129,5 +1133,5 @@ export async function deliverScheduledRecord(id: string, deliver: (record: JsonO
     await db.prepare("INSERT INTO channel_delivery_outbox(scheduled_id,organization_id,message_id,created_at) VALUES(?,?,?,?) ON CONFLICT(scheduled_id) DO NOTHING")
       .run(id, cleanText(current.organization_id), messageId, nowIso());
     return true;
-  }));
+  }, cleanText(owner.organization_id)));
 }

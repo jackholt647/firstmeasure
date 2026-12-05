@@ -217,7 +217,7 @@ export async function seedCommsTemplates(organizationId: string, branchId = "def
   }
   (await db.prepare("INSERT INTO comms_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(markerKey, now));
 
-  }));
+  }, organizationId));
 }
 
 export async function listCommsTemplates(
@@ -277,7 +277,7 @@ export async function createCommsTemplate(organizationId: string, branchId: stri
   ));
   return (await readCommsTemplate(organizationId, branchId, id));
 
-  }));
+  }, organizationId));
 }
 
 export async function updateCommsTemplate(organizationId: string, branchId: string, templateId: string, patch: CommsJson) {
@@ -302,7 +302,7 @@ export async function updateCommsTemplate(organizationId: string, branchId: stri
   ));
   return (await readCommsTemplate(organizationId, branchId, templateId));
 
-  }));
+  }, organizationId));
 }
 
 export async function deleteCommsTemplate(organizationId: string, branchId: string, templateId: string) {
@@ -313,7 +313,7 @@ export async function deleteCommsTemplate(organizationId: string, branchId: stri
     WHERE organization_id = ? AND branch_id = ? AND id = ?
   `).run(organizationId, branchId || "default", templateId));
 
-  }));
+  }, organizationId));
 }
 
 /** Turn free text into a safe FTS5 prefix query. */
@@ -386,7 +386,7 @@ export async function createCommsAgentThread(input: CommsJson) {
     ));
   return (await readCommsAgentThread(cleanText(input.organization_id), id));
 
-  }));
+  }, String(input.organization_id || "")));
 }
 
 export async function readCommsAgentThread(organizationId: string, threadId: string) {
@@ -415,7 +415,7 @@ export async function updateCommsAgentThread(organizationId: string, threadId: s
     ));
   return (await readCommsAgentThread(organizationId, threadId));
 
-  }));
+  }, organizationId));
 }
 
 export async function appendCommsAgentMessage(organizationId: string, threadId: string, input: CommsJson) {
@@ -429,7 +429,7 @@ export async function appendCommsAgentMessage(organizationId: string, threadId: 
   (await db.prepare("UPDATE comms_agent_threads SET updated_at = ? WHERE organization_id = ? AND id = ?").run(now, organizationId, threadId));
   return { id, thread_id: threadId, role: cleanText(input.role) || "user", content: String(input.content ?? ""), data: input.data ?? {}, created_at: now };
 
-  }));
+  }, organizationId));
 }
 
 export async function listCommsAgentMessages(organizationId: string, threadId: string, limit = 200) {
@@ -466,7 +466,7 @@ export async function createAutoReplyRecord(input: CommsJson) {
   }
   return (await readAutoReplyRecord(cleanText(input.organization_id), id));
 
-  }));
+  }, String(input.organization_id || "")));
 }
 
 export async function readAutoReplyRecord(organizationId: string, id: string) {
@@ -489,7 +489,7 @@ export async function updateAutoReplyRecord(organizationId: string, id: string, 
     ));
   return (await readAutoReplyRecord(organizationId, id));
 
-  }));
+  }, organizationId));
 }
 
 export async function listAutoReplyRecords(organizationId: string, options: CommsJson = {}) {

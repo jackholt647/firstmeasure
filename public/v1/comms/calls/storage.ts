@@ -107,8 +107,9 @@ export async function initializeCustomerCallsSchema(db: SqlStore) {
   await initializePhoneMarketingSchema(db);
 }
 
-export async function transaction<T>(fn: (db: SqlStore) => T | Promise<T>): Promise<T> {
-  return (await database().transaction(fn));
+/** lockKey: the organization the work belongs to, or an "@name" key of this store (see lockStore in platform/sql_store.ts). */
+export async function transaction<T>(fn: (db: SqlStore) => T | Promise<T>, lockKey: string): Promise<T> {
+  return (await database().transaction(fn, lockKey));
 }
 function callRow(row: unknown): CustomerCall | null {
   if (!row) return null;
@@ -137,7 +138,7 @@ export async function insertCall(input: Partial<CustomerCall> & Pick<CustomerCal
   for(const department of departments)await database().prepare('INSERT INTO customer_call_departments(organization_id,call_id,department_id) VALUES(?,?,?)').run(input.organization_id,input.id,department);
   return (await readCall(input.organization_id,input.id));
 
-  }));
+  }, input.organization_id));
 }
 const patchColumns = new Set(["state","wrap_up_state","project_id","contact_id","owner_user_id","notes","connected_at","ended_at","customer_name","business_number"]);
 export async function patchCall(orgId: string, callId: string, patch: Json, revision?: number) {
@@ -154,7 +155,7 @@ export async function patchCall(orgId: string, callId: string, patch: Json, revi
   if(!changed.changes) { (await readCall(orgId,callId));throw conflict("call_revision_conflict","This call changed. Refresh before saving."); }
   return (await readCall(orgId,callId));
 
-  }));
+  }, orgId));
 }
 export async function listCalls(orgId: string, filter: Json = {}) {
   const values:SQLInputValue[]=[orgId]; const clauses=["organization_id=?"];
@@ -206,7 +207,7 @@ export async function appendEvent(orgId:string,callId:string,type:string,data:Js
     if(event)await enqueue(orgId,callId,'phone_event',event,`phone-event:${key}`);
   }
 
-  }));
+  }, orgId));
 }
 export async function callEvents(orgId:string,callId:string) {
   return (await database().prepare("SELECT * FROM customer_call_events WHERE organization_id=? AND call_id=? ORDER BY sequence").all(orgId,callId)).map(row=>({...object(row),data:parse(object(row).data_json),data_json:undefined}));
@@ -230,7 +231,7 @@ export async function saveResource(orgId:string,kind:string,key:string,data:Json
   if(event)await enqueue(orgId,'','phone_event',event,`phone-resource:${kind}:${key}:${saved.revision}`);
   return saved;
 
-  }));
+  }, orgId));
 }
 export async function resourceByProvider(kind:string,providerId:string): Promise<(Json & {organization_id:string;id:string;provider_id:string}) | null> {
   const row=object((await database().prepare("SELECT * FROM customer_voice_resources WHERE kind=? AND provider_id=?").get(kind,providerId)));
@@ -250,7 +251,7 @@ export async function operation(orgId:string,kind:string,key:string,callId:strin
     .run(operationId,orgId,callId,kind,hash,JSON.stringify(payload.action==='dtmf'?{...payload,digits:'[redacted]'}:payload),now(),now()));
   return {id:operationId,existing:false,state:"accepted",response:{}};
 
-  }));
+  }, orgId));
 }
 export async function finishOperation(orgId:string,operationId:string,response:Json,state="completed") {
   (await database().prepare("UPDATE customer_call_operations SET state=?,response_json=?,updated_at=? WHERE id=? AND organization_id=?").run(state,JSON.stringify(response),now(),operationId,orgId));
@@ -262,7 +263,7 @@ export async function enqueue(orgId:string,callId:string,kind:string,payload:Jso
     .run(jobId,orgId,callId,kind,JSON.stringify(payload),new Date(Date.now()+delayMs).toISOString(),now(),now()));
   return jobId;
 
-  }));
+  }, orgId));
 }
 export async function claimJob(worker:string,lane:'all'|'voice'|'background'|'events'='all',callId=''): Promise<(Json & {payload:Json;attempts:number}) | null> {
   return (await transaction(async db=>{
@@ -280,7 +281,7 @@ export async function claimJob(worker:string,lane:'all'|'voice'|'background'|'ev
     (await db.prepare("UPDATE customer_call_jobs SET state='running',attempts=attempts+1,lease_owner=?,lease_until=?,updated_at=? WHERE id=?")
       .run(worker,new Date(Date.now()+90_000).toISOString(),now(),text(row.id)));
     return {...row,payload:parse(row.payload_json),attempts:Number(row.attempts)+1};
-  }));
+  }, "@job-claim"));
 }
 export async function finishJob(jobId:string,worker:string,state:string,response:Json={},error="",retryMs=0) {
   return (await database().transaction(async () => {
@@ -290,7 +291,7 @@ export async function finishJob(jobId:string,worker:string,state:string,response
   if(state==='completed')(await database().prepare("UPDATE customer_call_jobs SET payload_json=json_remove(payload_json,'$.payload.digits') WHERE id=? AND json_extract(payload_json,'$.path')='send_dtmf'", "UPDATE customer_call_jobs SET payload_json=(payload_json::jsonb #- '{payload,digits}')::text WHERE id=? AND payload_json::jsonb->>'path'='send_dtmf'").run(jobId));
   return true;
 
-  }));
+  }, `@job:${jobId}`));
 }
 export async function jobs(orgId:string,callId:string) {
   return (await database().prepare("SELECT id,kind,state,attempts,error,created_at,updated_at FROM customer_call_jobs WHERE organization_id=? AND call_id=? ORDER BY created_at").all(orgId,callId)).map(object);
@@ -303,7 +304,7 @@ export async function claimResource(orgId:string,key:string,userId:string,callId
   (await db.prepare("INSERT INTO customer_call_claims(organization_id,resource,owner_user_id,call_id,expires_at) VALUES(?,?,?,?,?) ON CONFLICT(organization_id,resource) DO UPDATE SET owner_user_id=excluded.owner_user_id,call_id=excluded.call_id,expires_at=excluded.expires_at")
     .run(orgId,key,userId,callId,new Date(Date.now()+ttl).toISOString()));
 
-  }));
+  }, orgId));
 }
 export async function releaseClaims(orgId:string,callId:string) { (await database().prepare("DELETE FROM customer_call_claims WHERE organization_id=? AND call_id=?").run(orgId,callId)); }
 export async function legs(orgId:string,callId:string): Promise<Json[]> {
@@ -323,7 +324,7 @@ export async function saveLeg(orgId:string,callId:string,role:string,payload:Jso
     .run(id("cl",controlId),orgId,callId,role,controlId,text(payload.call_leg_id),text(payload.call_session_id),text(payload.state)||"initiated",eventAt,JSON.stringify({...object(current?.data),...payload})));
   return (await legByControl(controlId))!;
 
-  }));
+  }, orgId));
 }
 export async function artifacts(orgId:string,callId:string):Promise<Json[]> {
   return (await database().prepare("SELECT * FROM customer_call_artifacts WHERE organization_id=? AND call_id=? AND state<>'deleted' ORDER BY created_at").all(orgId,callId))
@@ -351,5 +352,5 @@ export async function saveArtifact(orgId:string,callId:string,kind:string,key:st
     .run(artifactId,orgId,callId,kind,state,now(),new Date(Date.now()+retentionDays*86400_000).toISOString(),JSON.stringify(data)));
   return artifactId;
 
-  }));
+  }, orgId));
 }

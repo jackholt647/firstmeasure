@@ -31,5 +31,5 @@ export async function changeConversationWorkflow(ctx:PlatformAuthContext,input:u
     (await db.prepare("INSERT INTO customer_communication_workflow(organization_id,kind,source_id,owner_user_id,status,snoozed_until,revision,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(organization_id,kind,source_id) DO UPDATE SET owner_user_id=excluded.owner_user_id,status=excluded.status,snoozed_until=excluded.snoozed_until,revision=excluded.revision,updated_at=excluded.updated_at")
       .run(ctx.orgId,body.kind,body.source_id,s.text(next.owner_user_id),s.text(next.status),s.text(next.snoozed_until),next.revision,s.now()));
     (await s.appendEvent(ctx.orgId,body.kind==='call'?body.source_id:'',`communication.workflow.${body.action}`,{source_id:body.source_id,actor_user_id:ctx.userId,owner_user_id:next.owner_user_id}));return next;
-  }));
+  }, ctx.orgId));
 }

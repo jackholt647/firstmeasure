@@ -153,7 +153,7 @@ async function seedDefaultViews(orgId: string) {
   }
   (await updateSyncState(orgId, { views_seeded: 1 }));
 
-  }));
+  }, orgId));
 }
 
 export async function listStatsViews(orgId: string) {

@@ -10,7 +10,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import type { SQLInputValue } from "node:sqlite";
-import { openSqlStore, ensureSqlColumn, type SqlStore } from "../platform/sql_store.js";
+import { openSqlStore, ensureSqlColumn, WHOLE_STORE_LOCK, type SqlStore } from "../platform/sql_store.js";
 
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
@@ -216,7 +216,7 @@ export async function createSlotHold(input: JsonObject) {
   ));
   return (await getAppointmentsDatabase().prepare("SELECT * FROM appointment_slot_holds WHERE id=?").get(id)) as AppointmentSlotHold;
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readSlotHold(id: string) {
@@ -229,7 +229,7 @@ export async function deleteSlotHold(id: string) {
   return (await getAppointmentsDatabase().transaction(async () => {
   return Number((await getAppointmentsDatabase().prepare("DELETE FROM appointment_slot_holds WHERE id=?").run(cleanText(id))).changes) > 0;
 
-  }));
+  }, `@hold:${cleanText(id)}`));
 }
 
 export async function upsertRescheduleSession(input: JsonObject) {
@@ -245,7 +245,7 @@ export async function upsertRescheduleSession(input: JsonObject) {
     .run(id, cleanText(input.organization_id), cleanText(input.branch_id) || "default", cleanText(input.project_id), cleanText(input.event_id), cleanText(input.contact_key), cleanText(input.channel), json(input.options || []), cleanText(input.expires_at), now, now));
   return (await readRescheduleSession(id))!;
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readRescheduleSession(id: string): Promise<JsonObject | null> {
@@ -265,6 +265,10 @@ export async function activeRescheduleSession(orgId: string, contactKey: string)
 }
 
 export async function patchRescheduleSession(id: string, patch: JsonObject) {
+  // Read first only to choose the lock: a new offer supersedes this organization's open sessions under its
+  // key, and the session is read again under that key before it is changed.
+  const owner = (await readRescheduleSession(id));
+  if (!owner) return null;
   return (await getAppointmentsDatabase().transaction(async () => {
   const current = (await readRescheduleSession(id));
   if (!current) return null;
@@ -272,7 +276,7 @@ export async function patchRescheduleSession(id: string, patch: JsonObject) {
     .run(cleanText(patch.status || current.status), json(patch.options || current.options), cleanText(patch.expires_at || current.expires_at), nowIso(), cleanText(id)));
   return (await readRescheduleSession(id));
 
-  }));
+  }, cleanText(owner.organization_id)));
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────
@@ -560,7 +564,7 @@ export async function upsertConfirmationRow(input: UpsertConfirmationInput) {
   ));
   return (await readConfirmationRow(id))!;
 
-  }));
+  }, input.organization_id));
 }
 
 export async function readConfirmationRow(id: string) {
@@ -624,6 +628,9 @@ export async function listConfirmationRows(filters: {
  * together so a customer with several appointments gets exactly one message.
  */
 export async function claimDueConfirmationGroups(now = new Date(), leaseSeconds = 120, maxGroups = 25) {
+  // Whole store on purpose: this leases due confirmations of every organization, and saving an appointment
+  // rewrites the same rows under its organization's key. To key it: list the due groups, then lease each
+  // one under its own organization's key.
   return (await getAppointmentsDatabase().transaction(async () => {
   const db = getAppointmentsDatabase();
   const nowIsoValue = now.toISOString();
@@ -654,7 +661,7 @@ export async function claimDueConfirmationGroups(now = new Date(), leaseSeconds 
   }
   return claimed;
 
-  }));
+  }, WHOLE_STORE_LOCK));
 }
 
 export async function patchConfirmationRow(id: string, patch: JsonObject) {
@@ -693,7 +700,7 @@ export async function patchConfirmationRow(id: string, patch: JsonObject) {
     .run(...values));
   return (await readConfirmationRow(id));
 
-  }));
+  }, `@confirmation:${cleanText(id)}`));
 }
 
 export async function cancelConfirmationsForEvent(orgId: string, projectId: string, eventId: string, reason = "canceled") {
@@ -703,7 +710,7 @@ export async function cancelConfirmationsForEvent(orgId: string, projectId: stri
   if (["confirmed", "declined"].includes(cleanText(existing.status))) return existing;
   return (await patchConfirmationRow(cleanText(existing.id), { status: "canceled", resolution: reason, lease_until: null }));
 
-  }));
+  }, cleanText(orgId)));
 }
 
 export async function deleteConfirmationsForEvent(orgId: string, projectId: string, eventId: string) {
@@ -712,7 +719,7 @@ export async function deleteConfirmationsForEvent(orgId: string, projectId: stri
     .prepare("DELETE FROM appointment_confirmations WHERE organization_id=? AND project_id=? AND event_id=?")
     .run(cleanText(orgId), cleanText(projectId), cleanText(eventId)));
 
-  }));
+  }, cleanText(orgId)));
 }
 
 /**

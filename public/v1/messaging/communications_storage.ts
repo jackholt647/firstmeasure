@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import type { SQLInputValue } from "node:sqlite";
-import { openSqlStore, ensureSqlColumn, type SqlStore } from "../platform/sql_store.js";
+import { openSqlStore, ensureSqlColumn, WHOLE_STORE_LOCK, type SqlStore } from "../platform/sql_store.js";
 import { initializeChatSchema } from "../chat/storage.js";
 import { initializeCommsSchema } from "../comms/storage.js";
 import { initializeCustomerCallsSchema } from "../comms/calls/storage.js";
@@ -55,7 +55,7 @@ export async function verifyCommunicationsDatabaseWritable() {
   await db.transaction(async () => {
     await db.prepare(`INSERT INTO messaging_storage_health (id, checked_at) VALUES (1, ?)
       ON CONFLICT(id) DO UPDATE SET checked_at = excluded.checked_at`).run(nowIso());
-  });
+  }, "@health");
   const checkpoint = db.isPostgres ? {} : asObject(await db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get());
   return { databasePath: db.isPostgres ? "postgres" : resolvedDatabasePath(), checkpoint };
 }
@@ -462,7 +462,7 @@ export async function upsertSenderIdentity(input: CommunicationsJson) {
   }
   return (await readSenderIdentity(organizationId, id));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readSenderIdentity(organizationId: string, identityId: string) {
@@ -500,7 +500,7 @@ export async function createConversationRecord(input: CommunicationsJson, reuseE
     ));
   return (await readConversationRecord(organizationId, id));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readConversationRecord(organizationId: string, conversationId: string) {
@@ -568,7 +568,7 @@ export async function createMessageRecord(input: CommunicationsJson) {
   }
   return { message: (await readMessageRecord(organizationId, id)), created: true };
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readMessageRecord(organizationId: string, messageId: string) {
@@ -615,7 +615,7 @@ export async function updateMessageRecord(organizationId: string, messageId: str
     ));
   return (await readMessageRecord(organizationId, messageId));
 
-  }));
+  }, organizationId));
 }
 
 export async function touchConversationForMessage(organizationId: string, conversationId: string, happenedAt: string) {
@@ -645,7 +645,7 @@ export async function createDeliveryRecord(input: CommunicationsJson) {
     ));
   return (await readDeliveryRecord(cleanText(input.organization_id), id));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readDeliveryRecord(organizationId: string, deliveryId: string) {
@@ -701,7 +701,7 @@ export async function updateDeliveryRecord(organizationId: string, deliveryId: s
     ));
   return (await readDeliveryRecord(organizationId, deliveryId));
 
-  }));
+  }, organizationId));
 }
 
 export async function findSenderIdentityByAddress(address: string, providerProfileId = "") {
@@ -735,7 +735,7 @@ export async function claimPhoneNumberOwnership(input: CommunicationsJson) {
   const owner = asObject((await db.prepare("SELECT * FROM messaging_phone_number_ownership WHERE phone_number = ?").get(phoneNumber)));
   return { claimed: result.changes === 1 && cleanText(owner.organization_id) === organizationId, owner };
 
-  }));
+  }, `@phone:${cleanText(input.phone_number)}`));
 }
 
 export async function findPhoneNumberOwner(phoneNumber: string) {
@@ -846,7 +846,7 @@ export async function beginProviderOperation(input: CommunicationsJson) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(operation.id, operation.organization_id, operation.compliance_profile_id, operation.operation_type, operation.status, operation.attempts, operation.request_hash, now, now));
     return { state: "created", operation };
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function findProviderOperation(organizationId: string, complianceProfileId: string, operationType: string) {
@@ -927,13 +927,17 @@ export async function suppressPendingSmsDeliveries(organizationId: string, phone
   }
   return rows.map(deliveryFromRow);
 
-  }));
+  }, organizationId));
 }
 
 export async function claimNextSmsCancellation(workerId: string) {
   const db = getCommunicationsDatabase();
   const now = nowIso();
   const leaseUntil = new Date(Date.now() + 30_000).toISOString();
+  // Whole store on purpose: this claims the next cancellation from the deliveries of every organization, and the organization
+  // is not known until a row is chosen. Per-organization writers read and rewrite these same delivery rows
+  // under their own key, so only the whole-store lock keeps them apart. To key it: pick the row, take its
+  // organization's key, read it again, then claim.
   return (await withCommunicationsTransaction(async () => {
     const row = (await db.prepare(`SELECT * FROM communication_deliveries
       WHERE channel = 'sms' AND transport_mode = 'live' AND status = 'cancel_pending'
@@ -946,7 +950,7 @@ export async function claimNextSmsCancellation(workerId: string) {
       WHERE id = ? AND status = 'cancel_pending' AND (lease_until IS NULL OR lease_until < ?)`)
       .run(workerId, leaseUntil, now, cleanText(delivery.id), now));
     return claimed.changes ? (await readDeliveryRecord(cleanText(delivery.organization_id), cleanText(delivery.id))) : null;
-  }));
+  }, WHOLE_STORE_LOCK));
 }
 
 export async function findSmsConversationRecord(organizationId: string, remotePhoneNumber: string) {
@@ -977,6 +981,10 @@ export async function claimNextSmsDelivery(workerId: string, maxAttempts: number
   const db = getCommunicationsDatabase();
   const now = nowIso();
   const leaseUntil = new Date(Date.now() + 30_000).toISOString();
+  // Whole store on purpose: this claims the next send from the deliveries of every organization, and the organization
+  // is not known until a row is chosen. Per-organization writers read and rewrite these same delivery rows
+  // under their own key, so only the whole-store lock keeps them apart. To key it: pick the row, take its
+  // organization's key, read it again, then claim.
   return (await withCommunicationsTransaction(async () => {
     const row = (await db.prepare(`SELECT * FROM communication_deliveries
       WHERE channel = 'sms' AND transport_mode = 'live'
@@ -998,12 +1006,16 @@ export async function claimNextSmsDelivery(workerId: string, maxAttempts: number
         WHERE organization_id = ? AND message_id = ? AND status = 'group_pending'`).run(workerId, leaseUntil, now, cleanText(delivery.organization_id), cleanText(delivery.message_id));
     }
     return claimed.changes ? (await readDeliveryRecord(cleanText(delivery.organization_id), cleanText(delivery.id))) : null;
-  }));
+  }, WHOLE_STORE_LOCK));
 }
 
 export async function recoverExpiredSmsDeliveryLeases() {
   const db = getCommunicationsDatabase();
   const now = nowIso();
+  // Whole store on purpose: this resets the expired leases on deliveries of every organization, and the organization
+  // is not known until a row is chosen. Per-organization writers read and rewrite these same delivery rows
+  // under their own key, so only the whole-store lock keeps them apart. To key it: pick the row, take its
+  // organization's key, read it again, then claim.
   return (await withCommunicationsTransaction(async () => {
     const rows = (await db.prepare(`SELECT * FROM communication_deliveries
       WHERE channel = 'sms' AND transport_mode = 'live' AND lease_until IS NOT NULL AND lease_until < ?
@@ -1024,7 +1036,7 @@ export async function recoverExpiredSmsDeliveryLeases() {
         ));
     }
     return rows;
-  }));
+  }, WHOLE_STORE_LOCK));
 }
 
 export async function listSmsDeliveriesForReconciliation(limit = 25) {
@@ -1061,7 +1073,7 @@ export async function markWebhookInboxEventProcessed(provider: string, eventId: 
   (await db.prepare("UPDATE communication_webhook_events SET processed_at = NULL, processing_error = ?, attempts = ?, next_attempt_at = ?, processing_started_at = NULL, processor_id = '' WHERE provider = ? AND event_id = ?")
     .run(message, attempts, new Date(Date.now() + delayMs).toISOString(), provider, eventId));
 
-  }));
+  }, `@webhook:${provider}:${eventId}`));
 }
 
 export async function listPendingWebhookInboxEvents(provider: string, limit = 25) {
@@ -1146,9 +1158,9 @@ export async function upsertSmsConsent(input: CommunicationsJson) {
         cleanText(input.source), json(evidence), status === "opted_in" ? now : null, status === "opted_out" ? now : null, now, now
       ));
     return (await readSmsConsent(organizationId, phoneNumber));
-  }));
+  }, organizationId));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function listSmsConsentEvents(organizationId: string, phoneNumber = "", limitValue: unknown = 100) {
@@ -1200,7 +1212,7 @@ export async function createUsageEvent(input: CommunicationsJson) {
     ));
   return { created: result.changes === 1 };
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function upsertBillingCommitment(input: CommunicationsJson) {
@@ -1222,7 +1234,7 @@ export async function upsertBillingCommitment(input: CommunicationsJson) {
       json(input.metadata), now, now
     ));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function listBillingCommitments(organizationId: string) {
@@ -1264,7 +1276,7 @@ export async function suspendOrganizationSmsDeliveries(organizationId: string, r
         .run(cancelProviderSchedule ? "cancel_pending" : "failed", cancelProviderSchedule ? null : now, json({ code: reason, message }), now, cleanText(delivery.id)));
     }
     return rows;
-  }));
+  }, organizationId));
 }
 
 export async function listUsageEvents(organizationId: string, options: CommunicationsJson = {}): Promise<CommunicationsJson[]> {
@@ -1315,7 +1327,7 @@ export async function createCommunicationEvent(input: CommunicationsJson) {
     ));
   return communicationEventFromRow((await db.prepare("SELECT * FROM communication_events WHERE id = ?").get(id)));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function listCommunicationEvents(organizationId: string, messageId: string) {
@@ -1323,6 +1335,7 @@ export async function listCommunicationEvents(organizationId: string, messageId:
     .all(organizationId, messageId)).map(communicationEventFromRow);
 }
 
-export async function withCommunicationsTransaction<T>(callback: () => T | Promise<T>): Promise<T> {
-  return (await getCommunicationsDatabase().transaction(callback));
+/** lockKey: the organization the work belongs to (see lockStore in platform/sql_store.ts), or WHOLE_STORE_LOCK. */
+export async function withCommunicationsTransaction<T>(callback: () => T | Promise<T>, lockKey: string): Promise<T> {
+  return (await getCommunicationsDatabase().transaction(callback, lockKey));
 }

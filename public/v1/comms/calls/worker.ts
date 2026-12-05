@@ -99,7 +99,7 @@ export async function processVoiceEvent(body:Json){
         metadata:{matches,attribution,department_ids:strings(lineConfig?.department_ids),queue_entered_at:at,attempted_agents:[],consent:{state:"not_requested"},policy:{recording_enabled:settings.recording_enabled,transcription_enabled:settings.transcription_enabled,disclosure:settings.disclosure,retention_days:settings.recording_retention_days}}}));
       (await s.saveLeg(created.organization_id,created.id,"customer",{...payload,state:"initiated"},at));
       (await s.enqueue(created.organization_id,created.id,"phone_attribution",{},`${created.id}:attribution`));(await providerCommand(created,controlId,"answer",{},"inbound-answer"));(await s.appendEvent(created.organization_id,created.id,"communication.call.created",{},`${created.id}:created`));return created;
-    }));
+    }, app.organization_id));
   }
   if(!call)return;
   const current=call;const role=text(known?.role||state.role||(call.direction==="inbound"?"customer":""));
@@ -306,7 +306,7 @@ const correlation:Json={...decodeState(input),call_id:callId,role:payload.role,o
         (await db.prepare("UPDATE customer_call_legs SET role='agent' WHERE organization_id=? AND call_id=? AND control_id=?").run(orgId,callId,control));
         (await s.patchCall(orgId,callId,{owner_user_id:text(object(call.metadata.transfer).target_user_id),metadata:{...call.metadata,transfer:{...object(call.metadata.transfer),state:"completed"}}}));
         if(customer)(await providerCommand(call,text(customer.control_id),"conference_unhold",{},"cold-transfer-resume"));if(agent)(await providerCommand(call,text(agent.control_id),"hangup",{},"cold-transfer-leave"));
-      }));
+      }, orgId));
     }
   }else{
     result=await voiceClient().command(text(payload.control_id),action,input);
@@ -369,7 +369,7 @@ export async function processOneJob(workerId:string,lane:'all'|'voice'|'backgrou
 }
 export async function processOneWebhook(workerId:string){
   const row=(await s.transaction(async db=>{const event=object((await db.prepare("SELECT * FROM customer_voice_webhooks WHERE state='pending' OR (state='running' AND lease_until<?) ORDER BY received_at LIMIT 1").get(s.now())));if(!event.event_id)return null;
-    (await db.prepare("UPDATE customer_voice_webhooks SET state='running',attempts=attempts+1,lease_owner=?,lease_until=? WHERE event_id=?").run(workerId,new Date(Date.now()+90_000).toISOString(),text(event.event_id)));return event;}));
+    (await db.prepare("UPDATE customer_voice_webhooks SET state='running',attempts=attempts+1,lease_owner=?,lease_until=? WHERE event_id=?").run(workerId,new Date(Date.now()+90_000).toISOString(),text(event.event_id)));return event;}, "@webhook-claim"));
   if(!row)return false;
   try{await processVoiceEvent(object(JSON.parse(text(row.body_json))));(await s.database().prepare("UPDATE customer_voice_webhooks SET state='completed',body_json='{}',lease_owner='',lease_until='',error='' WHERE event_id=? AND lease_owner=?").run(text(row.event_id),workerId));}
   catch(error){(await s.database().prepare("UPDATE customer_voice_webhooks SET state=?,lease_until='',lease_owner='',error=? WHERE event_id=? AND lease_owner=?")
@@ -400,7 +400,7 @@ export async function routeWaitingCalls(){
       if (!agent) return;
       call=(await s.patchCall(orgId,callId,{state:"agent_connecting",owner_user_id:text(agent.user_id),metadata:{...call.metadata,attempted_agents:[...used,text(agent.user_id)]}}));
       (await s.saveResource(orgId,"endpoint",text(agent.user_id),{...agent,availability:"busy",last_call_at:s.now()}));(await queueDial(call,"agent",`sip:${text(agent.sip_username)}@sip.telnyx.com`,`ring:${agent.user_id}`));
-    }));
+    }, orgId));
   }
 }
 export function customerCallWorkerAllowed(){
