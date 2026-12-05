@@ -901,11 +901,11 @@ window.PlatformCommerce.onReady(async function(){
     #rWindowProjectTitle::after{display:none!important}
     :is(#rProjectIdentityTrigger,.r-project-identity-trigger){gap:7px;flex:none;max-width:65%}
     /* Opening and loaded project headers share mobile identity geometry. */
-    .fm-shell-header[data-window-mobile=true]>.r-window-identity{border:0}
-    .fm-shell-header[data-window-mobile=true] :is(#rProjectIdentityTrigger,.r-project-identity-trigger){max-width:100%;flex:1}
-    .fm-shell-header[data-window-mobile=true] :is(#rWindowProjectTitle,.r-window-project-title){font-size:18px}
-    .fm-shell-header[data-window-mobile=true]>.r-window-bar-actions{border:0;width:auto;flex:none}
-    .fm-shell-header[data-window-mobile=true] :is(#rProjectStageBar,.r-project-stage-bar){display:none}
+    .fm-shell-header:is([data-window-mobile=true],[data-window-narrow=true])>.r-window-identity{border:0}
+    .fm-shell-header:is([data-window-mobile=true],[data-window-narrow=true]) :is(#rProjectIdentityTrigger,.r-project-identity-trigger){max-width:100%;flex:1}
+    .fm-shell-header:is([data-window-mobile=true],[data-window-narrow=true]) :is(#rWindowProjectTitle,.r-window-project-title){font-size:18px}
+    .fm-shell-header:is([data-window-mobile=true],[data-window-narrow=true])>.r-window-bar-actions{border:0;width:auto;flex:none}
+    .fm-shell-header:is([data-window-mobile=true],[data-window-narrow=true]) :is(#rProjectStageBar,.r-project-stage-bar){display:none}
 
     /* The title opens and closes the details tray: arrows beside it point the way it will go (the tray's own close
        control on a phone is the same arrows, pointing back). */
@@ -1037,7 +1037,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-overview-details #rStepCustomer>.r-step-shell>.r-step-inner>.r-step-body{gap:14px}
     .r-overview-details #rStepCustomer>.r-step-shell>.r-step-inner>.r-step-body>.r-group{margin:0}
     .r-overview-details .r-contact-list{gap:14px}
-    .r-overlay.window-managed:not(.window-mobile):not(.firstmeasure-unordered-overview) .r-overview-details.has-contact-card #rStepAddress{border-top:0!important;padding-top:20px!important}
+    .r-overlay.window-managed:not(.window-mobile,.window-narrow):not(.firstmeasure-unordered-overview) .r-overview-details.has-contact-card #rStepAddress{border-top:0!important;padding-top:20px!important}
     .r-overlay :is(.r-project-identity-popover,.r-overview-details) .r-contact-list .r-contact-card{padding-left:0;padding-right:0}
     .r-overlay :is(.r-project-identity-popover,.r-overview-details) .r-contact-card .r-inp{box-sizing:border-box;height:32px;min-height:32px;padding:5px 8px;line-height:20px;font-size:12px;font-weight:600}
     .r-overlay :is(.r-overview-details,.r-project-identity-popover) :is(.r-contact-primary,.r-contact-menu-btn){width:30px;height:30px;min-width:30px;border-radius:9px;font-size:11px}
@@ -1164,20 +1164,20 @@ window.PlatformCommerce.onReady(async function(){
     .r-pending-detail .r-pending-detail-note{font-size:11.5px;font-weight:500;color:#667085}
 
     /* Mobile processing uses the whole tab; short screens scroll instead of clipping controls. */
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending{box-sizing:border-box;width:100%;height:100%;padding:clamp(24px,6vw,36px);background:#fff;overflow:auto;align-items:flex-start}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card{box-sizing:border-box;flex-shrink:0;width:min(100%,360px);max-height:none;margin:auto;padding:0;gap:16px;overflow:visible;border:0;border-radius:0;box-shadow:none;background:transparent}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card i{font-size:26px}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card h3{font-size:18px;line-height:1.35}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card p{font-size:13px;line-height:1.55}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail{padding:12px 14px;gap:5px;font-size:12px;border-radius:12px}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail strong{font-size:10px}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-actions{gap:12px;margin-top:4px}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-row{gap:12px;grid-template-columns:minmax(0,1fr)}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) :is(.r-pending-action,.r-pending-cancel,.r-pending-reorder,.r-pending-expedite-confirm){padding:12px;font-size:12px;line-height:1.3;border-radius:12px}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-price{font-size:20px}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy strong{font-size:12px;line-height:1.3}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy span{font-size:11px;line-height:1.4}
-    .r-overlay.window-managed.window-mobile :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-note{font-size:11px;line-height:1.5}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending{box-sizing:border-box;width:100%;height:100%;padding:clamp(24px,6vw,36px);background:#fff;overflow:auto;align-items:flex-start}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card{box-sizing:border-box;flex-shrink:0;width:min(100%,360px);max-height:none;margin:auto;padding:0;gap:16px;overflow:visible;border:0;border-radius:0;box-shadow:none;background:transparent}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card i{font-size:26px}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card h3{font-size:18px;line-height:1.35}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-report-pending-card p{font-size:13px;line-height:1.55}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail{padding:12px 14px;gap:5px;font-size:12px;border-radius:12px}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-detail strong{font-size:10px}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-actions{gap:12px;margin-top:4px}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-row{gap:12px;grid-template-columns:minmax(0,1fr)}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) :is(.r-pending-action,.r-pending-cancel,.r-pending-reorder,.r-pending-expedite-confirm){padding:12px;font-size:12px;line-height:1.3;border-radius:12px}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-price{font-size:20px}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy strong{font-size:12px;line-height:1.3}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-action-copy span{font-size:11px;line-height:1.4}
+    .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(#rMeasurementStandard,#rMeasurementCustomer) .r-pending-note{font-size:11px;line-height:1.5}
     .r-report-refund-note{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#fff8e1;border:1px solid rgba(245,158,11,.28);color:#7a4a00;text-align:left;font-size:12px;line-height:1.45}
     .r-report-refund-note>i{font-size:17px;color:#f59e0b;margin-top:1px;flex:0 0 auto}
     .r-report-refund-note strong{display:block;color:#3f2a00;font-size:12px;margin-bottom:2px}
@@ -2426,12 +2426,12 @@ window.PlatformCommerce.onReady(async function(){
       .r-overlay.mobile-order .r-win{box-sizing:border-box;animation:none}
       .r-overlay.mobile-order .r-modal-header{display:none}
       /* Make room for the ordering workspace by folding away the bars, without moving the title. */
-      .r-overlay.window-managed .fm-shell-header.r-window-bar[data-window-mobile=true]{grid-template-rows:48px 42px!important;transition:grid-template-rows .34s cubic-bezier(.22,1,.36,1)}
+      .r-overlay.window-managed .fm-shell-header.r-window-bar:is([data-window-mobile=true],[data-window-narrow=true]){grid-template-rows:48px 42px!important;transition:grid-template-rows .34s cubic-bezier(.22,1,.36,1)}
       .r-overlay.window-managed .r-win>.fm-project-tray-tabs[data-placement=footer]{box-sizing:border-box;height:calc(61px + env(safe-area-inset-bottom,0px));overflow:hidden;transition:height .34s cubic-bezier(.22,1,.36,1),padding .34s cubic-bezier(.22,1,.36,1),opacity .22s ease}
-      .r-overlay.overview-order-focused .fm-shell-header.r-window-bar[data-window-mobile=true]{display:grid!important;grid-template-rows:48px 0px!important;min-height:48px!important}
-      .r-overlay.overview-order-focused .fm-shell-header.r-window-bar[data-window-mobile=true]>.fm-shell-tabs{height:0!important;min-height:0!important;overflow:hidden;visibility:hidden;pointer-events:none}
+      .r-overlay.overview-order-focused .fm-shell-header.r-window-bar:is([data-window-mobile=true],[data-window-narrow=true]){display:grid!important;grid-template-rows:48px 0px!important;min-height:48px!important}
+      .r-overlay.overview-order-focused .fm-shell-header.r-window-bar:is([data-window-mobile=true],[data-window-narrow=true])>.fm-shell-tabs{height:0!important;min-height:0!important;overflow:hidden;visibility:hidden;pointer-events:none}
       .r-overlay.overview-order-focused .r-win>.fm-project-tray-tabs[data-placement=footer]{height:0!important;min-height:0!important;padding:0!important;border:0!important;opacity:0;visibility:hidden;pointer-events:none}
-      @media(prefers-reduced-motion:reduce){.r-overlay.window-managed .fm-shell-header.r-window-bar[data-window-mobile=true],.r-overlay.window-managed .r-win>.fm-project-tray-tabs[data-placement=footer]{transition:none!important}}
+      @media(prefers-reduced-motion:reduce){.r-overlay.window-managed .fm-shell-header.r-window-bar:is([data-window-mobile=true],[data-window-narrow=true]),.r-overlay.window-managed .r-win>.fm-project-tray-tabs[data-placement=footer]{transition:none!important}}
       .r-overlay.mobile-order,
       .r-overlay.mobile-order .r-win,
       .r-overlay.mobile-order .r-overview-details,
@@ -3218,7 +3218,7 @@ window.PlatformCommerce.onReady(async function(){
       const compact = hasPills && naturalWidth(false, false) > room;
       let short = hasShort && naturalWidth(false, compact) > room;
       const icons = naturalWidth(short, compact) > room;
-      if (hasShort && tabs.closest('[data-window-mobile=true]')) {
+      if (hasShort && tabs.closest('[data-window-mobile=true],[data-window-narrow=true]')) {
         // A phone gives every tab an equal column with its label under the icon: short labels once a full one is cut off.
         // Measured in fractional pixels: the ellipsis shows for any overflow, which rounded scrollWidth misses (FM-371).
         tabs.classList.remove('r-header-short');
@@ -3255,6 +3255,9 @@ window.PlatformCommerce.onReady(async function(){
       customChrome:true, titleMenu:false, animateGeometry:true, presentationModes:true, allowFullscreen:false, viewportCoordinates:true, nativeModalLayout:true,
       name:'project', label:(globalThis.PlatformLanguage?.text("project-request","m_aaebd7ccba0b30","Project") ?? "Project"), mode:'modal', width:1200, height:800,
       dockWidth:900, minWidth:360, minimizedHeight:32,
+      // Narrower than a phone's 760px, a desktop window takes the phone's layout (GP-525): the frame's own phone media queries
+      // already match its width, and data-window-narrow brings the header, trays and details tray along.
+      narrowWidth:760,
       topInset:() => document.getElementById('platformTopbar')?.offsetHeight || 0,
       onClose:() => close(),
       onChange:({mode}) => {
@@ -3270,9 +3273,9 @@ window.PlatformCommerce.onReady(async function(){
     injectCSS('project-window', `
       .r-overlay.window-managed .r-win{flex-direction:row;animation:none}
       .r-overlay.window-managed #rFullscreenToggle,.r-overlay.window-managed #rMobileClose{display:none!important}
-      .r-overlay.window-managed .r-window-bar[data-window-mobile=true] #rProjectIdentityTrigger{max-width:100%;flex:1}
-      .r-overlay.window-managed .r-window-bar[data-window-mobile=true] #rWindowProjectTitle{font-size:18px}
-      .r-overlay.window-managed .r-window-bar[data-window-mobile=true] .r-project-tags{display:none}
+      .r-overlay.window-managed .r-window-bar:is([data-window-mobile=true],[data-window-narrow=true]) #rProjectIdentityTrigger{max-width:100%;flex:1}
+      .r-overlay.window-managed .r-window-bar:is([data-window-mobile=true],[data-window-narrow=true]) #rWindowProjectTitle{font-size:18px}
+      .r-overlay.window-managed .r-window-bar:is([data-window-mobile=true],[data-window-narrow=true]) .r-project-tags{display:none}
       @media(min-width:1081px){.r-overlay.window-managed .r-right{margin-top:0}}
       @media(min-width:761px){.r-overlay.window-managed[data-window-mode="modal"] .r-win{border:0;border-radius:14px;box-shadow:0 36px 120px rgba(15,23,42,.28)}}
       .r-overlay.window-managed .r-window-bar{position:relative;min-height:48px;height:48px;display:flex;align-items:stretch;background:#fff;z-index:75;touch-action:none;user-select:none;cursor:default}
@@ -3318,19 +3321,20 @@ window.PlatformCommerce.onReady(async function(){
       .project-window-embedded #rOverlay{inset:0!important;width:100%!important;height:100%!important;background:transparent!important}
       .project-window-embedded #rOverlay .r-win{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}
     `);
-    // Phone only: the window manager marks the header data-window-mobile on a phone, never on a desktop or a narrow dock.
+    // Phone, and a desktop window narrower than a phone (GP-525, .window-narrow): the window manager marks the header
+    // data-window-mobile on a phone and data-window-narrow on a narrow desktop window. Layout only: no camera or touch here.
     injectCSS('project-window-phone', `
-      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tabs{height:40px}
-      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tab{min-height:40px;flex-direction:column;gap:2px}
-      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tab i{font-size:14px}
-      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-tab .pv-tab-label{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:12px;font-weight:600}
-      .r-overlay.window-managed.window-mobile.report-ordered:not(.mobile-order) .r-measure-body{inset:40px 0 0}
-      .r-overlay.window-managed.window-mobile.report-tabs-in-header.report-ordered:not(.mobile-order) .r-measure-body{inset:0}
-      .r-overlay.window-managed.window-mobile .r-overview-details .r-overview-initial-actions:not(:has(> *)){display:none}
-      .r-overlay.window-managed.window-mobile .r-overview-details #rStepCustomer .r-step-body{padding-bottom:0}
-      .r-overlay.window-managed.window-mobile .r-overview-details .r-left-bottom{padding-top:0;border-top:0}
-      .r-overlay.window-managed.window-mobile :is(.r-overview-details,.r-project-identity-popover) [data-contact-shortcut]{min-width:36px;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-size:15px}
-      .r-overlay.window-managed.window-mobile .r-overview-details{padding-top:7px}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow).report-ordered:not(.mobile-order) .r-measure-tabs{height:40px}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow).report-ordered:not(.mobile-order) .r-measure-tab{min-height:40px;flex-direction:column;gap:2px}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow).report-ordered:not(.mobile-order) .r-measure-tab i{font-size:14px}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow).report-ordered:not(.mobile-order) .r-measure-tab .pv-tab-label{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:12px;font-weight:600}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow).report-ordered:not(.mobile-order) .r-measure-body{inset:40px 0 0}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow).report-tabs-in-header.report-ordered:not(.mobile-order) .r-measure-body{inset:0}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow) .r-overview-details .r-overview-initial-actions:not(:has(> *)){display:none}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow) .r-overview-details #rStepCustomer .r-step-body{padding-bottom:0}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow) .r-overview-details .r-left-bottom{padding-top:0;border-top:0}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow) :is(.r-overview-details,.r-project-identity-popover) [data-contact-shortcut]{min-width:36px;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;font-size:15px}
+      .r-overlay.window-managed:is(.window-mobile,.window-narrow) .r-overview-details{padding-top:7px}
       .r-project-identity-popover.r-project-identity-sheet{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:min(72vh,calc(100% - 96px))!important;border-width:1px 0 0;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 0 0 100vmax rgba(16,24,40,.32),0 -12px 34px rgba(16,24,40,.18);animation:rIdentitySheetIn .26s cubic-bezier(.16,1,.3,1);outline:none}
       .r-project-identity-popover.r-project-identity-sheet>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 16px;background:#fff;border-bottom:1px solid #f2f4f7}
       .r-project-identity-popover.r-project-identity-sheet>header strong{font-size:14px;font-weight:700;color:#101828;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3345,8 +3349,12 @@ window.PlatformCommerce.onReady(async function(){
     // The window manager marks the header on a phone (in a project frame only the header: the window element is the
     // parent page's). The overlay carries it as .window-mobile so the window's phone rules stay cheap to restyle (GP-445).
     const windowBar = element.querySelector('.r-window-bar');
-    const syncWindowMobile = () => overlay.classList.toggle('window-mobile', windowBar?.dataset.windowMobile === 'true');
-    if (windowBar) new MutationObserver(syncWindowMobile).observe(windowBar, {attributes:true, attributeFilter:['data-window-mobile']});
+    // A desktop window too narrow for its tabs (GP-525) is .window-narrow: the phone's layout without the phone's camera, touch or photo extras.
+    const syncWindowMobile = () => {
+      overlay.classList.toggle('window-mobile', windowBar?.dataset.windowMobile === 'true');
+      overlay.classList.toggle('window-narrow', windowBar?.dataset.windowNarrow === 'true');
+    };
+    if (windowBar) new MutationObserver(syncWindowMobile).observe(windowBar, {attributes:true, attributeFilter:['data-window-mobile','data-window-narrow']});
     syncWindowMobile();
     observeProjectHeaderFit(overlay);
     overlay.dataset.windowMode = 'modal';
@@ -3397,7 +3405,6 @@ window.PlatformCommerce.onReady(async function(){
   function purchasableStorageEnabled(){ return appFeatureEnabled('platform', 'purchasable_storage', false); }
   function freeStorageGB(){ return Math.max(0, Number(appFlagValue('platform', 'free_storage_gb', 2) ?? 2)); }
   function storageLimitBytes(){ return window.PlatformAPI?.mediaStorage?.bytesFromGB?.(freeStorageGB()) || freeStorageGB() * 1024 * 1024 * 1024; }
-  function storageGraceMB(){ return Math.max(0, Number(appFlagValue('platform', 'storage_grace_mb', 100) ?? 100) || 0); }
   function formatStorageBytes(bytes){ return window.PlatformAPI?.mediaStorage?.formatBytes?.(bytes) || `${Math.round(Number(bytes || 0) / (1024 * 1024))} MB`; }
   function openStorageSettings(){
     try {
@@ -5017,7 +5024,9 @@ window.PlatformCommerce.onReady(async function(){
   const detailsTrayText=(key,fallback)=>globalThis.PlatformLanguage?.text('project-request',key,fallback) ?? fallback;
   let detailsTrayOpen=false,detailsTrayProjectKey=null,detailsTrayUserChoice=false;
   function detailsTraySheet(){
-    return document.querySelector('#rOverlay .r-window-bar')?.dataset.windowMobile==='true' || isMobileProjectOrder();
+    // A narrow desktop window (GP-525) has no room beside its content either: the tray is a sheet there too.
+    const bar=document.querySelector('#rOverlay .r-window-bar')?.dataset;
+    return bar?.windowMobile==='true' || bar?.windowNarrow==='true' || isMobileProjectOrder();
   }
   function detailsTrayStartsOpen(){
     return !detailsTraySheet() || !projectOpenId() || detailsTrayWorkflow();
@@ -5959,7 +5968,6 @@ window.PlatformCommerce.onReady(async function(){
       purchasableStorageEnabled: (...args) => purchasableStorageEnabled(...args),
       formatStorageBytes: (...args) => formatStorageBytes(...args),
       storageLimitBytes: (...args) => storageLimitBytes(...args),
-      storageGraceMB: (...args) => storageGraceMB(...args),
       openStorageSettings: (...args) => openStorageSettings(...args),
       renderCustomerPortalPanel: (...args) => renderCustomerPortalPanel(...args),
       syncActiveProjectRoute: (...args) => syncActiveProjectRoute(...args),
