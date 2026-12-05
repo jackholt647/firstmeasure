@@ -4809,6 +4809,12 @@
       .fm-tabpanel.active{display:block;height:100%}
       .main-panels:has(>.fm-tabpanel.active.full-bleed){padding:0;overflow:hidden}
       .fm-tabpanel.full-bleed{height:100%;min-height:0;overflow:hidden}
+      @keyframes fm-tabpanel-slide-in{from{opacity:0;transform:translateX(28px)}55%{opacity:1}to{opacity:1;transform:none}}
+      @keyframes fm-tabpanel-fade-in{from{opacity:0}to{opacity:1}}
+      .fm-tabpanel.active.fm-tabpanel-enter{animation:fm-tabpanel-slide-in .5s cubic-bezier(.22,1,.36,1)}
+      .fm-tabpanel.active.fm-tabpanel-enter[data-fm-transition="fade"]{animation-name:fm-tabpanel-fade-in;animation-duration:.3s}
+      .main-panels.fm-tabpanels-entering{overflow-x:hidden}
+      @media(prefers-reduced-motion:reduce){.fm-tabpanel.active.fm-tabpanel-enter{animation:none}}
     `);
 
     links.innerHTML = '';
@@ -4947,6 +4953,43 @@
     panel.innerHTML = portalTabLoadingMarkup(options);
   }
 
+  // Opening another app slides its panel in (GP-530): one shared entrance for every portal tab, played on the panel
+  // itself so an app needs nothing of its own. transform and opacity only, and the class leaves when it ends, so a
+  // fixed element inside the app is only held by the panel for that half second. An app picks another with its
+  // manifest entry's `presentation: { transition: 'fade' | 'none' }`, or draws its own on `#tab_<id>.fm-tabpanel-enter`.
+  function portalTabTransition(tab){
+    const value = tab?.presentation?.transition;
+    if (value === false || value === 'none') return 'none';
+    return value === 'fade' ? 'fade' : 'slide';
+  }
+
+  let endPortalTabEntrance = null;
+  function playPortalTabEntrance(panel, tab){
+    endPortalTabEntrance?.();
+    const transition = portalTabTransition(tab);
+    if (!panel || transition === 'none' || document.hidden) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const panels = panel.parentElement;
+    if (panel.dataset.fmTransition !== transition) panel.dataset.fmTransition = transition;
+    let timer = 0;
+    const end = (event) => {
+      if (event?.type && event.target !== panel) return;
+      clearTimeout(timer);
+      panel.removeEventListener('animationend', end);
+      panel.removeEventListener('animationcancel', end);
+      panel.classList.remove('fm-tabpanel-enter');
+      panels?.classList.remove('fm-tabpanels-entering');
+      if (endPortalTabEntrance === end) endPortalTabEntrance = null;
+    };
+    endPortalTabEntrance = end;
+    panel.addEventListener('animationend', end);
+    panel.addEventListener('animationcancel', end);
+    // A panel that never starts its animation (an app's own CSS set none) still loses the class.
+    timer = setTimeout(end, 800);
+    panels?.classList.add('fm-tabpanels-entering');
+    panel.classList.add('fm-tabpanel-enter');
+  }
+
   function activateTab(id, isInitial=false, options = {}){
     if (window.Portal.projectContentOnly) return;
     if (!TabRegistry.tabs.has(id)) return;
@@ -4976,6 +5019,7 @@
     });
 
     const t = TabRegistry.tabs.get(id);
+    if (!isInitial && prevId && prevId !== id) playPortalTabEntrance(document.getElementById(`tab_${id}`), t);
     updateMobileTabTitle(t);
     if (t.css) injectCSS(`tab_${id}`, t.css);
 
