@@ -2274,17 +2274,18 @@
         .pf-wrap[data-pf-page="feed"][data-density="list"] .pf-list-time-row .pf-project-identity{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
       }
       /* GP-519: a tile (Mosaic, Small and Large tiles) is mostly picture with a short caption: who and when, then the
-         customer and the address, like a My Projects tile without its pills. An entry with no picture gets a tinted
-         card of the same shape with its icon and what happened. */
+         customer and the address, like a My Projects tile without its pills. An entry with no picture is a plain card:
+         its icon and what happened on top, the same caption pinned to the bottom (no empty picture slot). */
       .pf-wrap .pf-feed-grid>.pf-tile{display:flex;flex-direction:column;min-width:0;padding:0;gap:0;border:1px solid #eaecf0;border-radius:12px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:transform .2s ease,box-shadow .2s ease}
       .pf-wrap .pf-feed-grid>.pf-tile:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(16,24,40,.10)}
-      .pf-wrap .pf-feed-grid>.pf-tile>.pf-thumb,.pf-wrap .pf-feed-grid>.pf-tile>.pf-document-preview,.pf-wrap .pf-feed-grid>.pf-tile>.pf-tile-visual{display:block;flex:none;width:100%;aspect-ratio:4/3;max-height:none;margin:0;border:0;border-radius:0;transform:none}
-      .pf-wrap .pf-feed-grid>.pf-tile>.pf-tile-visual{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;flex:1 1 auto;aspect-ratio:auto;min-height:92px;gap:10px;padding:12px;overflow:hidden;background:#f6f7f9}
-      .pf-wrap .pf-feed-grid>.pf-tile-note>.pf-tile-visual{background:#fffaeb}
-      .pf-tile-icon{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#fff;color:var(--primary-readable,var(--primary,#d93025));font-size:13px;box-shadow:0 1px 2px rgba(16,24,40,.08)}
-      .pf-tile-note .pf-tile-icon{color:#b54708}
-      .pf-tile-what{margin:0;min-width:0;max-width:100%;color:#182230;font-size:13px;font-weight:650;line-height:1.38;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
-      .pf-tile-note .pf-tile-what{font-weight:500;color:#344054;white-space:pre-wrap}
+      .pf-wrap .pf-feed-grid>.pf-tile>.pf-thumb,.pf-wrap .pf-feed-grid>.pf-tile>.pf-document-preview{display:block;flex:none;width:100%;aspect-ratio:4/3;max-height:none;margin:0;border:0;border-radius:0;transform:none}
+      .pf-tile-head{display:flex;align-items:flex-start;gap:10px;min-width:0;padding:12px 12px 2px}
+      .pf-tile-head>.pf-tile-what{flex:1;padding-top:5px}
+      .pf-wrap .pf-feed-grid>.pf-tile:is(.pf-tile-event,.pf-tile-note)>.pf-tile-caption{margin-top:auto;padding-top:10px}
+      .pf-tile-icon{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));font-size:13px}
+      .pf-tile-note .pf-tile-icon{background:#fef0c7;color:#b54708}
+      .pf-tile-what{margin:0;min-width:0;max-width:100%;color:#182230;font-size:13px;font-weight:650;line-height:1.38;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+      .pf-tile-note .pf-tile-what{font-weight:500;color:#344054;white-space:pre-wrap;-webkit-line-clamp:4}
       .pf-tile .pf-document-icon{gap:8px;padding:12px;box-sizing:border-box}
       .pf-tile .pf-document-icon i{font-size:30px}
       .pf-tile .pf-document-name{max-width:100%;color:#344054;font-size:12px;font-weight:650;line-height:1.3;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
@@ -2303,9 +2304,10 @@
       .pf-tile-address span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       button.pf-tile-where:hover .pf-tile-customer,button.pf-tile-where:focus-visible .pf-tile-customer{color:var(--primary-readable,var(--primary,#d93025))}
       .pf-wrap[data-density="small"] .pf-feed-grid>.pf-tile>:is(.pf-thumb,.pf-document-preview){aspect-ratio:1/1}
-      .pf-wrap[data-density="small"] .pf-feed-grid>.pf-tile>.pf-tile-visual{min-height:76px;gap:7px;padding:9px}
+      .pf-wrap[data-density="small"] .pf-tile-head{flex-direction:column;gap:7px;padding:9px 9px 2px}
+      .pf-wrap[data-density="small"] .pf-tile-head>.pf-tile-what{padding-top:0}
       .pf-wrap[data-density="small"] .pf-tile-icon{width:24px;height:24px;border-radius:7px;font-size:11px}
-      .pf-wrap[data-density="small"] .pf-tile-what{font-size:11.5px;-webkit-line-clamp:5}
+      .pf-wrap[data-density="small"] .pf-tile-what{font-size:11.5px;-webkit-line-clamp:4}
       .pf-wrap[data-density="small"] .pf-tile-caption{gap:3px;padding:6px 8px 8px}
       .pf-wrap[data-density="small"] .pf-tile .pf-tile-actor{gap:5px;font-size:10.5px}
       .pf-wrap[data-density="small"] .pf-tile .pf-tile-actor .pf-actor-avatar{width:15px;height:15px;flex-basis:15px;font-size:8px}
@@ -2315,14 +2317,18 @@
       .pf-wrap[data-density="small"] .pf-tile .pf-document-icon i{font-size:22px}
       .pf-wrap[data-density="small"] .pf-tile .pf-document-name{font-size:11px}
       .pf-wrap[data-density="large"] .pf-tile-caption{padding:10px 12px 12px}
+      .pf-wrap[data-density="large"] .pf-tile-head{padding:14px 14px 2px;gap:12px}
+      .pf-wrap[data-density="large"] .pf-tile-icon{width:34px;height:34px;font-size:14px}
+      .pf-wrap[data-density="large"] .pf-tile-head>.pf-tile-what{font-size:14px;padding-top:6px}
       .pf-wrap[data-density="large"] .pf-tile-customer{font-size:14px}
       .pf-wrap[data-density="large"] .pf-tile-address,.pf-wrap[data-density="large"] .pf-tile .pf-tile-actor{font-size:12px}
       .pf-wrap[data-density="large"] .pf-tile .pf-tile-actor .pf-actor-avatar{width:20px;height:20px;flex-basis:20px}
       .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-tile:hover{transform:none}
+      .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-tile:is(.pf-tile-event,.pf-tile-note)>.pf-tile-caption{padding-top:6px}
       .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card>.pf-thumb{aspect-ratio:4/5}
       .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card:nth-child(3n+2)>.pf-thumb{aspect-ratio:4/3}
       .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card:nth-child(5n+3)>.pf-thumb{aspect-ratio:1/1}
-      @media(max-width:820px){.pf-wrap .pf-feed-grid>.pf-tile:hover{transform:none;box-shadow:0 1px 2px rgba(16,24,40,.04)}.pf-wrap .pf-tile-caption{padding:8px 9px 9px}.pf-wrap .pf-tile-customer{font-size:13px}}
+      @media(max-width:820px){.pf-wrap .pf-feed-grid>.pf-tile:hover{transform:none;box-shadow:0 1px 2px rgba(16,24,40,.04)}.pf-wrap .pf-tile-caption{padding:8px 9px 9px}.pf-wrap .pf-tile-customer{font-size:13px}.pf-wrap .pf-tile-head,.pf-wrap[data-density] .pf-tile-head{flex-direction:column;gap:8px;padding:10px 10px 2px}.pf-wrap .pf-tile-head>.pf-tile-what,.pf-wrap[data-density] .pf-tile-head>.pf-tile-what{padding-top:0;font-size:13px;-webkit-line-clamp:4}.pf-wrap[data-density] .pf-tile-icon{width:28px;height:28px;font-size:12px}}
       .pf-actor-avatar.pf-actor-system{background:#eef2f6;color:#475467}
       @keyframes pfFeedSheetUp{from{opacity:0;transform:translateY(32px)}}
       @keyframes pfFeedComposeDown{from{clip-path:inset(0 0 calc(100% - 40px) 0 round 12px)}to{clip-path:inset(0 0 0 0 round 14px)}}@keyframes pfFeedComposeDim{from{background:transparent}}
@@ -3123,20 +3129,21 @@
         ${feedTileCaptionHtml(entry, author, doc.icon || 'fa-file-lines', { projectTab:'docs' })}
       </article>`;
   }
-  // An entry with no picture is a card of the same shape: its icon and what happened stand in for the picture.
+  // An entry with no picture is a plain card, not a picture slot: its icon and what happened on top, the same caption
+  // beneath (pinned to the bottom, so captions line up across a row of tiles). Mosaic lets it be as short as its text.
   function feedActivityEntryHtml(entry = {}){
     const event = entry.event;
     const author = postAuthor({ kind:'activity', event, source:{ author:cleanText(event.actor_user_id) } });
     const icon = feedActivityIcon(event);
     return `
       <article class="pf-tile pf-tile-event"${feedOpenEntryAttr(entry)}>
-        <div class="pf-tile-visual"><span class="pf-tile-icon" aria-hidden="true"><i class="fas ${escapeHtml(icon)}"></i></span><strong class="pf-tile-what">${escapeHtml(feedTileAction(feedActivitySummary(event), [author.system ? '' : author.name, feedActor(event)]))}</strong></div>
+        <div class="pf-tile-head"><span class="pf-tile-icon" aria-hidden="true"><i class="fas ${escapeHtml(icon)}"></i></span><strong class="pf-tile-what">${escapeHtml(feedTileAction(feedActivitySummary(event), [author.system ? '' : author.name, feedActor(event)]))}</strong></div>
         ${feedTileCaptionHtml(entry, author, icon)}
       </article>`;
   }
   function feedNoteEntryHtml(entry = {}){
     const author = postAuthor({kind:'note',note:entry.note,source:{author:entry.note?.author?.id}});
-    return `<article class="pf-tile pf-tile-note pf-feed-note-card"${feedOpenEntryAttr(entry)}><div class="pf-tile-visual"><span class="pf-tile-icon" aria-hidden="true"><i class="fas fa-note-sticky"></i></span><p class="pf-tile-what">${escapeHtml(cleanText(entry.note?.text))}</p></div>${feedTileCaptionHtml(entry, author, 'fa-note-sticky')}</article>`;
+    return `<article class="pf-tile pf-tile-note pf-feed-note-card"${feedOpenEntryAttr(entry)}><div class="pf-tile-head"><span class="pf-tile-icon" aria-hidden="true"><i class="fas fa-note-sticky"></i></span><p class="pf-tile-what">${escapeHtml(cleanText(entry.note?.text))}</p></div>${feedTileCaptionHtml(entry, author, 'fa-note-sticky')}</article>`;
   }
   function startFeedPolling(){
     clearInterval(state.feedTimer);
