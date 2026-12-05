@@ -88,5 +88,5 @@ export async function ringEvent(call:s.CustomerCall,type:string,control:string,u
       if(!winner&&!live&&!pending)await s.patchCall(call.organization_id,call.id,{state:'queued',owner_user_id:''});return true;
     }
     return false;
-  });
+  }, call.organization_id);
 }

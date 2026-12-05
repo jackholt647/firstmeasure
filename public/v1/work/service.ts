@@ -212,7 +212,7 @@ export async function createWorkPlan(inputValue: JsonObject) {
     }
   
     return createdPlan;
-  });
+  }, orgId);
   if (!createdPlan?.plan) throw new Error("Work plan storage did not return the created plan.");
   if (!createdPlan.created) return { plan: createdPlan.plan, tree: (await workPlanTree(orgId, cleanText(createdPlan.plan.id))), created: false };
   // A project that gets a scope is routed: its intake behavior is done.
@@ -364,7 +364,7 @@ export async function transitionWorkNode(orgId: string, nodeId: string, statusVa
   await recalculateWorkPlan(orgId, cleanText(next.plan_id));
   if (statusChanged) await releaseCaughtUpManualStage(orgId, cleanText(next.plan_id));
   return (await readNodeRecord(orgId, nodeId)) || next;
-  }));
+  }, orgId));
   await dispatchDeferredWorkEvents();
   return result;
 }

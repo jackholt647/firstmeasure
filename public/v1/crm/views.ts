@@ -179,7 +179,7 @@ export async function saveView(ctx: PlatformAuthContext, id: string, value: unkn
     await db.prepare("INSERT INTO crm_view_prefs(organization_id,user_id,view_id,pinned,hidden,position,updated_at) VALUES(?,?,?,1,0,?,?) ON CONFLICT(organization_id,user_id,view_id) DO UPDATE SET pinned=1,hidden=0,updated_at=excluded.updated_at")
       .run(ctx.orgId, ctx.userId, viewId, position, time);
     return viewFromRow((await db.prepare("SELECT * FROM crm_views WHERE organization_id=? AND id=?").get(ctx.orgId, viewId))!);
-  });
+  }, ctx.orgId);
 }
 
 export async function deleteView(ctx: PlatformAuthContext, id: string) {

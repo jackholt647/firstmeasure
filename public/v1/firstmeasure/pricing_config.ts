@@ -1,3 +1,4 @@
+import { isPriceFreeRoute } from "../commerce/price-free-routes.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -62,6 +63,7 @@ export function installPricingContext(app: FastifyInstance) {
     // PDF/tile/image downloads and editor polling do not calculate charges.
     if (request.method === "GET" && request.url.startsWith("/v1/firstmeasure/") && !request.url.includes("/report-expedite-options")) return done();
     if (request.url.startsWith("/v1/platform/auth/")) return done();
+    if (isPriceFreeRoute(request)) return done();
     // One shared-storage snapshot per request, not a process cache. Quotes, charges,
     // and discounts retain the same config and clock even across an admin update.
     void readExpeditePricing().then(value => pricingContext.run({ ...value, now: new Date() }, done), done);

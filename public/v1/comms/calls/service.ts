@@ -165,7 +165,7 @@ export async function createCall(ctx:PlatformAuthContext,input:unknown){
         timeout_secs:settings.ring_seconds,time_limit_secs:settings.max_call_minutes*60,custom_headers:[{name:"X-FirstMate-Call",value:call.id}]}},`${call.id}:dial-agent`));
     }
     (await store.finishOperation(ctx.orgId,op.id,{call_id:call.id}));return call;
-  }));
+  }, ctx.orgId));
   if((body.flow_id||body.flow_run_id)&&!text(created.metadata.flow_run_id))return (await import('./flow-runs.js')).playFlowOnCall(ctx,created.id,body.flow_run_id?{run_id:body.flow_run_id}:{flow_id:body.flow_id});
   return created;
 }
@@ -216,7 +216,7 @@ export async function saveWrapUp(ctx:PlatformAuthContext,callId:string,input:unk
     if(body.disposition==="do_not_call")(await store.saveResource(ctx.orgId,"suppression",call.customer_number,{reason:"customer_request",actor_user_id:ctx.userId,call_id:call.id}));
     (await store.enqueue(ctx.orgId,call.id,"wrap_up",{...body,policy,configured_outcome:configuredOutcome,operation_id:op.id,actor_user_id:ctx.userId},`${op.id}:effects`));
     (await store.releaseClaims(ctx.orgId,call.id));return {call:updated,operation_id:op.id};
-  }));
+  }, ctx.orgId));
 }
 /** Idempotent effects across the separate Work/CRM databases. Each completed effect is checkpointed. */
 export async function applyWrapUpEffects(orgId:string,callId:string,payload:Json){
@@ -262,7 +262,7 @@ export async function applyWrapUpEffects(orgId:string,callId:string,payload:Json
   (await store.transaction(async ()=>{
     const updated=(await store.patchCall(orgId,call.id,{wrap_up_state:"saved"}));(await store.finishOperation(orgId,text(payload.operation_id),{call_id:updated.id,follow_up_id:checkpoint().follow_up}));
     (await store.appendEvent(orgId,call.id,"communication.call.wrap_up_saved",{},`${call.id}:wrap-up`));
-  }));
+  }, orgId));
 }
 
 export async function followUps(ctx:PlatformAuthContext,filters:Json={}){

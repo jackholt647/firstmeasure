@@ -214,18 +214,36 @@ export async function findFeedbackRequestByToken(publicToken: string, action = "
     const document = await readDocument(resolved.orgId, FEEDBACK_COLLECTION, cleanText(resolved.data.resource_id));
     return { orgId: resolved.orgId, document };
   }
-  // Compatibility for links created before the reusable public-link API.
-  const { listOrganizations } = await import("../platform/storage.js");
-  const organizations = await listOrganizations();
-  for (const organization of organizations) {
-    const orgId = cleanText(asObject(organization).id);
-    if (!orgId) continue;
-    const documents = await listDocuments(orgId, FEEDBACK_COLLECTION).catch(() => []);
-    for (const document of documents) {
-      if (cleanText(asObject(document.data).public_token) === token) {
-        return { orgId, document };
+  // Compatibility for links created before the reusable public-link API. They do not name their organization:
+  // the lookup index does (platform/lookup_keys.ts), and the stored request is still checked against the link.
+  const { lookupOrScan } = await import("../platform/lookups.js");
+  const { LOOKUP_KINDS, lookupTokenKey } = await import("../platform/lookup_keys.js");
+  type Found = { orgId: string; document: Awaited<ReturnType<typeof readDocument>> };
+  return lookupOrScan<Found>({
+    name: "feedback_request",
+    keys: [{ kind: LOOKUP_KINDS.feedbackToken, key: lookupTokenKey(token) }],
+    match: async (rows) => {
+      for (const row of rows) {
+        const document = await readDocument(row.orgId, FEEDBACK_COLLECTION, row.recordId).catch(() => null);
+        if (document && cleanText(asObject(document.data).public_token) === token) return { orgId: row.orgId, document };
       }
-    }
-  }
-  throw notFound("feedback_request_not_found", "Feedback request was not found.");
+      return null;
+    },
+    scan: async () => {
+      const { listOrganizations } = await import("../platform/storage.js");
+      const organizations = await listOrganizations();
+      for (const organization of organizations) {
+        const orgId = cleanText(asObject(organization).id);
+        if (!orgId) continue;
+        const documents = await listDocuments(orgId, FEEDBACK_COLLECTION).catch(() => []);
+        for (const document of documents) {
+          if (cleanText(asObject(document.data).public_token) === token) {
+            return { orgId, document };
+          }
+        }
+      }
+      throw notFound("feedback_request_not_found", "Feedback request was not found.");
+    },
+    miss: () => { throw notFound("feedback_request_not_found", "Feedback request was not found."); }
+  });
 }

@@ -78,7 +78,7 @@ export async function syncResource(
                   "INSERT INTO integration_rows(organization_id,connection_id,resource,generation,record_id,value_json) SELECT organization_id,connection_id,resource,?,record_id,value_json FROM integration_rows WHERE organization_id=? AND connection_id=? AND resource=? AND generation=?",
                 )
                 .run(staging.generation, ctx.orgId, key, r.id, head.generation);
-          }),
+          }, ctx.orgId),
         );
       }
       if (!staging) throw new Error("Sync staging was not initialized.");
@@ -177,7 +177,7 @@ export async function syncResource(
               nextCheckpoint: checkpoint ?? staging!.nextCheckpoint,
               count: staging!.count + rows.length,
             });
-          }),
+          }, ctx.orgId),
         );
         if (staging.count > 1_000_000)
           throw badRequest(
@@ -234,7 +234,7 @@ export async function syncResource(
                   "DELETE FROM integration_objects WHERE organization_id=? AND kind=? AND id=?",
                 )
                 .run(ctx.orgId, "sync", stateId);
-            }),
+            }, ctx.orgId),
           );
           await db()
             .prepare(

@@ -15,9 +15,12 @@ import {
   listDocuments,
   listOrganizations,
   readBranchModule,
+  readDocument,
   saveBranchModule,
   type JsonObject
 } from "../platform/storage.js";
+import { LOOKUP_KINDS } from "../platform/lookup_keys.js";
+import { lookupOrScan } from "../platform/lookups.js";
 import { env } from "../src/config/env.js";
 import { parseOpenAIJsonOutput, requestOpenAIResponse } from "../src/openai/responses.js";
 import { withAiUsage } from "../ai-usage/context.js";
@@ -579,34 +582,63 @@ async function extractLead(payload: JsonObject) {
   }
 }
 
-async function findLeadAssignment(recipients: string[]): Promise<LeadImportAssignment | null> {
+export async function findLeadAssignment(recipients: string[]): Promise<LeadImportAssignment | null> {
   const recipientSet = new Set(recipients.map((email) => email.toLowerCase()));
-  const orgs = await listOrganizations();
-  for (const org of orgs) {
-    const orgId = cleanText(asObject(org).id);
-    if (!orgId) continue;
-    let branches: JsonObject[] = [];
+  // The branch's lead import, if it takes mail for one of the recipients and the organization has lead import on.
+  const assignmentFor = async (orgId: string, branchId: string): Promise<LeadImportAssignment | null> => {
     try {
-      branches = await listDocuments(orgId, "branch");
+      const module = await readBranchModule(orgId, branchId, LEAD_IMPORT_MODULE_ID);
+      const data = asObject(module.data);
+      const email = normalizeEmail(data.inbound_email);
+      const aliases = asArray(data.legacy_inbound_emails).map(normalizeEmail).filter(Boolean);
+      if (data.enabled === false || !email || ![email, ...aliases].some((address) => recipientSet.has(address))) return null;
+      if (!(await isAppFlagEnabled(orgId, "platform", "lead_import")) || !(await isAppFlagEnabled(orgId, "email", "inbound_lead_import"))) return null;
+      return { orgId, branchId, module, data, email, localPart: email.split("@")[0] || "" };
     } catch {
-      branches = [];
+      // Missing lead import module for this branch is normal.
+      return null;
     }
-    for (const branchDoc of branches) {
-      const branchId = cleanText(branchDoc.id) || DEFAULT_BRANCH_ID;
-      try {
-        const module = await readBranchModule(orgId, branchId, LEAD_IMPORT_MODULE_ID);
-        const data = asObject(module.data);
-        const email = normalizeEmail(data.inbound_email);
-        const aliases = asArray(data.legacy_inbound_emails).map(normalizeEmail).filter(Boolean);
-        if (data.enabled === false || !email || ![email, ...aliases].some((address) => recipientSet.has(address))) continue;
-        if (!(await isAppFlagEnabled(orgId, "platform", "lead_import")) || !(await isAppFlagEnabled(orgId, "email", "inbound_lead_import"))) continue;
-        return { orgId, branchId, module, data, email, localPart: email.split("@")[0] || "" };
-      } catch {
-        // Missing lead import module for this branch is normal.
+  };
+  // An inbound address does not name its organization: the lookup index does (platform/lookup_keys.ts), for each
+  // branch's current and earlier addresses. The branch and its stored settings are still checked as the read of every
+  // organization's branches checked them.
+  return lookupOrScan<LeadImportAssignment | null>({
+    name: "lead_import_address",
+    keys: [...recipientSet].map(normalizeEmail).filter(Boolean).map((key) => ({ kind: LOOKUP_KINDS.leadImportAddress, key })),
+    match: async (rows) => {
+      const seen = new Set<string>();
+      for (const row of rows) {
+        if (seen.has(`${row.orgId}
+${row.recordId}`)) continue;
+        seen.add(`${row.orgId}
+${row.recordId}`);
+        // The scan only met branches that have a branch record.
+        const branch = await readDocument(row.orgId, "branch", row.recordId).catch(() => null);
+        const assignment = branch && await assignmentFor(row.orgId, cleanText(branch.id) || DEFAULT_BRANCH_ID);
+        if (assignment) return assignment;
       }
-    }
-  }
-  return null;
+      return null;
+    },
+    scan: async () => {
+      const orgs = await listOrganizations();
+      for (const org of orgs) {
+        const orgId = cleanText(asObject(org).id);
+        if (!orgId) continue;
+        let branches: JsonObject[] = [];
+        try {
+          branches = await listDocuments(orgId, "branch");
+        } catch {
+          branches = [];
+        }
+        for (const branchDoc of branches) {
+          const assignment = await assignmentFor(orgId, cleanText(branchDoc.id) || DEFAULT_BRANCH_ID);
+          if (assignment) return assignment;
+        }
+      }
+      return null;
+    },
+    miss: () => null
+  });
 }
 
 function normalizedLeadPayload(input: InboundEmailInput): JsonObject {

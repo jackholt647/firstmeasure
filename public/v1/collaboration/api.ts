@@ -1,3 +1,4 @@
+import { platformTimersRunOnWorker } from "../platform/runtime.js";
 import * as assignments from "./assignments.js";
 import type { FastifyPluginAsync } from "fastify";
 import { z, ZodError } from "zod";
@@ -20,7 +21,7 @@ export const registerCollaborationApi:FastifyPluginAsync=async app=>{
   const publicEnvelope=(value:any):any=>Array.isArray(value)?value.map(publicEnvelope):value&&typeof value==="object"&&!Buffer.isBuffer(value)?Object.fromEntries(Object.entries(value).filter(([key])=>!privateKeys.has(key)).map(([key,entry])=>[key,publicEnvelope(entry)])):value;
   app.addHook("preSerialization",async(_request,_reply,payload)=>publicEnvelope(payload));
   registerCollaborationEvents();
-  if(process.env.NODE_ENV!=="test"&&process.env.PLATFORM_HEARTBEAT_DISABLED!=="1"&&(!process.env.PLATFORM_PROCESS_ROLE||process.env.PLATFORM_PROCESS_ROLE==="worker")){
+  if(process.env.NODE_ENV!=="test"&&process.env.PLATFORM_HEARTBEAT_DISABLED!=="1"&&!platformTimersRunOnWorker()&&(!process.env.PLATFORM_PROCESS_ROLE||process.env.PLATFORM_PROCESS_ROLE==="worker")){
     let pending:Promise<void>|null=null;
     const timer=setInterval(()=>{if(!pending)pending=drainCollaborationEvents().then(()=>payments.reconcilePartnerPayments()).then(()=>service.repairCollaborationContacts()).catch(error=>app.log.error(error)).finally(()=>{pending=null;});},15000);
     timer.unref();

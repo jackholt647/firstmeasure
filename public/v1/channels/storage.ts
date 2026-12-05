@@ -670,7 +670,7 @@ export async function createChannelRecord(input: {
   ));
   return (await readChannelRecord(input.organization_id, id))!;
 
-  }));
+  }, input.organization_id));
 }
 
 export async function readChannelRecord(orgId: string, channelId: string) {
@@ -722,7 +722,7 @@ export async function updateChannelRecord(orgId: string, channelId: string, patc
   ));
   return (await readChannelRecord(orgId, channelId));
 
-  }));
+  }, orgId));
 }
 
 export async function listChannelRecords(orgId: string, options: { types?: ChannelType[]; includeArchived?: boolean } = {}) {
@@ -767,7 +767,7 @@ export async function upsertChannelMember(input: {
     nowIso()
   ));
 
-  }));
+  }, input.organization_id));
 }
 
 export async function setMemberNotifyLevel(channelId: string, userId: string, notifyLevel: ChannelMemberRow["notify_level"]) {
@@ -776,7 +776,7 @@ export async function setMemberNotifyLevel(channelId: string, userId: string, no
     .prepare("UPDATE channel_members SET notify_level = ? WHERE channel_id = ? AND user_id = ?")
     .run(notifyLevel, channelId, userId));
 
-  }));
+  }, `@channel:${channelId}`));
 }
 
 export async function removeChannelMember(channelId: string, userId: string) {
@@ -785,7 +785,7 @@ export async function removeChannelMember(channelId: string, userId: string) {
     .prepare("DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?")
     .run(channelId, userId));
 
-  }));
+  }, `@channel:${channelId}`));
 }
 
 export async function listChannelMembers(channelId: string) {
@@ -903,7 +903,7 @@ export async function createMessageRecord(input: {
   });
   return (await readMessageRecord(input.organization_id, id))!;
 
-  }));
+  }, input.organization_id));
 }
 
 export async function readMessageRecord(orgId: string, messageId: string) {
@@ -921,7 +921,7 @@ export async function updateFeedPostSourceRecord(orgId: string, messageId: strin
     await getChannelsDatabase().prepare("UPDATE messages SET metadata_json = ? WHERE organization_id = ? AND id = ?")
       .run(JSON.stringify({ ...message.metadata, feed_source: feedSource }), orgId, message.id);
     return (await readMessageRecord(orgId, message.id))!;
-  });
+  }, orgId);
 }
 
 export async function readMessageBySequence(orgId: string, channelId: string, seq: number) {
@@ -944,7 +944,7 @@ export async function setMessageLanguage(orgId: string, messageId: string, langu
   ));
   return (await readMessageRecord(orgId, messageId));
 
-  }));
+  }, orgId));
 }
 
 export async function editMessageRecord(orgId: string, message: MessageRow, input: {
@@ -1020,7 +1020,7 @@ export async function editMessageRecord(orgId: string, message: MessageRow, inpu
   });
   return (await readMessageRecord(orgId, message.id))!;
 
-  }));
+  }, orgId));
 }
 
 export async function updateMessageVisibilityRecord(orgId:string,messageId:string,input:{audience?:string[];departmentVisibility?:JsonObject}) {
@@ -1039,7 +1039,7 @@ export async function updateMessageVisibilityRecord(orgId:string,messageId:strin
       }
     }
     return (await readMessageRecord(orgId,message.id))!;
-  });
+  }, orgId);
 }
 
 function translationFromRow(row: JsonObject): MessageTranslationRow {
@@ -1108,7 +1108,7 @@ export async function saveMessageTranslation(input: Omit<MessageTranslationRow, 
   ));
   return (await readMessageTranslation(input.message_id, input.target_language, input.source_hash))!;
 
-  }));
+  }, input.organization_id));
 }
 
 export async function softDeleteMessageRecord(orgId: string, messageId: string, deletedBy: string) {
@@ -1122,7 +1122,7 @@ export async function softDeleteMessageRecord(orgId: string, messageId: string, 
   });
   return (await readMessageRecord(orgId, messageId));
 
-  }));
+  }, orgId));
 }
 
 /** Identity and visibility records for active replies across a page of roots. */
@@ -1158,7 +1158,7 @@ export async function restoreMessageRecord(orgId: string, messageId: string) {
   });
   return (await readMessageRecord(orgId, messageId));
 
-  }));
+  }, orgId));
 }
 
 const projectNoteSql = "COALESCE(json_extract(metadata_json, '$.project_note'), 0) = 1";
@@ -1309,7 +1309,7 @@ export async function createAttachmentRecord(input: {
   ));
   return (await readAttachmentRecord(input.organization_id, id))!;
 
-  }));
+  }, input.organization_id));
 }
 
 export async function readAttachmentRecord(orgId: string, attachmentId: string) {
@@ -1394,7 +1394,7 @@ export async function setMessagePinned(orgId: string, messageId: string, pinnedB
     .prepare("UPDATE messages SET pinned_at = ?, pinned_by = ? WHERE organization_id = ? AND id = ?")
     .run(pinnedBy ? nowIso() : null, pinnedBy, orgId, messageId));
 
-  }));
+  }, orgId));
 }
 
 export async function listPinnedMessages(orgId: string, channelId: string) {
@@ -1414,7 +1414,7 @@ export async function setSavedItem(orgId: string, userId: string, messageId: str
     (await db.prepare("DELETE FROM saved_items WHERE user_id = ? AND message_id = ?").run(userId, messageId));
   }
 
-  }));
+  }, orgId));
 }
 
 export async function listSavedMessages(orgId: string, userId: string) {
@@ -1456,7 +1456,7 @@ export async function upsertReadState(orgId: string, channelId: string, userId: 
   (await db.prepare("DELETE FROM message_mentions WHERE organization_id = ? AND channel_id = ? AND user_id = ? AND seq <= ?")
     .run(orgId, channelId, userId, lastReadSeq));
 
-  }));
+  }, orgId));
 }
 
 export async function readStateFor(channelId: string, userId: string) {

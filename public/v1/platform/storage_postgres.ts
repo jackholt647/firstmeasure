@@ -6,6 +6,7 @@ import { bootstrapPostgresApplicationUser, queryPostgres, withPostgresClient, wi
 import { getSharedObject, putSharedObject } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
 import { mediaQuality, mediaVariantEntry } from "./media_variants.js";
+import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DATA_FIELDS, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 import { formatIdentityPhone, identifierLooksLikeEmail, normalizeIdentityPhone } from "./identity_phone.js";
 
 export type JsonObject = Record<string, unknown>;
@@ -155,6 +156,16 @@ export async function ensurePostgresPlatformStorage() {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           PRIMARY KEY (organization_id, media_id, id)
         );
+        CREATE TABLE IF NOT EXISTS platform_lookups (
+          kind TEXT NOT NULL,
+          lookup_key TEXT NOT NULL,
+          organization_id TEXT NOT NULL,
+          collection TEXT NOT NULL,
+          record_id TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (kind, lookup_key, organization_id, collection, record_id)
+        );
+        CREATE INDEX IF NOT EXISTS platform_lookups_organization_idx ON platform_lookups(organization_id);
         `);
       } finally {
         await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["firstmeasure-platform-schema-v1"]).catch(() => undefined);
@@ -392,16 +403,26 @@ export async function patchIdentity(identityId: string, patch: JsonObject) {
 
 export async function listIdentityMemberships(identityId: string) {
   const identity = await readIdentity(identityId);
-  const memberships = [];
+  // Every membership's organization and user in one query, in membership order.
+  // A membership whose ids are malformed or whose organization or user is gone
+  // is left out, as before: stale memberships must not block login.
+  const organizationIds: string[] = [];
+  const userIds: string[] = [];
   for (const entry of Array.isArray(identity.memberships) ? identity.memberships : []) {
     const membership = asObject(entry);
     const orgId = String(membership.organization_id ?? "");
     const userId = String(membership.user_id ?? "");
     if (!orgId || !userId) continue;
-    try { memberships.push({ organization: await readOrganization(orgId), user: await readDocument(orgId, "users", userId) }); }
-    catch { /* stale memberships must not block login */ }
+    try { organizationIds.push(sanitizeId(orgId, "organization_id")); userIds.push(sanitizeId(userId, "document_id")); }
+    catch { organizationIds.length = userIds.length; }
   }
-  return memberships;
+  if (!organizationIds.length) return [];
+  const result = await queryPostgres<{ organization: JsonObject; user_document: JsonObject }>(`SELECT o.document AS organization, d.document AS user_document
+    FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS m(organization_id, user_id, position)
+    JOIN platform_organizations o ON o.id = m.organization_id
+    JOIN platform_documents d ON d.organization_id = o.id AND d.collection = 'users' AND d.id = m.user_id
+    ORDER BY m.position`, [organizationIds, userIds]);
+  return result.rows.map((row) => ({ organization: asObject(row.organization), user: asObject(row.user_document) }));
 }
 export async function addIdentityMembership(identityId: string, orgId: string, userId: string, role = "member") {
   await ensurePostgresPlatformStorage();
@@ -446,6 +467,7 @@ export async function deleteOrganization(orgId: string) {
     await client.query("DELETE FROM platform_media WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_branch_modules WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_documents WHERE organization_id = $1", [id]);
+    await client.query("DELETE FROM platform_lookups WHERE organization_id = $1", [id]);
     await client.query("DELETE FROM platform_organizations WHERE id = $1", [id]);
   });
 }
@@ -468,6 +490,92 @@ export async function searchIdentities(query: string, limit: number) {
     WHERE email ILIKE $1 OR document->>'name' ILIKE $1 OR id ILIKE $1 ORDER BY email LIMIT $2`, [pattern, limit]);
   return result.rows.map((row) => asObject(row.document));
 }
+/**
+ * Keeps a record's lookup rows in step with it, in the record's own transaction (lookup_keys.ts). Rows for keys the
+ * record no longer has go; every key it has now is written again, so any later write of a record restores a missing row.
+ */
+async function writeLookups(executor: DbExecutor, organizationId: string, collection: string, recordId: string, before: LookupKey[], after: LookupKey[]) {
+  const { removed } = lookupChanges(before, after);
+  if (removed.length) {
+    await executor.query(`DELETE FROM platform_lookups l USING unnest($1::text[], $2::text[]) AS gone(kind, lookup_key)
+      WHERE l.kind = gone.kind AND l.lookup_key = gone.lookup_key AND l.organization_id = $3 AND l.collection = $4 AND l.record_id = $5`,
+      [removed.map((entry) => entry.kind), removed.map((entry) => entry.key), organizationId, collection, recordId]);
+  }
+  if (after.length) await insertLookups(executor, after.map((entry) => ({ ...entry, orgId: organizationId, collection, recordId })));
+}
+async function insertLookups(executor: DbExecutor, rows: LookupRow[]) {
+  for (let start = 0; start < rows.length; start += 2000) {
+    const part = rows.slice(start, start + 2000);
+    await executor.query(`INSERT INTO platform_lookups(kind, lookup_key, organization_id, collection, record_id)
+      SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) ON CONFLICT DO NOTHING`,
+      [part.map((row) => row.kind), part.map((row) => row.key), part.map((row) => row.orgId), part.map((row) => row.collection), part.map((row) => row.recordId)]);
+  }
+}
+/**
+ * The records filed under any of these keys, in every organization: one indexed read. In listOrganizations order (then
+ * by record), which is the order the scans this replaces met them in. Rows of a deleted organization are left out.
+ */
+export async function findLookups(keys: LookupKey[]): Promise<LookupRow[]> {
+  if (!keys.length) return [];
+  await ensurePostgresPlatformStorage();
+  const result = await queryPostgres<{ kind: string; lookup_key: string; organization_id: string; collection: string; record_id: string }>(`
+    SELECT l.kind, l.lookup_key, l.organization_id, l.collection, l.record_id
+    FROM unnest($1::text[], $2::text[]) AS wanted(kind, lookup_key)
+    JOIN platform_lookups l ON l.kind = wanted.kind AND l.lookup_key = wanted.lookup_key
+    JOIN platform_organizations o ON o.id = l.organization_id
+    ORDER BY lower(COALESCE(o.document->>'name', o.document->>'id')), l.organization_id, l.collection, l.record_id`,
+    [keys.map((entry) => entry.kind), keys.map((entry) => entry.key)]);
+  return result.rows.map((row) => ({ kind: row.kind, key: row.lookup_key, orgId: row.organization_id, collection: row.collection, recordId: row.record_id }));
+}
+/**
+ * Writes the lookup rows of records that were stored before the rows existed: every organization, or one. Reads a
+ * batch of organizations at a time and only the fields the keys come from; adds rows and never removes any, so it can
+ * run while the platform is in use and be run again. Returns how many records and rows it went through.
+ */
+export async function backfillLookups(options: { organizationId?: string; batchSize?: number; onBatch?: (progress: { organizations: number; records: number; rows: number }) => void } = {}) {
+  await ensurePostgresPlatformStorage();
+  const batchSize = Math.max(1, Math.min(500, Math.floor(options.batchSize ?? 100)));
+  const progress = { organizations: 0, records: 0, rows: 0 };
+  const fields = LOOKUP_DATA_FIELDS.map((_, index) => `$${index + 3}::text, document->'data'->$${index + 3}`).join(", ");
+  let after = "";
+  for (;;) {
+    const organizations = options.organizationId
+      ? (after ? [] : [sanitizeId(options.organizationId, "organization_id")])
+      : (await queryPostgres<{ id: string }>("SELECT id FROM platform_organizations WHERE id > $1 ORDER BY id LIMIT $2", [after, batchSize])).rows.map((row) => row.id);
+    if (!organizations.length) break;
+    after = organizations[organizations.length - 1]!;
+    const rows: LookupRow[] = [];
+    const documents = await queryPostgres<DocumentRow & { organization_id: string; collection: string; id: string }>(`
+      SELECT organization_id, collection, id, jsonb_build_object('data', jsonb_build_object(${fields}),
+        'metadata', jsonb_build_object('public_token', document->'metadata'->'public_token')) AS document
+      FROM platform_documents WHERE organization_id = ANY($1::text[]) AND collection = ANY($2::text[])`,
+      [organizations, LOOKUP_DOCUMENT_COLLECTIONS, ...LOOKUP_DATA_FIELDS]);
+    for (const row of documents.rows) {
+      for (const entry of documentLookupKeys(row.collection, row.document)) rows.push({ ...entry, orgId: row.organization_id, collection: row.collection, recordId: row.id });
+    }
+    const modules = await queryPostgres<DocumentRow & { organization_id: string; branch_id: string; id: string }>(
+      "SELECT organization_id, branch_id, id, document FROM platform_branch_modules WHERE organization_id = ANY($1::text[]) AND id = ANY($2::text[])",
+      [organizations, LOOKUP_BRANCH_MODULES]);
+    for (const row of modules.rows) {
+      for (const entry of branchModuleLookupKeys(row.id, row.document)) rows.push({ ...entry, orgId: row.organization_id, collection: branchModuleLookupCollection(row.id), recordId: row.branch_id });
+    }
+    await insertLookups({ query: queryPostgres } as DbExecutor, rows);
+    progress.organizations += organizations.length;
+    progress.records += documents.rows.length + modules.rows.length;
+    progress.rows += rows.length;
+    options.onBatch?.({ ...progress });
+  }
+  return progress;
+}
+/** The organizations that have at least one document in the collection, in listOrganizations order: one query. */
+export async function listOrganizationIdsWithDocuments(collectionValue: string) {
+  await ensurePostgresPlatformStorage();
+  const collection = assertCollection(collectionValue);
+  const result = await queryPostgres<{ id: string }>(`SELECT o.id FROM platform_organizations o
+    WHERE EXISTS (SELECT 1 FROM platform_documents d WHERE d.organization_id = o.id AND d.collection = $1)
+    ORDER BY lower(COALESCE(o.document->>'name', o.document->>'id'))`, [collection]);
+  return result.rows.map((row) => row.id);
+}
 export async function listOrganizations() {
   await ensurePostgresPlatformStorage();
   const result = await queryPostgres<DocumentRow>("SELECT document FROM platform_organizations ORDER BY lower(COALESCE(document->>'name', document->>'id'))", []);
@@ -476,6 +584,15 @@ export async function listOrganizations() {
 export async function readOrganization(orgId: string) {
   await ensurePostgresPlatformStorage();
   return documentByQuery({ query: queryPostgres } as DbExecutor, "SELECT document FROM platform_organizations WHERE id = $1", [sanitizeId(orgId, "organization_id")]);
+}
+/** One entry per id, in order; null where the id is malformed or there is no such organization. */
+export async function readOrganizations(orgIds: string[]) {
+  await ensurePostgresPlatformStorage();
+  const ids = orgIds.map((orgId) => { try { return sanitizeId(orgId, "organization_id"); } catch { return ""; } });
+  const wanted = [...new Set(ids.filter(Boolean))];
+  const result = wanted.length ? await queryPostgres<{ id: string; document: JsonObject }>("SELECT id, document FROM platform_organizations WHERE id = ANY($1::text[])", [wanted]) : { rows: [] };
+  const byId = new Map(result.rows.map((row) => [row.id, asObject(row.document)]));
+  return ids.map((id) => (id && byId.get(id)) || null);
 }
 export async function patchOrganization(orgId: string, patch: JsonObject) {
   await ensurePostgresPlatformStorage();
@@ -539,11 +656,28 @@ export async function listDocumentsAcrossOrganizations(collectionValue: string, 
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]) {
   await ensurePostgresPlatformStorage();
   const collection = assertCollection(collectionValue);
-  const id = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);
-  const result = await queryPostgres<DocumentRow>(`SELECT jsonb_build_object('id', document->'id', 'data',
-      COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(document->'data') WHERE key = ANY($3::text[])), '{}'::jsonb)) AS document
-    FROM platform_documents WHERE organization_id = $1 AND collection = $2 ORDER BY updated_at DESC`, [id, collection, fields]);
-  return result.rows.map((row) => asObject(row.document));
+  // The organization check and the read are one round trip, as in orgScopedDocuments.
+  const id = sanitizeId(orgId, "organization_id");
+  const result = await queryPostgres<{ document: JsonObject | null }>(`SELECT CASE WHEN d.document IS NULL THEN NULL ELSE jsonb_build_object('id', d.document->'id', 'data',
+      COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(d.document->'data') WHERE key = ANY($3::text[])), '{}'::jsonb)) END AS document
+    FROM platform_organizations o LEFT JOIN platform_documents d ON d.organization_id = o.id AND d.collection = $2
+    WHERE o.id = $1 ORDER BY d.updated_at DESC`, [id, collection, fields]);
+  if (!result.rows.length) throw notFound("not_found", "The requested platform record was not found.");
+  return result.rows.filter((row) => row.document !== null).map((row) => asObject(row.document));
+}
+/**
+ * Several documents of one collection in one round trip: the answer has one
+ * entry per requested id, in order, null where there is no such document.
+ * Throws like readDocument when the organization does not exist or an id is
+ * malformed.
+ */
+export async function readDocuments(orgId: string, collectionValue: string, documentIds: string[]) {
+  await ensurePostgresPlatformStorage();
+  const collection = assertCollection(collectionValue);
+  const ids = documentIds.map((documentId) => sanitizeId(documentId, "document_id"));
+  const found = await orgScopedDocuments(orgId, "platform_documents", "d.collection = $2 AND d.id = ANY($3::text[])", [collection, ids]);
+  const byId = new Map(found.map((document) => [String(document.id), document]));
+  return ids.map((id) => byId.get(id) ?? null);
 }
 export async function readDocument(orgId: string, collectionValue: string, documentId: string) {
   await ensurePostgresPlatformStorage();
@@ -580,6 +714,7 @@ export async function upsertDocument(orgId: string, collectionValue: string, inp
       : { schema_version: SCHEMA_VERSION, id, organization_id: organizationId, collection, data, metadata, revision: 1, created_at: now, updated_at: now };
     await client.query(`INSERT INTO platform_documents(organization_id, collection, id, document, updated_at) VALUES ($1,$2,$3,$4::jsonb,now())
       ON CONFLICT (organization_id, collection, id) DO UPDATE SET document = EXCLUDED.document, updated_at = now()`, [organizationId, collection, id, JSON.stringify(next)]);
+    if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeLookups(client, organizationId, collection, id, documentLookupKeys(collection, current), documentLookupKeys(collection, next));
     return next;
   });
 }
@@ -590,6 +725,7 @@ export async function deleteDocument(orgId: string, collectionValue: string, doc
     await ensureOrg(client, organizationId);
     const existing = await documentByQuery(client, "SELECT document FROM platform_documents WHERE organization_id = $1 AND collection = $2 AND id = $3 FOR UPDATE", [organizationId, collection, id]);
     await client.query("DELETE FROM platform_documents WHERE organization_id = $1 AND collection = $2 AND id = $3", [organizationId, collection, id]);
+    if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeLookups(client, organizationId, collection, id, documentLookupKeys(collection, existing), []);
     return existing;
   });
 }
@@ -670,6 +806,7 @@ export async function saveBranchModule(orgId: string, branchId: string, moduleId
     doc.metadata = { ...asObject(doc.metadata), kind: "branch_module", summary: { ...deriveBranchModuleSummary(id, asObject(doc.data)), ...asObject(asObject(doc.metadata).summary) } };
     await client.query(`INSERT INTO platform_branch_modules(organization_id,branch_id,id,document) VALUES ($1,$2,$3,$4::jsonb)
       ON CONFLICT (organization_id,branch_id,id) DO UPDATE SET document=EXCLUDED.document,updated_at=now()`, [organizationId, normalizedBranchId, id, JSON.stringify(doc)]);
+    if (LOOKUP_BRANCH_MODULES.includes(id)) await writeLookups(client, organizationId, branchModuleLookupCollection(id), normalizedBranchId, branchModuleLookupKeys(id, current), branchModuleLookupKeys(id, doc));
     return doc;
   });
   let branch: JsonObject | null = null; try { branch = await readDocument(organizationId, "branch", normalizedBranchId); } catch { branch = null; }
@@ -751,7 +888,7 @@ export async function saveMediaMarkupLayer(orgId:string,mediaId:string,layerId:s
     return {media:next,layer};
   });
 }
-export async function listMedia(orgId:string) { await ensurePostgresPlatformStorage(); const organizationId=await ensureOrg({query:queryPostgres} as DbExecutor,orgId); const result=await queryPostgres<DocumentRow>("SELECT document FROM platform_media WHERE organization_id=$1 ORDER BY updated_at DESC",[organizationId]); return result.rows.map((row)=>asObject(row.document)); }
+export async function listMedia(orgId:string) { await ensurePostgresPlatformStorage(); return orgScopedDocuments(orgId, "platform_media", "TRUE", [], "d.updated_at DESC"); }
 export async function mediaStorageUsage(orgId:string) { const media=await listMedia(orgId); const used=media.reduce<number>((total,item)=>{const values=Object.values(asObject(item.variants)); const variants=values.reduce<number>((sum,value)=>sum+Math.max(0,Number(asObject(value).size_bytes||0)),0); return total+(variants||Math.max(0,Number(item.size_bytes||0)));},0); return {organization_id:sanitizeId(orgId,"organization_id"),used_bytes:used,media_count:media.length,updated_at:nowIso()}; }
 /** Writes one file of a media record (a rendition added after upload, such as a video poster). */
 export async function writeMediaObject(orgId:string,mediaId:string,relativePath:string,bytes:Buffer,contentType:string) { await putSharedObject(objectKey(orgId,mediaId,relativePath),bytes,contentType); }

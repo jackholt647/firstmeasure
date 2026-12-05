@@ -48,7 +48,9 @@ function localDateKey(date = new Date()) {
 
 /* Seeding ------------------------------------------------------------------ */
 
-let seedingOrg = "";
+// Organizations this process is seeding right now. Per organization: seeds of different organizations run at
+// the same time since store transactions are keyed by organization.
+const seedingOrgs = new Set<string>();
 
 const seededRoleIds = (preset: JsonObject) => asArray(preset.default_role_ids).map(cleanText).filter(Boolean);
 const isEmptySchedule = (assignment: JsonObject) => Object.keys(asObject(assignment.schedule)).length === 0;
@@ -123,18 +125,18 @@ async function upgradeSeededMaterials(orgId: string) {
 
 export async function ensureTrainingSeed(orgId: string) {
   return (await getTrainingDatabase().transaction(async () => {
-  if (!orgId || seedingOrg === orgId) return;
+  if (!orgId || seedingOrgs.has(orgId)) return;
   if ((await countCoursesWithSeedKey(orgId)) > 0) {
-    seedingOrg = orgId;
+    seedingOrgs.add(orgId);
     try {
       (await upgradeSeededMaterials(orgId));
     } finally {
-      seedingOrg = "";
+      seedingOrgs.delete(orgId);
     }
     return;
   }
   if ((await listCourses(orgId, { includeArchived: true })).length > 0) return;
-  seedingOrg = orgId;
+  seedingOrgs.add(orgId);
   try {
     const seedIdMap = new Map<string, string>();
     for (const deck of SEED_DECKS) {
@@ -189,10 +191,10 @@ export async function ensureTrainingSeed(orgId: string) {
       if (quizId && courseId) (await saveQuiz(orgId, { ...(await readQuiz(orgId, quizId)), course_id: courseId }));
     }
   } finally {
-    seedingOrg = "";
+    seedingOrgs.delete(orgId);
   }
 
-  }));
+  }, orgId));
 }
 
 /* Assignment resolution ------------------------------------------------------ */

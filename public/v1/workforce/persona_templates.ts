@@ -172,7 +172,7 @@ async function seedFactoryTemplates(orgId: string) {
   }
   seeded.add(orgId);
 
-  }));
+  }, orgId));
 }
 
 async function ensureTemplateDefaults(orgIdValue: string) {
@@ -266,7 +266,7 @@ export async function createPersonaTemplate(orgIdValue: string, inputValue: Json
     ));
   return (await readPersonaTemplate(orgId, templateId));
 
-  }));
+  }, cleanOrganizationId(orgIdValue)));
 }
 
 function requiredRevision(value: unknown) {
@@ -333,7 +333,7 @@ export async function patchPersonaTemplate(orgIdValue: string, templateIdValue: 
   }
   return (await readPersonaTemplate(orgId, templateId));
 
-  }));
+  }, cleanOrganizationId(orgIdValue)));
 }
 
 export async function archivePersonaTemplate(
@@ -350,7 +350,7 @@ export async function archivePersonaTemplate(
     status: "archived"
   }));
 
-  }));
+  }, cleanOrganizationId(orgIdValue)));
 }
 
 async function existingRole(orgId: string, roleId: string): Promise<AccessRole | null> {

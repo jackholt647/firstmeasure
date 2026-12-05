@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 4, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 5, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -281,6 +281,16 @@ async function initializeSchema(db: SqlStore) {
     WHERE due_at IS NOT NULL AND due_at <> '' AND status NOT IN ('completed','skipped','canceled')`));
   (await db.exec(`CREATE INDEX IF NOT EXISTS work_nodes_open_timers_idx ON work_nodes(id)
     WHERE metadata_json LIKE '%"timers"%' AND status NOT IN ('completed','skipped','canceled')`));
+  // Company-scoped event reads (listEventRecords, the stats cursor): the newest
+  // events of a company, of one plan or of one node come off an index in
+  // created_at order instead of reading and sorting all the company's events.
+  (await db.exec("CREATE INDEX IF NOT EXISTS work_events_org_created_idx ON work_events(organization_id, created_at DESC)"));
+  (await db.exec("CREATE INDEX IF NOT EXISTS work_events_plan_idx ON work_events(organization_id, plan_id, created_at DESC) WHERE plan_id IS NOT NULL"));
+  (await db.exec("CREATE INDEX IF NOT EXISTS work_events_node_idx ON work_events(organization_id, node_id, created_at DESC) WHERE node_id IS NOT NULL"));
+  // stats/sync.ts reads MAX(event_sequence) and the next page after a cursor per
+  // company. SQLite has no such column (it uses rowid, which every index carries).
+  if (db.isPostgres) (await db.exec("CREATE INDEX IF NOT EXISTS work_events_org_sequence_idx ON work_events(organization_id, event_sequence)"));
+  (await db.exec("CREATE INDEX IF NOT EXISTS work_automation_executions_org_idx ON work_automation_executions(organization_id, created_at DESC)"));
   // Plans made before categories said they were sales with `scope_template_kind` or the router's source type.
   // A finished one was sold (the old pipeline ended at the deposit); one canceled as lost was lost.
   (await db.exec(`UPDATE work_plans SET sales = 1,
@@ -379,7 +389,7 @@ export async function createPlanRecord(input: JsonObject) {
   if(plan)await (await import('../integrations/usage.js')).indexConnectionUses(cleanText(input.organization_id),`work-plan:${id}`,plan);
   return {plan,created:true};
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readPlanRecord(orgId: string, planId: string) {
@@ -416,7 +426,7 @@ export async function updatePlanRecord(orgId: string, planId: string, patch: Jso
   if(plan)await (await import('../integrations/usage.js')).indexConnectionUses(orgId,`work-plan:${planId}`,plan);
   return plan;
 
-  }));
+  }, orgId));
 }
 
 export async function createNodeRecord(input: JsonObject) {
@@ -444,7 +454,7 @@ export async function createNodeRecord(input: JsonObject) {
   if(node)await (await import('../integrations/usage.js')).indexConnectionUses(cleanText(input.organization_id),`work-node:${id}`,node);
   return node;
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readNodeRecord(orgId: string, nodeId: string) {
@@ -495,7 +505,7 @@ export async function updateNodeRecord(orgId: string, nodeId: string, patch: Jso
   if(node)await (await import('../integrations/usage.js')).indexConnectionUses(orgId,`work-node:${nodeId}`,node);
   return node;
 
-  }));
+  }, orgId));
 }
 
 export async function createDependencyRecord(nodeId: string, dependsOnNodeId: string, condition = "completed") {
@@ -503,7 +513,7 @@ export async function createDependencyRecord(nodeId: string, dependsOnNodeId: st
   (await getWorkDatabase().prepare("INSERT INTO work_dependencies (node_id, depends_on_node_id, condition, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
     .run(nodeId, dependsOnNodeId, condition, nowIso()));
 
-  }));
+  }, `@node:${nodeId}`));
 }
 
 export async function replaceDependencyRecords(nodeId: string, dependencies: Array<{ node_id: string; condition?: string }>) {
@@ -554,7 +564,7 @@ export async function createEventRecord(input: JsonObject, options: { occurredAt
   }
   return { event: (await readEventRecord(orgId, id)), created: true };
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readEventRecord(orgId: string, eventId: string) {
@@ -606,7 +616,7 @@ export async function createAgentThread(input: JsonObject) {
       cleanText(input.template_id), cleanText(input.title), cleanText(input.created_by_user_id) || null, now, now));
   return (await readAgentThread(cleanText(input.organization_id), id));
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function readAgentThread(orgId: string, threadId: string) {
@@ -635,7 +645,7 @@ export async function updateAgentThread(orgId: string, threadId: string, patch: 
     .run(cleanText(patch.title ?? current.title), cleanText(patch.status ?? current.status) || "idle", nowIso(), orgId, threadId));
   return (await readAgentThread(orgId, threadId));
 
-  }));
+  }, orgId));
 }
 
 export async function appendAgentMessage(orgId: string, threadId: string, input: JsonObject) {
@@ -670,7 +680,7 @@ export async function saveCronState(orgId: string, branchId: string, ruleId: str
     ON CONFLICT(organization_id, branch_id, rule_id) DO UPDATE SET last_fired_at=excluded.last_fired_at, updated_at=excluded.updated_at`)
     .run(orgId, branchId, ruleId, lastFiredAt, nowIso()));
 
-  }));
+  }, orgId));
 }
 
 export async function claimNextEvent(workerId: string, maxAttempts = 5, eventTypes?: readonly string[]) {
@@ -692,7 +702,7 @@ export async function claimNextEvent(workerId: string, maxAttempts = 5, eventTyp
       .run(token, leaseUntil, now, cleanText(event.id)));
     return (await readEventRecord(cleanText(event.organization_id), cleanText(event.id)));
   
-  });
+  }, "@claim");
 }
 
 export async function renewEventLease(eventId: string, leaseOwner: string) {
@@ -738,7 +748,7 @@ export async function beginExecutionRecord(input: JsonObject) {
     execute: true
   };
 
-  }));
+  }, cleanText(input.organization_id)));
 }
 
 export async function finishExecutionRecord(eventId: string, bindingId: string, leaseOwner: string, output: unknown, error?: unknown) {
@@ -750,7 +760,7 @@ export async function finishExecutionRecord(eventId: string, bindingId: string, 
       now, now, eventId, bindingId, leaseOwner, eventId, leaseOwner, now
     ));
 
-  }));
+  }, `@event:${eventId}`));
 }
 
 export async function listExecutionRecords(orgId: string, options: JsonObject = {}): Promise<JsonObject[]> {

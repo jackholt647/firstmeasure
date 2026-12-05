@@ -1,10 +1,11 @@
+import { platformTimersRunOnWorker } from "../platform/runtime.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import {
   deleteDocument,
   listDocuments,
-  listOrganizations,
+  listOrganizationIdsWithDocuments,
   readDocument,
   upsertDocument,
   type JsonObject
@@ -479,12 +480,9 @@ export async function runAutopayTick(options: { now?: Date } = {}) {
   running = true;
   try {
     let organizations = 0;
-    for (const organization of await listOrganizations()) {
-      const orgId = cleanText(asObject(organization).id);
+    // Only organizations with enrollments do provider work: one query names them, in listOrganizations order.
+    for (const orgId of await listOrganizationIdsWithDocuments(PAYMENT_AUTOPAY_COLLECTION)) {
       if (!orgId) continue;
-      // Cheap pre-check: only orgs with enrollments do provider work.
-      const enrollments = await listDocuments(orgId, PAYMENT_AUTOPAY_COLLECTION).catch(() => []);
-      if (!enrollments.length) continue;
       organizations += 1;
       await runAutopayForOrganization(orgId, options).catch(() => null);
     }
@@ -498,7 +496,8 @@ let timer: ReturnType<typeof setInterval> | null = null;
 const AUTOPAY_TICK_INTERVAL_MS = 60 * 60 * 1000;
 
 export function startAutopayScheduler() {
-  if (timer || process.env.PAYMENT_AUTOPAY_DISABLED === "1" || process.env.PLATFORM_HEARTBEAT_DISABLED === "1") return;
+  // In a cluster the platform worker runs the hourly tick once ("payments-autopay"), not every HTTP process.
+  if (timer || platformTimersRunOnWorker() || process.env.PAYMENT_AUTOPAY_DISABLED === "1" || process.env.PLATFORM_HEARTBEAT_DISABLED === "1") return;
   timer = setInterval(() => void runAutopayTick().catch(() => null), AUTOPAY_TICK_INTERVAL_MS);
   timer.unref?.();
 }

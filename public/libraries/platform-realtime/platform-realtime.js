@@ -55,11 +55,42 @@
   } catch (_) { /* Standalone and foreign documents keep their own client. */ }
   const APP = root.__APP || {};
 
-  const POLL_INTERVAL_MS = 1000;
+  // A release, a load balancer restart or a struggling database drops every
+  // page's stream at the same moment. Fixed delays then made every page poll
+  // once a second and reconnect in step, at the moment the server could least
+  // answer (scaling audit 2026-12-04, browser finding 7). Every delay below is
+  // spread at random, and grows while the trouble lasts.
+  const POLL_INTERVAL_MS = 2000;       // the fallback poll while events are arriving
+  const POLL_QUIET_MAX_MS = 10_000;    // it slows to this while polls bring nothing
+  const POLL_FAILURE_MAX_MS = 60_000;  // and to this while polls fail
+  const POLL_HIDDEN_MS = 10_000;
   const SSE_RETRY_MS = 30_000;
+  const SSE_RETRY_MAX_MS = 300_000;
   // With channels riding the stream (who is viewing, live editing), a dropped
   // stream is retried quickly: polling carries platform events, not channels.
   const CHANNEL_RETRY_MS = 3000;
+  const CHANNEL_RETRY_MAX_MS = 60_000;
+  // A stream that stayed open this long was healthy; its next loss starts the backoff again.
+  const STREAM_STABLE_MS = 30_000;
+
+  /** `ms` spread at random between `low` and `high` times itself, so pages do not act in step. */
+  function jitter(ms, low = 0.75, high = 1.25){
+    return Math.max(0, Math.round(ms * (low + Math.random() * (high - low))));
+  }
+  /** How long to wait before opening the stream again: doubles with each loss in a row, spread 0.5x to 1.5x. */
+  function streamRetryDelay(entry){
+    const [base, max] = entry.channels.size ? [CHANNEL_RETRY_MS, CHANNEL_RETRY_MAX_MS] : [SSE_RETRY_MS, SSE_RETRY_MAX_MS];
+    return jitter(Math.min(max, base * 2 ** Math.min(8, Math.max(0, entry.streamFailures - 1))), 0.5, 1.5);
+  }
+  /** How long to wait before the next fallback poll. `retryAfterMs` is what the server asked for, if it did. */
+  function pollDelay(entry, retryAfterMs){
+    let ms = entry.pollFailures
+      ? Math.min(POLL_FAILURE_MAX_MS, POLL_INTERVAL_MS * 2 ** Math.min(6, entry.pollFailures))
+      : Math.min(POLL_QUIET_MAX_MS, POLL_INTERVAL_MS * 1.5 ** Math.min(6, entry.pollQuiet));
+    if (document.hidden) ms = Math.max(ms, POLL_HIDDEN_MS);
+    if (retryAfterMs > 0) ms = Math.max(ms, Math.min(retryAfterMs, POLL_FAILURE_MAX_MS));
+    return jitter(ms);
+  }
 
   const state = {
     baseUrl: '',
@@ -96,7 +127,7 @@
   function orgState(orgId){
     let entry = state.orgs.get(orgId);
     if (!entry) {
-      entry = { source: null, retiring: null, watchKey: '', lastEventId: 0, subscribers: new Set(), channels: new Map(), failures: 0, pollTimer: null, mode: 'idle', reconnectTimer: null, watchTimer: null };
+      entry = { source: null, retiring: null, watchKey: '', lastEventId: 0, subscribers: new Set(), channels: new Map(), failures: 0, streamFailures: 0, openedAt: 0, pollFailures: 0, pollQuiet: 0, pollTimer: null, mode: 'idle', reconnectTimer: null, watchTimer: null };
       state.orgs.set(orgId, entry);
     }
     return entry;
@@ -178,11 +209,14 @@
     source.addEventListener('open', () => {
       if (entry.source !== source) return;
       entry.failures = 0;
+      entry.openedAt = Date.now();
+      entry.pollFailures = 0; entry.pollQuiet = 0;
       if (entry.retiring) { entry.retiring.close(); entry.retiring = null; }
     });
     source.addEventListener('platform', (message) => {
       if (!live() || !entry.subscribers.size) return;
       entry.failures = 0;
+      entry.streamFailures = 0;
       const id = Number(message.lastEventId || 0);
       let data = null;
       try { data = JSON.parse(message.data); } catch (e) { return; }
@@ -200,7 +234,7 @@
         // The server stopped or refused this one channel; ask again shortly.
         channelEach(entry, name, (handlers) => handlers.onDown?.(cleanText(frame.data?.code) || 'channel_ended'));
         clearTimeout(entry.watchTimer);
-        entry.watchTimer = setTimeout(() => { if (entry.source === source) { entry.watchKey = '\u0000'; connect(orgId); } }, CHANNEL_RETRY_MS);
+        entry.watchTimer = setTimeout(() => { if (entry.source === source) { entry.watchKey = '\u0000'; connect(orgId); } }, jitter(CHANNEL_RETRY_MS));
         return;
       }
       channelEach(entry, name, (handlers) => handlers.onEvent?.(frame.event, frame.data));
@@ -213,14 +247,20 @@
       entry.source = null;
       entry.watchKey = '';
       entry.failures += 1;
+      // An open that the server ends at once (a draining node) is not a recovery: only a stream that stayed open,
+      // or delivered an event, ends the backoff.
+      if (entry.openedAt && Date.now() - entry.openedAt >= STREAM_STABLE_MS) entry.streamFailures = 0;
+      entry.openedAt = 0;
+      entry.streamFailures += 1;
       channelsDown(entry);
       if (!wanted(entry)) { entry.mode = 'idle'; return; }
       // Keep receiving during an SSE outage instead of waiting through backoff.
       if (entry.subscribers.size) startPolling(orgId);
-      else { entry.mode = 'idle'; clearTimeout(entry.reconnectTimer); entry.reconnectTimer = setTimeout(() => connect(orgId), CHANNEL_RETRY_MS); }
+      else { entry.mode = 'idle'; clearTimeout(entry.reconnectTimer); entry.reconnectTimer = setTimeout(() => connect(orgId), streamRetryDelay(entry)); }
     };
   }
 
+  /** One fallback poll. Answers what it brought: 'events', 'quiet', or 'failed' (with the server's Retry-After, if any). */
   async function pollOnce(orgId){
     const entry = orgState(orgId);
     try {
@@ -228,19 +268,26 @@
         `${baseUrl()}/organizations/${encodeURIComponent(orgId)}/events/poll?after=${entry.lastEventId}`,
         { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } }
       );
-      if (!response.ok) return;
+      if (!response.ok) {
+        const retryAfter = Number(response.headers?.get?.('Retry-After'));
+        return { outcome: 'failed', retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 0 };
+      }
       const data = await response.json();
-      if (entry.mode !== 'polling' || !entry.subscribers.size) return;
+      if (entry.mode !== 'polling' || !entry.subscribers.size) return { outcome: 'quiet' };
       entry.failures = 0;
-      if (data?.resync) dispatch(orgId, { topic: 'sys.resync', payload: {}, ts: new Date().toISOString() });
+      let delivered = 0;
+      if (data?.resync) { delivered += 1; dispatch(orgId, { topic: 'sys.resync', payload: {}, ts: new Date().toISOString() }); }
       for (const event of (data?.events || [])) {
         if (event.seq && event.seq <= entry.lastEventId) continue;
+        delivered += 1;
         dispatch(orgId, event);
         if (Number.isFinite(Number(event.seq))) entry.lastEventId = Math.max(entry.lastEventId,Number(event.seq));
       }
       if (Number.isFinite(Number(data?.next))) entry.lastEventId = Math.max(entry.lastEventId, Number(data.next));
+      return { outcome: delivered ? 'events' : 'quiet' };
     } catch (error) {
       /* transient network errors are fine while polling */
+      return { outcome: 'failed', retryAfterMs: 0 };
     }
   }
 
@@ -252,16 +299,20 @@
     if (entry.retiring) { entry.retiring.close(); entry.retiring = null; }
     entry.watchKey = '';
     const tick = async () => {
-      if (!entry.subscribers.size) return;
-      await pollOnce(orgId);
-      if (entry.mode === 'polling' && entry.subscribers.size) entry.pollTimer = setTimeout(tick, document.hidden ? 10000 : POLL_INTERVAL_MS);
+      if (!entry.subscribers.size || entry.mode !== 'polling') return;
+      const result = await pollOnce(orgId);
+      if (result.outcome === 'failed') entry.pollFailures += 1;
+      else { entry.pollFailures = 0; entry.pollQuiet = result.outcome === 'events' ? 0 : entry.pollQuiet + 1; }
+      if (entry.mode === 'polling' && entry.subscribers.size) entry.pollTimer = setTimeout(tick, pollDelay(entry, result.retryAfterMs));
     };
-    tick();
+    // The first poll is spread over the first interval: every page lost its stream at the same moment.
+    clearTimeout(entry.pollTimer);
+    entry.pollTimer = setTimeout(tick, jitter(POLL_INTERVAL_MS, 0, 1));
     clearTimeout(entry.reconnectTimer);
     if (typeof root.EventSource === 'function') entry.reconnectTimer = setTimeout(() => {
       if (!wanted(entry) || entry.mode !== 'polling') return;
       clearTimeout(entry.pollTimer); entry.mode = 'idle'; connect(orgId);
-    }, entry.channels.size ? CHANNEL_RETRY_MS : SSE_RETRY_MS);
+    }, streamRetryDelay(entry));
   }
 
   function closeStream(entry){
@@ -346,7 +397,9 @@
       subscribers: entry.subscribers.size,
       channels: [...entry.channels.keys()].sort(),
       connections: (entry.source ? 1 : 0) + (entry.retiring ? 1 : 0),
-      failures: entry.failures
+      failures: entry.failures,
+      streamFailures: entry.streamFailures,
+      pollFailures: entry.pollFailures
     }));
   }
 

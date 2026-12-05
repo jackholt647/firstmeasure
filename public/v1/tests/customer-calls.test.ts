@@ -248,9 +248,9 @@ test("Skip retains list entry and never creates an attempt",async()=>{
   assert.equal((await c.request("GET",`${base}/call-lists/queue`)).columns[0].tasks[0].status,"pending");
 });
 test("claims arbitrate simultaneous callers and cannot be stolen before expiry",async ()=>{
-  (await store.transaction(async ()=>(await store.claimResource("claim-org","phone:+12065550105","alice"))));
-  await assert.rejects(async ()=>(await store.transaction(async ()=>(await store.claimResource("claim-org","phone:+12065550105","bob")))),/already working/);
-  (await store.transaction(async ()=>(await store.claimResource("claim-org","phone:+12065550105","alice"))));
+  (await store.transaction(async ()=>(await store.claimResource("claim-org","phone:+12065550105","alice")), "claim-org"));
+  await assert.rejects(async ()=>(await store.transaction(async ()=>(await store.claimResource("claim-org","phone:+12065550105","bob")), "claim-org")),/already working/);
+  (await store.transaction(async ()=>(await store.claimResource("claim-org","phone:+12065550105","alice")), "claim-org"));
 });
 test("voice webhook validates exact signed bytes, rejects tampering, and deduplicates events",async()=>{
   const timestamp=String(Math.floor(Date.now()/1000));const payload=JSON.stringify({data:{id:"evt_test_1",event_type:"call.initiated",payload:{call_control_id:"unknown",connection_id:"unowned"}}});

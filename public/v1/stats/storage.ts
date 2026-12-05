@@ -216,7 +216,7 @@ export async function updateSyncState(orgId: string, patch: JsonObject) {
     ));
   return (await readSyncState(orgId)) as JsonObject;
 
-  }));
+  }, orgId));
 }
 
 export async function bumpDataVersion(orgId: string) {
@@ -224,7 +224,7 @@ export async function bumpDataVersion(orgId: string) {
   const current = (await ensureSyncState(orgId));
   (await updateSyncState(orgId, { data_version: Number(current.data_version || 1) + 1 }));
 
-  }));
+  }, orgId));
 }
 
 export async function listActiveStatsOrgIds() {
@@ -306,7 +306,7 @@ export async function insertStatsEvents(rows: JsonObject[]) {
     ));
   }
 
-  }));
+  }, cleanText(rows[0]?.organization_id) || "@empty"));
 }
 
 // ── Query cache ────────────────────────────────────────────────────────────
@@ -390,7 +390,7 @@ export async function saveViewRecord(orgId: string, input: JsonObject) {
     ));
   return (await readViewRecord(orgId, id));
 
-  }));
+  }, orgId));
 }
 
 export async function deleteViewRecord(orgId: string, viewId: string) {
@@ -436,7 +436,7 @@ export async function updateStatsThread(orgId: string, threadId: string, patch: 
     .run(cleanText(patch.title ?? current.title), cleanText(patch.status ?? current.status) || "idle", nowIso(), orgId, threadId));
   return (await readStatsThread(orgId, threadId));
 
-  }));
+  }, orgId));
 }
 
 export async function appendStatsMessage(orgId: string, threadId: string, input: JsonObject) {
@@ -451,7 +451,7 @@ export async function appendStatsMessage(orgId: string, threadId: string, input:
   const row = (await db.prepare("SELECT * FROM stats_agent_messages WHERE id=?").get(id));
   return row ? { ...asObject(row), data: parseJson(asObject(row).data_json) } : null;
 
-  }));
+  }, orgId));
 }
 
 export async function listStatsMessages(orgId: string, threadId: string, options: JsonObject = {}) {

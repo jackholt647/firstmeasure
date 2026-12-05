@@ -292,7 +292,7 @@ export async function appendAgentMessage(agentId: string, orgId: string, threadI
         String(input.content ?? ""), json(input.data), cleanText(input.created_at) || nowIso());
     const row = await db.prepare("SELECT * FROM agent_messages WHERE id=?").get(id);
     return row ? { ...asObject(row), data: parseJson(asObject(row).data_json) } : null;
-  }));
+  }, orgId));
 }
 
 export async function listAgentMessages(agentId: string, orgId: string, threadId: string, options: JsonObject = {}) {
@@ -501,7 +501,7 @@ export async function claimDueOnceAgentSchedule(scheduleId: string, firedAt: str
     const schedule = (await readAgentSchedule(scheduleId))!;
     await enqueueAgentWakeup(`schedule:${scheduleId}:${firedAt}`, wakeupKindForSchedule(schedule), schedule, { recurring: false, firedAt });
     return true;
-  }));
+  }, `@schedule:${scheduleId}`));
 }
 
 export async function claimRecurringAgentScheduleFire(scheduleId: string, previousLastFiredAt: string, firedAt: string) {
@@ -512,7 +512,7 @@ export async function claimRecurringAgentScheduleFire(scheduleId: string, previo
     const schedule = (await readAgentSchedule(scheduleId))!;
     await enqueueAgentWakeup(`schedule:${scheduleId}:${firedAt}`, wakeupKindForSchedule(schedule), schedule, { recurring: true, firedAt });
     return true;
-  }));
+  }, `@schedule:${scheduleId}`));
 }
 
 export async function enqueueAgentWakeup(id: string, kind: string, record: JsonObject, event: JsonObject = {}) {
@@ -529,7 +529,7 @@ export async function advanceAgentAwait(entry: JsonObject, patch: JsonObject, ev
     await updateAgentAwait(cleanText(entry.id), patch);
     await enqueueAgentWakeup(`await:${entry.id}:${event.kind}`, "await", entry, event);
     return true;
-  }));
+  }, `@await:${cleanText(entry.id)}`));
 }
 
 export async function claimAgentWakeup(leaseMs = 120000, kind = "") {
@@ -546,7 +546,7 @@ export async function claimAgentWakeup(leaseMs = 120000, kind = "") {
     await db.prepare("UPDATE agent_wakeup_jobs SET state='running',lease_owner=?,lease_until=?,updated_at=? WHERE id=?")
       .run(token, new Date(Date.now()+leaseMs).toISOString(), now, cleanText(row.id));
     return { ...row, lease_owner: token, payload: asObject(parseJson(row.payload_json)) };
-  }));
+  }, "@wakeup-claim"));
 }
 export async function renewAgentWakeup(id: string, token: string, leaseMs = 120000) {
   return (await getAgentsDatabase().prepare("UPDATE agent_wakeup_jobs SET lease_until=? WHERE id=? AND lease_owner=? AND state='running' AND lease_until>?")
@@ -595,7 +595,7 @@ export async function pinAssistantDashboardItem(orgId: string, userId: string, i
       ORDER BY updated_at DESC, id DESC LIMIT 1000 OFFSET ?`).all(orgId, owner, MAX_DASHBOARD_ITEMS);
     for (const row of stale) await db.prepare("DELETE FROM assistant_dashboard_items WHERE id=?").run(cleanText(asObject(row).id));
     return id;
-  }));
+  }, orgId));
 }
 
 export async function removeAssistantDashboardItem(orgId: string, userId: string, itemId: string) {
@@ -669,7 +669,7 @@ export async function importLegacyThreads(options: {
               cleanText(message.role) || "user", String(message.content ?? ""),
               typeof message.data_json === "string" ? message.data_json : json(message.data), cleanText(message.created_at) || nowIso());
         }
-      });
+      }, cleanText(thread.organization_id));
       imported += 1;
     } catch (error) { failures.push(error); }
   }

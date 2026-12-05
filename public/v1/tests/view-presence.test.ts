@@ -60,6 +60,26 @@ test("presence is scoped, deduplicates tabs, streams changes, and expires discon
       Date.now = () => now() + 31_000;
       assert.deepEqual(await presenceRoster("a", "online"), [], "a lost server's sessions expire");
     } finally { Date.now = now; }
+    // Expired rows are reclaimed by the sweep timer, not by each open (scaling audit 2026-12-04).
+    const { sweepExpiredPresence } = await import("../platform/presence.js");
+    const { DatabaseSync } = await import("node:sqlite");
+    const counts = () => {
+      const file = new DatabaseSync(path.join(directory, "presence.sqlite"), { readOnly: true });
+      try { return [Number(file.prepare("SELECT COUNT(*) AS n FROM platform_view_presence").get()!.n), Number(file.prepare("SELECT COUNT(*) AS n FROM platform_presence_activity").get()!.n)]; }
+      finally { file.close(); }
+    };
+    const lost = await join("a", "online", "Lost");
+    lost.raw.removeAllListeners("close");
+    const before = counts();
+    try {
+      Date.now = () => now() + 31_000;
+      await join("b", "online", "Later");
+      assert.deepEqual(counts(), [before[0]! + 1, before[1]! + 1], "opening a presence deletes nothing");
+      assert.deepEqual((await presenceRoster("b", "online")).map(row => row.user_id), ["Later"]);
+      await sweepExpiredPresence();
+      assert.deepEqual(counts(), [1, 1], "the sweep leaves only sessions that have not expired, and their activity");
+      assert.deepEqual((await presenceRoster("b", "online")).map(row => row.user_id), ["Later"]);
+    } finally { Date.now = now; }
   } finally {
     for (const socket of sockets) socket.emit("close");
     await closeSqlStoresForTests();

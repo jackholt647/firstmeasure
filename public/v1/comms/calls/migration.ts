@@ -34,7 +34,7 @@ export async function migrateLegacyCalls(orgId:string,apply=false){
         customer_name:text(item.customer_name),customer_number:text(item.customer_number),entry_id:text(item.entry_id),created_at:at,metadata:{legacy:{source_id:key,source:item.source,note_id:item.note_id,lead_id:item.lead_id},duration_unknown:true}}));
       (await s.patchCall(orgId,call.id,{notes:text(item.notes),ended_at:at,wrap_up_state:'saved',result:{disposition:text(item.disposition),legacy_outcome:text(item.outcome),next_action:'none'}}));
       (await s.appendEvent(orgId,call.id,'communication.call.imported',{source:item.source,source_id:key},`legacy:${key}`));
-    }));imported++;
+    }, orgId));imported++;
   }
   return {mode:apply?'apply':'dry_run',organization_id:orgId,candidates:candidates.size,eligible,existing,imported,skipped,conflicts};
 }

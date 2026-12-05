@@ -10,6 +10,8 @@ import {
   type JsonObject
 } from "../platform/storage.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
+import { LOOKUP_KINDS, lookupTokenKey } from "../platform/lookup_keys.js";
+import { lookupOrScan } from "../platform/lookups.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { DOCUMENT_SCHEMA_VERSION } from "./schemas.js";
 
@@ -757,21 +759,40 @@ export async function findPublicDocumentSnapshot(publicToken: string) {
   const preview = links.isPreviewDocumentToken(token);
   const invitation = preview ? null : await (await import("./signing/store.js")).resolveSigningInvitation(token);
   if (invitation) return { orgId: invitation.pkg.organization_id, snapshot: await readDocumentSnapshot(invitation.pkg.organization_id, invitation.pkg.snapshot_id) };
-  const orgs = await listOrganizations();
-  for (const org of orgs) {
-    const orgId = cleanText(asObject(org).id);
-    if (!orgId) continue;
-    const snapshots = await listDocuments(orgId, DOCUMENT_SNAPSHOT_COLLECTION).catch(() => []);
-    for (const doc of snapshots) {
-      const snapshot = documentView(doc);
-      const own = cleanText(snapshot.public_token) || cleanText(asObject(doc.metadata).public_token);
-      if (preview ? !!own && links.previewDocumentToken(own) === token : cleanText(snapshot.public_token) === token
-        || cleanText(asObject(doc.metadata).public_token) === token) {
-        return { orgId, snapshot };
+  const matching = (doc: JsonObject) => {
+    const snapshot = documentView(doc);
+    const own = cleanText(snapshot.public_token) || cleanText(asObject(doc.metadata).public_token);
+    return (preview ? !!own && links.previewDocumentToken(own) === token : cleanText(snapshot.public_token) === token
+      || cleanText(asObject(doc.metadata).public_token) === token) ? snapshot : null;
+  };
+  // The link does not name its organization: the lookup index does (platform/lookup_keys.ts). The stored snapshot
+  // is still checked against the link, exactly as the scan of every organization checked it.
+  return lookupOrScan<{ orgId: string; snapshot: JsonObject }>({
+    name: "document_snapshot",
+    keys: [preview ? { kind: LOOKUP_KINDS.documentPreview, key: token } : { kind: LOOKUP_KINDS.documentToken, key: lookupTokenKey(token) }],
+    match: async (rows) => {
+      for (const row of rows) {
+        const doc = await readDocument(row.orgId, DOCUMENT_SNAPSHOT_COLLECTION, row.recordId).catch(() => null);
+        const snapshot = doc && matching(doc);
+        if (snapshot) return { orgId: row.orgId, snapshot };
       }
-    }
-  }
-  throw notFound("document_snapshot_not_found", "Document snapshot was not found.");
+      return null;
+    },
+    scan: async () => {
+      const orgs = await listOrganizations();
+      for (const org of orgs) {
+        const orgId = cleanText(asObject(org).id);
+        if (!orgId) continue;
+        const snapshots = await listDocuments(orgId, DOCUMENT_SNAPSHOT_COLLECTION).catch(() => []);
+        for (const doc of snapshots) {
+          const snapshot = matching(doc);
+          if (snapshot) return { orgId, snapshot };
+        }
+      }
+      throw notFound("document_snapshot_not_found", "Document snapshot was not found.");
+    },
+    miss: () => { throw notFound("document_snapshot_not_found", "Document snapshot was not found."); }
+  });
 }
 
 // ---------------------------------------------------------------------------

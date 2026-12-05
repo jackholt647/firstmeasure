@@ -18,6 +18,8 @@ let app: any = null;
 let storageRoot = "";
 let cookie = "";
 let orgId = "";
+const OUTSIDE_COMPANIES = 12;
+const EXTRA_MEMBERSHIPS = 3;
 
 before(async () => {
   if (!databaseUrl) return;
@@ -48,6 +50,24 @@ before(async () => {
   cookie = (Array.isArray(setCookie) ? setCookie : [String(setCookie)]).map((value) => value.split(";")[0]).join("; ");
   orgId = String(registered.json().organization.id);
   await enableExpandedPlatformFixture(orgId);
+  // Outside companies and extra memberships: their reads used to grow with
+  // their number (two queries per company per auth build, three per membership
+  // at sign-in), so the counts below would not hold if that came back.
+  const { createOrganizationConnection } = await import("../connections/storage.js");
+  for (let i = 0; i < OUTSIDE_COMPANIES; i++) {
+    await createOrganizationConnection(orgId, { id: `usage_company_${i}`, name: `Usage Company ${i}`, branch_ids: ["default"] });
+  }
+  const storage = await import("../platform/storage.js");
+  const identity = await storage.findIdentityByEmail("usage.owner@example.test");
+  for (let i = 0; i < EXTRA_MEMBERSHIPS; i++) {
+    const other = await app.inject({ method: "POST", url: "/v1/platform/auth/register", payload: {
+      phone: nextTestPhone(), email: `usage.other${i}@example.test`, password: "correct horse battery staple",
+      name: `Usage Other ${i}`, company: `Usage Other Org ${i}`, organization_id: `org_usage_other_${i}`
+    } });
+    assert.equal(other.statusCode, 201, other.body);
+    const user = await storage.upsertDocument(`org_usage_other_${i}`, "users", { data: { name: "Usage Owner", email: "usage.owner@example.test" } });
+    await storage.addIdentityMembership(String(identity.id), `org_usage_other_${i}`, String(user.id));
+  }
 });
 
 after(async () => {
@@ -61,12 +81,16 @@ after(async () => {
   await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
 });
 
-async function measure(url: string) {
+type Probe = { method?: "GET" | "POST"; url: string; payload?: unknown; anonymous?: boolean; status?: number };
+async function measure(probe: string | Probe) {
   const { measurePostgresUsage } = await import("../src/database/postgres.js");
+  const { method = "GET", url, payload, anonymous, status } = typeof probe === "string" ? { url: probe } as Probe : probe;
+  const send = async () => (await app.inject({ method, url, ...(payload ? { payload } : {}), headers: anonymous ? {} : { cookie } })) as { statusCode: number; body: string };
   // The first call warms per-process schema checks and caches.
-  await app.inject({ method: "GET", url, headers: { cookie } });
-  const { result, usage } = await measurePostgresUsage(async () => (await app.inject({ method: "GET", url, headers: { cookie } })) as { statusCode: number; body: string }, { keepStatements: verbose });
-  assert.ok(result.statusCode < 400, `${url}: ${result.statusCode} ${result.body}`);
+  await send();
+  const { result, usage } = await measurePostgresUsage(send, { keepStatements: verbose });
+  if (status) assert.equal(result.statusCode, status, `${url}: ${result.body}`);
+  else assert.ok(result.statusCode < 400, `${url}: ${result.statusCode} ${result.body}`);
   if (verbose) {
     const counts = new Map<string, number>();
     for (const statement of usage.statements || []) counts.set(statement, (counts.get(statement) || 0) + 1);
@@ -86,23 +110,40 @@ async function addLeads(from: number, count: number) {
   }
 }
 
-// Measured 2026-12-04 on an empty organization: before the fix 58-70 checkouts
-// each (the auth context was built two or three times per request and every
-// document read checked its organization separately), after it 21-28. /boards
-// went from 205 with 4 leads and 529 with 12 to 35 for both. The ceilings
-// leave a little room; raising one needs a reason.
-const CEILINGS: Record<string, number> = { me: 25, credits: 24, capabilities: 27, attention: 31 };
+// Measured 2026-12-04. On an empty organization the first pass took /me,
+// /credits, /capabilities and /attention from 58-70 checkouts to 21-28 (one
+// auth build per request; organization check folded into each read) and
+// /boards from 205 (4 leads) and 529 (12) to 35. With 12 outside companies and
+// 3 extra memberships the dev tip then made 44-55 (me 46, credits 45,
+// capabilities 48, attention 52, app-flags 52, preferences 52, portal-action
+// 48, a FirstMeasure route 44, sign-in 55); phase 1 of the scaling audit
+// (connections in two queries, the global document read once per request, no
+// pricing or commerce reads on price-free routes, batch reads) took them to
+// 19-25. The ceilings leave a little room; raising one needs a reason.
+const CEILINGS: Record<string, number> = {
+  me: 22, credits: 23, capabilities: 23, attention: 25, app_flags: 23, preferences: 24,
+  portal_action: 26, firstmeasure_route: 23, login: 28
+};
 
 test("ordinary authenticated requests make few PostgreSQL checkouts", { skip: !databaseUrl }, async () => {
-  const routes: Record<string, string> = {
+  const routes: Record<string, string | Probe> = {
     me: "/v1/platform/me",
     credits: `/v1/platform/organizations/${orgId}/credits`,
     capabilities: `/v1/platform/organizations/${orgId}/capabilities`,
-    attention: `/v1/platform/organizations/${orgId}/attention`
+    attention: `/v1/platform/organizations/${orgId}/attention`,
+    app_flags: `/v1/platform/organizations/${orgId}/app-flags`,
+    preferences: "/v1/platform/me/preferences",
+    portal_action: { method: "POST", url: "/v1/platform/portal-action", payload: { action: "org_get_my" } },
+    // Passes the route-access gate as a customer, then finds no such report.
+    firstmeasure_route: { url: "/v1/firstmeasure/projects/usage_missing_report", status: 404 },
+    login: { method: "POST", url: "/v1/platform/auth/login", anonymous: true, payload: {
+      identifier: "usage.owner@example.test", password: "correct horse battery staple", organization_id: "org_usage" } }
   };
-  for (const [name, url] of Object.entries(routes)) {
-    const { acquisitions } = await measure(url);
-    assert.ok(acquisitions <= CEILINGS[name]!, `${url} made ${acquisitions} pool checkouts (ceiling ${CEILINGS[name]})`);
+  const counts: Record<string, number> = {};
+  for (const [name, probe] of Object.entries(routes)) counts[name] = (await measure(probe)).acquisitions;
+  console.log(`checkouts per request: ${JSON.stringify(counts)}`);
+  for (const [name, acquisitions] of Object.entries(counts)) {
+    assert.ok(acquisitions <= CEILINGS[name]!, `${name} made ${acquisitions} pool checkouts (ceiling ${CEILINGS[name]})`);
   }
 });
 
@@ -114,4 +155,38 @@ test("work boards cost the same number of checkouts however many plans there are
   const more = await measure(url);
   assert.equal(more.acquisitions, few.acquisitions, `boards made ${few.acquisitions} checkouts with 4 leads and ${more.acquisitions} with 12`);
   assert.ok(more.acquisitions <= 40, `boards made ${more.acquisitions} checkouts`);
+});
+
+test("routes that skip the pricing and commerce reads answer the same as with them", { skip: !databaseUrl }, async () => {
+  const { setPriceFreeRouteSkipping } = await import("../commerce/price-free-routes.js");
+  const { saveGlobal, readGlobal } = await import("../platform/storage.js");
+  const { profileForCountry } = await import("../commerce/profile.js");
+  const urls = [
+    "/v1/platform/me", "/v1/platform/me/preferences", "/v1/platform/me/localization",
+    `/v1/platform/organizations/${orgId}/capabilities`, `/v1/platform/organizations/${orgId}/app-flags`,
+    `/v1/platform/organizations/${orgId}/app-groups`, `/v1/platform/organizations/${orgId}/attention`,
+    `/v1/platform/organizations/${orgId}/notifications`
+  ];
+  const answers = async () => {
+    const bodies: Record<string, unknown> = {};
+    for (const url of urls) {
+      const response = await app.inject({ method: "GET", url, headers: { cookie } });
+      assert.equal(response.statusCode, 200, `${url}: ${response.body}`);
+      bodies[url] = response.json();
+    }
+    return bodies;
+  };
+  const original = (await readGlobal(orgId)).data as Record<string, unknown>;
+  try {
+    for (const country of ["US", "DE"]) {
+      await saveGlobal(orgId, { data: { commercial_profile: profileForCountry(country) } });
+      setPriceFreeRouteSkipping(false);
+      const withReads = await answers();
+      setPriceFreeRouteSkipping(true);
+      assert.deepEqual(await answers(), withReads, `answers differ for a ${country} organization`);
+    }
+  } finally {
+    setPriceFreeRouteSkipping(true);
+    await saveGlobal(orgId, { data: { commercial_profile: original.commercial_profile ?? null } });
+  }
 });

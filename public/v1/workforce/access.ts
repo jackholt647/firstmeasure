@@ -637,7 +637,7 @@ async function seedDefaultAccessRoles(orgId: string) {
   }
   seededOrganizations.add(orgId);
 
-  }));
+  }, orgId));
 }
 
 export async function initializeAccessRoles(orgIdValue: string) {
@@ -732,7 +732,7 @@ export async function createAccessRole(orgIdValue: string, inputValue: AccessRol
     ));
   return (await readAccessRole(orgId, roleId));
 
-  }));
+  }, cleanOrganizationId(orgIdValue)));
 }
 
 function requiredRevision(value: unknown) {
@@ -789,7 +789,7 @@ export async function patchAccessRole(orgIdValue: string, roleIdValue: string, i
   }
   return (await readAccessRole(orgId, roleId));
 
-  }));
+  }, cleanOrganizationId(orgIdValue)));
 }
 
 export async function archiveAccessRole(
@@ -803,7 +803,7 @@ export async function archiveAccessRole(
     : Number(asObject(expectedRevisionValue).expected_revision || 0);
   return (await patchAccessRole(orgIdValue, roleIdValue, { expected_revision: requiredRevision(expectedRevision), status: "archived" }));
 
-  }));
+  }, cleanOrganizationId(orgIdValue)));
 }
 
 // A person saved before roles existed is read as the role their old

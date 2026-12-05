@@ -20,7 +20,7 @@ export async function dispatchGroupMms(leader: CommunicationsJson, message: Comm
       await updateDeliveryRecord(org, text(row.id), { status: status === "retry_pending" && row.id !== leader.id ? "group_pending" : status,
       error, next_attempt_at: row.id === leader.id ? retryAt : "", lease_owner: "", lease_until: "", failed_at: status === "failed" || status === "submission_unknown" ? new Date().toISOString() : "" });
     }
-  });
+  }, org);
   if (!configuration || configuration.phoneNumber !== object(message.sender).address) {
     await patchAll("failed", { code: "group_mms_sender_not_active", message: "The group's original sending line must still be fully provisioned." });
     return;
@@ -79,7 +79,7 @@ export async function dispatchGroupMms(leader: CommunicationsJson, message: Comm
           response: { ...object(current.response), group_mms: true, group_message_id: groupId, provider_acceptance: data },
           lease_owner: "", lease_until: "", next_attempt_at: "", provider_status_at: text(current.provider_status_at) || new Date().toISOString() });
       }
-    });
+    }, org);
     await createCommunicationEvent({ organization_id: org, message_id: message.id, delivery_id: leader.id, type: "provider.group_accepted", provider: "telnyx", payload: { group_message_id: groupId, recipient_count: members.length } });
     const { retryTelnyxWebhookEventsForObject } = await import("./telnyx_webhooks.js");
     await retryTelnyxWebhookEventsForObject(groupId);

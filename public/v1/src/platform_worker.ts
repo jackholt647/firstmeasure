@@ -40,6 +40,11 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: "collaboration-payments", interval: 15000, run: async () => (await import("../collaboration/payments.js")).reconcilePartnerPayments() },
   { name: "collaboration-contacts", interval: 15000, run: async () => (await import("../collaboration/service.js")).repairCollaborationContacts() },
   { name: "notification-delivery", interval: 2000, run: async () => (await import("../platform/notifications/delivery.js")).drainNotifications() },
+  // Lanes that HTTP processes run themselves outside a cluster (platform/runtime.ts platformTimersRunOnWorker).
+  { name: "platform-heartbeat", interval: 10000, run: async () => (await import("../platform/api.js")).runPlatformHeartbeatOnce(app.log) },
+  { name: "signing-outbox", interval: 10000, run: async () => (await import("../documents/signing/service.js")).drainSigningOutbox() },
+  { name: "assistant-agents", interval: 15000, run: async () => { if (String(env.openaiApiKey || "").trim() && process.env.ASSISTANT_AGENT_LANE_DISABLED !== "1") await (await import("../assistant/agent/agents.js")).runAssistantAgentLane(); } },
+  { name: "payments-autopay", interval: 3600000, run: async () => { if (process.env.PAYMENT_AUTOPAY_DISABLED !== "1") await (await import("../payments/autopay.js")).runAutopayTick(); } },
   { name: "platform-billing", interval: 3600000, run: async () => (await import("../platform-billing/metering.js")).sweepBilling() },
   // Projects with an address and no point yet (projects/location.ts); the first run after a start fills in old ones.
   { name: "project-locations", interval: 3600000, run: async () => (await import("../projects/location.js")).sweepProjectLocations() },

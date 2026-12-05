@@ -8,7 +8,10 @@ import { isFirstMeasurePostgresEnabled, outsidePlatformPostgresClient, queryPost
 const openStores = new Set<SqlStore>();
 type Row = Record<string, unknown>;
 type SqlResult = { rows: Row[]; changes: number; lastInsertRowid: number | bigint };
-const transactions = new AsyncLocalStorage<{ client?: PoolClient; sqlite?: Set<DatabaseSync>; schemas?: Map<SqlStore, Promise<void>>; committed?: Array<() => void> }>();
+const transactions = new AsyncLocalStorage<{ client?: PoolClient; sqlite?: Set<DatabaseSync>; schemas?: Map<SqlStore, Promise<void>>; committed?: Array<() => void>; locks?: Map<string, Set<string>> }>();
+
+/** Lock key for a transaction that must hold a whole store on purpose (see lockStore). Never an organization id. */
+export const WHOLE_STORE_LOCK = "";
 
 /** Convert positional bindings only. SQL dialect differences must be explicit at each call site. */
 export function postgresBindings(sql: string) {
@@ -79,17 +82,64 @@ export function openSqlStore(options: {
       return { rows: [], changes: Number(result.changes), lastInsertRowid: result.lastInsertRowid };
     });
   }
+  /**
+   * Advisory locks for one store transaction (released at commit or rollback).
+   *
+   * No key, outside any transaction on this store: the whole store, exclusively. This is for work that spans
+   * organizations or protects a store-wide invariant; every other writer to the store on every node waits
+   * behind it, so it must stay rare and short. Pass WHOLE_STORE_LOCK to say so on purpose.
+   *
+   * With a key (an organization id, "<organization>:<record>", or "@name" for a store's own non-organization
+   * key; organization ids never contain "@"): that key exclusively, plus the store lock in SHARED mode. Keyed
+   * transactions with different keys run side by side; the same key serializes. The shared store lock keeps a
+   * keyed transaction and a whole-store transaction mutually exclusive. It also covers a rolling release: a
+   * process on older code that still takes the whole-store lock at a call site this code keys excludes, and is
+   * excluded by, the keyed transaction.
+   *
+   * No key, inside a transaction that already holds a lock on this store: nothing more is taken. The nested
+   * work is a step of the enclosing unit of work and is covered by its key. (Before keys existed the nested call
+   * re-took the whole-store lock its caller already held; taking it now would turn every such caller back into
+   * a platform-wide writer, and two of them at once would deadlock upgrading the shared lock.)
+   *
+   * WHOLE_STORE_LOCK inside a keyed transaction on the same store does upgrade, and two at once deadlock
+   * (PostgreSQL ends one). Open whole-store transactions at the top level only.
+   *
+   * The hash stays hashtext (32 bits). Switching keyed locks to hashtextextended would make processes on old
+   * and new code hash the same key to different locks for the length of a rolling release, so that change
+   * needs two releases (take both hashes, then drop hashtext). A collision only makes two unrelated keys wait
+   * on each other while both are held; it never weakens a lock.
+   */
+  async function lockStore(client: PoolClient, held: Set<string>, lockKey?: string) {
+    const store = `platform-store:${options.id}`;
+    if (held.has(WHOLE_STORE_LOCK)) return;
+    if (lockKey === undefined && held.size) return;
+    if (lockKey === undefined || lockKey === WHOLE_STORE_LOCK) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [store]);
+      held.add(WHOLE_STORE_LOCK);
+      return;
+    }
+    if (held.has(lockKey)) return;
+    await client.query("SELECT pg_advisory_xact_lock_shared(hashtext($1)), pg_advisory_xact_lock(hashtext($2))", [store, `${store}:${lockKey}`]);
+    held.add(lockKey);
+  }
+  function heldLocks(context: { locks?: Map<string, Set<string>> }) {
+    const locks = context.locks ??= new Map();
+    let held = locks.get(options.id);
+    if (!held) locks.set(options.id, held = new Set());
+    return held;
+  }
   async function inTransaction<T>(operation: (db: SqlStore) => T | Promise<T>, db: SqlStore, lockKey?: string): Promise<T> {
     if (isPostgres) {
-      const current = transactions.getStore()?.client;
-      if (current) {
-        await current.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`platform-store:${options.id}${lockKey === undefined ? "" : ":" + lockKey}`]);
+      const context = transactions.getStore();
+      const current = context?.client;
+      if (context && current) {
+        await lockStore(current, heldLocks(context), lockKey);
         return operation(db);
       }
       const committed: Array<() => void> = [];
       const result = await withPostgresTransaction(async client => withPlatformPostgresClient(client, () =>
-        transactions.run({ client, schemas: new Map(), committed }, async () => {
-          await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`platform-store:${options.id}${lockKey === undefined ? "" : ":" + lockKey}`]);
+        transactions.run({ client, schemas: new Map(), committed, locks: new Map<string, Set<string>>() }, async () => {
+          await lockStore(client, heldLocks(transactions.getStore()!), lockKey);
           return operation(db);
         })));
       for (const finish of committed) finish();

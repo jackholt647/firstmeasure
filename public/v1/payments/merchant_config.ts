@@ -7,6 +7,8 @@ import {
   upsertDocument,
   type JsonObject
 } from "../platform/storage.js";
+import { LOOKUP_KINDS } from "../platform/lookup_keys.js";
+import { lookupOrScan } from "../platform/lookups.js";
 import { env } from "../src/config/env.js";
 import { forwardConfigured } from "./providers/forward.js";
 
@@ -298,11 +300,13 @@ export async function maybeNotifyMerchantApproved(orgId: string) {
 }
 
 /**
- * Resolves which organization a provider-side event belongs to by scanning
- * orgs' merchant-config documents for a matching Forward account, application,
- * or business id. Webhooks arrive unauthenticated and carry only provider
- * identifiers, so this is the routing seam. Skips the money flag on purpose:
- * boarding events may arrive before an org's Money app is switched on.
+ * Resolves which organization a provider-side event belongs to: the one whose
+ * merchant-config document names the Forward account, application, or business
+ * id. Webhooks arrive unauthenticated and carry only provider identifiers, so
+ * this is the routing seam. The lookup index names the organizations to read
+ * (platform/lookup_keys.ts); each one's stored config is still checked. Skips
+ * the money flag on purpose: boarding events may arrive before an org's Money
+ * app is switched on.
  *
  * Several organizations can name one account when all but its owner share it
  * (`shared_account`). Then a payment-side event goes to the sharing
@@ -318,9 +322,28 @@ export async function findOrganizationByForwardIds(ids: {
   const applicationId = cleanText(ids.application_id);
   const businessId = cleanText(ids.business_id);
   if (!accountId && !applicationId && !businessId) return null;
+  const among = (orgIds: string[]) => forwardMatchAmong(orgIds, { accountId, applicationId, businessId }, options);
+  return lookupOrScan<{ orgId: string; config: MerchantConfig } | null>({
+    name: "forward_merchant",
+    keys: [
+      ...(accountId ? [{ kind: LOOKUP_KINDS.forwardAccount, key: accountId }] : []),
+      ...(applicationId ? [{ kind: LOOKUP_KINDS.forwardApplication, key: applicationId }] : []),
+      ...(businessId ? [{ kind: LOOKUP_KINDS.forwardBusiness, key: businessId }] : [])
+    ],
+    // Rows come in listOrganizations order, so the owner and the sharers are met in the order the scan met them.
+    match: async (rows) => among([...new Set(rows.map((row) => row.orgId))]),
+    scan: async () => among((await listOrganizations()).map((organization) => cleanText(asObject(organization).id))),
+    miss: () => null
+  });
+}
+
+async function forwardMatchAmong(
+  orgIds: string[],
+  { accountId, applicationId, businessId }: { accountId: string; applicationId: string; businessId: string },
+  options: { organizationId?: string; belongs?: (orgId: string) => Promise<boolean> }
+): Promise<{ orgId: string; config: MerchantConfig } | null> {
   const matches: { orgId: string; config: MerchantConfig }[] = [];
-  for (const organization of await listOrganizations()) {
-    const orgId = cleanText(asObject(organization).id);
+  for (const orgId of orgIds) {
     if (!orgId) continue;
     const doc = await readMerchantConfigDoc(orgId);
     if (!doc) continue;

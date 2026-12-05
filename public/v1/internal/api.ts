@@ -66,6 +66,7 @@ import {
   readDocument,
   readIdentity,
   readOrganization,
+  readOrganizations,
   saveGlobal,
   upsertDocument
 } from "../platform/storage.js";
@@ -492,7 +493,7 @@ export const registerInternalApi: FastifyPluginAsync = async (app) => {
     // reads only the organization manifests represented there. The other views
     // must enumerate organizations in order to include organizations without keys.
     const candidates = keyFilter === "active"
-      ? (await Promise.all([...activeOrgIds].map((orgId) => readOrganization(orgId).catch(() => null))))
+      ? (await readOrganizations([...activeOrgIds]))
           .filter((organization): organization is JsonObject => Boolean(organization))
       : await listOrganizations();
     const matches = candidates

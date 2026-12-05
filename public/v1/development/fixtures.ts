@@ -155,7 +155,7 @@ export async function seedChannels(orgId: string, includeMessages = true) {
       }
     }
     return { created, messages };
-  });
+  }, orgId);
 }
 
 export async function seedEquipment(orgId: string, includeEvents = true) {
@@ -209,6 +209,6 @@ export async function seedEquipment(orgId: string, includeEvents = true) {
       created.reservations++;
     }
     return { created };
-  });
+  }, orgId);
 }
 

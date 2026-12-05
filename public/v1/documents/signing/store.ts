@@ -9,7 +9,7 @@ export function signingStore(): SqlStore {
   const next = path.resolve(process.cwd(), env.platformStorageRoot, "document-signing.sqlite");
   if (store && filename === next) return store;
   filename = next;
-  store = openSqlStore({ id: "document_signing", filename, schemaVersion: 4, initialize: async db => {
+  store = openSqlStore({ id: "document_signing", filename, schemaVersion: 5, initialize: async db => {
     await db.exec(`CREATE TABLE IF NOT EXISTS document_signing_packages (
       id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, document_id TEXT NOT NULL, snapshot_id TEXT NOT NULL,
       status TEXT NOT NULL, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -37,6 +37,8 @@ export function signingStore(): SqlStore {
       CREATE INDEX IF NOT EXISTS document_signing_ledger_subject ON document_signing_ledger(subject_hash);
       CREATE INDEX IF NOT EXISTS document_signing_ledger_kind ON document_signing_ledger(kind,seq);`);
     await db.exec("CREATE INDEX IF NOT EXISTS document_signing_expiry ON document_signing_packages(status,expires_at); CREATE INDEX IF NOT EXISTS document_signing_pending ON document_signing_outbox(delivered,attempted_at);");
+    // One company's undelivered rows (drainSigningOutbox with an organization) and its ledger entries (organization copy).
+    await db.exec("CREATE INDEX IF NOT EXISTS document_signing_outbox_org ON document_signing_outbox(organization_id,delivered,attempted_at); CREATE INDEX IF NOT EXISTS document_signing_ledger_org ON document_signing_ledger(organization_id,seq);");
     for (const row of await db.prepare("SELECT id,value_json FROM document_signing_packages WHERE expires_at=''").all()) {
       const pkg = JSON.parse(String(row.value_json));
       await db.prepare("UPDATE document_signing_packages SET expires_at=? WHERE id=?").run(String(pkg.expires_at || ""),String(row.id));

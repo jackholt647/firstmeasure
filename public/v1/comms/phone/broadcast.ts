@@ -45,9 +45,9 @@ export async function addAudience(ctx:PlatformAuthContext,id:string,input:unknow
   let added=0,duplicates=0;const count=s.object(await s.database().prepare('SELECT COUNT(*) AS total FROM phone_broadcast_recipients WHERE organization_id=? AND campaign_id=?').get(ctx.orgId,id));if(Number(count.total)+candidates.length>50000)throw badRequest('broadcast_audience_limit','Use at most 50,000 recipients per campaign.');
   for(const recipient of candidates){const r=await s.database().prepare(`INSERT INTO phone_broadcast_recipients(organization_id,campaign_id,id,address,recipient_json,state,message_id,reason,lease_until,created_at,updated_at) VALUES(?,?,?,?,?,'pending','','','',?,?) ON CONFLICT(organization_id,campaign_id,address) DO NOTHING`).run(ctx.orgId,id,s.id('recipient',s.text(recipient.address)),s.text(recipient.address),JSON.stringify(recipient),s.now(),s.now());if(r.changes)added++;else duplicates++;}
   const saved=await s.saveResource(ctx.orgId,'phone_broadcast',id,{...current,audience_revision:Number(current.audience_revision||0)+1},'',v.revision);return {id,revision:saved.revision,added,duplicates,invalid};
- });
+ }, ctx.orgId);
 }
-export async function removeAudience(ctx:PlatformAuthContext,id:string,recipientId:string,rev:number){const c=await campaign(ctx,id);return s.transaction(async()=>{const current=await campaign(ctx,id);if(c.status!=='draft'||current.revision!==rev)throw conflict('broadcast_locked');await s.database().prepare('DELETE FROM phone_broadcast_recipients WHERE organization_id=? AND campaign_id=? AND id=?').run(ctx.orgId,id,recipientId);return s.saveResource(ctx.orgId,'phone_broadcast',id,{...current,audience_revision:Number(current.audience_revision||0)+1},'',rev);});}
+export async function removeAudience(ctx:PlatformAuthContext,id:string,recipientId:string,rev:number){const c=await campaign(ctx,id);return s.transaction(async()=>{const current=await campaign(ctx,id);if(c.status!=='draft'||current.revision!==rev)throw conflict('broadcast_locked');await s.database().prepare('DELETE FROM phone_broadcast_recipients WHERE organization_id=? AND campaign_id=? AND id=?').run(ctx.orgId,id,recipientId);return s.saveResource(ctx.orgId,'phone_broadcast',id,{...current,audience_revision:Number(current.audience_revision||0)+1},'',rev);}, ctx.orgId);}
 async function recipientEligibility(ctx:PlatformAuthContext,c:s.Json,r:s.Json){
  try{const current=await savedRecipient(ctx,{project_id:s.text(r.project_id),contact_id:s.text(r.contact_id)});if(current.address!==r.address)return 'The contact phone number changed after audience selection.';}catch{return 'Contact access or the saved contact is no longer available.';}
  if(c.stop_on_reply&&c.started_at){const status=s.object(await s.database().prepare('SELECT replied_at FROM phone_broadcast_recipients WHERE organization_id=? AND campaign_id=? AND address=?').get(ctx.orgId,s.text(c.id),s.text(r.address)));if(status.replied_at)return 'The contact replied before this message was sent.';}
@@ -73,7 +73,7 @@ export async function commandBroadcast(ctx:PlatformAuthContext,id:string,input:u
  const saved=await s.saveResource(ctx.orgId,'phone_broadcast',id,{...c,status,...(v.action==='start'?{started_at:s.now(),owner_user_id:ctx.userId}:{}),...(v.action==='cancel'?{canceled_at:s.now()}:{}),last_error:''},'',v.revision);
  if(status==='canceled')await s.database().prepare("UPDATE phone_broadcast_recipients SET state='canceled',reason='Campaign canceled.',updated_at=? WHERE organization_id=? AND campaign_id=? AND state IN ('pending','preparing')").run(s.now(),ctx.orgId,id);
  return saved;
- });}
+ }, ctx.orgId);}
 /** Checked again in the shared SMS dispatcher; queued messages obey controls too. */
 export async function broadcastGate(org:string,message:s.Json){
  const id=s.text(s.object(message.context).broadcast_id);if(!id)return null;
@@ -96,11 +96,13 @@ export async function reserveSmsPace(org:string,profile:string,message:s.Json,at
  const rate=Math.max(0.01,Number(process.env.TELNYX_SMS_APPROVED_MPS)||1),campaignRate=Math.min(rate,Number(c?.messages_per_second)||rate);
  const segments=estimatedSmsSegments(s.text(message.text_body));
  const keys:[string,number][]=[['telnyx-account',rate],[s.id('profile',profile),rate],...(broadcast?[[s.id('broadcast-rate',`${org}:${broadcast}`),campaignRate] as [string,number]]:[])];
+ // "@sms-pace" and not the organization: the first two throttle rows are the provider account's and the
+ // messaging profile's send rate, shared by every organization, so every reservation must take the same key.
  return s.transaction(async()=>{let next=at.toISOString();for(const [key] of keys){const row=s.object(await s.database().prepare('SELECT next_at FROM phone_sms_throttle WHERE id=?').get(key));if(s.text(row.next_at)>next)next=s.text(row.next_at);}if(next>at.toISOString())return next;
   for(const [key,mps]of keys)await s.database().prepare('INSERT INTO phone_sms_throttle(id,next_at) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET next_at=excluded.next_at').run(key,new Date(at.getTime()+Math.ceil(segments*1000/mps)).toISOString());return '';
- });
+ }, "@sms-pace");
 }
-async function stopCampaign(org:string,id:string,status:string,reason:string){await s.transaction(async()=>{const current=await s.resource(org,'phone_broadcast',id);if(current?.status!=='running')return;await s.saveResource(org,'phone_broadcast',id,{...current,status,last_error:reason});if(status==='canceled')await s.database().prepare("UPDATE phone_broadcast_recipients SET state='canceled',reason=?,lease_until='',updated_at=? WHERE organization_id=? AND campaign_id=? AND state IN ('pending','preparing')").run(reason,s.now(),org,id);});}
+async function stopCampaign(org:string,id:string,status:string,reason:string){await s.transaction(async()=>{const current=await s.resource(org,'phone_broadcast',id);if(current?.status!=='running')return;await s.saveResource(org,'phone_broadcast',id,{...current,status,last_error:reason});if(status==='canceled')await s.database().prepare("UPDATE phone_broadcast_recipients SET state='canceled',reason=?,lease_until='',updated_at=? WHERE organization_id=? AND campaign_id=? AND state IN ('pending','preparing')").run(reason,s.now(),org,id);}, org);}
 let processing=false;
 export async function maintainBroadcasts(limit=20){if(processing)return;processing=true;try{
  const campaigns=await s.database().prepare("SELECT organization_id,id FROM customer_voice_resources WHERE kind='phone_broadcast'").all();let processed=0;
@@ -110,7 +112,7 @@ export async function maintainBroadcasts(limit=20){if(processing)return;processi
   if(Date.now()>Math.max(Date.parse(s.text(c.started_at)),Date.parse(s.text(c.scheduled_for))||0)+Number(c.expiry_hours)*3600000){await stopCampaign(org,id,'canceled','Campaign expired.');continue;}
   for(let n=0;n<20&&processed<limit;n++){
    const row=await s.transaction(async()=>{const current=await s.resource(org,'phone_broadcast',id);if(current?.status!=='running')return null;const found=s.object(await s.database().prepare("SELECT * FROM phone_broadcast_recipients WHERE organization_id=? AND campaign_id=? AND (state='pending' OR (state='preparing' AND lease_until<?)) ORDER BY id LIMIT 1").get(org,id,s.now()));if(!found.id)return null;
-    await s.database().prepare("UPDATE phone_broadcast_recipients SET state='preparing',lease_until=?,updated_at=? WHERE organization_id=? AND campaign_id=? AND id=?").run(new Date(Date.now()+120000).toISOString(),s.now(),org,id,s.text(found.id));return found;});if(!row)break;processed++;
+    await s.database().prepare("UPDATE phone_broadcast_recipients SET state='preparing',lease_until=?,updated_at=? WHERE organization_id=? AND campaign_id=? AND id=?").run(new Date(Date.now()+120000).toISOString(),s.now(),org,id,s.text(found.id));return found;}, org);if(!row)break;processed++;
    const r=parse(row.recipient_json),messageId=s.id('broadcast-message',`${org}:${id}:${row.id}`);let existing:s.Json|null=null;try{existing=await readMessageRecord(org,messageId);}catch(e){if(!(e instanceof PlatformError)||e.statusCode!==404)throw e;}
    let reason='';try{
     if(!existing){reason=await recipientEligibility(ctx!,c,r);if(!reason){
@@ -125,7 +127,7 @@ export async function maintainBroadcasts(limit=20){if(processing)return;processi
    }catch(e){let recovered:s.Json|null=null;try{recovered=await readMessageRecord(org,messageId);}catch{}if(recovered){await s.database().prepare("UPDATE phone_broadcast_recipients SET state='queued',message_id=?,reason='',lease_until='',updated_at=? WHERE organization_id=? AND campaign_id=? AND id=?").run(messageId,s.now(),org,id,s.text(row.id));continue;}const retry=!(e instanceof PlatformError)||e.statusCode===429||e.statusCode>=500;await s.database().prepare('UPDATE phone_broadcast_recipients SET state=?,reason=?,lease_until=?,updated_at=? WHERE organization_id=? AND campaign_id=? AND id=?').run(retry?'preparing':'skipped',e instanceof PlatformError?e.message:'Recipient could not be prepared.',retry?new Date(Date.now()+60000).toISOString():'',s.now(),org,id,s.text(row.id));}
   }
   const waiting=s.object(await s.database().prepare("SELECT COUNT(*) AS n FROM phone_broadcast_recipients r LEFT JOIN communication_deliveries d ON d.organization_id=r.organization_id AND d.message_id=r.message_id WHERE r.organization_id=? AND r.campaign_id=? AND (r.state IN ('pending','preparing') OR d.status IN ('queued','scheduled','retry_pending','submitting','submission_unknown') OR (d.status='sent' AND d.transport_mode<>'capture'))").get(org,id));
-  if(!Number(waiting.n))await s.transaction(async()=>{const current=await s.resource(org,'phone_broadcast',id);if(current?.status==='running')await s.saveResource(org,'phone_broadcast',id,{...current,status:'completed',completed_at:s.now()});});
+  if(!Number(waiting.n))await s.transaction(async()=>{const current=await s.resource(org,'phone_broadcast',id);if(current?.status==='running')await s.saveResource(org,'phone_broadcast',id,{...current,status:'completed',completed_at:s.now()});}, org);
  }
  }finally{processing=false;}}
 export async function broadcastRecipients(ctx:PlatformAuthContext,id:string,limit=100,after=''){

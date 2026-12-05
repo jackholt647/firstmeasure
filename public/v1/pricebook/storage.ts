@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { env } from "../src/config/env.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
-import { createSharedDocument, listSharedDocuments, mutateSharedDocument, readSharedDocument } from "../src/database/shared_documents.js";
+import { createSharedDocument, listSharedDocuments, mutateSharedDocument, readSharedDocument, readSharedDocumentField } from "../src/database/shared_documents.js";
 import { deleteSharedObject, getSharedObject, isSpacesArtifactStorageEnabled, putSharedObject } from "../src/storage/project_artifacts.js";
 import { DEFAULT_TEMPLATE_KEY, GLOBAL_MARKET_PRICEBOOK_ID, PRICEBOOK_FILE_NAMES, PRICEBOOK_SCHEMA_VERSION } from "./constants.js";
 import { defaultPricebookTemplate, listPricebookTemplates, pricebookTemplate, templateItemsAddedAfter } from "./template.js";
@@ -240,6 +240,25 @@ export async function listPricebookManifests() {
     }
   }
   return manifests;
+}
+
+/**
+ * The organization's price books: an organization has one, under an id made from the organization's
+ * (`organizationPricebookId`; `createPricebook` refuses any other), so this is one read by id and never a read of
+ * every company's price books. Same manifests `listPricebookManifests` filtered by `organization_ref.id` gives.
+ */
+export async function listOrganizationPricebookManifests(organizationIdValue: string): Promise<PricebookManifest[]> {
+  const organizationId = String(organizationIdValue ?? "").trim();
+  if (!organizationId) return [];
+  const pricebookId = organizationPricebookId(organizationId);
+  let manifest: PricebookManifest | null = null;
+  if (isFirstMeasurePostgresEnabled()) {
+    manifest = await readSharedDocumentField<PricebookManifest>(sharedPricebookKey(pricebookId), "manifest");
+  } else {
+    await ensurePricebookStorage();
+    manifest = await readManifest(pricebookId).catch(() => null);
+  }
+  return manifest && String(asRecord(manifest.organization_ref).id ?? "").trim() === organizationId ? [manifest] : [];
 }
 
 export async function getPricebookDetail(pricebookId: string) {

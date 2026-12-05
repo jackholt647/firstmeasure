@@ -84,8 +84,8 @@ registerDocumentSource("pricebook.category", {
     );
     // Primary: the standalone v1 pricebook module (org's default manifest).
     try {
-      const { listPricebookManifests, readCatalog } = await import("../../pricebook/storage.js");
-      const manifests = (await listPricebookManifests().catch(() => []))
+      const { listOrganizationPricebookManifests, readCatalog } = await import("../../pricebook/storage.js");
+      const manifests = (await listOrganizationPricebookManifests(ctx.organizationId).catch(() => []))
         .map(asObject)
         .filter((manifest) => cleanText(asObject(manifest.organization_ref).id) === ctx.organizationId);
       const manifest = cleanText(args.pricebook_id)

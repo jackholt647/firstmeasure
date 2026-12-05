@@ -11,13 +11,35 @@ let store: SqlStore | undefined;
 const streams = new Set<() => void>();
 export function closePresenceStreams() { for (const close of streams) close(); }
 function database() {
-  return store ||= openSqlStore({ id: "platform-presence", schemaVersion: 2, filename: path.resolve(process.env.PLATFORM_STORAGE_ROOT || "./storage/platform", "presence.sqlite"), initialize: async db => {
+  return store ||= openSqlStore({ id: "platform-presence", schemaVersion: 3, filename: path.resolve(process.env.PLATFORM_STORAGE_ROOT || "./storage/platform", "presence.sqlite"), initialize: async db => {
     await db.exec(`CREATE TABLE IF NOT EXISTS platform_view_presence (
       session_id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, scope TEXT NOT NULL,
       user_id TEXT NOT NULL, name TEXT NOT NULL, expires_at BIGINT NOT NULL);
       CREATE INDEX IF NOT EXISTS platform_view_presence_scope ON platform_view_presence(organization_id, scope, expires_at);
-      CREATE TABLE IF NOT EXISTS platform_presence_activity (session_id TEXT PRIMARY KEY, last_active_at BIGINT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS platform_presence_activity (session_id TEXT PRIMARY KEY, last_active_at BIGINT NOT NULL);
+      CREATE INDEX IF NOT EXISTS platform_view_presence_expiry ON platform_view_presence(expires_at);`);
   }});
+}
+/**
+ * Rows left by sessions that never closed (a lost server). Every read already
+ * ignores them, so this only reclaims space: it runs on a timer while this
+ * process carries a presence, not on each open.
+ */
+export const PRESENCE_SWEEP_MS = TTL;
+let sweepTimer: NodeJS.Timeout | undefined;
+export async function sweepExpiredPresence() {
+  const db = database();
+  await db.prepare("DELETE FROM platform_view_presence WHERE expires_at<=?").run(Date.now());
+  await db.exec("DELETE FROM platform_presence_activity WHERE session_id NOT IN (SELECT session_id FROM platform_view_presence)");
+}
+function scheduleSweep() {
+  if (sweepTimer) return;
+  sweepTimer = setTimeout(() => {
+    sweepTimer = undefined;
+    if (!streams.size) return;
+    void sweepExpiredPresence().catch(() => {}).finally(() => { if (streams.size) scheduleSweep(); });
+  }, PRESENCE_SWEEP_MS);
+  sweepTimer.unref();
 }
 export async function presenceRoster(orgId: string, scope: string) {
   if (scope === "online") return database().prepare(`SELECT p.user_id, MAX(p.name) AS name,
@@ -46,8 +68,6 @@ export type PresenceInput = {
 export async function openPresence(input: PresenceInput, send: (event: "session" | "presence" | "heartbeat", data: unknown) => void, ended: () => void = () => {}) {
   const db = database();
   const session = randomUUID();
-  await db.prepare("DELETE FROM platform_view_presence WHERE expires_at<=?").run(Date.now());
-  await db.exec("DELETE FROM platform_presence_activity WHERE session_id NOT IN (SELECT session_id FROM platform_view_presence)");
   await db.prepare("INSERT INTO platform_view_presence(session_id,organization_id,scope,user_id,name,expires_at) VALUES(?,?,?,?,?,?)")
     .run(session, input.orgId, input.scope, input.userId, input.name, Date.now() + TTL);
   if (input.scope === "online") await db.prepare("INSERT INTO platform_presence_activity(session_id,last_active_at) VALUES(?,?)").run(session, Date.now() - (input.activityAgeMs || 0));
@@ -64,6 +84,7 @@ export async function openPresence(input: PresenceInput, send: (event: "session"
   // Shutting every presence down (process exit, tests) also tells its carrier.
   const shut = () => { if (!closed) { stop(); ended(); } };
   streams.add(shut);
+  scheduleSweep();
   if (input.scope === "online") send("session", { session_id: session });
   const tick = async () => {
     try {

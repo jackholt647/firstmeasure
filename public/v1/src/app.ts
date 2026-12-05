@@ -1,3 +1,4 @@
+import { closeRequestGlobalScope, runWithRequestGlobalScope } from "../platform/storage.js";
 import { installCommerceContext } from "../commerce/profile.js";
 import { registerCollaborationApi } from "../collaboration/api.js";
 import { registerWorkforceApi } from "../workforce/api.js";
@@ -81,6 +82,8 @@ import { registerOfflineApi } from "../platform/offline/api.js";
 import "../platform/security/route-access-tables.js";
 import { devConsoleRoutes } from "./routes/dev_console.js";
 import { rootRoutes } from "./routes/root.js";
+import { completionLogFields, installRequestContext } from "./request_context.js";
+import { installBodyLimits } from "./body_limits.js";
 
 export function legacyProxyReplyOptions(
   request: Pick<FastifyRequest, "body" | "headers" | "raw">,
@@ -110,11 +113,20 @@ export function legacyProxyReplyOptions(
 
 export async function buildApp() {
   const app = Fastify({
-    bodyLimit: 128 * 1024 * 1024,
+    // 16 MB unless a route says otherwise; upload routes keep 128 MB (src/body_limits.ts).
+    bodyLimit: env.apiBodyLimitBytes,
     logger: {
-      level: env.logLevel
+      level: env.logLevel,
+      // "request completed" carries the method, route pattern, organization and database checkouts (src/request_context.ts).
+      serializers: { res: completionLogFields }
     }
   });
+  // Before every other hook, so each request's database use and organization are counted from its first hook on.
+  installRequestContext(app);
+  installBodyLimits(app);
+  // Each request reads an organization's global document once (platform/storage.ts runWithRequestGlobalScope).
+  app.addHook("onRequest", (request, _reply, done) => runWithRequestGlobalScope(request, done));
+  app.addHook("onResponse", (request, _reply, done) => { closeRequestGlobalScope(request); done(); });
   // First, so every covered route registered below is checked (docs/architecture/request-security.md).
   installRouteAccess(app);
   // Every request's AI provider calls are attributed to it (docs/architecture/ai-usage.md).

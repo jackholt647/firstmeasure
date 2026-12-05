@@ -25,7 +25,7 @@ export async function savePool(ctx:PlatformAuthContext,id:string,input:unknown){
   for(const pool of await s.resources(ctx.orgId,'phone_tracking_pool'))if(pool.id!==id&&(v.numbers.some(n=>s.strings(pool.numbers).includes(n))||s.strings(pool.numbers).includes(v.fallback_number)||v.numbers.includes(s.text(pool.fallback_number))))throw conflict('tracking_pool_number_reserved','A number is reserved by another website pool.');
   for(const removed of s.strings(old?.numbers).filter(n=>!v.numbers.includes(n)))if(await s.database().prepare('SELECT id FROM phone_tracking_sessions WHERE organization_id=? AND phone_number=? AND reuse_after>? LIMIT 1').get(ctx.orgId,removed,s.now()))throw conflict('tracking_number_in_use','Wait until visitor assignments and their reuse holds expire before removing this number.');
   return s.saveResource(ctx.orgId,'phone_tracking_pool',id,{...old,...v},'',v.revision);
- });
+ }, ctx.orgId);
 }
 export async function reservedPool(org:string,number:string){return (await s.resources(org,'phone_tracking_pool')).find(p=>s.strings(p.numbers).includes(number))||null;}
 const assignmentSchema=z.object({visitor_key:z.string().regex(/^[a-zA-Z0-9_-]{20,100}$/),consent:z.boolean(),page_url:z.string().url().max(2000),referrer:z.string().max(2000).default('')}).strict();
@@ -66,7 +66,7 @@ export async function assignVisitor(org:string,id:string,origin:string,ip:string
   await s.database().prepare(`INSERT INTO phone_tracking_sessions(organization_id,pool_id,id,visitor_hash,phone_number,lease_until,reuse_after,attribution_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(organization_id,pool_id,visitor_hash) DO UPDATE SET phone_number=excluded.phone_number,lease_until=excluded.lease_until,reuse_after=excluded.reuse_after,attribution_json=excluded.attribution_json,created_at=excluded.created_at,updated_at=excluded.updated_at`).run(org,id,sessionId,visitor,number,expires,reuse,JSON.stringify(attribution),retained?s.text(existing.created_at):now,now);
   return {number,status:'assigned',expires_at:expires,session_id:sessionId};
- });
+ }, org);
 }
 export async function releaseVisitor(org:string,id:string,origin:string,visitorKey:string){const pool=await s.resource(org,'phone_tracking_pool',id);if(!pool||!s.strings(pool.origins).includes(origin))throw forbidden('tracking_origin_denied');assignmentSchema.shape.visitor_key.parse(visitorKey);await s.database().prepare('UPDATE phone_tracking_sessions SET lease_until=?,updated_at=? WHERE organization_id=? AND pool_id=? AND visitor_hash=?').run(s.now(),s.now(),org,id,s.digest({org,id,key:visitorKey}));return {released:true};}
 export async function websiteSnapshot(org:string,number:string,at=new Date()){

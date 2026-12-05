@@ -55,6 +55,7 @@ import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { isSpacesArtifactStorageEnabled } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
 import { mediaNeedsVideoPoster, mediaQuality, mediaVariantEntry, VIDEO_POSTER_SIZES } from "./media_variants.js";
+import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 
 export type JsonObject = Record<string, unknown>;
 export type PlatformCollection = "forms" | "form_submissions" | "form_activity" | "organization_feed_settings" | "organization_departments" | "communication_payloads" | "materials_calculus_ledgers" | "document_tags" | "resource_custom_fields" | "organization_custom_fields" | "notification_devices" | "publication_executions" | "project_datasets" | "project_dataset_revisions" | "document_modules" | "document_module_versions" | "document_module_instances" | "document_module_executions" | "publication_bindings" | "publication_snapshots" | "users" | "projects" | "customers" | "branch" | "notifications" | "attention_banners" | "action_items" | "activity" | "customer_portals" | "public_links" | "calendar_events" | "onboarding_events" | "proposals" | "proposal_snapshots" | "proposal_events" | "material_resource_types" | "material_suppliers" | "labor_pay_sheets" | "labor_commitments" | "labor_completions" | "project_closeouts" | "labor_delivery_settings" | "assignee_units" | "assignee_scheduling_settings" | "assignee_capabilities" | "material_supplier_locations" | "material_lists" | "material_list_versions" | "material_orders" | "material_deliveries" | "material_events" | "material_purchase_order_sequences" | "appointment_bookings" | "recurrence_series" | "recurrence_occurrences" | "payment_schedules" | "payment_obligations" | "payment_transactions" | "payment_allocations" | "payment_intents" | "payment_payables" | "payment_disbursements" | "payment_ledger_events" | "payment_events" | "payment_expense_items" | "payment_expense_overrides" | "payment_receipts" | "payment_invoices" | "payment_merchant_config" | "payment_provider_events" | "payment_provider_mock" | "payment_payouts" | "payment_disputes" | "payment_saved_methods" | "payment_autopay" | "payment_checkouts" | "feedback_requests" | "document_templates" | "document_template_versions" | "documents" | "document_snapshots" | "document_events" | "document_themes" | "document_theme_versions" | "document_workflows" | "document_workflow_versions" | "document_folders" | "document_folder_items" | "document_folder_item_versions" | "contact_imports" | "websites" | "website_pages" | "website_page_versions" | "website_events" | "domain_quotes" | "domain_registrations" | "domain_events" | "domain_checkouts" | "project_document_markup" | "project_document_folders" | "invoice_flow_drafts";
@@ -1186,6 +1187,12 @@ export async function readOrganization(orgId: string) {
   return await readJsonFile<JsonObject>(orgManifestPath(orgId));
 }
 
+/** Several organizations, one entry per id in order, null where it cannot be read (one round trip on PostgreSQL). */
+export async function readOrganizations(orgIds: string[]): Promise<Array<JsonObject | null>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readOrganizations(orgIds);
+  return Promise.all(orgIds.map((orgId) => readOrganization(orgId).catch(() => null)));
+}
+
 export async function patchOrganization(orgId: string, patch: JsonObject) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).patchOrganization(orgId, patch);
   const current = await readOrganization(orgId);
@@ -1221,6 +1228,99 @@ export async function listDocuments(orgId: string, collectionValue: string) {
   // A project's contacts are the contact service's projection; reads return them as stored.
   return documents
     .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+}
+
+// ---------------------------------------------------------------------------
+// Lookups: records found by a key that does not name their organization (lookup_keys.ts). On PostgreSQL the rows are
+// the platform_lookups table; on local files, one small file per key.
+// ---------------------------------------------------------------------------
+
+function lookupFilePath(entry: LookupKey) {
+  return path.join(storageRoot(), "lookups", entry.kind.replace(/[^a-z0-9_]/g, "_"), `${createHash("sha256").update(entry.key).digest("hex")}.json`);
+}
+async function readFileLookups(entry: LookupKey) {
+  const file = lookupFilePath(entry);
+  if (!(await pathExists(file))) return [] as LookupRow[];
+  return (await readJsonFile<LookupRow[]>(file)).filter((row) => row.kind === entry.kind && row.key === entry.key);
+}
+async function writeFileLookups(orgId: string, collection: string, recordId: string, before: LookupKey[], after: LookupKey[]) {
+  const mine = (row: LookupRow) => row.orgId === orgId && row.collection === collection && row.recordId === recordId;
+  const change = async (entry: LookupKey, keep: boolean) => {
+    const file = lookupFilePath(entry);
+    await withDocumentMutationLock(file, async () => {
+      const rows = await readFileLookups(entry);
+      if (rows.some(mine) === keep) return;
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeJsonAtomic(file, keep ? [...rows, { ...entry, orgId, collection, recordId }] : rows.filter((row) => !mine(row)));
+    });
+  };
+  for (const entry of lookupChanges(before, after).removed) await change(entry, false);
+  for (const entry of after) await change(entry, true);
+}
+
+/**
+ * The records filed under any of these keys, in every organization: one indexed read. In listOrganizations order (then
+ * by record), which is the order the scans this replaces met them in. Rows of a deleted organization are left out.
+ */
+export async function findLookups(keys: LookupKey[]): Promise<LookupRow[]> {
+  if (!keys.length) return [];
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).findLookups(keys);
+  const found: Array<LookupRow & { name: string }> = [];
+  for (const entry of keys) {
+    for (const row of await readFileLookups(entry)) {
+      const organization = await readJsonFile<JsonObject>(orgManifestPath(row.orgId)).catch(() => null);
+      if (organization) found.push({ ...row, name: String(organization.name ?? organization.id) });
+    }
+  }
+  return found
+    .sort((a, b) => a.name.localeCompare(b.name) || a.orgId.localeCompare(b.orgId) || a.collection.localeCompare(b.collection) || a.recordId.localeCompare(b.recordId))
+    .map(({ name: _name, ...row }) => row);
+}
+
+/**
+ * Writes the lookup rows of records stored before the rows existed: every organization, or one. It adds rows and
+ * never removes any, so it can run while the platform is in use and be run again.
+ */
+export async function backfillLookups(options: { organizationId?: string; batchSize?: number; onBatch?: (progress: { organizations: number; records: number; rows: number }) => void } = {}) {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).backfillLookups(options);
+  const progress = { organizations: 0, records: 0, rows: 0 };
+  const organizations = options.organizationId ? [options.organizationId] : (await listOrganizations()).map((org) => String(asObject(org).id ?? "").trim()).filter(Boolean);
+  for (const orgId of organizations) {
+    for (const collection of LOOKUP_DOCUMENT_COLLECTIONS) {
+      for (const document of await listDocuments(orgId, collection).catch(() => [] as StoredDocument[])) {
+        const keys = documentLookupKeys(collection, document);
+        await writeFileLookups(orgId, collection, String(document.id), [], keys);
+        progress.records += 1; progress.rows += keys.length;
+      }
+    }
+    const branchIds = await readdir(path.join(orgDir(orgId), "branch_data"), { withFileTypes: true }).then((entries) => entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)).catch(() => [] as string[]);
+    for (const branchId of branchIds) {
+      for (const moduleId of LOOKUP_BRANCH_MODULES) {
+        const module = await readBranchModule(orgId, branchId, moduleId).catch(() => null);
+        if (!module) continue;
+        const keys = branchModuleLookupKeys(moduleId, module);
+        await writeFileLookups(orgId, branchModuleLookupCollection(moduleId), branchId, [], keys);
+        progress.records += 1; progress.rows += keys.length;
+      }
+    }
+    progress.organizations += 1;
+    options.onBatch?.({ ...progress });
+  }
+  return progress;
+}
+
+/** The organizations that have at least one document in the collection, in listOrganizations order. */
+export async function listOrganizationIdsWithDocuments(collectionValue: string): Promise<string[]> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).listOrganizationIdsWithDocuments(collectionValue);
+  const collection = assertCollection(collectionValue);
+  const found: string[] = [];
+  for (const org of await listOrganizations()) {
+    const orgId = String(asObject(org).id ?? "").trim();
+    if (!orgId) continue;
+    const entries = await readdir(collectionDir(orgId, collection)).catch(() => [] as string[]);
+    if (entries.some((name) => name.endsWith(".json"))) found.push(orgId);
+  }
+  return found;
 }
 
 /**
@@ -1284,10 +1384,51 @@ async function snapshotRead<T>(key: string, read: () => Promise<T>): Promise<T> 
   if (!pending) { pending = read(); memo.set(key, pending); }
   return structuredClone(await pending);
 }
-function forgetSnapshotReads() { readSnapshot.getStore()?.clear(); }
+function forgetSnapshotReads() { readSnapshot.getStore()?.clear(); requestGlobals.getStore()?.reads.clear(); }
+
+/**
+ * One read of each organization's global document per request. The auth
+ * build, capability and flag checks, the commerce hook and the handler all read
+ * it (eight times for /app-flags). Inside a request scope a repeated readGlobal
+ * answers from the first successful read (a fresh copy each time); failures are
+ * not kept. Any global or document write in the request forgets what was read,
+ * and the scope closes when the response is sent, so work the request leaves
+ * running reads the database again.
+ */
+type RequestGlobalScope = { open: boolean; reads: Map<string, Promise<StoredDocument>> };
+const requestGlobals = new AsyncLocalStorage<RequestGlobalScope>();
+const requestGlobalScopes = new WeakMap<object, RequestGlobalScope>();
+/** For a Fastify onRequest hook: `(request, _reply, done) => runWithRequestGlobalScope(request, done)`. */
+export function runWithRequestGlobalScope(request: object, done: () => void) {
+  const scope: RequestGlobalScope = { open: true, reads: new Map() };
+  requestGlobalScopes.set(request, scope);
+  requestGlobals.run(scope, done);
+}
+export function closeRequestGlobalScope(request: object) {
+  const scope = requestGlobalScopes.get(request);
+  if (!scope) return;
+  scope.open = false;
+  scope.reads.clear();
+  requestGlobalScopes.delete(request);
+}
+function forgetRequestGlobals() { requestGlobals.getStore()?.reads.clear(); }
 
 export async function readDocument(orgId: string, collectionValue: string, documentId: string) {
   return snapshotRead(snapshotKey("document", orgId, collectionValue, documentId), () => readDocumentUncached(orgId, collectionValue, documentId));
+}
+/**
+ * Several documents of one collection: one entry per requested id, in order,
+ * null where there is no such document. One round trip on PostgreSQL. Throws
+ * like readDocument when the organization does not exist or an id is malformed.
+ */
+export async function readDocuments(orgId: string, collectionValue: string, documentIds: string[]): Promise<Array<StoredDocument | null>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readDocuments(orgId, collectionValue, documentIds) as Promise<Array<StoredDocument | null>>;
+  const collection = assertCollection(collectionValue);
+  await readOrganization(orgId);
+  return Promise.all(documentIds.map(async (documentId) => {
+    const file = documentPath(orgId, collection, documentId);
+    return (await pathExists(file)) ? readJsonFile<StoredDocument>(file) : null;
+  }));
 }
 async function readDocumentUncached(orgId: string, collectionValue: string, documentId: string) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readDocument(orgId, collectionValue, documentId) as Promise<StoredDocument>;
@@ -1401,6 +1542,7 @@ async function upsertFileDocument(orgId: string, collectionValue: string, input:
         updated_at: now
       };
       await writeJsonAtomic(filePath, created);
+      if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeFileLookups(created.organization_id, collection, id, [], documentLookupKeys(collection, created));
       return created;
     }
 
@@ -1417,6 +1559,7 @@ async function upsertFileDocument(orgId: string, collectionValue: string, input:
       updated_at: now
     };
     await writeJsonAtomic(filePath, next);
+    if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeFileLookups(sanitizeId(orgId, "organization_id"), collection, id, documentLookupKeys(collection, current), documentLookupKeys(collection, next));
     return next;
   });
 }
@@ -1439,10 +1582,23 @@ async function deleteFileDocument(orgId: string, collectionValue: string, docume
   await readOrganization(orgId);
   const existing = await readDocument(orgId, collection, documentId);
   await rm(documentPath(orgId, collection, documentId), { force: true });
+  if (LOOKUP_DOCUMENT_COLLECTIONS.includes(collection)) await writeFileLookups(sanitizeId(orgId, "organization_id"), collection, sanitizeId(documentId, "document_id"), documentLookupKeys(collection, existing), []);
   return existing;
 }
 
-export async function readGlobal(orgId: string) {
+export async function readGlobal(orgId: string): Promise<StoredDocument> {
+  const scope = requestGlobals.getStore();
+  if (!scope?.open) return readGlobalUncached(orgId);
+  const key = String(orgId);
+  let pending = scope.reads.get(key);
+  if (!pending) {
+    pending = readGlobalUncached(orgId);
+    scope.reads.set(key, pending);
+    pending.catch(() => { if (scope.reads.get(key) === pending) scope.reads.delete(key); });
+  }
+  return structuredClone(await pending);
+}
+async function readGlobalUncached(orgId: string) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readGlobal(orgId) as Promise<StoredDocument>;
   await readOrganization(orgId);
   if (!(await pathExists(globalPath(orgId)))) {
@@ -1478,7 +1634,9 @@ async function recordJourney(record: (journey: JourneyHooks) => Promise<unknown>
 export async function saveGlobal(orgId: string, input: JsonObject = {}, options: { replace?: boolean } = {}) {
   const watch = options.replace === true || touchesFlags(input.data);
   const before = watch ? await readGlobal(orgId).catch(() => null) : null;
-  const saved = await saveGlobalRecord(orgId, input, options);
+  forgetRequestGlobals();
+  let saved: StoredDocument;
+  try { saved = await saveGlobalRecord(orgId, input, options); } finally { forgetRequestGlobals(); }
   if (watch) await recordJourney((journey) => journey.recordFlagWrite(orgId, before?.data, saved.data));
   return saved;
 }
@@ -1507,12 +1665,16 @@ async function saveGlobalRecord(orgId: string, input: JsonObject = {}, options: 
 export async function mutateGlobal(orgId: string, mutation: (current: JsonObject) => JsonObject) {
   let before: unknown = null;
   let watch = false;
-  const saved = await mutateGlobalRecord(orgId, (current) => {
-    const patch = mutation(current);
-    watch = touchesFlags(asObject(patch).data);
-    before = asObject(current).data;
-    return patch;
-  });
+  forgetRequestGlobals();
+  let saved: StoredDocument;
+  try {
+    saved = await mutateGlobalRecord(orgId, (current) => {
+      const patch = mutation(current);
+      watch = touchesFlags(asObject(patch).data);
+      before = asObject(current).data;
+      return patch;
+    });
+  } finally { forgetRequestGlobals(); }
   if (watch) await recordJourney((journey) => journey.recordFlagWrite(orgId, before, saved.data));
   return saved;
 }
@@ -1646,6 +1808,9 @@ async function saveBranchModuleUnsnapshotted(orgId: string, branchId: string, mo
   };
 
   await writeJsonAtomic(filePath, next);
+  if (LOOKUP_BRANCH_MODULES.includes(normalizedModuleId)) {
+    await writeFileLookups(normalizedOrgId, branchModuleLookupCollection(normalizedModuleId), normalizedBranchId, branchModuleLookupKeys(normalizedModuleId, current), branchModuleLookupKeys(normalizedModuleId, next));
+  }
   await upsertBranchModuleReference(normalizedOrgId, normalizedBranchId, normalizedModuleId, next);
   return next;
 }
