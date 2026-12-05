@@ -310,10 +310,12 @@ Signup Suite's master company is its first user.
 - **Revisions and signatures.** Document revisions are rewritten payload by
   payload and their checksums recomputed, so every head still rebuilds and
   verifies. A sealed signing package's sealed fields (`SEALED`: content,
-  hashes, signers, receipts, seal, PDFs) never leave PostgreSQL: the copier
-  reads the package without them and splices them back from the source row as
-  its exact JSON text, so its receipts still verify and its PDFs are the
-  source's byte for byte. The signing ledger gets the copy's entries appended
+  hashes, signers, receipts, seal, PDFs) are set aside before the rest is
+  rewritten and put back unchanged (`sealedRow`), so its receipts still verify
+  against what was really signed (which shows the source's name where the
+  signed pages printed it) and its PDFs are the source's byte for byte.
+  Splicing them inside PostgreSQL was tried and was far slower on dev's
+  database. The signing ledger gets the copy's entries appended
   at the end of the chain, under the ledger's lock, so the chain verifies.
 - **Media.** Objects under the organization's prefixes are copied
   server-side into the new organization's own prefix (`copySharedObjectPrefix`
