@@ -616,8 +616,11 @@ worries, let's do the invoice instead." and switches, keeping everything said so
 
 **Generate Invoice** (GP-390), `flow_template/invoice_generate` (config library), about the project (`ensure: ["project"]`):
 opened from Finances › Generate invoice (`money/project.js`, over the page; the GP-104 dialog stays for a company with the
-assistant off), Documents › New › Invoice (full screen in the tab, as the proposal builder), a switch, or the global
-assistant. It always makes the **Finances invoice** (`payments/invoices.ts`), as Finances' dialog does.
+assistant off), the Invoices tab's New invoice (`apps/invoices/app.js`: pick the project, and the flow opens over the tab
+about it, with no project window, GP-531; with the assistant off it opens the project's Finances dialog), Documents › New ›
+Invoice (full screen in the tab, as the proposal builder), a switch, or the global assistant. It always makes the
+**Finances invoice** (`payments/invoices.ts`), as Finances' dialog does. Closing it is final: the Finances route
+`moneyView=new_invoice` that opened it is cleared on close and never opens it again while it is open (GP-531).
 
 - **The draft** is kept on the server per project (platform collection `invoice_flow_drafts`, `documents/invoice-assistant.ts`):
   `POST /v1/payments/organizations/:orgId/projects/:projectId/invoices/draft { flow: true, params?, fresh?, made? }`
@@ -626,16 +629,25 @@ assistant. It always makes the **Finances invoice** (`payments/invoices.ts`), as
   invoice it describes (`invoiceInputFromDraft`), and `made`. The form, the invoice and the agent read and write that one
   draft, so a conversation opened again finds it as it was.
 - **The widgets** are the source `invoice` (`libraries/flows/agentic-invoice-widgets.js`, loaded by the player on
-  demand), `config.section`: `settings` is **the invoice form itself** (the invoice document's workflow `wfl_invoice`,
-  drawn by `FMDocWorkflow` as Finances draws it), always in the conversation (the source's `inline`), the newest card
-  live and earlier ones folded, with **These look right**; `preview` is the invoice (a phone's pane), drawn again after
-  every change; `send` emails it (to, message, the pay link) or downloads it, and pressing Send or Download makes the
-  Finances invoice, records it on the draft (`made`) and says "I sent the invoice." or "I downloaded the invoice."
+  demand), `config.section`. Jack (GP-531): the invoice is a widget of its own on the right that works without the agent.
+  `settings` is **the invoice itself** (the invoice document's workflow `wfl_invoice`, drawn by `FMDocWorkflow` as
+  Finances draws it: what it bills, its charges, dates, sales tax, paid in full, the note), filling its side with the
+  form scrolling and the total, **Preview**, **Download** and **Send** under it (a phone's pane). Send or Download opens
+  the send section's form under the invoice (a render's `set.mode` `send` / `download` does too); once it is made the bar
+  says so and offers Start another invoice. `preview` is the invoice as the customer gets it, drawn again after every
+  change; `send` is sending on its own (older conversations). Pressing Send or Download makes the Finances invoice,
+  records it on the draft (`made`) and says "I sent the invoice." or "I downloaded the invoice." A hidden ⓘ tooltip of
+  the form is not drawn at all (`firstmate-doc-workflow.js`), so a narrow side has no stray horizontal scroll.
 - **The agent** reads and changes the draft with `invoice_flow_read` and `invoice_flow_set` (what it bills, other
   charges, the dates, sales tax, paid in full, the note; `new_invoice` starts the next one), and every turn's prompt
-  carries the draft (`registerAgenticContext`). The opening asks "Let's generate your invoice. First, a few questions
-  for you." with the form; These look right, Send it, Download it, Change something and Make another invoice are
-  answered without the model, and so is what the send widget says. Its work is done once the draft was made into an
+  carries the draft and the project's account (`project_account`: the agreement's total, paid, still owed and each
+  payment), so it answers "how much do they owe". The opening (GP-531) says the project, its customer and account
+  ("Let's generate an invoice for 12 Oak St (Jane Doe). The agreement is $12,000.00: $3,000.00 paid so far and $9,000.00
+  still owed. Next up is the progress payment, …"), then "What do you want to charge for?" with the invoice opened on
+  the right and the payments it could bill as replies ("Progress payment ($4,000.00)", the final payment, the remaining
+  balance; with no agreement Deposit, Progress payment, Final payment, which the agent asks the amount of) and Something
+  else. A payment reply bills it at once; it, Something else, Show me the invoice, Send it, Download it, Change something
+  and Make another invoice are answered without the model, and so is what the send widget says. Its work is done once the draft was made into an
   invoice; opened again then (`registerAgenticReopen`, a domain's own line instead of "How can I help"), it starts the
   next invoice. Tests: `public/v1/tests/agentic-flow-switch.test.ts`.
 
