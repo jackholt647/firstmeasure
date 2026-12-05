@@ -550,10 +550,20 @@ export async function buildTrackingDay(ctx: PlatformAuthContext, queryValue: unk
     groups: groupDirectory.map((g) => ({ id: g.assignee_id, name: g.name, color: colors.get(g.assignee_id)!, type_id: g.type_ids[0] || "", member_user_ids: membersOf.get(g.assignee_id) || [],
       branch_ids: g.branch_ids })).filter((g) => g.member_user_ids.some((id) => peopleIds.includes(id)) || groupFilter.includes(g.id)),
     branches: await branchList(ctx),
+    // Where the organization works (the middle of its located projects), so a day with nothing on the map opens there.
+    area: workArea([...projects.values()]),
     projects: [...usedProjects].map((id) => projects.get(id)).filter((p): p is ProjectInfo => !!p).map((p) => ({ id: p.id, title: p.title, address: p.address, lat: p.lat, lng: p.lng,
       geofence_m: settings.geofence_m, branch_id: p.branch_id, assigned_user_ids: [...p.assigned].filter((id) => peopleIds.includes(id)), url: null })),
     people: shownPeople
   };
+}
+
+/** The median of the located projects: one far-off job does not move it. Null when none has a location. */
+export function workArea(list: Array<{ lat: number | null; lng: number | null }>) {
+  const located = list.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && !(p.lat === 0 && p.lng === 0));
+  if (!located.length) return null;
+  const median = (values: number[]) => { const sorted = [...values].sort((a, b) => a - b); const mid = sorted.length >> 1; return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2; };
+  return { lat: median(located.map((p) => p.lat!)), lng: median(located.map((p) => p.lng!)) };
 }
 
 function breakSpans(events: Obj[]) {
