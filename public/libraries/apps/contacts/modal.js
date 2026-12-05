@@ -369,6 +369,19 @@
       /* GP-285: the photo is a round avatar with Remove as a badge on it. GP-552: it sits at the left of the details' first row with
          first and last name stacked beside it, and every other field underneath. */
       .fm-contact-head{display:flex;align-items:center;gap:14px;margin:2px 0 6px}.fm-contact-head>.fm-contact-name-fields{flex:1 1 auto;min-width:0;grid-template-columns:minmax(0,1fr)}
+      /* GP-556: the profile photo cropper (a modal dialog over the contact window; the frame and dimming are drawn on the canvas). */
+      .fm-contact-crop{width:min(460px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);box-sizing:border-box;padding:20px;border:0;border-radius:16px;background:#fff;color:#101828;box-shadow:0 30px 90px rgba(15,23,42,.35);overflow:auto;font-family:inherit}
+      .fm-contact-crop::backdrop{background:rgba(11,16,24,.58)}
+      .fm-contact-crop-title{margin:0 0 14px;font-size:18px;font-weight:700}
+      .fm-contact-crop-stage{position:relative;width:100%;aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:#101828}
+      .fm-contact-crop-stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+      .fm-contact-crop-stage canvas.dragging{cursor:grabbing}.fm-contact-crop-stage canvas:focus-visible{outline:3px solid rgba(var(--primary-rgb,217,48,37),.45);outline-offset:-3px}
+      .fm-contact-crop-hint{margin:8px 0 0;text-align:center;color:#667085;font-size:12px}
+      .fm-contact-crop-zoom{display:flex;align-items:center;gap:10px;margin:12px 0 16px}.fm-contact-crop-zoom input{flex:1;min-width:0;accent-color:var(--primary,#d93025)}
+      .fm-contact-crop-zoom button{width:32px;height:32px;flex:none;border:0;border-radius:50%;background:#f2f4f7;color:#475467;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.fm-contact-crop-zoom button:hover{background:#eaecf0}
+      .fm-contact-crop-actions{display:flex;align-items:center;gap:8px}.fm-contact-crop-actions>span{flex:1}.fm-contact-crop-actions .fm-contact-btn{min-height:38px;padding:0 14px;font-size:12px}
+      .fm-contact-crop button:disabled{opacity:.55;cursor:default}
+      @media(max-width:760px){.fm-contact-crop{padding:16px}.fm-contact-crop-actions .fm-contact-btn{min-height:44px;flex:1 1 0}.fm-contact-crop-actions>span{display:none}.fm-contact-crop-zoom button{width:40px;height:40px}}
       .fm-contact-photo-wrap{position:relative;flex:none}.fm-contact-photo-wrap>[data-contact-waiting]{position:absolute;left:-2px;bottom:2px}
       .fm-contact-photo-tile{width:120px;height:120px;border:1px dashed #cfd5df;border-radius:50%;background:#f8fafc;color:#667085;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;overflow:hidden;font:inherit;font-size:12px}.fm-contact-photo-tile:has(>img){border-style:solid;border-color:#eaecf0}.fm-contact-photo-tile img{width:100%;height:100%;object-fit:cover}.fm-contact-photo-remove{position:absolute;right:-2px;bottom:2px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #e4e7ec;border-radius:50%;background:#fff;color:#667085;font-size:12px;cursor:pointer;box-shadow:0 1px 3px rgba(16,24,40,.12)}.fm-contact-photo-remove:hover{background:#fef3f2;color:#b42318}.fm-contact-tabs{padding:12px 20px;margin:0;gap:8px;flex:0 0 auto;background:#fff;border-bottom:1px solid #eaecf0}.fm-contact-tabs .fm-contact-btn.primary{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}#fmContactGallery .pf-title strong{white-space:nowrap}.fm-contact-tabs>button{display:inline-flex;align-items:center;gap:6px}.fm-contact-tabs .fm-contact-btn{border-radius:9px;height:36px;flex:0 0 auto}.fm-contact-profile{margin:0;flex:none;flex-wrap:nowrap;justify-content:flex-start}.fm-contact-actions .fm-contact-btn{flex:1}.fm-contact-fields{flex:1 1 auto}.fm-contact-left{width:min(420px,42%);min-height:0;border-right:1px solid rgba(15,23,42,.08);padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#fff;overflow:hidden}
       .fm-contact-right{flex:1;min-width:0;background:#f8fafc;display:flex;flex-direction:column;position:relative}
@@ -1311,18 +1324,135 @@
     savePromise=(async()=>{while(revision>savedRevision){if(!await saveContact())return false;}return true;})();
     try{return await savePromise;}finally{savePromise=null;}
   }
+  /* GP-556: the profile photo cropper. The picture moves under a fixed round frame (drag, or the arrow keys), zooms by
+   * slider, wheel or pinch, everything outside the frame is dimmed, and Apply uploads the square inside the frame through
+   * the ordinary profile upload. The view is kept in image pixels (the point at the frame's centre and a zoom), so a
+   * resize never moves the picture. A new upload opens here first; Replace picks another picture without leaving. */
+  let photoCropper=null;
   async function editProfilePhoto(id){
     try {
-      const identity=state.contact.id;const response=await fetch(window.PlatformAPI.media.fileUrl(orgId(),id));if(!response.ok)throw Error('Could not open profile photo');
-      const blob=await response.blob(),url=URL.createObjectURL(blob),image=new Image();image.src=url;await image.decode();if(state.contact.id!==identity){URL.revokeObjectURL(url);return;}
-      const dialog=document.createElement('dialog');dialog.style.cssText='padding:20px;border:0;border-radius:12px;width:min(440px,90vw);z-index:2147483647';
-      dialog.innerHTML='<h3 style="margin:0 0 16px">Edit profile photo</h3><canvas width="400" height="400" style="width:100%;border-radius:8px"></canvas><label style="display:flex;gap:12px;margin:16px 0">Zoom<input type="range" min="1" max="3" step=".05" value="1" style="flex:1"></label><div style="display:flex;gap:8px;justify-content:flex-end"><button class="fm-contact-btn" data-replace>Replace</button><button class="fm-contact-btn" data-cancel>Cancel</button><button class="fm-contact-btn primary" data-apply>Apply</button></div>';
-      document.body.append(dialog);dialog.showModal();const canvas=dialog.querySelector('canvas'),ctx=canvas.getContext('2d');
-      const draw=()=>{const size=Math.min(image.width,image.height)/Number(dialog.querySelector('input').value);ctx.clearRect(0,0,400,400);ctx.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,400,400);};draw();dialog.querySelector('input').oninput=draw;
-      const finish=()=>{URL.revokeObjectURL(url);dialog.close();dialog.remove();};dialog.addEventListener('cancel',event=>{event.preventDefault();finish();});
-      dialog.querySelector('[data-cancel]').onclick=finish;dialog.querySelector('[data-replace]').onclick=()=>{finish();$('#fmContactPhotoUpload').click();};
-      dialog.querySelector('[data-apply]').onclick=()=>canvas.toBlob(async photo=>{finish();if(state.contact.id!==identity)return;await uploadContactFiles([new File([photo],'profile-photo.png',{type:'image/png'})],true);},'image/png');
+      const response=await fetch(window.PlatformAPI.media.fileUrl(orgId(),id));if(!response.ok)throw Error('Could not open profile photo');
+      await openPhotoCropper(await response.blob(),{title:'Edit profile photo'});
     }catch(error){setMeta(error.message);}
+  }
+  async function loadCropPicture(blob){
+    const url=URL.createObjectURL(blob),image=new Image();image.src=url;
+    try{await image.decode();}catch(error){URL.revokeObjectURL(url);throw error;}
+    if(!image.naturalWidth||!image.naturalHeight){URL.revokeObjectURL(url);throw Error('Empty picture');}
+    return {image,width:image.naturalWidth,height:image.naturalHeight,release(){URL.revokeObjectURL(url);}};
+  }
+  async function openPhotoCropper(blob,{title='Edit profile photo',uploadIfUnreadable=false}={}){
+    photoCropper?.close();
+    const identity=state.contact.id;let picture;
+    try{picture=await loadCropPicture(blob);}catch(error){
+      if(uploadIfUnreadable&&state.contact.id===identity)return uploadContactFiles([blob],true);
+      setMeta('Could not open this picture.');return;
+    }
+    if(state.contact.id!==identity){picture.release();return;}
+    injectCSS();
+    const dialog=document.createElement('dialog');dialog.className='fm-contact-crop';dialog.setAttribute('aria-label',title);
+    dialog.innerHTML=`<h3 class="fm-contact-crop-title">${escapeHtml(title)}</h3>
+      <div class="fm-contact-crop-stage"><canvas tabindex="0" aria-label="Photo crop area. Drag or use the arrow keys to move the photo, scroll or pinch to zoom." data-crop-canvas></canvas></div>
+      <p class="fm-contact-crop-hint">Drag to move · scroll or pinch to zoom</p>
+      <div class="fm-contact-crop-zoom"><button type="button" data-crop-zoom="-1" aria-label="Zoom out"><i class="fas fa-magnifying-glass-minus" aria-hidden="true"></i></button><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom" data-crop-range><button type="button" data-crop-zoom="1" aria-label="Zoom in"><i class="fas fa-magnifying-glass-plus" aria-hidden="true"></i></button></div>
+      <div class="fm-contact-crop-actions"><button type="button" class="fm-contact-btn" data-crop-replace><i class="fas fa-image" aria-hidden="true"></i>Replace</button><span></span><button type="button" class="fm-contact-btn" data-crop-cancel>Cancel</button><button type="button" class="fm-contact-btn primary" data-crop-apply>Apply</button></div>
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden data-crop-file>`;
+    document.body.append(dialog);
+    const canvas=dialog.querySelector('[data-crop-canvas]'),ctx=canvas.getContext('2d'),range=dialog.querySelector('[data-crop-range]');
+    // The frame is this share of the stage; the dimmed picture shows around it.
+    const FRAME=.84;
+    let stage=0,zoom=1,maxZoom=1,cx=0,cy=0,frameId=0,busy=false;
+    const minSide=()=>Math.min(picture.width,picture.height);
+    // Stage pixels per image pixel: at zoom 1 the picture's short side fills the frame.
+    const scale=()=>stage*FRAME/minSide()*zoom;
+    const clamp=()=>{
+      const half=minSide()/zoom/2;
+      cx=Math.min(Math.max(cx,half),picture.width-half);cy=Math.min(Math.max(cy,half),picture.height-half);
+    };
+    const reset=()=>{
+      maxZoom=Math.max(1,Math.min(5,minSide()/128));zoom=1;cx=picture.width/2;cy=picture.height/2;
+      range.max=String(maxZoom);range.value='1';range.disabled=maxZoom<=1;
+    };
+    const draw=()=>{
+      frameId=0;if(!stage)return;
+      const dpr=window.devicePixelRatio||1,size=Math.round(stage*dpr);
+      if(canvas.width!==size){canvas.width=size;canvas.height=size;}
+      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingQuality='high';
+      ctx.fillStyle='#101828';ctx.fillRect(0,0,stage,stage);
+      const k=scale();ctx.drawImage(picture.image,stage/2-cx*k,stage/2-cy*k,picture.width*k,picture.height*k);
+      const r=stage*FRAME/2;
+      ctx.beginPath();ctx.rect(0,0,stage,stage);ctx.arc(stage/2,stage/2,r,0,Math.PI*2);ctx.fillStyle='rgba(16,24,40,.62)';ctx.fill('evenodd');
+      ctx.beginPath();ctx.arc(stage/2,stage/2,r,0,Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.stroke();
+    };
+    const paint=()=>{if(!frameId)frameId=requestAnimationFrame(draw);};
+    // Move the picture by a distance in stage pixels.
+    const pan=(dx,dy)=>{const k=scale();cx-=dx/k;cy-=dy/k;clamp();paint();};
+    // Zoom so the image point under (px,py) (stage pixels from the top left) stays under it.
+    const zoomAt=(next,px=stage/2,py=stage/2)=>{
+      const k=scale(),ix=cx+(px-stage/2)/k,iy=cy+(py-stage/2)/k;
+      zoom=Math.min(Math.max(next,1),maxZoom);const k2=scale();cx=ix-(px-stage/2)/k2;cy=iy-(py-stage/2)/k2;
+      clamp();range.value=String(zoom);paint();
+    };
+    const resize=()=>{stage=canvas.parentElement.clientWidth;paint();};
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;observer?.observe(canvas.parentElement);
+    const local=event=>{const box=canvas.getBoundingClientRect();return {x:event.clientX-box.left,y:event.clientY-box.top};};
+    // Pointers on the stage: one drags, two pinch (zoom about their midpoint and follow it).
+    const pointers=new Map();
+    const pair=()=>{const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)||1};};
+    canvas.addEventListener('pointerdown',event=>{
+      if(event.button>0)return;event.preventDefault();canvas.focus({preventScroll:true});
+      try{canvas.setPointerCapture(event.pointerId);}catch(_){}
+      pointers.set(event.pointerId,local(event));canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove',event=>{
+      if(!pointers.has(event.pointerId))return;
+      const point=local(event);
+      if(pointers.size>1){const before=pair();pointers.set(event.pointerId,point);const after=pair();pan(after.x-before.x,after.y-before.y);zoomAt(zoom*after.d/before.d,after.x,after.y);return;}
+      const last=pointers.get(event.pointerId);pointers.set(event.pointerId,point);pan(point.x-last.x,point.y-last.y);
+    });
+    const release=event=>{pointers.delete(event.pointerId);if(!pointers.size)canvas.classList.remove('dragging');};
+    canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
+    canvas.addEventListener('wheel',event=>{event.preventDefault();const point=local(event);zoomAt(zoom*Math.exp(-event.deltaY*(event.deltaMode===1?.05:.0015)),point.x,point.y);},{passive:false});
+    canvas.addEventListener('keydown',event=>{
+      const step=event.shiftKey?40:10,moves={ArrowLeft:[step,0],ArrowRight:[-step,0],ArrowUp:[0,step],ArrowDown:[0,-step]};
+      if(moves[event.key]){event.preventDefault();pan(...moves[event.key]);}
+      else if(event.key==='+'||event.key==='='){event.preventDefault();zoomAt(zoom*1.1);}
+      else if(event.key==='-'||event.key==='_'){event.preventDefault();zoomAt(zoom/1.1);}
+    });
+    range.addEventListener('input',()=>zoomAt(Number(range.value)));
+    dialog.querySelectorAll('[data-crop-zoom]').forEach(button=>button.addEventListener('click',()=>zoomAt(zoom*(Number(button.dataset.cropZoom)>0?1.2:1/1.2))));
+    const fileInput=dialog.querySelector('[data-crop-file]');
+    dialog.querySelector('[data-crop-replace]').addEventListener('click',()=>fileInput.click());
+    fileInput.addEventListener('change',async()=>{
+      const file=fileInput.files?.[0];fileInput.value='';if(!file)return;
+      try{const next=await loadCropPicture(file);if(!dialog.isConnected){next.release();return;}picture.release();picture=next;reset();paint();}
+      catch(_){setMeta('Could not open this picture.');}
+    });
+    // Window capture: Escape closes the cropper before the modal stack sees it and closes the whole contact window.
+    const onKey=event=>{if(event.key!=='Escape')return;event.preventDefault();event.stopImmediatePropagation();if(!busy)close();};
+    const close=()=>{
+      if(!dialog.isConnected)return;
+      window.removeEventListener('keydown',onKey,true);observer?.disconnect();if(frameId)cancelAnimationFrame(frameId);
+      picture.release();try{dialog.close();}catch(_){}dialog.remove();if(photoCropper?.dialog===dialog)photoCropper=null;
+      $('#fmContactPhotoEdit')?.focus({preventScroll:true});
+    };
+    window.addEventListener('keydown',onKey,true);
+    dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)close();});
+    dialog.querySelector('[data-crop-cancel]').addEventListener('click',close);
+    // The square inside the frame, at the picture's own resolution up to 1024 pixels a side.
+    dialog.querySelector('[data-crop-apply]').addEventListener('click',()=>{
+      if(busy)return;busy=true;dialog.querySelectorAll('button').forEach(button=>{button.disabled=true;});
+      const side=minSide()/zoom,out=Math.max(1,Math.round(Math.min(1024,side))),output=document.createElement('canvas');
+      output.width=out;output.height=out;const octx=output.getContext('2d');octx.imageSmoothingQuality='high';
+      octx.fillStyle='#fff';octx.fillRect(0,0,out,out);octx.drawImage(picture.image,cx-side/2,cy-side/2,side,side,0,0,out,out);
+      output.toBlob(async photo=>{
+        busy=false;close();if(!photo){setMeta('Could not crop this picture.');return;}
+        if(state.contact.id!==identity)return;
+        await uploadContactFiles([new File([photo],'profile-photo.jpg',{type:'image/jpeg'})],true);
+      },'image/jpeg',.92);
+    });
+    photoCropper={dialog,close};
+    reset();dialog.showModal();resize();draw();canvas.focus({preventScroll:true});
   }
   function orgLabel(){return window.PlatformTerminology?.get?.('contacts.org','Org') || 'Org';}
   // GP-257: the `vendor` tag is the Materials supplier; unless the organization renamed the tag, it says the supplier term.
@@ -1337,7 +1467,8 @@
     mount.innerHTML=`<div class="fm-contact-photo-wrap"><button type="button" class="fm-contact-photo-tile" id="fmContactPhotoEdit" aria-label="${id?'Edit profile photo':'Upload profile photo'}">${id?`<img src="${escapeHtml(window.PlatformAPI.media.thumbnailUrl(orgId(),id,320))}" alt="Contact profile photo">`:'<i class="fas fa-camera"></i><span>Upload</span>'}</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden id="fmContactPhotoUpload">${id?'<button class="fm-contact-photo-remove" type="button" id="fmContactPhotoRemove" aria-label="Remove profile photo" title="Remove photo"><i class="fas fa-trash-can"></i></button>':''}</div>`;
     const wrap=mount.firstElementChild;if(id){wrap.setAttribute('data-offline-record',id);wrap.setAttribute('data-offline-compact','');markWaiting(mount);}
     $('#fmContactPhotoEdit').addEventListener('click',()=>id?editProfilePhoto(id):$('#fmContactPhotoUpload').click());
-    $('#fmContactPhotoUpload')?.addEventListener('change',event=>uploadContactFiles(event.target.files,true));
+    // GP-556: a new picture opens in the cropper before it uploads.
+    $('#fmContactPhotoUpload')?.addEventListener('change',event=>{const file=event.target.files?.[0];event.target.value='';if(file)void openPhotoCropper(file,{title:'Crop profile photo',uploadIfUnreadable:true});});
     $('#fmContactPhotoRemove')?.addEventListener('click',()=>{
       state.contact.custom_field_values={...state.contact.custom_field_values,profile_photo:null};state.contact.profile_media_id='';setProfileInput(null);renderProfile();scheduleAutosave();
     });
