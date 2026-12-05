@@ -1715,6 +1715,24 @@ test('GP-496: what waits to be placed is a yellow badge on the toggle\'s corner,
   assert.match(projectScheduleSource, /\$\{waiting\.length \? waiting\.map\(family\)\.join\(''\) : [\s\S]{0,120}\}\$\{placedHead\}\$\{placed\.map\(family\)\.join\(''\)\}/);
 });
 
+test('GP-547: a placed item in the "to place" column shows its first day in the person\'s order, its label the range', () => {
+  assert.match(projectScheduleSource, /const when = placed \? scheduleWaitingDateLabel\(event\) : '', whenLong = when \? scheduleWaitingDateLabel\(event, days, true\) : ''/);
+  assert.match(projectScheduleSource, /\$\{when \? `<small class="r-schedule-waiting-date" aria-hidden="true">\$\{escapeHtml\(when\)\}<\/small>` : ''\}<\/button>/);
+  assert.match(projectScheduleSource, /`\$\{title\} is on the schedule: \$\{whenLong\}`/);
+  const dateLabel = projectScheduleSource.match(/function scheduleWaitingDateLabel\([\s\S]*?\n  \}\n/)[0];
+  const addDays = projectScheduleSource.match(/function scheduleAddDays\([\s\S]*?\n  \}\n/)[0];
+  const labelOf = (locale, event, days, long) => vm.runInNewContext(`${dateLabel}${addDays}scheduleWaitingDateLabel(event, days, long)`, {
+    Intl, Date, Number, event, days, long,
+    materialEventIsScheduled:(item) => !!item.start_at,
+    globalThis:{ PlatformLanguage:{ formatLocale:() => locale } },
+    window:{ PlatformScheduling:{ eventStart:(item) => new Date(item.start_at) } }
+  });
+  assert.equal(labelOf('en-US', { start_at:'2026-12-24T00:00:00' }, 1), '12/24');
+  assert.equal(labelOf('en-GB', { start_at:'2026-12-24T00:00:00' }, 1), '24/12');
+  assert.match(labelOf('en-US', { start_at:'2026-12-24T00:00:00' }, 3), /^12\/24\s*–\s*12\/26$/);
+  assert.equal(labelOf('en-US', {}, 1), '');
+});
+
 test('GP-516: the Scheduling rail places and stretches like the project window\'s "to place" column', () => {
   // A press dragged across days while placing draws the item at that length.
   assert.match(scheduleViewSource, /const drawPlacement = options\.placementDragPreview === true;/);
