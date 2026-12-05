@@ -5444,7 +5444,9 @@
       if (drawPlacement) {
         container.addEventListener('pointerdown', (event) => {
           placementDraw = null;
-          if (event.button > 0 || event.pointerType === 'touch' || placementChromeTarget(event.target) || placedChipUnderPointer(event.target)) return;
+          // A press on an item already there may start one too (a plain
+          // click on it still goes to the host, which places on that day).
+          if (event.button > 0 || event.pointerType === 'touch' || placementChromeTarget(event.target) || event.target.closest?.('[data-prs-confirm],[data-prs-lock-toggle],[data-prs-days],[data-prs-assignee]')) return;
           const anchor = rangeFromPointer(event) || pointRange(event.target, event);
           if (!anchor) return;
           // No text selection while the range is drawn.
