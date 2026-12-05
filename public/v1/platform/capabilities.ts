@@ -167,7 +167,7 @@ const firstMeasureCapabilities = new Set([
   "platform.offline",
   "platform.sidebar_footer_layout", "platform.cobrand_sidebar_logo",
   "platform.new_button_mode", "platform.new_button_items",
-  "platform.storage_limits", "platform.free_storage_gb", "platform.purchasable_storage",
+  "platform.storage_limits", "platform.free_storage_gb", "platform.storage_grace_mb", "platform.purchasable_storage",
   "permission.view_projects", "permission.manage_projects", "permission.view_reports",
   "permission.order_reports", "permission.manage_report_settings", "permission.manage_billing",
   "permission.manage_company_settings", "permission.manage_company_users", "permission.manage_company_user_permissions"

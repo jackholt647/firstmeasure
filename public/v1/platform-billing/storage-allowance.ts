@@ -1,4 +1,4 @@
-import { billingStore, record, records } from "./storage.js";
+import { billingStore, put, record, records } from "./storage.js";
 import type { Account, Price, Subscription } from "./model.js";
 import { conflict, PlatformError } from "../platform/errors.js";
 
@@ -27,7 +27,35 @@ export async function withStorageAllowance<T>(org:string,mediaId:string,bytes:nu
       const old=await storage.readMediaMetadata(org,mediaId);
       replaced=Object.values((old.variants||{}) as Record<string,any>).reduce((sum,v)=>sum+Number(v.size_bytes||0),0)||Number(old.size_bytes||0);
     }catch(error){if(!(error instanceof PlatformError)||error.statusCode!==404)throw error;}
-    if(usage.used_bytes-replaced+bytes>limit)throw conflict("billing_storage_allowance","Your storage allowance is full. Upgrade storage in Billing or remove files before uploading.");
+    const after=usage.used_bytes-replaced+bytes;
+    if(after>limit){
+      // GP-526: going over is a soft stop. The first time, the extra storage is given and said (storage-attention.ts);
+      // only past it is an upload refused.
+      const grace=await storageGraceBytes(org),given=await storageGraceGiven(org,limit);
+      if(after>limit+grace){
+        if(given)throw conflict("storage_grace_used","You have used the extra storage too. Get more storage or remove files to keep adding.");
+        throw conflict("billing_storage_allowance","That would put you over your storage limit. Get more storage or remove files first.");
+      }
+      if(!given){
+        await put(org,"storage-grace","current",{allowance_bytes:limit,grace_bytes:grace,given_at:new Date().toISOString()} satisfies StorageGrace);
+        (await import("./storage-attention.js")).forgetStorageStanding(org);
+      }
+    }
     return commit();
   },org);
+}
+
+/** Extra storage an organization may use past its allowance before uploads stop (the `platform.storage_grace_mb` setting). */
+export async function storageGraceBytes(org:string) {
+  const values=await (await import("../platform/capabilities.js")).rawCapabilityValues(org);
+  const mb=Number(values["platform.storage_grace_mb"]??100);
+  return Math.floor(Math.max(0,Number.isFinite(mb)?mb:100)*1048576);
+}
+
+export type StorageGrace={allowance_bytes:number;grace_bytes:number;given_at:string};
+/** The extra storage was given while the organization had this allowance; a new allowance (more storage bought, a plan
+ * ending) starts over, so going over it is said again. */
+export async function storageGraceGiven(org:string,limit:number) {
+  const grace=await record<StorageGrace>(org,"storage-grace","current");
+  return grace&&grace.allowance_bytes===limit?grace:null;
 }

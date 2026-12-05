@@ -3397,6 +3397,7 @@ window.PlatformCommerce.onReady(async function(){
   function purchasableStorageEnabled(){ return appFeatureEnabled('platform', 'purchasable_storage', false); }
   function freeStorageGB(){ return Math.max(0, Number(appFlagValue('platform', 'free_storage_gb', 2) ?? 2)); }
   function storageLimitBytes(){ return window.PlatformAPI?.mediaStorage?.bytesFromGB?.(freeStorageGB()) || freeStorageGB() * 1024 * 1024 * 1024; }
+  function storageGraceMB(){ return Math.max(0, Number(appFlagValue('platform', 'storage_grace_mb', 100) ?? 100) || 0); }
   function formatStorageBytes(bytes){ return window.PlatformAPI?.mediaStorage?.formatBytes?.(bytes) || `${Math.round(Number(bytes || 0) / (1024 * 1024))} MB`; }
   function openStorageSettings(){
     try {
@@ -5958,6 +5959,7 @@ window.PlatformCommerce.onReady(async function(){
       purchasableStorageEnabled: (...args) => purchasableStorageEnabled(...args),
       formatStorageBytes: (...args) => formatStorageBytes(...args),
       storageLimitBytes: (...args) => storageLimitBytes(...args),
+      storageGraceMB: (...args) => storageGraceMB(...args),
       openStorageSettings: (...args) => openStorageSettings(...args),
       renderCustomerPortalPanel: (...args) => renderCustomerPortalPanel(...args),
       syncActiveProjectRoute: (...args) => syncActiveProjectRoute(...args),
