@@ -51,7 +51,8 @@ first: the stage, the pipeline, the surface, the platform default. Surfaces:
 `crm.stage`, `crm.view`, `crm.selection`, `projects.stage`, `projects.selection`.
 The dropdown shows two groups, **Bulk actions** and **Lists**, then a quiet **More**
 with the rest and, for people with `manage_company_settings`, **Edit these actions**
-(add an existing action, create one from a flow, reorder, hide).
+(add an existing action, create one from a flow, reorder, hide). A group's heading is
+not repeated under More when the menu already shows it above.
 
 ## Server (`public/v1/platform/list-actions/`)
 
@@ -141,7 +142,8 @@ What the code settled beyond the first draft of this contract (2026-12-04):
   registered as **`flow`** (one handler plays every flow action; it reads
   `action.run.flow_id`); `published_action` is run by the library itself (confirm,
   then once per subject as the person); `coming_soon` shows the notice unless a
-  handler under the action's id records interest. An action with no handler is drawn
+  handler under the action's id records interest, on an empty set too (every other
+  action answers that there is nothing to act on). An action with no handler is drawn
   disabled with "Not available yet"; it is never an error.
 - **What a handler gets.** `subjects` is already an array, already limited to the
   types the action's `subjects` allow: a contact-only action run on project subjects
