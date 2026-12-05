@@ -536,17 +536,15 @@
     const primary = next.primary
       ? `<button type="button" class="po2-primary" data-po2-act="${esc(next.primary.act)}"${next.primary.attrs || ''}>${icon(next.primary.icon)}<span>${esc(next.primary.label)}</span></button>`
       : '';
-    const chips = state.agentOpen
-      ? `<div class="po2-questions" data-po2-key="questions">${agentQuestions(facts).map((entry) => `<button type="button" class="po2-question" data-po2-act="ask" data-po2-key="q-${esc(entry.key)}" data-po2-prompt="${esc(entry.prompt)}">${icon('fa-wand-magic-sparkles')}<span>${esc(entry.label)}</span></button>`).join('')}</div>`
-      : '';
-    return `<section class="po2-hero${next.tone ? ` is-${next.tone}` : ''}" ${phase ? '' : `style="--stage:${color}"`} data-po2-key="hero" data-po2-phase="${esc(facts.phase)}">
+    // The journey and the next step are one row, and the tab's header (data-app-header, GP-503): the project's agent
+    // opens under it, inside the overview, the way it does on the other tabs; the agent has its own button above.
+    return `<section class="po2-hero${next.tone ? ` is-${next.tone}` : ''}" ${phase ? '' : `style="--stage:${color}"`} data-app-header data-po2-key="hero" data-po2-phase="${esc(facts.phase)}">
       ${journey(facts)}
       <div class="po2-next" data-po2-key="next">
         <span class="po2-next-icon">${icon(next.icon)}</span>
         <span class="po2-next-text"><strong>${esc(next.title)}</strong>${next.sub ? `<small>${esc(next.sub)}</small>` : ''}</span>
-        <span class="po2-next-acts">${primary}<button type="button" class="po2-spark${state.agentOpen ? ' is-on' : ''}" data-po2-act="agent" title="${esc(T('ask_agent', 'Ask the project agent'))}" aria-label="${esc(T('ask_agent', 'Ask the project agent'))}">${icon('fa-wand-magic-sparkles')}</button></span>
+        ${primary ? `<span class="po2-next-acts">${primary}</span>` : ''}
       </div>
-      ${chips}
     </section>`;
   }
 
@@ -1001,7 +999,7 @@
 :where(.po2) *{box-sizing:border-box}
 :where(.po2) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;box-shadow:none;min-height:0;text-transform:none;letter-spacing:normal}
 :where(.po2) button:focus-visible{outline:2px solid var(--stage);outline-offset:2px}
-.po2-body{display:flex;flex-direction:column;gap:16px;max-width:1100px;min-height:100%;margin:0 auto}
+.po2-body{display:flex;flex-direction:column;gap:16px;min-height:100%}
 .po2-hero{position:relative;border-radius:20px;padding:22px 22px 18px;background:linear-gradient(135deg,color-mix(in srgb,var(--stage) 13%,#fff) 0%,color-mix(in srgb,var(--stage) 4%,#fff) 60%,#fff 100%);border:1px solid color-mix(in srgb,var(--stage) 16%,#fff)}
 .po2-journey{display:flex;list-style:none;margin:0 0 20px;padding:0}
 .po2-step{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center}
@@ -1018,6 +1016,10 @@
 .po2-step.is-done .po2-step-label{color:#344054}
 .po2-step-label small{font-size:11.5px;font-weight:500;color:#98a2b3}
 .po2-next{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
+/* One row (GP-503): the journey on the left, the next step on its right, so the header stays short. */
+.po2-hero{display:flex;align-items:center;gap:22px;padding:16px 18px}
+.po2-hero>.po2-journey{flex:1.15 1 0;min-width:0;margin:0}
+.po2-hero>.po2-next{flex:1 1 0;min-width:0}
 .po2-next-icon{flex:none;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;background:color-mix(in srgb,var(--stage) 12%,#fff);color:var(--pt)}
 .po2-hero.is-attention .po2-next-icon{background:#fff4e5;color:#e47b00}
 .po2-next-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -1108,6 +1110,9 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-draft{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:240px;color:#667085;text-align:center}
 .po2-draft i{font-size:28px;color:#98a2b3}
 .po2-draft p{max-width:360px;margin:0}
+@container po2 (max-width:720px){
+  .po2-hero{flex-direction:column;align-items:stretch;gap:18px;padding:20px 20px 16px}
+}
 @container po2 (max-width:760px){
   .po2-tiles{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr))}
   .po2-next{flex-wrap:wrap}
