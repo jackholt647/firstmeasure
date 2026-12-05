@@ -409,7 +409,7 @@
             const parts = [];
             if (target.master) parts.push(`built ${atTime(target.master.finished_at || target.master.built_at)}${target.master.current ? '' : ' (older generator)'}`);
             else parts.push('none yet');
-            if (target.building) parts.push(target.building.total ? `building ${target.building.done}/${target.building.total}` : 'building (setting up)');
+            if (target.building) parts.push(target.building.stopped ? `stopped at ${target.building.done}/${target.building.total} by a release, resumes by itself` : target.building.total ? `building ${target.building.done}/${target.building.total}` : 'building (setting up)');
             row.appendChild(el('div', `ss-master-count${target.master ? ' ok' : ''}`, parts.join(' · ')));
             for (const failed of (target.failed || []).slice(0, 1)) row.appendChild(el('div', 'ss-hint', `Last build failed: ${failed.error || 'see the instance'}`));
             root.appendChild(row);

@@ -74,7 +74,7 @@ export async function startDemoHistory(ctx: PlatformAuthContext, input: StartInp
   const ext = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
   const run_id = randomUUID();
   // The lease is recorded before the worker starts, so the worker never finds an older run in it.
-  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, id_scheme: resume ? prior.id_scheme || 'demo' : 'project', ...(repair ? { repairing: true, result: prior.result } : {}), ...(claimed ? { auto_resumed_at_done: prior.auto_resumed_at_done } : {}), ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
+  const lease = { status: 'running' as const, run_id, host: hostname(), heartbeat_at: new Date().toISOString(), done: resume ? prior.done : 0, total: prior.total || 0, started_at, now, profile: input.profile || '', trades: (input.trades || {}) as never, checkpoints: resume ? prior.checkpoints || {} : {}, id_scheme: resume ? prior.id_scheme || 'demo' : 'project', ...(repair ? { repairing: true, result: prior.result } : {}), ...(claimed ? { auto_resumed_at_done: prior.auto_resumed_at_done, auto_resumed_at: prior.auto_resumed_at, auto_resumes: prior.auto_resumes } : {}), ...(input.company || prior.company ? { company: (input.company || prior.company)! } : {}) };
   await saveStatus(ctx.orgId, lease);
   const child = fork(fileURLToPath(new URL(`./worker${ext}`, import.meta.url)), [JSON.stringify({ run_id, orgId: ctx.orgId, userId: ctx.userId, profile: input.profile, trades: input.trades, now, concurrency: input.concurrency ?? 6, limit: input.limit, repair })], {
     execArgv: workerExecArgv(), stdio: ['ignore', 'inherit', 'inherit', 'ipc']
@@ -148,10 +148,27 @@ export function isStoppedRun(status: DemoHistoryStatus) {
   return status.status === 'failed' && (status.stopped === true || (status.stopped !== false && /^The history worker (stopped|exited)/.test(status.error || '')));
 }
 
+/** A stopped run that made no progress since it last resumed by itself is tried again this long after, this many times. */
+export const AUTO_RESUME_RETRY_MS = 10 * 60_000;
+export const AUTO_RESUME_TRIES = 5;
+
+/**
+ * Whether the sweep resumes a run by itself: `now`, `later` (it resumed at this point a short while ago and a release
+ * may have stopped it again before it got further; tried again after AUTO_RESUME_RETRY_MS), or `never` (not stopped,
+ * or it made no progress over AUTO_RESUME_TRIES resumes: left for a person).
+ */
+export function autoResumeDue(status: DemoHistoryStatus, at = Date.now()): 'now' | 'later' | 'never' {
+  if (!isStoppedRun(status) || !status.now) return 'never';
+  if (status.auto_resumed_at_done !== status.done) return 'now';
+  if ((status.auto_resumes || 1) >= AUTO_RESUME_TRIES) return 'never';
+  const last = Date.parse(status.auto_resumed_at || '');
+  return Number.isFinite(last) && at - last < AUTO_RESUME_RETRY_MS ? 'later' : 'now';
+}
+
 /**
  * Takes a stopped run for this process, once: the status record is rewritten as a fresh lease only if no one else
  * wrote it since it was read (its revision), so when several web nodes look at once exactly one resumes it. A run that
- * made no progress since it last resumed by itself is left for a person (the Resume button). Returns the lease's
+ * made no progress since it last resumed by itself waits, and after a few tries is left for a person (`autoResumeDue`). Returns the lease's
  * run id, or nothing.
  */
 export async function claimStoppedDemoHistory(orgId: string) {
@@ -160,10 +177,11 @@ export async function claimStoppedDemoHistory(orgId: string) {
   const doc = await readDocument(orgId, 'onboarding_events', STATUS_ID).catch(() => null);
   if (!doc) return '';
   const status = await readStatus(orgId);
-  if (!isStoppedRun(status) || !status.now || status.auto_resumed_at_done === status.done) return '';
+  if (autoResumeDue(status) !== 'now') return '';
+  const again = status.auto_resumed_at_done === status.done;
   const claim = randomUUID();
   try {
-    await upsertDocument(orgId, 'onboarding_events', { id: STATUS_ID, expected_revision: Number(doc.revision), data: { ...(doc.data as JsonObject), status: 'running', run_id: claim, host: hostname(), heartbeat_at: new Date().toISOString(), finished_at: '', error: '', stopped: false, auto_resumed_at_done: status.done }, metadata: doc.metadata || {} }, { replace: true });
+    await upsertDocument(orgId, 'onboarding_events', { id: STATUS_ID, expected_revision: Number(doc.revision), data: { ...(doc.data as JsonObject), status: 'running', run_id: claim, host: hostname(), heartbeat_at: new Date().toISOString(), finished_at: '', error: '', stopped: false, auto_resumed_at_done: status.done, auto_resumed_at: new Date().toISOString(), auto_resumes: again ? (status.auto_resumes || 1) + 1 : 1 }, metadata: doc.metadata || {} }, { replace: true });
   } catch { return ''; } // another node took it first
   return claim;
 }
@@ -182,7 +200,7 @@ export async function resumeStoppedDemoHistories(orgIds: string[], open: (orgId:
       await startDemoHistory(await open(orgId), { claimed: claim, profile: prior.profile || undefined, trades: (prior.trades || {}) as never });
       resumed.push(orgId);
     } catch (error: any) {
-      // Signing in or starting failed: back to stopped, and left for a person (no progress since this resume).
+      // Signing in or starting failed: back to stopped; tried again after a wait, then left for a person (autoResumeDue).
       const status = await readStatus(orgId).catch(() => null);
       if (status?.run_id === claim) await saveStatus(orgId, { ...status, status: 'failed', stopped: true, finished_at: new Date().toISOString(), error: `The history could not resume by itself (${String(error?.message || error).slice(0, 200)}). Resume it to continue.` }).catch(() => null);
     }
