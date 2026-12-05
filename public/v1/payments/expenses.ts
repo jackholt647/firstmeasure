@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { listDocuments, readBranchModule, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
-import { listPayrollLedgerEntries } from "../payroll/storage.js";
+import { listPayrollProjectAccruals } from "../payroll/storage.js";
 import { emitWorkEvent } from "../work/engine.js";
 
 export const PAYMENT_EXPENSE_ITEM_COLLECTION = "payment_expense_items";
@@ -706,7 +706,7 @@ export function suggestReceiptAttributions(totalCentsValue: unknown, targets: Ex
 }
 
 async function accruedCommissionExpense(orgId: string, projectId: string, sources?: ExpenseSummarySources) {
-  const entries = (sources?.payrollLedgerEntries || (await listPayrollLedgerEntries(orgId, { project_id: projectId, limit: 5000 })))
+  const entries = (sources?.payrollLedgerEntries || (await listPayrollProjectAccruals(orgId, { project_id: projectId })))
     .filter((entry) => !sources?.payrollLedgerEntries || cleanText(entry.project_id) === projectId)
     .filter((entry) => cleanText(entry.state) === "accrued")
     .filter((entry) => cleanText(entry.subgroup) === "commission" || cleanText(entry.kind) === "commission")
@@ -729,7 +729,7 @@ async function accruedCommissionExpense(orgId: string, projectId: string, source
     receipt_attribution_enabled: false,
     actual_override_enabled: false,
     details: {
-      entry_count: entries.length,
+      entry_count: entries.reduce((count, entry) => count + Math.max(1, Math.floor(Number(entry.entry_count || 1))), 0),
       payee_count: new Set(entries.map((entry) => `${cleanText(asObject(entry.payee).type)}:${cleanText(asObject(entry.payee).id)}`)).size
     },
     metadata: { source: "payroll_ledger", recognition_state: "accrued" }
@@ -766,7 +766,7 @@ const LABOR_LEDGER_KINDS = ["hourly", "salary", "piece_rate"];
  * Adjustments/clawbacks ride along when their subgroup is a labor earning.
  */
 async function accruedPayrollLaborExpense(orgId: string, projectId: string, sources?: ExpenseSummarySources) {
-  const entries = (sources?.payrollLedgerEntries || (await listPayrollLedgerEntries(orgId, { project_id: projectId, limit: 5000 })))
+  const entries = (sources?.payrollLedgerEntries || (await listPayrollProjectAccruals(orgId, { project_id: projectId })))
     .filter((entry) => !sources?.payrollLedgerEntries || cleanText(entry.project_id) === projectId)
     .filter((entry) => cleanText(entry.state) === "accrued")
     .filter((entry) => LABOR_LEDGER_KINDS.includes(cleanText(entry.kind))
@@ -789,7 +789,7 @@ async function accruedPayrollLaborExpense(orgId: string, projectId: string, sour
     receipt_attribution_enabled: false,
     actual_override_enabled: false,
     details: {
-      entry_count: entries.length,
+      entry_count: entries.reduce((count, entry) => count + Math.max(1, Math.floor(Number(entry.entry_count || 1))), 0),
       payee_count: new Set(entries.map((entry) => `${cleanText(asObject(entry.payee).type)}:${cleanText(asObject(entry.payee).id)}`)).size,
       by_kind: Object.fromEntries(LABOR_LEDGER_KINDS.map((kind) => [
         kind,

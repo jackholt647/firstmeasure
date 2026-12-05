@@ -21,7 +21,7 @@ import { listOrganizationConnections } from "../connections/storage.js";
 import { createDisbursement, createPayable, listPayables, PAYMENT_PAYABLE_COLLECTION, voidPayable } from "../payments/storage.js";
 import { billAmountCents, billDueDate, holdItemsForReimbursementPaidElsewhere, isBillItem, recordBillPaid, type PayeeRoute, type PayeeRoutes } from "./service.js";
 import type { PayeeScope } from "./payee-scope.js";
-import { asArray, asObject, cleanText, listPayrollLedgerEntries, readPayrollBatch, voidPayrollLedgerEntry, type JsonObject } from "./storage.js";
+import { asArray, asObject, cleanText, listAllPayrollLedgerEntries, readPayrollBatch, voidPayrollLedgerEntry, type JsonObject } from "./storage.js";
 
 type Payee = { type?: unknown; id?: unknown };
 export const PAYROLL_BILL_KIND = "contractor_payroll";
@@ -68,7 +68,7 @@ export async function paymentRoutes(orgId: string, payees: Payee[]): Promise<Pay
 
 /** Routes for everyone a run on this schedule could pay: the payees with open earnings on it, and those already in it. */
 export async function routesForSchedule(orgId: string, scheduleId: string, also: Payee[] = []) {
-  const entries = await listPayrollLedgerEntries(orgId, { schedule_id: scheduleId, open_only: true, limit: 5000 });
+  const entries = await listAllPayrollLedgerEntries(orgId, { schedule_id: scheduleId, open_only: true });
   return paymentRoutes(orgId, [...entries.map((entry) => asObject(entry.payee)), ...also]);
 }
 
@@ -215,7 +215,7 @@ async function reimbursementPayablesPaid(orgId: string, payableIds?: string[]) {
 }
 async function reimbursementEntriesFor(orgId: string, paid: Map<string, JsonObject>) {
   if (!paid.size) return [];
-  return (await listPayrollLedgerEntries(orgId, { kind: "reimbursement", state: "accrued", limit: 5000 }))
+  return (await listAllPayrollLedgerEntries(orgId, { kind: "reimbursement", state: "accrued" }))
     .filter((entry) => paid.has(cleanText(asObject(entry.metadata).payable_id)));
 }
 export async function settleReimbursementsPaidInPayables(orgId: string, options: { payableIds?: string[]; disbursement?: JsonObject } = {}) {

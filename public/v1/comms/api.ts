@@ -18,7 +18,7 @@ import {
   dispatchAutoReplyDraft,
   dismissAutoReplyDraft,
   orgCommsFeed,
-  orgCommsInbox,
+  orgCommsInboxPage,
   orgConversationDetail,
   projectChatConversations,
   projectCommsFeed,
@@ -445,7 +445,8 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     const ctx=await requirePlatformAuth(request, { orgId, permission: VIEW_PERMISSION, capability: "apps.comms" });
     return {
       ok: true,
-      conversations: await orgCommsInbox(orgId, {
+      ...await orgCommsInboxPage(orgId, {
+        before: getQuery(request.query, "before") || undefined,
         user_id:ctx.userId,
         snoozed:getQuery(request.query,'snoozed')==='true',
         branch_id:manageCalls(ctx)?undefined:ctx.branchId||"default",
