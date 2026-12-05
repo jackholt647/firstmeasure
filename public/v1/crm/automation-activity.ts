@@ -85,7 +85,11 @@ function runView(run: Run) {
     status: text(run.status) === "succeeded" ? (output.skipped === true ? "skipped" : "done") : text(run.status) === "failed" ? "failed" : "running",
     at: text(run.completed_at || run.created_at), error: text(run.error),
     message_id: text(message.id), message_status: text(message.status),
-    ...actionSummary(text(run.automation), input)
+    ...actionSummary(text(run.automation), input),
+    // The execution keeps the input as authored; what was actually sent or made is in its result.
+    ...(text(object(message.content).text) ? { text: clip(object(message.content).text) } : {}),
+    ...(text(object(message.content).subject) ? { subject: clip(object(message.content).subject, 160) } : {}),
+    ...(automationKind(run.automation) === "todo" && text(object(output.plan).title) ? { text: clip(object(output.plan).title, 160) } : {})
   };
 }
 
