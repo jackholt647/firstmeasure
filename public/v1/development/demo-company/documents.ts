@@ -1,8 +1,10 @@
 /**
  * Development-only: the demo company's documents as if its owner had finished the document setup (documents/setup.ts,
- * `applyDocumentSetup`, run as the owner for each kind): a Good / Better / Best roofing proposal in one style, an
- * invoice, a change order and a completion certificate, each its type's default and pinned in New document. Beside the
- * roofing proposal, a gutter estimate and a siding proposal, the company's own templates copied from the library's.
+ * `applyDocumentSetup`, run as the owner for each kind): one proposal ("Proposal", the setup's Good / Better / Best), an
+ * invoice, a change order and a completion certificate, each its type's default and pinned in New document. There is
+ * one proposal whatever the company's trades: what a proposal covers (roof, gutters, siding) is its `scope_pieces`,
+ * chosen for the job, never a second template. Companies built before this had a gutter estimate and a siding proposal
+ * beside it; running again archives them and takes their pins away.
  *
  * Payment schedule: 40% deposit at signing, 30% when work starts, 30% when it is done. It is the company's default
  * schedule (the proposal delivery defaults a generated proposal takes) and every proposal template's default, so a
@@ -14,7 +16,9 @@ import type { DemoTrades } from './profile.js';
 
 export const DEMO_THEME_ID = 'thm_clean';
 export const DEMO_SCHEDULE_LABEL = '40/30/30';
-export const DEMO_TEMPLATES = { gutters: 'tpl_demo_gutters_estimate', siding: 'tpl_demo_siding_proposal' } as const;
+export const DEMO_PROPOSAL_NAME = 'Proposal';
+/** The per-trade proposals earlier demo companies had; a run archives them and unpins them. */
+export const RETIRED_DEMO_TEMPLATES = ['tpl_demo_gutters_estimate', 'tpl_demo_siding_proposal'] as const;
 const KINDS = ['proposal', 'invoice', 'change_order', 'completion_certificate'] as const;
 const PROPOSAL_ANSWERS = { presentation: 'options', customer_changes: 'pick', detail: 'itemized', scope_write_up: true, proposal_kinds: 'retail' };
 
@@ -48,24 +52,7 @@ async function setTemplateDefaults(ctx: PlatformAuthContext, templateId: string,
   return true;
 }
 
-/** The company's own copy of a library template (a library refresh never changes it). */
-async function ownCopy(ctx: PlatformAuthContext, id: string, from: string, name: string, description: string) {
-  const storage = await import('../../documents/storage.js');
-  if (await storage.readDocumentTemplate(ctx.orgId, id).catch(() => null)) return false;
-  const base = await storage.readDocumentTemplate(ctx.orgId, from) as JsonObject;
-  const version = await storage.readDocumentTemplateVersion(ctx.orgId, from, Number(base.current_version || 0) || undefined) as JsonObject;
-  const { preset: _preset, preset_id: _presetId, library: _library, based_on_preset: _basedOn, default: _default, default_for_type: _forType, ...metadata } = object(base.metadata);
-  // The library template is a roofing one: its materials recipe builds a roof (a "Roof replacement" set from the
-  // shingles) when a proposal is signed. A gutter or siding job has no roof to build, so the copy leaves it out and the
-  // job's materials are listed for its own trade.
-  const definition = structuredClone(object(version.definition));
-  const program = object(definition.program);
-  if (program.deliverables !== undefined) { const { deliverables: _deliverables, ...rest } = program; definition.program = rest; }
-  await storage.createDocumentTemplate(ctx.orgId, { id, name, description, document_type: text(base.document_type) || 'proposal', tags: base.tags || [], status: 'active', definition, metadata: { ...metadata, demo_company: true, based_on: from } }, ctx);
-  return true;
-}
-
-export async function installDemoDocuments(ctx: PlatformAuthContext, trades: DemoTrades) {
+export async function installDemoDocuments(ctx: PlatformAuthContext, _trades: DemoTrades) {
   const { initializePublication } = await import('../../platform/publication/bootstrap.js');
   const { userPublicationContext } = await import('../../platform/publication/context.js');
   const { applyDocumentSetup, setupTemplateId } = await import('../../documents/setup.js');
@@ -80,22 +67,18 @@ export async function installDemoDocuments(ctx: PlatformAuthContext, trades: Dem
     await applyDocumentSetup(pctx, ctx, { document_kind: kind, theme_id: DEMO_THEME_ID, ...(kind === 'proposal' ? PROPOSAL_ANSWERS : {}) });
   }
   const rows = await demoScheduleRows();
-  const templates: { proposal: Partial<Record<'roofing' | 'gutters' | 'siding', string>>; invoice: string; change_order: string; completion_certificate: string } = {
-    proposal: {}, invoice: setupTemplateId('invoice'), change_order: setupTemplateId('change_order'), completion_certificate: setupTemplateId('completion_certificate')
-  };
-  if (trades.roofing) templates.proposal.roofing = setupTemplateId('proposal');
-  if (trades.gutters) {
-    await ownCopy(ctx, DEMO_TEMPLATES.gutters, 'tpl_instant_roofing_gutters', 'Gutters · Estimate', 'Seamless gutters and downspouts on their own or with a roof: removal, new gutters, guards as an option.');
-    templates.proposal.gutters = DEMO_TEMPLATES.gutters;
+  const templates = { proposal: setupTemplateId('proposal'), invoice: setupTemplateId('invoice'), change_order: setupTemplateId('change_order'), completion_certificate: setupTemplateId('completion_certificate') };
+  const storage = await import('../../documents/storage.js');
+  // Named plainly: the one proposal, whatever the job is.
+  const proposal = await storage.readDocumentTemplate(ctx.orgId, templates.proposal) as JsonObject;
+  if (text(proposal.name) !== DEMO_PROPOSAL_NAME) await storage.patchDocumentTemplate(ctx.orgId, templates.proposal, { name: DEMO_PROPOSAL_NAME }, ctx);
+  // It starts with the company's schedule.
+  await setTemplateDefaults(ctx, templates.proposal, { payment_schedule: rows });
+  // An earlier build's per-trade proposals go: archived (documents made from them keep them) and unpinned.
+  for (const id of RETIRED_DEMO_TEMPLATES) {
+    const old = await storage.readDocumentTemplate(ctx.orgId, id).catch(() => null) as JsonObject | null;
+    if (old && object(old.metadata).demo_company === true && text(old.status) !== 'archived') await storage.archiveDocumentTemplate(ctx.orgId, id, ctx);
   }
-  if (trades.siding) {
-    await ownCopy(ctx, DEMO_TEMPLATES.siding, 'tpl_instant_roofing_detailed', 'Siding · Itemized proposal', 'Every siding line priced from the wall measurements and the price book: siding, wrap, trim, soffit and fascia.');
-    templates.proposal.siding = DEMO_TEMPLATES.siding;
-  }
-  // Every proposal template starts with the company's schedule. The Good / Better / Best proposal is the default even
-  // with roofing off (a gutter or siding company still has a proposal of its type), so it gets it too.
-  for (const id of new Set([setupTemplateId('proposal'), ...Object.values(templates.proposal)])) await setTemplateDefaults(ctx, id, { payment_schedule: rows });
-  if (templates.proposal.siding) await setTemplateDefaults(ctx, templates.proposal.siding, { show_line_prices: true });
   // The company's default schedule (what the proposal flow asks once and keeps).
   const delivery = object(object(await readBranchModule(ctx.orgId, 'default', 'proposal_delivery').catch(() => null))?.data);
   if (!same(delivery.payment_schedule, rows)) {
@@ -106,9 +89,8 @@ export async function installDemoDocuments(ctx: PlatformAuthContext, trades: Dem
   if (sending.send_include_pdf !== true || sending.send_include_portal !== true) {
     await saveBranchModule(ctx.orgId, 'default', 'document_settings', { data: { ...sending, send_include_pdf: true, send_include_portal: true } }, { replace: true });
   }
-  // The trade proposals are pinned in New document beside the setup's own.
   const pins = (await readPinnedTemplateIds(ctx.orgId)) ?? DEFAULT_PINNED_TEMPLATE_IDS;
-  const wanted = [...new Set([...pins.slice(0, 1), ...[templates.proposal.gutters, templates.proposal.siding].filter((id): id is string => !!id), ...pins.slice(1)])];
+  const wanted = pins.filter(id => !(RETIRED_DEMO_TEMPLATES as readonly string[]).includes(id));
   if (!same(wanted, pins)) await savePinnedTemplateIds(ctx.orgId, wanted);
   return { templates, paymentSchedule: rows };
 }

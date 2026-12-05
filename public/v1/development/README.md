@@ -169,14 +169,16 @@ other board off. Sales' Signed stage starts each trade's board the job has
 (`scopes.activateTemplate.v1` bindings with a condition on the project's tags),
 so a roof-and-gutters job is on both. Trades
 (`roofing`, `gutters`, `siding`, all on unless `false`) drop their
-subcontractors, price book items and proposal templates when off.
+subcontractors and price book items when off.
 
 Settings are what finishing each setup writes, through its own writer: the
 price book setup (GAF and Owens Corning, Northeast) plus the company's prices and
 gutter and siding items, pay sheets per group and subcontractor, the document
-setup for proposal (Good / Better / Best, `thm_clean`), invoice, change order and
-completion certificate, gutter and siding proposals of its own, a 40 / 30 / 30
-schedule as the proposal delivery default and every proposal template's default,
+setup for proposal (Good / Better / Best, `thm_clean`, named "Proposal"), invoice,
+change order and completion certificate, a 40 / 30 / 30 schedule as the proposal
+delivery default and the proposal's default. There is one proposal for every
+trade: a job's proposal covers its trades through `scope_pieces`, never another
+template (an earlier build's gutter and siding proposals are archived and unpinned),
 invoice and tax settings, the checklists setup's roofing
 picks and three stats views (Sales, Production, Money). The people come from
 `roofing-people.ts` with a smaller company definition (`seedPeopleCompany`).

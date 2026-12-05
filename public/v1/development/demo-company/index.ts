@@ -56,7 +56,8 @@ export type DemoCompany = {
   boardRootId: string;
   lostColumnId: string;
   stages: Record<DemoStageKey, string>;
-  templates: { proposal: Partial<Record<DemoTrade, string>>; invoice: string; change_order: string; completion_certificate: string };
+  /** One proposal for every trade: what a proposal covers is its scope pieces, not its template. */
+  templates: { proposal: string; invoice: string; change_order: string; completion_certificate: string };
   pricebook: Record<DemoTrade, Record<string, string>>;
   paymentSchedule: JsonObject[];
   paySheets: string[];

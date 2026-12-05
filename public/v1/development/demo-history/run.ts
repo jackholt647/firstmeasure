@@ -109,7 +109,7 @@ class HistoryRun {
   counts: Record<string, number> = {};
   failures: Record<string, { count: number; first: string }> = {};
   private personas = new Map<string, PlatformAuthContext>();
-  private templates: Partial<Record<Trade, string>> = {};
+  private proposalTemplate = '';
   private stageIds: Partial<Record<StageKey, string>> = {};
   private photos: Buffer[] = [];
   private invitations = new Map<string, string>();
@@ -134,17 +134,16 @@ class HistoryRun {
     // Generating materials and pricing work orders read published data (the price book, the measurements): this
     // process registers the providers as a web process does at startup.
     (await import('../../platform/publication/bootstrap.js')).initializePublication();
-    // Templates: the company's proposal templates per trade, else the library's roofing pack.
-    this.templates = { ...this.company.templates.proposal };
-    if (!this.templates.roofing) {
+    // The company's one proposal template, else the library's itemized roofing proposal.
+    this.proposalTemplate = this.company.templates.proposal || '';
+    if (!this.proposalTemplate) {
       const { ensureDefaultDocumentAssets } = await import('../../documents/library-copies.js');
       await this.step('templates', () => ensureDefaultDocumentAssets(this.org, this.ctx, { refresh: false }));
       const { listDocuments } = await import('../../platform/storage.js');
       const ids = (await listDocuments(this.org, 'document_templates')).map(t => text(t.id));
       const fallback = ids.find(id => id === 'tpl_instant_roofing_detailed') || ids.find(id => id.startsWith('tpl_instant_roofing_')) || '';
-      for (const trade of ['roofing', 'gutters', 'siding'] as Trade[]) this.templates[trade] ||= fallback;
+      this.proposalTemplate = fallback;
     }
-    for (const trade of ['gutters', 'siding'] as Trade[]) this.templates[trade] ||= this.templates.roofing;
     // Stages: the company's keys, else the board's stages in order.
     this.stageIds = { ...this.company.stages };
     if (!Object.keys(this.stageIds).length && this.company.boardId) {
@@ -592,8 +591,7 @@ class HistoryRun {
   async proposal(plan: ProjectPlan, projectId: string, rep: string, name: string) {
     const { createDocumentInstance, sendDocument } = await import('../../documents/service.js');
     const ctx = await this.persona(rep);
-    const main = plan.trades.includes('roofing') ? 'roofing' : plan.trades[0]!;
-    const template = this.templates[main] || this.templates.roofing;
+    const template = this.proposalTemplate;
     if (!template) throw new Error('No proposal template.');
     const id = demoId(this.org, `${plan.key}:proposal`);
     const { readDocumentInstance } = await import('../../documents/storage.js');
@@ -609,7 +607,7 @@ class HistoryRun {
     // Replacements use the template's own deposit schedule (40 / 30 / 30); a repair is due when done.
     const schedule = plan.kind === 'repair' ? [{ id: 'full_1', label: 'Due on completion', kind: 'percent', percent: 100, payment_kind: 'final', due_rule: 'project_completion' }]
       : this.company.paymentSchedule;
-    await createDocumentInstance(this.org, projectId, { id, document_type: 'proposal', template_id: template, title: `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`, params: { scope_items: items, payment_schedule: schedule }, metadata: { demo_history: true } }, ctx, { createOnly: true });
+    await createDocumentInstance(this.org, projectId, { id, document_type: 'proposal', template_id: template, title: `${plan.kind === 'repair' ? 'Repair' : 'Proposal'} — ${street(plan)}`, params: { scope_items: items, ...(plan.kind === 'repair' ? {} : { scope_pieces: plan.trades.map(trade => SCOPE_PIECES[trade]) }), payment_schedule: schedule }, metadata: { demo_history: true } }, ctx, { createOnly: true });
     // Out to the customer with no portal link and no PDF: the history sends nothing.
     const sent = await sendDocument(this.org, id, { recipients: [{ name, email: plan.customer.email, role: 'customer', signer_id: 'customer' }], include_portal: false, include_pdf: false,
       // Expiry on the real clock: the platform's signing sweep runs on it and would expire a backdated one at once.
@@ -1063,6 +1061,15 @@ export function workingHours(at: number, zone: string) {
 
 const SOURCE_LABELS: Record<string, string> = { referral: 'Referral', google: 'Google', website: 'Website form', canvass: 'Door knocking', angi: 'Angi', facebook: 'Facebook', storm: 'Storm / insurance', yard_sign: 'Yard sign', repeat: 'Repeat customer' };
 
+/**
+ * What a proposal covers, as the proposal flow records it (`params.scope_pieces`): the company has one proposal, and a
+ * job's trades are its pieces, never a different template.
+ */
+const SCOPE_PIECES: Record<Trade, JsonObject> = {
+  roofing: { id: 'piece_roof_replacement', template_id: 'roof_replacement', variant: 'options', name: 'Roof Replacement' },
+  gutters: { id: 'piece_gutters', template_id: 'gutters', name: 'Gutter Replacement' },
+  siding: { id: 'piece_siding_replacement', template_id: 'siding_replacement', name: 'Siding Replacement' }
+};
 const PRICEBOOK_KEYS: Record<Trade, string[]> = { roofing: ['gaf_hd', 'gaf_uhdz', 'owens_duration'], gutters: ['demo_gutter_6in', 'gutter_replace'], siding: ['siding_panel', 'demo_siding_fiber_cement'] };
 
 /** A punch list: the company's customer punch list default (Checklist settings). */

@@ -116,15 +116,21 @@ test("a fully set up roofing company: two departments, a Sales board and a board
 
   // ---- Documents: the setup's templates are each type's default; proposals start at 40 / 30 / 30.
   const docs = await import("../documents/storage.js");
-  const proposal = await docs.readDocumentTemplate(org, company.templates.proposal.roofing!) as any;
+  const proposal = await docs.readDocumentTemplate(org, company.templates.proposal) as any;
   assert.equal(proposal.metadata.default_for_type, true);
+  // One proposal, named plainly, pinned once: what a job's proposal covers is its scope pieces, not a second template.
+  assert.equal(proposal.name, "Proposal");
+  const { readPinnedTemplateIds } = await import("../documents/settings.js");
+  const pinned = (await readPinnedTemplateIds(org))!;
+  const kinds = await Promise.all(pinned.map(async (id) => String(((await docs.readDocumentTemplate(org, id).catch(() => ({}))) as any).document_type || "")));
+  assert.deepEqual(pinned.filter((_, i) => kinds[i] === "proposal"), [company.templates.proposal], JSON.stringify(pinned));
+  const { RETIRED_DEMO_TEMPLATES } = await import("../development/demo-company/documents.js");
+  for (const id of RETIRED_DEMO_TEMPLATES) assert.equal(await docs.readDocumentTemplate(org, id).catch(() => null), null, `${id} is not made`);
   assert.equal(proposal.metadata.document_setup.theme_id, "thm_clean");
   for (const id of [company.templates.invoice, company.templates.change_order, company.templates.completion_certificate]) assert.ok(await docs.readDocumentTemplate(org, id));
   assert.deepEqual(company.paymentSchedule.map((row: any) => row.percent), [40, 30, 30]);
-  for (const id of Object.values(company.templates.proposal)) {
-    const version = await docs.readDocumentTemplateVersion(org, id!) as any;
-    assert.deepEqual(version.definition.params.payment_schedule.default.map((row: any) => row.percent), [40, 30, 30], id);
-  }
+  const version = await docs.readDocumentTemplateVersion(org, company.templates.proposal) as any;
+  assert.deepEqual(version.definition.params.payment_schedule.default.map((row: any) => row.percent), [40, 30, 30]);
   const { readProposalDelivery } = await import("../documents/proposal-delivery.js");
   assert.deepEqual((await readProposalDelivery(org)).payment_schedule!.map((row: any) => row.percent), [40, 30, 30]);
 
@@ -179,6 +185,15 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   assert.deepEqual(again, company);
   assert.deepEqual(await appsAndCapabilities(org), configured);
   assert.equal((await (await import("../labor/pay-sheets.js")).listPaySheets(org)).length, 7);
+
+  // ---- A company built before there was one proposal: its gutter and siding proposals are archived and unpinned.
+  const current = await docs.readDocumentTemplateVersion(org, company.templates.proposal) as any;
+  for (const id of RETIRED_DEMO_TEMPLATES) await docs.createDocumentTemplate(org, { id, name: id, document_type: "proposal", status: "active", definition: current.definition, metadata: { demo_company: true } }, ctx);
+  const settings = await import("../documents/settings.js");
+  await settings.savePinnedTemplateIds(org, [pinned[0]!, ...RETIRED_DEMO_TEMPLATES, ...pinned.slice(1)]);
+  await demoCompany(ctx, {});
+  assert.deepEqual(await settings.readPinnedTemplateIds(org), pinned, "the extra proposals are unpinned");
+  for (const id of RETIRED_DEMO_TEMPLATES) assert.equal(((await docs.readDocumentTemplate(org, id)) as any).status, "archived", id);
 });
 
 test("trades turned off leave out their subcontractors, price book items and proposals", async () => {
@@ -189,12 +204,12 @@ test("trades turned off leave out their subcontractors, price book items and pro
   assert.deepEqual(company.productionBoards, { roofing: "demo_roofing" });
   assert.deepEqual((await (await import("../appointments/setup.js")).readAppointmentSetup(ctx.orgId)).kinds.map((kind: any) => kind.id), ["sales", "roof_installation", "roof_repair"], "only the roofing appointments");
   assert.deepEqual(company.pricebook.gutters, {});
-  assert.deepEqual(Object.keys(company.templates.proposal), ["roofing"]);
+  assert.equal(company.templates.proposal, "tpl_setup_proposal");
   assert.equal(company.crews.length, 3);
 
   const ctx2 = await launch("Demo company, siding only");
   const siding = await demoCompany(ctx2, { trades: { roofing: false, gutters: false } });
   assert.equal(siding.crews.length, 0);
   assert.equal(siding.subs.siding.length, 2);
-  assert.deepEqual(Object.keys(siding.templates.proposal), ["siding"]);
+  assert.equal(siding.templates.proposal, "tpl_setup_proposal", "a siding company has the same one proposal");
 });
