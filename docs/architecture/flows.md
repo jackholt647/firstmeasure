@@ -755,7 +755,7 @@ in it, the agent asks how it can help, once (`agentic_flow_reopen`, never stacke
 - **Renders** (on any reply): `{ type: "agentic_widget", widget, open?: true, inline?: true, title?, rows?: [{ label,
   value }], note? }`. `open` shows the widget on the other side (adding it to the header); `inline` draws the compact
   card in the message. `agentic_flow_show` makes one; `agentic_flow_reply_options` sets the suggested replies and the
-  composer's placeholder (`reply_options`, as GP-310).
+  composer's placeholder (`reply_options`, as GP-310; the same helper as every agent's `suggest_replies`, GP-553).
 - **Canned answers** (GP-315): a tap on an opening reply that a domain answers itself skips the model, as the
   calculations editor's do (the proposal's roof types generate the proposal at once).
 - **Answers from the data** (GP-356): a setup's taps and finished questions never wait for the model. When a domain has

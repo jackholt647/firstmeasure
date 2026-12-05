@@ -30,6 +30,7 @@
 import { createHash } from "node:crypto";
 import { appendAgentMessage, getAgentsDatabase } from "../agents/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
+import { replyOptions } from "../agents/reply-options.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
@@ -746,17 +747,8 @@ export async function pushNextRender(run: AgentRun, to = "") {
   run.renders.push({ type: "agentic_flow_next", flow: next.id, ...(next.label ? { label: next.label.slice(0, 120) } : {}) });
   return next;
 }
-/** The reply's suggested replies and the composer's placeholder (the `reply_options` render, GP-310). */
-export function replyOptions(run: AgentRun, replies: string[], placeholder: string, options: { onRight?: boolean; title?: string; prompt?: string } = {}) {
-  const earlier = run.renders.findIndex((render) => render.type === "reply_options");
-  if (earlier >= 0) run.renders.splice(earlier, 1);
-  // Replies a tool keeps under this reply (a changed document's Undo, documents/agent-turn.ts) stay last, within the four.
-  const extra = (Array.isArray(run.scratch.extraReplies) ? run.scratch.extraReplies : []).map((entry) => cleanText(entry)).filter(Boolean);
-  const suggested = [...replies.map((entry) => entry.slice(0, 60)).filter((entry) => entry && !extra.includes(entry)).slice(0, options.onRight ? 4 : 4 - extra.length), ...(options.onRight ? [] : extra)].slice(0, 4);
-  // `onRight`: the workspace shows them as options on the widget side instead of chips (GP-317); a tap still says them.
-  run.renders.push({ type: "reply_options", ...(placeholder ? { composer_placeholder: placeholder.slice(0, 80) } : {}), ...(suggested.length ? { suggested_replies: suggested } : {}),
-    ...(options.onRight && suggested.length ? { display: "widget", ...(options.title ? { title: options.title.slice(0, 40) } : {}), ...(options.prompt ? { prompt: options.prompt.slice(0, 200) } : {}) } : {}) });
-}
+/** The reply's suggested replies and the composer's placeholder: the one `reply_options` render, shared by every agent (GP-553). */
+export { replyOptions };
 
 /*
  * Sub-workflows (GP-393): small reusable flows that a tool's answer hands the agent when something its work needs is not

@@ -1,6 +1,7 @@
 import { assertAgentWakeupLease } from "./wakeups.js";
 import { invokeAgentAction, agentRuntimeTools } from "../platform/publication/agent-actions.js";
 import { platformAgentTools, platformAgentInstructions } from "./platform_tools.js";
+import { SUGGEST_REPLIES_TOOL, suggestRepliesInstructions } from "./reply-options.js";
 import { validateJson } from "../platform/publication/validation.js";
 // The shared agent runtime: ONE implementation of the OpenAI Responses tool
 // loop (history replay, function-call parsing, per-tool permission gates,
@@ -50,13 +51,20 @@ const REPORT_RESULT_TOOL: AgentTool = {
   execute: () => ({ acknowledged: true })
 };
 
-function declaredTools(definition: AgentDefinition, run: AgentRun): AgentTool[] {
+/** `conversation`: a turn in a thread with a person, who can tap suggested replies (GP-553); every agent offers them there. */
+function declaredTools(definition: AgentDefinition, run: AgentRun, conversation = false): AgentTool[] {
   const local = typeof definition.tools === "function" ? definition.tools(run) : definition.tools;
   const tools = run.ctx && definition.platformTools !== false ? [...local, ...platformAgentTools] : local;
-  const withReport = definition.loop?.reportResult === false
-    ? tools
-    : [...tools.filter((tool) => tool.name !== "report_result"), REPORT_RESULT_TOOL];
-  return definition.allowTool ? withReport.filter((tool) => tool.name === "report_result" || definition.allowTool!(run, tool.name)) : withReport;
+  const replies = conversation && run.ctx ? [SUGGEST_REPLIES_TOOL] : [];
+  const own = definition.loop?.reportResult === false;
+  const withReport = [...tools.filter((tool) => (own || tool.name !== "report_result") && tool.name !== SUGGEST_REPLIES_TOOL.name), ...replies, ...(own ? [] : [REPORT_RESULT_TOOL])];
+  const always = new Set(["report_result", SUGGEST_REPLIES_TOOL.name]);
+  return definition.allowTool ? withReport.filter((tool) => always.has(tool.name) || definition.allowTool!(run, tool.name)) : withReport;
+}
+
+/** The system prompt: the agent's own, then the shared platform rules, then suggested replies in a conversation (GP-553). */
+async function systemPrompt(definition: AgentDefinition, run: AgentRun, conversation = false) {
+  return `${await definition.systemPrompt(run)}${run.ctx && definition.platformTools !== false ? `\n\n${platformAgentInstructions}` : ""}${conversation && run.ctx ? `\n\n${suggestRepliesInstructions}` : ""}`;
 }
 
 function openAIToolDeclarations(tools: AgentTool[]) {
@@ -280,6 +288,8 @@ export type AgentTurnInput = {
   turnNote?: string;
   /** Extra tools for this turn only (e.g. channel-context tools). */
   extraTools?: AgentTool[];
+  /** false where the reply is posted as plain text with nothing to tap (a team channel): no suggested replies (GP-553). */
+  suggestedReplies?: boolean;
   /** Stops the turn between steps when aborted; the caller decides what the conversation then says. */
   signal?: AbortSignal;
 };
@@ -375,7 +385,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
 
   // A conversation whose canned answers come first prepares the prompt's context only for the model (GP-356).
   if (presetFirst && definition.prepare) await definition.prepare(run);
-  const tools = [...declaredTools(definition, run), ...(turn.extraTools ?? [])];
+  const tools = [...declaredTools(definition, run, turn.suggestedReplies !== false), ...(turn.extraTools ?? [])];
 
   const history = (await listAgentMessages(agentId, turn.orgId, turn.threadId, { limit: loop.historyLimit ?? 40 }))
     .map((message) => asObject(message))
@@ -393,7 +403,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
   }
 
   const conversation: JsonObject[] = [
-    { role: "system", content: `${await definition.systemPrompt(run)}${run.ctx && definition.platformTools !== false ? `\n\n${platformAgentInstructions}` : ""}` },
+    { role: "system", content: await systemPrompt(definition, run, turn.suggestedReplies !== false) },
     ...history
   ];
 
@@ -556,7 +566,7 @@ export async function runAgentOnce(agentId: string, input: AgentOnceInput) {
   const tools = [...declaredTools(definition, run), ...(input.extraTools ?? [])];
   const loop = definition.loop ?? {};
   const conversation: JsonObject[] = [
-    { role: "system", content: `${await definition.systemPrompt(run)}${run.ctx && definition.platformTools !== false ? `\n\n${platformAgentInstructions}` : ""}` },
+    { role: "system", content: await systemPrompt(definition, run) },
     ...input.messages.map((message) => ({ role: cleanText(message.role) || "user", content: String(message.content ?? "") }))
   ];
 
