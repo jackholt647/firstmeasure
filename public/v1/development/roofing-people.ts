@@ -649,16 +649,21 @@ async function seedPay(orgId: string, roleId: (role: string) => string, people: 
   }
   const from = PAY_FROM;
   const span = { effective_from: from, note: PAY_NOTE };
+  // Commission and piece rate are only set up while the organization offers them (payroll/pay-kinds.ts); otherwise
+  // salespeople keep their salary or hours and outside companies are given no pay plan.
+  const { isCapabilityEnabled } = await import('../platform/capabilities.js');
+  const commission = await isCapabilityEnabled(orgId, 'payroll.commissions');
+  const pieceRate = await isCapabilityEnabled(orgId, 'payroll.piece_rate');
   const entriesFor = (pay: Pay) => [
     ...(pay.hourly ? [{ kind: 'plan', plan_id: 'hourly_staff', ...span }, { kind: 'override', rule_id: 'hourly_time_clock', params: { rate_cents: pay.hourly * 100 }, ...span }] : []),
     ...(pay.salary ? [{ kind: 'plan', plan_id: 'salaried', ...span }, { kind: 'override', rule_id: 'salary', params: { annual_cents: pay.salary * 100 }, ...span }] : []),
-    ...(pay.sales || pay.estimator ? [{ kind: 'plan', plan_id: 'estimator', ...span }] : []),
-    ...(pay.estimator ? ['estimator_commission_sold', 'estimator_commission_completed'].map((rule) => ({ kind: 'override', rule_id: rule, params: { rate_bps: pay.estimator }, ...span })) : []),
-    ...(pay.booking ? [{ kind: 'plan', plan_id: 'inside_sales', ...span }, { kind: 'override', rule_id: 'inside_sales_booking', params: { amount_cents: pay.booking * 100 }, ...span }] : [])
+    ...(commission && (pay.sales || pay.estimator) ? [{ kind: 'plan', plan_id: 'estimator', ...span }] : []),
+    ...(commission && pay.estimator ? ['estimator_commission_sold', 'estimator_commission_completed'].map((rule) => ({ kind: 'override', rule_id: rule, params: { rate_bps: pay.estimator }, ...span })) : []),
+    ...(commission && pay.booking ? [{ kind: 'plan', plan_id: 'inside_sales', ...span }, { kind: 'override', rule_id: 'inside_sales_booking', params: { amount_cents: pay.booking * 100 }, ...span }] : [])
   ];
   const schedulesFor = (pay: Pay) => [
     { effective_from: from, earning_kind: '*', schedule_id: pay.salary ? 'sample_semi_monthly' : 'sample_weekly_friday', note: PAY_NOTE },
-    ...(pay.sales || pay.estimator || pay.booking ? [{ effective_from: from, earning_kind: 'commission', schedule_id: 'sample_monthly_commission', note: PAY_NOTE }] : [])
+    ...(commission && (pay.sales || pay.estimator || pay.booking) ? [{ effective_from: from, earning_kind: 'commission', schedule_id: 'sample_monthly_commission', note: PAY_NOTE }] : [])
   ];
   // Written by this generator when every entry and schedule choice carries its note and every distribution setting
   // starts on its date. Anything someone changed is theirs and is left alone.
@@ -675,7 +680,7 @@ async function seedPay(orgId: string, roleId: (role: string) => string, people: 
   };
   for (const [role, pay] of Object.entries(ROLE_PAY)) await saveDefault({ type: 'role', id: roleId(role) }, { entries: entriesFor(pay), schedules: schedulesFor(pay) });
   for (const [type, split] of Object.entries(GROUP_SPLIT)) await saveDefault({ type: 'group_type', id: type }, { entries: [], distribution: [{ effective_from: from, mode: 'split', ...split }] });
-  for (const type of COMPANY_PAY) await saveDefault({ type: 'company_type', id: type }, { entries: [{ kind: 'plan', plan_id: 'labor_by_commitment', ...span }], schedules: [{ effective_from: from, earning_kind: '*', schedule_id: 'sample_weekly_friday', note: PAY_NOTE }] });
+  for (const type of COMPANY_PAY) await saveDefault({ type: 'company_type', id: type }, { entries: pieceRate ? [{ kind: 'plan', plan_id: 'labor_by_commitment', ...span }] : [], schedules: [{ effective_from: from, earning_kind: '*', schedule_id: 'sample_weekly_friday', note: PAY_NOTE }] });
   for (const [key, pay] of Object.entries(company.ownPay)) {
     const userId = people.get(key);
     if (!userId) continue;

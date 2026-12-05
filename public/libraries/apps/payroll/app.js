@@ -76,6 +76,23 @@
   function hours(seconds){ const total = Math.max(0, Math.round(num(seconds) / 60)); return `${Math.floor(total / 60)}h ${String(total % 60).padStart(2, '0')}m`; }
   const localInput = (value) => { const date = new Date(clean(value)); if (!Number.isFinite(date.getTime())) return ''; const pad = (n) => String(n).padStart(2, '0'); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`; };
   const payeeKey = (payee) => `${clean(payee?.type)}:${clean(payee?.id)}`;
+  // Timesheets extensions (docs/architecture/timesheets.md, "Extending"): another library adds buttons to each shift's
+  // actions and views beside the shift list, without editing this file. `rowActions(shift, { all })` returns
+  // [{ id, label, icon, tooltip, run(shift, { orgId, anchor }) }]; a view is { id, label, icon, mount(host, data) }
+  // returning { update(data), destroy() }, where data is { orgId, from, through, person, shifts }. The view's host
+  // element is kept across redraws, so what it drew (a map) survives them; it gets update() instead.
+  const timesheetExtensions = { rowActions:[], views:[] };
+  window.FirstMatePayrollTimesheets = {
+    extend(extension = {}){
+      if (typeof extension.rowActions === 'function') timesheetExtensions.rowActions.push(extension.rowActions);
+      for (const view of arr(extension.views)) if (clean(view?.id) && clean(view.id) !== 'shifts' && typeof view.mount === 'function' && !timesheetExtensions.views.some((known) => known.id === view.id)) timesheetExtensions.views.push(view);
+      document.dispatchEvent(new CustomEvent('firstmate:payroll-timesheets-extended'));
+    }
+  };
+  const shiftExtensionActions = (shift, all) => timesheetExtensions.rowActions.flatMap((list) => { try { return arr(list(shift, { all })).filter((action) => clean(action?.id) && clean(action?.label)); } catch (_) { return []; } });
+
+  // Names only, for people who cannot read the vocabulary (it is payroll management's): what kinds are offered always
+  // comes from pay_rule_vocabulary.
   const KIND_FALLBACK = { hourly:'Hourly', salary:'Salary', piece_rate:'Piece rate', commission:'Commission', reimbursement:'Reimbursement', adjustment:'Adjustment', clawback:'Clawback', off_cycle:'Paid outside a pay run', other:'Other' };
   const PAYEE_TYPES = { organization_user:'Person', resource_group:'Group', organization_connection:'Company' };
 
@@ -251,7 +268,7 @@
       .fmp-steps.fmp-steps-inset{margin:12px 14px;align-items:center}
       .fmp-week .pp-btn{height:34px;padding:0 10px}
       .fmp-week .fmp-week-label{min-width:150px;font-weight:650;font-variant-numeric:tabular-nums}
-      .fmp-warn-text{color:var(--pp-warn);font-weight:650}
+      .fmp-ext-view{min-height:320px}.fmp-warn-text{color:var(--pp-warn);font-weight:650}
       .fmp-sub-line{display:block;color:var(--pp-muted);font-size:11px;font-weight:500}
       .fmp-table tr.fmp-selected td{background:var(--pp-soft);box-shadow:inset 0 -1px 0 var(--pp-line)}
       .fmp-table tr.fmp-selected td:first-child{box-shadow:inset 3px 0 0 var(--pp-accent)}
@@ -415,7 +432,7 @@
       data:{}, errors:{}, loading:false, busy:false, destroyed:false, token:0,
       branch:clean(context.params?.branch_ids),
       structure:null, vocabulary:null, rules:null, directory:null, settings:null,
-      ts:{ ...twoWeeks(today), ...(clean(context.params?.from) ? { from:clean(context.params.from) } : {}), ...(clean(context.params?.through) ? { through:clean(context.params.through) } : {}), status:'pending', search:'', person:'' },
+      ts:{ ...twoWeeks(today), ...(clean(context.params?.from) ? { from:clean(context.params.from) } : {}), ...(clean(context.params?.through) ? { through:clean(context.params.through) } : {}), status:'pending', search:'', person:'', view:'shifts' },
       reports:{ from:addDays(today, -30), through:today },
       payeeSearch:'', projected:null,
       // A widget may ask for its own dates; the tab looks two months ahead.
@@ -424,6 +441,23 @@
     const can = (id) => allows(id, context);
     const branchArgs = () => (state.branch ? { branch_ids:state.branch } : {});
     let settingsHandle = null;
+    // A Timesheets view another library added (FirstMatePayrollTimesheets.extend): its host is kept across redraws.
+    let extView = { id:'', host:null, handle:null };
+    function dropExtensionView(){ try { extView.handle?.destroy?.(); } catch (_) {} extView = { id:'', host:null, handle:null }; }
+    function placeExtensionView(){
+      const slot = root.querySelector('[data-ts-ext-view]');
+      const view = slot ? timesheetExtensions.views.find((known) => known.id === state.ts.view) : null;
+      if (!view) { if (extView.id) dropExtensionView(); return; }
+      const scoped = shiftsInScope();
+      const data = { orgId:state.orgId, from:state.ts.from, through:state.ts.through, person:state.ts.person, shifts:state.ts.person ? scoped.filter((shift) => clean(shift.user_id || shift.user?.id) === state.ts.person) : scoped };
+      if (extView.id === view.id && extView.host) { slot.replaceWith(extView.host); try { extView.handle?.update?.(data); } catch (_) {} return; }
+      dropExtensionView();
+      const host = document.createElement('div');
+      host.className = 'fmp-ext-view';
+      slot.replaceWith(host);
+      extView = { id:view.id, host, handle:null };
+      try { extView.handle = view.mount(host, data) || null; } catch (_) { host.innerHTML = `<div class="fmp-state">${esc(t('ts_view_failed', 'This view could not be shown.'))}</div>`; }
+    }
 
     function rerenderModal(){ openModal?.refresh?.(); }
     let openModal = null;
@@ -1213,7 +1247,10 @@
       const where = (shift) => { const location = obj(shift.clock_in_location); if (location.status !== 'captured') return `<span class="fmp-muted"${tip(t('no_location_tip', 'No location was recorded when they clocked in.'))}><i class="fas fa-location-crosshairs"></i></span>`; const meters = num(location.distance_to_project_meters); return location.distance_to_project_meters === undefined || location.distance_to_project_meters === null ? '' : `<span class="${meters > 300 ? 'fmp-reason' : 'fmp-muted'}"${tip(meters > 300 ? t('ts_far_tip', 'They clocked in this far from the project. Check the shift before approving it.') : t('distance_tip', 'How far from the project they clocked in.'))}>${meters > 300 ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`}</span>`; };
       const pendingClosed = shown.filter((shift) => statusOfShift(shift) === 'pending' && clean(shift.status) === 'closed');
       const personColumn = all && !state.ts.person;
-      const columns = [...(personColumn ? [{ label:t('person', 'Person') }] : []), { label:t('day', 'Day') }, { label:t('in_out', 'In \u2013 out') }, { label:t('break', 'Break'), cls:'num' }, { label:t('worked', 'Worked'), cls:'num' }, { label:t('project', 'Project') }, { label:t('where', 'Where') }, { label:t('status', 'Status') }, ...(all ? [{ label:'', cls:'act' }] : [])];
+      const extActions = (shift) => shiftExtensionActions(shift, all).map((action) => `<button type="button" class="pp-btn quiet" data-ts-ext-action="${esc(action.id)}" data-ts-ext-shift="${esc(shift.id)}"${action.tooltip ? tip(clean(action.tooltip)) : ''}>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(action.label)}</button>`).join('');
+      const actionsColumn = all || shown.some((shift) => shiftExtensionActions(shift, all).length);
+      const extView = state.ts.view !== 'shifts' ? timesheetExtensions.views.find((view) => view.id === state.ts.view) : null;
+      const columns = [...(personColumn ? [{ label:t('person', 'Person') }] : []), { label:t('day', 'Day') }, { label:t('in_out', 'In \u2013 out') }, { label:t('break', 'Break'), cls:'num' }, { label:t('worked', 'Worked'), cls:'num' }, { label:t('project', 'Project') }, { label:t('where', 'Where') }, { label:t('status', 'Status') }, ...(actionsColumn ? [{ label:'', cls:'act' }] : [])];
       const body = shown.map((shift) => `<tr data-shift="${esc(shift.id)}">
         ${personColumn ? td(nameCell(clean(shift.user?.name) || clean(shift.user_id), clean(shift.manager_note)), t('person', 'Person'), 'lead') : ''}
         ${td(personColumn ? esc(dateLabel(shift.clocked_in_at, { weekday:true })) : nameCell(dateLabel(shift.clocked_in_at, { weekday:true }), clean(shift.manager_note)), t('day', 'Day'), personColumn ? '' : 'lead')}
@@ -1223,7 +1260,7 @@
         ${td(esc(clean(shift.project?.title) || '\u2014'), t('project', 'Project'))}
         ${td(where(shift), t('where', 'Where'))}
         ${td(statusPill(shift), t('status', 'Status'))}
-        ${all ? td(clean(shift.status) === 'closed' ? [statusOfShift(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOfShift(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : '', '', 'act') : ''}
+        ${actionsColumn ? td((all && clean(shift.status) === 'closed' ? [statusOfShift(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOfShift(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : '') + extActions(shift), '', 'act') : ''}
       </tr>`);
       const workedTotal = shown.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0);
       const person = state.ts.person ? peopleOf(scoped).find((entry) => entry.id === state.ts.person) : null;
@@ -1242,11 +1279,12 @@
         ${all ? peopleCard(scoped) : ''}
         ${card({ id:'timesheets', title, tooltip:all ? t('timesheets_tip', 'Approving, fixing or rejecting a shift changes the time clock; each person\u2019s pay rules price approved hours at the next earnings refresh. A change to a shift already paid comes out as a correction.') : t('your_timesheets_tip', 'Your clocked shifts and whether each was approved.'), count:`${shown.length} \u00b7 ${hours(workedTotal)}`,
           actions:[
+            timesheetExtensions.views.length ? `<div class="pp-seg" role="group" aria-label="${esc(t('ts_view', 'View'))}">${[{ id:'shifts', label:t('ts_list', 'List'), icon:'fa-list' }, ...timesheetExtensions.views].map((view) => `<button type="button" data-ts-view="${esc(view.id)}" aria-pressed="${(extView ? extView.id : 'shifts') === view.id}">${view.icon ? `<i class="fas ${esc(view.icon)}" aria-hidden="true"></i> ` : ''}${esc(clean(view.label) || view.id)}</button>`).join('')}</div>` : '',
             person ? `<button type="button" class="pp-btn quiet" data-ts-person-clear><i class="fas fa-xmark" aria-hidden="true"></i>${esc(t('ts_everyone', 'Everyone'))}</button>` : '',
             `<div class="pp-seg" role="group" aria-label="${esc(t('show', 'Show'))}">${segments.map(([id, label]) => `<button type="button" data-ts-status="${esc(id)}" aria-pressed="${state.ts.status === id}">${esc(label)}${id !== 'all' && counts[id] ? ` <span class="pp-seg-count">${counts[id]}</span>` : ''}</button>`).join('')}</div>`,
             all && pendingClosed.length && state.ts.status === 'pending' ? button('timesheets.approve', context, { label:t('approve_all_shown', 'Approve all {count} shown', { count:pendingClosed.length }), icon:'fa-check-double', attrs:'data-ts-approve-all' }) : ''
           ].join(''),
-          body:table(columns, body, { empty:state.errors.timesheets || t('no_shifts', 'No shifts in these dates.'), label:t('timesheets', 'Timesheets') }) })}`;
+          body:extView ? '<div class="fmp-ext-view" data-ts-ext-view></div>' : table(columns, body, { empty:state.errors.timesheets || t('no_shifts', 'No shifts in these dates.'), label:t('timesheets', 'Timesheets') }) })}`;
     }
 
     // -- Earnings (payees) --
@@ -1304,7 +1342,9 @@
     // it draws (`panel`), how to draw the list it returns to (`list`), what a preview reads (`previewArgs`: a pay run, or
     // dates; null while there is nothing to preview) and which templates it starts from (`templates`).
     const DATED_ROWS = ['earning', 'reimbursement'];
-    const EARNING_KINDS = ['hourly', 'salary', 'piece_rate', 'commission', 'reimbursement', 'adjustment', 'clawback'];
+    // The kinds a report can filter on are the ones the organization offers (pay_rule_vocabulary: commission and piece
+    // rate are switches), plus any a saved template already names, so switching a kind off never empties a filter unseen.
+    const earningKinds = (chosen) => { const offered = arr(obj(state.vocabulary).schedule_earning_kinds).filter((kind) => kind !== '*'); return [...offered, ...[...(chosen || [])].filter((kind) => !offered.includes(kind))]; };
     // Which kinds of row a column source can fill. Older catalogs said only `pay_item` for pay item sources.
     const sourceAllows = (source, rows) => Array.isArray(source?.rows) ? source.rows.includes(rows) : source?.rows === 'pay_item' ? rows === 'pay_item' : !DATED_ROWS.includes(rows) || source?.id === 'fixed';
     function templateEditor(options){
@@ -1353,7 +1393,7 @@
           ${rows === 'pay_item' ? editorField(t('pay_items', 'Pay items'), kit().select({ value:clean(definition.pay_items) || 'by_kind', options:[{ value:'by_kind', label:t('items_by_kind', 'Each kind of pay') }, { value:'work_and_reimbursement', label:t('items_work', 'Work and reimbursements') }], label:t('pay_items', 'Pay items'), attrs:'data-tpl="pay_items"' }), t('pay_items_tip', 'Each kind of pay (hourly, salary, ... and what was taken off), or two lines: the work and the reimbursements, as bills usually are.')) : ''}
           ${editorField(t('order', 'Order'), kit().select({ value:clean(definition.sort) || (dated ? 'none' : 'name'), options:[...(dated ? [{ value:'none', label:t('by_date', 'As recorded') }] : []), { value:'name', label:t('by_name', 'By name') }, { value:'last_name', label:t('by_last_name', 'By last name') }], label:t('order', 'Order'), attrs:'data-tpl="sort"' }))}
           ${editorField(t('grouping', 'Grouping'), kit().select({ value:clean(definition.group) || 'section', options:[{ value:'section', label:t('group_section', 'Employees, contractors, bills') }, { value:'none', label:t('group_none', 'Everyone together') }], label:t('grouping', 'Grouping'), attrs:'data-tpl="group"' }))}
-          ${dated && rows === 'earning' ? `<div class="pp-field wide" role="group" aria-label="${esc(t('kinds_in_report', 'Which earnings'))}"><span${tip(t('kinds_in_report_tip', 'Only these kinds of earning; every kind when none is chosen.'))}>${esc(t('kinds_in_report', 'Which earnings'))}</span><div class="pp-choice-run">${EARNING_KINDS.map((id) => `<button type="button" class="pp-choice" data-tpl-kind="${id}" aria-pressed="${kinds.has(id)}">${esc(kindLabel(id))}</button>`).join('')}</div></div>
+          ${dated && rows === 'earning' ? `<div class="pp-field wide" role="group" aria-label="${esc(t('kinds_in_report', 'Which earnings'))}"><span${tip(t('kinds_in_report_tip', 'Only these kinds of earning; every kind when none is chosen.'))}>${esc(t('kinds_in_report', 'Which earnings'))}</span><div class="pp-choice-run">${earningKinds(kinds).map((id) => `<button type="button" class="pp-choice" data-tpl-kind="${id}" aria-pressed="${kinds.has(id)}">${esc(kindLabel(id))}</button>`).join('')}</div></div>
             ${editorField(t('forecasts', 'Forecasts'), kit().select({ value:definition.include_projected ? 'yes' : 'no', options:[{ value:'no', label:t('earned_only', 'Earned only') }, { value:'yes', label:t('with_forecasts', 'With forecasts and held corrections') }], label:t('forecasts', 'Forecasts'), attrs:'data-tpl="include_projected"' }))}` : ''}
           ${dated ? editorField(t('totals', 'Totals'), kit().select({ value:clean(definition.totals) === 'grand' ? 'grand' : 'none', options:[{ value:'none', label:t('totals_none', 'No total rows') }, { value:'grand', label:t('totals_grand', 'A total at the end') }], label:t('totals', 'Totals'), attrs:'data-tpl="totals"' })) : ''}
           ${rows === 'person' ? editorField(t('totals', 'Totals'), kit().select({ value:clean(definition.totals) || 'none', options:[{ value:'none', label:t('totals_none', 'No total rows') }, { value:'grand', label:t('totals_grand', 'A total at the end') }, ...(clean(definition.group) !== 'none' ? [{ value:'sections', label:t('totals_sections', 'A total per group and at the end') }] : [])], label:t('totals', 'Totals'), attrs:'data-tpl="totals"' })) : ''}
@@ -1445,7 +1485,7 @@
       const definition = copy.draft?.definition, columns = arr(definition?.columns);
       if (event.target.closest('[data-tpl-back]')) { stopEditing(); return true; }
       const kind = event.target.closest('[data-tpl-kind]');
-      if (kind) { editDefinition((value) => { const set = new Set(arr(value.kinds)); if (set.has(kind.dataset.tplKind)) set.delete(kind.dataset.tplKind); else set.add(kind.dataset.tplKind); value.kinds = EARNING_KINDS.filter((id) => set.has(id)); if (!value.kinds.length) delete value.kinds; }, true); return true; }
+      if (kind) { editDefinition((value) => { const set = new Set(arr(value.kinds)); if (set.has(kind.dataset.tplKind)) set.delete(kind.dataset.tplKind); else set.add(kind.dataset.tplKind); value.kinds = earningKinds(set).filter((id) => set.has(id)); if (!value.kinds.length) delete value.kinds; }, true); return true; }
       const people = event.target.closest('[data-tpl-people]');
       if (people) { editDefinition((value) => { const set = new Set(arr(value.people)); if (set.has(people.dataset.tplPeople)) { if (set.size > 1) set.delete(people.dataset.tplPeople); } else set.add(people.dataset.tplPeople); value.people = SECTIONS.map(([id]) => id).filter((id) => set.has(id)); }, true); return true; }
       const move = (from, to) => editDefinition(() => { const [column] = columns.splice(from, 1); columns.splice(to, 0, column); }, true);
@@ -1577,6 +1617,7 @@
       const draw = { upcoming:upcomingView, review:reviewView, timesheets:timesheetsView, payees:payeesView, history:historyView, exports:reportsView, approvals:approvalsView }[view];
       const focus = document.activeElement && root.contains(document.activeElement) ? (document.activeElement.matches('input[type="search"]') ? document.activeElement.dataset : null) : null;
       root.innerHTML = `<div class="pp fmp" data-payroll-view="${esc(view)}"><div class="fmp-wrap">${state.loading && !loaded ? `<div class="fmp-state" role="status">${esc(t('loading', 'Loading\u2026'))}</div>` : draw()}</div></div>`;
+      placeExtensionView();
       if (focus) { const input = root.querySelector(Object.keys(focus).map((key) => `[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`).join('')); if (input) { input.focus(); input.setSelectionRange?.(input.value.length, input.value.length); } }
     }
 
@@ -1589,7 +1630,9 @@
         ...arr(directory.resource_groups).map((group) => ({ value:`resource_group:${group.id}`, label:clean(group.name) || group.id })),
         ...arr(directory.connections).map((company) => ({ value:`organization_connection:${company.id}`, label:clean(company.name) || company.id }))
       ].sort((a, b) => a.label.localeCompare(b.label));
-      const kinds = (arr(obj(state.vocabulary).earning_kinds).length ? arr(state.vocabulary.earning_kinds) : ['hourly', 'salary', 'piece_rate', 'commission', 'reimbursement', 'adjustment']).map((kind) => ({ value:kind, label:kindLabel(kind) }));
+      // Only the kinds the organization offers (pay_rule_vocabulary); there is no second list here.
+      if (state.vocabulary === null || !arr(obj(state.vocabulary).earning_kinds).length) state.vocabulary = await Promise.resolve(window.PayrollAPI?.pay?.vocabulary?.(state.orgId)).catch(() => ({})) || {};
+      const kinds = arr(obj(state.vocabulary).earning_kinds).map((kind) => ({ value:kind, label:kindLabel(kind) }));
       const values = await kit().form(anchor, {
         title:t('record_payment', 'Record a payment made outside a pay run'), submitLabel:t('record', 'Record'),
         fields:[
@@ -1653,6 +1696,15 @@
       if (run) { const occurrence = findOccurrence(run.dataset.run); if (occurrence) openRun({ key:run.dataset.run, occurrence, batch:occurrence.batch }); return; }
       const history = event.target.closest('[data-batch]');
       if (history) { const batch = arr(state.data.batches).find((item) => item.id === history.dataset.batch); if (batch) openRun({ batch, fromHistory:true, occurrence:null }); return; }
+      const tsView = event.target.closest('[data-ts-view]');
+      if (tsView) { state.ts.view = clean(tsView.dataset.tsView) || 'shifts'; render(); return; }
+      const extAction = event.target.closest('[data-ts-ext-action]');
+      if (extAction) {
+        const shift = shiftsInScope().find((row) => clean(row.id) === clean(extAction.dataset.tsExtShift));
+        const action = shift ? shiftExtensionActions(shift, can('timesheets.all')).find((item) => item.id === extAction.dataset.tsExtAction) : null;
+        if (action && typeof action.run === 'function') { try { await action.run(shift, { orgId:state.orgId, anchor:extAction }); } catch (error) { toast(t('ts_action_failed', 'That did not work'), clean(error?.message), false); } }
+        return;
+      }
       const week = event.target.closest('[data-ts-week]');
       if (week) {
         const step = num(week.dataset.tsWeek);
@@ -1830,6 +1882,8 @@
     // A widget is refreshed by the widget runtime when payroll changes; a view mounted on its own listens itself.
     let active = true;
     const onUpdated = () => { if (active && state.view !== 'settings') load({ silent:true }); };
+    const onExtended = () => { if (!state.destroyed && state.view === 'timesheets') render(); };
+    document.addEventListener('firstmate:payroll-timesheets-extended', onExtended);
     if (context.params?.widget !== true) window.addEventListener('fm:payroll:updated', onUpdated);
     if (['exports', 'upcoming', 'history'].includes(state.view)) window.PayrollAPI?.artifacts?.catalog?.(state.orgId).then((result) => { state.data.catalog = arr(result?.exports); }).catch(() => {});
     // A link from elsewhere (People, Compensation) names a payee in the route: open their Why once this view is up.
@@ -1859,6 +1913,8 @@
         unrouteWhy?.();
         state.destroyed = true; state.token++;
         window.removeEventListener('fm:payroll:updated', onUpdated);
+        document.removeEventListener('firstmate:payroll-timesheets-extended', onExtended);
+        dropExtensionView();
         settingsHandle?.destroy?.();
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKeydown);

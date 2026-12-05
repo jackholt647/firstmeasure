@@ -893,6 +893,20 @@ const definitions: CapabilityDefinition[] = [
     description: "Crew members can view their own payout history.",
   },
   {
+    key: "payroll.commissions",
+    kind: "feature",
+    parent: "apps.payroll",
+    label: "Commission Pay",
+    description: "Commission is a kind of pay Payroll offers: in pay rules, schedules, exports and payments made outside a pay run. Off hides the choice; rules already paying commission keep paying."
+  },
+  {
+    key: "payroll.piece_rate",
+    kind: "feature",
+    parent: "apps.payroll",
+    label: "Piece-rate Pay",
+    description: "Piece rate is a kind of pay Payroll offers: in pay rules, schedules, exports and payments made outside a pay run. Off hides the choice; rules already paying piece rate keep paying."
+  },
+  {
     key: "crew.time_clock",
     kind: "feature",
     parent: "apps.crew",

@@ -24,6 +24,7 @@ import {
   PAY_PARAMETER_TYPES, PAY_PERIODS, PAY_SCHEDULE_EARNING_KINDS, PAY_VOCABULARY_LABELS, payDefaultSaveSchema, payLayersFor, payPlanSaveSchema, payRuleSaveSchema, paySetupSaveSchema, paySplitRuleSaveSchema, readPayDefault, readPaySetup, resolvePaySchedule,
   savePayDefault, savePayPlan, savePayRule, savePaySetup, savePaySplitRule, scheduleChoiceOn, type PayDefaultSubject
 } from "./pay-rules.js";
+import { offeredPayKinds, offeredScheduleKinds, payKindSwitches, payKindsSetSchema, setPayKinds } from "./pay-kinds.js";
 import { paySourceExports } from "./pay-sources.js";
 import { assertPayeeManageable, payeeScope } from "./payee-scope.js";
 import { listPayrollSchedules } from "./storage.js";
@@ -201,9 +202,11 @@ export function payRuleExports(): Record<string, DataExport> {
     my_projected_earnings: { description: `The signed-in user's own projected earnings: their own rules, and their share of a group's when the group's pay is split among its members. ${PROJECTION}`, schema: loose, schemaVersion: "1", access: ownProjection,
       read: async (ctx) => { const value = await projectUserEarnings(ctx.organizationId, ctx.auth!.userId); return { value, revision: revision(value), provenance: { domain: "payroll", payeeUserId: ctx.auth!.userId } }; },
       authorizeSnapshot: (ctx, _ref, result) => { if ((result.provenance as Json | undefined)?.payeeUserId !== ctx.auth?.userId) throw forbidden("payroll_snapshot_subject", "These projected earnings belong to another user."); } },
-    pay_rule_vocabulary: { description: "The fixed words a pay rule editor offers, so no screen keeps its own copy: `operators` (the shared condition operators: id, label, the kind of value each takes and what it means), `parameter_types`, `earning_kinds`, `schedule_earning_kinds`, `periods`, `default_subjects`, and under `labels` what each earning kind, parameter type and period is called.", schema: loose, schemaVersion: "1", access: manage,
-      read: async () => {
-        const value = { operators: CONDITION_OPERATORS, parameter_types: PAY_PARAMETER_TYPES, earning_kinds: PAY_SCHEDULE_EARNING_KINDS.filter((kind) => kind !== "*" && kind !== "clawback"), schedule_earning_kinds: PAY_SCHEDULE_EARNING_KINDS, periods: PAY_PERIODS, default_subjects: PAY_DEFAULT_SUBJECTS, labels: PAY_VOCABULARY_LABELS };
+    pay_rule_vocabulary: { description: "The fixed words a pay rule editor offers, so no screen keeps its own copy: `operators` (the shared condition operators: id, label, the kind of value each takes and what it means), `parameter_types`, `earning_kinds` and `schedule_earning_kinds` (only the kinds the organization offers: commission and piece rate are switches), `pay_kinds` (each switch, whether it is on and the rules still paying its kind), `periods`, `default_subjects`, and under `labels` what each earning kind, parameter type and period is called.", schema: loose, schemaVersion: "1", access: manage,
+      read: async (ctx) => {
+        // Only the kinds this organization offers: commission and piece rate are switches (payroll/pay-kinds.ts).
+        // `labels` still names every kind, so earnings of a kind switched off later still read properly.
+        const value = { operators: CONDITION_OPERATORS, parameter_types: PAY_PARAMETER_TYPES, earning_kinds: await offeredPayKinds(ctx.organizationId), schedule_earning_kinds: await offeredScheduleKinds(ctx.organizationId), pay_kinds: await payKindSwitches(ctx.organizationId), periods: PAY_PERIODS, default_subjects: PAY_DEFAULT_SUBJECTS, labels: PAY_VOCABULARY_LABELS };
         return { value, revision: revision(value) };
       } }
   };
@@ -218,6 +221,8 @@ export function registerPayRuleActions() {
   });
   const archive = z.object({ id: z.string().min(1).max(120), expected_revision: z.number().int().nonnegative().optional() }).strict();
   const changes = "Returns the payees it reaches (`payee_count`), and for each one it would change the earnings that would come to a different amount (`change_cents` each and in total), how many of those have already been in a pay run and would be held for review (`held_count`), and anything it would leave unresolved. Differences already waiting for the next refresh for other reasons are not counted. Nothing is saved or posted. Each difference also says when it would be paid: the pay schedule (`schedule_id`, `schedule_name`) and the pay date it lands on (`pay_date`; blank while it is held for review).";
+  add("payroll.payKinds.set", "Turn commission pay or piece-rate pay on or off for the organization. Off only stops offering that kind (in pay rules, schedules, exports and payments made outside a pay run); rules already paying it keep paying, and the answer lists them under `rules_paying`. Read pay_rule_vocabulary `pay_kinds` for where each stands.", payKindsSetSchema, "write",
+    (ctx, _target, value) => setPayKinds(ctx, value));
   add("payroll.payRule.save", "Create a pay rule or add a version of one. A version applies to earnings from its effective_from date; a past date backdates it. Read pay_rules first for the shape and existing versions, pay_rule_sources for the collections an input can select from and pay_rule_vocabulary for condition operators and parameter types.", payRuleSaveSchema, "write",
     (ctx, _target, value) => savePayRule(ctx.organizationId, value, actor(ctx)));
   add("payroll.payRule.preview", `Work out what saving this version of a pay rule would change across everyone the rule pays, without changing anything. Takes exactly what payroll.payRule.save takes. ${changes}`, payRuleSaveSchema, "read",

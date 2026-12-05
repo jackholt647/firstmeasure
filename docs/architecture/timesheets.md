@@ -46,7 +46,8 @@ as "any one of these":
   organization's pay default.
 
 Everything else in Payroll (pay runs, approvals, exports, payables) still needs
-`apps.payroll`.
+`apps.payroll`. Which kinds of pay Payroll offers (commission and piece rate are
+switches) is in [pay rules, Kinds of pay offered](pay-rules.md#kinds-of-pay-offered).
 
 ## What hours are worth
 
@@ -84,9 +85,27 @@ after a refresh and a re-read; if the amount moved, it stops and says so.
 With Payroll's pay runs on, hours are paid in pay runs and the screen only
 shows what is owed and links there.
 
+## Extending
+
+Another library adds to the Timesheets view without editing it, through
+`window.FirstMatePayrollTimesheets.extend({ rowActions, views })` (defined at
+the top of `apps/payroll/app.js`):
+
+- `rowActions(shift, { all })` returns buttons for a shift's actions column:
+  `[{ id, label, icon, tooltip, run(shift, { orgId, anchor }) }]`. The column
+  appears for anyone a library gives an action to, not only managers.
+- `views` are shown beside the list (a List / ... switch in the shift card):
+  `{ id, label, icon, mount(host, data) }` returning `{ update(data), destroy() }`,
+  with `data` = `{ orgId, from, through, person, shifts }`. The view's host is
+  kept across redraws, so what it draws survives them and gets `update()`.
+
+Extending is not a way to change who may see or do something: a library's
+action is checked on the server like any other.
+
 ## Tests
 
-`public/v1/tests/timesheets-app.test.ts` runs the Timesheets-only setup end to
+`public/v1/tests/pay-kinds.test.ts` covers the commission and piece-rate
+switches. `public/v1/tests/timesheets-app.test.ts` runs the Timesheets-only setup end to
 end (list, rate, schedule, approve, mark paid, a correction, an unresolved
 rate, and each gate closing). Run it with `tests/app-experience.test.ts`,
 `tests/access-gates.test.ts`, `tests/pay-rules.test.ts` and
