@@ -76,6 +76,7 @@
       .inv-heading>i{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:var(--primary,#d93025);color:#fff}
       .inv-heading h1{margin:0;font-size:26px;line-height:36px;font-weight:1000;letter-spacing:-.3px}
       .inv-mobile-title{display:none}
+      .inv-embedded .inv-heading{display:none}
       .inv-actions{display:flex;align-items:center;gap:10px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
       /* GP-60: the view switch is My Projects' (.v-view-switch): one bordered group, the chosen view tinted in the primary colour. */
       .inv-switch{flex-shrink:0;display:flex;border:1px solid #d0d5dd;border-radius:10px;overflow:hidden;background:#fff}
@@ -241,6 +242,10 @@
     if (!root) return { destroy(){} };
     injectStyles();
 
+    // GP-532: Financials hosts this app as its Invoices view. params.routeHome is where its route lives there
+    // ({ tab:'financials', financialView:'invoices' }); params.embedded leaves out the title, under Financials' header.
+    const routeHome = Object.keys(object(context.params?.routeHome)).length ? object(context.params.routeHome) : { tab:'invoices' };
+    const atHome = (value) => Object.entries(routeHome).every(([key, expected]) => clean(value?.[key]) === clean(expected));
     const route = Portal.navigation?.read?.() || {};
     const state = {
       orgId:clean(context.orgId, context.currentUser?.organization_id, window.__APP?.userOrgId, window.__APP?.orgId),
@@ -258,7 +263,7 @@
       active:false,
       paymentsReadiness:null,
       projects:null,
-      openInvoiceId:clean(route.tab) === 'invoices' ? clean(route.invoice) : ''
+      openInvoiceId:atHome(route) ? clean(route.invoice) : ''
     };
     let shade = null;
     // The invoice open in the document viewer (GP-69), with the id it shows.
@@ -269,7 +274,7 @@
 
     function routePatch(patch, history = 'replace'){
       if (Portal.navigation?.applying) return;
-      Portal.navigation?.[history === 'push' ? 'push' : 'replace']?.({ tab:'invoices', ...patch }, {
+      Portal.navigation?.[history === 'push' ? 'push' : 'replace']?.({ ...routeHome, ...patch }, {
         source:'invoices-tab', ownedKeys:['invoicesView', 'invoicesStatus', 'invoice']
       });
     }
@@ -940,7 +945,7 @@
       const current = views.find(([key]) => key === state.view) || views[0];
       const shownCount = state.view === 'needs_invoicing' ? state.uninvoiced.length : visibleInvoices().length;
       const canCreate = canCreateInvoices();
-      return `<div class="inv-shell">
+      return `<div class="inv-shell${context.params?.embedded ? ' inv-embedded' : ''}">
         <header class="inv-top" data-app-header>
           <div class="inv-heading"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i><h1>${String(esc(Portal.terminology?.get?.('invoices.portal_tab', 'Invoices') || 'Invoices'))}</h1></div>
           <span class="inv-mobile-title">${String(esc(current[2]))} · ${String(shownCount)}</span>
@@ -986,7 +991,7 @@
       priority:415,
       immediate:true,
       apply(nextRoute){
-        if (nextRoute.tab !== 'invoices') return;
+        if (!atHome(nextRoute)) return;
         const nextView = VIEWS.includes(clean(nextRoute.invoicesView)) ? clean(nextRoute.invoicesView) : 'outstanding';
         const nextFilter = clean(nextRoute.invoicesStatus);
         const nextInvoice = clean(nextRoute.invoice);

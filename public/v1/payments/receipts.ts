@@ -803,14 +803,19 @@ export async function reextractReceipt(orgId: string, receiptId: string, ctx: Pl
  * project after the caller has performed assignment-scoped authorization.
  * Keeping this mutation in the receipt domain preserves the receipt revision,
  * evidence history, project document reference, and attribution suggestions.
+ * GP-532: Financials › Receipts assigns receipts uploaded without a project the
+ * same way (`from: "office"`, a project manager); a receipt already on another
+ * project is never moved.
  */
 export async function associateReceiptWithProject(
   orgId: string,
   receiptId: string,
   projectId: string,
   ctx: PlatformAuthContext,
-  metadataValue: JsonObject = {}
+  metadataValue: JsonObject = {},
+  options: { from?: "field" | "office" } = {}
 ) {
+  const office = options.from === "office";
   const current = await readReceipt(orgId, receiptId);
   if (cleanText(current.status) === "void") throw conflict("receipt_voided", "A voided receipt cannot be associated with a project.");
   const existingProjectId = cleanText(current.project_id);
@@ -824,7 +829,7 @@ export async function associateReceiptWithProject(
       kind: "project",
       id: projectId,
       role: "material_evidence",
-      verification: { status: "verified", method: "assigned_project_access" },
+      verification: { status: "verified", method: office ? "manager_access" : "assigned_project_access" },
       metadata: asObject(metadataValue)
     });
   }
@@ -859,7 +864,7 @@ export async function associateReceiptWithProject(
     metadata: {
       ...asObject(current.metadata),
       ...asObject(metadataValue),
-      associated_from_field_at: nowIso()
+      [office ? "associated_at" : "associated_from_field_at"]: nowIso()
     }
   }, Number(current.revision || 0));
   return receiptView(saved);
