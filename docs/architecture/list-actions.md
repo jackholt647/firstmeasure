@@ -266,6 +266,38 @@ Run `tests/list-messaging.test.ts` and `tests/list-messaging-browser.test.mjs` (
 `CHROME_PATH`) in `public/v1` for changes here, and `tests/phone-marketing.test.ts` for
 changes to the broadcast engine.
 
+||||||| 40f5ca034
+
+## My Projects (`public/libraries/apps/projects/selection.js`)
+
+Tiles and List have a checkbox on every project: shown on hover, all shown once one
+is checked, the checked ones outlined. Shift-click takes the range from the last one
+checked, Esc clears, and on a phone a long press (450 ms, as in Photos) starts
+selecting. A click anywhere else on a tile or row still opens the project. What is
+checked is kept by project id, so it survives another page, a sort or a background
+refresh, and is dropped when the view, the search or a filter changes. Nothing is
+drawn on the Map, and Stages has no checkboxes.
+
+While anything is checked the **selection dock** floats over the panel. It is the slot
+`projects.selection.dock` ([slots](slots.md)): the count with **Select all** (every
+project the current filter matches, read whole when the view draws one page) and
+**Clear**, then `FirstMateListActions.bar` for the surface `projects.selection`,
+told of each change with `update()` and how many actions fit the panel (`inline`).
+The dock has the one count and Clear; the library's own are hidden inside it.
+
+In Stages each stage's header has `FirstMateListActions.button` (surface
+`projects.stage`, `variant: "icon"`) at its top right, with scope
+`{ kind: "stage", template_id: <the board's id, which is its scope template>, stage_id }`.
+Its `subjects` are every project in the column under the current filters, read when
+an action runs. A board's New leads column is a stage (`stage_id: "__new_leads"`);
+No stage and No board are not and get no button.
+
+Subjects are `{ type: "project", project_id, contact_id? }` with the project's
+primary contact when the list knows it. After an action runs (`onDone`) the app
+reads its projects and boards again as a background refresh. The viewer's part is
+four calls (`projectSelectionController`, `stageActionInfo`); run
+`tests/projects-selection-browser.test.mjs` in `public/v1` for changes here.
+
 ## Who owns what (2026-12-04 build)
 
 | Session | Owns |
