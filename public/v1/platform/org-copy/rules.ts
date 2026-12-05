@@ -96,6 +96,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   // Contacts, CRM, stats.
   ...group(copy(), ["contacts", "contact_points", "contact_branches", "contact_links", "contact_merges", "contact_duplicates", "crm_views", "crm_view_prefs", "crm_source_spend", "crm_results", "crm_call_lists", "crm_call_list_entries", "crm_call_entry_sources", "stats_projects", "stats_sync_state", "stats_views", "stats_events", "stats_agent_threads", "stats_agent_messages"]),
   stats_query_cache: { copy: "skip", why: WHY.cache },
+  stats_records: { copy: "skip", why: WHY.cache },
+  stats_record_state: { copy: "skip", why: WHY.cache },
 
   // Channels and messages.
   ...group(copy(), ["channels", "channel_members", "messages", "message_revisions", "message_reactions", "message_attachments", "message_translations", "message_mentions", "messages_fts", "saved_items", "channel_read_state", "channel_read_operations", "channel_thread_subscriptions", "channel_attention_items", "channel_scheduled_messages", "channel_message_reminders", "channel_tabs", "channel_resource_folders", "channel_resource_refs", "channel_sidebar_sections", "channel_sidebar_items", "channel_user_preferences", "channel_drafts"]),

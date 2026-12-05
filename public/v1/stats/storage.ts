@@ -58,7 +58,8 @@ export function getStatsDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeStatsDatabase();
-  database = openSqlStore({ id: "stats", filename: nextPath, initialize: initializeSchema });
+  // Raise schemaVersion with every table or column change, or Postgres hosts never run the new initialize.
+  database = openSqlStore({ id: "stats", filename: nextPath, schemaVersion: 2, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -155,6 +156,48 @@ async function initializeSchema(db: SqlStore) {
       PRIMARY KEY (organization_id, id)
     );
 
+    -- GP-538: every other store the stats read (schedule events and their assignees, payments, documents, labor,
+    -- time clock, ...), one row per record in generic columns; record-kinds.ts says what each column holds per kind.
+    CREATE TABLE IF NOT EXISTS stats_records (
+      organization_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      project_id TEXT NOT NULL DEFAULT '',
+      branch_id TEXT NOT NULL DEFAULT 'default',
+      type TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT '',
+      subject_kind TEXT NOT NULL DEFAULT '',
+      subject_id TEXT NOT NULL DEFAULT '',
+      subject_label TEXT NOT NULL DEFAULT '',
+      subject_type TEXT NOT NULL DEFAULT '',
+      user_id TEXT NOT NULL DEFAULT '',
+      contact_id TEXT NOT NULL DEFAULT '',
+      contact_label TEXT NOT NULL DEFAULT '',
+      label TEXT NOT NULL DEFAULT '',
+      amount_cents BIGINT NOT NULL DEFAULT 0,
+      quantity DOUBLE PRECISION,
+      duration_minutes DOUBLE PRECISION,
+      occurred_at TEXT,
+      ended_at TEXT,
+      second_at TEXT,
+      attrs_json TEXT NOT NULL DEFAULT '{}',
+      PRIMARY KEY (organization_id, kind, record_id)
+    );
+    CREATE INDEX IF NOT EXISTS stats_records_time_idx ON stats_records(organization_id, kind, occurred_at);
+    CREATE INDEX IF NOT EXISTS stats_records_subject_idx ON stats_records(organization_id, kind, subject_id);
+    CREATE INDEX IF NOT EXISTS stats_records_project_idx ON stats_records(organization_id, project_id);
+
+    -- What each kind's rows were last built from (a digest), so an unchanged kind is never rewritten.
+    CREATE TABLE IF NOT EXISTS stats_record_state (
+      organization_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      digest TEXT NOT NULL DEFAULT '',
+      row_count INTEGER NOT NULL DEFAULT 0,
+      error TEXT NOT NULL DEFAULT '',
+      refreshed_at TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (organization_id, kind)
+    );
+
     CREATE TABLE IF NOT EXISTS stats_agent_threads (
       id TEXT PRIMARY KEY,
       organization_id TEXT NOT NULL,
@@ -179,6 +222,18 @@ async function initializeSchema(db: SqlStore) {
     );
     CREATE INDEX IF NOT EXISTS stats_agent_messages_thread_idx ON stats_agent_messages(thread_id, created_at);
   `));
+  // GP-538: project columns added after the table first shipped.
+  const added: Array<[string, string]> = [
+    ["city", "TEXT NOT NULL DEFAULT ''"], ["state", "TEXT NOT NULL DEFAULT ''"], ["postal_code", "TEXT NOT NULL DEFAULT ''"],
+    ["contact_id", "TEXT NOT NULL DEFAULT ''"], ["contact_name", "TEXT NOT NULL DEFAULT ''"],
+    ["event_count", "INTEGER NOT NULL DEFAULT 0"], ["schedule_count", "INTEGER NOT NULL DEFAULT 0"]
+  ];
+  if (db.isPostgres) {
+    for (const [column, type] of added) (await db.exec(`ALTER TABLE stats_projects ADD COLUMN IF NOT EXISTS ${column} ${type}`));
+  } else {
+    const existing = new Set((await db.prepare("PRAGMA table_info(stats_projects)").all()).map((row) => cleanText(asObject(row).name)));
+    for (const [column, type] of added) if (!existing.has(column)) (await db.exec(`ALTER TABLE stats_projects ADD COLUMN ${column} ${type}`));
+  }
 }
 
 // ── Sync state ─────────────────────────────────────────────────────────────
@@ -239,8 +294,9 @@ export async function upsertProjectFact(fact: JsonObject) {
       organization_id, project_id, branch_id, title, status, source, template_id, template_title,
       stage_key, stage_title, primary_user_id, assigned_user_ids_json, created_at, sold_at, completed_at,
       canceled_at, updated_at, contract_cents, collected_cents, outstanding_cents, projected_expenses_cents,
-      expenses_cents, projected_profit_cents, profit_cents, attrs_json, computed_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      expenses_cents, projected_profit_cents, profit_cents, attrs_json, computed_at,
+      city, state, postal_code, contact_id, contact_name, event_count, schedule_count
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(organization_id, project_id) DO UPDATE SET
       branch_id=excluded.branch_id, title=excluded.title, status=excluded.status, source=excluded.source,
       template_id=excluded.template_id, template_title=excluded.template_title, stage_key=excluded.stage_key,
@@ -250,7 +306,9 @@ export async function upsertProjectFact(fact: JsonObject) {
       updated_at=excluded.updated_at, contract_cents=excluded.contract_cents, collected_cents=excluded.collected_cents,
       outstanding_cents=excluded.outstanding_cents, projected_expenses_cents=excluded.projected_expenses_cents,
       expenses_cents=excluded.expenses_cents, projected_profit_cents=excluded.projected_profit_cents,
-      profit_cents=excluded.profit_cents, attrs_json=excluded.attrs_json, computed_at=excluded.computed_at`)
+      profit_cents=excluded.profit_cents, attrs_json=excluded.attrs_json, computed_at=excluded.computed_at,
+      city=excluded.city, state=excluded.state, postal_code=excluded.postal_code, contact_id=excluded.contact_id,
+      contact_name=excluded.contact_name, event_count=excluded.event_count, schedule_count=excluded.schedule_count`)
     .run(
       cleanText(fact.organization_id), cleanText(fact.project_id), cleanText(fact.branch_id || "default") || "default",
       cleanText(fact.title), cleanText(fact.status || "open") || "open", cleanText(fact.source),
@@ -261,8 +319,116 @@ export async function upsertProjectFact(fact: JsonObject) {
       Math.round(Number(fact.contract_cents) || 0), Math.round(Number(fact.collected_cents) || 0),
       Math.round(Number(fact.outstanding_cents) || 0), Math.round(Number(fact.projected_expenses_cents) || 0),
       Math.round(Number(fact.expenses_cents) || 0), Math.round(Number(fact.projected_profit_cents) || 0),
-      Math.round(Number(fact.profit_cents) || 0), json(fact.attrs ?? {}), nowIso()
+      Math.round(Number(fact.profit_cents) || 0), json(fact.attrs ?? {}), nowIso(),
+      cleanText(fact.city), cleanText(fact.state), cleanText(fact.postal_code), cleanText(fact.contact_id),
+      cleanText(fact.contact_name), Math.max(0, Math.round(Number(fact.event_count) || 0)), Math.max(0, Math.round(Number(fact.schedule_count) || 0))
     ));
+}
+
+/** Activity events mirrored per project, for the project rows' event_count. */
+export async function countProjectEvents(orgId: string, projectIds: string[]) {
+  const counts = new Map<string, number>();
+  for (let index = 0; index < projectIds.length; index += 400) {
+    const ids = projectIds.slice(index, index + 400);
+    if (!ids.length) continue;
+    const rows = await getStatsDatabase().prepare(`SELECT project_id, COUNT(*) AS count FROM stats_events WHERE organization_id = ? AND visibility = 'activity' AND project_id IN (${ids.map(() => "?").join(", ")}) GROUP BY project_id`).all(orgId, ...ids);
+    for (const row of rows) counts.set(cleanText(asObject(row).project_id), Number(asObject(row).count || 0));
+  }
+  return counts;
+}
+
+// ── Records (GP-538) ───────────────────────────────────────────────────────
+
+export type StatsRecord = {
+  record_id: string;
+  project_id?: string;
+  branch_id?: string;
+  type?: string;
+  status?: string;
+  subject_kind?: string;
+  subject_id?: string;
+  subject_label?: string;
+  subject_type?: string;
+  user_id?: string;
+  contact_id?: string;
+  contact_label?: string;
+  label?: string;
+  amount_cents?: number;
+  quantity?: number | null;
+  duration_minutes?: number | null;
+  occurred_at?: string;
+  ended_at?: string;
+  second_at?: string;
+  attrs?: JsonObject;
+};
+
+const RECORD_COLUMNS = ["organization_id", "kind", "record_id", "project_id", "branch_id", "type", "status", "subject_kind", "subject_id",
+  "subject_label", "subject_type", "user_id", "contact_id", "contact_label", "label", "amount_cents", "quantity", "duration_minutes",
+  "occurred_at", "ended_at", "second_at", "attrs_json"] as const;
+const RECORD_BATCH = 200;
+
+function recordValues(orgId: string, kind: string, record: StatsRecord): SQLInputValue[] {
+  const number = (value: unknown) => value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+  const text = (value: unknown, max = 300) => cleanText(value).slice(0, max);
+  return [
+    orgId, kind, text(record.record_id, 200), text(record.project_id, 200), text(record.branch_id || "default") || "default",
+    text(record.type, 120), text(record.status, 80), text(record.subject_kind, 40), text(record.subject_id, 200), text(record.subject_label, 200),
+    text(record.subject_type, 200), text(record.user_id, 200), text(record.contact_id, 200), text(record.contact_label, 200), text(record.label, 200),
+    Math.round(Number(record.amount_cents) || 0), number(record.quantity), number(record.duration_minutes),
+    text(record.occurred_at, 40) || null, text(record.ended_at, 40) || null, text(record.second_at, 40) || null, json(record.attrs ?? {})
+  ];
+}
+
+export async function readRecordState(orgId: string) {
+  const rows = await getStatsDatabase().prepare("SELECT * FROM stats_record_state WHERE organization_id = ?").all(orgId);
+  return new Map(rows.map((row) => [cleanText(asObject(row).kind), asObject(row)]));
+}
+
+/** Replaces one kind's rows for an organization (unchanged kinds are never passed here). */
+export async function replaceRecords(orgId: string, kind: string, records: StatsRecord[], digest: string) {
+  const db = getStatsDatabase();
+  return (await db.transaction(async () => {
+    (await db.prepare("DELETE FROM stats_records WHERE organization_id = ? AND kind = ?").run(orgId, kind));
+    const seen = new Set<string>();
+    const unique = records.filter((record) => {
+      const id = cleanText(record.record_id).slice(0, 200);
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    for (let index = 0; index < unique.length; index += RECORD_BATCH) {
+      const batch = unique.slice(index, index + RECORD_BATCH);
+      const placeholders = batch.map(() => `(${RECORD_COLUMNS.map(() => "?").join(", ")})`).join(", ");
+      (await db.prepare(`INSERT INTO stats_records (${RECORD_COLUMNS.join(", ")}) VALUES ${placeholders}`)
+        .run(...batch.flatMap((record) => recordValues(orgId, kind, record))));
+    }
+    (await writeRecordState(orgId, kind, { digest, row_count: unique.length, error: "" }));
+    return unique.length;
+  }, orgId));
+}
+
+export async function writeRecordState(orgId: string, kind: string, state: { digest?: string; row_count?: number; error?: string }) {
+  const current = (await readRecordState(orgId)).get(kind) || {};
+  (await getStatsDatabase().prepare(`INSERT INTO stats_record_state (organization_id, kind, digest, row_count, error, refreshed_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(organization_id, kind) DO UPDATE SET digest=excluded.digest, row_count=excluded.row_count, error=excluded.error, refreshed_at=excluded.refreshed_at`)
+    .run(orgId, kind, cleanText(state.digest ?? current.digest), Math.max(0, Math.floor(Number(state.row_count ?? current.row_count ?? 0))), cleanText(state.error ?? current.error).slice(0, 500), nowIso()));
+}
+
+/** How many rows each source holds and the range of its dates, so the assistant knows what data exists and when. */
+export async function warehouseCoverage(orgId: string) {
+  const db = getStatsDatabase();
+  const projects = asObject(await db.prepare(`SELECT COUNT(*) AS count, MIN(created_at) AS first_at, MAX(created_at) AS last_at, MIN(sold_at) AS first_sold_at, MAX(sold_at) AS last_sold_at FROM stats_projects WHERE organization_id = ?`).get(orgId));
+  const records = await db.prepare(`SELECT kind, COUNT(*) AS count, MIN(occurred_at) AS first_at, MAX(occurred_at) AS last_at FROM stats_records WHERE organization_id = ? GROUP BY kind`).all(orgId);
+  const events = asObject(await db.prepare(`SELECT COUNT(*) AS count, MIN(created_at) AS first_at, MAX(created_at) AS last_at FROM stats_events WHERE organization_id = ?`).get(orgId));
+  const day = (value: unknown) => cleanText(value).slice(0, 10);
+  return {
+    projects: { count: Number(projects.count || 0), first_created: day(projects.first_at), last_created: day(projects.last_at), first_sold: day(projects.first_sold_at), last_sold: day(projects.last_sold_at) },
+    events: { count: Number(events.count || 0), first: day(events.first_at), last: day(events.last_at) },
+    records: Object.fromEntries(records.map((raw) => {
+      const row = asObject(raw);
+      return [cleanText(row.kind), { count: Number(row.count || 0), first: day(row.first_at), last: day(row.last_at) }];
+    }))
+  };
 }
 
 export async function deleteProjectFacts(orgId: string, projectIds: string[]) {

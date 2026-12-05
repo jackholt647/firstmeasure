@@ -4,7 +4,7 @@
 // generated catalogs (stats fields, automation event types) so new fields and
 // events appear automatically.
 
-import { describeStatsFields } from "../../stats/metrics.js";
+import { statsCompactCatalogText, statsDslText } from "../../stats/agent/manifest.js";
 import { listWorkEventDefinitions } from "../../work/events.js";
 
 const PLATFORM_OVERVIEW = `
@@ -45,40 +45,6 @@ things you can touch:
   catalogs; always translate ids to names in replies.
 `;
 
-const STATS_DSL = `
-## The stats metric DSL (for run_stats_queries)
-A metric spec is a JSON object:
-{
-  "source": "projects" | "events",          // default "projects"
-  "agg": "count" | "count_distinct" | "sum" | "avg" | "min" | "max",
-  "measure": "<measure field>",             // omit for plain count
-  "filters": [{ "field": "...", "op": "eq|neq|in|not_in|gt|gte|lt|lte|between|contains|is_set|not_set", "value": ..., "values": [...] }],
-  "group_by": "<dimension field>",          // optional, one dimension
-  "time": { "field": "<date field>", "preset": "this_month" | ..., "bucket": "day|week|month|quarter|year" },
-  "sort": "value_desc" | "value_asc" | "group_asc" | "bucket_asc",
-  "limit": 50
-}
-Derived ratios use { "formula": "sold / leads * 100", "inputs": { "sold": {...}, "leads": {...} } }.
-Rules of thumb: "how many leads" → count over created_at; "how many sold" →
-filter sold_at is_set with time over sold_at; custom project fields are
-addressable as "attr:<name>".
-`;
-
-function statsFieldCatalogText() {
-  const fields = describeStatsFields();
-  const line = (field: { key: string; kind: string; label: string; description: string }) =>
-    `- ${field.key} (${field.kind}): ${field.label}: ${field.description}`;
-  return [
-    "## Stats project fields",
-    ...fields.projects.map(line),
-    "",
-    "## Stats event fields",
-    ...fields.events.map(line),
-    "",
-    `Time presets: ${fields.time_presets.join(", ")}`
-  ].join("\n");
-}
-
 function eventCatalogText() {
   const definitions = listWorkEventDefinitions();
   return [
@@ -88,5 +54,5 @@ function eventCatalogText() {
 }
 
 export function buildAssistantManifest() {
-  return [PLATFORM_OVERVIEW.trim(), STATS_DSL.trim(), statsFieldCatalogText(), eventCatalogText()].join("\n\n");
+  return [PLATFORM_OVERVIEW.trim(), `## The stats metric DSL (for run_stats_queries)\n${statsDslText()}`, statsCompactCatalogText(), eventCatalogText()].join("\n\n");
 }
