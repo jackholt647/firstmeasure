@@ -132,6 +132,19 @@ A dashboard view definition:
 }
 Multi-series charts may use "metrics": [{ "key": "Sold", "spec": {...}, "format": "money" }, ...]
 instead of "metric" (format per series: a money column beside a count column).
+Every chart shows a hover card with each metric's value at that point. A metric
+with "role": "detail" is computed and shown in the hover card and in tables,
+but never drawn: to "show the math on hover" of a ratio, keep the ratio as the
+first, drawn metric and add its inputs as detail metrics:
+  "metrics": [{ "key": "Sold per lead", "format": "money", "spec": { formula } },
+              { "key": "Contract value sold", "format": "money", "role": "detail", "spec": {...} },
+              { "key": "Leads issued", "format": "number", "role": "detail", "spec": {...} }]
+Several drawn metrics on a bar chart are grouped bars side by side, never a
+way to add hover information; changing which metric is first changes what the
+chart draws, so keep the drawn metric first when editing a widget.
+A kpi takes "unit" ("jobs", "leads", "hours") shown after a plain number; give
+every count KPI one, and give every KPI a period (a time field) unless it is
+truly "right now" (open jobs, open pipeline).
 funnel with several metrics: each metric is a step, in order. leaderboard with
 several metrics: the first ranks, the next two show beside it. table: one row per group, one column per metric (or per
 split_by value). heatmap: group_by rows x split_by columns, shaded (e.g.

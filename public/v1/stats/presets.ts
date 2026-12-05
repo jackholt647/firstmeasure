@@ -294,7 +294,7 @@ export const VIEW_PRESETS: ViewPreset[] = [
       widgets: [
         widget({ id: "revenue_by_rep", type: "leaderboard", size: "lg", title: "Revenue sold", format: "money", metric: { source: "projects", agg: "sum", measure: "contract_cents", group_by: "primary_user_id", filters: [{ field: "sold_at", op: "is_set" }], time: { field: "sold_at" }, limit: 15 } }),
         widget({ id: "sold_by_rep", type: "leaderboard", size: "md", title: "Jobs sold", format: "number", metric: { source: "projects", agg: "count", group_by: "primary_user_id", filters: [{ field: "sold_at", op: "is_set" }], time: { field: "sold_at" }, limit: 15 } }),
-        widget({ id: "activity_by_user", type: "leaderboard", size: "md", title: "Activity events", format: "number", metric: { source: "events", agg: "count", group_by: "actor_user_id", filters: [{ field: "visibility", op: "eq", value: "activity" }], time: {}, limit: 15 } })
+        widget({ id: "activity_by_user", type: "leaderboard", size: "md", title: "Activity events", format: "number", metric: { source: "events", agg: "count", group_by: "actor_user_id", filters: [{ field: "visibility", op: "eq", value: "activity" }], time: { field: "created_at" }, limit: 15 } })
       ]
     }
   }
