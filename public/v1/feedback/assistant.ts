@@ -1,0 +1,227 @@
+// Customer feedback in the shared FirstMate assistant (GP-517; docs/architecture/guided-experiences.md, "Feedback
+// setup"). There is no feedback agent: these tools are the assistant's everywhere, and the agentic feedback setup
+// (flow_template/feedback_setup) is the assistant in a conversation that walks through them, with its widgets beside it
+// (libraries/flows/agentic-feedback-widgets.js). Everything Feedback settings can do is a tool here: when requests go
+// out (one of the timings, or a schedule in the person's own words), the channels, every message, the survey, who is
+// offered a public review and where, finding the company's review pages, asking a project's customer now, and reading
+// the results. Every write goes through the same writers as Settings › Feedback.
+
+import type { AgentRun, AgentTool } from "../agents/types.js";
+import { asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
+import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { forbidden } from "../platform/errors.js";
+import { invokeAction } from "../platform/publication/actions.js";
+import { userPublicationContext } from "../platform/publication/context.js";
+import { parseAgenticSubject, pushWidgetRender, registerAgenticContext } from "../flows/agentic.js";
+import { feedbackRequestSummary } from "./service.js";
+import { asArray, readFeedbackSettings, writeFeedbackSettings } from "./storage.js";
+import { FEEDBACK_TIMING_RULES, feedbackScheduleSchema, markFeedbackSetupDone, readFeedbackOverview, saveFeedbackSchedule, saveFeedbackTiming, saveReviewDestination } from "./setup.js";
+import { companyIdentity, findReviewProfiles } from "./review-search.js";
+
+export const FEEDBACK_SETUP_FLOW_ID = "feedback_setup";
+const MANAGE = "manage_company_settings";
+const PRESETS = [...Object.keys(FEEDBACK_TIMING_RULES), "manual", "workflow"];
+
+function auth(run: AgentRun): PlatformAuthContext {
+  if (!run.ctx) throw forbidden("feedback_user", "A signed-in user is required to work with Feedback.");
+  return run.ctx;
+}
+const branchOf = (run: AgentRun) => cleanText(run.branchId) || "default";
+const inSetup = (run: AgentRun) => parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId === FEEDBACK_SETUP_FLOW_ID;
+/** In the feedback setup, a change shows its summary beside the conversation, drawn again with what changed. */
+function changed(run: AgentRun, line: string) {
+  run.changeLog.push(line);
+  if (inSetup(run)) pushWidgetRender(run, { widget: "feedback_summary", open: true, set: { changed: true } });
+}
+
+function tool(name: string, description: string, properties: JsonObject, required: string[], effect: "read" | "write", execute: AgentTool["execute"], permission = MANAGE): AgentTool {
+  return {
+    name, description,
+    parameters: { type: "object", properties, required, additionalProperties: false },
+    permission,
+    ...(effect === "read" ? { publication: { effect: "read" as const } } : {}),
+    async execute(run, args, key) {
+      try {
+        if (!(await can(auth(run), "apps.feedback").catch(() => false))) return toolError("The Feedback app is not on for this company. It can be added from More apps.");
+        return await execute(run, args, key);
+      } catch (error) { return toolError(errorMessage(error)); }
+    }
+  };
+}
+
+const str = { type: "string" };
+const scheduleArg = {
+  type: "object", additionalProperties: false,
+  description: "When requests go out on a schedule (timing \"schedule\"): any timing the presets do not fit. every: day, week or month; day_of_month (1-28) or weekday (0 Sunday - 6); hour in the company's own time (0-23, default 10); after: what finished (work_finished, final_payment, crew_closeout); min_days and max_days: how long ago it finished (\"3 days after the job\" is every day with min_days 3; \"on the 2nd of every month\" is every month, day_of_month 2, which asks everyone whose job finished since the last run); description: the timing in the person's own words.",
+  properties: {
+    every: { type: "string", enum: ["day", "week", "month"] }, day_of_month: { type: "integer", minimum: 1, maximum: 28 }, weekday: { type: "integer", minimum: 0, maximum: 6 },
+    hour: { type: "integer", minimum: 0, maximum: 23 }, after: { type: "string", enum: ["work_finished", "final_payment", "crew_closeout"] },
+    min_days: { type: "integer", minimum: 0, maximum: 90 }, max_days: { type: "integer", minimum: 1, maximum: 120 }, description: str
+  },
+  required: ["every", "description"]
+};
+
+/** The overview as the agent reads it: plain values, the messages and prompts as they are. */
+async function overview(run: AgentRun) {
+  const ctx = auth(run);
+  const value = await readFeedbackOverview(ctx.orgId, branchOf(run));
+  const review = asObject(value.review);
+  return {
+    enabled: value.enabled, set_up: value.set_up,
+    when: { timing: value.timing, in_words: value.timing_label, ...(value.schedule ? { schedule: value.schedule } : {}) },
+    channels: value.channels,
+    messages: value.messages,
+    survey: value.survey,
+    public_reviews: {
+      who: cleanText(review.mode) === "always" ? "everyone" : cleanText(review.mode) === "never" ? "nobody (all feedback stays private)" : `customers who rate ${Number(review.threshold) || 4} or more out of ${Number(asObject(value.survey).scale) || 5}`,
+      mode: cleanText(review.mode), threshold: Number(review.threshold) || 4, prompt: cleanText(review.prompt), low_rating_note: cleanText(review.low_note),
+      pages: asArray(review.destinations).map(asObject).map((entry) => ({ label: cleanText(entry.label), url: cleanText(entry.url), on: entry.enabled !== false }))
+    }
+  };
+}
+
+const MESSAGE_KEYS = ["sms_text", "email_subject", "email_body", "portal_title", "portal_body", "portal_cta"] as const;
+const SURVEY_KEYS = ["question", "comment_prompt", "low_comment_prompt", "thank_you"] as const;
+const REVIEW_TEXT_KEYS = ["prompt", "low_note"] as const;
+
+export const feedbackTools: AgentTool[] = [
+  tool("feedback_read", "Everything in Feedback settings: whether it is on, when requests go out (in words, and a schedule when there is one), the channels, every message, the survey and who is offered a public review and where. Read it before changing anything you have not read in this conversation.", {}, [], "read", async (run) => ({ ok: true, ...(await overview(run)) })),
+
+  tool("feedback_timing_set", `When customers are asked for feedback. timing: project_completed (when the project's work is finished), final_payment (when the final payment comes in), crew_completed (when the crew completes its closeout checklist), manual (only when someone asks from a project), workflow (only when a project's scope asks), or schedule (anything else, from the person's words: give schedule). Every project is asked once whatever the timing. Each timing is an organization rule; this switches the chosen one on and the others off.`, {
+    timing: { type: "string", enum: [...PRESETS, "schedule"] },
+    schedule: scheduleArg
+  }, ["timing"], "write", async (run, args) => {
+    const ctx = auth(run), timing = cleanText(args.timing);
+    if (timing === "schedule") {
+      const parsed = feedbackScheduleSchema.safeParse(asObject(args.schedule));
+      if (!parsed.success) return toolError(`The schedule is not complete: ${parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ")}.`);
+      const saved = await saveFeedbackSchedule(ctx.orgId, branchOf(run), parsed.data, { authorUserId: ctx.userId });
+      await markFeedbackSetupDone(ctx);
+      changed(run, `Feedback requests now go out ${parsed.data.description}.`);
+      return { ok: true, schedule: saved };
+    }
+    if (!PRESETS.includes(timing)) return toolError(`Choose one of ${PRESETS.join(", ")} or schedule.`);
+    const now = await saveFeedbackTiming(ctx.orgId, branchOf(run), timing, { authorUserId: ctx.userId });
+    // Keep the stored choice too (it tells "manual" from "workflow" when no rule is on).
+    const { settings } = await readFeedbackSettings(ctx.orgId, branchOf(run));
+    if (timing === "manual" || timing === "workflow") await writeFeedbackSettings(ctx.orgId, branchOf(run), { ...settings, delivery: { ...asObject(settings.delivery), trigger: timing } });
+    await markFeedbackSetupDone(ctx);
+    changed(run, "Changed when feedback requests go out.");
+    return { ok: true, timing: now };
+  }),
+
+  tool("feedback_settings_save", "Change Feedback settings; only what is given changes. enabled: feedback requests on or off. channels: the ways a request goes (sms, email, portal; at least one). messages: the wording of each (sms_text, email_subject, email_body, portal_title, portal_body, portal_cta; merge fields {{customer_first_name}}, {{customer_name}}, {{company_name}}, {{project_title}}, {{link}}; the text and email must keep {{link}}). survey: question, scale (3-10 stars), comment_prompt, low_comment_prompt (asked instead when the rating is low), thank_you. reviews: who is offered a public review (mode threshold: rating at least threshold; always: everyone; never: all feedback stays private), prompt (the ask) and low_note (what a low rater is told). remove_review_pages: review page URLs to take off. Add a review page with feedback_review_page_add.", {
+    enabled: { type: "boolean" },
+    channels: { type: "array", items: { type: "string", enum: ["sms", "email", "portal"] } },
+    messages: { type: "object", additionalProperties: false, properties: Object.fromEntries(MESSAGE_KEYS.map((key) => [key, str])) },
+    survey: { type: "object", additionalProperties: false, properties: { ...Object.fromEntries(SURVEY_KEYS.map((key) => [key, str])), scale: { type: "integer", minimum: 3, maximum: 10 } } },
+    reviews: { type: "object", additionalProperties: false, properties: { mode: { type: "string", enum: ["threshold", "always", "never"] }, threshold: { type: "integer", minimum: 1, maximum: 10 }, ...Object.fromEntries(REVIEW_TEXT_KEYS.map((key) => [key, str])) } },
+    remove_review_pages: { type: "array", items: str }
+  }, [], "write", async (run, args) => {
+    const ctx = auth(run), branch = branchOf(run);
+    const { settings, revision } = await readFeedbackSettings(ctx.orgId, branch);
+    const next: JsonObject = { ...settings };
+    const changes: string[] = [];
+    if (typeof args.enabled === "boolean") { next.enabled = args.enabled; changes.push(args.enabled ? "turned feedback requests on" : "turned feedback requests off"); }
+    if (Array.isArray(args.channels)) {
+      const channels = asArray(args.channels).map(cleanText).filter((key) => ["sms", "email", "portal"].includes(key));
+      if (!channels.length) return toolError("Keep at least one way to send the request (text, email or portal), or turn feedback requests off.");
+      next.channels = { sms: channels.includes("sms"), email: channels.includes("email"), portal: channels.includes("portal") };
+      changes.push("changed how requests are sent");
+    }
+    const messages = asObject(args.messages);
+    if (Object.keys(messages).length) {
+      for (const key of ["sms_text", "email_body"] as const) if (cleanText(messages[key]) && !/\{\{\s*link\s*\}\}/.test(cleanText(messages[key]))) return toolError(`The ${key === "sms_text" ? "text message" : "email"} must keep {{link}}, where the customer's feedback link goes.`);
+      next.messages = { ...asObject(settings.messages), ...Object.fromEntries(MESSAGE_KEYS.filter((key) => cleanText(messages[key])).map((key) => [key, cleanText(messages[key])])) };
+      changes.push("changed the messages");
+    }
+    const survey = asObject(args.survey);
+    if (Object.keys(survey).length) {
+      next.survey = { ...asObject(settings.survey), ...Object.fromEntries(SURVEY_KEYS.filter((key) => cleanText(survey[key])).map((key) => [key, cleanText(survey[key])])), ...(survey.scale !== undefined ? { scale: Number(survey.scale) } : {}) };
+      changes.push("changed the survey");
+    }
+    const reviews = asObject(args.reviews);
+    let review = { ...asObject(settings.review) };
+    if (Object.keys(reviews).length) {
+      review = { ...review, ...(cleanText(reviews.mode) ? { mode: cleanText(reviews.mode) } : {}), ...(reviews.threshold !== undefined ? { threshold: Number(reviews.threshold) } : {}),
+        ...Object.fromEntries(REVIEW_TEXT_KEYS.filter((key) => cleanText(reviews[key])).map((key) => [key, cleanText(reviews[key])])) };
+      changes.push("changed who is offered a public review");
+    }
+    const remove = new Set(asArray(args.remove_review_pages).map(cleanText).filter(Boolean));
+    if (remove.size) { review.destinations = asArray(review.destinations).map(asObject).filter((entry) => !remove.has(cleanText(entry.url))); changes.push("took off review pages"); }
+    next.review = review;
+    const scale = Number(asObject(next.survey).scale) || 5;
+    if (Number(review.threshold) > scale) return toolError(`The minimum rating (${review.threshold}) is above the scale (${scale} stars).`);
+    if (!changes.length) return toolError("Nothing to change was given.");
+    await writeFeedbackSettings(ctx.orgId, branch, { ...next, ...(revision ? { expected_revision: revision } : {}), source: "assistant" });
+    await markFeedbackSetupDone(ctx);
+    changed(run, `Feedback: ${changes.join(", ")}.`);
+    return { ok: true, changed: changes, ...(await overview(run)) };
+  }),
+
+  tool("feedback_review_pages_find", "Search for the company's public review pages: its Google Business profile (from Google, by its name and address) and its pages on Yelp, Facebook, BBB, Angi, Houzz, Nextdoor and Trustpilot. Uses the company's name and address from its settings; pass company_name or address when the person just told you them. Needs both (an address or at least a city): without them it says what it needs, so ask for it. In the feedback setup it shows what it found beside the conversation for the person to pick.", {
+    company_name: str, address: str, fresh: { type: "boolean", description: "Search again even when it searched a few minutes ago." }
+  }, [], "read", async (run, args) => {
+    const ctx = auth(run);
+    const result = await findReviewProfiles(ctx.orgId, { name: cleanText(args.company_name), address: cleanText(args.address), branchId: branchOf(run), fresh: args.fresh === true });
+    if (inSetup(run) && result.status !== "needs_details") pushWidgetRender(run, { widget: "review_pages", open: true, set: { searched: true } });
+    return { ok: true, status: result.status, company: result.company, ...(result.message ? { message: result.message } : {}),
+      pages: result.profiles.map((profile) => ({ site: profile.label, name: profile.name, address: profile.address, rating: profile.rating, reviews: profile.reviews, review_link: profile.review_url })) };
+  }),
+
+  tool("feedback_review_page_add", "Add a public review page customers who rate high are sent to: a Google review link (one from feedback_review_pages_find, or the person's own), a Yelp, Facebook or BBB page, or any page. The same site again replaces its link. primary false puts it after the others. Turns public reviews on when they were off.", {
+    url: str, label: { type: "string", description: "Optional: what the button says (\"Google\", \"Yelp\"); default: the site's name." }, primary: { type: "boolean" }
+  }, ["url"], "write", async (run, args) => {
+    const ctx = auth(run);
+    let url = cleanText(args.url);
+    if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
+    try { new URL(url); } catch { return toolError("That is not a link. Ask for the page's address (it starts with https://)."); }
+    await saveReviewDestination(ctx.orgId, branchOf(run), { url, ...(cleanText(args.label) ? { label: cleanText(args.label) } : {}), ...(typeof args.primary === "boolean" ? { primary: args.primary } : {}) }, ctx);
+    changed(run, "Added a review page.");
+    return { ok: true, ...(await overview(run)).public_reviews };
+  }),
+
+  tool("feedback_request_send", "Ask one project's customer for feedback now, by the channels in Feedback settings (or the ones given). A project that was asked already is not asked again unless resend is true.", {
+    project_id: str, channels: { type: "array", items: { type: "string", enum: ["sms", "email"] } }, resend: { type: "boolean" }
+  }, ["project_id"], "write", async (run, args) => {
+    const ctx = auth(run), projectId = cleanText(args.project_id);
+    const result = await invokeAction(userPublicationContext(ctx, { mode: "command", executionKind: "agent", projectId }), { action: "feedback.project.request", target: { scope: "project", organizationId: ctx.orgId, projectId } },
+      { ...(Array.isArray(args.channels) ? { channels: args.channels } : {}), resend: args.resend === true }, { idempotencyKey: `assistant:feedback:${projectId}:${Date.now()}` }) as { value?: unknown };
+    const value = asObject(result?.value);
+    run.changeLog.push("Asked a customer for feedback.");
+    return { ok: true, sent: asArray(value.sends).map((send) => cleanText(asObject(send).channel)), ...(value.skipped ? { skipped: cleanText(value.reason) || true } : {}) };
+  }, "manage_projects"),
+
+  tool("feedback_results", "The feedback requests sent and what came back: per request the project, status, rating and comment, and in all how many were sent, opened and rated, and the average rating. project_id narrows it to one project.", {
+    project_id: str
+  }, [], "read", async (run, args) => {
+    const ctx = auth(run);
+    const summary = asObject(await feedbackRequestSummary(ctx.orgId, { project_id: cleanText(args.project_id) }));
+    const requests = asArray(summary.requests).map(asObject);
+    const rated = requests.filter((entry) => Number(entry.rating) > 0);
+    return { ok: true, sent: requests.length, opened: requests.filter((entry) => cleanText(entry.opened_at)).length, rated: rated.length,
+      average_rating: rated.length ? Math.round(rated.reduce((sum, entry) => sum + Number(entry.rating), 0) / rated.length * 10) / 10 : null,
+      requests: requests.slice(0, 40).map((entry) => ({ project: cleanText(entry.project_title) || cleanText(entry.project_id), project_id: cleanText(entry.project_id), status: cleanText(entry.status), rating: Number(entry.rating) || null, out_of: Number(entry.rating_scale) || null, comment: cleanText(entry.comment).slice(0, 400), sent_at: cleanText(entry.last_sent_at) })) };
+  }, "view_projects")
+];
+
+export const feedbackInstructions = `## Customer feedback
+Feedback asks each customer once how the job went (a text, an email or a card in their portal); they rate it privately, and customers who rate high can be sent on to the company's public review pages. feedback_read shows every setting; feedback_timing_set chooses when requests go out (a timing, or a schedule in the person's own words when none fits); feedback_settings_save changes channels, messages, the survey and who is offered a public review; feedback_review_pages_find searches for the company's Google profile and other review pages, and feedback_review_page_add adds one; feedback_request_send asks one project's customer now; feedback_results reads what came back. Talk about it in plain words, never rule ids or JSON.`;
+
+/** What the feedback setup's conversation knows each turn: the settings as they stand and what a search needs. */
+registerAgenticContext(FEEDBACK_SETUP_FLOW_ID, async (ctx) => {
+  if (!hasPermission(ctx, MANAGE)) return "";
+  const value = await readFeedbackOverview(ctx.orgId, ctx.branchId || "default").catch(() => null);
+  const company = await companyIdentity(ctx.orgId, ctx.branchId || "default").catch(() => ({ name: "", address: "", city: "", website: "" }));
+  if (!value) return "";
+  const review = asObject(value.review);
+  const pages = asArray(review.destinations).map(asObject).filter((entry) => cleanText(entry.url));
+  return [
+    "## Feedback as it stands now",
+    `- Set up before: ${value.set_up ? "yes (these are their current settings; change only what they ask)" : "no (these are the defaults)"}`,
+    `- Requests: ${value.enabled ? "on" : "off"}. When: ${value.timing_label}.`,
+    `- Channels: ${value.channels.join(", ") || "none"}.`,
+    `- Public reviews: ${cleanText(review.mode) === "never" ? "never (all feedback private)" : cleanText(review.mode) === "always" ? "offered to everyone" : `offered to customers who rate ${Number(review.threshold) || 4}+ of ${Number(asObject(value.survey).scale) || 5}`}. Review pages: ${pages.length ? pages.map((entry) => `${cleanText(entry.label)} (${cleanText(entry.url)})`).join("; ") : "none yet"}.`,
+    `- The company: ${company.name || "name unknown"}; address: ${company.address || "unknown"}. ${company.name && company.address ? "You can search for its review pages now." : "To search for its review pages you need its name and address (or city): ask for what is missing."}`
+  ].join("\n");
+});
