@@ -178,7 +178,8 @@
       lastAppointment: appointments.filter(ended).pop() || null,
       nextWork: upcomingWork[0] || null,
       workToday: work.find((entry) => entry.start.getTime() <= now && !ended(entry)) || work.find((entry) => !ended(entry) && dayDiff(entry.start) === 0) || null,
-      workStarted: work.some((entry) => entry.start.getTime() <= now),
+      // The day the crew is first booked, the job is in progress.
+      workStarted: work.some((entry) => entry.start.getTime() <= now || dayDiff(entry.start) === 0),
       lastWork: work.filter(ended).pop() || null,
       firstWork: work[0] || null
     };
@@ -452,7 +453,7 @@
         primary: { act:'tray', label: T('open_todos', 'To-dos'), icon:'fa-list-check', attrs:' data-po2-tray="todo"' }
       };
       if (schedule.lastAppointment) return {
-        icon:'fa-file-pen', title: T('next_send_proposal', 'Send a proposal'),
+        icon:'fa-file-signature', title: T('next_send_proposal', 'Send a proposal'),
         sub: T('met_on', 'Met {when}', { when: inlineDay(schedule.lastAppointment.start) }),
         primary: { act:'new-doc', label: T('new_document', 'New document'), icon:'fa-plus' }
       };
@@ -477,7 +478,7 @@
     if (facts.phase === 'work') {
       const camera = { act:'camera', label: T('camera', 'Camera'), icon:'fa-camera' };
       if (schedule.workToday) return {
-        about:'work', icon:'fa-person-digging', title: T('next_on_site_today', 'On site today'),
+        about:'work', icon:'fa-helmet-safety', title: T('next_on_site_today', 'On site today'),
         sub: [firstText(schedule.workToday.event.title), eventWho(schedule.workToday.event)].filter(Boolean).join(' · '), primary: camera
       };
       if (schedule.nextWork) return {
