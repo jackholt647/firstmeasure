@@ -29,6 +29,29 @@ export async function installDemoProfile(ctx: PlatformAuthContext, trades: DemoT
   return saveCompanyProfile(ctx.orgId, patch, ctx.userId);
 }
 
+/**
+ * The appointment setup, answered as the company would (setup step `appointments.kinds` and the `appointments.setup`
+ * experience, through their own writers): a sales appointment the sales team runs, and a production appointment per
+ * trade that is on, matching the boards: roof installations by the crews, roof repairs by the service technician,
+ * gutters and siding by the subcontractors. Each keeps the setup's own texts and timing. Scheduling asks for this
+ * setup on every New appointment until it is applied, whatever guided progress says. Left as it is once applied.
+ */
+export async function installDemoAppointments(ctx: PlatformAuthContext, trades: DemoTrades) {
+  const { readAppointmentSetup, saveAppointmentKinds, applyAppointmentSetup } = await import('../../appointments/setup.js');
+  if ((await readAppointmentSetup(ctx.orgId)).applied_at) return readAppointmentSetup(ctx.orgId);
+  const goes: Array<[string, 'sales' | 'production', 'sales_team' | 'crews' | 'technician' | 'subcontractors']> = [
+    ['sales', 'sales', 'sales_team'],
+    ...(trades.roofing ? [['roof_installation', 'production', 'crews'], ['roof_repair', 'production', 'technician']] as const : []),
+    ...(trades.gutters ? [['gutter_installation', 'production', 'subcontractors']] as const : []),
+    ...(trades.siding ? [['siding_installation', 'production', 'subcontractors']] as const : [])
+  ];
+  const kinds = await saveAppointmentKinds(ctx, { kinds: goes.map(([id, category]) => ({ id, category })) });
+  return applyAppointmentSetup(ctx, { appointment_types: goes.map(([id, , attendee]) => {
+    const kind = kinds.kinds.find((entry) => entry.id === id);
+    return { id, reminder: kind ? kind.reminder : true, on_my_way: kind ? kind.on_my_way : true, attendees: [attendee] };
+  }) });
+}
+
 /** Invoices due in 10 days. Residential re-roofing is not taxed to the customer here (the contractor pays tax on materials), so sales tax is off with the state rate ready. */
 export const DEMO_PAYMENT_SETTINGS = { sales_tax_enabled: false, default_sales_tax_percent: 6.25, default_due_days: 10, surcharge_enabled: false };
 
