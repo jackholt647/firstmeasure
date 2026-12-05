@@ -56,6 +56,22 @@ test('cash-flow chart separates available, expected, and safe-to-spend cash', as
   assert.match(app, /tabindex=\"0\"/);
 });
 
+test('chart points have a hover area wider than the dot, and Payouts cards never clip their rows (GP-534)', async () => {
+  const app = await readFile(appUrl, 'utf8');
+  // Each point is a group: a transparent hit circle (at least 9 units) around the visible dot.
+  assert.match(app, /<g class="fn-point" tabindex="0" data-fn-node=[^`]*<circle class="fn-hit"[^`]*r="\$\{hitRadius\}"[^`]*<circle class="fn-node/);
+  assert.match(app, /const hitRadius = Math\.max\(9,/);
+  assert.match(app, /\.fn-hit\{fill:transparent;pointer-events:all\}/);
+  // A card in the scrolling content keeps its height instead of shrinking and hiding rows.
+  assert.match(app, /\.fn-content>\.fn-card,[^{]*\{flex-shrink:0\}/);
+  // The Payment column is the method only (the amount says which way); older payments name their year.
+  assert.doesNotMatch(app, /<td><span class="fn-tx-icon/);
+  assert.match(app, /<td>\$\{esc\(paymentDateLabel\(at\)\)\}<\/td>/);
+  // Buttons and links follow the organization's primary colour.
+  assert.match(app, /\.fn-btn\.primary\{background:var\(--primary/);
+  assert.match(app, /\.fn-link\{[^}]*color:var\(--primary-readable/);
+});
+
 test('cash-flow transactions cross-highlight the chart', async () => {
   const app = await readFile(appUrl, 'utf8');
   assert.match(app, /fn-transaction-list/);
