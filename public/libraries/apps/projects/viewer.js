@@ -516,7 +516,7 @@
     .v-lscroll>:first-child{margin-top:8px}
     .v-list-group+.v-list-group{margin-top:8px}
     .v-list-group-rows{padding-top:4px}
-    .v-list-group-header{position:sticky;top:8px;z-index:2;box-shadow:0 -8px 0 #fff;width:100%;display:flex;align-items:center;gap:10px;padding:12px 14px;border:0;border-left:5px solid var(--stage-color,#667085);border-radius:10px;background:color-mix(in srgb,var(--stage-color,#667085) 18%,#fff);color:#1d2939;text-align:left;font-family:inherit;font-size:14px;font-weight:1000;line-height:1.2;cursor:pointer}
+    .v-list-group-header{position:sticky;top:8px;z-index:2;box-shadow:0 -8px 0 #fff;width:100%;display:flex;align-items:center;gap:10px;padding:12px 14px;border:0;border-left:5px solid var(--stage-color,#667085);border-radius:10px;background:color-mix(in srgb,var(--stage-color,#667085) 18%,#fff);color:#1d2939;text-align:left;font-family:inherit;font-size:14px;font-weight:1000;line-height:1.2;cursor:pointer;outline:2px solid transparent;outline-offset:-2px;transition:background-color .18s ease,outline-color .18s ease}
     .v-list-group-header>span:first-of-type{font-weight:1000;letter-spacing:-.1px}
     .v-list-group-header:hover,.v-list-group-header:focus-visible{background:color-mix(in srgb,var(--stage-color,#667085) 23%,#fff)}
     .v-list-group-header .v-list-group-count{margin-left:auto;padding:3px 8px;border-radius:999px;background:#fff;font-size:11px}
@@ -524,7 +524,7 @@
     .v-list-group-header[aria-expanded="false"] i{transform:rotate(-90deg)}
     .v-list-group-rows[hidden]{display:none}
     .v-list-group.is-drop-target>.v-list-group-header{background:color-mix(in srgb,var(--stage-color,#667085) 28%,#fff);outline:2px solid var(--stage-color,#667085);outline-offset:-2px}
-    .v-lrow[draggable="true"]{cursor:grab}.v-lrow.is-dragging{opacity:.45}
+    .v-lrow[draggable="true"]{cursor:grab;transition:opacity .16s ease}.v-lrow.is-dragging{opacity:.45}
     .v-laddr1{font-weight:1000; font-size:13px; line-height:1.2}
     .v-laddr2{font-weight:850; font-size:11px; color:#777; margin-top:3px}
     .v-statuspill{display:inline-flex; align-items:center; gap:8px; padding:7px 10px; border-radius:999px; font-weight:1000; font-size:11px; letter-spacing:.3px; text-transform:uppercase; width:fit-content}
@@ -545,7 +545,7 @@
     .v-dept-picker+.v-board-trigger{flex:1 1 auto;width:auto;border-left:1px solid #eaecf0;border-radius:0 9px 9px 0}.v-dept-picker:not(:only-child){border-radius:9px 0 0 9px}
     .v-dept-picker+.v-board-trigger .v-board-trigger-label{max-width:260px}
     .v-stages-board{flex:1 1 auto; min-height:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(270px, 1fr); gap:12px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 12px; scroll-snap-type:x proximity; scrollbar-width:thin}
-    .v-stage-col{min-width:270px; min-height:0; border:1px solid color-mix(in srgb,var(--stage-color,#667085) 20%,#e3e7ec); border-top:4px solid var(--stage-color,#667085); border-radius:12px; background:linear-gradient(180deg, #fff 0%, #f8fafc 100%); box-shadow:0 10px 24px rgba(15,23,42,0.06); display:flex; flex-direction:column; scroll-snap-align:start; overflow:hidden}
+    .v-stage-col{min-width:270px; min-height:0; border:1px solid color-mix(in srgb,var(--stage-color,#667085) 20%,#e3e7ec); border-top:4px solid var(--stage-color,#667085); border-radius:12px; background:linear-gradient(180deg, #fff 0%, #f8fafc 100%); box-shadow:0 10px 24px rgba(15,23,42,0.06); display:flex; flex-direction:column; scroll-snap-align:start; overflow:hidden; transition:border-color .18s ease, box-shadow .18s ease}
     .v-stage-head{flex:0 0 auto; z-index:1; background:rgba(255,255,255,0.92); backdrop-filter:blur(10px); padding:12px 12px 10px; border-bottom:1px solid rgba(15,23,42,0.07)}
     .v-stage-title-row{display:flex; align-items:center; justify-content:space-between; gap:10px}
     .v-stage-title{display:flex; align-items:center; gap:8px; min-width:0; font-size:12px; font-weight:1000; color:#1f2937; letter-spacing:0}
@@ -556,7 +556,7 @@
     .v-stage-tick{height:3px; border-radius:999px; flex:1; background:#e5e7eb}
     .v-stage-tick.done{background:rgba(52,168,83,0.82)}
     .v-stage-tick.current{background:#fbbc04}
-    .v-stage-list{display:flex; flex-direction:column; gap:7px; padding:9px; min-height:0; flex:1 1 auto; overflow:auto; -webkit-overflow-scrolling:touch}
+    .v-stage-list{display:flex; flex-direction:column; gap:7px; padding:9px; min-height:0; flex:1 1 auto; overflow:auto; -webkit-overflow-scrolling:touch; transition:background-color .18s ease}
     .v-stage-load{flex:0 0 auto; border:1px dashed rgba(15,23,42,0.12); border-radius:10px; padding:8px 10px; background:#f8fafc; color:#667085; font-size:11px; font-weight:950; text-align:center}
     .v-stage-load.done{display:none}
     .v-stage-card{appearance:none; border:1px solid rgba(15,23,42,0.08); border-radius:10px; padding:8px 10px; background:#fff; box-shadow:0 6px 14px rgba(15,23,42,0.045); cursor:pointer; text-align:left; transition:.16s ease; display:flex; flex-direction:column; gap:4px}
@@ -564,7 +564,9 @@
     .v-stage-card-top{display:flex;align-items:center;gap:8px}.v-stage-card-top .v-stage-name{flex:1}.v-stage-drag-handle{display:none;flex:0 0 auto;color:#98a2b3;font-size:11px}.v-stage-card[draggable="true"] .v-stage-drag-handle{display:inline-flex}.v-stage-card[draggable="true"]:hover .v-stage-drag-handle{color:#1769aa}
     .v-stage-manual-badge{display:inline-flex;align-items:center;gap:4px;color:#805ad5;font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}
     .v-stage-col.is-drop-target{border-color:var(--stage-color,#667085);box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 18%,transparent),0 16px 32px rgba(15,23,42,.10)}.v-stage-col.is-drop-target .v-stage-list{background:color-mix(in srgb,var(--stage-color,#667085) 7%,#fff)}
-    .v-stage-col.is-drop-target .v-stage-head::after{content:'Drop to move here';display:block;margin-top:8px;color:var(--stage-color,#667085);font-size:10px;font-weight:1000}
+    /* GP-528: the drop hint eases in and out with the column's highlight instead of popping. */
+    .v-stage-head::after{content:'Drop to move here';display:block;height:0;margin-top:0;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(-3px);color:var(--stage-color,#667085);font-size:10px;font-weight:1000;line-height:12px;transition:height .18s ease,margin-top .18s ease,opacity .18s ease,transform .18s ease,visibility 0s linear .18s}
+    .v-stage-col.is-drop-target .v-stage-head::after{height:12px;margin-top:8px;opacity:1;visibility:visible;transform:none;transition:height .18s ease,margin-top .18s ease,opacity .18s ease,transform .18s ease,visibility 0s}
     .v-stage-card:hover{transform:translateY(-2px); border-color:rgba(var(--primary-rgb,217,48,37),0.26); box-shadow:0 14px 28px rgba(15,23,42,0.10)}
     .v-stage-name{min-width:0; color:#18222d; font-size:13px; font-weight:1000; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
     .v-stage-addr{min-width:0; font-size:12px; font-weight:900; color:#425466; line-height:1.2}
@@ -5402,6 +5404,102 @@
     ));
   }
 
+  // GP-528: a drop moves the card at once and the server is told in the background. The card moves in the board
+  // data itself (workBoards: projectBoards() hands out copies of the columns, so a card put into a copy vanished
+  // until the boards were read again), flies from where it was dropped to its place in the new stage, and only a
+  // refusal moves it back, with a toast. Success says nothing: it did what the person saw.
+  const STAGE_MOVE_MS = 260;
+  const STAGE_MOVE_EASING = 'cubic-bezier(.2,.8,.2,1)';
+  function moveBoardCardLocally(projectId, planId, targetStageId, patch){
+    const board = workBoards.find((item) => String(item?.id || '') === activeWorkBoardId);
+    const target = board?.columns?.find((column) => String(column.id) === targetStageId);
+    if (!board || !target) return null;
+    const matches = (card) => String(card?.project_id || '') === projectId && (!planId || String(card?.plan_id || '') === planId);
+    const from = [...(board.columns || []).map((column) => column.cards), board.cards].find((cards) => Array.isArray(cards) && cards.some(matches));
+    if (!from || from === target.cards) return null;
+    const index = from.findIndex(matches);
+    const [card] = from.splice(index, 1);
+    const moved = { ...card, ...patch, stage_id:targetStageId };
+    if (!Array.isArray(target.cards)) target.cards = [];
+    target.cards.push(moved);
+    return {
+      undo(){
+        const at = target.cards.indexOf(moved);
+        if (at >= 0) target.cards.splice(at, 1);
+        from.splice(Math.min(index, from.length), 0, card);
+      }
+    };
+  }
+  // Draws a stage move (or its rollback) and animates it: the moved card's look flies from where it was to where it
+  // lands while the real card waits hidden, and the cards around it slide to their new places (FLIP: layout is read
+  // once before and once after, then only transform and opacity animate).
+  function renderStageMove(projectId, change){
+    const results = $('#vResults', panelEl);
+    const animate = !!results && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const selector = '.v-stage-card[data-id], .v-lrow[data-id]';
+    const before = new Map();
+    let source = null;
+    if (animate) {
+      results.querySelectorAll(selector).forEach((node) => {
+        const id = String(node.dataset.id || '');
+        if (before.has(id) && !node.classList.contains('is-dragging')) return;
+        before.set(id, node.getBoundingClientRect());
+        if (id === projectId) source = node;
+      });
+    }
+    withBackgroundRender(true, change);
+    if (!animate || !before.size) return;
+    const nodes = Array.from(results.querySelectorAll(selector));
+    const landed = nodes.find((node) => String(node.dataset.id || '') === projectId) || null;
+    let ghost = null;
+    const host = landed?.closest('.v-list-group')?.parentElement || results;
+    if (source) {
+      ghost = source.cloneNode(true);
+      ghost.classList.remove('is-dragging');
+      ghost.classList.add('v-stage-ghost');
+      ghost.removeAttribute('draggable');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+      const from = before.get(projectId);
+      ghost.style.cssText = `position:fixed;left:0;top:0;margin:0;width:${from.width}px;height:${from.height}px;box-sizing:border-box;pointer-events:none;z-index:2147483000;transition:none`;
+      host.appendChild(ghost);
+    }
+    // One read for everything after the change.
+    const origin = ghost?.getBoundingClientRect();
+    const after = nodes.map((node) => [node, node.getBoundingClientRect()]);
+    for (const [node, rect] of after) {
+      const id = String(node.dataset.id || '');
+      if (id === projectId) continue;
+      const old = before.get(id);
+      if (!old) continue;
+      const dx = old.left - rect.left, dy = old.top - rect.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      node.animate([{ transform:`translate(${dx}px,${dy}px)` }, { transform:'none' }], { duration:STAGE_MOVE_MS, easing:STAGE_MOVE_EASING });
+    }
+    if (!ghost) return;
+    const from = before.get(projectId);
+    const at = (rect) => `translate(${rect.left - origin.left}px,${rect.top - origin.top}px)`;
+    const to = landed ? after.find(([node]) => node === landed)[1] : null;
+    const flight = ghost.animate(to ? [
+      { transform:`${at(from)} scale(.98)`, opacity:.85, boxShadow:'0 6px 14px rgba(15,23,42,.05)' },
+      { transform:`${at({ left:(from.left + to.left) / 2, top:Math.min(from.top, to.top) - 10 })} scale(1.03)`, opacity:1, boxShadow:'0 18px 36px rgba(15,23,42,.18)', offset:.55 },
+      { transform:`${at(to)} scale(1)`, opacity:1, boxShadow:'0 6px 14px rgba(15,23,42,.05)' }
+    ] : [
+      { transform:`${at(from)} scale(.98)`, opacity:.85 },
+      { transform:`${at(from)} scale(.92)`, opacity:0 }
+    ], { duration:STAGE_MOVE_MS, easing:STAGE_MOVE_EASING, fill:'forwards' });
+    const hidden = landed?.animate([{ opacity:0 }, { opacity:0 }], { duration:STAGE_MOVE_MS, fill:'forwards' });
+    const settle = () => {
+      ghost.remove();
+      hidden?.cancel();
+      if (landed?.isConnected) landed.animate([
+        { boxShadow:'0 0 0 3px color-mix(in srgb,var(--stage-color,#667085) 45%,transparent)' },
+        { boxShadow:'0 0 0 0 transparent' }
+      ], { duration:520, easing:'ease-out' });
+    };
+    flight.finished.then(settle, settle);
+  }
+
   // Starts the active board's scope on a new lead dropped on one of its stages; a
   // stage after the first is then set by hand when manual stage movement is on.
   async function startNewLeadOnBoardStage(payload, targetStageId){
@@ -5411,17 +5509,23 @@
     const orgId = String(window.__APP?.userOrgId || '');
     const firstStageId = String((board.columns || []).find((column) => String(column.id) !== NEW_LEADS_COLUMN_ID)?.id || '');
     manualStageMoveInFlight = true;
+    let move = null;
+    renderStageMove(projectId, () => {
+      move = moveBoardCardLocally(projectId, '', targetStageId, targetStageId !== firstStageId && manualStageMovementEnabled() ? { manual_stage_override:true } : {});
+      if (move) renderResults();
+    });
     try {
       const started = await window.PlatformAPI.scopes.startOnProject(orgId, projectId, String(board.id));
       const planId = String(started?.plan?.id || '');
       if (planId && targetStageId !== firstStageId && manualStageMovementEnabled()) await window.PlatformAPI.work.setManualStage(orgId, planId, targetStageId);
-      window.Portal?.ui?.showToast?.((globalThis.PlatformLanguage?.text("projects","new_lead_started","Scope started") ?? "Scope started"), String(board.title || ''), true);
     } catch (error) {
+      if (move) renderStageMove(projectId, () => { move.undo(); renderResults(); });
       window.Portal?.ui?.showToast?.((globalThis.PlatformLanguage?.text("projects","new_lead_not_started","Scope not started") ?? "Scope not started"), error?.message || '', false);
     } finally {
       manualStageMoveInFlight = false;
-      await loadWorkBoards({ refresh:true });
     }
+    // The started scope's plan id and stage come from the server; the boards are patched in place, never redrawn.
+    await loadWorkBoards({ refresh:true });
   }
 
   async function moveProjectToBoardStage(payload, targetStageId){
@@ -5431,15 +5535,13 @@
     const projectId = String(payload?.projectId || '').trim();
     targetStageId = String(targetStageId || '').trim();
     if (!planId || !projectId || !targetStageId || targetStageId === String(payload?.fromStageId || '')) return;
-    const board = projectBoards().find((item) => String(item.id) === activeWorkBoardId);
-    const source = board?.columns?.find((column) => (column.cards || []).some((card) => String(card.project_id) === projectId && String(card.plan_id) === planId));
-    const target = board?.columns?.find((column) => String(column.id) === targetStageId);
-    if (!source || !target) return;
-    const cardIndex = source.cards.findIndex((card) => String(card.project_id) === projectId && String(card.plan_id) === planId);
-    const [boardCard] = source.cards.splice(cardIndex, 1);
-    target.cards = [...(target.cards || []), { ...boardCard, stage_id:targetStageId, manual_stage_override:true }];
+    let move = null;
+    renderStageMove(projectId, () => {
+      move = moveBoardCardLocally(projectId, planId, targetStageId, { manual_stage_override:true });
+      if (move) renderResults();
+    });
+    if (!move) return;
     manualStageMoveInFlight = true;
-    renderResults();
     try {
       const result = await window.PlatformAPI.work.setManualStage(String(window.__APP?.userOrgId || ''), planId, targetStageId);
       const current = lastProjectsById.get(projectId);
@@ -5448,13 +5550,14 @@
         lastProjectsById.set(projectId, next);
         allProjects = allProjects.map((item) => String(item.id) === projectId ? next : item);
       }
-      window.Portal?.ui?.showToast?.((globalThis.PlatformLanguage?.text("projects","m_1bdd4e384f01a8","Stage updated") ?? "Stage updated"), ((v0) => globalThis.PlatformLanguage?.text("projects","m_cc6d8119258484",`Project moved to ${v0}.`,{v0}) ?? `Project moved to ${v0}.`)(target.title || 'the selected stage'), true);
     } catch (error) {
+      renderStageMove(projectId, () => { move.undo(); renderResults(); });
       window.Portal?.ui?.showToast?.((globalThis.PlatformLanguage?.text("projects","m_1bc89b9afda475","Stage not changed") ?? "Stage not changed"), error?.message || (globalThis.PlatformLanguage?.text('projects','m_de8450bc1dc243',"The project could not be moved.") ?? "The project could not be moved."), false);
     } finally {
       manualStageMoveInFlight = false;
-      await loadWorkBoards({ refresh:true });
     }
+    // What the server now says (dates, fields) is patched into the cards in place; nothing is redrawn.
+    await loadWorkBoards({ refresh:true });
   }
 
   function bindStageColumnDrop(column, stageId){
@@ -5543,7 +5646,11 @@
     if (!orgId || !window.PlatformAPI?.work?.boards) return [];
     if (workBoardsLoaded && !options.refresh) return workBoards;
     if (workBoardsPromise && !options.refresh) return workBoardsPromise;
+    // GP-528: while a dropped card is being committed, a poll or fm:* refresh would put it back where the server
+    // still has it; the move reads the boards again itself once the server has answered.
+    if (options.refresh && manualStageMoveInFlight) return workBoards;
     workBoardsPromise = window.PlatformAPI.work.boards(orgId, { includeCompleted:true, department_id:workDepartmentId }).then((result) => {
+      if (options.refresh && manualStageMoveInFlight) return workBoards;
       if (!projectBoardsEnabled()) { workBoards = []; workBoardsLoaded = false; workBoardsSignature = ''; return []; }
       // GP-398 GP-403: the 120 s poll and the fm:* events re-read the boards; the same boards draw nothing.
       const signature = JSON.stringify([workDepartmentId, result?.department_context || {}, Array.isArray(result?.boards) ? result.boards : []]);

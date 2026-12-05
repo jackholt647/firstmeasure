@@ -22,6 +22,7 @@
     trackTimeZones: false,
     relationshipMode: '',
     relationshipType: '',
+    relationshipKinds: [],
     relationshipLabel: '',
     relationshipQuery: '',
     relationshipNames: {},
@@ -396,6 +397,12 @@
       .fm-contact-rel-pop-option{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;box-sizing:border-box;padding:6px 10px;border:0;border-radius:8px;background:none;color:#101828;font:inherit;font-size:12px;font-weight:700;text-align:left;cursor:pointer}.fm-contact-rel-pop-option i{width:14px;color:#98a2b3;font-size:11px;text-align:center}.fm-contact-rel-pop-option span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .fm-contact-rel-pop-option:hover,.fm-contact-rel-pop-option.active{background:#f2f4f7}
       .fm-contact-rel-pop-empty{padding:8px 10px;color:#98a2b3;font-size:12px;font-weight:650}
+      /* GP-529: the kind filter beside the X: a small chip naming what is listed, opening People / Businesses checks. */
+      .fm-contact-rel-pop-head{position:relative}.fm-contact-rel-pop-filter{display:inline-flex;align-items:center;gap:5px;flex:none;height:26px;padding:0 8px;border:1px solid #e4e7ec;border-radius:999px;background:#fff;color:#475467;font:inherit;font-size:11px;font-weight:800;cursor:pointer}.fm-contact-rel-pop-filter i{font-size:9px;color:#98a2b3}.fm-contact-rel-pop-filter:hover,.fm-contact-rel-pop-filter[aria-expanded="true"]{border-color:#d0d5dd;background:#f9fafb;color:#101828}
+      .fm-contact-rel-pop-kinds{position:absolute;top:calc(100% + 4px);right:30px;z-index:2;display:grid;min-width:150px;padding:4px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;box-shadow:0 10px 28px rgba(16,24,40,.16)}.fm-contact-rel-pop-kinds[hidden]{display:none}
+      .fm-contact-rel-pop-kinds button{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border:0;border-radius:7px;background:none;color:#101828;font:inherit;font-size:12px;font-weight:700;text-align:left;cursor:pointer}.fm-contact-rel-pop-kinds button:hover{background:#f2f4f7}.fm-contact-rel-pop-kinds button>i:first-child{width:14px;color:#98a2b3;font-size:11px;text-align:center}.fm-contact-rel-pop-kinds span{flex:1}.fm-contact-rel-pop-check{font-size:10px;color:var(--primary-readable,var(--primary,#d93025));visibility:hidden}.fm-contact-rel-pop-kinds [aria-checked="true"] .fm-contact-rel-pop-check{visibility:visible}
+      .fm-contact-rel-pop-link{padding:0;border:0;background:none;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-weight:850;cursor:pointer}
+      .fm-contact-relationship-open i{margin-right:5px;font-size:10px;color:#98a2b3}
       .fm-contact-rel-pop-body{display:grid;gap:7px;min-height:0;overflow-y:auto;overscroll-behavior:contain}.fm-contact-rel-pop label{display:grid;gap:3px;font-size:10px;font-weight:900;color:#667085}.fm-contact-rel-pop .fm-contact-name-fields{gap:6px}
       .fm-contact-rel-pop .fm-contact-input.invalid{border-color:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.12)}
       @media(prefers-reduced-motion:reduce){.fm-contact-rel-pop,.fm-contact-rel-pop.closing{animation:none}}
@@ -481,7 +488,7 @@
         .fm-contact-tag{font-size:12px;padding:5px 10px}
         .fm-contact-tag-input{min-height:34px;font-size:14px}
         .fm-contact-relationship-actions .fm-contact-btn{flex:1 1 0;min-height:42px;border-radius:12px;font-size:13px;font-weight:800}
-        .fm-contact-rel-pop{border-radius:14px;padding:12px}.fm-contact-rel-pop-option{min-height:44px;font-size:15px}.fm-contact-rel-pop-row .fm-contact-btn{min-height:46px;border-radius:12px;font-size:13px}.fm-contact-rel-pop-head strong{font-size:15px}.fm-contact-rel-pop-icon{width:36px;height:36px;font-size:16px}
+        .fm-contact-rel-pop{border-radius:14px;padding:12px}.fm-contact-rel-pop-option{min-height:44px;font-size:15px}.fm-contact-rel-pop-row .fm-contact-btn{min-height:46px;border-radius:12px;font-size:13px}.fm-contact-rel-pop-head strong{font-size:15px}.fm-contact-rel-pop-filter{height:32px;padding:0 11px;font-size:13px}.fm-contact-rel-pop-kinds button{min-height:44px;font-size:15px}.fm-contact-rel-pop-icon{width:36px;height:36px;font-size:16px}
         /* The footer bar is the project window's (project-trays.js, footer placement): grey icons in a pill over a small label. */
         .fm-contact-actions{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;align-items:stretch;justify-content:space-around;gap:0;margin:0;padding:0 6px var(--fm-window-safe-bottom,env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #e4e7ec;box-shadow:0 -1px 2px #1018280a}
         .fm-contact-actions .fm-contact-btn{position:relative;flex:1 1 0;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;max-width:112px;height:52px;min-height:52px;margin:0;padding:5px 2px 4px;border:0;border-radius:0;background:none;color:#667085;font-size:10.5px;line-height:13px;font-weight:600;letter-spacing:0;-webkit-tap-highlight-color:transparent;transition:color .18s ease}
@@ -910,6 +917,14 @@
   // GP-510: employer and spouse are one linked contact each; "other" is a list of linked contacts, each with its own label.
   const RELATIONSHIP_TITLES={employer:'Employer',spouse:'Spouse',other:'Other relationship'};
   const RELATIONSHIP_SUGGESTIONS=['Parent','Child','Sibling','Partner','Relative','Friend','Assistant','Accountant','Attorney','Property manager','Landlord','Tenant','Referral partner'];
+  // GP-529: which kinds of contact the picker lists. Each type starts with its natural kind (a spouse is a person, an
+  // employer a business) and the filter beside the X shows the other kind too; the list is loaded once with both.
+  const RELATIONSHIP_KINDS={spouse:['human'],employer:['org'],other:['human','org']};
+  const KIND_WORDS={human:{icon:'fa-user',plural:'people',label:'People'},org:{icon:'fa-building',plural:'businesses',label:'Businesses'}};
+  function kindIcon(kind){return KIND_WORDS[kind==='org'?'org':'human'].icon;}
+  function shownKindsWord(kinds=state.relationshipKinds){return kinds.length===1?KIND_WORDS[kinds[0]].plural:'contacts';}
+  /** What New creates: the one kind shown, or the type's own kind when both are. */
+  function newRelationshipKind(){const kinds=state.relationshipKinds;return kinds.length===1?kinds[0]:(RELATIONSHIP_KINDS[state.relationshipType]||['human'])[0];}
   function relationshipValue(type){return state.contact?.custom_field_values?.relationships?.[type] || null;}
   function otherRelationships(){const list=relationshipValue('other');return Array.isArray(list)?list.filter(row=>row&&row.contact_id):[];}
   /** Every linked contact in order: { key, type, title, ref }. The key names one row (employer, spouse, other:<contact id>). */
@@ -953,9 +968,9 @@
   function renderRelationships(){
     const matches=$('#fmContactRelationshipMatches');if(!matches)return;
     matches.innerHTML=relationshipRows().map(({key,title})=>{
-      const details=state.relationshipContacts[key] || {},label=state.relationshipNames[key] || details.name || 'Linked contact';
+      const details=state.relationshipContacts[key] || {},label=state.relationshipNames[key] || details.name || 'Linked contact',kind=details.contact_kind==='org'?'org':'human';
       const phone=cleanText(details.phone),email=cleanText(details.email),address=cleanText(details.address || details.default_address);
-      return `<div class="fm-contact-relationship-match"><div class="fm-contact-relationship-details"><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-relationship-open" data-open-relationship="${escapeHtml(key)}" aria-label="Open ${escapeHtml(title)} profile">${escapeHtml(label)} · Open profile</button>${phone?`<span>Phone: ${escapeHtml(phone)}</span>`:''}${email?`<span>Email: ${escapeHtml(email)}</span>`:''}${address?`<span>Address: ${escapeHtml(address)}</span>`:''}</div><button type="button" class="fm-contact-relationship-remove" data-remove-relationship="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(title)}">Remove</button></div>`;
+      return `<div class="fm-contact-relationship-match"><div class="fm-contact-relationship-details"><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-relationship-open" data-open-relationship="${escapeHtml(key)}" aria-label="Open ${escapeHtml(title)} profile"><i class="fas ${kindIcon(kind)}" aria-hidden="true" data-fm-tooltip="${kind==='org'?'Business':'Person'}"></i>${escapeHtml(label)} · Open profile</button>${phone?`<span>Phone: ${escapeHtml(phone)}</span>`:''}${email?`<span>Email: ${escapeHtml(email)}</span>`:''}${address?`<span>Address: ${escapeHtml(address)}</span>`:''}</div><button type="button" class="fm-contact-relationship-remove" data-remove-relationship="${escapeHtml(key)}" aria-label="Remove ${escapeHtml(title)}">Remove</button></div>`;
     }).join('');
     placeRelationship();
   }
@@ -980,7 +995,7 @@
   function openRelationship(type){
     const left=$('#fmContactOverlay .fm-contact-left');if(!left)return;
     closeRelationship({immediate:true});
-    state.relationshipType=type;state.relationshipMode='search';state.relationshipLabel='';state.relationshipQuery='';relationshipOptions=null;
+    state.relationshipType=type;state.relationshipKinds=[...RELATIONSHIP_KINDS[type]];state.relationshipMode='search';state.relationshipLabel='';state.relationshipQuery='';relationshipOptions=null;
     relationshipPop=document.createElement('div');
     relationshipPop.className='fm-contact-rel-pop';relationshipPop.id='fmContactRelationshipPanel';
     relationshipPop.setAttribute('role','dialog');relationshipPop.setAttribute('aria-label',`Add ${RELATIONSHIP_TITLES[type].toLowerCase()}`);
@@ -990,6 +1005,8 @@
       // Window capture: Escape closes the picker before the modal stack sees it and closes the whole contact window.
       if(event.key!=='Escape'||!relationshipPop)return;
       event.preventDefault();event.stopImmediatePropagation();
+      const menu=relationshipPop.querySelector('[data-relationship-kinds-menu]:not([hidden])');
+      if(menu){menu.hidden=true;relationshipPop.querySelector('[data-relationship-filter]')?.setAttribute('aria-expanded','false');return;}
       if(state.relationshipMode==='new')return showRelationshipSearch();
       closeRelationship();$(`[data-add-relationship="${type}"]`)?.focus();
     };
@@ -1035,7 +1052,7 @@
     const pop=relationshipPop,type=state.relationshipType;if(!pop)return;
     state.relationshipMode='search';
     const title=type==='other'?'Add a relationship':`Add ${RELATIONSHIP_TITLES[type].toLowerCase()}`;
-    pop.innerHTML=`<div class="fm-contact-rel-pop-head"><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-rel-pop-icon" data-relationship-close aria-label="Close" data-fm-tooltip="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>${type==='other'?`<label>Relationship<input class="fm-contact-input" data-relationship-label maxlength="80" autocomplete="off" list="fmContactRelationshipLabels" placeholder="e.g. Brother, Accountant" value="${escapeHtml(state.relationshipLabel||'')}"><datalist id="fmContactRelationshipLabels">${RELATIONSHIP_SUGGESTIONS.map(label=>`<option value="${escapeHtml(label)}">`).join('')}</datalist></label>`:''}<div class="fm-contact-rel-pop-row"><div class="fm-contact-rel-pop-search"><i class="fas fa-search" aria-hidden="true"></i><input class="fm-contact-input" type="search" data-relationship-search placeholder="Search contacts" aria-label="Search contacts" autocomplete="off" value="${escapeHtml(state.relationshipQuery||'')}"></div><button type="button" class="fm-contact-btn" data-relationship-new><i class="fas fa-plus" aria-hidden="true"></i>New</button></div><div class="fm-contact-rel-pop-results" data-relationship-results role="listbox" aria-label="Contacts"><div class="fm-contact-rel-pop-empty">Loading contacts…</div></div>`;
+    pop.innerHTML=`<div class="fm-contact-rel-pop-head"><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-rel-pop-filter" data-relationship-filter aria-haspopup="true" aria-expanded="false" data-fm-tooltip="Choose what to list"></button><div class="fm-contact-rel-pop-kinds" data-relationship-kinds-menu role="menu" aria-label="Show" hidden>${Object.entries(KIND_WORDS).map(([kind,word])=>`<button type="button" role="menuitemcheckbox" data-relationship-kind="${kind}"><i class="fas ${word.icon}" aria-hidden="true"></i><span>${word.label}</span><i class="fas fa-check fm-contact-rel-pop-check" aria-hidden="true"></i></button>`).join('')}</div><button type="button" class="fm-contact-rel-pop-icon" data-relationship-close aria-label="Close" data-fm-tooltip="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div>${type==='other'?`<label>Relationship<input class="fm-contact-input" data-relationship-label maxlength="80" autocomplete="off" list="fmContactRelationshipLabels" placeholder="e.g. Brother, Accountant" value="${escapeHtml(state.relationshipLabel||'')}"><datalist id="fmContactRelationshipLabels">${RELATIONSHIP_SUGGESTIONS.map(label=>`<option value="${escapeHtml(label)}">`).join('')}</datalist></label>`:''}<div class="fm-contact-rel-pop-row"><div class="fm-contact-rel-pop-search"><i class="fas fa-search" aria-hidden="true"></i><input class="fm-contact-input" type="search" data-relationship-search placeholder="Search ${shownKindsWord()}" aria-label="Search ${shownKindsWord()}" autocomplete="off" value="${escapeHtml(state.relationshipQuery||'')}"></div><button type="button" class="fm-contact-btn" data-relationship-new><i class="fas fa-plus" aria-hidden="true"></i>New</button></div><div class="fm-contact-rel-pop-results" data-relationship-results role="listbox" aria-label="Contacts"><div class="fm-contact-rel-pop-empty">Loading contacts…</div></div>`;
     placeRelationship();
     const label=pop.querySelector('[data-relationship-label]'),input=pop.querySelector('[data-relationship-search]'),results=pop.querySelector('[data-relationship-results]');
     pop.querySelector('[data-relationship-close]').onclick=()=>closeRelationship();
@@ -1043,14 +1060,40 @@
     if(label){label.oninput=()=>{state.relationshipLabel=label.value;label.classList.remove('invalid');};}
     (label&&!cleanText(label.value)?label:input).focus({preventScroll:true});
     let active=0,shown=[];
-    const pick=row=>{if(!row||!requireRelationshipLabel())return;setRelationship(type,{contact_id:row.contact_id},{name:row.name},state.relationshipLabel);};
+    const pick=row=>{if(!row||!requireRelationshipLabel())return;setRelationship(type,{contact_id:row.contact_id},{name:row.name,contact_kind:row.contact_kind},state.relationshipLabel);};
+    const filter=pop.querySelector('[data-relationship-filter]'),menu=pop.querySelector('[data-relationship-kinds-menu]');
+    const drawFilter=()=>{
+      const kinds=state.relationshipKinds,word=shownKindsWord();
+      filter.innerHTML=`<i class="fas fa-filter" aria-hidden="true"></i><span>${kinds.length===1?KIND_WORDS[kinds[0]].label:'All'}</span><i class="fas fa-chevron-down" aria-hidden="true"></i>`;
+      filter.setAttribute('aria-label',`Showing ${kinds.length===1?word:'people and businesses'}. Change`);
+      menu.querySelectorAll('[data-relationship-kind]').forEach(button=>button.setAttribute('aria-checked',String(kinds.includes(button.dataset.relationshipKind))));
+      input.placeholder=`Search ${word}`;input.setAttribute('aria-label',`Search ${word}`);
+    };
+    const setKinds=kinds=>{state.relationshipKinds=['human','org'].filter(kind=>kinds.includes(kind));active=0;drawFilter();render();};
+    filter.onclick=()=>{menu.hidden=!menu.hidden;filter.setAttribute('aria-expanded',String(!menu.hidden));};
+    menu.onclick=event=>{
+      const kind=event.target.closest('[data-relationship-kind]')?.dataset.relationshipKind;if(!kind)return;
+      const kinds=state.relationshipKinds;
+      // Never neither: unticking the only kind shown switches to the other one.
+      setKinds(kinds.includes(kind)?(kinds.length>1?kinds.filter(k=>k!==kind):[kind==='org'?'human':'org']):[...kinds,kind]);
+    };
+    pop.onpointerdown=event=>{if(!menu.hidden&&!event.target.closest('[data-relationship-kinds-menu],[data-relationship-filter]')){menu.hidden=true;filter.setAttribute('aria-expanded','false');}};
     const render=()=>{
       if(!relationshipOptions){return;}
       const query=cleanText(input.value).toLowerCase();state.relationshipQuery=input.value;
-      shown=relationshipOptions.filter(row=>!query||cleanText(row.name).toLowerCase().includes(query)).slice(0,30);active=Math.min(active,Math.max(0,shown.length-1));
-      results.innerHTML=shown.map((row,index)=>`<button type="button" role="option" class="fm-contact-rel-pop-option${index===active&&query?' active':''}" data-contact-index="${index}"><i class="fas ${row.contact_kind==='org'?'fa-building':'fa-user'}" aria-hidden="true"></i><span>${escapeHtml(row.name)}</span></button>`).join('')||`<div class="fm-contact-rel-pop-empty">${query?'No matching contacts. Use New to add one.':'No contacts yet. Use New to add one.'}</div>`;
+      const kinds=state.relationshipKinds,ofKind=relationshipOptions.filter(row=>kinds.includes(row.contact_kind==='org'?'org':'human'));
+      shown=ofKind.filter(row=>!query||cleanText(row.name).toLowerCase().includes(query)).slice(0,30);active=Math.min(active,Math.max(0,shown.length-1));
+      if(shown.length){results.innerHTML=shown.map((row,index)=>`<button type="button" role="option" class="fm-contact-rel-pop-option${index===active&&query?' active':''}" data-contact-index="${index}"><i class="fas ${kindIcon(row.contact_kind)}" aria-hidden="true"></i><span>${escapeHtml(row.name)}</span></button>`).join('');return;}
+      // Empty: say which kind is listed, and offer the other kind when it has matches.
+      const other=kinds.length===1?(kinds[0]==='org'?'human':'org'):'',word=shownKindsWord();
+      const otherHas=other&&relationshipOptions.some(row=>(row.contact_kind==='org'?'org':'human')===other&&(!query||cleanText(row.name).toLowerCase().includes(query)));
+      results.innerHTML=`<div class="fm-contact-rel-pop-empty">${query?`No matching ${word}.`:`No ${word} yet.`} ${otherHas?`<button type="button" class="fm-contact-rel-pop-link" data-relationship-show="${other}">Show ${KIND_WORDS[other].plural} too</button>`:'Use New to add one.'}</div>`;
     };
-    results.onclick=event=>{const option=event.target.closest('[data-contact-index]');if(option)pick(shown[Number(option.dataset.contactIndex)]);};
+    results.onclick=event=>{
+      const show=event.target.closest('[data-relationship-show]');if(show)return setKinds([...state.relationshipKinds,show.dataset.relationshipShow]);
+      const option=event.target.closest('[data-contact-index]');if(option)pick(shown[Number(option.dataset.contactIndex)]);
+    };
+    drawFilter();
     input.oninput=()=>{active=0;render();};
     input.onkeydown=event=>{
       if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();active=Math.max(0,Math.min(shown.length-1,active+(event.key==='ArrowDown'?1:-1)));render();results.querySelector('.active')?.scrollIntoView({block:'nearest'});}
@@ -1058,7 +1101,7 @@
     };
     try{
       if(!relationshipOptions){
-        const result=await window.PlatformAPI.contacts.options(orgId(),type==='spouse'?'human':type==='employer'?'org':'either');
+        const result=await window.PlatformAPI.contacts.options(orgId(),'either');
         if(pop!==relationshipPop||state.relationshipType!==type)return;
         relationshipOptions=(result.contacts||[]).filter(row=>row.contact_id!==state.contact.id);
       }
@@ -1072,10 +1115,10 @@
   function showRelationshipNew(){
     const pop=relationshipPop,type=state.relationshipType;if(!pop)return;
     state.relationshipMode='new';
-    const org=type==='employer',query=cleanText(state.relationshipQuery),split=query.lastIndexOf(' ');
+    const org=newRelationshipKind()==='org',query=cleanText(state.relationshipQuery),split=query.lastIndexOf(' ');
     const first=org||split<0?query:query.slice(0,split),last=org||split<0?'':query.slice(split+1);
-    const title=type==='other'?`New contact · ${cleanText(state.relationshipLabel)}`:`New ${RELATIONSHIP_TITLES[type].toLowerCase()}`;
-    pop.innerHTML=`<div class="fm-contact-rel-pop-head"><button type="button" class="fm-contact-rel-pop-icon" data-relationship-back aria-label="Back to search" data-fm-tooltip="Back"><i class="fas fa-arrow-left" aria-hidden="true"></i></button><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-rel-pop-icon" data-relationship-close aria-label="Close" data-fm-tooltip="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div><div class="fm-contact-rel-pop-body">${org?`<label>Organization name<input class="fm-contact-input" data-related-first autocomplete="off" required value="${escapeHtml(first)}"></label>`:`<div class="fm-contact-name-fields"><label>First name<input class="fm-contact-input" data-related-first autocomplete="off" required value="${escapeHtml(first)}"></label><label>Last name<input class="fm-contact-input" data-related-last autocomplete="off" value="${escapeHtml(last)}"></label></div>`}<div class="fm-contact-name-fields"><label>Phone<input class="fm-contact-input" type="tel" inputmode="tel" data-related-phone></label><label>Phone label<select class="fm-contact-input" data-related-phone-label>${phoneLabelOptions()}</select></label></div><label>Email<input class="fm-contact-input" type="email" data-related-email></label><label>Address<input class="fm-contact-input" data-related-address></label>${state.trackTimeZones?`<label>Time zone<select class="fm-contact-input" data-related-time-zone><option value="">Select time zone…</option>${timeZones.map(zone=>`<option value="${escapeHtml(zone)}">${escapeHtml(zone.replaceAll('_',' '))}</option>`).join('')}</select></label>`:''}<label>Notes<textarea class="fm-contact-input" data-related-notes rows="2"></textarea></label></div><button type="button" class="fm-contact-btn primary" data-related-create>Create and link</button>`;
+    const title=type==='other'?`New ${org?'business':'contact'} · ${cleanText(state.relationshipLabel)}`:`New ${RELATIONSHIP_TITLES[type].toLowerCase()}`;
+    pop.innerHTML=`<div class="fm-contact-rel-pop-head"><button type="button" class="fm-contact-rel-pop-icon" data-relationship-back aria-label="Back to search" data-fm-tooltip="Back"><i class="fas fa-arrow-left" aria-hidden="true"></i></button><strong>${escapeHtml(title)}</strong><button type="button" class="fm-contact-rel-pop-icon" data-relationship-close aria-label="Close" data-fm-tooltip="Close"><i class="fas fa-times" aria-hidden="true"></i></button></div><div class="fm-contact-rel-pop-body">${org?`<label>Organization name<input class="fm-contact-input" data-related-first autocomplete="off" required value="${escapeHtml(first)}"></label>`:`<div class="fm-contact-name-fields"><label>First name<input class="fm-contact-input" data-related-first autocomplete="off" required value="${escapeHtml(first)}"></label><label>Last name<input class="fm-contact-input" data-related-last autocomplete="off" value="${escapeHtml(last)}"></label></div>`}<div class="fm-contact-name-fields"><label>Phone<input class="fm-contact-input" type="tel" inputmode="tel" data-related-phone></label><label>Phone label<select class="fm-contact-input" data-related-phone-label>${phoneLabelOptions()}</select></label></div><label>Email<input class="fm-contact-input" type="email" data-related-email></label><label>Address<input class="fm-contact-input" data-related-address></label>${state.trackTimeZones?`<label>Time zone<select class="fm-contact-input" data-related-time-zone><option value="">Select time zone…</option>${timeZones.map(zone=>`<option value="${escapeHtml(zone)}">${escapeHtml(zone.replaceAll('_',' '))}</option>`).join('')}</select></label>`:''}<label>Notes<textarea class="fm-contact-input" data-related-notes rows="2"></textarea></label></div><button type="button" class="fm-contact-btn primary" data-related-create data-related-kind="${org?'org':'human'}">Create and link</button>`;
     placeRelationship();
     pop.querySelector('[data-relationship-close]').onclick=()=>closeRelationship();
     pop.querySelector('[data-relationship-back]').onclick=()=>showRelationshipSearch();
@@ -1095,7 +1138,7 @@
     if(!state.stored){scheduleAutosave();}
     if(!await flushAutosave())return;
     const name=[first,last].filter(Boolean).join(' ');
-    const related={first_name:first,last_name:last,name,phone,email:cleanText(emailInput?.value),address:cleanText(panel.querySelector('[data-related-address]')?.value),notes:cleanText(panel.querySelector('[data-related-notes]')?.value),time_zone:cleanText(panel.querySelector('[data-related-time-zone]')?.value),contact_kind:type==='employer'?'org':'human',tags:type==='employer'?['org']:[],custom_field_values:{primary_phone_label:cleanText(panel.querySelector('[data-related-phone-label]')?.value)}};
+    const related={first_name:first,last_name:last,name,phone,email:cleanText(emailInput?.value),address:cleanText(panel.querySelector('[data-related-address]')?.value),notes:cleanText(panel.querySelector('[data-related-notes]')?.value),time_zone:cleanText(panel.querySelector('[data-related-time-zone]')?.value),contact_kind:panel.querySelector('[data-related-create]')?.dataset.relatedKind==='org'?'org':'human',tags:panel.querySelector('[data-related-create]')?.dataset.relatedKind==='org'?['org']:[],custom_field_values:{primary_phone_label:cleanText(panel.querySelector('[data-related-phone-label]')?.value)}};
     const button=panel.querySelector('[data-related-create]');button.disabled=true;
     try{const saved=(await window.PlatformAPI.contacts.create(orgId(),related)).contact;setRelationship(type,{contact_id:saved.id},saved,state.relationshipLabel);await flushAutosave();}
     catch(error){setMeta(error.message||'Could not create the related contact.');button.disabled=false;}

@@ -4,6 +4,7 @@ import { guidedTabFaqsKind } from "./guided_tab_faqs.js";
 import { setupStepKind } from "./setup_step.js";
 import { guidedCopyKind } from "./guided_copy.js";
 import { tabPromoKind } from "./tab_promo.js";
+import { feedViewPresetKind } from "./feed_view_preset.js";
 import { appWelcomeKind } from "./app_welcome.js";
 import { scopeTemplateKind } from "./scope_template.js";
 import { formTemplateKind } from "./form_template.js";
@@ -50,6 +51,7 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(setupStepKind);
   registerLibraryKind(guidedCopyKind);
   registerLibraryKind(tabPromoKind);
+  registerLibraryKind(feedViewPresetKind);
   registerLibraryKind(appWelcomeKind);
   registerLibraryKind(scopeTemplateKind);
   registerLibraryKind(formTemplateKind);

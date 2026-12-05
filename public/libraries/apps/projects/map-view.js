@@ -4,7 +4,9 @@
  * board when every board is shown), with a collapsible tray listing all of them
  * under a header per stage (or board), in stage order. A collapsed header hides
  * its projects from the list and the map, and stays collapsed between sessions,
- * for that person, by its id in that board and by its name everywhere (GP-472).
+ * for that person, by its id in that board and by its name everywhere (GP-472), in
+ * their preferences on the server (`projects_map_collapsed`, per organization, GP-527),
+ * so it follows them to any browser and survives a full localStorage.
  *
  * The viewer owns filtering and opening a project; this file only draws what it
  * is given. The map fills the viewer's whole content area: the viewer's header
@@ -22,6 +24,8 @@
   const COLLAPSED_STORAGE_KEY = 'fm_projects_map_collapsed_v1';
   const COLLAPSED_SCOPE_LIMIT = 50;
   const COLLAPSED_NAME_LIMIT = 200;
+  const COLLAPSED_PREFERENCE = 'projects_map_collapsed';
+  const COLLAPSED_TEXT_MAX = 160;
   const GEOCODE_CACHE_LIMIT = 2000;
   const GEOCODE_FAILURE_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
   const GEOCODE_SESSION_LIMIT = 250;
@@ -214,6 +218,7 @@
     collapsedGroups: new Set(),
     collapsedKey: '',
     collapsedNamesKey: '',
+    collapsedSaved: null,
     scopeKey: null,
     selectedId: '',
     hotId: '',
@@ -444,10 +449,16 @@
   }
   function locatedItems(){ return visibleItems().filter((item) => item.point); }
 
-  // Remembered per person and organization, for each board (or the stage view) separately.
+  // Remembered per person and organization, for each board (or the stage view) separately: in the person's
+  // preferences (GP-527); this browser's localStorage is only read until the first save there.
+  const plainObject = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  function savedCollapsed(){
+    const org = String(window.__APP?.userOrgId || '');
+    return org ? plainObject(plainObject(window.Portal?.currentUser?.identity?.preferences?.[COLLAPSED_PREFERENCE])?.[org]) : null;
+  }
   function storedCollapsed(){
-    const stored = readStorage(state.collapsedKey, {});
-    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    const saved = savedCollapsed();
+    return { ...(saved ? plainObject(saved.scopes) : plainObject(readStorage(state.collapsedKey, {}))) || {} };
   }
   function rememberCollapsed(){
     const stored = storedCollapsed();
@@ -456,14 +467,15 @@
     const keys = Object.keys(stored);
     for (let i = 0; i < keys.length - COLLAPSED_SCOPE_LIMIT; i++) delete stored[keys[i]];
     writeStorage(state.collapsedKey, stored);
+    return stored;
   }
   // The same header can come with another id: the stages drawn before the boards load
   // (or when shared projects are shown) are not the board's columns. Its name, as the
   // person last left it, decides; ids remembered for the board are the fallback.
   const groupName = (title) => String(title || '').trim().toLowerCase();
   function storedCollapsedNames(){
-    const stored = readStorage(state.collapsedNamesKey, {});
-    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    const saved = savedCollapsed();
+    return { ...(saved ? plainObject(saved.names) : plainObject(readStorage(state.collapsedNamesKey, {}))) || {} };
   }
   function applyCollapsedNames(){
     const names = storedCollapsedNames();
@@ -474,22 +486,43 @@
     }
   }
   function rememberCollapsedName(id, collapsed){
+    const names = storedCollapsedNames();
     const group = (Array.isArray(state.model?.groups) ? state.model.groups : []).find((item) => String(item.id) === id);
     const name = groupName(group?.title);
-    if (!name) return;
-    const names = storedCollapsedNames();
+    if (!name) return names;
     delete names[name];
     names[name] = collapsed;
     const keys = Object.keys(names);
     for (let i = 0; i < keys.length - COLLAPSED_NAME_LIMIT; i++) delete names[keys[i]];
     writeStorage(state.collapsedNamesKey, names);
+    return names;
+  }
+  // Saves this organization's collapsed groups in the person's preferences, one save after another.
+  let collapsedSave = Promise.resolve();
+  function saveCollapsed(names, scopes){
+    const org = String(window.__APP?.userOrgId || '');
+    const identity = window.Portal?.currentUser?.identity;
+    if (!org || !identity) return;
+    const fits = (text) => typeof text === 'string' && text.length > 0 && text.length <= COLLAPSED_TEXT_MAX;
+    const entry = {
+      names: Object.fromEntries(Object.entries(names).filter(([name, value]) => fits(name) && typeof value === 'boolean')),
+      scopes: Object.fromEntries(Object.entries(scopes).filter(([scope]) => fits(scope)).map(([scope, ids]) => [scope, ids.filter(fits).slice(0, 100)]))
+    };
+    const preferences = identity.preferences || {};
+    identity.preferences = { ...preferences, [COLLAPSED_PREFERENCE]: { ...plainObject(preferences[COLLAPSED_PREFERENCE]), [org]: entry } };
+    state.collapsedSaved = entry;
+    const api = window.PlatformAPI?.preferences;
+    if (!api?.patch) return;
+    collapsedSave = collapsedSave.catch(() => {}).then(() => api.patch({ [COLLAPSED_PREFERENCE]: { [org]: entry } })).catch((error) => {
+      console.warn('Could not save the collapsed map groups', error);
+    });
   }
   function toggleGroup(id){
     if (state.collapsedGroups.has(id)) state.collapsedGroups.delete(id);
     else state.collapsedGroups.add(id);
-    rememberCollapsedName(id, state.collapsedGroups.has(id));
+    const names = rememberCollapsedName(id, state.collapsedGroups.has(id));
     applyCollapsedNames();
-    rememberCollapsed();
+    saveCollapsed(names, rememberCollapsed());
     const selected = state.items.get(state.selectedId);
     if (selected && state.collapsedGroups.has(selected.groupId)) select('', { pan:false });
     state.userMovedSinceFit = false;
@@ -525,9 +558,12 @@
     state.model = model || {};
     const scopeKey = String(model?.scopeKey || '');
     const collapsedKey = `${COLLAPSED_STORAGE_KEY}:${person}`;
-    if (scopeKey !== state.scopeKey || collapsedKey !== state.collapsedKey) {
+    // Read again when the person's preferences arrive (or change) after the map was first drawn.
+    const saved = savedCollapsed();
+    if (scopeKey !== state.scopeKey || collapsedKey !== state.collapsedKey || saved !== state.collapsedSaved) {
       state.scopeKey = scopeKey;
       state.collapsedKey = collapsedKey;
+      state.collapsedSaved = saved;
       const stored = storedCollapsed()[scopeKey];
       state.collapsedGroups = new Set(Array.isArray(stored) ? stored.map(String) : []);
     }

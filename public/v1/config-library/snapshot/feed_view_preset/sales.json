@@ -1,0 +1,24 @@
+{
+  "kind": "feed_view_preset",
+  "id": "sales",
+  "revision": 1,
+  "sha256": "0bac9d852fa1be3cbbb11def597c057e22da7ccf9838bb487175d487eb5e6336",
+  "title": "Sales",
+  "updated_at": "2026-12-05T01:24:48.707Z",
+  "updated_by": "generator",
+  "data": {
+    "label": {
+      "key": "feed_preset_sales",
+      "text": "Sales"
+    },
+    "icon": "fa-handshake",
+    "order": 30,
+    "activity": [
+      "documents",
+      "engagement",
+      "calls",
+      "messages",
+      "project"
+    ]
+  }
+}

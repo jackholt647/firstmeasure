@@ -1,0 +1,29 @@
+{
+  "kind": "feed_view_preset",
+  "id": "all",
+  "revision": 1,
+  "sha256": "5768ae70d500d8c558cb0aa19b8dd12fe693a1199dc108dfe1d20539076b74c4",
+  "title": "Everything",
+  "updated_at": "2026-12-05T01:24:48.707Z",
+  "updated_by": "generator",
+  "data": {
+    "label": {
+      "key": "feed_preset_all",
+      "text": "Everything"
+    },
+    "icon": "fa-layer-group",
+    "order": 10,
+    "activity": [
+      "payments",
+      "documents",
+      "engagement",
+      "calls",
+      "messages",
+      "media",
+      "uploads",
+      "project",
+      "scheduling",
+      "field"
+    ]
+  }
+}

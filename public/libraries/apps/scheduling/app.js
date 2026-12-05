@@ -125,7 +125,8 @@
   let productionScheduleDraft = null;
   let productionScheduleBundleKey = '';
   let productionScheduleBundleDrafts = [];
-  const expandedProductionBundles = new Set();
+  // Jobs whose items the person folded in the rail (shown by default, GP-516).
+  const collapsedProductionBundles = new Set();
   const placementUndoStack = [];
   const placementRedoStack = [];
   let placementHistoryApplying = false;
@@ -503,9 +504,11 @@
     .dash-bundle-cancel{width:22px;height:22px;border:0;border-radius:7px;background:rgba(15,23,42,.06);color:#667085;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
     .dash-bundle-cancel:hover,.dash-bundle-child-cancel:hover{background:#fee4e2;color:#b42318}
     .dash-schedule-pile{position:relative}.dash-schedule-pile>.dash-bundle-cancel{position:absolute;top:10px;right:10px;z-index:1}.dash-bundle-cancel-slot{width:22px;height:22px;justify-self:end}
-    /* GP-516: the rail reads like the project window's "to place" column: plain section heads, a card per
-     * project with its items as chips, the days each runs as a menu beside it and the work under a job on
-     * branches. */
+    /* GP-516: the rail reads like the project window's "to place" column: plain section heads, each item a chip
+     * (the top one names its project on a second line, no card around it), the days it runs as a menu beside it
+     * and the work under a job on branches. States are the primary colour: waiting is light with a dashed edge,
+     * the item being placed is solid, and what is placed along with it is light with a solid edge. */
+    .dash-groups{--dash-wait-c:var(--primary,#d93025);--dash-wait-ink:var(--primary-readable,var(--primary,#d93025));--dash-wait-light:color-mix(in srgb,var(--dash-wait-c) 9%,#fff);--dash-wait-mid:color-mix(in srgb,var(--dash-wait-c) 16%,#fff);--dash-wait-edge:color-mix(in srgb,var(--dash-wait-c) 55%,#fff)}
     .dash-groups>.dash-group{background:transparent;border:0;border-radius:0;overflow:visible}
     .dash-groups>.dash-group>.dash-group-head{padding:6px 4px;background:transparent;border-top:1px solid rgba(15,23,42,.08)}
     .dash-groups>.dash-group:first-of-type>.dash-group-head{border-top:0}
@@ -513,39 +516,41 @@
     .dash-groups>.dash-group>.dash-group-head>span{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700}
     .dash-groups>.dash-group>.dash-group-body{padding:0 0 8px;gap:8px}
     .dash-groups>.dash-group.empty>.dash-group-body>.dash-empty{padding:2px 4px 10px!important;border:0;background:transparent;color:#667085;font-size:12px;font-weight:600;text-align:left}
-    .dash-wait-pile,.dash-wait-pile.selected{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:4px 0;margin:0;padding:6px;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff}
-    .dash-wait-pile.selected{border-color:color-mix(in srgb,var(--primary,#d93025) 45%,transparent)}
+    .dash-wait-pile,.dash-wait-pile.selected{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:4px 0;margin:0;padding:0;border:0;border-radius:0;background:transparent}
     .dash-wait-pile>*{grid-column:1/-1;min-width:0}
-    .dash-wait-pile>.dash-wait-branch{grid-column:1;width:8px;height:13px;margin:0 0 0 7px;border-left:2px solid #667085;border-bottom:2px solid #667085;border-bottom-left-radius:4px}
+    .dash-wait-pile>.dash-wait-branch{grid-column:1;width:8px;height:13px;margin:0 0 0 7px;border-left:2px solid var(--dash-wait-edge);border-bottom:2px solid var(--dash-wait-edge);border-bottom-left-radius:4px}
     .dash-wait-pile>.dash-wait-branch+.dash-wait-entry{grid-column:2}
-    .dash-wait-project{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 4px 2px;color:#667085;font-size:11px;font-weight:800}
-    .dash-wait-project>i{flex:0 0 auto;font-size:10px;opacity:.8}.dash-wait-project>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dash-wait-project>span:empty{display:none}
     .dash-wait-entry{display:flex;align-items:stretch;width:100%;min-width:0}
-    .dash-wait-item,.dash-wait-item.dash-bundle-item{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:30px;min-height:0;padding:0 9px;border:1px solid #d0d5dd;border-radius:9px;background:#f2f4f7;color:#475467;font:inherit;font-size:11.5px;font-weight:900;text-align:left;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+    .dash-wait-item,.dash-wait-item.dash-bundle-item{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:30px;min-height:0;padding:0 9px;border:1px dashed var(--dash-wait-edge);border-radius:9px;background:var(--dash-wait-light);color:var(--dash-wait-ink);font:inherit;font-size:11.5px;font-weight:900;text-align:left;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}
     .dash-wait-item>span:not(.dash-wait-tag):not(.dash-bundle-item-pill):not(.dash-wait-text){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
     .dash-wait-item>i{flex:0 0 auto;width:13px;text-align:center}
-    .dash-wait-item:hover{border-color:var(--primary,#d93025);background:#fff;color:var(--primary-readable,var(--primary,#d93025))}
+    .dash-wait-item:hover,.dash-wait-item.dash-bundle-item:hover{border-style:solid;border-color:var(--dash-wait-c);background:var(--dash-wait-mid);color:var(--dash-wait-ink)}
+    .dash-wait-item:focus{outline:none}.dash-wait-item:focus-visible{outline:2px solid var(--dash-wait-c);outline-offset:1px}
+    .dash-wait-item.is-top{height:auto;min-height:40px;padding:5px 9px}
     .dash-wait-item.is-job{font-weight:950}
     .dash-wait-item.is-child,.dash-wait-item.is-child.dash-bundle-item{height:26px;padding:0 8px;gap:5px;background:#fff;font-size:10.5px;font-weight:850}
-    .dash-wait-item.is-active,.dash-wait-item.is-active:hover,.dash-wait-item.is-child.is-active{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .dash-wait-item.is-along,.dash-wait-item.is-along:hover,.dash-wait-item.is-child.is-along{border:1px solid var(--dash-wait-c);background:var(--dash-wait-mid);color:var(--dash-wait-ink)}
+    .dash-wait-item.is-active,.dash-wait-item.is-active:hover,.dash-wait-item.is-child.is-active{border:1px solid var(--dash-wait-c);background:var(--dash-wait-c);color:var(--on-primary,#fff)}
     .dash-wait-item.has-days{border-top-right-radius:0;border-bottom-right-radius:0}
-    .dash-wait-item.missing-address:not(.is-active){border-color:#eaaa35;background:#fff8e8}
-    .dash-wait-days{flex:0 0 auto;display:inline-flex;align-items:center;margin-left:-1px;padding:0 8px 0 7px;border:1px solid #d0d5dd;border-left-color:rgba(15,23,42,.14);border-radius:0 9px 9px 0;background:#f2f4f7;color:#475467;font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
-    .dash-wait-days.is-child{background:#fff}
-    .dash-wait-days:hover,.dash-wait-days[aria-expanded="true"]{filter:brightness(.94)}
-    .dash-wait-days:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
-    .dash-wait-days.is-active{border-color:var(--primary,#d93025);border-left-color:rgba(255,255,255,.45);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
-    .dash-wait-days.readonly{cursor:default}
-    .dash-wait-entry>:is(.dash-bundle-cancel,.dash-bundle-child-cancel){position:static;flex:0 0 22px;align-self:center;margin-left:5px}
-    .dash-wait-item .dash-wait-tag,.dash-wait-item .dash-bundle-item-pill{flex:0 0 auto;margin-left:auto;padding:2px 7px;border:1px dashed #98a2b3;border-radius:999px;background:#fff;color:#667085;font-size:10px;font-weight:800;font-style:normal}
-    .dash-wait-item .dash-wait-tag.ordered,.dash-wait-item .dash-bundle-item-pill.ordered{border:0;background:#dcfce7;color:#15803d}
-    .dash-wait-item.is-active :is(.dash-wait-tag,.dash-bundle-item-pill){border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.16);color:inherit}
-    .dash-wait-item.is-appointment{height:auto;min-height:40px;padding:5px 9px}
+    .dash-wait-item.missing-address.is-waiting{border-color:#eaaa35;background:#fff8e8}
     .dash-wait-text{flex:1 1 auto;display:grid;gap:1px;min-width:0}
     .dash-wait-text>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .dash-wait-item .dash-appt-sales{color:#667085;font-size:10.5px;font-weight:700}
-    .dash-wait-item.is-active .dash-appt-sales{color:inherit;opacity:.85}
-    .dash-wait-pile>.dash-bundle-summary{width:auto;height:24px;margin:0;padding:0 6px;justify-self:start}
+    .dash-wait-sub{color:#667085;font-size:10.5px;font-weight:700}
+    .dash-wait-item.is-active .dash-wait-sub{color:inherit;opacity:.85}
+    .dash-wait-days{flex:0 0 auto;display:inline-flex;align-items:center;margin-left:-1px;padding:0 8px 0 7px;border:1px dashed var(--dash-wait-edge);border-left-style:solid;border-radius:0 9px 9px 0;background:var(--dash-wait-light);color:var(--dash-wait-ink);font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
+    .dash-wait-days.is-child{background:#fff}
+    .dash-wait-days:hover,.dash-wait-days[aria-expanded="true"]{border-style:solid;border-color:var(--dash-wait-c);background:var(--dash-wait-mid)}
+    .dash-wait-days:focus-visible{outline:2px solid var(--dash-wait-c);outline-offset:1px}
+    .dash-wait-days.is-along{border:1px solid var(--dash-wait-c);background:var(--dash-wait-mid)}
+    .dash-wait-days.is-active,.dash-wait-days.is-active:hover{border:1px solid var(--dash-wait-c);border-left-color:rgba(255,255,255,.45);background:var(--dash-wait-c);color:var(--on-primary,#fff)}
+    .dash-wait-days.readonly{cursor:default}
+    .dash-wait-fold{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;margin-left:4px;padding:0 5px;border:0;border-radius:8px;background:transparent;color:var(--dash-wait-ink);font:inherit;font-size:10px;font-weight:900;cursor:pointer}
+    .dash-wait-fold:hover{background:var(--dash-wait-light)}
+    .dash-wait-fold:focus-visible{outline:2px solid var(--dash-wait-c);outline-offset:1px}
+    .dash-wait-entry>:is(.dash-bundle-cancel,.dash-bundle-child-cancel){position:static;flex:0 0 22px;align-self:center;margin-left:5px}
+    .dash-wait-item .dash-wait-tag,.dash-wait-item .dash-bundle-item-pill{flex:0 0 auto;margin-left:auto;padding:2px 7px;border:1px dashed var(--dash-wait-edge);border-radius:999px;background:#fff;color:var(--dash-wait-ink);font-size:10px;font-weight:800;font-style:normal}
+    .dash-wait-item .dash-wait-tag.ordered,.dash-wait-item .dash-bundle-item-pill.ordered{border:0;background:#dcfce7;color:#15803d}
+    .dash-wait-item.is-active :is(.dash-wait-tag,.dash-bundle-item-pill){border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.16);color:inherit}
     .dash-rail-drag-ghost{position:fixed;left:0;top:0;z-index:2147483400;max-width:220px;padding:6px 12px;border-radius:12px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px;font-weight:900;box-shadow:0 10px 28px rgba(15,23,42,.28);pointer-events:none;white-space:nowrap}
     .dash-rail-drag-ghost>span{display:block;max-width:196px;overflow:hidden;text-overflow:ellipsis}
     html.dash-rail-dragging,html.dash-rail-dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
@@ -642,9 +647,10 @@
     .dash-gantt-shown-option:hover{background:#f8fafc}.dash-gantt-shown-option.active{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}
     .dash-gantt-shown-check{width:15px;height:15px;border:1px solid #d0d5dd;border-radius:5px;background:#fff;display:grid;place-items:center}.dash-gantt-shown-check i{font-size:8px;opacity:0;color:#fff}
     .dash-gantt-shown-option.active .dash-gantt-shown-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025)}.dash-gantt-shown-option.active .dash-gantt-shown-check i{opacity:1}
-    .dash-event-equipment{border:1px solid rgba(15,23,42,.12);border-radius:10px;padding:9px 10px;display:grid;gap:8px}
-    .dash-event-equipment-head{font-size:11px;font-weight:950;color:#475467;display:flex;align-items:center;gap:7px}
-    .dash-event-equipment-head i{color:var(--primary,#d93025);font-size:11px}
+    .dash-event-equipment{position:relative;border:1px solid rgba(15,23,42,.08);border-radius:12px;padding:8px 10px;background:#fbfcfe;display:grid;gap:8px}
+    .dash-event-equipment-head{min-height:28px;display:flex;align-items:center;gap:8px;min-width:0;padding-right:36px}
+    .dash-event-equipment-head .dash-event-equipment-empty{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .dash-event-equipment>.dash-equipment-picker>summary{position:absolute;top:8px;right:10px}.dash-event-equipment>.dash-equipment-picker:not([open]){margin-top:-8px}.dash-equipment-picker[open]>summary{border-color:var(--primary,#d93025);color:var(--primary,#d93025)}
     .dash-event-equipment-chips{display:flex;flex-wrap:wrap;gap:6px}
     .dash-event-equipment-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#f2f4f7;color:#344054;padding:5px 8px;font-size:11px;font-weight:850}
     .dash-event-equipment-chip.warn{background:#fffaeb;color:#93540c}
@@ -653,16 +659,16 @@
     .dash-event-equipment-chip button:hover{opacity:1}
     .dash-event-equipment-empty{font-size:11px;font-weight:750;color:#98a2b3}
     .dash-event-equipment-add{border:1px solid rgba(15,23,42,.12);border-radius:8px;background:#fff;padding:7px 9px;font-size:11.5px;font-weight:850;color:#344054;outline:none;font-family:inherit}
-    .dash-equipment-picker summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none}.dash-equipment-picker summary::-webkit-details-marker{display:none}.dash-equipment-picker summary .fa-chevron-down{margin-left:auto}
-    .dash-equipment-options[hidden],.dash-equipment-confirm[hidden]{display:none}.dash-equipment-options{display:grid;gap:4px;max-height:240px;overflow:auto;margin-top:6px;padding:4px;border:1px solid #e4e7ec;border-radius:9px}
+    .dash-equipment-picker summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none}.dash-equipment-picker summary::-webkit-details-marker{display:none}.dash-equipment-picker summary{justify-content:center}
+    .dash-equipment-options[hidden],.dash-equipment-confirm[hidden]{display:none}.dash-equipment-options{display:grid;gap:4px;max-height:240px;overflow:auto;margin-top:0;background:#fff;padding:4px;border:1px solid #e4e7ec;border-radius:9px}
     .dash-equipment-option{display:flex;align-items:center;gap:10px;width:100%;padding:9px;border:0;border-radius:6px;background:#fff;text-align:left;color:#344054;font:inherit;cursor:pointer}.dash-equipment-option:hover,.dash-equipment-option:focus-visible{background:#f2f4f7}.dash-equipment-option>i{width:22px;text-align:center}.dash-equipment-option span{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}.dash-equipment-option strong{font-size:12px}.dash-equipment-option small{font-size:11px;color:#667085}
     .dash-equipment-option.down,.dash-event-equipment-chip.down{color:#b42318;background:#fef3f2}.dash-equipment-option.down small{color:#b42318}.dash-equipment-option.down strong,.dash-event-equipment-chip.down .dash-equipment-name{text-decoration:line-through}
     .dash-equipment-confirm{padding:10px;border:1px solid #fda29b;border-radius:8px;background:#fef3f2;color:#b42318;font-size:12px}.dash-equipment-confirm p{margin:0 0 8px}.dash-equipment-confirm button{padding:7px 10px;border:1px solid #fda29b;border-radius:6px;background:#fff;color:#b42318;font:inherit;cursor:pointer}.dash-equipment-confirm button+button{margin-left:6px}.dash-equipment-confirm [data-equipment-confirm]{background:#b42318;color:#fff}
     .dash-event-equipment-require{display:grid;grid-template-columns:minmax(0,1fr) 72px 34px;gap:6px;align-items:end}.dash-event-equipment-require input{height:34px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:8px;padding:0 8px;font:850 11px/1 inherit}.dash-event-equipment-require button{height:34px;border:1px solid rgba(15,23,42,.12);border-radius:8px;background:#fff;color:#475467;cursor:pointer}.dash-event-advanced-note{font-size:10px;font-weight:800;color:#667085;line-height:1.4}.dash-event-advanced-toggle{width:36px;height:34px;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;color:#667085;display:inline-grid;place-items:center;cursor:pointer}.dash-event-advanced-toggle.active{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb),.07);color:var(--primary,#d93025)}
     .dash-event-equipment-allocation{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:7px;border-radius:9px;background:#f8fafc}.dash-event-equipment-allocation strong{grid-column:1/-1;font-size:10px;color:#475467}.dash-event-equipment-allocation label{display:grid;gap:3px;font-size:8px;font-weight:950;color:#667085;text-transform:uppercase}.dash-event-equipment-allocation input{width:100%;min-width:0;height:30px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:7px;padding:0 6px;font:800 11px/1 inherit;color:#344054}.dash-event-requirement-alert{display:flex;gap:8px;align-items:flex-start;border:1px solid #fda29b;border-radius:10px;background:#fef3f2;color:#b42318;padding:9px 10px;font-size:11px;font-weight:850;line-height:1.35}.dash-event-requirement-lines{display:grid;gap:4px;min-width:0}.dash-event-requirement-lines p{margin:0}.dash-event-teams-setup{margin-left:6px;height:22px;padding:0 9px;border:1px solid #b42318;border-radius:999px;background:#fff;color:#b42318;font:inherit;font-size:11px;font-weight:700;cursor:pointer}.dash-event-teams-setup:hover{background:#b42318;color:#fff}.dash-event-teams-setup:disabled{opacity:.55;cursor:default}.dash-routing-vehicles{height:30px;border:1px solid rgba(15,23,42,.12);border-radius:8px;background:#fff;color:#667085;padding:0 9px;cursor:pointer}.dash-routing-vehicles.active{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb),.07);color:var(--primary,#d93025)}.dash-vehicle-bank{display:grid;gap:7px;padding:10px 12px;border-top:1px solid rgba(15,23,42,.08)}.dash-vehicle-bank-title{font-size:10px;font-weight:1000;letter-spacing:.06em;text-transform:uppercase;color:#667085}.dash-vehicle-bank-items{display:grid;gap:6px}.dash-vehicle-bank-item{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;padding:8px;color:#344054;font-size:11px;font-weight:900;cursor:pointer}.dash-vehicle-bank-item>span{min-width:0;display:grid;gap:1px}.dash-vehicle-bank-item small{font-size:10px;font-weight:800;color:#667085}.dash-vehicle-bank-item.reserved{border-style:dashed;background:#fffbeb}.dash-vehicle-bank-flag{margin-left:auto;flex:0 0 auto;border-radius:999px;padding:2px 6px;background:#fef3c7;color:#b45309;font-size:9.5px;font-weight:1000}.dash-routing-vehicles{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:10px;font-weight:1000;text-transform:none;letter-spacing:0}.dash-vehicle-bank-item.active{border-color:var(--primary,#d93025);box-shadow:0 0 0 2px rgba(var(--primary-rgb),.08)}
-    .dash-event-customer-panel{display:grid;border:1px solid rgba(15,23,42,.10);border-radius:11px;background:#f8fafc;overflow:hidden}.dash-event-customer-head{display:grid;grid-template-columns:minmax(0,1fr) 32px;align-items:center}.dash-event-customer-share{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:center;padding:11px;cursor:pointer}
+    .dash-event-customer-panel{display:grid;border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#fbfcfe;overflow:hidden}.dash-event-customer-head{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;padding-right:6px}.dash-event-customer-share{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:10px;align-items:center;min-height:28px;padding:8px 4px 8px 10px;cursor:pointer}
     .dash-event-customer-details-toggle{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}.dash-event-customer-details-toggle:hover{background:#eaecf0;color:#344054}
-    .dash-event-customer-share input{position:absolute;opacity:0;pointer-events:none}.dash-event-share-switch{position:relative;width:34px;height:20px;border-radius:999px;background:#d0d5dd;transition:.18s ease}.dash-event-share-switch:after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:.18s ease}.dash-event-customer-share input:checked+.dash-event-share-switch{background:var(--primary,#d93025)}.dash-event-customer-share input:checked+.dash-event-share-switch:after{transform:translateX(14px)}.dash-event-customer-share strong{display:block;color:#344054;font-size:12px;font-weight:1000}.dash-event-customer-share small{display:block;margin-top:2px;color:#667085;font-size:10px;font-weight:800;line-height:1.35}
+    .dash-event-customer-share input{position:absolute;opacity:0;pointer-events:none}.dash-event-share-switch{position:relative;width:34px;height:20px;border-radius:999px;background:#d0d5dd;transition:.18s ease}.dash-event-share-switch:after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:.18s ease}.dash-event-customer-share input:checked+.dash-event-share-switch{background:var(--primary,#d93025)}.dash-event-customer-share input:checked+.dash-event-share-switch:after{transform:translateX(14px)}
     .dash-event-customer-options{display:none;gap:9px;padding:0 11px 11px;border-top:1px solid rgba(15,23,42,.08)}.dash-event-customer-options.open{display:grid}.dash-event-customer-option{display:flex;align-items:flex-start;gap:8px;color:#344054;font-size:11px;font-weight:900;line-height:1.35}.dash-event-customer-option:first-child{margin-top:10px}.dash-event-customer-option input{margin:1px 0 0;accent-color:var(--primary,#d93025)}.dash-event-customer-note{display:grid;gap:5px;color:#667085;font-size:9px;font-weight:1000;letter-spacing:.05em;text-transform:uppercase}.dash-event-customer-note textarea{min-height:64px;resize:vertical;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;padding:8px 9px;color:#101828;font:inherit;font-size:11px;font-weight:800;line-height:1.45;letter-spacing:0;text-transform:none;outline:none}.dash-event-customer-note textarea:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb),.08)}
     .dash-event-pop-head{position:relative;padding-right:30px}.dash-event-pop-meta{display:grid;gap:7px;margin-top:13px;line-height:1.3}.dash-event-pop-project-name-row{display:flex;align-items:center;gap:7px;min-width:0}.dash-event-pop-project-name{min-width:0;flex:1;font-size:13px;font-weight:1000;color:#344054;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dash-event-project-clear{width:22px;height:22px;flex:0 0 auto;border:0;border-radius:7px;background:#f2f4f7;color:#667085;display:inline-grid;place-items:center;cursor:pointer}.dash-event-project-clear:hover,.dash-event-project-clear:focus-visible{background:#fee4e2;color:#b42318;outline:none}.dash-event-pop-address,.dash-event-pop-time{font-size:12px;font-weight:850;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dash-event-pop-time{color:#475467}.dash-event-pop-time-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.dash-event-pop-time-row .dash-event-pop-time{min-width:0;flex:1 1 auto}.dash-event-pop-time-row .dash-event-switch{flex:0 0 auto;white-space:nowrap}.dash-event-sales-badge{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;height:22px;border-radius:999px;background:#ecfdf3;color:#067647;padding:0 9px;font-size:10.5px;font-weight:1000;white-space:nowrap}.dash-event-sales-badge i{font-size:10px}.dash-event-time-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;margin-top:11px}.dash-event-time-field{display:grid;gap:4px;min-width:0;color:#667085;font-size:9px;font-weight:1000;letter-spacing:.05em;text-transform:uppercase}.dash-event-time-field input{display:block;width:100%;min-width:0;max-width:100%;height:34px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;padding:0 7px;color:#101828;font:inherit;font-size:10.5px;font-weight:900;letter-spacing:0;text-transform:none;outline:none}.dash-event-time-field input:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 3px rgba(var(--primary-rgb),.08)}
     .dash-event-close{position:absolute;right:-3px;top:-3px;width:26px;height:26px;border:0;border-radius:8px;background:#f2f4f7;color:#667085;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -670,7 +676,8 @@
     .dash-event-type-pills{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
     .dash-event-assignees{border:1px solid rgba(15,23,42,.08);border-radius:12px;padding:8px 10px;background:#fbfcfe}
     .dash-event-assignees-row{display:flex;align-items:center;gap:8px;min-width:0}
-    .dash-event-assignees-label{flex:0 0 auto;font-size:11px;font-weight:1000;text-transform:uppercase;letter-spacing:.03em;color:#475467}
+    .dash-event-assignees-label,.dash-event-section-label{flex:0 0 auto;font-size:12px;font-weight:900;color:#344054;white-space:nowrap}
+    .dash-event-assignee-missing{flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;height:24px;box-sizing:border-box;border:1px solid #fda29b;border-radius:999px;background:#fef3f2;color:#b42318;padding:0 10px;font-size:11px;font-weight:900}
     .dash-event-assign-add{flex:0 0 28px;width:28px;height:28px;border:1px solid rgba(15,23,42,.12);border-radius:999px;background:#fff;color:#344054;padding:0;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
     .dash-event-assign-add:hover{border-color:rgba(15,23,42,.26);background:#f8fafc}.dash-event-assign-add[aria-expanded="true"]{border-color:var(--primary,#d93025);color:var(--primary,#d93025)}
     .dash-event-assignee-chips{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}.dash-event-assignee-chips::-webkit-scrollbar{display:none}
@@ -2853,7 +2860,7 @@
       down.preventDefault();
       const drag = { pointerId:down.pointerId, x:down.clientX, y:down.clientY, started:false, ghost:null };
       railDrag = drag;
-      const title = clean(button.querySelector(':scope > span')?.textContent || button.textContent);
+      const title = clean(button.querySelector('.dash-wait-title, :scope > span')?.textContent || button.textContent);
       const begin = () => {
         drag.started = true;
         drag.ghost = document.createElement('div');
@@ -2917,12 +2924,11 @@
       const title = projectTitle(project, item.event);
       const address = projectAddress(project, item.event);
       return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
-        <button type="button" class="dash-wait-item is-appointment ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(address && address !== title ? `${title} · ${address}` : title)}">
+        <button type="button" class="dash-wait-item is-top is-appointment ${selected ? 'is-active' : 'is-waiting'} ${missingAddress ? 'missing-address' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(address && address !== title ? `${title} · ${address}` : title)}">
           <i class="fas fa-handshake" aria-hidden="true"></i>
-          <span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span><span class="dash-appt-sales">${salesRailWhenHtml(item, selected)}</span></span>
+          <span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span><span class="dash-appt-sales dash-wait-sub">${salesRailWhenHtml(item, selected)}</span>${missingAddress ? `<span class="dash-wait-sub">${missingAddressLabel()}</span>` : ''}</span>
           <span class="dash-stage-pill dash-wait-tag">${escapeHtml(salesRailPillText(item, selected))}</span>
         </button>
-        ${missingAddress ? `<div class="dash-wait-project">${missingAddressLabel()}</div>` : ''}
       </div>`;
     };
     const group = (label, rows) => `<div class="dash-group ${rows.length ? '' : 'empty'}">
@@ -2953,26 +2959,34 @@
     // (deliveries show whether they are ordered), and the work under a job on
     // branches below it. A chip drags onto the calendar to place it there.
     const itemIcon = (event) => isMaterialEvent(event) ? 'fa-truck-ramp-box' : isProjectSection(event) ? 'fa-layer-group' : (clean(event.icon) || 'fa-hammer');
-    const daysPill = (event, active, child = false) => {
+    // States in the primary colour (GP-516): waiting is light with a dashed
+    // edge, the item being placed is solid, and what is placed along with it
+    // is light with a solid edge.
+    const daysPill = (event, state, child = false) => {
       const days = railItemDayCount(event);
       if (!days) return '';
       const title = railItemTitle(event);
       const label = railDayCountLabel(days);
       const aria = ((v1, v2) => globalThis.PlatformLanguage?.text("scheduling","m_8b01958ce966ea",`${v1} runs ${v2}. Change how many days`,{v1, v2}) ?? `${v1} runs ${v2}. Change how many days`)(title, label);
-      if (!canEditSchedule()) return `<span class="dash-wait-days readonly ${child ? 'is-child' : ''}">${escapeHtml(label)}</span>`;
-      return `<button type="button" class="dash-wait-days ${active ? 'is-active' : ''} ${child ? 'is-child' : ''}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(aria)}" title="${escapeHtml(aria)}">${escapeHtml(label)}</button>`;
+      if (!canEditSchedule()) return `<span class="dash-wait-days readonly ${state} ${child ? 'is-child' : ''}">${escapeHtml(label)}</span>`;
+      return `<button type="button" class="dash-wait-days ${state} ${child ? 'is-child' : ''}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(aria)}" title="${escapeHtml(aria)}">${escapeHtml(label)}</button>`;
     };
     // Children keep their real kind: work items place as production work and
     // deliveries as deliveries (a work child must never be saved as a delivery).
-    const childRow = (event, project) => {
+    const childRow = (event, project, along = false) => {
       const material = isMaterialEvent(event);
       const selected = bundleChildIsSelected(event);
+      const state = selected ? 'is-active' : along ? 'is-along' : 'is-waiting';
       const label = material
         ? (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"dash-appt-kind\">" + (globalThis.PlatformLanguage?.htmlText("scheduling","m_658f2deb4256b0"," &mdash; delivery") ?? " &mdash; delivery") + "</span>")
         : escapeHtml(railItemTitle(event, project) || (globalThis.PlatformLanguage?.text("scheduling","m_d0a9ffb325f8e6","Schedule item") ?? "Schedule item"));
-      const days = material ? '' : daysPill(event, selected, true);
-      return `<span class="dash-wait-branch" aria-hidden="true"></span><span class="dash-wait-entry dash-bundle-item-row"><button type="button" class="dash-wait-item is-child dash-bundle-item ${selected ? 'selected is-active' : ''} ${days ? 'has-days' : ''}" data-rail-drag data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${itemIcon(event)}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>`;
+      const days = material ? '' : daysPill(event, state, true);
+      return `<span class="dash-wait-branch" aria-hidden="true"></span><span class="dash-wait-entry dash-bundle-item-row"><button type="button" class="dash-wait-item is-child dash-bundle-item ${state} ${selected ? 'selected' : ''} ${days ? 'has-days' : ''}" data-rail-drag data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${itemIcon(event)}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>`;
     };
+    // The project names the top item on a second line (no card around it):
+    // the item, then what is under it on branches, shown unless folded with
+    // the chevron beside it.
+    const projectLine = (project, event, missingAddress) => `<span class="dash-wait-sub">${missingAddress ? missingAddressLabel() : escapeHtml(projectTitle(project, event))}</span>`;
     const eventPile = (group) => {
       const primary = group.primary;
       const project = group.project || eventProject(primary);
@@ -2982,26 +2996,28 @@
         || (primaryIsMaterial && String(primary.id || '') === String(materialScheduleEventId || ''));
       const missingAddress = !projectAddressValue(project, primary);
       const childSelected = group.dependents.some(bundleChildIsSelected);
-      const expanded = expandedProductionBundles.has(group.key) || childSelected;
+      const expanded = !collapsedProductionBundles.has(group.key) || childSelected;
       const deliveryCount = group.dependents.filter(isMaterialEvent).length;
       const dependentLabel = deliveryCount === group.dependents.length
         ? `${deliveryCount} ${deliveryCount === 1 ? 'delivery' : 'deliveries'}`
         : `${group.dependents.length} related item${group.dependents.length === 1 ? '' : 's'}`;
-      const days = primaryIsMaterial ? '' : daysPill(primary, selected);
+      const state = selected ? 'is-active' : 'is-waiting';
+      const days = primaryIsMaterial ? '' : daysPill(primary, state);
       const title = primaryIsMaterial ? materialDeliveryQueueTitle(primary) : escapeHtml(railItemTitle(primary, project) || projectTitle(project, primary));
+      const toggleLabel = `${expanded ? 'Hide' : 'Show'} ${dependentLabel}`;
+      const toggle = group.dependents.length
+        ? `<button type="button" class="dash-wait-fold" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-label="${escapeHtml(toggleLabel)}" title="${escapeHtml(toggleLabel)}"><i class="fas fa-chevron-${expanded ? 'up' : 'down'}" aria-hidden="true"></i>${expanded ? '' : `<span>${group.dependents.length}</span>`}</button>`
+        : '';
       return `<div class="dash-wait-pile dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}" role="group" aria-label="${escapeHtml(projectTitle(project, primary))}">
-        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${escapeHtml(projectTitle(project, primary))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
-        <span class="dash-wait-entry"><button type="button" class="dash-wait-item ${isProjectSection(primary) || group.dependents.length ? 'is-job' : ''} ${selected ? 'is-active' : ''} ${days ? 'has-days' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(clean(primary.title) || projectTitle(project, primary))}"><i class="fas ${itemIcon(primary)}" aria-hidden="true"></i><span>${title}</span>${primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill dash-wait-tag') : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>
-        ${group.dependents.length && expanded ? group.dependents.map((event) => childRow(event, project)).join('') : ''}
-        ${group.dependents.length ? `<button type="button" class="dash-bundle-summary" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${expanded ? 'true' : 'false'}"><i class="fas fa-chevron-${expanded ? 'up' : 'down'}"></i><span>${expanded ? 'Hide' : 'Show'} ${escapeHtml(dependentLabel)}</span></button>` : ''}
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-top ${state} ${isProjectSection(primary) || group.dependents.length ? 'is-job' : ''} ${days ? 'has-days' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(`${clean(primary.title) || projectTitle(project, primary)} · ${projectTitle(project, primary)}`)}"><i class="fas ${itemIcon(primary)}" aria-hidden="true"></i><span class="dash-wait-text"><span class="dash-wait-title">${title}</span>${projectLine(project, primary, missingAddress)}</span>${primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill dash-wait-tag') : ''}</button>${days}${toggle}${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>
+        ${group.dependents.length && expanded ? group.dependents.map((event) => childRow(event, project, selected && !primaryIsMaterial)).join('') : ''}
       </div>`;
     };
     const unscheduledTile = (project) => {
       const selected = String(project.id || '') === String(productionScheduleProjectId || '') && !productionScheduleEventId;
       const missingAddress = !projectAddressValue(project, {});
       return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
-        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${String(missingAddress ? '' : escapeHtml(projectAddress(project, {})))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
-        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-job ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}"><i class="fas fa-hammer" aria-hidden="true"></i><span>${String(escapeHtml(projectTitle(project)))}</span><span class="dash-stage-pill dash-wait-tag">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</span></button></span>
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-top is-job ${selected ? 'is-active' : 'is-waiting'} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}"><i class="fas fa-hammer" aria-hidden="true"></i><span class="dash-wait-text"><span class="dash-wait-title">${String(escapeHtml(projectTitle(project)))}</span><span class="dash-wait-sub">${missingAddress ? missingAddressLabel() : escapeHtml(projectAddress(project, {}))}</span></span><span class="dash-stage-pill dash-wait-tag">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</span></button></span>
       </div>`;
     };
     // Decision (RAIL-27): the rail lists work that has no date yet. A
@@ -5395,8 +5411,21 @@
     const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
     return typeof has === 'function' && has('apps', 'equipment') === true && has('equipment', 'scheduling') === true;
   }
-  function requirementAlertHtml(event = {}){
-    const warnings = requirementWarningsForEvent(event);
+  // A missing crew, salesperson or required person is said on the Assigned
+  // row as a red pill, not as a row of its own (GP-524). One that offers a
+  // setup (nobody of that kind exists yet) stays in the alert with its button.
+  const ASSIGNEE_PILL_WARNINGS = ['crew_unassigned', 'salesperson_unassigned', 'assignment_unassigned'];
+  function assigneePillWarning(event = {}){
+    return requirementWarningsForEvent(event).find((warning) => ASSIGNEE_PILL_WARNINGS.includes(warning?.code) && !warning.setup) || null;
+  }
+  function assigneePillLabel(warning){
+    if (warning?.code === 'crew_unassigned') return globalThis.PlatformLanguage?.text("scheduling","m_c770b54361b506","Crew not assigned") ?? "Crew not assigned";
+    if (warning?.code === 'salesperson_unassigned') return globalThis.PlatformLanguage?.text("scheduling","m_a334ca06e1243a","Salesperson not assigned") ?? "Salesperson not assigned";
+    return globalThis.PlatformLanguage?.text("scheduling","m_489747e3974c8a","Person or team not assigned") ?? "Person or team not assigned";
+  }
+  function requirementAlertHtml(event = {}, options = {}){
+    const folded = options.assigneeShown ? assigneePillWarning(event) : null;
+    const warnings = requirementWarningsForEvent(event).filter((warning) => !(folded && warning?.code === folded.code && !warning.setup));
     if (!warnings.length) return '';
     // A warning names the setup that fixes it (`setup`): crews and subcontractors, or salespeople (GP-144).
     const setupButton = (warning) => warning?.setup === SALES_TEAM_SETUP_GUIDE
@@ -5654,6 +5683,11 @@
     cache.set(name, available);
     return available;
   }
+  // Equipment's head matches Assigned: the label, and "No equipment" on the
+  // same line when nothing is on the event (GP-524).
+  function eventEquipmentHeadHtml(chips){
+    return `<div class="dash-event-equipment-head"><strong class="dash-event-section-label">${clean(globalThis.PlatformLanguage?.htmlText("scheduling","m_00ec8ace19ba71"," Equipment") ?? " Equipment")}</strong>${chips ? '' : `<span class="dash-event-equipment-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e97309f102e999","No equipment on this event.") ?? "No equipment on this event.")}</span>`}</div>`;
+  }
   function eventEquipmentSectionHtml(ctx, draft, project){
     if (!equipmentSchedulingOn()) return '';
     const delivery = isMaterialEvent(draft) || eventTypeId(draft) === 'delivery';
@@ -5683,8 +5717,8 @@
         ? 'This booking is for this vehicle. To use a different vehicle, delete this booking and book the other one from the Vehicles bank in Routing.'
         : 'This window is for this unit. To cover another unit, create a separate window for it.';
       return `<div class="dash-event-equipment" data-event-equipment>
-      <div class="dash-event-equipment-head"><i class="fas fa-truck-pickup"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_00ec8ace19ba71"," Equipment") ?? " Equipment")}</div>
-      <div class="dash-event-equipment-chips">${String(chips || `<span class="dash-event-equipment-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e97309f102e999","No equipment on this event.") ?? "No equipment on this event.")}</span>`)}</div>
+      ${eventEquipmentHeadHtml(chips)}
+      ${chips ? `<div class="dash-event-equipment-chips">${chips}</div>` : ''}
       <div class="dash-event-advanced-note" data-event-equipment-locked>${escapeHtml(note)}</div>
     </div>`;
     }
@@ -5718,13 +5752,13 @@
     }).join('') : '';
     const requirementOptions = equipmentTypes.filter((type) => !requirements.some((requirement) => clean(requirement?.equipment_type_id) === clean(type.id)));
     return `<div class="dash-event-equipment" data-event-equipment>
-      <div class="dash-event-equipment-head"><i class="fas fa-truck-pickup"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_00ec8ace19ba71"," Equipment") ?? " Equipment")}</div>
+      ${eventEquipmentHeadHtml(chips)}
       ${String(requirementsHtml ? `<div class="dash-event-equipment-chips">${requirementsHtml}</div>` : '')}
-      <div class="dash-event-equipment-chips">${String(chips || `<span class="dash-event-equipment-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e97309f102e999","No equipment on this event.") ?? "No equipment on this event.")}</span>`)}</div>
+      ${chips ? `<div class="dash-event-equipment-chips">${chips}</div>` : ''}
       ${String(allocationsHtml)}
       ${String(partItemsHtml ? `<div class="dash-event-advanced-note" data-event-equipment-parts>For part of this item</div>${partItemsHtml}` : '')}
       ${String(options.length ? `<details class="dash-equipment-picker" data-equipment-picker>
-        <summary class="dash-event-equipment-add"><i class="fas fa-plus" aria-hidden="true"></i>Add equipment…<i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+        <summary class="dash-event-assign-add" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c637d35dfeb2ed","Add equipment…") ?? "Add equipment…")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c637d35dfeb2ed","Add equipment…") ?? "Add equipment…")}"><i class="fas fa-plus" aria-hidden="true"></i></summary>
         <div class="dash-equipment-options" role="group" aria-label="Equipment to assign">${options.map((unit) => {
           const type = equipmentTypes.find((item) => clean(item.id) === clean(unit.type_id));
           const downDetail = equipmentDownDetail(unit, draft);
@@ -5738,8 +5772,7 @@
         }).join('')}</div>
         <div class="dash-equipment-confirm" data-equipment-warning hidden role="alert"><p data-equipment-warning-text></p><button type="button" data-equipment-cancel>Cancel</button><button type="button" data-equipment-confirm>Assign anyway</button></div>
       </details>` : '')}
-      ${String(eventAdvancedOpen ? `<div class="dash-event-advanced-note">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f22c771a404a1e","Require a type without choosing a specific unit. Scope sets can populate the same requirement fields.") ?? "Require a type without choosing a specific unit. Scope sets can populate the same requirement fields.")}</div>
-        <div class="dash-event-equipment-require">
+      ${String(eventAdvancedOpen ? `<div class="dash-event-equipment-require">
           <select class="dash-event-equipment-add" data-event-equipment-require-type><option value="">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_9f3d23d05302f4","Required equipment type…") ?? "Required equipment type…")}</option>${requirementOptions.map((type) => `<option value="${escapeHtml(type.id)}">${escapeHtml(type.name || type.id)}</option>`).join('')}</select>
           <input type="number" min="1" max="99" value="1" data-event-equipment-require-quantity aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_00ee416bc52e89","Required quantity") ?? "Required quantity")}">
           <button type="button" data-event-equipment-require-add aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1794d866e6d945","Add equipment requirement") ?? "Add equipment requirement")}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1c69c58f6eed2f","Add requirement") ?? "Add requirement")}"><i class="fas fa-plus"></i></button>
@@ -7757,8 +7790,9 @@
     // One row: who is on it, scrolling sideways when it is long, and a
     // round add button the height of a chip that never scrolls away.
     const addLabel = clean(globalThis.PlatformLanguage?.htmlText("scheduling","m_8803dece55359d"," Add") ?? " Add");
+    const missing = chips ? null : assigneePillWarning(draft);
     return `<div class="dash-event-assignees">
-      <div class="dash-event-assignees-row"><strong class="dash-event-assignees-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2f9d72baaebef0","Assigned") ?? "Assigned")}</strong><div class="dash-event-assignee-chips" data-event-assignee-chips>${String(chips || `<span class="dash-event-assignee-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8a993ed9b573b4","Unassigned") ?? "Unassigned")}</span>`)}</div><button type="button" class="dash-event-assign-add" data-event-assign-add aria-expanded="false" aria-label="${addLabel}" title="${addLabel}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>
+      <div class="dash-event-assignees-row"><strong class="dash-event-assignees-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2f9d72baaebef0","Assigned") ?? "Assigned")}</strong><div class="dash-event-assignee-chips" data-event-assignee-chips>${String(chips || (missing ? `<span class="dash-event-assignee-missing" data-event-assignee-missing="${escapeHtml(missing.code)}">${escapeHtml(assigneePillLabel(missing))}</span>` : `<span class="dash-event-assignee-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8a993ed9b573b4","Unassigned") ?? "Unassigned")}</span>`))}</div><button type="button" class="dash-event-assign-add" data-event-assign-add aria-expanded="false" aria-label="${addLabel}" title="${addLabel}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>
       <div class="dash-event-assign-menu" data-event-assign-menu hidden>${String(options || `<div class="dash-event-assignee-empty" style="padding:7px 9px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_0a906f5bfd87a7","Nobody else is eligible for this event type.") ?? "Nobody else is eligible for this event type.")}</div>`)}</div>
     </div>`;
   }
@@ -7895,6 +7929,7 @@
     const recurrenceSeriesInfoHtml = clean(draft.recurrence_series_id)
       ? `<div class="dash-event-recurrence-note" data-event-recurrence-summary><i class="fas fa-repeat" aria-hidden="true"></i> ${escapeHtml(recurrenceSummaryText(draftRecurrence))}. ${(globalThis.PlatformLanguage?.htmlText("scheduling","m_series_save_hint","Saving asks whether to change this event, this and following, or all events.") ?? "Saving asks whether to change this event, this and following, or all events.")}</div>${canEditSchedule() && !clean(draft.id).startsWith('__') ? `<button type="button" class="dash-event-view-btn" data-event-occurrence-skip style="grid-column:1/-1;justify-self:start"><i class="fas fa-forward" aria-hidden="true"></i> ${(globalThis.PlatformLanguage?.htmlText("scheduling","m_skip_occurrence","Skip this occurrence") ?? "Skip this occurrence")}</button>` : ''}`
       : '';
+    const assigneeSectionHtml = eventAssigneeSectionHtml(ctx, draft);
     pop.innerHTML = `
       <div class="dash-event-pop-head">
         <input class="dash-event-title-input" data-event-title value="${String(escapeHtml(titleValue))}" placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_e070e90d9c7a33","Event title") ?? "Event title")}">
@@ -7925,15 +7960,15 @@
       ${String(ctx.kind === 'floating' && !equipmentWindow ? `<div class="dash-event-type-row" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_event_type","Event type") ?? "Event type")}">
           ${typeButtonsHtml}
         </div>` : `${equipmentWindowHtml}${String(typePillsRowHtml)}`)}
-      ${String(requirementAlertHtml(draft))}
-      ${String(eventAssigneeSectionHtml(ctx, draft))}
+      ${String(requirementAlertHtml(draft, { assigneeShown:!!assigneeSectionHtml }))}
+      ${String(assigneeSectionHtml)}
       <textarea class="dash-event-desc" data-event-description placeholder="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_aa136ecb65672f","Description") ?? "Description")}">${String(escapeHtml(draft.description || draft.notes || ''))}</textarea>
       ${String(project?.id && customerPortalOn() ? `<div class="dash-event-customer-panel">
           <div class="dash-event-customer-head">
             <label class="dash-event-customer-share">
+              <strong class="dash-event-section-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a043dc814fd7c4","Share with customer") ?? "Share with customer")}</strong>
               <input type="checkbox" data-event-customer-visible ${draft.customer_visible === true ? 'checked' : ''}>
               <span class="dash-event-share-switch" aria-hidden="true"></span>
-              <span><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a043dc814fd7c4","Share with customer") ?? "Share with customer")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_ab1e5a7c9771dd","Off by default. Choose exactly what appears in the customer portal.") ?? "Off by default. Choose exactly what appears in the customer portal.")}</small></span>
             </label>
             <button type="button" class="dash-event-customer-details-toggle" data-event-customer-details-toggle aria-expanded="${eventCustomerDetailsOpen ? 'true' : 'false'}" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_447a66c6fb0f03","Customer sharing details") ?? "Customer sharing details")}"><i class="fas fa-chevron-${eventCustomerDetailsOpen ? 'up' : 'down'}"></i></button>
           </div>
@@ -12112,8 +12147,8 @@
       event.stopPropagation();
       const key = String(node.dataset.productionBundleToggle || '');
       if (!key) return;
-      if (expandedProductionBundles.has(key)) expandedProductionBundles.delete(key);
-      else expandedProductionBundles.add(key);
+      if (collapsedProductionBundles.has(key)) collapsedProductionBundles.delete(key);
+      else collapsedProductionBundles.add(key);
       render();
       focusRailControl(railAttrSelector('data-production-bundle-toggle', key));
     }));

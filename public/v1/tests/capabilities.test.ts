@@ -382,6 +382,34 @@ test("whether the assistant beside an app was open is a personal preference, kep
   assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { assistant_open: { "not an id": true } })).statusCode, 400);
 });
 
+test("what each Feed preset shows is a personal preference; null takes one back to its default (GP-519)", async () => {
+  const client = createSessionClient();
+  await register(client);
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.feed_presets, {});
+  await client.request("PATCH", "/v1/platform/me/preferences", { feed_presets: { media: ["media", "uploads"] } });
+  await client.request("PATCH", "/v1/platform/me/preferences", { feed_presets: { sales: ["calls"] } });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.feed_presets, { media: ["media", "uploads"], sales: ["calls"] }, "a patch keeps the other presets");
+  await client.request("PATCH", "/v1/platform/me/preferences", { feed_presets: { media: null } });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.feed_presets, { sales: ["calls"] });
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { feed_presets: { sales: ["not an id"] } })).statusCode, 400);
+});
+
+test("collapsed My Projects map groups are a personal preference per organization; null forgets one (GP-527)", async () => {
+  const client = createSessionClient();
+  await register(client);
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.projects_map_collapsed, {});
+  const first = { names: { completed: true, lost: true, "in progress": false }, scopes: { derived: ["__done", "lost"], "board:b1": ["col_done"] } };
+  await client.request("PATCH", "/v1/platform/me/preferences", { projects_map_collapsed: { org_a: first } });
+  await client.request("PATCH", "/v1/platform/me/preferences", { projects_map_collapsed: { org_b: { names: { lost: true } } } });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.projects_map_collapsed, { org_a: first, org_b: { names: { lost: true }, scopes: {} } }, "a patch keeps the other organizations");
+  await client.request("PATCH", "/v1/platform/me/preferences", { projects_map_collapsed: { org_a: { names: { completed: false } } } });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.projects_map_collapsed.org_a, { names: { completed: false }, scopes: {} }, "an organization's entry is replaced whole");
+  await client.request("PATCH", "/v1/platform/me/preferences", { projects_map_collapsed: { org_b: null } });
+  assert.deepEqual(Object.keys((await client.request("GET", "/v1/platform/me/preferences")).preferences.projects_map_collapsed), ["org_a"]);
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { projects_map_collapsed: { org_a: { names: { lost: "yes" } } } })).statusCode, 400);
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { projects_map_collapsed: { org_a: { other: {} } } })).statusCode, 400);
+});
+
 test("left-column subview pins are personal preferences that survive a reload", async () => {
   const client = createSessionClient();
   await register(client);

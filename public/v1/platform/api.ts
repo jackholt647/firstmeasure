@@ -329,6 +329,50 @@ function assistantOpen(current: unknown, patch?: unknown): Record<string, boolea
   }
   return Object.fromEntries(Object.entries(out).slice(-ASSISTANT_OPEN_LIMIT));
 }
+// The Feed's Shown presets as this person changed them (GP-519, Customize): preset id -> the kinds of activity it
+// shows, over the library's feed_view_preset defaults. Ids only; null in a patch takes a preset back to its default.
+const FEED_PRESET_ID_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+const FEED_PRESET_LIMIT = 20;
+const FEED_PRESET_ACTIVITY_LIMIT = 30;
+function feedPresets(current: unknown, patch?: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries({ ...asObject(current), ...asObject(patch) })) {
+    if (!FEED_PRESET_ID_PATTERN.test(key) || !Array.isArray(value)) continue;
+    out[key] = [...new Set(value.map((id) => String(id ?? "").trim().toLowerCase()).filter((id) => FEED_PRESET_ID_PATTERN.test(id)))].slice(0, FEED_PRESET_ACTIVITY_LIMIT);
+  }
+  return Object.fromEntries(Object.entries(out).slice(-FEED_PRESET_LIMIT));
+}
+// Which status groups this person collapsed on the My Projects map (GP-527), per organization: group names (true =
+// collapsed, false = opened) and, per board or the stage view, the collapsed group ids. A patch replaces the
+// organizations it names; null forgets one. Kept here, not in the browser, so it survives a full localStorage.
+const PROJECTS_MAP_ORG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/;
+const PROJECTS_MAP_ORG_LIMIT = 20;
+const PROJECTS_MAP_NAME_LIMIT = 200;
+const PROJECTS_MAP_SCOPE_LIMIT = 50;
+const PROJECTS_MAP_GROUP_LIMIT = 100;
+const PROJECTS_MAP_TEXT_MAX = 160;
+const projectsMapTextSchema = z.string().min(1).max(PROJECTS_MAP_TEXT_MAX);
+const projectsMapCollapsedSchema = z.record(z.string().regex(PROJECTS_MAP_ORG_PATTERN), z.object({
+  names: z.record(projectsMapTextSchema, z.boolean()).refine((value) => Object.keys(value).length <= PROJECTS_MAP_NAME_LIMIT, "Too many groups.").optional(),
+  scopes: z.record(projectsMapTextSchema, z.array(projectsMapTextSchema).max(PROJECTS_MAP_GROUP_LIMIT))
+    .refine((value) => Object.keys(value).length <= PROJECTS_MAP_SCOPE_LIMIT, "Too many boards.").optional()
+}).strict().nullable()).refine((value) => Object.keys(value).length <= PROJECTS_MAP_ORG_LIMIT, "Too many organizations.");
+function projectsMapCollapsed(current: unknown, patch?: unknown): JsonObject {
+  const out: JsonObject = {};
+  const text = (value: unknown) => typeof value === "string" && value.length > 0 && value.length <= PROJECTS_MAP_TEXT_MAX;
+  for (const [org, raw] of Object.entries({ ...asObject(current), ...asObject(patch) })) {
+    if (!PROJECTS_MAP_ORG_PATTERN.test(org) || !raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const entry = raw as JsonObject;
+    const names = Object.entries(asObject(entry.names)).filter(([name, value]) => text(name) && typeof value === "boolean").slice(-PROJECTS_MAP_NAME_LIMIT);
+    const scopes = Object.entries(asObject(entry.scopes))
+      .filter(([scope, ids]) => text(scope) && Array.isArray(ids))
+      .map(([scope, ids]) => [scope, [...new Set((ids as unknown[]).filter(text) as string[])].slice(0, PROJECTS_MAP_GROUP_LIMIT)] as const)
+      .filter(([, ids]) => ids.length)
+      .slice(-PROJECTS_MAP_SCOPE_LIMIT);
+    out[org] = { names: Object.fromEntries(names), scopes: Object.fromEntries(scopes) };
+  }
+  return Object.fromEntries(Object.entries(out).slice(-PROJECTS_MAP_ORG_LIMIT));
+}
 const userPreferencesSchema = z.object({
   interface_locale: localeSchema.nullable().optional(),
   language: z.union([z.enum(TRANSLATION_CODES), z.literal("en")]).nullable().optional(),
@@ -354,6 +398,9 @@ const userPreferencesSchema = z.object({
   window_views: windowViewsSchema.optional(),
   assistant_open: z.record(z.string().trim().toLowerCase().regex(ASSISTANT_OPEN_ID_PATTERN), z.boolean())
     .refine((value) => Object.keys(value).length <= ASSISTANT_OPEN_LIMIT, "Too many apps.").optional(),
+  feed_presets: z.record(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN), z.array(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN)).max(FEED_PRESET_ACTIVITY_LIMIT).nullable())
+    .refine((value) => Object.keys(value).length <= FEED_PRESET_LIMIT, "Too many presets.").optional(),
+  projects_map_collapsed: projectsMapCollapsedSchema.optional(),
   resizable_left_column: z.boolean().optional()
 }).strict();
 const pricebookGenerationSchema = z.object({
@@ -1119,6 +1166,8 @@ app.get("/auth/google/config", async () => ({
         seen_tutorials: seenIds(preferences.seen_tutorials),
         window_views: windowViews(preferences.window_views),
         assistant_open: assistantOpen(preferences.assistant_open),
+        feed_presets: feedPresets(preferences.feed_presets),
+        projects_map_collapsed: projectsMapCollapsed(preferences.projects_map_collapsed),
         resizable_left_column: preferences.resizable_left_column !== false
       }
     };
@@ -1152,6 +1201,8 @@ app.get("/auth/google/config", async () => ({
       seen_tutorials: seenIds(patch.seen_tutorials ?? current.seen_tutorials),
       window_views: windowViews(current.window_views, patch.window_views),
       assistant_open: assistantOpen(current.assistant_open, patch.assistant_open),
+      feed_presets: feedPresets(current.feed_presets, patch.feed_presets),
+      projects_map_collapsed: projectsMapCollapsed(current.projects_map_collapsed, patch.projects_map_collapsed),
       resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false)
     };
     await patchIdentity(ctx.identityId, { preferences });

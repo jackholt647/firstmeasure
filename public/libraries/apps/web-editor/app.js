@@ -938,7 +938,7 @@
       root.querySelector('[data-we-new-page]')?.addEventListener('click', () => openNewPageModal());
       root.querySelectorAll('[data-we-view]').forEach((btn) => btn.addEventListener('click', () => {
         state.siteViewMode = btn.dataset.weView === 'list' ? 'list' : 'grid';
-        localStorage.setItem('fm_web_editor_view', state.siteViewMode);
+        try { localStorage.setItem('fm_web_editor_view', state.siteViewMode); } catch (_) {}
         syncRoute({ view: state.siteViewMode });
         render();
       }));

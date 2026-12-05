@@ -122,6 +122,44 @@ test('a header closed under one grouping stays closed when the same stage comes 
   } finally { await browser.close(); }
 });
 
+test('a collapsed header is saved in the person\'s preferences, so a full localStorage does not lose it (GP-527)', async () => {
+  const { browser, open, errors } = await setup();
+  // A browser whose localStorage is full: every write throws (GP-526's QuotaExceededError).
+  const fullStorage = (page) => page.evaluate(() => {
+    localStorage.clear();
+    Storage.prototype.setItem = function(){ throw new DOMException('exceeded the quota', 'QuotaExceededError'); };
+  });
+  try {
+    const page = await open();
+    await fullStorage(page);
+    await page.evaluate(() => {
+      window.__patches = [];
+      window.Portal = { currentUser:{ identity:{ preferences:{} } } };
+      window.PlatformAPI = { preferences:{ patch:async (body) => { window.__patches.push(body); return { ok:true }; } } };
+    });
+    await draw(page);
+    await page.locator('.pm-group-head[data-group="won"]').click();
+    await page.waitForFunction(() => window.__patches.length === 1);
+    const saved = await page.evaluate(() => window.__patches[0]);
+    assert.deepEqual(saved, { projects_map_collapsed:{ org_a:{ names:{ won:true }, scopes:{ 'board:sales':['won'] } } } });
+
+    // Next visit, another browser: nothing in localStorage, the preferences arrive after the first draw.
+    const again = await open();
+    await fullStorage(again);
+    await draw(again);
+    await again.locator('.pm-group-head').first().waitFor();
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 true']);
+    await again.evaluate((preferences) => { window.Portal = { currentUser:{ identity:{ preferences } } }; }, saved);
+    await draw(again);
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 false']);
+    // Another organization's collapse does not reach this one.
+    await again.evaluate(() => { window.__APP.userOrgId = 'org_b'; });
+    await draw(again);
+    assert.deepEqual((await listed(again)).filter((entry) => entry.startsWith('#')), ['# New lead 2 true', '# Proposal 1 true', '# Won 1 true']);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test('with all boards shown, the headers are the boards', async () => {
   const { browser, open, errors } = await setup();
   try {

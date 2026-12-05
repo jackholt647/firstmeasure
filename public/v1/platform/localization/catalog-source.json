@@ -9554,7 +9554,10 @@
       "message": "{v1} runs {v2}. Change how many days",
       "format": "icu"
     },
-    "m_706382522db0c5": "Unlock this item before changing how long it runs."
+    "m_706382522db0c5": "Unlock this item before changing how long it runs.",
+    "m_c770b54361b506": "Crew not assigned",
+    "m_a334ca06e1243a": "Salesperson not assigned",
+    "m_489747e3974c8a": "Person or team not assigned"
   },
   "settings": {
     "m_a54bc20fe42cea": " Loading your board…",
