@@ -54,7 +54,7 @@ import { env } from "../src/config/env.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { isSpacesArtifactStorageEnabled } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
-import { mediaNeedsVideoPoster, mediaQuality, mediaVariantEntry, VIDEO_POSTER_SIZES } from "./media_variants.js";
+import { mediaNeedsVideoPoster, mediaQuality, mediaVariantEntry, uploadThumbnailSettings, VIDEO_POSTER_SIZES } from "./media_variants.js";
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 
 export type JsonObject = Record<string, unknown>;
@@ -2105,7 +2105,7 @@ export async function storeMediaUpload(orgId: string, input: MediaUploadOptions)
     size_bytes: input.bytes.length
   };
 
-  const settings = normalizeProcessingSettings(input.thumbnails, input.compression);
+  const settings = normalizeProcessingSettings(uploadThumbnailSettings(ownerType, slot, input.thumbnails), input.compression);
   const kind = mediaKind(contentType);
   let imageWidth: number | null = null;
   let imageHeight: number | null = null;

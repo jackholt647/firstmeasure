@@ -403,7 +403,7 @@
       const video = String(file.type || '').startsWith('video/');
       return media.upload(orgId, file, {
         ownerType: 'project', ownerId: projectId, slot: 'photos', collection: 'projects', scope: 'projects', replaceSlot: false,
-        thumbnails: true, ...(video ? {} : { compression: { quality: 0.88, max_width: 2400, max_height: 2400 } }),
+        thumbnails: true, resize: true, ...(video ? {} : { compression: { quality: 0.88, max_width: 2400, max_height: 2400 } }),
         metadata: { field: 'photos', document_collection: 'projects', document_id: projectId, source: 'project_camera_capture', capture: 'camera', media_type: video ? 'video' : 'image', mime_type: file.type || 'image/jpeg', ...(entry?.tags?.length ? { tags: entry.tags.slice() } : {}), uploaded_by_name: app.userName || '', uploaded_by_email: app.userEmail || '', uploaded_by_user_id: app.userId || app.user_id || '', uploaded_at: new Date().toISOString() }
       });
     };

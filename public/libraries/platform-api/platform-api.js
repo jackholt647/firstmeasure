@@ -1509,6 +1509,21 @@
     const time = given != null && given !== '' ? new Date(given).getTime() : Number(file?.lastModified);
     return new Date(Number.isFinite(time) && time > 0 && time <= now + 86400000 ? time : now).toISOString();
   }
+  // Signed picture URLs this page was given (media.noteDirect), and the file route each one stands in for.
+  const directMedia = new Map();
+  const directRoutes = new Map();
+  // A direct URL that fails (it ran out while the page sat open, or the file is only on the route) is traded once
+  // for its file route, before the app's own error handling sees a failure that is not one.
+  if (root.document?.addEventListener) root.document.addEventListener('error', (event) => {
+    const image = event.target;
+    if (!image || image.tagName !== 'IMG') return;
+    const known = directRoutes.get(image.getAttribute('src') || '');
+    if (!known) return;
+    directMedia.delete(known.key);
+    directRoutes.delete(image.getAttribute('src'));
+    event.stopImmediatePropagation();
+    image.src = known.route;
+  }, true);
   const OFFLINE_THUMBNAIL_EDGE = 640;
   const OFFLINE_THUMBNAIL_VARIANTS = ['thumb_320', 'thumb_640'];
   const SERVER_THUMBNAIL_MIN_EDGE = 1024;
@@ -1541,6 +1556,58 @@
       return blob ? { blob, width, height } : null;
     } catch (_) {
       return null;
+    } finally {
+      release();
+    }
+  }
+  // Photos made smaller before upload (media.upload's `resize`; docs/architecture/media-direct.md#before-upload).
+  const UPLOAD_RESIZE_DEFAULT = { enabled: true, maxEdge: 2560, quality: 0.85 };
+  // The setting for one upload, or null when it is sent as it is. `option` is the caller's `resize`.
+  function uploadResizeSetting(option){
+    if (!option) return null;
+    const page = APP.mediaUpload && typeof APP.mediaUpload === 'object' ? APP.mediaUpload : {};
+    const own = typeof option === 'object' ? option : {};
+    const pick = (...values) => values.find((value) => value !== undefined && value !== null && value !== '');
+    if (pick(own.enabled, page.resize_photos, page.enabled, UPLOAD_RESIZE_DEFAULT.enabled) === false) return null;
+    const edge = Number(pick(own.maxEdge, own.max_edge, page.max_edge, page.maxEdge, UPLOAD_RESIZE_DEFAULT.maxEdge));
+    const quality = Number(pick(own.quality, page.quality, UPLOAD_RESIZE_DEFAULT.quality));
+    return {
+      maxEdge: Math.max(640, Math.min(8000, Math.round(Number.isFinite(edge) ? edge : UPLOAD_RESIZE_DEFAULT.maxEdge))),
+      quality: Math.max(0.5, Math.min(1, Number.isFinite(quality) ? quality : UPLOAD_RESIZE_DEFAULT.quality))
+    };
+  }
+  // The photo to send: the file itself unless it is a JPEG, PNG or WebP longer than `maxEdge` on a side, then a
+  // copy scaled down to it, drawn upright (EXIF orientation applied; the copy carries no EXIF data) and encoded in
+  // the same format. Anything else (a GIF, an SVG, a HEIC, a video, a document), a picture this browser cannot
+  // decode and a copy that came out no smaller are sent as they are. Never rejects.
+  async function resizedPhoto(file, setting){
+    const type = cleanText(file?.type).toLowerCase();
+    if (!setting || !/^image\/(jpeg|png|webp)$/.test(type) || typeof document === 'undefined') return file;
+    let source = null, release = () => {};
+    try {
+      if (typeof root.createImageBitmap === 'function') {
+        try { source = await root.createImageBitmap(file, { imageOrientation: 'from-image' }); release = () => source.close?.(); } catch (_) { source = null; }
+      }
+      if (!source) {
+        const objectUrl = URL.createObjectURL(file);
+        release = () => URL.revokeObjectURL(objectUrl);
+        source = await new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('undecodable')); image.src = objectUrl; });
+      }
+      const width = source.naturalWidth || source.width, height = source.naturalHeight || source.height;
+      if (!width || !height || Math.max(width, height) <= setting.maxEdge) return file;
+      const scale = setting.maxEdge / Math.max(width, height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const context = canvas.getContext('2d');
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, setting.quality));
+      // A browser that cannot encode the format answers with a PNG: keep the file rather than change its type.
+      if (!blob || blob.type !== type || blob.size >= file.size) return file;
+      return new File([blob], file.name || 'photo', { type, lastModified: file.lastModified || Date.now() });
+    } catch (_) {
+      return file;
     } finally {
       release();
     }
@@ -1596,9 +1663,9 @@
       if (tags) params.set('tags', tags);
       if (options.tagMode || options.tag_mode) params.set('tag_mode', options.tagMode || options.tag_mode);
       const query = params.toString();
-      return request(orgPath(orgId, `/media${query ? `?${query}` : ''}`));
+      return request(orgPath(orgId, `/media${query ? `?${query}` : ''}`)).then((result) => media.noteDirect(orgId, result));
     },
-    get(orgId, mediaId){ return request(orgPath(orgId, `/media/${enc(mediaId)}`)); },
+    get(orgId, mediaId){ return request(orgPath(orgId, `/media/${enc(mediaId)}`)).then((result) => media.noteDirect(orgId, result)); },
     updateTags(orgId, mediaId, tags){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ tags:Array.isArray(tags) ? tags : [] } });
     },
@@ -1609,9 +1676,24 @@
     rename(orgId, mediaId, name){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ name: cleanText(name) } });
     },
+    /*
+     * `options.resize`: make a photo smaller on the device before it is sent (resizedPhoto above). Off unless the
+     * caller asks: `true` uses the setting (media.uploadResize, 2560 px and quality 0.85 unless the page's
+     * `__APP.mediaUpload` says otherwise), an object overrides it for this upload. Only for photos people take or
+     * pick to show. Never for an upload whose file is the record (a document, a signed file, a measurement
+     * artifact, a logo, something the photo editor saved): those send the file as it is.
+     */
     upload(orgId, file, options = {}){
+      const setting = uploadResizeSetting(options.resize);
+      if (!setting) return media.sendUpload(orgId, file, file, options);
+      return resizedPhoto(file, setting).then((sent) => media.sendUpload(orgId, file, sent, options));
+    },
+    get uploadResize(){ return uploadResizeSetting(true); },
+    resizedPhoto(file, options = true){ const setting = uploadResizeSetting(options); return setting ? resizedPhoto(file, setting) : Promise.resolve(file); },
+    // `file` is what the person chose (it names the upload, so a retry is the same record); `sent` is what leaves.
+    sendUpload(orgId, file, sent, options = {}){
       const fd = new FormData();
-      fd.append(options.fileField || 'file', file);
+      fd.append(options.fileField || 'file', sent);
       const appendText = (key, value) => {
         if (value === undefined || value === null || value === '') return;
         fd.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
@@ -1704,6 +1786,40 @@
         credentials: options.credentials || 'include',
         headers: { Accept: '*/*', ...(options.headers || {}) }
       });
+    },
+    /*
+     * Pictures read straight from storage (docs/architecture/media-direct.md).
+     *
+     * A media record the server has just allowed this person to read may carry `direct_urls`: short-lived signed
+     * URLs for its image variants (`thumb_160`, `thumb_320`, `thumb_640`, `display`, `original`). noteDirect()
+     * remembers them for this page; imageUrl() gives the direct URL while it is still good, and the file route
+     * otherwise. Only for an <img src> or a CSS image: the bucket answers no CORS headers, so anything that
+     * reads the bytes (fetch, a canvas, <img crossorigin>, a download) uses fileUrl(). Never store what
+     * imageUrl() returns: it stops working within hours.
+     */
+    noteDirect(orgId, records){
+      const list = Array.isArray(records) ? records : (Array.isArray(records?.media) ? records.media : [records?.media || records]);
+      list.forEach((record) => {
+        const id = cleanText(record?.id || record?.media_id);
+        const urls = record?.direct_urls;
+        if (!id || !urls || typeof urls !== 'object') return;
+        // A picture keeps the address this page already has while it is good for ten more minutes: a later read
+        // (a background refresh after the signing window turned) must not change what is on screen.
+        const key = `${cleanText(orgId)}|${id}`;
+        const held = directMedia.get(key);
+        if (held && held.until * 1000 - Date.now() > 600000) return;
+        directMedia.set(key, { urls, until: Number(record.direct_urls_until) || 0 });
+      });
+      return records;
+    },
+    imageUrl(orgId, mediaId, variant = 'thumb_320'){
+      const route = media.fileUrl(orgId, mediaId, variant);
+      const entry = directMedia.get(`${cleanText(orgId)}|${cleanText(mediaId)}`);
+      if (!entry || entry.until * 1000 - Date.now() < 60000 || root.navigator?.onLine === false || root.navigator?.serviceWorker?.controller) return route;
+      const direct = cleanText(entry.urls[/^display_\d+$/.test(variant) ? 'display' : variant]);
+      if (!direct) return route;
+      directRoutes.set(direct, { route, key: `${cleanText(orgId)}|${cleanText(mediaId)}` });
+      return direct;
     },
     originalUrl(orgId, mediaId){ return media.fileUrl(orgId, mediaId, 'original'); },
     variantUrl(orgId, mediaId, variant){ return media.fileUrl(orgId, mediaId, variant); },
@@ -2950,6 +3066,8 @@
         scope: 'projects',
         replaceSlot: false,
         thumbnails: options.thumbnails ?? true,
+        // A project photo is made smaller on the device first (media.upload's `resize`); pass resize:false to keep the file.
+        resize: options.resize ?? true,
         compression: type === 'video' ? undefined : options.compression,
         markup: options.markup,
         metadata: {

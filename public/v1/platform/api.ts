@@ -516,7 +516,8 @@ const contactProjectSummaryCache = new Map<string, ContactProjectSummaryCacheEnt
 
 
 import { deleteIdentity, deleteOrganization, findIdentityByIdentifier, identityEmailExists, withIdentityRegistrationLock } from "./storage.js";
-import { mediaFileCaching, mediaVariantEntry, videoPosterBytes } from "./media_variants.js";
+import { defaultFileVariant, mediaFileCaching, mediaVariantEntry, videoPosterBytes } from "./media_variants.js";
+import { isPlainImageRequest, mediaFileRedirect, withDirectUrls } from "./media_direct.js";
 import { queueMediaDescription, queueMissingMediaDescriptions } from "./media_descriptions.js";
 
 import { formatSignupPhone } from "./identity_phone.js";
@@ -1822,7 +1823,9 @@ app.get("/auth/google/config", async () => ({
           ? tags.every((tag) => itemTags.includes(tag))
           : tags.some((tag) => itemTags.includes(tag));
       })
-      .map(publicMediaMetadata);
+      .map(publicMediaMetadata)
+      // Signed URLs for the pictures, for the caller the filters above just allowed (media_direct.ts).
+      .map((item) => withDirectUrls(orgId, item, ctx));
     // GP-267: describe a few listed photos that have no description yet (the backfill; rate-limited, in the background).
     queueMissingMediaDescriptions(orgId, media);
     return {
@@ -1873,7 +1876,7 @@ app.get("/auth/google/config", async () => ({
     // GP-267: what is in the photo, for Photos search; in the background, after the upload is saved.
     queueMediaDescription(orgId, media, { first: true });
     reply.code(201);
-    return { ok: true, media };
+    return { ok: true, media: withDirectUrls(orgId, media, ctx) };
   });
   // POST .../media/assign and .../media/unassign: pairing photos with a project (projects/media-assignment.ts).
   (await import("../projects/media-assignment.js")).registerMediaAssignmentRoutes(app);
@@ -1899,7 +1902,7 @@ app.get("/auth/google/config", async () => ({
     if (!canReadReceiptMedia(media, ctx)) throw forbidden("receipt_media_forbidden", "This receipt media is not available to this user.");
     return {
       ok: true,
-      media: publicMediaMetadata(media)
+      media: withDirectUrls(orgId, publicMediaMetadata(media), ctx)
     };
   });
 
@@ -2001,7 +2004,8 @@ app.get("/auth/google/config", async () => ({
       throw forbidden("receipt_media_forbidden", "This receipt media is not available to this user.");
     }
     const query = request.query && typeof request.query === "object" ? request.query as Record<string, unknown> : {};
-    const variant = String(query.variant || "original");
+    // Without ?variant=: the original, except a profile photo shown in a page, which is its small copy.
+    const variant = String(query.variant || defaultFileVariant(metadata, isPlainImageRequest(request)));
     // How the browser may keep this file (mediaFileCaching; docs/architecture/offline.md#saved-reads). Receipts are never kept.
     // Decided after every access check above, so a 304 is only ever sent to someone who may read the file.
     const caching = isReceiptMedia(metadata) ? null : mediaFileCaching(metadata, variant, cleanText(query.v));
@@ -2009,6 +2013,13 @@ app.get("/auth/google/config", async () => ({
       reply.header("ETag", caching.etag);
       reply.header("Cache-Control", caching.cacheControl);
       return reply.code(304).send();
+    }
+    // A plain <img> is sent to the bucket for the bytes (media_direct.ts); everything above has already passed.
+    const redirect = caching ? mediaFileRedirect(request, orgId, metadata, variant, ctx, cleanText(query.v)) : null;
+    if (redirect) {
+      reply.header("Cache-Control", redirect.cacheControl);
+      reply.header("Vary", "Sec-Fetch-Dest, Sec-Fetch-Mode");
+      return reply.redirect(redirect.location, 302);
     }
     const file = await readMediaFile(orgId, mediaId, variant);
     if (isReceiptMedia(metadata)) {
@@ -9063,6 +9074,16 @@ async function sendCustomerPortalMedia(reply: FastifyReply, uuid: string, mediaI
   }
   const query = request.query && typeof request.query === "object" ? request.query as Record<string, unknown> : {};
   const variant = cleanText(query.variant || "original") || "original";
+  // A plain <img> is sent to the bucket for the bytes (media_direct.ts). The share was checked above and is checked
+  // again on every view: this redirect is never kept. A portal page has no session, so offline does not apply.
+  const portalMedia = isPlainImageRequest(request) ? asObject(await readMediaMetadata(found.orgId, normalizedMediaId).catch(() => null)) : {};
+  const portalVariant = Object.keys(mediaVariantEntry(portalMedia, variant)).length ? variant : "original";
+  const redirect = portalMedia.id ? mediaFileRedirect(request, found.orgId, portalMedia, portalVariant, null) : null;
+  if (redirect) {
+    reply.header("Cache-Control", "private, no-cache");
+    reply.header("Vary", "Sec-Fetch-Dest, Sec-Fetch-Mode");
+    return reply.redirect(redirect.location, 302);
+  }
   let file;
   try {
     file = await readMediaFile(found.orgId, normalizedMediaId, variant);

@@ -6,6 +6,8 @@ import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import { listDocuments, listMedia, readDocument, readMediaMetadata, storeMediaUpload } from "../platform/storage.js";
 import { queueMissingMediaDescriptions } from "../platform/media_descriptions.js";
 import { canReadReceiptMedia, canSeeUnassignedPhoto, isUnassignedPhoto } from "../platform/media_access.js";
+// Signed picture URLs for the records this catalog has just allowed (platform/media_direct.ts).
+import { withDirectUrls } from "../platform/media_direct.js";
 import { readEventRecord, listEventRecords } from "../work/storage.js";
 import { grantFeedRoot } from "./feed-access.js";
 import * as store from "./storage.js";
@@ -270,10 +272,10 @@ export function registerFeedRoutes(app:FastifyInstance) {
 
     const media=allMedia.filter(m=>{const d=obj(m),o=obj(d.owner);return hasResourcePermission(ctx,"view_media",{...d,...obj(d.metadata)}) && canReadReceiptMedia(m,ctx) && projectIds.has(str(obj(d.metadata).project_id || (o.type==="project"?o.id:"")));});
     const permittedEvents:Obj[]=[],permittedMedia:Obj[]=[];
-    for(const item of media){try{const d=obj(item),o=obj(d.owner);const source=await resolveFeedSource(ctx,{kind:'media',id:str(d.id),project_id:str(obj(d.metadata).project_id||(o.type==='project'?o.id:''))});if(relevant(source))permittedMedia.push({...d,department_ids:source.department_ids});}catch{}}
+    for(const item of media){try{const d=obj(item),o=obj(d.owner);const source=await resolveFeedSource(ctx,{kind:'media',id:str(d.id),project_id:str(obj(d.metadata).project_id||(o.type==='project'?o.id:''))});if(relevant(source))permittedMedia.push(withDirectUrls(ctx.orgId,{...d,department_ids:source.department_ids},ctx));}catch{}}
     // Photos that belong to no project yet: the Feed's "Unassigned" group. Each is checked like a post source.
     const unassignedMedia:Obj[]=[];
-    for(const item of allMedia){if(!isUnassignedPhoto(item))continue;try{const d=obj(item);const source=await resolveFeedSource(ctx,{kind:'media',id:str(d.id),project_id:''});if(relevant(source))unassignedMedia.push({...d,project_id:'',branch_id:str(obj(d.metadata).branch_id)||'default',department_ids:source.department_ids});}catch{}}
+    for(const item of allMedia){if(!isUnassignedPhoto(item))continue;try{const d=obj(item);const source=await resolveFeedSource(ctx,{kind:'media',id:str(d.id),project_id:''});if(relevant(source))unassignedMedia.push(withDirectUrls(ctx.orgId,{...d,project_id:'',branch_id:str(obj(d.metadata).branch_id)||'default',department_ids:source.department_ids},ctx));}catch{}}
     for (const event of events) {try {const source=await resolveFeedSource(ctx,{kind:"activity",id:str(event.id),project_id:str(event.project_id)});if(relevant(source))permittedEvents.push({...event,department_ids:source.department_ids,feed_presentation:await feedEventPresentation(ctx,event)});}catch{}}
     const memberDepartments=allowedFeedDepartments(groups,ctx.userId);
     const visibleDepartmentIds=canViewAllFeedDepartments(ctx) ? groups.departments.map(department=>department.id) : memberDepartments;

@@ -4,7 +4,7 @@
   const Portal=window.Portal=window.Portal||{};
   if(Portal.PhoneModal)return;
   const ui=Portal.CommunicationsUI,{esc,icon,request}=ui;
-  const contactModalUrl=new URL('../contacts/modal.js?v=20261201-gp440',document.currentScript?.src||location.origin+'/libraries/apps/comms/phone-modal.js');
+  const contactModalUrl=new URL('../contacts/modal.js?v=20261204-images',document.currentScript?.src||location.origin+'/libraries/apps/comms/phone-modal.js');
   // Script (docs/architecture/flows.md, "The call surface"): the call's script, always one tab away during a call.
   const tabs=[['text','Text','comment-sms'],['call','Call','phone'],['script','Script','scroll'],['voicemail','Voicemail','voicemail'],['history','History','clock-rotate-left']];
   const state={open:false,tab:'text',ticket:0,threads:[],threadId:'',thread:null,newTextContact:null,contactMatches:[],textSearch:'',sender:'',pickingContact:false,

@@ -338,11 +338,13 @@
       }
     },
 
-    mediaFileUrl: (orgId, mediaId) => {
+    // `variant` names a smaller copy to show in a page (`thumb_320`, `thumb_640`); an image that has none is
+    // served from its original. Without it, the file itself: what a link opens and a player plays.
+    mediaFileUrl: (orgId, mediaId, variant = '') => {
       const platformBase = APP.platformApiBase
         ? cleanText(APP.platformApiBase).replace(/\/+$/, '')
         : baseUrl().replace(/\/v1\/channels$/, '/v1/platform');
-      return `${platformBase}/organizations/${enc(orgId)}/media/${enc(mediaId)}/file`;
+      return `${platformBase}/organizations/${enc(orgId)}/media/${enc(mediaId)}/file${variant ? `?variant=${enc(variant)}` : ''}`;
     }
   };
 
