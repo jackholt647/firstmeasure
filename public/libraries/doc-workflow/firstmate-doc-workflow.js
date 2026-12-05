@@ -58,6 +58,21 @@
   }
   function obj(value){ return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
   function arr(value){ return Array.isArray(value) ? value : []; }
+  // Info tips are drawn by the page's shared tooltip (PlatformUI) when it has one: it sits in the top layer, above
+  // every pane, overlay and scroller (GP-561: the CSS bubble was cut off by a scrolling pane in the agentic overlay).
+  // The CSS bubble stays only for pages without PlatformUI.
+  function sharedTips(){ const ui = root.PlatformUI; return ui && typeof ui.showTooltip === 'function' ? ui : null; }
+  function tipAttrs(text){ return ` data-fmdw-tip="${esc(text)}"${sharedTips() ? ` data-fm-tooltip="${esc(text)}"` : ''}`; }
+  let tipTapsBound = false;
+  // Touch has no hover and the shared tooltip ignores the focus a tap gives, so a tap on a tip shows it.
+  function bindTipTaps(){
+    if (tipTapsBound || typeof document === 'undefined') return;
+    tipTapsBound = true;
+    document.addEventListener('click', (event) => {
+      const tip = event.target?.closest?.('.fmdw-step-info[data-fm-tooltip]');
+      if (tip) sharedTips()?.showTooltip(tip, { force: true });
+    }, true);
+  }
   function firstText(...values){
     for (const value of values) { const text = cleanText(value); if (text) return text; }
     return '';
@@ -610,6 +625,7 @@
     tip.className = 'fmdw-step-info fmdw-item-tip';
     tip.setAttribute('aria-label', text);
     tip.setAttribute('data-fmdw-tip', text);
+    if (sharedTips()) tip.setAttribute('data-fm-tooltip', text);
     tip.innerHTML = '<i class="fas fa-circle-info"></i>';
     const place = () => {
       const box = holder.closest('.fmdw-section') || holder.parentElement;
@@ -3870,7 +3886,7 @@
         <div class="fmdw-pay-callout" data-fmdw-pay-callout>
           <span class="fmdw-pay-callout-icon"><i class="fas fa-credit-card"></i></span>
           <div class="fmdw-pay-callout-copy">
-            <strong>Get paid when they sign <button type="button" class="fmdw-step-info" aria-label="About online payments" data-fmdw-tip="${esc(tip)}"><i class="fas fa-circle-info"></i></button></strong>
+            <strong>Get paid when they sign <button type="button" class="fmdw-step-info" aria-label="About online payments"${tipAttrs(tip)}><i class="fas fa-circle-info"></i></button></strong>
           </div>
           <div class="fmdw-pay-callout-actions">
             <button type="button" class="fmdw-btn primary" data-fmdw-pay-setup><i class="fas fa-credit-card"></i> Set up payments</button>
@@ -4674,7 +4690,7 @@
       const stepTip = cleanText(step.description) || (arr(step.items).length === 1 && audience === 'customer' ? cleanText(obj(arr(step.items)[0]).description) : '');
       el.stepHead.innerHTML = `
         <div class="fmdw-step-heading">
-          <h2>${esc(firstText(step.title, prettyKey(step.id)))}${stepTip ? ` <button type="button" class="fmdw-step-info" aria-label="About this step" data-fmdw-tip="${esc(stepTip)}"><i class="fas fa-circle-info"></i></button>` : ''}</h2>
+          <h2>${esc(firstText(step.title, prettyKey(step.id)))}${stepTip ? ` <button type="button" class="fmdw-step-info" aria-label="About this step"${tipAttrs(stepTip)}><i class="fas fa-circle-info"></i></button>` : ''}</h2>
         </div>
         <div class="fmdw-step-actions" data-fmdw-step-actions></div>
         ${reopenPreviewHtml}`;
@@ -5297,6 +5313,7 @@
    horizontal scrollbar under the form). It fades in when shown. */
 .fmdw-step-info::after{content:attr(data-fmdw-tip);display:none;position:absolute;left:-6px;top:calc(100% + 6px);z-index:30;width:min(360px,72vw);padding:10px 12px;border-radius:10px;background:#111827;color:#fff;font-size:12px;font-weight:700;line-height:1.45;text-align:left;white-space:normal;box-shadow:0 12px 30px rgba(16,24,40,.25);pointer-events:none}
 .fmdw-step-info:hover::after,.fmdw-step-info:focus::after{display:block;animation:fmdw-tip-in .12s ease both}
+.fmdw-step-info[data-fm-tooltip]::after{content:none}
 @keyframes fmdw-tip-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 .fmdw-item-tip{padding:0 3px;margin-left:3px;font-size:11px;line-height:1;text-transform:none;letter-spacing:0;vertical-align:baseline}
 .fmdw-item-tip::after{width:min(260px,70vw);font-size:11.5px}
@@ -6035,6 +6052,7 @@ button.fmdw-lir-mods.empty:hover .fmdw-lir-mod.none{border-color:var(--fmdw-prim
 .fmdw.single-step.preview-pinned.narrow.preview-folded{grid-template-rows:minmax(0,1fr) auto}`;
 
   function ensureStyles(){
+    bindTipTaps();
     if (typeof document === 'undefined' || document.getElementById('fmdw-styles')) return;
     const style = document.createElement('style');
     style.id = 'fmdw-styles';

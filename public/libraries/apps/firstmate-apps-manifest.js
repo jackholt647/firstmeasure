@@ -59,7 +59,7 @@
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
     versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
-    versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261201-gp440'),
+    versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261205-gp561'),
     versionedBundle('signatures/project.js', '20261019-forward-cert')
   ];
   const crewBundles = [
