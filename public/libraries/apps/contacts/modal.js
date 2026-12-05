@@ -595,23 +595,22 @@
     contactTrays.register({id:'notes',label:'Notes',icon:'fas fa-note-sticky',available:contactNotesAvailable,
       mount:(node)=>{
         if(!state.stored||!cleanText(state.contact?.id))return trayAfterSave(node,'notes_after_save','Notes can be added once the contact is saved.');
-        node.style.cssText='height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden';
-        return window.Portal.ProjectNotes.mount(node,{contact:{id:cleanText(state.contact.id)}});
+        return window.Portal.ProjectNotes.mount(trayBody(node),{contact:{id:cleanText(state.contact.id)}});
       }});
     // To Do and History (GP-533): the contact's to-dos (its own and its projects') and its history (its own changes, its
     // notes and its projects' activity), the project window's To Do and Activity trays for a contact. Shown unless hidden.
     contactTrays.register({id:'todo',label:'To Do',icon:'fas fa-list-check',available:contactTodoAvailable,
       mount:(node)=>{
         if(!state.stored||!cleanText(state.contact?.id))return trayAfterSave(node,'todo_after_save','To-dos can be added once the contact is saved.');
-        node.style.cssText='height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;padding:12px;box-sizing:border-box';
-        contactTodoTray={node,controller:window.PlatformActionItems.renderTodayList(node,contactTodoOptions())};
+        const body=trayBody(node);body.style.padding='12px';body.style.boxSizing='border-box';
+        contactTodoTray={node:body,controller:window.PlatformActionItems.renderTodayList(body,contactTodoOptions())};
         const tray=contactTodoTray;
         return {destroy(){tray.controller?.destroy?.();if(contactTodoTray===tray)contactTodoTray=null;}};
       }});
     contactTrays.register({id:'activity',label:'History',icon:'fas fa-clock-rotate-left',available:contactHistoryAvailable,
       mount:(node)=>{
         if(!state.stored||!cleanText(state.contact?.id))return trayAfterSave(node,'history_after_save','History starts once the contact is saved.');
-        return window.FirstMateProjectTrays.mountContactActivity(node,{orgId:orgId(),contactId:cleanText(state.contact.id),
+        return window.FirstMateProjectTrays.mountContactActivity(trayBody(node),{orgId:orgId(),contactId:cleanText(state.contact.id),
           projectTitle:id=>{const project=(state.projects||[]).find(item=>projectId(item)===id);return project?projectTitle(project):'';}});
       }});
     // The Agent (GP-339): off until the person turns it on under "Top right" in the window view editor. It is the
@@ -624,10 +623,17 @@
       // The title opens and closes the details column, as the project window's title does its details tray (GP-152).
       sidebarToggle:{open:detailsStartOpen(),onChange:rememberDetailsOpen}});
   }
+  /** A tray's content fills an element of its own: the tray panel's display stays the host's, which hides it. */
+  function trayBody(node){
+    const body=document.createElement('div');
+    body.style.cssText='height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden';
+    node.append(body);
+    return body;
+  }
   /** A tray opened on a contact that is not saved yet says what it waits for. */
   function trayAfterSave(node,key,words){
-    node.style.cssText='padding:16px;color:#667085;font-size:13px';
-    node.textContent=globalThis.PlatformLanguage?.text?.('contacts',key,words) ?? words;
+    const body=trayBody(node);body.style.cssText='padding:16px;color:#667085;font-size:13px';
+    body.textContent=globalThis.PlatformLanguage?.text?.('contacts',key,words) ?? words;
     return null;
   }
   /** The tabs' selected state. On a phone Details is selected in place of the open view. */
