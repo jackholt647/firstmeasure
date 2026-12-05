@@ -444,27 +444,42 @@
     return `<small class="ct-row-meta"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${projects}</span>${count ? `<span class="ct-dot"></span><span>${escapeHtml(contact.latestDateLabel)}</span>` : ''}</small>`;
   }
 
+  // GP-571: a tile's phone and email, one line each. The phone never shortens; a long email does.
+  function tileContactLines(contact = {}){
+    const phone = contact.phone ? `<a class="ct-card-phone" href="tel:${escapeHtml(phoneDigits(contact.phone))}"${callAttributes(contact)}><i class="fas fa-phone" aria-hidden="true"></i><span>${escapeHtml(contact.phone)}</span></a>` : '';
+    const email = contact.email ? `<a class="ct-card-email" href="mailto:${escapeHtml(contact.email)}"><i class="fas fa-envelope" aria-hidden="true"></i><span>${escapeHtml(contact.email)}</span></a>` : '';
+    return phone || email ? phone + email : `<span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_c0b046415d9560","No email or phone") ?? "No email or phone")}</span>`;
+  }
+
+  // GP-571: one avatar (the profile photo when there is one), name, phone and email; under a rule the project count
+  // and the projects themselves. The latest date shows only where the projects are hidden (phones).
   function renderTile(contact){
-    if (contact._shared) return `<article class="ct-card" data-ct-contact="${escapeHtml(contact.key)}"><div class="ct-card-head">${contactAvatar(contact)}<div class="ct-contact-title"><h3>${escapeHtml(contact.name)}</h3><div class="ct-contact-line">${contactLine(contact)}</div>${sharingView().badge(contact)}</div><button type="button" class="ct-open-contact" data-ct-open-contact="${escapeHtml(contact.key)}" aria-label="Open ${escapeHtml(contact.name)}"><i class="fas fa-address-card"></i></button></div></article>`;
+    if (contact._shared) return `<article class="ct-card" data-ct-contact="${escapeHtml(contact.key)}"><div class="ct-card-head">${contactAvatar(contact)}<div class="ct-contact-title"><h3>${escapeHtml(contact.name)}</h3><div class="ct-contact-line ct-card-lines">${tileContactLines(contact)}</div>${sharingView().badge(contact)}</div><button type="button" class="ct-open-contact" data-ct-open-contact="${escapeHtml(contact.key)}" aria-label="Open ${escapeHtml(contact.name)}"><i class="fas fa-address-card"></i></button></div></article>`;
+    const count = Number(contact.projectCount || 0);
+    const projects = count
+      ? ((v5,v6) => globalThis.PlatformLanguage?.htmlText("contacts","m_b51be3af96e69d",`${v5} project${v6}`,{v5,v6}) ?? `${v5} project${v6}`)(escapeHtml(String(count)), count === 1 ? '' : 's')
+      : (globalThis.PlatformLanguage?.htmlText("contacts","contacts_filter_no_projects","No projects") ?? "No projects");
     return `
       <article class="ct-card" data-ct-contact="${String(escapeHtml(contact.key))}">
-        ${contact.profile_media_id?`<img class="ct-profile-photo" alt="${escapeHtml(contact.name)} profile photo" src="${escapeHtml(window.PlatformAPI.media.thumbnailUrl(orgId(),contact.profile_media_id))}">`:""}<div class="ct-card-head">
+        <div class="ct-card-head">
           ${String(contactAvatar(contact))}
           <div class="ct-contact-title">
             <h3>${String(escapeHtml(contact.name))}</h3>
-            <div class="ct-contact-line">${String(contactLine(contact))}</div>
+            <div class="ct-contact-line ct-card-lines">${tileContactLines(contact)}</div>
           </div>
           <button type="button" class="ct-open-contact" data-ct-open-contact="${String(escapeHtml(contact.key))}" data-fm-tooltip="Open contact">
             <i class="fas fa-address-card"></i>
           </button>
         </div>
-        <div class="ct-card-meta">
-          <span><i class="fas fa-folder-open"></i>${((v5,v6) => globalThis.PlatformLanguage?.htmlText("contacts","m_b51be3af96e69d",`${v5} project${v6}`,{v5,v6}) ?? `${v5} project${v6}`)(escapeHtml(String(contact.projectCount)),contact.projectCount === 1 ? '' : 's')}</span>
-          <span>${String(escapeHtml(contact.latestDateLabel))}</span>
-        </div>
         ${String(tagChips(contact))}
         ${sharingView()?.badge(contact,contact.id) || ''}
-        ${String(projectRows(contact))}
+        <div class="ct-card-projects">
+          <div class="ct-card-meta">
+            <span class="ct-card-count">${projects}</span>
+            ${count ? `<span class="ct-card-latest">${String(escapeHtml(contact.latestDateLabel))}</span>` : ''}
+          </div>
+          ${String(projectRows(contact))}
+        </div>
       </article>
     `;
   }
@@ -1071,7 +1086,7 @@
       .ct-body{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior-x:contain;padding:0 2px 16px;container:ct-results/inline-size}
       .ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px;align-items:start}
       .ct-card{border:1px solid #eaecf0;border-radius:13px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
-      .ct-profile-photo{width:100%;height:180px;object-fit:cover;border-radius:9px}.ct-avatar-photo{object-fit:cover}
+      .ct-avatar-photo{object-fit:cover}
       .ct-card:hover{border-color:#d0d5dd;box-shadow:0 12px 28px rgba(15,23,42,.07)}
       .ct-card-head{display:flex;align-items:flex-start;gap:10px;min-width:0}
       .ct-avatar{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;flex:0 0 auto;background:#eef2f7;color:#182230;font-size:14px;font-weight:1000}
@@ -1084,6 +1099,18 @@
       .ct-open-contact{width:32px;height:32px;border:1px solid #e5e7eb;border-radius:8px;flex:0 0 auto}
       .ct-card-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#667085;font-size:12px;font-weight:900}
       .ct-card-meta span{display:inline-flex;align-items:center;gap:6px;min-width:0}
+      .ct-card .ct-card-head{gap:12px}
+      .ct-card .ct-avatar{width:46px;height:46px;border-radius:12px;font-size:17px}
+      .ct-card-lines{flex-direction:column;align-items:flex-start;gap:3px;font-weight:700}
+      .ct-card-lines a{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-width:0}
+      .ct-card-lines a i{width:12px;flex:none;text-align:center;font-size:11px;color:#98a2b3}
+      .ct-card-lines a span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .ct-contact-line a.ct-card-phone{flex:none;overflow:visible;color:#344054}.ct-card-phone span{overflow:visible}
+      .ct-card-projects{display:grid;gap:8px;min-width:0;padding-top:12px;border-top:1px solid #f2f4f7}
+      .ct-card-count{color:#98a2b3;font-size:11px;font-weight:900;letter-spacing:.05em;text-transform:uppercase}
+      .ct-card-meta .ct-card-latest{display:none}
+      .ct-card .ct-project-row{grid-template-columns:minmax(0,1fr) auto;border-radius:9px}
+      .ct-card .ct-project-row>i{display:none}
       .ct-project-list{display:grid;gap:6px;min-width:0}
       .ct-project-row{appearance:none;width:100%;min-width:0;border:1px solid #eef2f7;border-radius:10px;background:#f8fafc;padding:8px 10px;color:#344054;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;font:inherit;cursor:pointer}
       .ct-project-row>i{width:28px;height:28px;border-radius:8px;border:1px solid #eef2f7;background:#fff;display:grid;place-items:center;color:#98a2b3;font-size:11px}
@@ -1226,14 +1253,17 @@
         .ct-shell .ct-card{position:relative;min-height:224px;padding:16px 10px 12px;gap:10px;border-radius:16px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .14s ease;animation:ctRiseIn .32s cubic-bezier(.2,.8,.2,1) both}
         .ct-shell .ct-card-head{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;text-align:center}
         .ct-shell .ct-card .ct-avatar{width:56px;height:56px;border-radius:50%;font-size:21px}
-        .ct-shell .ct-card .ct-profile-photo{display:none}
         .ct-shell .ct-card .ct-contact-title{width:100%;flex:none;gap:6px}
         .ct-shell .ct-card .ct-contact-title h3{font-size:14px;font-weight:700;line-height:1.35;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
         .ct-shell .ct-card .ct-contact-line{flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:400;line-height:1.4}
         .ct-shell .ct-card .ct-contact-line a{max-width:100%}
         .ct-shell .ct-card .ct-dot{display:none}
         .ct-shell .ct-card .ct-open-contact{position:absolute;right:2px;top:2px;width:36px;height:36px;padding:0;border:0;background:transparent;color:#98a2b3;font-size:12px}
-        .ct-shell .ct-card .ct-card-meta{margin-top:auto;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:500;text-align:center}
+        .ct-shell .ct-card .ct-card-projects{margin-top:auto;padding-top:0;border-top:0}
+        .ct-shell .ct-card .ct-card-count{color:inherit;letter-spacing:0;text-transform:none;font-size:inherit;font-weight:inherit}
+        .ct-shell .ct-card .ct-card-meta .ct-card-latest{display:inline-flex}
+        .ct-shell .ct-card .ct-card-lines a i{display:none}
+        .ct-shell .ct-card .ct-card-meta{flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:500;text-align:center}
         .ct-shell .ct-card .ct-card-meta span:empty{display:none}
         .ct-shell .ct-card .ct-tags{justify-content:center;max-height:46px;overflow:hidden}
         .ct-shell .ct-card .ct-tag{max-width:100%;font-size:10px;font-weight:500}
