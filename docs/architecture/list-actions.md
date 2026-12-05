@@ -266,37 +266,59 @@ Run `tests/list-messaging.test.ts` and `tests/list-messaging-browser.test.mjs` (
 `CHROME_PATH`) in `public/v1` for changes here, and `tests/phone-marketing.test.ts` for
 changes to the broadcast engine.
 
-||||||| 40f5ca034
 
-## My Projects (`public/libraries/apps/projects/selection.js`)
+## Lists (lists session)
 
-Tiles and List have a checkbox on every project: shown on hover, all shown once one
-is checked, the checked ones outlined. Shift-click takes the range from the last one
-checked, Esc clears, and on a phone a long press (450 ms, as in Photos) starts
-selecting. A click anywhere else on a tile or row still opens the project. What is
-checked is kept by project id, so it survives another page, a sort or a background
-refresh, and is dropped when the view, the search or a filter changes. Nothing is
-drawn on the Map, and Stages has no checkboxes.
+**Store and routes.** A list is a row of the call list store with a `list_kind`:
+`call`, `mixed` (a worklist) or `flow` (plays `flow_id` per entry). Entries are
+projects or contacts with a state (`pending`, `done`, `skipped`), a result and, on a
+flow list, the flow run. Claims keep two people off one entry. The whole server
+contract (routes under `/v1/lists`, access, `lists.add.v1` / `lists.remove.v1`,
+published `crm.lists` and `crm.list_entries`, the assistant's `crm_list_*` tools) is
+in [`public/v1/comms/CALL_LISTS.md`](../../public/v1/comms/CALL_LISTS.md), "Lists of
+any kind". Browser calls go through `PlatformAPI.lists`.
 
-While anything is checked the **selection dock** floats over the panel. It is the slot
-`projects.selection.dock` ([slots](slots.md)): the count with **Select all** (every
-project the current filter matches, read whole when the view draws one page) and
-**Clear**, then `FirstMateListActions.bar` for the surface `projects.selection`,
-told of each change with `update()` and how many actions fit the panel (`inline`).
-The dock has the one count and Clear; the library's own are hidden inside it.
+**The runner** (`public/libraries/list-actions/list-runner.js`,
+`window.FirstMateListRunner`):
 
-In Stages each stage's header has `FirstMateListActions.button` (surface
-`projects.stage`, `variant: "icon"`) at its top right, with scope
-`{ kind: "stage", template_id: <the board's id, which is its scope template>, stage_id }`.
-Its `subjects` are every project in the column under the current filters, read when
-an action runs. A board's New leads column is a stage (`stage_id: "__new_leads"`);
-No stage and No board are not and get no button.
+```js
+const handle = FirstMateListRunner.open({
+  el,            // a panel to draw in; without one the runner covers the page
+  orgId, title,
+  rows,          // a transient set: rows with project_id / contact_id (and entry_id / node_id for follow-ups)
+  listKey,       // or a saved list, worked through /v1/lists (claims, state, resume)
+  kind,          // "call" | "mixed" | "flow"; flowId for a flow list
+  outcomes, features, loadRecord, timeline, toast, canSave, onClose
+})
+handle.close(); handle.key(event); handle.isOpen()
+```
 
-Subjects are `{ type: "project", project_id, contact_id? }` with the project's
-primary contact when the list knows it. After an action runs (`onDone`) the app
-reads its projects and boards again as a background refresh. The viewer's part is
-four calls (`projectSelectionController`, `stageActionInfo`); run
-`tests/projects-selection-browser.test.mjs` in `public/v1` for changes here.
+One look and one set of keys (`S` skip, `Esc` close, Back) for every kind. It lays
+itself out by its own width (a container query), not the screen's. On a saved list,
+skip is remembered for a worklist or a flow list and lasts the sitting on a call list
+(the call is still owed). Which flow an entry plays, first match: the entry's open
+run, the list's flow, an open waiting run on the project, the entry's own `flow_id`
+(a call script). A run left unfinished stays on the entry and is continued next time.
+
+**The actions** (`public/libraries/list-actions/lists.js`, `window.FirstMateLists`)
+register three handlers:
+
+| Handler | Does |
+|---|---|
+| `worklist` | Opens the runner on the subjects as a transient worklist (it can be saved from there). |
+| `call_list` | Asks which call list (a new one, with a name, who works it and optionally a call script, or an existing one), adds the subjects, reports how many were added, already there or left out, and offers **Start working it**. |
+| `flow` | Plays `action.run.flow_id` per subject: confirms, makes a `flow` list and opens it in the runner. Every `run.kind: "flow"` action uses this one handler, so an organization's "flow that takes a list" needs no code. |
+
+Subjects may carry `row` (the CRM row), or `row_id`, `entry_id` and `node_id`, so a
+follow-up row is worked through its own entry. `FirstMateLists.work({ rows | subjects,
+title, orgId })` and `FirstMateLists.openList({ key })` are for any app (My Projects'
+bulk bar); `FirstMateLists.registerHost({ open })` lets an app draw the runner in its
+own panel, as the CRM does. After a run `fm:list-actions:done` is dispatched so a view
+can patch itself.
+
+**Where lists are worked.** Call lists: the Calls tab and the CRM's follow-ups, as
+before. Every saved list, of any kind, that still has entries: the **Lists** section
+of the CRM's views menu. Nothing else was added.
 
 ## Who owns what (2026-12-04 build)
 

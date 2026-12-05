@@ -52,6 +52,7 @@ import { registerCanvassingApi } from "../canvassing/api.js";
 import { registerCommunicationsApi } from "../communications/api.js";
 import { registerCodeReportsApi } from "../code-reports/api.js";
 import { registerPlatformCallListApi } from "../comms/call-lists-api.js";
+import { registerListsApi } from "../comms/lists-api.js";
 import { registerCrmApi } from "../internal/crm/api.js";
 import { referralServiceRoutes } from "../internal/crm/referrals_service.js";
 import { registerFirstMeasureApi } from "../firstmeasure/api.js";
@@ -198,6 +199,7 @@ export async function buildApp() {
   void app.register(registerCanvassingApi, { prefix: "/v1/canvassing" });
   void app.register(registerCodeReportsApi, { prefix: "/v1/code-reports" });
   void app.register(registerPlatformCallListApi, { prefix: "/v1/call-lists" });
+  void app.register(registerListsApi, { prefix: "/v1/lists" });
   const proxyLegacyState = env.deploymentTopology === "cluster" && env.clusterNodeRole === "web" && Boolean(env.legacyServiceUrl);
   if (proxyLegacyState) {
     const { default: httpProxy } = await import("@fastify/http-proxy");

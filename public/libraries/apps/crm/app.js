@@ -160,6 +160,7 @@
       try {
         const [meta, views] = await Promise.all([api().meta(orgId), api().views(orgId)]);
         state.meta = meta; state.views = arr(views.views); setPinnableViews(state.views);
+        loadLists();
       } catch (error) {
         // The tab belongs to the CRM app (apps.crm); its views are the crm.views feature, which a company can turn off.
         const off = error?.status === 403 && JSON.stringify(error?.data || {}).includes('capability_denied');
@@ -279,6 +280,7 @@
           ${pinned.map(viewItem).join('') || `<p class="crm-dim" style="padding:4px 10px">${esc(L('no_pinned', 'Pin a view to keep it here.'))}</p>`}
           <button type="button" class="crm-rail-item crm-rail-add" data-new-view><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>
           ${others.length ? `<div class="crm-rail-section"><span>${esc(L('more_views', 'More views'))}</span></div>${others.map(viewItem).join('')}` : ''}
+          ${listsRailHtml()}
           <div class="crm-rail-section"><span>${esc(L('insights', 'Insights'))}</span></div>
           ${panelItem('reports', 'fa-chart-bar', term('crm.funnel', 'Funnel'), feature('funnel'))}
           ${panelItem('duplicates', 'fa-clone', L('duplicates', 'Duplicates'))}
@@ -617,7 +619,7 @@
       if (host.classList.contains('rail-open') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (t.closest?.('.crm-rail') || t.matches?.('.crm-view-pick'))) { event.preventDefault(); stepRail(event.key); return; }
       if (t.matches('input, textarea, select, [contenteditable]')) return;
       if ((event.ctrlKey || event.metaKey || event.altKey) && event.key.toLowerCase() !== 'k') return;
-      if (!host.querySelector('.crm-worklist').hidden) { worklistKey(event); return; }
+      if (state.worklist) { worklistKey(event); return; }
       if (event.key === '/') { event.preventDefault(); host.querySelector('[data-search]')?.focus(); }
       else if (event.key === 'f') { event.preventDefault(); host.querySelector('[data-add-filter]')?.click(); }
       else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); stepRow(event.key === 'j' ? 1 : -1); }
@@ -670,6 +672,7 @@
       if (d.display !== undefined) return openDisplay(t);
       if (d.viewMenu !== undefined) return openViewMenu(t);
       if (d.worklist !== undefined) return openWorklist();
+      if (d.openList) { setRailOpen(false); return openRunner({ listKey: d.openList }); }
       if (d.addFilter !== undefined) return openFieldPicker(t);
       if (d.removeFilter !== undefined) { event.stopPropagation(); return changeDraft((def) => { def.filter = { ...def.filter, rules: arr(def.filter?.rules).filter((_, i) => i !== Number(d.removeFilter)) }; }); }
       if (d.editFilter !== undefined) return openFilterEditor(t, Number(d.editFilter));
@@ -1207,95 +1210,29 @@
       else window.dispatchEvent(new CustomEvent('fm:projects:open', { detail:{ project, ...(tab ? { tab } : {}) } }));
     }
 
-    /** Recording a result: what happened, the outcome, a note, and when to try again. */
+    /** Recording a result: the list runner's form (libraries/list-actions/list-runner.js), with this organization's outcomes. */
     function mountResultForm(slot, row, project, contact, options = {}){
-      const outcomes = arr(state.meta?.outcomes);
-      const form = { disposition: options.disposition || 'answered', outcome: '', note: '', follow_up_at: '' };
-      const quick = [[1, L('tomorrow', 'Tomorrow')], [2, L('in_2_days', 'In 2 days')], [7, L('next_week', 'Next week')], [30, L('next_month', 'Next month')]];
-      const render = () => {
-        const chosen = outcomes.find((o) => o.id === form.outcome);
-        slot.innerHTML = `<div class="${options.inline ? '' : 'crm-section'}">${options.inline ? '' : `<h4>${esc(term('crm.disposition', 'Result'))}</h4>`}
-          <div class="crm-disposition" role="group" aria-label="${esc(L('what_happened', 'What happened'))}">${[['answered', L('answered', 'Talked')], ['voicemail', L('voicemail', 'Left voicemail')], ['no_answer', L('no_answer', 'No answer')], ['texted', L('texted', 'Texted')], ['met', L('met', 'Met')]].map(([v, l]) => `<button type="button" class="crm-btn small ${form.disposition === v ? 'primary' : ''}" data-rd="${v}" aria-pressed="${form.disposition === v}">${esc(l)}</button>`).join('')}</div>
-          <div class="crm-outcomes">${outcomes.map((o) => `<button type="button" class="crm-outcome" data-ro="${esc(o.id)}" aria-pressed="${form.outcome === o.id}"><span class="dot" style="background:${esc(o.color || '#98a2b3')}"></span>${esc(o.label)}</button>`).join('')}</div>
-          ${chosen?.action === 'reschedule' ? `<label class="crm-field"><span>${esc(L('try_again_on', 'Try again on'))}</span><input type="date" data-rf value="${esc(form.follow_up_at)}" placeholder="${esc(L('use_schedule', 'Use the follow-up schedule'))}"><div class="crm-quick">${quick.map(([d, l]) => `<button type="button" class="crm-btn small" data-rq="${d}">${esc(l)}</button>`).join('')}<span class="crm-dim" style="align-self:center">${esc(form.follow_up_at ? '' : L('blank_uses_schedule', 'Blank uses the follow-up schedule'))}</span></div></label>` : ''}
-          <label class="crm-field"><span>${esc(L('note', 'Note'))}</span><textarea data-rn rows="3" placeholder="${esc(L('note_placeholder', 'What did they say?'))}">${esc(form.note)}</textarea></label>
-          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">${options.inline ? '' : `<button type="button" class="crm-btn small ghost" data-rcancel>${esc(L('cancel', 'Cancel'))}</button>`}<button type="button" class="crm-btn ${options.inline ? '' : 'small'} primary" data-rsave ${form.outcome ? '' : 'disabled'}>${esc(options.saveLabel || L('save_result', 'Save result'))}</button></div></div>`;
-      };
-      render();
-      slot.onclick = async (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.rd) { form.disposition = b.dataset.rd; render(); }
-        else if (b.dataset.ro) { form.outcome = b.dataset.ro; render(); }
-        else if (b.dataset.rq) { form.follow_up_at = isoDay(new Date(Date.now() + Number(b.dataset.rq) * DAY)); render(); }
-        else if (b.dataset.rcancel !== undefined) slot.innerHTML = '';
-        else if (b.dataset.rsave !== undefined) {
-          b.disabled = true;
-          try {
-            await api().recordResult(orgId, {
-              project_id: text(project?.id || row.project_id), contact_id: text(contact?.id || row.contact_id),
-              entry_id: text(row.entry_id), node_id: text(row.node_id),
-              disposition: form.disposition, outcome_id: form.outcome, note: form.note, follow_up_at: form.follow_up_at,
-              channel: form.disposition === 'texted' ? 'text' : form.disposition === 'met' ? 'visit' : 'call'
-            });
-            toast(L('result_saved', 'Result saved'));
-            if (!options.inline) slot.innerHTML = '';
-            options.onDone?.();
-          } catch (error) { b.disabled = false; toast(error?.message || L('result_failed', 'The result could not be saved.'), false); }
-        }
-      };
-      slot.oninput = (e) => { if (e.target.matches('[data-rn]')) form.note = e.target.value; if (e.target.matches('[data-rf]')) form.follow_up_at = e.target.value; };
-      slot.onchange = slot.oninput;
+      window.FirstMateListRunner.resultForm(slot, { orgId, row, project, contact, outcomes: arr(state.meta?.outcomes), toast, ...options });
     }
 
-    // ---- Worklists -------------------------------------------------------------------
-    /**
-     * The flow a worklist row is worked with (docs/architecture/flows.md, "The call surface"): the lead's open run that is
-     * waiting on it (started by a rule, a call list entry, the CRM or a call), else the published flow its call list entry
-     * names. None means the fixed result form.
-     */
-    async function worklistFlow(row, project){
-      const flows = window.FirstMateFlows; if (!flows?.api || !flows.mount) return null;
-      const projectId = text(project?.id || row.project_id);
-      try {
-        if (projectId) {
-          const open = arr((await flows.api(`/runs?project_id=${encodeURIComponent(projectId)}`)).runs)
-            .find((run) => run.status === 'open' && ['automation', 'call_list_entry', 'crm', 'call'].includes(text(run.source?.kind)));
-          if (open) return { runId: open.id };
-        }
-        const flowId = text(row.flow_id);
-        if (flowId && (await flows.api(`/flows/${encodeURIComponent(flowId)}`)).flow) return await launchWorklistFlow(flowId, projectId);
-      } catch { /* no flow to play: the fixed form */ }
-      return null;
-    }
-    /**
-     * The flow's own launch point (`flow:<flow id>`, docs/architecture/flows.md "Launch points", GP-324): alone it plays
-     * as it always did; with a flow tagged for it another may be picked (the selector on development). An agentic pick
-     * opens over the page and the row keeps the fixed form; a closed selector leaves the fixed form too.
-     */
-    let launchLoading = null;
-    async function launchWorklistFlow(flowId, projectId){
-      if (!launchLoading) launchLoading = new Promise((resolve) => {
-        if (window.FirstMateFlowLaunch?.chooseFlow) return resolve(window.FirstMateFlowLaunch);
-        const tag = document.createElement('script');
-        tag.src = '/libraries/flows/launch.js?v=20261129-gp324'; tag.async = true;
-        tag.onload = () => resolve(window.FirstMateFlowLaunch?.chooseFlow ? window.FirstMateFlowLaunch : null);
-        tag.onerror = () => { launchLoading = null; resolve(null); };
-        document.head.appendChild(tag);
+    // ---- Worklists and lists ---------------------------------------------------------
+    // Going through rows one at a time is the list runner (docs/architecture/list-actions.md, "Lists"); the CRM draws
+    // it over its own tab, for a view's rows, checked rows or one of the person's saved lists.
+    function openRunner(options = {}){
+      const runner = window.FirstMateListRunner; if (!runner?.open) return null;
+      closeDrawer(false);
+      const el = host.querySelector('.crm-worklist');
+      const done = options.onClose;
+      const opened = runner.open({
+        orgId, outcomes: arr(state.meta?.outcomes), features: obj(state.meta?.features), toast, timeline: timelineHtml,
+        // A view's rows name their project or contact by the collection; a saved list's entries name them outright.
+        ...(options.listKey ? {} : { loadRecord }),
+        closeLabel: L('back_to_view', 'Back to the view'), ...options, el,
+        onClose: (summary) => { if (state.worklist?.runner === opened) state.worklist = null; if (summary?.worked) query(); loadLists(); done?.(summary); }
       });
-      const launch = await launchLoading;
-      const pick = launch ? await launch.chooseFlow(flowId).catch(() => undefined) : undefined;
-      if (!pick || !text(pick.flow_id) || text(pick.flow_id) === flowId) return pick === null ? null : { flowId };
-      if (text(pick.kind) !== 'agentic') return { flowId: text(pick.flow_id) };
-      await launch.open(`flow:${flowId}`, pick, projectId ? { projectId } : {}).catch(() => false);
-      return null;
+      state.worklist = { rows: arr(options.rows), runner: opened };
+      return opened;
     }
-    function mountWorklistFlow(slot, row, project, contact, flow, options = {}){
-      slot.innerHTML = `<div data-wl-flow></div><div style="display:flex;justify-content:flex-end;margin-top:10px"><button type="button" class="crm-btn small ghost" data-wl-fixed>${esc(L('record_result_instead', 'Record a result instead'))}</button></div>`;
-      const source = { kind: 'crm', ...Object.fromEntries([['project_id', text(project?.id || row.project_id)], ['contact_id', text(contact?.id || row.contact_id)], ['entry_id', text(row.entry_id)]].filter(([, value]) => value)) };
-      const player = window.FirstMateFlows.mount(slot.querySelector('[data-wl-flow]'), flow.runId ? { runId: flow.runId, surface: 'panel', onClose: options.onDone } : { flowId: flow.flowId, surface: 'panel', source, onClose: options.onDone });
-      slot.querySelector('[data-wl-fixed]').addEventListener('click', () => { player?.destroy?.(); slot.onclick = null; mountResultForm(slot, row, project, contact, options); });
-    }
-
     async function openWorklist(rows){
       if (!rows) {
         const total = state.result?.total || 0;
@@ -1305,75 +1242,23 @@
         }
       }
       if (!rows.length) return;
-      closeDrawer(false);
-      state.worklist = { rows, index: 0, worked: new Set(), skipped: new Set(), record: null };
-      host.querySelector('.crm-worklist').hidden = false;
-      renderWorklist();
+      // Rows as the runner and a saved list need them: each names its project or contact.
+      const collection = state.draft?.collection;
+      rows = rows.map((r) => ({ ...r, project_id: text(r.project_id || (collection === 'opportunities' ? r.id : '')), contact_id: text(r.contact_id || (collection === 'contacts' ? r.id : '')) }));
+      openRunner({ rows, title: state.draft?.name || '', kind: 'mixed' });
     }
-    function closeWorklist(){
-      const el = host.querySelector('.crm-worklist'); el.hidden = true; el.innerHTML = '';
-      const worked = state.worklist?.worked.size || 0; state.worklist = null;
-      if (worked) query();
+    function closeWorklist(){ state.worklist?.runner?.close(); }
+    function worklistKey(event){ state.worklist?.runner?.key(event); }
+    /** The person's saved lists, reopened from the views menu. */
+    async function loadLists(){
+      if (!window.FirstMateLists?.mine || !(feature('worklists') || feature('call_lists'))) return;
+      state.lists = await window.FirstMateLists.mine(orgId);
+      renderRail();
     }
-    async function renderWorklist(){
-      const wl = state.worklist, el = host.querySelector('.crm-worklist'); if (!wl) return;
-      const row = wl.rows[wl.index];
-      const done = wl.worked.size + wl.skipped.size;
-      if (!row) {
-        el.innerHTML = `<div class="crm-wl-head"><h3>${esc(state.draft?.name || '')}</h3><span style="flex:1"></span><button type="button" class="crm-btn" data-wl-close>${esc(L('close', 'Close'))}</button></div><div class="crm-empty"><h3>${esc(L('list_done', 'You reached the end of the list'))}</h3><p>${esc(L('list_done_detail', '{worked} worked, {skipped} skipped.', { worked: wl.worked.size, skipped: wl.skipped.size }))}</p><button type="button" class="crm-btn primary" data-wl-close>${esc(L('back_to_view', 'Back to the view'))}</button></div>`;
-        el.querySelectorAll('[data-wl-close]').forEach((b) => b.addEventListener('click', closeWorklist));
-        return;
-      }
-      el.innerHTML = `<div class="crm-wl-head"><button type="button" class="crm-btn icon ghost" data-wl-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark"></i></button><h3>${esc(state.draft?.name || '')}</h3><div class="crm-wl-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${wl.rows.length}" aria-valuenow="${done}"><span style="width:${Math.round(done / wl.rows.length * 100)}%"></span></div><span class="crm-dim">${esc(L('n_of_m', '{n} of {m}', { n: wl.index + 1, m: wl.rows.length }))}</span></div>
-        <div class="crm-wl-body"><div class="crm-loading"></div></div>
-        <div class="crm-wl-foot"><span class="crm-dim"><span class="crm-kbd">S</span> ${esc(L('skip', 'Skip'))} &nbsp; <span class="crm-kbd">Esc</span> ${esc(L('close', 'Close'))}</span><div style="display:flex;gap:8px"><button type="button" class="crm-btn" data-wl-back ${wl.index ? '' : 'disabled'}><i class="fas fa-arrow-left"></i>${esc(L('back', 'Back'))}</button><button type="button" class="crm-btn" data-wl-skip>${esc(L('skip', 'Skip'))}<i class="fas fa-arrow-right"></i></button></div></div>`;
-      el.querySelector('[data-wl-close]').addEventListener('click', closeWorklist);
-      el.querySelector('[data-wl-skip]').addEventListener('click', () => { wl.skipped.add(row.id); advance(); });
-      el.querySelector('[data-wl-back]').addEventListener('click', () => { if (wl.index) { wl.index--; renderWorklist(); } });
-      const index = wl.index;
-      let record; try { record = await loadRecord(row); } catch { record = { row }; }
-      if (state.worklist !== wl || wl.index !== index) return;
-      wl.record = record;
-      const { project, contact } = record;
-      const name = contact?.name || row.contact_name || row.name || project?.title || row.title || '';
-      const phones = phonesOf(contact, row), emails = emailsOf(contact, row);
-      const body = el.querySelector('.crm-wl-body');
-      const instance = arr(project?.work_projection?.instances).find((i) => i.status !== 'canceled');
-      body.innerHTML = `
-        <div class="crm-panel">
-          <div class="crm-wl-person"><span class="crm-avatar">${esc(initials(name))}</span><div style="min-width:0"><h2>${esc(name || L('unnamed', 'Unnamed'))}</h2><div class="crm-dim">${esc([project?.address, instance ? `${instance.title}${instance.stage_title ? ` · ${instance.stage_title}` : ''}` : project ? term('crm.new_lead', 'New lead') : ''].filter(Boolean).join(' · '))}</div></div></div>
-          <div class="crm-wl-contact">
-            ${phones.map((p, i) => `<button type="button" class="crm-btn ${i ? '' : 'primary'}" data-wl-call="${esc(p)}"><i class="fas fa-phone"></i>${esc(p)}</button>`).join('')}
-            ${project ? `<button type="button" class="crm-btn" data-wl-text><i class="fas fa-comment"></i>${esc(L('text', 'Text'))}</button>` : ''}
-            ${emails[0] ? `<a class="crm-btn" href="mailto:${esc(emails[0])}"><i class="fas fa-envelope"></i>${esc(L('email', 'Email'))}</a>` : ''}
-            ${project && feature('appointment_slots') && window.FirstMateBooking?.open ? `<button type="button" class="crm-btn" data-wl-book><i class="fas fa-calendar-plus"></i>${esc(L('set_appointment', 'Set appointment'))}</button>` : ''}
-            ${project ? `<button type="button" class="crm-btn ghost" data-wl-open><i class="fas fa-arrow-up-right-from-square"></i>${esc(L('open_project', 'Open project'))}</button>` : ''}
-          </div>
-          <div class="crm-section" style="margin-top:8px"><h4>${esc(L('history', 'History'))}</h4>${project ? timelineHtml(record) : `<p class="crm-dim">${esc(L('no_project', 'No project.'))}</p>`}</div>
-        </div>
-        <div class="crm-panel"><h4 style="margin:0 0 10px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--crm-muted)">${esc(term('crm.disposition', 'Result'))}</h4><div data-wl-result></div></div>`;
-      body.querySelectorAll('[data-wl-call]').forEach((b) => b.addEventListener('click', () => window.Portal?.Communications?.open?.({ project_id: project?.id || '', contact_id: contact?.id || row.contact_id || '', customer_name: name, customer_number: b.dataset.wlCall, entry_id: text(row.entry_id) })));
-      body.querySelector('[data-wl-text]')?.addEventListener('click', () => openProjectWindow(project, 'comms'));
-      body.querySelector('[data-wl-open]')?.addEventListener('click', () => openProjectWindow(project));
-      body.querySelector('[data-wl-book]')?.addEventListener('click', () => window.FirstMateBooking.open({ orgId, projectId: project.id, lockProject: true, onBooked: () => toast(L('booked', 'Booked')) }));
-      if (project || row.entry_id || row.node_id) {
-        const slot = body.querySelector('[data-wl-result]'), resultOptions = { inline: true, saveLabel: L('save_and_next', 'Save and next'), onDone: () => { wl.worked.add(row.id); advance(); } };
-        // A lead with a flow (its open new-lead run, or the flow its call list entry names) is worked by playing it.
-        const flow = await worklistFlow(row, project);
-        if (state.worklist !== wl || wl.index !== index) return;
-        if (flow) mountWorklistFlow(slot, row, project, contact, flow, resultOptions);
-        else mountResultForm(slot, row, project, contact, resultOptions);
-      }
-      else body.querySelector('[data-wl-result]').innerHTML = `<p class="crm-dim">${esc(L('no_result_target', 'This row has no project to record a result on.'))}</p>`;
-    }
-    function advance(){
-      const wl = state.worklist; if (!wl) return;
-      let next = wl.index + 1;
-      while (next < wl.rows.length && (wl.worked.has(wl.rows[next].id) || wl.skipped.has(wl.rows[next].id))) next++;
-      wl.index = next; renderWorklist();
-    }
-    function worklistKey(event){
-      if (event.key.toLowerCase() === 's') { event.preventDefault(); host.querySelector('[data-wl-skip]')?.click(); }
+    function listsRailHtml(){
+      const lists = arr(state.lists); if (!lists.length) return '';
+      const icons = window.FirstMateLists?.KIND_ICON || {};
+      return `<div class="crm-rail-section"><span>${esc(L('lists', 'Lists'))}</span></div>${lists.map((l) => `<button type="button" class="crm-rail-item" data-open-list="${esc(l.key)}" title="${esc(l.title)}"><i class="fas ${esc(icons[l.list_kind] || 'fa-list-check')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(l.title)}</span><span class="crm-rail-count">${Number(l.counts?.pending || 0)}</span></button>`).join('')}`;
     }
 
     // ---- Panels: funnel, duplicates, sources, settings ------------------------------------
@@ -1966,7 +1851,11 @@
       renderRail(); renderHeader();
     };
     window.addEventListener('fm:app-subviews:updated', onSubviews);
-    return { destroy(){ listActionSurfaces?.destroy(); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    // Lists made by a list action are worked here while this tab is on screen, and join the views menu.
+    const unregisterListHost = window.FirstMateLists?.registerHost?.({ isActive: () => host.isConnected && host.getClientRects().length > 0, open: (options) => openRunner(options) });
+    const onListAction = () => loadLists();
+    document.addEventListener('fm:list-actions:done', onListAction);
+    return { destroy(){ listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   function ensureStyles(){

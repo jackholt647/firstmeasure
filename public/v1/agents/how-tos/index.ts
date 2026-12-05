@@ -8,6 +8,7 @@ import { improveGenerationFromHistory } from "./entries/improve_generation_from_
 import { setCompanyProfile } from "./entries/set_company_profile.js";
 import { buildWorkflowWithButton } from "./entries/build_workflow_with_button.js";
 import { takePersonSomewhere } from "./entries/take_person_somewhere.js";
+import { makeListToWork } from "./entries/make_list_to_work.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
@@ -16,7 +17,8 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   improveGenerationFromHistory,
   setCompanyProfile,
   buildWorkflowWithButton,
-  takePersonSomewhere
+  takePersonSomewhere,
+  makeListToWork
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

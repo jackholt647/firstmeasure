@@ -340,7 +340,7 @@ export async function followUpRows(src: CrmSources, ctx: PlatformAuthContext | n
   }
   const { getCallListDatabase } = await import("../comms/call-lists.js");
   const entries = await getCallListDatabase().prepare(`SELECT e.*, l.list_key AS list_key, l.title AS list_title, l.kind AS list_kind FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id
-    WHERE e.organization_id=? AND e.status='pending' AND l.status='active' AND l.kind<>'follow_up' ORDER BY e.priority DESC, e.created_at`).all(src.org).catch(() => [] as JsonObject[]);
+    WHERE e.organization_id=? AND e.status='pending' AND l.status='active' AND l.kind<>'follow_up' AND COALESCE(l.list_kind,'call')='call' ORDER BY e.priority DESC, e.created_at`).all(src.org).catch(() => [] as JsonObject[]);
   for (const entry of entries.map(object)) {
     const project = projects.get(text(entry.project_id)) || {};
     if (Object.keys(project).length && !access.project(project)) continue;

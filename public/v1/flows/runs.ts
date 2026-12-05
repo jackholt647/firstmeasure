@@ -322,6 +322,8 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
   await insertRun(auth.orgId, run);
   await log(auth, run, [{ type: "started", data: { flow_version: flow.version, definition_hash: run.definition_hash, schema_version: run.schema_version, ...(flow.decoded_from ? { decoded_from: flow.decoded_from } : {}), source, ...(test ? { test: true } : {}) } }, { type: "entered", step_id: run.step_id }]);
   if (calls) await calls.linkCallRun(auth.orgId, run.call_id, { id: run.id, flow_id: flow.id, flow_version: flow.version, name: flow.definition.name });
+  // Played for a list entry (docs/architecture/list-actions.md, "Lists"): the entry keeps the run, so the list resumes on it.
+  else if (!test && source.entry_id) await (await import("../comms/calls/flow-runs.js")).entryRunStarted(auth.orgId, run);
   return runView(auth, loaded);
 }
 

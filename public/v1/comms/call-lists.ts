@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { badRequest, notFound } from "../platform/errors.js";
+import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { listDocuments, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { readWorkConfiguration } from "../work/config.js";
 import { emitWorkEvent } from "../work/engine.js";
@@ -8,10 +8,10 @@ import { createFollowUpTodo, isFollowUpWorkNode, nextFollowUpPolicySchedule, res
 import { listNodeRecords, readNodeRecord } from "../work/storage.js";
 import path from "node:path";
 import { env } from "../src/config/env.js";
-import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
+import { ensureSqlColumn, openSqlStore, type SqlStore } from "../platform/sql_store.js";
 let callListDb: SqlStore | undefined;
 function database() {
-  return callListDb ??= openSqlStore({ id: "crm-call-lists", filename: path.resolve(env.platformStorageRoot, "crm-call-lists.sqlite"),
+  return callListDb ??= openSqlStore({ id: "crm-call-lists", schemaVersion: 2, filename: path.resolve(env.platformStorageRoot, "crm-call-lists.sqlite"),
     initialize: initializeCallListDatabase });
 }
 export function getCallListDatabase() { return database(); }
@@ -82,6 +82,31 @@ function listKey(value: unknown) {
   return key;
 }
 
+/**
+ * What a list is (docs/architecture/list-actions.md, "Lists"): `call` (every entry is a call, worked in the Calls tab
+ * or the runner), `mixed` (the worklist: the person chooses per entry to call, text, email or skip) or `flow` (a named
+ * flow is played once per entry). The older `kind` column stays the list's purpose label ("follow_up", "signature").
+ */
+export const LIST_KINDS = ["call", "mixed", "flow"] as const;
+export type ListKind = typeof LIST_KINDS[number];
+export const ENTRY_STATES = ["pending", "done", "skipped"] as const;
+export type EntryState = typeof ENTRY_STATES[number];
+/** How long an entry stays with the person who opened it before someone else may take it. */
+export const ENTRY_CLAIM_MS = 15 * 60_000;
+
+function listKind(value: unknown, fallback: ListKind = "call"): ListKind {
+  const kind = cleanText(value).toLowerCase();
+  if (!kind) return fallback;
+  if (!(LIST_KINDS as readonly string[]).includes(kind)) throw badRequest("list_kind_invalid", `A list is one of: ${LIST_KINDS.join(", ")}.`);
+  return kind as ListKind;
+}
+
+/** The stored status as the state a list shows: `completed` is done; `removed` entries are no longer on the list. */
+function entryState(status: unknown): EntryState | "removed" {
+  const value = cleanText(status);
+  return value === "completed" ? "done" : value === "skipped" ? "skipped" : value === "removed" ? "removed" : "pending";
+}
+
 function rowObject(value: unknown): JsonObject {
   return value && typeof value === "object" ? { ...(value as JsonObject) } : {};
 }
@@ -95,6 +120,9 @@ function normalizeList(rowValue: unknown) {
     title: cleanText(row.title),
     description: cleanText(row.description),
     kind: cleanText(row.kind),
+    list_kind: listKind(row.list_kind),
+    flow_id: cleanText(row.flow_id),
+    owner_user_id: cleanText(row.owner_user_id),
     icon: cleanText(row.icon) || "fa-phone",
     tone: cleanText(row.tone) || "default",
     status: cleanText(row.status) || "active",
@@ -121,10 +149,16 @@ function normalizeEntry(rowValue: unknown) {
     subject_type: cleanText(row.subject_type),
     subject_id: cleanText(row.subject_id),
     project_id: cleanText(row.project_id),
+    contact_id: cleanText(row.contact_id),
     work_plan_id: cleanText(row.work_plan_id),
     work_node_id: cleanText(row.work_node_id),
     title: cleanText(row.title),
     status: cleanText(row.status),
+    state: entryState(row.status),
+    flow_run_id: cleanText(row.flow_run_id),
+    claimed_by_user_id: cleanText(row.claimed_by_user_id),
+    claim_expires_at: cleanText(row.claim_expires_at),
+    worked_by_user_id: cleanText(row.worked_by_user_id),
     priority: Number(row.priority || 0),
     due_at: cleanText(row.due_at),
     payload: asObject(parseJson(row.payload_json, {})),
@@ -189,6 +223,15 @@ async function initializeCallListDatabase(db: SqlStore) {
       created_at TEXT NOT NULL, PRIMARY KEY(organization_id,entry_id,work_node_id)
     );
   `);
+  // Generic lists (schema 2): what a list is, the flow it plays, who made it; an entry's contact, flow run and claim.
+  await ensureSqlColumn(db, "crm_call_lists", "list_kind", "TEXT DEFAULT 'call'");
+  await ensureSqlColumn(db, "crm_call_lists", "flow_id", "TEXT DEFAULT ''");
+  await ensureSqlColumn(db, "crm_call_lists", "owner_user_id", "TEXT DEFAULT ''");
+  await ensureSqlColumn(db, "crm_call_list_entries", "contact_id", "TEXT DEFAULT ''");
+  await ensureSqlColumn(db, "crm_call_list_entries", "flow_run_id", "TEXT DEFAULT ''");
+  await ensureSqlColumn(db, "crm_call_list_entries", "claimed_by_user_id", "TEXT DEFAULT ''");
+  await ensureSqlColumn(db, "crm_call_list_entries", "claim_expires_at", "TEXT DEFAULT ''");
+  await ensureSqlColumn(db, "crm_call_list_entries", "worked_by_user_id", "TEXT DEFAULT ''");
 }
 
 export async function ensureCallList(orgIdValue: unknown, inputValue: JsonObject = {}) {
@@ -202,21 +245,26 @@ export async function ensureCallList(orgIdValue: unknown, inputValue: JsonObject
   const key = listKey(input.key || input.list_key || input.id);
   const now = nowIso();
   const actor = cleanText(input.actor_email).toLowerCase();
+  const givenKind = Object.hasOwn(input, "list_kind") ? listKind(input.list_kind) : null;
   return (await withCallListDb(async (db) => {
     const current = (await db.prepare("SELECT * FROM crm_call_lists WHERE organization_id = ? AND list_key = ?").get(orgId, key));
     if (!current) {
+      if ((givenKind || "call") === "flow" && !cleanText(input.flow_id)) throw badRequest("list_flow_required", "A list that plays a flow names the flow.");
       (await db.prepare(`INSERT INTO crm_call_lists (id, organization_id, list_key, title, description, kind, icon, tone, status, sort_order,
-        assigned_user_ids_json, assigned_role_ids_json, metadata_json, created_at, updated_at, created_by_email, updated_by_email)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        assigned_user_ids_json, assigned_role_ids_json, metadata_json, created_at, updated_at, created_by_email, updated_by_email, list_kind, flow_id, owner_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
           stableId("call_list", `${orgId}:${key}`), orgId, key, cleanText(input.title) || key.replace(/[._-]+/g, " "), cleanText(input.description),
           cleanText(input.kind), cleanText(input.icon) || "fa-phone", cleanText(input.tone) || "default", cleanText(input.status) || "active",
           Number(input.sort_order || 0), json(stringArray(input.assigned_user_ids)), json(stringArray(input.assigned_role_ids)), json(asObject(input.metadata)),
-          now, now, actor, actor
+          now, now, actor, actor, givenKind || "call", cleanText(input.flow_id), cleanText(input.owner_user_id)
         ));
     } else if (input.create_only !== true) {
       const row = rowObject(current);
-      (await db.prepare(`UPDATE crm_call_lists SET title=?, description=?, kind=?, icon=?, tone=?, status=?, sort_order=?, assigned_user_ids_json=?,
+      // What a list is does not change once it has entries: its entries were worked that way.
+      if (givenKind && givenKind !== listKind(row.list_kind)) throw conflict("list_kind_fixed", "This list already exists as another kind of list.");
+      (await db.prepare(`UPDATE crm_call_lists SET flow_id=?, title=?, description=?, kind=?, icon=?, tone=?, status=?, sort_order=?, assigned_user_ids_json=?,
         assigned_role_ids_json=?, metadata_json=?, updated_at=?, updated_by_email=? WHERE id=?`).run(
+          Object.hasOwn(input, "flow_id") && (cleanText(input.flow_id) || listKind(row.list_kind) !== "flow") ? cleanText(input.flow_id) : cleanText(row.flow_id),
           Object.hasOwn(input, "title") ? cleanText(input.title) : cleanText(row.title),
           Object.hasOwn(input, "description") ? cleanText(input.description) : cleanText(row.description),
           Object.hasOwn(input, "kind") ? cleanText(input.kind) : cleanText(row.kind),
@@ -239,44 +287,88 @@ export async function readCallList(orgId:string,key:string){
   return withCallListDb(async db=>{const row=await db.prepare('SELECT * FROM crm_call_lists WHERE organization_id=? AND list_key=?').get(orgId,listKey(key));return row?normalizeList(row):null;}, orgId);
 }
 
+const ENTRY_SELECT = "SELECT e.*, l.list_key FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id";
+
+/** What an entry points at: a project (with its contact when one is named) or a contact alone. */
+function entrySubject(input: JsonObject, row: JsonObject = {}) {
+  const type = cleanText(input.subject_type || row.subject_type) || (cleanText(input.project_id || row.project_id) || !cleanText(input.contact_id) ? "project" : "contact");
+  const contactId = cleanText(input.contact_id || row.contact_id || (type === "contact" ? input.subject_id || row.subject_id : ""));
+  const projectId = cleanText(input.project_id || row.project_id || (type === "contact" ? "" : input.subject_id || row.subject_id));
+  return { type, contactId, projectId, subjectId: cleanText(input.subject_id || row.subject_id) || (type === "contact" ? contactId : projectId) };
+}
+
+function entrySourceKey(input: JsonObject) {
+  const subject = entrySubject(input);
+  return cleanText(input.source_key || input.work_node_id || (subject.subjectId ? `${subject.type}:${subject.subjectId}` : ""));
+}
+
+/** One entry, inside the caller's transaction: created, or put back to pending unless `reopen: false`. */
+async function upsertEntryIn(db: SqlStore, orgId: string, list: ReturnType<typeof normalizeList>, input: JsonObject, now: string) {
+  const sourceKey = entrySourceKey(input);
+  if (!sourceKey) throw badRequest("call_list_source_required", "A stable source_key, work_node_id, or subject id is required.");
+  const entryId = stableId("call_entry", `${orgId}:${list.id}:${sourceKey}`);
+  if (cleanText(input.work_node_id)) (await db.prepare("INSERT INTO crm_call_entry_sources(organization_id,entry_id,work_node_id,created_at) VALUES(?,?,?,?) ON CONFLICT(organization_id,entry_id,work_node_id) DO NOTHING")
+    .run(orgId,entryId,cleanText(input.work_node_id),now));
+  const read = async () => normalizeEntry((await db.prepare(`${ENTRY_SELECT} WHERE e.organization_id=? AND e.call_list_id=? AND e.source_key=?`).get(orgId, list.id, sourceKey)));
+  const current = (await db.prepare("SELECT * FROM crm_call_list_entries WHERE organization_id = ? AND call_list_id = ? AND source_key = ?")
+    .get(orgId, list.id, sourceKey));
+  if (!current) {
+    const subject = entrySubject(input);
+    (await db.prepare(`INSERT INTO crm_call_list_entries (id, organization_id, call_list_id, source_key, subject_type, subject_id, project_id, contact_id,
+      work_plan_id, work_node_id, title, status, priority, due_at, payload_json, metadata_json, result_json, created_at, updated_at, completed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, '{}', ?, ?, '')`).run(
+        entryId, orgId, list.id, sourceKey, subject.type, subject.subjectId, subject.projectId, subject.contactId, cleanText(input.work_plan_id),
+        cleanText(input.work_node_id), cleanText(input.title), Number(input.priority || 0), cleanText(input.due_at), json(asObject(input.payload)),
+        json(asObject(input.metadata)), now, now
+      ));
+    return { entry: await read(), created: true };
+  }
+  const row = rowObject(current);
+  if (input.reopen === false && cleanText(row.status) !== "pending") return { entry: await read(), created: false };
+  const subject = entrySubject(input, row);
+  // Back to pending is a fresh turn: the last result, flow run and claim are cleared with it.
+  const reopened = cleanText(row.status) !== "pending";
+  (await db.prepare(`UPDATE crm_call_list_entries SET subject_type=?, subject_id=?, project_id=?, contact_id=?, work_plan_id=?, work_node_id=?, title=?,
+    status='pending', priority=?, due_at=?, payload_json=?, metadata_json=?, result_json='{}', updated_at=?, completed_at='', flow_run_id=?, claimed_by_user_id=?, claim_expires_at=? WHERE id=?`).run(
+      subject.type, subject.subjectId, subject.projectId, subject.contactId, cleanText(input.work_plan_id || row.work_plan_id),
+      cleanText(input.work_node_id || row.work_node_id), cleanText(input.title || row.title),
+      Object.hasOwn(input, "priority") ? Number(input.priority || 0) : Number(row.priority || 0), cleanText(input.due_at || row.due_at),
+      json({ ...asObject(parseJson(row.payload_json, {})), ...asObject(input.payload) }),
+      json({ ...asObject(parseJson(row.metadata_json, {})), ...asObject(input.metadata) }), now,
+      reopened ? "" : cleanText(row.flow_run_id), reopened ? "" : cleanText(row.claimed_by_user_id), reopened ? "" : cleanText(row.claim_expires_at), cleanText(row.id)
+    ));
+  return { entry: await read(), created: false };
+}
+
 export async function upsertCallListEntry(orgIdValue: unknown, listKeyValue: unknown, inputValue: JsonObject = {}) {
   const orgId = cleanText(orgIdValue);
   const input = asObject(inputValue);
+  if (!entrySourceKey(input)) throw badRequest("call_list_source_required", "A stable source_key, work_node_id, or subject id is required.");
   const list = await ensureCallList(orgId, { ...asObject(input.list), key: listKeyValue });
-  const sourceKey = cleanText(input.source_key || input.work_node_id || `${cleanText(input.subject_type || "project")}:${cleanText(input.subject_id || input.project_id)}`);
-  if (!sourceKey) throw badRequest("call_list_source_required", "A stable source_key, work_node_id, or subject id is required.");
-  const now = nowIso();
+  return (await withCallListDb(async (db) => (await upsertEntryIn(db, orgId, list, input, nowIso())).entry, orgId));
+}
+
+/**
+ * Many subjects onto one list in one transaction (a stage, a view, checked rows, what the assistant chose). The list is
+ * created when it does not exist. A subject already on the list keeps its one entry: pending stays as it is, and a
+ * worked one is put back to pending unless `reopen` is false.
+ */
+export async function addListEntries(orgIdValue: unknown, listKeyValue: unknown, inputValue: JsonObject = {}) {
+  const orgId = cleanText(orgIdValue);
+  const input = asObject(inputValue);
+  const subjects = (Array.isArray(input.subjects) ? input.subjects : []).map(asObject).filter(subject => entrySourceKey(subject));
+  const list = await ensureCallList(orgId, { create_only: true, ...asObject(input.list), key: listKeyValue });
+  const shared = { ...(input.reopen === false ? { reopen: false } : {}), ...(cleanText(input.title) ? { title: cleanText(input.title) } : {}) };
   return (await withCallListDb(async (db) => {
-    const entryId = stableId("call_entry", `${orgId}:${list.id}:${sourceKey}`);
-    if (cleanText(input.work_node_id)) (await db.prepare("INSERT INTO crm_call_entry_sources(organization_id,entry_id,work_node_id,created_at) VALUES(?,?,?,?) ON CONFLICT(organization_id,entry_id,work_node_id) DO NOTHING")
-      .run(orgId,entryId,cleanText(input.work_node_id),now));
-    const current = (await db.prepare("SELECT * FROM crm_call_list_entries WHERE organization_id = ? AND call_list_id = ? AND source_key = ?")
-      .get(orgId, list.id, sourceKey));
-    if (!current) {
-      (await db.prepare(`INSERT INTO crm_call_list_entries (id, organization_id, call_list_id, source_key, subject_type, subject_id, project_id,
-        work_plan_id, work_node_id, title, status, priority, due_at, payload_json, metadata_json, result_json, created_at, updated_at, completed_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, '{}', ?, ?, '')`).run(
-          stableId("call_entry", `${orgId}:${list.id}:${sourceKey}`), orgId, list.id, sourceKey, cleanText(input.subject_type || "project"),
-          cleanText(input.subject_id || input.project_id), cleanText(input.project_id || input.subject_id), cleanText(input.work_plan_id),
-          cleanText(input.work_node_id), cleanText(input.title), Number(input.priority || 0), cleanText(input.due_at), json(asObject(input.payload)),
-          json(asObject(input.metadata)), now, now
-        ));
-    } else {
-      const row = rowObject(current);
-      if (input.reopen === false && cleanText(row.status) !== "pending") {
-        return normalizeEntry((await db.prepare("SELECT e.*, l.list_key FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id WHERE e.organization_id=? AND e.call_list_id=? AND e.source_key=?").get(orgId, list.id, sourceKey)));
-      }
-      (await db.prepare(`UPDATE crm_call_list_entries SET subject_type=?, subject_id=?, project_id=?, work_plan_id=?, work_node_id=?, title=?,
-        status='pending', priority=?, due_at=?, payload_json=?, metadata_json=?, result_json='{}', updated_at=?, completed_at='' WHERE id=?`).run(
-          cleanText(input.subject_type || row.subject_type || "project"), cleanText(input.subject_id || row.subject_id || input.project_id),
-          cleanText(input.project_id || row.project_id || input.subject_id), cleanText(input.work_plan_id || row.work_plan_id),
-          cleanText(input.work_node_id || row.work_node_id), cleanText(input.title || row.title),
-          Object.hasOwn(input, "priority") ? Number(input.priority || 0) : Number(row.priority || 0), cleanText(input.due_at || row.due_at),
-          json({ ...asObject(parseJson(row.payload_json, {})), ...asObject(input.payload) }),
-          json({ ...asObject(parseJson(row.metadata_json, {})), ...asObject(input.metadata) }), now, cleanText(row.id)
-        ));
+    const now = nowIso();
+    let added = 0, existing = 0;
+    const entries: ReturnType<typeof normalizeEntry>[] = [];
+    for (const subject of subjects) {
+      const result = await upsertEntryIn(db, orgId, list, { ...shared, ...subject, metadata: { ...asObject(input.metadata), ...asObject(subject.metadata) } }, now);
+      if (result.created) added++; else existing++;
+      entries.push(result.entry);
     }
-    return normalizeEntry((await db.prepare("SELECT e.*, l.list_key FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id WHERE e.organization_id=? AND e.call_list_id=? AND e.source_key=?").get(orgId, list.id, sourceKey)));
+    return { ok: true, success: true, list, added, existing, entries };
   }, orgId));
 }
 
@@ -287,12 +379,12 @@ export async function removeCallListEntry(orgIdValue: unknown, inputValue: JsonO
   const now = nowIso();
   const conditions: string[] = ["organization_id = ?", "status = 'pending'"];
   const params: string[] = [orgId];
-  for (const [column, value] of [["id", input.entry_id], ["work_node_id", input.work_node_id], ["source_key", input.source_key]] as const) {
+  for (const [column, value] of [["id", input.entry_id], ["work_node_id", input.work_node_id], ["source_key", input.source_key], ["project_id", input.project_id], ["contact_id", input.contact_id]] as const) {
     if (!cleanText(value)) continue;
     conditions.push(`${column} = ?`);
     params.push(cleanText(value));
   }
-  if (conditions.length === 2) throw badRequest("call_list_entry_reference_required", "An entry_id, work_node_id, or source_key is required.");
+  if (conditions.length === 2) throw badRequest("call_list_entry_reference_required", "An entry_id, work_node_id, source_key, project_id or contact_id is required.");
   if (cleanText(input.list_key)) {
     conditions.push("call_list_id IN (SELECT id FROM crm_call_lists WHERE organization_id = ? AND list_key = ?)");
     params.push(orgId, cleanText(input.list_key));
@@ -304,8 +396,10 @@ export async function removeCallListEntry(orgIdValue: unknown, inputValue: JsonO
   }, orgId));
 }
 
-function listVisibleTo(list: ReturnType<typeof normalizeList>, viewer: JsonObject) {
+/** Who a list is for: its maker always, then its departments, people and roles; unassigned means everyone. */
+export function listVisibleTo(list: ReturnType<typeof normalizeList>, viewer: JsonObject) {
   if (viewer.include_all === true) return true;
+  if (list.owner_user_id && stringArray(viewer.user_ids || [viewer.user_id]).includes(list.owner_user_id)) return true;
   const departments=stringArray(asObject(list.metadata).department_ids);
   if(departments.length)return departments.some(id=>stringArray(viewer.department_ids).includes(id));
   const users = new Set(stringArray(viewer.user_ids || [viewer.user_id]));
@@ -411,7 +505,8 @@ export async function callListQueue(orgIdValue: unknown, viewerValue: JsonObject
   const projectDocuments = await syncProjectBackedLists(orgId);
   const raw = (await withCallListDb(async (db) => {
     const lists = ((await db.prepare("SELECT * FROM crm_call_lists WHERE organization_id=? AND status='active' ORDER BY sort_order ASC, created_at ASC").all(orgId)) as unknown[])
-      .map(normalizeList).filter((list) => listVisibleTo(list, viewer));
+      // The Calls tab works call lists; worklists and flow lists are worked in the list runner.
+      .map(normalizeList).filter((list) => list.list_kind === "call" && listVisibleTo(list, viewer));
     return (await Promise.all(lists.map(async (list) => ({
       ...list,
       entries: ((await db.prepare("SELECT e.*, ? AS list_key FROM crm_call_list_entries e WHERE e.organization_id=? AND e.call_list_id=? AND e.status='pending' ORDER BY priority DESC, COALESCE(NULLIF(due_at,''), created_at) ASC").all(list.key, orgId, list.id)) as unknown[]).map(normalizeEntry)
@@ -539,8 +634,8 @@ export async function recordCallListDisposition(orgIdValue: unknown, entryIdValu
       reason: "call_list_disposition", actor_email: cleanText(input.actor_email), payload: { disposition, call_list_key: entry.list_key, call_list_entry_id: entry.id }
     });
   }
-  (await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET status='completed', result_json=?, updated_at=?, completed_at=? WHERE organization_id=? AND id=?")
-    .run(json(event), completedAt, completedAt, orgId, entryId)), orgId));
+  (await withCallListDb(async (db) => (await db.prepare("UPDATE crm_call_list_entries SET status='completed', result_json=?, updated_at=?, completed_at=?, worked_by_user_id=?, claimed_by_user_id='', claim_expires_at='' WHERE organization_id=? AND id=?")
+    .run(json(event), completedAt, completedAt, cleanText(input.actor_user_id || input.actor_id), orgId, entryId)), orgId));
   await emitWorkEvent({
     organization_id: orgId,
     branch_id: branchId,
@@ -571,6 +666,128 @@ export async function listCallLists(orgIdValue: unknown) {
   return (await withCallListDb(async (db) => ({
     ok: true, success: true,
     call_lists: ((await db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='pending') AS pending_count
-      FROM crm_call_lists l WHERE l.organization_id=? ORDER BY l.sort_order ASC, l.created_at ASC`).all(orgId)) as unknown[]).map((row) => ({ ...normalizeList(row), pending_count: Number(rowObject(row).pending_count || 0) }))
+      FROM crm_call_lists l WHERE l.organization_id=? AND COALESCE(l.list_kind,'call')='call' ORDER BY l.sort_order ASC, l.created_at ASC`).all(orgId)) as unknown[]).map((row) => ({ ...normalizeList(row), pending_count: Number(rowObject(row).pending_count || 0) }))
   }), orgId));
+}
+
+// ---- Generic lists: reading, taking the next entry, and what happened to it ---------------------------------------
+// docs/architecture/list-actions.md, "Lists". The Calls tab keeps its own queue and claims (comms/calls); these are for
+// the list runner (public/libraries/list-actions/list-runner.js), which works any kind of list.
+
+const COUNT_SQL = `(SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='pending') AS pending_count,
+  (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='completed') AS done_count,
+  (SELECT COUNT(*) FROM crm_call_list_entries e WHERE e.call_list_id=l.id AND e.status='skipped') AS skipped_count`;
+
+function withCounts(row: unknown) {
+  const raw = rowObject(row), pending = Number(raw.pending_count || 0), done = Number(raw.done_count || 0), skipped = Number(raw.skipped_count || 0);
+  return { ...normalizeList(row), counts: { pending, done, skipped, total: pending + done + skipped } };
+}
+
+/** The active lists a viewer may work, with how far each is. No projection runs here: follow-ups stay with the Calls queue. */
+export async function listLists(orgIdValue: unknown, viewerValue: JsonObject = {}, options: { kinds?: readonly string[]; mine?: boolean } = {}) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue), viewer = asObject(viewerValue);
+  const users = stringArray(viewer.user_ids || [viewer.user_id]);
+  const rows = (await withCallListDb(async db => (await db.prepare(`SELECT l.*, ${COUNT_SQL} FROM crm_call_lists l WHERE l.organization_id=? AND l.status='active' ORDER BY l.sort_order ASC, l.created_at ASC`).all(orgId)) as unknown[], orgId));
+  return rows.map(withCounts)
+    .filter(list => list.kind !== "follow_up" && (!options.kinds?.length || options.kinds.includes(list.list_kind)))
+    .filter(list => options.mine ? users.includes(list.owner_user_id) || list.assigned_user_ids.some(id => users.includes(id)) : listVisibleTo(list, viewer));
+}
+
+export async function readListWithCounts(orgIdValue: unknown, key: unknown) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue);
+  const row = await withCallListDb(async db => db.prepare(`SELECT l.*, ${COUNT_SQL} FROM crm_call_lists l WHERE l.organization_id=? AND l.list_key=?`).get(orgId, listKey(key)), orgId);
+  return row ? withCounts(row) : null;
+}
+
+/** A list's entries in working order (priority, then due or added), `removed` ones left out. */
+export async function listEntries(orgIdValue: unknown, key: unknown, options: { states?: readonly string[] } = {}) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue);
+  const rows = (await withCallListDb(async db => (await db.prepare(`${ENTRY_SELECT} WHERE e.organization_id=? AND l.list_key=? AND e.status<>'removed'
+    ORDER BY e.priority DESC, COALESCE(NULLIF(e.due_at,''), e.created_at) ASC, e.id ASC`).all(orgId, listKey(key))) as unknown[], orgId)).map(normalizeEntry);
+  return options.states?.length ? rows.filter(entry => options.states!.includes(entry.state)) : rows;
+}
+
+export async function readListEntry(orgIdValue: unknown, entryIdValue: unknown) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue);
+  const row = await withCallListDb(async db => db.prepare(`SELECT e.*, l.list_key, l.list_kind FROM crm_call_list_entries e JOIN crm_call_lists l ON l.id=e.call_list_id WHERE e.organization_id=? AND e.id=?`).get(orgId, cleanText(entryIdValue)), orgId);
+  return row ? { ...normalizeEntry(row), list_kind: listKind(rowObject(row).list_kind) } : null;
+}
+
+/**
+ * The next entry for one person: the first pending entry nobody else holds, which becomes theirs for ENTRY_CLAIM_MS
+ * (asking again renews it). Two people working one list never get the same entry; an entry someone walked away from
+ * frees itself. `entry_id` asks for that entry (going back, or resuming it); `exclude_ids` are entries this person
+ * passed over in this sitting. Their other claims on the list are let go.
+ */
+export async function claimNextListEntry(orgIdValue: unknown, key: unknown, userIdValue: unknown, options: { entry_id?: string; exclude_ids?: string[]; ttl_ms?: number } = {}) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue), userId = cleanText(userIdValue);
+  if (!userId) throw badRequest("list_worker_required", "Working a list needs a signed-in person.");
+  const wanted = cleanText(options.entry_id), excluded = new Set(stringArray(options.exclude_ids));
+  return (await withCallListDb(async (db) => {
+    const now = nowIso(), expires = new Date(Date.now() + (options.ttl_ms || ENTRY_CLAIM_MS)).toISOString();
+    const pending = ((await db.prepare(`${ENTRY_SELECT} WHERE e.organization_id=? AND l.list_key=? AND e.status='pending'
+      ORDER BY e.priority DESC, COALESCE(NULLIF(e.due_at,''), e.created_at) ASC, e.id ASC`).all(orgId, listKey(key))) as unknown[]).map(normalizeEntry);
+    const free = (entry: ReturnType<typeof normalizeEntry>) => !entry.claimed_by_user_id || entry.claimed_by_user_id === userId || entry.claim_expires_at <= now;
+    const candidates = wanted ? pending.filter(entry => entry.id === wanted) : pending.filter(entry => !excluded.has(entry.id));
+    let taken: ReturnType<typeof normalizeEntry> | null = null;
+    for (const entry of candidates) {
+      if (!free(entry)) continue;
+      // The update itself checks the claim again, so two requests in flight cannot both take the entry.
+      const result = await db.prepare(`UPDATE crm_call_list_entries SET claimed_by_user_id=?, claim_expires_at=? WHERE organization_id=? AND id=? AND status='pending'
+        AND (COALESCE(claimed_by_user_id,'')='' OR claimed_by_user_id=? OR COALESCE(claim_expires_at,'')<=?)`).run(userId, expires, orgId, entry.id, userId, now);
+      if (Number(result.changes || 0) > 0) { taken = { ...entry, claimed_by_user_id: userId, claim_expires_at: expires }; break; }
+    }
+    if (taken) await db.prepare(`UPDATE crm_call_list_entries SET claimed_by_user_id='', claim_expires_at='' WHERE organization_id=? AND call_list_id=? AND claimed_by_user_id=? AND id<>?`)
+      .run(orgId, taken.call_list_id, userId, taken.id);
+    return { entry: taken, held_by_others: pending.filter(entry => !free(entry)).length, pending: pending.length };
+  }, orgId));
+}
+
+/** Let go of everything one person holds on a list (they closed it). */
+export async function releaseListClaims(orgIdValue: unknown, key: unknown, userIdValue: unknown) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue);
+  return (await withCallListDb(async db => {
+    const result = await db.prepare(`UPDATE crm_call_list_entries SET claimed_by_user_id='', claim_expires_at='' WHERE organization_id=? AND claimed_by_user_id=?
+      AND call_list_id IN (SELECT id FROM crm_call_lists WHERE organization_id=? AND list_key=?)`).run(orgId, cleanText(userIdValue), orgId, listKey(key));
+    return { released: Number(result.changes || 0) };
+  }, orgId));
+}
+
+/**
+ * What happened to an entry: done (with its result), skipped, or back to pending. Someone else's live claim refuses
+ * the change. This only records the list's own state: the touch itself (a call disposition, a result, a flow's
+ * outcome) is written by its own writer, which calls this or completes the entry itself.
+ */
+export async function setListEntryState(orgIdValue: unknown, entryIdValue: unknown, inputValue: JsonObject = {}) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue), entryId = cleanText(entryIdValue), input = asObject(inputValue);
+  const state = cleanText(input.state) as EntryState;
+  if (!(ENTRY_STATES as readonly string[]).includes(state)) throw badRequest("list_entry_state_invalid", `An entry is one of: ${ENTRY_STATES.join(", ")}.`);
+  const userId = cleanText(input.user_id);
+  return (await withCallListDb(async (db) => {
+    const now = nowIso();
+    const current = normalizeEntry(await db.prepare(`${ENTRY_SELECT} WHERE e.organization_id=? AND e.id=?`).get(orgId, entryId));
+    if (!current.id || current.state === "removed") throw notFound("call_list_entry_not_found", "The list entry was not found.");
+    if (userId && current.claimed_by_user_id && current.claimed_by_user_id !== userId && current.claim_expires_at > now && input.force !== true)
+      throw conflict("list_entry_claimed", "Someone else is working this entry.");
+    const status = state === "done" ? "completed" : state;
+    const result = state === "pending" ? {} : { ...(state === "skipped" ? {} : current.result), ...asObject(input.result), state, ...(userId ? { by_user_id: userId } : {}), at: now };
+    await db.prepare(`UPDATE crm_call_list_entries SET status=?, result_json=?, updated_at=?, completed_at=?, worked_by_user_id=?, claimed_by_user_id='', claim_expires_at='', flow_run_id=? WHERE organization_id=? AND id=?`)
+      .run(status, json(result), now, state === "pending" ? "" : now, state === "pending" ? "" : userId, state === "pending" ? "" : (cleanText(input.flow_run_id) || current.flow_run_id), orgId, entryId);
+    return normalizeEntry(await db.prepare(`${ENTRY_SELECT} WHERE e.organization_id=? AND e.id=?`).get(orgId, entryId));
+  }, orgId));
+}
+
+/** The flow run an entry is being worked with, so the entry resumes on it (flows/runs.ts starts it, the runner reopens it). */
+export async function attachEntryRun(orgIdValue: unknown, entryIdValue: unknown, runIdValue: unknown) {
+  await ensureCallListDatabase();
+  const orgId = cleanText(orgIdValue);
+  await getCallListDatabase().prepare("UPDATE crm_call_list_entries SET flow_run_id=?, updated_at=? WHERE organization_id=? AND id=? AND status='pending'")
+    .run(cleanText(runIdValue), nowIso(), orgId, cleanText(entryIdValue));
 }

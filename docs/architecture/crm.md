@@ -145,8 +145,25 @@ and Back move without recording.
   `call_note` message on the project channel. Every result is kept (`crm_results`)
   and emits `crm.disposition.recorded`, so organization rules decide what follows.
 - Rows already worked or skipped in the session are not shown again.
-- Call lists stay: automations add entries (`crm.callLists.add.v1`), and a call list
-  is worked like any view of follow-ups.
+- Call lists stay: automations add entries (`crm.callLists.add.v1`, `lists.add.v1`),
+  and a call list is worked like any view of follow-ups.
+
+**The runner is its own library.** The worklist is drawn by
+`public/libraries/list-actions/list-runner.js` (`FirstMateListRunner.open`), not by the
+CRM app: the CRM passes it the rows, the outcomes, its panel and its drawer's record
+loader, and forwards keys to it. The same runner works a transient set (a view, a
+stage, a selection) and a **saved list** of any kind
+([list actions](list-actions.md), "Lists"; store and routes in
+`public/v1/comms/CALL_LISTS.md`), and plays a flow per entry. A transient worklist
+can be kept with **Save this list**, which makes a worklist (`mixed`) of what is left
+and carries on in it.
+
+**Where saved lists are.** The views menu has a **Lists** section: the person's own
+and assigned lists that still have entries, each with how many are left; opening one
+resumes it in the runner. Call lists are also in the Calls tab and the follow-ups
+collection, as before; worklists and flow lists are only here. Lists are made from
+the action button (`call_list`, `worklist`, a flow action), by the assistant
+(`crm_list_create`, `crm_list_add`) or by an automation (`lists.add.v1`).
 
 ## The record
 

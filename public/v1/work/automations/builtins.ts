@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { sendCommunication } from "../../messaging/communications_service.js";
 import { sendCommunicationSchema, type CommunicationChannel } from "../../messaging/schemas.js";
-import { removeCallListEntry, upsertCallListEntry } from "../../comms/call-lists.js";
+import { LIST_KINDS, removeCallListEntry, upsertCallListEntry } from "../../comms/call-lists.js";
 import { readDocument, upsertDocument, type JsonObject } from "../../platform/storage.js";
 import { updateProjectData } from "../../platform/project_document_mutation.js";
 import { registerWorkAutomation, type WorkAutomationContext } from "../registry.js";
@@ -318,6 +318,67 @@ async function removeCallListEntryForNode(context: WorkAutomationContext, input:
     }
   }
   return { ok: true, removed: results.reduce((total, result) => total + Number(result.removed || 0), 0) };
+}
+
+/**
+ * `lists.add.v1`: the event's project (or its contact) onto any list (docs/architecture/list-actions.md, "Lists").
+ * The list is created on first use with the kind it names. `per_day` keeps one list per day in the organization's
+ * time zone ("today's calls"): the key and the title carry the date. One entry per subject per list, as with
+ * `crm.callLists.add.v1`, which stays for call lists made from a work item.
+ */
+async function addListEntry(context: WorkAutomationContext, input: JsonObject) {
+  const resolved = asObject(await resolveValue(input, context));
+  const list = asObject(resolved.list);
+  const organizationId = cleanText(context.event.organization_id);
+  const baseKey = cleanText(resolved.list_key || list.key || list.id);
+  if (!baseKey) throw new Error("Add to a list needs the list's key.");
+  const kind = cleanText(list.list_kind) || "call";
+  if (!(LIST_KINDS as readonly string[]).includes(kind)) throw new Error(`A list is one of: ${LIST_KINDS.join(", ")}.`);
+  const projectId = cleanText(context.project?.id || context.plan?.project_id);
+  const contactId = cleanText(resolved.contact_id || asObject(context.contact).id);
+  const subjectType = cleanText(resolved.subject) === "contact" || !projectId ? "contact" : "project";
+  if (subjectType === "contact" && !contactId) throw new Error("Add to a list needs a project or a contact: use it on a project or contact event.");
+  let listKey = baseKey, title = cleanText(list.title);
+  if (resolved.per_day === true || cleanText(resolved.per_day) === "true") {
+    const { resolveOrganizationTimezone, zonedParts } = await import("../../platform/timezone.js");
+    const timezone = await resolveOrganizationTimezone(organizationId, cleanText(context.event.branch_id) || "default").catch(() => "UTC");
+    const parts = zonedParts(new Date(), timezone);
+    const day = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+    listKey = `${baseKey}_${day}`;
+    title = `${title || baseKey.replace(/[._-]+/g, " ")} · ${day}`;
+  }
+  const flowId = cleanText(list.flow_id);
+  return await upsertCallListEntry(organizationId, listKey, {
+    list: { create_only: list.overwrite === true ? false : true, ...list, list_kind: kind, ...(title ? { title } : {}), metadata: { ...asObject(list.metadata), ...(listKey !== baseKey ? { per_day_of: baseKey } : {}) } },
+    source_key: cleanText(resolved.source_key) || `${subjectType}:${subjectType === "contact" ? contactId : projectId}`,
+    subject_type: subjectType,
+    ...(subjectType === "project" ? { project_id: projectId, contact_id: contactId } : { contact_id: contactId }),
+    work_plan_id: cleanText(context.plan?.id),
+    title: cleanText(resolved.title || context.node?.title),
+    priority: Number(resolved.priority || 0),
+    due_at: cleanText(resolved.due_at),
+    // Someone already worked today stays worked when the automation fires again; a new day is a new list.
+    ...(resolved.reopen === false || cleanText(resolved.reopen) === "false" ? { reopen: false } : {}),
+    payload: asObject(resolved.payload),
+    metadata: { automation: "lists.add.v1", idempotency_key: context.idempotencyKey, ...(kind === "call" && flowId ? { flow_id: flowId } : {}), ...asObject(resolved.metadata) }
+  });
+}
+
+/** `lists.remove.v1`: the event's project or contact off a list, or off every list when none is named. Only pending entries go. */
+async function removeListEntry(context: WorkAutomationContext, input: JsonObject) {
+  const resolved = asObject(await resolveValue(input, context));
+  const organizationId = cleanText(context.event.organization_id);
+  const listKey = cleanText(resolved.list_key || asObject(resolved.list).key);
+  const projectId = cleanText(context.project?.id || context.plan?.project_id);
+  const contactId = cleanText(resolved.contact_id || asObject(context.contact).id);
+  let removed = 0;
+  const remove = async (reference: JsonObject) => { removed += Number((await removeCallListEntry(organizationId, { ...reference, ...(listKey ? { list_key: listKey } : {}) })).removed || 0); };
+  if (cleanText(resolved.entry_id) || cleanText(resolved.source_key)) await remove({ entry_id: cleanText(resolved.entry_id), source_key: cleanText(resolved.source_key) });
+  else {
+    if (projectId) await remove({ project_id: projectId });
+    if (contactId && (cleanText(resolved.subject) === "contact" || !projectId)) await remove({ source_key: `contact:${contactId}` });
+  }
+  return { ok: true, removed };
 }
 
 // Instantiates the production scopes carried by a signed proposal. Bound in
@@ -952,6 +1013,16 @@ export function registerBuiltinWorkAutomations() {
   });
   registerWorkAutomation("crm.callLists.remove.v1", removeCallListEntryForNode, {
     description: "Removes this work item's pending call-queue entry."
+  });
+  registerWorkAutomation("lists.add.v1", addListEntry, {
+    description: "Adds the project (or its contact) to any list: a call list, a worklist (mixed) or a list that plays a flow per entry. Creates the list if needed; per_day keeps one list per day.",
+    inputSchema: { type: "object", additionalProperties: true, required: ["list"], properties: { list: { type: "object", additionalProperties: true }, subject: { type: "string" }, per_day: { type: ["boolean", "string"] }, reopen: { type: ["boolean", "string"] }, title: { type: "string" } } },
+    input: { list: "List definition {key, title, list_kind: call|mixed|flow, flow_id, assigned_role_ids, assigned_user_ids}.", subject: "project (default) or contact.", per_day: "true for one list per day.", title: "Entry title.", reopen: "false to leave an entry already worked as it is." }
+  });
+  registerWorkAutomation("lists.remove.v1", removeListEntry, {
+    description: "Removes the project's or contact's pending entry from one list (list_key) or from every list.",
+    inputSchema: { type: "object", additionalProperties: true, properties: { list_key: { type: "string" }, subject: { type: "string" } } },
+    input: { list_key: "The list; omitted removes from every list.", subject: "project (default) or contact." }
   });
   registerWorkAutomation("scheduling.createRequirement.v1", createScheduleRequirement, {
     description: "Creates one unscheduled calendar requirement on the project.",

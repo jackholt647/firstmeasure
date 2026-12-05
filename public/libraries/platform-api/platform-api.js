@@ -853,6 +853,19 @@
     cancelSale(orgId, projectId, reason = ''){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/projects/${enc(projectId)}/cancel-sale`), { method:'POST', body:{ reason } }); }
   };
 
+  /* Lists (docs/architecture/list-actions.md, "Lists"): call lists, worklists and flow lists, worked one entry at a time. */
+  const lists = {
+    list(orgId, options = {}){ const p = new URLSearchParams(); if (options.kinds) p.set('kinds', [].concat(options.kinds).join(',')); if (options.mine) p.set('mine', '1'); return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists${p.toString() ? `?${p}` : ''}`)); },
+    create(orgId, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists`), { method:'POST', body }); },
+    get(orgId, listKey){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}`)); },
+    add(orgId, listKey, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/entries`), { method:'POST', body }); },
+    removeEntry(orgId, listKey, entryId){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/entries/${enc(entryId)}`), { method:'DELETE' }); },
+    next(orgId, listKey, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/next`), { method:'POST', body }); },
+    release(orgId, listKey){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/release`), { method:'POST', body:{} }); },
+    archive(orgId, listKey){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/archive`), { method:'POST', body:{} }); },
+    setEntryState(orgId, entryId, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/list-entries/${enc(entryId)}/state`), { method:'POST', body }); }
+  };
+
   const scopes = {
     artifacts(orgId, branchId, templateId){ return request(siblingPath('scopes', `/organizations/${enc(orgId)}/branches/${enc(branchId || 'default')}/templates/${enc(templateId)}/artifacts`)); },
     saveArtifact(orgId, branchId, templateId, payload){ return request(siblingPath('scopes', `/organizations/${enc(orgId)}/branches/${enc(branchId || 'default')}/templates/${enc(templateId)}/artifacts`), { method:'PATCH', body:payload }); },
@@ -3627,6 +3640,7 @@
     notifications,
     attention,
     actionItems,
+    lists,
     work,
     scopes,
     crm,
