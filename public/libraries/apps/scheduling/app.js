@@ -80,6 +80,8 @@
   // GP-479: the person opened (true) or folded (false) the waiting column from the header; null follows
   // GP-354 (folded while nothing waits).
   let railChoice = null;
+  // GP-539: the column slides out before the calendar takes its room.
+  let railClosing = false;
   // The calendar range the Calendar button goes back to from Routing or Timeline.
   let lastCalendarView = 'week';
   // GP-354: the app's own width (px), measured from the page, not the window.
@@ -319,6 +321,12 @@
     .dash-body.rail-folded,.dash-body.schedule-mode.rail-folded{grid-template-columns:minmax(0,1fr)}
     .dash-right{padding:10px 10px 14px;border-left:1px solid rgba(15,23,42,.08);background:#f8fafc;box-sizing:border-box}
     .dash-left{padding:0}
+    /* GP-539: the waiting column slides in and out from the right edge (as the project Schedule tab's, GP-490). */
+    .dash-right.is-entering{animation:dash-rail-in .2s cubic-bezier(.2,.8,.2,1) both}
+    .dash-right.is-leaving{animation:dash-rail-out .16s ease-in both;pointer-events:none}
+    @keyframes dash-rail-in{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}
+    @keyframes dash-rail-out{from{transform:none;opacity:1}to{transform:translateX(100%);opacity:0}}
+    @media (prefers-reduced-motion:reduce){.dash-right.is-entering,.dash-right.is-leaving{animation:none}}
     /* GP-354: the week and day grids fit the calendar's column at every
      * desktop width (the shared view's 920px minimum is for wide hosts), so
      * the calendar never scrolls sideways; narrower apps get the phone layout. */
@@ -3749,6 +3757,38 @@
   function schedulingRailFolded(){
     if (!dataLoaded || viewMode === 'gantt' || isMobileScheduleLayout()) return false;
     return railChoice === null ? schedulingRailEmpty() : !railChoice;
+  }
+  /* GP-539: opening slides the column in; folding slides it out, then the calendar takes its room. */
+  function toggleSchedulingRail(){
+    if (railClosing) return;
+    const opening = schedulingRailFolded();
+    const commit = () => {
+      railClosing = false;
+      railChoice = opening;
+      scheduleStateTouched = true;
+      persistSchedulePreference({ rail_open:railChoice });
+      render();
+    };
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
+    const rail = rootEl?.querySelector(':scope > .dash-shell > .dash-body > .dash-right');
+    if (opening) {
+      commit();
+      const entered = motion ? rootEl?.querySelector(':scope > .dash-shell > .dash-body > .dash-right') : null;
+      if (entered) {
+        entered.classList.add('is-entering');
+        const settle = (event) => { if (event.target !== entered) return; entered.removeEventListener('animationend', settle); entered.classList.remove('is-entering'); };
+        entered.addEventListener('animationend', settle);
+      }
+      return;
+    }
+    if (!motion || !rail) { commit(); return; }
+    railClosing = true;
+    let done = false;
+    const finish = () => { if (done) return; done = true; commit(); };
+    rail.classList.remove('is-entering');
+    rail.classList.add('is-leaving');
+    rail.addEventListener('animationend', (event) => { if (event.target === rail) finish(); });
+    window.setTimeout(finish, 240);
   }
   function renderSchedulingRail(){
     const title = window.PlatformScheduleHeader?.columnHeadHtml?.({ className:'dash-rail-title', title:(globalThis.PlatformLanguage?.text("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled") })
@@ -11672,12 +11712,7 @@
   }
   function bind(scopes = null){
     const bound = bindingScope(scopes);
-    bound.one('[data-rail-toggle]')?.addEventListener('click', () => {
-      railChoice = schedulingRailFolded();
-      scheduleStateTouched = true;
-      persistSchedulePreference({ rail_open:railChoice });
-      render();
-    });
+    bound.one('[data-rail-toggle]')?.addEventListener('click', () => toggleSchedulingRail());
     const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
     if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml();
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
@@ -12500,7 +12535,7 @@
   // A menu, a placement in progress or a save: the patch waits for it.
   function schedulingInUse(){
     return filterMenuOpen || modeMenuOpen || ganttShownMenuOpen || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
-      || mobileTrayClosing || placementSaveInFlight || !!placementWaitingItem();
+      || mobileTrayClosing || railClosing || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM
    * work at all. Otherwise the app's markup is patched in place (open menus,
