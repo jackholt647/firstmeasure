@@ -166,7 +166,7 @@ test("a warm request in a company with thousands of users does not read them", {
   const cold = await measurePostgresUsage(me, { keepStatements: true });
   assert.ok(cold.usage.statements!.some((statement) => statement.includes("jsonb_object_agg")), "the cold request should list the users");
   const warm = await measurePostgresUsage(me, { keepStatements: true });
-  assert.equal(warm.result.statusCode, 200);
+  assert.equal((warm.result as { statusCode: number }).statusCode, 200);
   assert.ok(!warm.usage.statements!.some((statement) => /collection = \$2 WHERE o.id = \$1 ORDER BY|jsonb_object_agg/.test(statement)),
     `a warm request listed documents: ${warm.usage.statements!.filter((s) => !s.startsWith("checkout")).join("\n")}`);
   assert.ok(warm.usage.acquisitions <= 6, `a warm /me made ${warm.usage.acquisitions} checkouts`);
