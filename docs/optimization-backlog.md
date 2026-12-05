@@ -1010,3 +1010,14 @@ no longer grows with plans (35 on an empty organization, 18 on that one).
 full records of only the cards whose board has custom fields, in one query.
 
 **Why it can wait.** It is one indexed query; the per-plan queries that made the route take 5-40 s are gone.
+
+## Email runs read every recipient for a preview, a report and an audience add
+
+`comms/list-messaging.ts` keeps a run's recipients in chunks of up to 500 in the
+phone resource store. `previewEmailRun` checks every recipient in one request (a
+contact read and an opt-out read each), `emailRunReport` and `addEmailAudience` load
+every chunk, and `listEmailRuns` reads all of the organization's runs. Fine at
+hundreds; at the 10,000 cap a preview is tens of thousands of reads. Do later: a
+recipients table with state and address indexed (as `phone_broadcast_recipients`),
+a paginated preview like the broadcast's, and counts kept on the run. Results must
+not change. See [list actions](architecture/list-actions.md).

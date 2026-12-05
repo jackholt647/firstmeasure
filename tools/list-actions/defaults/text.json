@@ -18,6 +18,10 @@
     "kind": "handler",
     "handler": "text"
   },
+  "automation": "communications.sendSms.v1",
+  "requires": {
+    "capability": "comms.sms"
+  },
   "surfaces": {
     "crm.stage": {
       "priority": 10

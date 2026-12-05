@@ -18,6 +18,10 @@
     "kind": "handler",
     "handler": "email"
   },
+  "automation": "communications.sendEmail.v1",
+  "requires": {
+    "capability": "comms.email"
+  },
   "surfaces": {
     "crm.stage": {
       "priority": 20

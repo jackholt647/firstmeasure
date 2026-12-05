@@ -79,7 +79,7 @@ test('an email draft keeps one recipient per address and counts who is left out 
   const preview = await lists.previewEmailRun(auth(), 'spring');
   assert.equal(preview.total, 6); assert.equal(preview.eligible, 2); assert.equal(preview.skipped, 4);
   assert.deepEqual(preview.reasons, { opted_out: 1, no_email: 1, unavailable: 1, duplicate: 1 });
-  assert.equal(preview.samples[0].subject, 'Hello Alice'); assert.equal(preview.ready, true);
+  assert.equal(preview.samples[0]!.subject, 'Hello Alice'); assert.equal(preview.ready, true);
   assert.equal((await outbound()).length, 0, 'a preview sends nothing');
 });
 

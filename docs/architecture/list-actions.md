@@ -108,6 +108,98 @@ What the code settled beyond the first draft of this contract (2026-12-04):
   `menu(surface, scope, options)`, `resolveMenu`, `menuKey`, `openMenu(anchor, options)`,
   `hasHandler(id)`, `unavailable(action, count)`, `ui`.
 
+## Messaging actions (`text`, `email`, `direct_mail`)
+
+Browser: `public/libraries/list-actions/messaging.js` registers the three handlers; its
+sheet is its own (`messaging.css`), because a click outside must never throw a message
+away. Server: `public/v1/comms/list-messaging.ts`, routes in `list-messaging-api.ts`
+under `/v1/comms`, the waitlist action in `list-messaging-publication.ts`.
+
+**Who a set reaches.** `POST /v1/comms/organizations/:orgId/list-actions/audience`
+turns subjects (500 a request) into `{ project_id, contact_id }`: the contact a
+project subject names, else the project's primary contact, else its first; a contact
+subject keeps no project (`project_id: ""`). Projects with no contact and subjects the
+person may not see are counted (`unresolved.no_contact`, `unresolved.unavailable`) and
+shown as skipped. Access is `recipientAccess` (`comms/phone/broadcast.ts`): a recipient
+on a project follows the project; one with no project needs `view_contacts` and the
+contact's branches.
+
+**Every send has the same three steps.** Compose; **Review**, which writes a draft, adds
+the audience and shows how many of the set get it, each reason someone is skipped with
+its count, and what the first message reads; **Send**, the only thing that launches.
+Back keeps the draft and its audience. Closing before Send cancels the draft. After
+Send the sheet shows the run's totals and keeps them current with
+`PlatformAttention.every` while it is on screen. **Past sends** (in the sheet's header,
+or `FirstMateListMessaging.openResults({ orgId })`) lists the texts and emails sent to
+sets with each one's totals.
+
+**`text`** is an SMS broadcast ([phone marketing](phone-marketing.md)); there is no
+second sender. The handler saves a draft with `phone-marketing.broadcast.save`, adds
+the audience with `broadcast.audience.add`, reads `broadcast.preview` (every page) and
+launches with `broadcast.control` `{ action: "start", confirmed: true }` at the revision
+that was reviewed; totals come from the `broadcast_report` export (sent, delivered,
+skipped, failed, replied, opted out). The draft's sending hours are the company's own
+for the chosen line (`GET .../list-actions/text-setup` returns each line the person may
+use with its messaging schedule), in the contact's time zone when known, else the
+company's. Consent, registration, sending hours, pacing and opt-outs are the engine's:
+this action checks nothing itself and bypasses nothing. It needs what a broadcast
+needs (phone settings management and a send permission); without them the sheet says
+so. One project subject opens that project's Comms tab (the ordinary one-to-one text)
+instead.
+
+**`email`** is an **email run**: a draft (`PUT .../list-email/runs/:id`), its audience
+(`POST .../audience`, 500 a request, one recipient per address), a preview
+(`GET .../preview`), `POST .../control` (`start` or `cancel`, with `confirmed: true`
+and the revision) and `GET .../report`; `GET .../list-email/runs` lists recent runs.
+The phone worker's background lane (`maintainListEmails`) sends one message per
+recipient, never a shared To line, with purpose `marketing`: through `sendProjectEmail`
+when the recipient is on a project, so it is a thread on that project's Comms tab like
+any one-to-one email, else `sendEngineEmail` with the contact as context. The
+idempotency key is `list-email:<run id>:<recipient id>`, so a repeated tick or a run
+picked up after a crash replays in the delivery service and never sends twice. The
+delivery service's hourly and daily organization limits pace it: on a 429 the run
+waits ten minutes and carries on. Subject and body take the broadcast placeholders
+(`name`, `first_name`, `last_name`, `company_name`); another placeholder is refused.
+A recipient is skipped, with the reason kept, when there is no email address
+(`no_email`), the address repeats (`duplicate`), the contact is out of reach
+(`unavailable`), the address changed after the review (`email_changed`), or it opted
+out (`opted_out`). The run stops (`paused`) when its owner loses the permission or the
+organization turns `comms.email` off. Sending needs
+`send_comms|send_communications|manage_communications|manage_company_settings`; a run
+is read by its owner or someone who manages communications. A run holds at most
+10,000 recipients (`LIST_EMAIL_MAX_RECIPIENTS`); its preview and report read every
+one ([optimization backlog](../optimization-backlog.md)).
+
+**Marketing-email opt-out.** The platform had none before this; text opt-outs (STOP)
+are separate and unchanged. Every email of a run ends with the footer line the client
+sent (language key `msg_email_footer`) and a link,
+`/v1/comms/email-preferences/:org/:token`. The token is an HMAC that names nobody; the
+address it stands for is saved on the server when the email is written, so only a link
+that was sent works. Opening the link changes nothing (mail scanners follow links);
+its button posts, and the address is then skipped by every later run of that
+organization. Staff can record an opt-out (`POST .../list-email/opt-outs`); nothing
+takes one back. This is an opt-out mechanism, not a compliance statement: the email
+carries no postal address and no `List-Unsubscribe` header, and one-to-one and
+automated emails do not read the opt-out.
+
+**`direct_mail`** is `run.kind: "coming_soon"` with its own handler: a notice, and
+**Join the waitlist**, which invokes the published action `list-actions.waitlist.join`
+(`{ waitlist }`, run as the person, `api` only). It saves the organization, the person
+and when, once; joining again returns the first time. The notice reads
+`GET .../list-waitlists/:waitlist` and then says they are on the list. Platform
+administrators read everyone waiting, across organizations, at
+`GET /v1/comms/list-waitlists/:waitlist/entries`.
+
+**Unattended twins.** `text.automation` is `communications.sendSms.v1` and
+`email.automation` is `communications.sendEmail.v1` (both already in
+`work/automations/catalog.ts`), each for one project; `direct_mail` has none. The
+entries also set `requires.capability` (`comms.sms`, `comms.email`), so an
+organization without the feature is not offered the action.
+
+Run `tests/list-messaging.test.ts` and `tests/list-messaging-browser.test.mjs` (with
+`CHROME_PATH`) in `public/v1` for changes here, and `tests/phone-marketing.test.ts` for
+changes to the broadcast engine.
+
 ## Who owns what (2026-12-04 build)
 
 | Session | Owns |
