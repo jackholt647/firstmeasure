@@ -185,6 +185,16 @@
     }
   }
 
+  // Over the organization's storage (GP-526): a dialog offers more storage (PlatformUI.storageLimit), and the toast a
+  // caller shows with the same message is dropped.
+  const STORAGE_LIMIT_CODES = new Set(['billing_storage_allowance', 'storage_grace_used']);
+  function storageLimitReached(error, code){
+    error.code = code;
+    error.storageLimit = true;
+    root.FirstMateStorageLimitNotice = { message: error.message, at: Date.now() };
+    try { root.PlatformUI?.storageLimit?.({ code, message: error.message })?.catch?.(() => {}); } catch (_) {}
+  }
+
   async function request(path, options = {}){
     const requestUrl = url(path);
     if (!requestUrl) {
@@ -215,6 +225,7 @@
       error.status = res.status;
       error.data = data;
       error.responseText = text;
+      if (STORAGE_LIMIT_CODES.has(cleanText(data?.error || data?.code))) storageLimitReached(error, cleanText(data?.error || data?.code));
       throw error;
     }
     return data;

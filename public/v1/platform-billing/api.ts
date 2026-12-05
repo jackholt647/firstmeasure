@@ -11,8 +11,11 @@ import { checkout, reconcilePayments } from "./payments.js";
 import { quoteSubscription, acceptSubscription, cancelRecurring, cancelPurchase, resumeRecurring, customerPortal } from "./subscriptions.js";
 import { record } from "./storage.js";
 import type { Price } from "./model.js";
+import { registerStorageAttentionSource } from "./storage-attention.js";
 
 export const registerPlatformBillingApi:FastifyPluginAsync=async app=>{
+  // Nearly full, over or out of storage is a banner for the organization (GP-526).
+  registerStorageAttentionSource();
   app.setErrorHandler((error,_request,reply)=>{
     if(error instanceof z.ZodError) return reply.code(400).send({ok:false,error:"validation_error",message:"Check the billing form values.",issues:error.issues});
     if(error instanceof PlatformError) return reply.code(error.statusCode).send({ok:false,error:error.code,message:error.message});

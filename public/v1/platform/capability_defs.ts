@@ -1512,6 +1512,16 @@ const definitions: CapabilityDefinition[] = [
     step: 0.25
   },
   {
+    key: "platform.storage_grace_mb",
+    kind: "setting",
+    parent: "platform.storage_limits",
+    type: "number",
+    label: "Extra Storage MB",
+    description: "Extra storage, in megabytes, an organization may use past its allowance before uploads stop; the first time it goes over, it is told it was given (GP-526).",
+    min: 0,
+    step: 1
+  },
+  {
     key: "platform.purchasable_storage",
     kind: "setting",
     parent: "platform.storage_limits",

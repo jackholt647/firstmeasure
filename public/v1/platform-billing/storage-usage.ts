@@ -174,13 +174,28 @@ export async function freeStorageBytes(org: string) {
   return Math.max(0, Number.isFinite(gb) ? gb : 2) * 1073741824;
 }
 
+/** Where an organization stands against its allowance (GP-526): `near` from 90 %, `over` while it uses the extra
+ * storage it was given, `full` once that is used too (uploads stop). Without an enforced allowance it is always `ok`. */
+export function storageState(used: number, allowance: number | null, grace: number, given: { given_at: string } | null) {
+  const state = allowance === null ? "ok"
+    : used >= allowance + grace ? "full"
+      : used > allowance ? "over"
+        : allowance > 0 && used >= allowance * 0.9 ? "near" : "ok";
+  return {
+    state: state as "ok" | "near" | "over" | "full",
+    percent_used: allowance ? Math.floor((used / allowance) * 100) : 0,
+    grace_bytes: allowance === null ? 0 : grace,
+    grace_given_at: given?.given_at || null
+  };
+}
+
 /** What Billing › Storage shows: what is stored by kind, what is free, the storage plan and what storage costs. */
 export async function storageSummary(org: string, options: { fresh?: boolean } = {}) {
-  const [{ records }, { storageAllowance }, service, { organizationProfile }] = await Promise.all([
+  const [{ records }, { storageAllowance, storageGraceBytes, storageGraceGiven }, service, { organizationProfile }] = await Promise.all([
     import("./storage.js"), import("./storage-allowance.js"), import("./service.js"), import("../commerce/profile.js")
   ]);
-  const [usage, free, allowance, subscriptions, prices, profile, estimate] = await Promise.all([
-    organizationStorageUsage(org, options), freeStorageBytes(org), storageAllowance(org),
+  const [usage, free, allowance, grace, subscriptions, prices, profile, estimate] = await Promise.all([
+    organizationStorageUsage(org, options), freeStorageBytes(org), storageAllowance(org), storageGraceBytes(org),
     records<any>(org, "subscription"), service.catalog(), organizationProfile(org), service.estimate(org, new Date().toISOString().slice(0, 7))
   ]);
   const now = new Date().toISOString();
@@ -195,6 +210,7 @@ export async function storageSummary(org: string, options: { fresh?: boolean } =
     available_bytes: Math.max(0, included - usage.used_bytes),
     over_bytes: Math.max(0, usage.used_bytes - included),
     enforced: allowance !== null,
+    ...storageState(usage.used_bytes, allowance, grace, allowance === null ? null : await storageGraceGiven(org, allowance)),
     purchasable: prices.some((p: any) => p.product_id === "storage" || p.allowances?.storage_bytes !== undefined),
     plan: plan ? {
       id: plan.id, name: plan.price.name, storage_bytes: planBytes, monthly_cents: plan.price.monthly_cents,

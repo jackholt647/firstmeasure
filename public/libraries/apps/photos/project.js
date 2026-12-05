@@ -1822,7 +1822,9 @@
     const usage = await window.PlatformAPI.mediaStorage.get(orgId).catch(() => window.PlatformAPI.mediaStorage.current(orgId));
     const usedBytes = Number(usage?.used_bytes || 0);
     const limitBytes = window.storageLimitBytes?.() || 0;
-    if (!limitBytes || usedBytes + addingBytes <= limitBytes) return true;
+    // The server takes uploads into the extra storage past the allowance (GP-526); only past that is it full.
+    const graceBytes = Math.max(0, Number(window.storageGraceMB?.() ?? 100) || 0) * 1048576;
+    if (!limitBytes || usedBytes + addingBytes <= limitBytes + graceBytes) return true;
     await showStorageLimitModal({ usedBytes, limitBytes, addingBytes });
     return false;
   }
