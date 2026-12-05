@@ -1,0 +1,22 @@
+{
+  "kind": "feed_view_preset",
+  "id": "production",
+  "revision": 1,
+  "sha256": "d26ef7bcf860ad305828f113753bda95fd371d4722459c874b641ffaa3792260",
+  "title": "Production",
+  "updated_at": "2026-12-05T01:24:48.707Z",
+  "updated_by": "generator",
+  "data": {
+    "label": {
+      "key": "feed_preset_production",
+      "text": "Production"
+    },
+    "icon": "fa-helmet-safety",
+    "order": 40,
+    "activity": [
+      "media",
+      "scheduling",
+      "field"
+    ]
+  }
+}
