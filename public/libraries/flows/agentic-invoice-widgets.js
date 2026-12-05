@@ -112,6 +112,10 @@
     .fmai-editor-body{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
     .fmai-editor-body>[data-fmai-form]{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column}
     .fmai-editor .fmdw{background:none}
+    .fmai-editor.is-inline{height:auto}
+    .fmai-editor.is-inline .fmai-editor-body,.fmai-editor.is-inline .fmai-editor-body>[data-fmai-form]{display:block;overflow:visible}
+    .fmai-editor.is-inline .fmdw{height:auto}
+    .fmai-editor.is-inline .fmdw-main,.fmai-editor.is-inline .fmdw-items{overflow:visible}
     .fmai-editor-foot{flex:none;border-top:1px solid #eaecf0;background:#fff}
     .fmai-editor-send{max-height:min(60vh,420px);overflow:auto;border-bottom:1px solid #eaecf0}
     .fmai-editor-send .fmai-send{max-width:none;padding:16px 18px}
@@ -158,7 +162,8 @@
     const projectId = projectOf(ctx);
     if (!projectId) { element.innerHTML = `<div class="fmai-state">${esc(t('agentic_invoice_no_project', 'Pick the project first.'))}</div>`; return { refresh(){}, destroy(){} }; }
     const draft = draftOf(orgOf(ctx), projectId);
-    element.innerHTML = `<div class="fmai-editor" data-fmai-editor>
+    // In the conversation (a phone told to draw it there) it takes the form's height; on its side it fills it.
+    element.innerHTML = `<div class="fmai-editor${ctx?.inline ? ' is-inline' : ''}" data-fmai-editor>
       <div class="fmai-editor-body"><div data-fmai-form><div class="fmai-state">${esc(t('agentic_invoice_opening', 'Opening the invoice details…'))}</div></div></div>
       <div class="fmai-editor-foot">
         <div class="fmai-editor-send" data-fmai-send hidden></div>
