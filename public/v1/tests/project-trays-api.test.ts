@@ -321,6 +321,7 @@ test("a conversation moves with the person: portal, project, another project and
  const tool=tools.find(entry=>entry.name==='move_conversation')!;
  const moved=await tool.execute(run,{to:'project',project_id:projectB.id});
  assert.equal(moved.ok,true); assert.deepEqual(run.renders,[{type:'conversation_move',to:'project',project_id:projectB.id}]);
+ assert.equal(run.changeLog[0],'Moved this conversation to the project Second roof');
  assert.equal((await tool.execute(run,{to:'project',project_id:'missing_project'})).ok,false);
  await tool.execute(run,{to:'portal'}); assert.deepEqual(run.renders,[{type:'conversation_move',to:'portal'}]);
 });

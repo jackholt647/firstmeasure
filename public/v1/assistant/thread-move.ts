@@ -43,11 +43,13 @@ export async function moveConversation(ctx: PlatformAuthContext, threadId: strin
   const subject = cleanText(thread.subject_id);
   if (!movableSubject(subject)) throw badRequest("conversation_not_movable", "This conversation belongs to its workspace and stays there.");
   if (thread.status === "working" && !options.inTurn) throw badRequest("agent_busy", "Wait for the current agent action to finish before moving the conversation.");
-  if (place.to === "project") await requireProject(ctx, place.project_id);
-  if (place.to === "contact") await requireContact(ctx, place.contact_id);
+  // What the person calls the place, for "What changed".
+  let label = "";
+  if (place.to === "project") { const data = asObject(asObject(await requireProject(ctx, place.project_id)).data); label = cleanText(data.title || data.address); }
+  if (place.to === "contact") { const contact = asObject(await requireContact(ctx, place.contact_id)); label = cleanText(contact.name || [contact.first_name, contact.last_name].map(cleanText).filter(Boolean).join(" ")); }
   const home = subject.startsWith("project:") ? subject.slice("project:".length) : "";
   const leaving = !!home && !(place.to === "project" && place.project_id === home);
-  return { thread: leaving ? await updateAgentThread(AGENT_ID, ctx.orgId, threadId, { subject_id: `transferred-project:${home}` }) : thread, place };
+  return { thread: leaving ? await updateAgentThread(AGENT_ID, ctx.orgId, threadId, { subject_id: `transferred-project:${home}` }) : thread, place, label };
 }
 
 export const threadMoveTools: AgentTool[] = [{
@@ -63,14 +65,14 @@ export const threadMoveTools: AgentTool[] = [{
   async execute(run: AgentRun, args: JsonObject) {
     const threadId = cleanText(run.scratch.threadId);
     if (!run.ctx || !threadId) return toolError("This conversation cannot move from here.");
-    let place: ConversationPlace;
-    try { place = conversationPlace(args); await moveConversation(run.ctx, threadId, place, { inTurn: true }); }
+    let place: ConversationPlace, label = "";
+    try { place = conversationPlace(args); label = (await moveConversation(run.ctx, threadId, place, { inTurn: true })).label; }
     catch (error) { return toolError(errorMessage(error)); }
     // One reply moves once: the last call wins.
     const render: JsonObject = { type: "conversation_move", ...place };
     const existing = run.renders.findIndex((entry) => entry.type === "conversation_move");
     if (existing >= 0) run.renders.splice(existing, 1, render); else run.renders.push(render);
-    run.changeLog.push(place.to === "project" ? `Moved this conversation to project ${place.project_id}` : place.to === "contact" ? `Moved this conversation to contact ${place.contact_id}` : "Moved this conversation to the portal assistant");
+    run.changeLog.push(place.to === "project" ? `Moved this conversation to the project ${label || place.project_id}` : place.to === "contact" ? `Moved this conversation to ${label || "the contact"}` : "Moved this conversation to the portal assistant");
     return {
       ok: true,
       status: "will_move",
