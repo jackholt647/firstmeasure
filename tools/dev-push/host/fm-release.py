@@ -6,7 +6,7 @@ only this (forced command `fm-release ssh`), so a dev host activates nothing but
 
   rsync --server ... <releases root>/<sha>.staging/     receive a release tree (validated, then run as rsync)
   fm-release finish <lane> <sha>      < manifest.json   check the staged tree is exactly the manifest, make it a release
-  fm-release activate <lane> <sha> [--expect <sha>|-]   switch `current`, hand Node over (or restart), wait for readiness, roll back on failure
+  fm-release activate <lane> <sha> [--expect <sha>|-]   switch `current`, hand Node over (rolling replace, standby handover or restart), wait for readiness, roll back on failure
   fm-release rollback <lane> <sha>                      switch back to an existing release
   fm-release status [<lane>]                            JSON: current release, receipts, free space
   fm-release tree <lane>                                JSON: every file of the current release with its sha256
@@ -46,6 +46,13 @@ HOST_PATHS = ("public/storage", "public/v1/storage", "public/v1/output")
 SKIP_IN_TREE = set(HOST_PATHS) | {RECEIPT, "channels-release.json"}
 ROLLING_MARK = "v1-rolling-replace"  # dist/src/server.js of a Node cluster primary that hands over on SIGHUP (FM-389)
 ROLLING_TIMEOUT = int(os.environ.get("FM_RELEASE_ROLLING_TIMEOUT", "300"))
+STANDBY_TIMEOUT = int(os.environ.get("FM_RELEASE_STANDBY_TIMEOUT", "90"))
+READY_TIMEOUT = int(os.environ.get("FM_RELEASE_READY_TIMEOUT", "120"))
+HANDED = []  # services moved by a standby handover in this run (reported by activate)
+
+
+class StandbyNotReady(RuntimeError):
+    """The standby did not come up on the release; the main service was never touched."""
 
 
 def out(value, code=0):
@@ -286,16 +293,79 @@ def rolling_replace(service, target):
     raise RuntimeError(f"{service}: the rolling replace onto {expected} did not finish within {ROLLING_TIMEOUT} s")
 
 
+def answers(service):
+    """The release id `service` answers ready for on its own port, or None while it does not."""
+    try:
+        env = environment(service)
+        request = urllib.request.Request(f"http://127.0.0.1:{env.get('V1_PORT', '3201')}/v1/health/ready")
+        if env.get("LEGACY_PROXY_SECRET"):
+            request.add_header("x-firstmeasure-legacy-proxy", env["LEGACY_PROXY_SECRET"])
+        with urllib.request.urlopen(request, timeout=8) as response:
+            data = json.load(response)
+        return data.get("release_id") if data.get("ok") and data.get("data_environment") == "development" else None
+    except Exception:  # noqa: BLE001  stopped, starting, refusing or not ready are all "not serving"
+        return None
+
+
+def wait_answers(service, expected, seconds):
+    got = None
+    for _ in range(seconds):
+        got = answers(service)
+        if got == expected:
+            return None
+        time.sleep(1)
+    return f"{service} answers for {got}, not {expected}" if got else f"{service} does not answer ready"
+
+
+def standby_of(settings):
+    """The role's standby service: a second copy of the main service on its own port, which nginx uses (`backup`)
+    while the main port refuses. Role setting `standby: {"service": "<unit>"}`; none on most roles."""
+    name = (settings.get("standby") or {}).get("service")
+    return name if name and not AWAITING.is_file() else None
+
+
+def handover(main, standby, expected):
+    """Restart `main` onto the release `current` names without ever leaving both ports down (scaling audit
+    2026-12-04, infrastructure finding 6). A restart of the main service is a gap of its stop plus a cold start; the
+    standby covered it on the OLD release with one worker, and when it stumbled nginx had nothing (`no live
+    upstreams`). Here whichever of the two is serving stays up until the other answers ready on the release:
+
+      main serving      restart the standby onto the release, wait until it answers ready for it (if it never does,
+                        stop: the main service was not touched and still serves the release it had), then restart the
+                        main service. The standby, already on the release, takes requests while the main one drains
+                        and starts. The caller waits for the main service's readiness.
+      main not serving  (a rollback after the main service failed to start) the standby is what serves: restart the
+                        main service first, wait for it, then bring the standby along."""
+    if answers(main) is not None:
+        subprocess.run(["systemctl", "restart", standby], capture_output=True)
+        error = wait_answers(standby, expected, STANDBY_TIMEOUT)
+        if error:
+            raise StandbyNotReady(f"standby not ready on {expected}: {error}; {main} was not restarted")
+        subprocess.run(["systemctl", "restart", main], capture_output=True)
+    else:
+        subprocess.run(["systemctl", "restart", main], capture_output=True)
+        error = wait_answers(main, expected, READY_TIMEOUT)
+        if error:
+            raise RuntimeError(f"{error}; {standby} was not restarted")
+        subprocess.run(["systemctl", "restart", standby], capture_output=True)
+        wait_answers(standby, expected, STANDBY_TIMEOUT)  # the main service serves; a slow standby is not a failure
+    HANDED.append(main)
+
+
 def restart(lane, settings, target=None):
     """Put the role's services on `target` (the release `current` now names). Returns the services moved by a rolling
-    replace; the others restart. A restart that systemd reports failed (a worker whose dependency preflight hit a slow
-    Spaces call) is not the end: the unit's Restart= tries again, and readiness, which waits, decides (FM-500)."""
+    replace; the others restart, the main service of a role with a standby by `handover`. A restart that systemd
+    reports failed (a worker whose dependency preflight hit a slow Spaces call) is not the end: the unit's Restart=
+    tries again, and readiness, which waits, decides (FM-500)."""
     rolled = []
     if lane == "platform":
-        for service in settings["services"]:
+        standby = standby_of(settings)
+        for index, service in enumerate(settings["services"]):
             if rolling_possible(service, target):
                 rolling_replace(service, target)
                 rolled.append(service)
+            elif index == 0 and standby and target is not None:
+                handover(service, standby, release_id_of(target))
             else:
                 subprocess.run(["systemctl", "restart", service], capture_output=True)
     for service in settings.get("reload", []) if lane == "platform" else settings.get("lane_reload", {}).get(lane, []):
@@ -413,7 +483,7 @@ def cmd_activate(lane, sha, expect, wait_jobs, keep_server=False):
         # A held-out node built from an image that already has this release: start it and let it join.
         subprocess.run(["systemctl", "enable", "--now", *AWAITING.read_text().split()], check=False)
         restart(lane, settings)
-        error = wait_ready(release_id_of(target), 120)
+        error = wait_ready(release_id_of(target), READY_TIMEOUT)
         if error:
             fail(f"held-out node not ready on {sha}: {error}")
         AWAITING.unlink()
@@ -439,9 +509,20 @@ def cmd_activate(lane, sha, expect, wait_jobs, keep_server=False):
             error = wait_ready(release_id_of(target), 15)
         else:
             rolled = restart(lane, settings, target)
-            error = wait_ready(release_id_of(target), 120) if lane == "platform" else None
+            error = wait_ready(release_id_of(target), READY_TIMEOUT) if lane == "platform" else None
         if error:
             raise RuntimeError(error)
+    except StandbyNotReady as exc:
+        # Nothing that serves moved: put `current` and the standby back, and leave the main service alone.
+        standby = standby_of(settings)
+        if previous:
+            swap(link, previous)
+            subprocess.run(["systemctl", "restart", standby], capture_output=True)
+            for service in settings.get("reload", []):
+                subprocess.run(["systemctl", "reload", service], check=False)
+            back = wait_answers(standby, release_id_of(previous), STANDBY_TIMEOUT)
+            fail(f"activation failed: {exc}", rolled_back=True, main_restarted=False, standby_error=back, previous=previous.name)
+        fail(f"activation failed: {exc}", rolled_back=False)
     except Exception as exc:  # noqa: BLE001
         reason = str(exc)
         if previous:
@@ -450,7 +531,7 @@ def cmd_activate(lane, sha, expect, wait_jobs, keep_server=False):
                 restart(lane, settings, previous)
             except Exception:  # noqa: BLE001  a rolling replace back that failed: restart instead
                 restart(lane, settings)
-            back = wait_ready(release_id_of(previous), 120) if lane == "platform" else None
+            back = wait_ready(release_id_of(previous), READY_TIMEOUT) if lane == "platform" else None
             fail(f"activation failed: {reason}", rolled_back=back is None, rollback_error=back, previous=previous.name)
         fail(f"activation failed: {reason}", rolled_back=False)
     joined = False
@@ -460,7 +541,7 @@ def cmd_activate(lane, sha, expect, wait_jobs, keep_server=False):
         AWAITING.unlink()
         joined = True
     handle.close()
-    out({"ok": True, "release": sha, "previous": previous.name if previous else None, "joined": joined, "kept_server": keep_server, "rolling": rolled})
+    out({"ok": True, "release": sha, "previous": previous.name if previous else None, "joined": joined, "kept_server": keep_server, "rolling": rolled, "handover": HANDED})
 
 
 def cmd_rollback(lane, sha):
@@ -477,7 +558,7 @@ def cmd_rollback(lane, sha):
         restart(lane, settings, target)
     except Exception:  # noqa: BLE001  a rolling replace back that failed: restart instead
         restart(lane, settings)
-    error = wait_ready(release_id_of(target), 120) if lane == "platform" else None
+    error = wait_ready(release_id_of(target), READY_TIMEOUT) if lane == "platform" else None
     handle.close()
     out({"ok": error is None, "release": sha, "error": error}, 0 if error is None else 1)
 

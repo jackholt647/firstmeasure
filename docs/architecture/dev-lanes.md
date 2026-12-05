@@ -287,7 +287,7 @@ by `firstmeasure` like every release before it; unchanged files hard-linked to
 the running release), `fm-release finish` checks the staged tree is exactly the
 manifest and carries the running release's runtime data (`public/storage`,
 `public/v1/storage`), changed PHP is linted on legacy (`fm-release check`), then
-`fm-release activate` runs on every role together: switch `current`, move
+`fm-release activate` runs on every role, web nodes in waves: switch `current`, move
 the role's services onto it (web; worker, platform worker, payment browser;
 legacy) and reload PHP, wait for readiness (the old deploy script's checks), and
 finally `https://dev.1m8.ai/v1/health/ready` must report the release twice. Any
@@ -320,6 +320,15 @@ warning) while a retry fails, keeps a failed answer only 5 s, and answers a
 health check with the last result while a slow check runs, so one hung Spaces
 request no longer takes dev's only web node out of the load balancer. Run
 `tests/dev-push-fm-release.test.mjs` for changes to `fm-release`.
+
+**Standby handover and waves (2026-12-04).** Where the rolling replace is not possible and the role's settings name
+a standby (`standby` in `dev-push-role.json`), `fm-release` moves the standby onto the release first and restarts
+the main service only once the standby answers ready for it; a standby that never does aborts the release with the
+main service untouched. Across web nodes the platform lane activates in waves (`router/rollout.mjs`): one web node
+at a time, or `DEV_PUSH_ROLLOUT_FRACTION` of them, never all, each wave after the one before is ready, stopping at
+the first failure. The node list can come from `DEV_PUSH_INVENTORY`. Why, the host steps and how to try it:
+[releases that drop no requests](../scaling/no-drop-releases.md). Run `tests/dev-push-rollout.test.mjs` for changes
+to the waves.
 
 **Fast paths.** A role whose running release is the router's previous one gets
 only the changed files: a tar over SSH that `fm-release assemble` applies to a

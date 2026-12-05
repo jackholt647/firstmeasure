@@ -12,7 +12,24 @@ export const INVENTORY = {
   legacy: { address: "root@137.184.229.145" }
 };
 
-export function makeHosts({ inventory: given = INVENTORY, key = path.join(os.homedir(), ".ssh", "dev_push_router_ed25519"), knownHosts = path.join(os.homedir(), "dev-push", "known_hosts"), log = () => {} } = {}) {
+/**
+ * The node list is data: DEV_PUSH_INVENTORY names a JSON file `{ "<role>": { "address": "root@<ip>" }, ... }` that
+ * replaces the list above (a fleet: "web", "web-2", "web-3", ..., "worker", "legacy"). A role is a web node when its
+ * name is "web" or starts with "web-"; the rollout (router/rollout.mjs) staggers those.
+ */
+export function loadInventory(file = process.env.DEV_PUSH_INVENTORY) {
+  if (!file) return INVENTORY;
+  const data = JSON.parse(fs.readFileSync(file, "utf8"));
+  const entries = Object.entries(data);
+  if (!entries.length) throw new Error(`${file}: no roles`);
+  for (const [role, host] of entries) {
+    if (!/^[a-z][a-z0-9-]{0,40}$/.test(role)) throw new Error(`${file}: bad role name ${JSON.stringify(role)}`);
+    if (!host || typeof host.address !== "string" || !/^[a-z_][a-z0-9_-]*@[A-Za-z0-9.:-]+$/.test(host.address)) throw new Error(`${file}: role ${role} needs "address": "user@host"`);
+  }
+  return data;
+}
+
+export function makeHosts({ inventory: given = loadInventory(), key = path.join(os.homedir(), ".ssh", "dev_push_router_ed25519"), knownHosts = path.join(os.homedir(), "dev-push", "known_hosts"), log = () => {} } = {}) {
   const inventory = Object.fromEntries(Object.entries(given).map(([role, host]) => [role, { ...host }])); // pool members join and leave
   const sshOptions = ["-i", key, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", `UserKnownHostsFile=${knownHosts}`, "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15"];
   const address = (role) => {
