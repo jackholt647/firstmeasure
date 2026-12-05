@@ -131,6 +131,7 @@
   let contactShell=null,contactPanes=null,contactTrays=null,contactCamera=null,contactTodoTray=null;
   let saveTimer=null, savePromise=null, revision=0, savedRevision=0;
   let draftMedia=[];
+  let openTicket=0;
 
   function $(selector, root = document){ return root.querySelector(selector); }
   function cleanText(value){ return String(value ?? '').trim(); }
@@ -1497,10 +1498,13 @@
         const result=await window.PlatformAPI.media.upload(orgId(),file,{ownerType:'contact',ownerId:ref.contact_id,slot:profile?'profile':slot,collection:'contacts',scope:'contact',metadata:{contact_draft:!state.stored}});
         if(state.contact.id!==ref.contact_id)return;
         draftMedia.push(result.media);
-        if(profile){state.contact.custom_field_values={...state.contact.custom_field_values,profile_photo:{media_id:result.media.id}};state.contact.profile_media_id=result.media.id;setProfileInput({media_id:result.media.id});scheduleAutosave();await flushAutosave();}
+        if(profile){state.contact.custom_field_values={...state.contact.custom_field_values,profile_photo:{media_id:result.media.id}};state.contact.profile_media_id=result.media.id;setProfileInput({media_id:result.media.id});}
       }
-      if(!profile){scheduleAutosave();await flushAutosave();}
-      setMeta(cleanText(state.contact.name)?'Saved':'Add a name to save automatically');renderProfile();if(state.mediaTab)await mountContactGallery();if(state.docsTab)await mountContactDocs();
+      // The photo is the contact's only once the contact is saved: a save that did not happen keeps its own message
+      // (GP-557: "Saved" over a failed save left a profile photo that was gone after a refresh).
+      scheduleAutosave();
+      if(await flushAutosave())setMeta('Saved');else if(!cleanText(state.contact.name))setMeta('Add a name to save automatically');
+      renderProfile();if(state.mediaTab)await mountContactGallery();if(state.docsTab)await mountContactDocs();
       if(slot==='document'&&$('#fmContactDocsUpload'))$('#fmContactDocsUpload').value='';
     }catch(error){setMeta(error.message || 'Could not upload media.');}
   }
@@ -1690,6 +1694,13 @@
       custom_field_values: { ...(contact.custom_field_values || {}) }
     };
   }
+  /** Equal for saving: key order and empty entries ('' or null) do not count as a change. */
+  function sameContactValue(a, b){
+    const plain=(value)=>Array.isArray(value)?value.map(plain):value&&typeof value==='object'
+      ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,plain(value[key])]).filter(([,entry])=>entry!==''&&entry!=null))
+      :(value??'');
+    return JSON.stringify(plain(a))===JSON.stringify(plain(b));
+  }
   async function saveContact(){
     const savingRevision=revision;
     let contact = readContactInputs();
@@ -1722,13 +1733,18 @@
     let saved;
     try {
       const changes = contactChanges(contact);
-      if (state.stored) {
+      // A stored contact is patched with what this window changed only (GP-557): a field the window did not touch
+      // keeps what the record has, even if the record changed elsewhere since it was read.
+      const before = state.stored ? contactChanges(state.originalContact || {}) : null;
+      if (before) for (const key of Object.keys(changes)) if (sameContactValue(changes[key], before[key])) delete changes[key];
+      if (before && !Object.keys(changes).length) saved = { contact: { id: contact.id } };
+      else if (state.stored) {
         saved = await window.PlatformAPI.contacts.update(orgId(), contact.id, changes).catch(error => {
           if (error?.code === 'contact_not_found' || error?.status === 404) return null;
           throw error;
         });
       }
-      if (!saved) saved = await window.PlatformAPI.contacts.create(orgId(), { ...changes, id: contact.id });
+      if (!saved) saved = await window.PlatformAPI.contacts.create(orgId(), { ...contactChanges(contact), id: contact.id });
       saved = saved?.contact;
     } catch(error){ setMeta(error.message || 'Could not save contact.'); return false; }
     if (!saved?.id) { setMeta('Could not save contact.'); return false; }
@@ -1821,9 +1837,37 @@
     window.dispatchEvent(new CustomEvent('fm:projects:refresh', { detail: { redraw: true } }));
     openProject(project);
   }
+  /* GP-557: one contact identity. Every way into a contact (search, a project's contact card, the Contacts tab, the
+   * phone tray, comms, notifications, CRM, app host, flows) names it by id; the window then works on the stored record,
+   * read fresh (a merged contact resolves to the one it was merged into). What the opener passed only fills a contact
+   * that is not stored yet. `missing`: the id is not a contact here (an old project-copy or customer id), so it must not
+   * be used for media or saved under; `unknown`: no id, or the record could not be read (offline). */
+  async function resolveStoredContact(id){
+    if(!id||!orgId()||!window.PlatformAPI?.contacts?.get)return {status:'unknown'};
+    try{
+      const result=await window.PlatformAPI.contacts.get(orgId(),id);
+      return result?.contact?.id?{status:'stored',contact:result.contact,projectIds:Array.isArray(result.project_ids)?result.project_ids:[]}:{status:'unknown'};
+    }catch(error){
+      return error?.code==='contact_not_found'||error?.status===404?{status:'missing'}:{status:'unknown',error};
+    }
+  }
   async function open(contact = {}, options = {}){
+    const ticket=++openTicket;
     await shellReady;
     if(state.open)await flushAutosave();
+    const fallbackProject = contact?.project || (Array.isArray(options.projects) ? options.projects[0] : null);
+    const offered = normalizeContact(contact || {}, fallbackProject);
+    const resolved = await resolveStoredContact(offered.id);
+    if(ticket!==openTicket)return false;
+    if(resolved.status==='missing'&&options.fromRoute){
+      // An address naming a contact that is not stored opens nothing (and says so in the address no longer).
+      if(!window.Portal?.navigation?.applying)window.Portal?.navigation?.replace?.({contact:null},{source:'contact-missing',ownedKeys:['contact']});
+      return false;
+    }
+    if(resolved.status==='unknown'&&offered.id&&!contactHasContent(offered))throw resolved.error||Error('This contact could not be opened.');
+    const nextContact = resolved.status==='stored'
+      ? {...normalizeContact(resolved.contact), project_ids:resolved.projectIds}
+      : resolved.status==='missing' ? {...normalizeContact({...(contact || {}), id:'', contact_id:''}), id:''} : offered;
     const overlay = ensureUI();
     syncContactViews();
     contactViewEditor?.close({restoreFocus:false});
@@ -1831,8 +1875,6 @@
     const firstView=contactViewOrder().find((tab)=>contactViewAllowed(tab)&&contactViewPinned(tab))||CONTACT_VIEWS.find(contactViewAllowed)||'projects';
     const requested=options.tab&&contactViewAllowed(options.tab)?options.tab:firstView;
     const layout={panes:[{tab:requested}],...options.layout};
-    const fallbackProject = contact?.project || (Array.isArray(options.projects) ? options.projects[0] : null);
-    const nextContact = normalizeContact(contact || {}, fallbackProject);
     contactShell.validate({...layout,tray:null});
     if(layout.tray!=null&&!contactTrays.available({contact:nextContact,orgId:orgId()}).includes(layout.tray))throw Error('Unavailable window tray: '+layout.tray);
     clearTimeout(saveTimer);revision=0;savedRevision=0;draftMedia=[];
@@ -1844,7 +1886,7 @@
     const initialProjects = dedupeProjects(options.projects || (contact?.project ? [contact.project] : []));
     const projectsComplete = options.projectsComplete === true || options.complete === true;
     state.projects = visibleProjects(initialProjects);
-    state.stored = !!state.contact.id;
+    state.stored = resolved.status==='stored' || (resolved.status==='unknown' && !!state.contact.id);
     state.saved = !!(state.contact.id || state.projects.length);
     state.loading = false;
     state.open = true;
