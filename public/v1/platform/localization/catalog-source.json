@@ -1,4 +1,15 @@
 {
+  "assignee-tracking": {
+    "at_sharing": "Location is shared while you're clocked in",
+    "at_sharing_short": "Location shared",
+    "at_fix_short": "Location needs attention",
+    "at_fix_services": "Location services are off. Tap to turn them on.",
+    "at_fix_foreground": "FirstMate is not allowed to use your location. Tap to allow it.",
+    "at_fix_background": "Location stops when the app is closed. Tap and choose \"Allow all the time\".",
+    "at_fix_notifications": "Notifications are off, so the location notice cannot show. Tap to allow them.",
+    "at_fix_battery": "Battery saving may pause your location. Tap to let FirstMate run.",
+    "at_sign_in": "Sign in again so your location can be sent."
+  },
   "billing": {
     "m_1a12a0453685f9": "Add Credit",
     "m_3e58777454c792": " First report checkout",
@@ -1663,7 +1674,12 @@
       "format": "icu"
     },
     "m_6d3d932a0459b4": "To Do",
-    "m_3fe33cd11f8a29": "History"
+    "m_3fe33cd11f8a29": "History",
+    "m_fc289e92b6825b": "Drag to move · scroll or pinch to zoom",
+    "m_204b90c01248fc": "Photo crop area. Drag or use the arrow keys to move the photo, scroll or pinch to zoom.",
+    "m_acf282d479dddf": "Zoom out",
+    "m_a593d968057ce9": "Zoom in",
+    "m_f87546db2da642": "Crop profile photo"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -4193,7 +4209,14 @@
     "m_0521b08dbbdbae": "Money out",
     "m_da1f869d4dcc48": "Bills, material orders and payroll in this period: what was paid, and what is still to pay on its due date, delivery date or pay date.",
     "m_d15ad9c2396f7c": "Was due",
-    "m_46cb9f97edfd48": "Expected"
+    "m_46cb9f97edfd48": "Expected",
+    "m_27136d1254783a": "Open project",
+    "m_c5f8fe917b2dd4": {
+      "message": "Open {v17}",
+      "format": "icu"
+    },
+    "m_e17f9eaa3f43a2": "Current",
+    "m_99d8423a305b83": "Based on "
   },
   "firstmate-apps-manifest": {
     "m_1a8d3340c06415": "My Projects",
@@ -7470,6 +7493,10 @@
     "slot_gallery_upload": "Upload",
     "m_b5dd71a2253a52": {
       "message": "Open project: {v3}",
+      "format": "icu"
+    },
+    "m_9d9046b4248149": {
+      "message": "Remove {v0}",
       "format": "icu"
     }
   },
@@ -21060,7 +21087,7 @@
     "department_requirement": "Staffing departments must also be selected for this appointment.",
     "appointment_booking_pending": "This booking is still being saved. Refresh the calendar before trying again.",
     "not_project_conversation": "Only project conversations can be transferred.",
-    "agent_busy": "Wait for the current agent action to finish before transferring.",
+    "agent_busy": "Wait for the current agent action to finish before moving the conversation.",
     "agent_disabled": "The assistant is turned off for this company.",
     "invalid_channel_recap": "Automatic recaps are only available in channel assistant conversations.",
     "channel_context_requires_user": "Open this channel conversation while signed in.",
@@ -22268,7 +22295,22 @@
     "feedback_user": "A signed-in user is required to work with Feedback.",
     "suite_copy": "The launch was removed while it was being copied.",
     "stats_offset_invalid": "previous_period needs a period (not all_time).",
-    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100."
+    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100.",
+    "conversation_place_invalid": "Choose portal, a project (project_id) or a contact (contact_id).",
+    "conversation_not_yours": "Only your own conversations can move.",
+    "conversation_not_movable": "This conversation belongs to its workspace and stays there.",
+    "message_empty": "A comment needs text, a GIF or an attachment.",
+    "document_busy": "This document is being prepared. Try again in a moment.",
+    "document_lock_lost": "This document took too long to prepare and was released. Try again.",
+    "invalid_schedule_range": "from and until must be dates, with until after from.",
+    "project_card_copy": "This copy of the project is a list card and cannot be saved. Read the project and save that.",
+    "overview_layout_person": "An overview layout belongs to a person; ask as them.",
+    "collection_not_listed": "This collection has no paged list.",
+    "suite_not_copy": "This launch is not a copy of a master.",
+    "suite_copy_not_running": "This copy is not running.",
+    "suite_copy_not_stopped": "Only a stopped copy is resumed.",
+    "stats_order_by_invalid": "order_by orders groups: give group_by and no time bucket.",
+    "stats_rollup_invalid": "rollup is avg, sum, min, max, median or count."
   },
   "notifications": {
     "document_greeting": {
@@ -24371,5 +24413,8 @@
       "format": "icu"
     },
     "m_6e4c87d6b652fd": "Esc"
+  },
+  "project-overview": {
+    "m_48e068bcfcdee1": "&nbsp;"
   }
 }

@@ -10,8 +10,8 @@ android {
         applicationId 'ai.firstmeasure.mobile'
         minSdk 26
         targetSdk 36
-        versionCode 10
-        versionName '1.0.9'
+        versionCode 11
+        versionName '1.0.10'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildFeatures { buildConfig true }
@@ -49,6 +49,8 @@ dependencies {
     implementation 'androidx.core:core:1.16.0'
     // Background uploads that continue after the app is closed.
     implementation 'androidx.work:work-runtime:2.10.3'
+    // Fused location for tracking while clocked in.
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
     testImplementation 'junit:junit:4.13.2'
     // android.jar only has stubs of org.json; JVM tests of the upload store need the real one.
     testImplementation 'org.json:json:20250517'

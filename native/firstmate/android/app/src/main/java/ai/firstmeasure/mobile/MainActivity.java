@@ -66,6 +66,11 @@ public class MainActivity extends ComponentActivity {
     // Offline uploads touch files; they run in order on their own thread so a long download cannot hold them up.
     private final ExecutorService offlineIo = Executors.newSingleThreadExecutor();
     private OfflineUploads uploads;
+    // Location tracking while clocked in (README "Location tracking"); its files share the offline thread.
+    private LocationTracking tracking;
+    private JavaScriptReplyProxy locationReply;
+    private String locationRequestId,locationLevel;
+    private final ActivityResultLauncher<String[]> locationPermission=registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),result->locationAnswered());
     private FrameLayout cameraHost;
     private View offlineScreen;
     private TextView offlineMessage;
@@ -121,6 +126,7 @@ public class MainActivity extends ComponentActivity {
         super.onCreate(saved);
         PushMessagingService.createChannels(this);
         uploads=OfflineUploads.get(this);
+        tracking=LocationTracking.get(this);LocationTracking.createChannel(this);
         pendingNotificationId = getIntent().getStringExtra("notification_id");
         android.content.SharedPreferences auth=getPreferences(MODE_PRIVATE);
         if(auth.getLong("auth_expires",0)>System.currentTimeMillis()){authState=auth.getString("auth_state",null);authVerifier=auth.getString("auth_verifier",null);}
@@ -156,7 +162,7 @@ public class MainActivity extends ComponentActivity {
                 CookieManager.getInstance().flush(); deliverPendingNotification();
                 // The error page finishes loading too; only a real page takes the native screen away.
                 if(!loadFailed)hideOffline();
-                if(policy.trusted(url))offlineIo.execute(uploads::sessionChanged);
+                if(policy.trusted(url)){offlineIo.execute(uploads::sessionChanged);offlineIo.execute(tracking::sessionChanged);}
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
                 if(request.isForMainFrame()){loadFailed=true;showOffline(request.getUrl().toString(),R.string.offline_no_connection);}
@@ -210,6 +216,7 @@ public class MainActivity extends ComponentActivity {
         pruneFiles();
         watchNetwork();
         offlineIo.execute(uploads::start);
+        offlineIo.execute(tracking::appStarted);
     }
     /**
      * GP-270: a black status bar (top) and navigation bar (bottom), with light icons, while the page shows a black screen
@@ -308,7 +315,7 @@ public class MainActivity extends ComponentActivity {
                     String challenge=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(authVerifier.getBytes(java.nio.charset.StandardCharsets.UTF_8)),android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING);
                     startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(BuildConfig.PORTAL_ORIGIN+"/v1/mobile/auth/browser?challenge="+challenge+"&state="+authState)));respond(reply,id,true,null);break;
                 case "info": {
-                    List<String> capabilities=new ArrayList<>(List.of("files","camera","liveCamera","nativeCameraZoom","physicalCameraZoom","share","download","haptic","settings","push","offlineUploads","photoLibrarySave","offlineShell","systemBars"));
+                    List<String> capabilities=new ArrayList<>(List.of("files","camera","liveCamera","nativeCameraZoom","physicalCameraZoom","share","download","haptic","settings","push","offlineUploads","photoLibrarySave","offlineShell","systemBars","locationTracking"));
                     if(DEV_TOOLS){capabilities.add("shake");capabilities.add("screenshot");}
                     respond(reply,id,new JSONObject().put("bridgeVersion",1).put("platform","android").put("version",BuildConfig.VERSION_NAME).put("environment",BuildConfig.FLAVOR).put("capabilities",new org.json.JSONArray(capabilities)),null);break;
                 }
@@ -351,6 +358,9 @@ public class MainActivity extends ComponentActivity {
                     withPhotosPermission(()->offline("photoLibrarySave",source,requestId,reply,true),()->respond(reply,requestId,null,"photos_permission_denied"));
                     break;
                 }
+                case "locationTracking.status": case "locationTracking.start": case "locationTracking.stop":location(method,payload,id,reply);break;
+                case "locationTracking.requestPermission":requestLocation(payload.optString("level","foreground"),id,reply);break;
+                case "locationTracking.openSettings":respond(reply,id,locationSettings(payload.optString("target","app")),null);break;
                 default:respond(reply,id,null,"unsupported");
             }
         }catch(Exception e){respond(reply,id,null,"invalid_request");}
@@ -373,6 +383,66 @@ public class MainActivity extends ComponentActivity {
             final Object value=result;final String code=error;
             runOnUiThread(()->respond(reply,id,value,code));
         });
+    }
+    private void location(String method,JSONObject payload,String id,JavaScriptReplyProxy reply){
+        offlineIo.execute(()->{
+            Object result=null;String error=null;
+            try{
+                switch(method){
+                    case "locationTracking.start":result=tracking.start(payload);break;
+                    case "locationTracking.stop":result=tracking.stop(payload);break;
+                    default:tracking.checkPermission();result=tracking.status();
+                }
+            }catch(OfflineUploadRules.Rejected e){error=e.code;}
+            catch(IllegalStateException e){error="storage_failed";}
+            catch(Exception e){error="invalid_request";}
+            final Object value=result;final String code=error;
+            runOnUiThread(()->respond(reply,id,value,code));
+        });
+    }
+    /**
+     * Location permission in two steps, each after an in-app disclosure (Google Play's "prominent disclosure"): while
+     * using the app (with the notification permission on Android 13+), then "Allow all the time", which Android 11+
+     * shows as its settings page. Answers the permission object; a refusal is not an error.
+     */
+    private void requestLocation(String level,String id,JavaScriptReplyProxy reply){
+        if(!level.equals("foreground")&&!level.equals("background")){respond(reply,id,null,"invalid_request");return;}
+        if(locationReply!=null){respond(reply,id,null,"permission_in_progress");return;}
+        boolean background=level.equals("background");
+        if(background&&!tracking.foregroundGranted()){respond(reply,id,null,"foreground_required");return;}
+        boolean done=background?tracking.backgroundGranted():tracking.foregroundGranted()&&!"undetermined".equals(tracking.permission().optString("notifications"));
+        if(done){offlineIo.execute(()->{tracking.checkPermission();tracking.ensureRunning();JSONObject p=tracking.permission();runOnUiThread(()->respond(reply,id,p,null));});return;}
+        locationReply=reply;locationRequestId=id;locationLevel=level;
+        String message=getString(R.string.location_disclosure_message)+(background?"\n\n"+getString(R.string.location_disclosure_background):"");
+        new AlertDialog.Builder(this).setTitle(R.string.location_disclosure_title).setMessage(message).setCancelable(false)
+            .setPositiveButton(R.string.location_disclosure_continue,(d,w)->{
+                List<String> wanted=new ArrayList<>();
+                if(background)wanted.add(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+                else{wanted.add(android.Manifest.permission.ACCESS_FINE_LOCATION);wanted.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);if(Build.VERSION.SDK_INT>=33)wanted.add(android.Manifest.permission.POST_NOTIFICATIONS);}
+                try{locationPermission.launch(wanted.toArray(new String[0]));}catch(Exception e){locationAnswered();}
+            })
+            .setNegativeButton(R.string.location_disclosure_not_now,(d,w)->locationAnswered()).show();
+    }
+    private void locationAnswered(){
+        JavaScriptReplyProxy reply=locationReply;String id=locationRequestId,level=locationLevel;
+        locationReply=null;locationRequestId=null;locationLevel=null;
+        if(reply==null)return;
+        offlineIo.execute(()->{
+            if("background".equals(level))tracking.asked("background");else{tracking.asked("foreground");if(Build.VERSION.SDK_INT>=33)tracking.asked("notifications");}
+            tracking.checkPermission();tracking.ensureRunning();
+            JSONObject p=tracking.permission();runOnUiThread(()->respond(reply,id,p,null));
+        });
+    }
+    /** `locationTracking.openSettings { target }`: the app's settings, the battery optimization list or location services. */
+    private boolean locationSettings(String target){
+        Intent intent;
+        switch(target){
+            case "battery":intent=new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);break;
+            case "location":intent=new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);break;
+            default:intent=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()));
+        }
+        try{startActivity(intent);return true;}
+        catch(Exception e){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));return true;}catch(Exception ignored){return false;}}
     }
     private static List<String> ids(JSONObject payload,boolean required) throws Exception {
         org.json.JSONArray list=payload.optJSONArray("ids");
@@ -503,7 +573,7 @@ public class MainActivity extends ComponentActivity {
     private void showMessage(String message){if(!isFinishing())Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);}
     @Override protected void onPause(){super.onPause();stopShake();if(nativeCamera!=null)nativeCamera.stopRecording();if(web!=null)web.onPause();CookieManager.getInstance().flush();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(uploads!=null)offlineIo.execute(uploads::sessionChanged);startShake();}
+    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(uploads!=null)offlineIo.execute(uploads::sessionChanged);if(tracking!=null)offlineIo.execute(tracking::sessionChanged);startShake();}
 
     /** Development builds: listen for a shake while the app is in front and tell the page (fm:native:shake). */
     private void startShake(){

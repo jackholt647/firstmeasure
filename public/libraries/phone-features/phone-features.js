@@ -13,7 +13,7 @@
     const bridge=transport();if(!bridge)return Promise.reject(Object.assign(new Error('This feature requires the mobile app.'),{code:'unsupported'}));
     const id=String(++sequence);
     return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{pending.delete(id);reject(Object.assign(new Error('The phone action timed out.'),{code:'timeout'}));},method==='cameraRecord'?180000:method==='cameraOpen'||method==='offlineUploads.enqueue'||method==='photoLibrarySave'?120000:30000);
+      const timer=setTimeout(()=>{pending.delete(id);reject(Object.assign(new Error('The phone action timed out.'),{code:'timeout'}));},method==='cameraRecord'?180000:method==='cameraOpen'||method==='offlineUploads.enqueue'||method==='photoLibrarySave'||method==='locationTracking.requestPermission'?120000:30000);
       pending.set(id,{resolve,reject,timer});
       try{bridge.postMessage(JSON.stringify({version:1,id,method,payload}));}catch(error){clearTimeout(timer);pending.delete(id);reject(error);}
     });
@@ -129,6 +129,22 @@
   });
   // An add-only copy in the camera roll. Nothing is saved there unless a page calls this (or enqueues with saveToPhotos).
   const saveToPhotoLibrary=(source={})=>native('photoLibrarySave','photoLibrarySave',source.cameraToken?{cameraToken:source.cameraToken}:{put:source.put,contentType:source.contentType,fileName:source.fileName});
+  // Location tracking while clocked in (native/firstmate/README.md, "Location tracking"): the host samples the phone's
+  // location in the background between start and stop and sends it to the server itself, also after the app is closed.
+  // The page (libraries/assignee-tracking) makes it match the server's answer; browsers never track.
+  const LEVELS=['foreground','background'],TARGETS=['app','battery','location'];
+  const locationTracking=Object.freeze({
+    available:()=>supports('locationTracking'),
+    status:()=>native('locationTracking','locationTracking.status',{}),
+    start({shiftId,orgId,userId,uploadUrl:url,sampling,csrfCookie}={}){
+      if(![shiftId,orgId,userId,csrfCookie].every(value=>typeof value==='string'&&value))return Promise.reject(Object.assign(new Error('Invalid tracking request.'),{code:'invalid_request'}));
+      let target;try{target=uploadUrl(url);}catch(error){return Promise.reject(error);}
+      return native('locationTracking','locationTracking.start',{shiftId,orgId,userId,uploadUrl:target,sampling:sampling&&typeof sampling==='object'?sampling:{},csrfCookie});
+    },
+    stop:shiftId=>native('locationTracking','locationTracking.stop',shiftId?{shiftId}:{}),
+    requestPermission:(level='foreground')=>LEVELS.includes(level)?native('locationTracking','locationTracking.requestPermission',{level}):Promise.reject(Object.assign(new Error('Invalid permission level.'),{code:'invalid_request'})),
+    openSettings:(target='app')=>native('locationTracking','locationTracking.openSettings',{target:TARGETS.includes(target)?target:'app'})
+  });
   // Development builds (native/firstmate/README.md, "Development tools"): the web view as it is on screen, as a JPEG.
   async function screenshot(){
     const shot=await native('screenshot','screenshot',{});
@@ -155,7 +171,7 @@
     try{if(owner&&owner!==root)owner.addEventListener('pagehide',release);}catch{}
     return release;
   }
-  root.PhoneFeatures=Object.freeze({version:1,screenshot,darkSystemBars,ready,isNative:()=>!!transport(),info:()=>info,supports,offlineUploads,saveToPhotoLibrary,pickFiles,capturePhoto:()=>pickFiles({source:'camera'}),share,download,saveFile,camera,
+  root.PhoneFeatures=Object.freeze({version:1,screenshot,darkSystemBars,ready,isNative:()=>!!transport(),info:()=>info,supports,offlineUploads,locationTracking,saveToPhotoLibrary,pickFiles,capturePhoto:()=>pickFiles({source:'camera'}),share,download,saveFile,camera,
     haptic:()=>transport()?request('haptic'):Promise.resolve(),openSettings:()=>request('settings'),authenticate:()=>request('authenticate'),
     pushStatus:()=>request('pushStatus'),pushRegister:()=>request('pushRegister'),pushUnregister:()=>request('pushUnregister')});
 })(window);

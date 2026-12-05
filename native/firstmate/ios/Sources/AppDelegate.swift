@@ -17,6 +17,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         self.window = window
         // Continue uploads that were waiting; the web view (and its cookies) exists from here on.
         OfflineUploader.shared.start()
+        // A shift still open continues; also when iOS relaunched the app for a location event (launch option .location).
+        LocationTracker.shared.start()
         if let notification = options?[.remoteNotification] as? [String: Any], let id = notification["notification_id"] as? String {
             (window.rootViewController as? PortalController)?.openNotification(id)
         }
@@ -24,7 +26,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     }
     /// The system relaunched the app in the background because uploads finished while it was closed.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        OfflineUploader.shared.handleEvents(completion: completionHandler)
+        if identifier.hasSuffix(".location-uploads") { LocationTracker.shared.handleEvents(completion: completionHandler) }
+        else { OfflineUploader.shared.handleEvents(completion: completionHandler) }
     }
     func registerPush(_ callback: @escaping (String?) -> Void) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { [weak self] granted, _ in

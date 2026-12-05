@@ -128,3 +128,26 @@ test('an upload is queued on the host only for this application under /v1/',asyn
   const file=f.api.saveToPhotoLibrary({put:'fmo1-a',contentType:'image/jpeg',fileName:'roof.jpg'});call=await next(f,7);assert.deepEqual(call.payload,{put:'fmo1-a',contentType:'image/jpeg',fileName:'roof.jpg'});
   f.reply(call.id,null,{code:'photos_permission_denied',message:'Denied'});await assert.rejects(file,{code:'photos_permission_denied'});
 });
+
+// Location tracking while clocked in (native/firstmate/README.md, "Location tracking").
+test('location tracking is refused without its capability and never reaches an older app',async()=>{
+  const desktop=fixture();assert.equal(desktop.api.locationTracking.available(),false);await assert.rejects(desktop.api.locationTracking.status(),{code:'unsupported'});
+  const old=await nativeFixture(['offlineUploads']);assert.equal(old.api.locationTracking.available(),false);
+  await assert.rejects(old.api.locationTracking.start({shiftId:'s',orgId:'o',userId:'u',uploadUrl:'/v1/x/location-points',csrfCookie:'c'}),{code:'unsupported'});
+  await assert.rejects(old.api.locationTracking.stop(),{code:'unsupported'});
+  assert.equal(old.sent.length,1,'an older app receives no method it does not know');
+});
+test('location tracking calls use the version-1 envelope and keep uploads on this origin',async()=>{
+  const f=await nativeFixture(['locationTracking']);assert.equal(f.api.locationTracking.available(),true);
+  const started=f.api.locationTracking.start({shiftId:'time_shift_1',orgId:'org_1',userId:'u1',uploadUrl:'/v1/workforce/organizations/org_1/crew/me/location-points',sampling:{moving_interval_s:15},csrfCookie:'fm_platform_session_csrf'});
+  const call=await next(f,1);assert.equal(call.version,1);assert.equal(call.method,'locationTracking.start');
+  assert.equal(call.payload.uploadUrl,'https://dev.1m8.ai/v1/workforce/organizations/org_1/crew/me/location-points');assert.deepEqual(call.payload.sampling,{moving_interval_s:15});
+  f.reply(call.id,{recording:true,queued:0});assert.equal((await started).recording,true);
+  await assert.rejects(f.api.locationTracking.start({shiftId:'s',orgId:'o',userId:'u',uploadUrl:'https://evil.test/v1/x',csrfCookie:'c'}),{code:'untrusted_url'});
+  await assert.rejects(f.api.locationTracking.start({shiftId:'s',orgId:'o',uploadUrl:'/v1/x',csrfCookie:'c'}),{code:'invalid_request'});
+  await assert.rejects(f.api.locationTracking.requestPermission('always'),{code:'invalid_request'});
+  assert.equal(f.sent.length,2,'refused requests never reach the host');
+  const stop=f.api.locationTracking.stop('time_shift_1');const stopCall=await next(f,2);assert.deepEqual(stopCall.payload,{shiftId:'time_shift_1'});f.reply(stopCall.id,{recording:false});await stop;
+  const asked=f.api.locationTracking.requestPermission('background');const ask=await next(f,3);assert.deepEqual(ask.payload,{level:'background'});f.reply(ask.id,{foreground:'granted',background:'granted'});assert.equal((await asked).background,'granted');
+  const settings=f.api.locationTracking.openSettings('nowhere');const open=await next(f,4);assert.deepEqual(open.payload,{target:'app'});f.reply(open.id,true);await settings;
+});
