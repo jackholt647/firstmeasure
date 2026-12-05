@@ -53,10 +53,13 @@
       entry_id: text(s.entry_id || source.entry_id), node_id: text(s.node_id || source.node_id), name: text(s.name || source.name || source.contact_name), flow_id: text(source.flow_id) };
   };
   const subjectOf = (subject) => runner()?.subjectOfRow?.(subject) || null;
-  function scopeTitle(scope, action, ui){
+  const KIND_NAME = { call: () => L('kind_call', 'Call list'), mixed: () => L('kind_mixed', 'Worklist'), flow: () => L('kind_flow', 'List') };
+  /** What the set is called: the stage or view it came from, else the action, else the kind of list. */
+  function scopeTitle(scope, action, ui, kind = 'mixed'){
     const s = obj(scope);
-    return text(s.title || s.stage_title || obj(s.view).name || s.name) || text(ui?.label?.(action?.label) || action?.label) || term('crm.worklist', 'Worklist');
+    return text(s.title || s.stage_title || obj(s.view).name || s.name) || text(ui?.label?.(action?.label) || action?.label) || KIND_NAME[kind]();
   }
+  const datedName = (name) => L('list_name_dated', '{name} · {date}', { name, date: today() });
 
   // ---- worklist: work the set now ---------------------------------------------------------------------------
   async function worklist({ subjects, scope, orgId, context, ui, action }){
@@ -78,31 +81,27 @@
       Promise.resolve(root.FirstMateFlows?.api?.('/flows')).then((r) => arr(r?.flows).filter((f) => text(f.kind) === 'call' && Number(f.published_version) > 0), () => [])
     ]);
     return new Promise((resolve) => {
-      const form = { target: existing.length ? '' : 'new', name: `${scopeTitle(scope, null, ui)} · ${today()}`, who: 'me', flow_id: '' };
+      const form = { target: existing.length ? '' : 'new', name: datedName(scopeTitle(scope, null, ui, 'call')), who: 'me', flow_id: '' };
       let result = false, busy = false, el = null;
       const draw = () => {
         const adding = form.target && form.target !== 'new';
-        el.innerHTML = `<div class="flr-form">
-          <h5>${esc(term('crm.call_list', 'Call list'))}</h5>
-          <p>${esc(picked.length === 1 ? L('call_list_one', '1 to put on a call list.') : L('call_list_many', '{n} to put on a call list.', { n: picked.length }))}</p>
-          <label><span>${esc(L('which_list', 'Which list'))}</span><select data-fl-target>
+        el.innerHTML = `<h5>${esc(term('crm.call_list', 'Call list'))}</h5>
+          <p class="fla-note">${esc(picked.length === 1 ? L('call_list_one', '1 to put on a call list.') : L('call_list_many', '{n} to put on a call list.', { n: picked.length }))}</p>
+          <div class="fla-row"><label for="fl-target">${esc(L('which_list_short', 'List'))}</label><select id="fl-target" data-fl-target>
             <option value="new" ${form.target === 'new' ? 'selected' : ''}>${esc(L('new_list', 'A new list'))}</option>
             ${existing.map((l) => `<option value="${esc(l.key)}" ${form.target === l.key ? 'selected' : ''}>${esc(l.title)} (${Number(obj(l.counts).pending || 0)})</option>`).join('')}
-          </select></label>
-          ${adding ? '' : `<label><span>${esc(L('list_name', 'Name'))}</span><input type="text" data-fl-name maxlength="160" value="${esc(form.name)}"></label>
-          <label><span>${esc(L('who_works_it', 'Who works it'))}</span><select data-fl-who><option value="me" ${form.who === 'me' ? 'selected' : ''}>${esc(L('who_me', 'Me'))}</option><option value="everyone" ${form.who === 'everyone' ? 'selected' : ''}>${esc(L('who_everyone', 'Anyone who makes calls'))}</option></select></label>
-          ${flows.length ? `<label><span>${esc(L('call_script', 'Call script'))}</span><select data-fl-flow><option value="">${esc(L('no_script', 'No script'))}</option>${flows.map((f) => `<option value="${esc(f.id)}" ${form.flow_id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : ''}`}
-          <div class="flr-actions"><button type="button" data-fl-cancel>${esc(L('cancel', 'Cancel'))}</button><button type="button" class="primary" data-fl-go ${busy || (!adding && !text(form.name)) ? 'disabled' : ''}>${esc(adding ? L('add_n', 'Add {n}', { n: picked.length }) : L('make_list', 'Make the list'))}</button></div>
-        </div>`;
+          </select></div>
+          ${adding ? '' : `<div class="fla-row"><label for="fl-name">${esc(L('list_name', 'Name'))}</label><input type="text" id="fl-name" data-fl-name maxlength="160" value="${esc(form.name)}"></div>
+          <div class="fla-row"><label for="fl-who">${esc(L('who_works_short', 'Worked by'))}</label><select id="fl-who" data-fl-who><option value="me" ${form.who === 'me' ? 'selected' : ''}>${esc(L('who_me', 'Me'))}</option><option value="everyone" ${form.who === 'everyone' ? 'selected' : ''}>${esc(L('who_everyone', 'Anyone who makes calls'))}</option></select></div>
+          ${flows.length ? `<div class="fla-row"><label for="fl-flow">${esc(L('call_script_short', 'Script'))}</label><select id="fl-flow" data-fl-flow><option value="">${esc(L('no_script', 'No script'))}</option>${flows.map((f) => `<option value="${esc(f.id)}" ${form.flow_id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div>` : ''}`}
+          <div class="fla-foot"><button type="button" class="fla-btn fla-small" data-fl-cancel>${esc(L('cancel', 'Cancel'))}</button><button type="button" class="fla-btn fla-small fla-primary" data-fl-go ${busy || (!adding && !text(form.name)) ? 'disabled' : ''}>${esc(adding ? L('add_n', 'Add {n}', { n: picked.length }) : L('make_list', 'Make the list'))}</button></div>`;
       };
       const drawDone = (made) => {
         const left = Number(made.left_out || 0), already = Number(made.existing || 0);
-        el.innerHTML = `<div class="flr-form">
-          <h5>${esc(made.list.title)}</h5>
-          <p>${esc(L('list_added', '{n} added.', { n: made.added }))}${already ? ` ${esc(L('list_already', '{n} were already on it.', { n: already }))}` : ''}${left ? ` ${esc(L('list_left_out', '{n} left out: you cannot see them.', { n: left }))}` : ''}</p>
-          <p class="flr-note">${esc(L('call_list_where', 'It is in the Calls tab, and under Lists in the CRM’s views menu.'))}</p>
-          <div class="flr-actions"><button type="button" data-fl-cancel>${esc(L('later', 'Later'))}</button><button type="button" class="primary" data-fl-start>${esc(L('start_working', 'Start working it'))}</button></div>
-        </div>`;
+        el.innerHTML = `<h5>${esc(made.list.title)}</h5>
+          <p class="fla-note" data-fl-added>${esc(L('list_added', '{n} added.', { n: made.added }))}${already ? ` ${esc(L('list_already', '{n} were already on it.', { n: already }))}` : ''}${left ? ` ${esc(L('list_left_out', '{n} left out: you cannot see them.', { n: left }))}` : ''}</p>
+          <p class="fla-note">${esc(L('call_list_where', 'It is in the Calls tab, and under Lists in the CRM’s views menu.'))}</p>
+          <div class="fla-foot"><button type="button" class="fla-btn fla-small" data-fl-cancel>${esc(L('later', 'Later'))}</button><button type="button" class="fla-btn fla-small fla-primary" data-fl-start>${esc(L('start_working', 'Start working it'))}</button></div>`;
         el.querySelector('[data-fl-start]').addEventListener('click', () => { ui.close(); openList(made.list, { orgId: org }); });
       };
       el = ui.popover(anchor, '', { width: 340, alignRight: true, label: term('crm.call_list', 'Call list'), onClose: () => resolve(result) });
@@ -142,7 +141,7 @@
     if (!yes) return false;
     ui?.close?.();
     let made;
-    try { made = await api().create(org, { title: `${label} · ${scopeTitle(scope, null, null)} · ${today()}`.replace(' ·  · ', ' · '), list_kind: 'flow', flow_id: flowId, subjects: picked, origin: originOf(scope, action) }); }
+    try { made = await api().create(org, { title: datedName(text(obj(scope).title || obj(scope).stage_title || obj(obj(scope).view).name) ? L('flow_list_name', '{flow} · {from}', { flow: label, from: scopeTitle(scope, null, null, 'flow') }) : label), list_kind: 'flow', flow_id: flowId, subjects: picked, origin: originOf(scope, action) }); }
     catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); return false; }
     if (made.left_out) toast(L('list_left_out', '{n} left out: you cannot see them.', { n: made.left_out }), false);
     if (!made.added && !made.existing) return false;

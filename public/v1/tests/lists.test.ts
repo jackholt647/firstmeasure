@@ -239,7 +239,10 @@ test("people make and work lists: access, results, a flow list that resumes, aut
   assert.deepEqual([contactOnly.subject_type, contactOnly.contact_id, contactOnly.project_id], ["contact", "contact_x", ""]);
   await assert.rejects(async () => registry.workAutomation("lists.add.v1")!(workContext(leads[2]!), { list: { key: "x", list_kind: "nope" } }), /one of/);
   assert.equal(((await registry.workAutomation("lists.remove.v1")!(workContext(leads[2]!), { list_key: "production_check" })) as any).removed, 1);
-  assert.equal(((await registry.workAutomation("lists.remove.v1")!(workContext(leads[2]!), {})) as any).removed, 1, "no list named: every list");
+  // With no list named it comes off every list it is still on (the daily list, and any a person put it on).
+  assert.ok(((await registry.workAutomation("lists.remove.v1")!(workContext(leads[2]!), {})) as any).removed >= 1, "no list named: every list");
+  assert.equal((await store.readListWithCounts(orgId, addedByRule.list_key))!.counts.pending, 0);
+  assert.equal(((await registry.workAutomation("lists.remove.v1")!(workContext(leads[2]!), {})) as any).removed, 0, "nothing is left to remove");
   // The older call list automation still works, on a call list.
   const legacy = await registry.workAutomation("crm.callLists.add.v1")!(workContext(leads[1]!), { list: { key: "new_customers", title: "New customers" } }) as any;
   assert.equal((await store.readListWithCounts(orgId, legacy.list_key))!.list_kind, "call");
