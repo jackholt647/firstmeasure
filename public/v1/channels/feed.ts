@@ -12,7 +12,7 @@ import { readEventRecord, listEventRecords } from "../work/storage.js";
 import { grantFeedRoot } from "./feed-access.js";
 import * as store from "./storage.js";
 import * as channels from "./service.js";
-import { postMessageSchema, reactionSchema, editMessageSchema, giphyMessageSchema, polishDraftSchema } from "./schemas.js";
+import { postMessageSchema, reactionSchema, feedEditMessageSchema, giphyMessageSchema, polishDraftSchema } from "./schemas.js";
 import { polishDraft } from '../platform/draft-polish.js';
 import {canAccessDepartmentResource,canUseScopedPermission,hasResourcePermission,matchesDepartmentFilter,relevantDepartmentContext} from '../workforce/department-access.js';
 import { canManageFeed, canViewAllFeedDepartments, canViewFeedActivity, feedDepartmentContext, matchesFeedDepartment } from "./feed-permissions.js";
@@ -184,6 +184,16 @@ export async function createFeedComment(ctx:PlatformAuthContext,messageId:string
   let parentId=root.id,replyTo:Obj|undefined;
   if(body.parent_id && body.parent_id!==root.id){const {row,root:replyRoot}=await authorizedRoot(ctx,body.parent_id);if(replyRoot.id!==root.id || !row.parent_id || row.deleted_at)throw forbidden("feed_reply_denied","This comment is not in this post.");parentId=row.id;replyTo={id:row.id,author_name:(await channels.userDirectory(ctx.orgId)).get(row.author_id)?.name || "Someone"};}
   return channels.postMessage(ctx,root.channel_id,{text:body.text,content:body.content,client_msg_id:body.client_msg_id,parent_id:parentId,attachment_ids:body.attachment_ids,metadata:{...(body.metadata.giphy?{giphy:body.metadata.giphy}:{}),...(body.metadata.audio_note?{audio_note:body.metadata.audio_note}:{}),...(replyTo?{feed_reply_to:replyTo}:{})}});
+}
+// GP-543: an edit keeps what it does not name; a GIF, audio note or attachment can be added, swapped or removed, but the
+// comment cannot end up empty.
+export async function editFeedMessage(ctx:PlatformAuthContext,messageId:string,row:Obj,input:unknown) {
+  const body=feedEditMessageSchema.parse(input ?? {}),metadata:Obj={};
+  for(const key of ["giphy","audio_note"] as const)if(body.metadata[key]!==undefined)metadata[key]=body.metadata[key];
+  const gif=metadata.giphy!==undefined ? metadata.giphy : obj(row.metadata).giphy;
+  const attachments=body.attachment_ids ?? (await store.listAttachmentsForMessages([messageId])).get(messageId)?.map(attachment=>attachment.id) ?? [];
+  if(!body.text.trim() && !gif && !attachments.length)throw badRequest("message_empty","A comment needs text, a GIF or an attachment.");
+  return channels.editMessage(ctx,messageId,{text:body.text,content:body.content,content_schema_version:body.content_schema_version,mention_users:body.mention_users,attachment_ids:body.attachment_ids,metadata_changes:metadata});
 }
 export async function reactFeedMessage(ctx:PlatformAuthContext,messageId:string,input:unknown) {
   await feedActionAccess(ctx,"react_feed");await authorizedRoot(ctx,messageId);const body=reactionSchema.parse(input);
@@ -373,7 +383,7 @@ export function registerFeedRoutes(app:FastifyInstance) {
     const ctx=await auth(request,true);requirePermission(ctx,"view_feed_posts");requirePermission(ctx,"comment_feed");
     const id=str((request.params as Obj).messageId),{row}=await authorizedRoot(ctx,id);
     if (!row.parent_id && row.metadata.feed_manual !== true) throw forbidden("feed_post_immutable","Automated posts cannot be edited.");
-    return {ok:true,message:await channels.editMessage(ctx,id,editMessageSchema.parse(request.body))};
+    return {ok:true,message:await editFeedMessage(ctx,id,row,request.body)};
   });
   app.delete(prefix+"/messages/:messageId",async request=>{
     const ctx=await auth(request,true);requirePermission(ctx,"view_feed_posts");
