@@ -93,10 +93,72 @@ test("focusing a slot item goes to the slot's app; an undeclared slot is refused
   assert.equal((await tool.execute(run(), { target: { focus: { slot: "no.such.slot" } } }) as any).reason, "unknown_slot");
 });
 
-test("at most three navigations per reply", async () => {
+// GP-558: navigation is a route. Several places are one render (one "Go there"), with no limit on tab changes; a
+// route walks (at least 1 s between clicks, played by the page) unless told to jump, and a step may ask for a wait.
+test("a route of several places is one render that walks, with the waits asked for", async () => {
   const turn = run();
-  for (let index = 0; index < 3; index += 1) await tool.execute(turn, { target: { app: "contacts" } });
-  assert.equal((await tool.execute(turn, { target: { app: "contacts" } }) as any).reason, "too_many");
+  const result = await tool.execute(turn, { steps: [
+    { target: { app: "Scheduling" }, wait_ms: 3000 },
+    { target: { app: "contacts" } },
+    { target: { app: "My Projects" }, wait_ms: 999999 },
+    { target: { app: "scheduling" } },
+    { target: { app: "contacts" } }
+  ] }) as any;
+  assert.equal(result.status, "will_play");
+  assert.deepEqual(result.route, { steps: 5, pace: "walk" });
+  assert.match(result.plan[0], /^step 1: minimize the open project window/);
+  const renders = navigationRenders(turn);
+  assert.equal(renders.length, 1);
+  const steps = renders[0]!.steps as any[];
+  assert.deepEqual(steps.map((step) => step.target.app || step.target.tab), ["scheduling", "contacts", "viewer", "scheduling", "contacts"]);
+  assert.equal(steps[0].wait_ms, 3000);
+  assert.equal(steps[2].wait_ms, 60000);
+  assert.equal(steps[1].wait_ms, undefined);
+  assert.equal(renders[0]!.pace, "walk");
+  assert.deepEqual(renders[0]!.target, steps[4].target);
+});
+
+test("separate calls in one reply join one route that walks; one place goes straight there unless told", async () => {
+  const turn = run();
+  for (const app of ["Financials", "scheduling", "contacts", "viewer", "scheduling"].slice(1)) {
+    const result = await tool.execute(turn, { target: { app } }) as any;
+    assert.equal(result.status, "will_play");
+  }
+  const renders = navigationRenders(turn);
+  assert.equal(renders.length, 1);
+  assert.equal((renders[0]!.steps as any[]).length, 4);
+  assert.equal(renders[0]!.pace, "walk");
+  const one = run();
+  await tool.execute(one, { target: { app: "scheduling" } });
+  assert.equal(navigationRenders(one)[0]!.pace, "jump");
+  const told = run();
+  await tool.execute(told, { target: { app: "scheduling" }, pace: "walk" });
+  assert.equal(navigationRenders(told)[0]!.pace, "walk");
+  const jump = run();
+  await tool.execute(jump, { steps: [{ target: { app: "scheduling" } }, { target: { app: "contacts" } }], pace: "jump" });
+  assert.equal(navigationRenders(jump)[0]!.pace, "jump");
+});
+
+test("a route's steps are checked from where the earlier steps leave the person; a bad step adds nothing", async () => {
+  // Another app minimizes the project, so a bare tab after it has no project open.
+  const turn = run();
+  const result = await tool.execute(turn, { steps: [{ target: { app: "scheduling" } }, { target: { tab: "photos" } }] }) as any;
+  assert.equal(result.reason, "no_project_open");
+  assert.equal(result.step, 2);
+  assert.equal(navigationRenders(turn).length, 0);
+  // Tabs of the open project in a row are fine; a tab it lacks is refused at its step.
+  assert.equal((await tool.execute(run(), { steps: [{ target: { tab: "photos" } }, { target: { tab: "materials" }, wait_ms: 2000 }, { target: { tray: "notes" } }] }) as any).status, "will_play");
+  assert.equal((await tool.execute(run(), { steps: [{ target: { tab: "photos" } }, { target: { tab: "payroll" } }] }) as any).reason, "tab_unavailable");
+  // A later call continues from where the route so far ends.
+  const later = run();
+  await tool.execute(later, { target: { app: "scheduling" } });
+  assert.equal((await tool.execute(later, { target: { tab: "photos" } }) as any).reason, "no_project_open");
+});
+
+test("there is no small cap on navigations per reply", async () => {
+  const turn = run();
+  for (let index = 0; index < 12; index += 1) assert.equal((await tool.execute(turn, { target: { app: index % 2 ? "contacts" : "scheduling" } }) as any).status, "will_play");
+  assert.equal((navigationRenders(turn)[0]!.steps as any[]).length, 12);
 });
 
 test("the page's snapshot is bounded and never fails a turn", () => {
