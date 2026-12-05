@@ -442,7 +442,8 @@ export function canManageSandboxOrgFlags(input: AppFlagActor) {
   const organization = asObject(input.organization);
   const organizationMetadata = asObject(organization.metadata);
   const sessionMetadata = asObject(asObject(input.session).metadata);
-  const sandboxSession = ["signup_sandbox_instance", "signup_sandbox_admin_jump"].includes(cleanText(sessionMetadata.source))
+  // Signed in by the sandbox itself, the admin jump, or the Signup Suite's Open (GP-555: Suite-opened orgs could not pin apps).
+  const sandboxSession = ["signup_sandbox_instance", "signup_sandbox_admin_jump", "signup_suite_open"].includes(cleanText(sessionMetadata.source))
     && cleanText(sessionMetadata.sandbox_instance_id)
     && sessionMetadata.sandbox_instance_id === organizationMetadata.sandbox_instance_id;
   return !env.isProduction && Boolean(sandboxSession) && organization.id === input.orgId

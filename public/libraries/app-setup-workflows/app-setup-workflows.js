@@ -672,11 +672,20 @@
     // It is a launch point (`feedback.setup`): the guided setup, or the agent that sets feedback up with you (flow
     // feedback_setup); on development the selector shows both. Played before, the point is asked here, since a replay
     // skips it.
-    setup.register('apps.feedback', async () => {
+    setup.register('apps.feedback', async (context = {}) => {
       try {
         const guides = window.FirstMateGuides;
         if (typeof guides?.play !== 'function') throw new Error('Guided setups are not loaded on this page.');
-        if (status('apps.feedback') !== 'complete') return await guides.play('feedback.setup');
+        if (status('apps.feedback') !== 'complete') {
+          const outcome = await guides.play('feedback.setup');
+          // Played before (finished or skipped) without its answers applied, it shows nothing (GP-555): opening the app
+          // from the apps menu opens it, and asking for its setup plays it again below.
+          if (outcome?.status !== 'done') return outcome;
+          if (context.mode === 'launch') {
+            window.Portal.tabs?.activateTab?.(clean(context.entry?.tabId) || 'feedback', false, { history:'push', source:'feedback-app-setup' });
+            return { status:'opened' };
+          }
+        }
         const launch = window.FirstMateFlowLaunch, orgId = appContext().orgId;
         const guided = { id:'guided', kind:'guided_setup', experience_id:'feedback.setup', label:'Set up customer feedback', icon:'fa-list-check', steps:3 };
         const pick = launch?.choose ? await launch.choose('feedback.setup', { orgId, candidates:[guided], context:{ title:guided.label } }).catch(() => guided) : guided;
