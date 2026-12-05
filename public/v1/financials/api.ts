@@ -13,6 +13,8 @@ const querySchema = z.object({
   cursor: z.string().optional(),
   clearing_hours: z.coerce.number().int().min(0).max(336).optional(),
   opening_balance_cents: z.coerce.number().int().optional(),
+  // GP-551: the person's own date, where cash flow stops being actual and starts being projected.
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   // GP-113: the header filters.
   q: z.string().max(200).optional(),
   status: z.enum(["open", "closed", "all"]).optional(),
@@ -63,6 +65,7 @@ function readOptions(request: FastifyRequest, options: { cashFlow?: boolean } = 
     cursor: cleanText(query.cursor),
     clearingHours: query.clearing_hours,
     openingBalance: query.opening_balance_cents,
+    today: query.today,
     search: cleanText(query.q),
     status: query.status || "",
     schedule: query.schedule || "",

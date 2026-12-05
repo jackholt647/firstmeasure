@@ -56,6 +56,28 @@ test('cash-flow chart separates available, expected, and safe-to-spend cash', as
   assert.match(app, /tabindex=\"0\"/);
 });
 
+test('cash flow is actual up to a Today line and projected after it, and says what the projection is based on (GP-551)', async () => {
+  const app = await readFile(appUrl, 'utf8');
+  // The person's own date goes to the server, which marks each day actual, today or projected.
+  assert.match(app, /today:dateKey\(new Date\(\)\)/);
+  assert.match(app, /phase:clean\(item\.phase\)/);
+  // Cash in the bank is drawn up to today; projected cash and safe to spend from today on, over a shaded zone.
+  assert.match(app, /function cashTimeline\(series\)/);
+  assert.match(app, /path\('available', actualIndexes\)/);
+  assert.match(app, /path\('safe', projectedIndexes\)/);
+  assert.match(app, /class="fn-today-line"/);
+  assert.match(app, /class="fn-projected-zone"/);
+  // The list has a Today divider, rows say Cleared / Overdue / Scheduled ..., and the card says what dates it uses.
+  assert.match(app, /data-fn-tx-divider/);
+  assert.match(app, /overdue:\{ label:/);
+  assert.match(app, /class="fn-cash-basis"/);
+  assert.match(app, /payment_schedule:\{ label:/);
+  assert.match(app, /payroll_schedule:\{ label:/);
+  // The tiles read the figures as of today, not the last day of the period.
+  assert.match(app, /totals\.period_phase/);
+  assert.match(app, /totals\.projected_in_cents/);
+});
+
 test('chart points have a hover area wider than the dot, and Payouts cards never clip their rows (GP-534)', async () => {
   const app = await readFile(appUrl, 'utf8');
   // Each point is a group: a transparent hit circle (at least 9 units) around the visible dot.
