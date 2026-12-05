@@ -1007,6 +1007,13 @@
       .prs-work-chip.timed .prs-title{padding-right:0}
       .prs-work-chip.timed .prs-time,.prs-work-chip.timed .prs-project-title,.prs-work-chip.timed .prs-address{padding-right:0}
       .prs-work-chip.timed .prs-assignee{display:flex;justify-self:stretch;width:max-content;max-width:calc(100% - 24px);margin-top:3px;padding-left:0}
+      /* A tall item's title, time and who is on it follow the grid while its
+       * top is scrolled under the sticky day header and all-day band, and stop
+       * at the item's bottom (GP-548). Clip, not hidden: a hidden chip is a
+       * scroll container and its header would stick to the chip. */
+      .prs-work-chip.timed.sticky-head:not(.has-confirm){overflow:hidden;overflow:clip}
+      .prs-chip-head{display:block;position:sticky;top:calc(var(--prs-timed-sticky-top,0px) + 4px);min-width:0}
+      .prs-work-chip.timed.prs-short .prs-chip-head{display:contents}
       .prs-chip-view{position:absolute;right:19px;bottom:4px;width:22px;height:18px;color:#475467;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;z-index:24;line-height:1;border-radius:6px}
       .prs-chip-view:hover{background:rgba(255,255,255,.70);color:#101828}
       .prs-event-lock{position:static;z-index:26;width:14px;height:14px;border:0;border-radius:3px;background:transparent;color:#667085;display:flex;align-items:center;justify-content:center;justify-self:end;padding:0;cursor:pointer;font-size:8px;line-height:1;box-shadow:none}
@@ -1302,7 +1309,7 @@
       .prs-roster-line:has(>.prs-roster:empty){display:none}
       .prs-roster-faces{display:inline-flex;align-items:center;flex:none;cursor:help}
       .prs-roster-face{display:inline-grid;place-items:center;box-sizing:border-box;width:15px;height:15px;margin-left:-5px;border-radius:50%;background:hsl(var(--prs-face-hue,210) 55% 46%);box-shadow:0 0 0 1.5px #fff;color:#fff;font-size:7px;font-weight:800;line-height:1;letter-spacing:-.02em;font-style:normal}
-      .prs-roster-face:first-child{margin-left:0}
+      .prs-roster-face:first-of-type{margin-left:0}
       .prs-roster-face.party{border-radius:4px;background:#64748b}
       .prs-roster-count{margin-left:3px;color:currentColor;opacity:.78;font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
       .prs-roster-warning{display:inline-flex;align-items:center;gap:2px;flex:none;padding:0 3px;height:14px;border-radius:7px;background:#fef3c7;color:#b45309;font-size:9px;font-weight:850;cursor:help}
@@ -2502,7 +2509,7 @@
     onChange(listener){ if (typeof listener === 'function') rosterListeners.add(listener); return () => rosterListeners.delete(listener); }
   };
 
-  function workChipHtml(item, range, { draft = false, suspended = false, preview = false, dragPreview = false, confirmable = false, mode = 'month', day = '', showDetails = true, continuation = false, tabbable = true, showTime = true, showSecondary = true, showAssignee = true, showStartHandle = true, showEndHandle = true, chipStyle = '', chipClass = '', assigneeReadOnly = false, daysEditable = false } = {}){
+  function workChipHtml(item, range, { draft = false, suspended = false, preview = false, dragPreview = false, confirmable = false, mode = 'month', day = '', showDetails = true, continuation = false, tabbable = true, showTime = true, showSecondary = true, showAssignee = true, showStartHandle = true, showEndHandle = true, chipStyle = '', chipClass = '', assigneeReadOnly = false, daysEditable = false, stickyHead = false } = {}){
     // A drag preview draws like the item it previews (drag-preview), while a
     // placement preview keeps the dashed PREVIEW treatment.
     if (dragPreview) {
@@ -2615,11 +2622,12 @@
       : '';
     const renderStartHandle = showStartHandle && !locked;
     const renderEndHandle = showEndHandle && !locked;
-    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew ? 'awaiting-crew' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${daysPill ? 'has-days' : ''} ${background ? 'is-background' : ''} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
-      <span class="prs-chip-top"><span class="prs-title">${showDetails ? `${continuationMark}${lockBadge}${requirementMarker}${rosterBadge}${materialMarker}${confirmationMarker}<span class="prs-title-text">${title}</span>${daysPill}${timed ? '' : rosterFaces}` : '&nbsp;'}</span>${timed ? '' : assigneeHtml}</span>
+    const headWrap = timed && stickyHead;
+    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${headWrap ? 'sticky-head' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew ? 'awaiting-crew' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${daysPill ? 'has-days' : ''} ${background ? 'is-background' : ''} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
+      ${headWrap ? '<span class="prs-chip-head">' : ''}<span class="prs-chip-top"><span class="prs-title">${showDetails ? `${continuationMark}${lockBadge}${requirementMarker}${rosterBadge}${materialMarker}${confirmationMarker}<span class="prs-title-text">${title}</span>${daysPill}${timed ? '' : rosterFaces}` : '&nbsp;'}</span>${timed ? '' : assigneeHtml}</span>
       ${showDetails && bottomLabel ? `<span class="prs-chip-bottom"><span class="${projectTitle ? 'prs-project-title' : 'prs-time'}">${esc(bottomLabel)}</span>${lockControl}</span>` : ''}
       ${timed ? assigneeHtml : ''}
-      ${timed && rosterFaces ? `<span class="prs-roster-line">${rosterFaces}</span>` : ''}
+      ${timed && rosterFaces ? `<span class="prs-roster-line">${rosterFaces}</span>` : ''}${headWrap ? '</span>' : ''}
       ${!bottomLabel && lockControl ? `<span class="prs-chip-lock-only">${lockControl}</span>` : ''}
       ${draft && confirmable ? `<button type="button" class="prs-confirm" data-prs-confirm aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bab4540ec11ac4","Confirm New Event") ?? "Confirm New Event")}"><i class="fas fa-check"></i></button>` : ''}
     </div>`;
@@ -3250,6 +3258,7 @@
                 chipStyle: geometry.style,
                 showDetails: true,
                 continuation: !beginsHere,
+                stickyHead: true,
                 showStartHandle: !continuesBefore,
                 showEndHandle: !continuesAfter
               });
@@ -3318,6 +3327,20 @@
     }
     const surfaceNode = container.querySelector('.prs-surface');
     if (surfaceNode) surfaceNode.dataset.prsViewport = viewportSignature;
+    // A timed item's sticky header stops under the day header and all-day
+    // band (GP-548). Their heights come from the host's CSS and change when
+    // the band expands, so they are measured when they resize, not on scroll.
+    if (surfaceNode && !['list','month'].includes(mode) && typeof ResizeObserver === 'function') {
+      const bands = [...surfaceNode.querySelectorAll(':scope > .prs-time-header-grid, :scope > .prs-all-day-grid')];
+      const syncStickyTop = () => {
+        const top = `${Math.round(bands.reduce((sum, band) => sum + band.offsetHeight, 0))}px`;
+        // On the mount, not the surface: a patched redraw compares the surface's attributes with its markup.
+        if (container.style.getPropertyValue('--prs-timed-sticky-top') !== top) container.style.setProperty('--prs-timed-sticky-top', top);
+      };
+      const stickyObserver = new ResizeObserver(syncStickyTop);
+      bands.forEach((band) => stickyObserver.observe(band));
+      listenerSignal?.addEventListener('abort', () => stickyObserver.disconnect(), { once:true });
+    }
     // Use the row height the host's CSS actually produced (phones: 48px), so
     // chips line up with their hours and the initial scroll lands on the
     // requested hour.
