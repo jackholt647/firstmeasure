@@ -26,6 +26,11 @@ export function leadStore(){return database??=openSqlStore({id:"lead-intake",fil
 }});}
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function identity(org:string,source:string,external:string){return `lead_delivery_${hash([org,source,external])}`;}
+/** One delivery's ledger row (state and project), by the source and external id it was received under. */
+export async function leadDeliveryRecord(org:string,source:string,external:string){
+ const row=await leadStore().prepare("SELECT state,project_id,updated_at FROM lead_deliveries WHERE id=? AND organization_id=?").get(identity(org,source,external),org);
+ return row?{state:String(row.state),project_id:String(row.project_id||""),updated_at:String(row.updated_at)}:null;
+}
 export async function leadDeliveries(org:string,options:{branchId?:string;connectionId?:string;after?:string;limit?:number}={}){
  const limit=Math.min(100,Math.max(1,options.limit||50));
  const [afterTime="",afterId=""]=(options.after||"").split("~");
@@ -59,7 +64,8 @@ export async function importLead(org:string,raw:ImportedLead){
  const projectId=`project_lead_${hash([org,input.source_id,input.external_id]).slice(0,32)}`;
  try{
   const result=await receiveLead(org,{branch_id:input.branch_id,project_id:projectId,address:input.address,title:input.title||input.address||input.summary||"New lead",summary:input.summary,contacts:input.contacts,
-   source:{...input.lead_source,kind:input.source_kind,provider:input.provider,provider_fields:input.provider_fields,external_id:input.external_id,source_id:input.source_id,connection_id:input.connection_id},
+   // lead_source.source_id is the CRM source catalog's id (crm/sources.ts); the delivery ledger's source is kept apart.
+   source:{...input.lead_source,kind:input.source_kind,provider:input.provider,provider_fields:input.provider_fields,external_id:input.external_id,delivery_source_id:input.source_id,connection_id:input.connection_id},
    notification:{source:input.source_kind==="email_lead"?"email_lead_import":"connection_lead_import",...(input.notification_target_role_ids?{target_role_ids:input.notification_target_role_ids}:{}),context:{connection_id:input.connection_id,delivery_id:key}}});
   await db.prepare("UPDATE lead_deliveries SET state='imported',updated_at=? WHERE id=?").run(new Date().toISOString(),key);
   return {accepted:true,duplicate:false,delivery_id:key,state:"imported",...result};

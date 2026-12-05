@@ -57,6 +57,51 @@ their verified protocol and mapping; unsupported signature or subscription
 verification protocols need a host adapter. Provider-side subscription setup must
 be performed through an authorized declared operation or completed by the user.
 
+## Google Local Services Ads
+
+Added December 4, 2026 (dev). Google's own LSA lead delivery needs Reserve with Google partnership; this
+imports LSA leads through the Google Ads API instead (`integrations/google-lsa.ts`), which needs none.
+
+- **Connection.** Settings › Forms and Leads › Lead import › Google Local Services Ads. Each
+  organization signs in with the Google account that runs its ads (or its agency's manager account).
+  The OAuth client is the platform's (`google_ads_client_id`/`_secret` in internal `server_config`,
+  falling back to Gmail's `gmail_client_id`/`_secret`), scope `https://www.googleapis.com/auth/adwords`,
+  PKCE, one redirect URI for every organization:
+  `${CONNECTIONS_PUBLIC_ORIGIN}/v1/integrations/google-lsa/oauth/callback`. The single-use state names the
+  organization and user; the callback still requires that user's session, `manage_company_settings` and
+  `platform.lead_import`. Tokens are in the Connections vault (encrypted, bound to organization and
+  account); Settings never receives them. After sign-in the person picks the Ads account (and the manager
+  account it is under, sent as `login-customer-id`). Connecting adds a "Google LSA" source to the CRM
+  source catalog (rule `lead_source.provider = google_lsa`), so funnel reporting names it.
+- **Polling.** The platform worker's `google-lsa` lane polls due accounts every minute (each account every
+  5 minutes by default, with backoff on failures). GAQL on `local_services_lead`
+  (`creation_date_time >= cursor`, oldest first) feeds `importLead`, so the delivery ledger makes each lead
+  arrive once; the cursor commits after each outcome. The first window is `backfillDays` (default 7) before
+  connection. Wiped-out leads (no contact details) are recorded as rejected. A number with an extension is
+  a Google tracking number shared by many callers: it stays in `provider_fields` and is never given to
+  contact matching. Contact matching and merging are otherwise unchanged.
+- **Conversations.** `local_services_lead_conversation` (`event_date_time >= cursor`) becomes one
+  `lead.conversation` work event per conversation on the lead's project (channel, participant, call
+  duration, message text), shown in the project and contact History.
+- **Recordings.** `call_recording_url` is fetched on the server with `safeFetch` (audio only, 60 MB, 30 s);
+  the account's token is sent only to Google hosts, and `safeFetch` drops `Authorization` on a redirect to
+  another origin. Whether Google requires the token or expires the URL is not documented; keeping our own
+  copy makes that moot. The copy is project library media (counted in storage billing), listed in the
+  project's own `lead_call_recordings` field (type `audio`, added to that project's
+  `custom_field_schema`), where it plays inline. A failed fetch retries with backoff, six times.
+- **Feedback.** Off by default. When turned on, `opportunity.won` / `.lost` events after that moment send
+  `ProvideLeadFeedback` once per lead (defaults: won = `VERY_SATISFIED`/`BOOKED_CUSTOMER`, lost =
+  `DISSATISFIED`/`NOT_READY_TO_BOOK`, configurable per account).
+- **Sample mode.** On non-production hosts (or with `GOOGLE_LSA_SAMPLES=1`) "Try with sample data" connects
+  an account that reads recorded fixtures in the REST response shape (`google-lsa-fixtures.ts`): three
+  leads, a wiped-out lead, messages and two calls with recordings.
+
+**Verified against Google:** nothing yet. Field names, enums, the search and feedback REST paths and headers
+follow the v26 reference and protos. Not verified: the live response shape, whether `>=` filters on
+`creation_date_time`, recording URL access, and feedback acceptance. Google Ads API access now belongs to
+the Google Cloud project that owns the OAuth client (developer tokens were sunset 2026-09-09; a token in
+`google_ads_developer_token` is still sent if set). Production accounts need Explorer access or higher.
+
 ## UI and assistant
 
 Company settings exposes the unique inbox, other lead sources and paginated

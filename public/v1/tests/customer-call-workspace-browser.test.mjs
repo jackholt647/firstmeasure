@@ -47,7 +47,7 @@ test('required outcomes remain open and browser calling does not require an audi
         return {getAudioTracks:()=>[{readyState:'live'}],getTracks:()=>[{stop(){}}]};
       }}});
     });
-    for(const file of ['communications-ui.js','calling-runtime.js'])await page.addScriptTag({content:await readFile(new URL(`../../libraries/apps/comms/${file}`,import.meta.url),'utf8')});
+    for(const file of ['../../audio-player/audio-player.js','communications-ui.js','calling-runtime.js'])await page.addScriptTag({content:await readFile(new URL(`../../libraries/apps/comms/${file}`,import.meta.url),'utf8')});
     assert.deepEqual(errors,[]);
     await page.evaluate(()=>Portal.CustomerPhone.open({call_id:'external'}));
     await page.locator('[name=notes]').fill('Keep these call notes');

@@ -597,10 +597,17 @@
           const script = document.createElement('script');
           let assetOrigin = this.baseUrl.replace(/\/v1\/chat\/?$/i, '');
           try { assetOrigin = new URL(currentScript()?.src || '', location.href).origin; } catch {}
-          script.src = `${assetOrigin}/libraries/audio-notes/audio-notes.js?v=20260725-communications-voice-v2`;
-          script.onload = () => resolve(root.FirstMateAudioNotes);
-          script.onerror = () => reject(new Error('Voice recording could not be loaded.'));
-          document.head.appendChild(script);
+          // The player (libraries/audio-player) loads first: audio notes play through it.
+          const player = document.createElement('script');
+          player.src = `${assetOrigin}/libraries/audio-player/audio-player.js?v=20261205-audio-player`;
+          player.onload = () => {
+            script.src = `${assetOrigin}/libraries/audio-notes/audio-notes.js?v=20261205-audio-player`;
+            script.onload = () => resolve(root.FirstMateAudioNotes);
+            script.onerror = () => reject(new Error('Voice recording could not be loaded.'));
+            document.head.appendChild(script);
+          };
+          player.onerror = () => reject(new Error('Voice recording could not be loaded.'));
+          if (root.FirstMateAudioPlayer) player.onload(); else document.head.appendChild(player);
         });
       }
       return this.audioLibraryPromise;

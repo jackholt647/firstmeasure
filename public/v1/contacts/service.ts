@@ -65,7 +65,7 @@ export async function validateReference(orgId:string,field:JsonObject,value:unkn
    const expectedId=text(record.id || record.contact_id || (entity==="organization"?orgId:""));
    if(text(owner.type)!==expectedType || text(owner.id)!==expectedId)throw badRequest("media_reference_owner","Media must belong to this record's library.");
    const content=text(media.content_type);
-   if(type==="photo" && !content.startsWith("image/") || type==="video" && !content.startsWith("video/"))throw badRequest("media_reference_type",`${text(field.label || field.path)} requires ${type}.`);
+   if(type==="photo" && !content.startsWith("image/") || type==="video" && !content.startsWith("video/") || type==="audio" && !content.startsWith("audio/"))throw badRequest("media_reference_type",`${text(field.label || field.path)} requires ${type}.`);
   }
  }
 }

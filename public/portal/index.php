@@ -2420,6 +2420,7 @@ ob_start('portalDocumentFilter');
   <?php endif; ?>
   <script src="../libraries/platform-widgets/gifs.js?v=<?= portalAssetVersion('../libraries/platform-widgets/gifs.js') ?>"></script>
   <script src="../libraries/platform-realtime/platform-realtime.js?v=<?= portalAssetVersion('../libraries/platform-realtime/platform-realtime.js') ?>"></script>
+  <script src="../libraries/audio-player/audio-player.js?v=<?= portalAssetVersion('../libraries/audio-player/audio-player.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/calls-runtime/livekit-client.umd.js?v=<?= portalAssetVersion('../libraries/calls-runtime/livekit-client.umd.js') ?>"></script>
   <script src="../libraries/calls-api/calls-api.js?v=<?= portalAssetVersion('../libraries/calls-api/calls-api.js') ?>"></script>

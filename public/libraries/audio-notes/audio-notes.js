@@ -1,7 +1,9 @@
 /* libraries/audio-notes/audio-notes.js
- * Reusable audio-note recorder, OpenAI transcription client, and waveform player.
+ * Reusable audio-note recorder and OpenAI transcription client.
  * Audio notes keep their transcript in the host record's normal text field and
  * store only presentation data in metadata.audio_note.
+ * Playback is libraries/audio-player (window.FirstMateAudioPlayer), which must load first;
+ * createPlayer, playerHtml, hydrate and formatTime here hand off to it and keep their old signatures.
  */
 (function(){
   const root = window;
@@ -18,13 +20,6 @@
     const style = document.createElement('style');
     style.id = 'fm-audio-note-styles';
     style.textContent = `
-.fm-an-player{display:flex;align-items:center;gap:7px;width:min(100%,520px);min-height:30px;padding:3px 5px;border:1px solid rgba(15,23,42,.09);border-radius:9px;background:#f8fafc;color:#344054;box-sizing:border-box}
-.fm-an-play{flex:0 0 auto;width:24px;height:24px;border:0;border-radius:999px;background:var(--primary-readable,var(--primary,#d93025));color:#fff;display:grid;place-items:center;cursor:pointer}
-.fm-an-play i{font-size:8px;margin-left:1px}.fm-an-play.playing i{margin-left:0}
-.fm-an-wave{position:relative;display:flex;align-items:center;gap:2px;flex:1;min-width:80px;height:22px;cursor:pointer;touch-action:none}
-.fm-an-bar{flex:1;min-width:1px;height:var(--h);border-radius:999px;background:#d0d5dd;transition:background .08s linear}
-.fm-an-bar.played{background:var(--primary-readable,var(--primary,#d93025))}
-.fm-an-time{flex:0 0 auto;min-width:60px;text-align:right;font-size:9px;font-weight:800;color:#667085;font-variant-numeric:tabular-nums}
 .fm-an-modal-backdrop{position:fixed;inset:0;z-index:2147483646;background:rgba(15,23,42,.46);display:grid;place-items:center;padding:18px}
 .fm-an-modal{width:min(100%,430px);border-radius:18px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.28);padding:18px;box-sizing:border-box;color:#101828}
 .fm-an-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.fm-an-head strong{font-size:15px}
@@ -48,12 +43,11 @@
     document.head.appendChild(style);
   }
 
-  function formatTime(seconds){
-    const numeric = Number(seconds);
-    const value = Math.max(0, Math.round(Number.isFinite(numeric) ? numeric : 0));
-    const minutes = Math.floor(value / 60);
-    return `${minutes}:${String(value % 60).padStart(2, '0')}`;
+  function player(){
+    if (!root.FirstMateAudioPlayer) throw new Error('libraries/audio-player/audio-player.js must load before audio-notes.js');
+    return root.FirstMateAudioPlayer;
   }
+  const formatTime = (seconds) => player().formatTime(seconds);
 
   function audioBaseUrl(){
     const app = root.__APP || {};
@@ -620,95 +614,11 @@
     };
   }
 
-  function createPlayer(options = {}){
-    ensureStyles();
-    const player = document.createElement('div');
-    player.className = 'fm-an-player';
-    const audio = document.createElement('audio');
-    audio.preload = 'metadata';
-    audio.src = clean(options.url);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'fm-an-play';
-    button.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("audio-notes","m_ee4f1bcb190626","Play audio note") ?? "Play audio note"));
-    button.innerHTML = '<i class="fas fa-play"></i>';
-    const wave = document.createElement('div');
-    wave.className = 'fm-an-wave';
-    wave.setAttribute('role', 'slider');
-    wave.setAttribute('aria-label', (globalThis.PlatformLanguage?.text("audio-notes","m_927f9140952c71","Audio progress") ?? "Audio progress"));
-    wave.tabIndex = 0;
-    const peaks = Array.isArray(options.peaks) && options.peaks.length
-      ? options.peaks.slice(0, 120).map((value) => clamp(value, .06, 1))
-      : Array.from({ length:56 }, (_, index) => .18 + Math.abs(Math.sin(index * .71)) * .62);
-    const bars = peaks.map((value) => {
-      const bar = document.createElement('span');
-      bar.className = 'fm-an-bar';
-      bar.style.setProperty('--h', `${Math.round(16 + value * 78)}%`);
-      wave.appendChild(bar);
-      return bar;
-    });
-    const time = document.createElement('span');
-    time.className = 'fm-an-time';
-    let duration = Number.isFinite(Number(options.duration)) ? Math.max(0, Number(options.duration)) : 0;
-    const render = () => {
-      const rawCurrent = Number(audio.currentTime);
-      const rawDuration = Number(audio.duration);
-      const current = Number.isFinite(rawCurrent) ? Math.max(0, rawCurrent) : 0;
-      const total = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : duration;
-      const progress = total > 0 ? clamp(current / total, 0, 1) : 0;
-      bars.forEach((bar, index) => bar.classList.toggle('played', index / bars.length <= progress));
-      time.textContent = `${formatTime(current)} / ${formatTime(total)}`;
-      wave.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
-    };
-    const seek = (fraction) => {
-      const rawDuration = Number(audio.duration);
-      const total = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : duration;
-      if (Number.isFinite(total) && total > 0) audio.currentTime = clamp(fraction, 0, 1) * total;
-    };
-    wave.addEventListener('click', (event) => {
-      const rect = wave.getBoundingClientRect();
-      seek((event.clientX - rect.left) / Math.max(1, rect.width));
-    });
-    wave.addEventListener('keydown', (event) => {
-      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-      event.preventDefault();
-      const rawDuration = Number(audio.duration);
-      const total = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : duration;
-      const current = Number.isFinite(Number(audio.currentTime)) ? Number(audio.currentTime) : 0;
-      audio.currentTime = clamp(current + (event.key === 'ArrowRight' ? 5 : -5), 0, total);
-    });
-    button.addEventListener('click', () => audio.paused ? audio.play() : audio.pause());
-    audio.addEventListener('play', () => { button.classList.add('playing'); button.innerHTML = '<i class="fas fa-pause"></i>'; });
-    audio.addEventListener('pause', () => { button.classList.remove('playing'); button.innerHTML = '<i class="fas fa-play"></i>'; });
-    audio.addEventListener('ended', () => { audio.currentTime = 0; render(); });
-    audio.addEventListener('durationchange', () => {
-      const nextDuration = Number(audio.duration);
-      if (Number.isFinite(nextDuration) && nextDuration > 0) duration = nextDuration;
-      render();
-    });
-    audio.addEventListener('timeupdate', render);
-    player.append(button, wave, time, audio);
-    audio.hidden = true;
-    render();
-    return player;
-  }
-
-  function playerHtml(options = {}){
-    const peaks = Array.isArray(options.peaks) ? options.peaks.map((value) => clamp(value, .04, 1)).join(',') : '';
-    // GP-401: the player is drawn into the mount by hydrate, so a list patched in place (PlatformUI.patchChildren) keeps
-    // the mount and its player as they are (data-patch-opaque); hydrate marks it with a property, not an attribute,
-    // so the mount still matches the markup it came from.
-    return `<div data-fm-audio-player data-patch-opaque data-url="${esc(options.url)}" data-duration="${esc(options.duration || 0)}" data-peaks="${esc(peaks)}"></div>`;
-  }
-
-  function hydrate(container = document){
-    container.querySelectorAll?.('[data-fm-audio-player]').forEach((mount) => {
-      if (mount.fmAudioHydrated) return;
-      mount.fmAudioHydrated = true;
-      const peaks = clean(mount.dataset.peaks).split(',').map(Number).filter(Number.isFinite);
-      mount.appendChild(createPlayer({ url:mount.dataset.url, duration:Number(mount.dataset.duration), peaks }));
-    });
-  }
+  // Playback lives in libraries/audio-player; these keep the audio-notes API unchanged. Notes are short, so their
+  // players leave out the speed control unless a host asks for it.
+  const createPlayer = (options = {}) => player().create({ speed:false, ...options });
+  const playerHtml = (options = {}) => player().html({ speed:false, ...options });
+  const hydrate = (container = document) => player().hydrate(container);
 
   ensureStyles();
   root.FirstMateAudioNotes = {

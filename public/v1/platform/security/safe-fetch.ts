@@ -54,6 +54,11 @@ export type SafeFetchOptions = {
   /** Content types accepted, as prefixes ("image/"). Anything else is refused. */
   accept?: string[];
   allowPorts?: number[];
+  /**
+   * Header names (any case) sent only to the first address's origin. Authorization, Cookie and
+   * Proxy-Authorization are always in this list: a redirect to another origin never carries a credential.
+   */
+  sameOriginHeaders?: string[];
 };
 
 export type SafeFetchResult = { url: string; status: number; contentType: string; body: Buffer };
@@ -128,8 +133,12 @@ function requestOnce(url: URL, options: Required<Pick<SafeFetchOptions, "maxByte
 export async function safeFetch(raw: string, options: SafeFetchOptions = {}): Promise<SafeFetchResult> {
   const settings = { maxBytes: 10 * 1024 * 1024, timeoutMs: 10_000, maxRedirects: 3, ...options };
   let url = checkUrl(raw, settings.allowPorts ?? []);
+  const origin = url.origin;
+  const private_ = new Set(["authorization", "cookie", "proxy-authorization", ...(settings.sameOriginHeaders ?? []).map((name) => name.toLowerCase())]);
+  const headersFor = (target: URL) => target.origin === origin ? settings.headers
+    : Object.fromEntries(Object.entries(settings.headers ?? {}).filter(([name]) => !private_.has(name.toLowerCase())));
   for (let redirects = 0; ; redirects += 1) {
-    const response = await requestOnce(url, settings);
+    const response = await requestOnce(url, { ...settings, headers: headersFor(url) });
     if (response.location) {
       if (redirects >= settings.maxRedirects) throw new SafeFetchError("too_many_redirects", "The address redirected too many times.");
       url = checkUrl(new URL(response.location, url).href, settings.allowPorts ?? []);

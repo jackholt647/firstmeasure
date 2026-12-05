@@ -105,8 +105,8 @@ export function projectPhotoReference(media: unknown, projectId: string) {
   const data = obj(media), metadata = obj(data.metadata), variants = obj(data.variants);
   const mediaId = clean(data.id);
   const contentType = clean(data.content_type);
-  const type = contentType.startsWith("video/") ? "video" : "image";
-  const label = clean(data.label || metadata.label || data.file_name) || (type === "video" ? "Project video" : "Project photo");
+  const type = contentType.startsWith("video/") ? "video" : contentType.startsWith("audio/") ? "audio" : "image";
+  const label = clean(data.label || metadata.label || data.file_name) || (type === "video" ? "Project video" : type === "audio" ? "Project audio" : "Project photo");
   const source = clean(metadata.source) || "feed_camera";
   return {
     id: mediaId,

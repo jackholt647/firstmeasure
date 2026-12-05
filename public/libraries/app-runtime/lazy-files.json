@@ -232,6 +232,7 @@
   "libraries/apps/web-editor/app.js",
   "libraries/assistant-api/assistant-api.js",
   "libraries/audio-notes/audio-notes.js",
+  "libraries/audio-player/audio-player.js",
   "libraries/audio-structure/audio-structure.js",
   "libraries/brand-colorize/brand-colorize.js",
   "libraries/brand-kit/brand-kit.js",
