@@ -57,7 +57,10 @@ async function main() {
   // can tell this run is alive without seeing this process.
   const heartbeat = setInterval(() => { void write().catch(() => null); }, 5000);
   let last = 0;
+  // A copy of a master company is a person waiting: this run pauses between projects while one is running.
+  const { waitWhileCopying } = await import('../../signup-suite/copies.js');
   const result = await generateDemoHistory(ctx, {
+    pause: () => waitWhileCopying(),
     profile: input.profile, trades: input.trades as never, now: input.now, concurrency: input.concurrency, limit: input.limit, checkpoints: prior.checkpoints || {}, company: state.company as never, repair: input.repair, legacyIds: state.id_scheme !== 'project',
     onProgress: (done, total, marks) => {
       // Tests stand in for a crash: the process dies after N projects, with its checkpoints saved.

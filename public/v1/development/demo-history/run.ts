@@ -40,6 +40,8 @@ export interface HistoryInput {
   repair?: boolean;
   /** A run started before projects had `project_` ids: keep its `demo_` ids (`demoProjectId`). */
   legacyIds?: boolean;
+  /** Awaited before each project, on the real clock: the worker waits here while a copy of a master runs. */
+  pause?: () => Promise<unknown>;
 }
 
 export interface HistoryResult {
@@ -87,6 +89,7 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   const queue = [...plans];
   const worker = async () => {
     for (let plan = queue.shift(); plan; plan = queue.shift()) {
+      if (input.pause) await onRealClock(() => input.pause!());
       if (await (input.repair ? run.repair(plan) : run.project(plan))) created++; else skipped++;
       input.onProgress?.(++done, plans.length, run.checkpoints);
     }

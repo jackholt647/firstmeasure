@@ -285,7 +285,9 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
   const targets = await masterTargets();
   // A build a release stopped is resumed here too (the Suite's history sweep also does, for every launch).
   const stopped = masters.filter((item) => item.state === "stopped");
-  if (stopped.length) {
+  // A copy is a person waiting: no build resumes or starts while one runs.
+  const copying = (await (await import("./copies.js")).runningCopies()).length > 0;
+  if (stopped.length && !copying) {
     const resumed = await (await import("./api.js")).resumeStoppedSuiteHistories(stopped.map((item) => item.org_id)).catch(() => [] as string[]);
     if (resumed.length) result.resumed = stopped.filter((item) => resumed.includes(item.org_id)).map((item) => item.id);
   }
@@ -308,6 +310,7 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
   });
   if (!due) return { ...result, fresh: true };
   // The automatic sweep builds one at a time; Rebuild is a person choosing to build now, beside a launch that is building.
+  if (copying && !options.force) return { ...result, waiting: "a copy of the master" };
   const running = options.force ? "" : await anyBuildRunning();
   if (running) return { ...result, waiting: running };
   const build = options.build || (async (chosen: MasterTarget) => {
