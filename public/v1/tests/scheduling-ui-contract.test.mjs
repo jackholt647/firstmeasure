@@ -1607,6 +1607,33 @@ test('the event editor offers the organization\'s appointment types, and the gea
   assert.match(companySettingsSource, /FirstMateAppointmentSettings\.mount\(presetHost, orgId\)/);
 });
 
+test('GP-570: the app width is the tab less the docked column, whatever layout is drawn', () => {
+  const slice = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+  const measure = slice(schedulingSource, '  function measureAppWidth(){', '\n  function syncAppWidth(){');
+  // Never what the dock pushed (.dash-body): in the phone layout it pushed nothing, so the width flipped back and forth.
+  assert.doesNotMatch(measure, /dash-body/);
+  const run = (column, padding = 0) => {
+    const rootEl = { isConnected:true, clientWidth:1052, clientLeft:0, getBoundingClientRect:() => ({ left:48, right:1100, width:1052 }) };
+    const context = { rootEl, getComputedStyle:() => ({ paddingLeft:`${padding}px`, paddingRight:'0px' }), window:{ PlatformAssistant:{ dock:{ column:(element) => element === rootEl ? column : null } } } };
+    vm.runInNewContext(`${measure}\nthis.width = measureAppWidth();`, context);
+    return context.width;
+  };
+  assert.equal(run(null), 1052);
+  assert.equal(run({ side:'left', left:48, right:448, width:400, gap:16, floating:false }), 636);
+  assert.equal(run({ side:'right', left:700, right:1100, width:400, gap:16, floating:false }), 636);
+  // A column that pushed the whole tab aside (the tab starts after it) or floats over a map takes nothing more.
+  assert.equal(run({ side:'left', left:48, right:448, width:400, gap:16, floating:false }, 416), 636);
+  assert.equal(run({ side:'left', left:48, right:448, width:400, gap:16, floating:true }), 1052);
+  // The column coming, going or changing width re-measures; a width that keeps the layout draws nothing again.
+  assert.match(schedulingSource, /window\.addEventListener\('fm:assistant:dock-column', appWidthChanged\);/);
+  assert.match(slice(schedulingSource, '  function appWidthChanged(){', '\n  }\n'), /if \(appWidth !== before\) onLayoutResize\(\);/);
+  // A hidden instance (Crew's Schedule) leaves the page's tokens alone.
+  assert.match(schedulingSource, /if \(!rootEl \|\| !width\) return;\n\s*\/\/ On the page root/);
+  // The phone toolbar is the app header in the phone layout, so the dock pushes that layout aside too.
+  assert.match(schedulingSource, /attributes: \{\n\s*root:'data-app-header',/);
+  assert.match(scheduleViewSource, /<div class="prs-mobile-toolbar"\$\{attrs\.root \? ` \$\{attrs\.root\}` : ''\}/);
+});
+
 test('GP-354: the layout follows the app width and the empty waiting rail folds', () => {
   const slice = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
   // The breakpoint helpers copy each rule under a data-dash-width token
