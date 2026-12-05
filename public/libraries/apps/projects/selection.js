@@ -44,7 +44,7 @@
       .v-selecting .v-lrow>.v-sel+.v-lcell{padding-left:36px}
       @media(hover:hover){.v-lrow:hover>.v-sel+.v-lcell{padding-left:36px}}
     }
-    .v-selecting .v-tile,.v-selecting .v-lrow{-webkit-touch-callout:none}
+    .v-selecting .v-tile,.v-selecting .v-lrow{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
     .v-tile.v-sel-pop>.v-sel,.v-lrow.v-sel-pop>.v-sel{animation:vSelPop .28s cubic-bezier(.3,1.6,.5,1)}
     @keyframes vSelPop{from{transform:scale(.55)}}
     .v-wrap{position:relative}
@@ -56,8 +56,13 @@
     .v-seldock-link:hover{background:#f2f4f7}
     .v-seldock-link[aria-busy=true]{opacity:.6;cursor:progress}
     .v-seldock-sep{width:1px;height:22px;background:#e4e7ec;flex:none;margin:0 2px}
-    .v-seldock-actions{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto}
+    .v-seldock-actions{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;overflow-x:auto;scrollbar-width:none}
+    .v-seldock-actions::-webkit-scrollbar{display:none}
     .v-seldock-sep[hidden],.v-seldock-actions[hidden]{display:none}
+    /* The dock already says how many are checked and has Clear beside Select all: the library's own are not repeated. */
+    .v-seldock-actions .fla-bar-count,.v-seldock-actions [data-fla-clear]{display:none}
+    .v-stage-actions .fla-btn{height:26px;padding:0 6px;border-color:transparent;background:transparent;color:#667085}
+    .v-stage-actions .fla-btn:hover,.v-stage-actions .fla-btn[aria-expanded=true]{background:rgba(15,23,42,.06);color:#1f2937}
     .v-stage-actions{display:inline-flex;align-items:center;flex:none}
     .v-stage-col.has-actions .v-stage-title{flex:1 1 auto}
     @container (max-width:560px){
@@ -83,6 +88,7 @@
    *   name(project): what the checkbox calls the project,
    *   allMatching(): Promise of every project the current filter matches that can be checked (not only the page drawn),
    *   blocked(): true while Esc belongs to something else (an open project window),
+   *   actionDone(): an action ran on some projects; the app reads its rows again,
    *   injectCSS(id, text)
    * }
    */
@@ -202,6 +208,8 @@
         // The click a long press ends with selected the row; it does not also open it.
         if (Date.now() < suppressClickUntil && event.target.closest?.(ROWS)) { event.preventDefault(); event.stopPropagation(); suppressClickUntil = 0; }
       }, true);
+      // A shift-click on a checkbox takes a range of rows, not a range of the page's text.
+      root.addEventListener('mousedown', (event) => { if (event.shiftKey && event.target.closest?.('.v-sel')) event.preventDefault(); }, true);
       root.addEventListener('keydown', (event) => {
         const box = event.target.closest?.('.v-sel');
         if (!box || !active() || !['Enter', ' '].includes(event.key)) return;
@@ -309,15 +317,17 @@
       if (!library?.bar) { if (!holder.hidden) { holder.hidden = true; separator.hidden = true; } return; }
       if (holder.__listActionsLibrary === library) return;
       holder.__listActionsLibrary = library;
+      try { holder.__listActionsBar?.destroy?.(); } catch (error) { /* a bar of a library that is gone */ }
       holder.replaceChildren();
       try {
-        library.bar(holder, { surface: SELECTION_SURFACE, selection, scope: { kind: 'selection' } });
+        holder.__listActionsBar = library.bar(holder, { surface: SELECTION_SURFACE, selection, scope: { kind: 'selection' }, subjectTypes: ['project'], onDone: () => host.actionDone?.() }) || null;
         holder.hidden = false; separator.hidden = false;
       } catch (error) { console.warn('Projects selection: the list actions bar could not be drawn', error); holder.hidden = true; separator.hidden = true; }
     }
     function paintDock(open){
+      const tell = (next) => { try { dockParts?.get('actions')?.__listActionsBar?.update?.(next); } catch (error) { console.warn('Projects selection: the list actions bar could not be updated', error); } };
       if (!open) {
-        if (dock?.classList.contains('open')) { dock.classList.remove('open'); dock.setAttribute('aria-hidden', 'true'); }
+        if (dock?.classList.contains('open')) { dock.classList.remove('open'); dock.setAttribute('aria-hidden', 'true'); tell(); }
         return;
       }
       const el = ensureDock();
@@ -325,7 +335,12 @@
       mountActions();
       // Read, then write: the dock sits just above whatever is under the results (the page numbers in Tiles).
       const wrap = el.parentElement, list = results();
-      const offset = wrap && list ? Math.max(0, Math.round(wrap.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom)) : 0;
+      const frame = wrap?.getBoundingClientRect();
+      const offset = frame && list ? Math.max(0, Math.round(frame.bottom - list.getBoundingClientRect().bottom)) : 0;
+      // The library's bar follows the count (an action for exactly two, say) and the room the panel has: how many
+      // actions are buttons before its More. It writes only what changed.
+      const width = frame?.width || 0;
+      tell({ inline: width && width < 480 ? 1 : width < 700 ? 2 : width < 980 ? 3 : 5 });
       const count = el.querySelector('[data-sel-count]');
       const text = T('sel_count', '{v0} selected', { v0: selected.size });
       if (count && count.textContent !== text) count.textContent = text;
@@ -366,19 +381,30 @@
       if (holder && holder.__stageKey === key && holder.__listActionsLibrary === library) return;
       // An open dropdown is not redrawn under the person; the next draw brings the new count.
       if (holder?.querySelector('[aria-expanded="true"]')) return;
+      // The same stage with another count: the library's own button is told, not drawn again.
+      if (holder && holder.__listActionsLibrary === library && holder.__stageScope === JSON.stringify(info.scope) && holder.__listActionsButton?.refresh) {
+        holder.__stageKey = key;
+        holder.__listActionsButton.refresh({ count: info.count });
+        return;
+      }
+      try { holder?.__listActionsButton?.destroy?.(); } catch (error) { /* a button of a library that is gone */ }
       const fresh = document.createElement('span');
       fresh.className = 'v-stage-actions';
       fresh.__stageKey = key;
+      fresh.__stageScope = JSON.stringify(info.scope);
       fresh.__listActionsLibrary = library;
       if (holder) holder.replaceWith(fresh); else row.appendChild(fresh);
       column.classList.add('has-actions');
       try {
-        library.button(fresh, {
+        fresh.__listActionsButton = library.button(fresh, {
           surface: STAGE_SURFACE,
           scope: { ...info.scope },
           count: info.count,
-          subjects: async () => (await column.__stageActions?.subjects?.()) || []
-        });
+          variant: 'icon',
+          subjectTypes: ['project'],
+          subjects: async () => (await column.__stageActions?.subjects?.()) || [],
+          onDone: () => host.actionDone?.()
+        }) || null;
       } catch (error) { console.warn('Projects stages: the action button could not be drawn', error); fresh.remove(); column.classList.remove('has-actions'); }
     }
 

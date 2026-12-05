@@ -7057,6 +7057,8 @@
       name:(project)=>displayAddressPlain(project || {}),
       allMatching:allCheckableProjects,
       blocked:()=>modalOpen,
+      // An action ran: the rows and the boards are read again and patched in place (a background refresh).
+      actionDone:()=>{ fetchProjects(false); if (projectBoardsEnabled()) loadWorkBoards({ refresh:true }).catch(() => null); },
       injectCSS
     });
     return projectSelection;

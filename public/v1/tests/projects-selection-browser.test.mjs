@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { declarationsForClient } from '../platform/slots/registry.ts';
 import { MOBILE_UA, WIDTHS, browser, libraries, publicDir, read, repo, useBrowser } from './helpers/slots-migration.mjs';
@@ -87,11 +87,11 @@ async function mountProjects({ width = 'desktop', view = 'tiles', slots = false,
     window.PlatformAPI = { work: { boards: async () => ({ boards: [board] }) } };
     if (stubLibrary) {
       // What the contract says a surface hands the library; the stub draws a button and keeps the options.
-      window.listActionCalls = { button: [], bar: [] };
+      window.listActionCalls = { button: [], bar: [], updates: 0, refreshes: [] };
       window.FirstMateListActions = {
         registerHandler(){}, run(){},
-        button(el, options){ window.listActionCalls.button.push(options); el.innerHTML = '<button type="button" class="la-stage" aria-haspopup="menu" aria-expanded="false" style="width:26px;height:26px;border:0;border-radius:8px;background:#f2f4f7;color:#475467;cursor:pointer"><i class="fas fa-bolt"></i></button>'; },
-        bar(el, options){ window.listActionCalls.bar.push(options); el.innerHTML = '<button type="button" class="la-bar" style="height:34px;border:0;border-radius:9px;background:#d93025;color:#fff;font:800 12px Arial;padding:0 12px"><i class="fas fa-message"></i> Text</button><button type="button" class="la-bar" style="height:34px;border:0;border-radius:9px;background:#f2f4f7;color:#101828;font:800 12px Arial;padding:0 12px"><i class="fas fa-phone"></i> Call list</button>'; }
+        button(el, options){ window.listActionCalls.button.push(options); el.innerHTML = '<button type="button" class="la-stage" aria-haspopup="menu" aria-expanded="false" style="width:26px;height:26px;border:0;border-radius:8px;background:#f2f4f7;color:#475467;cursor:pointer"><i class="fas fa-bolt"></i></button>'; return { refresh(next){ window.listActionCalls.refreshes.push({ stage: options.scope.stage_id, ...next }); Object.assign(options, next); }, destroy(){} }; },
+        bar(el, options){ window.listActionCalls.bar.push(options); el.innerHTML = '<button type="button" class="la-bar" style="height:34px;border:0;border-radius:9px;background:#d93025;color:#fff;font:800 12px Arial;padding:0 12px"><i class="fas fa-message"></i> Text</button><button type="button" class="la-bar" style="height:34px;border:0;border-radius:9px;background:#f2f4f7;color:#101828;font:800 12px Arial;padding:0 12px"><i class="fas fa-phone"></i> Call list</button>'; return { update(){ window.listActionCalls.updates += 1; }, destroy(){} }; }
       };
     }
   }, { view, panelWidth: size.panelWidth || 0, stubLibrary: library === 'stub' });
@@ -99,7 +99,20 @@ async function mountProjects({ width = 'desktop', view = 'tiles', slots = false,
     for (const content of libraries) await page.addScriptTag({ content });
     await page.evaluate((answer) => window.AppSlots.receive(answer), { declarations: declarationsForClient(), defaults: { 'projects.header.end': headerDefaults.items, [DOCK]: dockDefaults.items }, library: {}, overlays: {}, version: 'test' });
   }
-  if (library === 'real') await page.addScriptTag({ content: await readFile(REAL_LIBRARY, 'utf8') });
+  if (library === 'real') {
+    // The real library (it resolves menus with the slots resolver, so `slots` is on) with the platform's default
+    // actions as its catalog (no server), its stylesheet and one handler.
+    await page.addStyleTag({ content: await readFile(REAL_LIBRARY.replace(/\.js$/, '.css'), 'utf8') });
+    await page.evaluate(() => { const link = document.createElement('link'); link.setAttribute('data-list-actions-css', ''); document.head.appendChild(link); });
+    await page.addScriptTag({ content: await readFile(REAL_LIBRARY, 'utf8') });
+    const folder = path.join(repo, 'tools/list-actions/defaults');
+    const actions = await Promise.all((await readdir(folder)).filter((name) => name.endsWith('.json')).map(async (name) => JSON.parse(await readFile(path.join(folder, name), 'utf8'))));
+    await page.evaluate((actions) => {
+      window.ran = [];
+      window.FirstMateListActions.setCatalog('org_test', { actions, menus: {}, can_edit: false });
+      window.FirstMateListActions.registerHandler('todo', async ({ action, subjects, scope }) => { window.ran.push({ action: action.id, subjects, scope }); });
+    }, actions);
+  }
   await page.addScriptTag({ content: mapViewSource });
   await page.addScriptTag({ content: selectionSource });
   await page.addScriptTag({ content: viewerSource });
@@ -154,6 +167,7 @@ test('Tiles: a checkbox on hover, all shown once one is checked, shift range, th
       return { calls: calls.length, surface: options.surface, count: options.selection.count, subjects: await options.selection.subjects(), hasClear: typeof options.selection.clear === 'function' };
     });
     assert.equal(bar.calls, 1, 'the bar is drawn once and reads the selection as it changes');
+    assert.ok(await page.evaluate(() => window.listActionCalls.updates) >= 3, 'and is told of every change');
     assert.equal(bar.surface, 'projects.selection');
     assert.equal(bar.count, 4);
     assert.ok(bar.hasClear);
@@ -244,12 +258,11 @@ test('Stages: no checkboxes; each stage has its action button with the stage sco
       return { right: Math.round(row.right - button.right), afterTitle: button.left > title.right, sameLine: Math.abs((button.top + button.bottom) / 2 - (title.top + title.bottom) / 2) < 6 };
     }));
     for (const each of place) assert.deepEqual(each, { right: 0, afterTitle: true, sameLine: true }, 'at the top right of the stage, on the name\'s line');
-    // The board draws before its projects arrive, and a stage whose count changed draws its button again: the last
-    // call for each stage is the one on the page.
-    const calls = await page.evaluate(async () => {
-      const last = new Map(window.listActionCalls.button.map((options) => [options.scope.stage_id, options]));
-      return Promise.all([...last.values()].map(async (options) => ({ surface: options.surface, scope: options.scope, count: options.count, subjects: await options.subjects() })));
-    });
+    // The board draws before its projects arrive: each stage's button is drawn once and then told its new count.
+    assert.equal(await page.evaluate(() => window.listActionCalls.button.length), 2, 'one button per stage');
+    assert.deepEqual(await page.evaluate(() => window.listActionCalls.refreshes), [{ stage: 'lead', count: 18 }, { stage: 'won', count: 12 }]);
+    const calls = await page.evaluate(async () => Promise.all(window.listActionCalls.button.map(async (options) => ({ surface: options.surface, scope: options.scope, count: options.count, subjects: await options.subjects(), types: options.subjectTypes }))));
+    assert.deepEqual(calls.map((call) => call.types), [['project'], ['project']]);
     assert.deepEqual(calls.map(({ surface, scope, count }) => ({ surface, scope, count })), [
       { surface: 'projects.stage', scope: { kind: 'stage', template_id: 'tpl_sales', stage_id: 'lead' }, count: 18 },
       { surface: 'projects.stage', scope: { kind: 'stage', template_id: 'tpl_sales', stage_id: 'won' }, count: 12 }
@@ -328,15 +341,49 @@ test('The dock is the slot projects.selection.dock when AppSlots has it, with th
   } finally { await context.close(); }
 });
 
-test('With the real list actions library: the dock and each stage get its controls', { skip: !existsSync(REAL_LIBRARY) && 'libraries/list-actions/list-actions.js is not in this checkout yet' }, async () => {
-  const { context, page, errors } = await mountProjects({ view: 'stages', library: 'real' });
+test('With the real list actions library: each stage\'s menu and the dock\'s actions run on the right subjects and scope', { skip: !existsSync(REAL_LIBRARY) && 'libraries/list-actions/list-actions.js is not in this checkout yet' }, async () => {
+  const { context, page, errors } = await mountProjects({ view: 'stages', library: 'real', slots: true });
   try {
-    assert.equal(await page.locator('.v-stage-col > .v-stage-head .v-stage-actions').count(), 2);
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.v-stage-actions')].every((el) => el.childElementCount > 0)), 'the library drew each stage\'s button');
+    assert.equal(await page.locator('.v-stage-col > .v-stage-head .v-stage-actions [data-fla-button]').count(), 2, 'the library drew a button in each stage');
+    await save(page, 'stages-desktop-real');
+    // The Won stage's menu: the platform's default actions for projects.stage; To-do runs on the stage's 12 projects.
+    await page.click('.v-stage-col[data-stage="won"] [data-fla-button]');
+    await page.waitForSelector('.fla-menu [data-fla-run="todo"]');
+    const offered = await page.evaluate(() => [...document.querySelectorAll('.fla-menu [data-fla-run]')].map((el) => el.dataset.flaRun));
+    for (const id of ['text', 'email', 'todo']) assert.ok(offered.includes(id), `${id} is offered on a stage`);
+    await save(page, 'stages-desktop-real-menu');
+    await page.click('.fla-menu [data-fla-run="todo"]');
+    await page.waitForFunction(() => window.ran.length === 1);
+    const stageRun = await page.evaluate(() => window.ran[0]);
+    assert.deepEqual(stageRun.scope, { kind: 'stage', template_id: 'tpl_sales', stage_id: 'won' });
+    assert.equal(stageRun.subjects.length, 12);
+    assert.deepEqual(stageRun.subjects[0], { type: 'project', project_id: 'p19', contact_id: 'c19' });
+
     await setView(page, 'tiles');
     await page.click(box('p1'));
-    assert.equal((await dock(page)).count, '1 selected');
-    assert.ok(await page.evaluate(() => !document.querySelector('.v-seldock-actions').hidden), 'the library\'s bar is in the dock');
+    await page.click(box('p3'), { modifiers: ['Shift'] });
+    await page.waitForSelector('.v-seldock-actions [data-fla-run="todo"]');
+    assert.equal((await dock(page)).count, '3 selected');
+    // One count and one Clear in the dock: the library's own are not shown a second time.
+    assert.deepEqual(await page.evaluate(() => ['.fla-bar-count', '[data-fla-clear]'].map((selector) => { const el = document.querySelector(`.v-seldock-actions ${selector}`); return el ? getComputedStyle(el).display : 'absent'; })), ['none', 'none']);
+    await save(page, 'tiles-desktop-real');
+    await page.click('.v-seldock-actions [data-fla-run="todo"]');
+    await page.waitForFunction(() => window.ran.length === 2);
+    const selectionRun = await page.evaluate(() => window.ran[1]);
+    assert.deepEqual(selectionRun.scope, { kind: 'selection' });
+    assert.deepEqual(selectionRun.subjects, [{ type: 'project', project_id: 'p1', contact_id: 'c1' }, { type: 'project', project_id: 'p2', contact_id: 'c2' }, { type: 'project', project_id: 'p3' }]);
+    // Merge takes exactly two: the bar follows the count as rows are checked.
+    await page.keyboard.press('Escape');
+    assert.equal((await dock(page)).open, false);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
+  if (shots) {
+    const phone = await mountProjects({ width: 'phone', view: 'list', library: 'real', slots: true });
+    try {
+      await phone.page.tap('#vResults [data-id="p1"]').catch(() => {});
+      await phone.page.evaluate(() => window.viewerApp && document.querySelector('#vResults [data-id="p2"] > .v-sel').click());
+      await phone.page.waitForSelector('.v-seldock-actions [data-fla-run]');
+      await save(phone.page, 'list-phone-real');
+    } finally { await phone.context.close(); }
+  }
 });
