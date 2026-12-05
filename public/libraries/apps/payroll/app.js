@@ -153,7 +153,7 @@
     'timesheets.reject':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.reject' },
     'timesheets.correct':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.correct' },
     'timesheets.mine':{ all:['time_clock_feature', 'time_clock'], server:'payroll.timesheets.me (Today time clock option)' },
-    'timesheets.map':{ all:['payroll_app', 'location_tracking'], any:['manage_payroll', 'time_clock'], server:'payroll.tracking.day (timesheets.all sees everyone, others themselves)' },
+    'timesheets.map':{ all:['payroll_app', 'manage_payroll', 'location_tracking'], server:'payroll.tracking.day (manage_payroll | manage_company_settings, as the Timesheets list)' },
     'reports.generate':{ all:['payroll_app', 'manage_payroll'], server:'payroll.artifact.generate' },
     'mine.projected':{ all:['self_service', 'own_projection'], server:'payroll.projectedEarnings.me (payroll.view_own_projected_earnings)' }
   });

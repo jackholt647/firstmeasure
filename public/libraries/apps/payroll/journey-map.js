@@ -1,7 +1,7 @@
 /* public/libraries/apps/payroll/journey-map.js
  *
  * Payroll › Timesheets › Map: where field assignees went on one day, rebuilt from the phone app's location readings
- * while they were clocked in. Draws GET …/payroll/tracking/day (contract: assignee location tracking, "Server →
+ * while they were clocked in. Draws GET /v1/payroll/organizations/:orgId/tracking/day (contract: assignee location tracking, "Server →
  * viewer"); it computes nothing the server decides (segments, stops, visits, colours) and only reads.
  *
  *   map        each person's track in their colour (close shades of their group's), drawn as honestly as the readings
@@ -489,10 +489,12 @@
 
   // ---- The server --------------------------------------------------------------------------------------------
 
+  // The payroll API's base, as payroll-api.js finds it: /v1/payroll/organizations/:orgId/tracking/…
   function apiBase(){
     const app = window.__APP || {};
-    if (app.platformApiBase) return clean(app.platformApiBase).replace(/\/v1\/platform\/?$/i, '/v1').replace(/\/+$/, '');
-    return `${location.origin}/v1`;
+    if (app.payrollApiBase) return clean(app.payrollApiBase).replace(/\/+$/, '');
+    if (app.platformApiBase) return clean(app.platformApiBase).replace(/\/v1\/platform\/?$/i, '/v1/payroll').replace(/\/+$/, '');
+    return `${location.origin}/v1/payroll`;
   }
   async function requestJson(url, options = {}){
     const go = globalThis.PlatformAPI?.fetch || fetch;
@@ -507,9 +509,9 @@
   }
   const defaultLoad = (orgId, params) => {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => clean(value)));
-    return requestJson(`${apiBase()}/organizations/${encodeURIComponent(orgId)}/payroll/tracking/day?${query}`);
+    return requestJson(`${apiBase()}/organizations/${encodeURIComponent(orgId)}/tracking/day?${query}`);
   };
-  const defaultSaveColor = (orgId, groupId, color) => requestJson(`${apiBase()}/organizations/${encodeURIComponent(orgId)}/payroll/tracking/groups/${encodeURIComponent(groupId)}/color`, { method:'PUT', body:{ color } });
+  const defaultSaveColor = (orgId, groupId, color) => requestJson(`${apiBase()}/organizations/${encodeURIComponent(orgId)}/tracking/groups/${encodeURIComponent(groupId)}/color`, { method:'PUT', body:{ color } });
 
   function todayKey(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   function shiftDay(key, days){ const d = new Date(`${key}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
