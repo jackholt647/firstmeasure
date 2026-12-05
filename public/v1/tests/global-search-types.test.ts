@@ -52,9 +52,13 @@ before(async () => {
     id: "project-bluewater",
     data: { title: "Bluewater roof", address: "12 Bluewater Lane" }
   });
+  // A contact result is a stored contact, found by its own id (GP-557); a project names it by link.
+  const contacts = await import("../contacts/records.js");
+  await contacts.createContact(orgId, { name: "Bluewater Owner", email: "owner@bluewater.test", branch_ids: ["default"] }, { id: "contact_bluewater" });
+  await contacts.saveProjectContacts(orgId, "project-bluewater", [{ contact_id: "contact_bluewater", primary: true }]);
   await storage.upsertDocument(orgId, "customers", {
-    id: "customer-bluewater",
-    data: { name: "Bluewater Owner", email: "owner@bluewater.test", project_id: "project-bluewater" }
+    id: "customer-stale",
+    data: { name: "Bluewater Old Customer", email: "old@bluewater.test", project_id: "project-bluewater" }
   });
 });
 
@@ -76,6 +80,15 @@ test("the search returns only offered types", async () => {
   const found = await request("GET", `/v1/platform/organizations/${orgId}/search?q=Bluewater`);
   assert.equal(found.status, 200, JSON.stringify(found.data));
   assert.deepEqual([...new Set(found.data.results.map((result: any) => result.type))].sort(), ["contact", "project"]);
+});
+
+test("a contact result is the stored contact by its own id, once, never a project copy or an old customer", async () => {
+  const found = await request("GET", `/v1/platform/organizations/${orgId}/search?q=Bluewater&types=contacts`);
+  assert.equal(found.status, 200, JSON.stringify(found.data));
+  assert.deepEqual(found.data.results.map((result: any) => [result.id, result.contact?.id, result.project_id]), [["contact_bluewater", "contact_bluewater", "project-bluewater"]]);
+  // Found by its project's address too, as before.
+  const byAddress = await request("GET", `/v1/platform/organizations/${orgId}/search?q=12%20Bluewater%20Lane&types=contacts`);
+  assert.deepEqual(byAddress.data.results.map((result: any) => result.id), ["contact_bluewater"]);
 });
 
 test("a type the organization turns off is never returned, even when asked for", async () => {

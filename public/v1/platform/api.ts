@@ -500,6 +500,9 @@ type PlatformSearchIndexRow = {
   phone_digits: string;
   tokens: string[];
   updated_at: string;
+  /** A contact's linked projects (project_id is the first of them) and its branches (none: every branch). */
+  project_ids?: string[];
+  branch_ids?: string[];
   contact?: JsonObject;
 };
 type PlatformSearchCacheEntry = {
@@ -3111,7 +3114,9 @@ app.get("/auth/google/config", async () => ({
       types: cleanText(query.types || query.type),
       limit: query.limit,
       projectIds: assignedProjectIds,
-      allowedTypes: new Set(offered.types)
+      allowedTypes: new Set(offered.types),
+      // Contacts are limited by the same branch scope as the contacts list (docs/architecture/contacts.md, "Branches").
+      branchIds: await (async () => { const { branchScope } = await import("../workforce/branch-scope.js"); const scope = branchScope(ctx); return scope.restricted_view ? scope.visible_branch_ids : null; })()
     });
     return { ok: true, ...result };
   });
@@ -3989,6 +3994,8 @@ function makeSearchRow(input: {
   updatedAt?: string;
   fields: unknown[];
   contact?: JsonObject;
+  projectIds?: string[];
+  branchIds?: string[];
 }) {
   const fieldText = input.fields.map((value) => cleanText(value)).filter(Boolean).join(" ");
   const searchText = normalizeSearchText([input.title, input.subtitle, fieldText].filter(Boolean).join(" "));
@@ -4003,6 +4010,8 @@ function makeSearchRow(input: {
     phone_digits: phoneDigits(fieldText),
     tokens: searchTokens(searchText),
     updated_at: cleanText(input.updatedAt),
+    ...(input.projectIds ? { project_ids: input.projectIds } : {}),
+    ...(input.branchIds ? { branch_ids: input.branchIds } : {}),
     ...(input.contact ? { contact: input.contact } : {})
   } satisfies PlatformSearchIndexRow;
 }
@@ -4014,106 +4023,59 @@ function contactSearchSubtitle(contact: JsonObject, project: JsonObject = {}) {
   ].filter(Boolean).join(" - ");
 }
 
-function addProjectContactRows(rows: PlatformSearchIndexRow[], seenContacts: Set<string>, projectId: string, project: JsonObject, updatedAt: string) {
-  const contacts = Array.isArray(project.contacts) ? project.contacts.map((entry) => asObject(entry)) : [];
-  const aliases = [{
-    name: firstSearchText(project.customer_name, project.customerName, project.primary_contact_name, project.resident_name, project.residentName, typeof project.resident === "string" ? project.resident : ""),
-    email: firstSearchText(project.customer_email, project.primary_contact_email, project.resident_email, project.residentEmail),
-    phone: firstSearchText(project.customer_phone, project.primary_contact_phone, project.resident_phone, project.residentPhone),
-    role: "primary"
-  }];
-  [...contacts, ...aliases].forEach((rawContact, index) => {
-    const contact = asObject(rawContact);
-    const name = firstSearchText(contact.name);
+// GP-557: a contact result is a stored contact (contacts/records.ts), found by its real id, once however many projects
+// it is on. The projects it is linked to scope it for someone who sees only their own projects, and its branches for
+// someone who sees only their own branches. Project copies of contacts and the old customers collection are not
+// contacts: a result made from them opened a contact that does not exist (docs/architecture/contacts.md).
+function addStoredContactRows(rows: PlatformSearchIndexRow[], contacts: JsonObject[], links: { project_id: string; contact_id: string; primary: boolean }[], projects: Map<string, JsonObject>) {
+  const linked = new Map<string, string[]>();
+  for (const link of links) {
+    const ids = linked.get(link.contact_id) || [];
+    if (!ids.includes(link.project_id)) link.primary ? ids.unshift(link.project_id) : ids.push(link.project_id);
+    linked.set(link.contact_id, ids);
+  }
+  for (const contact of contacts) {
+    const id = cleanText(contact.id);
+    if (!id) continue;
+    const projectIds = linked.get(id) || [];
+    const projectList = projectIds.map((projectId) => projects.get(projectId) || {});
+    const name = firstSearchText(contact.name, [contact.first_name, contact.last_name].map((value) => cleanText(value)).filter(Boolean).join(" "));
     const email = firstSearchText(contact.email).toLowerCase();
     const phone = firstSearchText(contact.phone);
-    if (!name && !email && !phone) return;
-    const identity = [
-      projectId,
-      email,
-      phoneDigits(phone),
-      normalizeSearchText(name)
-    ].filter(Boolean).join("|");
-    if (seenContacts.has(identity)) return;
-    seenContacts.add(identity);
+    const points = (key: string) => (Array.isArray(contact[key]) ? contact[key] as unknown[] : []).map((point) => cleanText(asObject(point).value));
     rows.push(makeSearchRow({
       type: "contact",
-      id: `${projectId}:contact:${index}`,
-      projectId,
+      id,
+      projectId: projectIds[0] || "",
+      projectIds,
+      branchIds: (Array.isArray(contact.branch_ids) ? contact.branch_ids : []).map((value) => cleanText(value)).filter(Boolean),
       title: firstSearchText(name, email, phone, "Contact"),
-      subtitle: contactSearchSubtitle(contact, project),
-      updatedAt,
-      contact: { ...contact, name, email, phone, project_id: projectId },
+      subtitle: contactSearchSubtitle({ email, phone }, { address: firstSearchText(contact.address, projectList[0]?.address, projectList[0]?.project_address, projectList[0]?.property_address) }),
+      updatedAt: cleanText(contact.updated_at),
+      contact: { id, contact_id: id, contact_kind: cleanText(contact.contact_kind) || "human", name, email, phone, address: cleanText(contact.address), project_id: projectIds[0] || "", project_ids: projectIds },
       fields: [
-        name,
-        email,
-        phone,
-        projectId,
-        contact.role,
-        project.title,
-        project.project_title,
-        project.project_name,
-        project.address,
-        project.project_address,
-        project.property_address
+        name, email, phone, contact.company, contact.address,
+        ...points("emails"), ...points("phones"), ...points("addresses"),
+        ...projectList.flatMap((project) => [project.title, project.project_title, project.project_name, project.address, project.project_address, project.property_address])
       ]
     }));
-  });
-}
-
-function addCustomerContactRows(rows: PlatformSearchIndexRow[], seenContacts: Set<string>, customerDocs: JsonObject[]) {
-  customerDocs.forEach((doc) => {
-    const customer = asObject(doc.data);
-    const id = cleanText(doc.id || customer.id);
-    const projectIds = [
-      firstSearchText(customer.primary_project_id, customer.project_id),
-      ...(Array.isArray(customer.project_ids) ? customer.project_ids.map((value) => cleanText(value)) : [])
-    ].filter(Boolean);
-    const projectId = projectIds[0] || "";
-    const name = firstSearchText(customer.name);
-    const email = firstSearchText(customer.email).toLowerCase();
-    const phone = firstSearchText(customer.phone);
-    if (!name && !email && !phone) return;
-    const identity = [
-      projectId || `customer:${id}`,
-      email,
-      phoneDigits(phone),
-      normalizeSearchText(name)
-    ].filter(Boolean).join("|");
-    if (seenContacts.has(identity)) return;
-    seenContacts.add(identity);
-    rows.push(makeSearchRow({
-      type: "contact",
-      id: `customer:${id}`,
-      projectId,
-      title: firstSearchText(name, email, phone, "Contact"),
-      subtitle: [firstSearchText(email, phone), firstSearchText(customer.address, customer.default_address)].filter(Boolean).join(" - "),
-      updatedAt: cleanText(doc.updated_at || customer.updated_at),
-      contact: { ...customer, id, name, email, phone, project_id: projectId, project_ids: projectIds },
-      fields: [
-        id,
-        name,
-        email,
-        phone,
-        customer.address,
-        customer.default_address,
-        projectIds.join(" ")
-      ]
-    }));
-  });
+  }
 }
 
 async function buildPlatformSearchIndex(orgId: string) {
-  const [projectDocs, customerDocs] = await Promise.all([
+  const { listAllContacts, listAllContactLinks } = await import("../contacts/records.js");
+  const [projectDocs, contacts, links] = await Promise.all([
     listDocuments(orgId, "projects").catch(() => []),
-    listDocuments(orgId, "customers").catch(() => [])
+    listAllContacts(orgId).catch(() => []),
+    listAllContactLinks(orgId).catch(() => [])
   ]);
   const rows: PlatformSearchIndexRow[] = [];
-  const seenContacts = new Set<string>();
+  const projects = new Map<string, JsonObject>();
   projectDocs.forEach((doc) => {
     const project = asObject(doc.data);
     const projectId = cleanText(doc.id || project.id || project.platform_project_id || project.base_project_id);
     if (!projectId) return;
+    projects.set(projectId, project);
     const updatedAt = cleanText(doc.updated_at || project.updated_at);
     rows.push(makeSearchRow({
       type: "project",
@@ -4124,9 +4086,8 @@ async function buildPlatformSearchIndex(orgId: string) {
       updatedAt,
       fields: projectSearchFields(projectId, project)
     }));
-    addProjectContactRows(rows, seenContacts, projectId, project, updatedAt);
   });
-  addCustomerContactRows(rows, seenContacts, customerDocs);
+  addStoredContactRows(rows, contacts as unknown as JsonObject[], links, projects);
   return rows;
 }
 
@@ -4184,7 +4145,7 @@ function rowSearchScore(row: PlatformSearchIndexRow, queryText: string, queryTok
   return score;
 }
 
-export async function searchPlatformProjectsAndContacts(orgId: string, input: { query?: string; types?: string; limit?: unknown; projectIds?: ReadonlySet<string>; allowedTypes?: ReadonlySet<string> }) {
+export async function searchPlatformProjectsAndContacts(orgId: string, input: { query?: string; types?: string; limit?: unknown; projectIds?: ReadonlySet<string>; allowedTypes?: ReadonlySet<string>; branchIds?: readonly string[] | null }) {
   const queryText = normalizeSearchText(input.query);
   const queryTokens = searchTokens(queryText);
   const queryCompact = compactSearchText(queryText);
@@ -4193,9 +4154,10 @@ export async function searchPlatformProjectsAndContacts(orgId: string, input: { 
   if (input.allowedTypes) types.forEach((type) => { if (!input.allowedTypes?.has(type)) types.delete(type); });
   const limit = platformSearchLimit(input.limit);
   const rows = await platformSearchRows(orgId);
-  const scopedRows = input.projectIds
-    ? rows.filter((row) => !!row.project_id && input.projectIds?.has(row.project_id))
-    : rows;
+  const branchIds = input.branchIds ? new Set(input.branchIds) : null;
+  const scopedRows = rows
+    .filter((row) => !input.projectIds || (row.project_ids?.length ? row.project_ids : [row.project_id]).some((id) => !!id && input.projectIds?.has(id)))
+    .filter((row) => !branchIds || !row.branch_ids?.length || row.branch_ids.some((id) => branchIds.has(id)));
   const results = scopedRows
     .filter((row) => types.has(row.type))
     .filter((row) => rowMatchesSearch(row, queryText, queryTokens, queryCompact, queryPhone))
