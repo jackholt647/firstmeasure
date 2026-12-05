@@ -76,6 +76,43 @@ No stream or socket is involved ([realtime](realtime.md)): batches are posted, a
    `PUT …/tracking/groups/:groupId/color`), else a distinct palette colour that is stable per group. Each member gets a
    close shade of it, so a group reads as one family.
 
+## Visit timers
+
+An appointment type says how its visits are timed, in `visit_timing` on its configuration
+([appointment planning](appointment-planning.md)). The assistant sets it with `scheduling.appointment.configure`, like
+any other preset field. Jack asked for this on 2026-12-04; it is Jobber's "location timers":
+
+- `manual`, the default (absent means manual): the person presses I've arrived and Complete.
+- `location`: the phone's location starts each person's timer when they arrive at the project and stops it when they
+  leave.
+- `both`: whichever comes first. A press never undoes what location recorded, and the other way round.
+
+How it works (`public/v1/assignee-tracking/visit-timers.ts`):
+
+- **Per person.** Each person on a visit has their own timer, `visit_state.timers[userId]` (`arrived_at`, `arrived_by`
+  `location`/`person`, `arrived_point`, and the same for `left_*`). The members of a group arrive and leave on their own
+  phones. A press of I've arrived or Complete fills the same timer (`crew_api.ts`, `pressedVisitTimer`).
+- **When it runs.** After a phone's batch is stored, for that person, at most once a minute. It reads that person's
+  visits from the schedule index (two hours either side of each appointment) and only for types that are not manual.
+  It never fails an upload. It re-reads the person's fixes each time ([optimization backlog](../optimization-backlog.md)).
+- **Arriving and leaving.** It uses the day view's geofence rules (`geofence_m` around the project's stored point).
+  Arriving needs a minute inside. Leaving is known once the phone has been outside for five minutes, and is set to the
+  last fix inside. Times are when it happened, not when the batch arrived.
+- **The visit's workflow.** The first arrival moves the visit past On my way and I've arrived, as pressing would. It
+  does not text the customer, and it records `project.event.started` with the key a press uses, so a press afterwards
+  adds nothing. Leaving stops the timer and does not complete the visit: completing still runs the workflow's own steps.
+- **Choosing.** When two or more of the person's visits that have not started share the project at that time, none
+  starts by location. They choose by pressing I've arrived on the one they are doing, and location then stops that one.
+- **Needs background location.** Without it (`foreground_only` and the other permission states above), nothing
+  arrives while the app is closed. Use `both` where phones may not allow it.
+
+The day view shows each timer as a waypoint (`visit_start` and `visit_stop`, `automatic` when location set it, placed at
+the fix that set it) and lists them per person as `visit_timers` with their duration. The writes go through
+`updateProjectData` inside `withChangeSource({ kind: "automation", tool: "visit_timer_location" })`, so project history
+tells them apart from presses.
+
+## The map in Timesheets
+
 The map is `public/libraries/apps/payroll/journey-map.js`. It joins Timesheets through its extension hook
 ([timesheets](timesheets.md), "Extending"), never by editing `payroll/app.js`. It adds a Map view and a map button on
 each shift for managers while the switch is on. It waits for the Payroll or Timesheets bundle ([lazy apps](lazy-apps.md)).
@@ -100,5 +137,6 @@ about 120 bytes per fix.
 
 Run `public/v1/tests/assignee-tracking.test.ts` for changes here. It covers the journey rules, time zones, snapping,
 and the routes end to end: recording only while clocked in, permission states, the manager and own views, the off
-switch and settings. Native and viewer tests are listed in `native/firstmate/README.md` and the payroll journey map's
+switch and settings. `public/v1/tests/assignee-tracking-visit-timers.test.ts` covers visit timers: the rules, and a
+visit started and stopped through the phone's upload. Native and viewer tests are listed in `native/firstmate/README.md` and the payroll journey map's
 browser test.

@@ -136,6 +136,18 @@ point, the browser geocoder and its cache can go.
 
 **Why it can wait.** Organizations have hundreds of projects, and with points stored the map draws them all at once.
 
+## Visit timers re-read the person's fixes on every pass
+
+**Today.** After a phone batch is stored, `runVisitTimers` (`public/v1/assignee-tracking/visit-timers.ts`; at most once a
+minute per person) reads the person's visits from the schedule index and, when one of them is timed by location, every
+fix since two hours before the earliest one (up to 20 hours) to rebuild its geofence stays. Where the schedule index is
+not ready (SQLite, or before its backfill), `scheduleSources` reads every project instead.
+
+**Where the change goes.** Keep each open stay per person and project (inside since, last fix inside) and update it from
+the new batch only.
+
+**Why it can wait.** It runs only for people with a location-timed visit that day, and a day is a few hundred fixes.
+
 ## The tracking day reads every project and receipt
 
 **Today.** `GET /v1/payroll/organizations/:orgId/tracking/day` (`public/v1/assignee-tracking/service.ts`) lists every

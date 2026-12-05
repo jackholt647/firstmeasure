@@ -1425,6 +1425,20 @@ async function resolveVisitWorkflow(orgId: string, branchId: string, projectId: 
   };
 }
 
+/**
+ * A press of I've arrived or Complete is this person's visit timer too (assignee-tracking/visit-timers.ts), so pressed
+ * and location-started timers read the same. A timer the location already started or stopped is kept.
+ */
+function pressedVisitTimer(state: JsonObject, userId: string, transition: string, now: string): JsonObject {
+  if (transition !== "arrived" && transition !== "completed") return {};
+  const timers = asObject(state.timers);
+  const mine = { ...asObject(timers[userId]) };
+  if (transition === "arrived" && !cleanText(mine.arrived_at)) Object.assign(mine, { arrived_at: now, arrived_by: "person" });
+  else if (transition === "completed" && cleanText(mine.arrived_at) && !cleanText(mine.left_at)) Object.assign(mine, { left_at: now, left_by: "person" });
+  else return {};
+  return { timers: { ...timers, [userId]: mine } };
+}
+
 function visitEventState(eventValue: JsonObject) {
   return asObject(asObject(eventValue).visit_state || asObject(asObject(eventValue).metadata).visit_state);
 }
@@ -1572,6 +1586,8 @@ async function crewVisitView(orgId: string, projectId: string, assigned: Awaited
     event,
     workflow: { ...workflow, steps },
     state: { ...state, current_step_id: cleanText(steps[currentIndex]?.id) },
+    // How the appointment type times this visit: manual, location or both (assignee-tracking/visit-timers.ts).
+    visit_timing: ["location", "both"].includes(cleanText(asObject(event.appointment_configuration).visit_timing)) ? cleanText(asObject(event.appointment_configuration).visit_timing) : "manual",
     integrations
   };
 }
@@ -1900,6 +1916,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
       ...(transition === "en_route" ? { en_route_at: now } : {}),
       ...(transition === "arrived" ? { arrived_at: now } : {}),
       ...(transition === "completed" ? { completed_at: now } : {}),
+      ...pressedVisitTimer(previousState, actor.ctx.userId, transition, now),
       updated_at: now,
       updated_by_user_id: actor.ctx.userId
     };

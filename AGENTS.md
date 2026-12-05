@@ -525,10 +525,12 @@ computes pay. Run `tests/labor-pay-sheets.test.ts` and `tests/pay-sheets-editor-
 
 Read [assignee location tracking](docs/architecture/assignee-tracking.md) before
 changing what the phone app records, the time clock's `tracking` answer, or the
-Timesheets map. Locations are kept only inside a person's shifts and only while
+Timesheets map, or location visit timers (an appointment type's `visit_timing`).
+Locations are kept only inside a person's shifts and only while
 the organization's `crew.location_tracking` switch is on; the day view reads
-and never writes (road snapping is a worker task). Run
-`tests/assignee-tracking.test.ts` for changes here.
+and never writes (road snapping is a worker task, visit timers run on upload).
+Run `tests/assignee-tracking.test.ts` and
+`tests/assignee-tracking-visit-timers.test.ts` for changes here.
 
 Read [pay rules](docs/architecture/pay-rules.md) before changing how anyone is
 paid, payroll earnings, pay runs or time clock pay. Earnings are derived: a pay

@@ -10,6 +10,8 @@ Each staffing requirement scopes an eligible pool by department and people/crew 
 
 The planner reuses the availability engine's working hours, resource calendars, conflicts and travel checks. It looks for an actual duration-sized reservation inside each offered arrival window. Recurring bookings keep the same local start time and resource set, and must satisfy every occurrence. Recurrence is explicitly finite: 2–52 occurrences within two years. This bounds computation and avoids promising unverified future capacity. Existing recurrence APIs still manage the saved series and occurrences.
 
+A preset's `visit_timing` (`manual` by default, `location` or `both`) says whether its visits are timed by pressing I've arrived and Complete, by each person's phone arriving at and leaving the project, or by either ([assignee location tracking](assignee-tracking.md#visit-timers)).
+
 `arrival_window_start_at`/`arrival_window_end_at` preserve the customer window; `start_at`/`end_at` preserve the internal reservation. Recurrence shifts both sets of timestamps. `delivery` records intent only; no material list, order or delivery workflow is automatically created.
 
 Authenticated routes under `/v1/appointments/organizations/:orgId`:

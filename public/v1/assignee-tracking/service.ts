@@ -21,6 +21,7 @@ import {
   stopForTime, UNGROUPED_PALETTE, validColor, DEFAULT_JOURNEY_OPTIONS, type Fence, type PermissionState, type Point, type Stop
 } from "./core.js";
 import { roadSnappingStatus, withStoredSnaps } from "./snap.js";
+import { assigneeKeysFor, eventIsFor, personTimer, runVisitTimers, visitTimingOf } from "./visit-timers.js";
 import { insertPoints, readPoints, readSettingsRow, readStatuses, recordStatus, writeSettingsRow, type StoredPoint } from "./store.js";
 
 export const TRACKING_CAPABILITY = "crew.location_tracking";
@@ -200,6 +201,11 @@ export async function ingestLocationBatch(orgId: string, userId: string, body: u
     }
     accepted = rows.length ? await insertPoints(orgId, userId, rows, receivedAt) : 0;
     duplicates = rows.length - accepted;
+    // Location-timed visits (visit-timers.ts): their timers start and stop from what was just stored.
+    if (accepted) {
+      try { await runVisitTimers(orgId, userId, { geofence_m: settings.geofence_m, max_accuracy_m: settings.sampling.max_accuracy_m }, nowMs); }
+      catch (error) { console.warn("[assignee-tracking] visit timers", (error as Error)?.message || error); }
+    }
   }
   return { accepted, duplicates, rejected, permission_recorded: permissionRecorded, tracking };
 }
@@ -373,6 +379,7 @@ export async function buildTrackingDay(ctx: PlatformAuthContext, queryValue: unk
   // Projects: everyone's assignments that day, and every located project for geofences.
   type ProjectInfo = { id: string; title: string; address: string; lat: number | null; lng: number | null; branch_id: string; assigned: Set<string> };
   const projects = new Map<string, ProjectInfo>();
+  const timersOf = new Map<string, Array<Obj & { event_id: string; project_id: string; title: string; arrived_at?: string; left_at?: string; arrived_by?: string; left_by?: string; arrived_point?: Obj | null; left_point?: Obj | null }>>();
   const groupIdsOf = new Map(peopleIds.map((userId) => [userId, new Set(groupDirectory.filter((g) => membersOf.get(g.assignee_id)?.includes(userId)).map((g) => g.assignee_id))]));
   for (const doc of projectDocs) {
     const data = { id: text(obj(doc).id), ...obj(obj(doc).data) } as Obj;
@@ -380,7 +387,19 @@ export async function buildTrackingDay(ctx: PlatformAuthContext, queryValue: unk
     const info: ProjectInfo = { id: text(data.id), title: projectTitle(data), address: projectAddress(data), lat: point?.lat ?? null, lng: point?.lng ?? null, branch_id: text(data.branch_id || "default"), assigned: new Set() };
     for (const userId of peopleIds) {
       const events = assignedProjectWorkEvents(data as JsonObject, { userId, groupIds: groupIdsOf.get(userId)! });
-      if (events.some((event) => { const range = eventDateRange(obj(event)); return !!range.start && range.start <= date && range.end >= date; })) info.assigned.add(userId);
+      const today = events.map(obj).filter((event) => { const range = eventDateRange(event); return !!range.start && range.start <= date && range.end >= date; });
+      if (today.length) info.assigned.add(userId);
+      // Each person's visit timers (visit-timers.ts), pressed or started by location, on any visit naming them.
+      const keys = assigneeKeysFor(userId, groupIdsOf.get(userId)!);
+      for (const event of (Array.isArray(data.events) ? data.events : []).map(obj)) {
+        const range = eventDateRange(event);
+        if (!range.start || range.start > date || range.end < date || !eventIsFor(event, keys)) continue;
+        const timer = personTimer(event, userId);
+        if (!timer.arrived_at) continue;
+        const list = timersOf.get(userId) || [];
+        list.push({ event_id: text(event.id), project_id: info.id, title: text(event.title), timing: visitTimingOf(event), ...timer });
+        timersOf.set(userId, list);
+      }
     }
     projects.set(info.id, info);
   }
@@ -467,6 +486,16 @@ export async function buildTrackingDay(ctx: PlatformAuthContext, queryValue: unk
       if (!kind) continue;
       events.push({ id: action.id, kind, at: action.at, ...place(Date.parse(action.at), action.project_id), label: text(action.payload.title || action.payload.name || action.payload.checklist_title), project_id: action.project_id, type: action.type });
     }
+    const ownTimers = (timersOf.get(userId) || []).sort((a, b) => text(a.arrived_at).localeCompare(text(b.arrived_at)));
+    const timerPlace = (at: string, projectId: string, point: Obj | null | undefined) => point && Number.isFinite(Number(point.lat))
+      ? { lat: Number(point.lat), lng: Number(point.lng), acc: Number(point.acc ?? NaN) || null, located: "device" }
+      : place(Date.parse(at), projectId);
+    for (const timer of ownTimers) {
+      events.push({ id: `visit:${timer.event_id}:start`, kind: "visit_start", at: timer.arrived_at, ...timerPlace(text(timer.arrived_at), timer.project_id, timer.arrived_point), label: timer.title,
+        project_id: timer.project_id, ...(timer.arrived_by === "location" ? { automatic: true } : {}) });
+      if (timer.left_at) events.push({ id: `visit:${timer.event_id}:stop`, kind: "visit_stop", at: timer.left_at, ...timerPlace(text(timer.left_at), timer.project_id, timer.left_point), label: timer.title,
+        project_id: timer.project_id, ...(timer.left_by === "location" ? { automatic: true } : {}) });
+    }
     for (const receipt of receipts) events.push({ id: `receipt:${receipt.id}`, kind: "receipt", at: receipt.at, lat: receipt.lat, lng: receipt.lng, acc: null,
       located: receipt.stop_id ? "breadcrumb" : receipt.lat !== null ? "breadcrumb" : "none", label: receipt.vendor, project_id: receipt.project_id, ref: { type: "receipt", id: receipt.id, url: receipt.url } });
 
@@ -503,7 +532,10 @@ export async function buildTrackingDay(ctx: PlatformAuthContext, queryValue: unk
       track: { distance_m: journey.distance_m, moving_s: journey.moving_s, raw_points: journey.raw_points, kept_points: journey.kept_points,
         dropped: { accuracy: journey.dropped.filter((d) => d.reason === "accuracy").length, speed: journey.dropped.filter((d) => d.reason === "speed").length },
         segments: await withStoredSnaps(orgId, userId, journey.segments) },
-      stops, visits: visits.sort((a, b) => a.arrived_at.localeCompare(b.arrived_at)), events, receipts
+      stops, visits: visits.sort((a, b) => a.arrived_at.localeCompare(b.arrived_at)), events, receipts,
+      visit_timers: ownTimers.map((timer) => ({ event_id: timer.event_id, project_id: timer.project_id, title: timer.title, timing: timer.timing,
+        arrived_at: timer.arrived_at, arrived_by: timer.arrived_by || "person", left_at: timer.left_at || "", left_by: timer.left_at ? timer.left_by || "person" : "",
+        duration_s: timer.left_at ? Math.max(0, Math.round((Date.parse(text(timer.left_at)) - Date.parse(text(timer.arrived_at))) / 1000)) : null }))
     });
   }
 
