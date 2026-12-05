@@ -1,0 +1,33 @@
+{
+  "id": "tag",
+  "label": {
+    "key": "list-actions.action_tag",
+    "fallback": "Tag"
+  },
+  "icon": "fa-tag",
+  "description": {
+    "key": "list-actions.action_tag_tip",
+    "fallback": "Add a tag to each contact."
+  },
+  "group": "bulk",
+  "subjects": [
+    "contact"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "tag"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 110,
+      "more": true
+    },
+    "crm.view": {
+      "priority": 110,
+      "more": true
+    },
+    "crm.selection": {
+      "priority": 60
+    }
+  }
+}

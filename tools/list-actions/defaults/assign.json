@@ -1,0 +1,40 @@
+{
+  "id": "assign",
+  "label": {
+    "key": "list-actions.action_assign",
+    "fallback": "Assign"
+  },
+  "icon": "fa-user-plus",
+  "description": {
+    "key": "list-actions.action_assign_tip",
+    "fallback": "Set who each one belongs to."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "assign"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 120,
+      "more": true
+    },
+    "crm.view": {
+      "priority": 120,
+      "more": true
+    },
+    "crm.selection": {
+      "priority": 20
+    },
+    "projects.stage": {
+      "priority": 120,
+      "more": true
+    },
+    "projects.selection": {
+      "priority": 40
+    }
+  }
+}

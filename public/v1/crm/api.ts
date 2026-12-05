@@ -11,7 +11,7 @@ import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend
 import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
 import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
 import { cancelSaleInWindow, readRescission, saveRescission } from "./rescission.js";
-import { applyCrmPreset, ensureBaseViews, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
+import { applyCrmPreset, ensureBaseViews, ensurePipelineViews, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
 import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIELDS } from "./routing.js";
 import { readContactRules, saveContactRules } from "./contact-rules.js";
 import { ensureCrmConversation } from "./assistant.js";
@@ -81,6 +81,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
     await ensureBaseViews(orgId);
+    await ensurePipelineViews(orgId);
     return { ok: true, views: (await listViews(ctx)).filter(v => hasPermission(ctx, collectionPermission(v.collection))) };
   });
   app.post("/organizations/:orgId/views", async (request, reply) => {
