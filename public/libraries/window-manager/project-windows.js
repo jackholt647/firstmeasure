@@ -443,7 +443,7 @@
     if(!header.classList.contains('flat-report-navigation'))root.FirstMateWindowShell?.revealTabs?.(tabs);
     attach(token,frame.contentWindow,{
       header,title,controlsHost:controls,customChrome:true,presentationModes:true,mobileFullscreen:true,allowFullscreen:false,viewportCoordinates:true,
-      name:'project',label:(globalThis.PlatformLanguage?.text("window-manager","project","Project") ?? "Project"),mode:'modal',width:1200,height:800,dockWidth:900,minWidth:360,minimizedHeight:32
+      name:'project',label:(globalThis.PlatformLanguage?.text("window-manager","project","Project") ?? "Project"),mode:'modal',width:1200,height:800,dockWidth:900,minWidth:360,minimizedHeight:32,narrowWidth:760
     },true);
 
     // Project-scoped deep-link state (e.g. the Schedule tab's view, target and

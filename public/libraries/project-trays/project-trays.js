@@ -391,7 +391,7 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       clearTimeout(agentHideTimer);
       if (docked) agentHideTimer = setTimeout(() => {if (!disposed && selected !== 'agent') handles.get('agent')?.setVisible?.(false);}, 300);
       if (was === 'agent' && !pins && content.dataset.agentCompact === 'true' && !reducedMotion()) agentExit();
-      if (was && panels.has(was) && trayPhone() && !pins && !reducedMotion()) {
+      if (was && panels.has(was) && trayCompact() && !pins && !reducedMotion()) {
         lingering = was;
         lingerTimer = setTimeout(() => {if (disposed || selected) return; lingering = ''; panels.forEach(node=>node.hidden=true); setSheetSize(''); syncAgentPin();}, 460);
       }
@@ -407,10 +407,10 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       // A button the person turned off in the window view editor (GP-336) is not drawn; its tray still opens when asked.
       const buttons = allowed.filter(([key]) => key === selected || root.FirstMateWindowViewEditor?.headerShown?.('project',key,true) !== false).map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
       // GP-259: on a phone the bar has the camera in its middle, a round button in the organization's colour.
-      // Only there: a desktop window's header has no camera (GP-292).
+      // Only there: a desktop window's header has no camera (GP-292), nor has a narrow desktop window's footer bar (GP-525).
       // GP-480: the camera stays at the exact centre however many buttons are shown: each side is half the bar and
       // shares it out among its own buttons (data-tray-split "start-end"), so a side with fewer buttons widens them.
-      if (tabs.dataset.placement === 'footer' && cameraAvailable()) {
+      if (tabs.dataset.placement === 'footer' && trayPhone() && cameraAvailable()) {
         const words=globalThis.PlatformLanguage?.text?.('photos','tray_camera','Take photos') ?? 'Take photos', start=Math.floor(buttons.length/2), end=buttons.length-start;
         buttons.forEach((html,index)=>{buttons[index]=html.replace('<button ',`<button data-tray-side="${index<start?'start':'end'}" `);});
         buttons.splice(start,0,`<button type="button" class="fm-project-tray-camera" data-tray-camera aria-label="${esc(words)}" title="${esc(words)}"><i class="fas fa-camera" aria-hidden="true"></i></button>`);
@@ -422,20 +422,24 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
     // A phone (the window manager's data-window-mobile, else a 760px top-window query) has no
     // header room for the trays: the same buttons, from the same list, become a footer bar
     // along the bottom of the window, under the app, and trays open above it.
+    // A desktop window narrower than that (data-window-narrow, GP-525) has no room either and takes the same layout: the
+    // footer bar, trays as bottom sheets and the agent as the bottom bar. What is the phone's alone stays the phone's: the
+    // camera, the on-screen keyboard and an agentic flow taking the bottom.
     // The project's camera (GP-259): options.camera = {available(), open()}; only the phone footer bar has it.
     const cameraAvailable=()=>{try{return typeof options.camera?.open==='function' && options.camera.available?.()!==false;}catch(_){return false;}};
     const trayPhone=()=>{const flag=header.dataset.windowMobile;if(flag)return flag==='true';try{return root.top.matchMedia('(max-width: 760px)').matches;}catch(_){return root.matchMedia('(max-width: 760px)').matches;}};
+    const trayCompact=()=>trayPhone() || header.dataset.windowNarrow==='true';
     function syncPlacement() {
       if (disposed) return;
-      const phone = trayPhone();
-      if (phone) {if (tabs.previousElementSibling !== content) content.after(tabs); tabs.dataset.placement = 'footer';}
+      const phone = trayPhone(), compact = trayCompact();
+      if (compact) {if (tabs.previousElementSibling !== content) content.after(tabs); tabs.dataset.placement = 'footer';}
       else {if (tabsAnchor.parentNode && tabsAnchor.nextSibling !== tabs) tabsAnchor.after(tabs); delete tabs.dataset.placement;}
       content.dataset.phone = String(phone);
       if (tabs.childElementCount && !!tabs.querySelector('[data-tray-camera]') !== (phone && cameraAvailable())) renderTabs();
     }
     syncPlacement();
     const placementObserver = new MutationObserver(() => {syncPlacement(); syncAgentPin();});
-    placementObserver.observe(header,{attributes:true,attributeFilter:['data-window-mobile']});
+    placementObserver.observe(header,{attributes:true,attributeFilter:['data-window-mobile','data-window-narrow']});
     function panel(key) {
       if (!panels.has(key)) { const node = document.createElement('div'); node.className = 'fm-project-tray-panel'; node.hidden = true; node.setAttribute('role','tabpanel'); node.setAttribute('aria-label',registry.get(key).label); tray.insertBefore(node,pin); panels.set(key,node); }
       return panels.get(key);
@@ -466,7 +470,7 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
     // The agent inside the open tab (GP-338): with the assistant docked, the agent's panel is a column on the right of
     // the tab's content, under the tab's own header, and the content moves over; the tray beside the window stays shut.
     // platform.assistant_window_tray keeps the tray. A phone keeps its agent bar.
-    const agentInline=()=>{try{return !trayPhone() && root.PlatformAssistant?.dock?.windowInline?.()===true && typeof root.PlatformAssistant?.dock?.inline==='function';}catch(_){return false;}};
+    const agentInline=()=>{try{return !trayCompact() && root.PlatformAssistant?.dock?.windowInline?.()===true && typeof root.PlatformAssistant?.dock?.inline==='function';}catch(_){return false;}};
     function activeTabPanel(){
       const main=preview.querySelector('.r-project-main-pane') || preview;
       const shown=[...main.querySelectorAll('.r-preview-panel.active')].filter(node=>{const r=node.getBoundingClientRect();return r.width>0 && r.height>0;});
@@ -669,16 +673,16 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
     function agentTurn(phase){agentBar.turn(phase);}
     function syncAgentCompact(){
       if(disposed)return;
-      const phone=trayPhone(), open=phone && selected==='agent';
+      const bottom=trayCompact(), open=bottom && selected==='agent';
       // Kept after closing so the bar slides back down; another tray (or a wider screen) clears it.
-      const compact=phone && (open || (!selected && content.dataset.agentCompact==='true'));
+      const compact=bottom && (open || (!selected && content.dataset.agentCompact==='true'));
       content.dataset.agentCompact=tray.dataset.agentCompact=String(compact);
       tabs.dataset.agentCompact=String(open);
       const exiting=agentExiting && compact && !open;
       if(exiting)content.dataset.agentExit=tabs.dataset.agentExit='true';else{delete content.dataset.agentExit;delete tabs.dataset.agentExit;}
-      // A phone's other trays are bottom sheets over the app; one shows at a time.
+      // A phone's (and a narrow window's) other trays are bottom sheets over the app; one shows at a time.
       const shown=selected || lingering;
-      if(phone && !compact && shown!=='agent')content.dataset.trayMode='sheet';else delete content.dataset.trayMode;
+      if(bottom && !compact && shown!=='agent')content.dataset.trayMode='sheet';else delete content.dataset.trayMode;
       agentBar.update(tray,{open,voice:agentState.voice,closing:exiting});
     }
     const agentViewport=()=>{cancelAnimationFrame(agentResize);agentResize=requestAnimationFrame(()=>{if(!disposed){syncPlacement();syncAgentCompact();}});};

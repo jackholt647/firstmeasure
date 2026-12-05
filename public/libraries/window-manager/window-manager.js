@@ -675,6 +675,20 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       }
     }
     const name = options.label || (options.name === 'project' ? (globalThis.PlatformLanguage?.text("window-manager","project","Project") ?? "Project") : options.name) || (globalThis.PlatformLanguage?.text("window-manager","window","window") ?? "window");
+    // A window narrower than options.narrowWidth (GP-525) is marked data-window-narrow: a desktop window that lays itself out
+    // like the phone (its trays a footer bar, tabs that name themselves) but keeps its window controls and everything else of a
+    // desktop. A phone is never narrow, and a minimized window keeps what it was, so its hidden content does not flip twice.
+    let narrow = false;
+    function syncNarrow(){
+      if (!options.narrowWidth) return;
+      const width = element.offsetWidth;
+      if (mobileFullscreen()) narrow = false;
+      else if (win.mode !== 'minimized' && width) narrow = width <= options.narrowWidth;
+      const value = String(narrow);
+      for (const node of [element, header]) if (node.dataset.windowNarrow !== value) node.dataset.windowNarrow = value;
+    }
+    const narrowObserver = root.ResizeObserver ? new root.ResizeObserver(() => syncNarrow()) : null;
+    narrowObserver?.observe(element);
     function chrome(){
       syncBackdrop();
       element.style.position = win.viewportCoordinates || ['modal','fullscreen'].includes(win.mode) || (win.mode === 'minimized' && win.sheet()) ? 'fixed' : 'absolute';
@@ -682,6 +696,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       if (win.mode !== 'docked') element.querySelectorAll('.is-dock-divider').forEach(grip=>grip.classList.remove('is-dock-divider'));
       const mobile = mobileFullscreen();
       element.dataset.windowMobile = header.dataset.windowMobile = controls.dataset.windowMobile = String(mobile);
+      syncNarrow();
       element.dataset.windowSheet = String(win.sheet()); win.ownedBackdrop?.classList.toggle('is-sheet', win.sheet());
       const dock = true;
       title?.classList.toggle('fm-window-title-plain', mobile || options.titleMenu === false);
@@ -1003,7 +1018,7 @@ dialog[data-fm-native-backdrop="inactive"]::backdrop{background:transparent!impo
       setVisible,
       rehost(nextHost,contentTarget){if(nextHost===win.host)return;const old=win.host;registerHost(nextHost);win.host=nextHost;win.contentTarget=contentTarget;nextHost.append(element);if(win.ownedBackdrop)nextHost.append(win.ownedBackdrop);layout(old);releaseHost(old);layout(nextHost);},
       refresh(){layout(win.host);},
-      destroy(){win.animation?.cancel();win.activityMarker?.remove();if(headerDocument!==document){headerDocument.removeEventListener('keydown',keydown);headerDocument.removeEventListener('pointerdown',dismissMenuOnPointer);headerDocument.defaultView?.removeEventListener('keydown',dismissMenuOnKey,true);}window.removeEventListener('resize',refreshViewport);endGesture?.();closeMenu();windows.delete(win);controls.remove();grips.forEach(grip=>grip.remove());header.removeEventListener('pointerdown',drag);header.removeEventListener('pointerdown',sheetDrag);header.removeEventListener('contextmenu',showMenu);header.removeEventListener('click',titleClick);element.removeEventListener('keydown',keydown);element.removeEventListener('pointerdown',focus);win.ownedBackdrop?.remove();win.stackElement?.removeAttribute('data-fm-window-backdrop');element.remove();layout(win.host);releaseHost(win.host);announceCovering();}
+      destroy(){narrowObserver?.disconnect();win.animation?.cancel();win.activityMarker?.remove();if(headerDocument!==document){headerDocument.removeEventListener('keydown',keydown);headerDocument.removeEventListener('pointerdown',dismissMenuOnPointer);headerDocument.defaultView?.removeEventListener('keydown',dismissMenuOnKey,true);}window.removeEventListener('resize',refreshViewport);endGesture?.();closeMenu();windows.delete(win);controls.remove();grips.forEach(grip=>grip.remove());header.removeEventListener('pointerdown',drag);header.removeEventListener('pointerdown',sheetDrag);header.removeEventListener('contextmenu',showMenu);header.removeEventListener('click',titleClick);element.removeEventListener('keydown',keydown);element.removeEventListener('pointerdown',focus);win.ownedBackdrop?.remove();win.stackElement?.removeAttribute('data-fm-window-backdrop');element.remove();layout(win.host);releaseHost(win.host);announceCovering();}
     };
   }
   // An agent reports what it is doing (GP-382): 'working', 'done' (its reply is in) or null (gone). Every window that holds
