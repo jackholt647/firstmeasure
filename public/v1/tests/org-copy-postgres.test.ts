@@ -51,6 +51,22 @@ test("an organization copies exactly into a new one, with new logins, and shares
     login: (person) => person.isOwner ? { email: `owner-${tag}@copy.test`, password_hash: ownerHash, password_algo: "bcrypt" } : { email: person.email.replace("@", `+${tag}@`), password_hash: otherHash, password_algo: "bcrypt" }
   });
 
+  // History that is also a queue: an event, a text and a notification the source has not run or sent yet.
+  const work = await import("../work/storage.js");
+  const comms = await import("../messaging/communications_storage.js");
+  const { notificationStore } = await import("../platform/notifications/store.js");
+  const queued: Record<string, string> = {};
+  for (const state of ["pending", "processing", "failed", "completed"]) queued[state] = String((await work.createEventRecord({ organization_id: source, branch_id: "default", type: "copy.test", idempotency_key: `copy-test-${state}`, payload: {} })).event!.id);
+  await queryPostgres("UPDATE work_events SET status='processing', attempts=1, lease_owner='copy-test-worker', lease_until=$2 WHERE id=$1", [queued.processing, new Date(Date.now() + 3_600_000).toISOString()]);
+  await queryPostgres("UPDATE work_events SET status='failed', attempts=5, error='boom' WHERE id=$1", [queued.failed]);
+  await queryPostgres("UPDATE work_events SET status='completed', attempts=1 WHERE id=$1", [queued.completed]);
+  const text = (await comms.createMessageRecord({ organization_id: source, channel: "sms", sender: { address: "+12025550100" } })).message;
+  const unsent = String((await comms.createDeliveryRecord({ organization_id: source, message_id: text.id, channel: "sms", transport_mode: "live", provider: "test", recipient_address: "+12025550101" })).id);
+  await notificationStore().prepare("SELECT 1 AS ready").get();
+  await queryPostgres("INSERT INTO notification_occurrences (id, organization_id, note_json, event_json, audience_json, state) VALUES ('copy_test_occurrence_0001', $1, '{}', '{}', '{}', 'pending')", [source]);
+  for (const state of ["pending", "evaluating", "planned"]) await queryPostgres(`INSERT INTO notification_recipients (id, organization_id, notification_id, user_id, note_json, event_json, baseline_json, state, deadline_at, lease_until, token)
+    VALUES ($1, $2, 'copy_test_notification_0001', $3, '{}', '{}', '{}', $4, $5, $5, $6)`, [`copy_test_recipient_${state}_0001`, source, ctx.userId, state, new Date().toISOString(), state === "evaluating" ? "copy-test-token" : ""]);
+
   const first = await copy("a");
   console.log("COPY ms", first.ms, "timings", JSON.stringify(first.timings), "objects", first.objects);
   assert.equal(first.timings.writers, 3, "written on three connections");
@@ -80,6 +96,48 @@ test("an organization copies exactly into a new one, with new logins, and shares
   const ledgerless = (counts: Record<string, number>) => Object.fromEntries(Object.entries(counts).filter(([name]) => name !== "document_signing_ledger"));
   assert.deepEqual(ledgerless(await counted(target)), ledgerless(before), "the copy has every row the source has");
   assert.ok((before["documents:projects"] || 0) > 5 && (before.work_events || 0) > 50, "a real company was copied");
+
+  // What was waiting to run or send in the source arrives finished: the copy shows it and runs none of it again.
+  const copiedEvents = Object.fromEntries((await queryPostgres("SELECT idempotency_key, status, error, attempts, lease_owner, lease_until FROM work_events WHERE organization_id = $1 AND type = 'copy.test'", [target])).rows.map((row) => [row.idempotency_key, row]));
+  const notRun = `Copied from ${source}: not run in the copy.`;
+  for (const state of ["pending", "processing"]) assert.deepEqual({ ...copiedEvents[`copy-test-${state}`], attempts: undefined, idempotency_key: undefined }, { status: "skipped", error: notRun, lease_owner: null, lease_until: null, attempts: undefined, idempotency_key: undefined }, `a ${state} event arrives skipped, with the reason and no lease`);
+  assert.equal(copiedEvents["copy-test-failed"].status, "failed");
+  assert.equal(copiedEvents["copy-test-failed"].error, "boom");
+  assert.equal(Number(copiedEvents["copy-test-failed"].attempts), 5);
+  assert.equal(copiedEvents["copy-test-completed"].status, "completed");
+  assert.equal(Number((await queryPostgres("SELECT count(*)::int AS n FROM work_events WHERE organization_id = $1 AND status IN ('pending', 'processing')", [target])).rows[0]!.n), 0, "the copy has no event waiting or in flight");
+  assert.deepEqual((await queryPostgres("SELECT status FROM work_events WHERE id = ANY($1) ORDER BY status", [[queued.pending, queued.processing]])).rows.map((row) => row.status), ["pending", "processing"], "the source's own events are untouched");
+  // The worker: everything claimable is the source's (or another organization's), never the copy's.
+  await queryPostgres("UPDATE work_events SET lease_until=$2 WHERE id=$1", [queued.processing, new Date(Date.now() - 1000).toISOString()]);
+  const claimedEvents: Array<Record<string, unknown>> = [];
+  for (let round = 0; round < 200; round++) {
+    const hand = await work.claimEvents("copy-test-worker", 8);
+    if (!hand.length) break;
+    claimedEvents.push(...hand);
+    for (const event of hand) await work.finishEventRecord(String(event.id), String(event.lease_owner));
+  }
+  assert.ok(claimedEvents.some((event) => event.organization_id === source && [queued.pending, queued.processing].includes(String(event.id))), "the source's waiting events are still claimed");
+  assert.deepEqual(claimedEvents.filter((event) => event.organization_id === target), [], "the worker claims nothing for the copy");
+
+  const copiedText = (await queryPostgres("SELECT status, error_json, lease_owner, lease_until, next_attempt_at FROM communication_deliveries WHERE organization_id = $1 AND recipient_address = '+12025550101'", [target])).rows;
+  assert.deepEqual(copiedText, [{ status: "failed", error_json: JSON.stringify({ code: "copied_not_sent", message: `Copied from ${source}: not sent from the copy.` }), lease_owner: "", lease_until: null, next_attempt_at: null }], "an unsent text arrives failed, with the reason");
+  const claimedTexts: Array<Record<string, unknown>> = [];
+  for (let round = 0; round < 50; round++) {
+    const delivery = await comms.claimNextSmsDelivery("copy-test-sms", 5);
+    if (!delivery) break;
+    claimedTexts.push(delivery);
+  }
+  assert.ok(claimedTexts.some((delivery) => delivery.id === unsent), "the source's unsent text is still claimed");
+  assert.deepEqual(claimedTexts.filter((delivery) => delivery.organization_id === target), [], "the delivery worker sends nothing from the copy");
+
+  const occurrenceStates = async (orgId: string) => (await queryPostgres("SELECT state FROM notification_occurrences WHERE organization_id = $1", [orgId])).rows.map((row) => String(row.state));
+  assert.equal((await occurrenceStates(target)).includes("pending"), false, "no occurrence is waiting in the copy");
+  assert.equal((await occurrenceStates(target)).includes("materialized"), true, "the waiting one arrives as done");
+  assert.equal((await occurrenceStates(source)).includes("pending"), true, "the source's still is");
+  const recipients = (await queryPostgres("SELECT state, token, count(*)::int AS n FROM notification_recipients WHERE organization_id = $1 GROUP BY state, token ORDER BY state", [target])).rows;
+  assert.equal(recipients.some((row) => row.state === "pending" || row.state === "evaluating"), false, "no recipient is waiting in the copy");
+  assert.ok(Number(recipients.find((row) => row.state === "cancelled" && row.token === "")?.n) >= 2, "the two undecided recipients arrive cancelled, with no token");
+  assert.ok(recipients.some((row) => row.state === "planned"), "a decided recipient is copied as it is");
 
   // People: the same users, each with a new login, and the owner signs in with theirs.
   const users = await storage.listDocuments(target, "users");
