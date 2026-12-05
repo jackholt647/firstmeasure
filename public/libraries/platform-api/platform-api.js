@@ -811,6 +811,13 @@
   };
 
   /* The CRM app (docs/architecture/crm.md): views, the query, results, sources, spend, the funnel, rescission. */
+  /* List actions (docs/architecture/list-actions.md): the actions and menus of every surface, and their editing. */
+  const listActions = {
+    get(orgId){ return request(orgPath(orgId, '/list-actions')); },
+    saveMenu(orgId, body = {}){ return request(orgPath(orgId, '/list-actions/menu'), { method:'PUT', body }); },
+    saveAction(orgId, action = {}, expectedRevision = 0){ return request(orgPath(orgId, '/list-actions/actions'), { method:'PUT', body:{ action, expected_revision: expectedRevision } }); },
+    deleteAction(orgId, actionId, expectedRevision = 0){ return request(orgPath(orgId, `/list-actions/actions/${enc(actionId)}?expected_revision=${enc(expectedRevision)}`), { method:'DELETE' }); }
+  };
   const crm = {
     meta(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/meta`)); },
     views(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views`)); },
@@ -3623,6 +3630,7 @@
     work,
     scopes,
     crm,
+    listActions,
     workforce,
     connections,
     userActivity,
