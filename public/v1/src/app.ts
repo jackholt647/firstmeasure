@@ -26,6 +26,7 @@ import { registerListActionsApi } from "../platform/list-actions/api.js";
 import { registerReadsApi } from "../platform/reads.js";
 import { registerPublicLinksApi } from "../public-links/api.js";
 import { registerPayrollApi } from "../payroll/api.js";
+import { registerAssigneeTrackingPayrollRoutes, registerAssigneeTrackingPersonRoutes } from "../assignee-tracking/api.js";
 import { registerMessagingApi } from "../messaging/api.js";
 import { registerFinancialsApi } from "../financials/api.js";
 import { registerFeedbackApi } from "../feedback/api.js";
@@ -308,6 +309,8 @@ export async function buildApp() {
   void app.register(registerFinancialsApi, { prefix: "/v1/financials" });
   void app.register(registerMessagingApi, { prefix: "/v1/messaging" });
   void app.register(registerPayrollApi, { prefix: "/v1/payroll" });
+  void app.register(registerAssigneeTrackingPayrollRoutes, { prefix: "/v1/payroll" });
+  void app.register(registerAssigneeTrackingPersonRoutes, { prefix: "/v1/workforce" });
   void app.register(registerRoutingApi, { prefix: "/v1/platform" });
   void app.register(registerMediaSearchApi, { prefix: "/v1/platform" });
   void app.register(registerSlotsApi, { prefix: "/v1/platform" });

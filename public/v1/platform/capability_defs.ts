@@ -873,6 +873,14 @@ const definitions: CapabilityDefinition[] = [
     description: "Crew members can view their own payout history.",
   },
   {
+    key: "payroll.location_tracking",
+    kind: "feature",
+    parent: "apps.payroll",
+    requires: ["crew.time_clock"],
+    label: "Location Tracking",
+    description: "While someone is clocked in, the FirstMate phone app records where they go; Timesheets shows each day as a journey on a map.",
+  },
+  {
     key: "crew.time_clock",
     kind: "feature",
     parent: "apps.crew",
