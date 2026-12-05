@@ -242,14 +242,37 @@
       return { id, kind, title: text(rule.title) || text(rule.explainer) || id, what: what.join(L('auto_and', ' and ')), conditional: Object.keys(obj(rule.conditions)).length > 0, enabled: rule.enabled !== false };
     });
   }
+  /** A routing field by the name the CRM's filter chips give it. */
+  const ROUTE_FIELDS = {
+    'lead_source.kind': () => lower(term('crm.source_type', 'Source type')), 'lead_source.source_id': () => lower(term('crm.source', 'Source')),
+    'lead_source.channel': () => L('auto_rf_channel', 'channel'), 'lead_source.provider': () => L('auto_rf_provider', 'provider'),
+    'lead_source.received_local.hour': () => L('auto_rf_hour', 'the hour it arrives'), 'lead_source.received_local.weekday': () => L('auto_rf_weekday', 'the day it arrives'),
+    address: () => L('auto_rf_address', 'address'), title: () => L('auto_rf_name', 'name')
+  };
+  const routeField = (field) => (ROUTE_FIELDS[text(field)] || ROUTE_FIELDS[`lead_source.${text(field)}`] || (() => text(field).replace(/^lead_source\./, '').replace(/[._]+/g, ' ')))();
+  const routeValue = (value) => (Array.isArray(value) ? value : text(value).split(',')).map((item) => text(item).replace(/_/g, ' ')).filter(Boolean).join(L('auto_or', ' or '));
+  const ROUTE_OPS = {
+    equals: () => L('auto_op_is', 'is'), in: () => L('auto_op_is', 'is'), not_equals: () => L('auto_op_is_not', 'is not'), not_in: () => L('auto_op_is_not', 'is not'),
+    contains: () => L('auto_op_contains', 'contains'), not_contains: () => L('auto_op_not_contains', 'does not contain'), starts_with: () => L('auto_op_starts', 'starts with'), ends_with: () => L('auto_op_ends', 'ends with'),
+    greater_than: () => L('auto_op_gt', 'is more than'), greater_or_equal: () => L('auto_op_gte', 'is at least'), less_than: () => L('auto_op_lt', 'is less than'), less_or_equal: () => L('auto_op_lte', 'is at most'),
+    before: () => L('auto_op_before', 'is before'), after: () => L('auto_op_after', 'is after')
+  };
+  /** A routing rule's conditions in words: "the source type is missed call". */
   function conditionWords(rule){
     const formula = obj(rule.formula), list = arr(formula.conditions);
-    const parts = list.length ? list.map((c) => `${text(c.field).replace(/^lead_source\./, '').replace(/_/g, ' ')} ${text(c.operator).replace(/_/g, ' ')} ${Array.isArray(c.value) ? c.value.join(', ') : text(c.value)}`.trim())
-      : Object.entries(obj(rule.conditions)).map(([field, value]) => `${field.replace(/^lead_source\./, '').replace(/_/g, ' ')} ${L('auto_is', 'is')} ${Array.isArray(value) ? value.join(', ') : text(value) || L('auto_empty', 'empty')}`);
+    const one = (field, operator, value) => {
+      const name = L('auto_the_field', 'the {field}', { field: routeField(field) });
+      if (operator === 'is_present') return L('auto_op_present', '{field} is filled in', { field: name });
+      if (operator === 'is_missing' || (operator === 'equals' && !routeValue(value))) return L('auto_op_missing', '{field} is empty', { field: name });
+      return `${name} ${(ROUTE_OPS[operator] || (() => text(operator).replace(/_/g, ' ')))()} ${routeValue(value)}`.trim();
+    };
+    const parts = list.length ? list.map((c) => one(c.field, text(c.operator) || 'equals', c.value)) : Object.entries(obj(rule.conditions)).map(([field, value]) => one(field, 'equals', value));
     return parts.join(formula.match === 'any' ? L('auto_or', ' or ') : L('auto_and', ' and '));
   }
+  /** What a message may name, as the engine's templates spell it (the project's first contact). */
+  const PLACEHOLDERS = [['{{contact.first_name}}', () => L('auto_ph_first_name', 'First name')], ['{{contact.name}}', () => L('auto_ph_name', 'Full name')], ['{{contact.company}}', () => L('auto_ph_company', 'Company')]];
 
-  const model = { ACTIONS, stagesOf, isCrmAutomation, readAutomation, buildNode, withAutomation, withoutAutomation, describeAutomation, otherAutomations, pipelineView, leadRules, readLeadRule, buildLeadRule, conditionWords, waitParts, NEW_LEAD_PREFIX };
+  const model = { ACTIONS, PLACEHOLDERS, stagesOf, isCrmAutomation, readAutomation, buildNode, withAutomation, withoutAutomation, describeAutomation, otherAutomations, pipelineView, leadRules, readLeadRule, buildLeadRule, conditionWords, waitParts, NEW_LEAD_PREFIX };
 
   // ---- The screen -----------------------------------------------------------------------------
 
@@ -281,7 +304,9 @@
     host.classList.add('crm-am');
     host.innerHTML = '<div class="crm-loading"></div>';
 
-    const pipelines = () => state.templates.filter((t) => t.enabled !== false && !t.archived_at && stagesOf(t.definition).length);
+    const isSales = (t) => [...arr(t.category_ids), ...arr(obj(t.definition).category_ids)].includes('sales');
+    // Sales pipelines first: this is the CRM, so that is the one a manager means unless they pick another.
+    const pipelines = () => { const list = state.templates.filter((t) => t.enabled !== false && !t.archived_at && stagesOf(t.definition).length); return [...list.filter(isSales), ...list.filter((t) => !isSales(t))]; };
     const current = () => pipelines().find((t) => t.id === state.templateId) || pipelines()[0] || null;
     const offered = () => { const ids = new Set(arr(state.catalog?.actions).map((a) => a.id)); return ACTIONS.filter((a) => !ids.size || ids.has(a.automation)); };
 
@@ -411,7 +436,7 @@
     function actionFields(action, path){
       if (action.type === 'other') return `<div class="crm-am-note">${esc(L('auto_other_kept', 'This step also runs “{name}”, which is kept as it is.', { name: action.automation }))}</div>`;
       const select = `<select data-am-field="${path}.type" aria-label="${esc(L('auto_what', 'What it does'))}">${offered().map((a) => `<option value="${a.type}" ${a.type === action.type ? 'selected' : ''}>${esc(a.label())}</option>`).join('')}</select>`;
-      const hint = `<div class="crm-am-note">${esc(L('auto_merge_hint', 'Use {{project.contacts.0.name}} for the customer’s name.'))}</div>`;
+      const hint = `<div class="crm-am-chips"><span>${esc(L('auto_ph_add', 'Add'))}</span>${PLACEHOLDERS.map(([token, label]) => `<button type="button" class="crm-am-chip" data-am-chip="${esc(token)}" data-am-chip-for="${path}">${esc(label())}</button>`).join('')}</div>`;
       if (action.type === 'text') return `${select}<textarea data-am-field="${path}.text" rows="3" maxlength="1200" placeholder="${esc(L('auto_text_ph', 'The message'))}" aria-label="${esc(L('auto_text_ph', 'The message'))}">${esc(action.text)}</textarea>${hint}`;
       if (action.type === 'email') return `${select}<input type="text" data-am-field="${path}.subject" value="${esc(action.subject)}" placeholder="${esc(L('auto_subject_ph', 'Subject'))}" aria-label="${esc(L('auto_subject_ph', 'Subject'))}"><textarea data-am-field="${path}.text" rows="5" placeholder="${esc(L('auto_text_ph', 'The message'))}" aria-label="${esc(L('auto_text_ph', 'The message'))}">${esc(action.text)}</textarea>${hint}`;
       if (action.type === 'call_list') return `${select}<input type="text" data-am-field="${path}.list_title" value="${esc(action.list_title)}" placeholder="${esc(L('auto_list_ph', 'Name of the call list'))}" aria-label="${esc(L('auto_list_ph', 'Name of the call list'))}">`;
@@ -478,6 +503,18 @@
 
     host.onclick = async (event) => {
       const b = event.target.closest('button'); if (!b) return;
+      if (b.dataset.amChip && state.editing) {
+        // Into the field last typed in for this action (subject or message), at the cursor; the message by default.
+        const path = b.dataset.amChipFor;
+        const field = (state.lastField?.isConnected && state.lastField.dataset.amField?.startsWith(`${path}.`) ? state.lastField : null) || host.querySelector(`[data-am-field="${path}.text"]`);
+        if (!field) return;
+        const start = field.selectionStart ?? field.value.length, end = field.selectionEnd ?? start;
+        field.value = `${field.value.slice(0, start)}${b.dataset.amChip}${field.value.slice(end)}`;
+        const [i, j, key] = field.dataset.amField.split('.');
+        state.editing.form.steps[Number(i)].actions[Number(j)][key] = field.value;
+        field.focus(); field.setSelectionRange(start + b.dataset.amChip.length, start + b.dataset.amChip.length);
+        return;
+      }
       const row = b.closest('.crm-am-row');
       if (b.dataset.amNew) return startEditor(b.dataset.amNew, b.closest('[data-am-stage]')?.dataset.amStage || '');
       if (b.dataset.amOpenRouting !== undefined) return context.openGeneral?.();
@@ -501,6 +538,7 @@
         context.conditionEditor(b, { fields: conditionFields(), filter: step.conditions || undefined, title: L('auto_only_if', 'Only run this step if'), onApply: (next) => { step.conditions = arr(next?.rules).length ? next : null; render(); } });
       }
     };
+    host.addEventListener('focusin', (event) => { if (event.target.dataset?.amField && !event.target.dataset.amField.endsWith('.type')) state.lastField = event.target; });
     host.oninput = (event) => {
       const t = event.target; if (!state.editing) return;
       const form = state.editing.form;
