@@ -1,32 +1,35 @@
 /**
  * Copying an organization (docs/architecture/signup-journey.md, "Copying an organization"). Development only.
  *
- * One PostgreSQL transaction (repeatable read, so the source is read as of one moment) reads every store the clone
- * rules (rules.ts) say to copy, in batches, never through the domain writers. The batches are written by a few other
- * connections at once (`ParallelWriter`), each batch its own transaction, a table only after the tables it references
- * are written; a failure removes what was written (`deleteOrganizationData`). A dry run, or a pool too small for
- * writers, writes on the reading connection in its one transaction. A store with no rule, a collection with no rule,
- * or an `unsupported` store the source uses stops the copy before anything is written. A sealed signing package's
- * sealed fields are set aside untouched and only the rest is rewritten (`sealedRow`).
+ * A copy is a resumable job (`runCopyJob`): planned once into chunks of each store the clone rules (rules.ts) say to
+ * copy, never through the domain writers; each chunk is read, rewritten, inserted and marked done in one transaction,
+ * on a few connections at once, a table only after the tables it references. Whatever stops it (a restart, Stop), it
+ * continues from the chunks marked done, and its progress is those chunks. A store with no rule, a collection with no
+ * rule, or an `unsupported` store the source uses stops the copy before anything is written. A sealed signing
+ * package's sealed fields are set aside untouched and only the rest is rewritten (`sealedRow`). A dry run
+ * (`checkCopy`) writes the whole copy in one transaction and rolls it back.
  *
  * Ids: the organization id, and every value in a column that is a key of a whole table (not of one organization), gets
  * a new value, and one mapping rewrites every reference to them in every copied text and JSON value. Values are
- * derived from the new organization id and the old value, so the same id always maps the same way. Everything else
- * (record ids scoped by organization, dates, amounts) is copied exactly. Document revision chains are rewritten and
- * their checksums recomputed; signing ledger entries are appended to the shared chain; stored files are copied to the
- * new organization's own prefix after the rows commit. Logins are new: every person gets a new identity and email.
+ * derived from the new organization id and the old value, so the same id always maps the same way and a resumed copy
+ * builds the same mapping again. Everything else (record ids scoped by organization, dates, amounts) is copied exactly.
+ * Document revision chains are rewritten and their checksums recomputed; signing ledger entries are appended to the
+ * shared chain; stored files are copied to the new organization's own prefix after the rows. Logins are new: every
+ * person gets a new identity and email.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { cp, readdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type { PoolClient } from "pg";
 import { env } from "../../src/config/env.js";
-import { isFirstMeasurePostgresEnabled, withPostgresClient } from "../../src/database/postgres.js";
+import { isFirstMeasurePostgresEnabled, queryPostgres, withPostgresClient } from "../../src/database/postgres.js";
 import { COLLECTION_RULES, OBJECT_PREFIXES, ORDER_OBJECTS, TABLE_RULES, type TableRule } from "./rules.js";
 
 type Json = Record<string, unknown>;
 type Column = { name: string; type: string; udt: string; hasDefault: boolean; serial: boolean };
-type Table = { name: string; columns: Column[]; unique: Array<{ primary: boolean; cols: string[] }>; references: Set<string> };
+type Table = { name: string; columns: Column[]; unique: Array<{ primary: boolean; cols: string[] }>; references: Set<string>; self: boolean;
+  /** A reference from one column to another of the same table (a tree: a parent's id), when there is exactly one. */
+  tree: { column: string; references: string } | null };
 type Plan = { table: Table; rule: Extract<TableRule, { copy: "copy" }>; where: string; orgColumn: string; fresh: string[]; renumber: string[] };
 
 export type CopyIdentity = { id: string; email: string; name: string; isOwner: boolean };
@@ -39,13 +42,13 @@ export type CopyOptions = {
   also?: Record<string, string>;
   /** Who the owner is in the source (their identity id), for `login`. */
   ownerIdentityId?: string;
+  /** Where the copy stands, after every unit it writes (`detail` is a `CopyProgress`). */
   onProgress?: (step: string, detail?: Json) => void;
-  /**
-   * Check only: run the whole copy inside its transaction, each batch under a savepoint so every refusal is recorded
-   * rather than the first, then roll it all back. No files are copied and the ledger is not touched.
-   */
+  /** Tests: called after each unit is written and marked done (throwing here stops the copy as a crash would). */
+  afterUnit?: (unit: string) => unknown;
+  /** Check only (`checkCopy`): writes the whole copy in one transaction and rolls it back. */
   dryRun?: boolean;
-  /** How many connections write at once (default 3; fewer while a master builds). Capped to leave the pool room. */
+  /** How many connections write at once (default 3). Capped to leave the pool room. */
   connections?: number;
 };
 export type CopyProblem = { table: string; constraint?: string; code?: string; message: string };
@@ -113,7 +116,7 @@ async function readSchema(client: PoolClient) {
     ORDER BY c.relname, a.attnum`);
   for (const row of columns.rows) {
     if (row.generated) continue;
-    const table: Table = tables.get(row.table) || { name: row.table, columns: [], unique: [], references: new Set<string>() };
+    const table: Table = tables.get(row.table) || { name: row.table, columns: [], unique: [], references: new Set<string>(), self: false, tree: null };
     const type = String(row.type);
     table.columns.push({ name: row.name, type, udt: String(row.udt), hasDefault: !!row.has_default, serial: !!row.identity || /nextval\(/.test(String(row.default_expr)) || /^(bigserial|serial)/.test(type) });
     tables.set(row.table, table);
@@ -123,10 +126,24 @@ async function readSchema(client: PoolClient) {
     CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord) LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
     WHERE n.nspname = current_schema() AND i.indisunique GROUP BY c.relname, i.indexrelid, i.indisprimary`);
   for (const row of unique.rows) if (!row.expression && tables.has(row.table)) tables.get(row.table)!.unique.push({ primary: !!row.primary, cols: (row.cols as string[]).filter(Boolean) });
-  const references = await client.query(`SELECT cl.relname AS table, rc.relname AS referenced FROM pg_constraint con
+  const references = await client.query(`SELECT cl.relname AS table, rc.relname AS referenced,
+      (SELECT array_agg(a.attname::text) FROM pg_attribute a WHERE a.attrelid = con.conrelid AND a.attnum = ANY(con.conkey)) AS columns,
+      (SELECT array_agg(a.attname::text) FROM pg_attribute a WHERE a.attrelid = con.confrelid AND a.attnum = ANY(con.confkey)) AS referenced_columns
+    FROM pg_constraint con
     JOIN pg_class cl ON cl.oid = con.conrelid JOIN pg_class rc ON rc.oid = con.confrelid JOIN pg_namespace n ON n.oid = cl.relnamespace
     WHERE con.contype = 'f' AND n.nspname = current_schema()`);
-  for (const row of references.rows) if (row.table !== row.referenced) tables.get(row.table)?.references.add(row.referenced);
+  const trees = new Map<string, Array<{ column: string; references: string }>>();
+  for (const row of references.rows) {
+    const table = tables.get(row.table);
+    if (!table) continue;
+    if (row.table !== row.referenced) table.references.add(row.referenced);
+    else {
+      table.self = true;
+      const [column] = row.columns as string[], [referenced] = row.referenced_columns as string[];
+      if ((row.columns as string[]).length === 1 && column && referenced) trees.set(row.table, [...(trees.get(row.table) || []), { column, references: referenced }]);
+    }
+  }
+  for (const [name, list] of trees) if (list.length === 1) tables.get(name)!.tree = list[0]!;
   return tables;
 }
 
@@ -197,133 +214,13 @@ function sealedRow(value: string, map: Rewriter) {
   return JSON.stringify({ ...(JSON.parse(map.rewrite(JSON.stringify(rest))) as Json), ...sealed });
 }
 
-type Batch = { table: Table; columns: Column[]; rows: Array<Array<string | null>>; bytes?: number };
-/** Most text that waits for the writers at once. */
-const QUEUE_BYTES = 64 * 1024 * 1024;
-
-async function writeBatch(client: PoolClient, batch: Batch) {
-  await insertRows(client, batch.table, batch.columns, batch.rows);
-}
-
-/**
- * Writes batches on several connections at once while the reading transaction goes on. Each batch is its own
- * transaction (tried again on a deadlock or serialization failure); a table's batches wait until every table it
- * references that the copy writes before it is fully written, and a table that references itself is written in order on
- * one connection at a time. At most `limit` batches wait in memory, so reading pauses for slow writing.
- */
-class ParallelWriter {
-  private queue: Batch[] = [];
-  private pending = new Map<string, number>();
-  private running = new Map<string, number>();
-  private read = new Set<string>();
-  private complete = new Set<string>();
-  private wake: Array<() => void> = [];
-  private closed = false;
-  private loops: Array<Promise<void>> = [];
-  error: unknown = null;
-  insertMs = 0;
-  tableInsert: Record<string, number> = {};
-  finishedAt: Record<string, number> = {};
-  private deps = new Map<string, string[]>();
-  private serial = new Set<string>();
-
-  constructor(plans: Plan[], clients: PoolClient[], private limit: number, private onError: (error: { code?: string; constraint?: string; message?: string }, table: Table) => unknown) {
-    const index = new Map(plans.map((plan, at) => [plan.table.name, at]));
-    for (const [at, plan] of plans.entries()) {
-      this.deps.set(plan.table.name, [...plan.table.references].filter((name) => name !== plan.table.name && name !== "document_signing_ledger" && (index.get(name) ?? Infinity) < at));
-      if (plan.table.references.has(plan.table.name)) this.serial.add(plan.table.name);
-    }
-    this.loops = clients.map((client) => this.loop(client));
-  }
-
-  private notify() { const waiting = this.wake; this.wake = []; for (const resolve of waiting) resolve(); }
-  private changed() { return new Promise<void>((resolve) => this.wake.push(resolve)); }
-  private ready(batch: Batch) {
-    const name = batch.table.name;
-    if (!(this.deps.get(name) || []).every((dep) => this.complete.has(dep))) return false;
-    return !this.serial.has(name) || !this.running.get(name);
-  }
-  private settle(name: string) {
-    if (this.read.has(name) && !this.pending.get(name)) { this.complete.add(name); this.finishedAt[name] = Date.now(); }
-  }
-
-  async submit(batch: Batch) {
-    // Also bounded by bytes: a few batches of large rows are already a lot of memory.
-    while (!this.error && this.queue.length && (this.queue.length >= this.limit || this.queue.reduce((sum, queued) => sum + (queued.bytes || 0), 0) + (batch.bytes || 0) > QUEUE_BYTES)) await this.changed();
-    if (this.error) throw this.error;
-    this.queue.push(batch);
-    this.pending.set(batch.table.name, (this.pending.get(batch.table.name) || 0) + 1);
-    this.notify();
-  }
-
-  /** Every batch of this table has been submitted. */
-  endTable(name: string) { this.read.add(name); this.settle(name); this.notify(); }
-
-  /** Waits until everything submitted is written; throws the first failure. */
-  async finish() {
-    this.closed = true;
-    this.notify();
-    await Promise.all(this.loops);
-    if (this.error) throw this.error;
-  }
-
-  private async next(): Promise<Batch | null> {
-    for (;;) {
-      if (this.error) return null;
-      const at = this.queue.findIndex((batch, index) => this.ready(batch) && (!this.serial.has(batch.table.name) || this.queue.findIndex((other) => other.table.name === batch.table.name) === index));
-      if (at >= 0) return this.queue.splice(at, 1)[0]!;
-      if (this.closed && !this.queue.length) return null;
-      await this.changed();
-    }
-  }
-
-  private async loop(client: PoolClient) {
-    for (;;) {
-      const batch = await this.next();
-      if (!batch) return;
-      const name = batch.table.name;
-      this.running.set(name, (this.running.get(name) || 0) + 1);
-      this.notify();
-      const started = Date.now();
-      try {
-        for (let attempt = 1; ; attempt += 1) {
-          try {
-            await client.query("BEGIN");
-            await client.query("SET LOCAL statement_timeout = 0");
-            await client.query("SET LOCAL lock_timeout = '60s'");
-            await writeBatch(client, batch);
-            await client.query("COMMIT");
-            break;
-          } catch (error) {
-            await client.query("ROLLBACK").catch(() => undefined);
-            const code = (error as { code?: string }).code;
-            if (attempt >= 3 || (code !== "40P01" && code !== "40001" && code !== "55P03")) throw error;
-          }
-        }
-      } catch (error) {
-        if (!this.error) this.error = this.onError(error as { code?: string }, batch.table) || error;
-        this.notify();
-        return;
-      } finally {
-        const ms = Date.now() - started;
-        this.insertMs += ms;
-        this.tableInsert[name] = (this.tableInsert[name] || 0) + ms;
-        this.running.set(name, (this.running.get(name) || 1) - 1);
-      }
-      this.pending.set(name, (this.pending.get(name) || 1) - 1);
-      this.settle(name);
-      this.notify();
-    }
-  }
-}
-
-/** n more connections from the pool, for the length of `fn`. */
+/** n connections from the pool, for the length of `fn`. */
 async function withClients<T>(n: number, fn: (clients: PoolClient[]) => Promise<T>, held: PoolClient[] = []): Promise<T> {
   if (held.length >= n) return fn(held);
   return withPostgresClient((client) => withClients(n, fn, [...held, client]));
 }
 
-/** Writes rows (every value as text, bytea as hex) with one statement per batch. */
+/** Writes rows (every value as text, bytea as hex) with one statement. */
 async function insertRows(client: PoolClient, table: Table, columns: Column[], rows: Array<Array<string | null>>) {
   if (!rows.length) return;
   const arrays = columns.map((_, index) => rows.map((row) => row[index] ?? null));
@@ -337,13 +234,14 @@ const BATCH_BYTES = 16 * 1024 * 1024;
 
 const rowBytes = (rows: Array<Array<string | null>>) => {
   let bytes = 0;
-  for (const row of rows) for (const value of row) bytes += value ? value.length : 0;
+  for (const row of rows) for (const value of row) bytes += typeof value === "string" ? value.length : value == null ? 0 : 8;
   return bytes;
 };
 
 /**
  * The rows in batches of about `BATCH_BYTES`: the first fetch is small, and each next one is sized from the rows seen
  * so far. A fixed 4000 rows held gigabytes for signing packages and ran the web process out of memory (2026-12-05).
+ * Inside a transaction (a cursor).
  */
 async function* batches(client: PoolClient, sql: string, values: unknown[]) {
   const cursor = `org_copy_${randomBytes(4).toString("hex")}`;
@@ -362,241 +260,520 @@ async function* batches(client: PoolClient, sql: string, values: unknown[]) {
   } finally { await client.query(`CLOSE ${cursor}`).catch(() => undefined); }
 }
 
+/** What a copy reads of the source before it writes: what to copy, the id mapping, the logins and the orders. */
+type Prepared = { tables: Map<string, Table>; plans: Plan[]; map: Rewriter; rollout: string; logins: Map<string, { email: string; password_hash: string; password_algo?: string }>;
+  identities: CopyResult["identities"]; orders: Array<[string, string]> };
+
 /**
- * Copies one organization into a new one. Throws before writing anything if a store has no rule. The new
- * organization's record keeps the source's name; the caller names it.
+ * Reads what to copy and builds the mapping. The mapping is derived from the source and the new organization's id
+ * alone, so it comes out the same every time it is built: a resumed copy builds it again rather than storing it.
  */
-export async function copyOrganization(sourceOrgId: string, options: CopyOptions): Promise<CopyResult> {
-  if (env.isProduction) throw new OrgCopyError("Organizations are copied on development only.");
-  if (!isFirstMeasurePostgresEnabled()) throw new OrgCopyError("Copying an organization needs PostgreSQL storage.");
-  const started = Date.now();
-  const timings: Record<string, number> = {};
-  let mark = Date.now();
-  const lap = (name: string) => { timings[name] = Date.now() - mark; mark = Date.now(); options.onProgress?.(name, { ms: timings[name] }); };
-  const target = options.targetOrgId || `org_${randomBytes(8).toString("hex")}`;
+async function prepare(client: PoolClient, sourceOrgId: string, target: string, options: CopyOptions, refuse: (problem: CopyProblem) => void, problems?: CopyProblem[]): Promise<Prepared> {
   const salt = target;
   const { platformRolloutConfigurationKey } = await import("../capabilities.js");
   const rollout = platformRolloutConfigurationKey(sourceOrgId);
   const map = new Rewriter(sourceOrgId, target);
   map.add(rollout, platformRolloutConfigurationKey(target));
   for (const [from, to] of Object.entries(options.also || {})) map.add(from, to);
-  const rows: Record<string, number> = {};
-  const identities: CopyResult["identities"] = [];
-  let orders: Array<[string, string]> = [];
-  const dry = options.dryRun === true;
-  const problems: CopyProblem[] = [];
-  let keys: NonNullable<CopyResult["keys"]> = [];
-  // Writers beside the reading connection, leaving the pool at least one connection for everything else.
-  const writerCount = dry ? 0 : Math.max(0, Math.min(options.connections ?? 3, env.postgresPoolMax - 2));
-  let wrote = false;
-  const refuse = (problem: CopyProblem) => { if (!dry) throw new OrgCopyError(problem.message, problem as unknown as Json); if (!problems.some((seen) => seen.table === problem.table && seen.constraint === problem.constraint && seen.message === problem.message)) problems.push(problem); };
+  const tables = await readSchema(client);
+  const plans = planTables(tables, problems);
+  const exists = await client.query("SELECT document FROM platform_organizations WHERE id = $1", [sourceOrgId]);
+  if (!exists.rows[0]) throw new OrgCopyError(`There is no organization ${sourceOrgId} to copy.`);
 
-  // A deadlock or serialization failure with another writer rolls the whole copy back; it is tried again (up to three
-  // times) from the start.
-  for (let attempt = 1; ; attempt += 1) {
-  for (const name of Object.keys(rows)) delete rows[name];
-  identities.length = 0;
-  try {
+  // Collections: each needs a rule.
+  const collections = (await client.query("SELECT collection, count(*)::int AS n FROM platform_documents WHERE organization_id = $1 GROUP BY collection", [sourceOrgId])).rows as Array<{ collection: string; n: number }>;
+  const unknown = collections.filter((row) => !COLLECTION_RULES[row.collection]).map((row) => row.collection);
+  for (const name of unknown) refuse({ table: `platform_documents:${name}`, message: "This collection has no clone rule (platform/org-copy/rules.ts)." });
+  const plain = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && !rule.only).map(([name]) => name);
+  const filtered = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && rule.only) as Array<[string, { only: string }]>;
+  const documents = plans.find((plan) => plan.table.name === "platform_documents");
+  if (documents) documents.where = `organization_id = $1 AND (collection = ANY('{${plain.join(",")}}'::text[])${filtered.map(([name, rule]) => ` OR (collection = '${name}' AND (${rule.only}))`).join("")})`;
+
+  // Stores the copy cannot place: refused if the source uses them.
+  for (const [name, rule] of Object.entries(TABLE_RULES)) {
+    if (rule.copy !== "unsupported" || !tables.has(name)) continue;
+    const columns = new Set(tables.get(name)!.columns.map((column) => column.name));
+    const where = rule.where ? placeholders(rule.where) : columns.has("organization_id") ? "organization_id = $1" : "";
+    if (!where) continue;
+    const used = await client.query(`SELECT 1 FROM ${q(name)} WHERE ${where} LIMIT 1`, where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId]);
+    if (used.rows[0]) refuse({ table: name, message: `The organization has rows in ${name}, which a copy does not support: ${rule.why}` });
+  }
+
+  // The mapping: logins, then every id that is unique across organizations, then fresh public ids.
+  const people = await client.query(`SELECT id, email, document FROM platform_identities WHERE ${placeholders(String((TABLE_RULES.platform_identities as { where: string }).where))}`, [sourceOrgId]);
+  const logins: Prepared["logins"] = new Map();
+  const identities: CopyResult["identities"] = [];
+  for (const person of people.rows) {
+    const doc = person.document as Json;
+    const id = freshId(String(person.id), salt);
+    const login = options.login({ id: String(person.id), email: String(person.email), name: String(doc.name || ""), isOwner: person.id === options.ownerIdentityId });
+    logins.set(String(person.id), login);
+    map.add(String(person.id), id);
+    map.add(String(person.email), login.email);
+    identities.push({ source: String(person.id), id, email: login.email, owner: person.id === options.ownerIdentityId });
+  }
+  for (const plan of plans) {
+    if (["platform_identities", "platform_organizations", "document_signing_ledger"].includes(plan.table.name)) continue;
+    for (const column of plan.fresh) {
+      const values = await client.query({ text: `SELECT DISTINCT ${q(column)}::text FROM ${q(plan.table.name)} WHERE ${plan.where}`, values: plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId], rowMode: "array" });
+      for (const [value] of values.rows as Array<[string | null]>) {
+        if (!value || value === sourceOrgId || map.tokens.has(value) || map.exact.has(value)) continue;
+        if (!((plan.rule as { fresh?: string[] }).fresh || []).includes(column) && (value.length < 10 || /^[a-z]+$/.test(value))) { refuse({ table: plan.table.name, message: `${plan.table.name}.${column} holds '${value}', too short or plain to rewrite safely as an id; give the table a rule.` }); continue; }
+        map.add(value, freshId(value, salt));
+      }
+    }
+  }
+  for (const [collection, rule] of Object.entries(COLLECTION_RULES)) {
+    if (rule.copy !== "copy" || !rule.fresh?.length) continue;
+    for (const field of rule.fresh) {
+      const values = await client.query({ text: "SELECT DISTINCT document->'data'->>$3 FROM platform_documents WHERE organization_id = $1 AND collection = $2", values: [sourceOrgId, collection, field], rowMode: "array" });
+      for (const [value] of values.rows as Array<[string | null]>) if (value && value.length >= 10) map.add(value, freshId(value, salt));
+    }
+  }
+  // FirstMeasure orders: their files are copied to the new order ids after the rows.
+  let orders: Array<[string, string]> = [];
+  if (tables.has("projects")) {
+    const ids = (await client.query({ text: "SELECT id FROM projects WHERE organization_id = $1", values: [sourceOrgId], rowMode: "array" })).rows as Array<[string]>;
+    orders = ids.map(([id]) => [id, map.tokens.get(id) || ""]);
+    const unmapped = orders.filter(([, next]) => !next).map(([id]) => id);
+    if (unmapped.length) refuse({ table: "projects", message: `FirstMeasure orders without a new id: ${unmapped.slice(0, 5).join(", ")}.` });
+  }
+  return { tables, plans, map, rollout, logins, identities, orders };
+}
+
+const paramsFor = (plan: Plan, source: string, rollout: string) => plan.where.includes("$2") ? [source, rollout] : [source];
+
+/** How one table's rows are rewritten: the mapping, plus the steps rows that hold more than plain data need. */
+async function rowRewriter(plan: Plan, prepared: Prepared, source: string, target: string) {
+  const table = plan.table;
+  const columns = table.columns.filter((column) => !plan.renumber.includes(column.name));
+  const rewritten = columns.map((column) => REWRITTEN.has(column.type.replace(/\(.*$/, "")) || column.type.endsWith("[]") && /^(text|character)/.test(column.type));
+  // A revision chain is rebuilt in order from its first revision: given every revision of a subject, in order.
+  const revisions = plan.rule.then === "document_revisions" ? await revisionRewriter(columns, prepared.map) : null;
+  const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, prepared.map) : null;
+  const sealedAt = table.name === "document_signing_packages" ? columns.findIndex((column) => column.name === "value_json") : -1;
+  const map = prepared.map;
+  return {
+    columns,
+    apply: (rows: Array<Array<string | null>>) => rows.map((row) => {
+      const next = row.map((value, index) => value === null || !rewritten[index] ? value : index === sealedAt ? sealedRow(value, map) : map.rewrite(value));
+      if (table.name === "platform_identities") identityRow(columns, next, prepared.logins, source, target, map);
+      revisions?.(next);
+      heads?.(next);
+      return next;
+    }),
+  };
+}
+
+const conflictMessage = (table: string, constraint?: string) => `Copying ${table} repeats a key (${constraint || "unique"}) the source's rows already hold: name its column in the table's rule as \`fresh\` (platform/org-copy/rules.ts).`;
+
+/**
+ * Copies one organization into a new one: a resumable job (`runCopyJob`), or with `dryRun` a check that writes
+ * nothing (`checkCopy`). Throws before writing anything if a store has no rule. The new organization's record keeps the
+ * source's name; the caller names it.
+ */
+export async function copyOrganization(sourceOrgId: string, options: CopyOptions): Promise<CopyResult & { stopped?: boolean; progress?: CopyProgress }> {
+  if (env.isProduction) throw new OrgCopyError("Organizations are copied on development only.");
+  if (!isFirstMeasurePostgresEnabled()) throw new OrgCopyError("Copying an organization needs PostgreSQL storage.");
+  if (options.dryRun) return checkCopy(sourceOrgId, options);
+  return runCopyJob(sourceOrgId, { ...options, targetOrgId: options.targetOrgId || `org_${randomBytes(8).toString("hex")}` });
+}
+
+/**
+ * A dry run: the whole copy inside one transaction, each batch under a savepoint so every refusal is recorded rather
+ * than the first, then rolled back. No files are copied and the ledger is not touched.
+ */
+async function checkCopy(sourceOrgId: string, options: CopyOptions): Promise<CopyResult> {
+  const started = Date.now();
+  const target = options.targetOrgId || `org_${randomBytes(8).toString("hex")}`;
+  const problems: CopyProblem[] = [];
+  const refuse = (problem: CopyProblem) => { if (!problems.some((seen) => seen.table === problem.table && seen.constraint === problem.constraint && seen.message === problem.message)) problems.push(problem); };
+  const rows: Record<string, number> = {};
+  const timings: Record<string, number> = {};
+  let identities: CopyResult["identities"] = [];
+  let keys: NonNullable<CopyResult["keys"]> = [];
   await withPostgresClient(async (client) => {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     try {
-      // No limit on a statement (a demo company's largest tables take longer than the pool's), but a lock waited on for
-      // a minute (a schema change, another writer) fails the copy rather than holding it forever.
       await client.query("SET LOCAL statement_timeout = 0");
       await client.query("SET LOCAL lock_timeout = '60s'");
-      const tables = await readSchema(client);
-      const plans = planTables(tables, dry ? problems : undefined);
-      if (dry) keys = await uncoveredKeys(client, plans);
-      const exists = await client.query("SELECT document FROM platform_organizations WHERE id = $1", [sourceOrgId]);
-      if (!exists.rows[0]) throw new OrgCopyError(`There is no organization ${sourceOrgId} to copy.`);
-      if ((await client.query("SELECT 1 FROM platform_organizations WHERE id = $1", [target])).rows[0]) throw new OrgCopyError(`Organization ${target} already exists.`);
-
-      // Collections: each needs a rule.
-      const collections = (await client.query("SELECT collection, count(*)::int AS n FROM platform_documents WHERE organization_id = $1 GROUP BY collection", [sourceOrgId])).rows as Array<{ collection: string; n: number }>;
-      const unknown = collections.filter((row) => !COLLECTION_RULES[row.collection]).map((row) => row.collection);
-      for (const name of unknown) refuse({ table: `platform_documents:${name}`, message: "This collection has no clone rule (platform/org-copy/rules.ts)." });
-      const plain = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && !rule.only).map(([name]) => name);
-      const filtered = Object.entries(COLLECTION_RULES).filter(([, rule]) => rule.copy === "copy" && rule.only) as Array<[string, { only: string }]>;
-      const documents = plans.find((plan) => plan.table.name === "platform_documents");
-      if (documents) documents.where = `organization_id = $1 AND (collection = ANY('{${plain.join(",")}}'::text[])${filtered.map(([name, rule]) => ` OR (collection = '${name}' AND (${rule.only}))`).join("")})`;
-
-      // Stores the copy cannot place: refused if the source uses them.
-      for (const [name, rule] of Object.entries(TABLE_RULES)) {
-        if (rule.copy !== "unsupported" || !tables.has(name)) continue;
-        const columns = new Set(tables.get(name)!.columns.map((column) => column.name));
-        const where = rule.where ? placeholders(rule.where) : columns.has("organization_id") ? "organization_id = $1" : "";
-        if (!where) continue;
-        const used = await client.query(`SELECT 1 FROM ${q(name)} WHERE ${where} LIMIT 1`, where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId]);
-        if (used.rows[0]) refuse({ table: name, message: `The organization has rows in ${name}, which a copy does not support: ${rule.why}` });
-      }
-      lap("plan");
-
-      // The mapping: logins, then every id that is unique across organizations, then fresh public ids.
-      const people = await client.query(`SELECT id, email, document FROM platform_identities WHERE ${placeholders(String((TABLE_RULES.platform_identities as { where: string }).where))}`, [sourceOrgId]);
-      const logins = new Map<string, { email: string; password_hash: string; password_algo?: string }>();
-      for (const person of people.rows) {
-        const doc = person.document as Json;
-        const id = freshId(String(person.id), salt);
-        const login = options.login({ id: String(person.id), email: String(person.email), name: String(doc.name || ""), isOwner: person.id === options.ownerIdentityId });
-        logins.set(String(person.id), login);
-        map.add(String(person.id), id);
-        map.add(String(person.email), login.email);
-        identities.push({ source: String(person.id), id, email: login.email, owner: person.id === options.ownerIdentityId });
-      }
-      for (const plan of plans) {
-        if (["platform_identities", "platform_organizations", "document_signing_ledger"].includes(plan.table.name)) continue;
-        for (const column of plan.fresh) {
-          const values = await client.query({ text: `SELECT DISTINCT ${q(column)}::text FROM ${q(plan.table.name)} WHERE ${plan.where}`, values: plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId], rowMode: "array" });
-          for (const [value] of values.rows as Array<[string | null]>) {
-            if (!value || value === sourceOrgId || map.tokens.has(value) || map.exact.has(value)) continue;
-            if (!((plan.rule as { fresh?: string[] }).fresh || []).includes(column) && (value.length < 10 || /^[a-z]+$/.test(value))) { refuse({ table: plan.table.name, message: `${plan.table.name}.${column} holds '${value}', too short or plain to rewrite safely as an id; give the table a rule.` }); continue; }
-            map.add(value, freshId(value, salt));
-          }
-        }
-      }
-      for (const [collection, rule] of Object.entries(COLLECTION_RULES)) {
-        if (rule.copy !== "copy" || !rule.fresh?.length) continue;
-        for (const field of rule.fresh) {
-          const values = await client.query({ text: "SELECT DISTINCT document->'data'->>$3 FROM platform_documents WHERE organization_id = $1 AND collection = $2", values: [sourceOrgId, collection, field], rowMode: "array" });
-          for (const [value] of values.rows as Array<[string | null]>) if (value && value.length >= 10) map.add(value, freshId(value, salt));
-        }
-      }
-      // FirstMeasure orders: their files are copied to the new order ids after the rows commit.
-      if (tables.has("projects")) {
-        const ids = (await client.query({ text: "SELECT id FROM projects WHERE organization_id = $1", values: [sourceOrgId], rowMode: "array" })).rows as Array<[string]>;
-        orders = ids.map(([id]) => [id, map.tokens.get(id) || ""]);
-        const unmapped = orders.filter(([, next]) => !next).map(([id]) => id);
-        if (unmapped.length) refuse({ table: "projects", message: `FirstMeasure orders without a new id: ${unmapped.slice(0, 5).join(", ")}.` });
-      }
-      lap("map");
-
-      // Where the row time goes, summed over every table: reading batches, rewriting them here, inserting them.
-      let fetchMs = 0, rewriteMs = 0, insertMs = 0, waitMs = 0, fetchedAt = Date.now(), parallelDone = false;
-      const starts: Record<string, number> = {}, finished: Record<string, number> = {}, tableInserts: Record<string, number> = {}, tableMb: Record<string, number> = {};
-      const conflict = (failed: { code?: string; constraint?: string; message?: string }, table: Table) => {
-        if (failed.code !== "23505") return failed;
-        try { refuse({ table: table.name, constraint: failed.constraint || "", code: failed.code, message: `Copying ${table.name} repeats a key (${failed.constraint || "unique"}) the source's rows already hold: name its column in the table's rule as \`fresh\` (platform/org-copy/rules.ts).` }); }
-        catch (error) { return error; }
-        return failed;
-      };
-      await withClients(writerCount, async (clients) => {
-      const writer = clients.length ? new ParallelWriter(plans, clients, clients.length * 3, conflict) : null;
-      try {
-      for (const plan of plans) {
-        const table = plan.table;
-        const tableStarted = Date.now();
-        let tableInsert = 0, tableBytes = 0;
-        const params = plan.where.includes("$2") ? [sourceOrgId, rollout] : [sourceOrgId];
-        if (table.name === "document_signing_ledger") continue;
-        const columns = table.columns.filter((column) => !plan.renumber.includes(column.name));
-        const rewritten = columns.map((column) => REWRITTEN.has(column.type.replace(/\(.*$/, "")) || column.type.endsWith("[]") && /^(text|character)/.test(column.type));
+      const prepared = await prepare(client, sourceOrgId, target, options, refuse, problems);
+      identities = prepared.identities;
+      keys = await uncoveredKeys(client, prepared.plans);
+      timings.prepare = Date.now() - started;
+      for (const plan of prepared.plans) {
+        if (plan.table.name === "document_signing_ledger") continue;
+        const { columns, apply } = await rowRewriter(plan, prepared, sourceOrgId, target);
         const order = plan.rule.then === "document_revisions" ? " ORDER BY subject_type, subject_id, seq" : "";
         let count = 0;
-        const revisions = plan.rule.then === "document_revisions" ? await revisionRewriter(columns, map) : null;
-        const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, map) : null;
-        const sealedAt = table.name === "document_signing_packages" ? columns.findIndex((column) => column.name === "value_json") : -1;
-        starts[table.name] = tableStarted;
-        for await (const batch of batches(client, `SELECT ${selectList(table, plan.renumber)} FROM ${q(table.name)} WHERE ${plan.where}${order}`, params)) {
-          fetchMs += Date.now() - fetchedAt;
-          const rewriteStarted = Date.now();
-          const out = batch.map((row) => {
-            const next = row.map((value, index) => value === null || !rewritten[index] ? value : index === sealedAt ? sealedRow(value, map) : map.rewrite(value));
-            if (table.name === "platform_identities") identityRow(columns, next, logins, sourceOrgId, target, map);
-            revisions?.(next);
-            heads?.(next);
-            return next;
-          });
-          rewriteMs += Date.now() - rewriteStarted;
-          const outBytes = rowBytes(out);
-          tableBytes += outBytes;
-          if (writer) {
-            const waited = Date.now();
-            wrote = true;
-            await writer.submit({ table, columns, rows: out, bytes: outBytes });
-            waitMs += Date.now() - waited;
-            fetchedAt = Date.now();
-            count += out.length;
-            continue;
-          }
-          const insertStarted = Date.now();
-          if (dry) await client.query("SAVEPOINT org_copy_batch");
-          const failed = await writeBatch(client, { table, columns, rows: out }).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
+        for await (const batch of batches(client, `SELECT ${selectList(plan.table, plan.renumber)} FROM ${q(plan.table.name)} WHERE ${plan.where}${order}`, paramsFor(plan, sourceOrgId, prepared.rollout))) {
+          const out = apply(batch);
+          await client.query("SAVEPOINT org_copy_batch");
+          const failed = await insertRows(client, plan.table, columns, out).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
           if (failed) {
-            if (dry) await client.query("ROLLBACK TO SAVEPOINT org_copy_batch");
-            if (failed.code === "23505") { const refused = conflict(failed, table); if (!dry) throw refused; }
-            else if (dry) refuse({ table: table.name, constraint: failed.constraint || "", code: failed.code || "", message: String(failed.message || failed).slice(0, 300) });
-            else throw failed;
+            await client.query("ROLLBACK TO SAVEPOINT org_copy_batch");
+            refuse(failed.code === "23505" ? { table: plan.table.name, constraint: failed.constraint || "", code: failed.code, message: conflictMessage(plan.table.name, failed.constraint) }
+              : { table: plan.table.name, constraint: failed.constraint || "", code: failed.code || "", message: String(failed.message || failed).slice(0, 300) });
             continue;
           }
-          if (dry) await client.query("RELEASE SAVEPOINT org_copy_batch");
-          insertMs += Date.now() - insertStarted;
-          tableInsert += Date.now() - insertStarted;
-          fetchedAt = Date.now();
+          await client.query("RELEASE SAVEPOINT org_copy_batch");
           count += out.length;
         }
-        writer?.endTable(table.name);
-        if (count) rows[table.name] = count;
-        tableInserts[table.name] = tableInsert;
-        tableMb[table.name] = Math.round(tableBytes / 1e5) / 10;
-        if (!writer) finished[table.name] = Date.now();
+        if (count) rows[plan.table.name] = count;
       }
-      if (writer) await writer.finish();
-      } catch (error) { if (writer) await writer.finish().catch(() => undefined); throw error; }
-      if (writer) { insertMs = writer.insertMs; Object.assign(tableInserts, writer.tableInsert); Object.assign(finished, writer.finishedAt); }
-      // Where the time goes: every table that took a quarter second or more from its first read to its last write.
-      for (const [name, at] of Object.entries(starts)) {
-        const ms = (finished[name] || Date.now()) - at;
-        if (ms >= 250) Object.assign(timings, { [`table:${name}`]: ms, [`table:${name}:insert`]: tableInserts[name] || 0, [`table:${name}:mb`]: tableMb[name] || 0 });
-      }
-      Object.assign(timings, { rows_fetch: fetchMs, rows_rewrite: rewriteMs, rows_insert: insertMs, ...(writer ? { rows_wait: waitMs, writers: clients.length } : {}) });
-      lap("rows");
-      if (writer && !dry) {
-        // The reading transaction wrote nothing. The signing ledger goes on its own, under its lock, as of now.
-        await client.query("COMMIT");
-        const ledgerPlan = plans.find((plan) => plan.table.name === "document_signing_ledger");
-        if (ledgerPlan) {
-          const writerClient = clients[0]!;
-          await writerClient.query("BEGIN");
-          try { rows.document_signing_ledger = await appendLedger(writerClient, sourceOrgId, target, map); await writerClient.query("COMMIT"); }
-          catch (error) { await writerClient.query("ROLLBACK").catch(() => undefined); throw error; }
-        }
-        lap("commit");
-        parallelDone = true;
-      }
-      });
-      if (parallelDone) return;
+      timings.rows = Date.now() - started - timings.prepare;
+    } finally { await client.query("ROLLBACK").catch(() => undefined); }
+  });
+  return { org_id: target, ms: Date.now() - started, rows, objects: 0, identities, timings, problems, keys };
+}
 
-      // The signing ledger last, so its lock is held only for the moment before commit.
-      const ledger = plans.find((plan) => plan.table.name === "document_signing_ledger");
-      if (dry) { await client.query("ROLLBACK"); lap("rollback"); return; }
-      if (ledger) rows.document_signing_ledger = await appendLedger(client, sourceOrgId, target, map);
+// ---- The copy as a resumable job -----------------------------------------------------------------------------------
+//
+// A copy is planned once: each table's rows are split into chunks by key (its primary key; heap order for a table
+// whose rows reference each other, so a parent is written before its children; whole subjects for revision chains),
+// and the chunks, with the stored files and the steps after them, are its units. Each chunk is read, rewritten,
+// inserted and marked done in one transaction, so a chunk is written exactly once whatever stops the copy, and a
+// resumed copy (any process, after any number of restarts) writes only the units not marked. The source is a master
+// that is never written after its build, so reading each chunk on its own is reading one moment.
+
+type Chunk = { unit: string; table: string; lo: string[] | null; hi: string[]; rows: number };
+type JobPlan = { version: 1; tables: Array<{ name: string; key: string[]; types: string[]; rows: number }>; chunks: Chunk[]; objects: string[]; ledger: boolean; rows_total: number };
+export type CopyJobStatus = "running" | "stopped" | "failed" | "complete";
+export type CopyProgress = { status: CopyJobStatus; phase: "rows" | "ledger" | "files" | "lookups" | "complete"; rows_done: number; rows_total: number;
+  table: string; table_done: number; table_total: number; files_done: number; files_total: number; error?: string };
+
+/** A copy that cannot finish: the same unit failed again and again, or the source holds what a copy refuses. */
+export class CopyFailed extends OrgCopyError {
+  constructor(message: string, public table: string) { super(message, { table }); this.code = "org_copy_failed"; }
+}
+
+/** A chunk holds at most this many rows, or about this much stored data (a row's size as stored, compressed). */
+const CHUNK_ROWS = 2000;
+const CHUNK_BYTES = 4 * 1024 * 1024;
+/** A unit that fails this many times (each run tries it again) fails the copy. */
+const UNIT_TRIES = 3;
+const TRANSIENT = new Set(["40P01", "40001", "55P03"]);
+
+let jobTables: Promise<void> | null = null;
+function ensureJobTables() {
+  jobTables ??= withPostgresClient(async (client) => {
+    await client.query("BEGIN");
+    try {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('platform-org-copy-job-tables'))");
+      await client.query(`CREATE TABLE IF NOT EXISTS org_copy_jobs (target_org_id TEXT PRIMARY KEY, source_org_id TEXT NOT NULL, status TEXT NOT NULL, plan JSONB NOT NULL,
+        error TEXT, failures JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+      await client.query(`CREATE TABLE IF NOT EXISTS org_copy_done (target_org_id TEXT NOT NULL, unit TEXT NOT NULL, rows INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (target_org_id, unit))`);
       await client.query("COMMIT");
-      lap("commit");
+    } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+  }).catch((error) => { jobTables = null; throw error; });
+  return jobTables;
+}
+
+/** The key a table's chunks are cut by. */
+function chunkKey(plan: Plan) {
+  const table = plan.table;
+  const type = (name: string) => table.columns.find((column) => column.name === name)?.type || "text";
+  if (plan.rule.then === "document_revisions") return { cols: ["subject_type", "subject_id", "seq"], types: ["subject_type", "subject_id", "seq"].map(type), whole: 2 };
+  const primary = table.unique.find((key) => key.primary);
+  // A tree (rows naming a parent row of the same table): by depth from its roots, so every parent is written in an
+  // earlier chunk than its children.
+  if (table.self && table.tree && primary?.cols.length === 1 && primary.cols[0] === table.tree.references) return { cols: ["org_copy_depth", table.tree.references], types: ["integer", type(table.tree.references)], whole: 0 };
+  if (!table.self && primary && primary.cols.length && primary.cols.every((name) => table.columns.some((column) => column.name === name))) return { cols: primary.cols, types: primary.cols.map(type), whole: 0 };
+  return { cols: ["ctid"], types: ["tid"], whole: 0 };
+}
+const keyExpr = (name: string) => name === "ctid" ? "ctid" : name === "org_copy_depth" ? "org_copy_tree.org_copy_depth" : q(name);
+
+/** The rows a chunk key reads from: the table, joined to each row's depth when the key is a tree's. */
+function keySource(plan: Plan, key: { cols: string[] }) {
+  const table = q(plan.table.name);
+  if (key.cols[0] !== "org_copy_depth" || !plan.table.tree) return { prefix: "", from: table };
+  const id = q(plan.table.tree.references), parent = q(plan.table.tree.column);
+  // Roots: no parent, or a parent the copy does not copy. Each row once (its depth from its root).
+  return {
+    prefix: `WITH RECURSIVE org_copy_rows AS (SELECT ${id} AS org_copy_id, ${parent} AS org_copy_parent FROM ${table} WHERE ${plan.where}),
+      org_copy_tree AS (SELECT org_copy_id, 0 AS org_copy_depth FROM org_copy_rows WHERE org_copy_parent IS NULL OR org_copy_parent NOT IN (SELECT org_copy_id FROM org_copy_rows)
+        UNION ALL SELECT r.org_copy_id, t.org_copy_depth + 1 FROM org_copy_rows r JOIN org_copy_tree t ON r.org_copy_parent = t.org_copy_id) `,
+    from: `${table} JOIN org_copy_tree ON org_copy_tree.org_copy_id = ${table}.${id}`,
+  };
+}
+
+/** Splits every table's rows into chunks (reads keys and stored sizes only). */
+async function planChunks(client: PoolClient, prepared: Prepared, source: string): Promise<JobPlan> {
+  const tables: JobPlan["tables"] = [], chunks: Chunk[] = [];
+  for (const plan of prepared.plans) {
+    const name = plan.table.name;
+    if (name === "document_signing_ledger") continue;
+    const key = chunkKey(plan);
+    const exprs = key.cols.map(keyExpr);
+    let lo: string[] | null = null, last: string[] | null = null, n = 0, bytes = 0, index = 0, total = 0;
+    const close = () => { chunks.push({ unit: `rows:${name}:${index++}`, table: name, lo, hi: last!, rows: n }); lo = last; n = 0; bytes = 0; };
+    const rows = keySource(plan, key);
+    const sql = `${rows.prefix}SELECT ${exprs.map((expr) => `${expr}::text`).join(", ")}, pg_column_size(${q(name)}.*) FROM ${rows.from} WHERE ${plan.where} ORDER BY ${exprs.join(", ")}`;
+    for await (const batch of batches(client, sql, paramsFor(plan, source, prepared.rollout))) {
+      for (const row of batch) {
+        const k = row.slice(0, key.cols.length) as string[];
+        const size = Number(row[key.cols.length]) || 0;
+        const boundary = !key.whole || !last || k.slice(0, key.whole).join("\0") !== last.slice(0, key.whole).join("\0");
+        if (n && (n >= CHUNK_ROWS || bytes + size > CHUNK_BYTES) && boundary) close();
+        last = k; n += 1; bytes += size; total += 1;
+      }
+    }
+    if (n) close();
+    tables.push({ name, key: key.cols, types: key.types, rows: total });
+  }
+  const objects = [...OBJECT_PREFIXES.map((_, index) => `files:prefix:${index}`), ...prepared.orders.filter(([, to]) => to).map(([from, to]) => `files:order:${from}:${to}`)];
+  return { version: 1, tables, chunks, objects, ledger: prepared.plans.some((plan) => plan.table.name === "document_signing_ledger"), rows_total: tables.reduce((sum, table) => sum + table.rows, 0) };
+}
+
+/** Where a copy stands, from its plan and the units marked done. */
+function progressOf(plan: JobPlan, done: Map<string, number>, status: CopyJobStatus, error?: string | null): CopyProgress {
+  let rowsDone = 0;
+  const byTable = new Map<string, { done: number; total: number; left: number }>();
+  for (const chunk of plan.chunks) {
+    const entry = byTable.get(chunk.table) || { done: 0, total: 0, left: 0 };
+    entry.total += chunk.rows;
+    if (done.has(chunk.unit)) { entry.done += chunk.rows; rowsDone += chunk.rows; } else entry.left += 1;
+    byTable.set(chunk.table, entry);
+  }
+  const current = plan.tables.find((table) => (byTable.get(table.name)?.left || 0) > 0);
+  const filesDone = plan.objects.filter((unit) => done.has(unit)).length;
+  const phase: CopyProgress["phase"] = current ? "rows" : plan.ledger && !done.has("ledger") ? "ledger" : filesDone < plan.objects.length ? "files" : !done.has("lookups") ? "lookups" : "complete";
+  const entry = current ? byTable.get(current.name)! : null;
+  return { status, phase, rows_done: rowsDone, rows_total: plan.rows_total, table: current?.name || "", table_done: entry?.done || 0, table_total: entry?.total || 0,
+    files_done: filesDone, files_total: plan.objects.length, ...(error ? { error } : {}) };
+}
+
+async function readJob(target: string) {
+  const job = (await queryPostgres("SELECT status, plan, error, failures FROM org_copy_jobs WHERE target_org_id = $1", [target])).rows[0];
+  if (!job) return null;
+  const done = new Map(((await queryPostgres("SELECT unit, rows FROM org_copy_done WHERE target_org_id = $1", [target])).rows as Array<{ unit: string; rows: number }>).map((row) => [row.unit, Number(row.rows)]));
+  return { status: String(job.status) as CopyJobStatus, plan: job.plan as JobPlan, error: job.error ? String(job.error) : null, done };
+}
+
+/** Where the copy into `target` stands, or null when there is no copy job for it. */
+export async function copyProgress(target: string): Promise<CopyProgress | null> {
+  if (!isFirstMeasurePostgresEnabled()) return null;
+  await ensureJobTables();
+  const job = await readJob(target);
+  return job ? progressOf(job.plan, job.done, job.status, job.error) : null;
+}
+
+/** Stops a running copy (between chunks; it keeps what it wrote) or lets a stopped one run again. Returns whether it changed. */
+export async function setCopyJobStatus(target: string, status: "running" | "stopped") {
+  if (!isFirstMeasurePostgresEnabled()) return false;
+  await ensureJobTables();
+  const from = status === "stopped" ? "running" : "stopped";
+  return ((await queryPostgres("UPDATE org_copy_jobs SET status = $2, updated_at = now() WHERE target_org_id = $1 AND status = $3", [target, status, from])).rowCount || 0) > 0;
+}
+
+async function failJob(target: string, message: string, table: string): Promise<never> {
+  await queryPostgres("UPDATE org_copy_jobs SET status = 'failed', error = $2, updated_at = now() WHERE target_org_id = $1", [target, message]);
+  throw new CopyFailed(message, table);
+}
+
+/** Writes one chunk and marks it done, in one transaction. Returns how many rows it wrote (0 when it was already done). */
+async function writeChunk(client: PoolClient, chunk: Chunk, plan: Plan, key: { cols: string[]; types: string[] }, prepared: Prepared, source: string, target: string) {
+  const values: unknown[] = paramsFor(plan, source, prepared.rollout);
+  const bound = (keys: string[]) => `(${keys.map((value, index) => { values.push(value); return `$${values.length}::${key.types[index]}`; }).join(", ")})`;
+  const exprs = key.cols.map(keyExpr);
+  const tuple = `(${exprs.join(", ")})`;
+  const range = `${chunk.lo ? ` AND ${tuple} > ${bound(chunk.lo)}` : ""} AND ${tuple} <= ${bound(chunk.hi)}`;
+  const rows = keySource(plan, key);
+  const sql = `${rows.prefix}SELECT ${selectList(plan.table, plan.renumber)} FROM ${rows.from} WHERE (${plan.where})${range} ORDER BY ${exprs.join(", ")}`;
+  for (let attempt = 1; ; attempt += 1) {
+    // Made for each try: a revision chain's rewriter carries the chain's state.
+    const { columns, apply } = await rowRewriter(plan, prepared, source, target);
+    await client.query("BEGIN");
+    try {
+      await client.query("SET LOCAL statement_timeout = 0");
+      await client.query("SET LOCAL lock_timeout = '60s'");
+      const marked = await client.query("INSERT INTO org_copy_done (target_org_id, unit, rows) VALUES ($1, $2, 0) ON CONFLICT DO NOTHING", [target, chunk.unit]);
+      if (!marked.rowCount) { await client.query("ROLLBACK"); return 0; }
+      const read = await client.query({ text: sql, values, rowMode: "array" });
+      const out = apply(read.rows as Array<Array<string | null>>);
+      await insertRows(client, plan.table, columns, out);
+      await client.query("UPDATE org_copy_done SET rows = $3 WHERE target_org_id = $1 AND unit = $2", [target, chunk.unit, out.length]);
+      await client.query("COMMIT");
+      return out.length;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
-      throw error;
+      if (attempt >= 3 || !TRANSIENT.has(String((error as { code?: string }).code))) throw error;
     }
-  });
-  break;
-  } catch (error) {
-    // Written by the writers in their own transactions: removed again before the error is reported.
-    if (wrote) { await deleteOrganizationData(target).catch(() => undefined); throw error; }
-    const code = (error as { code?: string }).code;
-    if (dry || attempt >= 3 || (code !== "40P01" && code !== "40001")) throw error;
-    timings[`retry_${attempt}`] = Date.now() - mark;
-    mark = Date.now();
   }
+}
+
+/**
+ * Makes or continues the copy into `options.targetOrgId`: plans it the first time, then writes every unit not yet
+ * marked done, on `connections` connections at once (a table after the tables it references), then the signing
+ * ledger, the stored files and the lookup rows. Stops between units when the job is stopped (returns `stopped`). A
+ * unit that keeps failing, or a refusal, marks the job failed and throws `CopyFailed`; any other error (a lost
+ * connection, a restart) leaves the job running to be resumed. Nothing it wrote is removed here: removing a copy is
+ * `deleteOrganizationData`.
+ */
+export async function runCopyJob(sourceOrgId: string, options: CopyOptions & { targetOrgId: string }): Promise<CopyResult & { stopped?: boolean; progress?: CopyProgress }> {
+  if (env.isProduction) throw new OrgCopyError("Organizations are copied on development only.");
+  if (!isFirstMeasurePostgresEnabled()) throw new OrgCopyError("Copying an organization needs PostgreSQL storage.");
+  await ensureJobTables();
+  const started = Date.now();
+  const target = options.targetOrgId;
+  const timings: Record<string, number> = {};
+  let mark = Date.now();
+  const lap = (name: string) => { timings[name] = (timings[name] || 0) + Date.now() - mark; mark = Date.now(); };
+  const refuse = (problem: CopyProblem) => { throw new CopyFailed(problem.message, problem.table); };
+
+  // The plan (once) and the mapping (every run, from the source).
+  let prepared!: Prepared;
+  let jobPlan!: JobPlan;
+  try {
+    await withPostgresClient(async (client) => {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
+      try {
+        await client.query("SET LOCAL statement_timeout = 0");
+        await client.query("SET LOCAL lock_timeout = '60s'");
+        const job = (await client.query("SELECT status, plan, error FROM org_copy_jobs WHERE target_org_id = $1", [target])).rows[0];
+        if (job?.status === "failed") throw new CopyFailed(String(job.error || "The copy failed."), "");
+        if (!job && (await client.query("SELECT 1 FROM platform_organizations WHERE id = $1", [target])).rows[0]) throw new OrgCopyError(`Organization ${target} already exists.`);
+        prepared = await prepare(client, sourceOrgId, target, options, refuse);
+        lap("prepare");
+        if (job) jobPlan = job.plan as JobPlan;
+        else {
+          jobPlan = await planChunks(client, prepared, sourceOrgId);
+          await client.query("INSERT INTO org_copy_jobs (target_org_id, source_org_id, status, plan) VALUES ($1, $2, 'running', $3::jsonb)", [target, sourceOrgId, JSON.stringify(jobPlan)]);
+          lap("plan");
+        }
+        await client.query("COMMIT");
+      } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+    });
+  } catch (error) {
+    // A refusal at the start is the copy's answer; it has written nothing.
+    if (error instanceof CopyFailed && (await readJob(target))) await failJob(target, error.message, error.table);
+    throw error;
   }
 
-  if (dry) return { org_id: target, ms: Date.now() - started, rows, objects: 0, identities, timings, problems, keys };
-  let objects = 0;
-  try { objects = await copyObjects(sourceOrgId, target, map, orders); }
-  catch (error) { await deleteOrganizationData(target).catch(() => undefined); throw error; }
+  const state = await readJob(target);
+  if (!state) throw new OrgCopyError(`The copy into ${target} has no plan.`);
+  const done = state.done;
+  const report = () => { const progress = progressOf(jobPlan, done, "running"); options.onProgress?.("progress", progress as unknown as Json); return progress; };
+  const result = (stopped: boolean): CopyResult & { stopped?: boolean; progress?: CopyProgress } => {
+    const rows: Record<string, number> = {};
+    for (const chunk of jobPlan.chunks) if (done.has(chunk.unit)) rows[chunk.table] = (rows[chunk.table] || 0) + (done.get(chunk.unit) || 0);
+    for (const name of Object.keys(rows)) if (!rows[name]) delete rows[name];
+    if (done.get("ledger")) rows.document_signing_ledger = done.get("ledger")!;
+    const objects = jobPlan.objects.reduce((sum, unit) => sum + (done.get(unit) || 0), 0);
+    return { org_id: target, ms: Date.now() - started, rows, objects, identities: prepared.identities, timings, ...(stopped ? { stopped: true, progress: progressOf(jobPlan, done, "stopped") } : {}) };
+  };
+  if (state.status === "stopped") return result(true);
+  if (state.status === "complete") return result(false);
+  report();
+
+  // Units that keep failing: counted per unit across runs; the third fails the copy.
+  const failed = async (unit: string, table: string, error: unknown): Promise<never> => {
+    const err = error as { code?: string; constraint?: string; message?: string };
+    if (error instanceof OrgCopyError) await failJob(target, error.message, table);
+    if (err.code?.startsWith("23")) await failJob(target, err.code === "23505" ? conflictMessage(table, err.constraint) : `Copying ${table}: ${String(err.message || error).slice(0, 300)}`, table);
+    const tries = Number((await queryPostgres(`UPDATE org_copy_jobs SET failures = jsonb_set(failures, ARRAY[$2], to_jsonb(COALESCE((failures->>$2)::int, 0) + 1)), updated_at = now()
+      WHERE target_org_id = $1 RETURNING (failures->>$2)::int AS n`, [target, unit])).rows[0]?.n || 0);
+    if (tries >= UNIT_TRIES) await failJob(target, `Copying ${table || unit} failed ${tries} times: ${String(err.message || error).slice(0, 300)}`, table);
+    throw error;
+  };
+  const stoppedNow = async () => String((await queryPostgres("SELECT status FROM org_copy_jobs WHERE target_org_id = $1", [target])).rows[0]?.status || "") !== "running";
+
+  // The rows: chunks in plan order, each table after the tables it references that the copy writes.
+  const plansByName = new Map(prepared.plans.map((plan) => [plan.table.name, plan]));
+  const keys = new Map(jobPlan.tables.map((table) => [table.name, { cols: table.key, types: table.types }]));
+  const order = new Map(jobPlan.tables.map((table, index) => [table.name, index]));
+  const deps = new Map(jobPlan.tables.map((table) => [table.name, [...(plansByName.get(table.name)?.table.references || [])].filter((name) => name !== table.name && (order.get(name) ?? Infinity) < order.get(table.name)!)]));
+  const pending = jobPlan.chunks.filter((chunk) => !done.has(chunk.unit));
+  const left = new Map<string, number>();
+  for (const chunk of pending) left.set(chunk.table, (left.get(chunk.table) || 0) + 1);
+  const inflight = new Map<string, number>();
+  let wake: Array<() => void> = [];
+  const notify = () => { const waiting = wake; wake = []; for (const resolve of waiting) resolve(); };
+  let failure: unknown = null, stopped = false;
+  const ready = (chunk: Chunk) => (deps.get(chunk.table) || []).every((name) => !left.get(name))
+    && (!plansByName.get(chunk.table)?.table.self || (!inflight.get(chunk.table) && pending.find((other) => other.table === chunk.table) === chunk));
+  const workers = Math.max(1, Math.min(options.connections ?? 3, env.postgresPoolMax - 2));
+  timings.writers = workers;
+  const work = async (client: PoolClient) => {
+    for (;;) {
+      if (failure || stopped) return;
+      const at = pending.findIndex(ready);
+      if (at < 0) {
+        if (!pending.length) return;
+        if (![...inflight.values()].some(Boolean)) { failure ??= new OrgCopyError("The copy plan's tables wait on each other."); notify(); return; }
+        await new Promise<void>((resolve) => wake.push(resolve));
+        continue;
+      }
+      const chunk = pending.splice(at, 1)[0]!;
+      inflight.set(chunk.table, (inflight.get(chunk.table) || 0) + 1);
+      try {
+        if (await stoppedNow()) { stopped = true; pending.unshift(chunk); return; }
+        const plan = plansByName.get(chunk.table);
+        if (!plan) throw new OrgCopyError(`The copy plan names ${chunk.table}, which the copy no longer copies.`);
+        const wrote = await writeChunk(client, chunk, plan, keys.get(chunk.table)!, prepared, sourceOrgId, target).catch((error) => failed(chunk.unit, chunk.table, error));
+        done.set(chunk.unit, wrote);
+        left.set(chunk.table, (left.get(chunk.table) || 1) - 1);
+        report();
+        await options.afterUnit?.(chunk.unit);
+      } catch (error) { failure ??= error; }
+      finally { inflight.set(chunk.table, (inflight.get(chunk.table) || 1) - 1); notify(); }
+    }
+  };
+  await withClients(workers, (clients) => Promise.all(clients.map(work)));
+  if (failure) throw failure;
+  lap("rows");
+  if (stopped) return result(true);
+
+  // The signing ledger: appended to the shared chain under its lock, marked done in the same transaction.
+  if (jobPlan.ledger && !done.has("ledger")) {
+    if (await stoppedNow()) return result(true);
+    const count = await withPostgresClient(async (client) => {
+      await client.query("BEGIN");
+      try {
+        const marked = await client.query("INSERT INTO org_copy_done (target_org_id, unit, rows) VALUES ($1, 'ledger', 0) ON CONFLICT DO NOTHING", [target]);
+        if (!marked.rowCount) { await client.query("ROLLBACK"); return Number((await client.query("SELECT rows FROM org_copy_done WHERE target_org_id = $1 AND unit = 'ledger'", [target])).rows[0]?.rows || 0); }
+        const n = await appendLedger(client, sourceOrgId, target, prepared.map);
+        await client.query("UPDATE org_copy_done SET rows = $2 WHERE target_org_id = $1 AND unit = 'ledger'", [target, n]);
+        await client.query("COMMIT");
+        return n;
+      } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+    }).catch((error) => failed("ledger", "document_signing_ledger", error));
+    done.set("ledger", count);
+    report();
+    await options.afterUnit?.("ledger");
+    lap("ledger");
+  }
+
+  // Stored files: each prefix, then each order's files, a unit at a time (copying a unit again overwrites it).
+  const files = jobPlan.objects.filter((unit) => !done.has(unit));
+  let filesStopped = false;
+  const copyUnit = async (unit: string) => {
+    if (filesStopped || failure) return 0;
+    if (await stoppedNow()) { filesStopped = true; return 0; }
+    const n = await copyObjectUnit(unit, sourceOrgId, target, prepared.map).catch((error) => failed(unit, "", error));
+    await queryPostgres("INSERT INTO org_copy_done (target_org_id, unit, rows) VALUES ($1, $2, $3) ON CONFLICT (target_org_id, unit) DO UPDATE SET rows = EXCLUDED.rows", [target, unit, n]);
+    done.set(unit, n);
+    report();
+    await options.afterUnit?.(unit);
+    return n;
+  };
+  for (const unit of files.filter((unit) => unit.startsWith("files:prefix:"))) await copyUnit(unit).catch((error) => { failure ??= error; return 0; });
+  if (!failure) await inParallel(files.filter((unit) => unit.startsWith("files:order:")), 8, (unit) => copyUnit(unit).catch((error) => { failure ??= error; return 0; }));
+  if (failure) throw failure;
+  if (filesStopped) return result(true);
   lap("objects");
+
   // The copy wrote its records as rows, not through the storage layer, so their lookup rows are written here.
-  await (await import("../lookups.js")).rebuildOrganizationLookups(target);
-  lap("lookups");
-  return { org_id: target, ms: Date.now() - started, rows, objects, identities, timings };
+  if (!done.has("lookups")) {
+    if (await stoppedNow()) return result(true);
+    await (await import("../lookups.js")).rebuildOrganizationLookups(target).catch((error) => failed("lookups", "", error));
+    await queryPostgres("INSERT INTO org_copy_done (target_org_id, unit, rows) VALUES ($1, 'lookups', 0) ON CONFLICT DO NOTHING", [target]);
+    done.set("lookups", 0);
+    lap("lookups");
+  }
+  await queryPostgres("UPDATE org_copy_jobs SET status = 'complete', updated_at = now() WHERE target_org_id = $1", [target]);
+  report();
+  return result(false);
 }
 
 /**
@@ -711,34 +888,36 @@ async function inParallel<T>(items: T[], limit: number, work: (item: T) => Promi
 }
 
 /**
- * Stored files: server-side copies in object storage, or file copies under the storage roots, with the ids inside
- * JSON (and an order's XML) rewritten. The organization's prefixes, then each FirstMeasure order's files under its new
- * id. The source's objects are only read.
+ * One unit of stored files: an organization prefix (`files:prefix:<index>`) or one FirstMeasure order's files under its
+ * new id (`files:order:<from>:<to>`). Server-side copies in object storage, or file copies under the storage roots,
+ * with the ids inside JSON (and an order's XML) rewritten. The source's objects are only read; copying a unit again
+ * overwrites what it copied before.
  */
-async function copyObjects(source: string, target: string, map: Rewriter, orders: Array<[string, string]>) {
+async function copyObjectUnit(unit: string, source: string, target: string, map: Rewriter) {
   const { isSpacesArtifactStorageEnabled, copySharedObjectPrefix } = await import("../../src/storage/project_artifacts.js");
   const spaces = isSpacesArtifactStorageEnabled();
   const rewrite = (pattern: RegExp) => ({ test: (key: string) => pattern.test(key), apply: (text: string) => map.rewrite(text) });
   const copyLocal = async (local: string, from: string, to: string, pattern: RegExp) => {
     const kind = local.slice(0, local.indexOf(":")), relative = local.slice(local.indexOf(":") + 1);
     const root = await localRoot(kind);
-    const source = path.resolve(root, relative.replace(":org", from).replace(":id", from));
+    const sourceDir = path.resolve(root, relative.replace(":org", from).replace(":id", from));
     const destination = path.resolve(root, relative.replace(":org", to).replace(":id", to));
-    if (!(await stat(source).catch(() => null))) return 0;
-    await cp(source, destination, { recursive: true, errorOnExist: false });
+    if (!(await stat(sourceDir).catch(() => null))) return 0;
+    await cp(sourceDir, destination, { recursive: true, force: true });
     return rewriteFiles(destination, map, pattern);
   };
-  let copied = 0;
-  for (const prefix of OBJECT_PREFIXES) {
-    copied += spaces
-      ? await copySharedObjectPrefix(prefix.key.replace(":org", source).replace(/\/$/, ""), prefix.key.replace(":org", target).replace(/\/$/, ""), 24, rewrite(JSON_FILE))
-      : await copyLocal(prefix.local, source, target, JSON_FILE);
+  const [, kind, from = "", to = ""] = unit.split(":");
+  if (kind === "prefix") {
+    const prefix = OBJECT_PREFIXES[Number(from)];
+    if (!prefix) return 0;
+    return spaces
+      ? copySharedObjectPrefix(prefix.key.replace(":org", source).replace(/\/$/, ""), prefix.key.replace(":org", target).replace(/\/$/, ""), 24, rewrite(JSON_FILE))
+      : copyLocal(prefix.local, source, target, JSON_FILE);
   }
-  // Orders: a few at a time, each with a few files in flight, so a large company stays a light load.
-  copied += await inParallel(orders.map(([from, to]) => [from.toLowerCase(), to.toLowerCase()] as const), 8, ([from, to]) => spaces
-    ? copySharedObjectPrefix(ORDER_OBJECTS.key.replace(":id", from).replace(/\/$/, ""), ORDER_OBJECTS.key.replace(":id", to).replace(/\/$/, ""), 6, rewrite(ORDER_OBJECTS.rewrite))
-    : copyLocal(ORDER_OBJECTS.local, from, to, ORDER_OBJECTS.rewrite));
-  return copied;
+  if (kind !== "order" || !from || !to) throw new OrgCopyError(`Unknown file unit ${unit}.`);
+  return spaces
+    ? copySharedObjectPrefix(ORDER_OBJECTS.key.replace(":id", from.toLowerCase()).replace(/\/$/, ""), ORDER_OBJECTS.key.replace(":id", to.toLowerCase()).replace(/\/$/, ""), 6, rewrite(ORDER_OBJECTS.rewrite))
+    : copyLocal(ORDER_OBJECTS.local, from.toLowerCase(), to.toLowerCase(), ORDER_OBJECTS.rewrite);
 }
 
 async function rewriteFiles(dir: string, map: Rewriter, pattern: RegExp): Promise<number> {
@@ -796,6 +975,9 @@ export async function deleteOrganizationData(orgId: string) {
         removed += (await client.query("DELETE FROM platform_identities WHERE id = ANY($1::text[])", [ids])).rowCount || 0;
       }
       await client.query("DELETE FROM platform_organizations WHERE id = $1", [orgId]);
+      // The copier's plan and checkpoints for it, if it was a copy.
+      if (tables.has("org_copy_done")) await client.query("DELETE FROM org_copy_done WHERE target_org_id = $1", [orgId]);
+      if (tables.has("org_copy_jobs")) await client.query("DELETE FROM org_copy_jobs WHERE target_org_id = $1", [orgId]);
       await client.query("COMMIT");
     } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
   });
