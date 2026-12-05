@@ -66,7 +66,18 @@ export const demoId = (org: string, key: string) => 'demo_' + createHash('sha256
  */
 export const demoProjectId = (org: string, key: string, legacy = false) => legacy ? demoId(org, key) : 'project_' + demoId(org, key);
 
+/**
+ * Every work event the history emits is recorded as delivered (`recordingWorkHistory`): it is history, and the platform
+ * worker running it later would apply today's rules, notifications and bindings to it for hours after the company is
+ * ready. What its delivery would have made that the demo wants, the Feed's posts, the history writes itself
+ * (`HistoryRun.feed`), each project's once the project is done.
+ */
 export async function generateDemoHistory(ctx: PlatformAuthContext, input: HistoryInput = {}): Promise<HistoryResult> {
+  const { recordingWorkHistory } = await import('../../work/engine.js');
+  return recordingWorkHistory(() => buildDemoHistory(ctx, input));
+}
+
+async function buildDemoHistory(ctx: PlatformAuthContext, input: HistoryInput): Promise<HistoryResult> {
   await prepareDemoClock();
   const started = realTime();
   const now = input.now ?? started;
@@ -98,6 +109,8 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
   // No project keeps a report link to an order that was never made (a copy that failed in an earlier run or version).
   await run.step('reports.repair', () => onRealClock(() => reports.repairLinks()));
+  // The organization's own activity (not on a project).
+  await run.step('feed', () => run.feed(null));
   return { created, skipped, plan: summary, timings_ms: run.timings, step_counts: run.counts, failures: run.failures, adapters: { company: company.real, reports: reports.real, payments: payments.real }, seconds: Math.round((realTime() - started) / 100) / 10 };
 }
 
@@ -386,6 +399,8 @@ class HistoryRun {
         else if (touch.kind === 'call' && touch.at !== plan.contacted_at) await this.step('call', () => this.past(touch.at, () => this.call(plan, projectId, this.who(plan, touch.by), name, touch.text, String(i))));
       }
     });
+    // 8. Its Feed posts, last: after every write, so a photo's post has the date the history gave it (datePhotos).
+    await phase('feed', () => this.step('feed', () => this.feed(projectId)));
     done.add('all');
     this.checkpoints[plan.key] = ['all'];
     return created || exists;
@@ -413,7 +428,26 @@ class HistoryRun {
       const missing = [0, 1].some(i => !photos.includes(demoId(this.org, `${plan.key}:photo:${i}`)));
       if (missing) await this.step('complete', () => atTime(plan.completed_at!, () => this.complete(plan, projectId)));
     }
+    await this.step('feed', () => this.feed(projectId));
     return true;
+  }
+
+  /**
+   * The Feed posts the platform worker would have made delivering a project's activity events (`recordFeedEvent`: one
+   * per activity, one per project photo), in the order they happened, dated when they happened. `null`: the
+   * organization's activity on no project. A post that is already there is left (safe to run again).
+   */
+  async feed(projectId: string | null) {
+    const { listEventRecords } = await import('../../work/storage.js');
+    const { recordFeedEvent } = await import('../../channels/feed.js');
+    const events: JsonObject[] = [];
+    for (let before = ''; ;) {
+      const page = await listEventRecords(this.org, { visibility: 'activity', limit: 500, ...(projectId ? { project_id: projectId } : { no_project: true }), ...(before ? { before } : {}) });
+      events.push(...page);
+      if (page.length < 500) break;
+      before = text(page[page.length - 1]!.created_at);
+    }
+    for (const event of events.reverse()) await recordFeedEvent(event);
   }
 
   /**

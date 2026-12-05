@@ -547,8 +547,11 @@ export async function listDependents(nodeId: string) {
   return (await getWorkDatabase().prepare("SELECT * FROM work_dependencies WHERE depends_on_node_id = ?").all(nodeId)).map(rowObject);
 }
 
-/** `occurredAt` dates the event's created_at when it is in the past (see emitWorkEvent); available_at stays now. */
-export async function createEventRecord(input: JsonObject, options: { occurredAt?: string } = {}) {
+/**
+ * `occurredAt` dates the event's created_at when it is in the past (see emitWorkEvent); available_at stays now.
+ * `delivered` records it as already processed (`completed`), so no worker ever runs it: history (see emitWorkEvent).
+ */
+export async function createEventRecord(input: JsonObject, options: { occurredAt?: string; delivered?: boolean } = {}) {
   return (await getWorkDatabase().transaction(async () => {
   const db = getWorkDatabase();
   const orgId = cleanText(input.organization_id);
@@ -564,12 +567,13 @@ export async function createEventRecord(input: JsonObject, options: { occurredAt
     : workEventVisibility(cleanText(input.type));
   const actorUserId = cleanText(input.actor_user_id || asObject(input.context).actor_user_id) || null;
   const inserted = (await db.prepare(`INSERT INTO work_events (id, organization_id, branch_id, project_id, plan_id, node_id, type,
-    idempotency_key, payload_json, context_json, status, attempts, visibility, actor_user_id, available_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
+    idempotency_key, payload_json, context_json, status, attempts, visibility, actor_user_id, available_at, processed_at, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
     .run(
       id, orgId, cleanText(input.branch_id || "default") || "default", cleanText(input.project_id) || null,
       cleanText(input.plan_id) || null, cleanText(input.node_id) || null, cleanText(input.type), key,
-      json(input.payload), json(input.context), visibility, actorUserId, cleanText(input.available_at || now), createdAt, now
+      json(input.payload), json(input.context), options.delivered ? "completed" : "pending", visibility, actorUserId,
+      cleanText(input.available_at || now), options.delivered ? createdAt : null, createdAt, now
     ));
   if (!Number(inserted.changes || 0)) {
     const concurrent = (await db.prepare("SELECT * FROM work_events WHERE organization_id = ? AND idempotency_key = ?").get(orgId, key));
@@ -579,6 +583,12 @@ export async function createEventRecord(input: JsonObject, options: { occurredAt
   return { event: (await readEventRecord(orgId, id)), created: true };
 
   }, cleanText(input.organization_id)));
+}
+
+/** How many of the organization's events are still waiting for, or being run by, a worker. */
+export async function countOpenEventRecords(orgId: string) {
+  const row = await getWorkDatabase().prepare("SELECT COUNT(*) AS open FROM work_events WHERE organization_id = ? AND status IN ('pending', 'processing')").get(orgId);
+  return Number(asObject(row).open || 0);
 }
 
 export async function readEventRecord(orgId: string, eventId: string) {
@@ -602,6 +612,7 @@ export async function listEventRecords(orgId: string, options: JsonObject = {}) 
     where.push(`${column} = ?`);
     params.push(cleanText(value));
   }
+  if (options.no_project === true) where.push("project_id IS NULL");
   if (cleanText(options.type_prefix)) {
     where.push("type LIKE ?");
     params.push(`${cleanText(options.type_prefix)}%`);
