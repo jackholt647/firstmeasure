@@ -42,7 +42,11 @@ const originalQuery = pg.Client.prototype.query;
 };
 
 const postgres = await import("../src/database/postgres.js");
-const { databaseConnectionBudget } = await import("../scripts/production_preflight.mjs");
+type ConnectionBudget = { ok: boolean; pooled: boolean; projected: number; available: number; poolerPoolSize: number; detail: string };
+const preflightModule: string = "../scripts/production_preflight.mjs"; // plain JavaScript with no declarations
+const { databaseConnectionBudget } = await import(preflightModule) as {
+  databaseConnectionBudget: (environment: Record<string, string | undefined>, processes: number, label?: string) => ConnectionBudget;
+};
 
 before(async () => {
   if (!directUrl) return;
