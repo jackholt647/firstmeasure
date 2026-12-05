@@ -2441,6 +2441,7 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
   <script src="../libraries/app-runtime/slot-resolve.js?v=<?= portalAssetVersion('../libraries/app-runtime/slot-resolve.js') ?>"></script>
   <script src="../libraries/app-runtime/app-slots.js?v=<?= portalAssetVersion('../libraries/app-runtime/app-slots.js') ?>"></script>
   <script src="../libraries/list-actions/list-actions.js?v=<?= portalAssetVersion('../libraries/list-actions/list-actions.js') ?>"></script>
+  <script src="../libraries/list-actions/messaging.js?v=<?= portalAssetVersion('../libraries/list-actions/messaging.js') ?>"></script>
   <script src="../libraries/app-runtime/firstmate-app-context.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-app-context.js') ?>"></script>
   <script src="../libraries/navigation/portal-navigation.js?v=<?= portalAssetVersion('../libraries/navigation/portal-navigation.js') ?>"></script>
   <script src="../libraries/navigation/platform-navigator.js?v=<?= portalAssetVersion('../libraries/navigation/platform-navigator.js') ?>" defer></script>

@@ -9,6 +9,10 @@ import { requirePlatformAuth } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { readOrganization } from "../platform/storage.js";
 import { isPlatformAdministrator } from "../payments/disputes.js";
+import { listSenderIdentities } from "../messaging/communications_storage.js";
+import { assertBroadcast } from "./phone/broadcast.js";
+import { messagePolicy } from "./phone/messaging.js";
+import { canUseLine } from "./phone/service.js";
 import {
   addEmailAudience, assertListEmail, commandEmailRun, emailRunReport, listEmailRuns, previewEmailRun,
   readEmailOptOutLink, recordEmailMarketingOptOut, resolveListSubjects, saveEmailRun, waitlistEntries, waitlistStatus,
@@ -29,6 +33,19 @@ export function registerListMessagingApi(app: FastifyInstance) {
 
   // Reads only (POST for the body): which contact each subject reaches.
   app.post(`${base}/list-actions/audience`, async request => ({ ok: true, ...await resolveListSubjects(await auth(request, true), request.body) }));
+
+  // What the text compose sheet needs: the lines this person may send from, each with the company's own sending
+  // hours for that line, which the broadcast then keeps.
+  app.get(`${base}/list-actions/text-setup`, async request => {
+    const ctx = await requirePlatformAuth(request, { orgId: param(request, "orgId"), capability: "apps.comms" });
+    let allowed = true; try { assertBroadcast(ctx); } catch { allowed = false; }
+    const senders: Array<Record<string, unknown>> = [];
+    if (allowed) for (const row of await listSenderIdentities(ctx.orgId, "", "sms")) {
+      const address = String(row.address ?? "");
+      if (row.status === "active" && await canUseLine(ctx, address)) senders.push({ id: row.id, label: row.display_name || address, address, schedule: (await messagePolicy(ctx.orgId, address)).schedule });
+    }
+    return { ok: true, allowed, senders };
+  });
 
   app.get(`${base}/list-email/runs`, async request => ({ ok: true, runs: await listEmailRuns(await emailAuth(request), Number((request.query as Record<string, unknown>).limit) || 20) }));
   app.put(`${base}/list-email/runs/:id`, async request => ({ ok: true, run: await saveEmailRun(await emailAuth(request, true), param(request, "id"), request.body) }));
