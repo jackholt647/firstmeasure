@@ -3,6 +3,7 @@ import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { existsSync } from 'node:fs';
 import { isFirstMeasurePostgresEnabled, queryPostgres } from '../src/database/postgres.js';
+import { companyCached, companyVersionTriggerSql } from '../platform/company-cache.js';
 import { openSqlStore, ensureSqlColumn, type SqlStore } from "../platform/sql_store.js";
 
 import { env } from "../src/config/env.js";
@@ -110,7 +111,7 @@ export function getWorkforceDatabase() {
   void closeWorkforceDatabase();
   // Bump the version when a column is added: PostgreSQL runs initializeSchema again only when it rises.
   // 3: resource_group_membership_history (who was a member on which days), backfilled with today's members.
-  database = openSqlStore({ id: "workforce", schemaVersion: 3, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "workforce", schemaVersion: 4, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -249,6 +250,9 @@ async function initializeSchema(db: SqlStore) {
   // Extension schemas are part of the same atomic initialization, so no replica
   // can see a partially initialized staff/access database.
   await initializeWorkforceExtensions(db);
+  // Writes to roles, groups, memberships and outside companies bump the organization's cache version (platform/company-cache.ts).
+  if (db.isPostgres) await db.exec(companyVersionTriggerSql(["workforce_access_roles", "resource_groups", "resource_group_memberships",
+    "organization_connections", "organization_connection_branches", "organization_connection_capabilities"]));
 }
 
 /** lockKey: the organization the work belongs to (see lockStore in platform/sql_store.ts). */
@@ -1092,7 +1096,11 @@ async function initializeWorkforceExtensions(db: SqlStore) {
 
 /** Minimal assignment exposure catalog: never hydrate pay profiles or private user records. */
 export async function listAssignmentGroups(orgIdValue:string, includeMembers=false) {
-  const orgId=cleanId(orgIdValue,"organization_id"),db=getWorkforceDatabase();
+  const orgId=cleanId(orgIdValue,"organization_id");
+  return companyCached(orgId,"assignment_groups",String(includeMembers),()=>listAssignmentGroupsUncached(orgId,includeMembers));
+}
+async function listAssignmentGroupsUncached(orgId:string, includeMembers:boolean) {
+  const db=getWorkforceDatabase();
   const rows=await db.prepare("SELECT id,name,kind_id,branch_id,status,metadata_json FROM resource_groups WHERE organization_id=? AND status='active' ORDER BY name,id").all(orgId);
   const memberships=includeMembers?await db.prepare("SELECT group_id,user_id,status FROM resource_group_memberships WHERE organization_id=? AND status='active'").all(orgId):[];
   return rows.map(({metadata_json,...row})=>({...row,branch_ids:groupBranchIds({branch_id:row.branch_id,metadata:asObject(parseJson(metadata_json))}),members:memberships.filter(m=>m.group_id===row.id).map(m=>({user_id:String(m.user_id),status:String(m.status)}))})) as Array<{id:string;name:string;kind_id:string;branch_id:string;branch_ids:string[];status:string;members:Array<{user_id:string;status:string}>}>;

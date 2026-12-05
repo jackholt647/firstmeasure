@@ -29,6 +29,18 @@ const platformTransactionClient = new AsyncLocalStorage<PoolClient>();
 export function withPlatformPostgresClient<T>(client: PoolClient, operation: () => Promise<T>): Promise<T> {
   return platformTransactionClient.run(client, operation);
 }
+/** Whether this code runs inside a platform transaction (its reads may see uncommitted writes). */
+export function inPlatformPostgresTransaction() {
+  return Boolean(platformTransactionClient.getStore());
+}
+// Counts finished writes in this process: every committed transaction, every statement outside one that is not a
+// plain read, every direct client checkout. The company cache (platform/company-cache.ts) re-reads its versions
+// when this changes, so a request sees its own writes.
+let writeGeneration = 0;
+export function postgresWriteGeneration() { return writeGeneration; }
+const READ_ONLY_STATEMENT = /^\s*(?:SELECT|WITH)\b/i;
+const WRITING_KEYWORD = /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|FOR\s+UPDATE|nextval|setval|pg_advisory)\b/i;
+function isPlainRead(text: string) { return READ_ONLY_STATEMENT.test(text) && !WRITING_KEYWORD.test(text); }
 /** Runs outside any platform transaction: work that must not commit or roll back with the caller's. */
 export function outsidePlatformPostgresClient<T>(operation: () => T): T {
   return platformTransactionClient.exit(operation);
@@ -256,7 +268,9 @@ export async function queryPostgres<T extends QueryResultRow = QueryResultRow>(
 ) {
   const existing = platformTransactionClient.getStore();
   countQuery(text);
-  return existing ? existing.query<T>(text, values) : withPostgresClient(client => client.query<T>(text, values));
+  if (existing) return existing.query<T>(text, values);
+  const read = isPlainRead(text);
+  return withPostgresClient(client => client.query<T>(text, values), read);
 }
 
 // Session advisory locks must not occupy the application's only pool slot.
@@ -268,7 +282,7 @@ export function createPostgresDedicatedClient(applicationName: string) {
   return new pg.Client({ ...poolConfig(env.databaseUrl, 1), application_name: applicationName });
 }
 
-export async function withPostgresClient<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function withPostgresClient<T>(fn: (client: PoolClient) => Promise<T>, plainRead = false): Promise<T> {
   const started = performance.now();
   let client: PoolClient;
   try { client = await getPostgresPool().connect(); }
@@ -298,6 +312,7 @@ export async function withPostgresClient<T>(fn: (client: PoolClient) => Promise<
   } finally {
     client.removeListener("error", onConnectionError);
     client.release();
+    if (!plainRead) writeGeneration++;
   }
 }
 
