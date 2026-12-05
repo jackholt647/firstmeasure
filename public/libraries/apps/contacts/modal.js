@@ -1715,6 +1715,8 @@
     state.open = true;
     overlay.classList.add('active');
     contactWindow?.setVisible(true);
+    // There is one contact window: opening a contact while it is minimized brings it back (GP-544).
+    if (contactWindow?.state?.mode === 'minimized') { contactWindow.restore?.(); contactWindow.focus?.(); }
     const routeContactId = contactRouteId();
     if (options.fromRoute && routeContactId) {
       const placement = window.FirstMateWindows?.takeReloadPlacement?.('contact:' + routeContactId);
