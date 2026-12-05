@@ -175,14 +175,14 @@
 @keyframes fmWvePinPop{0%{transform:rotate(-12deg) scale(1)}45%{transform:rotate(-20deg) scale(1.22)}100%{transform:rotate(-12deg) scale(1)}}
 .fm-wve-info{display:none;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:rgba(255,255,255,.78);font-size:12px;cursor:pointer}.fm-wve-info[aria-expanded=true]{color:#fff}
 /* A phone window's tabs show the pin under the icon: while editing, the strip grows so each has room. */
-.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing{height:58px!important;min-height:58px!important}
-.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button{height:58px!important;min-height:58px!important;gap:7px!important;padding:6px 2px 8px!important}
-.fm-entity-window .fm-shell-header[data-window-mobile=true]>.fm-shell-tabs.fm-wve-editing>button>.fm-wve-tab-pin{margin:0;width:20px;height:20px;border-radius:6px}
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header):is([data-window-mobile=true],[data-window-narrow=true])>.fm-shell-tabs.fm-wve-editing{height:58px!important;min-height:58px!important}
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header):is([data-window-mobile=true],[data-window-narrow=true])>.fm-shell-tabs.fm-wve-editing>button{height:58px!important;min-height:58px!important;gap:7px!important;padding:6px 2px 8px!important}
+.fm-entity-window .fm-shell-header:is([data-window-mobile=true],[data-window-narrow=true])>.fm-shell-tabs.fm-wve-editing>button>.fm-wve-tab-pin{margin:0;width:20px;height:20px;border-radius:6px}
 /* GP-480: a phone strip is a grid of equal columns; the narrow edit button would take a whole column and leave white
    on the right, so it sits in the strip's right padding and the tabs share the rest evenly. */
-.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-has-add{position:relative;padding-right:28px!important;box-sizing:border-box}
-.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header)[data-window-mobile=true]>.fm-shell-tabs.fm-wve-has-add>.fm-wve-add{position:absolute!important;top:0;right:0;bottom:0;height:auto!important;min-height:0!important;margin:0!important;border-radius:0}
-.fm-entity-window .fm-shell-header.r-window-bar[data-window-mobile=true]:has(>.fm-shell-tabs.fm-wve-editing){grid-template-rows:48px 58px!important}
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header):is([data-window-mobile=true],[data-window-narrow=true])>.fm-shell-tabs.fm-wve-has-add{position:relative;padding-right:28px!important;box-sizing:border-box}
+.fm-entity-window .fm-shell-header:is(.r-window-bar,.fm-project-loading-header,.fm-contact-window-header):is([data-window-mobile=true],[data-window-narrow=true])>.fm-shell-tabs.fm-wve-has-add>.fm-wve-add{position:absolute!important;top:0;right:0;bottom:0;height:auto!important;min-height:0!important;margin:0!important;border-radius:0}
+.fm-entity-window .fm-shell-header.r-window-bar:is([data-window-mobile=true],[data-window-narrow=true]):has(>.fm-shell-tabs.fm-wve-editing){grid-template-rows:48px 58px!important}
 /* Phones: no title, the how-to behind an info button and smaller tiles, so the whole view fits without scrolling. */
 @media(max-width:700px){.fm-wve-overlay{padding:12px 12px 16px}.fm-wve-panel{gap:14px}
 .fm-wve-head{position:absolute;z-index:3;top:-5px;right:0}.fm-wve-head strong{display:none}.fm-wve-close{width:28px;height:28px}
