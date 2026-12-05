@@ -1,14 +1,21 @@
 /* public/libraries/apps/project-overview-3/app.js
- * Overview 3 (GP-503, GP-507): one of three competing redesigns of the project window's Overview tab.
+ * Overview 3 (GP-503, round two GP-542): one of three competing redesigns of the project window's Overview tab.
  *
- * A dense dashboard that complements the project details column (contact, address and measurements stay there):
- * an agent bar and the project's key numbers, what needs attention with one-tap actions, then compact cards for
- * photos, schedule, money, scope and materials, checklists, documents and conversations. Every card reads through the
- * apps that own the data and opens their tab or their own dialog for anything longer than a tap.
+ * Where the project is up to, at a glance. The project details column already shows the contact, the address and
+ * the measurements, so this tab shows none of that. It shows:
+ *   - the journey: Lead, Sold, Scheduled, In progress, Done, read from the project's scopes and schedule, with one
+ *     short headline for where it is now and the one thing to do next (a big button) beside a few one-tap shortcuts;
+ *   - at most two warnings that need someone today (an overdue invoice, a customer waiting for a reply);
+ *   - three picture-like tiles chosen for the stage (a lead sees its visit, proposal and last contact; a sold job its
+ *     booking, materials and money; a job in progress today's work and its checklists; a finished one what is left
+ *     to collect), and the photos once there are any.
+ * What does not matter yet is not shown. Every tile opens the app that owns it; quick actions use that app's own
+ * dialog. Two agent suggestions for the stage go to the project's Agent tray.
  *
- * Rules kept: background refreshes patch card by card (PlatformUI.patchChildren, incremental-refresh.md), polls run
- * only through PlatformAttention.every (frontend-performance.md), no new streams (realtime.md). The original Overview
- * (project-map/app.js) and the report order's map (#rMap, Portal.modules.projectMap) are not touched.
+ * Rules kept: data is read through the owning apps' APIs; a background refresh patches what changed
+ * (PlatformUI.patchChildren, incremental-refresh.md); the only poll runs through PlatformAttention.every; updates
+ * ride the page's one realtime stream (PlatformRealtime.subscribe). The original Overview (project-map/app.js) and
+ * the report order's map (#rMap, Portal.modules.projectMap) are not touched.
  */
 (function(){
   const runtime = window.FirstMateEmbeddableApps;
@@ -23,6 +30,7 @@
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const first = (...values) => { for (const v of values) { if (v && typeof v === 'object') continue; const s = clean(v); if (s) return s; } return ''; };
   const toast = (message, detail = '', ok = true) => (window.Portal?.ui?.showToast || window.PlatformUI?.showToast || (() => {}))(message, detail, ok);
+  const icon = (name) => `<i class="fas ${esc(name)}" aria-hidden="true"></i>`;
 
   const state = {
     root: null,
@@ -31,15 +39,20 @@
     context: null,
     projectKey: '',
     poll: null,
+    stopRealtime: null,
     loads: {},
     data: {},
     drawn: new Map(),
+    dirty: new Set(),
+    refreshTimer: 0,
     agentObserver: null,
     agentOpen: false,
     agentWorking: false,
     turnObserver: null,
+    turnWaiting: false,
     refreshed: false,
     listening: false,
+    stale: false,
     destroyed: false
   };
 
@@ -49,16 +62,23 @@
     const fn = state.host && state.host[name];
     try { return typeof fn === 'function' ? fn(...args) : undefined; } catch (_) { return undefined; }
   }
-  function project(){
+  function windowProject(){
     const hosted = callHost('getProject');
     if (hosted) return hosted;
-    return state.model?.state?.activeBaseProject || window.activeBaseProject || {};
+    return state.model?.state?.activeBaseProject || window.activeBaseProject || state.context?.project || {};
+  }
+  // The window's copy, or the stored project once a refresh read it again (the agent or someone else may have
+  // scheduled or moved it since the window opened).
+  function project(){
+    const win = windowProject();
+    const stored = state.data.project?.ok ? object(state.data.project.value) : null;
+    return stored && Object.keys(stored).length ? { ...win, ...stored } : win;
   }
   function orgId(){
     const cfg = window.Portal?.cfg || window.__APP || {};
-    return clean(cfg.userOrgId || cfg.orgId || window.__APP?.userOrgId || window.__APP?.orgId);
+    return clean(state.context?.orgId || cfg.userOrgId || cfg.orgId || window.__APP?.userOrgId);
   }
-  function projectId(p = project()){ return first(p?.platform_project_id, p?.base_project_id, p?.id); }
+  function projectId(p = windowProject()){ return first(p?.platform_project_id, p?.base_project_id, p?.id, state.context?.projectId); }
   function flag(group, key, fallback){
     const flags = window.Portal?.appFlags || window.PlatformAPI?.appFlags;
     try {
@@ -68,27 +88,34 @@
       return typeof value === 'boolean' ? value : fallback;
     } catch (_) { return fallback; }
   }
-  function hostFlag(name, group, key, fallback){
-    const hosted = callHost(name);
-    return hosted === undefined ? flag(group, key, fallback) : !!hosted;
+  // An organization switch, as the window tells its apps (host call or context), else the app flags.
+  function enabled(hostName, contextName, group, key, fallback){
+    const hosted = callHost(hostName);
+    if (hosted !== undefined) return !!hosted;
+    const fromContext = state.context?.[contextName];
+    if (typeof fromContext === 'boolean') return fromContext;
+    return flag(group, key, fallback);
   }
-  // Which tabs this window has: a card links only to a tab the person has.
-  function tabIds(){
-    const doc = state.root?.ownerDocument || document;
-    return new Set([...doc.querySelectorAll('.r-tabbar [data-tab]')].map((b) => b.dataset.tab));
-  }
+  function doc(){ return state.root?.ownerDocument || document; }
+  // Which tabs this window has: a tile opens a tab only when the person has it.
+  function tabIds(){ return new Set([...doc().querySelectorAll('.r-tabbar [data-tab], #rProjectViewerTabs [data-tab]')].map((b) => b.dataset.tab)); }
+  function hasTab(tab){ return tabIds().has(tab); }
   function openTab(tab){
     if (!tab) return;
+    // An app that is not pinned opens as the view editor opens it: a tab while it is open.
+    const go = window.setActivePreviewTab;
+    if (typeof go === 'function') { try { go(tab, { history: 'push', source: hasTab(tab) ? 'project-tab' : 'view-editor' }); return; } catch (_) {} }
     callHost('setActivePreviewTab', tab);
   }
+  function hasTray(key){ return !!doc().querySelector(`.fm-project-tray-tabs [data-tray="${key}"]`); }
+  function openTray(key){ window.dispatchEvent(new CustomEvent('fm:project-trays:select', { detail: { key } })); }
 
   /* ---------- formatting ---------- */
 
-  function money(cents, opts = {}){
+  function money(cents, currency){
     const n = Number(cents);
     if (!Number.isFinite(n)) return '';
-    const currency = clean(opts.currency) || 'USD';
-    try { return new Intl.NumberFormat(undefined, { style:'currency', currency, maximumFractionDigits: Math.abs(n) >= 100000 ? 0 : 2 }).format(n / 100); }
+    try { return new Intl.NumberFormat(undefined, { style:'currency', currency: clean(currency) || 'USD', maximumFractionDigits: Math.abs(n) >= 100000 ? 0 : 2 }).format(n / 100); }
     catch (_) { return `$${(n / 100).toFixed(2)}`; }
   }
   function toDate(value){
@@ -101,252 +128,335 @@
     const b = new Date(date); b.setHours(0,0,0,0);
     return Math.round((b - a) / 86400000);
   }
-  function whenLabel(value, withTime = true){
+  function dayLabel(value){
+    const d = toDate(value);
+    if (!d) return '';
+    return d.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year:'numeric' } : {}) });
+  }
+  function timeLabel(value){
+    const d = toDate(value);
+    if (!d || (d.getHours() === 0 && d.getMinutes() === 0)) return '';
+    return d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+  }
+  // "Today", "Tomorrow", "In 3 days", "2 days ago".
+  function relDay(value){
     const d = toDate(value);
     if (!d) return '';
     const diff = dayDiff(d);
-    const time = withTime ? d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }) : '';
-    let day;
-    if (diff === 0) day = (globalThis.PlatformLanguage?.text("project-overview-3", "today", "Today") ?? "Today");
-    else if (diff === 1) day = (globalThis.PlatformLanguage?.text("project-overview-3", "tomorrow", "Tomorrow") ?? "Tomorrow");
-    else if (diff === -1) day = (globalThis.PlatformLanguage?.text("project-overview-3", "yesterday", "Yesterday") ?? "Yesterday");
-    else if (diff > 1 && diff < 7) day = d.toLocaleDateString([], { weekday:'short' });
-    else day = d.toLocaleDateString([], { month:'short', day:'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year:'numeric' } : {}) });
-    return time && !(d.getHours() === 0 && d.getMinutes() === 0) ? `${day} · ${time}` : day;
+    if (diff === 0) return (globalThis.PlatformLanguage?.text("project-overview-3", "today", "Today") ?? "Today");
+    if (diff === 1) return (globalThis.PlatformLanguage?.text("project-overview-3", "tomorrow", "Tomorrow") ?? "Tomorrow");
+    if (diff === -1) return (globalThis.PlatformLanguage?.text("project-overview-3", "yesterday", "Yesterday") ?? "Yesterday");
+    if (diff > 1) return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "in_days", "In {n} days", v) ?? "In {n} days", v))({ n: diff });
+    return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "days_ago_long", "{n} days ago", v) ?? "{n} days ago", v))({ n: -diff });
   }
   function agoLabel(value){
     const d = toDate(value);
     if (!d) return '';
     const s = Math.round((Date.now() - d.getTime()) / 1000);
-    if (s < 60) return (globalThis.PlatformLanguage?.text("project-overview-3", "just_now", "just now") ?? "just now");
+    if (s < 60) return (globalThis.PlatformLanguage?.text("project-overview-3", "just_now", "Just now") ?? "Just now");
     if (s < 3600) return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "min_ago", "{n}m ago", v) ?? "{n}m ago", v))({ n: Math.floor(s / 60) });
     if (s < 86400) return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "hours_ago", "{n}h ago", v) ?? "{n}h ago", v))({ n: Math.floor(s / 3600) });
     if (s < 86400 * 7) return ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "days_ago", "{n}d ago", v) ?? "{n}d ago", v))({ n: Math.floor(s / 86400) });
-    return whenLabel(d, false);
+    return dayLabel(d);
   }
-  function humanize(value, fallback = ''){
-    const s = clean(value);
-    if (!s) return fallback;
-    return s.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
-  }
-  function tone(status){
-    const v = clean(status).toLowerCase().replace(/[\s-]+/g, '_');
-    if (/^(complete|completed|done|paid|signed|accepted|approved|delivered|confirmed|ready|finalized|received)$/.test(v)) return 'good';
-    if (/^(overdue|failed|rejected|declined|cancelled|canceled|void|past_due|expired|bounced)$/.test(v)) return 'bad';
-    if (/^(draft|planning|pending|unsent|not_sent|open|unscheduled|partially_paid|partial)$/.test(v)) return 'warn';
-    if (/^(sent|viewed|scheduled|ordered|processing|in_progress|queued|opened|booked)$/.test(v)) return 'info';
-    return '';
-  }
-  const pill = (label, status) => label ? `<em class="po3-pill ${tone(status ?? label)}">${esc(label)}</em>` : '';
-  const icon = (name) => `<i class="fas ${esc(name)}" aria-hidden="true"></i>`;
 
   /* ---------- styles ---------- */
 
   function injectCss(){
-    const doc = document;
-    if (doc.getElementById(CSS_ID)) return;
-    const style = doc.createElement('style');
+    if (document.getElementById(CSS_ID)) return;
+    const style = document.createElement('style');
     style.id = CSS_ID;
     style.textContent = `
-.po3{--po3-line:#eaecf0;--po3-ink:#101828;--po3-sub:#667085;--po3-faint:#98a2b3;--po3-accent:var(--primary-readable,var(--primary,#d93025));--po3-accent-rgb:var(--primary-rgb,217,48,37);
-  height:100%;min-height:0;overflow:auto;background:#fff;color:var(--po3-ink);font-size:13px;line-height:1.35;box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+/* Every accent is the organization's brand colour (--primary from the portal's branding) or a tint of it; stages
+   differ by position and state, never by hue. Green, amber and red appear only as small status marks. */
+.po3{--po3-c:var(--primary,#d93025);--po3-rgb:var(--primary-rgb,217,48,37);--po3-text:var(--primary-readable,color-mix(in srgb,var(--po3-c) 82%,#000));
+  --po3-ink:#101828;--po3-sub:#667085;--po3-faint:#98a2b3;--po3-line:#eaecf0;--po3-pic:clamp(52px,7vh,80px);
+  height:100%;min-height:0;overflow:auto;display:flex;flex-direction:column;background:#fff;color:var(--po3-ink);font-size:14px;line-height:1.35;box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;container-type:inline-size;container-name:po3}
 .po3 *,.po3 *::before,.po3 *::after{box-sizing:border-box}
-.po3-wrap{container-type:inline-size;container-name:po3;min-height:100%}
-.po3 button{font:inherit;color:inherit}
-.po3-top{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--po3-line);background:linear-gradient(180deg,#fcfcfd,#fff)}
-.po3-ask{display:flex;align-items:center;gap:8px;padding:12px 16px 8px}
-.po3-ask-box{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 12px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;transition:border-color .15s,box-shadow .15s}
-.po3-ask-box:focus-within{border-color:rgba(var(--po3-accent-rgb),.55);box-shadow:0 0 0 3px rgba(var(--po3-accent-rgb),.12)}
-.po3-ask-box>i{color:var(--po3-accent);font-size:14px}
-.po3-ask-box input{flex:1 1 auto;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:13.5px;color:var(--po3-ink);height:100%}
-.po3-ask-send{flex:none;width:28px;height:28px;border-radius:8px;border:0;background:var(--po3-accent);color:#fff!important;display:grid;place-items:center;cursor:pointer}
-.po3-ask-send:disabled{opacity:.35;cursor:default}
-.po3-chips{display:flex;align-items:center;gap:6px;padding:0 16px 12px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
-.po3-working{flex:none;display:none;align-items:center;gap:7px;height:26px;padding:0 10px 0 8px;border-radius:999px;background:#f4f3ff;color:#5925dc;font-size:12px;font-weight:600;white-space:nowrap}
-.po3-working>span{width:8px;height:8px;border-radius:50%;background:#7a5af8;animation:po3pulse 1.1s ease-in-out infinite}
+.po3 button{font:inherit;color:inherit;margin:0}
+/* The page fills the panel: the hero and tiles take what they need, the photos take the rest. */
+/* .po3 is a column of definite height, so the wrap's grown height is definite and the photo rows can share it. */
+.po3-wrap{flex:1 0 auto;width:100%;max-width:1280px;margin:0 auto;padding:20px 24px 24px;display:flex;flex-direction:column;gap:16px}
+.po3-wrap>[data-po3-region]{flex:none}
+.po3-wrap>[data-po3-region=photos]{flex:1 1 0;display:flex;flex-direction:column;min-height:0}
+.po3-wrap>[data-po3-region=photos]:empty{display:none}
+/* Hero: the journey, where it is now, and what to do next */
+.po3-hero{position:relative;border-radius:22px;padding:22px 24px 18px;background:linear-gradient(135deg,rgba(var(--po3-rgb),.13) 0%,rgba(var(--po3-rgb),.05) 62%,#fff 100%);border:1px solid rgba(var(--po3-rgb),.18);overflow:hidden}
+.po3-hero::after{content:"";position:absolute;right:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(var(--po3-rgb),.14),transparent 70%);pointer-events:none}
+.po3-journey{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 20px;padding:0;list-style:none}
+.po3-step{position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0}
+.po3-step::before{content:"";position:absolute;top:17px;right:50%;width:100%;height:4px;border-radius:4px;background:#e4e7ec;z-index:0}
+.po3-step:first-child::before{display:none}
+.po3-step.is-past::before,.po3-step.is-now::before{background:var(--po3-c)}
+.po3-dot{position:relative;z-index:1;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2px solid #e4e7ec;color:#98a2b3;font-size:14px}
+.po3-step.is-past .po3-dot{background:var(--po3-c);border-color:var(--po3-c);color:#fff;font-size:13px}
+.po3-step.is-now .po3-dot{width:46px;height:46px;margin-top:-4px;margin-bottom:-4px;background:var(--po3-c);border-color:#fff;color:#fff;font-size:18px;box-shadow:0 0 0 5px rgba(var(--po3-rgb),.22),0 6px 16px rgba(var(--po3-rgb),.35)}
+.po3-step-name{font-size:12px;font-weight:600;color:var(--po3-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.po3-step.is-past .po3-step-name{color:var(--po3-sub)}
+.po3-step.is-now .po3-step-name{color:var(--po3-text);font-weight:700}
+.po3-hero.is-closed{background:#f9fafb;border-color:var(--po3-line)}
+.po3-hero.is-closed::after{display:none}
+.po3-hero.is-closed .po3-journey{opacity:.45;filter:grayscale(1)}
+.po3-now{position:relative;z-index:1;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.po3-now-text{flex:1 1 280px;min-width:0}
+.po3-now-text h2{margin:0;font-size:26px;line-height:1.15;font-weight:750;letter-spacing:-.02em;color:var(--po3-ink)}
+.po3-now-text p{margin:6px 0 0;font-size:15px;color:#475467}
+.po3-scope{display:inline-flex;align-items:center;gap:7px;margin-top:10px;max-width:100%;height:26px;padding:0 11px 0 9px;border-radius:999px;background:rgba(255,255,255,.75);border:1px solid rgba(16,24,40,.06);font-size:12px;font-weight:600;color:#344054;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.po3-scope>b{flex:none;width:8px;height:8px;border-radius:50%;background:var(--po3-c)}
+.po3-scope>span{overflow:hidden;text-overflow:ellipsis}
+.po3-scope:hover{background:#fff}
+.po3-do{flex:0 1 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.po3-go{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px 0 18px;border:0;border-radius:14px;background:var(--po3-c);color:#fff!important;font-size:15px!important;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 6px 18px rgba(var(--po3-rgb),.32);transition:transform .12s,box-shadow .12s,filter .12s}
+.po3-go>i{font-size:16px}
+.po3-go:hover{filter:brightness(.94);transform:translateY(-1px)}
+.po3-go:active{transform:none}
+.po3-go:disabled{opacity:.55;cursor:default;transform:none}
+.po3 button:focus-visible,.po3-photos:focus-visible{outline:3px solid rgba(var(--po3-rgb),.45);outline-offset:2px}
+.po3-quick{width:44px;height:44px;border-radius:50%;border:1px solid rgba(var(--po3-rgb),.2);background:#fff;color:var(--po3-text)!important;display:grid;place-items:center;font-size:16px;cursor:pointer;transition:transform .12s,background .12s,border-color .12s}
+.po3-quick:hover{background:rgba(var(--po3-rgb),.08);border-color:rgba(var(--po3-rgb),.4);transform:translateY(-1px)}
+.po3-lead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.po3-lead select{height:48px;min-width:0;max-width:240px;border:1px solid rgba(16,24,40,.12);border-radius:14px;background:#fff;font:inherit;font-size:14px;padding:0 12px;color:var(--po3-ink)}
+.po3-link{border:0;background:none;padding:4px 2px;font-size:13px!important;font-weight:600;color:var(--po3-sub)!important;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.po3-ask{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid rgba(var(--po3-rgb),.14);overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
+.po3-ask::-webkit-scrollbar{display:none}
+.po3-ask-mark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--po3-c);color:#fff;font-size:12px}
+.po3-chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:999px;border:1px solid rgba(var(--po3-rgb),.22);background:rgba(255,255,255,.85);font-size:13px!important;font-weight:600;color:var(--po3-text)!important;cursor:pointer;white-space:nowrap}
+.po3-chip:hover{background:rgba(var(--po3-rgb),.07);border-color:rgba(var(--po3-rgb),.45)}
+.po3-working{flex:none;display:none;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:999px;background:rgba(var(--po3-rgb),.08);color:var(--po3-text);font-size:13px;font-weight:600;white-space:nowrap}
+.po3-working>b{width:8px;height:8px;border-radius:50%;background:var(--po3-c);animation:po3pulse 1.1s ease-in-out infinite}
 .po3[data-agent-working=true] .po3-working{display:inline-flex}
+.po3[data-agent-working=true] .po3-chip{display:none}
 @keyframes po3pulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
-.po3-chips::-webkit-scrollbar{display:none}
-.po3-chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;border:1px solid #e4e7ec;background:#fff;font-size:12px!important;font-weight:600;color:#344054!important;cursor:pointer;white-space:nowrap}
-.po3-chip i{color:var(--po3-accent);font-size:11px}
-.po3-chip:hover{border-color:rgba(var(--po3-accent-rgb),.4);background:rgba(var(--po3-accent-rgb),.04)}
-.po3[data-agent-open=true] .po3-ask{display:none}
-.po3[data-agent-open=true] .po3-chips{padding-top:12px}
-.po3-kpis{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--po3-line);overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
-.po3-kpis::-webkit-scrollbar{display:none}
-.po3-kpi{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 16px 11px;border-right:1px solid var(--po3-line);cursor:pointer;position:relative}
-.po3-kpi:last-child{border-right:0}
-.po3-kpi:hover{background:#f9fafb}
-.po3-kpi:focus-visible{outline:2px solid var(--po3-accent);outline-offset:-2px}
-.po3-kpi-label{font-size:11px;font-weight:600;color:var(--po3-sub);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-kpi-value{font-size:18px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-kpi-sub{font-size:11.5px;color:var(--po3-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-kpi-bar{height:4px;border-radius:4px;background:#f2f4f7;overflow:hidden;margin-top:4px}
-.po3-kpi-bar>span{display:block;height:100%;background:#12b76a;border-radius:4px}
-.po3-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense}
-.po3-card{min-width:0;border-right:1px solid var(--po3-line);border-bottom:1px solid var(--po3-line);display:flex;flex-direction:column}
-.po3-card[data-span="2"]{grid-column:span 2}
-.po3-card[data-span="3"]{grid-column:1/-1}
-.po3-card-head{display:flex;align-items:center;gap:8px;padding:11px 12px 6px 16px;min-height:40px}
-.po3-card-title{all:unset;display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;cursor:pointer;font-size:13px;font-weight:700;color:var(--po3-ink)}
-.po3-card-title>i{width:16px;text-align:center;color:var(--po3-accent);font-size:13px}
-.po3-card-title>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-card-title>small{font-size:12px;font-weight:500;color:var(--po3-sub);white-space:nowrap}
-.po3-card-title:hover>span{text-decoration:underline;text-underline-offset:3px}
-.po3-card-title:focus-visible{outline:2px solid var(--po3-accent);outline-offset:2px;border-radius:4px}
-.po3-tools{display:flex;align-items:center;gap:2px;flex:none}
-.po3-tool{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;min-width:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;font-size:12px!important;font-weight:600;color:#475467!important;cursor:pointer;white-space:nowrap}
-.po3-tool:hover{background:#f2f4f7;color:var(--po3-ink)!important}
-.po3-tool.is-primary{color:var(--po3-accent)!important}
-.po3-tool.is-primary:hover{background:rgba(var(--po3-accent-rgb),.08)}
-.po3-tool.is-agent{color:#7a5af8!important;padding:0}
-.po3-tool.is-agent:hover{background:#f4f3ff}
-.po3-card-body{padding:2px 16px 14px;min-width:0;flex:1 1 auto}
-.po3-empty{color:var(--po3-faint);font-size:12.5px;padding:6px 0 2px}
-.po3-empty button{all:unset;color:var(--po3-accent);font-weight:600;cursor:pointer}
-.po3-rows{display:flex;flex-direction:column}
-.po3-row{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:34px;padding:5px 0;border-top:1px solid #f2f4f7;cursor:pointer;min-width:0}
-.po3-row:first-child{border-top:0}
-.po3-row:hover .po3-row-main>strong{color:var(--po3-accent)}
-.po3-row:focus-visible{outline:2px solid var(--po3-accent);outline-offset:1px;border-radius:4px}
-.po3-row-ico{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:#f2f4f7;color:#475467;font-size:12px}
-.po3-row-ico.is-accent{background:rgba(var(--po3-accent-rgb),.08);color:var(--po3-accent)}
-.po3-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
-.po3-row-main>strong{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-row-main>span{font-size:12px;color:var(--po3-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-row-end{flex:none;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--po3-sub);font-variant-numeric:tabular-nums}
-.po3-pill{font-style:normal;display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;background:#f2f4f7;color:#344054;white-space:nowrap}
+/* Warnings: only what needs someone today. A neutral bar; the small round mark carries the colour. */
+.po3-alerts{display:flex;flex-direction:column;gap:8px}
+.po3-alerts:empty{display:none}
+.po3-alert{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 10px 8px 12px;border-radius:14px;background:#fff;border:1px solid var(--po3-line);color:var(--po3-ink);box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.po3-alert>i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#fef0c7;color:#b54708;font-size:13px}
+.po3-alert.bad>i{background:#fee4e2;color:#b42318}
+.po3-alert>span{flex:1 1 auto;min-width:0;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.po3-alert>button{flex:none;height:34px;padding:0 14px;border-radius:10px;border:0;background:rgba(var(--po3-rgb),.1);font-size:13px!important;font-weight:700;color:var(--po3-text)!important;cursor:pointer}
+.po3-alert>button:hover{background:rgba(var(--po3-rgb),.17)}
+/* Tiles: one picture each, all in the brand colour; taller when the window is */
+.po3-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.po3-tile{--t:var(--po3-c);position:relative;min-width:0;min-height:clamp(160px,calc(19vh - 4px),206px);display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:18px 18px 16px;border-radius:20px;background:linear-gradient(180deg,rgba(var(--po3-rgb),.045),#fff 60%);border:1px solid var(--po3-line);overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .15s}
+.po3-tile::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--t);opacity:.85}
+.po3-tile:hover{border-color:rgba(var(--po3-rgb),.35);box-shadow:0 8px 24px rgba(16,24,40,.07);transform:translateY(-1px)}
+.po3-hit{position:absolute;inset:0;z-index:1;border:0;background:transparent;border-radius:20px;cursor:pointer;padding:0}
+.po3-tile-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:10px;margin-bottom:12px;min-height:var(--po3-pic)}
+.po3-badge{width:var(--po3-pic);height:var(--po3-pic);border-radius:calc(var(--po3-pic) * .3);display:grid;place-items:center;background:rgba(var(--po3-rgb),.11);color:var(--po3-c);font-size:calc(var(--po3-pic) * .4);flex:none}
+.po3-tile-text{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%}
+.po3-tile-big{font-size:22px;font-weight:750;letter-spacing:-.01em;line-height:1.15;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.po3-tile-label{font-size:13.5px;color:var(--po3-sub);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.po3-tile-act{position:relative;z-index:2;align-self:flex-start;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:10px;border:0;background:rgba(var(--po3-rgb),.1);color:var(--po3-text)!important;font-size:13px!important;font-weight:700;cursor:pointer;white-space:nowrap}
+.po3-tile-act:hover{background:rgba(var(--po3-rgb),.18)}
+.po3-tile-acts{position:relative;z-index:2;margin-top:auto;padding-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.po3-tile-acts .po3-tile-act{margin:0}
+.po3-tile.is-empty{background:#fcfcfd;border-style:dashed;border-color:#d0d5dd}
+.po3-tile.is-empty::before{display:none}
+.po3-tile.is-empty .po3-tile-big{color:#475467}
+.po3-tile.is-loading .po3-tile-big,.po3-tile.is-loading .po3-tile-label{color:transparent;background:#f2f4f7;border-radius:8px;min-width:60%}
+.po3-tile.is-loading .po3-tile-label{min-width:40%}
+/* Tile pictures */
+.po3-cal{width:var(--po3-pic);border-radius:14px;overflow:hidden;background:#fff;border:1px solid rgba(var(--po3-rgb),.25);text-align:center;box-shadow:0 2px 6px rgba(16,24,40,.06);flex:none}
+.po3-cal>small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--t);padding:3px 0}
+.po3-cal>strong{display:block;font-size:calc(var(--po3-pic) * .4);font-weight:750;padding:2px 0 4px;line-height:1.2}
+.po3-ringwrap{position:relative;width:var(--po3-pic);height:var(--po3-pic);flex:none}
+.po3-ring{width:100%;height:100%;display:block}
+.po3-ring circle{fill:none;stroke-width:7}
+.po3-ring .bg{stroke:rgba(var(--po3-rgb),.13)}
+.po3-ring .fg{stroke:var(--t);stroke-linecap:round;transition:stroke-dasharray .5s ease}
+.po3-ringwrap>span{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--po3-pic) * .22);font-weight:750;color:var(--po3-text)}
+.po3-pips{display:flex;align-items:center;gap:5px}
+.po3-pips>i{width:22px;height:7px;border-radius:7px;background:rgba(var(--po3-rgb),.14)}
+.po3-pips>i.on{background:var(--t)}
+.po3-pill{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;background:#fffaeb;color:#b54708;white-space:nowrap}
 .po3-pill.good{background:#ecfdf3;color:#067647}
-.po3-pill.info{background:#eff8ff;color:#175cd3}
-.po3-pill.warn{background:#fffaeb;color:#b54708}
 .po3-pill.bad{background:#fef3f2;color:#b42318}
-/* Needs attention */
-.po3-c-attention .po3-row{min-height:40px}
-.po3-c-attention .po3-row-ico{background:#fffaeb;color:#dc6803}
-.po3-c-attention .po3-row-ico.bad{background:#fef3f2;color:#d92d20}
-.po3-c-attention .po3-row-ico.info{background:#eff8ff;color:#1570ef}
-.po3-c-attention .po3-row-ico.good{background:#ecfdf3;color:#079455}
-.po3-act{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;font-size:12px;font-weight:600;color:#344054;cursor:pointer;white-space:nowrap}
-.po3-act:hover{border-color:rgba(var(--po3-accent-rgb),.45);color:var(--po3-accent)}
-.po3-act.is-agent{border-color:#d9d6fe;color:#6938ef;background:#fbfaff}
-.po3-act.is-agent:hover{background:#f4f3ff}
-.po3-act:focus-visible{outline:2px solid var(--po3-accent);outline-offset:1px}
-.po3-row.has-control{align-items:flex-start;padding-top:8px}
-.po3-lead{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
-.po3-lead select{height:26px;max-width:220px;min-width:0;flex:1 1 140px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;font:inherit;font-size:12px;padding:0 6px;color:var(--po3-ink)}
-.po3-act.is-primary{background:var(--po3-accent);border-color:var(--po3-accent);color:#fff}
-.po3-act.is-primary:hover{color:#fff;filter:brightness(.95)}
-.po3-act:disabled{opacity:.5;cursor:default}
-.po3-allgood{display:flex;align-items:center;gap:10px;padding:8px 0;color:#067647;font-weight:600}
-/* Photos */
-.po3-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
-.po3-photo{all:unset;position:relative;aspect-ratio:1/1;border-radius:8px;overflow:hidden;background:#f2f4f7;cursor:pointer}
-.po3-photo img{width:100%;height:100%;object-fit:cover;display:block}
-.po3-photo .po3-photo-video{position:absolute;right:5px;bottom:5px;color:#fff;font-size:11px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
-.po3-photo:focus-visible{outline:2px solid var(--po3-accent);outline-offset:2px}
-.po3-photo.is-add{display:grid;place-items:center;border:1.5px dashed #d0d5dd;background:#fcfcfd;color:var(--po3-sub);font-size:12px;font-weight:600;text-align:center}
-.po3-photo.is-add i{display:block;font-size:17px;color:var(--po3-accent);margin-bottom:4px}
-.po3-photo.is-more{display:grid;place-items:center;background:#101828;color:#fff;font-weight:700;font-size:14px}
-.po3-photo.is-phone-only,.po3-more-phone{display:none}
-/* Money */
-.po3-money-figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 8px}
-.po3-fig{min-width:0}
-.po3-fig small{display:block;font-size:11px;color:var(--po3-sub);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.po3-fig strong{display:block;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-fig.is-due strong{color:#b42318}
-.po3-meter{display:flex;height:6px;border-radius:6px;background:#f2f4f7;overflow:hidden;margin-bottom:8px}
-.po3-meter>span{height:100%}
-.po3-meter>.paid{background:#12b76a}
-.po3-meter>.billed{background:#fdb022}
-/* Checklists */
-.po3-check{display:flex;align-items:center;gap:10px;min-height:32px;padding:3px 0;border-top:1px solid #f2f4f7}
-.po3-check:first-child{border-top:0}
-.po3 .po3-check-box{all:unset;flex:none;width:18px;height:18px;border-radius:5px;border:1.5px solid #d0d5dd;display:grid;place-items:center;cursor:pointer;color:transparent;font-size:10px;background:#fff}
-.po3 .po3-check-box:hover{border-color:var(--po3-accent)}
-.po3 .po3-check-box[aria-checked=true]{background:#12b76a;border-color:#12b76a;color:#fff}
-.po3-check-box:disabled{opacity:.5;cursor:progress}
-.po3-check-box:focus-visible{outline:2px solid var(--po3-accent);outline-offset:2px}
-.po3-check>span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-check>small{flex:none;color:var(--po3-faint);font-size:11.5px}
-.po3-progress{display:flex;align-items:center;gap:10px;min-height:30px}
-.po3-progress>strong{flex:1 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-progress>.po3-bar{flex:0 0 34%;height:6px;border-radius:6px;background:#f2f4f7;overflow:hidden}
-.po3-progress>.po3-bar>span{display:block;height:100%;background:#12b76a}
-.po3-progress>small{flex:none;width:44px;text-align:right;color:var(--po3-sub);font-size:12px;font-variant-numeric:tabular-nums}
-.po3-sub{margin:10px 0 2px;font-size:11px;font-weight:600;color:var(--po3-sub);text-transform:uppercase;letter-spacing:.04em}
-/* Next event */
-.po3-next{display:flex;gap:12px;align-items:center;padding:4px 0 8px}
-.po3-date{flex:none;width:46px;border-radius:9px;border:1px solid var(--po3-line);text-align:center;overflow:hidden}
-.po3-date>small{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#fff;background:var(--po3-accent);padding:2px 0}
-.po3-date>strong{display:block;font-size:18px;font-weight:700;padding:2px 0 3px}
-.po3-next-main{min-width:0;flex:1 1 auto}
-.po3-next-main>strong{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-next-main>span{display:block;font-size:12px;color:var(--po3-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po3-skel{height:12px;border-radius:6px;background:#f2f4f7;margin:8px 0}
-.po3-skel.w60{width:60%}.po3-skel.w40{width:40%}.po3-skel.w80{width:80%}
-/* Narrower: the agent beside the tab, or a smaller window. */
-@container po3 (max-width:1080px){.po3-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.po3-card[data-span="2"]{grid-column:1/-1}.po3-kpis{grid-auto-columns:minmax(124px,1fr)}}
-@container po3 (max-width:640px){
-  .po3-grid{grid-template-columns:minmax(0,1fr)}
-  .po3-card{border-right:0}
-  .po3-kpis{grid-auto-columns:minmax(128px,42%)}
-  .po3-kpi{padding:9px 12px 10px}
-  .po3-kpi-value{font-size:16px}
-  .po3-ask{padding:10px 12px 6px}.po3-chips{padding:0 12px 10px}
-  .po3-card-head{padding-left:12px}.po3-card-body{padding:2px 12px 12px}
-  .po3-photos{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .po3-photo:nth-child(n+8):not(.is-more){display:none}
-  .po3-photo.is-phone-only{display:grid}.po3-more-phone{display:inline}.po3-more-wide{display:none}
-  .po3-tool .po3-tool-word{display:none}
+.po3-faces{display:flex;flex:none}
+.po3-faces>i{width:calc(var(--po3-pic) * .7);height:calc(var(--po3-pic) * .7);border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px;font-weight:750;border:3px solid #fff;margin-left:-10px;background:var(--po3-c)}
+.po3-faces>i:nth-child(2){background:color-mix(in srgb,var(--po3-c) 78%,#000)}
+.po3-faces>i:nth-child(3){background:color-mix(in srgb,var(--po3-c) 60%,#000)}
+.po3-faces>i:first-child{margin-left:0}
+/* Photos: they take the rest of the panel. The newest is large; the others fill two rows beside it. */
+.po3-photos{flex:1 1 0;display:flex;flex-direction:column;gap:10px;min-height:0}
+.po3-photos-head{flex:none;display:flex;align-items:center;gap:10px;min-height:34px}
+.po3-photos-head>button.po3-title{border:0;background:none;padding:0;font-size:15px!important;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.po3-photos-head>button.po3-title>i{color:var(--po3-c)}
+.po3-photos-head>button.po3-title small{font-size:13px;font-weight:600;color:var(--po3-faint)}
+.po3-photos-head>.po3-tile-act{margin-left:auto}
+.po3-gallery{flex:1 1 0;min-height:clamp(200px,28vh,480px);display:grid;grid-template-rows:repeat(2,minmax(0,1fr));grid-auto-flow:column dense;grid-auto-columns:minmax(0,1fr);gap:10px}
+.po3-photo{position:relative;min-height:0;border-radius:16px;overflow:hidden;background:#f2f4f7;border:0;padding:0;cursor:pointer}
+.po3-photo.is-big{grid-row:span 2;grid-column:span 2}
+.po3-photo.is-tall{grid-row:span 2}
+.po3-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
+.po3-photo:hover img{transform:scale(1.03)}
+.po3-photo>em{position:absolute;inset:0;display:grid;place-items:center;background:rgba(var(--po3-rgb),.72);color:#fff;font-style:normal;font-size:20px;font-weight:750}
+.po3-photo>.po3-play{position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--po3-c);color:#fff;font-size:10px}
+.po3-gallery.is-loading{background:linear-gradient(180deg,#f9fafb,#fff);border-radius:18px}
+.po3-gallery.is-drop .po3-drop,.po3-gallery.is-drop .po3-photo{outline:3px dashed rgba(var(--po3-rgb),.6);outline-offset:-3px}
+/* No photos yet: one calm area with one action (the camera on a phone, pick or drop files elsewhere) */
+.po3-drop{grid-row:1 / -1;grid-column:1 / -1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;border-radius:20px;border:2px dashed rgba(var(--po3-rgb),.3);background:radial-gradient(ellipse at 50% 40%,rgba(var(--po3-rgb),.08),rgba(var(--po3-rgb),.02) 70%);color:var(--po3-text)!important;cursor:pointer;padding:20px;transition:background .15s,border-color .15s}
+.po3-drop:hover{border-color:rgba(var(--po3-rgb),.55);background:radial-gradient(ellipse at 50% 40%,rgba(var(--po3-rgb),.13),rgba(var(--po3-rgb),.03) 70%)}
+.po3-drop-pic{width:clamp(64px,10vh,104px);height:clamp(64px,10vh,104px);border-radius:50%;display:grid;place-items:center;background:var(--po3-c);color:#fff;font-size:clamp(24px,3.6vh,38px);box-shadow:0 0 0 10px rgba(var(--po3-rgb),.1),0 10px 24px rgba(var(--po3-rgb),.28)}
+.po3-drop>b{font-size:15px;font-weight:700}
+.po3-drop>small{margin-top:-10px;font-size:13px;font-weight:500;color:var(--po3-sub)}
+/* Narrower: the agent beside the tab, or a small window */
+@container po3 (max-width:820px){
+  .po3-wrap{padding:16px 16px 20px;gap:14px}
+  .po3-hero{padding:18px 18px 14px}
+  .po3-now-text h2{font-size:22px}
+  .po3-gallery>.po3-photo:nth-child(n+6){display:none}
+  .po3-photo>em{display:none}
 }
-@media (prefers-reduced-motion:reduce){.po3 *{transition:none!important}}
+@container po3 (max-width:700px){
+  .po3-tiles{grid-template-columns:minmax(0,1fr);gap:10px}
+  .po3-tile{min-height:0;flex-direction:row;align-items:center;gap:14px;padding:14px 16px;border-radius:16px;--po3-pic:48px}
+  .po3-tile::before{inset:0 auto 0 0;width:4px;height:auto}
+  .po3-tile-top{width:auto;margin:0;padding:0;min-height:0;flex:none}
+  .po3-tile-top>:not(:first-child){display:none}
+  .po3-tile-text{flex:1 1 auto}
+  .po3-tile-big{font-size:19px}
+  .po3-tile-acts{margin:0;padding:0;flex:none}
+}
+@container po3 (max-width:560px){
+  .po3-wrap{padding:12px 12px 16px;gap:12px}
+  .po3-hero{border-radius:18px;padding:16px 14px 12px}
+  .po3-journey{margin-bottom:16px}
+  .po3-dot{width:30px;height:30px;font-size:12px}
+  .po3-step::before{top:13px;height:3px}
+  .po3-step.is-now .po3-dot{width:38px;height:38px;font-size:15px}
+  .po3-step-name{font-size:10.5px}
+  .po3-now{gap:14px}
+  .po3-now-text{flex-basis:100%}
+  .po3-now-text h2{font-size:21px}
+  .po3-now-text p{font-size:14px}
+  .po3-do{width:100%}
+  .po3-go{flex:1 1 auto;justify-content:center}
+  .po3-lead{width:100%}.po3-lead select{flex:1 1 auto;max-width:none}
+  .po3-tile{padding:12px 14px;gap:12px}
+  .po3-tile-big{font-size:18px}
+  .po3-gallery{min-height:200px;gap:6px}
+  .po3-gallery>.po3-photo:nth-child(n+4){display:none}
+  .po3-photo{border-radius:12px}
+}
+@container po3 (max-width:380px){.po3-tile-acts .po3-tile-act{padding:0 11px}.po3-tile-acts .po3-tile-act>span{display:none}}
+@media (prefers-reduced-motion:reduce){.po3 *{transition:none!important;animation:none!important}}
 `;
-    doc.head.append(style);
+    document.head.append(style);
   }
 
-  /* ---------- data: what the window already holds ---------- */
-
-  function photos(){
-    const hosted = callHost('getPhotos');
-    const list = Array.isArray(hosted) ? hosted : array(project()?.photos);
-    const isReceipt = (p) => window.Portal?.PhotoFeed?.isReceiptMedia ? window.Portal.PhotoFeed.isReceiptMedia(p) : !!p?.receipt;
-    return list.filter((p) => p && !p.uploading && !isReceipt(p));
-  }
-  function photoThumb(p){ return first(p?.thumb, p?.thumbnail, p?.thumb_url, p?.thumbnail_url, p?.src, p?.url); }
-  function photoIsVideo(p){ return /^video\//.test(clean(p?.mime_type)) || clean(p?.media_type) === 'video'; }
+  /* ---------- data: what the window holds ---------- */
 
   function events(){
-    // After a refresh, the stored project (the agent or another person may have scheduled something since it opened).
-    const stored = state.data.project?.ok ? object(state.data.project.value) : null;
-    const p = Array.isArray(stored?.events) ? stored : project();
+    const p = project();
     const list = array(p?.events).length ? p.events : array(p?.schedule_events).length ? p.schedule_events : array(p?.appointments);
     return list.filter(Boolean);
   }
-  function eventStart(e){ return window.PlatformScheduling?.eventStart?.(e) || toDate(e?.start_at || e?.start || e?.starts_at || e?.scheduled_at); }
+  function eventStart(e){
+    try { const d = window.PlatformScheduling?.eventStart?.(e); if (d instanceof Date && Number.isFinite(d.getTime())) return d; } catch (_) {}
+    return toDate(e?.start_at || e?.start || e?.starts_at || e?.scheduled_at);
+  }
+  function eventEnd(e){
+    try { const d = window.PlatformScheduling?.eventEnd?.(e); if (d instanceof Date && Number.isFinite(d.getTime())) return d; } catch (_) {}
+    return toDate(e?.end_at || e?.end) || eventStart(e);
+  }
   function eventScheduled(e){
-    if (typeof window.PlatformScheduling?.eventIsScheduled === 'function') { try { return window.PlatformScheduling.eventIsScheduled(e); } catch (_) {} }
+    try { if (typeof window.PlatformScheduling?.eventIsScheduled === 'function') return window.PlatformScheduling.eventIsScheduled(e); } catch (_) {}
     return !['unscheduled','cancelled','canceled'].includes(clean(e?.status).toLowerCase()) && !!eventStart(e);
+  }
+  function eventIsAppointment(e){
+    const s = clean(e?.event_type_default_id || e?.event_type_id || e?.type_id || e?.type || e?.mapped_type?.id).toLowerCase();
+    return /appoint|sales|consult|estimate|inspect/.test(s);
   }
   function eventWho(e){
     const users = array(e?.assigned_users).map((u) => first(u?.name, u?.email)).filter(Boolean);
-    if (users.length) return users.join(', ');
-    const refs = array(e?.resource_refs).filter((r) => ['organization_user','resource_group','organization_connection'].includes(r?.kind) && r.role !== 'operator').map((r) => first(r?.name, r?.label)).filter(Boolean);
-    return refs.join(', ');
+    if (users.length) return users;
+    return array(e?.resource_refs).filter((r) => ['organization_user', 'resource_group', 'organization_connection'].includes(r?.kind) && r.role !== 'operator').map((r) => first(r?.name, r?.label)).filter(Boolean);
   }
-  function eventKind(e){
-    const s = clean(e?.event_type_default_id || e?.event_type_id || e?.type_id || e?.type || e?.title).toLowerCase();
-    if (/appoint|sales|consult|estimate|inspect/.test(s)) return 'appointment';
-    return 'work';
+  function eventTitle(e){ return first(e?.title, e?.name, e?.mapped_type?.label, eventIsAppointment(e) ? (globalThis.PlatformLanguage?.text("project-overview-3", "appointment", "Appointment") ?? "Appointment") : (globalThis.PlatformLanguage?.text("project-overview-3", "work", "Work") ?? "Work")); }
+  function schedule(){
+    const now = Date.now();
+    const all = events().filter((e) => !clean(e.parent_event_id) && eventScheduled(e))
+      .map((e) => ({ e, start: eventStart(e), end: eventEnd(e), appt: eventIsAppointment(e) }))
+      .filter((x) => x.start).sort((a, b) => a.start - b.start);
+    const work = all.filter((x) => !x.appt);
+    const appts = all.filter((x) => x.appt);
+    return {
+      current: work.find((x) => x.start.getTime() <= now && x.end.getTime() >= now) || null,
+      nextWork: work.find((x) => x.start.getTime() > now) || null,
+      lastWork: [...work].reverse().find((x) => x.end.getTime() < now) || null,
+      workDays: work,
+      nextAppt: appts.find((x) => x.end.getTime() >= now) || null,
+      lastAppt: [...appts].reverse().find((x) => x.end.getTime() < now) || null
+    };
   }
-
+  function customerFirst(){
+    const p = project();
+    const contact = array(p.contacts).find((c) => c?.primary) || array(p.contacts)[0] || {};
+    return first(contact.first_name, clean(contact.name).split(/\s+/)[0], clean(p.customer_name).split(/\s+/)[0]);
+  }
   function proposals(){
     const hosted = callHost('getProposals');
     return array(hosted).length ? hosted : array(project()?.proposals);
   }
 
-  /* ---------- data: loaded from the apps that own it ---------- */
+  /* ---------- the stage ---------- */
 
-  // One load per kind and project at a time; a background reload keeps what is drawn until the answer comes.
+  const STEPS = ['lead', 'sold', 'scheduled', 'working', 'done'];
+  const STEP_ICONS = { lead:'fa-user-plus', sold:'fa-handshake', scheduled:'fa-calendar-check', working:'fa-helmet-safety', done:'fa-flag-checkered' };
+  function stepName(id){
+    if (id === 'lead') return (globalThis.PlatformLanguage?.text("project-overview-3", "step_lead", "Lead") ?? "Lead");
+    if (id === 'sold') return (globalThis.PlatformLanguage?.text("project-overview-3", "step_sold", "Sold") ?? "Sold");
+    if (id === 'scheduled') return (globalThis.PlatformLanguage?.text("project-overview-3", "step_scheduled", "Scheduled") ?? "Scheduled");
+    if (id === 'working') return (globalThis.PlatformLanguage?.text("project-overview-3", "step_working", "In progress") ?? "In progress");
+    return (globalThis.PlatformLanguage?.text("project-overview-3", "step_done", "Done") ?? "Done");
+  }
+
+  function walk(nodes, visit){ for (const node of array(nodes)) { visit(node); walk(node.children, visit); } }
+  function planStages(plan){
+    const stages = [];
+    walk(plan?.root_nodes, (node) => { if (clean(node.terminology_key) === 'work.stage') stages.push(node); });
+    return stages.sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
+  }
+  // Where a scope is in its own stages: { index, count }, from the plans when they are read.
+  function scopePosition(instance){
+    const plan = array(state.data.plans?.value).find((p) => p.id === instance?.plan_id);
+    const stages = planStages(plan);
+    if (!stages.length) return null;
+    const id = clean(instance.stage_id);
+    let index = stages.findIndex((s) => clean(s.template_node_id) === id || clean(s.id) === id);
+    if (index < 0) index = stages.findIndex((s) => ['active', 'ready'].includes(clean(s.status)));
+    return index < 0 ? null : { index, count: stages.length };
+  }
+  function scopeFinished(instance){
+    if (clean(instance.status) === 'completed' || clean(instance.completed_at)) return true;
+    const pos = scopePosition(instance);
+    if (pos) return pos.count > 1 && pos.index === pos.count - 1;
+    return /complet|finish|closed|done/i.test(clean(instance.stage_title));
+  }
+
+  // The project's place on the journey, read from its lifecycle, its scopes and its schedule.
+  function stage(){
+    const p = project();
+    const lc = object(p.lifecycle || p.work_projection?.lifecycle);
+    const status = clean(lc.status).toLowerCase();
+    const instances = array(p.work_projection?.instances).filter((i) => !['canceled', 'cancelled'].includes(clean(i.status)));
+    const production = instances.filter((i) => !i.sales);
+    const sales = instances.filter((i) => i.sales);
+    const s = schedule();
+    let id;
+    if (/lost|cancel/.test(status) || clean(lc.canceled_at)) id = 'closed';
+    else if (clean(lc.completed_at) || status === 'completed' || (production.length && production.every(scopeFinished))) id = 'done';
+    else if (production.length || clean(lc.sold_at)) id = s.current || s.lastWork ? 'working' : s.nextWork ? 'scheduled' : 'sold';
+    else id = 'lead';
+    const focus = id === 'lead' ? (sales.find((i) => clean(i.status) === 'active') || sales[0])
+      : (production.find((i) => clean(i.status) === 'active' && !scopeFinished(i)) || production[0] || sales[0]);
+    return { id, focus: focus || null, s, newLead: lc.new_lead === true || object(lc.opportunities).new_lead === true, instances };
+  }
+
+  /* ---------- data: read from the apps that own it ---------- */
+
+  // One load per kind and project at a time; a background read keeps what is drawn until its answer comes.
   function load(kind, loader){
     const key = state.projectKey;
     const current = state.loads[kind];
@@ -356,7 +466,6 @@
       state.data[kind] = { ok: true, value, at: Date.now() };
     }, (error) => {
       if (state.projectKey !== key) return;
-      // A failed background read keeps what is drawn.
       if (!state.data[kind]?.ok) state.data[kind] = { ok: false, error: clean(error?.message) || 'Could not load', at: Date.now() };
     }).finally(() => {
       if (state.loads[kind]?.pending === pending) state.loads[kind] = { key, pending: null };
@@ -366,75 +475,152 @@
     return pending;
   }
 
-  async function loadMaterials(){
-    const api = window.MaterialsAPI;
-    if (!api?.projects?.list) return null;
-    const result = await api.projects.list(orgId(), projectId());
-    const lists = array(result?.material_lists).filter((l) => l && !l.archived && clean(l.status).toLowerCase() !== 'archived');
-    let orders = [];
-    if (api.lists?.orders) {
-      const groups = await Promise.all(lists.filter((l) => clean(l.resource_type || l.type || 'material').toLowerCase().startsWith('material')).slice(0, 4)
-        .map((l) => api.lists.orders(orgId(), l.id).catch(() => ({ orders: [] }))));
-      orders = groups.flatMap((g) => array(g?.orders));
-    }
-    return { lists, orders };
-  }
+  const paymentsApi = () => window.PaymentsAPI || (() => { try { return window.top.PaymentsAPI; } catch (_) { return null; } })();
+  const crewApi = () => window.CrewAPI || (() => { try { return window.top.CrewAPI; } catch (_) { return null; } })();
+  const documentsApi = () => window.DocumentsAPI || (() => { try { return window.top.DocumentsAPI; } catch (_) { return null; } })();
+  const commsApi = () => window.CommsAPI || (() => { try { return window.top.CommsAPI; } catch (_) { return null; } })();
 
-  // Reads the areas named (all of them when none are), each at most once at a time.
-  function loadAll(kinds = null){
-    if (!projectId()) return;
-    const wanted = (kind) => !kinds || kinds.includes(kind);
-    if (wanted('materials') && hostFlag('materialsEnabled', 'platform', 'materials', false)) load('materials', loadMaterials);
-    extraLoaders.forEach(([kind, enabled, loader]) => { if (wanted(kind) && enabled()) load(kind, loader); });
+  const on = {
+    photos: () => enabled('projectPhotosEnabled', 'projectPhotosEnabled', 'platform', 'project_photos', true),
+    schedule: () => enabled('schedulingEnabled', 'schedulePreviewAvailable', 'platform', 'scheduling', true),
+    materials: () => enabled('materialsEnabled', 'materialsEnabled', 'platform', 'materials', false) && !!window.MaterialsAPI?.projects?.list,
+    money: () => enabled('moneyEnabled', 'moneyEnabled', 'platform', 'money', false) && !!paymentsApi()?.projects?.summary,
+    checklists: () => hasTab('checklists') && !!crewApi()?.projects?.checklists,
+    docs: () => (hasTab('docs') || state.context?.projectDocsEnabled === true) && !!documentsApi()?.documents?.listForProject,
+    comms: () => (hasTab('comms') || hasTray('messages')) && !!commsApi()?.overview,
+    agent: () => hasTray('agent')
+  };
+
+  const loaders = {
+    async plans(){
+      const result = await window.PlatformAPI.work.plans(orgId(), projectId(), { includeTree: true });
+      return array(result?.plans).filter((plan) => clean(plan?.status) !== 'canceled' && !clean(plan?.canceled_at));
+    },
+    async project(){ return object((await window.PlatformAPI.projects.get(orgId(), projectId()))?.document?.data); },
+    async photos(){
+      const oid = orgId(), pid = projectId();
+      let media = null;
+      if (window.PlatformAPI?.media?.list) media = await window.PlatformAPI.media.list(oid, { project_id: pid }).then((r) => array(r?.media), () => null);
+      const isReceipt = (p) => window.Portal?.PhotoFeed?.isReceiptMedia ? window.Portal.PhotoFeed.isReceiptMedia(p) : !!p?.receipt;
+      const items = (media || array(callHost('getPhotos')) || []).filter((item) => {
+        if (!item || item.uploading || isReceipt(item)) return false;
+        const tags = array(item.tags).map((t) => clean(t).toLowerCase());
+        if (tags.includes('receipt') || clean(item.collection) === 'receipts') return false;
+        const kind = clean(item.kind || item.media_type || item.metadata?.media_type || item.content_type || item.mime_type || item.type).toLowerCase();
+        return !kind || kind.startsWith('image') || kind.startsWith('video') || kind === 'photo';
+      });
+      return items.map((item) => {
+        const id = first(item.media_id, item.id);
+        const video = /video/i.test(clean(item.kind || item.media_type || item.metadata?.media_type || item.content_type || item.mime_type));
+        const thumb = first(id && window.PlatformAPI?.media?.thumbnailUrl ? window.PlatformAPI.media.thumbnailUrl(oid, id, 480) : '', item.thumb, item.thumbnail, item.thumbnail_url, item.src, item.url);
+        return { id, thumb, video, at: first(item.taken_at, item.metadata?.taken_at, item.uploaded_at, item.created_at) };
+      }).filter((item) => item.thumb).sort((a, b) => (toDate(b.at)?.getTime() || 0) - (toDate(a.at)?.getTime() || 0));
+    },
+    async materials(){
+      const api = window.MaterialsAPI;
+      const result = await api.projects.list(orgId(), projectId());
+      const lists = array(result?.material_lists).filter((l) => l && !l.archived && !clean(l.archived_at) && clean(l.status).toLowerCase() !== 'archived');
+      const materialLists = lists.filter((l) => clean(l.resource_type || l.type || 'material').toLowerCase().startsWith('material'));
+      let orders = [];
+      if (api.lists?.orders) {
+        const groups = await Promise.all(materialLists.slice(0, 4).map((l) => api.lists.orders(orgId(), l.id).catch(() => ({ orders: [] }))));
+        orders = groups.flatMap((g) => array(g?.orders));
+      }
+      return { lists: materialLists, orders };
+    },
+    async money(){
+      const api = paymentsApi();
+      const [summary, invoices] = await Promise.all([
+        api.projects.summary(orgId(), projectId()),
+        api.invoices?.list ? api.invoices.list(orgId(), projectId()).catch(() => ({ invoices: [] })) : { invoices: [] }
+      ]);
+      return { summary: object(summary?.summary), invoices: array(invoices?.invoices) };
+    },
+    async docs(){
+      const res = await documentsApi().documents.listForProject(orgId(), projectId());
+      return array(res?.documents || res?.items).filter((d) => !clean(d?.archived_at) && !clean(d?.deleted_at));
+    },
+    async checklists(){ return array((await crewApi().projects.checklists(orgId(), projectId()))?.checklists); },
+    async comms(){ return object((await commsApi().overview(orgId(), projectId()))?.overview); },
+    async scopes(){
+      const result = await window.PlatformAPI.scopes.list(orgId(), clean(project()?.branch_id) || 'default');
+      const rank = (tpl) => { const ids = array(tpl?.definition?.category_ids); return ids.includes('sales') ? 0 : ids.includes('intake') ? 1 : 2; };
+      return array(result?.templates).filter((tpl) => tpl && tpl.enabled !== false && tpl.status !== 'archived')
+        .sort((a, b) => rank(a) - rank(b) || clean(a.name).localeCompare(clean(b.name)));
+    }
+  };
+
+  // What each stage shows, so only that is read.
+  const NEEDS = {
+    lead: ['schedule', 'docs', 'comms', 'photos'],
+    sold: ['schedule', 'materials', 'money', 'comms', 'photos'],
+    scheduled: ['schedule', 'materials', 'money', 'comms', 'photos'],
+    working: ['schedule', 'checklists', 'materials', 'money', 'comms', 'photos'],
+    done: ['money', 'checklists', 'comms', 'photos'],
+    closed: ['comms']
+  };
+  function wanted(){
+    const st = stage();
+    const kinds = new Set(['plans', ...array(NEEDS[st.id])]);
+    if (st.newLead && !st.instances.length) kinds.add('scopes');
+    return kinds;
   }
-  // Filled in below, by area. The stored project is read again only on a refresh: on mount the window's copy is fresh.
-  const extraLoaders = [['project', () => state.refreshed && !!window.PlatformAPI?.projects?.get, async () => object((await window.PlatformAPI.projects.get(orgId(), projectId()))?.document?.data)]];
+  function available(kind){
+    if (kind === 'plans') return !!window.PlatformAPI?.work?.plans;
+    if (kind === 'project') return state.refreshed && !!window.PlatformAPI?.projects?.get;
+    if (kind === 'scopes') return !!window.PlatformAPI?.scopes?.list;
+    if (kind === 'schedule') return false;
+    return !!on[kind]?.();
+  }
+  // Reads the kinds named (or everything the stage shows), each at most once at a time.
+  function loadAll(kinds = null){
+    if (!projectId() || !orgId()) return;
+    const need = wanted();
+    if (state.refreshed) need.add('project');
+    for (const kind of need) {
+      if (kinds && !kinds.includes(kind)) continue;
+      // A kind read once for this project is read again only when asked to (a refresh).
+      if (!kinds && state.data[kind]) continue;
+      if (available(kind) && loaders[kind]) load(kind, loaders[kind]);
+    }
+  }
 
   /* ---------- the agent ---------- */
 
-  function agentTab(){
-    const doc = state.root?.ownerDocument || document;
-    return doc.querySelector('.fm-project-tray-tabs [data-tray="agent"]');
-  }
-  function agentAvailable(){ return !!agentTab() || !!window.FirstMateProjectTrays; }
-  function agentIsOpen(){ return agentTab()?.getAttribute('aria-selected') === 'true'; }
+  function agentTab(){ return doc().querySelector('.fm-project-tray-tabs [data-tray="agent"]'); }
+  function agentIsOpen(){ return agentTab()?.getAttribute('aria-selected') === 'true' || doc().querySelector('.fm-project-content')?.dataset.agentInline === 'true'; }
   function agentComposer(){
-    const doc = state.root?.ownerDocument || document;
-    const inputs = [...doc.querySelectorAll('.fm-project-content textarea[data-fma="input"], .fm-project-tray textarea[data-fma="input"]')];
-    return inputs.find((node) => node.getClientRects().length) || inputs[0] || null;
+    const inputs = [...doc().querySelectorAll('.fm-project-tray-panel [data-fma="input"], .fm-project-content [data-fma="input"], .fm-project-tray [data-fma="input"]')];
+    return inputs.find((node) => node.getClientRects().length) || null;
   }
   function waitFor(test, ms = 6000){
     return new Promise((resolve) => {
       const found = test();
       if (found) { resolve(found); return; }
-      const doc = state.root?.ownerDocument || document;
-      const target = doc.querySelector('.fm-project-content') || doc.body;
+      const target = doc().querySelector('.fm-project-content') || doc().querySelector('#rOverlay') || doc().body;
       const observer = new MutationObserver(() => { const hit = test(); if (hit) { observer.disconnect(); clearTimeout(timer); resolve(hit); } });
       observer.observe(target, { childList: true, subtree: true });
       const timer = setTimeout(() => { observer.disconnect(); resolve(test()); }, ms);
     });
   }
-  async function openAgent(){
-    if (!agentIsOpen()) window.dispatchEvent(new CustomEvent('fm:project-trays:select', { detail: { key: 'agent' } }));
-    return waitFor(() => { const input = agentComposer(); return input && input.getClientRects().length ? input : null; });
-  }
   // Sends a message to the project's agent, as if the person typed it in the tray and pressed send.
-  async function askAgent(message, { send = true } = {}){
+  async function askAgent(message){
     const text = clean(message);
-    const input = await openAgent();
+    if (!agentIsOpen()) openTray('agent');
+    const input = await waitFor(agentComposer);
     if (!input) { toast((globalThis.PlatformLanguage?.text("project-overview-3", "agent_unavailable", "The project agent is not available here.") ?? "The project agent is not available here."), '', false); return; }
-    if (!text) { input.focus({ preventScroll: true }); return; }
+    input.focus({ preventScroll: true });
+    if (!text) return;
     input.value = text;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    if (!send) { input.focus({ preventScroll: true }); return; }
-    const button = input.closest('.fma-drawer, .fma-surface, form, [data-fma="composer"]')?.querySelector('[data-fma="send"]')
-      || (input.ownerDocument).querySelector('.fm-project-content [data-fma="send"], .fm-project-tray [data-fma="send"]');
     await new Promise((r) => requestAnimationFrame(r));
-    if (button && !button.disabled) button.click();
+    const composer = input.closest('[data-fma="composer"]') || input.closest('form') || input.parentElement?.parentElement;
+    const send = composer?.querySelector('[data-fma="send"]') || doc().querySelector('.fm-project-tray-panel [data-fma="send"], .fm-project-content [data-fma="send"]');
+    if (send && !send.disabled) send.click();
     else input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   }
   // While the agent runs a turn its conversation shows typing dots; when they go, the agent may have changed the
-  // project, so the dashboard reads it again. Only the agent's message list is watched, and only while it is open.
+  // project, so the overview reads it again. Only the agent's message list is watched, and only while it is open.
   function setAgentWorking(working){
     const was = state.agentWorking;
     if (was === working) return;
@@ -443,8 +629,7 @@
     if (was && !working) refresh();
   }
   function watchAgentTurns(open){
-    const doc = state.root?.ownerDocument || document;
-    const list = open ? [...doc.querySelectorAll('.fm-project-content [data-fma="msgs"], .fm-project-tray [data-fma="msgs"]')].find((node) => node.getClientRects().length) : null;
+    const list = open ? [...doc().querySelectorAll('.fm-project-content [data-fma="msgs"], .fm-project-tray [data-fma="msgs"], .fm-project-tray-panel [data-fma="msgs"]')].find((node) => node.getClientRects().length) : null;
     if (state.turnObserver?.target === list) return;
     state.turnObserver?.observer.disconnect();
     state.turnObserver = null;
@@ -456,12 +641,11 @@
     check();
   }
   function watchAgent(){
-    const doc = state.root?.ownerDocument || document;
-    const tabs = doc.querySelector('.fm-project-tray-tabs');
+    const tabs = doc().querySelector('.fm-project-tray-tabs');
     const sync = () => {
       const open = agentIsOpen();
       // The agent's conversation is drawn a moment after its tray opens.
-      if (open && !state.turnObserver && !state.turnWaiting) { state.turnWaiting = true; waitFor(() => agentComposer(), 4000).then(() => { state.turnWaiting = false; if (agentIsOpen()) watchAgentTurns(true); }); }
+      if (open && !state.turnObserver && !state.turnWaiting) { state.turnWaiting = true; waitFor(agentComposer, 4000).then(() => { state.turnWaiting = false; if (agentIsOpen()) watchAgentTurns(true); }); }
       if (!open) watchAgentTurns(false);
       if (open === state.agentOpen && state.root?.dataset.agentOpen === String(open)) return;
       state.agentOpen = open;
@@ -476,137 +660,37 @@
     state.agentObserver = { target: tabs, observer };
   }
 
-  /* ---------- cards ---------- */
-
-  // A card: { id, span, icon, title, count, tab, tools:[{act, icon, label, primary}], ask, body }
-  function cardHtml(card){
-    const tools = array(card.tools).map((tool) => `<button type="button" class="po3-tool${tool.primary ? ' is-primary' : ''}" data-po3-act="${esc(tool.act)}"${tool.arg ? ` data-po3-arg="${esc(tool.arg)}"` : ''} title="${esc(tool.label)}" aria-label="${esc(tool.label)}">${icon(tool.icon)}<span class="po3-tool-word">${esc(tool.short || tool.label)}</span></button>`).join('');
-    const ask = card.ask && agentAvailable() ? `<button type="button" class="po3-tool is-agent" data-po3-ask="${esc(card.ask)}" title="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent_about", "Ask the agent about this") ?? "Ask the agent about this"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent_about", "Ask the agent about this") ?? "Ask the agent about this"))}">${icon('fa-wand-magic-sparkles')}</button>` : '';
-    const title = `<span>${esc(card.title)}</span>${card.count != null && card.count !== '' ? `<small>${esc(card.count)}</small>` : ''}`;
-    return `<section class="po3-card po3-c-${esc(card.id)}" data-po3-card="${esc(card.id)}"${card.span ? ` data-span="${card.span}"` : ''}>
-      <header class="po3-card-head">
-        ${card.tab ? `<button type="button" class="po3-card-title" data-po3-tab="${esc(card.tab)}" title="${esc(((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "open_tab", "Open {name}", v) ?? "Open {name}", v))({ name: card.title }))}">${icon(card.icon)}${title}</button>` : `<div class="po3-card-title">${icon(card.icon)}${title}</div>`}
-        <div class="po3-tools">${tools}${ask}</div>
-      </header>
-      <div class="po3-card-body">${card.body}</div>
-    </section>`;
-  }
-  const skeleton = () => '<div class="po3-skel w80"></div><div class="po3-skel w60"></div><div class="po3-skel w40"></div>';
-  const empty = (text, action) => `<div class="po3-empty">${esc(text)}${action ? ` <button type="button" data-po3-act="${esc(action.act)}">${esc(action.label)}</button>` : ''}</div>`;
-  function row({ key, act, arg, tab, ico, accent, title, sub, end, cls }){
-    const attrs = act ? `data-po3-act="${esc(act)}"${arg ? ` data-po3-arg="${esc(arg)}"` : ''}` : tab ? `data-po3-tab="${esc(tab)}"` : '';
-    const tag = attrs ? 'button type="button"' : 'div';
-    return `<${tag} class="po3-row${cls ? ' ' + cls : ''}" ${attrs} data-po3-key="${esc(key || title)}">
-      ${ico ? `<span class="po3-row-ico${accent ? ' is-accent' : ''}">${icon(ico)}</span>` : ''}
-      <span class="po3-row-main"><strong>${esc(title)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
-      ${end ? `<span class="po3-row-end">${end}</span>` : ''}
-    </${tag.split(' ')[0]}>`;
-  }
-
   /* ---------- quick actions: the owning apps' own dialogs ---------- */
 
-  // Waits for something another tab draws (its app mounting), by watching the window's content, with one timeout.
-  function whenReady(test, ms = 4000){
-    return waitFor(test, ms);
-  }
-  function route(values){
-    // The project window's own navigation: the apps in it (Money's dialogs) read their route there.
-    try { window.Portal?.navigation?.push?.(values, { source: 'project-overview-3', ownedKeys: Object.keys(values) }); } catch (_) {}
-  }
   async function scheduleApp(){
     openTab('schedule');
-    return whenReady(() => { const app = window.Portal?.ProjectScheduleApp || window.Portal?.modules?.projectSchedule; return app?.context?.().mounted && app.openScheduleDialog ? app : null; });
+    return waitFor(() => { const app = window.Portal?.ProjectScheduleApp || window.Portal?.modules?.projectSchedule; return app?.openScheduleDialog && (!app.context || app.context().mounted) ? app : null; }, 8000);
   }
   async function docsTab(){
     openTab('docs');
-    return whenReady(() => { const tab = window.Portal?.ProjectDocsTab; return tab?.openNewDocument ? tab : null; });
+    return waitFor(() => { const tab = window.Portal?.ProjectDocsTab; return tab?.openNewDocument ? tab : null; }, 8000);
   }
   async function commsTab(){
     openTab('comms');
-    return whenReady(() => { const tab = window.Portal?.CommsTab || window.Portal?.modules?.commsTab; return tab?.context?.().mounted && tab.openContactDraft ? tab : null; });
+    return waitFor(() => { const tab = window.Portal?.CommsTab || window.Portal?.modules?.commsTab; return tab?.openContactDraft && (!tab.context || tab.context().mounted) ? tab : null; }, 8000);
+  }
+  function moneyView(view){
+    openTab('money');
+    // Money reads its dialogs from the window's own navigation.
+    try { window.Portal?.navigation?.push?.({ projectTab: 'money', moneyView: view }, { source: 'project-overview-3', ownedKeys: ['projectTab', 'moneyView'] }); } catch (_) {}
   }
   function backHere(){ openTab('overview_3'); }
-
-  const actions = {
-    camera(){
-      window.FirstMateCamera?.prestart?.();
-      const opener = window.Portal?.modules?.request?.openCamera;
-      if (opener) return opener();
-      openTab('photos');
-    },
-    photo(){ openTab('photos'); },
-    async 'new-event'(){
-      const app = await scheduleApp();
-      if (app) await app.openScheduleDialog(undefined, null, {});
-    },
-    async event(id){
-      const app = await scheduleApp();
-      const ev = events().find((e) => String(e.id) === String(id));
-      if (app && ev) await app.openScheduleDialog(first(ev.event_type_default_id, ev.event_type_id, ev.type_id), null, { event: ev });
-    },
-    'take-payment'(){ openTab('money'); route({ projectTab: 'money', moneyView: 'take_payment' }); },
-    'new-invoice'(){ openTab('money'); route({ projectTab: 'money', moneyView: 'new_invoice' }); },
-    async 'new-doc'(){
-      const tab = await docsTab();
-      if (!tab) return;
-      const opened = await tab.openNewDocument({}, { onFinish: backHere });
-      if (opened === false) toast((globalThis.PlatformLanguage?.text("project-overview-3", "docs_unavailable", "Documents are not available here.") ?? "Documents are not available here."), '', false);
-    },
-    async 'open-doc'(id){
-      const doc = array(state.data.docs?.value).find((d) => String(d.id) === String(id));
-      const tab = await docsTab();
-      if (tab?.openEngineDocument && doc) await tab.openEngineDocument(doc);
-    },
-    async text(){ const tab = await commsTab(); tab?.openContactDraft('sms'); },
-    async email(){ const tab = await commsTab(); tab?.openContactDraft('email'); }
-  };
-
-  /* Each area: a builder returns { card, kpi?, attention?[], chips?[] } from the data at hand, or null when the
-   * organization does not have it. Areas are registered below and drawn in this order. */
-  const areas = [];
-  function area(def){ areas.push(def); }
-
-  // A new lead (no scope yet, docs/architecture/opportunities.md): start the scope it needs, or close it as not a
-  // lead, with the same writers the original Overview uses.
-  const isNewLead = () => project()?.lifecycle?.new_lead === true && !!projectId();
-  extraLoaders.push(['scopes', () => isNewLead() && !!window.PlatformAPI?.scopes?.list, async () => {
-    const result = await window.PlatformAPI.scopes.list(orgId(), clean(project()?.branch_id) || 'default');
-    const rank = (tpl) => { const ids = array(tpl?.definition?.category_ids); return ids.includes('sales') ? 0 : ids.includes('intake') ? 1 : 2; };
-    return array(result?.templates).filter((tpl) => tpl && tpl.enabled !== false && tpl.status !== 'archived')
-      .sort((a, b) => rank(a) - rank(b) || clean(a.name).localeCompare(clean(b.name)));
-  }]);
-  area({
-    id: 'lead',
-    enabled: isNewLead,
-    build(){
-      const loaded = state.data.scopes;
-      const templates = loaded?.ok ? array(loaded.value) : [];
-      const options = !loaded ? `<option value="">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_loading", "Loading scopes…") ?? "Loading scopes…"))}</option>`
-        : templates.length ? templates.map((tpl) => `<option value="${esc(tpl.id)}">${esc(first(tpl.name, tpl.id))}</option>`).join('')
-        : `<option value="">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_no_scopes", "No scopes are turned on") ?? "No scopes are turned on"))}</option>`;
-      const control = `<span class="po3-lead"><select data-po3-lead-scope aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_scope", "Scope to start") ?? "Scope to start"))}"${templates.length ? '' : ' disabled'}>${options}</select><button type="button" class="po3-act is-primary" data-po3-act="lead-start"${templates.length ? '' : ' disabled'}>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_start", "Start scope") ?? "Start scope"))}</button><button type="button" class="po3-act" data-po3-act="lead-lost">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_lost", "Not a lead") ?? "Not a lead"))}</button></span>`;
-      return {
-        attention: [{ key: 'new-lead', level: 'bad', ico: 'fa-user-plus', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_new_lead", "New lead: no scope yet") ?? "New lead: no scope yet"), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_new_lead_sub", "Start the scope it needs, or close it if it is not a lead.") ?? "Start the scope it needs, or close it if it is not a lead."), control,
-          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_new_lead", "This is a new lead with no scope yet. From what you know about it, which scope should it start, and what should the first call cover?") ?? "This is a new lead with no scope yet. From what you know about it, which scope should it start, and what should the first call cover?") }]
-      };
-    }
-  });
-  async function refreshLead(){
-    const data = (await window.PlatformAPI?.projects?.get?.(orgId(), projectId()))?.document?.data;
-    if (data) callHost('setProject', { ...(project() || {}), lifecycle: data.lifecycle, work_projection: data.work_projection });
-    window.dispatchEvent(new CustomEvent('fm:work:updated', { detail: { project_id: projectId() } }));
-  }
-  actions['lead-start'] = async (arg, button) => {
-    const templateId = clean(button?.closest('.po3-row')?.querySelector('[data-po3-lead-scope]')?.value);
+  async function startLead(button){
+    const templateId = clean(button?.closest('.po3-lead')?.querySelector('[data-po3-lead-scope]')?.value);
     if (!templateId) return;
     button.disabled = true;
     try {
       await window.PlatformAPI.scopes.startOnProject(orgId(), projectId(), templateId);
       toast((globalThis.PlatformLanguage?.text("project-overview-3", "lead_started", "Scope started") ?? "Scope started"), '', true);
-      await refreshLead();
+      await refreshProjectNow();
     } finally { button.disabled = false; }
-  };
-  actions['lead-lost'] = async (arg, button) => {
+  }
+  async function closeLead(button){
     const ask = window.PlatformUI?.prompt || ((message, value) => Promise.resolve(window.prompt(message, value)));
     const reason = await ask((globalThis.PlatformLanguage?.text("project-overview-3", "lead_lost_prompt", "Why is this not a lead? For example: wrong number, spam, existing customer.") ?? "Why is this not a lead? For example: wrong number, spam, existing customer."), 'not_a_lead');
     if (reason === null || reason === undefined) return;
@@ -614,459 +698,490 @@
     try {
       await window.PlatformAPI.work.markProjectLost(orgId(), projectId(), { reason: clean(reason) || 'not_a_lead' });
       toast((globalThis.PlatformLanguage?.text("project-overview-3", "lead_closed", "Closed as not a lead") ?? "Closed as not a lead"), '', true);
-      await refreshLead();
+      await refreshProjectNow();
     } finally { button.disabled = false; }
+  }
+  async function refreshProjectNow(){
+    const data = (await window.PlatformAPI?.projects?.get?.(orgId(), projectId()))?.document?.data;
+    if (data) callHost('setProject', { ...(windowProject() || {}), lifecycle: data.lifecycle, work_projection: data.work_projection });
+    window.dispatchEvent(new CustomEvent('fm:work:updated', { detail: { project_id: projectId() } }));
+    refresh();
+  }
+
+  // The camera only where it is a phone or tablet camera; on a desktop it would turn the webcam on. There a photo
+  // button picks files (or they are dropped on the photos area) and the Photos tab's upload takes them.
+  function touchDevice(){ try { return !!window.matchMedia?.('(pointer: coarse)').matches; } catch (_) { return false; } }
+  function photoAction(){
+    return touchDevice()
+      ? { icon: 'fa-camera', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_photos", "Take photos") ?? "Take photos") }
+      : { icon: 'fa-upload', label: (globalThis.PlatformLanguage?.text("project-overview-3", "add_photos", "Add photos") ?? "Add photos") };
+  }
+  async function addPhotoFiles(files){
+    const list = [...(files || [])].filter((file) => /^(image|video)\//.test(file.type || '') || !file.type);
+    if (!list.length) return;
+    const tab = window.Portal?.ProjectPhotosTab;
+    if (typeof tab?.invoke !== 'function') { openTab('photos'); return; }
+    try { await tab.invoke('addPhotoFiles', [list]); }
+    catch (error) { toast((globalThis.PlatformLanguage?.text("project-overview-3", "photos_failed", "Those photos could not be added") ?? "Those photos could not be added"), clean(error?.message), false); }
+    queue(['photos']);
+  }
+  function pickPhotos(){
+    const input = doc().createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/*,video/*';
+    input.addEventListener('change', () => { void addPhotoFiles(input.files); }, { once: true });
+    input.click();
+  }
+
+  const actions = {
+    async camera(){
+      if (!touchDevice()) { pickPhotos(); return; }
+      try { window.FirstMateCamera?.prestart?.(); } catch (_) {}
+      const opener = window.Portal?.modules?.request?.openCamera;
+      if (typeof opener === 'function') return opener();
+      openTab('photos');
+      const tab = await waitFor(() => window.Portal?.ProjectPhotosTab?.openCamera ? window.Portal.ProjectPhotosTab : null, 6000);
+      tab?.openCamera?.();
+    },
+    async 'book-visit'(){ const app = await scheduleApp(); if (app) await app.openScheduleDialog('sales_appointment'); },
+    async 'book-work'(){ const app = await scheduleApp(); if (app) await app.openScheduleDialog('project_work'); },
+    async event(id){
+      const app = await scheduleApp();
+      const ev = events().find((e) => String(e.id) === String(id));
+      if (app && ev) await app.openScheduleDialog(first(ev.event_type_default_id, ev.event_type_id, ev.type_id) || 'project_work', null, { event: ev });
+    },
+    'take-payment'(){ moneyView('take_payment'); },
+    'new-invoice'(){ moneyView('new_invoice'); },
+    async 'new-doc'(){
+      const tab = await docsTab();
+      if (!tab) return;
+      // A proposal, not any document (GP-503): one proposal template starts at once; with several, only proposals are offered.
+      const opened = await tab.openNewDocument({ document_type: 'proposal', choose: true }, { onFinish: backHere });
+      if (opened === false) toast((globalThis.PlatformLanguage?.text("project-overview-3", "docs_unavailable", "Documents are not available here.") ?? "Documents are not available here."), '', false);
+    },
+    async 'open-doc'(id){
+      const record = array(state.data.docs?.value).find((d) => String(d.id) === String(id));
+      const tab = await docsTab();
+      if (tab?.openEngineDocument && record) await tab.openEngineDocument(record, { onFinish: backHere });
+    },
+    async text(){
+      if (hasTray('messages')) { openTray('messages'); return; }
+      const tab = await commsTab(); tab?.openContactDraft('sms');
+    },
+    async email(){ const tab = await commsTab(); tab?.openContactDraft('email'); },
+    async call(){
+      if (window.Portal?.ProjectCallTray?.open) { window.Portal.ProjectCallTray.open({ project_id: projectId() }); return; }
+      openTab('comms');
+    },
+    'lead-start': (arg, button) => startLead(button),
+    'lead-lost': (arg, button) => closeLead(button)
   };
 
-  // Photos
-  area({
-    id: 'photos',
-    enabled: () => hostFlag('projectPhotosEnabled', 'platform', 'project_photos', true),
-    build(){
-      const list = photos();
-      const tabs = tabIds();
-      const tab = tabs.has('photos') ? 'photos' : '';
-      const recent = [...list].sort((a, b) => (toDate(b?.uploaded_at || b?.created_at)?.getTime() || 0) - (toDate(a?.uploaded_at || a?.created_at)?.getTime() || 0));
-      const max = 11;
-      const tiles = recent.slice(0, max).map((p, i) => {
-        const src = photoThumb(p);
-        return `<button type="button" class="po3-photo" data-po3-act="photo" data-po3-arg="${esc(p.id || p.media_id || i)}" data-po3-key="${esc(p.id || p.media_id || i)}" aria-label="${esc(p.label || p.alt || (globalThis.PlatformLanguage?.text("project-overview-3", "photo", "Photo") ?? "Photo"))}">${src && !photoIsVideo(p) ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ''}${photoIsVideo(p) ? `<span class="po3-photo-video">${icon('fa-play')}</span>` : ''}</button>`;
-      });
-      // A phone shows two rows of four (the add tile and six photos, then the rest); wider shows up to eleven.
-      const more = list.length > 6 ? `<button type="button" class="po3-photo is-more${list.length > max ? '' : ' is-phone-only'}" data-po3-tab="photos" data-po3-key="more"><span class="po3-more-wide">+${Math.max(0, list.length - max)}</span><span class="po3-more-phone">+${list.length - 6}</span></button>` : '';
-      const add = `<button type="button" class="po3-photo is-add" data-po3-act="camera" data-po3-key="add">${icon('fa-camera')}${esc((globalThis.PlatformLanguage?.text("project-overview-3", "add_photos", "Add photos") ?? "Add photos"))}</button>`;
-      return {
-        card: {
-          id: 'photos', span: 2, icon: 'fa-images', title: (globalThis.PlatformLanguage?.text("project-overview-3", "photos", "Photos") ?? "Photos"), count: list.length ? String(list.length) : '', tab,
-          tools: [{ act: 'camera', icon: 'fa-camera', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_photos", "Take photos") ?? "Take photos"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "camera", "Camera") ?? "Camera"), primary: true }],
-          ask: list.length ? (globalThis.PlatformLanguage?.text("project-overview-3", "ask_photos", "Look at the photos on this project and tell me what they show and anything that looks like a problem.") ?? "Look at the photos on this project and tell me what they show and anything that looks like a problem.") : '',
-          body: `<div class="po3-photos">${add}${tiles.join('')}${more}</div>${!list.length ? empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_photos", "No photos yet.") ?? "No photos yet.")) : ''}`
-        },
-        attention: !list.length ? [] : []
-      };
-    }
-  });
+  /* ---------- what each stage shows ---------- */
 
-  // Schedule
-  area({
-    id: 'schedule',
-    enabled: () => hostFlag('schedulingEnabled', 'platform', 'scheduling', false),
-    build(){
-      const tabs = tabIds();
-      const tab = tabs.has('schedule') ? 'schedule' : '';
-      const all = events().filter(eventScheduled).map((e) => ({ e, at: eventStart(e) })).filter((x) => x.at).sort((a, b) => a.at - b.at);
-      const now = Date.now();
-      const upcoming = all.filter((x) => (toDate(x.e?.end_at || x.e?.end)?.getTime() || x.at.getTime()) >= now);
-      const past = all.filter((x) => !upcoming.includes(x));
-      const unscheduled = events().filter((e) => !eventScheduled(e) && !['cancelled','canceled'].includes(clean(e?.status).toLowerCase()));
-      const next = upcoming[0];
-      let body = '';
-      if (next) {
-        const d = next.at;
-        body += `<button type="button" class="po3-row" data-po3-act="event" data-po3-arg="${esc(next.e.id || '')}" data-po3-key="next" style="border:0">
-          <span class="po3-date"><small>${esc(d.toLocaleDateString([], { month:'short' }))}</small><strong>${d.getDate()}</strong></span>
-          <span class="po3-next-main"><strong>${esc(first(next.e.title, next.e.name, eventKind(next.e) === 'appointment' ? (globalThis.PlatformLanguage?.text("project-overview-3", "appointment", "Appointment") ?? "Appointment") : (globalThis.PlatformLanguage?.text("project-overview-3", "work", "Work") ?? "Work")))}</strong><span>${esc([whenLabel(d), eventWho(next.e)].filter(Boolean).join(' · '))}</span></span>
-        </button>`;
-      }
-      const rest = upcoming.slice(1, 4).map(({ e, at }) => row({ key: e.id, act: 'event', arg: e.id, ico: eventKind(e) === 'appointment' ? 'fa-handshake' : 'fa-helmet-safety', title: first(e.title, e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "event", "Event") ?? "Event")), sub: eventWho(e), end: esc(whenLabel(at)) })).join('');
-      if (rest) body += `<div class="po3-rows">${rest}</div>`;
-      const last = past[past.length - 1];
-      if (last) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "last", "Last") ?? "Last"))}</div><div class="po3-rows">${row({ key: 'last-' + (last.e.id || ''), act: 'event', arg: last.e.id, ico: 'fa-clock-rotate-left', title: first(last.e.title, last.e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "event", "Event") ?? "Event")), sub: eventWho(last.e), end: esc(whenLabel(last.at, false)) })}</div>`;
-      if (!body) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "nothing_scheduled", "Nothing scheduled.") ?? "Nothing scheduled."), { act: 'new-event', label: (globalThis.PlatformLanguage?.text("project-overview-3", "schedule_something", "Schedule something") ?? "Schedule something") });
-      if (unscheduled.length) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "to_schedule", "To schedule") ?? "To schedule"))}</div><div class="po3-rows">${unscheduled.slice(0, 2).map((e) => row({ key: 'u-' + (e.id || ''), act: 'event', arg: e.id, ico: 'fa-calendar-plus', title: first(e.title, e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "event", "Event") ?? "Event")), end: pill((globalThis.PlatformLanguage?.text("project-overview-3", "unscheduled", "Unscheduled") ?? "Unscheduled"), 'unscheduled') })).join('')}</div>`;
-      const attention = [];
-      if (!upcoming.length) attention.push({ key: 'no-upcoming', level: 'warn', ico: 'fa-calendar-xmark', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_nothing_ahead", "Nothing on the calendar") ?? "Nothing on the calendar"), sub: past.length ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_last_event", "Last event {when}", v) ?? "Last event {when}", v))({ when: whenLabel(last.at, false) }) : (globalThis.PlatformLanguage?.text("project-overview-3", "attn_never_scheduled", "No appointment or work has been scheduled") ?? "No appointment or work has been scheduled"), action: { act: 'new-event', label: (globalThis.PlatformLanguage?.text("project-overview-3", "schedule", "Schedule") ?? "Schedule") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_schedule_next", "What should be scheduled next on this project, and when could it happen?") ?? "What should be scheduled next on this project, and when could it happen?") });
-      if (unscheduled.length) attention.push({ key: 'unscheduled', level: 'info', ico: 'fa-calendar-plus', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_unscheduled", "{n} to schedule", v) ?? "{n} to schedule", v))({ n: unscheduled.length }), sub: unscheduled.map((e) => first(e.title, e.name)).filter(Boolean).slice(0, 2).join(', '), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") } : null });
-      return {
-        card: { id: 'schedule', icon: 'fa-calendar-days', title: (globalThis.PlatformLanguage?.text("project-overview-3", "schedule", "Schedule") ?? "Schedule"), count: upcoming.length ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_upcoming", "{n} upcoming", v) ?? "{n} upcoming", v))({ n: upcoming.length }) : '', tab,
-          tools: [{ act: 'new-event', icon: 'fa-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "new_event", "New event") ?? "New event"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "event_short", "Event") ?? "Event"), primary: true }],
-          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_schedule", "Summarize the schedule for this project: what is booked, who is on it, and what still needs scheduling.") ?? "Summarize the schedule for this project: what is booked, who is on it, and what still needs scheduling."), body },
-        chips: next ? [{ key: 'prep', icon: 'fa-clipboard-check', label: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "chip_prep", "Get ready for {title}", v) ?? "Get ready for {title}", v))({ title: first(next.e.title, next.e.name, (globalThis.PlatformLanguage?.text("project-overview-3", "the_next_visit", "the next visit") ?? "the next visit")) }), ask: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "ask_prep", "Get me ready for \"{title}\" on {when}: who is going, what they need on site, and anything open that could hold it up.", v) ?? "Get me ready for \"{title}\" on {when}: who is going, what they need on site, and anything open that could hold it up.", v))({ title: first(next.e.title, next.e.name), when: whenLabel(next.at) }) }] : [],
-        kpi: { id: 'schedule', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "next_up", "Next up") ?? "Next up"), value: next ? whenLabel(next.at, false) : '—', sub: next ? first(next.e.title, next.e.name) : (globalThis.PlatformLanguage?.text("project-overview-3", "nothing_scheduled_short", "Nothing scheduled") ?? "Nothing scheduled") },
-        attention
-      };
-    }
-  });
-
-  // Scope and materials (Operations)
-  area({
-    id: 'scope',
-    enabled: () => hostFlag('materialsEnabled', 'platform', 'materials', false),
-    build(){
-      const tabs = tabIds();
-      const tab = tabs.has('materials') ? 'materials' : '';
-      const loaded = state.data.materials;
-      const value = loaded?.ok ? object(loaded.value) : null;
-      let body;
-      const attention = [];
-      if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "scope_failed", "Lists could not be loaded.") ?? "Lists could not be loaded."));
-      else {
-        const lists = array(value.lists);
-        const orders = array(value.orders);
-        const listRows = lists.slice(0, 4).map((l) => {
-          const items = array(l.items || l.lines || l.line_items);
-          const count = Number(l.item_count ?? l.line_count ?? items.length) || 0;
-          const kind = clean(l.resource_type || l.type || 'material').toLowerCase();
-          const totalCents = Number(l.total_cents ?? l.totals?.total_cents ?? l.summary?.total_cents);
-          return row({ key: 'l-' + l.id, tab, ico: kind.startsWith('labor') ? 'fa-helmet-safety' : kind.startsWith('equip') ? 'fa-truck-pickup' : 'fa-boxes-stacked', accent: true,
-            title: first(l.title, l.name, (globalThis.PlatformLanguage?.text("project-overview-3", "list", "List") ?? "List")),
-            sub: [count ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_items", "{n} items", v) ?? "{n} items", v))({ n: count }) : '', humanize(kind)].filter(Boolean).join(' · '),
-            end: [Number.isFinite(totalCents) && totalCents ? esc(money(totalCents)) : '', pill(humanize(first(l.status, l.delivery_status)), first(l.status, l.delivery_status))].join('') });
-        }).join('');
-        const orderRows = orders.slice(0, 3).map((o) => row({ key: 'o-' + o.id, tab, ico: 'fa-truck', title: first(o.title, o.vendor?.name, o.supplier_name, (globalThis.PlatformLanguage?.text("project-overview-3", "material_order", "Material order") ?? "Material order")), sub: [first(o.po_number, o.number), whenLabel(o.delivery_date || o.delivery_at || o.requested_delivery_at, false)].filter(Boolean).join(' · '), end: pill(humanize(first(o.delivery_status, o.status), (globalThis.PlatformLanguage?.text("project-overview-3", "ordered", "Ordered") ?? "Ordered")), first(o.delivery_status, o.status)) })).join('');
-        body = listRows ? `<div class="po3-rows">${listRows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_lists", "No lists yet.") ?? "No lists yet."), tab ? { act: 'tab:' + tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "start_scope", "Start the scope") ?? "Start the scope") } : null);
-        if (orderRows) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "orders", "Orders") ?? "Orders"))}</div><div class="po3-rows">${orderRows}</div>`;
-        const materialLists = lists.filter((l) => clean(l.resource_type || l.type || 'material').toLowerCase().startsWith('material'));
-        if (materialLists.length && !orders.length) attention.push({ key: 'no-orders', level: 'info', ico: 'fa-truck', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_orders", "Materials not ordered") ?? "Materials not ordered"), sub: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_orders_sub", "{n} material list(s), no order yet", v) ?? "{n} material list(s), no order yet", v))({ n: materialLists.length }), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") } : null, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_order", "Are the materials for this project ready to order? Check the lists and tell me what is missing.") ?? "Are the materials for this project ready to order? Check the lists and tell me what is missing.") });
-        const late = orders.filter((o) => { const d = toDate(o.delivery_date || o.delivery_at); return d && d.getTime() < Date.now() && !/deliver|received|complete/.test(clean(first(o.delivery_status, o.status)).toLowerCase()); });
-        if (late.length) attention.push({ key: 'late-orders', level: 'bad', ico: 'fa-truck-ramp-box', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_late_orders", "Delivery overdue") ?? "Delivery overdue"), sub: late.map((o) => first(o.title, o.vendor?.name)).filter(Boolean).join(', '), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") } : null });
-      }
-      return {
-        card: { id: 'scope', icon: 'fa-clipboard-list', title: (globalThis.PlatformLanguage?.text("project-overview-3", "scope", "Scope & materials") ?? "Scope & materials"), count: value ? String(array(value.lists).length || '') : '', tab,
-          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_scope", "Summarize the scope of work on this project: the lists, what is in them, and what is ordered or still to order.") ?? "Summarize the scope of work on this project: the lists, what is in them, and what is ordered or still to order."), body },
-        attention
-      };
-    }
-  });
-
-  // Money (Finance): the project's summary and invoices, from the payments API the Money tab reads.
-  const paymentsApi = () => window.PaymentsAPI || (() => { try { return window.top.PaymentsAPI; } catch (_) { return null; } })();
-  const moneyOn = () => hostFlag('moneyEnabled', 'platform', 'money', false) && !!paymentsApi()?.projects?.summary;
-  extraLoaders.push(['money', moneyOn, async () => {
-    const api = paymentsApi();
-    const [summary, invoices] = await Promise.all([
-      api.projects.summary(orgId(), projectId()),
-      api.invoices?.list ? api.invoices.list(orgId(), projectId()).catch(() => ({ invoices: [] })) : { invoices: [] }
-    ]);
-    return { summary: object(summary?.summary), invoices: array(invoices?.invoices) };
-  }]);
-  function invoiceOpen(inv){
-    const status = clean(inv.status).toLowerCase();
-    return !['paid','void','voided','cancelled','canceled','draft','refunded'].includes(status) && Number(inv.balance_due_cents ?? inv.total_cents) > 0;
-  }
-  area({
-    id: 'money',
-    enabled: moneyOn,
-    build(){
-      const tab = tabIds().has('money') ? 'money' : '';
-      const loaded = state.data.money;
-      const v = loaded?.ok ? object(loaded.value) : null;
-      const attention = [];
-      let body;
-      let kpis = [];
-      const chips = [];
-      if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "money_failed", "Financials could not be loaded.") ?? "Financials could not be loaded."));
-      else {
-        const s = object(v.summary);
-        const currency = first(s.currency, s.currency_code);
-        const contract = Number(s.projected_revenue_cents ?? s.project_total_cents) || 0;
-        const collected = Number(s.total_collected_cents) || 0;
-        const remaining = Number.isFinite(Number(s.total_remaining_cents)) ? Number(s.total_remaining_cents) : Math.max(0, contract - collected);
-        const invoices = array(v.invoices).filter((inv) => !['void','voided'].includes(clean(inv.status).toLowerCase()));
-        const billedOpen = invoices.filter(invoiceOpen).reduce((sum, inv) => sum + (Number(inv.balance_due_cents ?? inv.total_cents) || 0), 0);
-        const overdue = invoices.filter((inv) => invoiceOpen(inv) && toDate(inv.due_date) && dayDiff(toDate(inv.due_date)) < 0);
-        const drafts = invoices.filter((inv) => clean(inv.status || 'draft').toLowerCase() === 'draft');
-        const paidPct = contract > 0 ? Math.round(collected / contract * 100) : 0;
-        const billedPct = contract > 0 ? Math.min(100 - paidPct, Math.round(billedOpen / contract * 100)) : 0;
-        const fmt = (c) => money(c, { currency });
-        body = `<div class="po3-money-figs">
-            <div class="po3-fig"><small>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "contract", "Contract") ?? "Contract"))}</small><strong>${esc(contract ? fmt(contract) : '—')}</strong></div>
-            <div class="po3-fig"><small>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "collected", "Collected") ?? "Collected"))}</small><strong>${esc(fmt(collected))}</strong></div>
-            <div class="po3-fig${overdue.length ? ' is-due' : ''}"><small>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "balance", "Balance") ?? "Balance"))}</small><strong>${esc(contract || remaining ? fmt(remaining) : '—')}</strong></div>
-          </div>
-          ${contract > 0 ? `<div class="po3-meter" title="${esc(((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "meter_title", "{paid}% collected", v) ?? "{paid}% collected", v))({ paid: paidPct }))}"><span class="paid" style="width:${paidPct}%"></span><span class="billed" style="width:${billedPct}%"></span></div>` : ''}`;
-        const rows = [...invoices].sort((a, b) => (toDate(b.issue_date || b.created_at)?.getTime() || 0) - (toDate(a.issue_date || a.created_at)?.getTime() || 0)).slice(0, 3).map((inv) => {
-          const due = toDate(inv.due_date);
-          const isOverdue = invoiceOpen(inv) && due && dayDiff(due) < 0;
-          const status = isOverdue ? 'overdue' : clean(inv.status || 'draft');
-          return row({ key: 'i-' + inv.id, tab, ico: 'fa-file-invoice-dollar', title: inv.invoice_number ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "invoice_n", "Invoice {n}", v) ?? "Invoice {n}", v))({ n: inv.invoice_number }) : (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice"),
-            sub: [due ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "due_when", "Due {when}", v) ?? "Due {when}", v))({ when: whenLabel(due, false) }) : '', first(array(inv.line_items)[0]?.description)].filter(Boolean).join(' · '),
-            end: `${esc(fmt(Number(invoiceOpen(inv) ? (inv.balance_due_cents ?? inv.total_cents) : inv.total_cents) || 0))}${pill(humanize(status), status)}` });
-        }).join('');
-        body += rows ? `<div class="po3-rows">${rows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_invoices", "No invoices yet.") ?? "No invoices yet."), { act: 'new-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "create_invoice", "Create one") ?? "Create one") });
-        if (overdue.length) attention.push({ key: 'overdue', level: 'bad', ico: 'fa-file-invoice-dollar', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_overdue", "{n} overdue invoice(s)", v) ?? "{n} overdue invoice(s)", v))({ n: overdue.length }), sub: fmt(overdue.reduce((sum, inv) => sum + (Number(inv.balance_due_cents ?? inv.total_cents) || 0), 0)), action: { act: 'take-payment', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_overdue", "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") ?? "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") });
-        if (drafts.length) attention.push({ key: 'draft-invoices', level: 'warn', ico: 'fa-file-invoice', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_draft_invoices", "{n} invoice draft(s) not sent", v) ?? "{n} invoice draft(s) not sent", v))({ n: drafts.length }), sub: fmt(drafts.reduce((sum, inv) => sum + (Number(inv.total_cents) || 0), 0)), action: tab ? { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "review", "Review") ?? "Review") } : null });
-        if (contract > 0 && remaining > 0 && !billedOpen && !drafts.length && invoices.length) attention.push({ key: 'unbilled', level: 'info', ico: 'fa-hand-holding-dollar', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_unbilled", "{amount} not invoiced yet", v) ?? "{amount} not invoiced yet", v))({ amount: fmt(remaining) }), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_unbilled_sub", "Nothing is billed against the balance") ?? "Nothing is billed against the balance"), action: { act: 'new-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice") } });
-        if (overdue.length || remaining > 0) chips.push(overdue.length
-          ? { key: 'remind', icon: 'fa-bell', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_remind", "Payment reminder") ?? "Payment reminder"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_overdue", "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") ?? "An invoice on this project is overdue. Draft a polite payment reminder to the customer and show it to me before sending.") }
-          : { key: 'collect', icon: 'fa-hand-holding-dollar', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_collect", "What is owed?") ?? "What is owed?"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_collect", "What does the customer still owe on this project, what is invoiced, and when is it due?") ?? "What does the customer still owe on this project, what is invoiced, and when is it due?") });
-        kpis = [
-          { id: 'contract', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "contract", "Contract") ?? "Contract"), value: contract ? fmt(contract) : '—', sub: contract ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "pct_collected", "{n}% collected", v) ?? "{n}% collected", v))({ n: paidPct }) : (globalThis.PlatformLanguage?.text("project-overview-3", "no_contract", "No contract value yet") ?? "No contract value yet"), bar: contract ? paidPct : NaN },
-          { id: 'balance', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "balance_due", "Balance due") ?? "Balance due"), value: fmt(remaining), sub: overdue.length ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_overdue", "{n} overdue", v) ?? "{n} overdue", v))({ n: overdue.length }) : billedOpen ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "billed_open", "{amount} invoiced", v) ?? "{amount} invoiced", v))({ amount: fmt(billedOpen) }) : (globalThis.PlatformLanguage?.text("project-overview-3", "nothing_invoiced", "Nothing invoiced") ?? "Nothing invoiced") }
-        ];
-      }
-      return {
-        card: { id: 'money', icon: 'fa-dollar-sign', title: (globalThis.PlatformLanguage?.text("project-overview-3", "money", "Money") ?? "Money"), tab,
-          tools: [{ act: 'take-payment', icon: 'fa-credit-card', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "payment", "Payment") ?? "Payment"), primary: true }, { act: 'new-invoice', icon: 'fa-file-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "new_invoice", "New invoice") ?? "New invoice"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice") }],
-          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_money", "Review the money on this project: contract, invoiced, collected and what is still owed, and tell me what should happen next.") ?? "Review the money on this project: contract, invoiced, collected and what is still owed, and tell me what should happen next."), body },
-        kpis, attention, chips
-      };
-    }
-  });
-
-  // Checklists: progress per checklist and the next open items, ticked right here.
-  const crewApi = () => window.CrewAPI || (() => { try { return window.top.CrewAPI; } catch (_) { return null; } })();
-  const checklistsOn = () => tabIds().has('checklists') && !!crewApi()?.projects?.checklists;
-  extraLoaders.push(['checklists', checklistsOn, async () => {
-    const data = await crewApi().projects.checklists(orgId(), projectId());
-    return array(data?.checklists);
-  }]);
-  const ticking = new Set();
-  area({
-    id: 'checklists',
-    enabled: checklistsOn,
-    build(){
-      const tab = 'checklists';
-      const loaded = state.data.checklists;
-      let body;
-      let kpi = null;
-      const attention = [];
-      if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "checklists_failed", "Checklists could not be loaded.") ?? "Checklists could not be loaded."));
-      else {
-        const lists = array(loaded.value);
-        const all = lists.flatMap((c) => array(c.items).map((item) => ({ c, item })));
-        const done = all.filter(({ item }) => item.completed).length;
-        const progress = lists.slice(0, 4).map((c) => {
-          const items = array(c.items);
-          const n = items.filter((i) => i.completed).length;
-          const pct = items.length ? Math.round(n / items.length * 100) : 0;
-          return `<button type="button" class="po3-row po3-progress" data-po3-tab="${tab}" data-po3-key="c-${esc(c.id)}"><strong>${esc(first(c.title, (globalThis.PlatformLanguage?.text("project-overview-3", "checklist", "Checklist") ?? "Checklist")))}</strong><span class="po3-bar"><span style="width:${pct}%"></span></span><small>${n}/${items.length}</small></button>`;
-        }).join('');
-        const open = all.filter(({ item }) => !item.completed && clean(item.item_type || 'todo') === 'todo').slice(0, 5);
-        const checks = open.map(({ c, item }) => {
-          const busy = ticking.has(`${c.id}:${item.id}`);
-          return `<div class="po3-check" data-po3-key="k-${esc(c.id)}-${esc(item.id)}"><button type="button" class="po3-check-box" role="checkbox" aria-checked="false" data-po3-act="tick" data-po3-arg="${esc(c.id)}|${esc(item.id)}" aria-label="${esc(((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "mark_done", "Mark done: {item}", v) ?? "Mark done: {item}", v))({ item: first(item.title) }))}"${busy ? ' disabled' : ''}>${icon('fa-check')}</button><span>${esc(first(item.title, (globalThis.PlatformLanguage?.text("project-overview-3", "item", "Item") ?? "Item")))}</span><small>${esc(first(c.title))}</small></div>`;
-        }).join('');
-        body = progress ? `<div class="po3-rows">${progress}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_checklists", "No checklists on this project.") ?? "No checklists on this project."), { act: 'tab:checklists', label: (globalThis.PlatformLanguage?.text("project-overview-3", "add_checklist", "Add one") ?? "Add one") });
-        if (checks) body += `<div class="po3-sub">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "next_items", "Next items") ?? "Next items"))}</div><div class="po3-rows">${checks}</div>`;
-        else if (all.length && done === all.length) body += `<div class="po3-allgood">${icon('fa-circle-check')}<span>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "all_done", "Every item is done.") ?? "Every item is done."))}</span></div>`;
-        const unsigned = lists.filter((c) => c.signature_required && !c.crew_signature?.signer_name && array(c.items).length && array(c.items).every((i) => i.completed));
-        if (unsigned.length) attention.push({ key: 'unsigned', level: 'warn', ico: 'fa-signature', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_unsigned", "Checklist waiting for sign-off") ?? "Checklist waiting for sign-off"), sub: unsigned.map((c) => c.title).join(', '), action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "sign", "Sign") ?? "Sign") } });
-        if (all.length) kpi = { id: 'checklists', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "checklists", "Checklists") ?? "Checklists"), value: `${all.length ? Math.round(done / all.length * 100) : 0}%`, sub: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_of_m_done", "{n} of {m} done", v) ?? "{n} of {m} done", v))({ n: done, m: all.length }), bar: all.length ? done / all.length * 100 : 0 };
-      }
-      return {
-        card: { id: 'checklists', icon: 'fa-list-check', title: (globalThis.PlatformLanguage?.text("project-overview-3", "checklists", "Checklists") ?? "Checklists"), tab,
-          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_checklists", "Which checklist items on this project are still open, and is anything blocking them?") ?? "Which checklist items on this project are still open, and is anything blocking them?"), body },
-        kpi, attention
-      };
-    }
-  });
-  actions.tick = async (arg, button) => {
-    const [checklistId, itemId] = String(arg).split('|');
-    const key = `${checklistId}:${itemId}`;
-    const list = array(state.data.checklists?.value).find((c) => String(c.id) === checklistId);
-    const item = array(list?.items).find((i) => String(i.id) === itemId);
-    if (!item || ticking.has(key)) return;
-    ticking.add(key);
-    button?.setAttribute('aria-checked', 'true');
-    if (button) button.disabled = true;
-    try {
-      const result = await crewApi().projects.updateItemInChecklist(orgId(), projectId(), checklistId, itemId, { completed: true });
-      Object.assign(item, object(result?.item), { completed: true });
-      toast((globalThis.PlatformLanguage?.text("project-overview-3", "item_done", "Marked done") ?? "Marked done"), first(item.title), true);
-    } catch (error) {
-      button?.setAttribute('aria-checked', 'false');
-      toast((globalThis.PlatformLanguage?.text("project-overview-3", "item_failed", "Could not mark it done") ?? "Could not mark it done"), clean(error?.message), false);
-    } finally {
-      ticking.delete(key);
-      if (button) button.disabled = false;
-      schedulePaint();
-    }
+  const ASK = {
+    status: () => (globalThis.PlatformLanguage?.text("project-overview-3", "ask_status", "Catch me up on this project in a few lines: where it stands, what happened last and the next thing to do.") ?? "Catch me up on this project in a few lines: where it stands, what happened last and the next thing to do."),
+    lead: () => (globalThis.PlatformLanguage?.text("project-overview-3", "ask_lead", "This project is a lead. What do we know about it, what is the next step to win it, and draft a message to the customer for me to review.") ?? "This project is a lead. What do we know about it, what is the next step to win it, and draft a message to the customer for me to review."),
+    sold: () => (globalThis.PlatformLanguage?.text("project-overview-3", "ask_sold", "This job is sold but the work is not booked yet. What has to happen before we can schedule it, and when could it go?") ?? "This job is sold but the work is not booked yet. What has to happen before we can schedule it, and when could it go?"),
+    scheduled: () => (globalThis.PlatformLanguage?.text("project-overview-3", "ask_scheduled", "The work on this project is booked. Check materials, people and anything open that could hold it up, and tell me what to do before the day.") ?? "The work on this project is booked. Check materials, people and anything open that could hold it up, and tell me what to do before the day."),
+    working: () => (globalThis.PlatformLanguage?.text("project-overview-3", "ask_working", "Draft a short progress update for the customer from today's work and photos. Show it to me before sending anything.") ?? "Draft a short progress update for the customer from today's work and photos. Show it to me before sending anything."),
+    done: () => (globalThis.PlatformLanguage?.text("project-overview-3", "ask_done", "This job is finished. What is left to close it out (payment, checklists, documents)? Then draft a thank-you that asks for a review, for me to review.") ?? "This job is finished. What is left to close it out (payment, checklists, documents)? Then draft a thank-you that asks for a review, for me to review."),
+    closed: () => (globalThis.PlatformLanguage?.text("project-overview-3", "ask_closed", "This project is closed. Summarize why, and whether it is worth reaching out again.") ?? "This project is closed. Summarize why, and whether it is worth reaching out again.")
   };
-
-  // Documents: proposals, contracts and other engine documents, with what the customer did with them.
-  const documentsApi = () => window.DocumentsAPI || (() => { try { return window.top.DocumentsAPI; } catch (_) { return null; } })();
-  const docsOn = () => tabIds().has('docs');
-  extraLoaders.push(['docs', docsOn, async () => {
-    const api = documentsApi();
-    const oid = orgId(), pid = projectId();
-    // The documents engine (proposals, contracts) is an organization capability; uploads are read either way.
-    const [engine, uploads] = await Promise.all([
-      api?.documents?.listForProject ? api.documents.listForProject(oid, pid).then((res) => array(res?.documents || res?.items), () => null) : null,
-      window.PlatformAPI?.projectDocuments?.list ? window.PlatformAPI.projectDocuments.list(oid, pid).then((res) => array(res?.uploaded_documents || res?.documents), () => []) : []
-    ]);
-    return { engine, uploads };
-  }]);
-  const DOC_ICONS = { proposal: 'fa-file-signature', invoice: 'fa-file-invoice-dollar', change_order: 'fa-file-medical', contract: 'fa-file-contract', work_order: 'fa-clipboard-check', receipt: 'fa-receipt' };
-  function docTotal(doc){
-    const summary = Number(object(doc?.summary).total_cents);
-    if (Number.isFinite(summary) && summary > 0) return summary;
-    const params = object(doc?.params);
-    for (const k of ['amount_due_cents', 'total_cents', 'amount_cents']) { const n = Number(params[k]); if (Number.isFinite(n) && n > 0) return n; }
-    return 0;
+  function chips(st){
+    const label = {
+      lead: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_lead", "Next step to win it") ?? "Next step to win it"),
+      sold: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_sold", "Plan the work") ?? "Plan the work"),
+      scheduled: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_scheduled", "Get ready") ?? "Get ready"),
+      working: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_working", "Update the customer") ?? "Update the customer"),
+      done: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_done", "Wrap it up") ?? "Wrap it up"),
+      closed: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_closed", "Worth another try?") ?? "Worth another try?")
+    }[st.id];
+    return [
+      { key: 'status', icon: 'fa-bolt', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_status", "Catch me up") ?? "Catch me up"), ask: ASK.status() },
+      { key: st.id, icon: 'fa-wand-magic-sparkles', label, ask: ASK[st.id]() }
+    ];
   }
-  area({
-    id: 'docs',
-    enabled: docsOn,
-    build(){
-      const tab = 'docs';
-      const loaded = state.data.docs;
-      const attention = [];
-      const engineOn = !!(loaded?.ok && Array.isArray(loaded.value?.engine));
-      const engine = engineOn ? loaded.value.engine : [];
-      const uploads = loaded?.ok ? array(loaded.value?.uploads).map((u, i) => ({ id: first(u.id, u.media_id, 'u' + i), title: first(u.title, u.label, u.name, u.file_name, (globalThis.PlatformLanguage?.text("project-overview-3", "file", "File") ?? "File")), document_type: 'upload', status: '', updated_at: first(u.updated_at, u.created_at, u.uploaded_at), upload: true })) : [];
-      const legacy = proposals().map((p, i) => ({ id: first(p.id, 'p' + i), title: first(p.title, p.name, p.proposal_title, (globalThis.PlatformLanguage?.text("project-overview-3", "proposal", "Proposal") ?? "Proposal")), document_type: 'proposal', status: first(p.status, p.delivery_status, 'draft'), updated_at: first(p.updated_at, p.created_at), legacy: true }));
-      const docs = [...engine, ...legacy.filter((p) => !engine.some((d) => String(d.id) === String(p.id))), ...uploads]
-        .filter((d) => !['archived'].includes(clean(d.status).toLowerCase()))
-        .sort((a, b) => (toDate(b.updated_at || b.created_at)?.getTime() || 0) - (toDate(a.updated_at || a.created_at)?.getTime() || 0));
-      let body;
-      if (!loaded && !legacy.length) body = skeleton();
-      else {
-        const rows = docs.slice(0, 4).map((d) => {
-          const type = clean(d.document_type || 'generic');
-          const total = docTotal(d);
-          return row({ key: 'd-' + d.id, act: d.legacy || d.upload ? '' : 'open-doc', arg: d.id, tab, ico: d.upload ? 'fa-paperclip' : (DOC_ICONS[type] || 'fa-file-lines'), accent: !d.upload,
-            title: first(d.title, humanize(type, (globalThis.PlatformLanguage?.text("project-overview-3", "document", "Document") ?? "Document"))),
-            sub: [d.upload ? (globalThis.PlatformLanguage?.text("project-overview-3", "uploaded", "Uploaded") ?? "Uploaded") : humanize(type), agoLabel(d.updated_at || d.created_at)].filter(Boolean).join(' · '),
-            end: d.upload ? '' : `${total ? esc(money(total)) : ''}${pill(humanize(first(d.status, 'draft')), first(d.status, 'draft'))}` });
-        }).join('');
-        body = rows ? `<div class="po3-rows">${rows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_docs", "No documents yet.") ?? "No documents yet."), { act: 'new-doc', label: (globalThis.PlatformLanguage?.text("project-overview-3", "create_document", "Create one") ?? "Create one") });
-        const waiting = docs.filter((d) => ['sent', 'viewed', 'issued', 'in_progress'].includes(clean(d.status).toLowerCase()) && ['proposal', 'contract', 'change_order'].includes(clean(d.document_type)));
-        waiting.slice(0, 2).forEach((d) => {
-          const since = toDate(d.sent_at || d.updated_at || d.created_at);
-          const days = since ? -dayDiff(since) : 0;
-          attention.push({ key: 'wait-' + d.id, level: days >= 3 ? 'warn' : 'info', ico: 'fa-file-signature', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_waiting_doc", "{title} not signed yet", v) ?? "{title} not signed yet", v))({ title: first(d.title, humanize(d.document_type)) }), sub: [humanize(d.status), since ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "since_when", "since {when}", v) ?? "since {when}", v))({ when: whenLabel(since, false) }) : ''].filter(Boolean).join(' '), action: { act: 'open-doc', arg: d.id, label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") }, ask: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "ask_follow_up_doc", "The {title} on this project has not been signed. Draft a short follow-up to the customer and show it to me before sending.", v) ?? "The {title} on this project has not been signed. Draft a short follow-up to the customer and show it to me before sending.", v))({ title: first(d.title, humanize(d.document_type)) }) });
-        });
-        if (engineOn && !engine.length && !legacy.length) attention.push({ key: 'no-docs', level: 'info', ico: 'fa-file-signature', title: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_proposal", "No proposal yet") ?? "No proposal yet"), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "attn_no_proposal_sub", "Nothing has been sent to the customer") ?? "Nothing has been sent to the customer"), action: { act: 'new-doc', label: (globalThis.PlatformLanguage?.text("project-overview-3", "create", "Create") ?? "Create") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_proposal", "Help me put together a proposal for this project from what you know about it. Ask me what you need.") ?? "Help me put together a proposal for this project from what you know about it. Ask me what you need.") });
-      }
-      return {
-        card: { id: 'docs', icon: 'fa-folder-open', title: (globalThis.PlatformLanguage?.text("project-overview-3", "documents", "Documents") ?? "Documents"), count: docs.length ? String(docs.length) : '', tab,
-          tools: [{ act: 'new-doc', icon: 'fa-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "new_document", "New document") ?? "New document"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "new", "New") ?? "New"), primary: true }],
-          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_docs", "List the documents on this project with their status, and tell me which ones need a follow-up.") ?? "List the documents on this project with their status, and tell me which ones need a follow-up."), body },
-        attention
-      };
-    }
-  });
 
-  // Conversations: the latest texts, emails and calls with the customer.
-  const commsApi = () => window.CommsAPI || (() => { try { return window.top.CommsAPI; } catch (_) { return null; } })();
-  const commsOn = () => tabIds().has('comms') && !!commsApi()?.overview;
-  extraLoaders.push(['comms', commsOn, async () => {
-    const res = await commsApi().overview(orgId(), projectId());
-    return object(res?.overview);
-  }]);
-  const CHANNEL_ICONS = { sms: 'fa-comment-sms', email: 'fa-envelope', call: 'fa-phone', voice: 'fa-phone', webchat: 'fa-comments' };
-  area({
-    id: 'comms',
-    enabled: commsOn,
-    build(){
-      const tab = 'comms';
-      const loaded = state.data.comms;
-      const attention = [];
-      let body;
-      let kpi = null;
-      if (!loaded) body = skeleton();
-      else if (!loaded.ok) body = empty((globalThis.PlatformLanguage?.text("project-overview-3", "comms_failed", "Conversations could not be loaded.") ?? "Conversations could not be loaded."));
-      else {
-        const o = object(loaded.value);
-        const recent = array(o.recent).filter(Boolean).sort((a, b) => (toDate(b.created_at)?.getTime() || 0) - (toDate(a.created_at)?.getTime() || 0));
-        const rows = recent.slice(0, 4).map((m) => {
-          const channel = clean(m.channel).toLowerCase();
-          const inbound = clean(m.direction).toLowerCase() === 'inbound';
-          const who = inbound ? first(m.sender?.name, m.sender?.address, (globalThis.PlatformLanguage?.text("project-overview-3", "customer", "Customer") ?? "Customer")) : (globalThis.PlatformLanguage?.text("project-overview-3", "you", "You") ?? "You");
-          return row({ key: 'm-' + (m.id || m.created_at), tab, ico: CHANNEL_ICONS[channel] || 'fa-message', accent: inbound,
-            title: `${who}${m.subject ? ' — ' + clean(m.subject) : ''}`, sub: clean(m.text).replace(/\s+/g, ' ').slice(0, 120), end: esc(agoLabel(m.created_at)) });
-        }).join('');
-        body = rows ? `<div class="po3-rows">${rows}</div>` : empty((globalThis.PlatformLanguage?.text("project-overview-3", "no_messages", "No texts, emails or calls yet.") ?? "No texts, emails or calls yet."), { act: 'text', label: (globalThis.PlatformLanguage?.text("project-overview-3", "send_text", "Send a text") ?? "Send a text") });
-        const last = recent[0];
-        if (last && clean(last.direction).toLowerCase() === 'inbound' && ['sms', 'email', 'webchat'].includes(clean(last.channel).toLowerCase())) attention.push({ key: 'reply', level: 'warn', ico: CHANNEL_ICONS[clean(last.channel).toLowerCase()] || 'fa-reply', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_reply", "{who} is waiting for a reply", v) ?? "{who} is waiting for a reply", v))({ who: first(last.sender?.name, (globalThis.PlatformLanguage?.text("project-overview-3", "the_customer", "The customer") ?? "The customer")) }), sub: `${agoLabel(last.created_at)} · ${clean(last.text).replace(/\s+/g, ' ').slice(0, 80)}`, action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "reply", "Reply") ?? "Reply") }, ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_reply", "Read the customer's latest message on this project and draft a reply. Show it to me before sending.") ?? "Read the customer's latest message on this project and draft a reply. Show it to me before sending.") });
-        const missed = recent.find((m) => ['call', 'voice'].includes(clean(m.channel).toLowerCase()) && clean(m.direction).toLowerCase() === 'inbound' && /missed|no.?answer|voicemail/i.test(`${m.status || ''} ${m.disposition || ''} ${m.text || ''}`));
-        if (missed && missed === last) attention.push({ key: 'missed', level: 'warn', ico: 'fa-phone-slash', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_missed", "Missed call from {who}", v) ?? "Missed call from {who}", v))({ who: first(missed.sender?.name, missed.sender?.address, (globalThis.PlatformLanguage?.text("project-overview-3", "the_customer", "the customer") ?? "the customer")) }), sub: agoLabel(missed.created_at), action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "call_back", "Call back") ?? "Call back") } });
-        const drafts = Number(o.pending_ai_drafts) || 0;
-        if (drafts) attention.push({ key: 'ai-drafts', level: 'info', ico: 'fa-wand-magic-sparkles', title: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "attn_ai_drafts", "{n} reply draft(s) to review", v) ?? "{n} reply draft(s) to review", v))({ n: drafts }), action: { tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "review", "Review") ?? "Review") } });
-        kpi = { id: 'comms', tab, label: (globalThis.PlatformLanguage?.text("project-overview-3", "last_contact", "Last contact") ?? "Last contact"), value: last ? agoLabel(last.created_at) : '—', sub: last ? `${clean(last.direction).toLowerCase() === 'inbound' ? (globalThis.PlatformLanguage?.text("project-overview-3", "from_customer", "From customer") ?? "From customer") : (globalThis.PlatformLanguage?.text("project-overview-3", "from_you", "From you") ?? "From you")} · ${humanize(last.channel)}` : (globalThis.PlatformLanguage?.text("project-overview-3", "no_contact", "No contact yet") ?? "No contact yet") };
-      }
-      return {
-        card: { id: 'comms', icon: 'fa-comments', title: (globalThis.PlatformLanguage?.text("project-overview-3", "conversations", "Conversations") ?? "Conversations"), tab,
-          tools: [{ act: 'text', icon: 'fa-comment-sms', label: (globalThis.PlatformLanguage?.text("project-overview-3", "send_text", "Send a text") ?? "Send a text"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "text", "Text") ?? "Text"), primary: true }, { act: 'email', icon: 'fa-envelope', label: (globalThis.PlatformLanguage?.text("project-overview-3", "send_email", "Send an email") ?? "Send an email"), short: (globalThis.PlatformLanguage?.text("project-overview-3", "email", "Email") ?? "Email") }],
-          ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_comms", "Summarize the conversation with the customer on this project and tell me if anything is waiting on us.") ?? "Summarize the conversation with the customer on this project and tell me if anything is waiting on us."), body },
-        kpi, attention
-      };
-    }
-  });
+  // Money, from the payments summary and invoices.
+  function moneyFacts(){
+    const loaded = state.data.money;
+    if (!loaded?.ok) return loaded ? { failed: true } : null;
+    const s = object(loaded.value.summary);
+    const currency = first(s.currency, s.currency_code);
+    const contract = Number(s.projected_revenue_cents ?? s.project_total_cents) || 0;
+    const collected = Number(s.total_collected_cents) || 0;
+    const remaining = Number.isFinite(Number(s.total_remaining_cents)) ? Number(s.total_remaining_cents) : Math.max(0, contract - collected);
+    const invoices = array(loaded.value.invoices).filter((inv) => !['void', 'voided'].includes(clean(inv.status).toLowerCase()));
+    const open = invoices.filter((inv) => !['paid', 'void', 'voided', 'cancelled', 'canceled', 'draft', 'refunded'].includes(clean(inv.status).toLowerCase()) && Number(inv.balance_due_cents ?? inv.total_cents) > 0);
+    const due = open.reduce((sum, inv) => sum + (Number(inv.balance_due_cents ?? inv.total_cents) || 0), 0);
+    const overdue = open.filter((inv) => toDate(inv.due_date) && dayDiff(toDate(inv.due_date)) < 0);
+    const invoiced = invoices.filter((inv) => clean(inv.status).toLowerCase() !== 'draft').reduce((sum, inv) => sum + (Number(inv.total_cents) || 0), 0);
+    const base = contract || invoiced;
+    return { currency, contract, collected, remaining, due, overdue, invoiced, invoices, base, pct: base > 0 ? Math.round(Math.min(1, collected / base) * 100) : 0 };
+  }
+  function materialFacts(){
+    const loaded = state.data.materials;
+    if (!loaded?.ok) return loaded ? { failed: true } : null;
+    const lists = array(loaded.value.lists);
+    const orders = array(loaded.value.orders);
+    const items = lists.reduce((sum, l) => sum + (Number(l.item_count ?? l.line_count ?? array(l.current_items || l.items || l.lines || l.line_items).length) || 0), 0);
+    const listStatus = (l) => clean(l.delivery_status).toLowerCase();
+    const isDelivered = (v) => /deliver|received/.test(v) && !/not|un|pending|partial/.test(v);
+    const delivered = (lists.length && lists.every((l) => isDelivered(listStatus(l)))) || orders.length && orders.every((o) => /deliver|received|complete/.test(clean(first(o.delivery_status, o.status)).toLowerCase()));
+    const late = orders.filter((o) => { const d = toDate(o.delivery_date || o.delivery_at); return d && d.getTime() < Date.now() && !/deliver|received|complete/.test(clean(first(o.delivery_status, o.status)).toLowerCase()); });
+    const nextDelivery = orders.map((o) => toDate(o.delivery_date || o.delivery_at || o.requested_delivery_at)).filter((d) => d && d.getTime() >= Date.now()).sort((a, b) => a - b)[0] || null;
+    const ordered = orders.length > 0 || lists.some((l) => /order|ship|transit|deliver|received/.test(listStatus(l)) && !/not|un/.test(listStatus(l)));
+    return { lists, orders, items, delivered, ordered, late, nextDelivery, step: delivered ? 3 : ordered ? 2 : lists.length ? 1 : 0 };
+  }
+  function checklistFacts(){
+    const loaded = state.data.checklists;
+    if (!loaded?.ok) return loaded ? { failed: true } : null;
+    const lists = array(loaded.value);
+    const items = lists.flatMap((c) => array(c.items));
+    const done = items.filter((i) => i.completed).length;
+    const unsigned = lists.filter((c) => c.signature_required && !c.crew_signature?.signer_name && array(c.items).length && array(c.items).every((i) => i.completed));
+    return { lists, total: items.length, done, pct: items.length ? Math.round(done / items.length * 100) : 0, unsigned };
+  }
+  function docFacts(){
+    const loaded = state.data.docs;
+    const engine = loaded?.ok ? array(loaded.value) : [];
+    const legacy = proposals().map((p, i) => ({ id: first(p.id, 'p' + i), title: first(p.title, p.name), document_type: 'proposal', status: first(p.status, p.delivery_status, 'draft'), updated_at: first(p.updated_at, p.created_at), legacy: true }));
+    const all = [...engine, ...legacy.filter((p) => !engine.some((d) => String(d.id) === String(p.id)))];
+    const sales = all.filter((d) => ['proposal', 'contract', 'estimate', 'quote'].includes(clean(d.document_type).toLowerCase()) && clean(d.status).toLowerCase() !== 'archived')
+      .sort((a, b) => (toDate(b.updated_at || b.created_at)?.getTime() || 0) - (toDate(a.updated_at || a.created_at)?.getTime() || 0));
+    if (!loaded && !legacy.length) return null;
+    const docStep = (d) => {
+      const s = clean(d?.status).toLowerCase();
+      if (/sign|accept|complete|approved|won/.test(s)) return 4;
+      if (/view|open/.test(s)) return 3;
+      if (/sent|issued|deliver|in_progress|await/.test(s)) return 2;
+      return d ? 1 : 0;
+    };
+    const lead = sales[0] || null;
+    return { doc: lead, step: docStep(lead), count: all.length };
+  }
+  function commsFacts(){
+    const loaded = state.data.comms;
+    if (!loaded?.ok) return loaded ? { failed: true } : null;
+    const o = object(loaded.value);
+    const recent = array(o.recent).filter(Boolean).sort((a, b) => (toDate(b.created_at)?.getTime() || 0) - (toDate(a.created_at)?.getTime() || 0));
+    const last = recent[0] || null;
+    const inbound = !!last && clean(last.direction).toLowerCase() === 'inbound';
+    const waiting = inbound && ['sms', 'email', 'webchat'].includes(clean(last.channel).toLowerCase());
+    return { last, inbound, waiting, who: first(last?.sender?.name, (globalThis.PlatformLanguage?.text("project-overview-3", "the_customer", "The customer") ?? "The customer")) };
+  }
 
-  /* ---------- painting ---------- */
+  /* ---------- drawing ---------- */
+
+  function ring(pct){
+    const v = Math.max(0, Math.min(100, Math.round(pct || 0)));
+    const c = 2 * Math.PI * 25;
+    return `<span class="po3-ringwrap"><svg class="po3-ring" viewBox="0 0 60 60" aria-hidden="true"><circle class="bg" cx="30" cy="30" r="25"/>${v ? `<circle class="fg" cx="30" cy="30" r="25" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 30 30)"/>` : ''}</svg><span>${v}%</span></span>`;
+  }
+  function cal(date){ return `<span class="po3-cal" aria-hidden="true"><small>${esc(date.toLocaleDateString([], { month: 'short' }))}</small><strong>${date.getDate()}</strong></span>`; }
+  function pips(on, count){ return `<span class="po3-pips" aria-hidden="true">${Array.from({ length: count }, (_, i) => `<i${i < on ? ' class="on"' : ''}></i>`).join('')}</span>`; }
+  function avatars(names){
+    const initials = (n) => clean(n).split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
+    return `<span class="po3-faces" aria-hidden="true">${names.slice(0, 3).map((n) => `<i>${esc(initials(n))}</i>`).join('')}</span>`;
+  }
+  const badge = (name) => `<span class="po3-badge">${icon(name)}</span>`;
+  function actHtml(a){
+    if (!a) return '';
+    const attrs = a.ask ? `data-po3-ask="${esc(a.ask)}"` : a.tab ? `data-po3-tab="${esc(a.tab)}"` : `data-po3-act="${esc(a.act)}"${a.arg ? ` data-po3-arg="${esc(a.arg)}"` : ''}`;
+    return `<button type="button" class="po3-tile-act" ${attrs}>${a.icon ? icon(a.icon) : ''}<span>${esc(a.label)}</span></button>`;
+  }
+  // A tile: { key, pic, side, big, label, tab|act, actions[], empty, loading }. Every tile is in the brand colour.
+  function tileHtml(t){
+    const open = t.tab ? `data-po3-tab="${esc(t.tab)}"` : t.act ? `data-po3-act="${esc(t.act)}"${t.arg ? ` data-po3-arg="${esc(t.arg)}"` : ''}` : '';
+    const acts = array(t.actions).filter(Boolean);
+    return `<div class="po3-tile${t.empty ? ' is-empty' : ''}${t.loading ? ' is-loading' : ''}" data-po3-key="tile-${esc(t.key)}">
+      ${open ? `<button type="button" class="po3-hit" ${open} aria-label="${esc([t.big, t.label].filter(Boolean).join(', '))}"></button>` : ''}
+      <span class="po3-tile-top">${t.pic || ''}${t.side || ''}</span>
+      <span class="po3-tile-text"><span class="po3-tile-big">${esc(t.big)}</span>${t.label ? `<span class="po3-tile-label">${esc(t.label)}</span>` : ''}</span>
+      ${acts.length ? `<span class="po3-tile-acts">${acts.map(actHtml).join('')}</span>` : ''}
+    </div>`;
+  }
+  const loadingTile = (key, name) => ({ key, pic: badge(name), big: '…', label: '…', loading: true });
+
+  // The schedule tile: the visit for a lead, the work for a sold job.
+  function scheduleTile(st){
+    if (!on.schedule()) return null;
+    const s = st.s;
+    if (st.id === 'lead') {
+      const x = s.nextAppt;
+      if (x) return { key: 'visit', pic: cal(x.start), big: relDay(x.start), label: [eventTitle(x.e), timeLabel(x.start)].filter(Boolean).join(' · '), act: 'event', arg: x.e.id };
+      if (s.lastAppt) return { key: 'visit', pic: cal(s.lastAppt.start), big: (globalThis.PlatformLanguage?.text("project-overview-3", "visit_done", "Visit done") ?? "Visit done"), label: [eventTitle(s.lastAppt.e), dayLabel(s.lastAppt.start)].join(' · '), act: 'event', arg: s.lastAppt.e.id };
+      return { key: 'visit', empty: true, pic: badge('fa-calendar-plus'), big: (globalThis.PlatformLanguage?.text("project-overview-3", "no_visit", "No visit booked") ?? "No visit booked"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "no_visit_sub", "Meet the customer") ?? "Meet the customer"), actions: [{ act: 'book-visit', icon: 'fa-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "book_visit", "Book a visit") ?? "Book a visit") }] };
+    }
+    if (st.id === 'working') {
+      // The hero already says what is on today: the tile shows what comes next.
+      const x = s.nextWork || (s.current ? null : s.lastWork);
+      if (!x) return s.current ? { key: 'work', pic: cal(new Date()), big: (globalThis.PlatformLanguage?.text("project-overview-3", "on_site_today", "On site today") ?? "On site today"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "no_more_visits", "No more visits booked") ?? "No more visits booked"), act: 'event', arg: s.current.e.id } : null;
+      const next = x === s.nextWork;
+      return { key: 'work', pic: cal(x.start), big: next ? relDay(x.start) : (globalThis.PlatformLanguage?.text("project-overview-3", "last_visit", "Last visit") ?? "Last visit"), label: [next ? eventTitle(x.e) : dayLabel(x.start), next ? timeLabel(x.start) : ''].filter(Boolean).join(' · '), act: 'event', arg: x.e.id };
+    }
+    if (st.id === 'scheduled' && s.nextWork) {
+      // The hero already gives the day: the tile says who is going.
+      const x = s.nextWork;
+      const who = eventWho(x.e);
+      if (who.length) return { key: 'who', pic: avatars(who), big: who.length === 1 ? who[0] : ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_people", "{n} people", v) ?? "{n} people", v))({ n: who.length }), label: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "going_to", "Going to {title}", v) ?? "Going to {title}", v))({ title: eventTitle(x.e) }), act: 'event', arg: x.e.id };
+      return { key: 'who', empty: true, pic: badge('fa-user-plus'), big: (globalThis.PlatformLanguage?.text("project-overview-3", "no_one_assigned", "No one assigned") ?? "No one assigned"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "assign_sub", "Who is doing the work?") ?? "Who is doing the work?"), actions: [{ act: 'event', arg: x.e.id, icon: 'fa-user-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "assign", "Assign") ?? "Assign") }] };
+    }
+    return { key: 'work', empty: true, pic: badge('fa-calendar-plus'), big: (globalThis.PlatformLanguage?.text("project-overview-3", "not_booked", "Not booked yet") ?? "Not booked yet"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "not_booked_sub", "Pick a day for the work") ?? "Pick a day for the work"), actions: [{ act: 'book-work', icon: 'fa-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "book_work", "Book the work") ?? "Book the work") }] };
+  }
+  function moneyTile(st){
+    if (!on.money()) return null;
+    const m = moneyFacts();
+    if (!m) return loadingTile('money', 'fa-dollar-sign');
+    if (m.failed) return null;
+    const tab = 'money';
+    if (!m.base) return { key: 'money', empty: true, pic: badge('fa-dollar-sign'), big: (globalThis.PlatformLanguage?.text("project-overview-3", "no_price", "No price yet") ?? "No price yet"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "no_price_sub", "Nothing invoiced") ?? "Nothing invoiced"), tab, actions: [{ act: 'new-invoice', icon: 'fa-file-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice") }] };
+    const fmt = (c) => money(c, m.currency);
+    if (m.remaining <= 0 && m.collected > 0) return { key: 'money', pic: ring(100), big: (globalThis.PlatformLanguage?.text("project-overview-3", "paid_in_full", "Paid in full") ?? "Paid in full"), label: fmt(m.collected), tab };
+    const pay = m.due > 0 ? { act: 'take-payment', icon: 'fa-credit-card', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment") } : { act: 'new-invoice', icon: 'fa-file-invoice', label: (globalThis.PlatformLanguage?.text("project-overview-3", "invoice", "Invoice") ?? "Invoice") };
+    return { key: 'money', pic: ring(m.pct), side: m.overdue.length ? `<span class="po3-pill bad">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "overdue_short", "Overdue") ?? "Overdue"))}</span>` : '', big: fmt(m.remaining), label: (globalThis.PlatformLanguage?.text("project-overview-3", "left_to_collect", "left to collect") ?? "left to collect"), tab, actions: st.id === 'done' || m.overdue.length || m.due > 0 ? [pay] : [] };
+  }
+  function materialsTile(){
+    if (!on.materials()) return null;
+    const f = materialFacts();
+    if (!f) return loadingTile('materials', 'fa-boxes-stacked');
+    if (f.failed) return null;
+    const tab = 'materials';
+    if (!f.lists.length) return { key: 'materials', empty: true, pic: badge('fa-boxes-stacked'), big: (globalThis.PlatformLanguage?.text("project-overview-3", "no_materials", "No materials yet") ?? "No materials yet"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "no_materials_sub", "Build the list") ?? "Build the list"), tab };
+    const big = f.late.length ? (globalThis.PlatformLanguage?.text("project-overview-3", "delivery_late", "Delivery late") ?? "Delivery late") : f.delivered ? (globalThis.PlatformLanguage?.text("project-overview-3", "delivered", "Delivered") ?? "Delivered") : f.ordered ? (f.nextDelivery ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "arrives", "Arrives {when}", v) ?? "Arrives {when}", v))({ when: relDay(f.nextDelivery).toLowerCase() }) : (globalThis.PlatformLanguage?.text("project-overview-3", "ordered", "Ordered") ?? "Ordered")) : (globalThis.PlatformLanguage?.text("project-overview-3", "not_ordered", "Not ordered") ?? "Not ordered");
+    return { key: 'materials', pic: badge('fa-boxes-stacked'), side: f.late.length ? `<span class="po3-pill bad">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "late", "Late") ?? "Late"))}</span>` : pips(f.step, 3), big, label: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_items", "{n} items", v) ?? "{n} items", v))({ n: f.items }), tab };
+  }
+  function checklistTile(){
+    if (!on.checklists()) return null;
+    const f = checklistFacts();
+    if (!f) return loadingTile('checklists', 'fa-list-check');
+    if (f.failed || !f.total) return null;
+    return { key: 'checklists', pic: ring(f.pct), big: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "n_of_m", "{n} of {m}", v) ?? "{n} of {m}", v))({ n: f.done, m: f.total }), label: f.unsigned.length ? (globalThis.PlatformLanguage?.text("project-overview-3", "needs_signoff", "Needs sign-off") ?? "Needs sign-off") : (globalThis.PlatformLanguage?.text("project-overview-3", "checklist_done", "checklist items done") ?? "checklist items done"), tab: 'checklists' };
+  }
+  function proposalTile(){
+    if (!on.docs()) return null;
+    const f = docFacts();
+    if (!f) return loadingTile('proposal', 'fa-file-signature');
+    if (!f.doc) return { key: 'proposal', empty: true, pic: badge('fa-file-signature'), big: (globalThis.PlatformLanguage?.text("project-overview-3", "no_proposal", "No proposal yet") ?? "No proposal yet"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "no_proposal_sub", "Price the job") ?? "Price the job"), tab: 'docs', actions: [{ act: 'new-doc', icon: 'fa-plus', label: (globalThis.PlatformLanguage?.text("project-overview-3", "new_proposal", "New proposal") ?? "New proposal") }] };
+    const words = ['', (globalThis.PlatformLanguage?.text("project-overview-3", "doc_draft", "Draft") ?? "Draft"), (globalThis.PlatformLanguage?.text("project-overview-3", "doc_sent", "Sent") ?? "Sent"), (globalThis.PlatformLanguage?.text("project-overview-3", "doc_viewed", "Viewed") ?? "Viewed"), (globalThis.PlatformLanguage?.text("project-overview-3", "doc_signed", "Signed") ?? "Signed")];
+    const when = agoLabel(f.doc.updated_at || f.doc.created_at);
+    return { key: 'proposal', pic: badge(f.step === 4 ? 'fa-file-circle-check' : 'fa-file-signature'), side: pips(f.step, 4), big: words[f.step], label: [first(f.doc.title, (globalThis.PlatformLanguage?.text("project-overview-3", "proposal", "Proposal") ?? "Proposal")), when].filter(Boolean).join(' · '), act: f.doc.legacy ? '' : 'open-doc', arg: f.doc.id, tab: f.doc.legacy ? 'docs' : '' };
+  }
+  function contactTile(){
+    if (!on.comms()) return null;
+    const f = commsFacts();
+    if (!f) return loadingTile('contact', 'fa-comments');
+    if (f.failed) return null;
+    const tab = hasTab('comms') ? 'comms' : '';
+    if (!f.last) return { key: 'contact', empty: true, pic: badge('fa-comments'), big: (globalThis.PlatformLanguage?.text("project-overview-3", "no_contact", "No contact yet") ?? "No contact yet"), label: (globalThis.PlatformLanguage?.text("project-overview-3", "no_contact_sub", "Say hello") ?? "Say hello"), tab, actions: [{ act: 'call', icon: 'fa-phone', label: (globalThis.PlatformLanguage?.text("project-overview-3", "call", "Call") ?? "Call") }, { act: 'text', icon: 'fa-comment-sms', label: (globalThis.PlatformLanguage?.text("project-overview-3", "text", "Text") ?? "Text") }] };
+    const channel = clean(f.last.channel).toLowerCase();
+    const glyph = { sms: 'fa-comment-sms', email: 'fa-envelope', call: 'fa-phone', voice: 'fa-phone', webchat: 'fa-comments' }[channel] || 'fa-comments';
+    return { key: 'contact', pic: badge(glyph), side: f.waiting ? `<span class="po3-pill">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "waiting_on_you", "Waiting on you") ?? "Waiting on you"))}</span>` : '', big: agoLabel(f.last.created_at), label: f.inbound ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "last_from", "Last from {who}", v) ?? "Last from {who}", v))({ who: f.who }) : (globalThis.PlatformLanguage?.text("project-overview-3", "last_from_you", "Last from you") ?? "Last from you"), tab };
+  }
+
+  // A finished job: how long it took on site.
+  function jobTile(st){
+    if (!on.schedule()) return null;
+    const work = st.s.workDays;
+    if (!work.length) return null;
+    const days = new Set();
+    work.forEach((x) => { const d = new Date(x.start); const end = x.end; while (d <= end && days.size < 400) { days.add(d.toDateString()); d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0); } });
+    const firstDay = work[0].start, lastDay = work[work.length - 1].end;
+    return { key: 'job', pic: cal(lastDay), big: days.size === 1 ? (globalThis.PlatformLanguage?.text("project-overview-3", "one_day_on_site", "1 day on site") ?? "1 day on site") : ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "days_on_site", "{n} days on site", v) ?? "{n} days on site", v))({ n: days.size }), label: dayDiff(firstDay) === dayDiff(lastDay) ? dayLabel(firstDay) : `${dayLabel(firstDay)} – ${dayLabel(lastDay)}`, tab: hasTab('schedule') ? 'schedule' : '' };
+  }
+
+  function tilesFor(st){
+    const pick = (...builders) => builders.map((b) => b()).filter(Boolean).slice(0, 3);
+    if (st.id === 'lead') return pick(() => scheduleTile(st), proposalTile, contactTile, () => moneyTile(st));
+    if (st.id === 'sold') return pick(() => scheduleTile(st), materialsTile, () => moneyTile(st), contactTile);
+    if (st.id === 'scheduled') return pick(() => scheduleTile(st), materialsTile, () => moneyTile(st), contactTile);
+    if (st.id === 'working') return pick(() => scheduleTile(st), checklistTile, materialsTile, () => moneyTile(st));
+    if (st.id === 'done') return pick(() => moneyTile(st), checklistTile, () => jobTile(st), () => { const t = contactTile(); return t && !t.empty ? t : null; });
+    return pick(() => { const t = contactTile(); return t && !t.empty ? t : null; });
+  }
+
+  // The headline, one line under it, and the one thing to do next.
+  function now(st){
+    const s = st.s;
+    const m = moneyFacts();
+    const f = materialFacts();
+    const d = docFacts();
+    const sched = on.schedule();
+    const go = (act, iconName, label, extra = {}) => ({ act, icon: iconName, label, ...extra });
+    if (st.id === 'closed') {
+      const lc = object(project().lifecycle);
+      const when = toDate(lc.canceled_at || lc.lost_at || object(lc.opportunities).lost_at);
+      return { title: /lost/.test(clean(lc.status).toLowerCase()) ? (globalThis.PlatformLanguage?.text("project-overview-3", "lost", "Lost") ?? "Lost") : (globalThis.PlatformLanguage?.text("project-overview-3", "closed", "Closed") ?? "Closed"), sub: when ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "closed_on", "Closed {when}", v) ?? "Closed {when}", v))({ when: dayLabel(when) }) : (globalThis.PlatformLanguage?.text("project-overview-3", "closed_sub", "This project is no longer active.") ?? "This project is no longer active."), go: null };
+    }
+    if (st.id === 'lead') {
+      if (st.newLead && !st.instances.length) return { title: (globalThis.PlatformLanguage?.text("project-overview-3", "new_lead", "New lead") ?? "New lead"), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "new_lead_sub", "Start the scope it needs to get going.") ?? "Start the scope it needs to get going."), lead: true };
+      if (sched && s.nextAppt) return { title: (globalThis.PlatformLanguage?.text("project-overview-3", "visit_booked", "Visit booked") ?? "Visit booked"), sub: customerFirst() ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "meet_customer", "Meet {name} {when}", v) ?? "Meet {name} {when}", v))({ name: customerFirst(), when: relDay(s.nextAppt.start).toLowerCase() }) : relDay(s.nextAppt.start), go: d && !d.doc && on.docs() ? go('new-doc', 'fa-file-signature', (globalThis.PlatformLanguage?.text("project-overview-3", "new_proposal", "New proposal") ?? "New proposal")) : go('call', 'fa-phone', (globalThis.PlatformLanguage?.text("project-overview-3", "call_customer", "Call the customer") ?? "Call the customer")) };
+      if (d?.doc && d.step >= 2) return { title: d.step === 3 ? (globalThis.PlatformLanguage?.text("project-overview-3", "proposal_viewed", "Proposal viewed") ?? "Proposal viewed") : (globalThis.PlatformLanguage?.text("project-overview-3", "proposal_sent", "Proposal sent") ?? "Proposal sent"), sub: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "waiting_on_customer", "Waiting on the customer since {when}", v) ?? "Waiting on the customer since {when}", v))({ when: dayLabel(d.doc.updated_at || d.doc.created_at) }), go: go('ask', 'fa-paper-plane', (globalThis.PlatformLanguage?.text("project-overview-3", "follow_up", "Follow up") ?? "Follow up"), { ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_follow_up", "The proposal on this project has not been signed yet. Draft a short, friendly follow-up to the customer and show it to me before sending.") ?? "The proposal on this project has not been signed yet. Draft a short, friendly follow-up to the customer and show it to me before sending.") }) };
+      if (sched && s.lastAppt && on.docs()) return { title: (globalThis.PlatformLanguage?.text("project-overview-3", "needs_proposal", "Ready for a proposal") ?? "Ready for a proposal"), sub: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "visited_on", "Visited {when}", v) ?? "Visited {when}", v))({ when: dayLabel(s.lastAppt.start) }), go: go('new-doc', 'fa-file-signature', (globalThis.PlatformLanguage?.text("project-overview-3", "new_proposal", "New proposal") ?? "New proposal")) };
+      return { title: (globalThis.PlatformLanguage?.text("project-overview-3", "new_lead", "New lead") ?? "New lead"), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "lead_sub", "Get in touch and book a visit.") ?? "Get in touch and book a visit."), go: sched ? go('book-visit', 'fa-calendar-plus', (globalThis.PlatformLanguage?.text("project-overview-3", "book_visit", "Book a visit") ?? "Book a visit")) : go('call', 'fa-phone', (globalThis.PlatformLanguage?.text("project-overview-3", "call_customer", "Call the customer") ?? "Call the customer")) };
+    }
+    if (st.id === 'sold') return { title: (globalThis.PlatformLanguage?.text("project-overview-3", "ready_to_schedule", "Ready to schedule") ?? "Ready to schedule"), sub: (globalThis.PlatformLanguage?.text("project-overview-3", "sold_sub", "Sold. Nothing is on the calendar yet.") ?? "Sold. Nothing is on the calendar yet."), go: sched ? go('book-work', 'fa-calendar-plus', (globalThis.PlatformLanguage?.text("project-overview-3", "book_work", "Book the work") ?? "Book the work")) : go('tab', 'fa-boxes-stacked', (globalThis.PlatformLanguage?.text("project-overview-3", "open_project", "Open the project") ?? "Open the project"), { tab: 'materials' }) };
+    if (st.id === 'scheduled') {
+      const x = s.nextWork;
+      const days = dayDiff(x.start);
+      const title = days <= 0 ? (globalThis.PlatformLanguage?.text("project-overview-3", "starts_today", "Starts today") ?? "Starts today") : days === 1 ? (globalThis.PlatformLanguage?.text("project-overview-3", "starts_tomorrow", "Starts tomorrow") ?? "Starts tomorrow") : ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "starts_in", "Starts in {n} days", v) ?? "Starts in {n} days", v))({ n: days });
+      const next = f && !f.failed && f.lists.length && !f.ordered ? go('tab', 'fa-truck', (globalThis.PlatformLanguage?.text("project-overview-3", "order_materials", "Order materials") ?? "Order materials"), { tab: 'materials' }) : go('text', 'fa-comment-sms', (globalThis.PlatformLanguage?.text("project-overview-3", "message_customer", "Message the customer") ?? "Message the customer"));
+      return { title, sub: [eventTitle(x.e), dayLabel(x.start), timeLabel(x.start)].filter(Boolean).join(' · '), go: next };
+    }
+    if (st.id === 'working') {
+      const x = s.current || s.lastWork;
+      const sub = s.current ? [eventTitle(s.current.e), s.workDays.length > 1 ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "visit_n_of_m", "Visit {n} of {m}", v) ?? "Visit {n} of {m}", v))({ n: s.workDays.indexOf(s.current) + 1, m: s.workDays.length }) : ''].filter(Boolean).join(' · ')
+        : x ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "started_on", "Started {when}", v) ?? "Started {when}", v))({ when: dayLabel(s.workDays[0]?.start || x.start) }) : '';
+      return { title: s.current ? (globalThis.PlatformLanguage?.text("project-overview-3", "work_today", "Work underway") ?? "Work underway") : (globalThis.PlatformLanguage?.text("project-overview-3", "in_progress", "In progress") ?? "In progress"), sub, go: on.photos() ? go('camera', photoAction().icon, photoAction().label) : go('text', 'fa-comment-sms', (globalThis.PlatformLanguage?.text("project-overview-3", "message_customer", "Message the customer") ?? "Message the customer")) };
+    }
+    // done
+    const finished = s.lastWork ? ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "finished_on", "Finished {when}", v) ?? "Finished {when}", v))({ when: dayLabel(s.lastWork.end) }) : (globalThis.PlatformLanguage?.text("project-overview-3", "done_sub", "The work is finished.") ?? "The work is finished.");
+    if (m && !m.failed && m.base && m.remaining > 0) return { title: (globalThis.PlatformLanguage?.text("project-overview-3", "job_complete", "Job complete") ?? "Job complete"), sub: finished, go: m.due > 0 ? go('take-payment', 'fa-credit-card', (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment")) : go('new-invoice', 'fa-file-invoice', (globalThis.PlatformLanguage?.text("project-overview-3", "send_final_invoice", "Send the final invoice") ?? "Send the final invoice")) };
+    return { title: (globalThis.PlatformLanguage?.text("project-overview-3", "job_complete", "Job complete") ?? "Job complete"), sub: finished, go: on.agent() ? go('ask', 'fa-star', (globalThis.PlatformLanguage?.text("project-overview-3", "ask_review", "Ask for a review") ?? "Ask for a review"), { ask: ASK.done() }) : null };
+  }
+  function quick(st, taken = new Set()){
+    const list = {
+      lead: ['call', 'text', 'camera'],
+      sold: ['call', 'text', 'camera'],
+      scheduled: ['text', 'call', 'camera'],
+      working: ['text', 'call', hasTab('checklists') ? 'tab:checklists' : ''],
+      done: ['text', 'camera', on.money() ? 'new-invoice' : ''],
+      closed: ['text']
+    }[st.id] || [];
+    const meta = {
+      call: ['fa-phone', (globalThis.PlatformLanguage?.text("project-overview-3", "call", "Call") ?? "Call")],
+      text: ['fa-comment-sms', (globalThis.PlatformLanguage?.text("project-overview-3", "text", "Text") ?? "Text")],
+      camera: [photoAction().icon, photoAction().label],
+      'take-payment': ['fa-credit-card', (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment")],
+      'new-invoice': ['fa-file-invoice', (globalThis.PlatformLanguage?.text("project-overview-3", "new_invoice", "New invoice") ?? "New invoice")],
+      'tab:checklists': ['fa-list-check', (globalThis.PlatformLanguage?.text("project-overview-3", "checklists", "Checklists") ?? "Checklists")]
+    };
+    return list.filter((act) => act && meta[act] && !taken.has(act) && !(act === 'camera' && !on.photos()) && !((act === 'text' || act === 'call') && !on.comms() && !hasTab('comms')))
+      .map((act) => `<button type="button" class="po3-quick" data-po3-act="${esc(act)}" title="${esc(meta[act][1])}" aria-label="${esc(meta[act][1])}">${icon(meta[act][0])}</button>`).join('');
+  }
+
+  function heroHtml(st, n, taken){
+    const at = STEPS.indexOf(st.id);
+    const steps = STEPS.map((id, i) => {
+      const cls = st.id === 'closed' ? '' : i < at ? 'is-past' : i === at ? 'is-now' : '';
+      return `<li class="po3-step ${cls}"${i === at ? ' aria-current="step"' : ''}><span class="po3-dot">${icon(i < at ? 'fa-check' : STEP_ICONS[id])}</span><span class="po3-step-name">${esc(stepName(id))}</span></li>`;
+    }).join('');
+    let action = '';
+    if (n.lead) {
+      const loaded = state.data.scopes;
+      const templates = loaded?.ok ? array(loaded.value) : [];
+      const options = templates.length ? templates.map((tpl) => `<option value="${esc(tpl.id)}">${esc(first(tpl.name, tpl.id))}</option>`).join('')
+        : `<option value="">${esc(loaded ? (globalThis.PlatformLanguage?.text("project-overview-3", "lead_no_scopes", "No scopes are turned on") ?? "No scopes are turned on") : (globalThis.PlatformLanguage?.text("project-overview-3", "lead_loading", "Loading scopes…") ?? "Loading scopes…"))}</option>`;
+      action = `<span class="po3-lead"><select data-po3-lead-scope aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_scope", "Scope to start") ?? "Scope to start"))}"${templates.length ? '' : ' disabled'}>${options}</select><button type="button" class="po3-go" data-po3-act="lead-start"${templates.length ? '' : ' disabled'}>${icon('fa-play')}${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_start", "Start") ?? "Start"))}</button><button type="button" class="po3-link" data-po3-act="lead-lost">${esc((globalThis.PlatformLanguage?.text("project-overview-3", "lead_lost", "Not a lead") ?? "Not a lead"))}</button></span>`;
+    } else if (n.go) {
+      const g = n.go;
+      if (!(g.ask && !on.agent())) {
+        const attrs = g.ask ? `data-po3-ask="${esc(g.ask)}"` : g.tab ? `data-po3-tab="${esc(g.tab)}"` : `data-po3-act="${esc(g.act)}"`;
+        action = `<button type="button" class="po3-go" ${attrs}>${icon(g.icon)}<span>${esc(g.label)}</span></button>`;
+      }
+    }
+    const focus = st.focus;
+    const pos = focus ? scopePosition(focus) : null;
+    const scope = focus && clean(focus.stage_title) ? `<button type="button" class="po3-scope" data-po3-tab="${hasTab('materials') ? 'materials' : ''}"><b></b><span>${esc([first(focus.title), clean(focus.stage_title)].filter(Boolean).join(' · '))}${pos ? ` · ${pos.index + 1}/${pos.count}` : ''}</span></button>` : '';
+    const ask = on.agent() ? `<div class="po3-ask" data-po3-key="ask"><span class="po3-ask-mark" aria-hidden="true">${icon('fa-wand-magic-sparkles')}</span><span class="po3-working" role="status"><b></b>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "agent_working", "Agent is working…") ?? "Agent is working…"))}</span>${chips(st).map((c) => `<button type="button" class="po3-chip" data-po3-ask="${esc(c.ask)}" data-po3-key="chip-${esc(c.key)}">${esc(c.label)}</button>`).join('')}</div>` : '';
+    return `<section class="po3-hero${st.id === 'closed' ? ' is-closed' : ''}" data-po3-key="hero">
+      <ol class="po3-journey" data-po3-key="journey" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "journey", "Project progress") ?? "Project progress"))}">${steps}</ol>
+      <div class="po3-now" data-po3-key="now">
+        <div class="po3-now-text"><h2>${esc(n.title)}</h2>${n.sub ? `<p>${esc(n.sub)}</p>` : ''}${scope}</div>
+        <div class="po3-do">${action}${quick(st, taken)}</div>
+      </div>
+      ${ask}
+    </section>`;
+  }
+
+  // Only what needs someone today; at most two.
+  function alertsHtml(st){
+    const list = [];
+    const m = moneyFacts();
+    if (m && !m.failed && m.overdue.length) list.push({ key: 'overdue', level: 'bad', icon: 'fa-file-invoice-dollar', text: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "alert_overdue", "Invoice overdue · {amount}", v) ?? "Invoice overdue · {amount}", v))({ amount: money(m.overdue.reduce((sum, inv) => sum + (Number(inv.balance_due_cents ?? inv.total_cents) || 0), 0), m.currency) }), act: { act: 'take-payment', label: (globalThis.PlatformLanguage?.text("project-overview-3", "take_payment", "Take payment") ?? "Take payment") } });
+    const c = commsFacts();
+    if (c && !c.failed && c.waiting) list.push({ key: 'reply', level: 'warn', icon: 'fa-reply', text: ((v) => fill(globalThis.PlatformLanguage?.text("project-overview-3", "alert_reply", "{who} is waiting for a reply · {when}", v) ?? "{who} is waiting for a reply · {when}", v))({ who: c.who, when: agoLabel(c.last.created_at) }), act: hasTab('comms') ? { tab: 'comms', label: (globalThis.PlatformLanguage?.text("project-overview-3", "reply", "Reply") ?? "Reply") } : { act: 'text', label: (globalThis.PlatformLanguage?.text("project-overview-3", "reply", "Reply") ?? "Reply") } });
+    const f = materialFacts();
+    if (f && !f.failed && f.late.length && st.id !== 'done') list.push({ key: 'late', level: 'bad', icon: 'fa-truck', text: (globalThis.PlatformLanguage?.text("project-overview-3", "alert_late", "Material delivery is late") ?? "Material delivery is late"), act: { tab: 'materials', label: (globalThis.PlatformLanguage?.text("project-overview-3", "open", "Open") ?? "Open") } });
+    const k = checklistFacts();
+    if (k && !k.failed && k.unsigned.length && (st.id === 'working' || st.id === 'done')) list.push({ key: 'signoff', level: 'warn', icon: 'fa-signature', text: (globalThis.PlatformLanguage?.text("project-overview-3", "alert_signoff", "Checklist waiting for sign-off") ?? "Checklist waiting for sign-off"), act: { tab: 'checklists', label: (globalThis.PlatformLanguage?.text("project-overview-3", "sign", "Sign") ?? "Sign") } });
+    return list.slice(0, 2).map((a) => `<div class="po3-alert ${a.level}" data-po3-key="alert-${a.key}" role="status">${icon(a.icon)}<span>${esc(a.text)}</span>${a.act.tab ? `<button type="button" data-po3-tab="${esc(a.act.tab)}">${esc(a.act.label)}</button>` : `<button type="button" data-po3-act="${esc(a.act.act)}">${esc(a.act.label)}</button>`}</div>`).join('');
+  }
+
+  // The photos take the rest of the panel: the newest large, the others filling two rows beside it (fewer in a narrow
+  // window, see the CSS). With none yet, the whole area is one calm place to add them: the camera on a phone, a click
+  // or a drop of files elsewhere.
+  function showsPhotos(st){ return on.photos() && (st.id !== 'closed' || !!array(state.data.photos?.value).length); }
+  function photosHtml(st){
+    if (!showsPhotos(st)) return '';
+    const loaded = state.data.photos;
+    const list = loaded?.ok ? array(loaded.value) : [];
+    const tab = 'photos';
+    const add = photoAction();
+    const max = 7;
+    const shown = list.slice(0, max);
+    // The large photo takes two columns of both rows; the others pair up in columns. An odd one out stands tall.
+    const tallLast = shown.length > 1 && (shown.length - 1) % 2 === 1;
+    const tiles = shown.map((p, i) => {
+      const more = i === shown.length - 1 && list.length > shown.length;
+      const cls = i === 0 ? ' is-big' : tallLast && i === shown.length - 1 ? ' is-tall' : '';
+      return `<button type="button" class="po3-photo${cls}" data-po3-tab="${tab}" data-po3-key="ph-${esc(p.id || i)}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "photo", "Photo") ?? "Photo"))}"><img src="${esc(p.thumb)}" alt="" loading="lazy" decoding="async">${p.video ? `<span class="po3-play">${icon('fa-play')}</span>` : ''}${more ? `<em>+${list.length - shown.length + 1}</em>` : ''}</button>`;
+    }).join('');
+    const empty = loaded && !list.length
+      ? `<button type="button" class="po3-drop" data-po3-act="camera" data-po3-key="drop"><span class="po3-drop-pic">${icon(touchDevice() ? 'fa-camera' : 'fa-images')}</span><b>${esc(add.label)}</b>${touchDevice() ? '' : `<small>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "drop_photos", "or drop them here") ?? "or drop them here"))}</small>`}</button>`
+      : '';
+    return `<section class="po3-photos" data-po3-key="photos">
+      <div class="po3-photos-head"><button type="button" class="po3-title" data-po3-tab="${tab}">${icon('fa-images')}<span>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "photos", "Photos") ?? "Photos"))}</span>${list.length ? `<small>${list.length}</small>` : ''}</button>${list.length ? `<button type="button" class="po3-tile-act" data-po3-act="camera" data-po3-key="add">${icon(add.icon)}<span>${esc(add.label)}</span></button>` : ''}</div>
+      <div class="po3-gallery${loaded ? '' : ' is-loading'}" data-po3-key="gallery" data-po3-drop>${tiles}${empty}</div>
+    </section>`;
+  }
 
   let paintFrame = 0;
   function schedulePaint(){
     if (paintFrame || state.destroyed) return;
     paintFrame = requestAnimationFrame(() => { paintFrame = 0; paint(); });
   }
-
-  function attentionHtml(items){
-    if (!items.length) return `<div class="po3-allgood">${icon('fa-circle-check')}<span>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "all_clear", "Nothing needs attention right now.") ?? "Nothing needs attention right now."))}</span></div>`;
-    const order = { bad: 0, warn: 1, info: 2, good: 3 };
-    return `<div class="po3-rows">${items.sort((a, b) => (order[a.level] ?? 9) - (order[b.level] ?? 9)).slice(0, 6).map((item) => {
-      const action = item.action ? (item.action.tab
-        ? `<button type="button" class="po3-act" data-po3-tab="${esc(item.action.tab)}">${esc(item.action.label)}</button>`
-        : `<button type="button" class="po3-act" data-po3-act="${esc(item.action.act)}"${item.action.arg ? ` data-po3-arg="${esc(item.action.arg)}"` : ''}>${esc(item.action.label)}</button>`) : '';
-      const ask = item.ask && agentAvailable() ? `<button type="button" class="po3-act is-agent" data-po3-ask="${esc(item.ask)}" title="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent", "Ask the agent") ?? "Ask the agent"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_agent", "Ask the agent") ?? "Ask the agent"))}">${icon('fa-wand-magic-sparkles')}</button>` : '';
-      return `<div class="po3-row${item.control ? ' has-control' : ''}" data-po3-key="${esc(item.key)}">
-        <span class="po3-row-ico ${esc(item.level || '')}">${icon(item.ico || 'fa-circle-exclamation')}</span>
-        <span class="po3-row-main"><strong>${esc(item.title)}</strong>${item.sub ? `<span>${esc(item.sub)}</span>` : ''}${item.control || ''}</span>
-        <span class="po3-row-end">${action}${ask}</span>
-      </div>`;
-    }).join('')}</div>`;
-  }
-
-  function kpiHtml(kpi){
-    const bar = Number.isFinite(kpi.bar) ? `<span class="po3-kpi-bar"><span style="width:${Math.max(0, Math.min(100, kpi.bar))}%"></span></span>` : '';
-    const attrs = kpi.tab ? `data-po3-tab="${esc(kpi.tab)}"` : kpi.act ? `data-po3-act="${esc(kpi.act)}"` : '';
-    return `<button type="button" class="po3-kpi" ${attrs} data-po3-key="${esc(kpi.id)}"><span class="po3-kpi-label">${esc(kpi.label)}</span><span class="po3-kpi-value">${esc(kpi.value)}</span>${kpi.sub ? `<span class="po3-kpi-sub">${esc(kpi.sub)}</span>` : ''}${bar}</button>`;
-  }
-
-  function chipsFor(built){
-    const chips = [{ key: 'status', icon: 'fa-wand-magic-sparkles', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_status", "Where does this stand?") ?? "Where does this stand?"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_status", "Give me a short status of this project: where it stands, what happened last, and the next three things to do.") ?? "Give me a short status of this project: where it stands, what happened last, and the next three things to do.") }];
-    built.forEach((b) => array(b.chips).forEach((c) => chips.push(c)));
-    chips.push({ key: 'update', icon: 'fa-message', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_update", "Draft a customer update") ?? "Draft a customer update"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_update", "Draft a short update for the customer on this project. Show me the draft before sending anything.") ?? "Draft a short update for the customer on this project. Show me the draft before sending anything.") });
-    chips.push({ key: 'todo', icon: 'fa-list-check', label: (globalThis.PlatformLanguage?.text("project-overview-3", "chip_todos", "Make my to-dos") ?? "Make my to-dos"), ask: (globalThis.PlatformLanguage?.text("project-overview-3", "ask_todos", "Look at this project and suggest to-dos for what is still open. Ask me before creating them.") ?? "Look at this project and suggest to-dos for what is still open. Ask me before creating them.") });
-    return chips.slice(0, 6);
-  }
-
   function paint(){
     const root = state.root;
     if (!root?.isConnected || state.destroyed) return;
-    const top = root.querySelector('[data-po3-region="top"]');
-    const grid = root.querySelector('[data-po3-region="grid"]');
-    if (!top || !grid) return;
-    const built = areas.filter((a) => { try { return a.enabled(); } catch (_) { return false; } }).map((a) => { try { return a.build(); } catch (error) { console.warn('[gp507] area failed', a.id, error); return null; } }).filter(Boolean);
-    const attention = built.flatMap((b) => array(b.attention));
-    const kpis = built.flatMap((b) => [b.kpi, ...array(b.kpis)]).filter(Boolean).sort((a, b) => kpiOrder.indexOf(a.id) - kpiOrder.indexOf(b.id));
-    const chips = agentAvailable() ? chipsFor(built) : [];
-    const ask = agentAvailable() ? `<div class="po3-ask"><label class="po3-ask-box">${icon('fa-wand-magic-sparkles')}<input type="text" data-po3-ask-input placeholder="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_placeholder", "Ask the agent about this project, or tell it what to do…") ?? "Ask the agent about this project, or tell it what to do…"))}" aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "ask_label", "Ask the project agent") ?? "Ask the project agent"))}" enterkeyhint="send" autocomplete="off"><button type="button" class="po3-ask-send" data-po3-ask-send aria-label="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "send", "Send") ?? "Send"))}" title="${esc((globalThis.PlatformLanguage?.text("project-overview-3", "send", "Send") ?? "Send"))}">${icon('fa-arrow-up')}</button></label></div>` : '';
-    const chipHtml = chips.length ? `<div class="po3-chips" role="list"><span class="po3-working" data-po3-key="working" role="status"><span></span>${esc((globalThis.PlatformLanguage?.text("project-overview-3", "agent_working", "Agent is working…") ?? "Agent is working…"))}</span>${chips.map((c) => `<button type="button" role="listitem" class="po3-chip" data-po3-ask="${esc(c.ask)}" data-po3-key="${esc(c.key)}">${icon(c.icon)}${esc(c.label)}</button>`).join('')}</div>` : '';
-    const topHtml = `${ask}${chipHtml}${kpis.length ? `<div class="po3-kpis">${kpis.map(kpiHtml).join('')}</div>` : ''}`;
-    const attentionCard = cardHtml({ id: 'attention', span: 1, icon: 'fa-bell', title: (globalThis.PlatformLanguage?.text("project-overview-3", "needs_attention", "Needs attention") ?? "Needs attention"), count: attention.length ? String(attention.length) : '', ask: attention.length ? (globalThis.PlatformLanguage?.text("project-overview-3", "ask_attention", "Go through what needs attention on this project and tell me what to do first. Offer to do the parts you can.") ?? "Go through what needs attention on this project and tell me what to do first. Offer to do the parts you can.") : '', body: `<div class="po3-attn">${attentionHtml(attention)}</div>` });
-    const order = ['attention', ...cardOrder];
-    const cards = [attentionCard, ...built.map((b) => b.card).filter(Boolean).map(cardHtml)];
-    const byId = new Map(cards.map((html) => [html.match(/data-po3-card="([^"]+)"/)?.[1], html]));
-    const gridHtml = order.filter((id) => byId.has(id)).map((id) => byId.get(id)).join('') + [...byId.keys()].filter((id) => !order.includes(id)).map((id) => byId.get(id)).join('');
-    patch(top, 'top', topHtml);
-    patch(grid, 'grid', gridHtml);
+    const regions = {};
+    root.querySelectorAll('[data-po3-region]').forEach((node) => { regions[node.dataset.po3Region] = node; });
+    if (!regions.hero) return;
+    let st;
+    try { st = stage(); } catch (error) { console.warn('[po3] stage', error); return; }
+    // A stage that changed shows other things: read what it needs.
+    if (state.stageId !== st.id) { state.stageId = st.id; loadAll(); }
+    const safe = (fn) => { try { return fn(); } catch (error) { console.warn('[po3] draw', error); return ''; } };
+    // Each action is offered once: the big button, then a tile, then the round shortcuts.
+    const n = safe(() => now(st)) || { title: '' };
+    const primary = n.go ? (n.go.act || '') : '';
+    const tiles = safe(() => tilesFor(st)) || [];
+    tiles.forEach((t) => { t.actions = array(t.actions).filter((a) => !a.act || a.act !== primary); });
+    const taken = new Set([primary, ...tiles.flatMap((t) => array(t.actions).map((a) => a.act))].filter(Boolean));
+    if (showsPhotos(st)) taken.add('camera');
+    patch(regions.hero, 'hero', safe(() => heroHtml(st, n, taken)));
+    patch(regions.alerts, 'alerts', safe(() => alertsHtml(st)));
+    patch(regions.tiles, 'tiles', safe(() => tiles.map(tileHtml).join('')));
+    patch(regions.photos, 'photos', safe(() => photosHtml(st)));
   }
-  const kpiOrder = ['contract', 'balance', 'schedule', 'checklists', 'comms', 'photos'];
-  const cardOrder = ['photos', 'schedule', 'money', 'scope', 'checklists', 'docs', 'comms'];
 
-  // Patch a region only when what it shows changed; keyed by card and row so open things survive.
+  // Patch a region only when what it shows changed, keyed so open things survive.
   function patch(target, key, html){
-    if (state.drawn.get(key) === html) return;
+    if (!target || state.drawn.get(key) === html) return;
     state.drawn.set(key, html);
     const patchChildren = window.PlatformUI?.patchChildren;
-    const keep = (node) => node.matches?.('[data-po3-keep]');
-    if (patchChildren) patchChildren(target, html, { key: (node) => node.getAttribute?.('data-po3-card') || node.getAttribute?.('data-po3-key') || null, keep });
+    if (patchChildren) patchChildren(target, html, { key: (node) => node.getAttribute?.('data-po3-key') || null });
     else target.innerHTML = html;
   }
 
-  /* ---------- actions ---------- */
+  /* ---------- events ---------- */
 
   function onClick(event){
-    const target = event.target.closest?.('[data-po3-ask],[data-po3-act],[data-po3-tab],[data-po3-ask-send]');
-    if (!target || !state.root?.contains(target)) return;
-    if (target.hasAttribute('data-po3-ask-send')) { submitAsk(); return; }
-    if (target.hasAttribute('data-po3-ask')) { event.preventDefault(); askAgent(target.getAttribute('data-po3-ask')); return; }
+    const target = event.target.closest?.('[data-po3-ask],[data-po3-act],[data-po3-tab]');
+    if (!target || !state.root?.contains(target) || target.disabled) return;
+    if (target.hasAttribute('data-po3-ask')) { event.preventDefault(); void askAgent(target.getAttribute('data-po3-ask')); return; }
     if (target.hasAttribute('data-po3-act')) {
       const act = target.getAttribute('data-po3-act');
       if (act.startsWith('tab:')) { openTab(act.slice(4)); return; }
@@ -1077,48 +1192,110 @@
     const tab = target.getAttribute('data-po3-tab');
     if (tab) openTab(tab);
   }
-  function submitAsk(){
-    const input = state.root?.querySelector('[data-po3-ask-input]');
-    const text = clean(input?.value);
-    if (!text) { askAgent('', { send: false }); return; }
-    input.value = '';
-    askAgent(text);
-  }
-  function onKey(event){
-    if (event.key === 'Enter' && event.target.matches?.('[data-po3-ask-input]') && !event.isComposing) { event.preventDefault(); submitAsk(); }
-  }
 
-  /* ---------- lifecycle ---------- */
+  // Files dragged onto the photos area are added to the project's photos.
+  function dropZone(event){
+    const zone = event.target.closest?.('.po3-photos');
+    return zone && state.root?.contains(zone) && Array.from(event.dataTransfer?.types || []).includes('Files') ? zone : null;
+  }
+  function onDrag(event){
+    const zone = dropZone(event);
+    if (!zone) return;
+    event.preventDefault();
+    const gallery = zone.querySelector('.po3-gallery');
+    if (event.type === 'dragover') { if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; if (!gallery?.classList.contains('is-drop')) gallery?.classList.add('is-drop'); return; }
+    if (event.type === 'dragleave' && zone.contains(event.relatedTarget)) return;
+    gallery?.classList.remove('is-drop');
+    if (event.type === 'drop') void addPhotoFiles(event.dataTransfer?.files);
+  }
+  const DRAG_EVENTS = ['dragover', 'dragleave', 'drop'];
 
   function panelHtml(){
-    return `<div class="po3" data-project-overview-3 data-agent-open="false"><div class="po3-wrap"><div class="po3-top" data-po3-region="top"></div><div class="po3-grid" data-po3-region="grid"></div></div></div>`;
+    return `<div class="po3" data-project-overview-3 data-agent-open="false"><div class="po3-wrap"><div data-po3-region="hero"></div><div class="po3-alerts" data-po3-region="alerts"></div><div class="po3-tiles" data-po3-region="tiles"></div><div data-po3-region="photos"></div></div></div>`;
   }
 
-  // Data other apps announce: re-read that area and patch. While the tab is not on screen nothing is read; it
+  // Data other apps announce: re-read that kind and patch. While the tab is not on screen nothing is read; it
   // catches up when it is shown again.
-  const refreshEvents = [
-    ['fm:work:updated', ['materials', 'checklists', 'project']],
-    ['fm:projects:refresh', ['*']],
-    ['fm:project-modal:hydrated', ['*']],
-    ['fm:money:updated', ['money']],
-    ['fm:documents:refresh', ['docs']],
-    ['fm:calendar:refresh', ['project']],
-    ['fm:project-schedule:changed', ['project']],
-    ['fm:customer-calls:changed', ['comms']],
-    ['fm:projects:optimistic-update', []],
-    ['fm:project-photos-uploaded', []],
-    ['fm:project-media-upload-resolved', []]
+  const WINDOW_EVENTS = {
+    'fm:work:updated': ['plans', 'project', 'materials', 'checklists'],
+    'fm:projects:refresh': null,
+    'fm:project-modal:hydrated': null,
+    'fm:money:updated': ['money'],
+    'fm:documents:refresh': ['docs', 'money'],
+    'fm:calendar:refresh': ['project'],
+    'fm:project-schedule:changed': ['project'],
+    'fm:customer-calls:changed': ['comms'],
+    'fm:photos:changed': ['photos'],
+    'fm:project-media-upload-resolved': ['photos'],
+    'fm:projects:optimistic-update': []
+  };
+  const TOPICS = [
+    [/^work\./, ['plans', 'project']],
+    [/^platform\.media\./, ['photos']],
+    [/^platform\.project\./, ['project']],
+    [/^(materials|equipment)\./, ['materials', 'money']],
+    [/^payments\./, ['money']],
+    [/^documents\./, ['docs', 'money']],
+    [/^(workforce|crew|checklists?)\./, ['checklists']],
+    [/^(communication|communications|channels|messaging|comms)\./, ['comms']]
   ];
   function onScreen(){ return !!(state.root?.isConnected && state.root.getClientRects().length); }
+  // Gathers what changed for a moment, then reads only that.
+  function queue(kinds){
+    if (kinds === null) kinds = ['*'];
+    kinds.forEach((k) => state.dirty.add(k));
+    clearTimeout(state.refreshTimer);
+    state.refreshTimer = setTimeout(flush, 600);
+  }
+  function flush(){
+    state.refreshTimer = 0;
+    if (!state.root?.isConnected || state.destroyed) return;
+    if (!onScreen()) { state.stale = true; return; }
+    const all = state.dirty.has('*');
+    const kinds = [...state.dirty].filter((k) => k !== '*');
+    state.dirty.clear();
+    refresh(all ? null : kinds);
+  }
   function refresh(kinds = null){
     if (!state.root?.isConnected) return;
     state.refreshed = true;
     if (!onScreen()) { state.stale = true; return; }
-    loadAll(kinds);
+    const need = kinds || [...wanted(), 'project'];
+    loadAll(need.length ? need : null);
     schedulePaint();
   }
-  const onRefresh = (kinds) => () => refresh(kinds.includes('*') ? null : kinds);
-  const listeners = refreshEvents.map(([name, kinds]) => [name, onRefresh(kinds)]);
+  const windowListeners = Object.entries(WINDOW_EVENTS).map(([name, kinds]) => [name, (event) => {
+    const id = clean(event?.detail?.projectId || event?.detail?.project_id);
+    if (id && id !== projectId()) return;
+    if (kinds && !kinds.length) { schedulePaint(); return; }
+    queue(kinds);
+  }]);
+
+  function startWatching(){
+    if (state.listening) return;
+    state.listening = true;
+    windowListeners.forEach(([name, fn]) => window.addEventListener(name, fn));
+    // Updates ride the page's one realtime stream.
+    state.stopRealtime = window.PlatformRealtime?.subscribe?.(orgId(), '', (event) => {
+      const payload = event?.payload || {};
+      const id = clean(payload.project_id || payload.projectId || payload.context?.project_id);
+      if (!id || id !== projectId()) return;
+      const match = TOPICS.find(([pattern]) => pattern.test(clean(event.topic)));
+      if (match) queue(match[1]);
+    }, { onResync: () => queue(null) }) || null;
+    // A slow safety net while the tab is seen; PlatformAttention pauses it when nobody sees this window.
+    if (!state.poll) state.poll = window.PlatformAttention?.every ? window.PlatformAttention.every(120000, () => { if (onScreen()) queue(null); }) : null;
+  }
+  function stopWatching(){
+    if (state.listening) windowListeners.forEach(([name, fn]) => window.removeEventListener(name, fn));
+    state.listening = false;
+    try { state.stopRealtime?.(); } catch (_) {}
+    state.stopRealtime = null;
+    state.poll?.stop?.();
+    state.poll = null;
+    clearTimeout(state.refreshTimer);
+    state.refreshTimer = 0;
+  }
 
   function mount(context = {}){
     injectCss();
@@ -1130,25 +1307,20 @@
     let root = panel.querySelector('[data-project-overview-3]');
     if (!root) { panel.innerHTML = panelHtml(); root = panel.querySelector('[data-project-overview-3]'); }
     if (state.root !== root) {
+      state.root?.removeEventListener('click', onClick);
+      DRAG_EVENTS.forEach((name) => state.root?.removeEventListener(name, onDrag));
       state.root = root;
       state.drawn.clear();
       root.addEventListener('click', onClick);
-      root.addEventListener('keydown', onKey);
+      DRAG_EVENTS.forEach((name) => root.addEventListener(name, onDrag));
     }
     state.destroyed = false;
     const key = `${orgId()}:${projectId()}`;
-    if (key !== state.projectKey) { state.projectKey = key; state.data = {}; state.loads = {}; state.refreshed = false; state.drawn.clear(); }
-    if (!state.listening) {
-      state.listening = true;
-      listeners.forEach(([name, fn]) => window.addEventListener(name, fn));
-    }
-    if (!state.poll) {
-      // A quiet re-read while the window is seen; nothing runs while it is hidden (PlatformAttention).
-      const tick = () => { if (onScreen()) refresh(); };
-      state.poll = window.PlatformAttention?.every ? window.PlatformAttention.every(60000, tick) : null;
-    }
+    if (key !== state.projectKey) { state.projectKey = key; state.data = {}; state.loads = {}; state.refreshed = false; state.stageId = ''; state.drawn.clear(); }
+    startWatching();
     watchAgent();
-    state.stale = false;
+    // Back on screen after something changed while it was hidden: read it now.
+    if (state.stale) { state.stale = false; refresh(); }
     loadAll();
     paint();
     return api;
@@ -1156,7 +1328,8 @@
 
   function activate(context = {}){
     if (context.panelRoot || context.roots?.main || context.projectWorkspace || context.host) return mount(context);
-    state.stale = false;
+    watchAgent();
+    if (state.stale) { state.stale = false; refresh(); }
     loadAll();
     schedulePaint();
     return api;
@@ -1166,22 +1339,18 @@
     state.destroyed = true;
     if (paintFrame) cancelAnimationFrame(paintFrame);
     paintFrame = 0;
-    state.poll?.stop?.();
-    state.poll = null;
+    stopWatching();
     state.agentObserver?.observer.disconnect();
     state.agentObserver = null;
     state.turnObserver?.observer.disconnect();
     state.turnObserver = null;
-    if (state.listening) listeners.forEach(([name, fn]) => window.removeEventListener(name, fn));
-    state.listening = false;
     state.root?.removeEventListener('click', onClick);
-    state.root?.removeEventListener('keydown', onKey);
+    DRAG_EVENTS.forEach((name) => state.root?.removeEventListener(name, onDrag));
     state.root = null;
     state.drawn.clear();
   }
 
   const api = { mount, activate, reset(){}, destroy, unmount: destroy, refresh: () => refresh(), askAgent };
-
 
   runtime.registerApp({
     id: 'project.overview_3',

@@ -124,10 +124,10 @@
   // decides which of the other apps are read at all.
 
   const PHASES = [
-    { id:'lead', icon:'fa-user-plus', color:'#7c3aed', label: () => T('ph_lead', 'Lead') },
-    { id:'sold', icon:'fa-handshake', color:'#2563eb', label: () => T('ph_sold', 'Sold') },
-    { id:'work', icon:'fa-helmet-safety', color:'#ea580c', label: () => T('ph_work', 'In progress') },
-    { id:'done', icon:'fa-flag-checkered', color:'#16a34a', label: () => T('ph_done', 'Done') }
+    { id:'lead', icon:'fa-user-plus', color:'', label: () => T('ph_lead', 'Lead') },
+    { id:'sold', icon:'fa-handshake', color:'', label: () => T('ph_sold', 'Sold') },
+    { id:'work', icon:'fa-helmet-safety', color:'', label: () => T('ph_work', 'In progress') },
+    { id:'done', icon:'fa-flag-checkered', color:'', label: () => T('ph_done', 'Done') }
   ];
   const LOST_COLOR = '#98a2b3';
 
@@ -417,7 +417,7 @@
       const cls = index < reached ? 'done' : (index === reached ? (lostPhase ? 'stopped' : 'now') : 'next');
       const mark = cls === 'done' ? 'fa-check' : (cls === 'stopped' ? 'fa-xmark' : phase.icon);
       const date = cls === 'next' ? '' : dates[phase.id] || '';
-      return `<li class="po2-step is-${cls}" style="--c:${cls === 'stopped' ? LOST_COLOR : phase.color}" data-po2-key="step-${phase.id}"${cls === 'now' ? ' aria-current="step"' : ''}>
+      return `<li class="po2-step is-${cls}" ${cls === 'stopped' ? `style="--c:${LOST_COLOR}"` : ''} data-po2-key="step-${phase.id}"${cls === 'now' ? ' aria-current="step"' : ''}>
         <span class="po2-dot">${icon(mark)}</span>
         <span class="po2-step-label">${esc(phase.label())}${date ? `<small>${esc(date)}</small>` : ''}</span>
       </li>`;
@@ -455,7 +455,7 @@
       if (schedule.lastAppointment) return {
         icon:'fa-file-signature', title: T('next_send_proposal', 'Send a proposal'),
         sub: T('met_on', 'Met {when}', { when: inlineDay(schedule.lastAppointment.start) }),
-        primary: { act:'new-doc', label: T('new_document', 'New document'), icon:'fa-plus' }
+        primary: { act:'new-doc', label: T('new_proposal', 'New proposal'), icon:'fa-plus' }
       };
       return {
         about:'appointment', icon:'fa-calendar-plus', title: T('next_book_appointment', 'Book an appointment'),
@@ -476,7 +476,7 @@
       };
     }
     if (facts.phase === 'work') {
-      const camera = { act:'camera', label: T('camera', 'Camera'), icon:'fa-camera' };
+      const camera = { act:'camera', ...photoAction() };
       if (schedule.workToday) return {
         about:'work', icon:'fa-helmet-safety', title: T('next_on_site_today', 'On site today'),
         sub: [firstText(schedule.workToday.event.title), eventWho(schedule.workToday.event)].filter(Boolean).join(' · '), primary: camera
@@ -539,7 +539,7 @@
     const chips = state.agentOpen
       ? `<div class="po2-questions" data-po2-key="questions">${agentQuestions(facts).map((entry) => `<button type="button" class="po2-question" data-po2-act="ask" data-po2-key="q-${esc(entry.key)}" data-po2-prompt="${esc(entry.prompt)}">${icon('fa-wand-magic-sparkles')}<span>${esc(entry.label)}</span></button>`).join('')}</div>`
       : '';
-    return `<section class="po2-hero${next.tone ? ` is-${next.tone}` : ''}" style="--stage:${color}" data-po2-key="hero" data-po2-phase="${esc(facts.phase)}">
+    return `<section class="po2-hero${next.tone ? ` is-${next.tone}` : ''}" ${phase ? '' : `style="--stage:${color}"`} data-po2-key="hero" data-po2-phase="${esc(facts.phase)}">
       ${journey(facts)}
       <div class="po2-next" data-po2-key="next">
         <span class="po2-next-icon">${icon(next.icon)}</span>
@@ -620,13 +620,13 @@
     if (pending('money')) return tile({ key:'money', tone:'green', iconName:'fa-dollar-sign', label, loading:true });
     const cash = moneyFacts();
     if (!cash) return '';
-    if (cash.total <= 0) return tile({ key:'money', tone:'green', iconName:'fa-dollar-sign', label, act:'open', attrs:' data-po2-tab="money"', visual: ring(0, '#16a34a', icon('fa-dollar-sign')), value: esc(T('no_price', 'No price yet')), sub: '' });
+    if (cash.total <= 0) return tile({ key:'money', tone:'green', iconName:'fa-dollar-sign', label, act:'open', attrs:' data-po2-tab="money"', visual: ring(0, 'var(--primary,#d93025)', icon('fa-dollar-sign')), value: esc(T('no_price', 'No price yet')), sub: '' });
     const fraction = cash.collected / cash.total;
     const paid = cash.remaining <= 0;
     return tile({
       key:'money', tone:'green', iconName:'fa-dollar-sign', label,
       act: !paid && facts.phase === 'done' ? 'money' : 'open', attrs: !paid && facts.phase === 'done' ? ' data-po2-view="take_payment"' : ' data-po2-tab="money"',
-      visual: ring(fraction, '#16a34a', `${Math.round(fraction * 100)}%`),
+      visual: ring(fraction, 'var(--primary,#d93025)', `${Math.round(fraction * 100)}%`),
       value: esc(money(cash.total, cash.currency)),
       sub: paid ? `<span class="po2-good">${esc(T('paid_in_full', 'Paid in full'))}</span>` : esc(T('to_collect', '{amount} to collect', { amount: money(cash.remaining, cash.currency) }))
     });
@@ -647,7 +647,7 @@
       : (!ordered ? T('not_ordered', 'Not ordered') : (tracking === 'delivered' ? T('n_delivered', '{n} of {total} delivered', { n: count, total }) : T('n_ordered', '{n} of {total} ordered', { n: count, total })));
     return tile({
       key:'materials', tone:'amber', iconName:'fa-boxes-stacked', label, act:'open', attrs:' data-po2-tab="materials"',
-      visual: ring(count / total, '#ea580c', all ? icon('fa-check') : `${count}/${total}`),
+      visual: ring(count / total, 'var(--primary,#d93025)', all ? icon('fa-check') : `${count}/${total}`),
       value: esc(value),
       sub: !ordered ? `<span class="po2-warn">${esc(T('tap_to_order', 'Tap to order'))}</span>` : ''
     });
@@ -660,7 +660,7 @@
     if (!total) return facts.phase === 'done' ? '' : tile({ key:'checklists', tone:'teal', iconName:'fa-list-check', label, act:'open', attrs:' data-po2-tab="checklists"', visual:`<span class="po2-badge-icon is-empty">${icon('fa-plus')}</span>`, value: esc(T('none_yet', 'None yet')), sub: '' });
     return tile({
       key:'checklists', tone:'teal', iconName:'fa-list-check', label, act:'open', attrs:' data-po2-tab="checklists"',
-      visual: ring(done / total, '#0d9488', done >= total ? icon('fa-check') : `${Math.round((done / total) * 100)}%`),
+      visual: ring(done / total, 'var(--primary,#d93025)', done >= total ? icon('fa-check') : `${Math.round((done / total) * 100)}%`),
       value: esc(done >= total ? T('all_done', 'All done') : T('n_of_total', '{n} of {total}', { n: done, total })),
       sub: done >= total ? '' : esc(T('n_left', '{n} left', { n: total - done }))
     });
@@ -679,8 +679,8 @@
     const extra = photos.length - shown.length;
     const thumbs = shown.map((photo, index) => `<button type="button" class="po2-photo" data-po2-act="open" data-po2-tab="photos" data-po2-key="ph-${esc(photo.id || index)}" title="${esc(photo.label || label)}"><img src="${esc(photo.thumb)}" alt="${esc(photo.label)}" loading="lazy" decoding="async">${photo.video ? `<span class="po2-photo-video">${icon('fa-play')}</span>` : ''}${index === shown.length - 1 && extra > 0 ? `<span class="po2-photo-more">+${extra}</span>` : ''}</button>`).join('');
     return `<section class="po2-photos${big ? ' is-big' : ''}" data-po2-key="photos" aria-label="${esc(label)}">
-      <div class="po2-mosaic" data-count="${shown.length}" data-po2-key="mosaic">${thumbs}${shown.length === 1 ? `<button type="button" class="po2-photo-add" data-po2-act="camera">${icon('fa-camera')}<span>${esc(T('add_photos', 'Add photos'))}</span></button>` : ''}</div>
-      ${shown.length > 1 ? `<button type="button" class="po2-photo-cam" data-po2-act="camera" title="${esc(T('camera', 'Camera'))}" aria-label="${esc(T('camera', 'Camera'))}">${icon('fa-camera')}</button>` : ''}
+      <div class="po2-mosaic" data-count="${shown.length}" data-po2-key="mosaic">${thumbs}${shown.length === 1 ? `<button type="button" class="po2-photo-add" data-po2-act="camera" data-po2-drop>${icon(photoAction().icon)}<span>${esc(T('add_photos', 'Add photos'))}</span></button>` : ''}</div>
+      ${shown.length > 1 ? `<button type="button" class="po2-photo-cam" data-po2-act="camera" title="${esc(photoAction().label)}" aria-label="${esc(photoAction().label)}">${icon(photoAction().icon)}</button>` : ''}
     </section>`;
   }
 
@@ -688,10 +688,12 @@
   function photoTile(facts){
     if (state.off.photos || pending('photos') || array(state.data.photos).length || !['lead', 'work'].includes(facts.phase)) return '';
     return tile({
-      key:'photos', tone:'slate', iconName:'fa-images', label: T('photos', 'Photos'), act:'camera',
-      visual:`<span class="po2-badge-icon is-camera">${icon('fa-camera')}</span>`,
-      value: esc(facts.phase === 'work' ? T('take_progress_photos', 'Progress photos') : T('take_photos', 'Take photos')),
-      sub: esc(T('none_yet', 'None yet'))
+      key:'photos', tone:'slate', iconName:'fa-images', label: T('photos', 'Photos'), act:'camera', attrs: touchDevice() ? '' : ' data-po2-drop',
+      visual:`<span class="po2-badge-icon is-camera">${icon(photoAction().icon)}</span>`,
+      value: esc(touchDevice()
+        ? (facts.phase === 'work' ? T('take_progress_photos', 'Progress photos') : T('take_photos', 'Take photos'))
+        : T('add_photos', 'Add photos')),
+      sub: esc(touchDevice() ? T('none_yet', 'None yet') : T('drop_photos', 'Drop photos here, or click to choose'))
     });
   }
 
@@ -787,7 +789,50 @@
     if (send && !send.disabled) send.click();
   }
 
+  // A desktop has no camera to take photos with (GP-503): there the photo buttons add files instead.
+  function touchDevice(){ return !!window.matchMedia?.('(pointer: coarse)')?.matches; }
+  function photoAction(){
+    return touchDevice()
+      ? { icon:'fa-camera', label: T('camera', 'Camera') }
+      : { icon:'fa-cloud-arrow-up', label: T('add_photos', 'Add photos') };
+  }
+  function uploadPhotos(fileList){
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const tab = window.Portal?.ProjectPhotosTab;
+    if (typeof tab?.invoke !== 'function') { openTab('photos'); return; }
+    Promise.resolve(tab.invoke('addPhotoFiles', [files])).catch((error) => toast(T('upload_failed', 'Those photos could not be added'), clean(error?.message), false));
+  }
+  function pickPhotos(){
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/*,video/*';
+    input.addEventListener('change', () => uploadPhotos(input.files), { once:true });
+    input.click();
+  }
+  function hasFiles(event){ return [...(event.dataTransfer?.types || [])].includes('Files'); }
+  function onDragOver(event){
+    const zone = event.target?.closest?.('[data-po2-drop]');
+    if (!zone || !hasFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    zone.classList.add('is-over');
+  }
+  function onDragLeave(event){
+    const zone = event.target?.closest?.('[data-po2-drop]');
+    if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove('is-over');
+  }
+  function onDrop(event){
+    const zone = event.target?.closest?.('[data-po2-drop]');
+    if (!zone || !hasFiles(event)) return;
+    event.preventDefault();
+    zone.classList.remove('is-over');
+    uploadPhotos(event.dataTransfer.files);
+  }
+
   async function camera(){
+    if (!touchDevice()) return pickPhotos();
     try { window.FirstMateCamera?.prestart?.(); } catch (_) {}
     const open = window.Portal?.modules?.request?.openCamera;
     if (typeof open === 'function') return open();
@@ -807,10 +852,13 @@
     window.Portal?.navigation?.push?.({ projectTab:'money', moneyView:view }, { ownedKeys:['projectTab', 'moneyView'] });
   }
 
+  // A proposal, not any document (GP-503): with one proposal template it starts at once; with several the person
+  // picks among the proposals only. Done with it, they come back here.
   async function newDocument(){
     openTab('docs');
     const docs = await whenReady('docs', () => (typeof window.Portal?.ProjectDocsTab?.openNewDocument === 'function' ? window.Portal.ProjectDocsTab : null));
-    docs?.openNewDocument?.();
+    const opened = await Promise.resolve(docs?.openNewDocument?.({ document_type:'proposal', choose:true }, { onFinish: () => openTab('overview_2') })).catch(() => false);
+    if (!opened) toast(T('proposal_failed', 'The proposal could not be started'), T('open_docs', 'Open Docs to create it.'), false);
   }
 
   function openDocument(id){
@@ -949,11 +997,11 @@
   // Styles (one sheet per document)
 
   const CSS_TEXT = `
-.po2{container-type:inline-size;container-name:po2;box-sizing:border-box;height:100%;overflow:auto;overscroll-behavior:contain;background:#fff;color:#101828;padding:18px 20px 32px;font-size:14px;line-height:1.35;-webkit-font-smoothing:antialiased}
+.po2{--p:var(--primary,#d93025);--pt:var(--primary-readable,var(--p));--stage:var(--p);--c:var(--p);container-type:inline-size;container-name:po2;box-sizing:border-box;height:100%;overflow:auto;overscroll-behavior:contain;background:#fff;color:#101828;padding:18px 20px 32px;font-size:14px;line-height:1.35;-webkit-font-smoothing:antialiased}
 :where(.po2) *{box-sizing:border-box}
 :where(.po2) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;box-shadow:none;min-height:0;text-transform:none;letter-spacing:normal}
-:where(.po2) button:focus-visible{outline:2px solid var(--stage,#2563eb);outline-offset:2px}
-.po2-body{display:flex;flex-direction:column;gap:16px;max-width:1100px;margin:0 auto}
+:where(.po2) button:focus-visible{outline:2px solid var(--stage);outline-offset:2px}
+.po2-body{display:flex;flex-direction:column;gap:16px;max-width:1100px;min-height:100%;margin:0 auto}
 .po2-hero{position:relative;border-radius:20px;padding:22px 22px 18px;background:linear-gradient(135deg,color-mix(in srgb,var(--stage) 13%,#fff) 0%,color-mix(in srgb,var(--stage) 4%,#fff) 60%,#fff 100%);border:1px solid color-mix(in srgb,var(--stage) 16%,#fff)}
 .po2-journey{display:flex;list-style:none;margin:0 0 20px;padding:0}
 .po2-step{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center}
@@ -970,7 +1018,7 @@
 .po2-step.is-done .po2-step-label{color:#344054}
 .po2-step-label small{font-size:11.5px;font-weight:500;color:#98a2b3}
 .po2-next{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
-.po2-next-icon{flex:none;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;background:color-mix(in srgb,var(--stage) 12%,#fff);color:var(--stage)}
+.po2-next-icon{flex:none;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;background:color-mix(in srgb,var(--stage) 12%,#fff);color:var(--pt)}
 .po2-hero.is-attention .po2-next-icon{background:#fff4e5;color:#e47b00}
 .po2-next-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .po2-next-text strong{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -979,21 +1027,15 @@
 .po2-primary{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:12px;background:var(--stage);color:#fff;font-weight:700;font-size:14px;white-space:nowrap;transition:filter .15s,transform .15s}
 .po2-primary:hover{filter:brightness(.94)}
 .po2-primary:active{transform:scale(.98)}
-.po2-spark{width:42px;height:42px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#7c3aed;background:#f4f0ff;transition:background .15s}
-.po2-spark:hover,.po2-spark.is-on{background:#ebe4ff}
+.po2-spark{width:42px;height:42px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:var(--pt);background:color-mix(in srgb,var(--p) 10%,#fff);transition:background .15s}
+.po2-spark:hover,.po2-spark.is-on{background:color-mix(in srgb,var(--p) 18%,#fff)}
 .po2-questions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.po2-question{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:17px;background:#fff;border:1px solid #e9e3ff;color:#5b21b6;font-size:13px;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.po2-question i{font-size:11px;color:#8b5cf6}
-.po2-question:hover{background:#f7f4ff;border-color:#c4b5fd}
+.po2-question{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:17px;background:#fff;border:1px solid color-mix(in srgb,var(--p) 22%,#fff);color:var(--pt);font-size:13px;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.po2-question i{font-size:11px;color:var(--p)}
+.po2-question:hover{background:color-mix(in srgb,var(--p) 6%,#fff);border-color:color-mix(in srgb,var(--p) 45%,#fff)}
 .po2-tiles{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px}
-.po2-tile{--tc:#2563eb;--tb:#eff6ff;display:flex;flex-direction:column;gap:12px;min-width:0;min-height:132px;padding:14px 16px 16px;border-radius:18px;background:var(--tb);transition:transform .15s,box-shadow .15s}
-button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 16%,transparent)}
-.po2-tone-blue{--tc:#2563eb;--tb:#eff5ff}
-.po2-tone-green{--tc:#16a34a;--tb:#edfbf2}
-.po2-tone-amber{--tc:#ea580c;--tb:#fff5eb}
-.po2-tone-violet{--tc:#7c3aed;--tb:#f5f1ff}
-.po2-tone-teal{--tc:#0d9488;--tb:#ebfaf8}
-.po2-tone-slate{--tc:#344054;--tb:#f2f4f7}
+.po2-tile{--tc:var(--pt);--tb:color-mix(in srgb,var(--p) 7%,#fff);display:flex;flex-direction:column;gap:12px;min-width:0;min-height:132px;padding:14px 16px 16px;border-radius:18px;background:var(--tb);transition:transform .15s,box-shadow .15s}
+button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix(in srgb,var(--p) 18%,transparent)}
 .po2-tile-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--tc);text-transform:uppercase;letter-spacing:.05em}
 .po2-tile-label i{font-size:12px}
 .po2-tile-body{display:flex;align-items:center;gap:14px;min-width:0;flex:1}
@@ -1003,14 +1045,14 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-good{color:#067647;font-weight:600}
 .po2-warn{color:#c4320a;font-weight:600}
 .po2-cal{flex:none;width:58px;height:62px;border-radius:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.1)}
-.po2-cal small{display:block;height:18px;line-height:18px;text-align:center;background:var(--tc);color:#fff;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.po2-cal small{display:block;height:18px;line-height:18px;text-align:center;background:var(--p);color:#fff;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
 .po2-cal strong{flex:1;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#101828}
-.po2-cal.is-empty small{background:color-mix(in srgb,var(--tc) 35%,#fff)}
+.po2-cal.is-empty small{background:color-mix(in srgb,var(--p) 35%,#fff)}
 .po2-cal.is-empty strong{font-size:16px;color:var(--tc)}
 .po2-ring{position:relative;flex:none;width:62px;height:62px}
 .po2-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .po2-ring circle{fill:none;stroke-width:7}
-.po2-ring-track{stroke:#fff}
+.po2-ring-track{stroke:color-mix(in srgb,var(--p) 14%,#fff)}
 .po2-ring-fill{stroke:var(--rc);stroke-linecap:round;transition:stroke-dasharray .5s ease}
 .po2-ring-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;letter-spacing:-.02em;font-weight:800;color:var(--rc)}
 .po2-badge-icon{position:relative;flex:none;width:56px;height:62px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--tc);box-shadow:0 1px 3px rgba(16,24,40,.1)}
@@ -1019,28 +1061,46 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-badge-icon.is-wait em{background:#f79009}
 .po2-badge-icon.is-bad em{background:#f04438}
 .po2-badge-icon.is-draft em{background:#98a2b3}
-.po2-badge-icon.is-camera{background:#101828;color:#fff;font-size:22px}
-.po2-badge-icon.is-empty{box-shadow:none;border:2px dashed color-mix(in srgb,var(--tc) 40%,#fff);background:transparent;font-size:18px}
+.po2-badge-icon.is-camera{background:var(--p);color:#fff;font-size:22px;box-shadow:0 6px 16px color-mix(in srgb,var(--p) 30%,transparent)}
+.po2-badge-icon.is-empty{box-shadow:none;border:2px dashed color-mix(in srgb,var(--p) 40%,#fff);background:transparent;font-size:18px}
 .po2-photos{position:relative;min-width:0}
 .po2-mosaic{--h:200px;display:grid;gap:8px;height:var(--h);grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
 .po2-photos.is-big .po2-mosaic{--h:320px}
 .po2-mosaic[data-count="1"],.po2-photos.is-big .po2-mosaic[data-count="1"]{--h:220px;grid-template-columns:2fr 1fr}
 .po2-mosaic[data-count="2"]{grid-template-columns:1fr 1fr}
-.po2-photo-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed #d0d5dd;border-radius:14px;color:#475467;font-weight:600;transition:border-color .15s,color .15s}
-.po2-photo-add i{font-size:22px;color:#344054}
-.po2-photo-add:hover{border-color:#98a2b3;color:#101828}
+.po2-photo-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed color-mix(in srgb,var(--p) 35%,#fff);border-radius:14px;color:var(--pt);background:color-mix(in srgb,var(--p) 4%,#fff);font-weight:600;transition:border-color .15s,color .15s}
+.po2-photo-add i{font-size:22px;color:var(--p)}
+.po2-photo-add:hover{border-color:var(--p)}
 .po2-mosaic[data-count="3"]{grid-template-columns:2fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr))}
 .po2-mosaic[data-count="5"]{grid-template-columns:2fr 1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr))}
 .po2-mosaic[data-count="3"]>:first-child,.po2-mosaic[data-count="5"]>:first-child{grid-row:span 2}
-.po2-photo{position:relative;display:block;min-height:0;border-radius:14px;overflow:hidden;background:#f2f4f7}
+.po2-photo{position:relative;display:block;min-height:0;border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--p) 6%,#f2f4f7)}
 .po2-photo img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
 .po2-photo:hover img{transform:scale(1.03)}
 .po2-photo.is-skel{background:linear-gradient(90deg,#f2f4f7,#eaecf0,#f2f4f7);background-size:200% 100%;animation:po2-shimmer 1.2s ease-in-out infinite}
-.po2-photo-cam{position:absolute;left:14px;bottom:14px;width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;background:rgba(16,24,40,.72);box-shadow:0 4px 14px rgba(16,24,40,.3);transition:transform .15s,background .15s}
-.po2-photo-cam:hover{background:#101828;transform:scale(1.05)}
+.po2-photo-cam{position:absolute;left:14px;bottom:14px;width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;background:var(--p);box-shadow:0 4px 14px rgba(16,24,40,.3);transition:transform .15s,background .15s}
+.po2-photo-cam:hover{background:var(--primary-dark,var(--p));transform:scale(1.05)}
 .po2-photo-video{position:absolute;left:8px;bottom:8px;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center}
 .po2-photo-more{position:absolute;inset:0;background:rgba(16,24,40,.5);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
+.po2-body>.po2-tiles:last-child{flex:1 1 auto;grid-auto-rows:minmax(0,1fr);max-height:400px}
+.po2-body>.po2-tiles:last-child .po2-tile{min-height:220px}
+.po2-body>.po2-tiles:last-child .po2-tile-body{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px}
+.po2-body>.po2-tiles:last-child .po2-tile-text{align-items:center;max-width:100%}
+.po2-body>.po2-tiles:last-child .po2-tile-text strong{font-size:22px}
+.po2-body>.po2-tiles:last-child .po2-tile-text small{font-size:14px}
+.po2-body>.po2-tiles:last-child .po2-cal{width:84px;height:90px;border-radius:16px}
+.po2-body>.po2-tiles:last-child .po2-cal small{height:24px;line-height:24px;font-size:12px}
+.po2-body>.po2-tiles:last-child .po2-cal strong{font-size:36px}
+.po2-body>.po2-tiles:last-child .po2-cal.is-empty strong{font-size:24px}
+.po2-body>.po2-tiles:last-child .po2-ring{width:96px;height:96px}
+.po2-body>.po2-tiles:last-child .po2-ring-center{font-size:18px}
+.po2-body>.po2-tiles:last-child .po2-badge-icon{width:84px;height:90px;border-radius:16px;font-size:34px}
+.po2-body>.po2-tiles:last-child .po2-badge-icon em{width:30px;height:30px;font-size:13px}
+.po2-body>.po2-photos:last-child{flex:1 1 auto;display:flex;flex-direction:column}
+.po2-body>.po2-photos:last-child .po2-mosaic{flex:1 1 auto;height:auto;min-height:var(--h);max-height:560px}
 .po2-tile.is-loading{cursor:default}
+.po2-tile[data-po2-drop],.po2-photo-add[data-po2-drop]{outline:2px dashed color-mix(in srgb,var(--p) 35%,transparent);outline-offset:-8px;transition:outline-color .15s,background .15s}
+.po2-tile[data-po2-drop].is-over,.po2-photo-add[data-po2-drop].is-over{outline-color:var(--p);background:color-mix(in srgb,var(--p) 14%,#fff)}
 .po2-skel{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(255,255,255,.7),rgba(255,255,255,1),rgba(255,255,255,.7));background-size:200% 100%;animation:po2-shimmer 1.2s ease-in-out infinite}
 .po2-skel.short{width:55%}
 @keyframes po2-shimmer{to{background-position:-200% 0}}
@@ -1071,6 +1131,8 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
   .po2-next-icon{width:40px;height:40px;font-size:16px;border-radius:12px}
   .po2-next-text strong{font-size:16px}
   .po2-tile{min-height:0;padding:12px;gap:10px;border-radius:16px}
+  .po2-body>.po2-tiles:last-child{flex:none}
+  .po2-body>.po2-tiles:last-child .po2-tile{min-height:170px}
   .po2-tile-body{flex-direction:column;align-items:flex-start;gap:10px}
   .po2-tile-text strong{font-size:16px;white-space:normal}
   .po2-cal,.po2-badge-icon{width:50px;height:54px}
@@ -1110,10 +1172,16 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
       if (!mine) { root.innerHTML = panelHtml(); mine = root.querySelector('[data-project-overview-2]'); }
       if (state.root !== mine) {
         state.root?.removeEventListener('click', onClick);
+        state.root?.removeEventListener('dragover', onDragOver);
+        state.root?.removeEventListener('dragleave', onDragLeave);
+        state.root?.removeEventListener('drop', onDrop);
         state.root = mine;
         state.body = mine.querySelector('.po2-body');
         state.lastHtml = '';
         mine.addEventListener('click', onClick);
+        mine.addEventListener('dragover', onDragOver);
+        mine.addEventListener('dragleave', onDragLeave);
+        mine.addEventListener('drop', onDrop);
       }
     }
   }
@@ -1170,6 +1238,9 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
     deactivate();
     stopWatching();
     state.root?.removeEventListener('click', onClick);
+    state.root?.removeEventListener('dragover', onDragOver);
+    state.root?.removeEventListener('dragleave', onDragLeave);
+    state.root?.removeEventListener('drop', onDrop);
     state.generation += 1;
     Object.assign(state, { root:null, body:null, host:null, context:null, projectId:'', orgId:'', phase:'', data:{}, off:{}, loading:{}, lastHtml:'', agentOpen:false, loadedAt:0 });
     state.dirty.clear();
