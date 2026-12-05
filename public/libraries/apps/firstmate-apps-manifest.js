@@ -429,7 +429,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
-      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261204-gp479')]
+      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261205-gp549')]
     },
     {
       id: 'portal.training',
