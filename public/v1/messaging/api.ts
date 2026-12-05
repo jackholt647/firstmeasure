@@ -60,7 +60,7 @@ import {
   type SmsComplianceProfile
 } from "./storage.js";
 import { refreshParentMessageStatus, startSmsDeliveryWorker, stopSmsDeliveryWorker } from "./delivery_worker.js";
-import { acceptTelnyxWebhook, isTelnyxWebhookPublicKeyValid, verifyTelnyxWebhook } from "./telnyx_webhooks.js";
+import { isTelnyxWebhookPublicKeyValid, startTelnyxWebhookInbox, storeTelnyxWebhook, verifyTelnyxWebhook } from "./telnyx_webhooks.js";
 
 const objectBodySchema = z.object({}).passthrough();
 const LIVE_MODE = () => env.communicationsDeliveryMode === "live";
@@ -1485,6 +1485,7 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: false, error: "internal_error", message: "An unexpected error occurred." });
   });
 
+  startTelnyxWebhookInbox();
   await app.register(async (webhookApp) => {
     webhookApp.removeContentTypeParser("application/json");
     webhookApp.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: 512 * 1024 }, (_request, body, done) => done(null, body));
@@ -1509,7 +1510,9 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
       const query = asObject(request.query);
       const deliveryId = cleanText(query.delivery_id);
       const correlatedDeliveryId = verifyTelnyxDeliveryWebhookToken(deliveryId, cleanText(query.delivery_token)) ? deliveryId : "";
-      const result = await acceptTelnyxWebhook(body, correlatedDeliveryId);
+      // Stored, then answered: the event is processed from its stored row (platform/webhook_inbox.ts),
+      // by the platform worker in a cluster and by this process otherwise.
+      const result = await storeTelnyxWebhook(body, correlatedDeliveryId);
       return { ok: true, ...result };
     });
   });

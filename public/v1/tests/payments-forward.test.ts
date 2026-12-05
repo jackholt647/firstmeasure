@@ -216,12 +216,17 @@ test("forward webhook verifies, routes by account id, stores events idempotently
     forward: { business_id: "biz_hook_1", application_id: "app_hook_1", account_id: "acct_hook_1" }
   }, { skipFlag: true });
 
-  const post = async (body: string, headers: Record<string, string>) => await (app.inject as any)({
-    method: "POST",
-    url: "/v1/payments/webhooks/forward",
-    payload: body,
-    headers: { "content-type": "application/json", ...headers }
-  });
+  const post = async (body: string, headers: Record<string, string>) => {
+    const response = await (app.inject as any)({
+      method: "POST",
+      url: "/v1/payments/webhooks/forward",
+      payload: body,
+      headers: { "content-type": "application/json", ...headers }
+    });
+    // The route stores the event and answers; processing is the inbox drain (the worker's task in a cluster).
+    await (await import("../payments/webhooks_forward.js")).drainForwardWebhookInbox();
+    return response;
+  };
   const signedHeaders = (id: string, body: string) => {
     const timestamp = String(Math.floor(Date.now() / 1000));
     return { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": signWebhook(id, timestamp, body) };

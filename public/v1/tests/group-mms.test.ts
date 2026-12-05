@@ -121,7 +121,10 @@ test("oversized signed incoming groups remain readable and private replies canno
     const raw = JSON.stringify({ data: { id: eventId, event_type: "message.received", occurred_at: new Date().toISOString(), payload: { id: eventId, direction: "inbound", type: "MMS", messaging_profile_id: `profile-${c.orgId}`, from: { phone_number: sender }, to: [{ phone_number: number }], cc: [...phones.filter(phone => phone !== sender).reverse(), number, number], text, media: [{ url: "https://example.test/large-group.png", content_type: "image/png" }] } } });
     const timestamp = String(Math.floor(Date.now() / 1000));
     const response = await app.inject({ method: "POST", url: "/v1/messaging/webhooks/telnyx", payload: raw, headers: { "content-type": "application/json", "telnyx-timestamp": timestamp, "telnyx-signature-ed25519": sign(null, Buffer.from(`${timestamp}|${raw}`), keys.privateKey).toString("base64") } });
-    assert.equal(response.statusCode, 200, response.body); assert.notEqual(response.json().orphaned, true, response.body);
+    assert.equal(response.statusCode, 200, response.body);
+    // The route stores and answers; the inbox drain processes. A failed event keeps its error on the stored row.
+    await (await import("../messaging/telnyx_webhooks.js")).drainTelnyxWebhookInbox();
+    assert.equal(String((await store.getCommunicationsDatabase().prepare("SELECT processing_error FROM communication_webhook_events WHERE event_id = ?").get(eventId))?.processing_error || ""), "", response.body);
     return response.json();
   };
   try {
@@ -187,8 +190,11 @@ test("group MMS sends one provider request, handles early per-recipient webhooks
     const signature = sign(null, Buffer.from(`${timestamp}|${raw}`), keys.privateKey).toString("base64");
     const response = await app.inject({ method: "POST", url, payload: raw, headers: { "content-type": "application/json", "telnyx-timestamp": timestamp, "telnyx-signature-ed25519": signature } });
     assert.equal(response.statusCode, 200, response.body);
-    if (response.json().orphaned) callbackError = String((await store.getCommunicationsDatabase().prepare("SELECT processing_error FROM communication_webhook_events WHERE event_id = ?").get(`group-event-${event}`))?.processing_error);
-    assert.notEqual(response.json().orphaned, true, callbackError);
+    // The route stores and answers; the inbox drain processes. A failed event keeps its error on the stored row.
+    await (await import("../messaging/telnyx_webhooks.js")).drainTelnyxWebhookInbox();
+    const failure = String((await store.getCommunicationsDatabase().prepare("SELECT processing_error FROM communication_webhook_events WHERE event_id = ?").get(`group-event-${event}`))?.processing_error || "");
+    if (failure) callbackError = failure;
+    assert.equal(failure, "", callbackError);
     return { raw, timestamp, signature, result: response.json() };
   };
   try {

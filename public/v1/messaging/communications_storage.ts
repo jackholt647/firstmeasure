@@ -1135,17 +1135,38 @@ export async function createWebhookInboxEvent(input: CommunicationsJson) {
   return { created: result.changes === 1 };
 }
 
-export async function markWebhookInboxEventProcessed(provider: string, eventId: string, error = "") {
+/** Options a provider's inbox uses: how long a claim is held, and after how many failed attempts a row is left alone. */
+export type WebhookInboxClaimOptions = { leaseMs?: number; maxAttempts?: number };
+
+function webhookInboxLimits(options: WebhookInboxClaimOptions = {}) {
+  return {
+    leaseMs: Math.max(1_000, Number(options.leaseMs) || 60_000),
+    maxAttempts: Math.max(1, Math.floor(Number(options.maxAttempts) || 20))
+  };
+}
+
+/**
+ * Finish a claimed inbox row. No error: processed. An error: left pending with attempts, the error and a
+ * backoff, or, with `terminal`, closed with the error kept (a failure no retry can fix). `clearPayload`
+ * empties the stored payload once the row is closed; the row stays as the duplicate marker.
+ */
+export async function markWebhookInboxEventProcessed(provider: string, eventId: string, error = "", options: { terminal?: boolean; clearPayload?: boolean } = {}) {
   return (await getCommunicationsDatabase().transaction(async () => {
   const db = getCommunicationsDatabase();
   const message = cleanText(error);
+  const payload = options.clearPayload ? ", payload_json = '{}'" : "";
   if (!message) {
-    (await db.prepare("UPDATE communication_webhook_events SET processed_at = ?, processing_error = '', next_attempt_at = NULL, processing_started_at = NULL, processor_id = '' WHERE provider = ? AND event_id = ?")
+    (await db.prepare(`UPDATE communication_webhook_events SET processed_at = ?, processing_error = '', next_attempt_at = NULL, processing_started_at = NULL, processor_id = ''${payload} WHERE provider = ? AND event_id = ?`)
       .run(nowIso(), provider, eventId));
     return;
   }
   const row = asObject((await db.prepare("SELECT attempts FROM communication_webhook_events WHERE provider = ? AND event_id = ?").get(provider, eventId)));
   const attempts = Number(row.attempts || 0) + 1;
+  if (options.terminal) {
+    (await db.prepare(`UPDATE communication_webhook_events SET processed_at = ?, processing_error = ?, attempts = ?, next_attempt_at = NULL, processing_started_at = NULL, processor_id = ''${payload} WHERE provider = ? AND event_id = ?`)
+      .run(nowIso(), message, attempts, provider, eventId));
+    return;
+  }
   const delayMs = Math.min(60 * 60_000, 5_000 * (2 ** Math.min(8, attempts - 1)));
   (await db.prepare("UPDATE communication_webhook_events SET processed_at = NULL, processing_error = ?, attempts = ?, next_attempt_at = ?, processing_started_at = NULL, processor_id = '' WHERE provider = ? AND event_id = ?")
     .run(message, attempts, new Date(Date.now() + delayMs).toISOString(), provider, eventId));
@@ -1153,32 +1174,50 @@ export async function markWebhookInboxEventProcessed(provider: string, eventId: 
   }, `@webhook:${provider}:${eventId}`));
 }
 
-export async function listPendingWebhookInboxEvents(provider: string, limit = 25) {
+/** Rows waiting to be processed: never claimed, due for another attempt, or claimed by a processor that stopped. */
+export async function listPendingWebhookInboxEvents(provider: string, limit = 25, options: WebhookInboxClaimOptions = {}) {
   const now = nowIso();
-  const staleLease = new Date(Date.now() - 60_000).toISOString();
+  const limits = webhookInboxLimits(options);
+  const staleLease = new Date(Date.now() - limits.leaseMs).toISOString();
   return (await getCommunicationsDatabase().prepare(`SELECT * FROM communication_webhook_events
-    WHERE provider = ? AND processed_at IS NULL AND attempts < 20
+    WHERE provider = ? AND processed_at IS NULL AND attempts < ?
       AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
       AND (processing_started_at IS NULL OR processing_started_at <= ?)
     ORDER BY COALESCE(next_attempt_at, created_at) ASC LIMIT ?`)
-    .all(provider, now, staleLease, Math.max(1, Math.min(100, limit)))).map((row) => {
+    .all(provider, limits.maxAttempts, now, staleLease, Math.max(1, Math.min(100, limit)))).map((row) => {
       const value = asObject(row);
       return { ...value, payload: parseJson(value.payload_json) };
     });
 }
 
-export async function claimWebhookInboxEvent(provider: string, eventId: string, processorId: string) {
+/** One statement, so only one processor gets the row; the claim lapses after the lease if that processor stops. */
+export async function claimWebhookInboxEvent(provider: string, eventId: string, processorId: string, options: WebhookInboxClaimOptions = {}) {
   const db = getCommunicationsDatabase();
   const now = nowIso();
-  const staleLease = new Date(Date.now() - 60_000).toISOString();
+  const limits = webhookInboxLimits(options);
+  const staleLease = new Date(Date.now() - limits.leaseMs).toISOString();
   const result = (await db.prepare(`UPDATE communication_webhook_events SET processing_started_at = ?, processor_id = ?
-    WHERE provider = ? AND event_id = ? AND processed_at IS NULL AND attempts < 20
+    WHERE provider = ? AND event_id = ? AND processed_at IS NULL AND attempts < ?
       AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
       AND (processing_started_at IS NULL OR processing_started_at <= ?)`)
-    .run(now, processorId, provider, eventId, now, staleLease));
+    .run(now, processorId, provider, eventId, limits.maxAttempts, now, staleLease));
   if (!result.changes) return null;
   const value = asObject((await db.prepare("SELECT * FROM communication_webhook_events WHERE provider = ? AND event_id = ?").get(provider, eventId)));
   return { ...value, payload: parseJson(value.payload_json) };
+}
+
+export async function readWebhookInboxEvent(provider: string, eventId: string) {
+  const row = (await getCommunicationsDatabase().prepare("SELECT * FROM communication_webhook_events WHERE provider = ? AND event_id = ?").get(provider, eventId));
+  if (!row) return null;
+  const value = asObject(row);
+  return { ...value, payload: parseJson(value.payload_json) };
+}
+
+/** The provider sent an unfinished event again: make it due now, with its attempts counted from zero. */
+export async function requeueWebhookInboxEvent(provider: string, eventId: string) {
+  const result = (await getCommunicationsDatabase().prepare(`UPDATE communication_webhook_events SET attempts = 0, next_attempt_at = NULL
+    WHERE provider = ? AND event_id = ? AND processed_at IS NULL`).run(provider, eventId));
+  return result.changes === 1;
 }
 
 export async function listWebhookInboxEventsForObject(provider: string, providerObjectId: string) {

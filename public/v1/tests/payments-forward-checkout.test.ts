@@ -256,16 +256,19 @@ async function register(client: ReturnType<typeof createSessionClient>, options:
   return { orgId, accountId, projectId };
 }
 
-function signedWebhook(body: any, id: string, headerPrefix: "svix" | "webhook" = "svix") {
+async function signedWebhook(body: any, id: string, headerPrefix: "svix" | "webhook" = "svix") {
   const text = JSON.stringify(body);
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = `v1,${createHmac("sha256", WEBHOOK_SECRET_BYTES).update(`${id}.${timestamp}.${text}`).digest("base64")}`;
-  return (app.inject as any)({
+  const response = await (app.inject as any)({
     method: "POST",
     url: "/v1/payments/webhooks/forward",
     payload: text,
     headers: { "content-type": "application/json", [`${headerPrefix}-id`]: id, [`${headerPrefix}-timestamp`]: timestamp, [`${headerPrefix}-signature`]: signature }
   });
+  // The route stores the event and answers; processing is the inbox drain (the worker's task in a cluster).
+  await (await import("../payments/webhooks_forward.js")).drainForwardWebhookInbox();
+  return response;
 }
 
 async function projectPayments(client: ReturnType<typeof createSessionClient>, orgId: string, projectId: string) {
