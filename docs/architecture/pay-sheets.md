@@ -84,6 +84,21 @@ nothing recorded is none of it (zero), not missing, once any part of that
 partition was recorded on the job: a 6/12 roof has no squares over 12/12. With
 no part recorded at all, the breakdown was never made and the input is missing.
 
+**Waste and rounding.** A work order reads roof squares the way the materials
+do (`labor/quantities.ts`). The organization's setting is `labor.quantities` in
+its measurement defaults (Settings › Reports): `waste` is added to every amount
+measured in roof squares (the whole roof or a part, such as steep squares), and
+`rounding` rounds each piece-rate quantity read from the measurements. The
+industry default is the roof's own waste (`roof`: the measurement report's when
+it prints one, else the organization's roof waste from hips, valleys and pitch,
+the same figure the shingles take) and every such quantity rounded up to a whole
+unit, a whole square. `projectPayContext` reads both and the roof's waste into
+the context (`quantities`); without it a sheet reads measurements exactly. A
+sheet may set its own `waste` on a measurement input (a length too) and its own
+`rounding` on an entry. A number typed for the job, a material count and a field
+are paid as they are. A generated line carries `waste_percent` and, when rounding
+changed it, `exact_quantity`, and says so in its description.
+
 **Instead of each other, or on top.** A sheet pays more for steep squares one of
 two ways, which come to the same money. One rate for each pitch range: lines
 whose inputs are parts that add up to the whole (every pitch band once) each pay
