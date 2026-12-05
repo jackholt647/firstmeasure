@@ -49,7 +49,8 @@ for itself.
   someone whose Today time clock is also on, the New button is their time
   clock (Clock in; Clock out with the shift's time, and under it, always in
   view, a thinner Take a break or Back from break; no menu). It is only in the
-  left column, never on the phone's top bar (GP-566). Every field role turns it on; anyone
+  left column, never on the phone's top bar (GP-566); a press draws the new
+  state at once, animated, and leaves the phone's drawer open. Every field role turns it on; anyone
   whose time clock is off keeps New. `libraries/time-clock-button` draws it
   over the portal's New button and clocks through `CrewAPI.me.clock`, the same
   path as Today's card; both follow `fm:crew:time-updated`. Run

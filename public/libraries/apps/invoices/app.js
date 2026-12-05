@@ -92,7 +92,7 @@
       .inv-shell *{box-sizing:border-box}
       .inv-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px 0}
       .inv-heading{display:flex;align-items:center;gap:11px;min-width:0}
-      .inv-heading>i{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:var(--primary,#d93025);color:#fff}
+      .inv-heading>i{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .inv-heading h1{margin:0;font-size:26px;line-height:36px;font-weight:1000;letter-spacing:-.3px}
       .inv-mobile-title{display:none}
       .inv-embedded .inv-heading{display:none}

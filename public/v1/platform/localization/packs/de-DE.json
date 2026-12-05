@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Projekte werden geladen …",
     "m_3d87fe0f297c41": "Diesem Kontakt sind noch keine Projekte zugeordnet.",
     "m_27136d1254783a": "Projekt öffnen",
-    "m_9ed0a85dcdfd8e": "Neuen Kontakt erstellen"
+    "m_9ed0a85dcdfd8e": "Neuen Kontakt erstellen",
+    "contacts_sort_recent": "Letzte Aktivität",
+    "contacts_sort_a_z": "A bis Z",
+    "contacts_sort_z_a": "Z bis A",
+    "contacts_sort_newest": "Neueste zuerst",
+    "contacts_sort_oldest": "Älteste zuerst",
+    "contacts_sort_most": "Meiste zuerst",
+    "contacts_sort_fewest": "Wenigste zuerst",
+    "contacts_sort_summary": {
+      "message": "Sortierung: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Sortieren nach",
+    "contacts_sort_order": "Reihenfolge",
+    "contacts_sort_title": "Kontakte sortieren",
+    "contacts_import_history_title": "Importverlauf",
+    "contacts_settings_title": "Kontakteinstellungen"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Prüfen",
@@ -8377,7 +8393,39 @@
     "pitch_notation_degrees": "Grad (26,6°)",
     "rp_section_units": "Einheiten",
     "rp_section_units_sub": "Wie neue Berichte Maße angeben.",
-    "rp_tip_pitch_notation": "Steigung auf 12 (6/12), wie Dachdecker in den USA sie angeben, oder Grad (26,6°), wie es Dachdecker anderswo tun. Bereits bestellte Berichte behalten ihre Angabe."
+    "rp_tip_pitch_notation": "Steigung auf 12 (6/12), wie Dachdecker in den USA sie angeben, oder Grad (26,6°), wie es Dachdecker anderswo tun. Bereits bestellte Berichte behalten ihre Angabe.",
+    "contacts_tab_import": "Import",
+    "contacts_tab_history": "Verlauf",
+    "contacts_tab_settings": "Einstellungen",
+    "contacts_reading_file": "Datei wird gelesen…",
+    "contacts_drop_file": "Kontaktdatei hier ablegen oder auswählen",
+    "contacts_remap": "Zuordnung anwenden",
+    "contacts_import_photos": "Profilfotos importieren",
+    "contacts_import_photos_help": "Eingebettete vCard-Fotos und zugeordnete HTTPS-Foto-URLs werden der Mediathek jedes Kontakts hinzugefügt. Fehler bei Fotos werden gesondert gemeldet.",
+    "contacts_history_empty": "Noch keine Importe.",
+    "contacts_tags_heading": "Tags",
+    "contacts_tags_help": {
+      "message": "Tags, die Kontakten zugeordnet werden können. Wird ein Tag hier entfernt, bleibt es an Kontakten, die es haben. Das integrierte Tag {v0} folgt dem Kontakttyp; umbenennen unter Terminologie.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Tag hinzufügen",
+    "contacts_tag_name": "Tag-Name",
+    "contacts_tag_available": "Verfügbar",
+    "contacts_tag_remove": {
+      "message": "Tag {v0} entfernen",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Entfernen",
+    "contacts_tags_none": "Noch keine Tags.",
+    "contacts_preferences_heading": "Einstellungen",
+    "contacts_pref_time_zones": "Zeitzone jedes Kontakts erfassen",
+    "contacts_pref_time_zones_hint": "Fügt dem Kontakteditor ein Zeitzonenfeld hinzu.",
+    "contacts_pref_auto_attach": "Kontakte mit gleicher E-Mail oder Telefonnummer wiederverwenden",
+    "contacts_pref_auto_attach_hint": "Ein neuer Lead oder Kontakt mit bekannter E-Mail oder Telefonnummer verwendet diesen Kontakt, statt einen weiteren anzulegen.",
+    "contacts_settings_save": "Speichern",
+    "contacts_settings_title": "Kontakteinstellungen",
+    "contacts_settings_saved": "Gespeichert.",
+    "contacts_tag_new": "Neues Tag"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Arbeit hinzufügen",

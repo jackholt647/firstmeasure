@@ -23,12 +23,13 @@ const PORTAL_STUB = `
     navigation:{ read:() => ({ ...window.__route }), push(){}, replace(){}, backOrClose(){}, registerHandler(){ return () => {}; }, registerSchema(){} }
   };
   const people = ['Alexis Holloway','Avery Kelly','Blair Pruitt','Cameron Price'];
-  const contacts = people.map((name, index) => ({ id:'contact_' + index, name, email:name.toLowerCase().replace(' ', '.') + '.1170@example.com', phone:'513-555-11' + (70 + index) }));
+  const contacts = people.map((name, index) => ({ id:'contact_' + index, name, email:name.toLowerCase().replace(' ', '.') + '.1170@example.com', phone:'(513) 555-11' + (70 + index), ...(index === 1 ? { profile_media_id:'media_photo' } : {}) }));
   const documents = [];
   people.forEach((name, index) => { for (let n = 0; n < index + 1; n += 1) documents.push({ id:'project_' + index + '_' + n, data:{ title:name.split(' ')[1] + ' — Roof replacement ' + n, address:(417 + n) + ' McAlpin Avenue, Cincinnati, OH 45220', contacts:[{ id:'contact_' + index }] } }); });
   window.PlatformAPI = {
     projects:{ list:async () => ({ documents }) },
-    contacts:{ listAll:async () => contacts, settings:async () => ({ settings:{ tags:[] } }) }
+    contacts:{ listAll:async () => contacts, settings:async () => ({ settings:{ tags:[] } }) },
+    media:{ thumbnailUrl:(org, id, size) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + (size || 800) + '" height="' + (size || 800) + '"><rect width="100%" height="100%" fill="#d93025"/></svg>') }
   };`;
 
 async function open(browser, view, panelWidth){
@@ -93,6 +94,45 @@ test('desktop tiles: two columns at the reporter width, projects as a short list
     assert.ok(tiles.columns >= 2, `at least two columns (got ${tiles.columns})`);
     assert.deepEqual(tiles.rows, [1, 2, 3, 3], 'up to three entries, no empty placeholders');
     assert.match(tiles.more, /2 more/);
+    // GP-571: one avatar (the profile photo when there is one, never a second big picture) and the whole phone number.
+    const faces = await page.evaluate(() => [...document.querySelectorAll('.ct-card')].map((card) => {
+      const phone = card.querySelector('.ct-card-phone'), avatar = card.querySelector('.ct-avatar').getBoundingClientRect();
+      return { images: card.querySelectorAll('img').length, photo: !!card.querySelector('img.ct-avatar-photo'), avatar: Math.round(avatar.width), phoneCut: phone.scrollWidth > phone.clientWidth || phone.getBoundingClientRect().right > card.getBoundingClientRect().right };
+    }));
+    assert.deepEqual(faces.map((face) => face.images), [0, 1, 0, 0], 'only the avatar is a picture');
+    assert.equal(faces[1].photo, true, 'the profile photo is the avatar');
+    for (const face of faces) { assert.ok(face.avatar >= 44, `avatar ${face.avatar}px`); assert.equal(face.phoneCut, false, 'the phone number is not cut off'); }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// GP-568: sorting is one icon (no "Manage view" words) that opens Sort by and Order side by side; a choice applies
+// at once, keeps the menu open, is remembered, and a click outside closes the menu.
+test('desktop sort menu: one icon, sort by and order side by side, applied at once', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors } = await open(browser, 'list', 1400);
+    const names = () => page.evaluate(() => [...document.querySelectorAll('.ct-table-row .ct-list-contact strong')].map((node) => node.textContent.trim()));
+    const toggle = await page.evaluate(() => { const summary = document.querySelector('[data-ct-manage] > summary'); return { text: summary.innerText.trim(), label: summary.getAttribute('aria-label') }; });
+    assert.deepEqual(toggle, { text: '', label: 'Sort: Name, A to Z' });
+    await page.click('[data-ct-manage] > summary');
+    const columns = await page.evaluate(() => [...document.querySelectorAll('.ct-sort-col')].map((col) => ({ top: Math.round(col.getBoundingClientRect().top), options: [...col.querySelectorAll('.ct-sort-option')].map((o) => o.textContent.trim()) })));
+    assert.deepEqual(columns.map((col) => col.options), [['Name', 'Recent activity', 'Project count'], ['A to Z', 'Z to A']]);
+    assert.equal(columns[0].top, columns[1].top, 'the two columns sit side by side');
+
+    await page.click('[data-ct-sort=projects]');
+    assert.deepEqual(await names(), ['Cameron Price', 'Blair Pruitt', 'Avery Kelly', 'Alexis Holloway'], 'project count starts with the most');
+    assert.equal(await page.evaluate(() => document.querySelector('[data-ct-manage]').open), true, 'the menu stays open');
+    await page.click('[data-ct-sort-dir=asc]');
+    assert.deepEqual(await names(), ['Alexis Holloway', 'Avery Kelly', 'Blair Pruitt', 'Cameron Price']);
+    await page.click('[data-ct-sort=name]');
+    await page.click('[data-ct-sort-dir=desc]');
+    assert.deepEqual(await names(), ['Cameron Price', 'Blair Pruitt', 'Avery Kelly', 'Alexis Holloway']);
+    const stored = await page.evaluate(() => [localStorage.getItem('fm_contacts_sort_v1'), localStorage.getItem('fm_contacts_sort_dir_v1'), document.querySelector('[data-ct-manage] > summary').getAttribute('aria-label')]);
+    assert.deepEqual(stored, ['name', 'desc', 'Sort: Name, Z to A']);
+
+    await page.mouse.click(700, 600);
+    assert.equal(await page.evaluate(() => document.querySelector('[data-ct-manage]').open), false, 'a click outside closes it');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

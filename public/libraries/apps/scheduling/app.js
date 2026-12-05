@@ -1301,23 +1301,38 @@
       && (view !== 'appointment_schedule' || routingViewEnabled());
   }
   /* GP-354: the layout follows the app's own width, not the window's: the
-   * docked assistant narrows the tab without resizing the window. The width
-   * is that of .dash-body (the dock pushes it, or the tab, aside), and is
+   * docked assistant narrows the tab without resizing the window. It is
    * written to <html> as data-dash-width tokens that the CSS reads beside
    * its window @media rules. Thresholds match the old window widths with the
    * collapsed sidebar: 1320 -> 1250 (compact), 1100 -> 1030 (narrow), and
-   * 720 is the phone layout. */
+   * 720 is the phone layout.
+   * GP-570: the width is the tab's own, less the docked column's place
+   * beside it (PlatformAssistant.dock.column), never .dash-body's: what the
+   * dock pushes aside depends on the layout drawn (and slides), so measuring
+   * it flipped desktop -> phone -> desktop without end. */
   const APP_WIDTHS = [['compact', 1250], ['narrow', 1030], ['phone', 720]];
   function measureAppWidth(){
     if (!rootEl?.isConnected) return 0;
-    const body = rootEl.querySelector(':scope > .dash-shell > .dash-body');
-    const width = body ? body.getBoundingClientRect().width : rootEl.clientWidth - (parseFloat(getComputedStyle(rootEl).paddingLeft) || 0) - (parseFloat(getComputedStyle(rootEl).paddingRight) || 0);
+    const style = getComputedStyle(rootEl);
+    const inner = rootEl.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    if (!(inner > 0)) return 0;
+    const box = rootEl.getBoundingClientRect();
+    let left = box.left + rootEl.clientLeft + (parseFloat(style.paddingLeft) || 0);
+    let right = left + inner;
+    // The column's footprint over the tab (none when it pushed the whole tab aside or floats over a map).
+    const column = window.PlatformAssistant?.dock?.column?.(rootEl);
+    if (column && !column.floating) {
+      if (column.side === 'left') left = Math.max(left, column.right + column.gap);
+      else right = Math.min(right, column.left - column.gap);
+    }
+    const width = right - left;
     return width > 0 ? Math.round(width) : 0;
   }
   function syncAppWidth(){
     const width = measureAppWidth();
     if (width) appWidth = width;
-    if (!rootEl) return;
+    // A hidden instance (Crew's Schedule while Scheduling shows, GP-564) leaves the page's tokens alone.
+    if (!rootEl || !width) return;
     // On the page root: the event editor and other popovers live in <body>.
     const tokens = APP_WIDTHS.filter(([, max]) => appWidth && appWidth <= max).map(([token]) => token).join(' ');
     if (document.documentElement.getAttribute('data-dash-width') !== tokens) document.documentElement.setAttribute('data-dash-width', tokens);
@@ -1326,21 +1341,22 @@
   }
   function watchAppWidth(){
     if (typeof ResizeObserver !== 'function' || !rootEl) return;
-    // Measured a frame later, once the docked assistant has pushed the new
-    // markup aside (it re-places itself after every redraw).
-    if (!appWidthObserver) appWidthObserver = new ResizeObserver(() => {
-      cancelAnimationFrame(watchAppWidth.frame);
-      watchAppWidth.frame = requestAnimationFrame(() => {
-        const before = appWidth;
-        syncAppWidth();
-        if (appWidth !== before) onLayoutResize();
-      });
-    });
+    if (!appWidthObserver) appWidthObserver = new ResizeObserver(appWidthChanged);
     appWidthObserver.disconnect();
     appWidthObserver.observe(rootEl);
-    const body = rootEl.querySelector(':scope > .dash-shell > .dash-body');
-    if (body) appWidthObserver.observe(body);
   }
+  // Measured a frame later; a new width that keeps the same layout draws nothing again.
+  function appWidthChanged(){
+    cancelAnimationFrame(watchAppWidth.frame);
+    watchAppWidth.frame = requestAnimationFrame(() => {
+      if (!rootEl) return;
+      const before = appWidth;
+      syncAppWidth();
+      if (appWidth !== before) onLayoutResize();
+    });
+  }
+  // The docked assistant came, went, moved or changed width: the room the tab has changed with no resize of it.
+  window.addEventListener('fm:assistant:dock-column', appWidthChanged);
   function isMobileScheduleLayout(){
     if (window.matchMedia?.('(max-width: 720px)').matches === true) return true;
     return !!appWidth && appWidth <= 720;
@@ -11506,6 +11522,7 @@
       years: mobileYearChoices(),
       trailingHtml: mobileToolbarExtras,
       attributes: {
+        root:'data-app-header',
         viewMenu:'data-mobile-view-menu',
         view:'data-dash-view',
         monthMenu:'data-mobile-month-menu',
@@ -11519,7 +11536,7 @@
     // schedule styles are on the page (they install with the first calendar
     // render in this same pass), so it never flashes as unstyled buttons.
     const mobileToolbarReady = isMobileScheduleLayout() && (document.getElementById('platform_schedule_view_css') || (dataLoaded && schedulingConfig));
-    const mobileToolbarMarkup = isMobileScheduleLayout() ? (mobileToolbarReady ? mobileToolbar : '<div class="dash-mobile-toolbar-placeholder" aria-hidden="true"></div>') : '';
+    const mobileToolbarMarkup = isMobileScheduleLayout() ? (mobileToolbarReady ? mobileToolbar : '<div class="dash-mobile-toolbar-placeholder" data-app-header aria-hidden="true"></div>') : '';
     // Links can carry a person/lead-source/city filter (scheduleGroup +
     // scheduleResource). Its controls are hidden, so show what is applied
     // and let it be cleared.

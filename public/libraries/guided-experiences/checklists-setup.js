@@ -50,7 +50,7 @@ const css = `
 .gxk-tag i{font-size:10px;color:#98a2b3}
 .gxk-list{border:1px solid #e4e7ec;border-radius:16px;background:#fff;overflow:hidden}
 .gxk-list-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #f2f4f7}
-.gxk-list-head .gxk-icon{width:36px;height:36px;border-radius:11px;background:var(--primary,#d93025);color:#fff;font-size:15px}
+.gxk-list-head .gxk-icon{width:36px;height:36px;border-radius:11px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:15px}
 .gxk-list-name{flex:1;min-width:0}
 .gxk-list-name strong{display:block;font-size:15px;font-weight:750;line-height:1.3}
 .gxk-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}

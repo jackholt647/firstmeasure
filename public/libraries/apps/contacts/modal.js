@@ -1308,12 +1308,14 @@
         location:'overview',
         showSave:false,
         flat:true,
-        excludePaths:['profile_photo','secondary_phone','primary_phone_label','secondary_phone_label','relationships.employer','relationships.spouse','relationships.other'],
+        excludePaths:CONTACT_WINDOW_FIELDS,
         fieldClass:'fm-contact-field',
         inputClass:'fm-contact-input'
       });
     }
   }
+  // Fields the window edits with its own controls (the photo, phones, relationships), not in the custom field editor.
+  const CONTACT_WINDOW_FIELDS=['profile_photo','secondary_phone','primary_phone_label','secondary_phone_label','relationships.employer','relationships.spouse','relationships.other'];
   function scheduleAutosave(){
     revision++;clearTimeout(saveTimer);setMeta(cleanText(state.contact.name)?'Saving…':'Add a name to save automatically');
     saveTimer=setTimeout(()=>void flushAutosave(),550);
@@ -1712,7 +1714,10 @@
     }
     const customFieldMount = $('#fmContactCustomFields');
     if (customFieldMount && window.FirstMateCustomFields?.editorValues) {
-      const validation = window.FirstMateCustomFields.validateEditor?.(customFieldMount, contact, 'contact');
+      // Only the fields the editor shows are checked here, read for this organization (GP-567: a hidden field failing
+      // its check stopped every save, so an uploaded profile photo was gone after a refresh).
+      const shown = window.FirstMateCustomFields.fieldsFor?.('contact', contact, { orgId:orgId(), location:'overview' })?.filter(field=>!CONTACT_WINDOW_FIELDS.includes(field.path));
+      const validation = window.FirstMateCustomFields.validateEditor?.(customFieldMount, contact, 'contact', shown);
       if (validation && !validation.valid) {
         setMeta(validation.first?.message || 'Please check the custom fields.');
         revealDetails();

@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "プロジェクトを読み込み中...",
     "m_3d87fe0f297c41": "この連絡先に紐づくプロジェクトはまだありません。",
     "m_27136d1254783a": "プロジェクトを開く",
-    "m_9ed0a85dcdfd8e": "新しい連絡先"
+    "m_9ed0a85dcdfd8e": "新しい連絡先",
+    "contacts_sort_recent": "最近のアクティビティ",
+    "contacts_sort_a_z": "A→Z",
+    "contacts_sort_z_a": "Z→A",
+    "contacts_sort_newest": "新しい順",
+    "contacts_sort_oldest": "古い順",
+    "contacts_sort_most": "多い順",
+    "contacts_sort_fewest": "少ない順",
+    "contacts_sort_summary": {
+      "message": "並べ替え: {v0}、{v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "並べ替え基準",
+    "contacts_sort_order": "順序",
+    "contacts_sort_title": "連絡先を並べ替え",
+    "contacts_import_history_title": "インポート履歴",
+    "contacts_settings_title": "連絡先の設定"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "確認",
@@ -8393,7 +8409,39 @@
     "pitch_notation_degrees": "度 (26.6°)",
     "rp_section_units": "単位",
     "rp_section_units_sub": "新しいレポートでの寸法の表記方法。",
-    "rp_tip_pitch_notation": "米国の屋根職人が使う12に対する立ち上がり (6/12)、またはその他の地域で使われる度 (26.6°)。すでに注文済みのレポートは元の表記のままです。"
+    "rp_tip_pitch_notation": "米国の屋根職人が使う12に対する立ち上がり (6/12)、またはその他の地域で使われる度 (26.6°)。すでに注文済みのレポートは元の表記のままです。",
+    "contacts_tab_import": "インポート",
+    "contacts_tab_history": "履歴",
+    "contacts_tab_settings": "設定",
+    "contacts_reading_file": "ファイルを読み込み中…",
+    "contacts_drop_file": "連絡先ファイルをここにドロップするか選択してください",
+    "contacts_remap": "マッピングを適用",
+    "contacts_import_photos": "プロフィール写真をインポート",
+    "contacts_import_photos_help": "vCard に埋め込まれた写真とマッピングされた HTTPS 写真 URL は、各連絡先のメディアライブラリに追加されます。写真のエラーは別途報告されます。",
+    "contacts_history_empty": "インポートはまだありません。",
+    "contacts_tags_heading": "タグ",
+    "contacts_tags_help": {
+      "message": "連絡先に付けられるタグです。ここでタグを削除しても、そのタグが付いた連絡先には残ります。組み込みの {v0} タグは連絡先の種類に従います。名前は用語設定で変更します。",
+      "format": "icu"
+    },
+    "contacts_tag_add": "タグを追加",
+    "contacts_tag_name": "タグ名",
+    "contacts_tag_available": "利用可能",
+    "contacts_tag_remove": {
+      "message": "タグ「{v0}」を削除",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "削除",
+    "contacts_tags_none": "タグはまだありません。",
+    "contacts_preferences_heading": "設定",
+    "contacts_pref_time_zones": "連絡先ごとのタイムゾーンを記録",
+    "contacts_pref_time_zones_hint": "連絡先エディターにタイムゾーン欄を追加します。",
+    "contacts_pref_auto_attach": "同じメールまたは電話番号の連絡先を再利用",
+    "contacts_pref_auto_attach_hint": "既知のメールアドレスまたは電話番号を持つ新しいリードや連絡先は、新規作成せずにその連絡先を使います。",
+    "contacts_settings_save": "保存",
+    "contacts_settings_title": "連絡先の設定",
+    "contacts_settings_saved": "保存しました。",
+    "contacts_tag_new": "新しいタグ"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "作業を追加",

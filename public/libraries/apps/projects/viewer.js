@@ -414,7 +414,7 @@
     .v-chrome{display:contents}
     .v-camera{display:none}
     .v-title{display:flex;align-items:center;gap:11px;min-width:0}
-    .v-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+    .v-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
     .v-title h1{margin:0;font-size:26px;line-height:36px;font-weight:1000;letter-spacing:-.3px}
     .v-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin-left:auto}
     .v-view-switch{flex-shrink:0;display:flex;border:1px solid #d0d5dd;border-radius:10px;overflow:hidden;background:#fff}

@@ -124,6 +124,27 @@ test('contact values use a dedicated contact payload and definitions persist in 
   assert.equal(saves[0][3].fields[0].show_in_overview, true);
 });
 
+// GP-567: the contact window hides `relationships.other` (a built-in list field) from its editor; an unset list failed
+// "Value must be array." on every save, so nothing the window changed (a new profile photo) was ever stored.
+test('an unset optional list or object field does not fail the editor check', async () => {
+  const { api } = await loadRuntime([], { CSS:{ escape:(value) => String(value) } });
+  const empty = { querySelectorAll:() => [], querySelector:() => null };
+  const definitions = [
+    api.normalizeDefinition({ key:'others', label:'Others', type:'array', entity:'contact', schema:{ type:'array', items:{ type:'object' } } }),
+    api.normalizeDefinition({ key:'extra', label:'Extra', type:'object', entity:'contact', schema:{ type:'object' } })
+  ];
+  assert.equal(api.validateEditor(empty, { custom_field_values:{} }, 'contact', definitions).valid, true);
+  const wrong = api.validateEditor(empty, { custom_field_values:{ others:'x' } }, 'contact', definitions);
+  assert.equal(wrong.valid, false);
+  assert.equal(wrong.first.key, 'others');
+  const required = api.validateEditor(empty, { custom_field_values:{} }, 'contact', [{ ...definitions[0], required:true }]);
+  assert.equal(required.valid, false);
+  // The contact window checks only the fields its editor shows, for its own organization.
+  const contact = await source('libraries/apps/contacts/modal.js');
+  assert.match(contact, /validateEditor\?\.\(customFieldMount, contact, 'contact', shown\)/);
+  assert.match(contact, /fieldsFor\?\.\('contact', contact, \{ orgId:orgId\(\), location:'overview' \}\)\?\.filter\(field=>!CONTACT_WINDOW_FIELDS\.includes\(field\.path\)\)/);
+});
+
 test('rich field definitions preserve real JSON data types and mirror project compatibility values', async () => {
   const { api } = await loadRuntime([]);
   const definitions = [

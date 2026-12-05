@@ -8843,6 +8843,9 @@ window.PlatformCommerce.onReady(async function(){
   // uses it where it is needed (Overview's map is where a report order's pins are placed), but it is not a tab.
   // A person's own pin or unpin in the window view editor (GP-336) is laid over it.
   function projectModalAppIsTab(app){
+    // The old Overview's map (project.map) is never a tab once the Overview app exists (GP-503): a report order still
+    // opens it as its own Report tab (orderTab), and nothing else.
+    if (app?.id === 'map' && window.FirstMateEmbeddableApps?.getApp?.('project.overview')) return false;
     const fallback = app?.params?.show_as_tab !== false;
     return window.FirstMateWindowViewEditor?.pinned?.('project', app?.appId || '', fallback) ?? fallback;
   }
@@ -8864,7 +8867,8 @@ window.PlatformCommerce.onReady(async function(){
   }
   function projectViewEditorApps(){
     if (docWorkflowStandaloneActive()) return [];
-    return projectViewOrder(projectModalApps()).map((app) => {
+    // Not the map either: it cannot be a tab (projectModalAppIsTab), so it is not offered (GP-503).
+    return projectViewOrder(projectModalApps()).filter((app) => !(app.id === 'map' && window.FirstMateEmbeddableApps?.getApp?.('project.overview'))).map((app) => {
       const pill = window.FirstMateTabGuides?.pill?.(app.appId) || null;
       return {
         appId: app.appId,

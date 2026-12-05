@@ -375,6 +375,8 @@
     drawer.dataset.window = 'docked';
     drawer.classList.add('fma-dock-away');
     let visible = false, width = Number(options.width) || 400, frame = 0, hideTimer = 0;
+    // Where the column was last placed, in page coordinates: where it is going, not where an animation has it (GP-570).
+    let placed = null;
     try { const saved = Number(localStorage.getItem(DOCK_WIDTH_KEY)); if (saved >= 280) width = saved; } catch (_) {}
     const split = doc.createElement('div');
     split.className = 'fma-dock-split'; split.tabIndex = 0;
@@ -503,8 +505,11 @@
       const show = visible && !!panel && !!panels;
       const side = dockSide();
       const w = Math.min(width, maxWidth());
-      if (!show || pushedPanel !== panel || pushedSide !== side) release();
+      // Already beside this panel: what is new in it is the app's redraw, which takes its place at once (GP-570).
+      const steady = show && pushedPanel === panel && pushedSide === side;
+      if (!steady) release();
       if (!show) {
+        placed = null;
         // Closing animates out (GP-348): hidden once it has faded.
         if (!drawer.hidden && !drawer.classList.contains('fma-dock-away')) {
           drawer.classList.add('fma-dock-away');
@@ -537,10 +542,11 @@
           const transition = element.style.getPropertyValue('transition'), transitionPriority = element.style.getPropertyPriority('transition');
           element.style.setProperty('transition', 'none', 'important');
           const base = parseFloat(getComputedStyle(element)[kind === 'padding' ? (near === 'left' ? 'paddingLeft' : 'paddingRight') : (near === 'left' ? 'marginLeft' : 'marginRight')]) || 0;
-          if (transition) element.style.setProperty('transition', transition, transitionPriority); else element.style.removeProperty('transition');
           saved = { property, inline:value ? [value, element.style.getPropertyPriority(property)] : null, base };
           pushedElements.set(element, saved);
           element.setAttribute('data-fma-dock-push', '');
+          if (steady) { element.style.setProperty(property, `${saved.base + w + GAP}px`, 'important'); void element.offsetWidth; }
+          if (transition) element.style.setProperty('transition', transition, transitionPriority); else element.style.removeProperty('transition');
         }
         element.style.setProperty(property, `${saved.base + w + GAP}px`, 'important');
       }
@@ -555,6 +561,7 @@
       const left = side === 'left' ? leftEdge : rightEdge - w;
       drawer.dataset.side = side;
       Object.assign(drawer.style, { left:`${left - hostBox.left}px`, top:`${top - hostBox.top}px`, width:`${w}px`, height:`${Math.max(240, bottom - top)}px` });
+      placed = { panel, side, left, right:left + w, width:w, gap:GAP, floating:false };
       show_();
       // The column is the page: it borrows the background it covers, and fades over a map.
       // What shows in the gap beside the column: the box the moved content sits in.
@@ -586,6 +593,7 @@
       drawer.dataset.edge = 'float';
       drawer.style.removeProperty('--fma-dock-bg');
       Object.assign(drawer.style, { left:`${left - hostBox.left}px`, top:`${top - hostBox.top}px`, width:`${w}px`, height:`${Math.max(240, bottom - top)}px` });
+      placed = { panel:pushedPanel, side, left, right:left + w, width:w, gap, floating:true };
       show_();
       syncDockButton();
     }
@@ -612,6 +620,8 @@
       get visible(){ return visible; },
       setVisible(value){ visible = !!value; if (!visible) { mutation.disconnect(); watchedPanel = null; } else watchBounds(); place(); settle(); },
       place:schedule, settle,
+      /** Where the column stands: { panel, side, left, right, width, gap, floating } (page coordinates), or null. */
+      column(){ return placed ? { ...placed } : null; },
       destroy(){
         lifetime.abort(); resize.disconnect(); mutation.disconnect(); switches?.disconnect(); clearTimeout(hideTimer); release(); split.remove();
         drawer.classList.remove(options.className || 'fma-docked', 'fma-dock-away'); drawer.style.cssText = '';
@@ -622,8 +632,19 @@
 
   /** The docked column for the top bar's assistant (the window shim attachSurfaceWindow uses in place of a window). */
   function createDockWindow(drawer, host){
+    // An app that lays itself out by the width it has (Scheduling's phone layout, GP-570) is told when the column comes,
+    // goes, moves or changes width: what it pushed aside may not be what decides that width.
+    let announced = '';
+    const placed = () => {
+      syncDockButton();
+      const column = engine?.column();
+      const key = column ? [column.side, Math.round(column.left), Math.round(column.width), column.floating].join(':') : '';
+      if (key === announced) return;
+      announced = key;
+      window.dispatchEvent(new CustomEvent('fm:assistant:dock-column', { detail:{ column:publicApi.dock?.column?.() || null } }));
+    };
     const engine = createInlineDock(drawer, {
-      host, bounds:() => document.getElementById('mainPanels'), side:dockSide, widthKey:DOCK_WIDTH_KEY, onPlaced:syncDockButton,
+      host, bounds:() => document.getElementById('mainPanels'), side:dockSide, widthKey:DOCK_WIDTH_KEY, onPlaced:placed,
       panel:() => { const panel = dockActivePanel(); return dockEnabled() && panel && !dockHostFor(panel) ? panel : null; },
       listen:(settle, signal) => window.addEventListener('fm:portal-tab:activated', settle, { signal })
     });
@@ -631,7 +652,7 @@
       isDock:true,
       get state(){ return { mode:'docked', visible:engine.visible, dockSide:dockSide() }; },
       setVisible:engine.setVisible, setMode(){}, restore(){}, dock(){ engine.settle(); },
-      place:engine.place, settle:engine.settle,
+      place:engine.place, settle:engine.settle, column:engine.column,
       /** Slides the column to the other side: it moves across while the content and the header follow. */
       moveTo(){ engine.place(); engine.settle(); },
       destroy(){ engine.destroy(); if (dockWindow === shim) dockWindow = null; }
@@ -4158,6 +4179,18 @@
       dockSideOverride = '';
       dockSettingsChanged('preview');
       return next;
+    },
+    /**
+     * Where the docked column stands beside the page, or null: { side, left, right, width, gap, floating } in page
+     * coordinates, where it is going (not part-way through a slide). Given an element, only a column beside the tab that
+     * holds it. An app that sizes its layout by its own width takes this from the width it has, whether or not its current
+     * layout was pushed aside (GP-570); `fm:assistant:dock-column` says when it changes.
+     */
+    column(element){
+      const column = dockWindow?.column?.();
+      if (!column || (element && !column.panel?.contains(element))) return null;
+      const { panel, ...rest } = column;
+      return rest;
     },
     /** An app changed what its page looks like (a header appeared, a map opened): place the column again. */
     refresh(){ dockWindow?.settle(); syncDockButton(); },

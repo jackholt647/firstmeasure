@@ -44,7 +44,7 @@
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
-    versionedBundle('photos/feed.js', '20261205-lsa'),
+    versionedBundle('photos/feed.js', '20261205-lsa-gp572'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
@@ -72,7 +72,7 @@
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261019-people-gaps-v1'),
-    versionedBundle('crew/app.js', '20261205-gp564')
+    versionedBundle('crew/app.js', '20261205-gp569')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -100,7 +100,7 @@
         { id: 'tiles', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_tiles","Tiles") ?? "Tiles"), icon: 'fa-grip', route: { projectView: 'tiles' } },
         { id: 'map', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_map","Map") ?? "Map"), icon: 'fa-map-location-dot', route: { projectView: 'map' }, requires: { appFlags: [['apps', 'project_map']] } }
       ],
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261205-gp528'), versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261204-map-locations'), versionedBundle('projects/viewer.js', '20261205-gp528')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261205-gp528'), versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261204-map-locations'), versionedBundle('projects/viewer.js', '20261205-gp572')]
     },
     {
       id: 'portal.crm',
@@ -129,7 +129,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261205-gp556'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261201-gp440')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261205-gp556'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261205-gp572')]
     },
     {
       id: 'portal.photos_feed',
@@ -139,7 +139,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261205-lsa')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261205-lsa-gp572')]
     },
     {
       id: 'portal.receipts',
@@ -150,7 +150,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'receipts',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('photos/feed.js', '20261205-lsa'), versionedBundle('receipts/app.js', '20261119-gp109')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('photos/feed.js', '20261205-lsa-gp572'), versionedBundle('receipts/app.js', '20261119-gp109')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -223,7 +223,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261201-gp440'),
-        versionedBundle('photos/feed.js', '20261205-lsa'),
+        versionedBundle('photos/feed.js', '20261205-lsa-gp572'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
@@ -251,7 +251,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261201-gp440'),
-        versionedBundle('photos/feed.js', '20261205-lsa'),
+        versionedBundle('photos/feed.js', '20261205-lsa-gp572'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
@@ -307,7 +307,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261205-lsa'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261205-gp531')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261205-lsa-gp572'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261205-gp531')]
     },
     {
       id: 'project.request',
@@ -357,7 +357,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../platform-qr/platform-qr.js', '20261024-qr-v1'), versionedBundle('customer-portal/project.js', '20261026-mobile-fixes-b')]
+      bundles: [versionedBundle('../platform-qr/platform-qr.js', '20261024-qr-v1'), versionedBundle('customer-portal/project.js', '20261205-gp572')]
     },
     {
       id: 'project.schedule',
@@ -525,7 +525,7 @@
       bundles: [
         versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
-        versionedBundle('invoices/app.js', '20261205-gp531')
+        versionedBundle('invoices/app.js', '20261205-gp572')
       ]
     },
     {
@@ -549,7 +549,7 @@
         versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'),
         versionedBundle('financials/app.js', '20261205-gp532'),
         // Financials › Invoices mounts the Invoices app (GP-532).
-        versionedBundle('invoices/app.js', '20261205-gp532')
+        versionedBundle('invoices/app.js', '20261205-gp572')
       ]
     },
     {
@@ -568,7 +568,7 @@
       },
       bundles: [
         versionedBundle('../stats-api/stats-api.js', '20260722-stats-v10'),
-        versionedBundle('stats/app.js', '20261201-gp404')
+        versionedBundle('stats/app.js', '20261205-gp572')
       ]
     },
     {
@@ -635,7 +635,7 @@
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
-        versionedBundle('photos/feed.js', '20261205-lsa'),
+        versionedBundle('photos/feed.js', '20261205-lsa-gp572'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
@@ -741,6 +741,8 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_overview',
+      // Fills the app area: no grey portal inset; the crew shell's own padding is all the space (GP-569).
+      fullBleed: true,
       order: 10,
       defaultHome: true,
       params: { mode: 'crew', assignedOnly: true },
@@ -768,6 +770,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_receipts',
+      fullBleed: true,
       order: 30,
       params: { mode: 'crew' },
       bundles: crewBundles
@@ -1063,7 +1066,7 @@
       projectView:{ default:'stages', values:['stages','tiles','list','map','drafts'], history:'push' },
       projectBoard:{ history:'push' }
     },
-    contacts: { contact:{ history:'push' }, contactView:{ default:'list', values:['tiles','list'], history:'replace' }, contactsWorkspace:{ values:['import','settings'], history:'push' }, contactsSettingsView:{ values:['import','history','tags','preferences'], history:'push' } },
+    contacts: { contact:{ history:'push' }, contactView:{ default:'list', values:['tiles','list'], history:'replace' }, contactsWorkspace:{ values:['import','settings'], history:'push' }, contactsSettingsView:{ values:['import','history','settings','tags','preferences'], history:'push' } },
     photos: { photo:{ history:'push' }, photoScope:{ history:'replace' }, mediaTags:{ history:'replace', apps:['portal.photos_feed'] }, feedDensity:{ default:'small', values:['list','small','large','mosaic','posts','loose','comfortable','compact'], history:'replace', apps:['portal.photos_feed'] }, feedListOrganize:{ default:'time', values:['time','project'], history:'replace', apps:['portal.photos_feed'] }, feedShown:{ history:'replace', apps:['portal.photos_feed'] }, user:{ history:'push', apps:['portal.photos_feed'] }, userTab:{ default:'photos', values:['photos','activity'], history:'push', apps:['portal.photos_feed'] } },
     proposals: { proposal:{ history:'push' }, proposalProject:{ history:'push', apps:['portal.proposals'] }, proposalMode:{ default:'list', values:['list','builder','edit','send'], history:'push' } },
     scheduling: { scheduleView:{ default:'week', values:['day','4day','week','month','appointment_schedule','gantt'], history:'push' }, date:{ history:'replace' }, day:{ history:'push' }, scheduleType:{ history:'push' }, scheduleGroup:{ history:'replace' }, scheduleResource:{ history:'replace' } },

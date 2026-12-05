@@ -606,7 +606,23 @@
     "m_86ecafe542db8d": "Caricamento dei progetti...",
     "m_3d87fe0f297c41": "Nessun progetto è ancora collegato a questo contatto.",
     "m_27136d1254783a": "Apri progetto",
-    "m_9ed0a85dcdfd8e": "Nuovo contatto"
+    "m_9ed0a85dcdfd8e": "Nuovo contatto",
+    "contacts_sort_recent": "Attività recente",
+    "contacts_sort_a_z": "A-Z",
+    "contacts_sort_z_a": "Z-A",
+    "contacts_sort_newest": "Più recenti prima",
+    "contacts_sort_oldest": "Meno recenti prima",
+    "contacts_sort_most": "Più numerosi prima",
+    "contacts_sort_fewest": "Meno numerosi prima",
+    "contacts_sort_summary": {
+      "message": "Ordine: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Ordina per",
+    "contacts_sort_order": "Ordine",
+    "contacts_sort_title": "Ordina contatti",
+    "contacts_import_history_title": "Cronologia importazioni",
+    "contacts_settings_title": "Impostazioni contatti"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Rivedi",
@@ -8085,7 +8101,39 @@
     "pitch_notation_degrees": "Gradi (26,6°)",
     "rp_section_units": "Unità",
     "rp_section_units_sub": "Come i nuovi report scrivono le misure.",
-    "rp_tip_pitch_notation": "Alzata su 12 (6/12), come la scrivono i copritetto negli Stati Uniti, o gradi (26,6°), come altrove. I report già ordinati mantengono la loro."
+    "rp_tip_pitch_notation": "Alzata su 12 (6/12), come la scrivono i copritetto negli Stati Uniti, o gradi (26,6°), come altrove. I report già ordinati mantengono la loro.",
+    "contacts_tab_import": "Importa",
+    "contacts_tab_history": "Cronologia",
+    "contacts_tab_settings": "Impostazioni",
+    "contacts_reading_file": "Lettura del file…",
+    "contacts_drop_file": "Trascina qui un file di contatti o scegline uno",
+    "contacts_remap": "Applica mappatura",
+    "contacts_import_photos": "Importa foto profilo",
+    "contacts_import_photos_help": "Le foto vCard incorporate e gli URL HTTPS delle foto mappati vengono aggiunti alla libreria multimediale di ogni contatto. Gli errori delle foto vengono segnalati a parte.",
+    "contacts_history_empty": "Ancora nessuna importazione.",
+    "contacts_tags_heading": "Tag",
+    "contacts_tags_help": {
+      "message": "Tag che si possono assegnare ai contatti. Rimuovere un tag qui lo lascia sui contatti che lo hanno. Il tag integrato {v0} segue il tipo di contatto; rinominalo in Terminologia.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Aggiungi tag",
+    "contacts_tag_name": "Nome del tag",
+    "contacts_tag_available": "Disponibile",
+    "contacts_tag_remove": {
+      "message": "Rimuovi il tag {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Rimuovi",
+    "contacts_tags_none": "Ancora nessun tag.",
+    "contacts_preferences_heading": "Preferenze",
+    "contacts_pref_time_zones": "Registra il fuso orario di ogni contatto",
+    "contacts_pref_time_zones_hint": "Aggiunge un campo fuso orario all’editor dei contatti.",
+    "contacts_pref_auto_attach": "Riutilizza i contatti con la stessa email o lo stesso telefono",
+    "contacts_pref_auto_attach_hint": "Un nuovo lead o contatto con email o numero di telefono già noti usa quel contatto invece di crearne un altro.",
+    "contacts_settings_save": "Salva",
+    "contacts_settings_title": "Impostazioni contatti",
+    "contacts_settings_saved": "Salvato.",
+    "contacts_tag_new": "Nuovo tag"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Aggiungi intervento",

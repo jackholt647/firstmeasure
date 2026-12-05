@@ -702,10 +702,11 @@ ob_start('portalDocumentFilter');
     .new-menu-wrap.is-time-clock #btnNewReq:disabled{cursor:default;opacity:.75;transform:none}
     .new-menu-wrap.is-time-clock .tcb-time{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.2);font-size:12px;font-variant-numeric:tabular-nums}
     /* GP-566: no menu; Take a break (Back from break) is a thinner bubble always in view under Clock out. */
-    .new-menu-wrap.is-time-clock.has-tcb-break{display:flex;flex-direction:column;gap:6px;height:auto}
-    .new-menu-wrap.is-time-clock.has-tcb-break #btnNewReq{flex:0 0 46px;height:46px}
-    .new-menu-wrap.is-time-clock .tcb-break{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:34px;padding:0 14px;border:1px solid rgba(var(--primary-rgb),.18);border-radius:999px;background:rgba(var(--primary-rgb),.07);color:var(--primary-readable,var(--primary));font:inherit;font-size:13px;font-weight:900;cursor:pointer;transition:background .14s ease}
-    .new-menu-wrap.is-time-clock .tcb-break:hover{background:rgba(var(--primary-rgb),.13)}
+    .new-menu-wrap.is-time-clock.has-tcb-break{display:flex;flex-direction:column;gap:8px;height:auto}
+    /* A short, tight shadow, and a solid bubble painted above it: Clock out's usual 22px shadow fell across the bubble. */
+    .new-menu-wrap.is-time-clock.has-tcb-break #btnNewReq{flex:0 0 46px;height:46px;box-shadow:0 3px 8px rgba(var(--primary-rgb),.2)}
+    .new-menu-wrap.is-time-clock .tcb-break{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:34px;padding:0 14px;border:1px solid rgba(var(--primary-rgb),.18);border-radius:999px;background:linear-gradient(rgba(var(--primary-rgb),.07),rgba(var(--primary-rgb),.07)),#fff;color:var(--primary-readable,var(--primary));font:inherit;font-size:13px;font-weight:900;cursor:pointer;transition:background .14s ease}
+    .new-menu-wrap.is-time-clock .tcb-break:hover{background:linear-gradient(rgba(var(--primary-rgb),.13),rgba(var(--primary-rgb),.13)),#fff}
     .new-menu-wrap.is-time-clock .tcb-break:disabled{opacity:.6;cursor:default}
     .new-menu-wrap.is-time-clock .tcb-break>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .new-menu-wrap[data-time-clock-state="break"] .tcb-time{background:#f79009}
@@ -2916,7 +2917,7 @@ ob_start('portalDocumentFilter');
         if (timeClockMode()) {
           syncCreateAccess('clock');
           closeMenu();
-          timeClock().attach({ wrap, btn, menu, closeMenu: () => closeMenu(), closeDrawer: () => { if (sidebar?.classList.contains('mob-open')) closeSidebar(); } });
+          timeClock().attach({ wrap, btn, menu, closeMenu: () => closeMenu() });
           return;
         }
         if (btn.dataset.newButtonMode === 'clock') {
