@@ -18,7 +18,7 @@ test('the section labels share one style, sentence case', () => {
   assert.ok(rule, 'Assigned and the other section labels share one rule');
   assert.doesNotMatch(rule[1], /text-transform/);
   assert.match(scheduling, /<strong class="dash-event-section-label">\$\{\(globalThis\.PlatformLanguage\?\.htmlText\("scheduling","m_a043dc814fd7c4","Share with customer"\)/);
-  assert.match(scheduling, /function eventEquipmentHeadHtml\(chips\)\{\s*return `<div class="dash-event-equipment-head"><strong class="dash-event-section-label">/);
+  assert.match(scheduling, /function eventEquipmentHeadHtml\(chips, detailsToggleHtml = ''\)\{\s*return `<div class="dash-event-equipment-head"><strong class="dash-event-section-label">/);
   assert.doesNotMatch(scheduling, /<div class="dash-event-equipment-head"><i /, 'no icon in the Equipment head');
 });
 

@@ -86,18 +86,27 @@ test('event creation supports production, multi-equipment assignments, and advan
   assert.match(projectScheduleSource, /id="rScheduleAdvanced"[\s\S]{0,180}fa-sliders/);
   assert.match(projectScheduleSource, /resource_refs:resourceRefs/);
   assert.match(projectScheduleSource, /resource_requirements:resourceRequirements/);
-  assert.match(schedulingSource, /data-event-advanced[\s\S]{0,220}fa-sliders/);
   assert.match(schedulingSource, /data-event-equipment-require-type/);
-  assert.match(schedulingSource, /delivery && !eventAdvancedOpen/);
   assert.match(platformSchedulingSource, /resource_refs: arrayValue\(fields\.resourceRefs \|\| fields\.resource_refs\)/);
   assert.match(platformApiSource, /function normalizeEventResourceRequirements/);
   assert.match(platformApiSource, /resource_requirements: normalizeEventResourceRequirements/);
 });
 
-test('the advanced event fields toggle is drawn only when it reveals something (FM-507)', () => {
-  // On a plain appointment it redrew the same form, so it looked broken.
-  assert.match(schedulingSource, /function eventHasAdvancedFields\(ctx, draft, project\)\{[\s\S]{0,420}sections\(true\) !== sections\(false\)/);
-  assert.match(schedulingSource, /\$\{eventHasAdvancedFields\(ctx, draft, project\) \? `<button type="button" class="dash-event-advanced-toggle/);
+test('the event editor has no footer "advanced" button; Equipment has its own dropdown (GP-546)', () => {
+  // A footer button that only revealed Equipment fields was a stray control:
+  // the equipment details open from the Equipment row itself, and deliveries
+  // show Assigned and Equipment like every other item.
+  assert.doesNotMatch(schedulingSource, /data-event-advanced\b|dash-event-advanced-toggle|eventHasAdvancedFields|eventAdvancedOpen/);
+  assert.doesNotMatch(schedulingSource, /delivery && !eventEquipmentDetailsOpen/);
+  assert.match(schedulingSource, /data-event-equipment-details aria-expanded="\$\{eventEquipmentDetailsOpen \? 'true' : 'false'\}"/);
+  assert.match(schedulingSource, /\$\{eventEquipmentHeadHtml\(chips, detailsToggleHtml\)\}/);
+  assert.match(schedulingSource, /pop\.querySelector\('\[data-event-equipment-details\]'\)\?\.addEventListener\('click', \(\) => \{\s*eventEquipmentDetailsOpen = !eventEquipmentDetailsOpen;/);
+  // Description and Share with customer come before Assigned and Equipment,
+  // and the type pill is on the project name's line.
+  const body = schedulingSource.slice(schedulingSource.indexOf('<textarea class="dash-event-desc"'), schedulingSource.indexOf('<div class="dash-event-pop-actions">'));
+  const order = ['data-event-description', 'dash-event-customer-panel', '${String(assigneeSectionHtml)}', 'eventEquipmentSectionHtml(ctx, draft, project)'].map((needle) => body.indexOf(needle));
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `section order ${order}`);
+  assert.match(schedulingSource, /const projectNameRowHtml = clearableProjectNameHtml \|\| canClearProject \|\| salesBadgeHtml \|\| typePillsHtml\s*\? `<div class="dash-event-pop-project-name-row">\$\{clearableProjectNameHtml\}\$\{salesBadgeHtml\}\$\{typePillsRowHtml\}/);
 });
 
 test('customer portal schedule renders all shared event categories as a customer-facing timeline', () => {
