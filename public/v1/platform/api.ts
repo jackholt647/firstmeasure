@@ -5476,6 +5476,9 @@ function markProjectCard(document: JsonObject): JsonObject {
       marked[holder] = { ...(record as JsonObject), raw: { ...((record as JsonObject).raw as JsonObject), [PROJECT_CARD_MARK]: true } };
     }
   }
+  // The work projection is shortened too (PROJECT_CARD_OMITTED), so it says so itself.
+  const projection = data.work_projection;
+  if (projection && typeof projection === "object" && !Array.isArray(projection)) marked.work_projection = { ...(projection as JsonObject), [PROJECT_CARD_MARK]: true };
   return Object.keys(marked).length ? { ...document, data: { ...data, ...marked } } : document;
 }
 function assertNotProjectCardCopy(collection: string, body: JsonObject) {
@@ -5485,6 +5488,9 @@ function assertNotProjectCardCopy(collection: string, body: JsonObject) {
     if (asObject(asObject(data[holder]).raw)[PROJECT_CARD_MARK] === true || "_same_as" in asObject(data[holder])) {
       throw badRequest("project_card_copy", "This copy of the project is a list card and cannot be saved. Read the project and save that.");
     }
+  }
+  if (asObject(data.work_projection)[PROJECT_CARD_MARK] === true) {
+    throw badRequest("project_card_copy", "This copy of the project is a list card and cannot be saved. Read the project and save that.");
   }
 }
 
