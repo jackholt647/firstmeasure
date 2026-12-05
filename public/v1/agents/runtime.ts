@@ -42,7 +42,8 @@ const REPORT_RESULT_TOOL: AgentTool = {
     type: "object",
     properties: {
       status: { type: "string", enum: ["success", "needs_input", "failed"] },
-      summary: { type: "string", description: "One or two plain-language sentences for the customer." }
+      summary: { type: "string", description: "One or two plain-language sentences for the customer." },
+      suggested_replies: { type: "array", items: { type: "string" }, description: "Optional: up to 3 short replies the person can tap to answer your closing question or offer, in their voice (\"Add it to the Sales dashboard\")." }
     },
     required: ["status", "summary"],
     additionalProperties: false
@@ -118,7 +119,7 @@ function modelFailureMessage(status: number, detail: string) {
 
 type LoopOutcome = {
   finalText: string;
-  reported: { status: string; summary: string } | null;
+  reported: { status: string; summary: string; suggested_replies?: string[] } | null;
   loopError: string;
   rounds: number;
   toolCalls: number;
@@ -230,7 +231,8 @@ async function executeLoop(
       } catch {}
       if (name === "report_result") {
         const reportedStatus = cleanText(args.status);
-        outcome.reported = { status: ["failed", "needs_input"].includes(reportedStatus) ? reportedStatus : "success", summary: cleanText(args.summary) };
+        const replies = asArray(args.suggested_replies).map((reply) => cleanText(reply).slice(0, 80)).filter(Boolean).slice(0, 3);
+        outcome.reported = { status: ["failed", "needs_input"].includes(reportedStatus) ? reportedStatus : "success", summary: cleanText(args.summary), ...(replies.length ? { suggested_replies: replies } : {}) };
       }
       outcome.toolCalls += 1;
       progress({ kind: "tool_start", name, args });
@@ -433,7 +435,9 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
       actions: failed ? [] : run.actions,
       renders: failed ? [] : run.renders,
       reverted,
-      trace: run.trace
+      trace: run.trace,
+      // Replies the agent offered for its closing question; the chat shows them on the last message.
+      ...(!failed && reported?.suggested_replies?.length ? { suggested_replies: reported.suggested_replies } : {})
     }
   }));
   (await updateAgentThread(agentId, turn.orgId, turn.threadId, {

@@ -142,6 +142,11 @@ export function validateViewDefinition(definitionValue: unknown) {
       errors.push(`${label}: unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")} (or any last_N_days, last_N_weeks, last_N_months, next_N_days), or leave it out to follow the view's period.`);
     }
     if (widget.goal !== undefined && widget.goal !== null && !Number.isFinite(Number(widget.goal))) errors.push(`${label}: goal must be a number.`);
+    if (widget.unit !== undefined && (typeof widget.unit !== "string" || widget.unit.length > 24)) errors.push(`${label}: unit is a short word shown after the number (jobs, leads, hours).`);
+    for (const entry of asArray(widget.metrics)) {
+      const role = cleanText(asObject(entry).role);
+      if (role && role !== "detail") errors.push(`${label}: a metric's role is 'detail' (shown on hover only) or left out.`);
+    }
     const series = asArray(widget.metrics);
     const specs = series.length ? series.map((entry) => asObject(entry).spec) : widget.metric !== undefined ? [widget.metric] : [];
     if (!specs.length) errors.push(`${label}: needs a 'metric' spec (or a 'metrics' array of {key, spec}).`);

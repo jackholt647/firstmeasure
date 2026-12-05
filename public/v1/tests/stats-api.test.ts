@@ -393,6 +393,15 @@ test("stats warehouse answers crew leaderboards on a rolling period from schedul
   const heat = statsVisualization({ widget: view.view.definition.widgets[1], data: { Hours: [{ group: "crew_alpha", group_label: "Alpha Crew", split: "3", split_label: "Wednesday", value: 4 }] } }) as any;
   assert.deepEqual(heat.columns, ["", "Wednesday"]);
   assert.deepEqual(heat.rows, [["Alpha Crew", 4]]);
+  // "Show the math on hover": detail metrics are in the hover card and tables, never drawn as bars.
+  const detailWidget = { type: "bar", title: "Sold per lead", format: "money", metrics: [{ key: "Per lead", spec: {} }, { key: "Sold", role: "detail", spec: {} }, { key: "Leads", role: "detail", format: "number", spec: {} }] };
+  const detailData = { "Per lead": [{ group: "a", group_label: "Ann", value: 50_000 }], Sold: [{ group: "a", group_label: "Ann", value: 200_000 }], Leads: [{ group: "a", group_label: "Ann", value: 4 }] };
+  const bars = statsVisualization({ widget: detailWidget, data: detailData }) as any;
+  assert.deepEqual(bars.series.map((entry: any) => [entry.name, entry.values]), [["Per lead", [500]]]);
+  const table = statsVisualization({ widget: { ...detailWidget, type: "table" }, data: detailData }) as any;
+  assert.deepEqual(table.rows, [["Ann", 500, 2000, 4]]);
+  const badRole = await client.raw("POST", `/v1/stats/organizations/${orgId}/views`, { title: "Bad", definition: { title: "Bad", widgets: [{ ...detailWidget, id: "x", metrics: [{ key: "a", role: "hidden", spec: { agg: "count" } }] }] } });
+  assert.equal(badRole.statusCode, 400);
 });
 
 // Scripts globalThis.fetch to return a queue of OpenAI Responses payloads.
@@ -523,7 +532,7 @@ test("stats is part of the global assistant: the Stats tab conversation renders 
   const mock = mockOpenAI([
     { output: [functionCall("render_widget", { widget: JSON.stringify(widget) }, "call_1")] },
     { output: [functionCall("add_widget_to_view", { widget: JSON.stringify(widget) }, "call_2")] },
-    { output: [functionCall("report_result", { status: "success", summary: "Added." }, "call_3")] },
+    { output: [functionCall("report_result", { status: "success", summary: "Added.", suggested_replies: ["Add it to the Sales dashboard", " "] }, "call_3")] },
     { output: [messageOutput("You sold 2 jobs this month. I added it to your dashboard.")] }
   ]);
   try {
@@ -539,6 +548,8 @@ test("stats is part of the global assistant: the Stats tab conversation renders 
     assert.equal(chart.metrics[0].value, 2);
     assert.equal(chart.stats_widget.widget.type, "kpi");
     assert.equal(chart.stats_widget.data["Jobs sold this month"][0].value, 2);
+    // The agent's replies for its closing offer are the message's suggested replies (GP-538).
+    assert.deepEqual(result.assistant_message.data.suggested_replies, ["Add it to the Sales dashboard"]);
 
     const tools = (mock.calls[0] as any).tools.map((tool: any) => tool.name);
     for (const name of ["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries"]) {

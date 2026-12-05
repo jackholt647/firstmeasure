@@ -8,7 +8,9 @@ import type { JsonObject } from '../../platform/storage.js';
 const sold = [{ field: 'sold_at', op: 'is_set' }];
 const open = [{ field: 'status', op: 'eq', value: 'open' }];
 const year = 'last_12_months';
-const w = (id: string, type: string, size: string, title: string, format: string, metric: JsonObject) => ({ id, type, size, title, format, metric });
+const w = (id: string, type: string, size: string, title: string, format: string, metric: JsonObject, extra: JsonObject = {}) => ({ id, type, size, title, format, metric, ...extra });
+// Production work on the schedule: not sales appointments, not canceled (GP-538: the old card counted every scheduling event ever).
+const work = [{ field: 'status', op: 'neq', value: 'canceled' }, { field: 'event_type', op: 'not_in', values: ['sales_appointment'] }];
 
 export const DEMO_DASHBOARDS: { id: string; title: string; icon: string; color: string; description: string; definition: JsonObject }[] = [
   {
@@ -33,12 +35,12 @@ export const DEMO_DASHBOARDS: { id: string; title: string; icon: string; color: 
     id: 'demo_dashboard_production', title: 'Production', icon: 'fa-helmet-safety', color: '#067647',
     description: 'Jobs scheduled and completed, cycle time and the open backlog.',
     definition: { time_default: year, widgets: [
-      w('active', 'kpi', 'sm', 'Open jobs', 'number', { source: 'projects', agg: 'count', filters: open, time: {} }),
-      w('completed', 'kpi', 'sm', 'Jobs completed', 'number', { source: 'projects', agg: 'count', filters: [{ field: 'completed_at', op: 'is_set' }], time: { field: 'completed_at' } }),
+      w('active', 'kpi', 'sm', 'Open jobs', 'number', { source: 'projects', agg: 'count', filters: open, time: {} }, { unit: 'jobs' }),
+      w('completed', 'kpi', 'sm', 'Jobs completed', 'number', { source: 'projects', agg: 'count', filters: [{ field: 'completed_at', op: 'is_set' }], time: { field: 'completed_at' } }, { unit: 'jobs' }),
       w('cycle', 'kpi', 'sm', 'Days from sale to done', 'days', { source: 'projects', agg: 'avg', measure: 'days_to_complete', time: { field: 'completed_at' } }),
-      w('scheduled', 'kpi', 'sm', 'Work scheduled', 'number', { source: 'events', agg: 'count', filters: [{ field: 'type', op: 'eq', value: 'project.event_scheduled' }], time: {} }),
+      w('scheduled', 'kpi', 'sm', 'Jobs scheduled', 'number', { source: 'schedule', agg: 'count_distinct', measure: 'project_id', filters: work, time: { field: 'starts_at' } }, { unit: 'jobs' }),
       w('completed_by_month', 'bar', 'lg', 'Jobs completed by month', 'number', { source: 'projects', agg: 'count', filters: [{ field: 'completed_at', op: 'is_set' }], time: { field: 'completed_at', bucket: 'month' } }),
-      w('scheduled_by_week', 'line', 'lg', 'Work scheduled by week', 'number', { source: 'events', agg: 'count', filters: [{ field: 'type', op: 'eq', value: 'project.event_scheduled' }], time: { bucket: 'week' } }),
+      w('scheduled_by_week', 'line', 'lg', 'Work visits by week', 'number', { source: 'schedule', agg: 'count', filters: work, time: { field: 'starts_at', bucket: 'week' } }),
       w('by_type', 'table', 'md', 'Completed by job type', 'number', { source: 'projects', agg: 'count', group_by: 'template_id', filters: [{ field: 'completed_at', op: 'is_set' }], time: { field: 'completed_at' }, limit: 10 })
     ] }
   },
