@@ -4809,12 +4809,6 @@
       .fm-tabpanel.active{display:block;height:100%}
       .main-panels:has(>.fm-tabpanel.active.full-bleed){padding:0;overflow:hidden}
       .fm-tabpanel.full-bleed{height:100%;min-height:0;overflow:hidden}
-      @keyframes fm-tabpanel-slide-in{from{opacity:0;transform:translateX(32px)}45%{opacity:1}to{opacity:1;transform:none}}
-      @keyframes fm-tabpanel-fade-in{from{opacity:0}to{opacity:1}}
-      .fm-tabpanel.active.fm-tabpanel-enter{animation:fm-tabpanel-slide-in .5s cubic-bezier(.25,.8,.25,1)}
-      .fm-tabpanel.active.fm-tabpanel-enter[data-fm-transition="fade"]{animation-name:fm-tabpanel-fade-in;animation-duration:.3s}
-      .main-panels.fm-tabpanels-entering{overflow-x:hidden}
-      @media(prefers-reduced-motion:reduce){.fm-tabpanel.active.fm-tabpanel-enter{animation:none}}
     `);
 
     links.innerHTML = '';
@@ -4953,41 +4947,113 @@
     panel.innerHTML = portalTabLoadingMarkup(options);
   }
 
-  // Opening another app slides its panel in (GP-530): one shared entrance for every portal tab, played on the panel
-  // itself so an app needs nothing of its own. transform and opacity only, and the class leaves when it ends, so a
-  // fixed element inside the app is only held by the panel for that half second. An app picks another with its
-  // manifest entry's `presentation: { transition: 'fade' | 'none' }`, or draws its own on `#tab_<id>.fm-tabpanel-enter`.
+  // Opening another app populates it (GP-530): the panel fades in and its pieces (title, tools, rows, cards, columns)
+  // rise into place in a wave from the top left, so every portal tab gets the same entrance with no code of its own.
+  // Pieces are found from the layout once (wrappers with one child are walked through, large blocks split again);
+  // only opacity and `translate` move, through Web Animations that leave nothing behind. A first open waits for the
+  // app to replace its loader. An app picks `presentation: { transition: 'fade' }` (the panel only) or `'none'`.
   function portalTabTransition(tab){
     const value = tab?.presentation?.transition;
     if (value === false || value === 'none') return 'none';
-    return value === 'fade' ? 'fade' : 'slide';
+    return value === 'fade' ? 'fade' : 'populate';
+  }
+
+  const PORTAL_ENTRANCE = { panelMs: 200, pieceMs: 380, waveMs: 260, rise: 12, maxPieces: 32, firstOpenWaitMs: 4000, arrivalsMs: 1500 };
+  const ENTRANCE_SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE', 'DIALOG']);
+
+  // The pieces of `roots` that animate: a large block is split into its shown children (walking through wrappers
+  // with one child), anything else is one piece. Layout is read once, before any animation is written.
+  function portalEntrancePieces(panel, roots){
+    const box = panel.getBoundingClientRect();
+    if (!box.width || !box.height) return { box, pieces: [] };
+    const view = { top: Math.max(box.top, 0), bottom: Math.min(box.bottom, window.innerHeight), area: box.width * box.height };
+    const rects = new Map();
+    const rect = (node) => { if (!rects.has(node)) rects.set(node, node.getBoundingClientRect()); return rects.get(node); };
+    const visible = (node) => {
+      if (ENTRANCE_SKIP.has(node.tagName)) return false;
+      const r = rect(node);
+      return r.width > 0 && r.height > 0 && r.bottom > view.top && r.top < view.bottom;
+    };
+    const shown = (node) => [...node.children].filter(visible);
+    const through = (node) => {
+      for (let depth = 0; depth < 6; depth += 1) {
+        const kids = shown(node);
+        if (kids.length !== 1) return kids;
+        node = kids[0];
+      }
+      return shown(node);
+    };
+    const pieces = [];
+    const take = (nodes, depth) => {
+      for (const node of nodes) {
+        if (pieces.length >= PORTAL_ENTRANCE.maxPieces) return;
+        const r = rect(node);
+        const kids = depth < 4 && r.width * r.height > view.area * 0.2 && pieces.length < PORTAL_ENTRANCE.maxPieces - 4 ? through(node) : [];
+        if (kids.length) take(kids, depth + 1);
+        else pieces.push(node);
+      }
+    };
+    take(roots ? roots.filter(visible) : through(panel), roots ? 0 : 1);
+    return { box, pieces: pieces.map((node) => ({ node, rect: rect(node) })) };
   }
 
   let endPortalTabEntrance = null;
   function playPortalTabEntrance(panel, tab){
     endPortalTabEntrance?.();
     const transition = portalTabTransition(tab);
-    if (!panel || transition === 'none' || document.hidden) return;
+    if (!panel || transition === 'none' || document.hidden || typeof panel.animate !== 'function') return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const panels = panel.parentElement;
-    if (panel.dataset.fmTransition !== transition) panel.dataset.fmTransition = transition;
+    const animations = [];
+    let observer = null;
     let timer = 0;
-    const end = (event) => {
-      if (event?.type && event.target !== panel) return;
+    const end = () => {
+      observer?.disconnect();
       clearTimeout(timer);
-      panel.removeEventListener('animationend', end);
-      panel.removeEventListener('animationcancel', end);
-      panel.classList.remove('fm-tabpanel-enter');
-      panels?.classList.remove('fm-tabpanels-entering');
+      animations.forEach((animation) => animation.cancel());
       if (endPortalTabEntrance === end) endPortalTabEntrance = null;
     };
     endPortalTabEntrance = end;
-    panel.addEventListener('animationend', end);
-    panel.addEventListener('animationcancel', end);
-    // A panel that never starts its animation (an app's own CSS set none) still loses the class.
-    timer = setTimeout(end, 800);
-    panels?.classList.add('fm-tabpanels-entering');
-    panel.classList.add('fm-tabpanel-enter');
+    const current = () => endPortalTabEntrance === end && panel.classList.contains('active');
+    const ease = 'cubic-bezier(.2,.75,.25,1)';
+    const populate = (roots) => {
+      if (!current() || transition !== 'populate') return;
+      const { box, pieces } = portalEntrancePieces(panel, roots);
+      const opacities = pieces.map(({ node }) => Number(getComputedStyle(node).opacity) || 1);
+      pieces.forEach(({ node, rect }, index) => {
+        const wave = ((rect.top - box.top) / Math.max(box.height, 1)) * 0.75 + ((rect.left - box.left) / Math.max(box.width, 1)) * 0.25;
+        const rise = rect.bottom + PORTAL_ENTRANCE.rise < box.bottom ? PORTAL_ENTRANCE.rise : 0;
+        animations.push(node.animate([
+          { opacity: 0, translate: `0 ${rise}px` },
+          { opacity: opacities[index], translate: '0 0' }
+        ], { duration: PORTAL_ENTRANCE.pieceMs, delay: Math.round(Math.min(1, Math.max(0, wave)) * PORTAL_ENTRANCE.waveMs), easing: ease, fill: 'backwards' }));
+      });
+    };
+    animations.push(panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PORTAL_ENTRANCE.panelMs, easing: 'ease-out' }));
+    const loading = () => !panel.children.length || [...panel.children].some((child) => child.matches('.fm-tab-loading:not(.is-overlay)'));
+    if (!loading()) { requestAnimationFrame(() => populate()); return; }
+    // A first open shows the host's loader. When the app replaces it, the app populates; for a moment after that,
+    // what it adds inside (its rows and cards as the data comes) populates too. Redrawing its whole page does not
+    // animate again, so nothing already shown blinks.
+    let arrivals = 0;
+    observer = new MutationObserver((records) => {
+      if (loading()) return;
+      if (!arrivals) {
+        arrivals = performance.now();
+        clearTimeout(timer);
+        timer = setTimeout(() => observer?.disconnect(), PORTAL_ENTRANCE.arrivalsMs);
+        requestAnimationFrame(() => populate());
+        return;
+      }
+      const added = [];
+      for (const record of records) {
+        if (record.target === panel) continue;
+        record.addedNodes.forEach((node) => { if (node.nodeType === 1 && node.isConnected) added.push(node); });
+      }
+      const top = added.filter((node) => !added.some((other) => other !== node && other.contains(node)));
+      if (top.length) requestAnimationFrame(() => populate(top.filter((node) => node.isConnected)));
+    });
+    observer.observe(panel, { childList: true, subtree: true });
+    timer = setTimeout(() => observer?.disconnect(), PORTAL_ENTRANCE.firstOpenWaitMs);
   }
 
   function activateTab(id, isInitial=false, options = {}){
@@ -5019,7 +5085,6 @@
     });
 
     const t = TabRegistry.tabs.get(id);
-    if (!isInitial && prevId && prevId !== id) playPortalTabEntrance(document.getElementById(`tab_${id}`), t);
     updateMobileTabTitle(t);
     if (t.css) injectCSS(`tab_${id}`, t.css);
 
@@ -5081,6 +5146,8 @@
     });
     if (!options.skipOnShow && !t?.entitlement?.offered) t?.onShow && t.onShow(isInitial);
     if (TabRegistry.handles.has(id)) announcePortalTab(t, panelEl);
+    // After the app's update and onShow, which may redraw it, so the pieces that animate are the ones that stay.
+    if (!isInitial && prevId && prevId !== id) playPortalTabEntrance(panelEl, t);
     // Overlays riding on top of the viewport (e.g. the channels conversation
     // pop-over) listen for this: choosing an app must bring that app forward.
     window.dispatchEvent(new CustomEvent('fm:portal-tab:activated', {
