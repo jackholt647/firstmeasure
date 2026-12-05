@@ -8530,7 +8530,11 @@
     "slot_ctx_stages_view": "Stages view is on",
     "slot_ctx_map_view": "Map view is on",
     "slot_ctx_boards": "Project boards are on",
-    "slot_ctx_view": "The view shown"
+    "slot_ctx_view": "The view shown",
+    "slot_selection_dock": "My Projects selection actions",
+    "slot_dock_selection": "Selection",
+    "slot_dock_actions_separator": "Separator",
+    "slot_dock_actions": "Actions"
   },
   "promo-inject": {
     "m_9f35fbe4f31045": {

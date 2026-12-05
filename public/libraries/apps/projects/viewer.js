@@ -1399,6 +1399,8 @@
   let manageSheetDismissBound = false;
   // My Projects' header buttons are the slot projects.header.end (docs/architecture/slots.md) when AppSlots is on the page.
   let headerSlot = null;
+  // Checked projects (Tiles, List) and each stage's action button: libraries/apps/projects/selection.js.
+  let projectSelection = null;
   let manageToggle = null;
   let workBoardsLoaded = false;
   let workBoardsPromise = null;
@@ -5860,7 +5862,7 @@
       paint();
     }
   }
-  function reconcileStageColumns(board, columns){
+  function reconcileStageColumns(board, columns, workBoard = null){
     const wantedStages = new Set(columns.map((column) => String(column.id)));
     const existing = new Map(Array.from(board.querySelectorAll(':scope > .v-stage-col')).map((column) => [String(column.dataset.stage || ''), column]));
     let cursor = board.firstElementChild;
@@ -5880,6 +5882,7 @@
       const count = col.querySelector('.v-stage-count');
       if (count && count.textContent !== String(column.items.length)) count.textContent = String(column.items.length);
       mountStageItems(col.querySelector('.v-stage-list'), column.items);
+      projectSelectionController()?.stageButton(col, stageActionInfo(column, workBoard));
       if (col !== cursor) board.insertBefore(col, cursor || null);
       cursor = col.nextElementSibling;
     }
@@ -5983,7 +5986,7 @@
       activeWorkBoardId = String(selected?.id || '');
       renderWorkBoardSummary(selected, boardsByUsage);
       const columns = selectedBoardColumns(selected);
-      reconcileStageColumns(board, columns);
+      reconcileStageColumns(board, columns, selected);
       updateCount();
       return;
     }
@@ -7011,7 +7014,75 @@
     if (!window.FirstMateProjectsMap) { results.innerHTML = ''; return; }
     window.FirstMateProjectsMap.update(results, { ...mapViewModel(), empty, ...(empty === 'none' && canStartProject() ? { create:() => startNewProject() } : {}), ...(cameraAvailable() ? { camera:(project) => openProjectCamera(project?.id) } : {}) });
   }
+  // ---- Checking several projects, and actions on a stage (docs/architecture/list-actions.md) --------------------------
+  // selection.js owns the checkboxes, what is checked and the dock; this app tells it what it drew and which projects
+  // a filter or a stage holds. What an action is and does is the list actions library's.
+  function checkableProject(p){
+    const id = String(p?.id || '');
+    return !!id && !p._shared && !id.startsWith('__optimistic_');
+  }
+  // A subject of a list action: the project with its primary contact, when it has one.
+  function projectActionSubject(p){
+    const manifest = (p?.manifest && typeof p.manifest === 'object' && !Array.isArray(p.manifest)) ? p.manifest : {};
+    const contacts = Array.isArray(p?.contacts) ? p.contacts : (Array.isArray(manifest.contacts) ? manifest.contacts : []);
+    const primary = contacts.find((contact) => contact?.primary === true) || contacts[0] || {};
+    const contactId = firstNonEmptyString(p?.primary_contact_id, p?.contact_id, manifest.primary_contact_id, manifest.contact_id, primary.contact_id, primary.id);
+    return contactId ? { type:'project', project_id:String(p.id), contact_id:contactId } : { type:'project', project_id:String(p.id) };
+  }
+  // Every project the current search and filters match: what is drawn when the view holds them all, else read whole
+  // (Tiles and a list without boards draw one page).
+  async function allCheckableProjects(){
+    if (loadsEveryProject(viewMode) || totalPages <= 1) return filteredProjects.filter(checkableProject);
+    const payload = { page:1, limit:0, status_filter:'all', include_instant_only:'1', view:'card', hide_drafts: hideDrafts ? '1' : '0' };
+    if (reportSearchQuery.trim()) payload.search = reportSearchQuery.trim();
+    const { data } = await postAction('list_projects', payload);
+    let projects = Array.isArray(data?.projects) ? data.projects.map(normalizeProjectRecord) : [];
+    const sharing = projectSharingView();
+    if (sharing) projects = projects.filter((project) => sharing.matches(project));
+    if (hideDrafts) projects = projects.filter((project) => !isDraftProject(project));
+    return projects.filter(checkableProject);
+  }
+  // The view and its filters: when any of them changes, nothing stays checked. Sorting and paging keep the checks.
+  function selectionFilterSignature(){
+    const sharing = projectSharingView();
+    return JSON.stringify([viewMode, reportSearchQuery.trim(), !!hideDrafts, viewMode === 'tiles' ? tileStageFilter : '', viewMode === 'list' ? activeWorkBoardId : '', workDepartmentId || '', String(sharing?.mode || ''), !!sharing?.filtered]);
+  }
+  function projectSelectionController(){
+    if (projectSelection || !window.FirstMateProjectsSelection?.create) return projectSelection;
+    projectSelection = window.FirstMateProjectsSelection.create({
+      panel:()=>panelEl,
+      mode:()=>viewMode,
+      project:(id)=>{ const project = lastProjectsById.get(String(id)); return project && checkableProject(project) ? project : null; },
+      subject:projectActionSubject,
+      name:(project)=>displayAddressPlain(project || {}),
+      allMatching:allCheckableProjects,
+      blocked:()=>modalOpen,
+      injectCSS
+    });
+    return projectSelection;
+  }
+  // A stage column's scope for list actions: the pipeline (scope template) and the stage. A catch-all column (no
+  // stage, a lifecycle bucket) is not a stage and gets no button; a board's New leads column is (its id is the stage).
+  function stageActionInfo(column, board){
+    const stageId = String(column?.id || '');
+    if (!stageId || (stageId.startsWith('__') && stageId !== NEW_LEADS_COLUMN_ID)) return null;
+    let scope = null;
+    if (board?.id && !String(board.id).startsWith('__')) scope = { kind:'stage', template_id:String(board.id), stage_id:stageId };
+    else {
+      const derived = /^(pipeline|production):(.+)$/.exec(stageId);
+      const instance = derived ? primaryProjectInstance(column.items?.[0] || {}) : null;
+      const templateId = firstNonEmptyString(instance?.template_id, instance?.scope_template_id);
+      if (derived && instance?.stage_id && templateId) scope = { kind:'stage', template_id:templateId, stage_id:String(instance.stage_id) };
+    }
+    if (!scope) return null;
+    const items = (column.items || []).filter(checkableProject);
+    return { scope, count:items.length, subjects:() => items.map(projectActionSubject) };
+  }
   function renderResults(){
+    drawResults();
+    projectSelectionController()?.sync(selectionFilterSignature());
+  }
+  function drawResults(){
     const results = $('#vResults', panelEl); if (!results) return;
     renderSearchCreate();
     if (viewMode === 'map' && window.FirstMateProjectsMap && !filteredProjects.length) {

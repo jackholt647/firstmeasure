@@ -59,6 +59,7 @@ export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "materials.icon_toggles", app: "project.materials", description: "Operations' units toggle (measured or order), drawn and bound by the app; with Regenerate beside it when the defaults have no regenerate item.", bundle: "libraries/apps/materials/project.js" },
   // Wave 1c: a part of a gallery's row as that gallery's template drew it (the search, density, Tags, the dock's count, separators and menus).
   { id: "photos.gallery_part", app: "project.photos", description: "A part of the shared media gallery's toolbar or selection dock that is not a plain button, drawn and bound by the gallery as before.", bundle: "libraries/apps/photos/feed.js" },
+  { id: "projects.selection_part", app: "portal.viewer", description: "A part of My Projects' selection dock: the count with Select all and Clear, the separator, and the list actions for the checked projects (drawn by the list actions library).", bundle: "libraries/apps/projects/selection.js" },
   { id: "documents.viewer_part", app: "portal.documents", description: "A part of the document viewer's rail that is not a plain button (a group's heading, a host action that is a link), drawn as before.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" }
 ]);
 

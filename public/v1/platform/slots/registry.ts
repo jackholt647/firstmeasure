@@ -38,6 +38,20 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     }
   },
   {
+    // My Projects' selection dock, floating over Tiles and List while any project is checked (list-actions.md): the
+    // count with Select all and Clear, then the list actions for the checked projects, which the list actions library
+    // draws (its menu is the surface `projects.selection`, not items of this slot). Never on the Map or in Stages.
+    id: "projects.selection.dock",
+    style: "selection_dock",
+    app: "portal.viewer",
+    label: { key: "projects.slot_selection_dock", fallback: "My Projects selection actions" },
+    context: ["app"],
+    groups: [{ id: "status", overlay_add: false }, { id: "actions", overlay_add: false }],
+    overlay: "organization",
+    overflow: "none",
+    legacy: { container_class: "v-seldock" }
+  },
+  {
     // The project window's Operations header, its actions row (point P25 of the shell inventory): Category, the units
     // and Regenerate toggles (one control), the work order document's actions (a source), Reserve Equipment, Order
     // Materials, Schedule, Closeout and the gear. Each built-in item's handler draws today's markup, so the header's own

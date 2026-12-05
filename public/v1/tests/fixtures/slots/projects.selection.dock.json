@@ -1,0 +1,8 @@
+{
+  "slot": "projects.selection.dock",
+  "items": [
+    {"id": "selection", "kind": "control", "group": "status", "priority": 100, "label": {"key": "projects.slot_dock_selection", "fallback": "Selection"}, "control": "projects.selection_part"},
+    {"id": "actions_separator", "kind": "control", "group": "status", "priority": 900, "label": {"key": "projects.slot_dock_actions_separator", "fallback": "Separator"}, "control": "projects.selection_part"},
+    {"id": "actions", "kind": "control", "group": "actions", "priority": 100, "label": {"key": "projects.slot_dock_actions", "fallback": "Actions"}, "control": "projects.selection_part"}
+  ]
+}
