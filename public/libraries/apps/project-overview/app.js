@@ -483,7 +483,8 @@
       };
     }
     if (facts.phase === 'work') {
-      const camera = { act:'camera', ...photoAction() };
+      // Nothing to press while the work goes on (GP-503): the photos tile takes photos.
+      const camera = null;
       if (schedule.workToday) return {
         about:'work', icon:'fa-helmet-safety', title: T('next_on_site_today', 'On site today'),
         sub: [firstText(schedule.workToday.event.title), eventWho(schedule.workToday.event)].filter(Boolean).join(' · '), primary: camera
@@ -757,6 +758,7 @@
   // ---- the layout
 
   const COLUMNS = 4;
+  const GRID_COLUMNS = COLUMNS * 3;
   const ALL_STAGES = ['lead', 'sold', 'work', 'done', 'lost'];
   /** A tile kind's own stages, when the layout does not say (the same as platform/overview/layout.ts). */
   const TILE_STAGES = {
@@ -803,8 +805,14 @@
       row.h = Math.max(row.h, Math.min(4, Math.max(1, Number(cell.tile.h) || 1)));
       row.min = Math.max(row.min, minHeight(cell.tile));
     }
+    // The grid has 12 columns (3 per layout column), so a row's spare room is shared evenly: three tiles in a row of
+    // four columns get 4, 4 and 4, not 6, 3 and 3 (GP-503: the first tile took it all).
     for (const each of rows) {
-      for (let spare = COLUMNS - each.used, index = 0; spare > 0; spare -= 1, index += 1) each.cells[index % each.cells.length].w += 1;
+      for (const cell of each.cells) cell.span = cell.w * 3;
+      let spare = GRID_COLUMNS - each.used * 3;
+      const share = Math.floor(spare / each.cells.length);
+      for (const cell of each.cells) { cell.span += share; spare -= share; }
+      for (let index = 0; spare > 0; spare -= 1, index += 1) each.cells[index % each.cells.length].span += 1;
     }
     return rows;
   }
@@ -820,7 +828,7 @@
     const shown = state.showAll ? rows.length : Math.max(1, Math.min(rows.length, state.fitRows));
     const hidden = rows.slice(shown).reduce((count, row) => count + row.cells.length, 0);
     const template = rows.slice(0, shown).map((row) => `minmax(${row.min}px, ${row.h}fr)`).join(' ');
-    const html = rows.slice(0, shown).flatMap((row) => row.cells.map((cell) => `<div class="po2-cell is-${esc(cell.tile.tile)}" data-po2-key="cell-${esc(cell.tile.key)}" style="--span:${cell.w};--min:${row.min}px">${cell.html}</div>`)).join('');
+    const html = rows.slice(0, shown).flatMap((row) => row.cells.map((cell) => `<div class="po2-cell is-${esc(cell.tile.tile)}" data-po2-key="cell-${esc(cell.tile.key)}" style="--span:${cell.span};--min:${row.min}px">${cell.html}</div>`)).join('');
     state.rows = rows.map((row) => row.min);
     return `<section class="po2-grid${state.showAll ? ' is-all' : ''}" data-po2-key="grid" data-rows="${shown}" style="--rows:${esc(template)}">${html}</section>${hidden ? `<button type="button" class="po2-more" data-po2-key="more" data-po2-act="more">${icon('fa-angles-down')}<span>${esc(T('show_more', 'Show {n} more', { n: hidden }))}</span></button>` : ''}`;
   }
@@ -1174,7 +1182,7 @@
 .po2-body.is-all{height:auto;min-height:100%}
 /* The tiles: 4 columns, rows that share the height (--rows from the layout), cells that size their pictures to
    themselves (container units), so the tab fills the window without scrolling. */
-.po2-grid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:var(--rows);gap:12px}
+.po2-grid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:var(--rows);gap:12px}
 .po2-grid.is-loading{min-height:160px}
 .po2-cell{grid-column:span var(--span);min-width:0;min-height:0;display:flex;container-type:size;container-name:po2cell}
 .po2-cell>*{flex:1 1 auto;min-width:0;min-height:0}
@@ -1201,8 +1209,8 @@
 .po2-next{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
 /* One row (GP-503): the journey on the left, the next step on its right, so the header stays short. */
 .po2-hero{display:flex;align-items:center;gap:22px;padding:16px 18px}
-.po2-hero>.po2-journey{flex:1 1 0;min-width:0;margin:0}
-.po2-hero>.po2-next{flex:1.2 1 0;min-width:0}
+.po2-hero>.po2-journey{flex:1.6 1 0;min-width:0;margin:0}
+.po2-hero>.po2-next{flex:1 1 0;min-width:0;max-width:440px}
 .po2-next-icon{flex:none;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;background:color-mix(in srgb,var(--stage) 12%,#fff);color:var(--pt)}
 .po2-hero.is-attention .po2-next-icon{background:#fff4e5;color:#e47b00}
 .po2-next-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -1266,6 +1274,19 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-cell .po2-cal,.po2-cell .po2-badge-icon{width:clamp(52px,32cqmin,92px);height:clamp(56px,34cqmin,98px);font-size:clamp(22px,13cqmin,36px)}
 .po2-cell .po2-cal strong{font-size:clamp(22px,15cqmin,40px)}
 .po2-cell .po2-cal small{height:clamp(18px,8cqmin,26px);line-height:clamp(18px,8cqmin,26px)}
+/* A narrow tile (the agent docked beside a row of three) puts its picture over its words, which wrap; a very narrow
+   one keeps only the picture and its label, never cut-off words. */
+@container po2cell (max-width:250px){
+  .po2-tile{padding:12px}
+  .po2-tile-body{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px}
+  .po2-tile-text{align-items:center;max-width:100%}
+  .po2-tile-text strong,.po2-tile-text small{white-space:normal;overflow-wrap:anywhere;text-align:center}
+  .po2-tile-text strong{font-size:15px}
+  .po2-tile-label{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+}
+@container po2cell (max-width:150px){
+  .po2-tile-text{display:none}
+}
 /* A tile stretched across a wide, low cell keeps its picture and words together in the middle. */
 @container po2cell (min-aspect-ratio: 3/1){
   .po2-tile-body{justify-content:center}
