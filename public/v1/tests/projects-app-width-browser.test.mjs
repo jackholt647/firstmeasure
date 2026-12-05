@@ -64,7 +64,7 @@ test('a wide window with a narrow app gets the phone header; the Map header neve
 
 // GP-495: long board and department names never push Manage view off the desktop Map header: syncHeaderFit turns
 // the view buttons and Manage view into icons while the row is too narrow and gives their names back once it fits.
-// The department select is as wide as the department it shows.
+// The department picker (a button since GP-560) is as wide as the department it shows.
 test('a desktop Map header too narrow for its names uses icons; Manage view never runs off its edge', async () => {
   const start = viewer.indexOf('  let headerFullWidth = 0;');
   const fit = viewer.slice(start, viewer.indexOf('  // When the view buttons and Manage view are icons', start));
@@ -81,7 +81,7 @@ test('a desktop Map header too narrow for its names uses icons; Manage view neve
           <button class="v-btn v-pill" id="vViewTiles"><i></i><span class="btn-label">Tiles</span></button>
           <button class="v-btn v-pill" id="vViewMap"><i></i><span class="btn-label">Map</span></button>
         </div><div class="v-manage-wrap"><button class="v-btn v-pill" id="vManageView" aria-label="Manage view"><i></i><span class="btn-label">Manage view</span></button></div></div>
-      </div><div class="v-bar"><div class="v-leftbar"><div class="v-stages-summary visible"><select class="v-dept-picker" aria-label="Department"><option>All available Departments</option><option>Sales</option></select><button class="v-board-trigger"><span class="v-board-trigger-label">Confirm material delivery for installation</span><span class="v-board-trigger-icon"></span></button></div></div></div></div>
+      </div><div class="v-bar"><div class="v-leftbar"><div class="v-stages-summary visible"><button class="v-board-trigger v-dept-picker" aria-label="Department"><span class="v-board-trigger-label">All available Departments</span><span class="v-board-trigger-icon"></span></button><div class="v-board-menu v-dept-menu" hidden><button class="v-board-option v-dept-option">Sales</button></div><button class="v-board-trigger"><span class="v-board-trigger-label">Confirm material delivery for installation</span><span class="v-board-trigger-icon"></span></button></div></div></div></div>
       <div id="vResults"></div></div></div></div>`);
     await page.evaluate((fit) => {
       window.panelEl = document.querySelector('#panel');

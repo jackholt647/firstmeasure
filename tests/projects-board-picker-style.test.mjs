@@ -23,21 +23,35 @@ test('picker chrome uses no per-board colour; only the board dot does', () => {
   assert.ok(rules.some((rule) => /\.v-board-option-dot/.test(rule.selector) && /--option-color/.test(rule.body)), 'board dot keeps its colour');
 });
 
-test('the department select opens a white list and the summary is white', () => {
-  assert.ok(rules.some((rule) => /(^|\})\s*\.v-dept-picker option$/.test(rule.selector) && /background:#fff/.test(rule.body)));
+test('the department menu is the board menu and white, and the summary is white', () => {
+  assert.ok(rules.some((rule) => /(^|\})\s*\.v-board-menu$/.test(rule.selector) && /background:#fff/.test(rule.body)));
+  assert.match(viewer, /class="v-board-menu v-dept-menu" id="vWorkDepartmentMenu"/);
   assert.ok(rules.some((rule) => rule.selector === '.v-stages-summary' && /background:#fff/.test(rule.body)));
 });
 
-// GP-495: the department select has its own style, as wide as the department it shows; the board button's
-// width:100% and padding stretched it to half the picker and left a stray native piece at its end.
-test('the department select is sized to its content, not the board button', () => {
-  assert.match(viewer, /select\.className = 'v-dept-picker';/);
-  assert.doesNotMatch(viewer, /select\.className = 'v-board-trigger'/);
-  assert.doesNotMatch(viewer, /select\.style\.(appearance|maxWidth)/);
+// GP-495: the department picker has its own width, as wide as the department it shows, never the board
+// button's full width. GP-560: it is the board picker's own dropdown (button and menu), not a native select.
+test('the department picker is the custom dropdown, sized to its content', () => {
+  assert.doesNotMatch(viewer, /createElement\('select'\)/);
+  assert.doesNotMatch(viewer, /className = 'v-dept-picker'/);
+  assert.match(viewer, /class="v-board-trigger v-dept-picker\$\{/);
   const own = rules.find((rule) => /(^|\*\/)\s*\.v-dept-picker$/.test(rule.selector));
   assert.ok(own, 'own rule');
-  assert.match(own.body, /appearance:none/);
-  assert.match(own.body, /field-sizing:content/);
   assert.match(own.body, /flex:0 1 auto/);
-  assert.doesNotMatch(own.body, /width:100%/);
+  assert.match(own.body, /width:auto/);
+  assert.match(own.body, /max-width:240px/);
+});
+
+// GP-560: inside the header (the Map header's glass is its own stacking context) a menu went behind the docked
+// assistant. Open, both menus are popovers in the top layer, placed under their button, wired by one function.
+test('header menus open in the top layer, both through wireHeaderMenu', () => {
+  const open = rules.find((rule) => /(^|\*\/)\s*\.v-board-menu:popover-open$/.test(rule.selector));
+  assert.ok(open, 'popover rule');
+  assert.match(open.body, /position:fixed/);
+  assert.match(open.body, /margin:0/);
+  const wire = viewer.slice(viewer.indexOf('  function wireHeaderMenu('), viewer.indexOf('  function renderWorkBoardSummary('));
+  assert.match(wire, /menu\.setAttribute\('popover', 'manual'\)/);
+  assert.match(wire, /menu\.showPopover\(\)/);
+  assert.match(wire, /menu\.hidePopover\(\)/);
+  assert.equal(viewer.match(/wireHeaderMenu\(summary, \$\('#vWork(Department|Board)Trigger'/g)?.length, 2);
 });

@@ -28,7 +28,7 @@ function fakeElement(tag='div'){
  const classes=new Set();const children=[];
  return {tag,children,innerHTML:'',style:{setProperty(){},},attrs:{},
   classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),toggle:(c,on)=>on?classes.add(c):classes.delete(c)},
-  setAttribute(k,v){this.attrs[k]=v;},appendChild(child){children.push(child);},prepend(child){children.unshift(child);},addEventListener(){},contains:()=>false,querySelectorAll:()=>[]};
+  setAttribute(k,v){this.attrs[k]=v;},appendChild(child){children.push(child);},prepend(child){children.unshift(child);},insertAdjacentHTML(where,html){this.innerHTML=where==='afterbegin'?html+this.innerHTML:this.innerHTML+html;},addEventListener(){},contains:()=>false,querySelectorAll:()=>[]};
 }
 function summaryContext({ boards, departments=[], projects=[] }){
  const summary=fakeElement();
@@ -36,12 +36,12 @@ function summaryContext({ boards, departments=[], projects=[] }){
   workBoards:boards,allProjects:projects,activeWorkBoardId:'',viewMode:'stages',workDepartmentId:'',
   workDepartmentContext:{show_selector:departments.length>1,departments,department_label:'Department',departments_label:'Departments'},
   panelEl:{},$:(selector)=>selector==='#vWorkBoardSummary'?summary:null,escapeHtml:String,
-  document:{createElement:fakeElement,addEventListener(){}},loadWorkBoards(){},selectWorkBoard(){},syncHeaderFit(){},headerFullWidth:0,globalThis:{}
+  document:{createElement:fakeElement,addEventListener(){}},window:{addEventListener(){}},loadWorkBoards(){},selectWorkBoard(){},syncHeaderFit(){},headerFullWidth:0,globalThis:{}
  });
  const from=(name)=>source.indexOf(`  function ${name}(`);
  vm.runInContext(source.slice(source.indexOf('  function workBoardProjectCount('),source.indexOf('  // Starts the active board\'s scope')),context);
  vm.runInContext(source.slice(from('workBoardOptionHtml'),from('workBoardStorageKey')),context);
- vm.runInContext(source.slice(from('renderWorkBoardSummary'),from('selectedBoardColumns')),context);
+ vm.runInContext(source.slice(from('workDepartmentPickerHtml'),from('selectedBoardColumns')),context);
  return {context,summary};
 }
 const json=(code,context)=>JSON.parse(vm.runInContext(`JSON.stringify(${code})`,context));
@@ -78,14 +78,17 @@ test('one department shows no department picker; two show it, even beside a sing
  single.context.workDepartmentContext.show_selector=true; // even if the server said so, one choice is no choice
  assert.equal(vm.runInContext('workDepartmentPickerOffered()',single.context),false);
  vm.runInContext('renderWorkBoardSummary(projectBoards()[0], orderedWorkBoards())',single.context);
- assert.equal(single.summary.children.some(child=>child.tag==='select'),false);
+ assert.doesNotMatch(single.summary.innerHTML,/v-dept-picker/);
  const two=summaryContext({boards:[board('sales')],departments:[{id:'d1',label:'Sales'},{id:'d2',label:'Production'}]});
  vm.runInContext('renderWorkBoardSummary(projectBoards()[0], orderedWorkBoards())',two.context);
  assert.equal(two.summary.classList.contains('visible'),true);
- assert.doesNotMatch(two.summary.innerHTML,/v-board-trigger/);
- assert.equal(two.summary.children.filter(child=>child.tag==='select').length,1);
- // GP-495: the select has its own style, never the board button's (width:100%, button padding).
- assert.equal(two.summary.children.find(child=>child.tag==='select').className,'v-dept-picker');
+ assert.doesNotMatch(two.summary.innerHTML,/id="vWorkBoardTrigger"/);
+ // GP-560: the board picker's own dropdown (a button and a menu), never a native select; GP-495: its own width.
+ assert.equal(two.summary.children.length,0);
+ assert.match(two.summary.innerHTML,/^<button type="button" class="v-board-trigger v-dept-picker v-dept-alone" id="vWorkDepartmentTrigger"/);
+ assert.match(two.summary.innerHTML,/id="vWorkDepartmentMenu"[^>]*hidden>/);
+ assert.deepEqual([...two.summary.innerHTML.matchAll(/data-department-id="([^"]*)"/g)].map(match=>match[1]),['','d1','d2']);
+ assert.match(two.summary.innerHTML,/<span class="v-board-trigger-label">All available Departments<\/span>/);
 });
 test('list and map never stay on All boards when there is only one board',()=>{
  assert.match(source,/value === 'all' && workBoardPickerOffered\(\) && \(viewMode === 'list' \|\| viewMode === 'map'\)/);
