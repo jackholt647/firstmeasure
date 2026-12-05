@@ -1,7 +1,7 @@
 import { access } from "node:fs/promises";
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { chromium } from "playwright-core";
+import { withSharedBrowser } from "../platform/shared_browser.js";
 
 import { normalizeProposalScope, publicScopeLineItems } from "./scope.js";
 
@@ -182,16 +182,13 @@ export async function renderProposalPdf(input: {
   const title = cleanText(input.title || source.title || proposal.title || content.title || "Proposal") || "Proposal";
   const html = cleanText(input.html);
   if (html) {
-    const browser = await chromium.launch({
-      executablePath: await resolveBrowserExecutablePath(),
-      headless: true,
-      args: ["--disable-gpu", "--font-render-hinting=medium", "--disable-dev-shm-usage"]
-    });
-    try {
+    // The process's shared browser (platform/shared_browser.ts), a page and context of its own.
+    return withSharedBrowser({ executablePath: await resolveBrowserExecutablePath(), args: ["--disable-gpu", "--font-render-hinting=medium", "--disable-dev-shm-usage"] }, async (browser) => {
       const page = await browser.newPage({
         viewport: { width: Math.round(paper.widthIn * 96), height: Math.round(paper.heightIn * 96) },
         deviceScaleFactor: 1
       });
+      try {
       await page.emulateMedia({ media: "screen" });
       await page.setContent(html, { waitUntil: "domcontentloaded" });
       await page.evaluate(() => document.fonts.ready);
@@ -250,9 +247,10 @@ export async function renderProposalPdf(input: {
         fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "proposal"}.pdf`,
         pageCount: renderedPageCount || pages.length || 1
       };
-    } finally {
-      await browser.close();
-    }
+      } finally {
+        await page.close().catch(() => undefined);
+      }
+    });
   }
 
   const doc = await PDFDocument.create();

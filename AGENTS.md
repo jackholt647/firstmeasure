@@ -621,8 +621,15 @@ goes through `saveDocumentInstance`, which records a revision; never write the
 Revisions are checkpoints plus structural patches, rebuilt and checked by
 sha256; never edit or delete a revision, and change storage only by adding an
 encoding in `documents/versions/codec.ts`. Signed versions are stored whole and
-the e-sign package stays the authority for what was sealed. Run
-`tests/documents-versions.test.ts` and `tests/document-signing.test.ts` for
+the e-sign package stays the authority for what was sealed. Nothing slow
+(a render, object storage, email) runs inside `withSigningLock`, which is a
+database transaction: such a step holds the document with
+`withDocumentWorkLock` and groups its writes in short `withSigningLock`s
+("Long steps hold a lease"). Document and proposal PDFs render on the
+process's shared browser (`platform/shared_browser.ts`), a page of their own
+each; never launch a browser per render. Run
+`tests/documents-versions.test.ts`, `tests/document-signing.test.ts`,
+`tests/document-work-lock.test.ts` and `tests/shared-browser-pdf.test.ts` for
 changes here.
 
 ## Schedule events
