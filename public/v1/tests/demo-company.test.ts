@@ -162,6 +162,18 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   for (const id of ["sales", "roof_installation", "roof_repair", "gutter_installation", "siding_installation"]) assert.ok(presets.includes(id), `${id} is an appointment type`);
   assert.deepEqual((await resolveOrganizationStructure(org)).catalog.departments.filter((row: any) => row.status !== "archived").map((row: any) => row.label).sort(), ["Production", "Sales"], "the setup adds no department");
 
+  // ---- App setups: every required one that keeps its own record is finished, so no app shows a Setup pill to anyone
+  // (the crew's Today, Receipts and Schedule are under the Crew field app's). The list is the browser inventory's.
+  const { DEMO_APP_SETUPS } = await import("../development/demo-company/index.js");
+  const { readFile } = await import("node:fs/promises");
+  const inventory = await readFile(new URL("../../libraries/app-setup-workflows/app-setup-workflows.js", import.meta.url), "utf8");
+  const required = [...inventory.matchAll(/workflow\('([a-z._]+)', '[^']+', 'required'/g)].map((match) => match[1]!);
+  const external = [...inventory.matchAll(/setup\.declare\('([a-z._]+)', \{ mode:'required', external:true/g)].map((match) => match[1]!);
+  assert.deepEqual([...DEMO_APP_SETUPS].sort(), required.filter((key) => !external.includes(key)).sort(), "every required app setup with its own record");
+  const { readBranchModule } = await import("../platform/storage.js");
+  const workflows = (await readBranchModule(org, "default", "app_setup_workflows")).data.workflows as Record<string, { status: string }>;
+  for (const key of DEMO_APP_SETUPS) assert.equal(workflows[key]?.status, "complete", `${key} is set up`);
+
   // ---- Running again changes nothing and returns the same ids.
   const again = await demoCompany(ctx, {});
   assert.deepEqual(again, company);

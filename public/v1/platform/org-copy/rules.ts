@@ -57,6 +57,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_control_documents: { copy: "copy", where: "namespace = 'configuration' AND id = :rollout", note: "Only the organization's own rollout audience (platform_rollout_<hash of org>)." },
   platform_registration_locks: { copy: "global", why: "Short locks while an email registers." },
   platform_sql_schemas: { copy: "global", why: "Which store schemas are installed." },
+  platform_cache_versions: { copy: "global", why: "The company cache's version counter per organization (platform/company-cache.ts): triggers on the cached tables make the copy's own row as it writes." },
   org_copy_jobs: { copy: "global", why: "The copier's own plan and status for each copy being made (removed with the copy)." },
   org_copy_done: { copy: "global", why: "The copier's checkpoints: which chunks of a copy are written (removed with the copy)." },
   firstmeasure_claim_rate_limits: { copy: "global", why: "Claim attempts per login identity; no organization's rows." },
