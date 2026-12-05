@@ -116,8 +116,9 @@
     time_clock:() => timeClockOption(),
     own_projection:(context) => perm('payroll.view_own_projected_earnings', context),
     named_approver:() => num(approvalsSeen.get(orgOf())) > 0,
-    // Where people on the clock went (docs: assignee location tracking); the organization switch, off by default.
-    location_tracking:() => featureOn('payroll.location_tracking')
+    // Where people on the clock went (docs: assignee location tracking): the organization switch, off by default, wherever
+    // Timesheets is (Payroll's sub-tab or the Timesheets app), so it needs one of those apps and not Payroll itself.
+    location_tracking:() => featureOn('crew.location_tracking') && (feature('apps.payroll') || feature('apps.timesheets'))
   };
   /* Every control, the capabilities it needs (all of `all`, one of `any`) and what it calls on the server. */
   const ACTIONS = Object.freeze({
@@ -153,7 +154,7 @@
     'timesheets.reject':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.reject' },
     'timesheets.correct':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.correct' },
     'timesheets.mine':{ all:['time_clock_feature', 'time_clock'], server:'payroll.timesheets.me (Today time clock option)' },
-    'timesheets.map':{ all:['payroll_app', 'manage_payroll', 'location_tracking'], server:'payroll.tracking.day (manage_payroll | manage_company_settings, as the Timesheets list)' },
+    'timesheets.map':{ all:['location_tracking', 'manage_payroll'], server:'payroll.tracking.day (manage_payroll | manage_company_settings; apps.payroll | apps.timesheets, as the Timesheets list)' },
     'reports.generate':{ all:['payroll_app', 'manage_payroll'], server:'payroll.artifact.generate' },
     'mine.projected':{ all:['self_service', 'own_projection'], server:'payroll.projectedEarnings.me (payroll.view_own_projected_earnings)' }
   });
