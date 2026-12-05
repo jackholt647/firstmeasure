@@ -456,25 +456,49 @@
     if (contentType) return /^(image|video)\//.test(contentType);
     return type.startsWith('media.');
   }
-  function feedActivityCategory(event = {}){
+  // GP-550: every card the Feed draws belongs to one or more kinds of activity in Shown and shows only while one of them
+  // is on, so turning every kind off empties the Feed. Something that is two things at once (an invoice is a document
+  // and a payment) shows while either is on. The first kind is the one the card opens to.
+  function feedActivityKinds(event = {}){
     const type = cleanText(event.type).toLowerCase();
-    if (feedEventIsPhotoOrVideo(event)) return 'media';
+    if (feedEventIsPhotoOrVideo(event)) return ['media'];
+    // The event's own kind wins over its notification group where the group is broader than Shown's boxes.
+    if (type.startsWith('call.')) return ['calls'];
+    if (type === 'portal.visited' || /^(proposal|document|contract)\.(viewed|opened|signed|declined)$/.test(type)) return ['engagement'];
+    if (/^invoice\./.test(type) || type === 'receipt.uploaded') return ['payments', 'documents'];
+    if (type === 'document.ingested') return ['documents', 'uploads'];
     const group = event.feed_presentation?.group;
-    const categories = {payments:'payments',expenses:'payments',payroll:'payments',signatures:'engagement',documents:'documents',files:'uploads',messages:'messages',feedback:'messages',scheduling:'scheduling',scopes:'project',tasks:'project',materials:'field',field_work:'field',measurements:'field'};
-    if (group && categories[group]) return categories[group];
-    if (/^(payment|invoice|expense|payroll)\./.test(type)) return 'payments';
-    if (/^(receipt\.uploaded|document\.ingested)/.test(type)) return 'uploads';
-    if (/^(proposal|document|contract)\./.test(type)) return /\.(viewed|opened|signed|completed|declined)$/.test(type) ? 'engagement' : 'documents';
-    if (type.startsWith('call.')) return 'calls';
-    if (/^(communication|sms|email|feedback)\./.test(type)) return 'messages';
-    if (type.startsWith('project.event') || type.startsWith('recurrence.')) return 'scheduling';
-    if (/^(material|crew|measurement)\./.test(type)) return 'field';
-    return 'project';
+    const categories = {payments:'payments',expenses:'payments',payroll:'payments',signatures:'engagement',portal:'engagement',documents:'documents',files:'uploads',messages:'messages',feedback:'messages',mentions:'messages',scheduling:'scheduling',scopes:'project',tasks:'project',projects:'project',leads:'project',notes:'project',organization:'project',materials:'field',field_work:'field',checklists:'field',measurements:'field'};
+    if (group && categories[group]) return [categories[group]];
+    if (/^(payment|expense|payroll)\./.test(type)) return ['payments'];
+    if (/^(proposal|document|contract)\./.test(type)) return /\.completed$/.test(type) ? ['engagement'] : ['documents'];
+    if (/^(communication|sms|email|feedback|chat)\./.test(type)) return ['messages'];
+    if (type.startsWith('project.event') || type.startsWith('recurrence.')) return ['scheduling'];
+    if (/^(material|crew|measurement|labor|punch_list)\./.test(type)) return ['field'];
+    return ['project'];
   }
-  // GP-550: a document card (invoice, receipt, proposal...) shows only while its kind of activity is on in Shown, like
-  // the events about it: invoices and receipts are Payments & expenses, every other document is Documents.
-  function feedDocumentActivity(doc = {}){
-    return ['invoice', 'receipt'].includes(doc.category) ? 'payments' : 'documents';
+  function feedActivityCategory(event = {}){
+    return feedActivityKinds(event)[0];
+  }
+  // Invoices and receipts are documents and also Payments & expenses; every other document is Documents.
+  function feedDocumentKinds(doc = {}){
+    return ['invoice', 'receipt'].includes(doc.category) ? ['documents', 'payments'] : ['documents'];
+  }
+  // A photo or video is Media; a document kept with the project's photos is Documents; any other file is Uploads.
+  function feedMediaKind(photo = {}){
+    if (cleanText(photo.resource_type) === 'document') return 'documents';
+    if (isVideoMedia(photo)) return 'media';
+    const meta = photo.metadata && typeof photo.metadata === 'object' ? photo.metadata : {};
+    const type = cleanText(photo.kind || photo.media_type || photo.mime_type || photo.content_type || meta.kind || meta.media_type || meta.mime_type || meta.content_type).toLowerCase();
+    return type && !/^(image|photo|video)/.test(type) ? 'uploads' : 'media';
+  }
+  function feedKindsShown(kinds = []){
+    return kinds.some((kind) => state.visibleActivity.has(kind));
+  }
+  // A media card: its kind is on, and a photo or video also passes the photo/video choice.
+  function feedMediaItemShown(item = {}){
+    const kind = feedMediaKind(item.photo);
+    return state.visibleActivity.has(kind) && (kind !== 'media' || state.visibleMedia.has(isVideoMedia(item.photo) ? 'video' : 'photo'));
   }
   function feedActivityIcon(event = {}){
     const type = cleanText(event.type);
@@ -1635,9 +1659,8 @@
   }
   function feedEntries(options = {}){
     const mediaEntries = state.items
-      .filter(() => feedMediaShown())
       .filter((item) => !isPhotoTrashed(item.photo))
-      .filter((item) => state.visibleMedia.has(isVideoMedia(item.photo) ? 'video' : 'photo'))
+      .filter(feedMediaItemShown)
       .filter((item) => !state.visibleTags.size || itemTags(item).some((tag) => state.visibleTags.has(normalizeMediaTags([tag])[0])))
       .map((item) => ({
         id:`media:${item.id}`,
@@ -1652,7 +1675,7 @@
       }));
     const documentEntries = state.documents
       .filter((doc) => state.visibleDocuments.has(doc.category))
-      .filter((doc) => state.visibleActivity.has(feedDocumentActivity(doc)))
+      .filter((doc) => feedKindsShown(feedDocumentKinds(doc)))
       .map((doc) => {
         const project = doc.project || projectForId(doc.project_id);
         const search = [doc.title, doc.type_label, projectTitle(project), projectAddress(project), documentTimestamp(doc)].join(' ').toLowerCase();
@@ -1673,7 +1696,7 @@
       .filter((event) => !(unassignedIds.size && unassignedIds.has(activityMediaId(event)) && !activityProjectId(event)))
       .filter((event) => !(cleanText(event.type) === 'note.created' && activityPayload(event).synthetic && !activityPayload(event).message_id))
       .filter((event) => !(cleanText(event.type) === 'document.signed' && activityPayload(event).synthetic && !firstText(activityPayload(event).document_id, activityPayload(event).id)))
-      .filter((event) => state.visibleActivity.has(feedActivityCategory(event)))
+      .filter((event) => feedKindsShown(feedActivityKinds(event)))
       .map((event) => ({
         id:`activity:${firstText(event.id, event.idempotency_key, event.type)}:${eventTimestamp(event)}`,
         kind:'activity',
@@ -1690,7 +1713,8 @@
         timestamp:note.created_at, dateKey:dateKey(note.created_at),
         search:[note.text,note.author?.name,projectTitle(project),projectAddress(project)].join(' ').toLowerCase() };
     }) : [];
-    const manualEntries = state.density === 'posts' ? state.manualPosts.map((manual)=>({
+    // People's own posts are Messages; project notes (above) are Projects.
+    const manualEntries = state.density === 'posts' && state.visibleActivity.has('messages') ? state.manualPosts.map((manual)=>({
       id:`manual:${manual.id}`,kind:'manual',manual,project:{},projectId:'',
       timestamp:manual.created_at,dateKey:dateKey(manual.created_at),
       search:[manual.text,manual.author?.name,...(manual.mention_users || []).map(person=>person.name)].join(' ').toLowerCase()
@@ -1780,7 +1804,7 @@
     const query = cleanText(state.query).toLowerCase();
     const modeItems = state.items
       .filter((item) => state.trashMode ? isPhotoTrashed(item.photo) : !isPhotoTrashed(item.photo))
-      .filter((item) => state.trashMode || (feedMediaShown() && state.visibleMedia.has(isVideoMedia(item.photo) ? 'video' : 'photo')))
+      .filter((item) => state.trashMode || feedMediaItemShown(item))
       .filter((item) => state.trashMode || !state.visibleTags.size || itemTags(item).some((tag) => state.visibleTags.has(normalizeMediaTags([tag])[0])));
     // Unpaired photos lead the list (their group is at the top), so selection and the viewer reach them too.
     const unassigned = visibleUnassigned();
@@ -4163,9 +4187,10 @@
       .sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
   }
   function visibleUnassigned(){
-    if (state.trashMode || !feedMediaShown() || !Array.isArray(state.unassigned)) return [];
+    if (state.trashMode || !Array.isArray(state.unassigned)) return [];
     const query = cleanText(state.query).toLowerCase();
     return state.unassigned
+      .filter(feedMediaItemShown)
       .filter((item) => feedEntryInScope({ kind:'media', media:item.departmentIds.length ? { ...item.photo, department_ids:item.departmentIds } : item.photo }))
       .filter((item) => !query || item.search.includes(query));
   }
