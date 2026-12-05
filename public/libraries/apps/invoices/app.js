@@ -13,6 +13,9 @@
   const SCRIPT_URL = document.currentScript?.src || '';
   const VIEWER_SRC = '../../doc-viewer/firstmate-doc-viewer.js?v=20261119-gp69';
   let viewerLoading = null;
+  // Generate Invoice's player (GP-531), loaded on first use.
+  const AGENTIC_SRC = '../../flows/agentic.js?v=20261205-gp531';
+  let agenticLoading = null;
   function ensureViewerLibrary(){
     if (window.FMDocViewer?.open) return Promise.resolve(true);
     if (viewerLoading) return viewerLoading;
@@ -357,8 +360,9 @@
       return `<div class="inv-setup" role="status" data-inv-setup-note><i class="fas fa-credit-card" aria-hidden="true"></i><span><strong>${(globalThis.PlatformLanguage?.htmlText("invoices","m_de6ee4c6322778","Let customers pay invoices online") ?? "Let customers pay invoices online")}</strong><small>${(globalThis.PlatformLanguage?.htmlText("invoices","m_9970407359bd63","Set up payments so every invoice you send has a Pay button for card or bank.") ?? "Set up payments so every invoice you send has a Pay button for card or bank.")}</small></span><button type="button" class="inv-btn primary" data-inv-setup>${(globalThis.PlatformLanguage?.htmlText("invoices","m_95c81d9a92d972","Set up payments") ?? "Set up payments")}</button></div>`;
     }
 
-    // New invoice: pick the project, then the project's Finance tab opens its own Generate invoice dialog
-    // (moneyView=new_invoice), so there is one invoice editor.
+    // New invoice: pick the project, then Generate Invoice (the agentic flow, flows.md "Generate Invoice") opens over
+    // this tab about that project, with no project window (GP-531). A company with the assistant off gets the project's
+    // Finance tab and its Generate invoice dialog (moneyView=new_invoice), so there is still one invoice editor.
     function projectRow(document){
       const data = object(document?.data);
       const id = clean(data.platform_project_id, data.base_project_id, data.id, document?.id);
@@ -381,9 +385,48 @@
         .sort((a, b) => b.updated - a.updated);
       return state.projects;
     }
-    function openInvoiceForProject(projectId){
-      closeModal();
+    function assistantOn(){
+      // As the flow player reads it (flows/agentic.js): flags not read yet count as on.
+      try {
+        const flags = Portal.appFlags || window.PlatformAPI?.appFlags;
+        if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return false;
+      } catch (_) { /* the player says when the assistant is off */ }
+      return true;
+    }
+    function loadAgenticPlayer(){
+      if (window.FirstMateAgenticFlow?.open) return Promise.resolve(true);
+      agenticLoading ||= new Promise((resolve) => {
+        const tag = document.createElement('script');
+        tag.src = SCRIPT_URL ? new URL(AGENTIC_SRC, SCRIPT_URL).href : '/libraries/flows/agentic.js?v=20261205-gp531';
+        tag.onload = () => resolve(!!window.FirstMateAgenticFlow?.open);
+        tag.onerror = () => { agenticLoading = null; resolve(false); };
+        document.head.appendChild(tag);
+      });
+      return agenticLoading;
+    }
+    function openProjectInvoiceDialog(projectId){
       Portal.navigation?.navigate?.({ project:clean(projectId), projectTab:'money', moneyView:'new_invoice' }, { source:'invoices-tab-new-invoice', ownedKeys:['project', 'projectTab', 'moneyView'] });
+    }
+    async function openInvoiceForProject(projectId){
+      closeModal();
+      const id = clean(projectId);
+      if (!id || state.agenticInvoice) return;
+      if (!assistantOn()) { openProjectInvoiceDialog(id); return; }
+      state.agenticInvoice = { opening:true };
+      try {
+        if (!(await loadAgenticPlayer())) throw new Error('The agentic flow player did not load.');
+        state.agenticInvoice = window.FirstMateAgenticFlow.open(null, {
+          orgId:state.orgId,
+          flowId:'invoice_generate',
+          subject:{ project_id:id },
+          getContext:() => ({ projectId:id }),
+          onClose:() => { state.agenticInvoice = null; if (!state.destroyed) load({ silent:true }); }
+        });
+      } catch (error) {
+        console.warn('Generate Invoice could not open; opening the project\'s invoice dialog', error);
+        state.agenticInvoice = null;
+        openProjectInvoiceDialog(id);
+      }
     }
     function openNewInvoice(){
       if (!canCreateInvoices()) return;
@@ -960,7 +1003,8 @@
       }
     });
 
-    const refreshEvents = ['fm:money:updated', 'fm:projects:refresh', 'fm:dashboard:refresh'];
+    // An invoice Generate Invoice made (fm:money:invoice-made) is in the list at once.
+    const refreshEvents = ['fm:money:updated', 'fm:money:invoice-made', 'fm:projects:refresh', 'fm:dashboard:refresh'];
     const scheduleRefresh = () => { if (state.active && !state.loading) load({ silent:true }); };
     refreshEvents.forEach((name) => window.addEventListener(name, scheduleRefresh));
     load();

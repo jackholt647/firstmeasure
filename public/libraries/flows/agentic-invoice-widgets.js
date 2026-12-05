@@ -3,11 +3,12 @@
  * for the agentic player (agentic.js loads this file before the conversation draws), over the project's saved invoice draft
  * (POST /v1/payments/.../projects/:projectId/invoices/draft { flow: true }, documents/invoice-assistant.ts). `config.section`:
  *
- *   settings  the invoice form itself: the invoice document's workflow (wfl_invoice) drawn by the document workflow runtime,
- *             as Finances › Generate invoice draws it (GP-104), in the conversation (desktop and phone alike: `inline`).
- *             Each change is saved to the draft (the agent reads and changes the same one); "These look right" says so,
- *             and the flow shows the invoice.
- *   preview   the invoice as the customer gets it, on the other side (a phone's pane), drawn again after every change.
+ *   settings  the invoice itself, on the other side (GP-531: it stands alone; the agent is there to change it): the invoice
+ *             document's workflow (wfl_invoice) drawn by the document workflow runtime, as Finances › Generate invoice
+ *             draws it (GP-104), with the total, Preview, Download and Send under it. Each change is saved to the draft
+ *             (the agent reads and changes the same one). Send (or Download) opens the send section's form under it; a
+ *             render's `set.mode` (send, download) opens it too.
+ *   preview   the invoice as the customer gets it, drawn again after every change.
  *   send      sending or downloading it. Send makes the Finances invoice from the draft and emails it; Download makes it and
  *             saves its PDF. Either then says so as the person ("I sent the invoice."), and the flow says what is next.
  *
@@ -16,7 +17,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticInvoiceWidgets) return;
-  const VERSION = '20261130-gp390';
+  const VERSION = '20261205-gp531';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -24,8 +25,7 @@
   const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
   const t = (key, fallback, values) => { const value = fill(fallback, values); return root.PlatformLanguage?.text?.('flows', key, value, values) ?? value; };
   // What the widgets say as the person (documents/invoice-assistant.ts answers them without the model).
-  const SETTINGS_DONE = 'These look right';
-  const SENT = 'I sent the invoice.', DOWNLOADED = 'I downloaded the invoice.';
+  const SENT = 'I sent the invoice.', DOWNLOADED = 'I downloaded the invoice.', ANOTHER = 'Make another invoice';
   const money = (cents) => (Number(cents || 0) / 100).toLocaleString(root.PlatformLanguage?.formatLocale?.('en-US') || 'en-US', { style:'currency', currency:'USD' });
 
   // ---- What the page needs: the payments API, the workflow runtime and the document renderer (the portal has them;
@@ -106,20 +106,24 @@
   }
 
   const CSS = `
-    .fmai{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;width:100%}
     .fmai-state{padding:18px;color:var(--text-secondary,#667085);font-size:13px;text-align:center}
     .fmai-state.is-error{color:var(--danger,#d92d20)}
-    .fmai-settings{border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.08);padding:4px 2px 12px}
-    .fmai-settings .fmdw{background:none}
-    .fmai-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:0 12px}
+    .fmai-editor{height:100%;min-height:0;display:flex;flex-direction:column;box-sizing:border-box;border-radius:16px;background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.08);overflow:hidden}
+    .fmai-editor-body{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+    .fmai-editor-body>[data-fmai-form]{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column}
+    .fmai-editor .fmdw{background:none}
+    .fmai-editor-foot{flex:none;border-top:1px solid #eaecf0;background:#fff}
+    .fmai-editor-send{max-height:min(60vh,420px);overflow:auto;border-bottom:1px solid #eaecf0}
+    .fmai-editor-send .fmai-send{max-width:none;padding:16px 18px}
+    .fmai-bar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 10px;padding:12px 16px}
+    .fmai-bar-actions{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+    .fmai-made{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#067647;font-weight:600}
     .fmai-total{margin-right:auto;font-size:13px;color:var(--text-secondary,#475467)}
     .fmai-total strong{color:var(--text-primary,#101828);font-weight:700}
-    .fmai-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:#fff}
+    .fmai-btn{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:9px;padding:9px 16px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:var(--primary,#1570ef);color:#fff;white-space:nowrap}
     .fmai-btn.is-second{background:var(--surface,#fff);color:var(--text-primary,#344054);box-shadow:inset 0 0 0 1px var(--border,#d0d5dd)}
     .fmai-btn:disabled{opacity:.55;cursor:default}
-    .fmai-folded{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#f9fafb;color:#344054;font-size:13px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(16,24,40,.06)}
-    .fmai-folded i{color:var(--primary,#1570ef)}
-    .fma-wcard:has(>.fmai-card){width:min(560px,100%);padding:0;border:0;background:none;box-shadow:none;cursor:default;border-radius:0}
+    .fmai-cancel{margin-left:auto}
     .fmai-preview{height:100%;min-height:0;overflow:auto;box-sizing:border-box;padding:18px 12px 40px;display:flex;flex-direction:column;align-items:center;gap:12px;background:#f2f4f7}
     .fmai-preview [data-fmai-page]{display:flex;flex-direction:column;align-items:center;gap:12px}
     .fmai-send{max-width:560px;margin:0 auto;padding:20px 22px;display:grid;gap:14px}
@@ -146,82 +150,97 @@
   const projectOf = (ctx) => text(ctx?.subject?.project_id);
   const orgOf = (ctx) => text(ctx?.orgId) || text(root.__APP?.userOrgId);
 
-  // ---- settings: the invoice form in the conversation. Its card is a slot; the newest one holds the live form and the
-  // earlier ones fold to a line (a tap scrolls to the live one).
-  const live = new WeakMap();
-  function settingsCard(render, ctx){
-    const projectId = projectOf(ctx);
-    if (!projectId) return '';
+  // ---- settings: the invoice itself, on the other side (GP-531: a widget that stands alone; the agent is there to change
+  // it, never needed). The invoice form (wfl_invoice) scrolls; under it the total, Preview, Download and Send. Send opens
+  // the email under the form (the send section's own form); either makes the Finances invoice from the draft.
+  function mountEditor(element, ctx){
     injectStyles();
-    watch(ctx);
-    return `<div class="fmai fmai-card" data-fmai-settings data-fmai-project="${esc(projectId)}" data-fmai-org="${esc(orgOf(ctx))}"><div class="fmai-state">${esc(t('agentic_invoice_opening', 'Opening the invoice details…'))}</div></div>`;
-  }
-  /** The workspace's conversation, watched for settings slots the assistant draws (each redraw draws them again). */
-  function watch(ctx){
-    const workspace = ctx?.element;
-    if (!workspace || live.has(workspace)) { if (workspace) live.get(workspace).ctx = ctx; return; }
-    const entry = { ctx, handle:null, slot:null, off:null };
-    live.set(workspace, entry);
-    const place = () => {
-      const slots = [...workspace.querySelectorAll('[data-fmai-settings]')];
-      const newest = slots.at(-1) || null;
-      slots.forEach((slot) => { if (slot !== newest && !slot.dataset.fmaiFolded) fold(slot, newest); });
-      if (newest && newest !== entry.slot) void mountSettings(entry, newest);
+    const projectId = projectOf(ctx);
+    if (!projectId) { element.innerHTML = `<div class="fmai-state">${esc(t('agentic_invoice_no_project', 'Pick the project first.'))}</div>`; return { refresh(){}, destroy(){} }; }
+    const draft = draftOf(orgOf(ctx), projectId);
+    element.innerHTML = `<div class="fmai-editor" data-fmai-editor>
+      <div class="fmai-editor-body"><div data-fmai-form><div class="fmai-state">${esc(t('agentic_invoice_opening', 'Opening the invoice details…'))}</div></div></div>
+      <div class="fmai-editor-foot">
+        <div class="fmai-editor-send" data-fmai-send hidden></div>
+        <div class="fmai-bar" data-fmai-bar>
+          <span class="fmai-total">${esc(t('agentic_invoice_total', 'Total'))} <strong data-fmai-total>${money(0)}</strong></span>
+          <span class="fmai-bar-actions" data-fmai-actions></span>
+        </div>
+      </div>
+    </div>`;
+    const formHost = element.querySelector('[data-fmai-form]');
+    const sendHost = element.querySelector('[data-fmai-send]');
+    let handle = null, send = null, gone = false, seen = -1;
+    const resolvedParams = () => object(object(object(draft.answer?.resolved).scope).params);
+    const drawBar = () => {
+      if (gone) return;
+      element.querySelector('[data-fmai-total]').textContent = money(object(resolvedParams().billing).total_cents);
+      const made = draft.answer?.made;
+      const actions = element.querySelector('[data-fmai-actions]');
+      actions.innerHTML = made
+        ? `<span class="fmai-made"><i class="fas fa-circle-check" aria-hidden="true"></i>${esc(t('agentic_invoice_made_line', 'Invoice {number} is made.', { number:text(made.invoice_number) || text(made.id) }))}</span><button type="button" class="fmai-btn" data-fmai-another>${esc(t('agentic_invoice_another', 'Start another invoice'))}</button>`
+        : `<button type="button" class="fmai-btn is-second" data-fmai-preview><i class="fas fa-eye" aria-hidden="true"></i>${esc(t('agentic_invoice_preview', 'Preview'))}</button><button type="button" class="fmai-btn is-second" data-fmai-open="download"><i class="fas fa-download" aria-hidden="true"></i>${esc(t('agentic_invoice_download', 'Download'))}</button><button type="button" class="fmai-btn" data-fmai-open="send"><i class="fas fa-paper-plane" aria-hidden="true"></i>${esc(t('agentic_invoice_send', 'Send'))}</button>`;
     };
-    const observer = new MutationObserver(() => requestAnimationFrame(place));
-    observer.observe(workspace, { childList:true, subtree:true });
-    requestAnimationFrame(place);
-    entry.stop = () => { observer.disconnect(); try { entry.handle?.destroy?.(); } catch (_) {} entry.off?.(); };
-  }
-  function fold(slot, newest){
-    slot.dataset.fmaiFolded = '1';
-    slot.innerHTML = `<div class="fmai-folded" role="button" tabindex="0"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(t('agentic_invoice_details_above', 'Invoice details'))}</span></div>`;
-    slot.querySelector('.fmai-folded').addEventListener('click', () => newest?.scrollIntoView?.({ behavior:'smooth', block:'center' }));
-  }
-  async function mountSettings(entry, slot){
-    try { entry.handle?.destroy?.(); } catch (_) {}
-    entry.off?.();
-    entry.handle = null; entry.slot = slot;
-    const draft = draftOf(text(slot.dataset.fmaiOrg), text(slot.dataset.fmaiProject));
-    try {
-      const [W] = await Promise.all([runtime(), load(draft)]);
-      if (entry.slot !== slot || !slot.isConnected) return;
-      const workflow = object(draft.answer?.workflow);
-      if (!W || !Array.isArray(workflow.steps) || !workflow.steps.length) throw new Error(t('agentic_invoice_no_form', 'The invoice form could not be loaded. Reload the page and try again.'));
-      if (draft.answer?.made && !draft.timer) slot.dataset.fmaiMade = '1';
-      slot.innerHTML = `<div class="fmai-settings"><div data-fmai-form></div><div class="fmai-foot"><span class="fmai-total">${esc(t('agentic_invoice_total', 'Total'))} <strong data-fmai-total>${money(object(object(object(draft.answer?.resolved).scope).params).billing?.total_cents)}</strong></span><button type="button" class="fmai-btn" data-fmai-done>${esc(t('agentic_invoice_done', SETTINGS_DONE))}</button></div></div>`;
-      entry.handle = W.mount(slot.querySelector('[data-fmai-form]'), {
-        workflow,
-        audience:'internal',
-        contract:workflow.contract || {},
-        state:{ params:clone(draft.params || {}) },
-        scope:{ project:{} },
-        document:{ id:'', type:'invoice' },
-        showWorkflowTitle:false,
-        footer:false,
-        onWrite:(path, value) => write(draft, path, value)
-      });
-      const total = () => { const node = slot.querySelector('[data-fmai-total]'); if (node) node.textContent = money(object(object(object(draft.answer?.resolved).scope).params).billing?.total_cents); };
-      // The agent changed it (a reply's render): the form takes the saved values.
-      const seen = { version:draft.version };
-      const listener = () => {
-        total();
-        if (draft.timer || draft.saving || draft.version === seen.version) return;
-        seen.version = draft.version;
-        try { entry.handle?.refresh?.({ params:clone(draft.params || {}) }); } catch (_) {}
-      };
-      draft.listeners.add(listener);
-      entry.off = () => draft.listeners.delete(listener);
-      slot.querySelector('[data-fmai-done]').addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        if (entry.handle?.validate && !entry.handle.validate()) return;
-        button.disabled = true;
-        try { await current(draft); entry.ctx?.say?.(SETTINGS_DONE); }
-        catch (error) { button.disabled = false; (root.Portal?.ui?.showToast || console.warn)(text(error?.message) || t('agentic_invoice_save_failed', 'The invoice could not be saved.'), 'error'); }
-      });
-    } catch (error) {
-      if (entry.slot === slot) slot.innerHTML = `<div class="fmai-state is-error">${esc(text(error?.message) || t('agentic_invoice_unavailable', 'Invoices are not available here. Reload the page and try again.'))}</div>`;
-    }
+    const closeSend = () => { try { send?.destroy?.(); } catch (_) {} send = null; sendHost.hidden = true; sendHost.innerHTML = ''; };
+    const openSend = (mode) => {
+      if (draft.answer?.made) return;
+      if (send) { send.refresh({ set:{ mode } }); }
+      else {
+        sendHost.hidden = false;
+        send = mountSend(sendHost, { ...ctx, render:{ set:{ mode } } }, { onCancel:closeSend, onMade:() => { closeSend(); drawBar(); } });
+      }
+      requestAnimationFrame(() => sendHost.querySelector('input[type=email], button[type=submit]')?.focus?.({ preventScroll:true }));
+    };
+    element.querySelector('[data-fmai-bar]').addEventListener('click', (event) => {
+      if (event.target.closest('[data-fmai-preview]')) { ctx?.open?.('invoice_preview'); return; }
+      const opener = event.target.closest('[data-fmai-open]');
+      if (opener) { if (handle?.validate && !handle.validate()) return; openSend(opener.dataset.fmaiOpen); return; }
+      if (event.target.closest('[data-fmai-another]')) ctx?.say?.(ANOTHER);
+    });
+    const mountForm = async () => {
+      try {
+        const [W] = await Promise.all([runtime(), load(draft)]);
+        if (gone) return;
+        const workflow = object(draft.answer?.workflow);
+        if (!W || !Array.isArray(workflow.steps) || !workflow.steps.length) throw new Error(t('agentic_invoice_no_form', 'The invoice form could not be loaded. Reload the page and try again.'));
+        formHost.innerHTML = '';
+        seen = draft.version;
+        handle = W.mount(formHost, {
+          workflow,
+          audience:'internal',
+          contract:workflow.contract || {},
+          state:{ params:clone(draft.params || {}) },
+          scope:{ project:{} },
+          document:{ id:'', type:'invoice' },
+          showWorkflowTitle:false,
+          footer:false,
+          onWrite:(path, value) => write(draft, path, value)
+        });
+        drawBar();
+      } catch (error) {
+        if (!gone) formHost.innerHTML = `<div class="fmai-state is-error">${esc(text(error?.message) || t('agentic_invoice_unavailable', 'Invoices are not available here. Reload the page and try again.'))}</div>`;
+      }
+    };
+    // The agent changed it (a reply's render) or it was made: the form takes the saved values, the bar the total.
+    const listener = () => {
+      drawBar();
+      if (!handle || draft.timer || draft.saving || draft.version === seen) return;
+      seen = draft.version;
+      try { handle.refresh?.({ params:clone(draft.params || {}) }); } catch (_) {}
+    };
+    draft.listeners.add(listener);
+    drawBar();
+    void mountForm();
+    const pending = text(ctx?.render?.set?.mode);
+    if (pending === 'send' || pending === 'download') void load(draft).then(() => { if (!gone) openSend(pending); });
+    return {
+      // Shown again by a reply: the agent may have changed it, or asks to send or download it (`set.mode`).
+      refresh(render){
+        const mode = text(render?.set?.mode);
+        void load(draft, true).then(() => { if (!gone && (mode === 'send' || mode === 'download')) openSend(mode); });
+      },
+      destroy(){ gone = true; draft.listeners.delete(listener); closeSend(); try { handle?.destroy?.(); } catch (_) {} }
+    };
   }
 
   // ---- preview: the invoice as the customer gets it.
@@ -266,7 +285,8 @@
   }
 
   // ---- send: email it, or download it; either makes the Finances invoice from the draft.
-  function mountSend(element, ctx){
+  // In the invoice's own widget (GP-531) it sits under the form: `onCancel` adds Cancel, `onMade` hears it was made.
+  function mountSend(element, ctx, options = {}){
     injectStyles();
     const projectId = projectOf(ctx);
     if (!projectId) { element.innerHTML = `<div class="fmai-state">${esc(t('agentic_invoice_no_project', 'Pick the project first.'))}</div>`; return { refresh(){}, destroy(){} }; }
@@ -288,10 +308,11 @@
         ${made ? `<p class="fmai-note">${esc(t('agentic_invoice_already_made', 'This invoice is made ({number}). Ask for another to start the next one.', { number:text(made.invoice_number) || text(made.id) }))}</p>` : ''}
         <div class="fmai-actions">${mode === 'send'
           ? `<button type="submit" class="fmai-btn" ${made ? 'disabled' : ''}><i class="fas fa-paper-plane" aria-hidden="true"></i>${esc(t('agentic_invoice_send', 'Send'))}</button><button type="button" class="fmai-btn is-second" data-fmai-mode="download">${esc(t('agentic_invoice_download_instead', 'Download instead'))}</button>`
-          : `<button type="submit" class="fmai-btn" ${made ? 'disabled' : ''}><i class="fas fa-download" aria-hidden="true"></i>${esc(t('agentic_invoice_download', 'Download'))}</button><button type="button" class="fmai-btn is-second" data-fmai-mode="send">${esc(t('agentic_invoice_email_instead', 'Email it instead'))}</button>`}</div>
+          : `<button type="submit" class="fmai-btn" ${made ? 'disabled' : ''}><i class="fas fa-download" aria-hidden="true"></i>${esc(t('agentic_invoice_download', 'Download'))}</button><button type="button" class="fmai-btn is-second" data-fmai-mode="send">${esc(t('agentic_invoice_email_instead', 'Email it instead'))}</button>`}${options.onCancel ? `<button type="button" class="fmai-btn is-second fmai-cancel" data-fmai-cancel>${esc(t('agentic_invoice_cancel', 'Cancel'))}</button>` : ''}</div>
         <p class="fmai-note" data-fmai-note hidden></p>
       </form>`;
       element.querySelector('[data-fmai-mode]')?.addEventListener('click', (event) => { mode = event.currentTarget.dataset.fmaiMode; draw(); });
+      element.querySelector('[data-fmai-cancel]')?.addEventListener('click', () => options.onCancel?.());
       element.querySelector('form').addEventListener('submit', (event) => { event.preventDefault(); void make(); });
     };
     const note = (message, error = false) => { const node = element.querySelector('[data-fmai-note]'); if (!node) return; node.hidden = !message; node.textContent = message || ''; node.classList.toggle('is-error', error); };
@@ -326,6 +347,7 @@
           ctx?.say?.(DOWNLOADED);
         }
         draw();
+        options.onMade?.();
       } catch (error) {
         note(text(error?.message) || t('agentic_invoice_not_made', 'The invoice could not be made.'), true);
         form?.querySelectorAll('button').forEach((button) => { button.disabled = false; });
@@ -347,16 +369,10 @@
         const section = sectionOf(ctx?.widget);
         if (section === 'preview') return mountPreview(element, ctx);
         if (section === 'send') return mountSend(element, ctx);
-        // The form lives in the conversation (its card); shown on the other side, it says where it is.
-        injectStyles();
-        element.innerHTML = `<div class="fmai-state">${esc(t('agentic_invoice_details_in_chat', 'The invoice details are in the conversation.'))}</div>`;
-        return { refresh(){}, destroy(){} };
+        return mountEditor(element, ctx);
       },
-      // The invoice form is in the conversation, on a desktop as on a phone (Jack, GP-390).
-      inline:(ref) => sectionOf(ref) === 'settings',
-      // On a phone the invoice is the one full-screen pane; sending sits in the conversation.
-      phone:(ref) => (sectionOf(ref) === 'preview' ? 'pane' : 'inline'),
-      card(render, ctx){ return sectionOf(ctx?.widget) === 'settings' ? settingsCard(render, ctx) : ''; },
+      // On a phone the invoice and its preview are the full-screen pane; sending on its own sits in the conversation.
+      phone:(ref) => (sectionOf(ref) === 'send' ? 'inline' : 'pane'),
       // The agent changed the draft (invoice_flow_set): every widget reads it again.
       apply(render, ctx){ const projectId = projectOf(ctx); if (projectId) void load(draftOf(orgOf(ctx), projectId), true); }
     }
