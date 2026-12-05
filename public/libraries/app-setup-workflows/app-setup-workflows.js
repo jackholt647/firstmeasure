@@ -669,10 +669,20 @@
     // The Feedback System's setup is a guided experience (feedback.setup, GP-517): three questions with the agent beside
     // them, written by feedback.setup.apply. Its timing is organization rules; messages stay in Settings › Feedback.
     setup.declare('apps.feedback', { mode:'required', external:true, summary:'Choose when customers are asked for feedback, how, and where happy customers leave a review.', getStatus:() => status('apps.feedback') });
+    // It is a launch point (`feedback.setup`): the guided setup, or the agent that sets feedback up with you (flow
+    // feedback_setup); on development the selector shows both. Played before, the point is asked here, since a replay
+    // skips it.
     setup.register('apps.feedback', async () => {
       try {
-        if (typeof window.FirstMateGuides?.play !== 'function') throw new Error('Guided setups are not loaded on this page.');
-        return await window.FirstMateGuides.play('feedback.setup', { replay:true });
+        const guides = window.FirstMateGuides;
+        if (typeof guides?.play !== 'function') throw new Error('Guided setups are not loaded on this page.');
+        if (status('apps.feedback') !== 'complete') return await guides.play('feedback.setup');
+        const launch = window.FirstMateFlowLaunch, orgId = appContext().orgId;
+        const guided = { id:'guided', kind:'guided_setup', experience_id:'feedback.setup', label:'Set up customer feedback', icon:'fa-list-check', steps:3 };
+        const pick = launch?.choose ? await launch.choose('feedback.setup', { orgId, candidates:[guided], context:{ title:guided.label } }).catch(() => guided) : guided;
+        if (!pick) return null;
+        if (pick.id !== guided.id && launch?.open && await launch.open('feedback.setup', pick, { orgId, point:'feedback.setup', experience_id:'feedback.setup' }).catch(() => false)) return { status:'launched' };
+        return await guides.play('feedback.setup', { replay:true });
       } catch (error) {
         window.Portal.navigation?.navigate?.({ tab:'company_settings', sub:'feedback' }, { source:'feedback-app-setup', ownedKeys:['tab','sub'] });
         return null;
