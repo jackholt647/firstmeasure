@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { conflict, notFound } from "../platform/errors.js";
 import {
+  listDocumentFields,
   listDocuments,
   listOrganizations,
   readDocument,
@@ -147,11 +148,23 @@ async function readAsset(orgId: string, asset: VersionedAssetOptions, assetId: s
 
 async function readAssetVersion(orgId: string, asset: VersionedAssetOptions, assetId: string, version?: number) {
   if (version) {
-    const row = await readDocument(orgId, asset.versionCollection, versionRowId(asset, orgId, assetId, version)).catch(() => null);
+    const row = await readDocument(orgId, asset.versionCollection, versionRowId(asset, orgId, assetId, version)).catch(() => null)
+      ?? await readCopiedVersionRow(orgId, asset, assetId, version);
     return row ? documentView(row) : null;
   }
   const versions = await listAssetVersions(orgId, asset, assetId);
   return versions[0] || null;
+}
+
+/**
+ * A version row's id is hashed from the organization that published it, and an organization copy (platform/org-copy)
+ * keeps record ids as they were: a copied organization's versions from before the copy are under the source's ids
+ * (GP-562: its untouched style copy read as missing, so it never took the company's colors). Found by its fields.
+ */
+async function readCopiedVersionRow(orgId: string, asset: VersionedAssetOptions, assetId: string, version: number) {
+  const rows = await listDocumentFields(orgId, asset.versionCollection, ["kind", "template_id", "version"]).catch(() => []);
+  const found = rows.find((row) => cleanText(row.data.kind) === asset.versionKind && cleanText(row.data.template_id) === assetId && Number(row.data.version) === version);
+  return found ? await readDocument(orgId, asset.versionCollection, found.id).catch(() => null) : null;
 }
 
 async function listAssetVersions(orgId: string, asset: VersionedAssetOptions, assetId: string) {

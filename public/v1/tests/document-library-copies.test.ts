@@ -271,3 +271,26 @@ test("the themes a theme list shows follow the company's colors, saved a moment 
   assert.equal((await listed()).find((theme: Json) => theme.id === "thm_margin").current_version, margin);
   assert.equal((await store.readDocumentTheme(ctx.orgId, "thm_margin")).current_version, margin);
 });
+
+test("a copied organization's untouched theme follows the company's colors: versions under the source's ids are read (GP-562)", async () => {
+  const { ctx, copies, store } = await organization();
+  const storage = await import("../platform/storage.js");
+  // An organization copy (platform/org-copy) keeps record ids, and a version row's id is hashed from the organization
+  // that published it: move thm_triangles' versions to ids another organization would have given them.
+  for (const row of await storage.listDocuments(ctx.orgId, "document_theme_versions")) {
+    if (row.data?.template_id !== "thm_triangles") continue;
+    const id = `docthm_version_source_${row.data.version}`;
+    await storage.deleteDocument(ctx.orgId, "document_theme_versions", row.id);
+    await storage.upsertDocument(ctx.orgId, "document_theme_versions", { id, data: { ...row.data, id }, metadata: row.metadata }, { replace: true });
+  }
+  const theme = await store.readDocumentTheme(ctx.orgId, "thm_triangles");
+  const version = Number(theme.current_version);
+  assert.equal((await store.readDocumentThemeVersion(ctx.orgId, "thm_triangles", version))?.version, version, "a copied version is found");
+  const data: Json = (await storage.readGlobal(ctx.orgId)).data || {};
+  await storage.saveGlobal(ctx.orgId, { data: { branding: { ...(data.branding || {}), colors: { ...(data.branding?.colors || {}), primary: "#073674", accent: "#073674", secondary: "#D5B25F" } } } });
+  await copies.ensureThemeCopies(ctx.orgId);
+  const after = await store.readDocumentTheme(ctx.orgId, "thm_triangles");
+  assert.equal(after.current_version, version + 1, "the stale copy is republished with the brand");
+  assert.equal((await store.readDocumentThemeVersion(ctx.orgId, "thm_triangles", version + 1)).definition.tokens.colors.primary, "#073674");
+  assert.equal(after.metadata.preset, true, "and stays untouched");
+});
