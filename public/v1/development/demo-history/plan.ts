@@ -21,6 +21,8 @@ export interface DemoAddress {
   pitch?: string | number;
   has_gutters_lf?: number;
   has_siding_sqft?: number;
+  /** The roof's waste percent: its report's own, else the organization's roof waste (filled by the adapters). */
+  waste_percent?: number | null;
 }
 
 export interface PlanLine { trade: Trade; kind: JobKind; label: string; quantity: number; unit: string; unit_price: number; total: number }
@@ -158,7 +160,9 @@ function pricing(r: Rng, trades: Trade[], kind: JobKind, address: DemoAddress): 
   }
   const lines: PlanLine[] = [];
   if (trades.includes('roofing')) {
-    const squares = Number(address.squares) > 0 ? round(Number(address.squares) * 1.1, 1 / 3) : round(r.real(18, 38), 1 / 3);
+    // Squares sold with the roof's waste: its report's own, else the organization's; never a made-up factor.
+    const waste = Number(address.waste_percent) >= 0 && address.waste_percent != null ? Number(address.waste_percent) : 0;
+    const squares = Number(address.squares) > 0 ? round(Number(address.squares) * (1 + waste / 100), 1 / 3) : round(r.real(18, 38), 1 / 3);
     const unit = round(r.real(470, 610), 5);
     lines.push({ trade: 'roofing', kind, label: 'Architectural shingle roof replacement', quantity: squares, unit: 'sq', unit_price: unit, total: round(squares * unit) });
   }
@@ -355,7 +359,7 @@ export function planDemoHistory(input: PlanInput): ProjectPlan[] {
     const signed = workHours(now - r.int(1, 25) * DAY, r);
     const startDay = weekday(at(now + r.int(7, 35) * DAY, 7));
     const appt = workHours(signed - r.int(2, 12) * DAY, r, 9, 16);
-    front(p, appt - r.int(2, 5) * DAY, appt); p.inspected_at = iso(appt + 75 * 60_000); p.report = true; p.proposal_at = iso(appt + r.int(2, 48) * 3_600_000 > signed ? appt + 100 * 60_000 : appt + r.int(2, 48) * 3_600_000);
+    front(p, appt - r.int(2, 5) * DAY, appt); p.inspected_at = iso(appt + 75 * 60_000); p.report = true; const proposal = appt + r.int(2, 48) * 3_600_000; p.proposal_at = iso(proposal > signed ? appt + 100 * 60_000 : proposal);
     back(p, signed, startDay); invoices(p);
     plans.push(p);
   }

@@ -75,14 +75,19 @@ async function events(ctx: PlatformAuthContext) {
  return {created};
 }
 async function materialLists(ctx: PlatformAuthContext) {
- const {createMaterialList}=await import('../materials/storage.js'); let created=0;
+ // Each sample project's materials come from its measurements through the organization's materials defaults, as a
+ // real job's do: the report's own waste when it prints one, else the organization's roof waste. Nothing is hand-made.
+ const {generateFromMeasurementDefaults}=await import('../materials/measurement-defaults.js');
+ const {userPublicationContext}=await import('../platform/publication/context.js');
+ const {initializePublication}=await import('../platform/publication/bootstrap.js');
+ initializePublication();
+ let created=0; const skipped:string[]=[];
  const ps=await projects(ctx.orgId);
- for(const [i,p] of ps.entries()) {
-  const id=sampleId(ctx.orgId,`dev-materials:${p.id}`);
-  if(await maybe(ctx.orgId,'material_lists',id))continue;
-  await createMaterialList(ctx.orgId,String(p.id),{id,title:'Roof system (Sample)',color:['#d93025','#2563eb','#7c3aed','#059669'][i%4],metadata,items:[{id:'shingles',name:'GAF Timberline HDZ',quantity:(20+i*1.5)*1.1,unit:'sq',pricebook_ref:{item_id:'gaf_hd'},selected_options:{color:'charcoal'}},{id:'underlayment',name:'Synthetic Underlayment',quantity:(20+i*1.5)*1.1,unit:'sq',pricebook_ref:{item_id:'underlayment'}}]},ctx);created++;
+ for(const p of ps) {
+  const result=await generateFromMeasurementDefaults(userPublicationContext(ctx,{projectId:String(p.id)}),String(p.id)).catch((error:unknown)=>({status:String((error as Error)?.message||error)}));
+  if(result.status==='generated')created++; else skipped.push(`${p.id}: ${result.status}`);
  }
- return {created,...(!ps.length?{note:'Enable Projects first, then run Material lists again.'}:{})};
+ return {created,...(skipped.length?{skipped}:{}),...(!ps.length?{note:'Enable Projects first, then run Material lists again.'}:{})};
 }
 async function documents(ctx: PlatformAuthContext) {
  const {ensureDefaultDocumentAssets}=await import('../documents/library-copies.js');

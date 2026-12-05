@@ -1,11 +1,11 @@
 {
   "kind": "document_workflow",
   "id": "wfl_instant_roofing_options",
-  "revision": 1,
-  "sha256": "2cde1b1b6ba3a421446df55e9b40ab4877b9e50856b19d087a10e6a1fc8a1d8e",
+  "revision": 2,
+  "sha256": "04844c5abaca8651d60ea1885a4ef2f56bf0955955a1498ab95e2a3e10ebbfa5",
   "title": "Roof replacement · Good / Better / Best",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-05T05:10:21.715Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "name": "Roof replacement · Good / Better / Best",
     "description": "Three complete roofs from one set of measurements. The customer compares them, picks one, signs and pays the deposit.",
@@ -108,9 +108,56 @@
       },
       "steps": [
         {
+          "id": "work",
+          "title": "Work",
+          "description": "What this proposal covers. It starts with the work already on the project; change it if this proposal is for something else.",
+          "audience": [
+            "internal"
+          ],
+          "items": [
+            {
+              "kind": "piece_select",
+              "writes": "params.scope_pieces",
+              "label": "What does the job cover?",
+              "required": true,
+              "prefill": "project.work",
+              "pieces": [
+                {
+                  "id": "roof_replacement",
+                  "variant": "options",
+                  "name": "Roof Replacement",
+                  "description": "Roof covering, flashing and accessories.",
+                  "icon": "fa-house-chimney",
+                  "measurement_schema_ids": [
+                    "roofing"
+                  ]
+                },
+                {
+                  "id": "gutters",
+                  "name": "Gutter Replacement",
+                  "description": "Gutters, downspouts and optional guards.",
+                  "icon": "fa-water",
+                  "measurement_schema_ids": [
+                    "gutters"
+                  ]
+                },
+                {
+                  "id": "siding_replacement",
+                  "name": "Siding Replacement",
+                  "description": "Wall covering, trim and weather barrier.",
+                  "icon": "fa-layer-group",
+                  "measurement_schema_ids": [
+                    "siding"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
           "id": "measure",
-          "title": "Roof",
-          "description": "Measurements come from the report on this project. Correct anything that looks off; every quantity on the proposal follows from these. Gutters are offered as optional lines: enter their lengths if you measured them, otherwise the gutter run is priced along the eaves.",
+          "title": "Measurements",
+          "description": "Measurements come from the report on this project. Correct anything that looks off; every quantity on the proposal follows from these. Gutter lengths left at zero are priced along the eaves.",
           "audience": [
             "internal"
           ],
@@ -118,84 +165,144 @@
             {
               "kind": "measurements",
               "writes": "params.measurements",
-              "label": "Roof measurements",
+              "label": "Measurements",
               "required": true,
               "fields": [
                 {
                   "key": "roofSquares",
                   "label": "Roof area",
-                  "unit": "sq"
+                  "unit": "sq",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "wastePercent",
                   "label": "Waste",
                   "unit": "%",
-                  "default": 10
+                  "default": 10,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "eavesLf",
                   "label": "Eaves",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "rakesLf",
                   "label": "Rakes",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "ridgesLf",
                   "label": "Ridges",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "hipsLf",
                   "label": "Hips",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "valleyLf",
                   "label": "Valleys",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "sideWallLf",
                   "label": "Sidewalls",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "headWallLf",
                   "label": "Headwalls",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "pipeBootsEa",
                   "label": "Pipe boots",
                   "unit": "ea",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "skylightsEa",
                   "label": "Skylights",
                   "unit": "ea",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "chimneysEa",
                   "label": "Chimneys",
                   "unit": "ea",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "gutterLf",
                   "label": "Gutters",
                   "unit": "ft",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement",
+                    "gutters"
+                  ]
                 },
                 {
                   "key": "downspoutLf",
                   "label": "Downspouts",
                   "unit": "ft",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement",
+                    "gutters"
+                  ]
+                },
+                {
+                  "key": "wallNetArea",
+                  "label": "Net wall area",
+                  "unit": "sq ft",
+                  "pieces": [
+                    "siding_replacement"
+                  ]
+                },
+                {
+                  "key": "wallTerminationsLf",
+                  "label": "Wall terminations",
+                  "unit": "ft",
+                  "pieces": [
+                    "siding_replacement"
+                  ]
                 }
               ],
               "prefill": "project.measurements",
@@ -257,7 +364,7 @@
         },
         {
           "id": "choose",
-          "title": "Choose your roof",
+          "title": "Choose your options",
           "audience": [
             "customer"
           ],
