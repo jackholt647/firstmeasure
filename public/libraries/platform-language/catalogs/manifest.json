@@ -104,7 +104,8 @@
     "customer_portal",
     "navigation",
     "window-view-editor",
-    "list-actions"
+    "list-actions",
+    "invoices-batch"
   ],
   "namespaces": {
     "billing": "billing.7aa55f2b61e0a538.json",
@@ -238,6 +239,7 @@
     "customer_portal": "customer_portal.384d02a5b4a29bca.json",
     "navigation": "navigation.944f960bf23d8e7d.json",
     "window-view-editor": "window-view-editor.5da02dd41355525a.json",
-    "list-actions": "list-actions.61ccaa06066c6e9b.json"
+    "list-actions": "list-actions.61ccaa06066c6e9b.json",
+    "invoices-batch": "invoices-batch.1f55e9f7a0d5cbc2.json"
   }
 }
