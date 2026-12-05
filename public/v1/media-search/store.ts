@@ -9,7 +9,7 @@
  * video: `skipped`) and photos that could not be embedded yet (`failed`, tried
  * again later), so the indexer looks at each version of each media item once.
  */
-import { queryPostgres, withPostgresClient, isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
+import { queryPostgres, withPostgresDirectClient, isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { MEDIA_EMBEDDING_DIMENSIONS } from "./embedder.js";
 
 type JsonObject = Record<string, unknown>;
@@ -97,7 +97,7 @@ function postgresStore(): MediaIndexStore {
     if (!schema && Date.now() - schemaFailedAt > 10 * 60_000) {
       schema = (async () => {
         await (await import("../platform/storage_postgres.js")).ensurePostgresPlatformStorage();
-        await withPostgresClient(async (client) => {
+        await withPostgresDirectClient(async (client) => {
           await client.query("SELECT pg_advisory_lock(hashtext($1))", ["firstmate-media-search-schema-v1"]);
           try {
             await client.query(`

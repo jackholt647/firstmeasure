@@ -4,7 +4,9 @@
 // and live overlays get the JavaScript parse only. The type check and the test suites are opt-in regression gates
 // (`submit.mjs --regression`, or `submit.mjs regression` without shipping).
 // Deploy: one immutable release built from the merged commit (git archive + transpiled dist + node_modules), uploaded
-// to every role, activated on all of them together, rolled back together if any role is not ready.
+// to every role, then activated in waves (router/rollout.mjs): web nodes one at a time (or DEV_PUSH_ROLLOUT_FRACTION
+// of them), never all together, each wave only after the one before answered ready; the first failure stops the
+// rollout and the roles already moved are put back, in the same waves.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,6 +16,7 @@ import { LANES, isWebRole, laneOf, run } from "../../lib/common.mjs";
 import { ALWAYS, COMMANDS, AREAS, testsFor } from "./test-map.mjs";
 import { buildDist as transpileDist, transpileSource } from "./transpile.mjs";
 import { missingReferences } from "./references.mjs";
+import { failedRoles, rolloutWaves, runWaves } from "../../router/rollout.mjs";
 
 const HOME = process.env.DEV_PUSH_HOME || path.join(os.homedir(), "dev-push");
 const CACHE = path.join(HOME, "cache");
@@ -211,7 +214,7 @@ export default {
   },
 
   /** Builds the release tree for `sha` and puts it on every role together. */
-  async deploy({ dir, sha, releaseId, previous: previousRelease = null, hosts, log, buildOnly = false, stageOnly = false, onlyRoles = null, releaseName = null }) {
+  async deploy({ dir, sha, releaseId, previous: previousRelease = null, hosts, log, buildOnly = false, stageOnly = false, onlyRoles = null, releaseName = null, rolloutFraction = Number(process.env.DEV_PUSH_ROLLOUT_FRACTION || 0) }) {
     const timings = {};
     let at = Date.now();
     let roles = onlyRoles || hosts.roles.filter((role) => !role.startsWith("pending-")); // onlyRoles: bring one new pool member to the current release
@@ -339,22 +342,25 @@ export default {
 
     log(`activating ${name} on ${roles.join(", ")}`);
     const previous = Object.fromEntries(roles.map((role) => [role, before[role].lanes.platform.current]));
-    const activated = await Promise.all(roles.map(async (role) => {
+    // A release that keeps the server restarts nothing (only `current` and PHP move): every role together.
+    const waves = rolloutWaves(roles, { fraction: rolloutFraction, together: keepServer });
+    // A web node that vanished during activation is left out; the release stands on the others.
+    const forgive = async (wave) => {
+      if (!wave.every(isWebRole)) return false;
+      const gone = await stillThere(wave);
+      if (gone.length !== wave.length || !roles.some((role) => isWebRole(role) && !gone.includes(role) && !leftOut.includes(role))) return false;
+      log(`leaving out ${gone.join(", ")}: it stopped answering during activation (the pool may have removed it)`);
+      leftOut.push(...gone);
+      return true;
+    };
+    const rollout = await runWaves(waves, async (role) => {
       const started = Date.now();
       const result = await hosts.activate(role, { lane: "platform", sha: name, expect: previous[role], keepServer });
       timings[`activate:${role}`] = since(started);
       return result;
-    }));
-    let failed = roles.filter((_, index) => !activated[index].ok);
-    // A web node that vanished during activation is left out; the release stands on the others.
-    if (failed.length && failed.every(isWebRole)) {
-      const gone = await stillThere(failed);
-      if (gone.length === failed.length && roles.some((role) => isWebRole(role) && !gone.includes(role))) {
-        log(`leaving out ${gone.join(", ")}: it stopped answering during activation (the pool may have removed it)`);
-        leftOut.push(...gone);
-        failed = [];
-      }
-    }
+    }, { forgive, log });
+    const activated = roles.map((role) => rollout.results[role]);
+    let failed = failedRoles(rollout.results);
     if (!failed.length) {
       at = Date.now();
       const publicError = await waitPublic(serverId);
@@ -363,12 +369,15 @@ export default {
     }
     if (failed.length) {
       const errors = failed.map((role) => `${role}: ${(activated[roles.indexOf(role)] || activated.at(-1)).error}`).join("\n");
-      log(`activation failed; rolling every role back:\n${errors}`);
-      const back = await Promise.all(roles.map(async (role, index) => {
-        if (!activated[index].ok && activated[index].rolled_back !== false) return { role, ok: true };
-        if (!previous[role] || previous[role] === name) return { role, ok: true };
-        return { role, ...(await hosts.rollback(role, { lane: "platform", sha: previous[role] })) };
-      }));
+      log(`activation failed; rolling back every role that moved:\n${errors}`);
+      // Back in the same waves: putting every web node back at once would be the outage the waves avoid.
+      const returned = await runWaves(waves, async (role) => {
+        const index = roles.indexOf(role);
+        if (!activated[index].ok && activated[index].rolled_back !== false) return { ok: true }; // never moved, or put itself back
+        if (!previous[role] || previous[role] === name) return { ok: true };
+        return hosts.rollback(role, { lane: "platform", sha: previous[role] });
+      }, { forgive: async () => true, log, label: "rolling back" });
+      const back = roles.map((role) => ({ role, ...returned.results[role], ok: Boolean(returned.results[role].ok) }));
       const notBack = back.filter((item) => !item.ok);
       return { ok: false, error: errors + (notBack.length ? `\nROLLBACK FAILED on ${notBack.map((item) => `${item.role}: ${item.error}`).join("; ")}` : ""), rolledBack: notBack.length === 0, timings };
     }

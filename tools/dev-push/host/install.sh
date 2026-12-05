@@ -35,7 +35,7 @@ install -d -o root -g root -m 0755 /opt/firstmeasure/lanes
 [ "$sealed" = 1 ] && chattr +i /opt/firstmeasure
 
 python3 - "$ROLE" "$releases" > /etc/firstmeasure/dev-push-role.json <<'PY'
-import json, sys
+import json, os, sys
 role, releases = sys.argv[1], sys.argv[2]
 services = {
     "web": ["firstmeasure-development-web.service"],
@@ -48,6 +48,10 @@ config = {"role": role, "releases_root": releases, "services": services,
           "lane_reload": {} if role == "worker" else {"measure-internal": ["php8.3-fpm.service"]}}
 if role == "web":
     config["status_dir"] = "/opt/firstmeasure/dev-push"
+    # A web node with the standby copy of the API (deploy/digitalocean/dev-web-standby): fm-release moves the standby
+    # onto a release first and restarts the main service only once the standby answers ready for it.
+    if os.path.exists("/etc/systemd/system/firstmeasure-development-web-standby.service"):
+        config["standby"] = {"service": "firstmeasure-development-web-standby.service"}
 print(json.dumps(config, indent=1))
 PY
 

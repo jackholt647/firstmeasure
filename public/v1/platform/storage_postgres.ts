@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient, QueryResultRow } from "pg";
 
 import { env } from "../src/config/env.js";
-import { bootstrapPostgresApplicationUser, queryPostgres, withPostgresClient, withPostgresTransaction, withPlatformPostgresClient } from "../src/database/postgres.js";
+import { bootstrapPostgresApplicationUser, queryPostgres, withPostgresDirectClient, withPostgresTransaction, withPlatformPostgresClient } from "../src/database/postgres.js";
 import { getSharedObject, putSharedObject } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
 import { mediaQuality, mediaVariantEntry, uploadThumbnailSettings } from "./media_variants.js";
@@ -82,7 +82,7 @@ function postgresErrorCode(error: unknown) { return String((error as { code?: st
 export async function ensurePostgresPlatformStorage() {
   schemaPromise ??= (async () => {
     await bootstrapPostgresApplicationUser();
-    await withPostgresClient(async (client) => {
+    await withPostgresDirectClient(async (client) => {
       await client.query("SELECT pg_advisory_lock(hashtext($1))", ["firstmeasure-platform-schema-v1"]);
       try {
         await client.query(`
