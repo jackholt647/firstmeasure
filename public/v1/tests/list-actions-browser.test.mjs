@@ -128,6 +128,7 @@ test('the button, its dropdown and menus resolved stage, pipeline, surface, plat
     assert.equal(await page.locator('.fla-pop .fla-more-body').isHidden(), true);
     await page.locator('.fla-pop [data-fla-more]').click();
     assert.deepEqual((await menuIds(page)).slice(4), ['tag', 'assign', 'move_stage', 'follow_up', 'mark_lost', 'direct_mail']);
+    assert.equal(await page.locator('.fla-pop .fla-more-body h5').count(), 0, 'More does not repeat a heading the menu already shows');
     assert.equal(await page.locator('.fla-pop [data-fla-edit]').count(), 0);
     assert.equal(await page.evaluate(() => window.__reads), 0, 'opening the menu reads no subjects');
     // Arrow keys move through the items; Escape closes and returns to the button.
@@ -152,7 +153,12 @@ test('the button, its dropdown and menus resolved stage, pipeline, surface, plat
       const merge = await lib.run('merge', { subjects });
       const published = await lib.run({ id: 'org:x', label: 'Set', group: 'bulk', subjects: ['project'], run: { kind: 'published_action', action: 'custom-fields.project.write', input: { values: { a: 1 } } } }, { subjects: subjects.slice(0, 2) });
       const soon = await lib.run('direct_mail', { subjects });
-      return { text, seen, tag, tagged, flow, merge, published, soon, done: window.__done.map((d) => d.action), toasts: window.__toasts };
+      const before = window.__toasts.length;
+      const soonEmpty = await lib.run('direct_mail', { subjects: [] });
+      const soonEmptyToast = window.__toasts.slice(before).map((t) => t.message).join('|');
+      const todoEmpty = await lib.run('todo', { subjects: [] });
+      const todoEmptyToast = window.__toasts.slice(before).map((t) => t.message).join('|');
+      return { text, seen, tag, tagged, flow, merge, published, soon, soonEmpty, soonEmptyToast, todoEmpty, todoEmptyToast, done: window.__done.map((d) => d.action), toasts: window.__toasts };
     });
     assert.deepEqual(ran.seen.ids, ['p1', 'p2', 'p3']);
     assert.deepEqual(ran.seen.scope, { kind: 'selection' });
@@ -166,6 +172,10 @@ test('the button, its dropdown and menus resolved stage, pipeline, surface, plat
     assert.ok(ran.toasts.some((t) => /exactly 2/.test(t.message) && t.ok === false));
     assert.deepEqual(ran.published, { done: 2, failed: 0, errors: [] });
     assert.equal(ran.soon, false);
+    assert.match(ran.soonEmptyToast, /coming soon/i, 'a coming-soon action gives its notice on an empty set too');
+    assert.doesNotMatch(ran.soonEmptyToast, /nothing here/i);
+    assert.equal(ran.todoEmpty, false);
+    assert.match(ran.todoEmptyToast, /nothing here/i, 'any other action has nothing to do on an empty set');
     assert.ok(ran.toasts.some((t) => /coming soon/i.test(t.message)));
     assert.deepEqual(ran.done, ['text', 'flow:welcome_call', 'org:x'], 'done is announced only when something ran');
     const invoked = await calls(page, 'publication.invoke');

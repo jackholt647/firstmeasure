@@ -230,7 +230,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
       return { has: !!button, right: !!button && button.left > title.left && button.right <= head.right + 1, row: !!button && Math.abs((button.top + button.bottom) / 2 - (title.top + title.bottom) / 2) < 6, cards: col.querySelectorAll('.crm-card').length, disabled: col.querySelector('[data-fla-button]')?.disabled };
     }));
     assert.ok(columns.every((c) => c.has && c.right && c.row), `every column has its action button on the right of the stage name: ${JSON.stringify(columns)}`);
-    assert.ok(columns.every((c) => c.disabled === (c.cards === 0)), 'an empty column has nothing to act on');
+    assert.ok(columns.every((c) => !c.disabled), 'an empty column still opens its menu (coming soon notices, its automations, Edit these actions)');
     assert.equal(await page.locator('.crm-head [data-worklist]').count(), 0, 'the global Worklist button is gone');
     assert.equal(await page.locator('.crm-head [data-crm-actions] [data-fla-button]').count(), 1, 'the view has an action button');
     // A stage's dropdown: bulk actions, lists, then a quiet More with Edit these actions for an admin.
