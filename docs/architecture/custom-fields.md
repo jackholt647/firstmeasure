@@ -154,9 +154,17 @@ editing. No production activation is part of this source change.
 
 ## Project media references and cover
 
-`media`, `photo`, and `video` fields store a bounded reference `{media_id: ...}`
+`media`, `photo`, `video` and `audio` fields store a bounded reference `{media_id: ...}`
 to media in the owning record's library. `photo` requires an image; `video`
-requires a video. `cardinality: many` stores an array of references. Project
+requires a video; `audio` requires an `audio/*` content type and plays inline (editor
+and read-only views) through the shared player, `libraries/audio-player`
+(`public/v1/audio-notes/README.md`, "Playback: one player"), on the ordinary media file
+route, which serves byte ranges with the caller's session. Writing a plain `http(s)` URL (or `{url}`)
+to a project or contact `audio` field through the field write action fetches it once on
+the server (`custom_fields/audio-import.ts`: `safeFetch`, public addresses only, audio
+only, 60 MB) and stores the reference to the kept copy; the browser never loads the
+outside URL. Google LSA call recordings arrive this way into `lead_call_recordings`
+(lead-import.md). `cardinality: many` stores an array of references. Project
 fields select from the existing project library without copying uploads. The
 editor shows each selection as a thumbnail tile, never a dropdown; a click opens
 the project media picker (`Portal.PhotoFeed.openProjectMediaPicker`, the picker

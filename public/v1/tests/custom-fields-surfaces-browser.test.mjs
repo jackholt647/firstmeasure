@@ -20,7 +20,7 @@ const REFERENCES={
   users:[{id:'ada',name:'Ada Lovelace'},{id:'ben',name:'Ben Okri'}],groups:[{id:'crew_a',name:'Crew A'}],companies:[{id:'acme',name:'Acme Subs'}],
   departments:[{id:'sales',label:'Sales',color:'#2563eb',icon:'fa-handshake'},{id:'service',name:'Service',color:'#16a34a'},{id:'ops',name:'Operations',color:'#9333ea'},{id:'legal',name:'Legal',color:'#dc2626'},{id:'old',name:'Old',color:'#111111',status:'archived'}],
   contacts:[{label:'Grace Hopper',reference:{contact_id:'c1',project_id:'p1'},kind:'human'},{label:'Initech',reference:{contact_id:'c2',project_id:'p1'},kind:'org'}],
-  media:[{label:'roof.jpg',reference:{media_id:'m1'},content_type:'image/jpeg'},{label:'walk.mp4',reference:{media_id:'m2'},content_type:'video/mp4'}]
+  media:[{label:'roof.jpg',reference:{media_id:'m1'},content_type:'image/jpeg'},{label:'walk.mp4',reference:{media_id:'m2'},content_type:'video/mp4'},{label:'call.wav',reference:{media_id:'m3'},content_type:'audio/wav'}]
 };
 async function open(browser,html){
   const page=await browser.newPage();
@@ -32,6 +32,7 @@ async function open(browser,html){
     const counted=name=>new Proxy(function(){},{get:(_t,key)=>key==='then'?undefined:counted(`${name}.${String(key)}`),apply:(_t,_this,args)=>{if(/Url$/.test(name))return `/media/${args.join('/')}`;window.calls.push(name);return Promise.resolve({});}});
     window.PlatformAPI=counted('PlatformAPI');window.fetch=(...args)=>{window.calls.push(`fetch ${args[0]}`);return Promise.reject(new Error('no network'));};
   },REFERENCES);
+  await page.addScriptTag({path:path.resolve('../libraries/audio-player/audio-player.js')});
   await page.addScriptTag({path:path.resolve('../libraries/custom-fields/firstmate-custom-fields.js')});
   await page.evaluate(async()=>{await new Promise(done=>setTimeout(done,20));window.calls.length=0;});
   return page;
@@ -47,7 +48,7 @@ test('every field type has an editor, a compact read-only value, an empty state 
       const cf=window.FirstMateCustomFields,refs=window.REFERENCES;
       const samples={text:'Blue',multiline:'Line one\nLine two',email:'ada@example.test',phone:'+1 (206) 555-0100',platform_phone:{phone_number:'+12065550123',issuance_id:'i1'},url:'https://example.test/docs',number:4.5,integer:7,currency:1250,percentage:12.5,slider:40,date:'2026-10-13',datetime:'2026-10-13T09:30',timezone:'America/Chicago',boolean:true,toggle:false,select:'b',radio:'a',multiselect:['a','b'],tags:['red','green'],list:['one','two'],array:[{name:'Chair'}],object:{count:2},key_value:{model:'X1'},json:{any:[1,2]},formula:42,
         organization_user:{subject_type:'organization_user',subject_id:'ada'},resource_group:{subject_type:'resource_group',subject_id:'crew_a'},organization_connection:{subject_type:'organization_connection',subject_id:'acme'},assignable_subject:{subject_type:'resource_group',subject_id:'crew_a'},department:{department_id:'sales'},
-        contact:{contact_id:'c1',project_id:'p1'},human_contact:{contact_id:'c1',project_id:'p1'},org_contact:{contact_id:'c2',project_id:'p1'},media:{media_id:'m1'},photo:{media_id:'m1'},video:{media_id:'m2'}};
+        contact:{contact_id:'c1',project_id:'p1'},human_contact:{contact_id:'c1',project_id:'p1'},org_contact:{contact_id:'c2',project_id:'p1'},media:{media_id:'m1'},photo:{media_id:'m1'},video:{media_id:'m2'},audio:{media_id:'m3'}};
       const catalog=new Set(cf.TYPE_CATALOG.map(type=>type.value)),out={};
       for(const type of types){
         const def={path:`f_${type}`,label:`Field ${type}`,type,required:!['formula','platform_phone','boolean','toggle'].includes(type),options:[{value:'a',label:'Alpha',color:'#f59e0b'},{value:'b',label:'Beta'}],formula:'1+1',min:0,max:5000};
@@ -73,6 +74,8 @@ test('every field type has an editor, a compact read-only value, an empty state 
       const row=report[type],managed=['formula','platform_phone'].includes(type),flag=['boolean','toggle','object','key_value','json'].includes(type);
       assert.equal(row.catalog,true,`${type}: missing from the type catalog`);
       assert.equal(row.sample,true,`${type}: this test has no sample value`);
+      // An audio value plays through the shared player (libraries/audio-player), fetched only on play.
+      if(type==='audio')assert.match(row.html,/class="fm-an-player"[\s\S]*<audio preload="none"/,'audio: shared player');
       assert.equal(row.editor,true,`${type}: no editor`);
       // A required field left empty says so beside the field; managed and yes/no fields have nothing to require.
       if(!managed && !flag){assert.equal(row.emptyValid,false,`${type}: required and empty should be invalid`);assert.match(row.feedback,/is required/,`${type}: no validation feedback`);}

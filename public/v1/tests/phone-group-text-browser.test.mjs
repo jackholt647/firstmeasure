@@ -64,7 +64,7 @@ for(const surface of ['tray','modal'])test(`${surface} supports true group MMS, 
       Portal.CustomerPhone={status:{branch_id:'default',numbers:[{phone_number:'+12065550199',label:'Company main',status:'active'},{phone_number:'+12065550200',label:'Assigned line',status:'active'}],sms_numbers:[{phone_number:'+12065550199'},{phone_number:'+12065550200'}],default_number:'+12065550199'},state:{},open:async()=>true};
       window.PlatformAPI={media:{fileUrl:(_org,id)=>`https://group.test/media/${id}`,upload:async()=>{window.uploadCount=(window.uploadCount||0)+1;return {media:{id:'image-two'}};}}};
     });
-    for(const file of ['window-manager/window-manager.js','window-manager/window-shell.js','comms-api/comms-api.js','apps/comms/communications-ui.js','apps/comms/phone-tray.js','apps/comms/phone-modal.js'])await page.addScriptTag({content:await readFile(new URL(file,libraries),'utf8')});
+    for(const file of ['window-manager/window-manager.js','window-manager/window-shell.js','comms-api/comms-api.js','audio-player/audio-player.js','apps/comms/communications-ui.js','apps/comms/phone-tray.js','apps/comms/phone-modal.js'])await page.addScriptTag({content:await readFile(new URL(file,libraries),'utf8')});
     await page.addStyleTag({content:await readFile(new URL('apps/comms/communications.css',libraries),'utf8')});
     await page.evaluate(()=>{const panel=document.createElement('div');panel.className='fmcp';document.body.append(panel);const win=Portal.PhoneTray.attach(panel,{panel:()=>panel,minimized(){},action(){}});win.setVisible(true);});
     if(surface==='modal')await page.evaluate(()=>Portal.PhoneModal.open('text'));else await page.evaluate(()=>Portal.PhoneTray.selectTab('text'));

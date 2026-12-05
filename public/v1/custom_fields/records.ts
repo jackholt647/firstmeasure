@@ -176,7 +176,7 @@ export async function validateStoredFields(orgId: string, collection: string, in
     }
     if(f.type === "platform_phone") await assertPlatformPhoneMutation(orgId,f,v,old);
     validateField(f,v); await validatePattern(f,v);
-    if(entity === "project" && ["media","photo","video"].includes(String(f.type)) && Array.isArray(next.photos)) {
+    if(entity === "project" && ["media","photo","video","audio"].includes(String(f.type)) && Array.isArray(next.photos)) {
       for(const ref of (Array.isArray(v) ? v : [v])) {
         const id=String(object(ref).media_id || "");
         const photo=next.photos.map(object).find(p=>String(p.media_id || p.mediaId || p.id || "")===id), meta=object(photo?.metadata);
@@ -258,15 +258,36 @@ export async function authorizeRecordFieldMutation(ctx: PublicationContext, coll
     if (v !== undefined && JSON.stringify(v) !== JSON.stringify(getValue(before,String(f.path)))) assertFieldWrite(ctx,f);
   }
 }
+/**
+ * An audio field's value with every URL replaced by a reference to a kept copy (custom_fields/audio-import.ts).
+ * Only project and contact libraries keep recordings fetched from a URL.
+ */
+async function audioReferences(orgId: string, entity: FieldEntity, id: string, f: JsonObject, raw: unknown, kept: JsonObject[]) {
+  const { audioUrlOf, importAudioUrl } = await import("./audio-import.js");
+  const many = f.cardinality === "many", items = many ? (Array.isArray(raw) ? raw : raw == null || raw === "" ? [] : [raw]) : [raw];
+  if (!items.some(item => audioUrlOf(item))) return raw;
+  if ((entity !== "project" && entity !== "contact") || !id) throw badRequest("audio_url_owner", "Only project and contact audio fields take a recording URL.");
+  const out: unknown[] = [];
+  for (const item of items) {
+    const url = audioUrlOf(item);
+    if (!url) { out.push(item); continue; }
+    const result = await importAudioUrl(orgId, { type: entity, id }, url, String(f.label || f.path || ""));
+    kept.push(result.media); out.push(result.reference);
+  }
+  return many ? out : out[0];
+}
 export async function writeFields(ctx: PublicationContext, target: TargetRef, entity: FieldEntity, input: Record<string,unknown>) {
   const state = await readFieldRecord(ctx,target,entity);
   if (Number(input.expectedRevision) !== (state.row?.revision || 0)) throw conflict("revision_conflict","Custom field record revision does not match.");
   const changes = object(input.values);
   const values = jsonClone(valuesOf(state.record,entity));
-  for (const [path,value] of Object.entries(changes)) {
+  const keptAudio: JsonObject[] = [];
+  for (const [path,raw] of Object.entries(changes)) {
     const f = state.fields.find(f => f.path === fieldPath(path) && (applies(f,state.record) || f.type === "platform_phone" && phoneProducer.getStore()));
     if (!f) throw badRequest("custom_field_unknown", `Unknown field ${path}.`);
-    assertFieldWrite(ctx,f); validateField(f,value); await validatePattern(f,value); putValue(values,path,value);
+    assertFieldWrite(ctx,f);
+    const value = f.type === "audio" ? await audioReferences(ctx.organizationId,entity,String(state.id || ""),f,raw,keptAudio) : raw;
+    validateField(f,value); await validatePattern(f,value); putValue(values,path,value);
   }
   // Within the record's homes, a values write must leave every required field the caller can fill with a value.
   for (const f of phoneProducer.getStore() ? [] : state.fields) {
@@ -280,6 +301,13 @@ export async function writeFields(ctx: PublicationContext, target: TargetRef, en
     return { id:saved.id, revision:saved.revision };
   }
   const data:JsonObject = applyValues(state.record,entity,values);
+  if (entity === "project" && keptAudio.length) {
+    // Audio kept from a URL joins the project's library like an upload.
+    const { projectPhotoReference } = await import("../projects/media-assignment.js");
+    const photos = Array.isArray(data.photos) ? [...data.photos] : [];
+    for (const media of keptAudio) if (!photos.some(p => String(object(p).media_id || object(p).id || "") === String(media.id))) photos.push(projectPhotoReference(media,String(state.id)));
+    data.photos = photos;
+  }
   const saved = await upsertDocument(ctx.organizationId,state.collection,{ id:state.id, expected_revision:Number(input.expectedRevision), data, metadata:state.row?.metadata || {} },{ replace:true, ...(!state.row ? {createOnly:true} : {}) });
   return { id:saved.id, revision:saved.revision };
 }

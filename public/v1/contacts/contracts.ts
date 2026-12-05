@@ -1,7 +1,7 @@
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 export const CONTACT_REFERENCE_TYPES = ["contact", "human_contact", "org_contact"];
-export const MEDIA_REFERENCE_TYPES = ["media", "photo", "video"];
+export const MEDIA_REFERENCE_TYPES = ["media", "photo", "video", "audio"];
 export const CONTACT_DEFAULT_FIELDS: JsonObject[] = [
  {entity:"contact",path:"relationships.employer",key:"relationships.employer",type:"org_contact",label:"Employer",required:false,enabled:true,location:"overview",order:0,builtin:true},
  {entity:"contact",path:"relationships.spouse",key:"relationships.spouse",type:"human_contact",label:"Spouse",required:false,enabled:true,location:"overview",order:1,builtin:true},

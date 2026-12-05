@@ -5,6 +5,7 @@ $assetVer = max(
     @filemtime(__DIR__ . '/customer_portal.js') ?: 0,
     @filemtime(__DIR__ . '/../libraries/platform-api/platform-api.js') ?: 0,
     @filemtime(__DIR__ . '/../libraries/payment-intake/payment-intake.js') ?: 0,
+    @filemtime(__DIR__ . '/../libraries/audio-player/audio-player.js') ?: 0,
     @filemtime(__DIR__ . '/../libraries/audio-notes/audio-notes.js') ?: 0,
     @filemtime(__DIR__ . '/../libraries/audio-structure/audio-structure.js') ?: 0,
     @filemtime(__DIR__ . '/../libraries/web-widgets/firstmate-web-widgets.js') ?: 0,
@@ -75,6 +76,7 @@ $portalJsVer = @md5_file(__DIR__ . '/customer_portal.js') ?: (string)$assetVer;
   <script defer src="../libraries/doc-renderer/firstmate-doc-renderer.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/doc-workflow/firstmate-doc-workflow.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/payment-intake/payment-intake.js?v=<?php echo (int)$assetVer; ?>"></script>
+  <script defer src="../libraries/audio-player/audio-player.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/audio-notes/audio-notes.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/audio-structure/audio-structure.js?v=<?php echo (int)$assetVer; ?>"></script>
   <script defer src="../libraries/platform-language/platform-language.js?v=<?php echo htmlspecialchars(@md5_file(__DIR__ . '/../libraries/platform-language/platform-language.js') ?: $portalJsVer, ENT_QUOTES); ?>"></script>

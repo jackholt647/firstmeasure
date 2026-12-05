@@ -222,20 +222,26 @@ test('audio notes are loaded before channel and project-note surfaces', async ()
   assert.match(notes, /recordAudio/);
   assert.match(notes, /audioPlayerHtml/);
   assert.match(portal, /channels-api\/channels-api\.js[\s\S]*audio-notes\/audio-notes\.js[\s\S]*channels-ui\/channels-ui\.js/);
+  // Playback is the shared player, which loads before audio notes.
+  assert.match(portal, /audio-player\/audio-player\.js[\s\S]*audio-notes\/audio-notes\.js/);
 });
 
 test('audio-note time labels reject non-finite browser metadata', async () => {
+  const player = await readFile(new URL('libraries/audio-player/audio-player.js', root), 'utf8');
   const source = await readFile(new URL('libraries/audio-notes/audio-notes.js', root), 'utf8');
   const document = {
+    addEventListener: () => {},
     getElementById: () => null,
     createElement: () => ({ style: {}, textContent: '', id: '' }),
     head: { appendChild: () => {} }
   };
   const window = {};
-  vm.runInNewContext(source, {
+  const context = vm.createContext({
     window, document, Date, Math, Set, Map, String, Array, Object, Number, JSON,
-    Promise, console, URLSearchParams, setTimeout, clearTimeout
+    Promise, console, URLSearchParams, setTimeout, clearTimeout, URL, location: { href: 'https://portal.test/' }
   });
+  vm.runInContext(player, context);
+  vm.runInContext(source, context);
   assert.equal(window.FirstMateAudioNotes.formatTime(Infinity), '0:00');
   assert.equal(window.FirstMateAudioNotes.formatTime(Number.NaN), '0:00');
   assert.equal(window.FirstMateAudioNotes.formatTime(65), '1:05');

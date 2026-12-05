@@ -667,6 +667,9 @@ export function startIntegrationScheduler() {
       .finally(() => (summarizing = false));
   }, 60000);
   summaries.unref();
+  let polling=false;
+  const lsaTimer=setInterval(()=>{if(polling)return;polling=true;void runPlatformTask("google-lsa",60000,async()=>(await import("./google-lsa.js")).googleLsaTick()).catch(()=>undefined).finally(()=>{polling=false;});},60000);
+  lsaTimer.unref();
   let importing=false;
   const leadTimer=setInterval(()=>{if(importing)return;importing=true;void runPlatformTask("integration-leads",5000,integrationLeadTick).catch(()=>undefined).finally(()=>{importing=false;});},5000);
   leadTimer.unref();
@@ -676,6 +679,7 @@ export function startIntegrationScheduler() {
     clearInterval(summaries);
     clearInterval(syncTimer);
     clearInterval(leadTimer);
+    clearInterval(lsaTimer);
   };
 }
 

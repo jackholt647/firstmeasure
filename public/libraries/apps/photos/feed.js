@@ -616,6 +616,14 @@
     if (type === 'document.declined') return withObject(feedText('feed_act_customer_declined', '{Customer} declined {a_document}', { Customer, a_document:article(documentType || word('documents.document','document')) }));
     if (type === 'portal.visited') return feedText('feed_act_customer_portal', '{Customer} opened their portal', { Customer });
     if (type === 'communication.received') return feedText('feed_act_customer_message', '{Customer} sent a message', { Customer });
+    if (type === 'lead.conversation') {
+      // A call or message through a lead provider (Google Local Services Ads); the text and recording stay on the project.
+      const minutes = Number(payload.duration_seconds) > 0 ? ` (${Math.floor(Number(payload.duration_seconds) / 60)}:${String(Number(payload.duration_seconds) % 60).padStart(2, '0')})` : '';
+      const quoted = cleanText(payload.text) ? `: “${cleanText(payload.text).slice(0, 140)}${cleanText(payload.text).length > 140 ? '…' : ''}”` : '';
+      if (cleanText(payload.participant) === 'ADVERTISER') return `${feedText('feed_act_lead_provider_reply', 'Your team replied through Google')}${quoted}`;
+      if (cleanText(payload.channel) === 'PHONE_CALL') return `${feedText('feed_act_lead_provider_call', '{Customer} called through Google', { Customer })}${minutes}`;
+      return `${feedText('feed_act_lead_provider_message', '{Customer} sent a message through Google', { Customer })}${quoted}`;
+    }
     if (type === 'project.event.started' || type === 'project.event.completed') {
       if (type === 'project.event.completed' && payload.event?.completed_emitted_at && !firstText(event.actor_user_id,activityContext(event).actor_user_id)) return `Scheduled event ended${object ? `: ${object}` : ''}`;
       const eventType = firstText(payload.event_type_label,payload.event?.type_label);

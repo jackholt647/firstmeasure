@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2205,
+      "total": 2213,
       "by_kind": {
         "any:login_only": 192,
-        "any:login_only+handler_checks": 462,
-        "any:permission": 755,
+        "any:login_only+handler_checks": 463,
+        "any:permission": 762,
         "app(contact.media|portal.crew_receipts|portal.photos_feed|portal.receipts|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 2,
@@ -38,25 +38,25 @@
       }
     },
     "data": {
-      "total": 256,
+      "total": 257,
       "by_kind": {
-        "any:membership_only": 12,
+        "any:membership_only": 13,
         "any:permission": 244
       }
     },
     "actions": {
-      "total": 376,
+      "total": 378,
       "by_kind": {
-        "any:membership_only": 25,
+        "any:membership_only": 27,
         "any:permission": 351
       }
     },
     "tabs": {
-      "total": 61,
+      "total": 59,
       "by_surface": {
         "contact_modal": 3,
         "portal_tab": 34,
-        "project_modal": 24
+        "project_modal": 22
       }
     }
   },
@@ -105,6 +105,7 @@
     "DELETE /v1/equipment/organizations/:orgId/units/:unitId": {"file":"equipment/api.ts","gates":[{"app":"any","permission":"equipment.manage|manage_company_settings","scoped":{"one_of":[{"dynamic":"request.method==='GET'"},{"dynamic":"/\\/(units|work-orders|service-programs|due-service|dashboard|availability|utilization)(\\/|$)/.tes..."}]},"capability":"apps.equipment","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(equipment.manage|manage_company_settings)"],"kind":"any:permission"},
     "DELETE /v1/equipment/organizations/:orgId/yards/:yardId": {"file":"equipment/api.ts","gates":[{"app":"any","permission":"equipment.manage|manage_company_settings","scoped":{"one_of":[{"dynamic":"request.method==='GET'"},{"dynamic":"/\\/(units|work-orders|service-programs|due-service|dashboard|availability|utilization)(\\/|$)/.tes..."}]},"capability":"apps.equipment","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(equipment.manage|manage_company_settings)"],"kind":"any:permission"},
     "DELETE /v1/forms/organizations/:orgId/forms/:formId": {"file":"forms/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":{"dynamic":"![\"GET\", \"HEAD\"].includes(request.method)"}}],"kind":"any:permission"},
+    "DELETE /v1/integrations/organizations/:orgId/google-lsa/:accountId": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "DELETE /v1/internal/coupons/:id": {"file":"internal/api.ts","kind":"no_platform_session"},
     "DELETE /v1/internal/data-agent/sessions/:id": {"file":"internal/api.ts","kind":"no_platform_session"},
     "DELETE /v1/internal/flags/keys/:keyId": {"file":"internal/flags-api.ts","kind":"no_platform_session"},
@@ -604,9 +605,11 @@
     "GET /v1/health/deep": {"file":"src/routes/root.ts","kind":"no_platform_session"},
     "GET /v1/health/live": {"file":"src/routes/root.ts","kind":"no_platform_session"},
     "GET /v1/health/ready": {"file":"src/routes/root.ts","kind":"no_platform_session"},
+    "GET /v1/integrations/google-lsa/oauth/callback": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import"}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/connections": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["requireCapability(platform.connections)","hasPermission(manage_company_settings)"],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/connections/:connectionId": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["requireCapability(platform.connections)","hasPermission(manage_company_settings)","hasPermission(view_projects|manage_projects)","hasPermission(manage_projects)"],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/credential-requests/:requestId": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["requireCapability(platform.connections)","hasPermission(manage_company_settings)"],"kind":"any:permission"},
+    "GET /v1/integrations/organizations/:orgId/google-lsa": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/library": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
     "GET /v1/integrations/organizations/:orgId/oauth/callback": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","requireCapability(platform.connections)"],"kind":"any:permission"},
     "GET /v1/internal": {"file":"internal/api.ts","kind":"no_platform_session"},
@@ -899,6 +902,7 @@
     "GET /v1/platform/organizations/:orgId/projects/contact-projects": {"file":"platform/api.ts","gates":[{"app":"any","permission":{"dynamic":"collectionReadPermission(\"projects\")"}}],"kind":"any:permission"},
     "GET /v1/platform/organizations/:orgId/recurrence-series": {"file":"platform/api.ts","gates":[{"app":"any","permission":"view_projects"}],"kind":"any:permission"},
     "GET /v1/platform/organizations/:orgId/recurrence-series/:seriesId/occurrences": {"file":"platform/api.ts","gates":[{"app":"any","permission":"view_projects"}],"kind":"any:permission"},
+    "GET /v1/platform/organizations/:orgId/schedule/events": {"file":"platform/api.ts","gates":[{"app":"any","scoped":true}],"checks":["hasPermission(dynamic)"],"kind":"any:login_only+handler_checks"},
     "GET /v1/platform/organizations/:orgId/search": {"file":"platform/api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "GET /v1/platform/organizations/:orgId/search/types": {"file":"platform/api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "GET /v1/platform/organizations/:orgId/slots": {"file":"platform/slots/api.ts","gates":[{"app":"any"}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_communications)"],"kind":"any:login_only+handler_checks"},
@@ -1170,6 +1174,7 @@
     "PATCH /v1/equipment/organizations/:orgId/yards/:yardId": {"file":"equipment/api.ts","gates":[{"app":"any","permission":"equipment.manage|manage_company_settings","scoped":{"one_of":[{"dynamic":"request.method==='GET'"},{"dynamic":"/\\/(units|work-orders|service-programs|due-service|dashboard|availability|utilization)(\\/|$)/.tes..."}]},"capability":"apps.equipment","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(equipment.manage|manage_company_settings)"],"kind":"any:permission"},
     "PATCH /v1/firstmeasure/projects/:id": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "PATCH /v1/forms/organizations/:orgId/forms/:formId": {"file":"forms/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":{"dynamic":"![\"GET\", \"HEAD\"].includes(request.method)"}}],"kind":"any:permission"},
+    "PATCH /v1/integrations/organizations/:orgId/google-lsa/:accountId": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_projects)","requireCapability(platform.lead_import)"],"kind":"any:permission"},
     "PATCH /v1/internal/coupons/:id": {"file":"internal/api.ts","kind":"no_platform_session"},
     "PATCH /v1/internal/crm/referrals/rewards/:rewardId/status": {"file":"internal/crm/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "PATCH /v1/internal/organizations/:orgId": {"file":"internal/api.ts","kind":"no_platform_session"},
@@ -1725,6 +1730,9 @@
     "POST /v1/integrations/organizations/:orgId/connections/:connectionId/preview": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["requireCapability(platform.connections)","hasPermission(manage_company_settings)"],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/connections/:connectionId/sync": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","requireCapability(platform.connections)","hasPermission(dynamic)"],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/credential-requests/:requestId": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["requireCapability(platform.connections)","hasPermission(manage_company_settings)"],"kind":"any:permission"},
+    "POST /v1/integrations/organizations/:orgId/google-lsa": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_projects)","requireCapability(platform.lead_import)"],"kind":"any:permission"},
+    "POST /v1/integrations/organizations/:orgId/google-lsa/:accountId/authorize": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"kind":"any:permission"},
+    "POST /v1/integrations/organizations/:orgId/google-lsa/:accountId/poll": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.lead_import","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_projects)","requireCapability(platform.lead_import)"],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/library": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)"],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/packages": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","requireCapability(platform.connections)"],"kind":"any:permission"},
     "POST /v1/integrations/organizations/:orgId/packages/install": {"file":"integrations/api.ts","gates":[{"app":"any","permission":"manage_company_settings","capability":"platform.connections","csrf":{"dynamic":"request.method !== \"GET\""}}],"checks":["hasPermission(manage_company_settings)","requireCapability(platform.connections)"],"kind":"any:permission"},
@@ -1832,7 +1840,7 @@
     "POST /v1/messaging/organizations/:orgId/sms/groups": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"send_communications|send_comms|manage_company_settings","capability":"comms.sms","csrf":true}],"checks":["hasPermission(send_communications|send_comms|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
     "POST /v1/messaging/organizations/:orgId/sms/groups/:conversationId/messages": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"send_communications|send_comms|manage_company_settings","capability":"comms.sms","csrf":true}],"checks":["hasPermission(view_comms|send_communications|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)","hasPermission(send_communications|send_comms|manage_company_settings)","hasPermission(dynamic)"],"kind":"any:permission"},
     "POST /v1/messaging/organizations/:orgId/sms/groups/:conversationId/private-replies": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"send_communications|send_comms|manage_company_settings","capability":"comms.sms","csrf":true}],"checks":["hasPermission(view_comms|send_communications|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)","hasPermission(send_communications|send_comms|manage_company_settings)","hasPermission(dynamic)"],"kind":"any:permission"},
-    "POST /v1/messaging/webhooks/telnyx": {"file":"messaging/api.ts","checks":["hasPermission(manage_company_settings)"],"kind":"no_platform_session"},
+    "POST /v1/messaging/webhooks/telnyx": {"file":"messaging/api.ts","kind":"no_platform_session"},
     "POST /v1/mobile/auth/authorize": {"file":"mobile/auth.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/mobile/auth/exchange": {"file":"mobile/auth.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "POST /v1/payments/admin/merchant-configs/:orgId/assign-plan": {"file":"payments/admin_api.ts","checks":["authContextFromRequest"],"kind":"no_platform_session"},
@@ -2486,6 +2494,7 @@
     "project-history.changes@1": {"app":"any","permissions":["manage_projects"],"capabilities":["platform.materials"],"scopes":["project"],"kind":"any:permission"},
     "project-history.generation-outcomes@1": {"app":"any","permissions":["manage_projects"],"capabilities":["platform.materials"],"scopes":["organization"],"kind":"any:permission"},
     "project-history.generations@1": {"app":"any","permissions":["manage_projects"],"capabilities":["platform.materials"],"scopes":["project"],"kind":"any:permission"},
+    "project-overview.layout@1": {"app":"any","permissions":[],"scopes":["organization","project"],"kind":"any:membership_only"},
     "project-summary.details@1": {"app":"any","permissions":["view_projects"],"scopes":["project"],"kind":"any:permission"},
     "project-summary.value@1": {"app":"any","permissions":["view_financials"],"capabilities":["platform.money"],"scopes":["project"],"kind":"any:permission"},
     "project-widgets.directory@1": {"app":"any","permissions":["view_projects"],"scopes":["organization"],"kind":"any:permission"},
@@ -2709,6 +2718,8 @@
     "organization-branches.branch.rename@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.multiple_branches"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "organization-branches.membership.set@1": {"app":"any","permissions":[],"capabilities":["platform.multiple_branches"],"scopes":["organization"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","module","agent","work"]},
     "organization-branches.region.save@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.multiple_branches"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
+    "overview.layout.reset@1": {"app":"any","permissions":[],"scopes":["organization","project"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","agent"]},
+    "overview.layout.save@1": {"app":"any","permissions":[],"scopes":["organization","project"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","agent"]},
     "pay-sheets.sheet.archive@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.materials"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "pay-sheets.sheet.save@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.materials"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "payments.ensureReceivables.v1@1": {"app":"any","permissions":["manage_company_settings"],"scopes":["organization","project"],"system_kinds":["work"],"kind":"any:permission","effect":"write","execution_kinds":["work"]},
