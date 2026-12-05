@@ -22,7 +22,8 @@ types, never a fixed word.
 - **The person knows.** The app shows an in-app indicator while recording. On Android a foreground-service
   notification shows for as long as the tracker runs. On iOS the system's blue location indicator shows. People can see
   their own day (`GET /v1/workforce/organizations/:orgId/crew/me/location-tracking/day`) and nobody else's.
-- **Who sees others:** the Timesheets permission, `manage_payroll|manage_company_settings` with the Payroll app.
+- **Who sees others:** the Timesheets permission, `manage_payroll|manage_company_settings`, with Payroll or the
+  Timesheets app on.
   Branch scope applies through `payeeScope`, as for Timesheets.
 
 ## Phone to server
