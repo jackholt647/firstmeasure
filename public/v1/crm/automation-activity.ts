@@ -184,7 +184,7 @@ export async function leadAutomationActivity(orgId: string, projectId: string) {
     return view;
   }).filter(entry => entry.kind !== "other" && entry.kind !== "notification");
   const counts = { text: 0, email: 0, call_list: 0, todo: 0 } as Record<string, number>;
-  for (const entry of history) if (entry.status === "done" && entry.kind in counts) counts[entry.kind] += 1;
+  for (const entry of history) if (entry.status === "done" && entry.kind in counts) counts[entry.kind] = (counts[entry.kind] ?? 0) + 1;
   return { project_id: projectId, cadences: shown, history: history.slice(0, 200), counts };
 }
 

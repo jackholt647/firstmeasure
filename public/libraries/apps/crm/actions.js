@@ -45,14 +45,6 @@
       try { return arr((await ctx.query({ collection: collection(), definition: ctx.definition(), search: ctx.search(), limit: 1000 })).rows); }
       catch { return loaded; }
     }
-    // Until the lists library registers its own, the worklist action opens the CRM's worklist on the rows.
-    if (!lib.hasHandler('worklist')) lib.registerHandler('worklist', ({ subjects: list, context: from }) => {
-      const rows = list.map((s) => s.row).filter(Boolean);
-      if (!rows.length || typeof from.openWorklist !== 'function') return false;
-      from.openWorklist(rows);
-      return false;
-    });
-
     const done = () => { ctx.selected.clear(); ctx.refresh(); };
     let headerButton = null, columnButtons = [], bulkBar = null, bulkEl = null;
 
@@ -64,7 +56,7 @@
       headerButton = lib.button(el, {
         surface: 'crm.view', orgId, className: 'crm-btn primary', label: ctx.text('view_actions', 'Actions'), icon: 'fa-bolt',
         scope: { kind: 'view', view: { id: text(draft?.id), name: text(draft?.name), collection: collection() }, ...(pipeline() ? { template_id: pipeline() } : {}) },
-        subjects: async () => subjects(await allRows()), count: total, disabled: !total,
+        subjects: async () => subjects(await allRows()), count: total,
         subjectTypes: subjectTypes(), context: context(), onDone: done
       });
     }
@@ -89,7 +81,7 @@
           label: ctx.text('column_actions', 'Actions for {name}', { name: text(col.getAttribute('aria-label')) }),
           scope: stage.template_id ? { kind: 'stage', ...stage } : { kind: 'view', view: { id: text(draft?.id), name: text(draft?.name), collection: collection() }, group: { key, value } },
           subjects: async () => subjects((await allRows()).filter((r) => groupValue(r, key) === value)),
-          count, disabled: !count, subjectTypes: subjectTypes(), context: context(), onDone: done,
+          count, subjectTypes: subjectTypes(), context: context(), onDone: done,
           // What automation does in this stage (the automations view, crm.md "Automations"), when that library is loaded.
           extras: stage.template_id && root.FirstMateCrmAutomations?.open ? [{ id: 'automations', icon: 'fa-robot', label: ctx.text('stage_automations', 'Automations for this stage'), run: () => root.FirstMateCrmAutomations?.open?.(stage) }] : []
         }));

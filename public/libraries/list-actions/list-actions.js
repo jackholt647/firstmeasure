@@ -241,7 +241,8 @@
     try { subjects = subjectsFor(action, typeof options.subjects === 'function' ? await options.subjects() : options.subjects); }
     catch (error) { toast(error?.message || L('subjects_failed', 'The list could not be read.'), false); return false; }
     finally { anchor?.removeAttribute?.('aria-busy'); }
-    if (!subjects.length) { toast(L('no_subjects', 'There is nothing here this can be done to.'), false); return false; }
+    // A coming-soon action says so (or takes interest) whatever the set holds, an empty stage included.
+    if (!subjects.length && obj(action.run).kind !== 'coming_soon') { toast(L('no_subjects', 'There is nothing here this can be done to.'), false); return false; }
     const why = unavailable(action, subjects.length);
     if (why) { toast(why, false); return false; }
     let result;
@@ -277,9 +278,11 @@
     const label = labelText(action.label), description = labelText(action.description);
     return `<button type="button" class="fla-item" role="menuitem" data-fla-run="${esc(action.id)}" ${why ? `disabled title="${esc(why)}"` : description ? `title="${esc(description)}"` : ''}><i class="fas ${icon(action.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(label)}</span>${why ? `<span class="fla-item-note">${esc(why)}</span>` : ''}</button>`;
   }
-  function groupsHtml(actions, count){
+  /** `above` is what is already drawn over these (the menu's main part): a group it headed is not headed again. */
+  function groupsHtml(actions, count, above = []){
     const bulk = actions.filter((a) => a.group !== 'list'), lists = actions.filter((a) => a.group === 'list');
-    return `${bulk.length ? `<h5>${esc(L('group_bulk', 'Bulk actions'))}</h5>${bulk.map((a) => itemHtml(a, count)).join('')}` : ''}${lists.length ? `<h5>${esc(L('group_list', 'Lists'))}</h5>${lists.map((a) => itemHtml(a, count)).join('')}` : ''}`;
+    const headedBulk = above.some((a) => a.group !== 'list'), headedLists = above.some((a) => a.group === 'list');
+    return `${bulk.length ? `${headedBulk ? '' : `<h5>${esc(L('group_bulk', 'Bulk actions'))}</h5>`}${bulk.map((a) => itemHtml(a, count)).join('')}` : ''}${lists.length ? `${headedLists ? '' : `<h5>${esc(L('group_list', 'Lists'))}</h5>`}${lists.map((a) => itemHtml(a, count)).join('')}` : ''}`;
   }
   /**
    * Opens the actions dropdown at `anchor`: bulk actions, lists, then a quiet More with the rest and, for people who
@@ -301,7 +304,7 @@
         ${groupsHtml(main, count)}
         ${empty ? `<p class="fla-empty">${esc(L('menu_empty', 'No actions here yet.'))}</p>` : ''}
         ${more.length || editor || extras.length ? `${main.length ? `<button type="button" class="fla-item fla-more" data-fla-more aria-expanded="${showMore}"><i class="fas fa-ellipsis" aria-hidden="true"></i><span class="fla-item-label">${esc(L('more', 'More'))}</span><i class="fas fa-chevron-${showMore ? 'up' : 'down'} fla-more-caret" aria-hidden="true"></i></button>` : ''}
-          <div class="fla-more-body" ${showMore || !main.length ? '' : 'hidden'}>${groupsHtml(more, count)}${extras.map((x) => `<button type="button" class="fla-item fla-edit" role="menuitem" data-fla-extra="${esc(x.id)}"><i class="fas ${icon(x.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(labelText(x.label))}</span></button>`).join('')}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}</div>` : ''}`;
+          <div class="fla-more-body" ${showMore || !main.length ? '' : 'hidden'}>${groupsHtml(more, count, main)}${extras.map((x) => `<button type="button" class="fla-item fla-edit" role="menuitem" data-fla-extra="${esc(x.id)}"><i class="fas ${icon(x.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(labelText(x.label))}</span></button>`).join('')}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}</div>` : ''}`;
       if (pop?.anchor === anchor && pop.el.isConnected) { pop.el.innerHTML = html; pop.place(); return pop.el; }
       const el = popover(anchor, html, { width: 264, alignRight: options.alignRight !== false, role: 'menu', label: L('actions', 'Actions'), className: 'fla-menu', redraw: () => { void draw(); } });
       el.addEventListener('click', (event) => {
