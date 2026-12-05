@@ -599,6 +599,21 @@ export async function initializeAccessSchema(orgIdValue?: string) {
 
 const ACCESS_ROLE_PRESET_REVISION = 11;
 
+/**
+ * A system role's app settings after a preset upgrade: the preset's, keeping the option values the organization (or
+ * the sandbox configuration it was made from, role_app_options) gave the role where the preset does not set that
+ * option, and apps the preset does not mention (GP-503: a preset bump turned the MVP platform's Reports tab back on).
+ */
+export function upgradedAppDefaults(seed: Record<string, AppSetting>, storedValue: unknown): Record<string, AppSetting> {
+  const stored = asObject(storedValue) as Record<string, AppSetting>;
+  const out: Record<string, AppSetting> = { ...stored };
+  for (const [appId, setting] of Object.entries(seed)) {
+    const options = { ...asObject(asObject(stored[appId]).options), ...asObject((setting as unknown as JsonObject).options) };
+    out[appId] = { ...setting, ...(Object.keys(options).length ? { options } : {}) } as AppSetting;
+  }
+  return out;
+}
+
 // The role table keeps its older application_id and application_ids_json
 // columns; nothing reads them and every write stores them empty.
 async function seedDefaultAccessRoles(orgId: string) {
@@ -618,7 +633,7 @@ async function seedDefaultAccessRoles(orgId: string) {
     (organization_id, id, application_id, application_ids_json, name, description, status, is_system, system_key,
      permissions_json, app_defaults_json, metadata_json, revision, created_at, updated_at)
     VALUES (?, ?, '', '[]', ?, ?, 'active', 1, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING`);
-  const readExisting = db.prepare(`SELECT metadata_json, revision FROM workforce_access_roles
+  const readExisting = db.prepare(`SELECT metadata_json, app_defaults_json, revision FROM workforce_access_roles
     WHERE organization_id=? AND id=? AND is_system=1`);
   const upgrade = db.prepare(`UPDATE workforce_access_roles
     SET description=?, permissions_json=?, app_defaults_json=?, metadata_json=?, revision=revision+1, updated_at=?
@@ -645,7 +660,7 @@ async function seedDefaultAccessRoles(orgId: string) {
       (await upgrade.run(
         seed.description,
         json(seed.permissions),
-        json(seed.app_defaults),
+        json(upgradedAppDefaults(seed.app_defaults, parseJson(existing.app_defaults_json))),
         json({ ...metadata, preset_revision: ACCESS_ROLE_PRESET_REVISION, level: seed.level, ...asObject(seed.metadata) }),
         now,
         orgId,
