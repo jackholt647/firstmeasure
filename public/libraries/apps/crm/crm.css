@@ -136,6 +136,14 @@
 .crm-col-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .crm-col-title{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;font-weight:900;color:#1f2937}
 .crm-col-title>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The column's action button (docs/architecture/list-actions.md): stage name on the left, count and button on the right. */
+.crm-col-title-row>.crm-col-title{flex:1}
+.crm-col-actions{flex:none;display:inline-flex;margin-left:-4px}
+.crm-col-action{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 6px;border:0;border-radius:7px;background:none;color:#667085;cursor:pointer;font-size:12px}
+.crm-col-action:hover:not(:disabled),.crm-col-action[aria-expanded="true"]{background:#eef2f7;color:#1f2937}
+.crm-col-action:disabled{opacity:.4;cursor:default}
+.crm-head-listactions{display:inline-flex}
+.crm-head-actions .crm-btn .fla-caret{margin-left:-1px}
 .crm-col-icon{width:26px;height:26px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--stage-color);background:color-mix(in srgb,var(--stage-color) 10%,#fff);border:1px solid color-mix(in srgb,var(--stage-color) 22%,#fff);font-size:12px}
 .crm-col-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:26px;height:24px;padding:0 8px;border-radius:999px;background:#eef2f7;color:#536071;font-size:11px;font-weight:900;font-variant-numeric:tabular-nums}
 .crm-col-sum{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--crm-muted);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -175,7 +183,7 @@
 
 /* Bulk bar */
 .crm-bulkbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border-radius:12px;background:#101828;color:#fff;box-shadow:0 12px 32px rgba(16,24,40,.28);max-width:calc(100% - 32px);flex-wrap:wrap}
-.crm-bulkbar .crm-bulk-count{font-weight:700;margin-right:6px;white-space:nowrap}
+.crm-bulkbar .crm-bulk-count,.crm-bulkbar .fla-bar-count{font-weight:700;margin-right:6px;white-space:nowrap}
 .crm-bulkbar .crm-btn{background:transparent;border-color:rgba(255,255,255,.18);color:#fff;height:30px}
 .crm-bulkbar .crm-btn:hover{background:rgba(255,255,255,.1)}
 
@@ -372,7 +380,7 @@ a.crm-btn{text-decoration:none}
   .crm-rail-item.crm-rail-phone-only{display:flex}
   .crm-head-actions{flex:none;flex-wrap:nowrap;gap:6px}
   .crm-head-actions .crm-btn{width:44px;height:44px;padding:0;border-radius:12px;font-size:15px}
-  .crm-head-actions .crm-btn>span,.crm-seg button>span{display:none}
+  .crm-head-actions .crm-btn>span,.crm-head-actions .crm-btn>.fla-caret,.crm-seg button>span{display:none}
   .crm-head-actions [data-display]{display:none}
   .crm-seg{height:44px;border-radius:12px}
   .crm-seg button{width:40px;height:100%;padding:0;justify-content:center;font-size:15px}
@@ -436,7 +444,7 @@ a.crm-btn{text-decoration:none}
   .crm-agenda-item>.crm-pill{grid-column:2;justify-self:start}
   /* Selected rows: icons only, above the safe area. */
   .crm-bulkbar{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:none;max-width:none;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;padding:6px 6px 6px 14px;border-radius:14px}
-  .crm-bulkbar .crm-bulk-count{margin-right:auto}
+  .crm-bulkbar .crm-bulk-count,.crm-bulkbar .fla-bar-count{margin-right:auto}
   .crm-bulkbar .crm-btn{flex:none;width:40px;height:40px;padding:0;border-radius:10px;font-size:14px}
   .crm-bulkbar .crm-btn>span{display:none}
   /* Popovers are sheets from the bottom, above the rail's sheet (FM-492). */

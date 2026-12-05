@@ -142,6 +142,13 @@
     };
     const confirmDialog = async (message, options = {}) => (window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : window.confirm(message));
     const promptDialog = async (message, value = '', options = {}) => (window.PlatformUI?.prompt ? window.PlatformUI.prompt(message, value, options) : window.prompt(message, value));
+    // The list action surfaces (crm/actions.js): the view's button, each board column's button and the bulk bar.
+    let listActionSurfaces;
+    const listActions = () => listActionSurfaces === undefined ? (listActionSurfaces = window.FirstMateCrmActions?.mount({
+      orgId, draft: () => state.draft, result: () => state.result, search: () => state.search, meta: () => state.meta, fields: () => fields(), selected: state.selected,
+      definition: () => normalizedDefinition(state.draft.definition), groupKey: () => normalizedDefinition(state.draft.definition).group_by || defaultGroup(state.draft.collection),
+      text: L, query: (body) => api().query(orgId, body), refresh: () => query(), redraw: () => renderView(), openWorklist: (rows) => openWorklist(rows)
+    }) || null) : listActionSurfaces;
 
     function normalizedDefinition(def = {}){
       return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: text(def.layout) || 'list', columns: arr(def.columns) };
@@ -294,16 +301,16 @@
       const info = collectionInfo(draft.collection);
       const layouts = draft.collection === 'appointments' ? [['list', 'fa-list', L('list', 'List')], ['calendar', 'fa-calendar-day', L('agenda', 'Agenda')], ['board', 'fa-table-columns', L('board', 'Board')]] : [['list', 'fa-list', L('list', 'List')], ['board', 'fa-table-columns', L('board', 'Board')]];
       const total = state.result?.total;
-      const worklist = term('crm.worklist', 'Work this list');
       head.innerHTML = `
         ${titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft))}
         <div class="crm-head-actions">
           <div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>
           <button type="button" class="crm-btn" data-display title="${esc(L('display', 'Display'))}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(L('display', 'Display'))}</span></button>
-          ${feature('worklists') ? `<button type="button" class="crm-btn primary" data-worklist title="${esc(worklist)}" aria-label="${esc(worklist)}" ${total ? '' : 'disabled'}><i class="fas fa-play" aria-hidden="true"></i><span>${esc(worklist)}</span></button>` : ''}
+          <span class="crm-head-listactions" data-crm-actions></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
           ${settingsButton()}
         </div>`;
+      listActions()?.header(head.querySelector('[data-crm-actions]'));
     }
     /** CRM settings, at the right end of the header like Financials' and Scheduling's (GP-508; on a phone, in the views menu); not on a pinned view. */
     function settingsButton(){
@@ -395,7 +402,7 @@
       else content.innerHTML = listHtml(result, def);
       if (state.loading) renderLoading();
       renderBulkbar();
-      if (def.layout === 'board') bindBoard(content);
+      if (def.layout === 'board') { bindBoard(content); listActions()?.board(content); }
     }
 
     function visibleColumns(def){
@@ -673,8 +680,6 @@
       if (d.discard !== undefined) { state.draft = clone(state.saved); state.search = ''; renderShell(); return query(); }
       if (d.saveAs !== undefined) return saveAsNew(t);
       if (d.save !== undefined) return saveView();
-      if (d.bulk) return bulkAction(d.bulk, t);
-      if (d.clearSelection !== undefined) { state.selected.clear(); return renderView(); }
       if (d.closeDrawer !== undefined) return closeDrawer();
       if (d.drawerAction) return drawerAction(d.drawerAction, t);
       if (d.drawerTab) return showDrawerTab(d.drawerTab);
@@ -969,77 +974,11 @@
     }
 
     // ---- Bulk actions ------------------------------------------------------------
+    // The bulk bar is drawn by FirstMateListActions from the organization's `crm.selection` menu (crm/actions.js).
     function renderBulkbar(){
       const bar = host.querySelector('.crm-bulkbar'); if (!bar) return;
-      const n = state.selected.size;
-      bar.hidden = !n || state.panel !== 'view'; if (bar.hidden) return;
-      const c = state.draft.collection;
-      const actions = c === 'opportunities' ? [['assign', 'fa-user-plus', L('assign', 'Assign')], ['scope', 'fa-diagram-project', L('start_scope', 'Start a scope')], ['follow_up', 'fa-clock', L('follow_up', 'Follow up')], ['lost', 'fa-circle-xmark', L('mark_lost', 'Mark lost')], ...(n === 2 ? [['merge_projects', 'fa-code-merge', L('merge', 'Merge')]] : [])]
-        : c === 'contacts' ? [['tag', 'fa-tag', L('tag', 'Tag')], ...(n === 2 ? [['merge_contacts', 'fa-code-merge', L('merge', 'Merge')]] : [])]
-        : [];
-      const action = (id, icon, label) => `<button type="button" class="crm-btn small" data-bulk="${id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`;
-      bar.innerHTML = `<span class="crm-bulk-count">${esc(L('selected', '{n} selected', { n }))}</span>${feature('worklists') ? action('work', 'fa-play', L('work_these', 'Work these')) : ''}${actions.map(([id, icon, label]) => action(id, icon, label)).join('')}<button type="button" class="crm-btn small" data-clear-selection aria-label="${esc(L('clear_selection', 'Clear selection'))}"><i class="fas fa-xmark"></i></button>`;
-    }
-    const selectedRows = () => arr(state.result?.rows).filter((r) => state.selected.has(r.id));
-    async function runEach(rows, label, fn){
-      let done = 0, failed = 0;
-      for (let i = 0; i < rows.length; i += 4) {
-        const results = await Promise.allSettled(rows.slice(i, i + 4).map(fn));
-        for (const r of results) r.status === 'fulfilled' ? done++ : failed++;
-      }
-      toast(failed ? L('bulk_partial', '{label}: {done} done, {failed} not done', { label, done, failed }) : L('bulk_done', '{label}: {done} done', { label, done }), !failed);
-      state.selected.clear(); query();
-    }
-    async function bulkAction(action, anchor){
-      const rows = selectedRows(); if (!rows.length) return;
-      if (action === 'work') return openWorklist(rows);
-      if (action === 'assign') {
-        const userFields = fields().filter((f) => f.type === 'user' && f.key.startsWith('cf.'));
-        if (!userFields.length) return toast(L('no_assign_fields', 'These scopes have no person fields to assign.'), false);
-        const el = openPop(anchor, `<h5>${esc(L('assign', 'Assign'))}</h5><div class="crm-pop-row"><select data-af>${userFields.map((f) => `<option value="${esc(f.key)}">${esc(f.label)}</option>`).join('')}</select></div><div class="crm-pop-row"><select data-au>${arr(userFields[0].options).map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select></div><div class="crm-pop-foot"><button type="button" class="crm-btn small primary" data-ago>${esc(L('assign', 'Assign'))}</button></div>`, { width: 300 });
-        el.querySelector('[data-af]').addEventListener('change', (e) => { el.querySelector('[data-au]').innerHTML = arr(fieldByKey(e.target.value)?.options).map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join(''); });
-        el.querySelector('[data-ago]').addEventListener('click', () => { const key = el.querySelector('[data-af]').value, user = el.querySelector('[data-au]').value; closePop(); runEach(rows, L('assign', 'Assign'), (r) => writeProjectField(r.project_id, key.slice(3), { subject_type:'organization_user', subject_id:user })); });
-        return;
-      }
-      if (action === 'scope') {
-        const templates = arr((await window.PlatformAPI.scopes.list(orgId, 'default')).templates).filter((t) => t.enabled !== false && t.status !== 'archived');
-        const el = openPop(anchor, `<h5>${esc(L('start_scope', 'Start a scope'))}</h5><div class="crm-options">${templates.map((t) => `<button type="button" class="crm-pop-item" data-st="${esc(t.id)}">${esc(t.name || t.id)}</button>`).join('')}</div>`, { width: 280 });
-        el.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (!b) return; closePop(); runEach(rows, L('start_scope', 'Start a scope'), (r) => window.PlatformAPI.scopes.startOnProject(orgId, r.project_id, b.dataset.st)); });
-        return;
-      }
-      if (action === 'follow_up') {
-        const el = openPop(anchor, `<h5>${esc(L('follow_up_when', 'Follow up on'))}</h5><div class="crm-pop-row"><input type="date" data-fd value="${isoDay(new Date(Date.now() + DAY))}"></div><div class="crm-pop-foot"><button type="button" class="crm-btn small primary" data-fgo>${esc(L('schedule', 'Schedule'))}</button></div>`, { width: 260 });
-        el.querySelector('[data-fgo]').addEventListener('click', () => {
-          const due = el.querySelector('[data-fd]').value; const followUp = arr(state.meta?.outcomes).find((o) => o.action === 'reschedule'); closePop();
-          if (!followUp) return toast(L('no_follow_up_outcome', 'No follow-up result is configured.'), false);
-          runEach(rows, L('follow_up', 'Follow up'), (r) => api().recordResult(orgId, { project_id: r.project_id, contact_id: text(r.contact_id), disposition:'other', outcome_id: followUp.id, follow_up_at: due, channel:'other' }));
-        });
-        return;
-      }
-      if (action === 'lost') {
-        const lost = arr(state.meta?.outcomes).filter((o) => o.action === 'lost');
-        const reason = await promptDialog(L('lost_reason', 'Why were these lost?'), lost[0]?.label || L('lost', 'Lost'), { title: L('mark_lost', 'Mark lost') });
-        if (reason === null || reason === undefined) return;
-        return runEach(rows, L('mark_lost', 'Mark lost'), (r) => window.PlatformAPI.work.markProjectLost(orgId, r.project_id, { reason: text(reason) || 'lost' }));
-      }
-      if (action === 'tag') {
-        const tag = text(await promptDialog(L('tag_prompt', 'Add which tag?'), '', { title: L('tag', 'Tag') })); if (!tag) return;
-        return runEach(rows, L('tag', 'Tag'), async (r) => { const current = await window.PlatformAPI.contacts.get(orgId, r.contact_id || r.id); const contact = current.contact || current; return window.PlatformAPI.contacts.update(orgId, contact.id, { tags: [...new Set([...arr(contact.tags), tag])] }, contact.revision || current.revision); });
-      }
-      if (action === 'merge_contacts' || action === 'merge_projects') {
-        const [a, b] = rows;
-        const label = (r) => r.name || r.contact_name || r.title;
-        const el = openPop(anchor, `<h5>${esc(L('keep_which', 'Keep which one?'))}</h5><p class="crm-dim" style="margin:0 8px 6px">${esc(L('merge_hint', 'The other is merged into it. This cannot be undone.'))}</p>${[a, b].map((r, i) => `<button type="button" class="crm-pop-item" data-keep="${i}"><i class="fas fa-crown"></i>${esc(label(r))}</button>`).join('')}`, { width: 300 });
-        el.addEventListener('click', async (e) => {
-          const k = e.target.closest('[data-keep]'); if (!k) return; closePop();
-          const keep = Number(k.dataset.keep) === 0 ? a : b, other = keep === a ? b : a;
-          try {
-            if (action === 'merge_contacts') await window.PlatformAPI.contacts.merge(orgId, keep.contact_id || keep.id, other.contact_id || other.id, {});
-            else await window.PlatformAPI.contacts.mergeProjects(orgId, keep.project_id, other.project_id);
-            toast(L('merged', 'Merged')); state.selected.clear(); query();
-          } catch (error) { toast(error?.message || L('merge_failed', 'They could not be merged.'), false); }
-        });
-      }
+      if (!listActions()) { bar.hidden = true; return; }
+      listActions().bulk(bar, state.panel === 'view');
     }
 
     // ---- The lead drawer -----------------------------------------------------------
@@ -2027,7 +1966,7 @@
       renderRail(); renderHeader();
     };
     window.addEventListener('fm:app-subviews:updated', onSubviews);
-    return { destroy(){ unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ listActionSurfaces?.destroy(); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   function ensureStyles(){

@@ -176,6 +176,34 @@ export async function ensureBaseViews(orgId: string) {
   return installed;
 }
 
+/** The preset key of a sales pipeline's own board view. */
+export const pipelineViewKey = (templateId: string) => `pipeline_${templateId}`;
+const PIPELINE_CHECK_MS = 60_000;
+const pipelinesChecked = new Map<string, number>();
+/**
+ * A board per sales pipeline (docs/architecture/crm.md, "A board per pipeline"). With one sales pipeline the base
+ * Pipeline view is its board. With more than one, each pipeline gets its own board view named after it: open leads
+ * in that pipeline, by stage. Only adds: a board someone renamed, changed or deleted is left as they left it, and
+ * Pipeline stays. Looked at no more than once a minute per organization in a process (`force` for tests and for the
+ * moment a pipeline is added).
+ */
+export async function ensurePipelineViews(orgId: string, options: { force?: boolean } = {}) {
+  const last = pipelinesChecked.get(orgId) || 0;
+  if (!options.force && Date.now() - last < PIPELINE_CHECK_MS) return 0;
+  pipelinesChecked.set(orgId, Date.now());
+  const { listScopeTemplates } = await import("../scopes/storage.js");
+  const { isSalesTemplate } = await import("../scopes/categories.js");
+  const sales = (await listScopeTemplates(orgId, "default")).filter(template => isSalesTemplate(template.definition));
+  if (sales.length < 2) return 0;
+  return installPresetViews(orgId, sales.map(template => ({
+    key: pipelineViewKey(String(template.id)), name: String(template.name || template.id).slice(0, 80), collection: "opportunities" as const, pinned: true,
+    definition: {
+      filter: all(any("state", ["open"]), any("scope_template_id", [String(template.id)])), layout: "board", group_by: "stage_id", sort: [{ key: "created_at", dir: "desc" }],
+      icon: "fa-table-columns"
+    }
+  })));
+}
+
 /**
  * Applies an industry pack: views, sources, funnel, cancellation rules and scopes the
  * organization does not have yet. With `capabilities`, also turns CRM features on or off for

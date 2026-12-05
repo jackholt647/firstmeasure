@@ -1,0 +1,33 @@
+{
+  "id": "follow_up",
+  "label": {
+    "key": "list-actions.action_follow_up",
+    "fallback": "Follow up"
+  },
+  "icon": "fa-clock",
+  "description": {
+    "key": "list-actions.action_follow_up_tip",
+    "fallback": "Schedule a follow-up with each one on a day."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "follow_up"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 140,
+      "more": true
+    },
+    "crm.view": {
+      "priority": 140,
+      "more": true
+    },
+    "crm.selection": {
+      "priority": 40
+    }
+  }
+}

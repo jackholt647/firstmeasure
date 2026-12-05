@@ -1,0 +1,41 @@
+{
+  "id": "worklist",
+  "label": {
+    "term": "crm.worklist",
+    "fallback": "Work this list"
+  },
+  "icon": "fa-play",
+  "description": {
+    "key": "list-actions.action_worklist_tip",
+    "fallback": "Go through them one at a time: call some, text some, skip some."
+  },
+  "group": "list",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "worklist"
+  },
+  "requires": {
+    "capability": "crm.worklists"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 50
+    },
+    "crm.view": {
+      "priority": 5
+    },
+    "crm.selection": {
+      "priority": 10
+    },
+    "projects.stage": {
+      "priority": 50
+    },
+    "projects.selection": {
+      "priority": 70
+    }
+  }
+}

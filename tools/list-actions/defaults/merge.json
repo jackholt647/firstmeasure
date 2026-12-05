@@ -1,0 +1,34 @@
+{
+  "id": "merge",
+  "label": {
+    "key": "list-actions.action_merge",
+    "fallback": "Merge"
+  },
+  "icon": "fa-code-merge",
+  "description": {
+    "key": "list-actions.action_merge_tip",
+    "fallback": "Merge two into one."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "count": {
+    "min": 2,
+    "max": 2
+  },
+  "run": {
+    "kind": "handler",
+    "handler": "merge"
+  },
+  "surfaces": {
+    "crm.selection": {
+      "priority": 70
+    },
+    "projects.selection": {
+      "priority": 160,
+      "more": true
+    }
+  }
+}

@@ -25,6 +25,7 @@
 .fla-more{margin-top:4px;border-top:1px solid #eaecf0;border-radius:0 0 7px 7px;padding-top:7px}
 .fla-more-caret{font-size:9px;color:#98a2b3}
 .fla-more-body[hidden]{display:none}
+.fla-options{max-height:260px;overflow:auto}
 .fla-empty{margin:6px 8px;color:#667085}
 .fla-row{display:flex;gap:6px;align-items:center;padding:4px}
 .fla-row>label{flex:none;width:72px;color:#667085;font-size:12px}

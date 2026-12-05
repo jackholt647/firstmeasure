@@ -1,0 +1,43 @@
+{
+  "id": "direct_mail",
+  "label": {
+    "key": "list-actions.action_direct_mail",
+    "fallback": "Direct mail"
+  },
+  "icon": "fa-envelopes-bulk",
+  "description": {
+    "key": "list-actions.action_direct_mail_tip",
+    "fallback": "Mail a letter or postcard to everyone on the list."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "run": {
+    "kind": "coming_soon",
+    "waitlist": "direct_mail"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 160,
+      "more": true
+    },
+    "crm.view": {
+      "priority": 160,
+      "more": true
+    },
+    "crm.selection": {
+      "priority": 160,
+      "more": true
+    },
+    "projects.stage": {
+      "priority": 160,
+      "more": true
+    },
+    "projects.selection": {
+      "priority": 170,
+      "more": true
+    }
+  }
+}
