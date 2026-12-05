@@ -458,9 +458,13 @@ projects, plans, events and to-dos, filtered by branch and department access, an
 filters are the one condition contract. Results, bulk actions and cancellations
 reuse the existing writers. Funnel steps are read from work events and never
 stored. A cancellation window is a scope step; production starts when it ends.
-Presets only add what an organization lacks. Run `tests/crm-views.test.ts`,
-`tests/crm-rescission.test.ts` and `tests/crm-app-browser.test.mjs` for changes
-here.
+Presets only add what an organization lacks. What automation did on a lead is
+read from the engine's own records (`crm/automation-activity.ts`), never stored;
+CRM settings › Automations saves through the scope template, intake routing and
+rules routes and adds no editor engine. Run `tests/crm-views.test.ts`,
+`tests/crm-rescission.test.ts`, `tests/crm-automation-activity.test.ts`,
+`tests/crm-automations-browser.test.mjs` and `tests/crm-app-browser.test.mjs`
+for changes here.
 
 ## List actions
 

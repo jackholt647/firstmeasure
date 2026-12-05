@@ -85,6 +85,38 @@ export function registerCrmPublication() {
       return { value: JSON.parse(JSON.stringify(out)) as JsonObject[] };
     }
   };
+  // What automation did and will do on one lead, and how much went out in a period
+  // (crm/automation-activity.ts). A project read needs the caller's access to that project.
+  exports.automation_activity = {
+    schema: { type: "object", additionalProperties: true }, schemaVersion: "1",
+    argsSchema: { type: "object", additionalProperties: false },
+    access: {
+      scopes: ["project"], permissions: ["view_projects"], systemKinds: ["work", "module", "agent"],
+      authorize: async (ctx: PublicationContext, target: { projectId?: string }) => {
+        const [{ rowAccess }, project] = await Promise.all([import("./records.js"), readDocument(ctx.organizationId, "projects", String(target.projectId || ""))]);
+        if (!rowAccess(ctx.auth || null).project({ ...(project.data as JsonObject), id: project.id })) throw forbidden("crm_project_denied", "You do not have access to that project.");
+      }
+    },
+    description: "Automation on one lead: the cadences running on it with each step's state (sent, held back by its conditions, scheduled and when, stopped), what ended a cadence (the customer replied, its stage finished, the lead was lost), and every automated text, email, call-list entry and to-do with when it ran.",
+    read: async (ctx: PublicationContext, ref: { target: { projectId?: string } }) => {
+      const { leadAutomationActivity } = await import("./automation-activity.js");
+      return { value: JSON.parse(JSON.stringify(await leadAutomationActivity(ctx.organizationId, String(ref.target.projectId || "")))) };
+    }
+  };
+  exports.automation_totals = {
+    schema: { type: "object", additionalProperties: true }, schemaVersion: "1",
+    argsSchema: { type: "object", additionalProperties: false, properties: { from: { type: "string" }, to: { type: "string" }, template_id: { type: "string" }, stage_id: { type: "string" } } },
+    access: { scopes: ["organization"], permissions: ["view_projects"], systemKinds: ["work", "module", "agent"] },
+    description: "How many automated texts, emails, call-list entries and to-dos went out in a period (from and to as ISO times; the last 30 days when left out), overall and by pipeline (template_id) and stage (stage_id), over the projects the caller may see.",
+    read: async (ctx: PublicationContext, ref: { args?: Record<string, unknown> }) => {
+      const [{ automationTotals }, { visibleProjects }] = await Promise.all([import("./automation-activity.js"), import("./api.js")]);
+      const args = ref.args || {};
+      return { value: JSON.parse(JSON.stringify(await automationTotals(ctx.organizationId, {
+        from: String(args.from || ""), to: String(args.to || ""), template_id: String(args.template_id || ""), stage_id: String(args.stage_id || ""),
+        visible: await visibleProjects(ctx.auth || null, ctx.organizationId)
+      }))) };
+    }
+  };
   registerDataProvider({ id: "crm", version: "1", apps: ["crm"], exports } as never);
 
   // Writing a lead's fields from a program that works across many leads (routing, a reassignment

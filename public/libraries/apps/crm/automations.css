@@ -1,0 +1,95 @@
+/* The CRM's automation screens: the Automation section of the lead drawer (automation-activity.js)
+   and CRM settings › Automations (automations.js). Colors are the CRM's own variables (crm.css).
+   Layout follows the width of the section itself, never the screen. */
+
+/* ---- Lead drawer: Automation ---- */
+.crm-auto{container-type:inline-size}
+.crm-auto-counts{font-size:12px;color:var(--crm-muted);margin:-2px 0 10px}
+.crm-auto-empty{font-size:13px;color:var(--crm-muted)}
+.crm-auto-cad{border:1px solid var(--crm-line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.crm-auto-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.crm-auto-title{font-weight:700;color:var(--crm-text);min-width:0;overflow-wrap:anywhere}
+.crm-auto-pill{flex:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--crm-hover);color:var(--crm-soft)}
+.crm-auto-pill.on{background:rgba(var(--crm-accent-rgb,217,48,37),.1);color:var(--crm-accent)}
+.crm-auto-pill.done{background:rgba(22,128,60,.1);color:#16803c}
+.crm-auto-sub{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--crm-muted);margin-top:2px}
+.crm-auto-dots{display:flex;gap:4px;margin:8px 0 6px}
+.crm-auto-dots i{flex:1;max-width:44px;height:5px;border-radius:99px;background:var(--crm-line)}
+.crm-auto-dots i.done{background:#16803c}
+.crm-auto-dots i.next{background:var(--crm-accent)}
+.crm-auto-dots i.failed{background:#b42318}
+.crm-auto-dots i.held{background:var(--crm-line-strong)}
+.crm-auto-summary{font-size:13px;color:var(--crm-text)}
+.crm-auto-steps{margin-top:6px;font-size:13px}
+.crm-auto-steps summary{cursor:pointer;color:var(--crm-muted);font-size:12px}
+.crm-auto-steps ol{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.crm-auto-steps li{padding-left:10px;border-left:2px solid var(--crm-line)}
+.crm-auto-steps li.done{border-left-color:#16803c}
+.crm-auto-steps li.next{border-left-color:var(--crm-accent)}
+.crm-auto-steps li.failed{border-left-color:#b42318}
+.crm-auto-steps li.off .crm-auto-act{color:var(--crm-muted)}
+.crm-auto-act{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;color:var(--crm-text);min-width:0}
+.crm-auto-act i{color:var(--crm-muted);font-size:12px;width:14px;text-align:center}
+.crm-auto-kind{font-weight:700;margin-right:4px}
+.crm-auto-body{color:var(--crm-soft);min-width:0;overflow-wrap:anywhere}
+.crm-auto-error{color:#b42318;font-size:12px;flex-basis:100%}
+.crm-auto-when{font-size:12px;color:var(--crm-faint);margin-top:1px}
+.crm-auto-edit,.crm-auto-more{border:0;background:none;padding:0;margin-top:8px;font:inherit;font-size:12px;color:var(--crm-accent);cursor:pointer}
+.crm-auto-edit:hover,.crm-auto-more:hover{text-decoration:underline}
+.crm-auto-label{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--crm-muted);margin:12px 0 6px}
+.crm-auto-history ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.crm-auto-history li{display:flex;gap:8px;min-width:0}
+.crm-auto-history li>i{color:var(--crm-muted);font-size:12px;width:14px;text-align:center;margin-top:3px;flex:none}
+.crm-auto-history li.failed>i{color:#b42318}
+.crm-auto-what{color:var(--crm-text);overflow-wrap:anywhere}
+
+/* ---- CRM settings › Automations ---- */
+.crm-am{container-type:inline-size;max-width:980px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.crm-am-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px}
+.crm-am-pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--crm-muted)}
+.crm-am-pick select{min-width:200px}
+.crm-am-total{font-size:12px;color:var(--crm-muted)}
+.crm-am-group .crm-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.crm-am-group.focus{outline:2px solid var(--crm-accent);outline-offset:2px}
+.crm-am-hint{font-size:12px;font-weight:400;color:var(--crm-muted);letter-spacing:0;text-transform:none}
+.crm-am-sub{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--crm-muted);margin:12px 0 6px}
+.crm-am-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--crm-line);border-radius:10px;margin-bottom:8px}
+.crm-am-row.off .crm-am-row-main{opacity:.55}
+.crm-am-row.other{border-style:dashed;padding:8px 12px}
+.crm-am-row-main{min-width:0;flex:1}
+.crm-am-row-title{font-weight:700;color:var(--crm-text);overflow-wrap:anywhere}
+.crm-am-row-words{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--crm-soft);margin-top:2px;overflow-wrap:anywhere}
+.crm-am-row-tools{display:flex;align-items:center;gap:8px;flex:none}
+.crm-am-row-tools select{max-width:260px}
+.crm-am-note{font-size:12px;color:var(--crm-muted);margin-top:4px}
+.crm-am-empty{font-size:13px;color:var(--crm-muted);margin-bottom:8px}
+.crm-am-others{margin-bottom:8px;font-size:13px}
+.crm-am-others summary{cursor:pointer;color:var(--crm-muted);font-size:12px;margin-bottom:6px}
+.crm-am-switch{position:relative;display:inline-flex;flex:none;cursor:pointer}
+.crm-am-switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.crm-am-switch span{width:34px;height:20px;border-radius:99px;background:var(--crm-line-strong);transition:background .15s;position:relative}
+.crm-am-switch span::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:#fff;transition:translate .15s}
+.crm-am-switch input:checked+span{background:var(--crm-accent)}
+.crm-am-switch input:checked+span::after{translate:14px 0}
+.crm-am-switch input:focus-visible+span{outline:2px solid var(--crm-accent);outline-offset:2px}
+.crm-am-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--crm-muted);margin-bottom:12px;max-width:420px}
+.crm-am-field input,.crm-am-field select{font-size:14px}
+.crm-am-steps{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:10px}
+.crm-am-step{border:1px solid var(--crm-line);border-radius:10px;padding:10px 12px}
+.crm-am-step-when{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:13px;color:var(--crm-soft)}
+.crm-am-step-when input[type=number]{width:72px}
+.crm-am-spacer{flex:1}
+.crm-am-step-do{margin-top:8px}
+.crm-am-action{display:flex;flex-direction:column;gap:6px}
+.crm-am-action select{max-width:260px}
+.crm-am-action textarea,.crm-am-action input[type=text]{width:100%;box-sizing:border-box;font:inherit;font-size:14px}
+.crm-am-reply{margin:12px 0}
+.crm-am-foot{border-top:1px solid var(--crm-line);margin-top:12px;padding-top:12px;display:flex;flex-direction:column;gap:8px}
+@media (prefers-reduced-motion:reduce){.crm-am-switch span,.crm-am-switch span::after{transition:none}}
+@container (max-width:560px){
+  .crm-am-row{flex-direction:column}
+  .crm-am-row-tools{width:100%;flex-wrap:wrap}
+  .crm-am-row-tools select{max-width:none;flex:1;min-width:0}
+  .crm-am-pick{width:100%}
+  .crm-am-pick select{flex:1;min-width:0}
+}

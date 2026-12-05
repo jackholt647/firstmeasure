@@ -1150,11 +1150,13 @@
               ${project.address && project.address !== contact?.address ? `<div class="crm-f wide"><dt>${esc(L('address', 'Address'))}</dt><dd>${esc(project.address)}</dd></div>` : ''}
               ${project.created_at ? `<div class="crm-f"><dt>${esc(L('created', 'Created'))}</dt><dd>${esc(fullDate(project.created_at))}</dd></div>` : ''}
             </dl></div>` : ''}
+          ${project ? '<div class="crm-section" data-automation-slot></div>' : ''}
           ${fieldsList.length ? `<div class="crm-section"><h4>${esc(L('details', 'Details'))}</h4><dl class="crm-kv">${fieldsList.map(([k, v]) => `<div class="crm-f${String(v).length > 26 ? ' wide' : ''}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>` : ''}
           ${record.contactProjects?.length ? `<div class="crm-section"><h4>${esc(term('projects.projects', 'Projects'))}</h4>${record.contactProjects.map((p) => `<div class="crm-opp"><div class="crm-opp-head"><span>${esc(p.title || p.address || p.id)}</span><span class="crm-pill">${esc(arr(fieldByKey('state')?.options).find((o) => o.value === (p.lifecycle?.new_lead ? 'new_lead' : p.lifecycle?.sold_at ? 'customer' : 'lead'))?.label || '')}</span></div></div>`).join('')}</div>` : ''}
         </div>`;
       drawer.append(...kept);
       showDrawerTab(state.drawerTab);
+      mountAutomationActivity(record);
     }
     async function drawerAction(action, anchor){
       const record = state.drawer; if (!record) return;
@@ -1457,8 +1459,8 @@
 
     /** CRM settings has subtabs: General (funnel, routing, rules, cancellation windows) and Flows. */
     function renderSettings(content){
-      const tab = state.settingsTab === 'flows' ? 'flows' : 'general';
-      content.innerHTML = `<div class="crm-subtabs" role="tablist" aria-label="${esc(L('crm_settings', 'CRM settings'))}">${[['general', 'fa-sliders', L('settings_general', 'General')], ['flows', 'fa-diagram-project', L('settings_flows', 'Flows')]].map(([id, icon, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${tab === id}"><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</button>`).join('')}</div><div data-settings-body><div class="crm-loading"></div></div>`;
+      const tab = ['flows', 'automations'].includes(state.settingsTab) ? state.settingsTab : 'general';
+      content.innerHTML = `<div class="crm-subtabs" role="tablist" aria-label="${esc(L('crm_settings', 'CRM settings'))}">${[['general', 'fa-sliders', L('settings_general', 'General')], ['automations', 'fa-bolt', L('settings_automations', 'Automations')], ['flows', 'fa-diagram-project', L('settings_flows', 'Flows')]].map(([id, icon, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${tab === id}"><i class="fas ${icon}" aria-hidden="true"></i>${esc(label)}</button>`).join('')}</div><div data-settings-body><div class="crm-loading"></div></div>`;
       content.onclick = content.oninput = content.onchange = null;
       content.querySelector('.crm-subtabs').addEventListener('click', (event) => {
         const button = event.target.closest('[data-settings-tab]'); if (!button || button.dataset.settingsTab === tab) return;
@@ -1467,7 +1469,40 @@
         renderSettings(content);
       });
       const body = content.querySelector('[data-settings-body]');
+      if (tab === 'automations') return renderAutomations(body);
       return tab === 'flows' ? renderFlows(body) : renderGeneralSettings(body);
+    }
+
+    /**
+     * The automation screens live in their own files (automation-activity.js, automations.js), loaded when first
+     * needed. FirstMateCrmAutomations.open({ template_id, stage_id }) is how a stage's menu gets to its automations.
+     */
+    let automationLibraryPending = null;
+    function automationLibrary(){
+      if (window.FirstMateCrmAutomationActivity && window.FirstMateCrmAutomations?.mount) return Promise.resolve();
+      if (!automationLibraryPending) {
+        const from = (file) => SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, `${file}$1`) : `../libraries/apps/crm/${file}`;
+        const load = (file) => new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = from(file); tag.onload = resolve; tag.onerror = () => reject(new Error(L('automations_missing', 'Automations could not be loaded.'))); document.head.appendChild(tag); });
+        automationLibraryPending = Promise.all([window.FirstMateCrmAutomationActivity ? null : load('automation-activity.js'), window.FirstMateCrmAutomations?.mount ? null : load('automations.js')]).catch((error) => { automationLibraryPending = null; throw error; });
+      }
+      return automationLibraryPending;
+    }
+    let automationTarget = null;
+    window.FirstMateCrmAutomations = Object.assign(window.FirstMateCrmAutomations || {}, {
+      open(target = {}){ automationTarget = { template_id: text(target.template_id), stage_id: text(target.stage_id) }; state.settingsTab = 'automations'; openPanel('settings'); }
+    });
+    async function renderAutomations(body){
+      try { await automationLibrary(); } catch (error) { body.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3></div>`; return; }
+      const target = automationTarget; automationTarget = null;
+      window.FirstMateCrmAutomations.mount(body, {
+        orgId, branchId: 'default', target, toast,
+        conditionEditor: (anchor, options) => { fieldScope = options.fields; openFilterEditor(anchor, -1, { filter: options.filter, title: options.title, onApply: options.onApply }); },
+        openGeneral: () => { state.settingsTab = 'general'; renderPanel(); }
+      });
+    }
+    function mountAutomationActivity(record){
+      const slot = host.querySelector('.crm-drawer [data-automation-slot]'); if (!slot || !record.project) return;
+      automationLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true }); }, () => {});
     }
 
     /**
