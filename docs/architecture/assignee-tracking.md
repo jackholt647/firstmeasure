@@ -113,11 +113,12 @@ tells them apart from presses.
 
 ## The map in Timesheets
 
-The map is `public/libraries/apps/payroll/journey-map.js`. It joins Timesheets through its extension hook
+The map viewer is `public/libraries/apps/payroll/journey-map.js`; `journey-map-timesheets.js` joins Timesheets through its extension hook
 ([timesheets](timesheets.md), "Extending"), never by editing `payroll/app.js`. It adds a Map view and a map button on
 each shift for managers while the switch is on (the view's `available`; it calls the hook's `refresh()` when capabilities
-load). A shift's button opens the Map on that shift (`showView('map', { shiftId })`). It waits for the Payroll or
-Timesheets bundle ([lazy apps](lazy-apps.md)).
+load). A shift's button opens the Map on that shift (`showView('map', { shiftId })`). That file loads at start (Payroll
+draws Timesheets from a start file, so no bundle is loaded when it opens); the viewer waits and is loaded with
+`FirstMateEmbeddableApps.need('FirstMateJourneyMap')` when a map opens ([lazy apps](lazy-apps.md)).
 
 The same day is published as data `assignee-tracking.day` (`publication.ts`), so pay rules, stats and agents can read
 time on site or miles between projects.

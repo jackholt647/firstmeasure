@@ -1,5 +1,6 @@
 // The journey map joins Timesheets through its extension hook (docs/architecture/timesheets.md, "Extending"):
 // a Map view and a map button per shift, for managers, only while Location Tracking is on with Payroll or Timesheets.
+// The hook loads at start; the viewer waits and is loaded through FirstMateEmbeddableApps.need() (docs/architecture/lazy-apps.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,11 +9,12 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../libraries/apps/payroll/journey-map.js');
+const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../libraries/apps/payroll/journey-map-timesheets.js');
 
-function load(flags){
+function load(flags, apps){
   const extensions = [];
   const window = {
+    ...(apps ? { FirstMateEmbeddableApps:apps } : {}),
     Portal:{ capabilities:{ current:() => ({ effective_by_key:flags }) } },
     FirstMatePayrollTimesheets:{ extend:(extension) => extensions.push(extension) },
     addEventListener(){}
@@ -23,7 +25,7 @@ function load(flags){
   Object.assign(context, window);
   context.window = context;
   vm.runInContext(fs.readFileSync(file, 'utf8'), context);
-  return extensions;
+  return Object.assign(extensions, { context });
 }
 
 test('registers one Map view and a map button per shift through the Timesheets hook', () => {
@@ -50,4 +52,25 @@ test('nothing is offered while Location Tracking is off or neither Payroll nor T
   }
   const [payroll] = load({ 'crew.location_tracking':true, 'apps.payroll':true });
   assert.equal(payroll.views[0].available({ all:true }), true);
+});
+
+test('the Map view loads the waiting viewer once it opens, and a view closed first never mounts it', async () => {
+  const asked = [], mounted = [];
+  const viewer = { mount:(host, options) => { mounted.push(options); return { destroy(){ mounted.push('destroyed'); } }; } };
+  const apps = { need:async (name) => { asked.push(name); return viewer; } };
+  const [extension] = load({ 'crew.location_tracking':true, 'apps.timesheets':true }, apps);
+  const host = { innerHTML:'', querySelector(){ return null; } };
+  const handle = extension.views[0].mount(host, { orgId:'org', through:'2000-01-07', person:'u1', params:{ shiftId:'s1' } });
+  assert.match(host.innerHTML, /role="status"/, 'says it is loading');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(asked, ['FirstMateJourneyMap']);
+  assert.deepEqual(plain(mounted), [{ orgId:'org', shiftId:'s1', date:'2000-01-07', userId:'u1', canEditColors:true, canManage:true }]);
+  handle.destroy();
+  assert.equal(mounted.at(-1), 'destroyed');
+
+  const late = [];
+  const [other] = load({ 'crew.location_tracking':true, 'apps.payroll':true }, { need:async () => ({ mount:() => { late.push('mounted'); return { destroy(){} }; } }) });
+  other.views[0].mount({ innerHTML:'', querySelector(){ return null; } }, { orgId:'org' }).destroy();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(late, [], 'closed before it loaded');
 });

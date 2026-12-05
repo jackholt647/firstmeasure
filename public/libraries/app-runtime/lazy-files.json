@@ -19,7 +19,11 @@
   "libraries/apps/documents/studio.js",
   "libraries/apps/web-editor/app.js"
  ],
- "routed": {},
+ "routed": {
+  "libraries/apps/payroll/journey-map-timesheets.js": [
+   "FirstMateJourneyMap"
+  ]
+ },
  "start": {
   "libraries/apps/canvassing/app.js": "Registers the Canvassing tab itself (Portal.apps.registerPortalApp) when it runs: waiting, the tab never appears (GP-555).",
   "libraries/apps/chat/app.js": "Keeps the unread count of the Communications tab current from page start.",
@@ -118,7 +122,9 @@
    "libraries/doc-editor/firstmate-doc-editor.js"
   ]
  },
- "provides": {},
+ "provides": {
+  "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js"
+ },
  "files": [
   "libraries/agent-chat/agent-chat.js",
   "libraries/agents-api/agents-api.js",
