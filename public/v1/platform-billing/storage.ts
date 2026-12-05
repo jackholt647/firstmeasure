@@ -1,10 +1,11 @@
 import path from "node:path";
 import { env } from "../src/config/env.js";
 import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
+import { companyVersionTriggerSql } from "../platform/company-cache.js";
 
 let store: SqlStore | undefined;
 export function billingStore() {
-  return store ??= openSqlStore({ id: "platform-billing", schemaVersion: 2, filename: path.resolve(env.platformStorageRoot, "platform-billing.sqlite"), initialize: async db => {
+  return store ??= openSqlStore({ id: "platform-billing", schemaVersion: 3, filename: path.resolve(env.platformStorageRoot, "platform-billing.sqlite"), initialize: async db => {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS platform_billing_records (
         organization_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, document TEXT NOT NULL,
@@ -22,6 +23,8 @@ export function billingStore() {
       );
       CREATE INDEX IF NOT EXISTS platform_billing_sms_period ON platform_billing_sms_reservations(organization_id,occurred_at);
     `);
+    // A change to an organization's billing account bumps its cache version (platform/company-cache.ts).
+    if (db.isPostgres) await db.exec(companyVersionTriggerSql(["platform_billing_records"]));
   }});
 }
 export async function records<T>(org: string, kind: string): Promise<T[]> {

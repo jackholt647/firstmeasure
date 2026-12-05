@@ -68,6 +68,8 @@ before(async () => {
     const user = await storage.upsertDocument(`org_usage_other_${i}`, "users", { data: { name: "Usage Owner", email: "usage.owner@example.test" } });
     await storage.addIdentityMembership(String(identity.id), `org_usage_other_${i}`, String(user.id));
   }
+  // Every store has opened (and installed its version trigger) by now; check the triggers again.
+  (await import("../platform/company-cache.js")).resetCompanyCacheForTests();
 });
 
 after(async () => {
@@ -119,10 +121,13 @@ async function addLeads(from: number, count: number) {
 // 48, a FirstMeasure route 44, sign-in 55); phase 1 of the scaling audit
 // (connections in two queries, the global document read once per request, no
 // pricing or commerce reads on price-free routes, batch reads) took them to
-// 19-25. The ceilings leave a little room; raising one needs a reason.
+// 19-25. Phase 2 (the company cache, docs/architecture/company-cache.md) took a
+// warm request to 3-6: the session, the identity, the version rows and the
+// route's own reads (sign-in, which builds a new session, stays at 25; /boards
+// went from 36 to 21). The ceilings leave a little room; raising one needs a reason.
 const CEILINGS: Record<string, number> = {
-  me: 22, credits: 23, capabilities: 23, attention: 25, app_flags: 23, preferences: 24,
-  portal_action: 26, firstmeasure_route: 23, login: 28
+  me: 6, credits: 6, capabilities: 5, attention: 6, app_flags: 5, preferences: 6,
+  portal_action: 8, firstmeasure_route: 6, login: 28
 };
 
 test("ordinary authenticated requests make few PostgreSQL checkouts", { skip: !databaseUrl }, async () => {
@@ -154,7 +159,7 @@ test("work boards cost the same number of checkouts however many plans there are
   await addLeads(4, 8);
   const more = await measure(url);
   assert.equal(more.acquisitions, few.acquisitions, `boards made ${few.acquisitions} checkouts with 4 leads and ${more.acquisitions} with 12`);
-  assert.ok(more.acquisitions <= 40, `boards made ${more.acquisitions} checkouts`);
+  assert.ok(more.acquisitions <= 24, `boards made ${more.acquisitions} checkouts`);
 });
 
 test("routes that skip the pricing and commerce reads answer the same as with them", { skip: !databaseUrl }, async () => {

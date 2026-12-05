@@ -52,6 +52,7 @@ import path from "node:path";
 
 import { env } from "../src/config/env.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
+import { COMPANY_DOCUMENT_COLLECTIONS, companyCached, PLATFORM_SCOPE } from "./company-cache.js";
 import { isSpacesArtifactStorageEnabled } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
 import { mediaNeedsVideoPoster, mediaQuality, mediaVariantEntry, uploadThumbnailSettings, VIDEO_POSTER_SIZES } from "./media_variants.js";
@@ -1182,8 +1183,18 @@ export async function listOrganizations() {
   return organizations.sort((a, b) => String(a.name ?? a.id).localeCompare(String(b.name ?? b.id)));
 }
 
+/**
+ * Company data read through the per-process cache (platform/company-cache.ts),
+ * keyed by the organization id as stored. Only reads of tables and rows the
+ * company version triggers cover may go through here.
+ */
+function companyRead<T>(orgId: string, kind: string, key: string, load: () => Promise<T>): Promise<T> {
+  return companyCached(orgId, kind, key, load);
+}
+const isCompanyCollection = (collection: string) => (COMPANY_DOCUMENT_COLLECTIONS as readonly string[]).includes(collection);
+
 export async function readOrganization(orgId: string) {
-  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readOrganization(orgId);
+  if (isFirstMeasurePostgresEnabled()) return companyRead(orgId, "organization", "", async () => (await postgresStorage()).readOrganization(orgId));
   return await readJsonFile<JsonObject>(orgManifestPath(orgId));
 }
 
@@ -1215,7 +1226,11 @@ export async function patchOrganization(orgId: string, patch: JsonObject) {
 }
 
 export async function listDocuments(orgId: string, collectionValue: string) {
-  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).listDocuments(orgId, collectionValue) as Promise<StoredDocument[]>;
+  if (isFirstMeasurePostgresEnabled()) {
+    const load = async () => (await postgresStorage()).listDocuments(orgId, collectionValue) as Promise<StoredDocument[]>;
+    // Branches only: other company collections can be large and are read through narrower calls.
+    return collectionValue === "branch" ? companyRead(orgId, "documents", collectionValue, load) : load();
+  }
   const collection = assertCollection(collectionValue);
   await readOrganization(orgId);
   await mkdir(collectionDir(orgId, collection), { recursive: true });
@@ -1347,7 +1362,10 @@ export async function listDocumentsAcrossOrganizations(collectionValue: string, 
  * readers of large collections (auth reads every user of the organization): Postgres sends only those fields.
  */
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]): Promise<Array<{ id: string; data: JsonObject }>> {
-  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).listDocumentFields(orgId, collectionValue, fields) as Promise<Array<{ id: string; data: JsonObject }>>;
+  if (isFirstMeasurePostgresEnabled()) {
+    const load = async () => (await postgresStorage()).listDocumentFields(orgId, collectionValue, fields) as Promise<Array<{ id: string; data: JsonObject }>>;
+    return isCompanyCollection(collectionValue) ? companyRead(orgId, "document_fields", JSON.stringify([collectionValue, fields]), load) : load();
+  }
   return (await listDocuments(orgId, collectionValue)).map((document) => ({
     id: document.id,
     data: Object.fromEntries(fields.filter((field) => Object.hasOwn(document.data ?? {}, field)).map((field) => [field, (document.data as JsonObject)[field]]))
@@ -1431,7 +1449,10 @@ export async function readDocuments(orgId: string, collectionValue: string, docu
   }));
 }
 async function readDocumentUncached(orgId: string, collectionValue: string, documentId: string) {
-  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readDocument(orgId, collectionValue, documentId) as Promise<StoredDocument>;
+  if (isFirstMeasurePostgresEnabled()) {
+    const load = async () => (await postgresStorage()).readDocument(orgId, collectionValue, documentId) as Promise<StoredDocument>;
+    return isCompanyCollection(collectionValue) ? companyRead(orgId, "document", JSON.stringify([collectionValue, documentId]), load) : load();
+  }
   const collection = assertCollection(collectionValue);
   await readOrganization(orgId);
   return await readJsonFile<StoredDocument>(documentPath(orgId, collection, documentId));
@@ -1599,7 +1620,7 @@ export async function readGlobal(orgId: string): Promise<StoredDocument> {
   return structuredClone(await pending);
 }
 async function readGlobalUncached(orgId: string) {
-  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readGlobal(orgId) as Promise<StoredDocument>;
+  if (isFirstMeasurePostgresEnabled()) return companyRead(orgId, "global", "", async () => (await postgresStorage()).readGlobal(orgId) as Promise<StoredDocument>);
   await readOrganization(orgId);
   if (!(await pathExists(globalPath(orgId)))) {
     const now = nowIso();
@@ -2557,7 +2578,7 @@ function platformConfigurationPath(name: string) {
 }
 export async function readPlatformConfiguration(name: string): Promise<JsonObject | null> {
   const file = platformConfigurationPath(name);
-  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readControlDocument("configuration", name);
+  if (isFirstMeasurePostgresEnabled()) return companyCached(PLATFORM_SCOPE, "configuration", name, async () => (await postgresStorage()).readControlDocument("configuration", name), { platform: true });
   try { return await readJsonFile<JsonObject>(file); }
   catch (error) { if ((error as { code?: string; statusCode?: number }).code === "ENOENT" || (error as { statusCode?: number }).statusCode === 404) return null; throw error; }
 }

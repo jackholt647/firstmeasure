@@ -774,6 +774,18 @@ must get exactly the answer its own request would have got. Measure a page start
 `public/v1/scripts/measure-page-start.ts` before and after. Run `tests/platform-api-shared-reads.test.mjs` and
 `tests/platform-reads.test.ts` in `public/v1`, and `tests/offline-core.test.mjs`, for changes here.
 
+## Company cache
+
+Read [company cache](docs/architecture/company-cache.md) before changing what
+is read through `companyCached`, a table its reads use, or how those tables are
+written. Company data is reused across requests while the organization's
+version is unchanged; database triggers bump the version on every write, so a
+cached read may use only tables (and rows) listed in `COMPANY_VERSIONED_TABLES`,
+each with its trigger installed where the table is created. Never cache
+sessions, identities or per-user secrets. Run
+`tests/company-cache-postgres.test.ts` and `tests/postgres-request-usage.test.ts`
+for changes here.
+
 ## Realtime: one stream per page
 
 Read [realtime](docs/architecture/realtime.md) before adding anything that

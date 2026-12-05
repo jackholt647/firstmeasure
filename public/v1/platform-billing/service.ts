@@ -1,6 +1,7 @@
 import { organizationProfile, commercialPolicy } from "../commerce/profile.js";
 import { resolveRegionalPrice, priceForOrganization } from "../commerce/prices.js";
 import { exchangeEstimate } from "../commerce/exchange.js";
+import { companyCached } from "../platform/company-cache.js";
 import { randomUUID, createHash } from "node:crypto";
 import { capabilityDefinitions, type CapabilityValue } from "../platform/capabilities.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
@@ -156,7 +157,7 @@ export async function addAdjustment(org:string, period:string, amount:number, re
 }
 export async function applyEntitlements(org:string, values:Record<string,CapabilityValue>) {
   // Only explicitly enrolled organizations use commercial gating. Legacy orgs avoid even opening the ledger.
-  const account=await record<Account>(org,"account","account"); if(!account?.enforce) return values;
+  const account=await companyCached(org,"billing_account","",()=>record<Account>(org,"account","account")); if(!account?.enforce) return values;
   const subscriptions=await records<Subscription>(org,"subscription"); const latest=new Map<string,Price>();
   for(const p of await catalog()) if((latest.get(p.product_id)?.version||0)<p.version) latest.set(p.product_id,p);
   const result={...values};

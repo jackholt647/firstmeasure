@@ -8,6 +8,7 @@ import { badRequest, conflict, notFound } from "./errors.js";
 import { mediaQuality, mediaVariantEntry, uploadThumbnailSettings } from "./media_variants.js";
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DATA_FIELDS, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 import { formatIdentityPhone, identifierLooksLikeEmail, normalizeIdentityPhone } from "./identity_phone.js";
+import { companyVersionTriggerSql } from "./company-cache.js";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -167,6 +168,8 @@ export async function ensurePostgresPlatformStorage() {
         );
         CREATE INDEX IF NOT EXISTS platform_lookups_organization_idx ON platform_lookups(organization_id);
         `);
+        // Writes to company data bump the organization's cache version (platform/company-cache.ts).
+        await client.query(companyVersionTriggerSql(["platform_organizations", "platform_documents", "platform_branch_modules", "platform_control_documents"]));
       } finally {
         await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["firstmeasure-platform-schema-v1"]).catch(() => undefined);
       }
