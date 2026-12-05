@@ -158,14 +158,14 @@ export async function runVisitTimers(orgId: string, userId: string, settings: { 
   const sources = await scheduleSources(orgId, { from, until, keys });
   const wanted: Array<{ project_id: string; event: Obj }> = [];
   for (const document of sources.projects) {
-    const project = { id: text(document.id), ...obj(document.data) };
+    const project: Obj = { id: text(document.id), ...obj(document.data) };
     for (const event of Array.isArray(project.events) ? project.events : []) {
       const e = obj(event);
       if (!eventIsFor(e, keys)) continue;
       if (visitTimingOf(e) === "manual" || CLOSED_STATUSES.has(text(e.status).toLowerCase())) continue;
       const range = looseEventWindow(e);
       if (!range || range.end < from || range.start > until) continue;
-      wanted.push({ project_id: project.id, event: e });
+      wanted.push({ project_id: text(project.id), event: e });
     }
   }
   if (!wanted.length) return { decisions: [], ambiguous: [] };
