@@ -1703,6 +1703,7 @@
     "POST /v1/payments/organizations/:orgId/receipts": {"file":"payments/api.ts","gates":[{"app":"any","csrf":true}],"checks":["hasPermission(dynamic)"],"kind":"any:login_only+handler_checks"},
     "POST /v1/payments/organizations/:orgId/receipts/:receiptId/apply": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_projects","csrf":true}],"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/receipts/:receiptId/extract": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_projects","csrf":true}],"checks":["hasPermission(dynamic)"],"kind":"any:permission"},
+    "POST /v1/payments/organizations/:orgId/receipts/:receiptId/project": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_projects","csrf":true}],"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/receipts/:receiptId/reimbursement-request": {"file":"payments/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/payments/organizations/:orgId/reconciliation/unmatched/:recordId/dismiss": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_projects","csrf":true}],"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/reconciliation/unmatched/:recordId/match": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_projects","csrf":true}],"kind":"any:permission"},

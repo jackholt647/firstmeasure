@@ -1,7 +1,7 @@
 {
   "files": 413,
   "namespaces": 135,
-  "messages": 19231,
+  "messages": 19252,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -391,14 +391,14 @@
     {
       "file": "public/libraries/apps/financials/app.js",
       "namespace": "financials",
-      "references": 93,
-      "candidates": 50,
-      "edits": 46
+      "references": 94,
+      "candidates": 64,
+      "edits": 54
     },
     {
       "file": "public/libraries/apps/firstmate-apps-manifest.js",
       "namespace": "firstmate-apps-manifest",
-      "references": 70,
+      "references": 68,
       "candidates": 5,
       "edits": 5
     },

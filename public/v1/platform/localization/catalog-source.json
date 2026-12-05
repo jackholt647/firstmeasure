@@ -4087,7 +4087,23 @@
       "message": "Revenue {v7} · Expenses {v8}",
       "format": "icu"
     },
-    "m_809336f401de50": "Not read"
+    "m_809336f401de50": "Not read",
+    "m_ee019548f0f938": "Upload receipts",
+    "m_54fe29d1908de6": "Dismiss",
+    "m_4b740d0b3ec319": {
+      "message": "{v0} selected",
+      "format": "icu"
+    },
+    "m_6dfe792c176d9e": "Assign to project",
+    "m_506191e24dd383": "Clear",
+    "m_f444c8edd9fa75": "Chosen receipts",
+    "m_b8b530fe1a02a9": "Choose every receipt without a project",
+    "m_faaa2d506d3306": "Assign",
+    "m_ba9579eca8e87a": "The receipt is added to the project's documents and its Finances, ready to review.",
+    "m_bb1cabbe06f3b9": "Search projects, addresses or customers",
+    "m_a7a980ff5c5a8f": "Find a project",
+    "m_6b5da0442fb68b": "Invoices are unavailable right now.",
+    "m_74b68c454b06a0": "Invoices"
   },
   "firstmate-apps-manifest": {
     "m_1a8d3340c06415": "My Projects",

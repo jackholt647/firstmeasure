@@ -767,6 +767,37 @@ test("a project with no expense lists files a receipt under one of the organizat
   assert.equal(payable.statusCode, 400);
 });
 
+test("a receipt uploaded without a project is assigned to one from Financials, and never moved off it (GP-532)", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const projectId = "project_receipt_assign_test";
+  await client.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, {
+    data: { id: projectId, title: "Assign Project", address: "2 Receipt Road", documents: [] },
+    metadata: { kind: "platform_project" }
+  });
+  const upload = await client.request("POST", `/v1/payments/organizations/${orgId}/receipts`, {
+    file_name: "hardware.txt",
+    content_type: "text/plain",
+    file_base64: Buffer.from("Corner Hardware\nReceipt #ASSIGN-1\nTotal $12.00\n").toString("base64"),
+    metadata: { source_surface: "financials_receipts" }
+  });
+  assert.equal(upload.receipt.project_id, "");
+  const missing = await client.raw("POST", `/v1/payments/organizations/${orgId}/receipts/${upload.receipt.id}/project`, {});
+  assert.equal(missing.statusCode, 400);
+  const assigned = await client.request("POST", `/v1/payments/organizations/${orgId}/receipts/${upload.receipt.id}/project`, { project_id: projectId });
+  assert.equal(assigned.receipt.project_id, projectId);
+  const projectAssociation = assigned.receipt.associations.find((association: any) => association.kind === "project");
+  assert.equal(projectAssociation.id, projectId);
+  assert.equal(projectAssociation.verification.method, "manager_access");
+  const projectReceipts = await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/receipts`);
+  assert.ok(projectReceipts.receipts.some((receipt: any) => receipt.id === upload.receipt.id));
+  // Assigning it to the same project again changes nothing; another project is refused.
+  const again = await client.request("POST", `/v1/payments/organizations/${orgId}/receipts/${upload.receipt.id}/project`, { project_id: projectId });
+  assert.equal(again.receipt.project_id, projectId);
+  const moved = await client.raw("POST", `/v1/payments/organizations/${orgId}/receipts/${upload.receipt.id}/project`, { project_id: "another_project" });
+  assert.equal(moved.statusCode, 409);
+});
+
 test("expense tracking projects labor from its list lines, preserves receipt evidence, and groups overlapping attributions transitively", async () => {
   const client = createSessionClient();
   const { orgId, userId } = await register(client);
