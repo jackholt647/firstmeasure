@@ -79,7 +79,11 @@ async function connect() {
       await next.connect();
       // The listener must never keep a finished process alive.
       (next as unknown as { connection?: { stream?: { unref?: () => void } } }).connection?.stream?.unref?.();
-      for (const channel of handlers.keys()) await next.query(`LISTEN ${quoted(channel)}`);
+      // A channel asked for while this connects is listened to before the connection is announced.
+      const listening = new Set<string>();
+      for (let missing = [...handlers.keys()]; missing.length; missing = [...handlers.keys()].filter(channel => !listening.has(channel))) {
+        for (const channel of missing) { await next.query(`LISTEN ${quoted(channel)}`); listening.add(channel); }
+      }
     } catch {
       next.removeAllListeners("error"); next.on("error", () => {});
       void next.end().catch(() => {});

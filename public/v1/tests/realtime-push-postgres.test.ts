@@ -159,8 +159,10 @@ test("events and rosters cross processes by NOTIFY, survive its loss, and an idl
     const stopOnline = await presence.openPresence({ orgId: org, scope: "online", userId: "Bill", name: "Bill", authorize: async () => {} },
       (event, data) => { if (event === "presence") online.push(data as any[]); else if (event === "session") sessionId = (data as { session_id: string }).session_id; });
     assert.equal(online.at(-1)![0].status, "active");
-    const idle = await postgres.measurePostgresUsage(async () => { await until(() => online.at(-1)![0].status === "away", "the person to go idle", 4_000); });
-    assert.equal(idle.usage.queries, 0, "going idle is computed, not read");
+    await sleep(500); // the leaves above finish their own writes first
+    assert.equal(online.at(-1)![0].status, "active");
+    const idle = await postgres.measurePostgresUsage(async () => { await until(() => online.at(-1)![0].status === "away", "the person to go idle", 4_000); }, { keepStatements: true });
+    assert.deepEqual(idle.usage.statements, [], "going idle is computed, not read");
     assert.deepEqual(online.at(-1), (await presence.presenceRoster(org, "online")).map(row => ({ ...row })));
     assert.equal(await presence.recordPresenceActivity(org, "Bill", sessionId), true);
     await until(() => online.at(-1)![0].status === "active", "activity to show");
