@@ -148,12 +148,13 @@ test("documents written between pages: nothing unchanged is repeated or skipped"
 
 test("a document stored without list keys, or under an older rule, is repaired by the next read", { skip }, async () => {
   // Another writer changes a document and its write time without the list columns.
+  const target = String(wholeQuery("projects", await wholeList("projects"), {}).documents[3]!.id);
   await db.query(`UPDATE platform_documents SET document = jsonb_set(document, '{data,address}', '"77 Bypassed Writer Way"'), updated_at = now() + interval '1 second'
-    WHERE organization_id = $1 AND collection = 'projects' AND id = 'project_p010'`, [ORG]);
+    WHERE organization_id = $1 AND collection = 'projects' AND id = $2`, [ORG, target]);
   await db.query(`INSERT INTO platform_documents(organization_id, collection, id, document) VALUES ($1, 'projects', 'project_copied_in', $2::jsonb)`,
     [ORG, JSON.stringify({ id: "project_copied_in", data: { title: "Copied in by a script", address: "78 Bypassed Writer Way" }, metadata: {}, revision: 1 })]);
   const found = await walk("projects", { search: "bypassed writer", limit: 10 });
-  assert.deepEqual(found.documents.map((document) => document.id).sort(), ["project_copied_in", "project_p010"]);
+  assert.deepEqual(found.documents.map((document) => document.id).sort(), ["project_copied_in", target].sort());
   // The rule's version changes: every key in the organization is rebuilt.
   await db.query("UPDATE platform_documents SET list_search = 'wrong', list_hidden = true WHERE organization_id = $1 AND collection = 'projects'", [ORG]);
   await db.query("UPDATE platform_list_state SET version = 0 WHERE organization_id = $1 AND collection = 'projects'", [ORG]);
