@@ -97,7 +97,7 @@ export async function fleetUnits(orgId: string, options: Parameters<typeof listU
   const types = new Map((await listTypes(orgId, { includeArchived: true })).map((type) => [cleanText(type.id), type]));
   const categories = new Map((await listCategories(orgId, { includeArchived: true })).map((category) => [cleanText(category.id), category]));
   const now = Date.now();
-  const activeEvents = (await scheduledEquipmentEvents(orgId)).filter((event) => cleanText(event.status).toLowerCase() !== "completed" && event.__start <= now && event.__end > now);
+  const activeEvents = (await scheduledEquipmentEvents(orgId, { start: now, end: now + 1 })).filter((event) => cleanText(event.status).toLowerCase() !== "completed" && event.__start <= now && event.__end > now);
   const eventTypesByBranch = new Map<string, JsonObject>();
   const eventStatus = async (event: ScheduledEvent) => {
     const branchId = cleanText(event.branch_id) || "default";
@@ -202,8 +202,11 @@ function eventWindow(event: JsonObject): [number, number] | null {
 /** Every scheduled event across the org that references equipment — project
  * bookings plus floating calendar events (equipment_downtime blocks included),
  * so downtime participates in conflict detection with no special casing. */
-async function scheduledEquipmentEvents(orgId: string): Promise<ScheduledEvent[]> {
-  const projects = await listDocuments(orgId, "projects");
+async function scheduledEquipmentEvents(orgId: string, range?: { start: number; end: number }): Promise<ScheduledEvent[]> {
+  // With a range, only the events that touch it are read (scheduling/event-store.ts); callers filter as before.
+  const { scheduleSources } = await import("../scheduling/event-store.js");
+  const sources = await scheduleSources(orgId, range ? { from: range.start, until: range.end } : null);
+  const projects = sources.projects;
   const events: ScheduledEvent[] = [];
   for (const document of projects) {
     const data = asObj(asObj(document).data);
@@ -221,7 +224,7 @@ async function scheduledEquipmentEvents(orgId: string): Promise<ScheduledEvent[]
       });
     }
   }
-  const floating = await listDocuments(orgId, "calendar_events").catch(() => []);
+  const floating = sources.calendar;
   for (const document of floating) {
     const event: JsonObject = { ...asObj(asObj(document).data), id: cleanText(asObj(document).id) };
     if (!eventEquipmentRefs(event).length) continue;
@@ -275,7 +278,7 @@ export async function assessEquipmentBooking(orgId: string, input: {
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return [];
   const excluded = new Set([cleanText(input.excludeEventId), ...asArr(input.excludeEventIds).map(cleanText)].filter(Boolean));
   const types = new Map((await listTypes(orgId, { includeArchived: true })).map((type) => [cleanText(type.id), type]));
-  const events = (await scheduledEquipmentEvents(orgId))
+  const events = (await scheduledEquipmentEvents(orgId, { start, end }))
     .filter((event) => cleanText(event.status).toLowerCase() !== "completed")
     .filter((event) => !excluded.has(cleanText(event.id)))
     .filter((event) => event.__start < end && event.__end > start);
@@ -351,7 +354,7 @@ export async function availabilityForEquipment(orgId: string, input: {
   const units = (await fleetUnits(orgId, { ownership: "internal", typeId: cleanText(input.typeId) }))
     .filter((unit) => !requestedIds.length || requestedIds.includes(cleanText(unit.id)));
   const events = windowValid
-    ? (await scheduledEquipmentEvents(orgId))
+    ? (await scheduledEquipmentEvents(orgId, { start, end }))
       .filter((event) => cleanText(event.status).toLowerCase() !== "completed")
       .filter((event) => cleanText(event.id) !== cleanText(input.excludeEventId))
       .filter((event) => event.__start < end && event.__end > start)
@@ -553,7 +556,7 @@ export async function utilization(orgId: string, input: { start?: string; end?: 
   const end = Number.isFinite(Date.parse(cleanText(input.end))) ? Date.parse(cleanText(input.end)) : Date.now();
   const start = Number.isFinite(Date.parse(cleanText(input.start))) ? Date.parse(cleanText(input.start)) : end - 30 * 86400000;
   const windowDays = Math.max(1, (end - start) / 86400000);
-  const events = (await scheduledEquipmentEvents(orgId)).filter((event) => event.__start < end && event.__end > start);
+  const events = (await scheduledEquipmentEvents(orgId, { start, end })).filter((event) => event.__start < end && event.__end > start);
   const types = new Map((await listTypes(orgId, { includeArchived: true })).map((type) => [cleanText(type.id), type]));
   const units = await Promise.all((await fleetUnits(orgId, { ownership: "internal" })).map(async (unit) => {
     const unitId = cleanText(unit.id);

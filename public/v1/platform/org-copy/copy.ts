@@ -785,6 +785,14 @@ export async function runCopyJob(sourceOrgId: string, options: CopyOptions & { t
     done.set("lookups", 0);
     lap("lookups");
   }
+  // The same goes for the schedule event index (scheduling/event-store.ts).
+  if (!done.has("schedule_index")) {
+    if (await stoppedNow()) return result(true);
+    await (await import("../../scheduling/event-store.js")).rebuildOrganizationScheduleIndex(target).catch((error) => failed("schedule_index", "", error));
+    await queryPostgres("INSERT INTO org_copy_done (target_org_id, unit, rows) VALUES ($1, 'schedule_index', 0) ON CONFLICT DO NOTHING", [target]);
+    done.set("schedule_index", 0);
+    lap("schedule_index");
+  }
   await queryPostgres("UPDATE org_copy_jobs SET status = 'complete', updated_at = now() WHERE target_org_id = $1", [target]);
   report();
   return result(false);

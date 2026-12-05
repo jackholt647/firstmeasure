@@ -58,6 +58,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_media_embeddings: copy(),
   platform_identities: { copy: "copy", where: "document->'memberships' @> jsonb_build_array(jsonb_build_object('organization_id', :org::text))", note: "Every person gets a new login: a new id and email, no password anyone knows (the owner's is the launch's), no phone, and only this organization's membership." },
   platform_lookups: { copy: "skip", why: "An index of the organization's own records (links, processor accounts, lead addresses); the copy's is built from its records once they are written." },
+  platform_schedule_events: { copy: "skip", why: "An index of the events in the organization's projects and calendar; the copy's is built from its records once they are written." },
+  platform_schedule_event_resources: { copy: "skip", why: "Part of the schedule event index; built with it." },
   platform_sessions: { copy: "skip", why: WHY.sessions },
   platform_control_documents: { copy: "copy", where: "namespace = 'configuration' AND id = :rollout", note: "Only the organization's own rollout audience (platform_rollout_<hash of org>)." },
   platform_registration_locks: { copy: "global", why: "Short locks while an email registers." },

@@ -5,6 +5,8 @@ import { listDocuments, readBranchModule, upsertDocument, type JsonObject } from
 import { ASSIGNEE_TYPES, assigneeSchema, requireAssignee } from "../labor/assignees.js";
 import { listUnits } from "../labor/commitments.js";
 import { eventAssignedUserIds, eventAssigneeKeys, eventAssignees, eventWindow, resourceRefKey, type AssigneeRef } from "./event-model.js";
+import { scheduleSources } from "./event-store.js";
+import type { ScheduleRangeQuery } from "./event-index-postgres.js";
 
 /**
  * Whether an assignee is already booked during a range, worked out from events and nothing else. See
@@ -88,22 +90,27 @@ export type OverlapSubject = {
 };
 type Scheduled = { event: JsonObject; projectId: string; projectTitle: string; window: { start: number; end: number } };
 
-/** Every event in the organization that holds a range, with one project's events replaced by the copy about to be written. */
-async function scheduledEvents(orgId: string, replace?: { projectId: string; events: unknown[]; title?: string }): Promise<Scheduled[]> {
+/**
+ * Every event in the organization that holds a range, with one project's events replaced by the copy about to be written.
+ * With `query`, only the events that can overlap what is being checked are read (scheduling/event-store.ts); they come
+ * in the same order, and every check below is applied to them as it is to a whole read.
+ */
+async function scheduledEvents(orgId: string, replace?: { projectId: string; events: unknown[]; title?: string }, query?: ScheduleRangeQuery): Promise<Scheduled[]> {
   const found: Scheduled[] = [];
   const add = (eventValue: unknown, projectId: string, projectTitle: string) => {
     const event = obj(eventValue);
     const window = eventWindow(event);
     if (window) found.push({ event, projectId, projectTitle, window });
   };
-  for (const document of await listDocuments(orgId, "projects")) {
+  const sources = await scheduleSources(orgId, query);
+  for (const document of sources.projects) {
     const data = obj(document.data);
     const title = text(data.title || data.customer_name || data.address);
     if (replace && document.id === replace.projectId) continue;
     for (const event of Array.isArray(data.events) ? data.events : []) add(event, document.id, title);
   }
   if (replace) for (const event of replace.events) add(event, replace.projectId, text(replace.title));
-  for (const document of await listDocuments(orgId, "calendar_events").catch(() => [])) add({ ...obj(document.data), id: document.id }, "", "");
+  for (const document of sources.calendar) add({ ...obj(document.data), id: document.id }, "", "");
   return found;
 }
 
@@ -150,7 +157,15 @@ export async function assessAssigneeOverlap(orgId: string, branchId: string, sub
   const everyone = withAssignees.flatMap((subject) => [...eventAssignees(subject.event), ...eventAssignedUserIds(subject.event).map((id): AssigneeRef => ({ kind: "organization_user", id, name: "", role: "crew" }))]);
   const rosterPeople = withAssignees.flatMap((subject) => (subject.rosterOverlaps || []).map((overlap) => overlap.person_id));
   if (everyone.every((ref) => modeFor(resourceRefKey(ref)) === "allow") && rosterPeople.every((key) => modeFor(key) === "allow")) return { mode, assignee_conflicts: [] };
-  const [scheduled, capacityOf] = await Promise.all([scheduledEvents(orgId, replace), assigneeCapacities(orgId)]);
+  // Only an event that shares an assignee with a subject and touches its range can conflict with it; the roster's
+  // people conflicts name the other event outright.
+  const windows = withAssignees.map((subject) => eventWindow(subject.event)!);
+  const query: ScheduleRangeQuery = {
+    from: Math.min(...windows.map((window) => window.start)), until: Math.max(...windows.map((window) => window.end)),
+    keys: everyone.map(resourceRefKey),
+    also: withAssignees.flatMap((subject) => (subject.rosterOverlaps || []).map((overlap) => ({ projectId: text(overlap.work.project_id), eventId: overlap.work.id })))
+  };
+  const [scheduled, capacityOf] = await Promise.all([scheduledEvents(orgId, replace, query), assigneeCapacities(orgId)]);
   const conflicts: AssigneeConflict[] = [];
   for (const subject of withAssignees) {
     const window = eventWindow(subject.event)!;

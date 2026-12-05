@@ -287,11 +287,14 @@ export async function scheduledWork(orgId: string, window: Interval, excludeIds:
     const assignment = assignmentFromEvent(event);
     if (assignment.length) found.push({ id, title: text(event.title) || projectTitle, project_id: projectId, ...range, assignment });
   };
-  for (const document of await listDocuments(orgId, "projects")) {
+  // Only the events in the window are read (scheduling/event-store.ts); each is checked below as before.
+  const { scheduleSources } = await import("../scheduling/event-store.js");
+  const sources = await scheduleSources(orgId, { from: Date.parse(window.from), until: Date.parse(window.until) });
+  for (const document of sources.projects) {
     const data = obj(document.data);
     for (const event of Array.isArray(data.events) ? data.events : []) add(event, document.id, text(data.title || data.customer_name || data.address));
   }
-  for (const document of await listDocuments(orgId, "calendar_events")) add({ ...obj(document.data), id: document.id }, "", "");
+  for (const document of sources.calendar) add({ ...obj(document.data), id: document.id }, "", "");
   return found;
 }
 /**

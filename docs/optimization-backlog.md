@@ -310,31 +310,45 @@ published source (see the first entry).
 ## Assignee directory and roster read everything on every request
 
 **Today.** The assignee directory reads every assignee, and each user's custom fields one at a time, on every read.
-The roster's conflict check reads every project's schedule events.
+(The roster's other work now comes from the schedule event index: `scheduledWork` reads only the events in its window.)
 
-**Where the change goes.** `public/v1/assignees/directory.ts` (batch the field reads; cache per request) and
-`roster.ts` (read events for the window and the assignees involved only, through an index on schedule events).
+**Where the change goes.** `public/v1/assignees/directory.ts` (batch the field reads; cache per request).
 
-**Why it can wait.** Small organizations; the cost grows with users times fields and with total events.
+**Why it can wait.** Small organizations; the cost grows with users times fields.
 (docs/architecture/assignee-base.md)
 
-## Schedule roster reads every project
+## Schedule roster loads the assignee directory once per event
 
-**Today.** `schedule-roster.events` (`public/v1/scheduling/roster.ts`) answers up to 200 events per read. It reads
-every project and calendar event once per read to find the other work in the window the events cover, keeping only
-events in that window that name an assignee, and `assessAssigneeOverlap` reads them all again for the overlap check.
-Time off and the scheduling settings' days off are read once per read. Each event still runs `checkAssignment`, which
-loads the assignee directory (with the fields of only the people involved) and the base records, so a read of a busy
-week does that once per event.
+**Today.** `schedule-roster.events` (`public/v1/scheduling/roster.ts`) answers up to 200 events per read. The other
+work in the window, and the overlap check's events, come from the schedule event index in one bounded query each
+(docs/architecture/schedule-events.md, "The event index"); time off and the scheduling settings' days off are read
+once per read. Each event still runs `checkAssignment`, which loads the assignee directory (with the fields of only
+the people involved) and the base records, so a read of a busy week does that once per event. On local file storage,
+and on PostgreSQL until the index backfill is recorded, the events are still read from every project.
 
-**Where the change goes.** An index on schedule events by time and by assignee key, read by both `scheduledWork` in
-`assignees/roster.ts` and `scheduledEvents` in `scheduling/occupancy.ts`, so one bounded query serves the window.
-For the per-event directory load, `checkAssignment` / `loadRoster` would take an already loaded directory as one more
+**Where the change goes.** `checkAssignment` / `loadRoster` would take an already loaded directory as one more
 `sources` entry (an assignee-base change: the contract itself is unchanged).
 
 **Why it can wait.** The views ask only for the events on screen, in one read per render, and cache the answer for a
-minute. Cost grows with the total number of events and with events on screen.
+minute. Cost grows with events on screen.
 (docs/architecture/schedule-events.md, "Roster and warnings")
+
+## The Scheduling app downloads every project
+
+**Today.** The Scheduling app and the project schedule views build the calendar in the browser from every project
+document (`Scheduling.listProjects`, `PlatformAPI.projects.list`) and every calendar event, whatever range is on
+screen. The server can answer a range from the schedule event index
+(`GET /organizations/:orgId/schedule/events?from=&until=`), but no page asks it yet.
+
+**Where the change goes.** `public/libraries/platform-scheduling/platform-scheduling.js` and
+`public/libraries/apps/scheduling/app.js`: load the visible range (and the unscheduled items, which hold no range and
+need their own read) instead of the project list, and re-read on navigation. The views also read project fields
+beyond the three the range read returns; each one needs either adding to the index row's `project` (a version bump
+and a backfill) or a read of the projects on screen by id (`readDocuments`).
+
+**Why it can wait.** It cannot for long: it is the largest read the app makes for an organization with thousands of
+projects. It was left out of the index change because it rewrites how the schedule views hold their data.
+(docs/architecture/schedule-events.md, "The event index")
 
 ## Appointment slots read every project's events
 
@@ -343,8 +357,10 @@ calendar event of the organization to find the work of the assignees it offers, 
 GP-471 that happens once per request (the booking calendar asks for a month at once) instead of once per day, and
 people are listed without their access profiles; on the dev test organization (230 projects) the read is about 70 ms.
 
-**Where the change goes.** The same index on schedule events by time and assignee key as the roster entry above:
-preparation would read only events that end after the earliest and start before the latest date it will evaluate.
+**Where the change goes.** The schedule event index exists now (`scheduleSources` in
+`public/v1/scheduling/event-store.ts`), but preparation holds no dates: it reads once and evaluates any range
+afterwards. It would take the earliest and latest date it will evaluate (the callers know them) and read only the
+events in that range for the assignees it offers.
 
 **Why it can wait.** One read per calendar month is a small part of the request now, and organizations have hundreds
 to a few thousand projects. (docs/architecture/schedule-events.md, "Appointment slots")
@@ -354,14 +370,13 @@ to a few thousand projects. (docs/architecture/schedule-events.md, "Appointment 
 **Today.** `payroll.work_roster` and the time clock's projected reading (`public/v1/payroll/roster-sources.ts`,
 `workRosterRows` and `projectedShiftRows`) read every project to find the schedule events that name an assignee, then
 ask `readEventRosters` for each of them in batches of 200, each batch paying the schedule roster's own cost (see
-[Schedule roster reads every project](#schedule-roster-reads-every-project)). A split rule that reads the roster selects
+[Schedule roster loads the assignee directory once per event](#schedule-roster-loads-the-assignee-directory-once-per-event)). A split rule that reads the roster selects
 it once per group refresh, and a projection of a rule that reads the time clock selects the projected reading once per
 payee, so a refresh of many groups reads every event's roster once per group.
 
 **Where the change goes.** `workRosterRows` only: take the window from the selection (the earliest and latest earned
 day the refresh can touch) instead of reading every event, and keep one answer for a whole organization refresh
-rather than one per group. With an index on schedule events by time and assignee (the schedule roster entry), the window
-becomes one bounded query.
+rather than one per group. With the schedule event index (`scheduleSources`), the window becomes one bounded query.
 
 **Why it can wait.** Organizations on the platform schedule a few hundred events, a roster read is milliseconds per
 event, and an unchanged refresh skips the formulas by digest; only the reads repeat.
