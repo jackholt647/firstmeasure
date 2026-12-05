@@ -247,7 +247,20 @@ test('a sample of the demo history is written through the writers with backdated
   assert.ok(taken.status === 'running' && taken.run_id === claims[0] && taken.auto_resumed_at_done === 3);
   assert.equal(await claimStoppedDemoHistory(ctx.orgId), '', 'a fresh lease is not taken again');
   await saveStatus(ctx.orgId, { ...taken, heartbeat_at: stale });
-  assert.equal(await claimStoppedDemoHistory(ctx.orgId), '', 'no progress since it last resumed by itself: left for a person');
+  assert.equal(await claimStoppedDemoHistory(ctx.orgId), '', 'no progress since it last resumed by itself: not again at once');
+  // A release can stop the resumed worker before it gets further: it is tried again after a wait, a few times, then left.
+  const { autoResumeDue, AUTO_RESUME_RETRY_MS, AUTO_RESUME_TRIES } = await import('../development/demo-history/index.js');
+  const waited = new Date(Date.now() - AUTO_RESUME_RETRY_MS - 1000).toISOString();
+  await saveStatus(ctx.orgId, { ...taken, heartbeat_at: stale, auto_resumed_at: waited });
+  assert.equal(autoResumeDue(await readStatus(ctx.orgId)), 'now');
+  assert.ok(await claimStoppedDemoHistory(ctx.orgId), 'tried again after the wait');
+  const again = await readStatus(ctx.orgId);
+  assert.equal(again.auto_resumes, 2);
+  await saveStatus(ctx.orgId, { ...again, heartbeat_at: stale, auto_resumed_at: waited, auto_resumes: AUTO_RESUME_TRIES });
+  assert.equal(autoResumeDue(await readStatus(ctx.orgId)), 'never', 'no progress over every try: left for a person');
+  assert.equal(await claimStoppedDemoHistory(ctx.orgId), '');
+  await saveStatus(ctx.orgId, { ...again, heartbeat_at: stale, done: 4 });
+  assert.equal(autoResumeDue(await readStatus(ctx.orgId)), 'now', 'progress since: resumed at once');
   await saveStatus(ctx.orgId, { ...taken, status: 'failed', stopped: false, error: 'boom' });
   assert.equal(isStoppedRun(await readStatus(ctx.orgId)), false, "the run's own failure is not a stop");
   // A person's Stop takes the lease (its worker exits at its next write), and the sweep leaves it for Resume.

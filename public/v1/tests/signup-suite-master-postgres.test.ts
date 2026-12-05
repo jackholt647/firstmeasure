@@ -58,6 +58,23 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     assert.equal(summary.targets[0]?.master?.id, ready?.id);
     assert.match(String(summary.last_sweep?.result || ""), /\S/, "the sweep says what it did");
 
+    // A release stops the master's build part-way: the card says stopped, and the sweep waits for it to resume rather
+    // than building another (here it resumed a moment ago, so it is tried again later).
+    const { readStatus } = await import("../development/demo-history/status.js");
+    const { HEARTBEAT_STALE_MS, AUTO_RESUME_TRIES } = await import("../development/demo-history/index.js");
+    const complete = await readStatus(builtOrg);
+    const stale = new Date(Date.now() - HEARTBEAT_STALE_MS - 1000).toISOString();
+    await saveStatus(builtOrg, { ...complete, status: "running", run_id: "stopped-by-release", heartbeat_at: stale, done: 1, total: 2, finished_at: "", now: Date.now(), auto_resumed_at_done: 1, auto_resumed_at: new Date().toISOString(), auto_resumes: 1 });
+    const stoppedTarget = (await masters.masterSummary()).targets[0] as any;
+    assert.equal(stoppedTarget.building?.stopped, true, JSON.stringify(stoppedTarget));
+    const waited = await masters.ensureMasters({ build: async () => { throw new Error("a stopped master is resumed, not rebuilt"); } });
+    assert.equal(waited.stopped, ready?.id, JSON.stringify(waited));
+    // One that never gets further is failed, and the sweep removes and rebuilds it (the test stops short of that).
+    await saveStatus(builtOrg, { ...(await readStatus(builtOrg)), auto_resumes: AUTO_RESUME_TRIES });
+    assert.equal(((await masters.masterStatus()).masters.find((entry) => entry.id === ready?.id))?.state, "failed");
+    await saveStatus(builtOrg, complete);
+    assert.equal((await masters.readyMaster(plan as never))?.id, ready?.id, "finished again");
+
     // A dry run finds every key a copy would repeat (here a leftover-style index across organizations) and writes nothing.
     const { queryPostgres } = await import("../src/database/postgres.js");
     const organizations = async () => Number((await queryPostgres("SELECT count(*)::int AS n FROM platform_organizations")).rows[0]!.n);

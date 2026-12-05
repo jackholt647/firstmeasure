@@ -23,8 +23,8 @@ const body = (request: FastifyRequest) => (request.body && typeof request.body =
  * stopped that way is resumed from its checkpoints by itself, as the organization's owner (as the Resume button does).
  * Exactly one node takes each (claimStoppedDemoHistory). Development only; never in tests.
  */
-export async function resumeStoppedSuiteHistories() {
-  const records = (await sandboxStore.listTestOrgs()).filter((record) => record.suite && record.org_id);
+export async function resumeStoppedSuiteHistories(only?: string[]) {
+  const records = (await sandboxStore.listTestOrgs()).filter((record) => record.suite && record.org_id && (!only || only.includes(String(record.org_id))));
   const byOrg = new Map(records.map((record) => [String(record.org_id), record]));
   const { resumeStoppedDemoHistories } = await import("../development/demo-history/index.js");
   return resumeStoppedDemoHistories([...byOrg.keys()], async (orgId) => {
