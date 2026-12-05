@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 3, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 4, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -125,6 +125,9 @@ async function initializeSchema(db: SqlStore) {
     CREATE INDEX IF NOT EXISTS work_nodes_project_idx ON work_nodes(organization_id, project_id, status);
     CREATE INDEX IF NOT EXISTS work_nodes_plan_parent_idx ON work_nodes(plan_id, parent_id, sort_order);
     CREATE INDEX IF NOT EXISTS work_nodes_due_idx ON work_nodes(organization_id, due_at, status);
+    -- Deleting a node finds its children and the dependencies on it through these (ON DELETE CASCADE): without them every
+    -- deleted node scans both tables, so removing an organization's work took minutes.
+    CREATE INDEX IF NOT EXISTS work_nodes_parent_idx ON work_nodes(parent_id);
 
     CREATE TABLE IF NOT EXISTS work_dependencies (
       node_id TEXT NOT NULL REFERENCES work_nodes(id) ON DELETE CASCADE,
@@ -133,6 +136,7 @@ async function initializeSchema(db: SqlStore) {
       created_at TEXT NOT NULL,
       PRIMARY KEY(node_id, depends_on_node_id, condition)
     );
+    CREATE INDEX IF NOT EXISTS work_dependencies_depends_on_idx ON work_dependencies(depends_on_node_id);
 
     CREATE TABLE IF NOT EXISTS work_events (
       ${db.isPostgres ? "event_sequence BIGSERIAL UNIQUE," : ""}

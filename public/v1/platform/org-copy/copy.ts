@@ -6,8 +6,8 @@
  * connections at once (`ParallelWriter`), each batch its own transaction, a table only after the tables it references
  * are written; a failure removes what was written (`deleteOrganizationData`). A dry run, or a pool too small for
  * writers, writes on the reading connection in its one transaction. A store with no rule, a collection with no rule,
- * or an `unsupported` store the source uses stops the copy before anything is written. Sealed signing content never
- * leaves PostgreSQL: it is spliced from the source row as its exact JSON text (`SEALED`).
+ * or an `unsupported` store the source uses stops the copy before anything is written. A sealed signing package's
+ * sealed fields are set aside untouched and only the rest is rewritten (`sealedRow`).
  *
  * Ids: the organization id, and every value in a column that is a key of a whole table (not of one organization), gets
  * a new value, and one mapping rewrites every reference to them in every copied text and JSON value. Values are
@@ -177,36 +177,30 @@ function planTables(tables: Map<string, Table>, problems?: CopyProblem[]) {
 }
 
 /**
- * What was sealed in a signing package (its `value_json`), copied as the source's exact JSON text: never read into
- * this process, never rewritten, so the accepted content hash and the sealed PDFs stay the source's byte for byte.
+ * What was sealed in a signing package (its `value_json`): what was signed, its hashes, signers, receipts, seal and PDFs.
+ * Set aside before the rest of the package is rewritten and put back as they were, so the accepted content hash, the
+ * receipts and the sealed PDFs stay the source's exactly. The sealed content is most of a package (about a megabyte),
+ * so it is never scanned by the rewriter either. (Splicing it in PostgreSQL instead was far slower on dev's database.)
  */
 const SEALED = ["content", "content_hash", "source_hash", "source", "signers", "fields", "disclosure", "review_pdf", "final_pdf", "final_pdf_hash", "receipts", "seal"];
-const SEALED_ARRAY = `'{${SEALED.join(",")}}'::text[]`;
 
 function selectList(table: Table, skip: string[] = []) {
-  const list = table.columns.filter((column) => !skip.includes(column.name)).map((column) => column.type === "bytea" ? `encode(${q(column.name)}, 'hex')`
-    : table.name === "document_signing_packages" && column.name === "value_json" ? `CASE WHEN value_json::jsonb ? 'content_hash' THEN (value_json::jsonb - ${SEALED_ARRAY})::text ELSE value_json END`
-    : `${q(column.name)}::text`);
-  // A package that was sealed is marked, last, so its sealed fields are spliced in after it is written.
-  if (table.name === "document_signing_packages") list.push("(value_json::jsonb ? 'content_hash')::text");
-  return list.join(", ");
+  return table.columns.filter((column) => !skip.includes(column.name)).map((column) => column.type === "bytea" ? `encode(${q(column.name)}, 'hex')` : `${q(column.name)}::text`).join(", ");
 }
 
-/** Puts each sealed package's sealed fields back, as the source row's own JSON text (pairs of source and copy ids). */
-async function spliceSealed(client: PoolClient, pairs: Array<[string, string]>) {
-  if (!pairs.length) return;
-  await client.query(`UPDATE document_signing_packages t
-    SET value_json = CASE WHEN t.value_json = '{}' THEN '{' || x.sealed || '}' ELSE left(t.value_json, length(t.value_json) - 1) || ',' || x.sealed || '}' END
-    FROM (SELECT u.target, (SELECT string_agg(to_json(e.key)::text || ':' || e.value::text, ',') FROM json_each(s.value_json::json) e WHERE e.key = ANY(${SEALED_ARRAY})) AS sealed
-      FROM unnest($1::text[], $2::text[]) AS u(source, target) JOIN document_signing_packages s ON s.id = u.source) x
-    WHERE t.id = x.target AND x.sealed IS NOT NULL`, [pairs.map(([from]) => from), pairs.map(([, to]) => to)]);
+/** A signing package's `value_json`, rewritten except for what was sealed (a package never sealed is rewritten whole). */
+function sealedRow(value: string, map: Rewriter) {
+  const before = JSON.parse(value) as Json;
+  if (!before.content_hash) return map.rewrite(value);
+  const sealed: Json = {}, rest: Json = {};
+  for (const [key, item] of Object.entries(before)) (SEALED.includes(key) ? sealed : rest)[key] = item;
+  return JSON.stringify({ ...(JSON.parse(map.rewrite(JSON.stringify(rest))) as Json), ...sealed });
 }
 
-type Batch = { table: Table; columns: Column[]; rows: Array<Array<string | null>>; sealed: Array<[string, string]> };
+type Batch = { table: Table; columns: Column[]; rows: Array<Array<string | null>> };
 
 async function writeBatch(client: PoolClient, batch: Batch) {
   await insertRows(client, batch.table, batch.columns, batch.rows);
-  await spliceSealed(client, batch.sealed);
 }
 
 /**
@@ -293,13 +287,14 @@ class ParallelWriter {
           try {
             await client.query("BEGIN");
             await client.query("SET LOCAL statement_timeout = 0");
+            await client.query("SET LOCAL lock_timeout = '60s'");
             await writeBatch(client, batch);
             await client.query("COMMIT");
             break;
           } catch (error) {
             await client.query("ROLLBACK").catch(() => undefined);
             const code = (error as { code?: string }).code;
-            if (attempt >= 3 || (code !== "40P01" && code !== "40001")) throw error;
+            if (attempt >= 3 || (code !== "40P01" && code !== "40001" && code !== "55P03")) throw error;
           }
         }
       } catch (error) {
@@ -384,7 +379,10 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   await withPostgresClient(async (client) => {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     try {
+      // No limit on a statement (a demo company's largest tables take longer than the pool's), but a lock waited on for
+      // a minute (a schema change, another writer) fails the copy rather than holding it forever.
       await client.query("SET LOCAL statement_timeout = 0");
+      await client.query("SET LOCAL lock_timeout = '60s'");
       const tables = await readSchema(client);
       const plans = planTables(tables, dry ? problems : undefined);
       if (dry) keys = await uncoveredKeys(client, plans);
@@ -475,17 +473,14 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
         let count = 0;
         const revisions = plan.rule.then === "document_revisions" ? await revisionRewriter(columns, map) : null;
         const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, map) : null;
-        const packages = table.name === "document_signing_packages", idAt = columns.findIndex((column) => column.name === "id");
+        const sealedAt = table.name === "document_signing_packages" ? columns.findIndex((column) => column.name === "value_json") : -1;
         starts[table.name] = tableStarted;
         for await (const batch of batches(client, `SELECT ${selectList(table, plan.renumber)} FROM ${q(table.name)} WHERE ${plan.where}${order}`, params)) {
           fetchMs += Date.now() - fetchedAt;
           const rewriteStarted = Date.now();
-          const sealed: Array<[string, string]> = [];
-          const out = batch.map((source) => {
-            const row = packages ? source.slice(0, -1) : source;
-            const next = row.map((value, index) => value !== null && rewritten[index] ? map.rewrite(value) : value);
+          const out = batch.map((row) => {
+            const next = row.map((value, index) => value === null || !rewritten[index] ? value : index === sealedAt ? sealedRow(value, map) : map.rewrite(value));
             if (table.name === "platform_identities") identityRow(columns, next, logins, sourceOrgId, target, map);
-            if (packages && source[source.length - 1] === "true") sealed.push([String(row[idAt]), String(next[idAt])]);
             revisions?.(next);
             heads?.(next);
             return next;
@@ -495,7 +490,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
           if (writer) {
             const waited = Date.now();
             wrote = true;
-            await writer.submit({ table, columns, rows: out, sealed });
+            await writer.submit({ table, columns, rows: out });
             waitMs += Date.now() - waited;
             fetchedAt = Date.now();
             count += out.length;
@@ -503,7 +498,7 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
           }
           const insertStarted = Date.now();
           if (dry) await client.query("SAVEPOINT org_copy_batch");
-          const failed = await writeBatch(client, { table, columns, rows: out, sealed }).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
+          const failed = await writeBatch(client, { table, columns, rows: out }).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
           if (failed) {
             if (dry) await client.query("ROLLBACK TO SAVEPOINT org_copy_batch");
             if (failed.code === "23505") { const refused = conflict(failed, table); if (!dry) throw refused; }
@@ -616,11 +611,6 @@ function identityRow(columns: Column[], row: Array<string | null>, logins: Map<s
   if (at("phone_normalized") >= 0) row[at("phone_normalized")] = "";
 }
 
-/**
- * A signing package's sealed parts (what was signed, its hashes, the PDFs) stay exactly as signed when rewriting them
- * would change the accepted content hash: the copy's signatures then verify against what was really signed, which
- * shows the source's name where the signed pages printed it.
- */
 /** Revision payloads rewritten with the copy's ids and their checksums recomputed over the rebuilt state, in chain order. */
 async function revisionRewriter(columns: Column[], map: Rewriter) {
   const { decodePayload, encodePayload } = await import("../../documents/versions/codec.js");
