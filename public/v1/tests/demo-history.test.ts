@@ -277,3 +277,15 @@ test('a sample of the demo history is written through the writers with backdated
   assert.equal((await stopDemoHistory(ctx.orgId, { settleMs: 0 })).status, 'failed', 'stopping a stopped run does nothing');
   await saveStatus(ctx.orgId, finished);
 });
+
+test('a roof is sold with its own waste: the report\'s, else none added, never a made-up factor', async () => {
+  const { planDemoHistory } = await import('../development/demo-history/plan.js');
+  const sold = (waste_percent?: number) => planDemoHistory({ now: NOW, addresses: Array.from({ length: 397 }, (_, i) => ({ key: `w-${i}`, address: `${100 + i} Example St, Cincinnati, OH 45248, USA`, squares: 30, waste_percent })) })
+    .filter(p => p.address.key.startsWith('w-') && p.kind === 'replacement' && p.trades.includes('roofing'))
+    .map(p => p.lines.find(l => l.trade === 'roofing')!.quantity);
+  for (const [waste, squares] of [[12, 33.6], [undefined, 30]] as const) {
+    const quantities = sold(waste);
+    assert.ok(quantities.length > 50);
+    assert.ok(quantities.every(q => Math.abs(q - squares) <= 1 / 6 + 0.01), `waste ${waste}: ${[...new Set(quantities)]}`);
+  }
+});

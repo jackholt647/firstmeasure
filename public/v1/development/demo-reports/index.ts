@@ -42,6 +42,8 @@ export type DemoReportAddress = {
   has_gutters_lf: number | null;
   /** No corpus report measured walls; always null. */
   has_siding_sqft: number | null;
+  /** The report's own waste percent (its "Squares with waste"); null when the report does not print one. */
+  waste_percent: number | null;
   complexity: number | null;
   facets: number | null;
   structures: number;
@@ -90,7 +92,7 @@ function entryOf(manifest: Obj): CorpusEntry | null {
     city: text(components.city), state: text(components.state_short || components.state), zip: text(components.zip),
     lat, lng,
     squares: num(mark.squares), pitch: text(mark.pitch) || null, eaves_lf: num(mark.eaves_lf), rakes_lf: num(mark.rakes_lf),
-    has_gutters_lf: num(mark.gutters_lf), has_siding_sqft: null,
+    has_gutters_lf: num(mark.gutters_lf), has_siding_sqft: null, waste_percent: null,
     complexity: num(Number(manifest.complexity)), facets: num(mark.facets), structures: num(mark.structures) ?? 1
   };
 }
@@ -99,6 +101,10 @@ async function corpus() {
   if (cached && Date.now() - cached.at < 60_000) return cached.entries;
   const entries = (await corpusManifests()).map(entryOf).filter((entry): entry is CorpusEntry => !!entry)
     .sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
+  // Each report's own waste, read from its saved state the way the materials read it.
+  const { readPdfState } = await import("../../firstmeasure/storage.js");
+  const { reportWastePercent } = await import("../../platform/publication/firstmeasure-datasets.js");
+  await Promise.all(entries.map(async (entry) => { entry.waste_percent = reportWastePercent(await readPdfState(entry.corpusId).catch(() => null)); }));
   cached = { at: Date.now(), entries };
   return entries;
 }

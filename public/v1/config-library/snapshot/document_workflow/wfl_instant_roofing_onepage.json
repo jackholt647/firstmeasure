@@ -1,11 +1,11 @@
 {
   "kind": "document_workflow",
   "id": "wfl_instant_roofing_onepage",
-  "revision": 1,
-  "sha256": "415c47c50f66e92838f88b04b2352eacfbed3123f4845061cce06fa779928757",
+  "revision": 2,
+  "sha256": "fcecb402518dfef1ac03a2204a2c5ec1b438f0d63a409a785e4658d2be4e877c",
   "title": "Roof replacement · One-page proposal",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-05T05:10:22.418Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "name": "Roof replacement · One-page proposal",
     "description": "The same priced scope on a single page: scope summary, total, terms and signature.",
@@ -107,9 +107,55 @@
       },
       "steps": [
         {
+          "id": "work",
+          "title": "Work",
+          "description": "What this proposal covers. It starts with the work already on the project; change it if this proposal is for something else.",
+          "audience": [
+            "internal"
+          ],
+          "items": [
+            {
+              "kind": "piece_select",
+              "writes": "params.scope_pieces",
+              "label": "What does the job cover?",
+              "required": true,
+              "prefill": "project.work",
+              "pieces": [
+                {
+                  "id": "roof_replacement",
+                  "name": "Roof Replacement",
+                  "description": "Roof covering, flashing and accessories.",
+                  "icon": "fa-house-chimney",
+                  "measurement_schema_ids": [
+                    "roofing"
+                  ]
+                },
+                {
+                  "id": "gutters",
+                  "name": "Gutter Replacement",
+                  "description": "Gutters, downspouts and optional guards.",
+                  "icon": "fa-water",
+                  "measurement_schema_ids": [
+                    "gutters"
+                  ]
+                },
+                {
+                  "id": "siding_replacement",
+                  "name": "Siding Replacement",
+                  "description": "Wall covering, trim and weather barrier.",
+                  "icon": "fa-layer-group",
+                  "measurement_schema_ids": [
+                    "siding"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
           "id": "measure",
-          "title": "Roof",
-          "description": "Measurements come from the report on this project. Correct anything that looks off; every quantity on the proposal follows from these. Gutters are offered as optional lines: enter their lengths if you measured them, otherwise the gutter run is priced along the eaves.",
+          "title": "Measurements",
+          "description": "Measurements come from the report on this project. Correct anything that looks off; every quantity on the proposal follows from these. Gutter lengths left at zero are priced along the eaves.",
           "audience": [
             "internal"
           ],
@@ -117,84 +163,144 @@
             {
               "kind": "measurements",
               "writes": "params.measurements",
-              "label": "Roof measurements",
+              "label": "Measurements",
               "required": true,
               "fields": [
                 {
                   "key": "roofSquares",
                   "label": "Roof area",
-                  "unit": "sq"
+                  "unit": "sq",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "wastePercent",
                   "label": "Waste",
                   "unit": "%",
-                  "default": 10
+                  "default": 10,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "eavesLf",
                   "label": "Eaves",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "rakesLf",
                   "label": "Rakes",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "ridgesLf",
                   "label": "Ridges",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "hipsLf",
                   "label": "Hips",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "valleyLf",
                   "label": "Valleys",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "sideWallLf",
                   "label": "Sidewalls",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "headWallLf",
                   "label": "Headwalls",
-                  "unit": "ft"
+                  "unit": "ft",
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "pipeBootsEa",
                   "label": "Pipe boots",
                   "unit": "ea",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "skylightsEa",
                   "label": "Skylights",
                   "unit": "ea",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "chimneysEa",
                   "label": "Chimneys",
                   "unit": "ea",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement"
+                  ]
                 },
                 {
                   "key": "gutterLf",
                   "label": "Gutters",
                   "unit": "ft",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement",
+                    "gutters"
+                  ]
                 },
                 {
                   "key": "downspoutLf",
                   "label": "Downspouts",
                   "unit": "ft",
-                  "default": 0
+                  "default": 0,
+                  "pieces": [
+                    "roof_replacement",
+                    "gutters"
+                  ]
+                },
+                {
+                  "key": "wallNetArea",
+                  "label": "Net wall area",
+                  "unit": "sq ft",
+                  "pieces": [
+                    "siding_replacement"
+                  ]
+                },
+                {
+                  "key": "wallTerminationsLf",
+                  "label": "Wall terminations",
+                  "unit": "ft",
+                  "pieces": [
+                    "siding_replacement"
+                  ]
                 }
               ],
               "prefill": "project.measurements",
