@@ -62,3 +62,16 @@ test('the docked greeting offers the open tab\'s questions as its replies', () =
   assert.match(SOURCE, /if \(faq\) \{ if \(!state\.pending\) tabQuestions\?\.answer\?\.\(faq\.dataset\.fmaFaq\); return; \}/);
   assert.match(SOURCE, /\[data-fma-opener-shown\] \.gx-faqs-wrap\{display:none!important;\}/);
 });
+
+// GP-570: an app that picks its layout by its width (Scheduling's phone layout) reads where the column stands, not
+// what it pushed: what is pushed depends on the layout drawn, and measuring it flipped Scheduling between its phone
+// and desktop layouts without end. The column's place is its target (not part-way through a slide), announced when it
+// changes; an app's redraw beside a column already placed takes its place at once instead of sliding in again.
+test('the page dock says where its column stands, and a redraw beside it does not slide', () => {
+  assert.match(SOURCE, /placed = \{ panel, side, left, right:left \+ w, width:w, gap:GAP, floating:false \};/);
+  assert.match(SOURCE, /column\(\)\{ return placed \? \{ \.\.\.placed \} : null; \},/);
+  assert.match(SOURCE, /column\(element\)\{\n\s*const column = dockWindow\?\.column\?\.\(\);\n\s*if \(!column \|\| \(element && !column\.panel\?\.contains\(element\)\)\) return null;/);
+  assert.match(SOURCE, /window\.dispatchEvent\(new CustomEvent\('fm:assistant:dock-column'/);
+  assert.match(SOURCE, /const steady = show && pushedPanel === panel && pushedSide === side;\n\s*if \(!steady\) release\(\);/);
+  assert.match(SOURCE, /if \(steady\) \{ element\.style\.setProperty\(property, `\$\{saved\.base \+ w \+ GAP\}px`, 'important'\); void element\.offsetWidth; \}\n\s*if \(transition\) element\.style\.setProperty\('transition', transition, transitionPriority\); else element\.style\.removeProperty\('transition'\);/);
+});
