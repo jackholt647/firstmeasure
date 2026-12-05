@@ -38,13 +38,16 @@ export async function resumeStoppedSuiteHistories(only?: string[]) {
 function scheduleStoppedHistoryResume(app: FastifyInstance) {
   if (env.isProduction || env.isTest) return;
   // Then each master demo company is kept current, one build at a time (master.ts).
-  const sweep = () => { void import("./service.js").then((service) => service.recoverStoppedCopies()).then((ended) => { if (ended.length) app.log.warn({ ended }, "Copies stopped by a restart were removed and marked failed"); }, (error) => app.log.warn(error, "Stopped copy sweep failed; it runs again"))
+  const sweep = () => { void import("./service.js").then((service) => service.recoverStoppedCopies()).then((ended) => { if (ended.length) app.log.warn({ ended }, "Copies stopped by a restart were started again"); }, (error) => app.log.warn(error, "Stopped copy sweep failed; it runs again"))
     .then(() => resumeStoppedSuiteHistories()).then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Demo histories resumed after a restart"); }, (error) => app.log.warn(error, "Demo history resume sweep failed; it runs again"))
     .then(() => import("./master.js")).then((masters) => masters.ensureMasters()).then((result) => { if (result && (result.started || result.removed.length || result.error)) app.log.info({ result }, "Signup Suite master companies"); }, (error) => app.log.warn(error, "Signup Suite master sweep failed; it runs again")); };
   // A worker stopped by this restart is judged gone once its heartbeat is stale (90 s), so the first look waits for that.
   const first = setTimeout(sweep, 100_000), every = setInterval(sweep, 120_000);
-  first.unref(); every.unref();
-  app.addHook("onClose", async () => { clearTimeout(first); clearInterval(every); });
+  // Copies a restart stopped start again within seconds of this process starting, and are looked at every 20 s.
+  const copySweep = () => { void import("./service.js").then((service) => service.recoverStoppedCopies()).then((resumed) => { if (resumed.length) app.log.warn({ resumed }, "Copies stopped by a restart were started again"); }, (error) => app.log.warn(error, "Stopped copy sweep failed; it runs again")); };
+  const firstCopy = setTimeout(copySweep, 5_000), everyCopy = setInterval(copySweep, 20_000);
+  first.unref(); every.unref(); firstCopy.unref(); everyCopy.unref();
+  app.addHook("onClose", async () => { clearTimeout(first); clearInterval(every); clearTimeout(firstCopy); clearInterval(everyCopy); });
 }
 
 export async function registerSignupSuiteApi(app: FastifyInstance) {

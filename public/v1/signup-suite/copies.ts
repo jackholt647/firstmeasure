@@ -35,6 +35,20 @@ export async function holdCopyLock(instanceId: string) {
   return { release: async () => { if (!released) { released = true; await client.end().catch(() => undefined); } } };
 }
 
+/** `holdCopyLock`, but returns null at once when another process holds it (two sweeps resuming the same copy). */
+export async function tryHoldCopyLock(instanceId: string) {
+  if (!isFirstMeasurePostgresEnabled()) return { release: async () => undefined };
+  const client = createPostgresDedicatedClient("signup-suite-copy");
+  client.on("error", () => undefined);
+  await client.connect();
+  let got = false;
+  try { got = Boolean((await client.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS got", [lockKey(instanceId)])).rows[0]?.got); }
+  catch (error) { await client.end().catch(() => undefined); throw error; }
+  if (!got) { await client.end().catch(() => undefined); return null; }
+  let released = false;
+  return { release: async () => { if (!released) { released = true; await client.end().catch(() => undefined); } } };
+}
+
 /** Whether the copy for this instance is still running somewhere (its lock is held). */
 export async function copyAlive(instanceId: string) {
   if (!isFirstMeasurePostgresEnabled()) return false;
