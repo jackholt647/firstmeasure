@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import { saveCapabilityValues } from "../platform/capabilities.js";
 import "../platform/capability_defs.js";
 import { readDocument, upsertDocument } from "../platform/storage.js";
+import { createProject } from "../projects/create.js";
 import { createResourceGroup, getWorkforceDatabase, listResourceGroupRows } from "../workforce/storage.js";
 import { distanceMeters } from "./core.js";
 import { zonedDayStart } from "./service.js";
@@ -99,11 +100,11 @@ export async function seedTrackingDay(orgId: string, options: { date: string; tz
   ] as const) {
     const existing = await readDocument(orgId, "projects", id).catch(() => null);
     const doc = projectDoc(id, title, address, point, groupId);
-    if (!existing) await upsertDocument(orgId, "projects", doc);
+    if (!existing) await createProject(orgId, doc);
     else {
       const data = (existing as any).data || {};
       const events = Array.isArray(data.events) ? data.events : [];
-      if (!events.some((e: any) => e?.id === doc.data.events[0]!.id)) await upsertDocument(orgId, "projects", { id, data: { ...data, events: [...events, doc.data.events[0]] } });
+      if (!events.some((e: any) => e?.id === doc.data.events[0]!.id)) await upsertDocument(orgId, "projects", { id, data: { ...data, events: [...events, doc.data.events[0]] } }, { mustExist: true });
     }
   }
 
