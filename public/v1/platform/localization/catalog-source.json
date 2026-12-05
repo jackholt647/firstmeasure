@@ -1898,7 +1898,12 @@
     "m_49c6fd54e8b59c": "Draw your signature",
     "m_f44bd4ca2b4882": "Type your name to sign.",
     "m_23b01ca5b00ffb": "Draw your signature in the box.",
-    "m_ad1ad337116e8f": "Signed."
+    "m_ad1ad337116e8f": "Signed.",
+    "m_a5a3b1f08ca908": "Clock in",
+    "m_c1ea95e8d876b1": "Take a break",
+    "m_21b2fa6a20d074": "Back from break",
+    "m_c2365f0f044b8c": "On break",
+    "m_b2d1aaf0147f7c": "Could not update your shift."
   },
   "customer-portal": {
     "m_fc865c9558abcb": "Preview unavailable",

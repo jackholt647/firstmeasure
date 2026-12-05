@@ -40,6 +40,16 @@ for itself.
   [window view editor](window-view-editor.md); the option is the default under it. Whether
   someone clocks in is about how they are paid, not about what they are
   allowed to do.
+  Settings of the whole experience rather than one app are **experience
+  options** (`platform/app-experience/experience-options.ts`, sent as
+  `app_experience.options`). One is `new_button_time_clock` (GP-565): for
+  someone whose Today time clock is also on, the New button is their time
+  clock (Clock in; Clock out with the shift's time and Take a break in its
+  menu; Back from break with Clock out). Every field role turns it on; anyone
+  whose time clock is off keeps New. `libraries/time-clock-button` draws it
+  over the portal's New button and clocks through `CrewAPI.me.clock`, the same
+  path as Today's card; both follow `fm:crew:time-updated`. Run
+  `tests/time-clock-button-browser.test.mjs` for changes to it.
 - `parameter_permissions`: app parameters that carry one of the viewer's
   permissions (`can_upload` from `crew.receipts.upload`). These follow the
   permission and are not App experience.

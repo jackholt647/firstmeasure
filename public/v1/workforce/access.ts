@@ -339,12 +339,16 @@ function fieldPersonaApps(options: { checklists_mode: string; time_clock: boolea
       "project.crew_change_orders": true,
       ...(options.extra || {})
     }),
-    // GP-563: the crew keep the apps and buttons they are given (no More apps, no Edit view), and the project window
-    // shows them Notes, the camera and the Agent: no To Do or Activity unless the organization turns them on.
-    ...(options.arrange_apps === false ? { [EXPERIENCE_SETTINGS_ID]: {
+    [EXPERIENCE_SETTINGS_ID]: {
       visible: {}, params: {}, layout: {},
-      options: { arrange_apps: false, [projectWindowButtonOption("todo")]: false, [projectWindowButtonOption("activity")]: false }
-    } } : {})
+      options: {
+        // GP-565: whoever clocks in from Today has the New button as their time clock.
+        ...(options.time_clock ? { new_button_time_clock: true } : {}),
+        // GP-563: the crew keep the apps and buttons they are given (no More apps, no Edit view), and the project window
+        // shows them Notes, the camera and the Agent: no To Do or Activity unless the organization turns them on.
+        ...(options.arrange_apps === false ? { arrange_apps: false, [projectWindowButtonOption("todo")]: false, [projectWindowButtonOption("activity")]: false } : {})
+      }
+    }
   };
 }
 
@@ -593,7 +597,7 @@ export async function initializeAccessSchema(orgIdValue?: string) {
   return { schema_version: ACCESS_SCHEMA_VERSION, initialized: true };
 }
 
-const ACCESS_ROLE_PRESET_REVISION = 10;
+const ACCESS_ROLE_PRESET_REVISION = 11;
 
 // The role table keeps its older application_id and application_ids_json
 // columns; nothing reads them and every write stores them empty.

@@ -691,6 +691,18 @@ ob_start('portalDocumentFilter');
       color:inherit;
       opacity:.9;
     }
+    /* The New button as the time clock (GP-565, libraries/time-clock-button): same button, the shift's time beside the label. */
+    /* project-request hides the button inline for anyone who may not order reports; the clock is not a report. */
+    .new-menu-wrap.is-time-clock #btnNewReq{display:flex!important}
+    .new-menu-wrap.is-time-clock #btnNewReq>span{display:inline-flex;align-items:center;gap:8px}
+    .new-menu-wrap.is-time-clock #btnNewReq:disabled{cursor:default;opacity:.75;transform:none}
+    .new-menu-wrap.is-time-clock .tcb-time{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.2);font-size:12px;font-variant-numeric:tabular-nums}
+    .new-menu-wrap.is-time-clock .tcb-menu-status{display:flex;align-items:center;gap:8px;padding:6px 10px 8px;color:#667085;font-size:11px;font-weight:900}
+    .new-menu-wrap.is-time-clock .tcb-menu-status strong{margin-left:auto;color:#101828;font-size:13px;font-weight:1000;font-variant-numeric:tabular-nums}
+    .new-menu-wrap.is-time-clock .tcb-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#12b76a;box-shadow:0 0 0 3px #ecfdf3}
+    .new-menu-wrap[data-time-clock-state="break"] .tcb-dot{background:#f79009;box-shadow:0 0 0 3px #fffaeb}
+    .new-menu-wrap.is-time-clock .new-menu-item.tcb-out{color:#b42318}
+    .new-menu-wrap.is-time-clock .new-menu-item:disabled{opacity:.5;cursor:default}
 
     .credits-card{
       border:1px solid rgba(0,0,0,0.06);
@@ -1116,8 +1128,9 @@ ob_start('portalDocumentFilter');
       @media (prefers-reduced-motion: reduce){.mobile-topbar .mob-tab-heading.is-changing{animation:none}}
       /* Branding belongs in the opened mobile menu; the fixed bar owns the page title. */
       .mobile-topbar .mob-logo.default-firstmeasure-logo::before{display:none!important}
-      html[data-fm-assigned-only="true"] .mobile-topbar .mob-new-req{display:none!important}
-      html[data-fm-assigned-only="true"] .new-menu-wrap{display:none!important}
+      /* Someone who works only with their assigned projects starts nothing new; their time clock still shows (GP-565). */
+      html[data-fm-assigned-only="true"] .mobile-topbar .mob-new-req:not(.is-time-clock){display:none!important}
+      html[data-fm-assigned-only="true"] .new-menu-wrap:not(.is-time-clock){display:none!important}
       .mobile-topbar .mob-new-req{
         grid-column:3;grid-row:1;
         min-width:40px; width:40px; height:40px;
@@ -1134,6 +1147,17 @@ ob_start('portalDocumentFilter');
         display:none;
       }
       .mobile-topbar .mob-new-req:active{transform:scale(0.95)}
+      /* The time clock (GP-565) shows on the phone's bar even where New lives in the drawer: Clock in, or the time. */
+      .mobile-topbar.has-time-clock{grid-template-columns:40px minmax(0,1fr) auto}
+      .mobile-topbar.has-time-clock.topbar-enabled{grid-template-columns:40px minmax(0,1fr) auto 40px}
+      .mobile-topbar.has-time-clock.topbar-enabled.search-icon{grid-template-columns:40px minmax(0,1fr) auto 40px 40px}
+      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock{display:flex!important;grid-column:3;width:auto;padding:0 12px;border-radius:999px;font-size:14px}
+      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock span{display:inline;font-size:13px;white-space:nowrap}
+      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock span[data-tcb-time]{font-variant-numeric:tabular-nums}
+      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock:disabled{opacity:.7}
+      .mobile-topbar.has-time-clock.topbar-enabled .mob-notifications{grid-column:4}
+      .mobile-topbar.has-time-clock.topbar-enabled.search-icon .mob-search-toggle{grid-column:4}
+      .mobile-topbar.has-time-clock.topbar-enabled.search-icon .mob-notifications{grid-column:5}
       /* Mobile consolidates the three topbar actions into one More button.
          The assistant/messages/notifications slots stay in the DOM only as
          anchors for their pop-out panels; their own buttons are hidden. */
@@ -2387,6 +2411,8 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/insights/firstmate-insights.js?v=<?= portalAssetVersion('../libraries/insights/firstmate-insights.js') ?>"></script>
   <script src="../libraries/doc-agent/doc-agent.js?v=<?= portalAssetVersion('../libraries/doc-agent/doc-agent.js') ?>"></script>
   <script src="../libraries/crew-api/crew-api.js?v=<?= portalAssetVersion('../libraries/crew-api/crew-api.js') ?>"></script>
+  <!-- The New button as the person's time clock (GP-565); initNewMenu below hands it the button. -->
+  <script src="../libraries/time-clock-button/time-clock-button.js?v=<?= portalAssetVersion('../libraries/time-clock-button/time-clock-button.js') ?>"></script>
   <script src="../libraries/platform-latest-write/platform-latest-write.js?v=<?= portalAssetVersion('../libraries/platform-latest-write/platform-latest-write.js') ?>"></script>
   <script src="../libraries/sales-api/sales-api.js?v=<?= portalAssetVersion('../libraries/sales-api/sales-api.js') ?>"></script>
   <script src="../libraries/training-api/training-api.js?v=<?= portalAssetVersion('../libraries/training-api/training-api.js') ?>"></script>
@@ -2695,6 +2721,8 @@ ob_start('portalDocumentFilter');
         const mainBtn = document.getElementById('btnNewReq');
         const mode = mainBtn?.dataset?.newButtonMode || 'selector';
         if (mode === 'off') return;
+        // The time clock (GP-565): Clock in at once; otherwise the drawer opens with Clock out and the break.
+        if (mode === 'clock') { window.FirstMateTimeClockButton?.pressMobile?.(openSidebar); return; }
         if (mode === 'selector') openSidebar();
         if (mainBtn) setTimeout(() => mainBtn.click(), 0);
       });
@@ -2850,6 +2878,7 @@ ob_start('portalDocumentFilter');
         return [...new Set(ordered)].filter(itemAvailable);
       };
       const renderMenuItems = () => {
+        if (timeClockMode()) return;
         const items = configuredMenuItems()
           .map((id) => ({ id, config: modeConfig(id) }))
           .filter((entry) => entry.config);
@@ -2865,7 +2894,7 @@ ob_start('portalDocumentFilter');
       const syncCreateAccess = (mode = '') => {
         const assignedOnly = isAssignedOnlyUser();
         const nothingToCreate = (mode === 'report' && cannotOrderReports()) || (mode === 'selector' && !configuredMenuItems().length);
-        const unavailable = assignedOnly || mode === 'off' || nothingToCreate;
+        const unavailable = mode !== 'clock' && (assignedOnly || mode === 'off' || nothingToCreate);
         document.documentElement.dataset.fmAssignedOnly = assignedOnly ? 'true' : 'false';
         sidebar?.classList.toggle('new-button-unavailable', unavailable);
         wrap.hidden = unavailable;
@@ -2879,7 +2908,23 @@ ob_start('portalDocumentFilter');
           window.PlatformAPI?.appFlags?.value?.('platform', 'new_button_mode', 'report')
         )
       );
+      /* The New button as the person's time clock (GP-565, docs/architecture/app-experience.md "Experience options"):
+         the experience option new_button_time_clock with Today's time clock on. libraries/time-clock-button draws it. */
+      const timeClock = () => window.FirstMateTimeClockButton;
+      const timeClockMode = () => timeClock()?.wanted?.() === true;
       const setButtonMode = () => {
+        const mobileTopbar = document.querySelector('.mobile-topbar');
+        if (timeClockMode()) {
+          syncCreateAccess('clock');
+          mobileTopbar?.classList.add('has-time-clock');
+          timeClock().attach({ wrap, btn, menu, mobileBtn: document.getElementById('mobNewReqBtn'), openMenu: () => openMenu(), closeMenu: () => closeMenu(), closeDrawer: () => { if (sidebar?.classList.contains('mob-open')) closeSidebar(); } });
+          return;
+        }
+        if (btn.dataset.newButtonMode === 'clock') {
+          timeClock()?.detach?.();
+          mobileTopbar?.classList.remove('has-time-clock');
+          closeMenu();
+        }
         let mode = configuredMode();
         btn.dataset.newButtonMode = mode;
         if (!syncCreateAccess(mode)) return;
@@ -3188,6 +3233,7 @@ ob_start('portalDocumentFilter');
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation();
+        if (timeClockMode()) { timeClock().press(); return; }
         let mode = configuredMode();
         if (!syncCreateAccess(mode)) return;
         if (isDocMode(mode) && !documentsEnabled()) mode = 'selector';
@@ -3198,6 +3244,11 @@ ob_start('portalDocumentFilter');
         wrap.classList.contains('open') ? closeMenu() : openMenu();
       });
       menu.addEventListener('click', (event) => {
+        if (timeClockMode()) {
+          const choice = event.target.closest('[data-time-clock-action]');
+          if (choice && !choice.disabled) timeClock().choose(choice.dataset.timeClockAction);
+          return;
+        }
         if (!syncCreateAccess(configuredMode())) return;
         const item = event.target.closest('[data-new-workflow]');
         if (!item) return;
@@ -3221,6 +3272,7 @@ ob_start('portalDocumentFilter');
       window.addEventListener('fm:app-flags:failed', setButtonMode);
       window.addEventListener('fm:platform-session:updated', setButtonMode);
       window.addEventListener('fm:perms:updated', setButtonMode);
+      window.addEventListener('fm:app-entitlements:updated', setButtonMode);
       window.addEventListener('fm:language:updated', setButtonMode);
       Promise.resolve(window.PlatformLanguage?.ensure?.(['platform'])).then(setButtonMode).catch(() => null);
       setButtonMode();
