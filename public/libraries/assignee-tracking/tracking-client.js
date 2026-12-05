@@ -217,7 +217,7 @@
       await request(new URL(tracking.upload_url, location.origin).href, {
         method: 'POST', credentials: 'include', cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Platform-CSRF': csrfToken(), 'Idempotency-Key': `fmo1-${uuid}` },
-        body: JSON.stringify({ batch_id: `lb_web_${id}`, device: { id: `web_${id}`, platform: 'web', app_version: null, os_version: null }, points: [] })
+        body: JSON.stringify({ batch_id: `lb_web_${id}`, device: { id: `web_${id}`, platform: 'web' }, points: [] })
       });
     } catch {}
   }

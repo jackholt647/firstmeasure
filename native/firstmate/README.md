@@ -157,7 +157,7 @@ The Android APK builds and its JVM tests pass on a PC. The iOS sources were writ
 
 ## Location tracking
 
-While a person is clocked in, the app records where the phone is, also with the app closed, so Payroll › Timesheets can show the route of the shift (the server, the contract and the map are described in the assignee tracking architecture; the shared contract is `assignee-tracking-contract.md`). It records only between `start` and `stop`, which the page sends to match the server: a browser never tracks. Capability `locationTracking`, Android 1.0.10 and iOS 1.0.5; an older app does not report it and the page does nothing.
+While a person is clocked in, the app records where the phone is, also with the app closed, so Payroll › Timesheets can show the route of the shift (the server, the contract and the map are described in the assignee tracking architecture; the shared contract is `assignee-tracking-contract.md`). It records only between `start` and `stop`, which the page sends to match the server: a browser never tracks. Bridge capability `locationTracking`, Android 1.0.10 and iOS 1.0.5; an older app does not report it and the page does nothing. On the server it is the organization switch `crew.location_tracking` (a field app switch, off by default, which needs `crew.time_clock`); while it is off, or the person is left out, the server answers `enabled: false` and the phone stops.
 
 ### Bridge contract
 
