@@ -300,6 +300,10 @@
   // ---- Styles ---------------------------------------------------------------------------------------------------
 
   const STYLES = `
+  .jm-sheet{position:fixed;inset:0;z-index:2147483100;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:rgba(16,24,40,.45)}
+  .jm-sheet-box{position:relative;width:min(1400px,100%);max-height:100%}
+  .jm-sheet-box .jm-root{--jm-height:min(86vh,920px)}
+  .jm-sheet-close{position:absolute;top:-12px;right:-12px;z-index:5;width:32px;height:32px;border-radius:50%;border:1px solid #eaecf0;background:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(16,24,40,.18)}
   .jm-root{--jm-panel-w:380px;position:relative;display:flex;flex-direction:column;height:var(--jm-height,min(82vh,920px));min-height:460px;box-sizing:border-box;border:1px solid #eaecf0;border-radius:14px;overflow:hidden;background:#fff;container:jm/inline-size;isolation:isolate;font-size:13px;color:#101828}
   .jm-root *{box-sizing:border-box}
   .jm-root.is-off .jm-panel,.jm-root.is-off .jm-scrub,.jm-root.is-off .jm-legend{display:none}
@@ -1355,4 +1359,60 @@
   }
 
   window.FirstMateJourneyMap = { mount, model:{ buildTimeline, positionAt, filterPeople, clusterPoints, offsetPath, clipPath, pathMeters } };
+
+  // -- Timesheets: the Map view and each shift's map button, through Timesheets' extension hook (docs/architecture/
+  // timesheets.md, "Extending"); payroll/app.js knows nothing of this file. Shown to Timesheets managers (`all`) when
+  // the organization's Location Tracking switch is on with Payroll or the Timesheets app; the server checks the same.
+  function trackingShown(all){
+    const state = (window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.();
+    const on = (key) => state?.effective_by_key?.[key] === true;
+    return all === true && on('crew.location_tracking') && (on('apps.payroll') || on('apps.timesheets'));
+  }
+  const lastDay = (through) => { const today = todayKey(); const key = clean(through); return /^\d{4}-\d{2}-\d{2}$/.test(key) && key < today ? key : today; };
+  // Before Timesheets can switch to a view from a row (ctx.showView), the shift's map opens in a sheet of its own.
+  function openShiftSheet(shift, orgId){
+    const sheet = document.createElement('div');
+    sheet.className = 'jm-sheet';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.innerHTML = `<div class="jm-sheet-box"><button type="button" class="jm-sheet-close" aria-label="${esc(t('close', 'Close'))}"><i class="fas fa-times" aria-hidden="true"></i></button><div class="jm-sheet-host"></div></div>`;
+    document.body.appendChild(sheet);
+    const handle = mount(sheet.querySelector('.jm-sheet-host'), { orgId, shiftId:clean(shift?.id), canEditColors:true, canManage:true });
+    const close = () => { handle.destroy(); sheet.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    sheet.addEventListener('click', (event) => { if (event.target === sheet || event.target.closest('.jm-sheet-close')) close(); });
+    document.addEventListener('keydown', onKey);
+  }
+  let extended = false;
+  function extendTimesheets(){
+    const api = window.FirstMatePayrollTimesheets;
+    if (extended || typeof api?.extend !== 'function') return;
+    extended = true;
+    api.extend({
+      rowActions(shift, { all } = {}){
+        if (!trackingShown(all)) return [];
+        return [{ id:'journey-map', label:t('map', 'Map'), icon:'fa-route', tooltip:t('route_tip', 'Map of where they went on this shift.'),
+          run(row, ctx = {}){
+            if (typeof ctx.showView === 'function') ctx.showView('map', { shiftId:clean(row?.id) });
+            else openShiftSheet(row, clean(ctx.orgId));
+          } }];
+      },
+      views:[{ id:'map', label:t('map', 'Map'), icon:'fa-route',
+        available:({ all } = {}) => trackingShown(all),
+        mount(host, data = {}){
+          let shiftId = clean(data.params?.shiftId);
+          const open = (d) => mount(host, { orgId:clean(d.orgId), shiftId, date:lastDay(d.through), userId:clean(d.person), canEditColors:true, canManage:true });
+          let handle = open(data);
+          return {
+            update(next = {}){
+              const wanted = clean(next.params?.shiftId);
+              if (wanted && wanted !== shiftId) { shiftId = wanted; handle.destroy(); handle = open(next); }
+            },
+            destroy(){ handle.destroy(); }
+          };
+        } }]
+    });
+  }
+  extendTimesheets();
+  if (!extended) document.addEventListener('DOMContentLoaded', extendTimesheets, { once:true });
 })();

@@ -12,6 +12,7 @@
   "libraries/apps/documents/project.js",
   "libraries/apps/invoices/app.js",
   "libraries/apps/stats/app.js",
+  "libraries/apps/payroll/journey-map.js",
   "libraries/apps/training/app.js",
   "libraries/apps/training/studio.js",
   "libraries/apps/equipment/app.js",

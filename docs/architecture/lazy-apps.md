@@ -69,11 +69,12 @@ The check sees names. It does not see what a file does when it runs. Before addi
 Then measure with and without (below) and compare the snapshots: the tabs, the shell's elements and every app
 definition must be the same, and each tab must open and show the same thing.
 
-## What waits (16 files, 2.9 MB)
+## What waits (17 files, 3.0 MB)
 
 stats-api, doc-agent, training-api, doc-editor, visual-editor, the presentation editor (2 files), the workflow
 editor, `apps/documents/project.js` and `studio.js`, and the apps invoices, stats, training, training studio,
-equipment and web editor. Eight manifest entries got plain initial values
+equipment and web editor, and the Timesheets journey map (`apps/payroll/journey-map.js`, loaded with the Payroll
+bundle; it adds itself to Timesheets through the extension hook). Eight manifest entries got plain initial values
 (`visible`, `fullBleed`, `order`, `tabId`, the Documents project tab's `panelHtml`) so their tabs list before
 their code loads.
 

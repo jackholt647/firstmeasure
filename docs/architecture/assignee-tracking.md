@@ -76,6 +76,10 @@ No stream or socket is involved ([realtime](realtime.md)): batches are posted, a
    `PUT …/tracking/groups/:groupId/color`), else a distinct palette colour that is stable per group. Each member gets a
    close shade of it, so a group reads as one family.
 
+The map is `public/libraries/apps/payroll/journey-map.js`. It joins Timesheets through its extension hook
+([timesheets](timesheets.md), "Extending"), never by editing `payroll/app.js`. It adds a Map view and a map button on
+each shift for managers while the switch is on. It waits for the Payroll or Timesheets bundle ([lazy apps](lazy-apps.md)).
+
 The same day is published as data `assignee-tracking.day` (`publication.ts`), so pay rules, stats and agents can read
 time on site or miles between projects.
 
