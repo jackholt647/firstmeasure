@@ -483,6 +483,190 @@ test("a proposal signed through Documents advances the sales pipeline like any s
 
 // CRM settings › Automations (public/libraries/apps/crm/automations.js) writes through the template
 // route with the shapes its own model builds; this loads that model so the test saves what the screen saves.
+const moveCadence = (stage: string, late = false) => ({
+  id: `cadence_${stage}`, title: `Cadence ${stage}`, terminology_key: "work.task", metadata: { background: true },
+  sequence: { steps: [
+    { id: "first", actions: [patch("p1", { [`${stage}_first`]: "ran" })] },
+    { id: "second", wait: { minutes: 0.0001 }, actions: [patch("p2", { [`${stage}_second`]: "ran" })] },
+    ...(late ? [{ id: "third", wait: { days: 3 }, actions: [patch("p3", { [`${stage}_third`]: "ran" })] }] : [])
+  ] }
+});
+const moveStage = (id: string, dependsOn: string[], late = false) => ({
+  id: `${id}_stage`, title: `Stage ${id}`, terminology_key: "work.stage", completion_mode: "all_children", ...(dependsOn.length ? { depends_on: dependsOn } : {}),
+  automation_bindings: { onStarted: [patch("entered", { [`${id}_entered`]: "yes" })] },
+  children: [{ id: `${id}_task`, title: `Work ${id}`, terminology_key: "work.task", actionable: true }, moveCadence(id, late)]
+});
+
+test("a stage set by hand starts as the pipeline reaching it does: its automations run, the stage left stops, a stage passed over sends nothing", async () => {
+  const client = createSessionClient();
+  const { orgId, userId } = await register(client);
+  const projectId = "project_manual_move";
+  await createProject(client, orgId, projectId);
+  const stage = moveStage;
+  const { saveWorkConfiguration } = await import("../work/config.js");
+  // No wait here, so each move is seen at once; the wait has its own test below.
+  await saveWorkConfiguration(orgId, "default", { data: { stage_moves: { settle_seconds: 0 } } });
+  await client.request("POST", `/v1/work/organizations/${orgId}/projects/${projectId}/plans`, {
+    id: "plan_manual_move", title: "Manual move", source_key: "test:manual_move",
+    root_nodes: [{ id: "phase", title: "Sales", terminology_key: "work.phase", completion_mode: "all_children",
+      children: [stage("a", [], true), stage("b", ["a_stage"]), stage("c", ["b_stage"])] }]
+  });
+  const { setManualPlanStage } = await import("../work/service.js");
+  const { listNodeRecords, timerCandidateNodes, listAutomationRuns, readPlanRecord } = await import("../work/storage.js");
+  const { runWorkSchedulerTick } = await import("../work/scheduler.js");
+  const { listProjectChanges } = await import("../history/storage.js");
+  const nodes = async () => Object.fromEntries((await listNodeRecords(orgId, { plan_id: "plan_manual_move" })).map((node) => [node.template_node_id, node])) as Record<string, any>;
+  const runs = async () => (await listAutomationRuns(orgId, { project_id: projectId })).length;
+  const tick = async () => { await new Promise((resolve) => setTimeout(resolve, 25)); await runWorkSchedulerTick(); };
+  const move = (stageId: string) => setManualPlanStage(orgId, "plan_manual_move", stageId, { actor_user_id: userId });
+  assert.equal((await readProject(client, orgId, projectId)).a_first, "ran");
+
+  // Forward, past a stage: the target starts, and its sequence counts from the move.
+  const before = Date.now();
+  const forward = await move("c_stage");
+  assert.equal(forward.stage.stage_id, "c_stage");
+  assert.equal(forward.stage.manual_override, false, "the pipeline itself is in the stage; nothing is only shown");
+  assert.equal((asObjectOf((await readPlanRecord(orgId, "plan_manual_move"))?.metadata).manual_stage_override as any)?.stage_id, undefined);
+  let byId = await nodes();
+  assert.deepEqual(["a_stage", "a_task", "cadence_a", "b_stage", "b_task", "c_stage", "c_task"].map((id) => byId[id].status), ["skipped", "skipped", "skipped", "skipped", "skipped", "active", "ready"]);
+  assert.ok(Date.parse(byId.c_stage.started_at) >= before - 1000, "the stage starts at the time of the move");
+  assert.ok(["ready", "active"].includes(byId.cadence_c.status));
+  let project = await readProject(client, orgId, projectId);
+  assert.equal(project.c_entered, "yes", "the stage's own start automation ran");
+  assert.equal(project.c_first, "ran", "the stage's sequence started");
+  // The stage left: its timers are no longer candidates. The stage passed over: never ready, so nothing of its runs.
+  assert.deepEqual((await timerCandidateNodes()).filter((candidate) => candidate.plan_id === "plan_manual_move" && (candidate.ready_at || candidate.started_at)).map((candidate) => candidate.template_node_id), ["cadence_c"]);
+  assert.equal(byId.cadence_b.ready_at || "", "", "the stage passed over never became ready, so its timers have no start");
+  await tick();
+  project = await readProject(client, orgId, projectId);
+  assert.equal(project.c_second, "ran", "later steps come from the scheduler, as always");
+  assert.equal(project.a_second, undefined, "the stage left sends nothing more");
+  assert.deepEqual([project.b_entered, project.b_first, project.b_second], [undefined, undefined, undefined], "a stage passed over sends nothing");
+  const history = await listProjectChanges(orgId, { project_id: projectId, domain: "scope" });
+  assert.ok(history.some((change: any) => change.op === "stage_moved" && /Stage c/.test(change.summary)), "the move is in project history");
+
+  // The same move again changes nothing and sends nothing.
+  const sent = await runs();
+  await move("c_stage");
+  await tick();
+  assert.equal(await runs(), sent);
+
+  // Back: the stage reopens with the work the move closed and later stages wait again. Its cadence runs again,
+  // without repeating what it sent inside the no-repeat window.
+  const back = await move("a_stage");
+  assert.equal(back.stage.stage_id, "a_stage");
+  byId = await nodes();
+  assert.deepEqual(["a_stage", "a_task", "cadence_a", "b_stage", "c_stage", "cadence_c"].map((id) => byId[id].status), ["active", "ready", "ready", "blocked", "blocked", "blocked"]);
+  await tick();
+  // And forward again: the stage starts again and repeats nothing.
+  await move("c_stage");
+  await tick();
+  byId = await nodes();
+  assert.deepEqual(["c_stage", "cadence_c"].map((id) => byId[id].status), ["active", "ready"]);
+  const all = await listAutomationRuns(orgId, { project_id: projectId });
+  const sequenceRuns = all.filter((run: any) => String(run.binding_id || "").startsWith("sequence_"));
+  assert.equal(new Set(sequenceRuns.map((run: any) => `${run.node_id}:${run.binding_id}`)).size, sequenceRuns.length, "no sequence step ran twice for a work item");
+  assert.equal((await readProject(client, orgId, projectId)).a_third, undefined);
+
+  // With the setting off a move is only shown: nothing starts and nothing is skipped.
+  await saveWorkConfiguration(orgId, "default", { data: { stage_moves: { start_automations: false } } });
+  await createProject(client, orgId, "project_manual_shown");
+  await client.request("POST", `/v1/work/organizations/${orgId}/projects/project_manual_shown/plans`, {
+    id: "plan_manual_shown", title: "Manual shown", source_key: "test:manual_shown",
+    root_nodes: [{ id: "phase", title: "Sales", terminology_key: "work.phase", completion_mode: "all_children", children: [stage("a", []), stage("b", ["a_stage"])] }]
+  });
+  const shown = await setManualPlanStage(orgId, "plan_manual_shown", "b_stage", { actor_user_id: userId });
+  assert.equal(shown.stage.manual_override, true);
+  const shownNodes = Object.fromEntries((await listNodeRecords(orgId, { plan_id: "plan_manual_shown" })).map((node) => [node.template_node_id, node])) as Record<string, any>;
+  assert.deepEqual([shownNodes.a_stage.status, shownNodes.b_stage.status], ["active", "blocked"]);
+  assert.equal((await readProject(client, orgId, "project_manual_shown")).b_first, undefined);
+});
+
+test("a manual move starts its stage after a wait, once, and a stage re-entered does not repeat what it sent", async () => {
+  const client = createSessionClient();
+  const { orgId, userId } = await register(client);
+  const projectId = "project_move_wait";
+  await createProject(client, orgId, projectId);
+  const { saveWorkConfiguration, readWorkConfiguration } = await import("../work/config.js");
+  assert.deepEqual((await readWorkConfiguration(orgId, "default")).stage_moves, { start_automations: true, settle_seconds: 60, no_repeat_hours: 24 }, "the defaults");
+  await saveWorkConfiguration(orgId, "default", { data: { stage_moves: { settle_seconds: 0.3 } } });
+  await client.request("POST", `/v1/work/organizations/${orgId}/projects/${projectId}/plans`, {
+    id: "plan_move_wait", title: "Move wait", source_key: "test:move_wait",
+    root_nodes: [{ id: "phase", title: "Sales", terminology_key: "work.phase", completion_mode: "all_children",
+      children: [moveStage("a", []), moveStage("b", ["a_stage"]), moveStage("c", ["b_stage"])] }]
+  });
+  const { setManualPlanStage } = await import("../work/service.js");
+  const { listNodeRecords, listAutomationRuns, readPlanRecord } = await import("../work/storage.js");
+  const { runWorkSchedulerTick } = await import("../work/scheduler.js");
+  const nodes = async () => Object.fromEntries((await listNodeRecords(orgId, { plan_id: "plan_move_wait" })).map((node) => [node.template_node_id, node])) as Record<string, any>;
+  const move = (stageId: string) => setManualPlanStage(orgId, "plan_move_wait", stageId, { actor_user_id: userId });
+  const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 450)); await runWorkSchedulerTick(); await new Promise((resolve) => setTimeout(resolve, 40)); await runWorkSchedulerTick(); };
+  // How many times a cadence's step ran for this project.
+  const sent = async (stage: string, step: string) => {
+    const nodeId = (await nodes())[`cadence_${stage}`].id;
+    return (await listAutomationRuns(orgId, { project_id: projectId })).filter((run: any) => run.node_id === nodeId && String(run.binding_id).startsWith(`sequence_${step}_`) && run.status === "succeeded").length;
+  };
+  const { listEventRecords } = await import("../work/storage.js");
+  const stageIds = Object.fromEntries(Object.entries(await nodes()).map(([key, node]) => [key, node.id])) as Record<string, string>;
+  const started = async (stage: string) => (await listEventRecords(orgId, { node_id: stageIds[`${stage}_stage`] }))
+    .filter((event: any) => event.type === "work.node.started").length;
+
+  // Moved in and out before the wait ends: shown at once, and nothing of the stage ever runs.
+  const shown = await move("b_stage");
+  assert.equal(shown.stage.stage_id, "b_stage");
+  assert.equal(shown.stage.manual_override, true);
+  assert.ok(Date.parse(shown.stage.starts_at) > Date.now(), "the start is pending, not done");
+  await runWorkSchedulerTick();
+  assert.equal((await nodes()).b_stage.status, "blocked", "nothing starts during the wait, the first step included");
+  assert.equal((await readProject(client, orgId, projectId)).b_first, undefined);
+  await move("a_stage");
+  await settle();
+  let byId = await nodes();
+  assert.deepEqual([byId.a_stage.status, byId.b_stage.status], ["active", "blocked"]);
+  assert.equal((await readProject(client, orgId, projectId)).b_first, undefined, "a move undone inside the wait starts nothing");
+  assert.equal(await sent("b", "first"), 0);
+
+  // In, out and back in inside the wait: one pending start, so the stage starts once.
+  await move("b_stage");
+  await move("a_stage");
+  await move("b_stage");
+  assert.equal(await sent("b", "first"), 0);
+  await settle();
+  byId = await nodes();
+  assert.deepEqual([byId.a_stage.status, byId.b_stage.status], ["skipped", "active"]);
+  assert.equal(await sent("b", "first"), 1);
+  assert.equal(await sent("b", "second"), 1);
+  assert.equal(await started("b"), 1);
+  assert.equal(Object.keys((((await readPlanRecord(orgId, "plan_move_wait"))?.metadata as any) || {}).manual_stage_override || {}).length, 0, "the pipeline is in the stage; nothing is only shown");
+
+  // Two people move the same project at the same moment: one start.
+  await Promise.all([move("c_stage"), move("c_stage")]);
+  await settle();
+  assert.equal((await nodes()).c_stage.status, "active");
+  assert.equal(await started("c"), 1);
+  assert.equal(await sent("c", "first"), 1);
+
+  // Back into a stage it was in recently: the stage and its cadence run again, and repeat nothing they sent.
+  await move("b_stage");
+  await settle();
+  byId = await nodes();
+  assert.deepEqual([byId.b_stage.status, byId.cadence_b.status, byId.c_stage.status], ["active", "ready", "blocked"]);
+  assert.equal(await started("b"), 2, "the stage did start again");
+  assert.equal(await sent("b", "first"), 1, "sent inside the no-repeat window: not sent again");
+  assert.equal(await sent("b", "second"), 1);
+
+  // After the no-repeat window, re-entering sends again.
+  await saveWorkConfiguration(orgId, "default", { data: { stage_moves: { no_repeat_hours: 0.000001 } } });
+  await move("c_stage");
+  await settle();
+  await move("b_stage");
+  await settle();
+  assert.equal(await sent("b", "first"), 2);
+  assert.equal(await sent("b", "second"), 2);
+});
+
+const asObjectOf = (value: unknown) => (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+
 async function crmAutomationsModel() {
   const scope = globalThis as any;
   scope.window ||= scope;

@@ -200,6 +200,7 @@ registerWorkEvents([
   { name: "work.plan.started", notification: { group: "scopes", source: "scopes", tab: "scopes" }, description: "A scope instance started.", visibility: "activity" },
   { name: "work.plan.completed", notification: { group: "scopes", source: "scopes", tab: "scopes" }, description: "A scope instance finished — every stage reached a terminal state.", visibility: "activity" },
   { name: "work.plan.stage_manually_set", notification: { group: "scopes", source: "scopes", tab: "scopes" }, description: "A project manager manually moved a project to another board stage.", visibility: "activity", payload: { from_stage_id: "The prior displayed stage.", to_stage_id: "The manually selected stage." } },
+  { name: "work.plan.manual_stage_due", notification: { group: "scopes", source: "scopes", tab: "scopes" }, description: "The wait after a manual stage move ended; the engine starts the stage if the project is still there.", visibility: "system" },
   { name: "work.node.ready", notification: { group: "tasks", source: "scopes", tab: "scopes" }, description: "A work item became ready to start.", visibility: "system" },
   { name: "work.node.started", notification: { group: "tasks", source: "scopes", tab: "scopes" }, description: "A work item became active.", visibility: "system" },
   { name: "work.node.completed", notification: { group: "tasks", source: "scopes", tab: "scopes" }, description: "A work item was completed.", visibility: "activity" },

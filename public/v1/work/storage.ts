@@ -832,6 +832,17 @@ export async function listAutomationRuns(orgId: string, options: JsonObject = {}
     });
 }
 
+// Active plans whose manual stage move has not started its stage yet (metadata.manual_stage_override.start_due_at).
+export async function plansAwaitingManualStageStart() {
+  return (await getWorkDatabase().prepare(`SELECT * FROM work_plans WHERE status = 'active' AND metadata_json LIKE '%"start_due_at"%'`).all()).map(planFromRow);
+}
+
+// Whether a binding already ran for a work item since a time: the no-repeat check for work that was re-entered.
+export async function nodeBindingRanSince(orgId: string, nodeId: string, bindingId: string, since: string) {
+  return !!(await getWorkDatabase().prepare(`SELECT 1 AS found FROM work_automation_executions x JOIN work_events e ON e.id = x.event_id
+    WHERE x.organization_id = ? AND e.node_id = ? AND x.binding_id = ? AND x.status = 'succeeded' AND x.created_at >= ? LIMIT 1`).get(orgId, nodeId, bindingId, since));
+}
+
 export async function dueNodeRecords(now = nowIso()) {
   return (await getWorkDatabase().prepare(`SELECT * FROM work_nodes WHERE due_at IS NOT NULL AND due_at <> '' AND due_at <= ?
     AND status NOT IN ('completed','skipped','canceled') ORDER BY due_at ASC`).all(now)).map(nodeFromRow);
