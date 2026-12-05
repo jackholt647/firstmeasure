@@ -128,7 +128,8 @@ async function executeStatsWidget(orgId: string, raw: JsonObject): Promise<Stats
   const timePreset = cleanText(raw.time_preset);
   try {
     if (timePreset && !isTimePreset(timePreset)) return `Unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")}, or any last_N_days / last_N_weeks / last_N_months / next_N_days.`;
-    for (const { key, spec: rawSpec } of specs.slice(0, 6)) {
+    if (specs.length > 10) return `A widget takes at most 10 metrics; this one has ${specs.length}. Split it into two widgets.`;
+    for (const { key, spec: rawSpec } of specs) {
       const spec = timePreset ? applyTimePreset(rawSpec, timePreset) : rawSpec;
       validateMetricSpec(spec);
       data[key] = (await executeMetricSpec(orgId, spec)) as unknown as JsonObject[];
@@ -217,7 +218,11 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
     : entries.length === 1 && bucketed && grouped && kind !== "donut"
       ? [...new Set(firstRows.map(rowLabel))].slice(0, 6).map((group) => ({ name: group, values: valuesFor(firstRows.filter((row) => rowLabel(row) === group)) }))
       : entries.map(([key, rows]) => ({ name: key, values: valuesFor(rows, key) }));
-  return normalizeVisualizationWidget({ ...base, kind, labels: labels.length ? labels : [title], series: labels.length ? series : series.map((entry) => ({ ...entry, values: [0] })) });
+  // A goal is a flat line beside the series (the Stats page draws it as a dashed target).
+  const goal = Number(widget.goal);
+  const withGoal = kind !== "donut" && widget.goal !== undefined && widget.goal !== null && widget.goal !== "" && Number.isFinite(goal) && labels.length
+    ? [...series.slice(0, 5), { name: "Goal", values: labels.map(() => scale(goal)) }] : series;
+  return normalizeVisualizationWidget({ ...base, kind, labels: labels.length ? labels : [title], series: labels.length ? withGoal : series.map((entry) => ({ ...entry, values: [0] })) });
 }
 
 // ── Tools ──────────────────────────────────────────────────────────────────

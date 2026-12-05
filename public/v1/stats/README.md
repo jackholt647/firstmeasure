@@ -78,7 +78,14 @@ parameterized SQL. No caller-supplied SQL ever runs.
   (`previous_period`, `previous_year`, `-17d`) shifts the period and, with a
   bucket, draws the shifted series on the period's own buckets.
 - Transforms over the rows: `cumulative`, `rolling` (+ `rolling_agg`),
-  `share`.
+  `share`; `rollup` (the groups as one number per bucket); `order_by`
+  (groups ordered by a field, with `limit`).
+- Filters on a date part (`created_at:day_of_week` in [6, 7]); formulas take
+  `max`, `min`, `abs`, `round`, `floor`, `ceil`.
+- Project milestones read from the project's records (`metrics.ts`,
+  `projectMilestoneFields`): first contact, first appointment, proposal sent,
+  signed, work started, paid in full, the cycle times between them, and
+  per-project counts of calls, messages, photos, documents, visits and touches.
 - Custom project fields: `attr:<name>` (from `data.custom_fields`).
 - Formula metrics: `{ "formula": "sold / leads * 100", "inputs": { ... } }` —
   inputs must share `group_by`/`bucket`; combined per group+bucket with a
