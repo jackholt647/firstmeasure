@@ -285,9 +285,17 @@ Signup Suite's master company is its first user.
   registered collection without a rule, and for a skip without a why. Object
   storage prefixes the copy brings along are `OBJECT_PREFIXES` (media and call
   recordings). Add a rule with every new store.
-- **The copy** is one `REPEATABLE READ` transaction of bulk statements. The
-  schema is read from the catalog, tables are copied in foreign-key order in
-  batches of 4,000 rows (`INSERT ... SELECT FROM unnest(...)`), and every
+- **The copy** reads in one `REPEATABLE READ` transaction, so the source is
+  read as of one moment, and writes on three more connections at once
+  (`ParallelWriter`; one while a master builds, so the build is not slowed
+  much; fewer when the pool is small). Each batch is its own transaction,
+  tried again on a deadlock. A table is written only once every table it
+  references is written, and a table that references itself is written in
+  order. A failure removes everything written (`deleteOrganizationData`). A
+  dry run, or a pool with no room for writers, writes on the reading
+  connection in its one transaction. The schema is read from the catalog,
+  tables are copied in foreign-key order in batches of 4,000 rows
+  (`INSERT ... SELECT FROM unnest(...)`), and every
   value passes one rewriter: the organization id becomes the new one, each
   person's login (identity id, email) becomes theirs, and ids that are keyed
   globally (a table's primary key without the organization, public uuids)
@@ -301,10 +309,12 @@ Signup Suite's master company is its first user.
   phone numbers are never copied.
 - **Revisions and signatures.** Document revisions are rewritten payload by
   payload and their checksums recomputed, so every head still rebuilds and
-  verifies. A signing package whose sealed content would change keeps its
-  content, hashes and PDFs exactly as signed (its receipts still verify), and
-  the signing ledger gets the copy's entries appended at the end of the
-  chain, under the ledger's lock, so the chain verifies.
+  verifies. A sealed signing package's sealed fields (`SEALED`: content,
+  hashes, signers, receipts, seal, PDFs) never leave PostgreSQL: the copier
+  reads the package without them and splices them back from the source row as
+  its exact JSON text, so its receipts still verify and its PDFs are the
+  source's byte for byte. The signing ledger gets the copy's entries appended
+  at the end of the chain, under the ledger's lock, so the chain verifies.
 - **Media.** Objects under the organization's prefixes are copied
   server-side into the new organization's own prefix (`copySharedObjectPrefix`
   in Spaces, a file copy locally, rewriting the organization id inside JSON

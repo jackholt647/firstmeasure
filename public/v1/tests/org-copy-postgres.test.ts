@@ -45,13 +45,15 @@ test("an organization copies exactly into a new one, with new logins, and shares
   const source = ctx.orgId;
   const ownerHash = await hashPassword("owner-password-1");
   const otherHash = await hashPassword("nobody-knows-this");
-  const copy = (tag: string) => copyOrganization(source, {
-    ownerIdentityId: ctx.identityId,
+  // The first copy writes on several connections at once; the second on the reading connection alone.
+  const copy = (tag: string, connections?: number) => copyOrganization(source, {
+    ownerIdentityId: ctx.identityId, connections,
     login: (person) => person.isOwner ? { email: `owner-${tag}@copy.test`, password_hash: ownerHash, password_algo: "bcrypt" } : { email: person.email.replace("@", `+${tag}@`), password_hash: otherHash, password_algo: "bcrypt" }
   });
 
   const first = await copy("a");
   console.log("COPY ms", first.ms, "timings", JSON.stringify(first.timings), "objects", first.objects);
+  assert.equal(first.timings.writers, 3, "written on three connections");
   console.log("ROWS", JSON.stringify(first.rows));
   const target = first.org_id;
 
@@ -119,6 +121,12 @@ test("an organization copies exactly into a new one, with new logins, and shares
   }
   const pdfs = async (orgId: string) => (await queryPostgres("SELECT md5(coalesce(value_json::jsonb->>'review_pdf','') || '|' || coalesce(value_json::jsonb->>'final_pdf','')) AS h FROM document_signing_packages WHERE organization_id = $1", [orgId])).rows.map((row) => String(row.h)).sort();
   assert.deepEqual(await pdfs(target), await pdfs(source), "every package's PDFs are the source's, byte for byte");
+  // What was sealed is the source row's own JSON text, field by field (never read into the copier).
+  const sealedText = async (orgId: string) => (await queryPostgres(`SELECT md5(string_agg(e.key || '=' || e.value::text, '|' ORDER BY e.key)) AS h FROM document_signing_packages p, json_each(p.value_json::json) e
+    WHERE p.organization_id = $1 AND p.value_json::jsonb ? 'content_hash' AND e.key IN ('content','content_hash','source_hash','source','signers','fields','disclosure','review_pdf','final_pdf','final_pdf_hash','receipts','seal') GROUP BY p.id`, [orgId])).rows.map((row) => String(row.h)).sort();
+  const sealedSource = await sealedText(source);
+  assert.ok(sealedSource.length > 0, "the source has sealed packages");
+  assert.deepEqual(await sealedText(target), sealedSource, "every sealed package's sealed fields are the source's exact text");
   const ledger = (await queryPostgres("SELECT min(seq)::int AS seq, count(*)::int AS n FROM document_signing_ledger WHERE organization_id = $1", [target])).rows[0]!;
   if (ledger.n) assert.equal((await verifyLedgerFrom(Number(ledger.seq))).ok, true, "the ledger verifies with the copy's entries");
   console.log("SIGNING packages", packages.length, "signed", signed, "ledger entries", ledger.n);
@@ -149,7 +157,9 @@ test("an organization copies exactly into a new one, with new logins, and shares
   const project = (await storage.listDocuments(target, "projects"))[0]!;
   await storage.upsertDocument(target, "projects", { id: String(project.id), data: { ...(project.data as Record<string, unknown>), title: "Changed in the copy" } }, { replace: true });
   assert.notEqual(((await storage.readDocument(source, "projects", String(project.id))).data as Record<string, unknown>).title, "Changed in the copy");
-  const second = await copy("b");
+  const second = await copy("b", 0);
+  assert.equal(second.timings.writers, undefined, "written on the reading connection");
+  assert.deepEqual(second.rows, first.rows, "both ways copy the same rows");
   const ids = async (orgId: string) => new Set((await queryPostgres("SELECT id FROM work_events WHERE organization_id = $1", [orgId])).rows.map((row) => row.id));
   const [a, b] = [await ids(target), await ids(second.org_id)];
   assert.equal([...a].filter((id) => b.has(id)).length, 0, "two copies share no work event id");
