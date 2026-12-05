@@ -1,3 +1,4 @@
+import { platformTimersRunOnWorker } from "../platform/runtime.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
@@ -498,7 +499,8 @@ let timer: ReturnType<typeof setInterval> | null = null;
 const AUTOPAY_TICK_INTERVAL_MS = 60 * 60 * 1000;
 
 export function startAutopayScheduler() {
-  if (timer || process.env.PAYMENT_AUTOPAY_DISABLED === "1" || process.env.PLATFORM_HEARTBEAT_DISABLED === "1") return;
+  // In a cluster the platform worker runs the hourly tick once ("payments-autopay"), not every HTTP process.
+  if (timer || platformTimersRunOnWorker() || process.env.PAYMENT_AUTOPAY_DISABLED === "1" || process.env.PLATFORM_HEARTBEAT_DISABLED === "1") return;
   timer = setInterval(() => void runAutopayTick().catch(() => null), AUTOPAY_TICK_INTERVAL_MS);
   timer.unref?.();
 }

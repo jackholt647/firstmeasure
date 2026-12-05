@@ -1,3 +1,4 @@
+import { platformTimersRunOnWorker } from "../../platform/runtime.js";
 // Personal agents for the global FirstMate assistant, its main thread, and
 // dashboard panels.
 //
@@ -565,13 +566,13 @@ let laneRunning = false;
 let laneTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
- * Every process that serves the assistant and can reach the model runs this
- * lane, so agents work where no platform worker is installed. Schedule and job
- * claims are transactional, so several web replicas and a platform worker can
- * all run it without duplicating an occurrence.
+ * A single-process deployment runs this lane where it serves the assistant, so
+ * agents work with no platform worker installed. In a cluster the platform
+ * worker runs it ("assistant-agents") and HTTP replicas do not. Schedule and
+ * job claims are transactional, so two runners never duplicate an occurrence.
  */
 export function startAssistantAgentLane(log?: { warn: (value: unknown, message?: string) => void }) {
-  if (laneTimer || env.isTest || process.env.ASSISTANT_AGENT_LANE_DISABLED === "1" || !cleanText(env.openaiApiKey)) return false;
+  if (laneTimer || platformTimersRunOnWorker() || env.isTest || process.env.ASSISTANT_AGENT_LANE_DISABLED === "1" || !cleanText(env.openaiApiKey)) return false;
   laneTimer = setInterval(() => {
     void runAssistantAgentLane().catch((error) => log?.warn({ err: error }, "Assistant agent lane failed."));
   }, 15_000);

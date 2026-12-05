@@ -1,3 +1,4 @@
+import { platformTimersRunOnWorker } from "./runtime.js";
 import {assertAppointmentDepartmentPermission,validateAppointmentDepartments,canViewAppointmentDepartment} from '../appointments/department-access.js';
 import { matchesDepartmentFilter as matchesWorkDepartmentFilter, relevantDepartmentContext as workDepartmentContext } from "../workforce/department-access.js";
 import { withReportPropertyMarket } from "../commerce/property-market.js";
@@ -5312,8 +5313,16 @@ async function runPlatformHeartbeat(app: { log?: { warn: (value: unknown, messag
   }
 }
 
+/** One heartbeat pass, for the platform worker's "platform-heartbeat" task. */
+export async function runPlatformHeartbeatOnce(log?: { warn: (value: unknown, message?: string) => void }) {
+  await runPlatformHeartbeat({ log });
+}
+
 function startPlatformHeartbeat(app: { log?: { warn: (value: unknown, message?: string) => void } }) {
   if (process.env.PLATFORM_HEARTBEAT_DISABLED === "1") return;
+  // In a cluster the platform worker runs the heartbeat and the billing sweep; an HTTP
+  // replica would only open a database connection every 10 s to lose the lock.
+  if (platformTimersRunOnWorker()) return;
   if (heartbeatStarted) return;
   heartbeatStarted = true;
   const timer = setInterval(() => {
