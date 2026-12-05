@@ -4958,7 +4958,7 @@
     return value === 'fade' ? 'fade' : 'populate';
   }
 
-  const PORTAL_ENTRANCE = { panelMs: 200, pieceMs: 380, waveMs: 260, rise: 12, maxPieces: 32, firstOpenWaitMs: 4000, arrivalsMs: 1500 };
+  const PORTAL_ENTRANCE = { panelMs: 200, pieceMs: 420, waveMs: 320, rise: 12, split: 0.06, maxPieces: 36, firstOpenWaitMs: 4000, arrivalsMs: 1500 };
   const ENTRANCE_SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE', 'DIALOG']);
 
   // The pieces of `roots` that animate: a large block is split into its shown children (walking through wrappers
@@ -4988,7 +4988,7 @@
       for (const node of nodes) {
         if (pieces.length >= PORTAL_ENTRANCE.maxPieces) return;
         const r = rect(node);
-        const kids = depth < 4 && r.width * r.height > view.area * 0.2 && pieces.length < PORTAL_ENTRANCE.maxPieces - 4 ? through(node) : [];
+        const kids = depth < 4 && r.width * r.height > view.area * PORTAL_ENTRANCE.split && pieces.length < PORTAL_ENTRANCE.maxPieces - 4 ? through(node) : [];
         if (kids.length) take(kids, depth + 1);
         else pieces.push(node);
       }
