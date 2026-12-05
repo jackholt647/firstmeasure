@@ -158,12 +158,46 @@
     return orgId && userId ? { orgId, userId, key: `${STORE_KEY}:${orgId}:${userId}` } : null;
   };
 
+  /* The browser's storage is about 5 MB for the whole site, and a full one breaks every other save on it (GP-526:
+   * switching a Stats view failed). Where projects are on the server (expanded access) this store is only a cache:
+   * the page keeps all of it in memory, but the browser keeps the most recently used projects up to
+   * PERSISTED_CACHE_CHARS, marked `cache_only`. Caching a whole organization's project list used to keep every
+   * project, 3.7 M characters for 238, once per organization. Without expanded access the store holds the only copy
+   * of drafts, and is kept whole. */
+  const PERSISTED_CACHE_CHARS = 400000;
+  // Before GP-526 a cache was not marked; only the whole-list caching of an organization with expanded access ever made
+  // one this large (drafts kept in the browser are a handful of projects).
+  const UNMARKED_LIST_CACHE_CHARS = 1000000;
+  const CACHE_ONLY_PREFIX = '{"cache_only":true';
+  // Other accounts' caches are dropped: they are only copies of projects on the server, and a browser signed in to
+  // many organizations in turn (signup sandboxes) would otherwise fill up with them.
+  const dropOtherCaches = (ownKey) => {
+    try {
+      for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+        const key = localStorage.key(index);
+        if (!key || !key.startsWith(`${STORE_KEY}:`)) continue;
+        const raw = localStorage.getItem(key) || '';
+        if (raw.length > UNMARKED_LIST_CACHE_CHARS || (key !== ownKey && raw.startsWith(CACHE_ONLY_PREFIX))) localStorage.removeItem(key);
+      }
+    } catch (e) {}
+  };
+  dropOtherCaches(storeOwner()?.key || '');
+
+  // The store as this page last read or wrote it, whole (the browser may hold less of it). Kept as text so every read
+  // hands out its own copy, as reading the browser's storage did.
+  let memoryStore = null;
+  window.addEventListener?.('storage', (event) => {
+    if (memoryStore && (event.key === null || event.key === memoryStore.key)) memoryStore = null;
+  });
+
   const readStore = () => {
     const empty = { projects: {}, measurementIndex: {} };
     const owner = storeOwner();
     if (!owner) return empty;
     try {
-      const parsed = JSON.parse(localStorage.getItem(owner.key) || '{}');
+      const raw = memoryStore?.key === owner.key ? memoryStore.raw : localStorage.getItem(owner.key);
+      if (raw && memoryStore?.key !== owner.key) memoryStore = { key: owner.key, raw };
+      const parsed = JSON.parse(raw || '{}');
       if (!parsed || parsed.org_id !== owner.orgId || parsed.user_id !== owner.userId) return empty;
       return {
         projects: parsed && typeof parsed.projects === 'object' ? parsed.projects : {},
@@ -174,18 +208,50 @@
     }
   };
 
+  // The most recently cached projects that fit the browser's share; the page still has the rest in memory.
+  const persistedCache = (record, raw) => {
+    if (raw.length <= PERSISTED_CACHE_CHARS) return raw;
+    const touched = (project) => Date.parse(project?.updated_at || project?.created_at || '') || 0;
+    const kept = {};
+    let size = 0;
+    Object.entries(record.projects)
+      .sort((a, b) => touched(b[1]) - touched(a[1]))
+      .some(([id, project]) => {
+        const length = JSON.stringify(project).length + id.length + 4;
+        if (size && size + length > PERSISTED_CACHE_CHARS) return true;
+        kept[id] = project;
+        size += length;
+        return false;
+      });
+    const measurementIndex = Object.fromEntries(Object.entries(record.measurementIndex).filter(([, id]) => Object.prototype.hasOwnProperty.call(kept, id)));
+    return JSON.stringify({ ...record, projects: kept, measurementIndex });
+  };
+
   const writeStore = (store) => {
     const owner = storeOwner();
     if (!owner) return;
+    const cacheOnly = platformProjectsWritable();
+    const record = {
+      ...(cacheOnly ? { cache_only: true } : {}),
+      version: 1,
+      org_id: owner.orgId,
+      user_id: owner.userId,
+      projects: store.projects || {},
+      measurementIndex: store.measurementIndex || {}
+    };
+    const raw = JSON.stringify(record);
+    memoryStore = { key: owner.key, raw };
+    const persisted = cacheOnly ? persistedCache(record, raw) : raw;
     try {
-      localStorage.setItem(owner.key, JSON.stringify({
-        version: 1,
-        org_id: owner.orgId,
-        user_id: owner.userId,
-        projects: store.projects || {},
-        measurementIndex: store.measurementIndex || {}
-      }));
-    } catch (e) {}
+      localStorage.setItem(owner.key, persisted);
+    } catch (e) {
+      // Full: make room by dropping other accounts' caches and try once more. A cache that cannot be kept current is
+      // removed rather than left behind out of date; drafts stay as they were and this page keeps them in memory.
+      dropOtherCaches(owner.key);
+      try { localStorage.setItem(owner.key, persisted); } catch (again) {
+        if (cacheOnly) { try { localStorage.removeItem(owner.key); } catch (ignored) {} }
+      }
+    }
   };
 
   const discardedProjectIds = new Set();

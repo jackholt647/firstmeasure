@@ -617,13 +617,17 @@
       const fromContext = object(context.params)[key];
       return typeof fromContext === 'string' ? clean(fromContext) : '';
     };
+    // What this browser remembers (the view, the period, the assistant) is a convenience: a browser whose storage is
+    // full or off must never stop a view switch (GP-526), so a refused write is dropped.
+    function recall(key){ try { return localStorage.getItem(key); } catch (_) { return null; } }
+    function remember(key, value){ try { localStorage.setItem(key, value); } catch (_) {} }
     const state = {
       destroyed: false,
       orgId: clean(context.orgId),
       branchId: clean(context.branchId || 'default') || 'default',
       views: [],
-      activeViewId: routeValue('statsView') || localStorage.getItem('fm_stats_view') || '',
-      range: storedRange(localStorage.getItem('fm_stats_range')),
+      activeViewId: routeValue('statsView') || recall('fm_stats_view') || '',
+      range: storedRange(recall('fm_stats_range')),
       widgetData: {},
       labels: { users: new Map(), templates: new Map() },
       schema: null,
@@ -642,13 +646,13 @@
 
     function savedChatOpen(){
       const saved = object(object(window.Portal?.currentUser?.identity?.preferences).assistant_open).stats;
-      return typeof saved === 'boolean' ? saved : localStorage.getItem('fm_stats_chat') !== '0';
+      return typeof saved === 'boolean' ? saved : recall('fm_stats_chat') !== '0';
     }
 
     // Only the person opening or closing it is remembered (the tour opening it is not), in their preferences.
     let chatSave = Promise.resolve();
     function rememberChatOpen(open){
-      localStorage.setItem('fm_stats_chat', open ? '1' : '0');
+      remember('fm_stats_chat', open ? '1' : '0');
       const identity = window.Portal?.currentUser?.identity;
       if (identity) identity.preferences = { ...(identity.preferences || {}), assistant_open: { ...object(identity.preferences?.assistant_open), stats: !!open } };
       const preferences = window.PlatformAPI?.preferences;
@@ -775,7 +779,7 @@
         if (periodMenu?.anchor === anchor) { closePeriodMenu(); return; }
         openPeriodMenu(anchor, { current: currentRange(), onPick: (key) => {
           state.range = key;
-          localStorage.setItem('fm_stats_range', state.range);
+          remember('fm_stats_range', state.range);
           renderRangeSelect(anchor);
           renderMain();
           loadWidgetData();
@@ -798,7 +802,7 @@
       closePeriodMenu();
       state.activeViewId = clean(id);
       state.range = '';
-      localStorage.setItem('fm_stats_view', state.activeViewId);
+      remember('fm_stats_view', state.activeViewId);
       try { host.setRoute && host.setRoute({ statsView: state.activeViewId }); } catch (_) {}
       renderShell();
       loadWidgetData();
@@ -883,7 +887,7 @@
         }
         closeModal();
         state.activeViewId = clean(object(created.view).id);
-        localStorage.setItem('fm_stats_view', state.activeViewId);
+        remember('fm_stats_view', state.activeViewId);
         try { host.setRoute && host.setRoute({ statsView: state.activeViewId }); } catch (_) {}
         await loadViews();
         renderShell();
