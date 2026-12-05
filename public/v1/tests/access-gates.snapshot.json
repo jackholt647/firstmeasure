@@ -52,10 +52,10 @@
       }
     },
     "tabs": {
-      "total": 60,
+      "total": 61,
       "by_surface": {
         "contact_modal": 3,
-        "portal_tab": 35,
+        "portal_tab": 36,
         "project_modal": 22
       }
     }
@@ -2927,6 +2927,7 @@
     "portal.crew_payouts": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["payroll.self_service_earnings"]},
     "portal.crew_receipts": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["crew.receipts"]},
     "portal.crew_schedule": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["apps.crew"]},
+    "portal.crew_timesheets": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["crew.time_clock"]},
     "portal.crm": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.crm"]},
     "portal.documents": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["platform.documents"]},
     "portal.equipment": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.equipment"]},

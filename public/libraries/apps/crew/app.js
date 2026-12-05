@@ -99,7 +99,8 @@
     .crew-co-lines{display:grid;gap:7px}.crew-co-line{display:grid;grid-template-columns:minmax(0,1fr) 82px 108px 34px;gap:7px;align-items:end;border:1px solid var(--crew-line);border-radius:12px;padding:9px}.crew-co-line .crew-field{min-width:0}
     .crew-earnings-breakdown{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:5px}.crew-earnings-breakdown span{font-size:9px;font-weight:900;color:var(--crew-muted)}.crew-earnings-note{border:1px solid #b2ddff;border-radius:13px;background:#eff8ff;color:#175cd3;padding:10px 12px;font-size:10px;font-weight:850;line-height:1.45}.crew-earning-kind{text-transform:capitalize}
     .crew-receipt-batch{display:grid;gap:7px;margin-top:12px}.crew-receipt-batch-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid var(--crew-line);border-radius:11px;background:#f8fafc;padding:9px}.crew-receipt-batch-item>i{width:28px;height:28px;border-radius:8px;background:#fff;color:#667085;display:grid;place-items:center}.crew-receipt-batch-item.ready>i{background:#ecfdf3;color:#067647}.crew-receipt-batch-item.error>i{background:#fef3f2;color:#b42318}.crew-receipt-batch-copy{min-width:0}.crew-receipt-batch-copy strong,.crew-receipt-batch-copy span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crew-receipt-batch-copy strong{font-size:11px}.crew-receipt-batch-copy span{margin-top:2px;color:var(--crew-muted);font-size:9px;font-weight:850}.crew-receipt-batch-item .crew-btn{min-height:32px;padding:0 9px;font-size:10px}
-    @media(max-width:720px){.crew-shell{padding:12px 10px calc(18px + env(safe-area-inset-bottom))}.crew-page,.crew-dashboard{gap:12px}.crew-card{border-radius:15px;padding:13px}.crew-project-tile{grid-template-columns:auto minmax(0,1fr);padding:12px}.crew-project-meta{grid-column:2;grid-row:2;justify-items:start;display:flex;align-items:center;gap:6px}.crew-project-copy strong{font-size:13px}.crew-clock{align-items:stretch;flex-wrap:wrap}.crew-clock-main{min-width:180px}.crew-clock-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.crew-clock-actions .crew-btn:only-child{grid-column:1/-1}.crew-summary-grid{grid-template-columns:1fr 1fr}.crew-summary:first-child{grid-column:1/-1}.crew-form-grid{grid-template-columns:1fr}.crew-field.wide{grid-column:auto}.crew-row.has-actions{align-items:flex-start;flex-wrap:wrap}.crew-row.has-actions .crew-row-copy{flex:1 1 180px}.crew-row.has-actions .crew-row-actions{width:100%;justify-content:flex-start}.crew-row.has-actions .crew-row-actions .crew-row-value{margin-right:auto;text-align:left}.crew-project-page{padding:10px}.crew-modal-back{padding:0}.crew-modal{width:100%;height:100dvh;max-height:none;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.crew-co-line{grid-template-columns:minmax(0,1fr) 72px}.crew-co-line .crew-field:nth-child(3){grid-column:1/-1}.crew-co-line>.crew-icon-btn{grid-column:2;grid-row:2}.crew-receipt-line{grid-template-columns:auto minmax(0,1fr)}.crew-receipt-line input[type=number]{grid-column:2}}
+    .cts-clock{position:static;backdrop-filter:none;background:#fff;box-shadow:0 8px 22px rgba(15,23,42,.08)}.cts-about{display:grid;gap:12px}.cts-who{display:flex;align-items:center;gap:11px}.cts-who>div{min-width:0;flex:1}.cts-who strong,.cts-who span{display:block}.cts-who strong{font-size:14px}.cts-who span{margin-top:2px;color:var(--crew-muted);font-size:11px;font-weight:750}.cts-avatar{width:40px;height:40px;border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-weight:1000;font-size:13px;flex:none}.cts-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cts-stat{border:1px solid var(--crew-line);border-radius:12px;padding:9px 10px;background:#f8fafc}.cts-stat span{display:block;color:var(--crew-muted);font-size:10px;font-weight:850}.cts-stat strong{display:block;margin-top:3px;font-size:16px;font-variant-numeric:tabular-nums}.cts-stat.warn strong{color:#b54708}.cts-stat.bad strong{color:#b42318}.cts-list{display:grid;gap:8px}.cts-shift{border:1px solid var(--crew-line);border-radius:13px;padding:10px 11px;display:grid;gap:6px;background:#fff}.cts-shift.rejected{border-color:#fecdca;background:#fffbfa}.cts-shift.active{border-color:#abefc6}.cts-shift-head{display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:10px}.cts-day strong,.cts-day span{display:block;text-align:center}.cts-day strong{font-size:12px}.cts-day span{color:var(--crew-muted);font-size:10px;font-weight:800}.cts-shift-copy{min-width:0}.cts-shift-copy strong{display:block;font-size:13px;font-variant-numeric:tabular-nums}.cts-shift-copy span{display:block;color:var(--crew-muted);font-size:11px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cts-shift-end{display:grid;justify-items:end;gap:4px}.cts-shift-end strong{font-size:13px;font-variant-numeric:tabular-nums}.cts-pill{font-size:10px}.cts-pill.approved{background:#ecfdf3;color:#067647}.cts-pill.pending{background:#fffaeb;color:#b54708}.cts-pill.rejected{background:#fef3f2;color:#b42318}.cts-pill.active{background:#ecfdf3;color:#067647}.cts-pill i{margin-right:4px}.cts-breaks,.cts-note{margin-left:56px;color:#475467;font-size:11px;font-weight:750;display:flex;gap:6px;align-items:baseline}.cts-breaks.muted{color:var(--crew-muted)}.cts-note.bad{color:#b42318}.cts-actions{margin-left:56px;display:flex;flex-wrap:wrap;gap:6px}.cts-actions .crew-btn{min-height:32px;font-size:11px}.cts-more{display:flex;justify-content:center}
+    @media(max-width:720px){.crew-shell{padding:12px 10px calc(18px + env(safe-area-inset-bottom))}.crew-page,.crew-dashboard{gap:12px}.crew-card{border-radius:15px;padding:13px}.crew-project-tile{grid-template-columns:auto minmax(0,1fr);padding:12px}.crew-project-meta{grid-column:2;grid-row:2;justify-items:start;display:flex;align-items:center;gap:6px}.crew-project-copy strong{font-size:13px}.crew-clock{align-items:stretch;flex-wrap:wrap}.crew-clock-main{min-width:180px}.crew-clock-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.crew-clock-actions .crew-btn:only-child{grid-column:1/-1}.crew-summary-grid{grid-template-columns:1fr 1fr}.crew-summary:first-child{grid-column:1/-1}.crew-form-grid{grid-template-columns:1fr}.crew-field.wide{grid-column:auto}.crew-row.has-actions{align-items:flex-start;flex-wrap:wrap}.crew-row.has-actions .crew-row-copy{flex:1 1 180px}.crew-row.has-actions .crew-row-actions{width:100%;justify-content:flex-start}.crew-row.has-actions .crew-row-actions .crew-row-value{margin-right:auto;text-align:left}.crew-project-page{padding:10px}.crew-modal-back{padding:0}.crew-modal{width:100%;height:100dvh;max-height:none;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.crew-co-line{grid-template-columns:minmax(0,1fr) 72px}.crew-co-line .crew-field:nth-child(3){grid-column:1/-1}.crew-co-line>.crew-icon-btn{grid-column:2;grid-row:2}.crew-receipt-line{grid-template-columns:auto minmax(0,1fr)}.crew-receipt-line input[type=number]{grid-column:2}.cts-stats{grid-template-columns:1fr 1fr}.cts-stat:first-child{grid-column:1/-1}.cts-breaks,.cts-note,.cts-actions{margin-left:0}}
   `;
   Portal.util?.injectCSS?.('crew_apps', css);
 
@@ -507,12 +508,159 @@
     return window.FirstMateScheduling.mountCrew(root, { openProject:(project) => openProject(project) });
   }
 
+  // ---- My timesheets (portal.crew_timesheets, docs/architecture/timesheets.md "My timesheets"): the signed-in person's
+  // own shifts, for whoever clocks in from Today. Hours, breaks and approvals only: no pay or rates. The clock is the same
+  // one Today and the New button use (CrewAPI.me.clock, fm:crew:time-updated); history is /timesheets/me, which needs
+  // only the time clock. Other libraries add buttons to a shift (the journey map) with FirstMateCrewTimesheets.extend.
+  const crewTimesheetActions = [];
+  window.FirstMateCrewTimesheets = {
+    extend(extension = {}){ if (typeof extension.rowActions === 'function') crewTimesheetActions.push(extension.rowActions); window.dispatchEvent(new CustomEvent('fm:crew:timesheets-extended')); }
+  };
+  const ctsText = (key, fallback, values) => globalThis.PlatformLanguage?.text?.('crew', key, fallback, values) ?? fallback.replace(/\{(\w+)\}/g, (_, name) => String(values?.[name] ?? ''));
+  const mondayKey = (dateKey) => { const date = dateValue(dateKey) || new Date(); const offset = (date.getDay() + 6) % 7; date.setDate(date.getDate() - offset); return localDateKey(date); };
+  function shiftBreaks(shift = {}){
+    const events = Array.isArray(shift.events) ? shift.events : [];
+    const out = [];
+    let open = null;
+    for (const event of events.map(obj).sort((a, b) => clean(a.occurred_at).localeCompare(clean(b.occurred_at)))) {
+      const action = clean(event.action || event.type);
+      if (action === 'break_start') open = clean(event.occurred_at);
+      else if (action === 'break_end' && open) { out.push({ from:open, to:clean(event.occurred_at) }); open = null; }
+    }
+    if (open) out.push({ from:open, to:'' });
+    return out;
+  }
+  function mountCrewTimesheets(root, context = {}){
+    let destroyed = false, timer = null;
+    let clock = {}, projects = [], shifts = [], error = '', loading = true, busy = false;
+    let from = addLocalDays(mondayKey(nowDate()), -21);
+    const person = clean(Portal.currentUser?.name || window.__APP?.userName || window.__APP?.user?.name);
+    const status = (shift) => clean(shift.status) === 'active' ? 'active' : clean(shift.approval_status) || 'pending';
+    const pill = (shift) => ({
+      active:`<span class="crew-pill cts-pill active">${esc(ctsText('cts_on_clock', 'On the clock'))}</span>`,
+      pending:`<span class="crew-pill cts-pill pending">${esc(ctsText('cts_needs_approval', 'Needs approval'))}</span>`,
+      approved:`<span class="crew-pill cts-pill approved"><i class="fas fa-check"></i>${esc(ctsText('cts_approved', 'Approved'))}</span>`,
+      rejected:`<span class="crew-pill cts-pill rejected">${esc(ctsText('cts_rejected', 'Sent back'))}</span>`
+    })[status(shift)] || '';
+    const clockActive = () => { const s = clean(clock.status).toLowerCase(); return clock.active === true || ['active','clocked_in','working','on_break','break'].includes(s); };
+    const clockOnBreak = () => ['on_break','break'].includes(clean(clock.status).toLowerCase()) || clock.on_break === true || !!clock.active_break || !!clock.active_break_started_at;
+    const clockHtml = () => {
+      const active = clockActive(), onBreak = active && clockOnBreak();
+      const since = timeText(first(clock.clock_in_at, clock.clocked_in_at, clock.started_at));
+      const choices = projects.filter((item) => !projectFields(item).overdue);
+      const picker = !active && choices.length > 1 ? `<select class="crew-btn" data-cts-project aria-label="${esc(ctsText('cts_project', 'Project for this shift'))}"><option value="">${esc(ctsText('cts_general', 'General labor'))}</option>${choices.map((item) => { const f = projectFields(item); return `<option value="${esc(f.id)}">${esc(f.title)}</option>`; }).join('')}</select>` : '';
+      const title = !active ? ctsText('cts_off_clock', 'Not clocked in') : onBreak ? ctsText('cts_on_break', 'On break') : ctsText('cts_on_clock_since', 'On the clock since {time}', { time:since });
+      const sub = !active ? ctsText('cts_off_clock_sub', 'Clock in when you start work.') : onBreak ? ctsText('cts_break_since', 'Break started {time}', { time:timeText(clock.active_break_started_at || obj(clock.active_break).started_at) }) : ctsText('cts_worked_so_far', 'Worked so far today, breaks left out');
+      return `<section class="crew-clock cts-clock" aria-live="polite"><div class="crew-clock-main">${active ? `<span class="crew-clock-dot ${onBreak ? 'break' : ''}"></span>` : '<span class="crew-project-icon" style="width:38px;height:38px"><i class="fas fa-clock"></i></span>'}<div class="crew-clock-copy"><strong>${esc(title)}</strong><span>${esc(sub)}</span></div></div>${active ? `<div class="crew-clock-time" data-cts-elapsed>${esc(durationText(activeShiftSeconds(clock)))}</div>` : ''}<div class="crew-clock-actions">${picker}${active
+        ? `<button class="crew-btn" type="button" data-cts-clock="${onBreak ? 'break_end' : 'break_start'}" ${busy ? 'disabled' : ''}><i class="fas ${onBreak ? 'fa-play' : 'fa-mug-hot'}"></i>${esc(onBreak ? ctsText('cts_end_break', 'End break') : ctsText('cts_start_break', 'Start break'))}</button><button class="crew-btn danger" type="button" data-cts-clock="clock_out" ${busy ? 'disabled' : ''}><i class="fas fa-right-from-bracket"></i>${esc(ctsText('cts_clock_out', 'Clock out'))}</button>`
+        : `<button class="crew-btn primary" type="button" data-cts-clock="clock_in" ${busy ? 'disabled' : ''}><i class="fas fa-play"></i>${esc(ctsText('cts_clock_in', 'Clock in'))}</button>`}</div></section>`;
+    };
+    const closed = (shift) => clean(shift.status) === 'closed';
+    const aboutHtml = () => {
+      const thisWeek = mondayKey(nowDate());
+      const weekSeconds = shifts.filter((shift) => closed(shift) && mondayKey(localDateKey(dateValue(shift.clocked_in_at) || new Date())) === thisWeek).reduce((sum, shift) => sum + Number(shift.worked_seconds || 0), 0) + (clockActive() ? activeShiftSeconds(clock) : 0);
+      const waiting = shifts.filter((shift) => closed(shift) && status(shift) === 'pending').length;
+      const sentBack = shifts.filter((shift) => status(shift) === 'rejected').length;
+      const payTab = window.PlatformAPI?.appFlags?.has?.('payroll', 'self_service_earnings') === true && (Portal.tabs?.list?.() || []).some?.((tab) => clean(tab?.id || tab) === 'crew_payouts');
+      const stat = (label, value, tone = '') => `<div class="cts-stat ${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+      return `<section class="crew-card cts-about"><div class="cts-who"><span class="cts-avatar" aria-hidden="true">${esc((person || '?').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase())}</span><div><strong>${esc(person || ctsText('cts_you', 'You'))}</strong><span>${esc(ctsText('cts_about_sub', 'Your shifts, breaks and approvals. A manager approves each shift.'))}</span></div>${payTab ? `<button type="button" class="crew-btn ghost" data-cts-pay><i class="fas fa-wallet"></i>${esc(ctsText('cts_my_pay', 'My pay'))}</button>` : ''}</div>
+        <div class="cts-stats">${stat(ctsText('cts_this_week', 'This week'), durationText(weekSeconds))}${stat(ctsText('cts_waiting', 'Waiting for approval'), String(waiting), waiting ? 'warn' : '')}${stat(ctsText('cts_sent_back', 'Sent back'), String(sentBack), sentBack ? 'bad' : '')}</div></section>`;
+    };
+    const rowHtml = (shift) => {
+      const breaks = shiftBreaks(shift);
+      const actions = crewTimesheetActions.flatMap((list) => { try { return (list(shift) || []).filter((action) => clean(action?.id) && clean(action?.label)); } catch (_) { return []; } });
+      const project = clean(obj(shift.project).title);
+      const day = dateValue(shift.clocked_in_at);
+      return `<div class="cts-shift ${status(shift)}" data-cts-shift="${esc(shift.id)}"><div class="cts-shift-head"><div class="cts-day"><strong>${esc(day ? day.toLocaleDateString([], { weekday:'short' }) : '')}</strong><span>${esc(day ? day.toLocaleDateString([], { month:'short', day:'numeric' }) : '')}</span></div><div class="cts-shift-copy"><strong>${esc(`${timeText(shift.clocked_in_at)} – ${closed(shift) ? timeText(shift.clocked_out_at) : ctsText('cts_now', 'now')}`)}</strong><span>${esc(project || ctsText('cts_general', 'General labor'))}</span></div><div class="cts-shift-end"><strong>${esc(closed(shift) ? durationText(shift.worked_seconds) : '—')}</strong>${pill(shift)}</div></div>
+        ${breaks.length ? `<div class="cts-breaks"><i class="fas fa-mug-hot" aria-hidden="true"></i>${breaks.map((item) => esc(`${timeText(item.from)}–${item.to ? timeText(item.to) : ctsText('cts_now', 'now')}${item.to ? ` (${durationText((Date.parse(item.to) - Date.parse(item.from)) / 1000)})` : ''}`)).join(', ')}</div>` : (closed(shift) ? `<div class="cts-breaks muted">${esc(ctsText('cts_no_break', 'No break'))}</div>` : '')}
+        ${shift.corrected ? `<div class="cts-note"><i class="fas fa-pen" aria-hidden="true"></i>${esc(ctsText('cts_corrected', 'A manager changed the times.'))}</div>` : ''}
+        ${clean(shift.manager_note) ? `<div class="cts-note ${status(shift) === 'rejected' ? 'bad' : ''}"><i class="fas fa-comment" aria-hidden="true"></i>${esc(clean(shift.manager_note))}</div>` : ''}
+        ${actions.length ? `<div class="cts-actions">${actions.map((action) => `<button type="button" class="crew-btn" data-cts-action="${esc(action.id)}">${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(action.label)}</button>`).join('')}</div>` : ''}</div>`;
+    };
+    const historyHtml = () => {
+      if (loading && !shifts.length) return stateHtml('loading', ctsText('cts_loading', 'Loading your timesheets'));
+      if (error && !shifts.length) return stateHtml('error', error);
+      const weeks = new Map();
+      for (const shift of [...shifts].sort((a, b) => clean(b.clocked_in_at).localeCompare(clean(a.clocked_in_at)))) {
+        const key = mondayKey(localDateKey(dateValue(shift.clocked_in_at) || new Date()));
+        if (!weeks.has(key)) weeks.set(key, []);
+        weeks.get(key).push(shift);
+      }
+      const body = [...weeks.entries()].map(([monday, list]) => {
+        const total = list.filter(closed).reduce((sum, shift) => sum + Number(shift.worked_seconds || 0), 0);
+        const label = monday === mondayKey(nowDate()) ? ctsText('cts_week_this', 'This week') : monday === addLocalDays(mondayKey(nowDate()), -7) ? ctsText('cts_week_last', 'Last week') : ctsText('cts_week_of', 'Week of {date}', { date:(dateValue(monday) || new Date()).toLocaleDateString([], { month:'short', day:'numeric' }) });
+        return `<section class="crew-card cts-week"><div class="crew-card-title"><h3>${esc(label)}</h3><small>${esc(ctsText('cts_week_total', '{hours} worked', { hours:durationText(total) }))}</small></div><div class="cts-list">${list.map(rowHtml).join('')}</div></section>`;
+      }).join('');
+      return `${body || stateHtml('empty', ctsText('cts_none', 'No shifts in these weeks.'))}<div class="cts-more"><button type="button" class="crew-btn ghost" data-cts-earlier><i class="fas fa-clock-rotate-left"></i>${esc(ctsText('cts_earlier', 'Show earlier weeks'))}</button></div>`;
+    };
+    const render = () => {
+      if (destroyed) return;
+      root.innerHTML = `<div class="crew-shell"><div class="crew-page"><div class="crew-head"><div><div class="crew-eyebrow">${esc(ctsText('cts_eyebrow', 'Time clock'))}</div><h1 class="crew-title">${esc(ctsText('cts_title', 'My timesheets'))}</h1></div></div>${clockHtml()}${aboutHtml()}${historyHtml()}</div></div>`;
+    };
+    const loadHistory = async () => {
+      try {
+        const result = await window.PayrollAPI.timesheets.mine(orgId(context), { from, through:nowDate(), limit:500 });
+        if (destroyed) return;
+        shifts = responseRows(result, 'timesheets');
+        error = '';
+      } catch (failure) { error = statusError(failure, ctsText('cts_load_failed', 'Your timesheets could not be loaded.')); }
+      loading = false;
+      render();
+    };
+    const loadClock = async () => {
+      const [state, dashboard] = await Promise.all([
+        window.CrewAPI?.me?.timeClock?.(orgId(context)).catch(() => null),
+        window.CrewAPI?.me?.dashboard?.(orgId(context), nowDate()).catch(() => null)
+      ]);
+      if (destroyed) return;
+      if (state) clock = clockState(state);
+      projects = responseRows(dashboard, 'projects', 'assignments', 'items');
+      render();
+    };
+    const onClick = async (event) => {
+      const clockButton = event.target.closest('[data-cts-clock]');
+      if (clockButton) {
+        const action = clockButton.dataset.ctsClock;
+        busy = true; render();
+        try {
+          const choice = clean(root.querySelector('[data-cts-project]')?.value);
+          const only = projects.filter((item) => !projectFields(item).overdue);
+          const result = await window.CrewAPI.me.clock(orgId(context), action, { projectId:clean(obj(clock.metadata).project_id) || choice || (only.length === 1 ? projectFields(only[0]).id : ''), source:'timesheets' });
+          if (action === 'clock_out') shiftSummaryModal(result);
+        } catch (failure) { showToast(ctsText('cts_eyebrow', 'Time clock'), statusError(failure, 'Could not update your shift.'), false); }
+        busy = false; render();
+        return;
+      }
+      if (event.target.closest('[data-cts-earlier]')) { from = addLocalDays(from, -28); loading = true; render(); await loadHistory(); return; }
+      if (event.target.closest('[data-cts-pay]')) { window.Portal?.navigation?.navigate?.({ tab:'crew_payouts' }, { source:'crew_timesheets' }); return; }
+      const actionButton = event.target.closest('[data-cts-action]');
+      if (actionButton) {
+        const shift = shifts.find((row) => clean(row.id) === clean(actionButton.closest('[data-cts-shift]')?.dataset.ctsShift));
+        const action = shift ? crewTimesheetActions.flatMap((list) => { try { return list(shift) || []; } catch (_) { return []; } }).find((item) => item.id === actionButton.dataset.ctsAction) : null;
+        if (action && typeof action.run === 'function') { try { await action.run(shift, { orgId:orgId(context), anchor:actionButton }); } catch (failure) { showToast(ctsText('cts_title', 'My timesheets'), statusError(failure, 'That did not work.'), false); } }
+      }
+    };
+    // Clocking here, on Today or from the New button: every view follows, and the history picks up the shift.
+    const onTimeUpdated = (event) => { if (destroyed) return; clock = clockState(event.detail); render(); void loadHistory(); };
+    const onExtended = () => render();
+    const tick = () => { const node = root.querySelector('[data-cts-elapsed]'); if (!node) return; const text = durationText(activeShiftSeconds(clock)); if (node.textContent !== text) node.textContent = text; };
+    root.addEventListener('click', onClick);
+    window.addEventListener('fm:crew:time-updated', onTimeUpdated);
+    window.addEventListener('fm:crew:timesheets-extended', onExtended);
+    timer = window.PlatformAttention?.every?.(1000, tick) || null;
+    render();
+    void loadClock();
+    void loadHistory();
+    return { destroy(){ destroyed = true; timer?.stop?.(); root.removeEventListener('click', onClick); window.removeEventListener('fm:crew:time-updated', onTimeUpdated); window.removeEventListener('fm:crew:timesheets-extended', onExtended); root.innerHTML = ''; } };
+  }
+
   // Who sees these apps, and on which devices, is App experience (docs/architecture/app-experience.md).
   function registerPortal(definition){
     Portal.apps?.registerPortalApp?.(definition);
   }
   registerPortal({ id:'portal.crew_overview', tabId:'crew_overview', title:(globalThis.PlatformLanguage?.text("crew","m_23929ba4ba84dd","Today") ?? "Today"), icon:'fa-house', order:1, defaultHome:true, mount:mountCrewOverview });
   registerPortal({ id:'portal.crew_receipts', tabId:'crew_receipts', title:(globalThis.PlatformLanguage?.text("crew","m_fc54001a0cc000","Receipts") ?? "Receipts"), icon:'fa-receipt', order:12, mount:mountCrewReceipts });
+  registerPortal({ id:'portal.crew_timesheets', tabId:'crew_timesheets', title:(globalThis.PlatformLanguage?.text("crew","cts_tab","Timesheets") ?? "Timesheets"), icon:'fa-business-time', order:13, mount:mountCrewTimesheets });
   registerPortal({ id:'portal.crew_payouts', tabId:'crew_payouts', title:(globalThis.PlatformLanguage?.text("crew","m_685ff0ff145929","Earnings") ?? "Earnings"), icon:'fa-wallet', order:14, mount:mountCrewPayouts });
   registerPortal({ id:'portal.crew_schedule', tabId:'crew_schedule', title:(globalThis.PlatformLanguage?.text("crew","m_fc05a804bd034c","Schedule") ?? "Schedule"), icon:'fa-calendar-days', order:18, fullBleed:true, params:{ mode:'crew', crewMode:true, assignedOnly:true }, mount:mountCrewSchedule, onShow:() => window.FirstMateScheduling?.showCrew?.() });
 
