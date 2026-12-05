@@ -33,6 +33,9 @@ for itself.
   (`portal.timesheets`) or Payroll's sub-tab, decided by the organization's
   switches, not by a second copy of the screen ([timesheets](timesheets.md)).
 - `default_visible`: what a person whose layers say nothing gets.
+- `default_visible_with: { app, option }` (optional): instead of a fixed default, the app is shown on a device
+  exactly when `app` is shown there with its option `option` on, wherever no layer decides it
+  (`followVisibility` in `workforce/access.ts`). My timesheets follows Today's time clock this way.
 - `options`: settings of the app that are not permissions, such as Today's
   time clock (`time_clock`, passed to the app as `time_clock_enabled`). Overview
   and Reports have a "Project window tab" option (`tab`, passed as

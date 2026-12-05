@@ -108,11 +108,35 @@ the top of `apps/payroll/app.js`):
 Extending is not a way to change who may see or do something: a library's
 action is checked on the server like any other.
 
+## My timesheets (crew)
+
+`portal.crew_timesheets` is the signed-in person's own view, registered by
+`apps/crew/app.js` (`mountCrewTimesheets`) and built for a phone: a clock card
+(clock in and out, start and end a break, "On the clock since 7:02", "On
+break") using the same `CrewAPI.me.clock` calls as Today, a short card about
+the person (hours this week, shifts waiting for approval or sent back), and
+their shifts by week with in and out times, breaks (read from the shift's
+events), hours, approved / needs approval / rejected, and the manager's note.
+History is `GET /timesheets/me` (`PayrollAPI.timesheets.mine`), which needs
+only `crew.time_clock` and Today's time clock, not Payroll. It shows no pay; a
+*My pay* button appears only for someone who also has self-service earnings.
+
+Nobody turns it on: its registry entry has `default_visible_with: { app:
+"portal.crew_overview", option: "time_clock" }`, so on every device where no
+role or person decides it, it is shown exactly when Today is shown with its
+time clock on ([app experience](app-experience.md)). A role or the person can
+still hide it like any app.
+
+Other libraries add buttons to a shift with
+`window.FirstMateCrewTimesheets.extend({ rowActions(shift) })` returning
+`[{ id, label, icon, run(shift, { orgId, anchor }) }]` (say, a journey map of
+that shift). It only ever holds the person's own shifts.
+
 ## Tests
 
 `public/v1/tests/pay-kinds.test.ts` covers the commission and piece-rate
 switches. `public/v1/tests/timesheets-app.test.ts` runs the Timesheets-only setup end to
 end (list, rate, schedule, approve, mark paid, a correction, an unresolved
-rate, and each gate closing). Run it with `tests/app-experience.test.ts`,
-`tests/access-gates.test.ts`, `tests/pay-rules.test.ts` and
+rate, and each gate closing). Run it with `tests/app-experience.test.ts` (its *My timesheets* test covers
+who sees the crew view), `tests/access-gates.test.ts`, `tests/pay-rules.test.ts` and
 `tests/pay-sources.test.ts` for changes here.

@@ -41,6 +41,12 @@ export type AppDefinition = {
   devices: DeviceId[];
   /** Shown to a person whose roles, groups, departments and own settings say nothing. */
   default_visible: boolean;
+  /**
+   * Instead of a fixed default, follow another app's option for the same person and device: shown wherever that app
+   * is shown with the option on (My timesheets follows Today's time clock). Anything a role, group, department or the
+   * person says about this app still wins.
+   */
+  default_visible_with?: { app: string; option: string };
   /** The organization switch this app belongs to; any one being on is enough. */
   capabilities: string[];
   options: AppOptionDefinition[];
@@ -158,6 +164,12 @@ const APP_SOURCE: AppSource[] = [
     default_params: { mode: "crew", assignment_scope: "mine", can_upload: false, can_request_reimbursement: false },
     parameter_permissions: { can_upload: CREW_PERMISSION_KEYS.receipts_upload, can_request_reimbursement: CREW_PERMISSION_KEYS.reimbursements_request },
     layout: PORTAL_LAYOUT
+  }),
+  // Whoever clocks in from Today has their own timesheets, with no separate switch; it shows hours and approvals only
+  // (docs/architecture/timesheets.md, "My timesheets").
+  tab("portal.crew_timesheets", "Timesheets", "fa-business-time", 35, {
+    description: "Your own shifts: clock in and out, breaks, hours, and whether each was approved.", capabilities: ["crew.time_clock"], default_visible: false,
+    default_visible_with: { app: "portal.crew_overview", option: "time_clock" }, layout: PORTAL_LAYOUT
   }),
   tab("portal.crew_payouts", "Earnings", "fa-wallet", 40, {
     terminology_key: "earnings.crew_portal_tab", description: "Your owed, projected and paid earnings by project.", capabilities: ["payroll.self_service_earnings"], default_visible: false,
