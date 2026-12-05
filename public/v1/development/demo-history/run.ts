@@ -98,6 +98,8 @@ export async function generateDemoHistory(ctx: PlatformAuthContext, input: Histo
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
   // The time clock last, over the jobs just written: about three weeks of shifts for Timesheets, then their pay.
   if (!input.repair) await run.step('timesheets', () => run.timesheets(plans));
+  // Where those shifts went, for Timesheets › Map (tracking.ts), where Location Tracking is on.
+  if (!input.repair) await run.step('tracking', () => run.tracking(plans));
   // No project keeps a report link to an order that was never made (a copy that failed in an earlier run or version).
   await run.step('reports.repair', () => onRealClock(() => reports.repairLinks()));
   return { created, skipped, plan: summary, timings_ms: run.timings, step_counts: run.counts, failures: run.failures, adapters: { company: company.real, reports: reports.real, payments: payments.real }, seconds: Math.round((realTime() - started) / 100) / 10 };
@@ -983,6 +985,18 @@ Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due $
     if (!(await isCapabilityEnabled(this.org, 'crew.time_clock').catch(() => false))) return null;
     const { writeDemoTimesheets } = await import('./timesheets.js');
     return writeDemoTimesheets({ ctx: this.ctx, now: this.now, zone: await this.timezone(), plans, company: this.company,
+      projectId: (key) => demoProjectId(this.org, key, this.legacyIds), step: (name, run) => this.step(name, run) });
+  }
+
+  /**
+   * The phone's breadcrumbs for the shifts just written, so Timesheets › Map shows each group's days (tracking.ts).
+   * Only where the organization's Location Tracking switch is on.
+   */
+  async tracking(plans: ProjectPlan[]) {
+    const { isCapabilityEnabled } = await import('../../platform/capabilities.js');
+    if (!(await isCapabilityEnabled(this.org, 'crew.location_tracking').catch(() => false))) return null;
+    const { writeDemoTracking } = await import('./tracking.js');
+    return writeDemoTracking({ org: this.org, now: this.now, plans, company: this.company,
       projectId: (key) => demoProjectId(this.org, key, this.legacyIds), step: (name, run) => this.step(name, run) });
   }
 
