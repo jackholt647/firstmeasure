@@ -77,7 +77,7 @@ export async function allowedSubjects(ctx: PlatformAuthContext, subjectsValue: u
       ? (await Promise.all(projectIds.map(id => readDocument(ctx.orgId, "projects", id).catch(() => null)))).filter(Boolean)
       : (await listDocuments(ctx.orgId, "projects")).filter(document => projectIds.includes(document.id));
     for (const document of documents) {
-      const project = { id: document!.id, ...object(document!.data) };
+      const project: JsonObject = { id: document!.id, ...object(document!.data) };
       if (!text(project.merged_into) && access.project(project)) projects.set(document!.id, project);
     }
   }
