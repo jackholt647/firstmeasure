@@ -98,6 +98,63 @@ test('the cache falls back to the email when the session has no platform user id
   assert.equal(other.store.get('project_email'), null);
 });
 
+// GP-526: the browser's storage (about 5 MB for the site) filled with this cache, and every other save on the site failed
+// (a Stats view switch). Where projects are on the server the browser keeps a bounded copy and drops other accounts'.
+test('with projects on the server the browser keeps a bounded copy while the page keeps them all', () => {
+  const shared = browser();
+  const page = loadStore(shared, { userOrgId: 'org_big', userId: 'user_big' });
+  page.window.Portal.platformExpandedAccess = () => true;
+  const bulky = 'x'.repeat(20000);
+  for (let index = 0; index < 60; index += 1) page.store.cache({ ...project(`project_${index}`, `${index} Long Road`, 'Customer'), notes_blob: bulky });
+  const persisted = shared.local.get('fm_platform_project_store_v1:org_big:user_big');
+  assert.ok(persisted.length <= 400000, `the browser copy stays bounded (${persisted.length} characters)`);
+  assert.ok(persisted.startsWith('{"cache_only":true'), 'the copy says it is only a cache');
+  assert.equal(page.store.cachedIds().length, 60, 'the page still has every project');
+  assert.equal(page.store.get('project_0')?.address, '0 Long Road');
+  const reloaded = loadStore(shared, { userOrgId: 'org_big', userId: 'user_big' });
+  const kept = reloaded.store.cachedIds();
+  assert.ok(kept.length > 0 && kept.length < 60);
+  assert.ok(kept.includes('project_59'), 'the most recently cached project is kept');
+});
+
+test('drafts kept only in this browser are never trimmed', () => {
+  const shared = browser();
+  const page = loadStore(shared, { userOrgId: 'org_drafts', userId: 'user_drafts' });
+  const bulky = 'x'.repeat(20000);
+  for (let index = 0; index < 30; index += 1) page.store.cache({ ...project(`draft_${index}`, `${index} Draft Lane`, 'Customer'), notes_blob: bulky });
+  const reloaded = loadStore(shared, { userOrgId: 'org_drafts', userId: 'user_drafts' });
+  assert.equal(reloaded.store.cachedIds().length, 30);
+});
+
+test('other accounts\' caches and pre-GP-526 whole-list caches are dropped; other accounts\' drafts are kept', () => {
+  const owner = (org, user, extra = {}) => ({ ...extra, version: 1, org_id: org, user_id: user, projects: {}, measurementIndex: {} });
+  const shared = browser(new Map([
+    ['fm_platform_project_store_v1:org_a:user_a', JSON.stringify(owner('org_a', 'user_a', { cache_only: true }))],
+    ['fm_platform_project_store_v1:org_b:user_b', JSON.stringify({ ...owner('org_b', 'user_b'), projects: { p: { blob: 'x'.repeat(1100000) } } })],
+    ['fm_platform_project_store_v1:org_c:user_c', JSON.stringify({ ...owner('org_c', 'user_c'), projects: { draft: project('draft', '7 Draft Road', 'Drafty') } })],
+    ['fm_platform_project_store_v1:org_me:user_me', JSON.stringify(owner('org_me', 'user_me', { cache_only: true }))],
+    ['fm_stats_view', 'view_1']
+  ]));
+  loadStore(shared, { userOrgId: 'org_me', userId: 'user_me' });
+  assert.deepEqual([...shared.local.keys()].sort(), ['fm_platform_project_store_v1:org_c:user_c', 'fm_platform_project_store_v1:org_me:user_me', 'fm_stats_view']);
+});
+
+test('a full browser storage never makes caching a project fail', () => {
+  const shared = browser(new Map([['fm_platform_project_store_v1:org_other:user_other', JSON.stringify({ cache_only: true, version: 1, org_id: 'org_other', user_id: 'user_other', projects: {}, measurementIndex: {} })]]));
+  const page = loadStore(shared, { userOrgId: 'org_full', userId: 'user_full' });
+  page.window.Portal.platformExpandedAccess = () => true;
+  shared.localStorage.setItem = () => { const error = new Error('exceeded the quota'); error.name = 'QuotaExceededError'; throw error; };
+  const cached = page.store.cache(project('project_full', '8 Full Street', 'Full'));
+  assert.equal(cached.address, '8 Full Street');
+  assert.equal(page.store.get('project_full')?.address, '8 Full Street', 'the page keeps it in memory');
+});
+
+test('Stats never lets a refused browser save break a view switch (GP-526)', async () => {
+  const stats = await readFile(new URL('../../libraries/apps/stats/app.js', import.meta.url), 'utf8');
+  const bare = stats.split('\n').filter((line) => /localStorage\.(setItem|getItem)/.test(line) && !/function (recall|remember)/.test(line));
+  assert.deepEqual(bare, [], 'Stats reads and writes the browser\'s storage only through recall/remember');
+});
+
 function readPendingFrom(app, stored, memory = null) {
   const start = billing.indexOf('  function readPending(');
   const end = billing.indexOf('\n  function ', start + 1);

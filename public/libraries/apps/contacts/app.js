@@ -743,7 +743,7 @@
     });
     state.root?.querySelector('#ctSort')?.addEventListener('change', (event) => {
       state.sort = event.target.value || 'name';
-      localStorage.setItem(LS_SORT_KEY, state.sort);
+      try { localStorage.setItem(LS_SORT_KEY, state.sort); } catch (_) {}
       render();
       keepManageOpen();
     });
@@ -848,7 +848,7 @@
 
   function setView(view){
     state.view = view === 'list' ? 'list' : 'tiles';
-    localStorage.setItem(LS_VIEW_KEY, state.view);
+    try { localStorage.setItem(LS_VIEW_KEY, state.view); } catch (_) {}
     if (!window.Portal?.navigation?.applying) window.Portal?.navigation?.replace?.({ contactView:state.view }, { source:'contacts-view', ownedKeys:['contactView'] });
     render();
   }
@@ -959,7 +959,7 @@
   function restoreContactRoute(){
     const route = window.Portal?.navigation?.read?.() || window.Portal?.routeState?.get?.() || {};
     const routedView = route.contactView === 'tiles' ? 'tiles' : route.contactView === 'list' ? 'list' : '';
-    if (routedView && routedView !== state.view) { state.view = routedView; localStorage.setItem(LS_VIEW_KEY, state.view); render(); }
+    if (routedView && routedView !== state.view) { state.view = routedView; try { localStorage.setItem(LS_VIEW_KEY, state.view); } catch (_) {} render(); }
     const contactId = cleanText(route.contact);
     if (!contactId) {
       if (window.Portal?.modules?.contacts && document.getElementById('fmContactOverlay')?.classList.contains('active')) {
