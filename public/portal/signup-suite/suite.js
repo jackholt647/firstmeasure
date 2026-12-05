@@ -1442,8 +1442,35 @@
     // Report copies and job photos are the steps a repair retries (development/demo-history repairableFailures).
     function repairable(h) { return ['report', 'complete', 'photos.samples'].reduce((n, k) => n + (Number(h.failures && h.failures[k] && h.failures[k].count) || 0), 0); }
 
+    // A copy of the master: rows written of the rows planned, then its files (platform/org-copy CopyProgress). Rows
+    // are most of the time, files the rest; a copy still planning has no progress yet.
+    function copyPercent(p) {
+        if (!p) return 0;
+        if (p.phase === 'rows') return p.rows_total ? Math.floor((p.rows_done / p.rows_total) * 90) : 0;
+        if (p.phase === 'ledger') return 90;
+        if (p.phase === 'files') return 90 + (p.files_total ? Math.floor((p.files_done / p.files_total) * 9) : 9);
+        return p.phase === 'complete' ? 100 : 99;
+    }
+
+    function copyLine(p) {
+        if (!p) return 'Planning the copy…';
+        const n = (value) => Number(value || 0).toLocaleString();
+        if (p.phase === 'rows') return `Copying ${String(p.table || '').replace(/_/g, ' ')} ${n(p.table_done)} / ${n(p.table_total)} · ${copyPercent(p)}%`;
+        if (p.phase === 'ledger') return `Copying the signing ledger · ${copyPercent(p)}%`;
+        if (p.phase === 'files') return `Copying files ${n(p.files_done)} / ${n(p.files_total)} · ${copyPercent(p)}%`;
+        return 'Finishing the copy · 99%';
+    }
+
+    const copying = (h) => !!(h && h.status === 'idle' && h.setup && h.setup.copy && h.setup.status !== 'complete');
+
     function historyText(h) {
         if (!h) return { line: 'Checking sample data…', tone: '' };
+        if (copying(h)) {
+            const p = h.setup.progress;
+            if (h.setup.status === 'running') return { line: copyLine(p), tone: 'running', hint: 'A restart doesn’t lose it: the copy continues where it was.' };
+            if (h.setup.status === 'stopped') return { line: `Copy stopped at ${copyPercent(p)}%`, tone: 'warn', hint: 'Resume continues it where it stopped.' };
+            if (h.setup.status === 'failed') return { line: 'Copy failed', tone: 'failed', hint: h.setup.error || '' };
+        }
         // The launch's setup (the demo company) runs before the history starts.
         if (h.status === 'idle' && h.setup && h.setup.status === 'running') return { line: 'Setting up the company…', tone: 'running', hint: 'The sample data starts after it. Don’t edit the organization yet.' };
         if (h.status === 'idle' && h.setup && h.setup.status === 'failed') return { line: 'Setup failed', tone: 'failed', hint: h.setup.error || '' };
@@ -1461,7 +1488,7 @@
         const t = historyText(h);
         node.className = `ss-history ${t.tone}${node.dataset.compact ? ' compact' : ''}`;
         node.hidden = !!node.dataset.compact && (!h || (h.status === 'idle' && !(h.setup && h.setup.status !== 'complete')));
-        const signature = JSON.stringify([t, h && h.done, h && h.total, h && h.status]);
+        const signature = JSON.stringify([t, h && h.done, h && h.total, h && h.status, h && h.setup && h.setup.status, h && h.setup && h.setup.progress && copyPercent(h.setup.progress)]);
         if (node.dataset.signature === signature) return;
         node.dataset.signature = signature;
         node.replaceChildren();
@@ -1469,6 +1496,19 @@
         line.appendChild(icon(t.tone === 'running' ? 'fa-spinner fa-spin' : t.tone === 'done' ? 'fa-circle-check' : t.tone === 'failed' ? 'fa-circle-exclamation' : t.tone === 'warn' ? 'fa-triangle-exclamation' : 'fa-database'));
         line.appendChild(el('span', '', t.line));
         node.appendChild(line);
+        if (copying(h) && h.setup.status !== 'failed') {
+            // The copy's bar: moving while it plans, then rows and files done of planned.
+            const p = h.setup.progress;
+            const track = el('div', `ss-progress${p ? '' : ' indeterminate'}`);
+            const fill = el('i');
+            if (p) fill.style.width = `${copyPercent(p)}%`;
+            track.appendChild(fill);
+            track.setAttribute('role', 'progressbar');
+            track.setAttribute('aria-valuemin', '0');
+            track.setAttribute('aria-valuemax', '100');
+            if (p) track.setAttribute('aria-valuenow', String(copyPercent(p)));
+            node.appendChild(track);
+        }
         if (h && h.total && (h.status === 'running' || h.status === 'failed')) {
             const track = el('div', 'ss-progress');
             const fill = el('i');
@@ -1488,6 +1528,15 @@
                 await api(`/instances/${encodeURIComponent(id)}/demo-history/resume`, { method: 'POST', body: {} });
                 watchHistory(id, true);
             }), 'fa-rotate-right'));
+        }
+        // A copy can be stopped between chunks (it keeps what it wrote) and resumed where it stopped.
+        if (!node.dataset.compact && copying(h) && (h.setup.status === 'running' || h.setup.status === 'stopped')) {
+            const stop = h.setup.status === 'running';
+            node.appendChild(button(stop ? 'Stop' : 'Resume', 'ss-btn-small', () => guarded(async () => {
+                if (stop && !window.confirm('Stop copying this company? It keeps what it has copied; Resume continues it.')) return;
+                await api(`/instances/${encodeURIComponent(id)}/copy/${stop ? 'stop' : 'resume'}`, { method: 'POST', body: {} });
+                watchHistory(id, true);
+            }), stop ? 'fa-circle-stop' : 'fa-rotate-right'));
         }
         // A running build can be stopped: it keeps the projects it made, and Resume continues it.
         if (!node.dataset.compact && h && h.status === 'running' && !h.repair) {
@@ -1530,7 +1579,7 @@
                 if (instance && h.status !== 'idle') instance.demo_history = h;
             }
             for (const node of document.querySelectorAll(`[data-history-for="${CSS.escape(id)}"]`)) paintHistory(node, h);
-            if (!h || !(h.status === 'running' || (h.setup && h.setup.status === 'running'))) { historyPolls.delete(id); return; }
+            if (!h || !(h.status === 'running' || (h.setup && (h.setup.status === 'running' || (h.setup.copy && h.setup.status === 'stopped'))))) { historyPolls.delete(id); return; }
             const next = () => { if (document.hidden) { document.addEventListener('visibilitychange', next, { once: true }); return; } tick(); };
             historyPolls.set(id, setTimeout(next, 5000));
         };
@@ -1613,18 +1662,27 @@
             const doc = tab.document;
             const route = `${API}/instances/${encodeURIComponent(instanceId)}/demo-history`;
             const open = `${API}/instances/${encodeURIComponent(instanceId)}/open`;
-            const intro = copied ? 'A copy of the master company is being made. This tab opens it when it is ready, in about a minute.' : 'The sample data is being written. This tab opens the organization when it is ready, so nothing is edited meanwhile.';
+            const intro = copied ? 'A copy of the master company is being made. This tab opens it when it is ready; a server restart doesn’t lose it.' : 'The sample data is being written. This tab opens the organization when it is ready, so nothing is edited meanwhile.';
             const name = String(orgName || 'The organization').replace(/[<>&"]/g, '');
             doc.open();
             doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Building ${name}…</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#202124;background:#f6f7f9;display:grid;place-items:center;min-height:100vh}
 *{box-sizing:border-box}main{background:#fff;border:1px solid #e3e6ea;border-radius:14px;padding:28px 32px;width:min(460px,92vw);box-shadow:0 8px 30px rgba(0,0,0,.06)}
 h1{font-size:19px;margin:0 0 4px}p{margin:0;color:#5f6368}.bar{height:8px;background:#eef0f3;border-radius:99px;overflow:hidden;margin:18px 0 10px}
-.bar i{display:block;height:100%;width:0;background:#d93025;transition:width .6s}.row{display:flex;justify-content:space-between;font-size:13px;color:#5f6368}
+.bar i{display:block;height:100%;width:0;background:#d93025;transition:width .6s}.bar.moving i{width:30%;animation:slide 1.4s ease-in-out infinite}@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}@media (prefers-reduced-motion:reduce){.bar.moving i{animation:none;width:100%;opacity:.35}}.row{display:flex;justify-content:space-between;font-size:13px;color:#5f6368}
 a{color:#1a73e8;font-size:13px}</style></head><body><main><h1>Building ${name}</h1><p>${intro}</p>
-<div class="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px">${copied ? '' : '<a href="/portal/" id="now">Open it now anyway</a>'}</p></main>
-<script>(function(){var route=${JSON.stringify(route)},open=${JSON.stringify(open)};function go(){fetch(open,{method:"POST",credentials:"include",headers:{Accept:"application/json","Content-Type":"application/json"},body:"{}"}).then(function(r){return r.json()}).then(function(p){if(p&&p.ok)location.replace(p.redirect||"/portal/");else{document.getElementById("count").textContent=(p&&p.error)||"It could not be opened. See the Signup Suite.";}}).catch(function(){setTimeout(go,5000);});}function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
-if(h.status==="idle"&&p.setup&&p.setup.status==="running"){document.getElementById("count").textContent=p.setup.copy?"Copying the master company…":"Setting up the company…";setTimeout(tick,5000);return;}
+<div class="bar" id="bar"><i id="fill"></i></div><div class="row"><span id="count">Starting…</span><span id="left"></span></div><p style="margin-top:16px">${copied ? '' : '<a href="/portal/" id="now">Open it now anyway</a>'}</p></main>
+<script>(function(){var route=${JSON.stringify(route)},open=${JSON.stringify(open)},began=Date.now();
+function n(v){return Number(v||0).toLocaleString();}function pct(q){if(!q)return 0;if(q.phase==="rows")return q.rows_total?Math.floor(q.rows_done/q.rows_total*90):0;if(q.phase==="ledger")return 90;if(q.phase==="files")return 90+(q.files_total?Math.floor(q.files_done/q.files_total*9):9);return q.phase==="complete"?100:99;}
+function copyTick(s){var bar=document.getElementById("bar"),fill=document.getElementById("fill"),count=document.getElementById("count"),left=document.getElementById("left"),q=s.progress;
+var since=Date.parse(s.started_at||"");var secs=Math.max(0,Math.round((Date.now()-(isFinite(since)?since:began))/1000));left.textContent=(secs>=60?Math.floor(secs/60)+" min ":"")+(secs%60)+" s";
+if(s.status==="failed"){bar.className="bar";fill.style.width="0";count.textContent="The copy failed: "+(s.error||"")+" See the Signup Suite.";left.textContent="";document.title="Copy failed";return;}
+if(s.status==="stopped"){bar.className="bar";fill.style.width=pct(q)+"%";count.textContent="Stopped at "+pct(q)+"%. Resume it from the Signup Suite.";document.title="Stopped · Building ${name}";setTimeout(tick,5000);return;}
+if(!q){bar.className="bar moving";count.textContent="Planning the copy…";}else{bar.className="bar";fill.style.width=pct(q)+"%";
+count.textContent=q.phase==="rows"?"Copying "+String(q.table||"").replace(/_/g," ")+" "+n(q.table_done)+" / "+n(q.table_total)+" · "+pct(q)+"%":q.phase==="files"?"Copying files "+n(q.files_done)+" / "+n(q.files_total)+" · "+pct(q)+"%":q.phase==="ledger"?"Copying the signing ledger · 90%":"Finishing the copy · 99%";document.title=pct(q)+"% · Building ${name}";}
+setTimeout(tick,3000);}function go(){fetch(open,{method:"POST",credentials:"include",headers:{Accept:"application/json","Content-Type":"application/json"},body:"{}"}).then(function(r){return r.json()}).then(function(p){if(p&&p.ok)location.replace(p.redirect||"/portal/");else{document.getElementById("count").textContent=(p&&p.error)||"It could not be opened. See the Signup Suite.";}}).catch(function(){setTimeout(go,5000);});}function tick(){fetch(route,{credentials:"include"}).then(function(r){return r.json()}).then(function(p){var h=p&&p.history||{};
+if(h.status==="idle"&&p.setup&&p.setup.copy&&p.setup.status!=="complete"){copyTick(p.setup);return;}
+if(h.status==="idle"&&p.setup&&p.setup.status==="running"){document.getElementById("count").textContent="Setting up the company…";setTimeout(tick,5000);return;}
 if(h.status==="running"){var pct=h.total?Math.round(h.done/h.total*100):0;document.getElementById("fill").style.width=pct+"%";document.getElementById("count").textContent=h.total?h.done+" of "+h.total+" projects":"Starting…";
 var s=Date.parse(h.started_at||"");if(h.done>=5&&h.total&&isFinite(s)){var m=Math.max(1,Math.round((Date.now()-s)/h.done*(h.total-h.done)/60000));document.getElementById("left").textContent="about "+m+" min left";}
 document.title=pct+"% · Building ${name}";setTimeout(tick,5000);return;}

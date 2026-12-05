@@ -110,30 +110,36 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     assert.ok(listed.includes(String(launched.testOrg.id)));
     assert.equal(listed.includes(String(ready?.id)), false, "the master is not listed");
 
-    // A copy whose process went away (a release) never sits at "running": a running copy holds a lock on its own
-    // connection, and one whose lock is free is removed and marked failed. A live one is left alone however long it
-    // takes and whatever it has managed to write, and so is one launched a moment ago.
-    const copyRecord = (await sandboxStore.readTestOrg(String(launched.testOrg.id)))!;
+    // A copy whose process went away (a release) is resumed from its checkpoints, never removed: the sweep picks up a
+    // running copy whose lock is free and finishes it. A live one (its lock held) is left alone however long it takes,
+    // and so is one launched a moment ago. (Chunks and resuming are checked in depth by org-copy-postgres.test.ts.)
+    const instanceId = String(launched.testOrg.id);
+    const copyRecord = (await sandboxStore.readTestOrg(instanceId))!;
     const running = (startedAt: string) => sandboxStore.saveTestOrg({ ...copyRecord, suite: { ...(copyRecord.suite as Record<string, unknown>), setup: { status: "running", started_at: startedAt } } });
     const copies = await import("../signup-suite/copies.js");
-    const long = new Date(Date.now() - 10 * 60_000).toISOString();
+    const setupOf = async () => (((await sandboxStore.readTestOrg(instanceId))!.suite as Record<string, any>).setup);
+    const settled = async () => { for (let i = 0; i < 300 && (await setupOf()).status === "running"; i += 1) await new Promise((resolve) => setTimeout(resolve, 100)); return setupOf(); };
     await running(new Date().toISOString());
-    assert.deepEqual(await suite.recoverStoppedCopies(), [], "a copy launched a moment ago is left alone");
-    await running(long);
-    const lock = await copies.holdCopyLock(String(launched.testOrg.id));
-    assert.deepEqual(await suite.recoverStoppedCopies(), [], "a copy that is alive is left alone");
+    assert.deepEqual(await suite.resumeStoppedCopies(), [], "a copy launched a moment ago is left alone");
+    await running(new Date(Date.now() - 10 * 60_000).toISOString());
+    const lock = await copies.holdCopyLock(instanceId);
+    assert.deepEqual(await suite.resumeStoppedCopies(), [], "a copy that is alive is left alone");
     // While it runs, demo histories wait between projects and nothing resumes (a launch is a person waiting).
-    assert.deepEqual(await copies.runningCopies(), [String(launched.testOrg.id)]);
+    assert.deepEqual(await copies.runningCopies(), [instanceId]);
     assert.deepEqual(await (await import("../signup-suite/api.js")).resumeStoppedSuiteHistories(), [], "no resume while a copy runs");
     let clock = Date.now();
     assert.equal(await copies.waitWhileCopying({ pollMs: 1, now: () => (clock += 31 * 60_000) }), false, "a stuck record never holds a history for long");
     await lock.release();
     assert.deepEqual(await copies.runningCopies(), [], "its connection gone, the copy is not running");
-    assert.deepEqual(await suite.recoverStoppedCopies(), [String(launched.testOrg.id)]);
-    const ended = (((await sandboxStore.readTestOrg(String(launched.testOrg.id)))!.suite as Record<string, any>).setup);
-    assert.equal(ended.status, "failed");
-    assert.match(String(ended.error), /restarted/);
-    assert.equal(await storage.readDocument(copyOrg, "projects", "project_master_one").catch(() => null), null, "what it wrote is removed");
+    assert.deepEqual(await suite.resumeStoppedCopies(), [instanceId], "the sweep resumes it");
+    assert.equal((await settled()).status, "complete", "and it finishes");
+    assert.equal(((await storage.readDocument(copyOrg, "projects", "project_master_one")).data as Record<string, unknown>).title, "Master project", "nothing it wrote was removed");
+    // Stop and Resume: a stopped copy stays stopped (the sweep leaves it), and Resume finishes it.
+    await running(new Date(Date.now() - 10 * 60_000).toISOString());
+    assert.equal((await suite.stopCopy(instanceId))?.status, "stopped");
+    assert.deepEqual(await suite.resumeStoppedCopies(), [], "a stopped copy is not resumed by the sweep");
+    assert.equal((await suite.continueCopy(instanceId))?.status, "running");
+    assert.equal((await settled()).status, "complete");
     assert.equal(((await storage.readDocument(builtOrg, "projects", "project_master_one")).data as Record<string, unknown>).title, "Master project");
 
     // Deleting the copy removes its data and leaves the master.
