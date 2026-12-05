@@ -1,10 +1,13 @@
 /**
  * Copying an organization (docs/architecture/signup-journey.md, "Copying an organization"). Development only.
  *
- * One PostgreSQL transaction (repeatable read, so the source is read as of one moment) copies every store the clone
- * rules (rules.ts) say to copy, in bulk: each table is read in batches and written back with one statement per batch,
- * never through the domain writers. A store with no rule, a collection with no rule, or an `unsupported` store the
- * source uses stops the copy before anything is written.
+ * One PostgreSQL transaction (repeatable read, so the source is read as of one moment) reads every store the clone
+ * rules (rules.ts) say to copy, in batches, never through the domain writers. The batches are written by a few other
+ * connections at once (`ParallelWriter`), each batch its own transaction, a table only after the tables it references
+ * are written; a failure removes what was written (`deleteOrganizationData`). A dry run, or a pool too small for
+ * writers, writes on the reading connection in its one transaction. A store with no rule, a collection with no rule,
+ * or an `unsupported` store the source uses stops the copy before anything is written. Sealed signing content never
+ * leaves PostgreSQL: it is spliced from the source row as its exact JSON text (`SEALED`).
  *
  * Ids: the organization id, and every value in a column that is a key of a whole table (not of one organization), gets
  * a new value, and one mapping rewrites every reference to them in every copied text and JSON value. Values are
@@ -42,6 +45,8 @@ export type CopyOptions = {
    * rather than the first, then roll it all back. No files are copied and the ledger is not touched.
    */
   dryRun?: boolean;
+  /** How many connections write at once (default 3; fewer while a master builds). Capped to leave the pool room. */
+  connections?: number;
 };
 export type CopyProblem = { table: string; constraint?: string; code?: string; message: string };
 export type CopyResult = { org_id: string; ms: number; rows: Record<string, number>; objects: number; identities: Array<{ source: string; id: string; email: string; owner: boolean }>; timings: Record<string, number>;
@@ -171,8 +176,153 @@ function planTables(tables: Map<string, Table>, problems?: CopyProblem[]) {
   return ordered(plans);
 }
 
+/**
+ * What was sealed in a signing package (its `value_json`), copied as the source's exact JSON text: never read into
+ * this process, never rewritten, so the accepted content hash and the sealed PDFs stay the source's byte for byte.
+ */
+const SEALED = ["content", "content_hash", "source_hash", "source", "signers", "fields", "disclosure", "review_pdf", "final_pdf", "final_pdf_hash", "receipts", "seal"];
+const SEALED_ARRAY = `'{${SEALED.join(",")}}'::text[]`;
+
 function selectList(table: Table, skip: string[] = []) {
-  return table.columns.filter((column) => !skip.includes(column.name)).map((column) => column.type === "bytea" ? `encode(${q(column.name)}, 'hex')` : `${q(column.name)}::text`).join(", ");
+  const list = table.columns.filter((column) => !skip.includes(column.name)).map((column) => column.type === "bytea" ? `encode(${q(column.name)}, 'hex')`
+    : table.name === "document_signing_packages" && column.name === "value_json" ? `CASE WHEN value_json::jsonb ? 'content_hash' THEN (value_json::jsonb - ${SEALED_ARRAY})::text ELSE value_json END`
+    : `${q(column.name)}::text`);
+  // A package that was sealed is marked, last, so its sealed fields are spliced in after it is written.
+  if (table.name === "document_signing_packages") list.push("(value_json::jsonb ? 'content_hash')::text");
+  return list.join(", ");
+}
+
+/** Puts each sealed package's sealed fields back, as the source row's own JSON text (pairs of source and copy ids). */
+async function spliceSealed(client: PoolClient, pairs: Array<[string, string]>) {
+  if (!pairs.length) return;
+  await client.query(`UPDATE document_signing_packages t
+    SET value_json = CASE WHEN t.value_json = '{}' THEN '{' || x.sealed || '}' ELSE left(t.value_json, length(t.value_json) - 1) || ',' || x.sealed || '}' END
+    FROM (SELECT u.target, (SELECT string_agg(to_json(e.key)::text || ':' || e.value::text, ',') FROM json_each(s.value_json::json) e WHERE e.key = ANY(${SEALED_ARRAY})) AS sealed
+      FROM unnest($1::text[], $2::text[]) AS u(source, target) JOIN document_signing_packages s ON s.id = u.source) x
+    WHERE t.id = x.target AND x.sealed IS NOT NULL`, [pairs.map(([from]) => from), pairs.map(([, to]) => to)]);
+}
+
+type Batch = { table: Table; columns: Column[]; rows: Array<Array<string | null>>; sealed: Array<[string, string]> };
+
+async function writeBatch(client: PoolClient, batch: Batch) {
+  await insertRows(client, batch.table, batch.columns, batch.rows);
+  await spliceSealed(client, batch.sealed);
+}
+
+/**
+ * Writes batches on several connections at once while the reading transaction goes on. Each batch is its own
+ * transaction (tried again on a deadlock or serialization failure); a table's batches wait until every table it
+ * references that the copy writes before it is fully written, and a table that references itself is written in order on
+ * one connection at a time. At most `limit` batches wait in memory, so reading pauses for slow writing.
+ */
+class ParallelWriter {
+  private queue: Batch[] = [];
+  private pending = new Map<string, number>();
+  private running = new Map<string, number>();
+  private read = new Set<string>();
+  private complete = new Set<string>();
+  private wake: Array<() => void> = [];
+  private closed = false;
+  private loops: Array<Promise<void>> = [];
+  error: unknown = null;
+  insertMs = 0;
+  tableInsert: Record<string, number> = {};
+  finishedAt: Record<string, number> = {};
+  private deps = new Map<string, string[]>();
+  private serial = new Set<string>();
+
+  constructor(plans: Plan[], clients: PoolClient[], private limit: number, private onError: (error: { code?: string; constraint?: string; message?: string }, table: Table) => unknown) {
+    const index = new Map(plans.map((plan, at) => [plan.table.name, at]));
+    for (const [at, plan] of plans.entries()) {
+      this.deps.set(plan.table.name, [...plan.table.references].filter((name) => name !== plan.table.name && name !== "document_signing_ledger" && (index.get(name) ?? Infinity) < at));
+      if (plan.table.references.has(plan.table.name)) this.serial.add(plan.table.name);
+    }
+    this.loops = clients.map((client) => this.loop(client));
+  }
+
+  private notify() { const waiting = this.wake; this.wake = []; for (const resolve of waiting) resolve(); }
+  private changed() { return new Promise<void>((resolve) => this.wake.push(resolve)); }
+  private ready(batch: Batch) {
+    const name = batch.table.name;
+    if (!(this.deps.get(name) || []).every((dep) => this.complete.has(dep))) return false;
+    return !this.serial.has(name) || !this.running.get(name);
+  }
+  private settle(name: string) {
+    if (this.read.has(name) && !this.pending.get(name)) { this.complete.add(name); this.finishedAt[name] = Date.now(); }
+  }
+
+  async submit(batch: Batch) {
+    while (!this.error && this.queue.length >= this.limit) await this.changed();
+    if (this.error) throw this.error;
+    this.queue.push(batch);
+    this.pending.set(batch.table.name, (this.pending.get(batch.table.name) || 0) + 1);
+    this.notify();
+  }
+
+  /** Every batch of this table has been submitted. */
+  endTable(name: string) { this.read.add(name); this.settle(name); this.notify(); }
+
+  /** Waits until everything submitted is written; throws the first failure. */
+  async finish() {
+    this.closed = true;
+    this.notify();
+    await Promise.all(this.loops);
+    if (this.error) throw this.error;
+  }
+
+  private async next(): Promise<Batch | null> {
+    for (;;) {
+      if (this.error) return null;
+      const at = this.queue.findIndex((batch, index) => this.ready(batch) && (!this.serial.has(batch.table.name) || this.queue.findIndex((other) => other.table.name === batch.table.name) === index));
+      if (at >= 0) return this.queue.splice(at, 1)[0]!;
+      if (this.closed && !this.queue.length) return null;
+      await this.changed();
+    }
+  }
+
+  private async loop(client: PoolClient) {
+    for (;;) {
+      const batch = await this.next();
+      if (!batch) return;
+      const name = batch.table.name;
+      this.running.set(name, (this.running.get(name) || 0) + 1);
+      this.notify();
+      const started = Date.now();
+      try {
+        for (let attempt = 1; ; attempt += 1) {
+          try {
+            await client.query("BEGIN");
+            await client.query("SET LOCAL statement_timeout = 0");
+            await writeBatch(client, batch);
+            await client.query("COMMIT");
+            break;
+          } catch (error) {
+            await client.query("ROLLBACK").catch(() => undefined);
+            const code = (error as { code?: string }).code;
+            if (attempt >= 3 || (code !== "40P01" && code !== "40001")) throw error;
+          }
+        }
+      } catch (error) {
+        if (!this.error) this.error = this.onError(error as { code?: string }, batch.table) || error;
+        this.notify();
+        return;
+      } finally {
+        const ms = Date.now() - started;
+        this.insertMs += ms;
+        this.tableInsert[name] = (this.tableInsert[name] || 0) + ms;
+        this.running.set(name, (this.running.get(name) || 1) - 1);
+      }
+      this.pending.set(name, (this.pending.get(name) || 1) - 1);
+      this.settle(name);
+      this.notify();
+    }
+  }
+}
+
+/** n more connections from the pool, for the length of `fn`. */
+async function withClients<T>(n: number, fn: (clients: PoolClient[]) => Promise<T>, held: PoolClient[] = []): Promise<T> {
+  if (held.length >= n) return fn(held);
+  return withPostgresClient((client) => withClients(n, fn, [...held, client]));
 }
 
 /** Writes rows (every value as text, bytea as hex) with one statement per batch. */
@@ -220,6 +370,9 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   const dry = options.dryRun === true;
   const problems: CopyProblem[] = [];
   let keys: NonNullable<CopyResult["keys"]> = [];
+  // Writers beside the reading connection, leaving the pool at least one connection for everything else.
+  const writerCount = dry ? 0 : Math.max(0, Math.min(options.connections ?? 3, env.postgresPoolMax - 2));
+  let wrote = false;
   const refuse = (problem: CopyProblem) => { if (!dry) throw new OrgCopyError(problem.message, problem as unknown as Json); if (!problems.some((seen) => seen.table === problem.table && seen.constraint === problem.constraint && seen.message === problem.message)) problems.push(problem); };
 
   // A deadlock or serialization failure with another writer rolls the whole copy back; it is tried again (up to three
@@ -298,9 +451,18 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
       }
       lap("map");
 
-      const { digest } = await import("../../documents/signing/model.js");
       // Where the row time goes, summed over every table: reading batches, rewriting them here, inserting them.
-      let fetchMs = 0, rewriteMs = 0, insertMs = 0, fetchedAt = Date.now();
+      let fetchMs = 0, rewriteMs = 0, insertMs = 0, waitMs = 0, fetchedAt = Date.now(), parallelDone = false;
+      const starts: Record<string, number> = {}, finished: Record<string, number> = {}, tableInserts: Record<string, number> = {}, tableMb: Record<string, number> = {};
+      const conflict = (failed: { code?: string; constraint?: string; message?: string }, table: Table) => {
+        if (failed.code !== "23505") return failed;
+        try { refuse({ table: table.name, constraint: failed.constraint || "", code: failed.code, message: `Copying ${table.name} repeats a key (${failed.constraint || "unique"}) the source's rows already hold: name its column in the table's rule as \`fresh\` (platform/org-copy/rules.ts).` }); }
+        catch (error) { return error; }
+        return failed;
+      };
+      await withClients(writerCount, async (clients) => {
+      const writer = clients.length ? new ParallelWriter(plans, clients, clients.length * 3, conflict) : null;
+      try {
       for (const plan of plans) {
         const table = plan.table;
         const tableStarted = Date.now();
@@ -313,25 +475,38 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
         let count = 0;
         const revisions = plan.rule.then === "document_revisions" ? await revisionRewriter(columns, map) : null;
         const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, map) : null;
+        const packages = table.name === "document_signing_packages", idAt = columns.findIndex((column) => column.name === "id");
+        starts[table.name] = tableStarted;
         for await (const batch of batches(client, `SELECT ${selectList(table, plan.renumber)} FROM ${q(table.name)} WHERE ${plan.where}${order}`, params)) {
           fetchMs += Date.now() - fetchedAt;
           const rewriteStarted = Date.now();
-          const out = batch.map((row) => {
+          const sealed: Array<[string, string]> = [];
+          const out = batch.map((source) => {
+            const row = packages ? source.slice(0, -1) : source;
             const next = row.map((value, index) => value !== null && rewritten[index] ? map.rewrite(value) : value);
             if (table.name === "platform_identities") identityRow(columns, next, logins, sourceOrgId, target, map);
-            if (table.name === "document_signing_packages") keepSealed(columns, row, next, digest);
+            if (packages && source[source.length - 1] === "true") sealed.push([String(row[idAt]), String(next[idAt])]);
             revisions?.(next);
             heads?.(next);
             return next;
           });
           rewriteMs += Date.now() - rewriteStarted;
           for (const row of out) for (const value of row) tableBytes += value ? value.length : 0;
+          if (writer) {
+            const waited = Date.now();
+            wrote = true;
+            await writer.submit({ table, columns, rows: out, sealed });
+            waitMs += Date.now() - waited;
+            fetchedAt = Date.now();
+            count += out.length;
+            continue;
+          }
           const insertStarted = Date.now();
           if (dry) await client.query("SAVEPOINT org_copy_batch");
-          const failed = await insertRows(client, table, columns, out).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
+          const failed = await writeBatch(client, { table, columns, rows: out, sealed }).then(() => null, (error: { code?: string; constraint?: string; message?: string }) => error);
           if (failed) {
             if (dry) await client.query("ROLLBACK TO SAVEPOINT org_copy_batch");
-            if (failed.code === "23505") refuse({ table: table.name, constraint: failed.constraint || "", code: failed.code, message: `Copying ${table.name} repeats a key (${failed.constraint || "unique"}) the source's rows already hold: name its column in the table's rule as \`fresh\` (platform/org-copy/rules.ts).` });
+            if (failed.code === "23505") { const refused = conflict(failed, table); if (!dry) throw refused; }
             else if (dry) refuse({ table: table.name, constraint: failed.constraint || "", code: failed.code || "", message: String(failed.message || failed).slice(0, 300) });
             else throw failed;
             continue;
@@ -342,12 +517,37 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
           fetchedAt = Date.now();
           count += out.length;
         }
+        writer?.endTable(table.name);
         if (count) rows[table.name] = count;
-        // Where the time goes: every table that took a quarter second or more.
-        if (Date.now() - tableStarted >= 250) Object.assign(timings, { [`table:${table.name}`]: Date.now() - tableStarted, [`table:${table.name}:insert`]: tableInsert, [`table:${table.name}:mb`]: Math.round(tableBytes / 1e5) / 10 });
+        tableInserts[table.name] = tableInsert;
+        tableMb[table.name] = Math.round(tableBytes / 1e5) / 10;
+        if (!writer) finished[table.name] = Date.now();
       }
-      Object.assign(timings, { rows_fetch: fetchMs, rows_rewrite: rewriteMs, rows_insert: insertMs });
+      if (writer) await writer.finish();
+      } catch (error) { if (writer) await writer.finish().catch(() => undefined); throw error; }
+      if (writer) { insertMs = writer.insertMs; Object.assign(tableInserts, writer.tableInsert); Object.assign(finished, writer.finishedAt); }
+      // Where the time goes: every table that took a quarter second or more from its first read to its last write.
+      for (const [name, at] of Object.entries(starts)) {
+        const ms = (finished[name] || Date.now()) - at;
+        if (ms >= 250) Object.assign(timings, { [`table:${name}`]: ms, [`table:${name}:insert`]: tableInserts[name] || 0, [`table:${name}:mb`]: tableMb[name] || 0 });
+      }
+      Object.assign(timings, { rows_fetch: fetchMs, rows_rewrite: rewriteMs, rows_insert: insertMs, ...(writer ? { rows_wait: waitMs, writers: clients.length } : {}) });
       lap("rows");
+      if (writer && !dry) {
+        // The reading transaction wrote nothing. The signing ledger goes on its own, under its lock, as of now.
+        await client.query("COMMIT");
+        const ledgerPlan = plans.find((plan) => plan.table.name === "document_signing_ledger");
+        if (ledgerPlan) {
+          const writerClient = clients[0]!;
+          await writerClient.query("BEGIN");
+          try { rows.document_signing_ledger = await appendLedger(writerClient, sourceOrgId, target, map); await writerClient.query("COMMIT"); }
+          catch (error) { await writerClient.query("ROLLBACK").catch(() => undefined); throw error; }
+        }
+        lap("commit");
+        parallelDone = true;
+      }
+      });
+      if (parallelDone) return;
 
       // The signing ledger last, so its lock is held only for the moment before commit.
       const ledger = plans.find((plan) => plan.table.name === "document_signing_ledger");
@@ -362,6 +562,8 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   });
   break;
   } catch (error) {
+    // Written by the writers in their own transactions: removed again before the error is reported.
+    if (wrote) { await deleteOrganizationData(target).catch(() => undefined); throw error; }
     const code = (error as { code?: string }).code;
     if (dry || attempt >= 3 || (code !== "40P01" && code !== "40001")) throw error;
     timings[`retry_${attempt}`] = Date.now() - mark;
@@ -419,15 +621,6 @@ function identityRow(columns: Column[], row: Array<string | null>, logins: Map<s
  * would change the accepted content hash: the copy's signatures then verify against what was really signed, which
  * shows the source's name where the signed pages printed it.
  */
-function keepSealed(columns: Column[], original: Array<string | null>, row: Array<string | null>, digest: (value: unknown) => string) {
-  const at = columns.findIndex((column) => column.name === "value_json");
-  if (at < 0 || original[at] === null) return;
-  const before = JSON.parse(String(original[at])) as Json, after = JSON.parse(String(row[at])) as Json;
-  if (!before.content_hash || digest({ content: after.content, signers: after.signers, fields: after.fields, disclosure: after.disclosure }) === before.content_hash) return;
-  for (const key of ["content", "content_hash", "source_hash", "source", "signers", "fields", "disclosure", "review_pdf", "final_pdf", "final_pdf_hash", "receipts", "seal"]) if (key in before) after[key] = before[key];
-  row[at] = JSON.stringify(after);
-}
-
 /** Revision payloads rewritten with the copy's ids and their checksums recomputed over the rebuilt state, in chain order. */
 async function revisionRewriter(columns: Column[], map: Rewriter) {
   const { decodePayload, encodePayload } = await import("../../documents/versions/codec.js");

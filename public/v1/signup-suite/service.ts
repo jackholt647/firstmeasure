@@ -427,7 +427,9 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
       const { hashPassword } = await import("../platform/auth.js");
       const [ownerHash, otherHash] = await Promise.all([hashPassword(password), hashPassword(randomBytes(24).toString("base64url"))]);
       const tag = orgId.slice(-6);
-      const result = await copyOrganization(master.org_id, { targetOrgId: orgId, ownerIdentityId, also: { [master.id]: instanceId },
+      // A master building meanwhile is not held up much: the copy writes on one connection instead of three.
+      const building = (await (await import("./master.js")).masterStatus().catch(() => ({ masters: [] as Array<{ state: string }> }))).masters.some((entry) => entry.state === "building");
+      const result = await copyOrganization(master.org_id, { targetOrgId: orgId, ownerIdentityId, also: { [master.id]: instanceId }, connections: building ? 1 : 3,
         login: (person) => person.isOwner ? { email, password_hash: ownerHash, password_algo: "bcrypt" } : { email: person.email.replace("@", `+${tag}@`), password_hash: otherHash, password_algo: "bcrypt" } });
       const { patchOrganization } = await import("../platform/storage.js");
       await patchOrganization(orgId, { name: orgName });
