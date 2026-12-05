@@ -65,6 +65,49 @@
   const normalizeFinancialView = (value) => ['cashflow', 'payouts', 'invoices', 'receipts', 'disputes'].includes(String(legacyView(value) ?? '').trim()) ? String(legacyView(value)).trim() : 'projects';
   // GP-113: the header filters each view offers. Values are kept per browser, so a filter stays while you move
   // between views and when you come back.
+  // GP-551: cash-flow copy. A row's state, each line, and what each projected date is read from.
+  const CASH_STATES = {
+    actual:{ label:(globalThis.PlatformLanguage?.text("financials","m_376b722115b602","Cleared") ?? "Cleared") },
+    overdue:{ label:(globalThis.PlatformLanguage?.text("financials","m_cda60f7c71e465","Overdue") ?? "Overdue") },
+    clearing:{ label:(globalThis.PlatformLanguage?.text("financials","m_522561490ff576","Clearing") ?? "Clearing") },
+    scheduled:{ label:(globalThis.PlatformLanguage?.text("financials","m_6abe57e6a307d5","Scheduled") ?? "Scheduled") },
+    estimated:{ label:(globalThis.PlatformLanguage?.text("financials","m_849879a8ce169d","Estimated") ?? "Estimated") },
+    undated:{ label:(globalThis.PlatformLanguage?.text("financials","m_e21200f09cc203","No date") ?? "No date") }
+  };
+  const CASH_LINES = {
+    available:{ label:(globalThis.PlatformLanguage?.text("financials","m_c4044e4474acfc","Cash in the bank") ?? "Cash in the bank") },
+    expected:{ label:(globalThis.PlatformLanguage?.text("financials","m_7da2636dbe9c82","Projected cash") ?? "Projected cash") },
+    safe:{ label:(globalThis.PlatformLanguage?.text("financials","m_e4218fdc8067e4","Safe to spend") ?? "Safe to spend") }
+  };
+  const CASH_BASIS = {
+    cleared:{ label:(globalThis.PlatformLanguage?.text("financials","m_376b722115b602","Cleared") ?? "Cleared") },
+    received_clearing:{ label:(globalThis.PlatformLanguage?.text("financials","m_27e08b28b87d3f","Received, available after the clearing time") ?? "Received, available after the clearing time") },
+    payment_schedule:{ label:(globalThis.PlatformLanguage?.text("financials","m_e53a1db5fdac97","Due date on the payment schedule, plus the clearing time") ?? "Due date on the payment schedule, plus the clearing time") },
+    calendar_start:{ label:(globalThis.PlatformLanguage?.text("financials","m_21a558b2368b04","Project start on the calendar (no due date set), plus the clearing time") ?? "Project start on the calendar (no due date set), plus the clearing time") },
+    calendar_end:{ label:(globalThis.PlatformLanguage?.text("financials","m_cc04ce364710f1","Project end on the calendar (no due date set), plus the clearing time") ?? "Project end on the calendar (no due date set), plus the clearing time") },
+    project_dates:{ label:(globalThis.PlatformLanguage?.text("financials","m_07e61ea4487965","Project dates (nothing on the calendar yet), plus the clearing time") ?? "Project dates (nothing on the calendar yet), plus the clearing time") },
+    material_delivery:{ label:(globalThis.PlatformLanguage?.text("financials","m_8712af8a9902c3","Material delivery on the calendar") ?? "Material delivery on the calendar") },
+    material_paid:{ label:(globalThis.PlatformLanguage?.text("financials","m_c454cfe49ad148","Material orders already paid") ?? "Material orders already paid") },
+    bill_due:{ label:(globalThis.PlatformLanguage?.text("financials","m_1a6f84c8e7d264","Due date on the bill") ?? "Due date on the bill") },
+    payroll_schedule:{ label:(globalThis.PlatformLanguage?.text("financials","m_6a5e827287c8c5","Pay date on the payroll schedule") ?? "Pay date on the payroll schedule") },
+    payroll_paid:{ label:(globalThis.PlatformLanguage?.text("financials","m_8075e240b169cf","Payroll run") ?? "Payroll run") },
+    no_date:{ label:(globalThis.PlatformLanguage?.text("financials","m_6fa7ebd5799d7c","No date yet, so it is held back in safe to spend") ?? "No date yet, so it is held back in safe to spend") }
+  };
+  const CASH_RAIL = {
+    today:{ label:(globalThis.PlatformLanguage?.text("financials","m_4f1aaddfa74159","Today: projected from here") ?? "Today: projected from here") },
+    projected:{ label:(globalThis.PlatformLanguage?.text("financials","m_929d3bd2149645","Projected") ?? "Projected") },
+    tip:{ tooltip:(globalThis.PlatformLanguage?.text("financials","m_d4edd023a8486f","What cleared, in date order, then what is still to come. Overdue items are counted today; items with no date come last.") ?? "What cleared, in date order, then what is still to come. Overdue items are counted today; items with no date come last.") },
+    chart:{ tooltip:(globalThis.PlatformLanguage?.text("financials","m_41410c7d102e74","The blue line is cash in the bank up to today. After today the dashed line projects it forward and the green line holds back everything still to pay. Hover a point or a transaction to trace it.") ?? "The blue line is cash in the bank up to today. After today the dashed line projects it forward and the green line holds back everything still to pay. Hover a point or a transaction to trace it.") }
+  };
+  const CASH_BASIS_NOTE = {
+    withPayroll:{ label:(globalThis.PlatformLanguage?.text("financials","m_3aac7866ccd9a9","Actual up to today. After today it is projected: customer payments on their payment schedule due dates (or the project calendar where none is set), materials on their delivery dates, bills on their due dates and payroll on its pay dates. Anything overdue is counted today.") ?? "Actual up to today. After today it is projected: customer payments on their payment schedule due dates (or the project calendar where none is set), materials on their delivery dates, bills on their due dates and payroll on its pay dates. Anything overdue is counted today.") },
+    withoutPayroll:{ label:(globalThis.PlatformLanguage?.text("financials","m_e6cf02208aa265","Actual up to today. After today it is projected: customer payments on their payment schedule due dates (or the project calendar where none is set), materials on their delivery dates and bills on their due dates. Payroll is left out by the filter. Anything overdue is counted today.") ?? "Actual up to today. After today it is projected: customer payments on their payment schedule due dates (or the project calendar where none is set), materials on their delivery dates and bills on their due dates. Payroll is left out by the filter. Anything overdue is counted today.") }
+  };
+  const CASH_CLEARING = {
+    hours:(hours) => ({ label:((v0) => globalThis.PlatformLanguage?.text("financials","m_a92fe9cb1a33e8",`Customer payments are counted ${v0} h after they are due or received (the clearing time in Financials settings).`,{v0}) ?? `Customer payments are counted ${v0} h after they are due or received (the clearing time in Financials settings).`)(hours) }).label,
+    none:{ label:(globalThis.PlatformLanguage?.text("financials","m_7da6a47dc61016","Customer payments are counted the day they are due or received.") ?? "Customer payments are counted the day they are due or received.") }
+  };
+
   const FILTER_KEY = 'fm:financial:filters';
   const FILTER_FIELDS = {
     q:{ label:(globalThis.PlatformLanguage?.text("financials","m_55524759bb89e3","Search") ?? "Search"), kind:'search' },
@@ -171,6 +214,7 @@
       /* GP-534: a card in the scrolling content keeps its full height; shrunk to the window it hid its last rows with no scroll. */
       .fn-content>.fn-card,.fn-content>.fn-metrics,.fn-content>.fn-widget-host{flex-shrink:0}.fn-table td.fn-method{white-space:nowrap}.fn-table td.fn-method::first-letter{text-transform:uppercase}
       .fn-cash-workspace{position:relative;flex:1;display:grid;grid-template-columns:minmax(270px,320px) minmax(0,1fr);gap:12px;align-items:stretch;min-height:0}.fn-chart-card{min-width:0;min-height:0;display:flex;flex-direction:column}.fn-cash-chart-head{align-items:flex-start;flex:0 0 auto}.fn-chart-head-actions{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex-wrap:wrap}.fn-legend{display:flex;align-items:center;gap:12px;font-size:10px;font-weight:850;color:#667085}.fn-legend span{display:flex;align-items:center;gap:5px}.fn-legend i{width:18px;height:3px;border-radius:999px}.fn-cash-settings{display:flex;gap:7px;align-items:center}.fn-clearing{display:flex;align-items:center;gap:5px;font-size:9px;font-weight:850;color:#667085;white-space:nowrap}.fn-clearing input{width:64px;border:1px solid #d0d5dd;border-radius:7px;padding:5px 6px;font-weight:850;font-size:10px;color:#344054}.fn-chart-wrap{position:relative;flex:1;min-height:0;padding:10px 10px 2px}.fn-chart{display:block;width:100%;height:100%;min-height:0;overflow:visible}.fn-grid-line{stroke:#eaecf0;stroke-width:1}.fn-zero-line{stroke:#98a2b3;stroke-width:1.4;stroke-dasharray:5 5}.fn-axis-label{fill:#667085;font-size:10px;font-weight:750}.fn-line{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.fn-line.available{stroke:#2e90fa}.fn-line.expected{stroke:#7f56d9;stroke-dasharray:7 5}.fn-line.safe{stroke:#12b76a}.fn-point{cursor:pointer;outline:none}.fn-hit{fill:transparent;pointer-events:all}.fn-node{stroke:#fff;stroke-width:2;pointer-events:none;transition:r .12s,stroke-width .12s}.fn-node.available{fill:#2e90fa}.fn-node.expected{fill:#7f56d9}.fn-node.safe{fill:#12b76a}.fn-point:hover .fn-node,.fn-point:focus .fn-node,.fn-point.is-highlighted .fn-node{stroke:#101828;stroke-width:3;r:6}.fn-tooltip{position:fixed;z-index:2147483640;width:270px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:hidden;box-sizing:border-box;pointer-events:none;background:#101828;color:#fff;border-radius:9px;padding:10px;box-shadow:0 12px 30px rgba(16,24,40,.25);font-size:10px;display:none}.fn-tooltip.show{display:block}.fn-tooltip>strong{display:block;font-size:11px}.fn-tooltip-total{display:flex;justify-content:space-between;gap:8px;margin-top:7px;color:#d0d5dd;font-weight:850}.fn-tooltip-exposure{margin-top:8px;padding:7px 0;border-top:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);display:grid;gap:5px}.fn-tooltip-exposure span{display:flex;align-items:center;gap:6px;color:#d0d5dd}.fn-tooltip-exposure span b{margin-left:auto;color:#fff}.fn-tooltip-exposure .warn,.fn-tooltip-exposure .warn b{color:#fec84b}.fn-tooltip-list{margin-top:7px;display:flex;flex-direction:column;gap:4px}.fn-tooltip-item{display:flex;justify-content:space-between;gap:8px}.fn-tooltip-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-chart-empty{height:100%;min-height:0;display:grid;place-items:center;color:#667085;font-size:11px;font-weight:800}
+      .fn-legend i.dashed{background:repeating-linear-gradient(90deg,#7f56d9 0 7px,transparent 7px 10px)}.fn-projected-zone{fill:#f4f3ff;opacity:.7}.fn-today-line{stroke:#344054;stroke-width:1.5;stroke-dasharray:3 4}.fn-today-label{fill:#101828;font-size:10px;font-weight:950}.fn-phase-label{fill:#98a2b3;font-size:9px;font-weight:950;text-transform:uppercase;letter-spacing:.06em}.fn-phase-label.projected{fill:#7f56d9}.fn-cash-basis{flex:0 0 auto;margin:0;padding:8px 15px 11px;display:flex;gap:7px;align-items:flex-start;border-top:1px solid #f0f2f5;color:#667085;font-size:10px;font-weight:700;line-height:1.45}.fn-cash-basis i{margin-top:2px;color:#98a2b3}.fn-tx-divider{display:flex;align-items:center;gap:7px;padding:7px 10px;border-bottom:1px solid #eaecf0;background:#f9fafb;color:#344054;font-size:8px;font-weight:950;text-transform:uppercase;letter-spacing:.05em}.fn-tx-divider::before{content:'';width:7px;height:7px;border-radius:50%;background:#7f56d9}.fn-tx-state.overdue{background:#fef3f2;color:#b42318}.fn-tx-state.clearing{background:#f0f9ff;color:#026aa2}.fn-tx-popover-grid .fn-tx-basis{grid-column:1/-1}
       .fn-transaction-rail{min-height:0;height:auto;display:flex;flex-direction:column}.fn-transaction-rail .fn-card-head{flex:0 0 auto;padding:11px 12px}.fn-transaction-list{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}.fn-transaction{position:relative;width:100%;border:0;border-bottom:1px solid #f0f2f5;background:#fff;padding:8px 9px;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;cursor:pointer;transition:background .12s,box-shadow .12s}.fn-transaction:hover,.fn-transaction:focus,.fn-transaction.is-highlighted{outline:0;background:rgba(var(--primary-rgb,217,48,37),.06);box-shadow:inset 3px 0 var(--primary,#d93025)}.fn-tx-icon{width:25px;height:25px;border-radius:7px;display:grid;place-items:center;font-size:9px}.fn-tx-icon.in{background:#ecfdf3;color:#067647}.fn-tx-icon.out{background:#fef3f2;color:#b42318}.fn-tx-main{min-width:0;display:block}.fn-tx-title,.fn-tx-meta,.fn-tx-state{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-tx-title{font-size:10px;font-weight:900;color:#344054}.fn-tx-meta{margin-top:2px;font-size:8px;font-weight:750;color:#667085}.fn-tx-state{width:max-content;max-width:100%;margin-top:3px;padding:2px 5px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:7px;font-weight:900;text-transform:uppercase;letter-spacing:.03em}.fn-tx-state.actual{background:#ecfdf3;color:#067647}.fn-tx-state.scheduled{background:#eff8ff;color:#175cd3}.fn-tx-state.estimated{background:#f9f5ff;color:#6941c6}.fn-tx-state.undated{background:#fffaeb;color:#b54708}.fn-tx-amount{font-size:10px;white-space:nowrap}.fn-empty.compact{padding:30px 12px}.fn-empty.compact i{font-size:18px}.fn-tx-popover{position:fixed;z-index:2147483300;display:none;width:270px;padding:10px;border-radius:9px;background:#101828;color:#fff;box-shadow:0 14px 34px rgba(16,24,40,.28);pointer-events:none;font-size:9px}.fn-tx-popover.show{display:block}.fn-tx-popover>strong,.fn-tx-popover>span{display:block}.fn-tx-popover>strong{font-size:11px}.fn-tx-popover>span{margin-top:3px;color:#98a2b3;font-weight:750}.fn-tx-popover-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}.fn-tx-popover-grid span{color:#98a2b3}.fn-tx-popover-grid b{display:block;margin-top:2px;color:#fff}
       .fn-link{border:0;background:transparent;padding:0;color:var(--primary-readable,var(--primary,#d93025));font-weight:850;font-size:11px;cursor:pointer;text-align:left}.fn-link:hover{text-decoration:underline}.fn-muted{color:#98a2b3;font-weight:750}
       .fn-metrics.payouts{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -300,7 +344,7 @@
         .fn-axis-label{font-size:10px}
         .fn-transaction-rail{height:auto}.fn-transaction-list{overflow:visible}
         .fn-transaction{grid-template-columns:30px minmax(0,1fr) auto;gap:10px;padding:11px 14px}
-        .fn-tx-icon{width:30px;height:30px;font-size:11px}.fn-tx-title{font-size:13px}.fn-tx-meta{font-size:11px}.fn-tx-state{font-size:9px;padding:2px 6px}.fn-tx-amount{font-size:13px}
+        .fn-tx-divider{font-size:10px;padding:9px 14px}.fn-cash-basis{font-size:11px;padding:10px 14px 12px}.fn-tx-icon{width:30px;height:30px;font-size:11px}.fn-tx-title{font-size:13px}.fn-tx-meta{font-size:11px}.fn-tx-state{font-size:9px;padding:2px 6px}.fn-tx-amount{font-size:13px}
         .fn-tx-popover{display:none!important}
         .fn-tooltip{width:240px}
         .fn-empty{padding:26px 16px}
@@ -401,6 +445,11 @@
       clearedAt,
       confidence:clean(input.confidence || (clearedAt ? 'actual' : (expectedClearAt ? 'scheduled' : 'undated'))),
       source:clean(input.source),
+      // GP-551: where the server put it on the chart, whether it is in the bank by today, and what its date is read from.
+      basis:clean(input.basis),
+      cashAt:date(input.cashAt),
+      actual:input.actual === true,
+      overdue:input.overdue === true,
       metadata:object(input.metadata)
     };
   }
@@ -624,7 +673,8 @@
       projectId:item.project_id, projectTitle:item.project_title,
       knownAt:item.known_at, accruedAt:item.accrued_at, initiatedAt:item.initiated_at,
       expectedClearAt:item.expected_clear_at, clearedAt:item.cleared_at,
-      confidence:item.confidence, source:item.source, metadata:item.metadata
+      confidence:item.confidence, source:item.source, metadata:item.metadata,
+      basis:item.basis, cashAt:item.cash_at, actual:item.actual, overdue:item.overdue
     });
   }
 
@@ -633,7 +683,7 @@
     const expectedEvents = array(item.expected_events).map(apiTransaction);
     const exposureIds = array(item.exposure_transaction_ids);
     return {
-      date:date(item.date), key:clean(item.date),
+      date:date(item.date), key:clean(item.date), phase:clean(item.phase) || 'actual',
       available:number(item.available_cents), expected:number(item.expected_cents), safe:number(item.safe_cents),
       availableDelta:number(item.available_delta_cents), expectedDelta:number(item.expected_delta_cents), safeDelta:number(item.safe_delta_cents),
       pendingIncomingCents:number(item.pending_incoming_cents), datedExposureCents:number(item.dated_exposure_cents), undatedExposureCents:number(item.undated_exposure_cents),
@@ -730,11 +780,11 @@
     }
 
     // On a phone a tile shows its short label and figure (`phone`, `phoneNote`); the tooltip keeps the full words.
-    function metricHtml({ label, icon, value, tone = '', tooltip:tip = '', filter = '', short = '', phone = '', phoneNote = '' }){
+    function metricHtml({ label, icon, value, tone = '', tooltip:tip = '', filter = '', short = '', phone = '', phoneNote = '', caption = '' }){
       const attrs = `${tip ? ` data-fm-tooltip="${esc(tip)}" aria-label="${esc(`${label}: ${value}. ${tip}`)}"` : ''}`;
       const body = isPhone()
         ? `<span class="fn-metric-label">${esc(short || label)}</span><strong class="${esc(tone)}">${esc(phone || value)}</strong>${phoneNote ? `<small>${esc(phoneNote)}</small>` : ''}`
-        : `<span class="fn-metric-label">${esc(label)}<i class="fas ${esc(icon)}"></i></span><strong class="${esc(tone)}">${esc(value)}</strong>`;
+        : `<span class="fn-metric-label">${esc(label)}<i class="fas ${esc(icon)}"></i></span><strong class="${esc(tone)}">${esc(value)}</strong>${caption ? `<small>${esc(caption)}</small>` : ''}`;
       if (filter) return `<button type="button" class="fn-metric${state.filters.review === filter ? ' active' : ''}" data-fn-review-filter="${esc(filter)}" aria-pressed="${state.filters.review === filter}"${attrs}>${body}</button>`;
       return `<div class="fn-metric" tabindex="0"${attrs}>${body}</div>`;
     }
@@ -743,9 +793,9 @@
     function dateControlsHtml(){
       if (!DATED_VIEWS.includes(state.view)) return '';
       return `<div class="fn-date-controls"><span class="fn-seg" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_28f3688fd7ff27","Period") ?? "Period")}">
-          <button type="button" data-fn-action="previous" aria-label="${((v0) => globalThis.PlatformLanguage?.text("financials","m_b0ae4f18f932d9",`Previous ${v0}`,{v0}) ?? `Previous ${v0}`)(esc(state.grain))}" data-fm-tooltip="Previous ${esc(state.grain)}"><i class="fas fa-chevron-left"></i></button>
+          <button type="button" data-fn-action="previous" aria-label="${((v0) => globalThis.PlatformLanguage?.htmlText("financials","m_b0ae4f18f932d9",`Previous ${v0}`,{v0}) ?? `Previous ${v0}`)(esc(state.grain))}" data-fm-tooltip="Previous ${esc(state.grain)}"><i class="fas fa-chevron-left"></i></button>
           <button type="button" data-fn-action="today">${(globalThis.PlatformLanguage?.htmlText("financials","m_23929ba4ba84dd","Today") ?? "Today")}</button>
-          <button type="button" data-fn-action="next" aria-label="${((v2) => globalThis.PlatformLanguage?.text("financials","m_b68752fb081712",`Next ${v2}`,{v2}) ?? `Next ${v2}`)(esc(state.grain))}" data-fm-tooltip="Next ${esc(state.grain)}"><i class="fas fa-chevron-right"></i></button>
+          <button type="button" data-fn-action="next" aria-label="${((v2) => globalThis.PlatformLanguage?.htmlText("financials","m_b68752fb081712",`Next ${v2}`,{v2}) ?? `Next ${v2}`)(esc(state.grain))}" data-fm-tooltip="Next ${esc(state.grain)}"><i class="fas fa-chevron-right"></i></button>
         </span><span class="fn-seg" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_179cb3b2ebc4a4","Financial period") ?? "Financial period")}">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([grain, label]) => `<button type="button" data-fn-grain="${grain}" class="${state.grain === grain ? 'active' : ''}" aria-pressed="${state.grain === grain}">${esc(label)}</button>`).join('')}</span></div>`;
     }
 
@@ -775,7 +825,7 @@
     function filterButtonHtml(){
       if (!viewFilters().length) return '';
       const count = activeFilters().length;
-      return `<button type="button" class="fn-filter-btn${count ? ' has-filters' : ''}" data-fn-filters-toggle aria-expanded="${state.filtersOpen}" aria-controls="fnFilterPanel" aria-label="${((v2) => globalThis.PlatformLanguage?.text("financials","m_59335f52f97281",`Filters${v2}`,{v2}) ?? `Filters${v2}`)(count ? ` (${count} on)` : '')}" data-fm-tooltip="Filters"><i class="fas fa-filter" aria-hidden="true"></i>${count ? `<b>${count}</b>` : ''}</button>`;
+      return `<button type="button" class="fn-filter-btn${count ? ' has-filters' : ''}" data-fn-filters-toggle aria-expanded="${state.filtersOpen}" aria-controls="fnFilterPanel" aria-label="${((v2) => globalThis.PlatformLanguage?.htmlText("financials","m_59335f52f97281",`Filters${v2}`,{v2}) ?? `Filters${v2}`)(count ? ` (${count} on)` : '')}" data-fm-tooltip="Filters"><i class="fas fa-filter" aria-hidden="true"></i>${count ? `<b>${count}</b>` : ''}</button>`;
     }
 
     function filterPanelHtml(){
@@ -790,7 +840,7 @@
     function activeFiltersHtml(){
       const active = activeFilters();
       if (!active.length) return '';
-      return `<div class="fn-active-filters" role="status"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_d8cca9660fd93a","Filtered by") ?? "Filtered by")}</span>${active.map((item) => `<button type="button" class="fn-filter-chip" data-fn-filter-remove="${esc(item.name)}" aria-label="Remove ${esc(item.label)}">${esc(item.label)}<i class="fas fa-xmark" aria-hidden="true"></i></button>`).join('')}<button type="button" class="fn-filter-clear" data-fn-filters-clear>${(globalThis.PlatformLanguage?.htmlText("financials","m_df4c9025f9cc03","Clear all") ?? "Clear all")}</button></div>`;
+      return `<div class="fn-active-filters" role="status"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_d8cca9660fd93a","Filtered by") ?? "Filtered by")}</span>${active.map((item) => `<button type="button" class="fn-filter-chip" data-fn-filter-remove="${esc(item.name)}" aria-label="${((v1) => globalThis.PlatformLanguage?.text("financials","m_ade5cd0266b010",`Remove ${v1}`,{v1}) ?? `Remove ${v1}`)(esc(item.label))}">${esc(item.label)}<i class="fas fa-xmark" aria-hidden="true"></i></button>`).join('')}<button type="button" class="fn-filter-clear" data-fn-filters-clear>${(globalThis.PlatformLanguage?.htmlText("financials","m_df4c9025f9cc03","Clear all") ?? "Clear all")}</button></div>`;
     }
 
     // GP-134: on a phone the portal's top bar already names the app, so the header is only the shared tab strip
@@ -798,15 +848,15 @@
     function phoneHeaderHtml(){
       const standalone = context.params?.standalone;
       const dated = DATED_VIEWS.includes(state.view);
-      const settingsTab = { id:'settings', title:'Settings', icon:'fa-gear', attribute:'data-fn-settings' };
+      const settingsTab = { id:'settings', title:(globalThis.PlatformLanguage?.text("financials","m_7d461dc7d355cc","Settings") ?? "Settings"), icon:'fa-gear', attribute:'data-fn-settings' };
       const strip = standalone ? '' : window.AppChrome.tabs('financials', state.view, 'data-fn-view', context, { strip:true, extra:[settingsTab] });
       const selectedRange = range();
       const current = selectedRange.key === rangeFor(state.grain, new Date()).key;
       const period = dated ? `<div class="fn-pperiod" role="group" aria-label="${esc(rangeTitle(state.grain, selectedRange))}">
-          <button type="button" data-fn-action="previous" aria-label="Previous ${esc(state.grain)}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+          <button type="button" data-fn-action="previous" aria-label="${((v1) => globalThis.PlatformLanguage?.text("financials","m_b127f44d8459cd",`Previous ${v1}`,{v1}) ?? `Previous ${v1}`)(esc(state.grain))}"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
           <span class="fn-pperiod-label">${esc(rangeTitleShort(state.grain, selectedRange))}</span>
           ${current ? '' : `<button type="button" class="fn-ptoday" data-fn-action="today">${(globalThis.PlatformLanguage?.htmlText("financials","m_23929ba4ba84dd","Today") ?? "Today")}</button>`}
-          <button type="button" data-fn-action="next" aria-label="Next ${esc(state.grain)}"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+          <button type="button" data-fn-action="next" aria-label="${((v4) => globalThis.PlatformLanguage?.text("financials","m_f0b380d8f08c31",`Next ${v4}`,{v4}) ?? `Next ${v4}`)(esc(state.grain))}"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
         </div><select class="fn-pgrain" data-fn-grain-select aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_179cb3b2ebc4a4","Financial period") ?? "Financial period")}">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([grain, label]) => `<option value="${grain}" ${state.grain === grain ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>` : '';
       // Receipts have no period: their row is the search, which opens the filters.
       const search = !dated && viewFilters().includes('q') ? `<button type="button" class="fn-psearch" data-fn-filters-toggle aria-expanded="${state.filtersOpen}" aria-controls="fnFilterPanel"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>${esc(clean(state.filters.q) || 'Search and filter receipts')}</span>${activeFilters().length ? `<b>${activeFilters().length}</b>` : ''}</button>` : '';
@@ -854,13 +904,13 @@
       const maxProfit = Math.max(1, ...cycles.map((item) => Math.abs(item.profit)));
       const listed = clean(state.filters.status) === 'closed' ? 'closed' : clean(state.filters.status) === 'all' ? 'listed' : 'active';
       return `<section class="fn-metrics">
-          ${metricHtml({ label:'Projected profit', icon:'fa-chart-line', value:money(projectedProfit), short:'Projected profit', phone:moneyShort(projectedProfit), tone:projectedProfit >= 0 ? 'fn-positive' : 'fn-negative', tooltip:`Projected profit of the ${activeCount} ${listed} project${activeCount === 1 ? '' : 's'} below.` })}
-          ${metricHtml({ label:'Profit to date', icon:'fa-coins', value:money(profitToDate), short:'Profit to date', phone:moneyShort(profitToDate), tone:profitToDate >= 0 ? 'fn-positive' : 'fn-negative', tooltip:'Collected revenue less paid project costs.' })}
-          ${metricHtml({ label:'Owed by period end', icon:'fa-file-invoice-dollar', value:money(owed), short:'Owed', phone:moneyShort(owed), tooltip:`Scheduled customer payments due by ${dateLabel(selectedRange.endInclusive)} and not yet paid.` })}
-          ${metricHtml({ label:'Revenue in period', icon:'fa-arrow-trend-up', value:money(revenueInRange), short:'Revenue', phone:moneyShort(revenueInRange), tooltip:`Customer money that cleared in this ${state.grain}.` })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_7373a19a37d7ad","Projected profit") ?? "Projected profit"), icon:'fa-chart-line', value:money(projectedProfit), short:'Projected profit', phone:moneyShort(projectedProfit), tone:projectedProfit >= 0 ? 'fn-positive' : 'fn-negative', tooltip:((v0,v1,v2) => globalThis.PlatformLanguage?.text("financials","m_19514d1427e2d1",`Projected profit of the ${v0} ${v1} project${v2} below.`,{v0,v1,v2}) ?? `Projected profit of the ${v0} ${v1} project${v2} below.`)(activeCount,listed,activeCount === 1 ? '' : 's') })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_e3debf987e2cb2","Profit to date") ?? "Profit to date"), icon:'fa-coins', value:money(profitToDate), short:'Profit to date', phone:moneyShort(profitToDate), tone:profitToDate >= 0 ? 'fn-positive' : 'fn-negative', tooltip:(globalThis.PlatformLanguage?.text("financials","m_100b00e7564c53","Collected revenue less paid project costs.") ?? "Collected revenue less paid project costs.") })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_869c47c0d9734d","Owed by period end") ?? "Owed by period end"), icon:'fa-file-invoice-dollar', value:money(owed), short:'Owed', phone:moneyShort(owed), tooltip:((v0) => globalThis.PlatformLanguage?.text("financials","m_a76adc42d252d3",`Scheduled customer payments due by ${v0} and not yet paid.`,{v0}) ?? `Scheduled customer payments due by ${v0} and not yet paid.`)(dateLabel(selectedRange.endInclusive)) })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_d2ea865cd31942","Revenue in period") ?? "Revenue in period"), icon:'fa-arrow-trend-up', value:money(revenueInRange), short:'Revenue', phone:moneyShort(revenueInRange), tooltip:((v0) => globalThis.PlatformLanguage?.text("financials","m_375850ef0c7ee1",`Customer money that cleared in this ${v0}.`,{v0}) ?? `Customer money that cleared in this ${v0}.`)(state.grain) })}
         </section>
         <section class="fn-card"><div class="fn-card-head"><div><h2>${esc(listed === 'active' ? 'Active project profitability' : 'Project profitability')}${tipHtml(`Projected totals beside each project's position at the end of the selected ${state.grain}. Use Filters to choose which projects are counted.`)}</h2></div><span class="fn-count">${esc(`${activeCount} ${listed}`)}</span></div>
-          ${activeRows.length && isPhone() ? `${projectListHtml(activeRows)}${state.data?.hasMore ? `<div class="fn-page-actions"><button class="fn-btn" data-fn-action="load-more" ${state.loading ? 'disabled' : ''}><i class="fas fa-plus"></i> Load more projects</button></div>` : ''}` : activeRows.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr><th>Project</th><th>Schedule</th><th>Status</th><th class="fn-right">Projected revenue</th><th class="fn-right">Projected profit</th><th class="fn-right">Profit by period end</th><th class="fn-right">Customer owed</th><th class="fn-right">Margin</th><th><span class="fn-sr">Open</span></th></tr></thead><tbody>${activeRows.map((row) => {
+          ${activeRows.length && isPhone() ? `${projectListHtml(activeRows)}${state.data?.hasMore ? `<div class="fn-page-actions"><button class="fn-btn" data-fn-action="load-more" ${state.loading ? 'disabled' : ''}><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_261de3b5b52111"," Load more projects") ?? " Load more projects")}</button></div>` : ''}` : activeRows.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_aaebd7ccba0b30","Project") ?? "Project")}</th><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_fc05a804bd034c","Schedule") ?? "Schedule")}</th><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_1352cafa75b8da","Status") ?? "Status")}</th><th class="fn-right">${(globalThis.PlatformLanguage?.htmlText("financials","m_73dcec25fe9540","Projected revenue") ?? "Projected revenue")}</th><th class="fn-right">${(globalThis.PlatformLanguage?.htmlText("financials","m_7373a19a37d7ad","Projected profit") ?? "Projected profit")}</th><th class="fn-right">${(globalThis.PlatformLanguage?.htmlText("financials","m_ef60edbf5a1f9d","Profit by period end") ?? "Profit by period end")}</th><th class="fn-right">${(globalThis.PlatformLanguage?.htmlText("financials","m_20bdfc21d23edc","Customer owed") ?? "Customer owed")}</th><th class="fn-right">${(globalThis.PlatformLanguage?.htmlText("financials","m_190ca7354b9101","Margin") ?? "Margin")}</th><th><span class="fn-sr">${(globalThis.PlatformLanguage?.htmlText("financials","m_c25cc66b28cc9d","Open") ?? "Open")}</span></th></tr></thead><tbody>${activeRows.map((row) => {
             const projectedRevenue = number(row.projected_revenue_cents);
             const projectedProfitRow = number(row.projected_profit_cents);
             const margin = projectedRevenue ? projectedProfitRow / projectedRevenue * 100 : 0;
@@ -870,7 +920,7 @@
             return `<tr data-project-id="${esc(row.project.id)}" tabindex="0"><td><div class="fn-project"><span class="fn-project-mark"><i class="fas fa-house-chimney"></i></span><span><strong>${esc(names.primary)}</strong>${names.secondary ? `<small>${esc(names.secondary)}</small>` : ''}</span></div></td><td><div class="fn-schedule"><strong>${scheduled && row.window.start ? esc(dateLabel(row.window.start)) : 'Not scheduled'}</strong><span>${scheduled && row.window.end ? `Expected completion ${esc(dateLabel(row.window.end))}` : 'Completion date needed'}</span></div></td><td><span class="fn-status ${scheduled ? '' : 'unscheduled'}"><i class="fas ${scheduled ? 'fa-calendar-check' : 'fa-calendar-xmark'}"></i>${scheduled ? 'Scheduled' : 'Unscheduled'}</span></td><td class="fn-right">${money(projectedRevenue)}</td><td class="fn-right ${projectedProfitRow >= 0 ? 'fn-positive' : 'fn-negative'}"><strong>${money(projectedProfitRow)}</strong></td><td class="fn-right ${profitAtEnd >= 0 ? 'fn-positive' : 'fn-negative'}">${money(profitAtEnd)}</td><td class="fn-right">${money(row.customer_owed_cents)}</td><td class="fn-right"><div class="fn-margin"><span>${percent(margin)}</span><span class="fn-margin-bar"><span style="width:${Math.max(0, Math.min(100, margin))}%"></span></span></div></td><td class="fn-actions"><button type="button" class="fn-btn fn-open-project" data-fn-open-project="${esc(row.project.id)}" aria-label="Open ${esc(names.primary)}"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>Open project</button></td></tr>`;
           }).join('')}</tbody></table></div>${state.data?.hasMore ? `<div class="fn-page-actions"><button class="fn-btn" data-fn-action="load-more" ${state.loading ? 'disabled' : ''}><i class="fas fa-plus"></i> Load more projects</button></div>` : ''}` : `<div class="fn-empty"><i class="fas fa-folder-open"></i><strong>${activeFilters().length ? 'No projects match these filters' : 'No active financial projects yet'}</strong><span>${activeFilters().length ? 'Change or clear the filters to see more.' : 'Signed project revenue and costs will appear here.'}</span></div>`}
         </section>
-        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v8) => globalThis.PlatformLanguage?.text("financials","m_8bf1727c2d9fd8",`Revenue and profitability by cycle${v8}`,{v8}) ?? `Revenue and profitability by cycle${v8}`)(tipHtml(`Previous ${state.grain} cycles, from cleared customer payments and actual outgoing payments.`))}</h2></div></div>${isPhone() ? cycleListHtml(cycles, maxProfit) : `<div class="fn-history-grid">${cycles.map((cycle) => `<article class="fn-cycle ${cycle.current ? 'current' : ''}"><span class="fn-cycle-label">${esc(cycle.label)}${cycle.current ? ' · Current' : ''}</span><strong class="fn-cycle-profit ${cycle.profit >= 0 ? 'fn-positive' : 'fn-negative'}">${money(cycle.profit, true)}</strong><div class="fn-cycle-row"><span>Revenue</span><b>${money(cycle.revenue, true)}</b></div><div class="fn-cycle-row"><span>Expenses</span><b>${money(cycle.expenses, true)}</b></div><div class="fn-cycle-bar"><span style="width:${Math.round(Math.abs(cycle.profit) / maxProfit * 100)}%;background:${cycle.profit >= 0 ? '#12b76a' : '#f04438'}"></span></div></article>`).join('')}</div>`}</section>`;
+        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v8) => globalThis.PlatformLanguage?.htmlText("financials","m_8bf1727c2d9fd8",`Revenue and profitability by cycle${v8}`,{v8}) ?? `Revenue and profitability by cycle${v8}`)(tipHtml(`Previous ${state.grain} cycles, from cleared customer payments and actual outgoing payments.`))}</h2></div></div>${isPhone() ? cycleListHtml(cycles, maxProfit) : `<div class="fn-history-grid">${cycles.map((cycle) => `<article class="fn-cycle ${cycle.current ? 'current' : ''}"><span class="fn-cycle-label">${esc(cycle.label)}${cycle.current ? ' · Current' : ''}</span><strong class="fn-cycle-profit ${cycle.profit >= 0 ? 'fn-positive' : 'fn-negative'}">${money(cycle.profit, true)}</strong><div class="fn-cycle-row"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_86ad4a76e7e7ca","Revenue") ?? "Revenue")}</span><b>${money(cycle.revenue, true)}</b></div><div class="fn-cycle-row"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_f958c97b3b0835","Expenses") ?? "Expenses")}</span><b>${money(cycle.expenses, true)}</b></div><div class="fn-cycle-bar"><span style="width:${Math.round(Math.abs(cycle.profit) / maxProfit * 100)}%;background:${cycle.profit >= 0 ? '#12b76a' : '#f04438'}"></span></div></article>`).join('')}</div>`}</section>`;
     }
 
     // GP-134: a phone lists each project as a card: who and where, its schedule, its projected profit and margin, then
@@ -884,10 +934,10 @@
         const names = projectNames(row.project);
         const scheduled = row.window?.scheduled ?? !!row.window?.start;
         const schedule = scheduled && row.window.start ? `${dateLabel(row.window.start, { year:false })}${row.window.end ? ` – ${dateLabel(row.window.end, { year:false })}` : ''}` : 'Not scheduled';
-        return `<article class="fn-prow" data-project-id="${esc(row.project.id)}" tabindex="0" role="button" aria-label="Open ${esc(names.primary)}">
+        return `<article class="fn-prow" data-project-id="${esc(row.project.id)}" tabindex="0" role="button" aria-label="${((v1) => globalThis.PlatformLanguage?.text("financials","m_ab0d5cb8a59853",`Open ${v1}`,{v1}) ?? `Open ${v1}`)(esc(names.primary))}">
           <div class="fn-prow-top"><span class="fn-prow-name"><strong>${esc(names.primary)}</strong>${names.secondary ? `<small>${esc(names.secondary)}</small>` : ''}<span class="fn-prow-when ${scheduled ? '' : 'unscheduled'}"><i class="fas ${scheduled ? 'fa-calendar-check' : 'fa-calendar-xmark'}" aria-hidden="true"></i>${esc(schedule)}</span></span>
-          <span class="fn-prow-figure"><strong class="${projectedProfitRow >= 0 ? 'fn-positive' : 'fn-negative'}">${esc(moneyShort(projectedProfitRow))}</strong><small>${esc(percent(margin))} margin</small></span></div>
-          <dl class="fn-prow-facts"><div><dt>Revenue</dt><dd>${esc(moneyShort(projectedRevenue))}</dd></div><div><dt>By ${esc(state.grain)} end</dt><dd class="${profitAtEnd >= 0 ? 'fn-positive' : 'fn-negative'}">${esc(moneyShort(profitAtEnd))}</dd></div><div><dt>Owed</dt><dd>${esc(moneyShort(row.customer_owed_cents))}</dd></div></dl>
+          <span class="fn-prow-figure"><strong class="${projectedProfitRow >= 0 ? 'fn-positive' : 'fn-negative'}">${esc(moneyShort(projectedProfitRow))}</strong><small>${((v9) => globalThis.PlatformLanguage?.text("financials","m_82faa7a1f4eb2f",`${v9} margin`,{v9}) ?? `${v9} margin`)(esc(percent(margin)))}</small></span></div>
+          <dl class="fn-prow-facts"><div><dt>${(globalThis.PlatformLanguage?.htmlText("financials","m_86ad4a76e7e7ca","Revenue") ?? "Revenue")}</dt><dd>${esc(moneyShort(projectedRevenue))}</dd></div><div><dt>${((v11) => globalThis.PlatformLanguage?.text("financials","m_7d8cb31d454ee1",`By ${v11} end`,{v11}) ?? `By ${v11} end`)(esc(state.grain))}</dt><dd class="${profitAtEnd >= 0 ? 'fn-positive' : 'fn-negative'}">${esc(moneyShort(profitAtEnd))}</dd></div><div><dt>${(globalThis.PlatformLanguage?.htmlText("financials","m_5f59818bf1cb7d","Owed") ?? "Owed")}</dt><dd>${esc(moneyShort(row.customer_owed_cents))}</dd></div></dl>
         </article>`;
       }).join('')}</div>`;
     }
@@ -895,7 +945,7 @@
     // GP-134: the cycles as one row each on a phone: the cycle, a bar for its profit, the profit, and revenue and
     // expenses under it.
     function cycleListHtml(cycles, maxProfit){
-      return `<div class="fn-pcycles">${cycles.map((cycle) => `<div class="fn-pcycle${cycle.current ? ' current' : ''}"><span class="fn-pcycle-label">${esc(cycle.label)}${cycle.current ? '<small>Current</small>' : ''}</span><span class="fn-pcycle-bar"><span style="width:${Math.round(Math.abs(cycle.profit) / maxProfit * 100)}%;background:${cycle.profit >= 0 ? '#12b76a' : '#f04438'}"></span></span><strong class="${cycle.profit >= 0 ? 'fn-positive' : 'fn-negative'}">${esc(moneyShort(cycle.profit))}</strong><small class="fn-pcycle-sub">Revenue ${esc(moneyShort(cycle.revenue))} · Expenses ${esc(moneyShort(cycle.expenses))}</small></div>`).join('')}</div>`;
+      return `<div class="fn-pcycles">${cycles.map((cycle) => `<div class="fn-pcycle${cycle.current ? ' current' : ''}"><span class="fn-pcycle-label">${esc(cycle.label)}${cycle.current ? '<small>Current</small>' : ''}</span><span class="fn-pcycle-bar"><span style="width:${Math.round(Math.abs(cycle.profit) / maxProfit * 100)}%;background:${cycle.profit >= 0 ? '#12b76a' : '#f04438'}"></span></span><strong class="${cycle.profit >= 0 ? 'fn-positive' : 'fn-negative'}">${esc(moneyShort(cycle.profit))}</strong><small class="fn-pcycle-sub">${((v7,v8) => globalThis.PlatformLanguage?.text("financials","m_cc1ac92bdd5465",`Revenue ${v7} · Expenses ${v8}`,{v7,v8}) ?? `Revenue ${v7} · Expenses ${v8}`)(esc(moneyShort(cycle.revenue)),esc(moneyShort(cycle.expenses)))}</small></div>`).join('')}</div>`;
     }
 
     function reconcileRowHtml(payment, cleared){
@@ -946,11 +996,11 @@
       const unclearedNet = number(totals.uncleared_inbound_cents) - number(totals.uncleared_outbound_cents);
       const head = ['Date', 'Project', 'Payment'].map((label) => `<th>${esc(label)}</th>`).join('') + `<th class="fn-right">${(globalThis.PlatformLanguage?.htmlText("financials","m_2b8c3448fa87a1","Amount") ?? "Amount")}</th><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_376b722115b602","Cleared") ?? "Cleared")}</th><th></th>`;
       return `${merchantProcessingEnabled() ? widgetHtml() : ''}
-        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v1) => globalThis.PlatformLanguage?.text("financials","m_1653d78ad46232",`Payments to confirm${v1}`,{v1}) ?? `Payments to confirm${v1}`)(tipHtml('Settled payments, refunds and disbursements not yet confirmed against your bank statement. Confirming one moves the cash-flow forecast from estimated to actual.'))}</h2></div><span class="fn-count" data-fm-tooltip="${esc(`${money(totals.uncleared_inbound_cents)} in · ${money(totals.uncleared_outbound_cents)} out`)}">${esc(`${uncleared.length} · ${unclearedNet >= 0 ? '+' : '−'}${money(Math.abs(unclearedNet))}`)}</span></div>
-          ${uncleared.length && isPhone() ? reconcileListHtml(uncleared, false) : uncleared.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr>${head}</tr></thead><tbody>${uncleared.map((payment) => reconcileRowHtml(payment, false)).join('')}</tbody></table></div>` : `<div class="fn-empty compact"><i class="fas fa-check-double"></i><strong>Everything is confirmed</strong><span>New settled payments appear here until they are confirmed at the bank.</span></div>`}
+        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v1) => globalThis.PlatformLanguage?.htmlText("financials","m_1653d78ad46232",`Payments to confirm${v1}`,{v1}) ?? `Payments to confirm${v1}`)(tipHtml('Settled payments, refunds and disbursements not yet confirmed against your bank statement. Confirming one moves the cash-flow forecast from estimated to actual.'))}</h2></div><span class="fn-count" data-fm-tooltip="${esc(`${money(totals.uncleared_inbound_cents)} in · ${money(totals.uncleared_outbound_cents)} out`)}">${esc(`${uncleared.length} · ${unclearedNet >= 0 ? '+' : '−'}${money(Math.abs(unclearedNet))}`)}</span></div>
+          ${uncleared.length && isPhone() ? reconcileListHtml(uncleared, false) : uncleared.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr>${head}</tr></thead><tbody>${uncleared.map((payment) => reconcileRowHtml(payment, false)).join('')}</tbody></table></div>` : `<div class="fn-empty compact"><i class="fas fa-check-double"></i><strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_633cc3f5a3890b","Everything is confirmed") ?? "Everything is confirmed")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_23a9bb4c7a84b2","New settled payments appear here until they are confirmed at the bank.") ?? "New settled payments appear here until they are confirmed at the bank.")}</span></div>`}
         </section>
-        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v5) => globalThis.PlatformLanguage?.text("financials","m_525a8def75c84b",`Recently confirmed${v5}`,{v5}) ?? `Recently confirmed${v5}`)(tipHtml(`${number(totals.cleared_count)} confirmed · ${money(totals.cleared_inbound_cents)} in · ${money(totals.cleared_outbound_cents)} out`))}</h2></div></div>
-          ${cleared.length && isPhone() ? reconcileListHtml(cleared.slice(0, 25), true) : cleared.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr>${head}</tr></thead><tbody>${cleared.slice(0, 25).map((payment) => reconcileRowHtml(payment, true)).join('')}</tbody></table></div>` : `<div class="fn-empty compact"><i class="fas fa-building-columns"></i><strong>Nothing confirmed yet</strong><span>Payments you confirm collect here.</span></div>`}
+        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v5) => globalThis.PlatformLanguage?.htmlText("financials","m_525a8def75c84b",`Recently confirmed${v5}`,{v5}) ?? `Recently confirmed${v5}`)(tipHtml(`${number(totals.cleared_count)} confirmed · ${money(totals.cleared_inbound_cents)} in · ${money(totals.cleared_outbound_cents)} out`))}</h2></div></div>
+          ${cleared.length && isPhone() ? reconcileListHtml(cleared.slice(0, 25), true) : cleared.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr>${head}</tr></thead><tbody>${cleared.slice(0, 25).map((payment) => reconcileRowHtml(payment, true)).join('')}</tbody></table></div>` : `<div class="fn-empty compact"><i class="fas fa-building-columns"></i><strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_e58c7c953130ec","Nothing confirmed yet") ?? "Nothing confirmed yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_ec9558a07eed01","Payments you confirm collect here.") ?? "Payments you confirm collect here.")}</span></div>`}
         </section>`;
     }
 
@@ -984,14 +1034,14 @@
       const unassigned = all.filter((receipt) => !clean(receipt.project_id));
       const total = (list) => list.reduce((sum, receipt) => sum + receiptAmount(receipt), 0);
       return `<section class="fn-metrics">
-          ${metricHtml({ label:'Needs review', icon:'fa-hourglass-half', value:`${needs.length} · ${money(total(needs))}`, short:'To review', phone:String(needs.length), phoneNote:moneyShort(total(needs)), tone:needs.length ? 'fn-negative' : '', tooltip:'Receipts not yet filed under an expense. Select to list only these.', filter:'needs_review' })}
-          ${metricHtml({ label:'Reviewed', icon:'fa-check-double', value:`${all.length - needs.length} · ${money(total(all) - total(needs))}`, short:'Reviewed', phone:String(all.length - needs.length), phoneNote:moneyShort(total(all) - total(needs)), tone:'fn-positive', tooltip:'Receipts already filed under a project expense. Select to list only these.', filter:'reviewed' })}
-          ${metricHtml({ label:'No project', icon:'fa-folder-open', value:String(unassigned.length), short:'No project', phoneNote:moneyShort(total(unassigned)), tooltip:'Receipts uploaded without a project. Select to list only these.', filter:'unassigned' })}
-          ${metricHtml({ label:'All receipts', icon:'fa-receipt', value:`${all.length} · ${money(total(all))}`, short:'All', phone:String(all.length), phoneNote:moneyShort(total(all)), tooltip:'Every receipt your organization has uploaded. Select to list them all.', filter:'' })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_00c9ae159a1656","Needs review") ?? "Needs review"), icon:'fa-hourglass-half', value:`${needs.length} · ${money(total(needs))}`, short:'To review', phone:String(needs.length), phoneNote:moneyShort(total(needs)), tone:needs.length ? 'fn-negative' : '', tooltip:(globalThis.PlatformLanguage?.text("financials","m_e18e49d2d7c3b1","Receipts not yet filed under an expense. Select to list only these.") ?? "Receipts not yet filed under an expense. Select to list only these."), filter:'needs_review' })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_6c3eb25c88a89f","Reviewed") ?? "Reviewed"), icon:'fa-check-double', value:`${all.length - needs.length} · ${money(total(all) - total(needs))}`, short:'Reviewed', phone:String(all.length - needs.length), phoneNote:moneyShort(total(all) - total(needs)), tone:'fn-positive', tooltip:(globalThis.PlatformLanguage?.text("financials","m_574d060a651108","Receipts already filed under a project expense. Select to list only these.") ?? "Receipts already filed under a project expense. Select to list only these."), filter:'reviewed' })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_4e38a5f25060ba","No project") ?? "No project"), icon:'fa-folder-open', value:String(unassigned.length), short:'No project', phoneNote:moneyShort(total(unassigned)), tooltip:(globalThis.PlatformLanguage?.text("financials","m_ffb8bbcff5dbaa","Receipts uploaded without a project. Select to list only these.") ?? "Receipts uploaded without a project. Select to list only these."), filter:'unassigned' })}
+          ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_2b4a23c409d1fa","All receipts") ?? "All receipts"), icon:'fa-receipt', value:`${all.length} · ${money(total(all))}`, short:'All', phone:String(all.length), phoneNote:moneyShort(total(all)), tooltip:(globalThis.PlatformLanguage?.text("financials","m_1848bec687539e","Every receipt your organization has uploaded. Select to list them all.") ?? "Every receipt your organization has uploaded. Select to list them all."), filter:'' })}
         </section>
-        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v4) => globalThis.PlatformLanguage?.text("financials","m_9920ef9e94207d",`Receipts${v4}`,{v4}) ?? `Receipts${v4}`)(tipHtml('Every uploaded receipt, newest first. Review one here or in its project’s Finances: both open the same review form.'))}</h2></div><div class="fn-card-tools"><span class="fn-count">${esc(rows.length === all.length ? `${all.length}` : `${rows.length} of ${all.length}`)}</span>${receiptUploadButtonHtml()}</div></div>
+        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v4) => globalThis.PlatformLanguage?.htmlText("financials","m_9920ef9e94207d",`Receipts${v4}`,{v4}) ?? `Receipts${v4}`)(tipHtml('Every uploaded receipt, newest first. Review one here or in its project’s Finances: both open the same review form.'))}</h2></div><div class="fn-card-tools"><span class="fn-count">${esc(rows.length === all.length ? `${all.length}` : `${rows.length} of ${all.length}`)}</span>${receiptUploadButtonHtml()}</div></div>
           ${receiptUploadStatusHtml()}${receiptSelectionHtml(rows)}
-          ${rows.length && isPhone() ? receiptListHtml(rows) : rows.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr>${canAssignReceipts() ? `<th class="fn-check">${selectAllHtml(rows)}</th>` : ''}<th>Date</th><th>Receipt</th><th>Project</th><th>Uploaded by</th><th class="fn-right">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((receipt) => {
+          ${rows.length && isPhone() ? receiptListHtml(rows) : rows.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr>${canAssignReceipts() ? `<th class="fn-check">${selectAllHtml(rows)}</th>` : ''}<th>${(globalThis.PlatformLanguage?.htmlText("financials","m_2a0b11100c22a4","Date") ?? "Date")}</th><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_ab3df34a8730df","Receipt") ?? "Receipt")}</th><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_aaebd7ccba0b30","Project") ?? "Project")}</th><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_5dbb1b599b0286","Uploaded by") ?? "Uploaded by")}</th><th class="fn-right">${(globalThis.PlatformLanguage?.htmlText("financials","m_2b8c3448fa87a1","Amount") ?? "Amount")}</th><th>${(globalThis.PlatformLanguage?.htmlText("financials","m_1352cafa75b8da","Status") ?? "Status")}</th><th></th></tr></thead><tbody>${rows.map((receipt) => {
             const projectId = clean(receipt.project_id);
             const project = object(state.data?.projectsById?.[projectId]);
             const names = projectId ? projectNames({ id:projectId, ...project }) : null;
@@ -1027,7 +1077,7 @@
           ${canAssignReceipts() && !projectId ? selectBoxHtml(receipt, title) : ''}
           <span class="fn-receipt-mark">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : '<i class="fas fa-receipt"></i>'}</span>
           <span class="fn-prow-name"><strong>${esc(title)}</strong><small>${names ? esc(names.primary) : 'No project'} · ${esc(dateLabel(receiptDate(receipt), { year:false }))}</small><small>${esc(clean(receipt.uploaded_by?.name) || 'Unknown')}</small></span>
-          <span class="fn-prow-figure"><strong>${receiptAmount(receipt) ? esc(moneyFine(receiptAmount(receipt))) : '<span class="fn-muted">Not read</span>'}</strong><span class="fn-badge ${reviewed ? 'good' : 'warn'}">${reviewed ? 'Reviewed' : 'Needs review'}</span>${projectId ? '' : assignButtonHtml(receipt)}</span>
+          <span class="fn-prow-figure"><strong>${receiptAmount(receipt) ? esc(moneyFine(receiptAmount(receipt))) : `<span class="fn-muted">${(globalThis.PlatformLanguage?.htmlText("financials","m_809336f401de50","Not read") ?? "Not read")}</span>`}</strong><span class="fn-badge ${reviewed ? 'good' : 'warn'}">${reviewed ? 'Reviewed' : 'Needs review'}</span>${projectId ? '' : assignButtonHtml(receipt)}</span>
         </article>`;
       }).join('')}</div>`;
     }
@@ -1055,7 +1105,7 @@
     function receiptUploadButtonHtml(){
       if (!canAssignReceipts() || !window.PaymentsAPI?.receipts?.uploadBatchFor) return '';
       const busy = state.upload?.running;
-      return `<button type="button" class="fn-btn primary" data-fn-receipt-upload ${busy ? 'disabled' : ''}><i class="fas ${busy ? 'fa-circle-notch fn-spin' : 'fa-upload'}" aria-hidden="true"></i><span>Upload receipts</span></button><input type="file" data-fn-receipt-file multiple accept="image/*,application/pdf,.heic,.heif" hidden>`;
+      return `<button type="button" class="fn-btn primary" data-fn-receipt-upload ${busy ? 'disabled' : ''}><i class="fas ${busy ? 'fa-circle-notch fn-spin' : 'fa-upload'}" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_ee019548f0f938","Upload receipts") ?? "Upload receipts")}</span></button><input type="file" data-fn-receipt-file multiple accept="image/*,application/pdf,.heic,.heif" hidden>`;
     }
     function receiptUploadStatusHtml(){
       const upload = state.upload;
@@ -1066,27 +1116,27 @@
       const text = upload.running
         ? `Uploading ${done + failed.length} of ${items.length} receipt${items.length === 1 ? '' : 's'}…`
         : `${done} receipt${done === 1 ? '' : 's'} uploaded${done ? ': choose a project for them below.' : '.'}${failed.length ? ` ${failed.length} could not be uploaded: ${failed.map((item) => `${clean(item.file_name)} (${clean(item.error)})`).join(', ')}` : ''}`;
-      return `<div class="fn-receipt-note${failed.length && !upload.running ? ' warn' : ''}" role="status"><i class="fas ${upload.running ? 'fa-circle-notch fn-spin' : failed.length ? 'fa-triangle-exclamation' : 'fa-circle-check'}" aria-hidden="true"></i><span>${esc(text)}</span>${upload.running ? '' : `<button type="button" class="fn-icon-btn" data-fn-upload-dismiss aria-label="Dismiss"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}</div>`;
+      return `<div class="fn-receipt-note${failed.length && !upload.running ? ' warn' : ''}" role="status"><i class="fas ${upload.running ? 'fa-circle-notch fn-spin' : failed.length ? 'fa-triangle-exclamation' : 'fa-circle-check'}" aria-hidden="true"></i><span>${esc(text)}</span>${upload.running ? '' : `<button type="button" class="fn-icon-btn" data-fn-upload-dismiss aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_54fe29d1908de6","Dismiss") ?? "Dismiss")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}</div>`;
     }
     function selectedIds(){ return [...state.selected].filter((id) => array(state.data?.receipts).some((receipt) => clean(receipt.id) === id && !clean(receipt.project_id))); }
     function receiptSelectionHtml(){
       const ids = selectedIds();
       if (!canAssignReceipts() || !ids.length) return '';
-      return `<div class="fn-select-bar" role="region" aria-label="Chosen receipts"><strong>${ids.length} selected</strong><button type="button" class="fn-btn primary" data-fn-assign-selected><i class="fas fa-folder-plus" aria-hidden="true"></i><span>Assign to project</span></button><button type="button" class="fn-btn" data-fn-select-clear>Clear</button></div>`;
+      return `<div class="fn-select-bar" role="region" aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_f444c8edd9fa75","Chosen receipts") ?? "Chosen receipts")}"><strong>${((v0) => globalThis.PlatformLanguage?.text("financials","m_4b740d0b3ec319",`${v0} selected`,{v0}) ?? `${v0} selected`)(ids.length)}</strong><button type="button" class="fn-btn primary" data-fn-assign-selected><i class="fas fa-folder-plus" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_6dfe792c176d9e","Assign to project") ?? "Assign to project")}</span></button><button type="button" class="fn-btn" data-fn-select-clear>${(globalThis.PlatformLanguage?.htmlText("financials","m_506191e24dd383","Clear") ?? "Clear")}</button></div>`;
     }
     function selectAllHtml(rows){
       const ids = unassignedIds(rows);
       if (!ids.length) return '';
       const chosen = ids.filter((id) => state.selected.has(id)).length;
-      return `<input type="checkbox" data-fn-select-all ${chosen === ids.length ? 'checked' : ''} aria-label="Choose every receipt without a project">`;
+      return `<input type="checkbox" data-fn-select-all ${chosen === ids.length ? 'checked' : ''} aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_b8b530fe1a02a9","Choose every receipt without a project") ?? "Choose every receipt without a project")}">`;
     }
     function selectBoxHtml(receipt, title){
       const id = clean(receipt.id);
       return `<label class="fn-pick"><input type="checkbox" data-fn-select="${esc(id)}" ${state.selected.has(id) ? 'checked' : ''} aria-label="${esc(`Choose ${title}`)}"></label>`;
     }
     function assignButtonHtml(receipt){
-      if (!canAssignReceipts()) return '<span class="fn-muted">No project</span>';
-      return `<button type="button" class="fn-btn fn-assign" data-fn-assign="${esc(receipt.id)}"><i class="fas fa-folder-plus" aria-hidden="true"></i><span>Assign</span></button>`;
+      if (!canAssignReceipts()) return `<span class="fn-muted">${(globalThis.PlatformLanguage?.htmlText("financials","m_4e38a5f25060ba","No project") ?? "No project")}</span>`;
+      return `<button type="button" class="fn-btn fn-assign" data-fn-assign="${esc(receipt.id)}"><i class="fas fa-folder-plus" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_faaa2d506d3306","Assign") ?? "Assign")}</span></button>`;
     }
 
     async function uploadReceipts(filesValue){
@@ -1149,8 +1199,8 @@
         shade.className = 'fn-shade';
         shade.dataset.fnAssignShade = '';
         shade.innerHTML = `<div class="fn-modal fn-modal-small fn-assign-modal" role="dialog" aria-modal="true" aria-labelledby="fnAssignTitle">
-          <div class="fn-modal-head"><div><strong id="fnAssignTitle"></strong><span class="fn-modal-sub">The receipt is added to the project's documents and its Finances, ready to review.</span></div><button type="button" data-fn-assign-close aria-label="Close"><i class="fas fa-xmark"></i></button></div>
-          <div class="fn-modal-body"><input type="search" class="fn-assign-search" data-fn-assign-search placeholder="Search projects, addresses or customers" aria-label="Find a project" autocomplete="off"><div class="fn-assign-error" data-fn-assign-error role="alert" hidden></div><div class="fn-assign-list" data-fn-assign-list></div></div>
+          <div class="fn-modal-head"><div><strong id="fnAssignTitle"></strong><span class="fn-modal-sub">${(globalThis.PlatformLanguage?.htmlText("financials","m_ba9579eca8e87a","The receipt is added to the project's documents and its Finances, ready to review.") ?? "The receipt is added to the project's documents and its Finances, ready to review.")}</span></div><button type="button" data-fn-assign-close aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>
+          <div class="fn-modal-body"><input type="search" class="fn-assign-search" data-fn-assign-search placeholder="${(globalThis.PlatformLanguage?.htmlText("financials","m_bb1cabbe06f3b9","Search projects, addresses or customers") ?? "Search projects, addresses or customers")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_a7a980ff5c5a8f","Find a project") ?? "Find a project")}" autocomplete="off"><div class="fn-assign-error" data-fn-assign-error role="alert" hidden></div><div class="fn-assign-list" data-fn-assign-list></div></div>
         </div>`;
         root.appendChild(shade);
         shade.addEventListener('click', (event) => { if (event.target === shade && !state.assign?.saving) closeAssign(); });
@@ -1220,7 +1270,7 @@
     // the member's own tab when the organization placed Invoices on its own).
     function mountInvoices(host){
       const app = runtime.getApp('portal.invoices');
-      if (!app?.mount) { host.innerHTML = `<div class="fn-empty"><i class="fas fa-triangle-exclamation"></i><strong>Invoices are unavailable right now.</strong></div>`; return; }
+      if (!app?.mount) { host.innerHTML = `<div class="fn-empty"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_6b5da0442fb68b","Invoices are unavailable right now.") ?? "Invoices are unavailable right now.")}</strong></div>`; return; }
       if (!state.widget || state.widget.view !== 'invoices' || state.widget.orgId !== state.orgId) {
         state.widget?.instance?.destroy?.();
         const element = document.createElement('div');
@@ -1243,16 +1293,29 @@
       load();
     }
 
-    function transactionDate(item){ return item.clearedAt || item.expectedClearAt || item.initiatedAt || item.accruedAt || item.knownAt; }
+    function transactionDate(item){ return item.cashAt || item.clearedAt || item.expectedClearAt || item.initiatedAt || item.accruedAt || item.knownAt; }
 
-    function transactionStateLabel(item){
-      if (item.confidence === 'actual') return 'Actual';
-      if (item.confidence === 'scheduled') return 'Scheduled';
-      if (item.confidence === 'estimated') return 'Estimated';
-      return 'Undated';
+    // GP-551: a row says whether its money is in the bank or still to come, and how sure the date is.
+    function transactionState(item){
+      if (item.actual) return 'actual';
+      if (item.overdue) return 'overdue';
+      if (!item.cashAt || item.confidence === 'undated') return 'undated';
+      if (item.confidence === 'actual') return 'clearing';
+      return item.confidence === 'scheduled' ? 'scheduled' : 'estimated';
     }
 
+    function transactionStateLabel(item){ return CASH_STATES[transactionState(item)].label; }
+
     function transactionIds(items){ return items.map((item) => item.id).filter(Boolean).join(' '); }
+
+    // GP-551: the day the person is on, where cash in the bank stops and the projection starts. A period that is over
+    // is all actual; one not started yet is all projected.
+    function cashTimeline(series){
+      const todayIndex = series.findIndex((item) => item.phase === 'today');
+      const lastActual = todayIndex >= 0 ? todayIndex : series.length && series.every((item) => item.phase === 'actual') ? series.length - 1 : -1;
+      const firstProjected = todayIndex >= 0 ? todayIndex : series[0]?.phase === 'projected' ? 0 : series.length;
+      return { todayIndex, lastActual, firstProjected };
+    }
 
     function chartHtml(series){
       if (!series.length) return `<div class="fn-chart-empty">${(globalThis.PlatformLanguage?.htmlText("financials","m_b5bf39bc056d36","No days are available in this period.") ?? "No days are available in this period.")}</div>`;
@@ -1260,8 +1323,12 @@
       const compact = isPhone();
       const width = compact ? 400 : 1080;
       const height = compact ? 240 : 360;
-      const pad = compact ? { left:50, right:20, top:12, bottom:30 } : { left:76, right:24, top:20, bottom:40 };
-      const values = series.flatMap((item) => [item.available, item.expected, item.safe, 0]);
+      const pad = compact ? { left:50, right:20, top:24, bottom:30 } : { left:76, right:24, top:30, bottom:40 };
+      const { todayIndex, lastActual, firstProjected } = cashTimeline(series);
+      const indexes = series.map((_, index) => index);
+      const actualIndexes = indexes.filter((index) => index <= lastActual);
+      const projectedIndexes = indexes.filter((index) => index >= firstProjected);
+      const values = [0, ...actualIndexes.map((index) => series[index].available), ...projectedIndexes.flatMap((index) => [series[index].expected, series[index].safe])];
       let min = Math.min(...values);
       let max = Math.max(...values);
       if (min === max) { min -= 100; max += 100; }
@@ -1270,46 +1337,101 @@
       max += spread * .1;
       const x = (index) => pad.left + (series.length === 1 ? (width - pad.left - pad.right) / 2 : index / (series.length - 1) * (width - pad.left - pad.right));
       const y = (value) => pad.top + (max - value) / (max - min) * (height - pad.top - pad.bottom);
-      const path = (key) => series.map((item, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(item[key]).toFixed(1)}`).join(' ');
+      const path = (key, list) => list.map((index, position) => `${position ? 'L' : 'M'}${x(index).toFixed(1)},${y(series[index][key]).toFixed(1)}`).join(' ');
+      // The projection starts from today's cash in the bank: a step at today is what is due today or overdue.
+      const projectedPath = projectedIndexes.length ? `${todayIndex >= 0 ? `M${x(todayIndex).toFixed(1)},${y(series[todayIndex].available).toFixed(1)} ` : ''}${path('expected', projectedIndexes).replace(/^M/, todayIndex >= 0 ? 'L' : 'M')}` : '';
       const ticks = Array.from({ length:5 }, (_, index) => max - (max - min) * index / 4);
       const xEvery = Math.max(1, Math.ceil(series.length / (compact ? 4 : 8)));
       // Half the gap to the next day, so neighbouring points never share a hover area; never smaller than 9 or larger than 16.
       const hitRadius = Math.max(9, Math.min(16, series.length > 1 ? (width - pad.left - pad.right) / (series.length - 1) / 2 : 16));
-      const nodes = (key, cssClass, eventsForDay, exposure = false) => series.map((item, index) => {
+      const nodes = (key, cssClass, list, eventsForDay, exposure = false) => list.map((index) => {
+        const item = series[index];
         const related = exposure ? item.safeExposureTransactions : eventsForDay(item);
         // GP-534: each point is a group: the visible dot plus a wider transparent circle that takes the hover.
-        return `<g class="fn-point" tabindex="0" data-fn-node="${index}" data-fn-line="${key}" data-fn-transaction-ids="${esc(transactionIds(related))}"><circle class="fn-hit" cx="${x(index)}" cy="${y(item[key])}" r="${hitRadius}"></circle><circle class="fn-node ${cssClass}" cx="${x(index)}" cy="${y(item[key])}" r="${compact ? 3 : 4}"></circle><title>${esc(dateLabel(item.date))}: ${esc(key.replace(/_/g, ' '))} ${money(item[key])}</title></g>`;
+        return `<g class="fn-point" tabindex="0" data-fn-node="${index}" data-fn-line="${key}" data-fn-transaction-ids="${esc(transactionIds(related))}"><circle class="fn-hit" cx="${x(index)}" cy="${y(item[key])}" r="${hitRadius}"></circle><circle class="fn-node ${cssClass}" cx="${x(index)}" cy="${y(item[key])}" r="${compact ? 2.5 : 3.5}"></circle><title>${esc(dateLabel(item.date))}: ${esc(CASH_LINES[key].label)} ${money(item[key])}</title></g>`;
       }).join('');
-      return ("<svg class=\"fn-chart\" viewBox=\"0 0 " + String(width) + " " + String(height) + "\" role=\"img\" aria-label=\"" + ((v2) => globalThis.PlatformLanguage?.text("financials","m_e39427244e8681",`Available, expected, and safe-to-spend cash for ${v2}`,{v2}) ?? `Available, expected, and safe-to-spend cash for ${v2}`)(esc(rangeTitle(state.grain, range()))) + "\">\n        " + String(ticks.map((tick) => `<line class="fn-grid-line" x1="${pad.left}" x2="${width - pad.right}" y1="${y(tick)}" y2="${y(tick)}"></line><text class="fn-axis-label" x="${pad.left - 10}" y="${y(tick) + 3}" text-anchor="end">${esc(money(tick, true))}</text>`).join('')) + "\n        " + String(min < 0 && max > 0 ? `<line class="fn-zero-line" x1="${pad.left}" x2="${width - pad.right}" y1="${y(0)}" y2="${y(0)}"></line>` : '') + "\n        <path class=\"fn-line available\" d=\"" + String(path('available')) + "\"></path><path class=\"fn-line expected\" d=\"" + String(path('expected')) + "\"></path><path class=\"fn-line safe\" d=\"" + String(path('safe')) + "\"></path>\n        " + String(nodes('available', 'available', (item) => item.availableEvents)) + String(nodes('expected', 'expected', (item) => item.expectedEvents)) + String(nodes('safe', 'safe', () => [], true)) + "\n        " + String(series.map((item, index) => index % xEvery === 0 || index === series.length - 1 ? `<text class="fn-axis-label" x="${x(index)}" y="${height - 10}" text-anchor="middle">${esc(item.date.toLocaleDateString(undefined, { month:'short', day:'numeric' }))}</text>` : '').join('')) + "\n      </svg>");
+      const zoneStart = projectedIndexes.length ? (todayIndex >= 0 ? x(todayIndex) : pad.left) : width - pad.right;
+      const zone = projectedIndexes.length ? `<rect class="fn-projected-zone" x="${zoneStart}" y="${pad.top}" width="${Math.max(0, width - pad.right - zoneStart)}" height="${height - pad.top - pad.bottom}"></rect>` : '';
+      const marker = todayIndex >= 0
+        ? `<line class="fn-today-line" x1="${x(todayIndex)}" x2="${x(todayIndex)}" y1="${pad.top - 6}" y2="${height - pad.bottom}"></line><text class="fn-today-label" x="${x(todayIndex)}" y="${pad.top - 10}" text-anchor="middle">${(globalThis.PlatformLanguage?.htmlText("financials","m_23929ba4ba84dd","Today") ?? "Today")}</text>${compact ? '' : `<text class="fn-phase-label" x="${x(todayIndex) - 8}" y="${pad.top + 12}" text-anchor="end">Actual</text><text class="fn-phase-label projected" x="${x(todayIndex) + 8}" y="${pad.top + 12}">Projected</text>`}`
+        : projectedIndexes.length ? `<text class="fn-phase-label projected" x="${pad.left + 8}" y="${pad.top + 12}">${(globalThis.PlatformLanguage?.htmlText("financials","m_929d3bd2149645","Projected") ?? "Projected")}</text>` : `<text class="fn-phase-label" x="${width - pad.right - 8}" y="${pad.top + 12}" text-anchor="end">${(globalThis.PlatformLanguage?.htmlText("financials","m_f89feeb4b693d9","Actual") ?? "Actual")}</text>`;
+      return `<svg class="fn-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(rangeTitle(state.grain, range()))}">
+        ${zone}${ticks.map((tick) => `<line class="fn-grid-line" x1="${pad.left}" x2="${width - pad.right}" y1="${y(tick)}" y2="${y(tick)}"></line><text class="fn-axis-label" x="${pad.left - 10}" y="${y(tick) + 3}" text-anchor="end">${esc(money(tick, true))}</text>`).join('')}
+        ${min < 0 && max > 0 ? `<line class="fn-zero-line" x1="${pad.left}" x2="${width - pad.right}" y1="${y(0)}" y2="${y(0)}"></line>` : ''}${marker}
+        <path class="fn-line safe" d="${path('safe', projectedIndexes)}"></path><path class="fn-line expected" d="${projectedPath}"></path><path class="fn-line available" d="${path('available', actualIndexes)}"></path>
+        ${nodes('safe', 'safe', projectedIndexes, () => [], true)}${nodes('expected', 'expected', projectedIndexes, (item) => item.expectedEvents)}${nodes('available', 'available', actualIndexes, (item) => item.availableEvents)}
+        ${series.map((item, index) => index % xEvery === 0 || index === series.length - 1 ? `<text class="fn-axis-label" x="${x(index)}" y="${height - 10}" text-anchor="middle">${esc(item.date.toLocaleDateString(undefined, { month:'short', day:'numeric' }))}</text>` : '').join('')}
+      </svg>`;
     }
 
-    function transactionRailHtml(transactions, selectedRange){
-      const visible = transactions;
-      return `<aside class="fn-card fn-transaction-rail"><div class="fn-card-head"><div><h2>${((v0) => globalThis.PlatformLanguage?.text("financials","m_c3eb288dd68605",`Transactions${v0}`,{v0}) ?? `Transactions${v0}`)(tipHtml('Cleared, expected and reserved movement.'))}</h2></div><span class="fn-count">${String(number(state.data?.transactionCount || visible.length))}</span></div><div class="fn-transaction-list">${String(visible.length ? visible.map((item) => {
-        const at = transactionDate(item);
-        return `<button type="button" class="fn-transaction" data-fn-transaction="${esc(item.id)}"><span class="fn-tx-icon ${item.amount >= 0 ? 'in' : 'out'}"><i class="fas ${item.amount >= 0 ? 'fa-arrow-down' : 'fa-arrow-up'}"></i></span><span class="fn-tx-main"><span class="fn-tx-title">${esc(item.label)}</span><span class="fn-tx-meta">${esc(item.projectTitle || (item.kind === 'payroll' ? 'Company payroll' : 'Company'))}</span><span class="fn-tx-state ${esc(item.confidence)}">${esc(transactionStateLabel(item))}${at ? ` · ${esc(dateLabel(at, { year:false }))}` : ''}</span></span><strong class="fn-tx-amount ${item.amount >= 0 ? 'fn-positive' : 'fn-negative'}">${item.amount >= 0 ? '+' : '−'}${money(Math.abs(item.amount), true)}</strong></button>`;
-      }).join('') : `<div class="fn-empty compact"><i class="fas fa-receipt"></i><strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_0a7cadb6874455","No transactions in this period") ?? "No transactions in this period")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_37e5136c07c1cb","Undated commitments will appear here too.") ?? "Undated commitments will appear here too.")}</span></div>`)}${String(state.data?.hasMore ? `<div class="fn-page-actions"><button class="fn-btn" data-fn-action="load-more" ${state.loading ? 'disabled' : ''}>${(globalThis.PlatformLanguage?.htmlText("financials","m_211d60bfa491e9","Load more") ?? "Load more")}</button></div>` : '')}</div></aside>`;
+    function transactionRowHtml(item){
+      const at = transactionDate(item);
+      const stateClass = transactionState(item);
+      return `<button type="button" class="fn-transaction${item.actual ? '' : ' projected'}" data-fn-transaction="${esc(item.id)}"><span class="fn-tx-icon ${item.amount >= 0 ? 'in' : 'out'}"><i class="fas ${item.amount >= 0 ? 'fa-arrow-down' : 'fa-arrow-up'}"></i></span><span class="fn-tx-main"><span class="fn-tx-title">${esc(item.label)}</span><span class="fn-tx-meta">${esc(item.projectTitle || (item.kind === 'payroll' ? 'Company payroll' : 'Company'))}</span><span class="fn-tx-state ${esc(stateClass)}">${esc(transactionStateLabel(item))}${at && stateClass !== 'undated' ? ` · ${esc(dateLabel(stateClass === 'overdue' ? (item.expectedClearAt || at) : at, { year:false }))}` : ''}</span></span><strong class="fn-tx-amount ${item.amount >= 0 ? 'fn-positive' : 'fn-negative'}">${item.amount >= 0 ? '+' : '−'}${money(Math.abs(item.amount), true)}</strong></button>`;
+    }
+
+    // GP-551: cleared movement first, then a Today line and what is projected after it.
+    function transactionRailHtml(transactions){
+      const firstProjected = transactions.findIndex((item) => !item.actual);
+      const divider = (label) => `<div class="fn-tx-divider" data-fn-tx-divider><span>${esc(label)}</span></div>`;
+      const rows = transactions.map((item, index) => `${index === firstProjected ? divider(object(state.data?.totals).period_phase === 'future' ? CASH_RAIL.projected.label : CASH_RAIL.today.label) : ''}${transactionRowHtml(item)}`).join('');
+      return `<aside class="fn-card fn-transaction-rail"><div class="fn-card-head"><div><h2>${((v0) => globalThis.PlatformLanguage?.text("financials","m_c3eb288dd68605",`Transactions${v0}`,{v0}) ?? `Transactions${v0}`)(tipHtml(CASH_RAIL.tip.tooltip))}</h2></div><span class="fn-count">${number(state.data?.transactionCount || transactions.length)}</span></div><div class="fn-transaction-list">${transactions.length ? rows : `<div class="fn-empty compact"><i class="fas fa-receipt"></i><strong>No transactions in this period</strong><span>Undated commitments will appear here too.</span></div>`}${state.data?.hasMore ? `<div class="fn-page-actions"><button class="fn-btn" data-fn-action="load-more" ${state.loading ? 'disabled' : ''}>Load more</button></div>` : ''}</div></aside>`;
     }
 
     function cashflowHtml(transactions){
-      const selectedRange = range();
       const series = array(state.data?.series);
       const totals = object(state.data?.totals);
-      const end = { available:number(totals.available_cents), expected:number(totals.expected_cents), safe:number(totals.safe_cents), pendingIncomingCents:number(totals.pending_incoming_cents), undatedExposureCents:number(totals.undated_exposure_cents) };
-      const expectedIn = number(totals.expected_in_cents);
-      const expectedOut = number(totals.expected_out_cents);
-      return `<section class="fn-metrics cash">
-        ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_26a99e83a3505b","Available cash") ?? "Available cash"), icon:'fa-building-columns', value:money(end.available), short:'Available', phone:moneyShort(end.available), tone:'fn-available', tooltip:state.openingBalance ? 'Cleared cash plus your opening balance.' : 'Cleared cash: net movement from zero. Set an opening balance in Financials settings.' })}
-        ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_ad21d839382e4a","Expected available") ?? "Expected available"), icon:'fa-chart-line', value:money(end.expected), short:'Expected', phone:moneyShort(end.expected), tone:'fn-expected', tooltip:((v0,v1) => globalThis.PlatformLanguage?.text("financials","m_f6f19f6351ec46",`${v0} in and ${v1} out this period.`,{v0,v1}) ?? `${v0} in and ${v1} out this period.`)(money(expectedIn),money(expectedOut)) })}
-        ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_e4218fdc8067e4","Safe to spend") ?? "Safe to spend"), icon:'fa-shield-heart', value:money(end.safe), short:'Safe to spend', phone:moneyShort(end.safe), tone:end.safe >= 0 ? 'fn-positive' : 'fn-negative', tooltip:(globalThis.PlatformLanguage?.text("financials","m_71627a3bc42ab8","Expected cash less unpaid commitments.") ?? "Expected cash less unpaid commitments.") })}
-        ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_2a64ec2d1a192c","Pending incoming") ?? "Pending incoming"), icon:'fa-hourglass-half', value:money(end.pendingIncomingCents), short:'Pending', phone:moneyShort(end.pendingIncomingCents), tooltip:(globalThis.PlatformLanguage?.text("financials","m_0916c3264f05b5","Collected but not yet available.") ?? "Collected but not yet available.") })}
-        ${metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_438be42c1b6cb3","Undated exposure") ?? "Undated exposure"), icon:'fa-calendar-xmark', value:money(end.undatedExposureCents), short:'Undated', phone:moneyShort(end.undatedExposureCents), tone:end.undatedExposureCents ? 'fn-negative' : '', tooltip:(globalThis.PlatformLanguage?.text("financials","m_12d68f7ced0b3b","Money reserved for commitments that have no clearing date.") ?? "Money reserved for commitments that have no clearing date.") })}
-      </section>
-      <div class="fn-cash-workspace">${String(transactionRailHtml(transactions, selectedRange))}<section class="fn-card fn-chart-card"><div class="fn-card-head fn-cash-chart-head"><div><h2>${String(state.openingBalance ? 'Forecast cash position' : 'Net cash movement')}${tipHtml('Hover a line node or transaction to trace its effect. Safe to spend reserves future and undated outgoing commitments.')}</h2></div><div class="fn-chart-head-actions"><div class="fn-legend"><span><i style="background:#2e90fa"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_f326bdcd77881a","Available") ?? "Available")}</span><span><i style="background:#7f56d9"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_ad21d839382e4a","Expected available") ?? "Expected available")}</span><span><i style="background:#12b76a"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_e4218fdc8067e4","Safe to spend") ?? "Safe to spend")}</span></div></div></div><div class="fn-chart-wrap">${String(chartHtml(series))}</div></section><div class="fn-tooltip" data-fn-tooltip role="tooltip"></div><div class="fn-tx-popover" data-fn-transaction-tooltip role="tooltip"></div></div>`;
+      const phase = ['past', 'future'].includes(clean(totals.period_phase)) ? clean(totals.period_phase) : 'current';
+      const endLabel = dateLabel(series.at(-1)?.date, { year:false });
+      const actualIn = number(totals.actual_in_cents);
+      const actualOut = number(totals.actual_out_cents);
+      const comingIn = number(totals.projected_in_cents);
+      const goingOut = number(totals.projected_out_cents);
+      const overdueIn = number(totals.overdue_in_cents);
+      const overdueOut = number(totals.overdue_out_cents);
+      const pending = number(totals.pending_incoming_cents);
+      const held = number(totals.dated_exposure_cents) + number(totals.undated_exposure_cents);
+      const undated = number(totals.undated_exposure_cents);
+      const available = number(totals.available_cents);
+      const projected = number(totals.expected_cents);
+      const safe = number(totals.safe_cents);
+      const cashTile = ({
+        current:{ label:(globalThis.PlatformLanguage?.text("financials","m_01c6702ebc2125","Cash today") ?? "Cash today"), tooltip:(globalThis.PlatformLanguage?.text("financials","m_cf77cbd52d79e6","Your opening balance plus everything that cleared in this period, up to today.") ?? "Your opening balance plus everything that cleared in this period, up to today.") },
+        past:{ label:(globalThis.PlatformLanguage?.text("financials","m_9499012b8470ae","Cash at period end") ?? "Cash at period end"), tooltip:(globalThis.PlatformLanguage?.text("financials","m_0a74d173c448cf","Your opening balance plus everything that cleared in this period.") ?? "Your opening balance plus everything that cleared in this period.") },
+        future:{ label:(globalThis.PlatformLanguage?.text("financials","m_d8d813c08010cc","Starting cash") ?? "Starting cash"), tooltip:(globalThis.PlatformLanguage?.text("financials","m_5a64102770a906","Your opening balance. This period has not started, so nothing in it has cleared yet.") ?? "Your opening balance. This period has not started, so nothing in it has cleared yet.") }
+      })[phase];
+      const projectedTile = phase === 'past'
+        ? { label:(globalThis.PlatformLanguage?.text("financials","m_d149b0bf7d3a6f","Net change") ?? "Net change"), tooltip:(globalThis.PlatformLanguage?.text("financials","m_f62cd2666ace13","Money that cleared in this period, in less out.") ?? "Money that cleared in this period, in less out.") }
+        : { label:((v0) => globalThis.PlatformLanguage?.text("financials","m_5c2a9d54e57056",`Projected by ${v0}`,{v0}) ?? `Projected by ${v0}`)(endLabel), tooltip:(globalThis.PlatformLanguage?.text("financials","m_44589dbad5afdc","Cash today plus everything still to come in, less everything still to pay out, up to the end of this period. See the note under the chart for the dates it uses.") ?? "Cash today plus everything still to come in, less everything still to pay out, up to the end of this period. See the note under the chart for the dates it uses.") };
+      const notes = {
+        cash:{ caption:((v0,v1) => globalThis.PlatformLanguage?.text("financials","m_16df82d3ce8782",`${v0} in, ${v1} out cleared`,{v0,v1}) ?? `${v0} in, ${v1} out cleared`)(money(actualIn, true),money(actualOut, true)) },
+        open:{ caption:(globalThis.PlatformLanguage?.text("financials","m_9692596fed73ab","From a $0 opening balance") ?? "From a $0 opening balance") },
+        projected:{ caption:((v0,v1) => globalThis.PlatformLanguage?.text("financials","m_8a8b0729219c12",`+${v0} to come in, −${v1} to pay`,{v0,v1}) ?? `+${v0} to come in, −${v1} to pay`)(money(comingIn, true),money(goingOut, true)) },
+        safe:{ caption:((v0) => globalThis.PlatformLanguage?.text("financials","m_821daf17e21313",`Holds back ${v0} still to pay`,{v0}) ?? `Holds back ${v0} still to pay`)(money(held, true)) },
+        moneyIn:{ caption:((v0,v1) => globalThis.PlatformLanguage?.text("financials","m_aaa7c0ef5c69d1",`${v0} cleared, ${v1} to come`,{v0,v1}) ?? `${v0} cleared, ${v1} to come`)(money(actualIn, true),money(comingIn, true)) },
+        moneyOut:{ caption:((v0,v1) => globalThis.PlatformLanguage?.text("financials","m_283ecf0da9660a",`${v0} paid, ${v1} to pay`,{v0,v1}) ?? `${v0} paid, ${v1} to pay`)(money(actualOut, true),money(goingOut, true)) },
+        overdueIn:{ caption:((v0) => globalThis.PlatformLanguage?.text("financials","m_121a58863cea7e",`${v0} overdue, counted today`,{v0}) ?? `${v0} overdue, counted today`)(money(overdueIn, true)) },
+        overdueOut:{ caption:((v0) => globalThis.PlatformLanguage?.text("financials","m_121a58863cea7e",`${v0} overdue, counted today`,{v0}) ?? `${v0} overdue, counted today`)(money(overdueOut, true)) },
+        pending:{ caption:((v0) => globalThis.PlatformLanguage?.text("financials","m_79c5e8cc1a1932",`${v0} received, still clearing`,{v0}) ?? `${v0} received, still clearing`)(money(pending, true)) },
+        undated:{ caption:((v0) => globalThis.PlatformLanguage?.text("financials","m_e9884b466acf62",`${v0} more has no date yet`,{v0}) ?? `${v0} more has no date yet`)(money(undated, true)) }
+      };
+      const tiles = [
+        metricHtml({ ...cashTile, icon:'fa-building-columns', value:money(available), short:'Cash', phone:moneyShort(available), tone:'fn-available', caption:state.openingBalance || phase === 'future' ? (phase === 'future' ? '' : notes.cash.caption) : notes.open.caption }),
+        metricHtml({ ...projectedTile, icon:'fa-chart-line', value:money(phase === 'past' ? actualIn - actualOut : projected), short:phase === 'past' ? 'Net' : 'Projected', phone:moneyShort(phase === 'past' ? actualIn - actualOut : projected), tone:'fn-expected', caption:phase === 'past' ? notes.cash.caption : notes.projected.caption }),
+        metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_e4218fdc8067e4","Safe to spend") ?? "Safe to spend"), icon:'fa-shield-heart', value:money(safe), short:'Safe to spend', phone:moneyShort(safe), tone:safe >= 0 ? 'fn-positive' : 'fn-negative', tooltip:(globalThis.PlatformLanguage?.text("financials","m_fae695248b9194","Cash less every bill, material order and payroll still to pay after today, dated or not. Money still to come in is not counted, so this is what you could spend if none of it arrived.") ?? "Cash less every bill, material order and payroll still to pay after today, dated or not. Money still to come in is not counted, so this is what you could spend if none of it arrived."), caption:held ? notes.safe.caption : '' }),
+        metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_3b0e14cfe10435","Money in") ?? "Money in"), icon:'fa-arrow-down', value:money(actualIn + comingIn), short:'In', phone:moneyShort(actualIn + comingIn), tone:'fn-positive', tooltip:(globalThis.PlatformLanguage?.text("financials","m_911c2c4d04c5b9","Customer payments in this period: what cleared, and what is still to come on the payment schedule due dates (or the project calendar where no due date is set) plus the clearing time.") ?? "Customer payments in this period: what cleared, and what is still to come on the payment schedule due dates (or the project calendar where no due date is set) plus the clearing time."), caption:overdueIn ? notes.overdueIn.caption : pending ? notes.pending.caption : notes.moneyIn.caption }),
+        metricHtml({ label:(globalThis.PlatformLanguage?.text("financials","m_0521b08dbbdbae","Money out") ?? "Money out"), icon:'fa-arrow-up', value:money(actualOut + goingOut), short:'Out', phone:moneyShort(actualOut + goingOut), tone:'fn-negative', tooltip:(globalThis.PlatformLanguage?.text("financials","m_da1f869d4dcc48","Bills, material orders and payroll in this period: what was paid, and what is still to pay on its due date, delivery date or pay date.") ?? "Bills, material orders and payroll in this period: what was paid, and what is still to pay on its due date, delivery date or pay date."), caption:overdueOut ? notes.overdueOut.caption : undated ? notes.undated.caption : notes.moneyOut.caption })
+      ];
+      const legend = `<div class="fn-legend"><span><i style="background:#2e90fa"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_c4044e4474acfc","Cash in the bank") ?? "Cash in the bank")}</span><span><i class="dashed"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_7da2636dbe9c82","Projected cash") ?? "Projected cash")}</span><span><i style="background:#12b76a"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_e4218fdc8067e4","Safe to spend") ?? "Safe to spend")}</span></div>`;
+      const basis = state.data?.payrollIncluded === false ? CASH_BASIS_NOTE.withoutPayroll : CASH_BASIS_NOTE.withPayroll;
+      return `<section class="fn-metrics cash">${tiles.join('')}</section>
+      <div class="fn-cash-workspace">${transactionRailHtml(transactions)}<section class="fn-card fn-chart-card"><div class="fn-card-head fn-cash-chart-head"><div><h2>${state.openingBalance ? 'Cash position' : 'Net cash movement'}${tipHtml(CASH_RAIL.chart.tooltip)}</h2></div><div class="fn-chart-head-actions">${legend}</div></div><div class="fn-chart-wrap">${chartHtml(series)}</div><p class="fn-cash-basis"><i class="fas fa-circle-info" aria-hidden="true"></i><span>${esc(basis.label)} ${esc(clearingNote())}</span></p></section><div class="fn-tooltip" data-fn-tooltip role="tooltip"></div><div class="fn-tx-popover" data-fn-transaction-tooltip role="tooltip"></div></div>`;
     }
 
+    function clearingNote(){ return state.clearingHours ? CASH_CLEARING.hours(state.clearingHours) : CASH_CLEARING.none.label; }
+
     function render(){
-      if(!state.view){root.innerHTML=`<div class="fn-shell">${window.AppChrome.header({title:'Financials',icon:'fa-chart-line',actions:'<button data-app-layout-open="financials">App layout</button>'})}<p>${(globalThis.PlatformLanguage?.htmlText("financials","m_830502e22b2140","No accessible apps in this group.") ?? "No accessible apps in this group.")}</p></div>`;return;}
+      if(!state.view){root.innerHTML=`<div class="fn-shell">${window.AppChrome.header({title:(globalThis.PlatformLanguage?.text("financials","m_187b087cb700ce","Financials") ?? "Financials"),icon:'fa-chart-line',actions:'<button data-app-layout-open="financials">App layout</button>'})}<p>${(globalThis.PlatformLanguage?.htmlText("financials","m_830502e22b2140","No accessible apps in this group.") ?? "No accessible apps in this group.")}</p></div>`;return;}
       if (state.destroyed) return;
       if (!state.data && (state.loading || state.error)) { renderState(); bind(); return; }
       const focused = document.activeElement?.closest?.('[data-fn-filter-panel]') ? clean(document.activeElement.name) : '';
@@ -1370,13 +1492,12 @@
       const item = series[index];
       const tooltip = root.querySelector('[data-fn-tooltip]');
       if (!item || !tooltip) return;
-      const labels = { available:'Available cash', expected:'Expected available', safe:'Safe to spend' };
       const dayEvents = line === 'available' ? item.availableEvents : item.expectedEvents;
       const related = line === 'safe' ? item.safeExposureTransactions : dayEvents;
       // On a phone the list is below the chart: scrolling to it would take the tooltip off the screen.
       highlightTransactions(related.map((transaction) => transaction.id), { reveal:!isPhone() });
       const delta = line === 'available' ? item.availableDelta : line === 'expected' ? item.expectedDelta : item.safeDelta;
-      tooltip.innerHTML = `<strong>${String(esc(dateLabel(item.date)))} · ${String(esc(labels[line] || line))}</strong><div class="fn-tooltip-total"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_78ff1aaef0c389","Position") ?? "Position")}</span><b>${String(money(item[line]))}</b></div><div class="fn-tooltip-total"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_9964885fff7421","Daily change") ?? "Daily change")}</span><b>${String(delta >= 0 ? '+' : '−')}${String(money(Math.abs(delta)))}</b></div><div class="fn-tooltip-exposure"><span><i class="fas fa-calendar-days"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_854e8e12743170","Dated future exposure ") ?? "Dated future exposure ")}<b>${String(money(item.datedExposureCents))}</b></span><span class="${String(item.undatedExposureCents ? 'warn' : '')}"><i class="fas fa-calendar-xmark"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_644de3ea02521d","Undated exposure reserved ") ?? "Undated exposure reserved ")}<b>${String(money(item.undatedExposureCents))}</b></span><span><i class="fas fa-hourglass-half"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_17c29efbe23853","Pending incoming ") ?? "Pending incoming ")}<b>${String(money(item.pendingIncomingCents))}</b></span></div>${String(dayEvents.length ? `<div class="fn-tooltip-list">${dayEvents.slice(0, 6).map((event) => `<div class="fn-tooltip-item"><span>${esc(event.label)}</span><b>${event.amount >= 0 ? '+' : '−'}${money(Math.abs(event.amount))}</b></div>`).join('')}</div>` : `<div class="fn-tooltip-list">${(globalThis.PlatformLanguage?.htmlText("financials","m_039ac323d0b72f","No new movement on this day.") ?? "No new movement on this day.")}</div>`)}`;
+      tooltip.innerHTML = `<strong>${String(esc(dateLabel(item.date)))} · ${String(esc(CASH_LINES[line]?.label || line))}</strong><div class="fn-tooltip-total"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_78ff1aaef0c389","Position") ?? "Position")}</span><b>${String(money(item[line]))}</b></div><div class="fn-tooltip-total"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_9964885fff7421","Daily change") ?? "Daily change")}</span><b>${String(delta >= 0 ? '+' : '−')}${String(money(Math.abs(delta)))}</b></div><div class="fn-tooltip-exposure"><span><i class="fas fa-calendar-days"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_854e8e12743170","Dated future exposure ") ?? "Dated future exposure ")}<b>${String(money(item.datedExposureCents))}</b></span><span class="${String(item.undatedExposureCents ? 'warn' : '')}"><i class="fas fa-calendar-xmark"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_644de3ea02521d","Undated exposure reserved ") ?? "Undated exposure reserved ")}<b>${String(money(item.undatedExposureCents))}</b></span><span><i class="fas fa-hourglass-half"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_17c29efbe23853","Pending incoming ") ?? "Pending incoming ")}<b>${String(money(item.pendingIncomingCents))}</b></span></div>${String(dayEvents.length ? `<div class="fn-tooltip-list">${dayEvents.slice(0, 6).map((event) => `<div class="fn-tooltip-item"><span>${esc(event.label)}${event.actual ? '' : ` · ${esc(transactionStateLabel(event))}`}</span><b>${event.amount >= 0 ? '+' : '−'}${money(Math.abs(event.amount))}</b></div>`).join('')}</div>` : `<div class="fn-tooltip-list">${(globalThis.PlatformLanguage?.htmlText("financials","m_039ac323d0b72f","No new movement on this day.") ?? "No new movement on this day.")}</div>`)}`;
       const nodeRect = node.getBoundingClientRect();
       const viewportMargin = 8;
       const nodeGap = 10;
@@ -1402,9 +1523,10 @@
     function showTransactionDetail(row, transaction){
       const popover = root.querySelector('[data-fn-transaction-tooltip]');
       if (!popover || !transaction) return;
-      const at = transactionDate(transaction);
-      const clearLabel = transaction.clearedAt ? 'Cleared' : transaction.expectedClearAt ? 'Expected clearing' : 'Clearing';
-      popover.innerHTML = `<strong>${String(esc(transaction.label))}</strong><span>${String(esc(transaction.projectTitle || (transaction.kind === 'payroll' ? 'Company payroll' : 'Company')))}</span><div class="fn-tx-popover-grid"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_5469184513c8bc","Amount ") ?? "Amount ")}<b>${String(transaction.amount >= 0 ? '+' : '−')}${String(money(Math.abs(transaction.amount)))}</b></span><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_5b1cdca9bcee11","Status ") ?? "Status ")}<b>${String(esc(transactionStateLabel(transaction)))}</b></span><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_21043cdf9f50a0","Known / accrued ") ?? "Known / accrued ")}<b>${String(transaction.knownAt ? esc(dateLabel(transaction.knownAt)) : 'Unknown')}</b></span><span>${String(esc(clearLabel))} <b>${String(at ? esc(dateLabel(at)) : 'Undated')}</b></span></div>`;
+      const at = transaction.actual ? transaction.cashAt : (transaction.expectedClearAt || transaction.cashAt);
+      const when = { actual:{ label:(globalThis.PlatformLanguage?.text("financials","m_376b722115b602","Cleared") ?? "Cleared") }, overdue:{ label:(globalThis.PlatformLanguage?.text("financials","m_d15ad9c2396f7c","Was due") ?? "Was due") }, other:{ label:(globalThis.PlatformLanguage?.text("financials","m_46cb9f97edfd48","Expected") ?? "Expected") } }[transaction.actual ? 'actual' : transaction.overdue ? 'overdue' : 'other'].label;
+      const basis = CASH_BASIS[transaction.basis]?.label || '';
+      popover.innerHTML = `<strong>${esc(transaction.label)}</strong><span>${esc(transaction.projectTitle || (transaction.kind === 'payroll' ? 'Company payroll' : 'Company'))}</span><div class="fn-tx-popover-grid"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_5469184513c8bc","Amount ") ?? "Amount ")}<b>${transaction.amount >= 0 ? '+' : '−'}${money(Math.abs(transaction.amount))}</b></span><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_5b1cdca9bcee11","Status ") ?? "Status ")}<b>${esc(transactionStateLabel(transaction))}</b></span><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_21043cdf9f50a0","Known / accrued ") ?? "Known / accrued ")}<b>${transaction.knownAt ? esc(dateLabel(transaction.knownAt)) : 'Unknown'}</b></span><span>${esc(when)} <b>${at ? esc(dateLabel(at)) : 'No date'}</b></span>${basis ? `<span class="fn-tx-basis">Based on <b>${esc(basis)}</b></span>` : ''}</div>`;
       const rect = row.getBoundingClientRect();
       const width = 270;
       popover.style.left = `${Math.min(window.innerWidth - width - 10, rect.right + 8)}px`;
@@ -1621,6 +1743,7 @@
           from:dateKey(selectedRange.start), through:dateKey(selectedRange.end), cursor:currentCursor,
           limit:state.view === 'cashflow' ? 100 : 50,
           clearing_hours:state.clearingHours, opening_balance_cents:state.openingBalance,
+          ...(state.view === 'cashflow' ? { today:dateKey(new Date()) } : {}),
           ...filterQuery()
         };
         if (state.view === 'payouts') {

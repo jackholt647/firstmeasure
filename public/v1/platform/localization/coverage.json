@@ -391,9 +391,9 @@
     {
       "file": "public/libraries/apps/financials/app.js",
       "namespace": "financials",
-      "references": 94,
-      "candidates": 64,
-      "edits": 54
+      "references": 73,
+      "candidates": 133,
+      "edits": 109
     },
     {
       "file": "public/libraries/apps/firstmate-apps-manifest.js",
