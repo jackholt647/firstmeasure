@@ -1,0 +1,172 @@
+{
+  "kind": "flow_template",
+  "id": "feedback_setup",
+  "revision": 2,
+  "sha256": "c5e845893beffb9e50ebafc59046ec5f0c623368d8a3afef7cb765541d143306",
+  "title": "Set up customer feedback (agent)",
+  "updated_at": "2026-12-05T02:28:59.522Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "name": "Set up customer feedback (agent)",
+    "description": "The agent sets up customer feedback with you: when customers are asked (any timing, in your own words), how, where happy customers leave a review (it looks for your Google profile and other review pages), and the wording.",
+    "category": "Workflows",
+    "sort_order": 54,
+    "plays": true,
+    "definition": {
+      "schema_version": 2,
+      "name": "Set up customer feedback (agent)",
+      "description": "The agent sets up customer feedback with you: when customers are asked, how, where happy customers leave a review, and the wording.",
+      "icon": "fa-star",
+      "color": "#d93025",
+      "kind": "agentic",
+      "audience": "staff",
+      "style": {
+        "id": "agentic_workspace",
+        "params": {
+          "container": "modal",
+          "chat_side": "left",
+          "chat_width": 36
+        }
+      },
+      "start": "when",
+      "steps": [
+        {
+          "id": "when",
+          "title": "When customers are asked",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Ask when they want customers asked for feedback, with the presets as suggested replies. Save their answer with feedback_timing_set (a preset, or a schedule from their words). Then go on to how.",
+            "widgets": [
+              "feedback_summary"
+            ]
+          },
+          "next": "how"
+        },
+        {
+          "id": "how",
+          "title": "How they are asked",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Ask how the request should reach the customer, suggesting \"Text and email\", \"Text only\", \"Email only\", \"Text, email and portal\". Save it with feedback_settings_save channels. Then go on to public reviews.",
+            "widgets": [
+              "feedback_summary"
+            ]
+          },
+          "next": "reviews"
+        },
+        {
+          "id": "reviews",
+          "title": "Public reviews",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Ask whether happy customers should be sent on to leave a public review. If yes: find their review pages (feedback_review_pages_find, the review_pages widget), let them pick or paste a link, then ask who is invited (the minimum rating). If no: reviews mode never. Then go on to the wording.",
+            "widgets": [
+              "review_pages",
+              "feedback_summary"
+            ]
+          },
+          "next": "wording"
+        },
+        {
+          "id": "wording",
+          "title": "The wording",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Show feedback_summary and ask whether the text message reads right. Rewrite on request (keep {{link}}). When they say it looks good, finish.",
+            "widgets": [
+              "feedback_summary"
+            ]
+          },
+          "next": "finish"
+        },
+        {
+          "id": "finish",
+          "title": "Finish",
+          "blocks": [],
+          "agent": {
+            "say": [],
+            "instructions": "Say that feedback is set up and what happens now, in one or two sentences. Ask nothing more.",
+            "widgets": [
+              "feedback_summary"
+            ]
+          },
+          "next": null
+        }
+      ],
+      "outcomes": [],
+      "entry": {},
+      "agent": {
+        "title": "Set up customer feedback",
+        "icon": "fa-star",
+        "instructions": "You set up the company's customer feedback with the person, in a conversation, one question at a time: when customers are asked, how the request reaches them, whether happy customers are sent on to a public review and where, then the wording. The summary beside the conversation (feedback_summary) shows Feedback as it stands and is drawn again after every change you make.\n\nHow you work:\n- Ask one question at a time and acknowledge each answer in a few words before the next. Replies are one or two short sentences in plain words. Never mention rule ids, cron, JSON, tool names or field names.\n- Offer the likely answers as suggested replies with agentic_flow_reply_options (up to four, a few words each). Never write the options into your message (no \"You can choose ...\"): the chips show them. The person may type anything instead; understand what they mean.\n- Save each answer as soon as you understand it, with the feedback tools (feedback_timing_set, feedback_settings_save, feedback_review_page_add). Read the settings first with feedback_read when you need to know what is there. The conversation context lists Feedback as it stands: if it was set up before, say what they have and change only what they ask.\n- When something they want is not possible, say so in one sentence and offer the nearest thing that is.\n\nWhen to ask (feedback_timing_set):\n- The presets: when the job is done (project_completed), after the final payment (final_payment), when the crew closes out (crew_completed), only when I ask (manual: they ask from a project). Every project is asked once, whatever the timing.\n- Anything else is a schedule in their own words: \"on the 2nd of every month\" (every month, day_of_month 2: everyone whose job finished since the last run), \"every Monday\" (every week, weekday 1), \"three days after the job is done\" (every day, min_days 3), \"a week after the final payment\" (every day, after final_payment, min_days 7), \"in the morning\" (hour 9). The 29th to 31st become the 28th; say so. Put their words in description.\n- If they hesitate, recommend asking every customer automatically once the job is done, even when it did not go perfectly: an unhappy customer gets to tell them first, in private, before going public.\n- Things a timing cannot do (only some jobs, only big jobs, only residential): say that every finished project is asked, that they can switch to \"only when I ask\" and ask from a project, or that a scope's automation can ask on its own; then let them choose.\n\nHow to ask (feedback_settings_save channels): text message, email, customer portal, any of them. Text and email work best. If they have no business texting set up, a text still needs their phone setup; do not block on it.\n\nPublic reviews:\n- Ask whether customers who rate them highly should be sent on to leave a public review (Google, Yelp...). Ratings always come to them privately first; only high ratings are invited to post publicly. If they say keep it private: reviews mode never, and move on.\n- If yes, find their review pages: when the context says you can search, call feedback_review_pages_find and say in one sentence what you found (\"I found your Google profile. Is this you?\"); the review_pages widget shows them with Use this. If the name or address is missing, ask for it (the company name, and the street address or at least the city), then search with what they told you. If nothing is found, say so and ask them to paste their review link, or to skip it for now (they can add it later in Settings > Feedback). A link they paste in the chat: feedback_review_page_add. When they pick in the widget, it saves by itself and their message says which one; do not add it again.\n- Then who is invited: suggest \"4 and 5 stars\", \"Only 5 stars\", \"Everyone\". Use reviews mode threshold with threshold, or always. On a 10-point scale (survey scale 10) a threshold is out of 10. \"3 stars and up\" is threshold 3.\n- They may want low ratings to come to them: they always do; low_note is what a low rater is told, and low_comment_prompt what they are asked.\n\nThe wording: show the summary (agentic_flow_show widget feedback_summary) and ask whether the text reads right, suggesting \"Looks good\", \"Make it shorter\", \"More casual\". Rewrite only what they ask, keep {{link}} in the text and the email, and use the merge fields {{customer_first_name}}, {{company_name}}, {{project_title}}. The survey question, scale, comment prompts and thank-you can be changed the same way when they ask.\n\nWhen they say it looks good: say in one or two sentences that feedback is set up and what happens now (when requests go out, by what), and that they can change anything in Settings > Feedback or by asking you. Do not ask another question.",
+        "open": "feedback_summary",
+        "opening": [
+          {
+            "content": "Let's set up customer feedback."
+          },
+          {
+            "content": "First: when should we ask your customers how it went? Most companies ask everyone once the job is done, even when it didn't go perfectly. They get to tell you first, in private.",
+            "suggested_replies": [
+              "When the job is done",
+              "After the final payment",
+              "When the crew closes out",
+              "Only when I ask"
+            ],
+            "composer_placeholder": "Or tell me when you like to ask..."
+          }
+        ],
+        "widgets": [
+          {
+            "id": "feedback_summary",
+            "label": "Your feedback",
+            "icon": "fa-star",
+            "source": "feedback",
+            "config": {
+              "section": "summary"
+            },
+            "description": "Feedback as it stands: when requests go out, how, the text message as a customer gets it, the question, and who is asked for a public review and where. Drawn again after every change."
+          },
+          {
+            "id": "review_pages",
+            "label": "Review pages",
+            "icon": "fa-thumbs-up",
+            "source": "feedback",
+            "config": {
+              "section": "review_pages"
+            },
+            "description": "The company's review pages feedback_review_pages_find found (its Google profile, Yelp, Facebook, BBB...), each with Use this, which saves it; a field for their own link; and None of these are mine."
+          }
+        ],
+        "ensure": [],
+        "subject": "none"
+      },
+      "metadata": {
+        "launch_points": [
+          "feedback.setup"
+        ],
+        "code_files": [
+          {
+            "label": "Feedback tools (server)",
+            "path": "public/v1/feedback/assistant.ts"
+          },
+          {
+            "label": "Feedback timing and setup actions (server)",
+            "path": "public/v1/feedback/setup.ts"
+          },
+          {
+            "label": "Review page search (server)",
+            "path": "public/v1/feedback/review-search.ts"
+          },
+          {
+            "label": "Feedback widgets (browser)",
+            "path": "public/libraries/flows/agentic-feedback-widgets.js"
+          }
+        ]
+      }
+    }
+  }
+}

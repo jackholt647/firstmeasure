@@ -20,7 +20,7 @@
   const array = (value) => Array.isArray(value) ? value : [];
   const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
   const t = (key, fallback, values) => { const value = fill(fallback, values); return root.PlatformLanguage?.text?.('flows', key, value, values) ?? value; };
-  const ICONS = { google:'fab fa-google', yelp:'fab fa-yelp', facebook:'fab fa-facebook', bbb:'fas fa-shield-halved', angi:'fas fa-house-chimney', houzz:'fab fa-houzz', nextdoor:'fas fa-house-flag', trustpilot:'fas fa-star' };
+  const ICONS = { google:'fab fa-google', yelp:'fab fa-yelp', facebook:'fab fa-facebook', bbb:'fas fa-certificate', angi:'fas fa-house-chimney', houzz:'fab fa-houzz', nextdoor:'fas fa-users', trustpilot:'fas fa-star' };
   const siteOf = (label) => text(label).toLowerCase().replace(/[^a-z]/g, '');
 
   function injectStyles(){

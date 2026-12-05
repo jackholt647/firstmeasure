@@ -1,0 +1,13 @@
+{
+  "kind": "flow_launch_default",
+  "id": "feedback.setup",
+  "revision": 1,
+  "sha256": "532d9a6644545a0a92ed5b89820d5c1636897aebc7177bb901bbc697aebf5c1a",
+  "title": "feedback.setup → flow:feedback_setup",
+  "updated_at": "2026-12-05T02:21:33.993Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "candidate_id": "flow:feedback_setup",
+    "note": "GP-517: the agent sets feedback up with you; the guided setup is the other candidate."
+  }
+}

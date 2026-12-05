@@ -216,7 +216,11 @@ test("GP-324: documents.setup, a flow's own point (flow:<id>), which points have
   assert.ok(points.launch_points.some((point: any) => point.id === "appointments.setup"));
   // GP-334: and the CRM's new leads setup (the CRM's first visit).
   assert.ok(points.launch_points.some((point: any) => point.id === "leads.setup"));
-  assert.deepEqual(points.tagged, {});
+  // GP-517: and the feedback setup, whose agentic flow is a library template tagged for it (the snapshot carries it).
+  assert.ok(points.launch_points.some((point: any) => point.id === "feedback.setup"));
+  // What the library's own templates tag (the organization has made no flows yet); nothing for documents.setup.
+  const fromLibrary = points.tagged;
+  assert.equal(fromLibrary["documents.setup"], undefined);
   let read = await owner.request("GET", `${BASE(orgId)}/documents.setup?offered=guided`);
   assert.equal(read.default_id, "guided");
   assert.deepEqual(read.candidates, []);
@@ -226,7 +230,7 @@ test("GP-324: documents.setup, a flow's own point (flow:<id>), which points have
   await owner.request("POST", `/v1/flows/organizations/${orgId}/flows`, { id: "intro_call", definition: flowDefinition("Intro call", []) });
   await owner.request("POST", `/v1/flows/organizations/${orgId}/flows`, { id: "intro_call_short", definition: flowDefinition("Short intro call", ["flow:intro_call", "documents.nowhere"]) });
   const tagged = (await owner.request("GET", BASE(orgId))).tagged;
-  assert.deepEqual(tagged, { "documents.setup": ["flow:setup_by_agent"], "flow:intro_call": ["flow:intro_call_short"] }, "undeclared points are left out");
+  assert.deepEqual(tagged, { ...fromLibrary, "documents.setup": ["flow:setup_by_agent"], "flow:intro_call": ["flow:intro_call_short"] }, "undeclared points are left out");
   read = await owner.request("GET", `${BASE(orgId)}/documents.setup?offered=guided`);
   assert.deepEqual(read.candidates.map((candidate: any) => candidate.id), ["flow:setup_by_agent"]);
   assert.equal(read.default_id, "guided");
