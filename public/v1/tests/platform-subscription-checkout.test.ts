@@ -209,7 +209,7 @@ test("GP-526: going over storage gives the extra storage once, says so, and stop
   assert.equal((await standing()).summary.state,"ok");assert.deepEqual(storageAttentionEntries((await standing()).standing,owner),[],"no banner under 90 %");
   await upload("near",Math.ceil(MB*0.45)+1);
   let now=await standing();assert.equal(now.summary.state,"near");assert.equal(now.summary.percent_used,95);
-  const [near]=storageAttentionEntries(now.standing,owner);assert.equal(near?.title,"You're using 95% of your storage");assert.equal(near?.cta_label,"Get more storage");assert.deepEqual(near?.frontend_action,{route:{tab:"company_settings",sub:"billing",settingsView:"storage"}});
+  const [near]=storageAttentionEntries(now.standing,owner);assert.equal(near?.title,"You're using 95% of your storage");assert.equal(near?.cta_label,"Get more storage");assert.ok(near!.priority>100,"above the payments setup banner");assert.deepEqual(near?.frontend_action,{route:{tab:"company_settings",sub:"billing",settingsView:"storage"}});
   assert.deepEqual(storageAttentionEntries(now.standing,crew),[],"nearly full is only for billing");
   assert.equal(storageAttentionEntries(now.standing,viewer)[0]?.cta_label,"View storage");
 

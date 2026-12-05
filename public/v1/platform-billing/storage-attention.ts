@@ -45,12 +45,13 @@ export function storageAttentionEntries(standing: StorageStanding | null, auth?:
   if (!standing || standing.state === "ok" || !auth) return [];
   const billing = hasPermission(auth, "view_platform_billing|manage_platform_billing|manage_billing");
   const canBuy = hasPermission(auth, "manage_platform_billing|manage_billing");
-  // Nearly full is for the people who look after billing; over and full are for everyone adding files.
+  // Nearly full is for the people who look after billing; over and full are for everyone adding files. Each outranks
+  // the payments setup banner (100): only the first entry gets the bar.
   if (standing.state === "near" && !billing) return [];
   const extra = megabytes(standing.grace_bytes);
   const ask = "Ask a billing administrator to get more storage.";
   const copy = standing.state === "near"
-    ? { tone: "orange", priority: 60, title: `You're using ${Math.min(standing.percent_used, 99)}% of your storage`, body: "Get more storage before you run out, or remove files you no longer need." }
+    ? { tone: "orange", priority: 105, title: `You're using ${Math.min(standing.percent_used, 99)}% of your storage`, body: "Get more storage before you run out, or remove files you no longer need." }
     : standing.state === "over"
       ? { tone: "danger", priority: 110, title: "You went over your storage", body: `We've given you ${extra} extra for free so your work isn't interrupted, but you'll need more storage soon.` }
       : standing.grace_given_at
