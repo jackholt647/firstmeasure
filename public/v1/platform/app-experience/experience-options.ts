@@ -43,7 +43,7 @@ const EXPERIENCE_OPTIONS: ExperienceOptionDefinition[] = [
     // time clock off they keep New. Drawn by libraries/time-clock-button over the portal's New button.
     key: "new_button_time_clock",
     label: "New button: Clock in",
-    description: "The New button is the time clock instead: Clock in, or Clock out with the shift's length and a break in its menu. Only for people whose Today time clock is on; everyone else keeps New.",
+    description: "The New button is the time clock instead: Clock in, or Clock out with the shift's length and Take a break under it. Only for people whose Today time clock is on; everyone else keeps New.",
     default: false
   },
   ...PROJECT_WINDOW_BUTTONS.map(({ id, label }) => ({

@@ -1,7 +1,8 @@
 // The New button as the person's time clock (GP-565): the portal's New menu (portal/index.php, initNewMenu) hands its
 // button to libraries/time-clock-button when the experience option new_button_time_clock and Today's time clock are
-// both on. Clock in; Clock out with the shift's time ticking and Take a break in its menu; Back from break with Clock
-// out in its menu. It clocks through CrewAPI.me.clock, the same path as Today's card, and follows fm:crew:time-updated.
+// both on. Clock in; Clock out with the shift's time ticking and, always in view under it, a thinner Take a break (Back
+// from break while on one): no menu, and nothing on the phone's top bar (GP-566). It clocks through CrewAPI.me.clock,
+// the same path as Today's card, and follows fm:crew:time-updated.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -64,7 +65,7 @@ async function withPortal(run, { option = true, timeClock = true, shift = null }
 }
 
 const face = (page) => page.locator("#btnNewReq > span").innerText();
-const menuItems = (page) => page.locator("#newMenuPopout [data-time-clock-action]").evaluateAll((nodes) => nodes.map((node) => node.dataset.timeClockAction));
+const bubble = (page) => page.locator("#newMenuWrap > .tcb-break");
 
 test("crew clock in, take a break, come back and clock out from the New button", async () => {
   await withPortal(async (page) => {
@@ -72,8 +73,9 @@ test("crew clock in, take a break, come back and clock out from the New button",
     assert.equal(await page.locator("#newMenuWrap").evaluate((node) => node.hidden), false, "the clock shows for someone who starts nothing new");
     assert.equal(await page.locator("#btnNewReq").getAttribute("data-new-button-mode"), "clock");
     assert.equal((await face(page)).trim(), "Clock in");
-    assert.equal(await page.locator("#mobNewReqBtn").evaluate((node) => node.hidden), false, "and on the phone's bar");
-    assert.ok(await page.locator(".mobile-topbar").evaluate((node) => node.classList.contains("has-time-clock")));
+    // GP-566: the left column is the only place to clock in; the phone's top bar has no clock button.
+    assert.equal(await page.locator("#mobNewReqBtn").evaluate((node) => node.hidden), true, "not on the phone's bar");
+    assert.equal(await bubble(page).count(), 0, "no break before clocking in");
 
     await page.locator("#btnNewReq").click();
     await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "in");
@@ -82,23 +84,27 @@ test("crew clock in, take a break, come back and clock out from the New button",
     assert.match(await face(page), /Clock out\s*1:02:05/);
     await page.evaluate(() => window.__tick());
     assert.match(await page.locator("#btnNewReq .tcb-time").innerText(), /^1:02:0\d$/, "the time ticks");
-    assert.equal(await page.locator("#mobNewReqBtn span").innerText(), await page.locator("#btnNewReq .tcb-time").innerText(), "the phone's bar shows the time");
+    assert.equal(await page.locator("#mobNewReqBtn").evaluate((node) => node.hidden), true, "still not on the phone's bar");
 
-    // Clocked in, pressing opens the menu: Clock out first, Take a break.
-    await page.locator("#btnNewReq").click();
-    assert.ok(await page.locator("#newMenuWrap").evaluate((node) => node.classList.contains("open")));
-    assert.deepEqual(await menuItems(page), ["clock_out", "break_start"]);
-    await page.locator('[data-time-clock-action="break_start"]').click();
+    // Clocked in, Take a break is always in view under Clock out: no menu.
+    assert.equal(await page.locator("#newMenuPopout [data-time-clock-action]").count(), 0, "no menu");
+    assert.equal(await bubble(page).getAttribute("data-time-clock-action"), "break_start");
+    assert.equal((await bubble(page).innerText()).trim(), "Take a break");
+    await bubble(page).click();
     await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "break");
-    assert.match(await face(page), /Back from break\s*1:02:05/);
+    assert.equal(await page.locator("#newMenuWrap").evaluate((node) => node.classList.contains("open")), false);
+    assert.match(await face(page), /Clock out\s*1:02:05/);
+    assert.equal((await bubble(page).innerText()).trim(), "Back from break");
     await page.evaluate(() => window.__tick());
     assert.match(await face(page), /1:02:05/, "a break does not count");
+    await bubble(page).click();
+    await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "in");
+    // Clock out is the button's own: one press.
     await page.locator("#btnNewReq").click();
-    assert.deepEqual(await menuItems(page), ["break_end", "clock_out"]);
-    await page.locator('[data-time-clock-action="clock_out"]').click();
     await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "out");
+    assert.equal(await bubble(page).count(), 0, "the break goes with the shift");
     assert.equal((await face(page)).trim(), "Clock in");
-    assert.deepEqual((await page.evaluate(() => window.__actions)).map((entry) => entry.action), ["clock_in", "break_start", "clock_out"]);
+    assert.deepEqual((await page.evaluate(() => window.__actions)).map((entry) => entry.action), ["clock_in", "break_start", "break_end", "clock_out"]);
     assert.equal(await page.evaluate(() => window.__toasts?.at(-1)?.title), "Clocked out");
     assert.ok(await page.evaluate(() => window.__ticks.filter((entry) => entry.ms === 1000).every((entry) => entry.stopped)), "nothing ticks once clocked out");
   });
@@ -129,4 +135,6 @@ test("the clock shows even where project-request hides New for people who may no
   assert.match(index, /\.new-menu-wrap\.is-time-clock #btnNewReq\{display:flex!important\}/);
   assert.match(index, /html\[data-fm-assigned-only="true"\] \.new-menu-wrap:not\(\.is-time-clock\)\{display:none!important\}/);
   assert.match(index, /<script src="\.\.\/libraries\/time-clock-button\/time-clock-button\.js\?v=/);
+  // GP-566: the phone's top bar never shows the clock.
+  assert.doesNotMatch(index, /has-time-clock|pressMobile/);
 });

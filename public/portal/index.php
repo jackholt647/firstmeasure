@@ -335,6 +335,10 @@ ob_start('portalDocumentFilter');
       .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) .sidebar-new-full-icon{max-width:0;opacity:0}
       .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #btnNewReq>span{max-width:0;opacity:0}
       .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) .sidebar-new-mini-icon{opacity:1}
+      .sidebar.sidebar-compact .new-menu-wrap.is-time-clock.has-tcb-break{flex:0 0 auto;align-items:stretch}
+      .sidebar.sidebar-compact .new-menu-wrap.is-time-clock.has-tcb-break #btnNewReq{flex:0 0 40px;height:40px}
+      .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) .tcb-break{padding:0}
+      .sidebar.sidebar-compact:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) .tcb-break>span{display:none}
 
       /* The closed rail keeps app navigation usable without changing the selected tab. */
       .sidebar.sidebar-compact.apps-list-enabled:not(.sidebar-hover-expanded):not(.sidebar-compact-edge-held):not(.sidebar-compact-expanded):not(.sidebar-advanced-apps-open:not(.sidebar-manual)) #sidebarAppsPanel{display:flex!important}
@@ -697,12 +701,14 @@ ob_start('portalDocumentFilter');
     .new-menu-wrap.is-time-clock #btnNewReq>span{display:inline-flex;align-items:center;gap:8px}
     .new-menu-wrap.is-time-clock #btnNewReq:disabled{cursor:default;opacity:.75;transform:none}
     .new-menu-wrap.is-time-clock .tcb-time{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.2);font-size:12px;font-variant-numeric:tabular-nums}
-    .new-menu-wrap.is-time-clock .tcb-menu-status{display:flex;align-items:center;gap:8px;padding:6px 10px 8px;color:#667085;font-size:11px;font-weight:900}
-    .new-menu-wrap.is-time-clock .tcb-menu-status strong{margin-left:auto;color:#101828;font-size:13px;font-weight:1000;font-variant-numeric:tabular-nums}
-    .new-menu-wrap.is-time-clock .tcb-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#12b76a;box-shadow:0 0 0 3px #ecfdf3}
-    .new-menu-wrap[data-time-clock-state="break"] .tcb-dot{background:#f79009;box-shadow:0 0 0 3px #fffaeb}
-    .new-menu-wrap.is-time-clock .new-menu-item.tcb-out{color:#b42318}
-    .new-menu-wrap.is-time-clock .new-menu-item:disabled{opacity:.5;cursor:default}
+    /* GP-566: no menu; Take a break (Back from break) is a thinner bubble always in view under Clock out. */
+    .new-menu-wrap.is-time-clock.has-tcb-break{display:flex;flex-direction:column;gap:6px;height:auto}
+    .new-menu-wrap.is-time-clock.has-tcb-break #btnNewReq{flex:0 0 46px;height:46px}
+    .new-menu-wrap.is-time-clock .tcb-break{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:34px;padding:0 14px;border:1px solid rgba(var(--primary-rgb),.18);border-radius:999px;background:rgba(var(--primary-rgb),.07);color:var(--primary-readable,var(--primary));font:inherit;font-size:13px;font-weight:900;cursor:pointer;transition:background .14s ease}
+    .new-menu-wrap.is-time-clock .tcb-break:hover{background:rgba(var(--primary-rgb),.13)}
+    .new-menu-wrap.is-time-clock .tcb-break:disabled{opacity:.6;cursor:default}
+    .new-menu-wrap.is-time-clock .tcb-break>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .new-menu-wrap[data-time-clock-state="break"] .tcb-time{background:#f79009}
 
     .credits-card{
       border:1px solid rgba(0,0,0,0.06);
@@ -1129,7 +1135,7 @@ ob_start('portalDocumentFilter');
       /* Branding belongs in the opened mobile menu; the fixed bar owns the page title. */
       .mobile-topbar .mob-logo.default-firstmeasure-logo::before{display:none!important}
       /* Someone who works only with their assigned projects starts nothing new; their time clock still shows (GP-565). */
-      html[data-fm-assigned-only="true"] .mobile-topbar .mob-new-req:not(.is-time-clock){display:none!important}
+      html[data-fm-assigned-only="true"] .mobile-topbar .mob-new-req{display:none!important}
       html[data-fm-assigned-only="true"] .new-menu-wrap:not(.is-time-clock){display:none!important}
       .mobile-topbar .mob-new-req{
         grid-column:3;grid-row:1;
@@ -1147,17 +1153,6 @@ ob_start('portalDocumentFilter');
         display:none;
       }
       .mobile-topbar .mob-new-req:active{transform:scale(0.95)}
-      /* The time clock (GP-565) shows on the phone's bar even where New lives in the drawer: Clock in, or the time. */
-      .mobile-topbar.has-time-clock{grid-template-columns:40px minmax(0,1fr) auto}
-      .mobile-topbar.has-time-clock.topbar-enabled{grid-template-columns:40px minmax(0,1fr) auto 40px}
-      .mobile-topbar.has-time-clock.topbar-enabled.search-icon{grid-template-columns:40px minmax(0,1fr) auto 40px 40px}
-      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock{display:flex!important;grid-column:3;width:auto;padding:0 12px;border-radius:999px;font-size:14px}
-      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock span{display:inline;font-size:13px;white-space:nowrap}
-      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock span[data-tcb-time]{font-variant-numeric:tabular-nums}
-      .mobile-topbar.has-time-clock .mob-new-req.is-time-clock:disabled{opacity:.7}
-      .mobile-topbar.has-time-clock.topbar-enabled .mob-notifications{grid-column:4}
-      .mobile-topbar.has-time-clock.topbar-enabled.search-icon .mob-search-toggle{grid-column:4}
-      .mobile-topbar.has-time-clock.topbar-enabled.search-icon .mob-notifications{grid-column:5}
       /* Mobile consolidates the three topbar actions into one More button.
          The assistant/messages/notifications slots stay in the DOM only as
          anchors for their pop-out panels; their own buttons are hidden. */
@@ -2721,8 +2716,8 @@ ob_start('portalDocumentFilter');
         const mainBtn = document.getElementById('btnNewReq');
         const mode = mainBtn?.dataset?.newButtonMode || 'selector';
         if (mode === 'off') return;
-        // The time clock (GP-565): Clock in at once; otherwise the drawer opens with Clock out and the break.
-        if (mode === 'clock') { window.FirstMateTimeClockButton?.pressMobile?.(openSidebar); return; }
+        // The time clock (GP-565) is only in the left column (GP-566): the bar has no button for it.
+        if (mode === 'clock') return;
         if (mode === 'selector') openSidebar();
         if (mainBtn) setTimeout(() => mainBtn.click(), 0);
       });
@@ -2899,7 +2894,8 @@ ob_start('portalDocumentFilter');
         sidebar?.classList.toggle('new-button-unavailable', unavailable);
         wrap.hidden = unavailable;
         const mobileBtn = document.getElementById('mobNewReqBtn');
-        if (mobileBtn) mobileBtn.hidden = unavailable;
+        // The time clock lives only in the left column (GP-566), never on the phone's top bar.
+        if (mobileBtn) mobileBtn.hidden = unavailable || mode === 'clock';
         if (unavailable) closeMenu();
         return !unavailable;
       };
@@ -2913,16 +2909,14 @@ ob_start('portalDocumentFilter');
       const timeClock = () => window.FirstMateTimeClockButton;
       const timeClockMode = () => timeClock()?.wanted?.() === true;
       const setButtonMode = () => {
-        const mobileTopbar = document.querySelector('.mobile-topbar');
         if (timeClockMode()) {
           syncCreateAccess('clock');
-          mobileTopbar?.classList.add('has-time-clock');
-          timeClock().attach({ wrap, btn, menu, mobileBtn: document.getElementById('mobNewReqBtn'), openMenu: () => openMenu(), closeMenu: () => closeMenu(), closeDrawer: () => { if (sidebar?.classList.contains('mob-open')) closeSidebar(); } });
+          closeMenu();
+          timeClock().attach({ wrap, btn, menu, closeMenu: () => closeMenu(), closeDrawer: () => { if (sidebar?.classList.contains('mob-open')) closeSidebar(); } });
           return;
         }
         if (btn.dataset.newButtonMode === 'clock') {
           timeClock()?.detach?.();
-          mobileTopbar?.classList.remove('has-time-clock');
           closeMenu();
         }
         let mode = configuredMode();
@@ -3244,11 +3238,7 @@ ob_start('portalDocumentFilter');
         wrap.classList.contains('open') ? closeMenu() : openMenu();
       });
       menu.addEventListener('click', (event) => {
-        if (timeClockMode()) {
-          const choice = event.target.closest('[data-time-clock-action]');
-          if (choice && !choice.disabled) timeClock().choose(choice.dataset.timeClockAction);
-          return;
-        }
+        if (timeClockMode()) return;
         if (!syncCreateAccess(configuredMode())) return;
         const item = event.target.closest('[data-new-workflow]');
         if (!item) return;

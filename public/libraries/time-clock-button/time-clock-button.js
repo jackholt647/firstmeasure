@@ -3,8 +3,9 @@
  *
  * For someone whose experience option `new_button_time_clock` is on and whose Today time clock is on (the
  * `time_clock` option of `portal.crew_overview`), the portal's New button (portal/index.php, initNewMenu) hands its
- * elements to this library: Clock in; Clock out with the shift's worked time ticking, Take a break in its menu; Back
- * from break, Clock out in its menu. It is Today's time clock, not another one: the same routes through
+ * elements to this library: Clock in; Clock out with the shift's worked time ticking, and under it, always in view, a
+ * thinner Take a break (Back from break while on one). No menu, and nothing on the phone's top bar: clocking lives in
+ * the left column only (GP-566). It is Today's time clock, not another one: the same routes through
  * CrewAPI.me.clock, and both follow `fm:crew:time-updated`.
  */
 (function(root){
@@ -61,7 +62,8 @@
     return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
   };
 
-  let parts = null;      // { wrap, btn, menu, mobileBtn, openMenu, closeMenu, closeDrawer }
+  let parts = null;      // { wrap, btn, menu, closeMenu, closeDrawer }
+  let breakBtn = null;   // the thinner bubble under Clock out, this library's own
   let shift = null;      // null until the first read answers
   let loading = null;
   let busy = '';
@@ -69,54 +71,62 @@
   let refresher = null;
   let readFor = '';
 
-  /** The actions the menu offers in this state; the first is the button's own. */
+  /** The actions offered in this state: the button's own, then the break bubble's. */
   function actions(){
     if (!shift || shift.state === 'out') return ['clock_in'];
-    return shift.state === 'break' ? ['break_end', 'clock_out'] : ['clock_out', 'break_start'];
+    return ['clock_out', shift.state === 'break' ? 'break_end' : 'break_start'];
   }
   const actionLabel = (action) => ({ clock_in:COPY.clockIn, clock_out:COPY.clockOut, break_start:COPY.takeBreak, break_end:COPY.backFromBreak }[action] || COPY.timeClock)();
 
   function render(){
     if (!parts) return;
-    const { wrap, btn, menu, mobileBtn } = parts;
+    const { wrap, btn, menu } = parts;
     const state = shift?.state || 'out';
-    const [primary] = actions();
+    const [primary, second] = actions();
     // Until the first read answers it says what it is, not what it will do.
     const label = shift ? actionLabel(primary) : COPY.timeClock();
     const time = state === 'out' ? '' : clockText(workedNow(shift));
     const status = state === 'break' ? COPY.onBreak() : state === 'in' ? COPY.clockedIn() : '';
     wrap.classList.add('is-time-clock');
+    wrap.classList.toggle('has-tcb-break', !!second);
     wrap.dataset.timeClockState = state;
     btn.dataset.newButtonMode = 'clock';
     btn.toggleAttribute('aria-busy', !!busy);
     btn.disabled = !shift || !!busy;
-    btn.setAttribute('aria-haspopup', state === 'out' ? 'false' : 'menu');
-    if (state === 'out') btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-haspopup', 'false');
+    btn.setAttribute('aria-expanded', 'false');
     btn.setAttribute('aria-label', time ? `${label}, ${status} ${time}` : label);
     const face = btn.querySelector('span');
     const faceHtml = `<span class="tcb-label">${esc(label)}</span>${time ? `<span class="tcb-time" data-tcb-time>${esc(time)}</span>` : ''}`;
     if (face && face.dataset.tcbFace !== faceHtml) { face.innerHTML = faceHtml; face.dataset.tcbFace = faceHtml; }
     const full = btn.querySelector('.sidebar-new-full-icon');
-    if (full) full.className = `fas ${state === 'out' ? 'fa-clock' : 'fa-chevron-down'} sidebar-new-full-icon`;
+    if (full) full.className = `fas ${state === 'out' ? 'fa-clock' : ICONS.clock_out} sidebar-new-full-icon`;
     const mini = btn.querySelector('.sidebar-new-mini-icon');
     if (mini) mini.className = `fas ${state === 'break' ? 'fa-mug-hot' : state === 'in' ? 'fa-stopwatch' : 'fa-clock'} sidebar-new-mini-icon`;
-    const items = actions();
-    const menuHtml = state === 'out' ? '' : `<div class="tcb-menu-status" role="presentation"><span class="tcb-dot"></span><span>${esc(status)}</span><strong data-tcb-time>${esc(time)}</strong></div>${items.map((action) => `<button type="button" class="new-menu-item${action === 'clock_out' ? ' tcb-out' : ''}" role="menuitem" data-time-clock-action="${action}"${busy ? ' disabled' : ''}><i class="fas ${ICONS[action]}"></i><span>${esc(actionLabel(action))}</span></button>`).join('')}`;
-    if (menu.dataset.tcbMenu !== menuHtml) { menu.innerHTML = menuHtml; menu.dataset.tcbMenu = menuHtml; }
-    if (mobileBtn) {
-      mobileBtn.classList.add('is-time-clock');
-      mobileBtn.dataset.timeClockState = state;
-      mobileBtn.disabled = !shift || !!busy;
-      mobileBtn.setAttribute('aria-label', time ? `${label}, ${status} ${time}` : label);
-      mobileBtn.setAttribute('data-fm-tooltip', label);
-      const icon = mobileBtn.querySelector('i');
-      if (icon) icon.className = `fas ${state === 'break' ? 'fa-mug-hot' : state === 'in' ? 'fa-stopwatch' : 'fa-clock'}`;
-      const text = mobileBtn.querySelector('span');
-      if (text) {
-        const value = time || label;
-        if (text.textContent !== value) text.textContent = value;
-        text.toggleAttribute('data-tcb-time', !!time);
+    if (menu.dataset.tcbMenu !== '') { menu.innerHTML = ''; menu.dataset.tcbMenu = ''; }
+    // Take a break (Back from break) is always in view under Clock out, not in a menu.
+    if (second) {
+      if (!breakBtn) {
+        breakBtn = document.createElement('button');
+        breakBtn.type = 'button';
+        breakBtn.className = 'tcb-break';
+        breakBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const action = breakBtn?.dataset.timeClockAction;
+          if (action && actions().includes(action)) void run(action);
+        });
       }
+      if (breakBtn.parentNode !== wrap) btn.after(breakBtn);
+      breakBtn.dataset.timeClockAction = second;
+      breakBtn.disabled = !!busy;
+      const text = actionLabel(second);
+      breakBtn.setAttribute('aria-label', text);
+      breakBtn.setAttribute('data-fm-tooltip', text);
+      const html = `<i class="fas ${ICONS[second]}" aria-hidden="true"></i><span>${esc(text)}</span>`;
+      if (breakBtn.dataset.tcbFace !== html) { breakBtn.innerHTML = html; breakBtn.dataset.tcbFace = html; }
+    } else {
+      breakBtn?.remove();
     }
     syncTicker();
   }
@@ -125,7 +135,7 @@
   function tick(){
     if (!parts || !shift || shift.state !== 'in') return;
     const time = clockText(workedNow(shift));
-    for (const node of [...parts.btn.querySelectorAll('[data-tcb-time]'), ...parts.menu.querySelectorAll('[data-tcb-time]'), ...(parts.mobileBtn?.querySelectorAll('[data-tcb-time]') || [])]) {
+    for (const node of parts.btn.querySelectorAll('[data-tcb-time]')) {
       if (node.textContent !== time) node.textContent = time;
     }
   }
@@ -194,36 +204,29 @@
     /** Give the button back: the New menu redraws it. */
     detach(){
       if (!parts) return;
-      const { wrap, btn, menu, mobileBtn } = parts;
-      wrap.classList.remove('is-time-clock');
+      const { wrap, btn, menu } = parts;
+      wrap.classList.remove('is-time-clock', 'has-tcb-break');
       delete wrap.dataset.timeClockState;
       btn.disabled = false;
       btn.removeAttribute('aria-busy');
       const face = btn.querySelector('span');
       if (face) delete face.dataset.tcbFace;
       delete menu.dataset.tcbMenu;
-      if (mobileBtn) { mobileBtn.classList.remove('is-time-clock'); mobileBtn.disabled = false; delete mobileBtn.dataset.timeClockState; mobileBtn.querySelector('span')?.removeAttribute('data-tcb-time'); }
+      breakBtn?.remove();
+      breakBtn = null;
       parts = null;
       refresher?.stop();
       refresher = null;
       syncTicker();
     },
-    /** The button was pressed: clock in, or open the menu that offers the rest. */
+    /** The button was pressed: Clock in or Clock out, at once. */
     press(){
       if (!parts || !shift || busy) return;
-      if (shift.state === 'out') { void run('clock_in'); return; }
-      parts.wrap.classList.contains('open') ? parts.closeMenu?.() : parts.openMenu?.();
+      void run(actions()[0]);
     },
-    /** A menu item was chosen. */
+    /** An action was chosen (the break bubble, or a caller that names one). */
     choose(action){
       if (actions().includes(action)) void run(action);
-    },
-    /** The phone's top bar button: clock in at once; otherwise the drawer opens with the menu. */
-    pressMobile(openDrawer){
-      if (!parts || !shift || busy) return;
-      if (shift.state === 'out') { void run('clock_in'); return; }
-      openDrawer?.();
-      setTimeout(() => parts?.openMenu?.(), 0);
     },
     state: () => (shift ? { state:shift.state, worked_seconds:workedNow(shift) } : null)
   };
