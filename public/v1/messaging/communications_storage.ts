@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import type { SQLInputValue } from "node:sqlite";
-import { openSqlStore, ensureSqlColumn, WHOLE_STORE_LOCK, type SqlStore } from "../platform/sql_store.js";
+import { openSqlStore, ensureSqlColumn, type SqlStore } from "../platform/sql_store.js";
 import { initializeChatSchema } from "../chat/storage.js";
 import { initializeCommsSchema } from "../comms/storage.js";
 import { initializeCustomerCallsSchema } from "../comms/calls/storage.js";
@@ -1007,27 +1007,43 @@ export async function suppressPendingSmsDeliveries(organizationId: string, phone
   }, organizationId));
 }
 
+/*
+ * The SMS queue claims below choose among the deliveries of every organization. Per-organization writers (an
+ * opt-out, a cancel, a webhook) read these same rows and write them back under their organization's key, so a
+ * claim must exclude them. It does that without holding the whole store: it reads the candidates with no lock,
+ * then for one candidate takes that organization's key and claims the row only if it still qualifies, read
+ * again under the key. A worker waits at most for one organization's own short transaction; every other
+ * organization keeps writing. The row claimed is the one the single locked query used to return.
+ */
+const SMS_CLAIM_CANDIDATES = 8;
+
 export async function claimNextSmsCancellation(workerId: string) {
   const db = getCommunicationsDatabase();
-  const now = nowIso();
-  const leaseUntil = new Date(Date.now() + 30_000).toISOString();
-  // Whole store on purpose: this claims the next cancellation from the deliveries of every organization, and the organization
-  // is not known until a row is chosen. Per-organization writers read and rewrite these same delivery rows
-  // under their own key, so only the whole-store lock keeps them apart. To key it: pick the row, take its
-  // organization's key, read it again, then claim.
-  return (await withCommunicationsTransaction(async () => {
-    const row = (await db.prepare(`SELECT * FROM communication_deliveries
-      WHERE channel = 'sms' AND transport_mode = 'live' AND status = 'cancel_pending'
+  const due = `channel = 'sms' AND transport_mode = 'live' AND status = 'cancel_pending'
         AND provider_message_id <> '' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
-        AND (lease_until IS NULL OR lease_until < ?)
-      ORDER BY updated_at ASC LIMIT 1`).get(now, now));
-    if (!row) return null;
-    const delivery = deliveryFromRow(row);
-    const claimed = (await db.prepare(`UPDATE communication_deliveries SET status = 'cancelling', attempts = attempts + 1, lease_owner = ?, lease_until = ?, updated_at = ?
-      WHERE id = ? AND status = 'cancel_pending' AND (lease_until IS NULL OR lease_until < ?)`)
-      .run(workerId, leaseUntil, now, cleanText(delivery.id), now));
-    return claimed.changes ? (await readDeliveryRecord(cleanText(delivery.organization_id), cleanText(delivery.id))) : null;
-  }, WHOLE_STORE_LOCK));
+        AND (lease_until IS NULL OR lease_until < ?)`;
+  for (let round = 0; round < 4; round++) {
+    const picked = nowIso();
+    const candidates = await db.prepare(`SELECT id, organization_id FROM communication_deliveries WHERE ${due}
+      ORDER BY updated_at ASC LIMIT ?`).all(picked, picked, SMS_CLAIM_CANDIDATES);
+    for (const candidate of candidates) {
+      const organizationId = cleanText(candidate.organization_id);
+      const claimed = await withCommunicationsTransaction(async () => {
+        const now = nowIso();
+        const row = (await db.prepare(`SELECT * FROM communication_deliveries WHERE id = ? AND ${due}`).get(cleanText(candidate.id), now, now));
+        if (!row) return null;
+        const delivery = deliveryFromRow(row);
+        const result = (await db.prepare(`UPDATE communication_deliveries SET status = 'cancelling', attempts = attempts + 1, lease_owner = ?, lease_until = ?, updated_at = ?
+          WHERE id = ? AND status = 'cancel_pending' AND (lease_until IS NULL OR lease_until < ?)`)
+          .run(workerId, new Date(Date.now() + 30_000).toISOString(), now, cleanText(delivery.id), now));
+        return result.changes ? (await readDeliveryRecord(cleanText(delivery.organization_id), cleanText(delivery.id))) : null;
+      }, organizationId);
+      if (claimed) return claimed;
+    }
+    // Fewer than a full page and none claimable: nothing is due. A full page all taken by other workers: look again.
+    if (candidates.length < SMS_CLAIM_CANDIDATES) return null;
+  }
+  return null;
 }
 
 export async function findSmsConversationRecord(organizationId: string, remotePhoneNumber: string) {
@@ -1056,64 +1072,72 @@ export async function findGroupMmsDeliveries(groupId: string, from: string) {
 
 export async function claimNextSmsDelivery(workerId: string, maxAttempts: number) {
   const db = getCommunicationsDatabase();
-  const now = nowIso();
-  const leaseUntil = new Date(Date.now() + 30_000).toISOString();
-  // Whole store on purpose: this claims the next send from the deliveries of every organization, and the organization
-  // is not known until a row is chosen. Per-organization writers read and rewrite these same delivery rows
-  // under their own key, so only the whole-store lock keeps them apart. To key it: pick the row, take its
-  // organization's key, read it again, then claim.
-  return (await withCommunicationsTransaction(async () => {
-    const row = (await db.prepare(`SELECT * FROM communication_deliveries
-      WHERE channel = 'sms' AND transport_mode = 'live'
+  const due = `channel = 'sms' AND transport_mode = 'live'
         AND status IN ('queued', 'scheduled', 'retry_pending')
         AND provider_message_id = ''
         AND attempts < ?
         AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
-        AND (lease_until IS NULL OR lease_until < ?)
-      ORDER BY COALESCE(next_attempt_at, queued_at, created_at) ASC LIMIT 1`)
-      .get(maxAttempts, now, now));
-    if (!row) return null;
-    const delivery = deliveryFromRow(row);
-    const claimed = (await db.prepare(`UPDATE communication_deliveries SET
-      status = 'submitting', attempts = attempts + 1, lease_owner = ?, lease_until = ?, updated_at = ?
-      WHERE id = ? AND status IN ('queued', 'scheduled', 'retry_pending') AND (lease_until IS NULL OR lease_until < ?)`)
-      .run(workerId, leaseUntil, now, cleanText(delivery.id), now));
-    if (claimed.changes && asObject(delivery.response).group_mms === true) {
-      await db.prepare(`UPDATE communication_deliveries SET status = 'submitting', attempts = attempts + 1, lease_owner = ?, lease_until = ?, updated_at = ?
-        WHERE organization_id = ? AND message_id = ? AND status = 'group_pending'`).run(workerId, leaseUntil, now, cleanText(delivery.organization_id), cleanText(delivery.message_id));
+        AND (lease_until IS NULL OR lease_until < ?)`;
+  // See the note above claimNextSmsCancellation.
+  for (let round = 0; round < 4; round++) {
+    const picked = nowIso();
+    const candidates = await db.prepare(`SELECT id, organization_id FROM communication_deliveries WHERE ${due}
+      ORDER BY COALESCE(next_attempt_at, queued_at, created_at) ASC LIMIT ?`).all(maxAttempts, picked, picked, SMS_CLAIM_CANDIDATES);
+    for (const candidate of candidates) {
+      const organizationId = cleanText(candidate.organization_id);
+      const claimed = await withCommunicationsTransaction(async () => {
+        const now = nowIso();
+        const leaseUntil = new Date(Date.now() + 30_000).toISOString();
+        const row = (await db.prepare(`SELECT * FROM communication_deliveries WHERE id = ? AND ${due}`).get(cleanText(candidate.id), maxAttempts, now, now));
+        if (!row) return null;
+        const delivery = deliveryFromRow(row);
+        const result = (await db.prepare(`UPDATE communication_deliveries SET
+          status = 'submitting', attempts = attempts + 1, lease_owner = ?, lease_until = ?, updated_at = ?
+          WHERE id = ? AND status IN ('queued', 'scheduled', 'retry_pending') AND (lease_until IS NULL OR lease_until < ?)`)
+          .run(workerId, leaseUntil, now, cleanText(delivery.id), now));
+        if (result.changes && asObject(delivery.response).group_mms === true) {
+          await db.prepare(`UPDATE communication_deliveries SET status = 'submitting', attempts = attempts + 1, lease_owner = ?, lease_until = ?, updated_at = ?
+            WHERE organization_id = ? AND message_id = ? AND status = 'group_pending'`).run(workerId, leaseUntil, now, cleanText(delivery.organization_id), cleanText(delivery.message_id));
+        }
+        return result.changes ? (await readDeliveryRecord(cleanText(delivery.organization_id), cleanText(delivery.id))) : null;
+      }, organizationId);
+      if (claimed) return claimed;
     }
-    return claimed.changes ? (await readDeliveryRecord(cleanText(delivery.organization_id), cleanText(delivery.id))) : null;
-  }, WHOLE_STORE_LOCK));
+    if (candidates.length < SMS_CLAIM_CANDIDATES) return null;
+  }
+  return null;
 }
 
+/** Deliveries whose worker stopped mid-send or mid-cancel. Each organization's are reset under its own key, read again there. */
 export async function recoverExpiredSmsDeliveryLeases() {
   const db = getCommunicationsDatabase();
-  const now = nowIso();
-  // Whole store on purpose: this resets the expired leases on deliveries of every organization, and the organization
-  // is not known until a row is chosen. Per-organization writers read and rewrite these same delivery rows
-  // under their own key, so only the whole-store lock keeps them apart. To key it: pick the row, take its
-  // organization's key, read it again, then claim.
-  return (await withCommunicationsTransaction(async () => {
-    const rows = (await db.prepare(`SELECT * FROM communication_deliveries
-      WHERE channel = 'sms' AND transport_mode = 'live' AND lease_until IS NOT NULL AND lease_until < ?
-        AND status IN ('submitting', 'cancelling')`).all(now)).map(deliveryFromRow);
-    for (const delivery of rows) {
-      const wasCancelling = cleanText(delivery.status) === "cancelling";
-      (await db.prepare(`UPDATE communication_deliveries SET status = ?, failed_at = ?, next_attempt_at = ?,
-        lease_owner = '', lease_until = NULL, error_json = ?, updated_at = ? WHERE id = ?`)
-        .run(
-          wasCancelling ? "cancel_pending" : "submission_unknown",
-          wasCancelling ? null : now,
-          wasCancelling ? now : null,
-          json(wasCancelling
-            ? { code: "cancellation_worker_interrupted", message: "Cancellation will be retried after an interrupted worker lease." }
-            : { code: "submission_outcome_unknown", message: "The worker stopped while submitting. Automatic resend is disabled to prevent a duplicate SMS." }),
-          now,
-          cleanText(delivery.id)
-        ));
-    }
-    return rows;
-  }, WHOLE_STORE_LOCK));
+  const expired = `channel = 'sms' AND transport_mode = 'live' AND lease_until IS NOT NULL AND lease_until < ?
+        AND status IN ('submitting', 'cancelling')`;
+  const found = await db.prepare(`SELECT DISTINCT organization_id FROM communication_deliveries WHERE ${expired}`).all(nowIso());
+  const recovered: CommunicationsJson[] = [];
+  for (const organizationId of found.map((row) => cleanText(row.organization_id))) {
+    recovered.push(...await withCommunicationsTransaction(async () => {
+      const now = nowIso();
+      const rows = (await db.prepare(`SELECT * FROM communication_deliveries WHERE organization_id = ? AND ${expired}`).all(organizationId, now)).map(deliveryFromRow);
+      for (const delivery of rows) {
+        const wasCancelling = cleanText(delivery.status) === "cancelling";
+        (await db.prepare(`UPDATE communication_deliveries SET status = ?, failed_at = ?, next_attempt_at = ?,
+          lease_owner = '', lease_until = NULL, error_json = ?, updated_at = ? WHERE id = ?`)
+          .run(
+            wasCancelling ? "cancel_pending" : "submission_unknown",
+            wasCancelling ? null : now,
+            wasCancelling ? now : null,
+            json(wasCancelling
+              ? { code: "cancellation_worker_interrupted", message: "Cancellation will be retried after an interrupted worker lease." }
+              : { code: "submission_outcome_unknown", message: "The worker stopped while submitting. Automatic resend is disabled to prevent a duplicate SMS." }),
+            now,
+            cleanText(delivery.id)
+          ));
+      }
+      return rows;
+    }, organizationId));
+  }
+  return recovered;
 }
 
 export async function listSmsDeliveriesForReconciliation(limit = 25) {
