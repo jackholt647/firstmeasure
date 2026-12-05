@@ -58,15 +58,55 @@ second overlay mechanism.
 ## Browser API (`public/libraries/list-actions/list-actions.js`, `window.FirstMateListActions`)
 
 ```js
-FirstMateListActions.registerHandler(id, async ({ action, subjects, scope, orgId, anchor }) => { ... })
-FirstMateListActions.button(el, { surface, scope, subjects: async () => Subject[], count? })  // draws the action button and its dropdown
-FirstMateListActions.bar(el, { surface, selection })      // the bulk bar for checked rows (selection: { count, subjects(), clear() })
-FirstMateListActions.run(actionId, { subjects, scope, anchor })
+FirstMateListActions.registerHandler(id, async ({ action, subjects, scope, orgId, anchor, context, ui }) => { ... })
+FirstMateListActions.button(el, { surface, scope, subjects: async () => Subject[], count?, ...options })  // draws the action button and its dropdown; returns { refresh(next?), destroy() }
+FirstMateListActions.bar(el, { surface, selection, ...options })   // the bulk bar for checked rows (selection: { count, subjects(), clear() }); returns { update(next?), destroy() }
+FirstMateListActions.run(actionId, { subjects, scope, anchor, orgId?, context?, onDone? })   // resolves to the handler's result, or false when nothing ran
 ```
 
 `subjects` is a function so a stage or view of thousands is only read when an action
 runs. A handler confirms with the person before anything is sent, saying how many
 will get it and how many are skipped and why (no phone, opted out).
+
+What the code settled beyond the first draft of this contract (2026-12-04):
+
+- **Which handler runs.** The one registered under the action's `id`; else, for
+  `run.kind: "handler"`, the one under `run.handler`; for `run.kind: "flow"`, the one
+  registered as **`flow`** (one handler plays every flow action; it reads
+  `action.run.flow_id`); `published_action` is run by the library itself (confirm,
+  then once per subject as the person); `coming_soon` shows the notice unless a
+  handler under the action's id records interest. An action with no handler is drawn
+  disabled with "Not available yet"; it is never an error.
+- **What a handler gets.** `subjects` is already an array, already limited to the
+  types the action's `subjects` allow: a contact-only action run on project subjects
+  gets each project's contact once (`{ type: "contact", contact_id }`), and a project
+  with no contact is left out. A subject may carry `name` for display. `context` is
+  whatever the surface passed (the CRM passes `{ collection, fields, meta, rows }`).
+  `ui` is `{ popover(anchor, html, { width, alignRight, onClose }), close(), toast(message, ok),
+  confirm(message, options), prompt(message, value, options), each(subjects, label, fn), esc, text, label }`:
+  `each` runs four at a time and toasts "{label}: {done} done, {failed} not done".
+- **What a handler returns.** `false` when nothing was done (the person cancelled):
+  the surface does not read its rows again. Anything else (or nothing) means done:
+  the surface's `onDone` runs and the document gets `fm:list-actions:done` with
+  `{ action, scope, count, result }`.
+- **Options of `button` and `bar`.** `orgId`, `context`, `onDone`, `subjectTypes`
+  (only actions that can act on one of these types are listed), and for looks
+  `className` (button) or `buttonClass` (bar), `label`, `icon`, `variant: "icon"`.
+  `bar` also takes `scope` (merged into `{ kind: "selection" }`, e.g. the pipeline's
+  `template_id`) and `inline` (how many actions are buttons before More; default 5).
+- **Scopes name the pipeline when they know it.** `{ kind: "view", view, template_id? }`
+  and `{ kind: "selection", template_id? }`: with a `template_id` the pipeline's menu
+  applies.
+- **`ListAction` gained** `count?: { min?, max? }` (merge needs exactly two; outside
+  the range the action is disabled and says why), `surfaces?: Record<Surface, { priority?, more? }>`
+  (platform actions only: the platform default menu of a surface is every action that
+  names it, by priority; `more` puts it behind More), and the server adds `origin`
+  (`"platform"` or `"organization"`) and `unavailable?: "permission" | "capability"`.
+  `label` and `description` are plain text, `{ key: "<catalog>.<key>", fallback }` or
+  `{ term: "<terminology key>", fallback }`.
+- Also exported for surfaces and tests: `load(orgId, { force })`, `setCatalog(orgId, catalog)`,
+  `menu(surface, scope, options)`, `resolveMenu`, `menuKey`, `openMenu(anchor, options)`,
+  `hasHandler(id)`, `unavailable(action, count)`, `ui`.
 
 ## Who owns what (2026-12-04 build)
 
