@@ -375,7 +375,7 @@
       .fm-contact-crop-title{margin:0 0 14px;font-size:18px;font-weight:700}
       .fm-contact-crop-stage{position:relative;width:100%;aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:#101828}
       .fm-contact-crop-stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-      .fm-contact-crop-stage canvas.dragging{cursor:grabbing}.fm-contact-crop-stage canvas:focus-visible{outline:3px solid rgba(var(--primary-rgb,217,48,37),.45);outline-offset:-3px}
+      .fm-contact-crop-stage canvas.dragging{cursor:grabbing}.fm-contact-crop-stage canvas.keyboard:focus{outline:3px solid rgba(var(--primary-rgb,217,48,37),.45);outline-offset:-3px}
       .fm-contact-crop-hint{margin:8px 0 0;text-align:center;color:#667085;font-size:12px}
       .fm-contact-crop-zoom{display:flex;align-items:center;gap:10px;margin:12px 0 16px}.fm-contact-crop-zoom input{flex:1;min-width:0;accent-color:var(--primary,#d93025)}
       .fm-contact-crop-zoom button{width:32px;height:32px;flex:none;border:0;border-radius:50%;background:#f2f4f7;color:#475467;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.fm-contact-crop-zoom button:hover{background:#eaecf0}
@@ -1355,7 +1355,7 @@
       <div class="fm-contact-crop-stage"><canvas tabindex="0" aria-label="Photo crop area. Drag or use the arrow keys to move the photo, scroll or pinch to zoom." data-crop-canvas></canvas></div>
       <p class="fm-contact-crop-hint">Drag to move · scroll or pinch to zoom</p>
       <div class="fm-contact-crop-zoom"><button type="button" data-crop-zoom="-1" aria-label="Zoom out"><i class="fas fa-magnifying-glass-minus" aria-hidden="true"></i></button><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom" data-crop-range><button type="button" data-crop-zoom="1" aria-label="Zoom in"><i class="fas fa-magnifying-glass-plus" aria-hidden="true"></i></button></div>
-      <div class="fm-contact-crop-actions"><button type="button" class="fm-contact-btn" data-crop-replace><i class="fas fa-image" aria-hidden="true"></i>Replace</button><span></span><button type="button" class="fm-contact-btn" data-crop-cancel>Cancel</button><button type="button" class="fm-contact-btn primary" data-crop-apply>Apply</button></div>
+      <div class="fm-contact-crop-actions"><button type="button" class="fm-contact-btn" data-crop-replace><i class="fas fa-image" aria-hidden="true"></i>Replace</button><span></span><button type="button" class="fm-contact-btn" data-crop-cancel>Cancel</button><button type="button" class="fm-contact-btn primary" data-crop-apply autofocus>Apply</button></div>
       <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden data-crop-file>`;
     document.body.append(dialog);
     const canvas=dialog.querySelector('[data-crop-canvas]'),ctx=canvas.getContext('2d'),range=dialog.querySelector('[data-crop-range]');
@@ -1400,7 +1400,7 @@
     const pointers=new Map();
     const pair=()=>{const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)||1};};
     canvas.addEventListener('pointerdown',event=>{
-      if(event.button>0)return;event.preventDefault();canvas.focus({preventScroll:true});
+      if(event.button>0)return;canvas.classList.remove('keyboard');
       try{canvas.setPointerCapture(event.pointerId);}catch(_){}
       pointers.set(event.pointerId,local(event));canvas.classList.add('dragging');
     });
@@ -1414,6 +1414,8 @@
     canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
     canvas.addEventListener('wheel',event=>{event.preventDefault();const point=local(event);zoomAt(zoom*Math.exp(-event.deltaY*(event.deltaMode===1?.05:.0015)),point.x,point.y);},{passive:false});
     canvas.addEventListener('keydown',event=>{
+      // The focus ring shows only while the keyboard moves the picture.
+      if(event.key==='Tab')return;canvas.classList.add('keyboard');
       const step=event.shiftKey?40:10,moves={ArrowLeft:[step,0],ArrowRight:[-step,0],ArrowUp:[0,step],ArrowDown:[0,-step]};
       if(moves[event.key]){event.preventDefault();pan(...moves[event.key]);}
       else if(event.key==='+'||event.key==='='){event.preventDefault();zoomAt(zoom*1.1);}
@@ -1452,7 +1454,7 @@
       },'image/jpeg',.92);
     });
     photoCropper={dialog,close};
-    reset();dialog.showModal();resize();draw();canvas.focus({preventScroll:true});
+    reset();dialog.showModal();resize();draw();
   }
   function orgLabel(){return window.PlatformTerminology?.get?.('contacts.org','Org') || 'Org';}
   // GP-257: the `vendor` tag is the Materials supplier; unless the organization renamed the tag, it says the supplier term.
