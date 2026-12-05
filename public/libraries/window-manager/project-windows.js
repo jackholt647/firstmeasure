@@ -339,7 +339,8 @@
     if (existing) {
       keepOnDevice(projectId);
       clearRoutePrecover();
-      const shouldFocus = !options.fromRoute || active !== existing;
+      // A minimized window is never left minimized by opening it again, not even from a route (GP-544).
+      const shouldFocus = !options.fromRoute || active !== existing || existing.controller?.state?.mode === 'minimized';
       if (shouldFocus) { existing.controller?.restore(); existing.controller?.focus(); active=existing; publishRoute(existing); scheduleAttention(); }
       const routeParams=projectRouteParams(projectId,options);
       if (options.tab || options.photo || options.layout) {
