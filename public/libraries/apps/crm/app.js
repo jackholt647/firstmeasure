@@ -1489,7 +1489,8 @@
     }
     let automationTarget = null;
     window.FirstMateCrmAutomations = Object.assign(window.FirstMateCrmAutomations || {}, {
-      open(target = {}){ automationTarget = { template_id: text(target.template_id), stage_id: text(target.stage_id) }; state.settingsTab = 'automations'; openPanel('settings'); }
+      // A stage may be named as the CRM rows name it ("<template id>:<stage id>") or by its own id.
+      open(target = {}){ const template = text(target.template_id), stage = text(target.stage_id); automationTarget = { template_id: template, stage_id: template && stage.startsWith(`${template}:`) ? stage.slice(template.length + 1) : stage }; state.settingsTab = 'automations'; openPanel('settings'); }
     });
     async function renderAutomations(body){
       try { await automationLibrary(); } catch (error) { body.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3></div>`; return; }
@@ -1502,7 +1503,7 @@
     }
     function mountAutomationActivity(record){
       const slot = host.querySelector('.crm-drawer [data-automation-slot]'); if (!slot || !record.project) return;
-      automationLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true }); }, () => {});
+      automationLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true, templateId: text(record.row?.scope_template_id), stageId: text(record.row?.stage_id) }); }, () => {});
     }
 
     /**

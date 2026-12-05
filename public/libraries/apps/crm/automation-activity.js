@@ -120,7 +120,7 @@
     const empty = !cadences.length && !history.length;
     host.dataset.automationState = empty ? 'empty' : 'ready';
     host.innerHTML = `<h4>${esc(L('auto_section', 'Automation'))}</h4>
-      ${empty ? `<div class="crm-auto-empty">${esc(L('auto_none', 'Nothing has run automatically here.'))}${options.canManage ? ` <button type="button" class="crm-auto-edit" data-auto-manage>${esc(L('auto_set_up', 'Set up automations'))}</button>` : ''}</div>` : ''}
+      ${empty ? `<div class="crm-auto-empty">${esc(L('auto_none', 'Nothing has run automatically here.'))}${options.canManage ? ` <button type="button" class="crm-auto-edit" data-auto-manage data-template="${esc(options.templateId || '')}" data-stage="${esc(options.stageId || '')}">${esc(L('auto_set_up', 'Set up automations'))}</button>` : ''}</div>` : ''}
       ${countsText(activity?.counts) ? `<div class="crm-auto-counts" data-counts>${esc(countsText(activity.counts))}</div>` : ''}
       ${cadences.map((cadence) => cadenceHtml(cadence, { ...options, open: ui.open })).join('')}
       ${historyHtml(history, ui.all)}`;
