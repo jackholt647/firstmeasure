@@ -276,6 +276,31 @@ test("whoever clocks in from Today has the New button as their time clock (GP-56
   }).values.new_button_time_clock, false);
 });
 
+test("My timesheets follows Today's time clock unless a role or the person says otherwise", async () => {
+  const { factoryPersonaDefinitions, resolveAppEntitlements } = await import("../workforce/access.js");
+  const effectiveByKey = await everythingOn();
+  const personaRole = (personaId: string) => {
+    const persona = factoryPersonaDefinitions().find((entry) => entry.id === personaId)!;
+    return role(persona.id, persona.app_defaults, persona.permissions);
+  };
+  const mine = (roles: any[], overrides?: any) => resolveAppEntitlements({ effectiveByKey, roles, ...(overrides ? { overrides } : {}) }).find((entry) => entry.id === "portal.crew_timesheets");
+  for (const personaId of ["crew_member", "crew_foreman"]) {
+    assert.equal(mine([personaRole(personaId)])?.allowed, true, `${personaId} clocks in, so sees their own timesheets`);
+  }
+  for (const personaId of ["viewer", "salesperson"]) {
+    assert.equal(mine([personaRole(personaId)])?.allowed, false, `${personaId} does not clock in`);
+  }
+  // Today on, but its time clock option off: no timesheets.
+  const noClock = role("no_clock", { "portal.crew_overview": { visible: true, options: { time_clock: false } } });
+  assert.equal(mine([noClock])?.allowed, false);
+  // A role that names the app decides it, whatever Today says.
+  const hidden = role("hidden", { "portal.crew_overview": { visible: true, options: { time_clock: true } }, "portal.crew_timesheets": { visible: false } });
+  assert.equal(mine([hidden])?.allowed, false);
+  // Without the time clock switch the app is not offered at all.
+  const off = resolveAppEntitlements({ effectiveByKey: { ...effectiveByKey, "crew.time_clock": false }, roles: [personaRole("crew_member")] }).find((entry) => entry.id === "portal.crew_timesheets");
+  assert.ok(!off?.allowed);
+});
+
 // ---------------------------------------------------------------------------
 // Through the server.
 

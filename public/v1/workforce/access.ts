@@ -1010,7 +1010,7 @@ export function resolveAppEntitlements(input: {
   const overrides = input.overrides || {};
   const permissions = input.permissions || {};
   const offered = new Set(input.offeredAppIds || []);
-  return [...appDefinitions(), ...(input.extraApps || [])].filter(app => appEnabledForOrganization(app, input.effectiveByKey) || offered.has(app.id)).map((app): EffectiveAppEntitlement => {
+  const resolved = [...appDefinitions(), ...(input.extraApps || [])].filter(app => appEnabledForOrganization(app, input.effectiveByKey) || offered.has(app.id)).map((app): EffectiveAppEntitlement => {
     const visible: Record<DeviceId, boolean> = {};
     const deviceSources: Record<DeviceId, AppSettingSource> = {};
     const roleSettings = roles.flatMap((role) => {
@@ -1088,6 +1088,28 @@ export function resolveAppEntitlements(input: {
       layout,
       reasons
     };
+  });
+  return followVisibility(resolved);
+}
+
+/**
+ * An app with `default_visible_with` is shown, on each device where nothing was said about it, exactly where the app
+ * it follows is shown with that option on. Its own capabilities still decide whether it exists at all.
+ */
+function followVisibility(entitlements: EffectiveAppEntitlement[]): EffectiveAppEntitlement[] {
+  const byId = new Map(entitlements.map((entry) => [entry.id, entry]));
+  return entitlements.map((entry) => {
+    const rule = entry.default_visible_with;
+    if (!rule || entry.restricted) return entry;
+    const leader = byId.get(rule.app);
+    const visible = { ...entry.visible };
+    const devices = { ...entry.sources.devices };
+    for (const device of entry.devices) {
+      if (devices[device] !== "app_default") continue;
+      visible[device] = !!leader && leader.visible[device] === true && leader.option_values[rule.option] === true;
+    }
+    const visibleDevices = entry.devices.filter((device) => visible[device]);
+    return { ...entry, visible, visible_devices: visibleDevices, allowed: visibleDevices.length > 0, reasons: visibleDevices.length ? entry.reasons.filter((reason) => reason !== "app_not_selected") : (entry.reasons.length ? entry.reasons : ["app_not_selected"]), sources: { ...entry.sources, devices } };
   });
 }
 
