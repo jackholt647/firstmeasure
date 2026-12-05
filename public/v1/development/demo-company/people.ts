@@ -64,6 +64,7 @@ export function demoPeopleCompany(trades: DemoTrades): PeopleCompany {
   return {
     people, groups, companies, departments, onlyDepartments: true,
     scoped: [['derek', 'department_manager', ['sales']], ['alex', 'department_manager', ['production']]],
-    ownPay: { chris: { hourly: 32 }, mateo: { hourly: 32 }, victor: { hourly: 32 }, frank: { hourly: 34 }, gm: { salary: 105000 } }
+    // Installers keep the Crew Member role's hourly plan at their own rate: what Timesheets shows them earning.
+    ownPay: { chris: { hourly: 32 }, jamie: { hourly: 26 }, dana: { hourly: 23 }, mateo: { hourly: 32 }, ryan: { hourly: 28 }, kevin: { hourly: 25 }, victor: { hourly: 32 }, frank: { hourly: 34 }, gm: { salary: 105000 } }
   };
 }
