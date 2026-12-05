@@ -97,6 +97,17 @@ export const env = {
   releaseId: String(process.env.RELEASE_ID ?? process.env.GIT_COMMIT ?? "development").trim(),
   readinessCacheMs: readNumber("READINESS_CACHE_MS", 2_000),
   readinessDependencyTimeoutMs: readNumber("READINESS_DEPENDENCY_TIMEOUT_MS", 2_000),
+  // Readiness answers from process state (src/runtime_health.ts): a light query runs in the background this often,
+  // and the database counts as reachable while any query (the probe's or a request's) succeeded this recently.
+  readinessDatabaseProbeMs: readNumber("READINESS_DATABASE_PROBE_MS", 5_000),
+  readinessDatabaseMaxAgeMs: readNumber("READINESS_DATABASE_MAX_AGE_MS", 30_000),
+  // Requests in flight allowed per organization in one API process; beyond it the answer is 429 with Retry-After.
+  // 0 (the default) is off: the owner chooses limits, and automated agents are not to be slowed until then.
+  orgInflightLimit: readOptionalNonNegativeInteger("ORG_INFLIGHT_LIMIT") ?? 0,
+  orgInflightRetryAfterSeconds: readNumber("ORG_INFLIGHT_RETRY_AFTER_SECONDS", 2),
+  // Request body limits (src/body_limits.ts): the default for every route, and the one kept on upload routes.
+  apiBodyLimitBytes: readNumber("API_BODY_LIMIT_BYTES", 16 * 1024 * 1024),
+  apiUploadBodyLimitBytes: readNumber("API_UPLOAD_BODY_LIMIT_BYTES", 128 * 1024 * 1024),
   // 0 turns the drain off (a single web node has no other node to drain to);
   // readNumber would treat it as unset and wait the default 25 s.
   rollingDrainMs: readOptionalNonNegativeInteger("ROLLING_DRAIN_MS") ?? 25_000,
@@ -149,6 +160,16 @@ export const env = {
   postgresConnectionTimeoutMs: readNumber("POSTGRES_CONNECTION_TIMEOUT_MS", 10_000),
   postgresIdleTimeoutMs: readNumber("POSTGRES_IDLE_TIMEOUT_MS", 30_000),
   postgresStatementTimeoutMs: readNumber("POSTGRES_STATEMENT_TIMEOUT_MS", 30_000),
+  // Application pool only (src/database/postgres.ts). 0 turns either off.
+  // Lock timeout: a statement that waits this long for a lock fails with "lock timeout" (55P03). The statement
+  // timeout already ended such waits at 30 s, so the default (25 s) changes little except that the log now says a
+  // lock was the cause. It stays long because a document send holds its document's lock through a PDF render and
+  // its emails (10-40 s), and a process start queues behind another's schema setup.
+  // Idle in transaction: a connection inside an open transaction with no statement running for this long is closed
+  // by the database, so a stalled request cannot keep a pool slot and its locks for good. Five minutes is far past
+  // the longest legitimate gap found (a Chromium render or a file upload to Spaces inside a transaction).
+  postgresLockTimeoutMs: readOptionalNonNegativeInteger("POSTGRES_LOCK_TIMEOUT_MS") ?? 25_000,
+  postgresIdleInTransactionTimeoutMs: readOptionalNonNegativeInteger("POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS") ?? 300_000,
   postgresStartupWaitMs: readNumber("POSTGRES_STARTUP_WAIT_MS", 30 * 60_000),
   postgresStartupPollMs: readNumber("POSTGRES_STARTUP_POLL_MS", 1_000),
   postgresMigrationBatchSize: readNumber("POSTGRES_MIGRATION_BATCH_SIZE", 250),

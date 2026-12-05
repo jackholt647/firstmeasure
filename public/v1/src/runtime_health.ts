@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { hostname } from "node:os";
 
 import { env } from "./config/env.js";
-import { isFirstMeasurePostgresEnabled, queryPostgres } from "./database/postgres.js";
+import { isFirstMeasurePostgresEnabled, postgresLastAnswerAt, postgresPoolSnapshot, queryPostgres } from "./database/postgres.js";
 import {
   checkProjectArtifactStorage,
   isSpacesArtifactStorageEnabled,
@@ -89,6 +89,10 @@ export type RuntimeReadiness = {
   outbound_safety: ReturnType<typeof inspectEnvironmentSafety>;
   error?: string;
   warnings?: string[];
+  /** Readiness only: how long ago any query on this process last succeeded. */
+  database_answered_ms_ago?: number | null;
+  /** The deep check only: the application pool as it is now. */
+  pool?: ReturnType<typeof postgresPoolSnapshot>;
 };
 
 export function runtimeIdentity() {
@@ -110,6 +114,82 @@ export function beginRuntimeDrain() {
 
 export function isRuntimeDraining() {
   return draining;
+}
+
+/**
+ * The load balancer's readiness answer, from what this process already knows (scaling audit 2026-12-04,
+ * infrastructure finding 7). It used to run `SELECT 1` through the application pool: when requests saturated the
+ * pools, every node's health check queued behind them, timed out together, and the load balancer removed every node,
+ * turning a slowdown into an outage.
+ *
+ * Now nothing here waits on the pool once the process has been checked once:
+ * - draining or not is a flag;
+ * - the database counts as reachable while any query on this process (a request's, or the light background probe's)
+ *   succeeded within `READINESS_DATABASE_MAX_AGE_MS`. A saturated pool still completes queries, so the node stays in;
+ *   a dead database link completes none, so the node leaves after that age;
+ * - storage, the legacy service, the data-environment marker and outbound safety come from the last deep check,
+ *   which is refreshed in the background every `READINESS_CACHE_MS` and never awaited here.
+ *
+ * `inspectRuntimeReadiness` remains the deep check (`GET /v1/health/deep`, and the workers' start preflight).
+ */
+export async function readRuntimeReadiness(now: () => number = Date.now): Promise<RuntimeReadiness> {
+  startDatabaseProbe();
+  const last = lastReadiness;
+  // Not checked yet (the process just started): the first answer is a real check, as before.
+  if (!last) return inspectRuntimeReadiness();
+  if (!draining && !inspecting && !(readinessCache && readinessCache.expiresAt > now())) {
+    void inspectRuntimeReadiness().catch(() => undefined);
+  }
+  return readinessFromState(last, { draining, postgres: isFirstMeasurePostgresEnabled(), answeredAt: postgresLastAnswerAt(), now: now() });
+}
+
+/** How stale the last successful query may be: never less than three probe intervals, so one slow probe is not an outage. */
+export function readinessDatabaseMaxAgeMs(maxAgeMs = env.readinessDatabaseMaxAgeMs, probeMs = env.readinessDatabaseProbeMs) {
+  return Math.max(maxAgeMs, probeMs * 3);
+}
+
+export function readinessFromState(
+  last: RuntimeReadiness,
+  state: { draining: boolean; postgres: boolean; answeredAt: number; now: number; maxAgeMs?: number }
+): RuntimeReadiness {
+  const { pool: _pool, error: lastError, warnings: lastWarnings, ...rest } = last;
+  const age = state.postgres && state.answeredAt ? Math.max(0, state.now - state.answeredAt) : null;
+  const maxAge = state.maxAgeMs ?? readinessDatabaseMaxAgeMs();
+  const database = !state.postgres || (age !== null && age <= maxAge);
+  const checks = { ...last.checks, accepting_traffic: !state.draining, database };
+  const ok = !state.draining && database && checks.data_environment && checks.artifact_storage && checks.cluster_database
+    && checks.cluster_artifact_storage && checks.cluster_legacy_state && checks.environment_safety;
+  const warnings = [...(lastWarnings ?? [])];
+  let error = lastError ?? "";
+  if (!database) {
+    error = age === null ? "PostgreSQL has not answered on this process." : `PostgreSQL has not answered for ${Math.round(age / 1000)} s.`;
+  } else if (!last.checks.database && lastError) {
+    // The deep check's own query failed (it queues on the pool like any request), but queries are completing.
+    warnings.push(`Deep check: ${lastError}`);
+    error = "";
+  }
+  return {
+    ...rest,
+    ok,
+    state: state.draining ? "draining" : (ok ? "ready" : "not_ready"),
+    checks,
+    database_answered_ms_ago: age,
+    ...(error ? { error } : {}),
+    ...(warnings.length ? { warnings } : {})
+  };
+}
+
+let databaseProbe: ReturnType<typeof setInterval> | null = null;
+let probing = false;
+/** A light query on a timer keeps "last answered" fresh on a process with no traffic. It never overlaps itself. */
+function startDatabaseProbe() {
+  if (databaseProbe || !isFirstMeasurePostgresEnabled()) return;
+  databaseProbe = setInterval(() => {
+    if (probing || draining) return;
+    probing = true;
+    queryPostgres("SELECT 1 AS ready").catch(() => undefined).finally(() => { probing = false; });
+  }, Math.max(250, env.readinessDatabaseProbeMs));
+  databaseProbe.unref?.();
 }
 
 export async function inspectRuntimeReadiness(options: { fresh?: boolean } = {}): Promise<RuntimeReadiness> {
@@ -205,6 +285,7 @@ async function inspect(): Promise<RuntimeReadiness> {
       environment_safety: outboundSafety.ok
     },
     outbound_safety: outboundSafety,
+    pool: postgresPoolSnapshot(),
     ...(error ? { error } : {}),
     ...(warnings.length ? { warnings } : {})
   };
