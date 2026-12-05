@@ -18,7 +18,7 @@ test('equipment picker requires confirmation for down units and supports keyboar
       window.equipmentSchedulingOn = () => true;
       window.isMaterialEvent = () => false;
       window.eventTypeId = () => '';
-      window.eventAdvancedOpen = false;
+      window.eventEquipmentDetailsOpen = false;
       window.equipmentUnits = [{id:'ready',name:'Truck One',type_id:'truck',status:'available'}, {id:'down',name:'Truck Two',type_id:'truck',status:'down'}];
       window.equipmentTypes = [{id:'truck',name:'Pickup truck',icon:'fa-truck'}];
       window.draft = {id:'event',resource_refs:[]};
@@ -39,6 +39,15 @@ test('equipment picker requires confirmation for down units and supports keyboar
     });
     await page.addScriptTag({content: source.slice(source.indexOf('  function equipmentUnitDown('), source.indexOf('  function closeEventDraftPopover(')) + '\nwindow.renderEventDraftPopover = () => { const app=document.querySelector("#app"); app.innerHTML=eventEquipmentSectionHtml({},draft,{}); bindEventEquipmentSection(app,draft); }; renderEventDraftPopover();'});
     const open = () => page.locator('summary').click();
+    // GP-546: an empty Equipment row is one line, as tall as Assigned (the
+    // closed picker adds nothing), and its own dropdown opens the details.
+    const heights = await page.evaluate(() => ({ section:document.querySelector('.dash-event-equipment').offsetHeight, head:document.querySelector('.dash-event-equipment-head').offsetHeight }));
+    assert.equal(heights.section, heights.head + 18, JSON.stringify(heights));
+    assert.equal(await page.locator('[data-event-equipment-require-type]').count(), 0);
+    await page.evaluate(() => { eventEquipmentDetailsOpen = true; renderEventDraftPopover(); });
+    assert.equal(await page.locator('[data-event-equipment-details][aria-expanded="true"]').count(), 1);
+    assert.equal(await page.locator('[data-event-equipment-require-type]').count(), 1);
+    await page.evaluate(() => { eventEquipmentDetailsOpen = false; renderEventDraftPopover(); });
     await open();
     assert.equal(await page.locator('[data-event-equipment-add="ready"] small').textContent(), 'Pickup truck');
     assert.equal(await page.locator('[data-event-equipment-add="ready"] .fa-truck').count(), 1);
