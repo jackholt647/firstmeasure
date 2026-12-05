@@ -169,7 +169,11 @@ async function masterView(id: string, entry: Entry): Promise<MasterView> {
     if (!isStoppedRun(raw)) return { ...progress, state: "failed", error: history.error || "Its history failed." };
     return autoResumeDue(raw) === "never" ? { ...progress, state: "failed", error: `It stopped at ${history.done}/${history.total} and could not resume by itself.` } : { ...progress, state: "stopped" };
   }
-  if (history.status === "complete") return { ...progress, state: "ready" };
+  // Ready only once nothing is left for a worker to run: a copy would otherwise copy a company still changing.
+  if (history.status === "complete") {
+    const { countOpenEventRecords } = await import("../work/storage.js");
+    return { ...progress, state: (await countOpenEventRecords(String(record.org_id))) ? "building" : "ready" };
+  }
   return { ...progress, state: "failed", error: "It has no demo history." };
 }
 

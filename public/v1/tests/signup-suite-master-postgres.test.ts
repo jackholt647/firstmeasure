@@ -74,6 +74,13 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     assert.equal(((await masters.masterStatus()).masters.find((entry) => entry.id === ready?.id))?.state, "failed");
     await saveStatus(builtOrg, complete);
     assert.equal((await masters.readyMaster(plan as never))?.id, ready?.id, "finished again");
+    // A finished history with work events still waiting for a worker is still building: a copy would catch it changing.
+    const { createEventRecord } = await import("../work/storage.js");
+    const { event: waiting } = await createEventRecord({ organization_id: builtOrg, branch_id: "default", type: "lead.received", idempotency_key: "master-waiting", payload: {} });
+    assert.equal(((await masters.masterStatus()).masters.find((entry) => entry.id === ready?.id))?.state, "building");
+    assert.equal(await masters.readyMaster(plan as never), null);
+    await (await import("../src/database/postgres.js")).queryPostgres("UPDATE work_events SET status = 'completed' WHERE id = $1", [String(waiting!.id)]);
+    assert.equal((await masters.readyMaster(plan as never))?.id, ready?.id, "ready once the queue is empty");
 
     // A dry run finds every key a copy would repeat (here a leftover-style index across organizations) and writes nothing.
     const { queryPostgres } = await import("../src/database/postgres.js");
