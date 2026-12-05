@@ -12,7 +12,7 @@ await signup.ensureSeedData();
 const {authContext:ctx,testOrg}=await signup.createTestInstance('swf_instant_full_org');
 const {ensureDefaultDocumentAssets}=await import('../documents/library-copies.js');
 const ROOFING_ESTIMATES=(await import('../config-library/library.js')).libraryEntries('document_template').filter(entry=>entry.id.startsWith('tpl_instant_roofing_')).map(entry=>({key:entry.id.slice('tpl_instant_roofing_'.length)}));
-assert.equal(ROOFING_ESTIMATES.length,6,'the roofing sales pack is six library templates');
+assert.equal(ROOFING_ESTIMATES.length,7,'the roofing sales pack is seven library templates');
 const documentStorage=await import('../documents/storage.js');
 assert.ok(await documentStorage.readDocumentTemplate(ctx.orgId,'tpl_instant_roofing_quick'));
 const extraUser=await signup.addTestOrgUser(String(testOrg.id),{name:'Second tester',email:'second@roofing.test',role:'admin'});

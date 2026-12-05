@@ -123,7 +123,7 @@ test("a new organization gets the roofing sales documents and none of the retire
   await ensureDefaultDocumentAssets(ctx.orgId, ctx);
   const templates = (await store.listDocumentTemplates(ctx.orgId)) as Line[];
   const proposals = templates.filter((template) => template.document_type === "proposal").map((template) => template.id).sort();
-  assert.deepEqual(proposals, ["tpl_instant_roofing_detailed", "tpl_instant_roofing_gutters", "tpl_instant_roofing_onepage", "tpl_instant_roofing_options", "tpl_instant_roofing_package", "tpl_instant_roofing_quick"]);
+  assert.deepEqual(proposals, ["tpl_instant_roofing_detailed", "tpl_instant_roofing_gutters", "tpl_instant_roofing_onepage", "tpl_instant_roofing_options", "tpl_instant_roofing_package", "tpl_instant_roofing_quick", "tpl_instant_roofing_twopage"]);
   // Retired presets left the library; a scope's own templates are made only when the scope issues them.
   for (const id of ["tpl_proposal_default", "tpl_one_page_legal", "tpl_three_option_proposal", "tpl_roofing_good_better_best_workflow", "tpl_kitchen_selections", "tpl_kitchen_estimate", "tpl_same_day_service_authorization"]) {
     const entry = libraryEntry<any>("document_template", id);

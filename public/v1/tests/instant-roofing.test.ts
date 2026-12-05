@@ -11,7 +11,7 @@ const PACK = libraryEntries<any>('document_template').filter(entry => entry.id.s
 const calculus = (key: string) => PACK.find(entry => entry.id === `tpl_instant_roofing_${key}`)!.data.definition.program.deliverables[0];
 
 test('every roofing style is a valid document with an accepted materials recipe', () => {
-  assert.deepEqual(PACK.map(entry => entry.id.slice('tpl_instant_roofing_'.length)), ['detailed', 'gutters', 'onepage', 'options', 'package', 'quick']);
+  assert.deepEqual(PACK.map(entry => entry.id.slice('tpl_instant_roofing_'.length)), ['detailed', 'gutters', 'onepage', 'options', 'package', 'quick', 'twopage']);
   for(const entry of PACK) {
     const result=FMDocModel.validateDocument(entry.data.definition);
     assert.equal(result.ok,true,JSON.stringify(result.errors));
@@ -32,7 +32,10 @@ test('quick and package prices do not alter physical quantities; missing measure
     assert.ok(result.warnings.some((s:string)=>s.includes('eaves')));
     assert.equal(result.lines.length,2);
   }
-  await assert.rejects(calculate('quick',{roof_squares:0,waste_percent:10}));
+  // No roof area orders no roof covering, and says so (tests/proposal-trades.test.ts).
+  const unmeasured=await calculate('quick',{roof_squares:0,waste_percent:10});
+  assert.deepEqual(unmeasured.lines,[]);
+  assert.ok(unmeasured.warnings.some((s:string)=>s.includes('roof area')));
 });
 test('measured accessories use declared units and independent gutter requirements',async()=>{
   const measurements=Object.fromEntries(['eavesLf','rakesLf','hipsLf','ridgesLf'].map(key=>[key,{value:40,unit:'ft'}]));

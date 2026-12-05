@@ -1082,8 +1082,19 @@
     const hasValue = (value) => !(value === undefined || value === null || value === '');
     let report = { status: typeof services.projectMeasurements === 'function' && cleanText(ctx.item.prefill) ? 'loading' : 'none', values: {}, source: '' };
 
+    // A field may name the pieces it is for (`pieces`: template ids): it is asked only when one of them is selected
+    // (params.scope_pieces, or item.selection_from), so a gutter job is not asked for its roof. With nothing
+    // selected every field is asked.
+    function selectedPieceIds(){
+      return new Set(arr(getPath(ctx.scope(), cleanText(ctx.item.selection_from) || 'params.scope_pieces')).map((p) => cleanText(typeof p === 'string' ? p : (obj(p).template_id || obj(p).id))).filter(Boolean));
+    }
+    function forSelection(list){
+      const selected = selectedPieceIds();
+      if (!selected.size) return list;
+      return list.filter((field) => !arr(field.pieces).length || arr(field.pieces).some((id) => selected.has(cleanText(id))));
+    }
     function fields(){
-      if (explicitFields.length) return explicitFields.map((field) => ({ ...field, label: firstText(field.label, measurementLabelFor(field.key)) }));
+      if (explicitFields.length) return forSelection(explicitFields).map((field) => ({ ...field, label: firstText(field.label, measurementLabelFor(field.key)) }));
       const fieldsFrom = cleanText(ctx.item.fields_from || ctx.item.fieldsFrom);
       let keys = [];
       if (fieldsFrom === 'scope_items_formulas') keys = scopeMeasurementKeys(arr(getPath(ctx.scope(), 'params.scope_items')));
@@ -2130,10 +2141,21 @@
     const selectionValue = () => arr(ctx.value()).map((p) => (typeof p === 'string' ? { template_id: p } : obj(p)));
     const selectedIds = () => selectionValue().map((p) => cleanText(p.template_id || p.id)).filter(Boolean);
 
+    // item.pieces lists the step's own pieces (the work a proposal can cover, each with the kinds of work it is
+    // measured as); the host's services.offeredPieces keeps the ones the company does, and what is already chosen
+    // stays offered. Without item.pieces the host's piece catalog is offered.
+    async function ownPieces(){
+      const pieces = arr(ctx.item.pieces).map(obj).filter((piece) => cleanText(piece.id || piece.template_id));
+      let offered = pieces;
+      try { if (typeof services.offeredPieces === 'function') offered = arr(await services.offeredPieces(clone(pieces))).map(obj); } catch (e) { offered = pieces; }
+      const keep = new Set([...offered.map((piece) => cleanText(piece.id || piece.template_id)), ...selectedIds()]);
+      return pieces.filter((piece) => keep.has(cleanText(piece.id || piece.template_id)));
+    }
     async function loadCatalog(){
       try {
-        const raw = typeof services.pieceCatalog === 'function' ? await services.pieceCatalog() : null;
+        const raw = arr(ctx.item.pieces).length ? await ownPieces() : (typeof services.pieceCatalog === 'function' ? await services.pieceCatalog() : null);
         catalog = arr(raw).map(obj).map((piece) => ({
+          variant: cleanText(piece.variant),
           id: cleanText(piece.id || piece.template_id),
           name: firstText(piece.name, prettyKey(cleanText(piece.id || piece.template_id))),
           description: cleanText(piece.description),
@@ -2170,6 +2192,7 @@
         : [...(multi ? current : []), {
             id: `piece_${pieceId}`,
             template_id: pieceId,
+            ...(meta.variant ? { variant: meta.variant } : {}),
             name: meta.name,
             ...(meta.icon ? { icon: meta.icon } : {}),
             ...(meta.color ? { color: meta.color } : {})

@@ -719,6 +719,12 @@ export async function createDocumentInstance(orgId: string, projectId: string, i
   if (workflow.workflow_ref) {
     const version = await readDocumentWorkflowVersion(orgId, cleanText(workflow.workflow_ref.workflow_id), Number(workflow.workflow_ref.version));
     Object.assign(outputDefs, asObject(asObject(asObject(version).definition).contract).outputs || {});
+    // What the proposal covers starts as the work the project already has, when its workflow asks (proposal-pieces.ts).
+    if (asObject(input.params).scope_pieces === undefined && projectId) {
+      const { prefillScopePieces } = await import("./proposal-pieces.js");
+      const pieces = await prefillScopePieces(orgId, projectId, asObject(version).definition).catch(() => null);
+      if (pieces) params.scope_pieces = pieces;
+    }
   }
   const templateMetadata = asObject(asObject(template).metadata);
   const inputMetadata = asObject(input.metadata);
