@@ -2287,6 +2287,14 @@
     // — the SAME source the legacy proposal builder maps into its
     // "What are we doing?" cards (loadProposalScopeTemplates). Fallback: the
     // legacy module's built-in defaults.
+    /** The kinds of work the company said it does (the company.services answer, GP-245). */
+    function loadWorkKinds(){
+      if (!state.workKinds) state.workKinds = Promise.resolve(window.PlatformAPI?.publication?.read?.(orgId(), { provider: 'company-profile', export: 'profile', target: { scope: 'organization', organizationId: orgId() } }))
+        .then((result) => { const read = result?.result ?? result; return arrayValue((read?.value ?? read)?.work_kinds).map(cleanText).filter(Boolean); })
+        .catch(() => { state.workKinds = null; return []; });
+      return state.workKinds;
+    }
+
     async function loadPieceCatalog(){
       if (Array.isArray(state.pieceCatalog) && state.pieceCatalog.length) return state.pieceCatalog;
       const branchId = firstText(
@@ -2298,9 +2306,7 @@
       // Only the work the company said it does (the company.services answer, GP-245): company-profile/profile.ts
       // offeredForWorkKinds does the same for the Operations setups.
       const offered = (pieces) => offeredForWorkKinds(pieces, workKinds);
-      const workKinds = await Promise.resolve(window.PlatformAPI?.publication?.read?.(orgId(), { provider: 'company-profile', export: 'profile', target: { scope: 'organization', organizationId: orgId() } }))
-        .then((result) => { const read = result?.result ?? result; return arrayValue((read?.value ?? read)?.work_kinds).map(cleanText).filter(Boolean); })
-        .catch(() => []);
+      const workKinds = await loadWorkKinds();
       try {
         if (window.PlatformAPI?.scopes?.list) {
           const res = await window.PlatformAPI.scopes.list(orgId(), branchId, {});
@@ -2479,6 +2485,8 @@
         api: { signing: { organizationId: orgId(), documentId: state.doc?.id } },
         // Native step-1 vocabulary (piece_select cards).
         pieceCatalog: () => loadPieceCatalog(),
+        // A workflow's own pieces (one proposal for every trade): the ones for work the company does.
+        offeredPieces: async (pieces) => offeredForWorkKinds(arrayValue(pieces), await loadWorkKinds()),
         // Ordering them when the project has none (GP-19, above).
         canOrderMeasurements: ({ keys } = {}) => canOrderProjectMeasurements(keys),
         orderMeasurements: () => orderProjectMeasurements(),

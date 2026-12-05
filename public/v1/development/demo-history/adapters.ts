@@ -29,7 +29,8 @@ export interface HistoryCompany {
   /** Each trade's production board, started when the sale is signed. Without them the one board runs the whole job. */
   productionBoards?: Partial<Record<Trade, string>>;
   stages: Partial<Record<StageKey, string>>;
-  templates: { proposal: Partial<Record<Trade, string>>; invoice?: string };
+  /** The company's one proposal template (any trade: a proposal's scope pieces say what it covers). */
+  templates: { proposal?: string; invoice?: string };
   pricebook: Partial<Record<Trade, Record<string, string>>>;
   /** The company's deposit schedule rows (40 / 30 / 30), as its proposal templates carry them. */
   paymentSchedule: JsonObject[];
@@ -72,7 +73,7 @@ async function fallbackCompany(ctx: PlatformAuthContext): Promise<HistoryCompany
     subs: { gutters: [], siding: [] },
     boardId: text((routing as JsonObject).default_template_id || (routing as JsonObject).manual_template_id),
     stages: {},
-    templates: { proposal: {} },
+    templates: {},
     pricebook: {},
     paymentSchedule: [
       { id: 'deposit_1', label: 'Deposit', kind: 'percent', percent: 40, payment_kind: 'deposit', due_rule: 'on_signature' },

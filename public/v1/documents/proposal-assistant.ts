@@ -32,7 +32,9 @@ const PERMISSION = "view_projects";
 export const PROPOSAL_MEASUREMENTS: Array<[string, string, string]> = [
   ["roofSquares", "Roof area", "sq"], ["wastePercent", "Waste", "%"], ["eavesLf", "Eaves", "ft"], ["rakesLf", "Rakes", "ft"], ["ridgesLf", "Ridges", "ft"],
   ["hipsLf", "Hips", "ft"], ["valleyLf", "Valleys", "ft"], ["sideWallLf", "Sidewalls", "ft"], ["headWallLf", "Headwalls", "ft"], ["pipeBootsEa", "Pipe boots", "ea"],
-  ["skylightsEa", "Skylights", "ea"], ["chimneysEa", "Chimneys", "ea"], ["gutterLf", "Gutters", "ft"], ["downspoutLf", "Downspouts", "ft"]
+  ["skylightsEa", "Skylights", "ea"], ["chimneysEa", "Chimneys", "ea"], ["gutterLf", "Gutters", "ft"], ["downspoutLf", "Downspouts", "ft"],
+  // Siding (the measurement dictionary's wall measurements).
+  ["wallNetArea", "Net wall area", "sq ft"], ["wallTerminationsLf", "Wall terminations", "ft"]
 ];
 const DEFAULT_PIECES = [{ id: "piece_roof_replacement", template_id: "roof_replacement", name: "Roof Replacement" }];
 const LOCKED = ["signed", "completed", "declined", "expired", "void"];
@@ -68,6 +70,7 @@ function linesOf(items: unknown[]) {
   const visit = (list: unknown[], depth: number) => list.map(asObject).forEach((item) => {
     const selection = asObject(item.selection), mode = cleanText(selection.mode) || "fixed";
     rows.push({ id: cleanText(item.id), name: cleanText(item.display_name || item.name), depth, quantity: number(item.quantity), unit: cleanText(item.unit), unit_price: number(item.unit_price ?? item.base_price),
+      ...(item.quantity_unresolved ? { unresolved: `needs ${(asObject(item.quantity_unresolved).measurements as string[] || []).join(", ")}` } : {}),
       ...(mode !== "fixed" ? { pick: mode === "choice" ? `option of ${cleanText(selection.group_title || selection.group_id)}` : "optional", selected: scopeItemSelected(item) } : {}),
       amount: moneyDisplay(scopeItemPriceResult(item).amount_cents) });
     if (Array.isArray(item.children)) visit(item.children, depth + 1);
@@ -122,8 +125,10 @@ export async function generateProposalLines(run: AgentRun, args: JsonObject) {
   const params = asObject(document.params), saved = asObject(params.measurements);
   // A part of the roof priced apart (a flat section) is left out of the default lines (`measurements` override).
   const measurements = { ...saved, ...asObject(args.measurements) };
-  if (!(number(measurements.roofSquares) > 0)) throw new Error("This proposal has no roof area yet: enter the measurements first (proposal_builder_measurements), or order a roof report.");
   const pieces = (Array.isArray(params.scope_pieces) && params.scope_pieces.length ? params.scope_pieces : DEFAULT_PIECES).map(asObject);
+  // Only a roof is priced from the roof area: gutters and siding read their own measurements, and a line whose
+  // measurement is missing comes out unresolved, never at zero.
+  if (pieces.some((piece) => cleanText(piece.template_id || piece.id) === "roof_replacement") && !(number(measurements.roofSquares) > 0)) throw new Error("This proposal has no roof area yet: enter the measurements first (proposal_builder_measurements), or order a roof report.");
   const catalog = (await readOrganizationPricebook(ctx.orgId)).catalog;
   const variant = cleanText(args.variant);
   const roots: JsonObject[] = [], skipped: string[] = [];
@@ -139,7 +144,19 @@ export async function generateProposalLines(run: AgentRun, args: JsonObject) {
   const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { params: { scope_items: roots, scope_generated_from: stampOf(saved), customer_choice_count: choiceCount(roots), ...schedule } }, ctx));
   run.changeLog.push(`Generated the proposal's lines from your default configuration.`);
   previewRender(run, written);
-  return { saved: written, skipped, roots };
+  return { saved: written, skipped, roots, unresolved: unresolvedLines(roots) };
+}
+
+/** Lines generated without a quantity because a measurement they are sized by is missing. */
+export function unresolvedLines(items: unknown[]) {
+  const out: Array<{ id: string; name: string; measurements: string[] }> = [];
+  const visit = (list: unknown[]) => list.map(asObject).forEach((item) => {
+    const unresolved = asObject(item.quantity_unresolved);
+    if (Array.isArray(unresolved.measurements)) out.push({ id: cleanText(item.id), name: cleanText(item.display_name || item.name), measurements: unresolved.measurements.map(String) });
+    if (Array.isArray(item.children)) visit(item.children);
+  });
+  visit(items);
+  return out;
 }
 
 /** The price book item a line names: the same name, else the one item whose name holds it. */
@@ -181,7 +198,7 @@ export const proposalBuilderTools: AgentTool[] = [
     run.changeLog.push(`Remembered for next time: ${note}`);
     return { ok: true, remembered: note };
   }),
-  tool("proposal_builder_measurements", "Correct a draft proposal's roof measurements (they came from the project's roof report). Then generate again so the lines follow.", {
+  tool("proposal_builder_measurements", "Correct or add a draft proposal's measurements (they came from the project's report): the roof's, gutter and downspout runs, and for siding the net wall area and wall terminations. Then generate again so the lines follow.", {
     document_id: documentId,
     values: { type: "object", description: `Measurements to set, by key: ${PROPOSAL_MEASUREMENTS.map(([key, label, unit]) => `${key} (${label}, ${unit})`).join(", ")}.`, additionalProperties: { type: "number" } }
   }, ["values"], "write", async (run, args) => {
@@ -194,12 +211,12 @@ export const proposalBuilderTools: AgentTool[] = [
     pushWidgetRender(run, { widget: "measurements", open: true });
     return { ok: true, measurements: proposalMeasurementRows(asObject(asObject(saved.params).measurements)) };
   }),
-  tool("proposal_builder_generate", "Generate a draft proposal's lines from its measurements with the organization's default configuration (its price book's roof replacement and the products it offers), replacing the lines it has. Squares and feet come out after waste, rounded up to whole numbers. Shows the preview.", {
+  tool("proposal_builder_generate", "Generate a draft proposal's lines from its measurements with the organization's default configuration (its price book's roof replacement, gutters or siding, whichever work the proposal covers, and the products it offers), replacing the lines it has. A roof needs its roof area; gutters are sized by their run (else the eaves) and siding by the net wall area. A line whose measurement is missing comes out with no quantity and is listed under `unresolved`: ask for that measurement (proposal_builder_measurements) and generate again. Squares and feet come out after waste, rounded up to whole numbers. Shows the preview.", {
     document_id: documentId,
     variant: { type: "string", enum: ["", "options"], description: "\"options\" prices the roof as Good / Better / Best packages the customer picks from. Default: one roof with product choices." }
   }, [], "write", async (run, args) => {
-    const { saved, skipped } = await generateProposalLines(run, args);
-    return { ok: true, ...summary(saved), ...(skipped.length ? { not_priced: skipped } : {}) };
+    const { saved, skipped, unresolved } = await generateProposalLines(run, args);
+    return { ok: true, ...summary(saved), ...(skipped.length ? { not_priced: skipped } : {}), ...(unresolved.length ? { unresolved: unresolved.map((line) => `${line.name}: needs ${line.measurements.join(", ")} (proposal_builder_measurements)`) } : {}) };
   }),
   tool("proposal_builder_lines", "Change a draft proposal's lines: quantity, unit price (dollars), name, pick an option or not, remove a line, or add one. A new line in squares or feet is rounded up to a whole number: add the waste first. A new line with no unit price takes its price (and unit) from the organization's price book when an item there has its name; the answer lists the new lines that still have no price. On a proposal with no lines, adding them builds it by line items, with no measurements needed. Shows the preview.", {
     document_id: documentId,

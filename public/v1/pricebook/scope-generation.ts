@@ -376,6 +376,16 @@ type PieceRecipe = {
   addons: string[];
   /** Per item, the measurement a missing one falls back to. */
   measurementFallbacks?: Record<string, Record<string, string>>;
+  /**
+   * Per item, the measurement it is sized by when the price book item has no formula of its own (an organization's
+   * own siding line). An area in square feet sizes a line sold by the square (100 sq ft) at a hundredth.
+   */
+  measures?: Record<string, string>;
+  /**
+   * A line whose measurement was never taken is kept, unresolved (no quantity, `quantity_unresolved` names what is
+   * missing), instead of being left out as work that is not there. A measured zero is still left out.
+   */
+  unresolvedWhenMissing?: boolean;
   packages?: { group: string; title: string; defaultOption: string; options: PackageOption[] };
 };
 
@@ -429,13 +439,23 @@ const GUTTER_REPLACEMENT: PieceRecipe = {
   ensure: ["gutter_removal", "gutter_replace", "downspout"],
   addons: ["gutter_guard"],
   measurementFallbacks: GUTTER_FALLBACK,
+  measures: { gutter_replace: "gutterLf", gutter_removal: "gutterLf", gutter_guard: "gutterLf", downspout: "downspoutLf" },
+  unresolvedWhenMissing: true,
+  choices: []
+};
+
+/** Siding on its own: wall covering by the net wall area, trim by the wall terminations. */
+const SIDING_REPLACEMENT: PieceRecipe = {
+  root: { name: "Siding replacement", description: "Wall covering and trim." },
+  ensure: ["siding_panel", "siding_trim"],
+  addons: [],
+  measures: { siding_panel: "wallNetArea", siding_trim: "wallTerminationsLf" },
+  unresolvedWhenMissing: true,
   choices: []
 };
 
 // Keyed by the scope template the piece sells, so signing starts that scope.
-const RECIPES: Record<string, PieceRecipe> = { roof_replacement: ROOF_REPLACEMENT, gutters: GUTTER_REPLACEMENT, siding_replacement: {
-  root:{name:'Siding replacement',description:'Wall covering and trim.'},ensure:['siding_panel','siding_trim'],addons:[],choices:[]
-} };
+const RECIPES: Record<string, PieceRecipe> = { roof_replacement: ROOF_REPLACEMENT, gutters: GUTTER_REPLACEMENT, siding_replacement: SIDING_REPLACEMENT };
 /** Other ways to price the same piece: "options" offers it as Good / Better / Best. */
 const VARIANTS: Record<string, Record<string, PieceRecipe>> = { roof_replacement: { options: ROOF_REPLACEMENT_OPTIONS } };
 
@@ -514,8 +534,33 @@ function lineMeasurements(recipe: PieceRecipe, itemId: string, measurements: Rec
   const fallbacks = recipe.measurementFallbacks?.[itemId];
   if (!fallbacks) return measurements;
   const out = { ...measurements };
-  for (const [key, from] of Object.entries(fallbacks)) if (!((out[key] ?? 0) > 0)) out[key] = out[from] || 0;
+  // A fallback that was not measured either leaves the measurement missing, not zero.
+  for (const [key, from] of Object.entries(fallbacks)) if (!((out[key] ?? 0) > 0) && out[from] !== undefined) out[key] = out[from] || 0;
   return out;
+}
+
+const formulaMeasurements = (line: JsonObject) => asArray(asObject(line.formula_config).tokens).map(asObject)
+  .filter((token) => cleanText(token.type) === "measurement").map((token) => cleanText(token.value)).filter(Boolean);
+
+/**
+ * A fixed line of a recipe: sized by its recipe measurement when the price book item has no formula, and, for a
+ * recipe that says so, unresolved rather than missing when a measurement it reads was never taken.
+ */
+function recipeLine(catalog: JsonObject, recipe: PieceRecipe, itemId: string, measurements: Record<string, number>) {
+  const own = lineMeasurements(recipe, itemId, measurements);
+  const line = pricedLine(catalog, itemId, own);
+  const key = recipe.measures?.[itemId];
+  if (key && !formulaMeasurements(line).length) {
+    const perSquare = /Area$/.test(key) && cleanText(line.unit).toLowerCase() === "sq";
+    line.formula_config = { ...asObject(line.formula_config), tokens: [{ type: "measurement", value: key }, ...(perSquare ? [{ type: "operator", value: "/" }, { type: "number", value: "100" }] : [])] };
+    applyQuantities(catalog, line, own);
+  }
+  const missing = formulaMeasurements(line).filter((name) => own[name] === undefined);
+  if (recipe.unresolvedWhenMissing && missing.length) {
+    line.quantity = "";
+    line.quantity_unresolved = { measurements: missing };
+  }
+  return line;
 }
 
 /**
@@ -524,7 +569,7 @@ function lineMeasurements(recipe: PieceRecipe, itemId: string, measurements: Rec
  * for no money; measure it and regenerate to bring it in.
  */
 function fixedScope(catalog: JsonObject, recipe: PieceRecipe, measurements: Record<string, number>) {
-  const fixed = (id: string) => pricedLine(catalog, id, lineMeasurements(recipe, id, measurements));
+  const fixed = (id: string) => recipeLine(catalog, recipe, id, measurements);
   const root: JsonObject = recipe.assembly ? pricedLine(catalog, recipe.assembly, measurements) : {
     id: scopeLineId("piece"), type: "scope_item", name: recipe.root!.name, display_name: recipe.root!.name, description: recipe.root!.description,
     unit: "ea", quantity: "1", base_price: 0, unit_price: 0, included: false, price_driving: true, selection: { mode: "fixed", selected: true }, children: []
@@ -541,7 +586,7 @@ function fixedScope(catalog: JsonObject, recipe: PieceRecipe, measurements: Reco
     child.included = true;
     child.price_driving = child.price_driving !== false;
   }
-  root.children = children.filter((child) => cleanText(asObject(child.selection).mode) === "choice" || lineQuantity(child) > 0);
+  root.children = children.filter((child) => cleanText(asObject(child.selection).mode) === "choice" || lineQuantity(child) > 0 || child.quantity_unresolved);
   return { root, present };
 }
 

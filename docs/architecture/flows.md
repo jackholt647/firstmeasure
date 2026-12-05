@@ -1048,6 +1048,23 @@ the link says that its answers fill a module's inputs.
   module (its `estimate` export is the "deliverable"; there is no rendered document unless the
   organization has Documents, when today's frozen instance is recorded). See "Forms".
 
+### One proposal for every trade (2026-12-04)
+
+The instant proposal workflows (`wfl_instant_roofing_options`, `_detailed`, `_onepage`) open with a `piece_select`
+step, "What does the job cover?", that lists its own `pieces` (roof replacement, gutters, siding, each with the
+measurement schemas it is measured as). The host's `services.offeredPieces` keeps the ones the company does (the
+company.services answer, as Operations offers its pieces); a piece already chosen stays offered. A new document's
+`params.scope_pieces` is filled in from the project when the step says `prefill: "project.work"`
+(`documents/proposal-pieces.ts`): the measurement schemas of the scope templates the project's work plans run, and any
+project tag naming a kind of work. Nothing known keeps the template's default (the roof).
+
+The measurements step's fields name the `pieces` they are for, so a gutter job is asked for its gutter run and a
+siding job for its wall area; a roof-only job is asked exactly the fields it always was. Price book generation sizes
+gutters by `gutterLf` (else the eaves) and siding by `wallNetArea` and `wallTerminationsLf`; a line whose measurement
+was never taken comes out with no quantity and `quantity_unresolved`, never at zero. The templates' materials recipe
+reads the same pieces: it orders only accepted lines that have a quantity, lists each trade's work
+(`gutters.*`, `siding.*` sized as Operations' scope work is), and warns where it once refused.
+
 ### The old-definition decoder
 
 Published document workflow definitions and module versions are **immutable and exist on
