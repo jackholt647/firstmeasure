@@ -1360,61 +1360,6 @@
 
   window.FirstMateJourneyMap = { mount, model:{ buildTimeline, positionAt, filterPeople, clusterPoints, offsetPath, clipPath, pathMeters } };
 
-  // -- Timesheets: the Map view and each shift's map button, through Timesheets' extension hook (docs/architecture/
-  // timesheets.md, "Extending"); payroll/app.js knows nothing of this file. Shown to Timesheets managers (`all`) when
-  // the organization's Location Tracking switch is on with Payroll or the Timesheets app; the server checks the same.
-  function trackingShown(all){
-    const state = (window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.();
-    const on = (key) => state?.effective_by_key?.[key] === true;
-    return all === true && on('crew.location_tracking') && (on('apps.payroll') || on('apps.timesheets'));
-  }
-  const lastDay = (through) => { const today = todayKey(); const key = clean(through); return /^\d{4}-\d{2}-\d{2}$/.test(key) && key < today ? key : today; };
-  // Before Timesheets can switch to a view from a row (ctx.showView), the shift's map opens in a sheet of its own.
-  function openShiftSheet(shift, orgId){
-    const sheet = document.createElement('div');
-    sheet.className = 'jm-sheet';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-modal', 'true');
-    sheet.innerHTML = `<div class="jm-sheet-box"><button type="button" class="jm-sheet-close" aria-label="${esc(t('close', 'Close'))}"><i class="fas fa-times" aria-hidden="true"></i></button><div class="jm-sheet-host"></div></div>`;
-    document.body.appendChild(sheet);
-    const handle = mount(sheet.querySelector('.jm-sheet-host'), { orgId, shiftId:clean(shift?.id), canEditColors:true, canManage:true });
-    const close = () => { handle.destroy(); sheet.remove(); document.removeEventListener('keydown', onKey); };
-    const onKey = (event) => { if (event.key === 'Escape') close(); };
-    sheet.addEventListener('click', (event) => { if (event.target === sheet || event.target.closest('.jm-sheet-close')) close(); });
-    document.addEventListener('keydown', onKey);
-  }
-  let extended = false;
-  function extendTimesheets(){
-    const api = window.FirstMatePayrollTimesheets;
-    if (extended || typeof api?.extend !== 'function') return;
-    extended = true;
-    api.extend({
-      rowActions(shift, { all } = {}){
-        if (!trackingShown(all)) return [];
-        return [{ id:'journey-map', label:t('map', 'Map'), icon:'fa-route', tooltip:t('route_tip', 'Map of where they went on this shift.'),
-          run(row, ctx = {}){
-            if (typeof ctx.showView === 'function') ctx.showView('map', { shiftId:clean(row?.id) });
-            else openShiftSheet(row, clean(ctx.orgId));
-          } }];
-      },
-      views:[{ id:'map', label:t('map', 'Map'), icon:'fa-route',
-        available:({ all } = {}) => trackingShown(all),
-        mount(host, data = {}){
-          let shiftId = clean(data.params?.shiftId);
-          const open = (d) => mount(host, { orgId:clean(d.orgId), shiftId, date:lastDay(d.through), userId:clean(d.person), canEditColors:true, canManage:true });
-          let handle = open(data);
-          return {
-            update(next = {}){
-              const wanted = clean(next.params?.shiftId);
-              if (wanted && wanted !== shiftId) { shiftId = wanted; handle.destroy(); handle = open(next); }
-            },
-            destroy(){ handle.destroy(); }
-          };
-        } }]
-    });
-  }
-  extendTimesheets();
-  if (!extended) document.addEventListener('DOMContentLoaded', extendTimesheets, { once:true });
-  // The switch is read from the organization's capabilities, which load after the page: redraw an open Timesheets.
-  window.addEventListener('fm:capabilities:updated', () => { try { window.FirstMatePayrollTimesheets?.refresh?.(); } catch (_) {} });
+  // Timesheets reaches this viewer through payroll/journey-map-timesheets.js, which loads at start and calls
+  // FirstMateEmbeddableApps.need('FirstMateJourneyMap') when a map is opened (docs/architecture/lazy-apps.md).
 })();

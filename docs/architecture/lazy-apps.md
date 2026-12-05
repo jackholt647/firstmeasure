@@ -34,7 +34,7 @@ Related: [frontend performance](frontend-performance.md) rules 9, 10 and 13, [wi
   already holds the files.
 - **`FirstMateEmbeddableApps.need('FirstMateX')`** is for code that runs at page start and must reach something a
   waiting file defines: it loads that file and resolves with the global. Such a use is listed under `routed` in
-  the JSON. None exist today.
+  the JSON. One does: `apps/payroll/journey-map-timesheets.js` reaches the journey map viewer this way.
 - **Switch.** `FIRSTMATE_LAZY_APPS=0` in the PHP environment sends the page as it was, every file at start. A
   page with no `__FM_APP_FILES` (anything but the portal) loads bundles exactly as the manifest writes them.
 - **Offline.** The offline copy is selected by directory (`v1/platform/offline/assets.ts`), not from the page's
@@ -73,8 +73,9 @@ definition must be the same, and each tab must open and show the same thing.
 
 stats-api, doc-agent, training-api, doc-editor, visual-editor, the presentation editor (2 files), the workflow
 editor, `apps/documents/project.js` and `studio.js`, and the apps invoices, stats, training, training studio,
-equipment and web editor, and the Timesheets journey map (`apps/payroll/journey-map.js`, loaded with the Payroll or
-Timesheets bundle; it adds itself to Timesheets through the extension hook). Eight manifest entries got plain initial values
+equipment and web editor, and the Timesheets journey map viewer (`apps/payroll/journey-map.js`). Payroll draws
+Timesheets from a start file, so opening it loads no bundle: the small `journey-map-timesheets.js` stays at start,
+fills Timesheets' extension hook and loads the viewer with `need()` when a map opens. Eight manifest entries got plain initial values
 (`visible`, `fullBleed`, `order`, `tabId`, the Documents project tab's `panelHtml`) so their tabs list before
 their code loads.
 

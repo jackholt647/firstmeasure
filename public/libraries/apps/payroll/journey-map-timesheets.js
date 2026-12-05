@@ -1,0 +1,107 @@
+/*
+ * Timesheets › Map and each shift's map button (docs/architecture/assignee-tracking.md, "The map in Timesheets").
+ *
+ * Timesheets is drawn by payroll/app.js, which the page has at start, so its extension hook (docs/architecture/
+ * timesheets.md, "Extending") is filled at start too. The viewer itself (payroll/journey-map.js, about 110 KB) waits
+ * (docs/architecture/lazy-apps.md) and is loaded through FirstMateEmbeddableApps.need() the first time a map opens.
+ * Shown to Timesheets managers (`all`) when the organization's Location Tracking switch is on with Payroll or the
+ * Timesheets app; the server checks the same.
+ */
+(function(){
+  'use strict';
+  if (window.__fmJourneyMapTimesheets) return;
+  window.__fmJourneyMapTimesheets = true;
+
+  const clean = (value) => String(value ?? '').trim();
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const t = (key, fallback) => globalThis.PlatformLanguage?.text?.('payroll', `journey_${key}`, fallback) ?? fallback;
+  const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const lastDay = (through) => { const today = todayKey(); const key = clean(through); return /^\d{4}-\d{2}-\d{2}$/.test(key) && key < today ? key : today; };
+
+  function trackingShown(all){
+    const state = (window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.();
+    const on = (key) => state?.effective_by_key?.[key] === true;
+    return all === true && on('crew.location_tracking') && (on('apps.payroll') || on('apps.timesheets'));
+  }
+
+  // The viewer, loaded once; a page without the apps runtime (tests, a page that has every file) uses what it has.
+  function viewer(){
+    if (window.FirstMateJourneyMap) return Promise.resolve(window.FirstMateJourneyMap);
+    const apps = window.FirstMateEmbeddableApps;
+    if (typeof apps?.need !== 'function') return Promise.reject(new Error('journey map unavailable'));
+    return Promise.resolve(apps.need('FirstMateJourneyMap'));
+  }
+
+  // Mounts the viewer in `host` once it has loaded; destroy() before then cancels it. A failed load says so with Retry.
+  function mountWhenReady(host, options){
+    let handle = null, gone = false;
+    const load = () => {
+      host.innerHTML = `<div class="jm-loading" role="status" style="padding:24px;color:#667085">${esc(t('loading', 'Loading the day…'))}</div>`;
+      viewer().then((map) => {
+        if (gone) return;
+        host.innerHTML = '';
+        handle = map.mount(host, options);
+      }).catch(() => {
+        if (gone) return;
+        host.innerHTML = `<div role="alert" style="padding:24px;color:#667085">${esc(t('load_failed', 'The day could not be loaded.'))} <button type="button" class="jm-retry">${esc(t('retry', 'Try again'))}</button></div>`;
+        host.querySelector('.jm-retry')?.addEventListener('click', load, { once:true });
+      });
+    };
+    load();
+    return { destroy(){ gone = true; try { handle?.destroy?.(); } catch (_) {} handle = null; } };
+  }
+
+  // Before Timesheets can switch to a view from a row (ctx.showView), the shift's map opens in a sheet of its own.
+  // The sheet is styled by the viewer, so it opens once the viewer has loaded.
+  function openShiftSheet(shift, orgId){
+    viewer().then(() => drawShiftSheet(shift, orgId)).catch(() => {});
+  }
+  function drawShiftSheet(shift, orgId){
+    const sheet = document.createElement('div');
+    sheet.className = 'jm-sheet';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.innerHTML = `<div class="jm-sheet-box"><button type="button" class="jm-sheet-close" aria-label="${esc(t('close', 'Close'))}"><i class="fas fa-times" aria-hidden="true"></i></button><div class="jm-sheet-host"></div></div>`;
+    document.body.appendChild(sheet);
+    const handle = mountWhenReady(sheet.querySelector('.jm-sheet-host'), { orgId, shiftId:clean(shift?.id), canEditColors:true, canManage:true });
+    const close = () => { handle.destroy(); sheet.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    sheet.addEventListener('click', (event) => { if (event.target === sheet || event.target.closest('.jm-sheet-close')) close(); });
+    document.addEventListener('keydown', onKey);
+  }
+
+  let extended = false;
+  function extendTimesheets(){
+    const api = window.FirstMatePayrollTimesheets;
+    if (extended || typeof api?.extend !== 'function') return;
+    extended = true;
+    api.extend({
+      rowActions(shift, { all } = {}){
+        if (!trackingShown(all)) return [];
+        return [{ id:'journey-map', label:t('map', 'Map'), icon:'fa-route', tooltip:t('route_tip', 'Map of where they went on this shift.'),
+          run(row, ctx = {}){
+            if (typeof ctx.showView === 'function') ctx.showView('map', { shiftId:clean(row?.id) });
+            else openShiftSheet(row, clean(ctx.orgId));
+          } }];
+      },
+      views:[{ id:'map', label:t('map', 'Map'), icon:'fa-route',
+        available:({ all } = {}) => trackingShown(all),
+        mount(host, data = {}){
+          let shiftId = clean(data.params?.shiftId);
+          const open = (d) => mountWhenReady(host, { orgId:clean(d.orgId), shiftId, date:lastDay(d.through), userId:clean(d.person), canEditColors:true, canManage:true });
+          let handle = open(data);
+          return {
+            update(next = {}){
+              const wanted = clean(next.params?.shiftId);
+              if (wanted && wanted !== shiftId) { shiftId = wanted; handle.destroy(); handle = open(next); }
+            },
+            destroy(){ handle.destroy(); }
+          };
+        } }]
+    });
+  }
+  extendTimesheets();
+  if (!extended) document.addEventListener('DOMContentLoaded', extendTimesheets, { once:true });
+  // The switch is read from the organization's capabilities, which load after the page: redraw an open Timesheets.
+  window.addEventListener('fm:capabilities:updated', () => { try { window.FirstMatePayrollTimesheets?.refresh?.(); } catch (_) {} });
+})();
