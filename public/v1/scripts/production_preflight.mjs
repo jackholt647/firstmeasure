@@ -82,6 +82,54 @@ function configuredDatabaseMode(environment) {
   return String(environment.DATABASE_URL ?? "").trim() ? "postgres" : "sqlite";
 }
 
+const integer = (value, fallback, minimum = 0) => {
+  const parsed = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(parsed) && parsed >= minimum ? parsed : fallback;
+};
+
+/**
+ * Whether this host's processes fit the database's connection limit (docs/scaling/connection-pooler.md).
+ *
+ * Direct (no DATABASE_POOL_URL): every process holds up to POSTGRES_POOL_MAX connections of its own, plus its
+ * dedicated ones (POSTGRES_LISTEN_CONNECTIONS_PER_PROCESS, the realtime LISTEN connection, 1 by default).
+ *
+ * Pooled (DATABASE_POOL_URL set): the application pools are client connections to the pooler and cost the database
+ * nothing by themselves. The database sees the pooler's own pool (POSTGRES_POOLER_POOL_SIZE, the size chosen at the
+ * provider; shared by every host, so it is counted in full on each) plus each process's direct connections: the
+ * LISTEN connection and up to POSTGRES_DIRECT_POOL_MAX short-lived ones for session work (schema setup at start).
+ * A process's pool larger than the pooler's is flagged: the extra clients could only ever wait.
+ *
+ * The check is per host, as before: `processes` are this host's. The runbook has the fleet arithmetic.
+ */
+export function databaseConnectionBudget(environment, processes, label = "processes") {
+  const poolMax = Math.max(1, integer(environment.POSTGRES_POOL_MAX, 1, 1));
+  const limit = Math.max(1, integer(environment.POSTGRES_CONNECTION_LIMIT, 97, 1));
+  const reserved = Math.max(5, integer(environment.POSTGRES_RESERVED_CONNECTIONS, 10));
+  const listen = integer(environment.POSTGRES_LISTEN_CONNECTIONS_PER_PROCESS, 1);
+  const available = Math.max(1, limit - reserved);
+  const pooled = Boolean(String(environment.DATABASE_POOL_URL ?? "").trim());
+  if (!pooled) {
+    const projected = processes * (poolMax + listen);
+    return {
+      ok: projected <= available, pooled, projected, available, poolerPoolSize: 0,
+      detail: `${processes} ${label} x (pool ${poolMax} + ${listen} dedicated) = ${projected} projected connections (limit ${limit}, reserve ${reserved})`
+    };
+  }
+  const poolerPoolSize = integer(environment.POSTGRES_POOLER_POOL_SIZE, 0);
+  const directMax = Math.max(1, integer(environment.POSTGRES_DIRECT_POOL_MAX, 2, 1));
+  const direct = processes * (listen + directMax);
+  const projected = poolerPoolSize + direct;
+  const problems = [];
+  if (poolerPoolSize <= 0) problems.push("POSTGRES_POOLER_POOL_SIZE is not set");
+  if (projected > available) problems.push("over the limit");
+  if (poolerPoolSize > 0 && poolMax > poolerPoolSize) problems.push(`one process's pool (${poolMax}) is larger than the pooler's (${poolerPoolSize})`);
+  return {
+    ok: problems.length === 0, pooled, projected, available, poolerPoolSize,
+    detail: `pooler pool ${poolerPoolSize} + ${processes} ${label} x (${listen} dedicated + up to ${directMax} direct) = ${projected} projected database connections (limit ${limit}, reserve ${reserved}); `
+      + `${processes * poolMax} client connections to the pooler${problems.length ? `; ${problems.join("; ")}` : ""}`
+  };
+}
+
 function resolveFromV1(v1Root, value, fallback) {
   return path.resolve(v1Root, String(value ?? "").trim() || fallback);
 }
@@ -195,7 +243,7 @@ async function scanPlatformPhones(platformRoot) {
 async function databaseConnectivity(environment, caCertificate) {
   const imported = await import("pg");
   const Client = imported.default?.Client || imported.Client;
-  const connect = async (connectionString) => {
+  const connect = async (connectionString, sql = "SELECT current_database() AS database, current_user AS username, current_setting('server_version') AS version") => {
     const parsedConnection = new URL(connectionString);
     for (const name of ["ssl", "sslmode", "sslcert", "sslkey", "sslrootcert", "sslnegotiation", "uselibpqcompat"]) {
       parsedConnection.searchParams.delete(name);
@@ -207,13 +255,21 @@ async function databaseConnectivity(environment, caCertificate) {
     });
     try {
       await client.connect();
-      const result = await client.query("SELECT current_database() AS database, current_user AS username, current_setting('server_version') AS version");
+      const result = await client.query(sql);
       return result.rows[0] || {};
     } finally {
       await client.end().catch(() => undefined);
     }
   };
   const application = await connect(environment.DATABASE_URL);
+  const poolUrl = String(environment.DATABASE_POOL_URL || "").trim();
+  if (poolUrl) {
+    // Through the pooler: the same account, and its timeouts must be the role's defaults, because the pooler
+    // does not pass the `options` startup parameter the direct pool sets them with.
+    const pooledClient = await connect(poolUrl, "SELECT current_user AS username, (SELECT string_agg(name, ', ' ORDER BY name) FROM pg_settings WHERE name IN ('statement_timeout', 'lock_timeout', 'idle_in_transaction_session_timeout') AND setting::bigint = 0) AS unset");
+    if (String(pooledClient.username) !== String(application.username)) throw new Error("The pooled and direct URLs sign in as different database accounts.");
+    if (pooledClient.unset) throw new Error(`Through the pooler these timeouts are not set: ${pooledClient.unset}. Set them as the application role's defaults (docs/scaling/connection-pooler.md).`);
+  }
   const adminUrl = String(environment.DATABASE_ADMIN_URL || "").trim();
   if (!adminUrl) {
     return { server_version: String(application.version || ""), database_match: true, separate_users: null };
@@ -285,16 +341,16 @@ export async function runProductionPreflight(options = {}) {
   const webWorkers = Number.isFinite(configuredWorkers) && configuredWorkers > 0
     ? Math.min(availableCpus, configuredWorkers)
     : Math.max(1, Math.min(44, availableCpus - 1));
-  const poolMax = Math.max(1, Number.parseInt(String(environment.POSTGRES_POOL_MAX || "1"), 10) || 1);
-  const connectionLimit = Math.max(1, Number.parseInt(String(environment.POSTGRES_CONNECTION_LIMIT || "97"), 10) || 97);
-  const reservedConnections = Math.max(5, Number.parseInt(String(environment.POSTGRES_RESERVED_CONNECTIONS || "10"), 10) || 10);
   const connectionProcesses = topology === "cluster" && nodeRole !== "web" ? 1 : webWorkers;
-  const projectedConnections = connectionProcesses * poolMax;
-  check(
-    "database_connection_budget",
-    projectedConnections <= Math.max(1, connectionLimit - reservedConnections),
-    `${connectionProcesses} ${nodeRole === "web" ? "web workers" : "service process"} x pool ${poolMax} = ${projectedConnections} projected connections (limit ${connectionLimit}, reserve ${reservedConnections})`
-  );
+  const budget = databaseConnectionBudget(environment, connectionProcesses, nodeRole === "web" ? "web workers" : "service process");
+  check("database_connection_budget", budget.ok, budget.detail);
+  if (budget.pooled) {
+    const pooledDb = databaseIdentity(environment.DATABASE_POOL_URL);
+    check("database_pool_url", Boolean(pooledDb?.database && pooledDb?.username), "pooled PostgreSQL URL is configured");
+    check("database_pool_user", Boolean(pooledDb && applicationDb && pooledDb.username === applicationDb.username),
+      "the pooled URL signs in as the same application account as DATABASE_URL (role timeouts and grants are that account's)");
+    check("database_pool_size", budget.poolerPoolSize > 0, "POSTGRES_POOLER_POOL_SIZE states the size of the connection pool created at the provider");
+  }
 
   const caPath = resolveFromV1(v1Root, environment.DATABASE_CA_CERT_PATH, "");
   let caCertificate = "";

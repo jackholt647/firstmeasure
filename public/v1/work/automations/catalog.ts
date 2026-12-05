@@ -79,6 +79,12 @@ export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
     branch_id: template("Branch", "Defaults to the workflow branch.")
   }) },
 
+  "feedback.requestFinished.v1": { title: "Ask recent customers for feedback", category: "communication", input_schema: schema({
+    after: choice("After", "What finished: the work, the final payment, or the crew's closeout checklist.", ["work_finished", "final_payment", "crew_closeout"], "work_finished"),
+    min_days: numeric("At least (days)", "Only projects that finished at least this many days ago.", { minimum: 0, maximum: 90 }),
+    max_days: numeric("At most (days)", "Only projects that finished at most this many days ago.", { minimum: 1, maximum: 120 })
+  }) },
+
   "work.createTodo.v1": { title: "Create a to-do", category: "tasks", input_schema: schema({
     title: template("Title", "What needs doing."),
     message: longText("Details", "Description shown on the to-do."),

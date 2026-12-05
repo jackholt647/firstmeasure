@@ -2458,6 +2458,9 @@
         current.root=manual;
       }
       if (!state.views.includes(state.density)) state.density = state.views[0];
+      // Signed picture URLs the catalog sent with the records it allowed (PlatformAPI.media.imageUrl reads them).
+      window.PlatformAPI?.media?.noteDirect?.(oid, catalog.media);
+      window.PlatformAPI?.media?.noteDirect?.(oid, catalog.unassigned_media);
       const result={documents:catalog.projects},mediaResult={media:catalog.media},activityResult={events:catalog.events},userResult={documents:catalog.users};
       const projects = (Array.isArray(result?.documents) ? result.documents : [])
         .filter((doc) => doc && typeof doc === 'object')
@@ -2546,6 +2549,8 @@
       return window.PlatformAPI.media.markupThumbnailUrl(orgId(), item.photo.media_id, width, markupThumbnailRevisions.get(item.photo.media_id) || '');
     }
     if (photoVariantNames(item.photo) && !sizes.length) return photoOriginal(item);
+    // imageUrl: straight from storage when the catalog gave this page a signed URL, else the file route.
+    if (item.photo?.media_id && window.PlatformAPI?.media?.imageUrl) return window.PlatformAPI.media.imageUrl(orgId(), item.photo.media_id, `thumb_${width}`);
     if (item.photo?.media_id && window.PlatformAPI?.media?.thumbnailUrl) return window.PlatformAPI.media.thumbnailUrl(orgId(), item.photo.media_id, width);
     return item.photo?.thumb || item.photo?.src || '';
   }
@@ -2564,7 +2569,7 @@
       return { src:photoThumb(item, fits || needed), px:fits || largest || Infinity };
     }
     const display = names.find((name) => /^display_\d+$/.test(name));
-    if (display && photo.media_id && window.PlatformAPI?.media?.variantUrl) return { src:window.PlatformAPI.media.variantUrl(orgId(), photo.media_id, display), px:Infinity };
+    if (display && photo.media_id && window.PlatformAPI?.media?.variantUrl) return { src:(window.PlatformAPI.media.imageUrl || window.PlatformAPI.media.variantUrl)(orgId(), photo.media_id, display), px:Infinity };
     return { src:photoOriginal(item), px:Infinity };
   }
   function photoOriginal(item){
@@ -3429,7 +3434,7 @@
     const other=attachments.filter(attachment=>!cleanText(attachment.content_type).startsWith('image/'));
     const gif=message.metadata?.giphy;
     const gifHtml=window.FirstMateGifWidgets?.renderCard(gif) || '';
-    return `${message.text?`<div class="pf-manual-text">${feedPostTextHtml(message.text,message.mention_users)}</div>`:''}${(message.mention_users || []).length ? `<div class="pf-manual-mentions" aria-label="Tagged people">${message.mention_users.map(person=>`<span>@${escapeHtml(person.name || 'Employee')}</span>`).join('')}</div>` : ''}${gifHtml ? `<div class="pf-manual-gif">${gifHtml}</div>` : ''}${images.length ? `<div class="pf-manual-images">${images.map((attachment,index)=>`<a ${index>=6?'data-feed-extra-image ':''}href="${escapeHtml(window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id))}" data-post-image-index="${index}" aria-label="Open post image ${index+1}"><img loading="lazy" src="${escapeHtml(window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id))}" alt="${escapeHtml(attachment.file_name || `Post image ${index+1}`)}"></a>`).join('')}${images.length>6?`<button type="button" data-feed-more-images="${images.length-6}" aria-expanded="false">Show ${images.length-6} more images</button>`:''}</div>` : ''}${other.length?`<div class="pf-manual-files">${other.map(attachment=>cleanText(attachment.content_type).startsWith('audio/')&&message.metadata?.audio_note&&window.FirstMateAudioNotes?.playerHtml?window.FirstMateAudioNotes.playerHtml({url:window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id),duration:Number(message.metadata.audio_note.duration_seconds)||0,peaks:message.metadata.audio_note.peaks||[]}):`<a href="${escapeHtml(window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id))}" target="_blank" rel="noopener"><i class="fas fa-paperclip"></i> ${escapeHtml(attachment.file_name || 'Open attachment')}</a>`).join('')}</div>`:''}`;
+    return `${message.text?`<div class="pf-manual-text">${feedPostTextHtml(message.text,message.mention_users)}</div>`:''}${(message.mention_users || []).length ? `<div class="pf-manual-mentions" aria-label="Tagged people">${message.mention_users.map(person=>`<span>@${escapeHtml(person.name || 'Employee')}</span>`).join('')}</div>` : ''}${gifHtml ? `<div class="pf-manual-gif">${gifHtml}</div>` : ''}${images.length ? `<div class="pf-manual-images">${images.map((attachment,index)=>`<a ${index>=6?'data-feed-extra-image ':''}href="${escapeHtml(window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id))}" data-post-image-index="${index}" aria-label="Open post image ${index+1}"><img loading="lazy" src="${escapeHtml(window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id,'thumb_640'))}" alt="${escapeHtml(attachment.file_name || `Post image ${index+1}`)}"></a>`).join('')}${images.length>6?`<button type="button" data-feed-more-images="${images.length-6}" aria-expanded="false">Show ${images.length-6} more images</button>`:''}</div>` : ''}${other.length?`<div class="pf-manual-files">${other.map(attachment=>cleanText(attachment.content_type).startsWith('audio/')&&message.metadata?.audio_note&&window.FirstMateAudioNotes?.playerHtml?window.FirstMateAudioNotes.playerHtml({url:window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id),duration:Number(message.metadata.audio_note.duration_seconds)||0,peaks:message.metadata.audio_note.peaks||[]}):`<a href="${escapeHtml(window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id))}" target="_blank" rel="noopener"><i class="fas fa-paperclip"></i> ${escapeHtml(attachment.file_name || 'Open attachment')}</a>`).join('')}</div>`:''}`;
   }
   function feedManualEntryHtml(entry = {}){
     const author=postAuthor(entry),message=entry.manual;
@@ -3572,7 +3577,7 @@
     for(const attachment of message.attachments || []){
       const url=window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id),type=cleanText(attachment.content_type);
       if(type.startsWith('audio/') && message.metadata?.audio_note && window.FirstMateAudioNotes?.createPlayer){container.append(window.FirstMateAudioNotes.createPlayer({url,duration:Number(message.metadata.audio_note.duration_seconds)||0,peaks:message.metadata.audio_note.peaks || []}));continue;}
-      if(type.startsWith('image/')){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';const img=document.createElement('img');img.src=url;img.alt=attachment.file_name || 'Comment image';img.loading='lazy';img.style.cssText='display:block;max-width:min(100%,320px);max-height:240px;margin-top:7px;border-radius:8px';link.append(img);container.append(link);continue;}
+      if(type.startsWith('image/')){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';const img=document.createElement('img');img.src=window.ChannelsAPI.mediaFileUrl(orgId(),attachment.media_id,'thumb_640');img.alt=attachment.file_name || 'Comment image';img.loading='lazy';img.style.cssText='display:block;max-width:min(100%,320px);max-height:240px;margin-top:7px;border-radius:8px';link.append(img);container.append(link);continue;}
       const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=attachment.file_name || 'Open attachment';container.append(link);
     }
   }
@@ -4510,7 +4515,7 @@
     const batchId = state.cameraBatches.get(session);
     const video = cleanText(file.type).startsWith('video/');
     const result = await media.upload(orgId(), file, {
-      ownerType:'organization', slot:'photos', replaceSlot:false, thumbnails:true,
+      ownerType:'organization', slot:'photos', replaceSlot:false, thumbnails:true, resize:true,
       ...(video ? {} : { compression:{ quality:0.88, max_width:2400, max_height:2400 } }),
       metadata:{ field:'photos', source:'feed_camera_capture', capture:'camera', ...(entry?.kind ? { capture_mode:entry.kind } : {}), media_type:video ? 'video' : 'image', mime_type:file.type || 'image/jpeg', upload_batch_id:batchId, uploaded_at:new Date().toISOString() }
     });

@@ -50,12 +50,19 @@
     });
   }
 
+  // GP-534: a payment from another year names its year ("Jun 14, 2025"), so it is not read as this June.
+  function paymentDateLabel(value){
+    const result = date(value);
+    return dateLabel(value, { year:result && result.getFullYear() !== new Date().getFullYear() ? undefined : false });
+  }
+
   // Payouts and Disputes are the shared payments widgets (GP-76), the same
   // ones Settings › Money shows. GP-113: Payouts also holds what Reconcile was
-  // (recorded payments to confirm at the bank), and Receipts lists every receipt.
+  // (recorded payments to confirm at the bank), and Receipts lists every receipt. GP-532: Invoices is the Invoices app
+  // (apps/invoices/app.js) mounted in the view, and Receipts uploads and assigns receipts too.
   const DATED_VIEWS = ['projects', 'cashflow'];
   const legacyView = (value) => String(value ?? '').trim() === 'reconcile' ? 'payouts' : value;
-  const normalizeFinancialView = (value) => ['cashflow', 'payouts', 'receipts', 'disputes'].includes(String(legacyView(value) ?? '').trim()) ? String(legacyView(value)).trim() : 'projects';
+  const normalizeFinancialView = (value) => ['cashflow', 'payouts', 'invoices', 'receipts', 'disputes'].includes(String(legacyView(value) ?? '').trim()) ? String(legacyView(value)).trim() : 'projects';
   // GP-113: the header filters each view offers. Values are kept per browser, so a filter stays while you move
   // between views and when you come back.
   const FILTER_KEY = 'fm:financial:filters';
@@ -154,22 +161,29 @@
     style.textContent = `
       .fn-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#f5f7fa;color:#101828}
       .fn-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;background:#fff;border-bottom:1px solid #e4e7ec}.fn-heading{display:flex;align-items:center;gap:11px;min-width:0}.fn-heading-icon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#ecfdf3;color:#067647;font-size:17px}.fn-heading h1{margin:0;font-size:19px;letter-spacing:-.02em}.fn-heading p{margin:3px 0 0;color:#667085;font-size:11px;font-weight:750}.fn-top-actions{display:flex;gap:8px;align-items:center}
-      .fn-btn{min-height:35px;padding:7px 11px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font-weight:850;font-size:11px;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}.fn-btn:hover:not(:disabled){border-color:#98a2b3;background:#f9fafb}.fn-btn:disabled{opacity:.55;cursor:default}.fn-btn.primary{background:#067647;border-color:#067647;color:#fff}.fn-btn.primary:hover:not(:disabled){background:#05603a;border-color:#05603a}.fn-icon-btn{width:34px;padding:0}
-      .fn-content{flex:1;min-height:0;overflow:auto;padding:16px 20px 24px;display:flex;flex-direction:column;gap:14px}.fn-content.fn-content-cash{overflow:hidden}.fn-tabs-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.fn-tabs,.fn-segment{display:inline-flex;align-items:center;padding:3px;background:#eaecf0;border-radius:9px}.fn-tabs button,.fn-segment button{border:0;background:transparent;color:#667085;border-radius:7px;padding:8px 12px;font-weight:900;font-size:11px;line-height:1;cursor:pointer;white-space:nowrap}.fn-tabs button.active,.fn-segment button.active{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.14)}.fn-range-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fn-date-nav{display:flex;align-items:center;background:#fff;border:1px solid #d0d5dd;border-radius:8px;overflow:hidden}.fn-date-nav button{width:34px;height:34px;border:0;background:#fff;color:#475467;cursor:pointer}.fn-date-nav button:hover{background:#f2f4f7}.fn-date-label{min-width:180px;text-align:center;padding:0 10px;font-size:11px;font-weight:900;color:#344054}
+      .fn-btn{min-height:35px;padding:7px 11px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font-weight:850;font-size:11px;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}.fn-btn:hover:not(:disabled){border-color:#98a2b3;background:#f9fafb}.fn-btn:disabled{opacity:.55;cursor:default}.fn-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}.fn-btn.primary:hover:not(:disabled){background:var(--primary,#d93025);border-color:var(--primary,#d93025);filter:brightness(.92)}.fn-icon-btn{width:34px;padding:0}
+      .fn-content{flex:1;min-height:0;overflow:auto;padding:16px 20px 24px;display:flex;flex-direction:column;gap:14px}.fn-content.fn-content-cash{overflow:hidden}.fn-content.fn-content-app{padding:0;overflow:hidden}.fn-content-app>.fn-widget-host{flex:1;min-height:0;display:flex;flex-direction:column}.fn-content-app>.fn-widget-host>div{flex:1;min-height:0}.fn-tabs-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.fn-tabs,.fn-segment{display:inline-flex;align-items:center;padding:3px;background:#eaecf0;border-radius:9px}.fn-tabs button,.fn-segment button{border:0;background:transparent;color:#667085;border-radius:7px;padding:8px 12px;font-weight:900;font-size:11px;line-height:1;cursor:pointer;white-space:nowrap}.fn-tabs button.active,.fn-segment button.active{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.14)}.fn-range-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fn-date-nav{display:flex;align-items:center;background:#fff;border:1px solid #d0d5dd;border-radius:8px;overflow:hidden}.fn-date-nav button{width:34px;height:34px;border:0;background:#fff;color:#475467;cursor:pointer}.fn-date-nav button:hover{background:#f2f4f7}.fn-date-label{min-width:180px;text-align:center;padding:0 10px;font-size:11px;font-weight:900;color:#344054}
       .fn-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.fn-metrics.cash{grid-template-columns:repeat(5,minmax(0,1fr))}.fn-metric{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:13px;min-width:0;box-shadow:0 1px 2px rgba(16,24,40,.02)}.fn-metric-label{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#667085;font-size:10px;font-weight:950;text-transform:uppercase;letter-spacing:.04em}.fn-metric-label i{color:#98a2b3}.fn-metric strong{display:block;margin-top:8px;font-size:23px;line-height:1;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fn-metric small{display:block;margin-top:7px;color:#667085;font-size:10px;font-weight:750}.fn-positive{color:#067647!important}.fn-negative{color:#b42318!important}.fn-available{color:#175cd3!important}.fn-expected{color:#6941c6!important}
       .fn-card{background:#fff;border:1px solid #e4e7ec;border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.02)}.fn-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border-bottom:1px solid #eaecf0}.fn-card-head h2{margin:0;font-size:13px}.fn-card-head p{margin:3px 0 0;color:#667085;font-size:10px;font-weight:750}.fn-count{font-size:10px;font-weight:900;color:#667085;background:#f2f4f7;border-radius:999px;padding:5px 8px;white-space:nowrap}
-      .fn-table-wrap{overflow:auto}.fn-table{width:100%;border-collapse:collapse;min-width:900px}.fn-table th,.fn-table td{padding:10px 12px;border-bottom:1px solid #f0f2f5;text-align:left;font-size:11px;vertical-align:middle}.fn-table th{background:#f9fafb;color:#667085;font-size:9px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}.fn-table tr:last-child td{border-bottom:0}.fn-table tbody tr[data-project-id]{cursor:pointer}.fn-table tbody tr[data-project-id]:hover{background:#f9fafb}.fn-right{text-align:right!important;white-space:nowrap}.fn-project{display:flex;align-items:center;gap:9px;min-width:190px}.fn-project-mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:#ecfdf3;color:#067647;flex:0 0 auto}.fn-project strong,.fn-project small{display:block}.fn-project strong{font-size:11px}.fn-project small{margin-top:2px;color:#667085;font-size:9px;font-weight:750;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-schedule{display:flex;flex-direction:column;gap:3px;min-width:130px}.fn-schedule strong{font-size:10px}.fn-schedule span{font-size:9px;color:#667085;font-weight:750}.fn-status{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 7px;background:#ecfdf3;color:#067647;font-size:9px;font-weight:950;text-transform:capitalize}.fn-status.unscheduled{background:#fffaeb;color:#b54708}.fn-margin{display:flex;align-items:center;justify-content:flex-end;gap:7px}.fn-margin-bar{width:55px;height:6px;border-radius:999px;background:#eaecf0;overflow:hidden}.fn-margin-bar span{display:block;height:100%;border-radius:999px;background:#12b76a}
-      .fn-history-grid{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:8px;padding:12px;overflow:auto}.fn-cycle{border:1px solid #e4e7ec;border-radius:9px;padding:10px;min-width:130px;background:#fff}.fn-cycle.current{border-color:#a6f4c5;background:#f6fef9}.fn-cycle-label{font-size:10px;font-weight:950}.fn-cycle-profit{display:block;margin-top:9px;font-size:18px;letter-spacing:-.03em}.fn-cycle-row{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:9px;color:#667085;font-weight:800}.fn-cycle-bar{height:4px;background:#f2f4f7;border-radius:999px;overflow:hidden;margin-top:9px}.fn-cycle-bar span{display:block;height:100%;background:#12b76a;border-radius:999px}.fn-empty{padding:34px 18px;text-align:center;color:#667085}.fn-empty i{display:block;font-size:22px;margin-bottom:9px;color:#98a2b3}.fn-empty strong{display:block;color:#344054;font-size:13px}.fn-empty span{display:block;margin-top:5px;font-size:11px}
+      .fn-table-wrap{overflow:auto}.fn-table{width:100%;border-collapse:collapse;min-width:900px}.fn-table th,.fn-table td{padding:10px 12px;border-bottom:1px solid #f0f2f5;text-align:left;font-size:11px;vertical-align:middle}.fn-table th{background:#f9fafb;color:#667085;font-size:9px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}.fn-table tr:last-child td{border-bottom:0}.fn-table tbody tr[data-project-id]{cursor:pointer}.fn-table tbody tr[data-project-id]:hover{background:#f9fafb}.fn-right{text-align:right!important;white-space:nowrap}.fn-project{display:flex;align-items:center;gap:9px;min-width:190px}.fn-project-mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.10);color:var(--primary-readable,var(--primary,#d93025));flex:0 0 auto}.fn-project strong,.fn-project small{display:block}.fn-project strong{font-size:11px}.fn-project small{margin-top:2px;color:#667085;font-size:9px;font-weight:750;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-schedule{display:flex;flex-direction:column;gap:3px;min-width:130px}.fn-schedule strong{font-size:10px}.fn-schedule span{font-size:9px;color:#667085;font-weight:750}.fn-status{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 7px;background:#ecfdf3;color:#067647;font-size:9px;font-weight:950;text-transform:capitalize}.fn-status.unscheduled{background:#fffaeb;color:#b54708}.fn-margin{display:flex;align-items:center;justify-content:flex-end;gap:7px}.fn-margin-bar{width:55px;height:6px;border-radius:999px;background:#eaecf0;overflow:hidden}.fn-margin-bar span{display:block;height:100%;border-radius:999px;background:#12b76a}
+      .fn-history-grid{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:8px;padding:12px;overflow:auto}.fn-cycle{border:1px solid #e4e7ec;border-radius:9px;padding:10px;min-width:130px;background:#fff}.fn-cycle.current{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.05)}.fn-cycle-label{font-size:10px;font-weight:950}.fn-cycle-profit{display:block;margin-top:9px;font-size:18px;letter-spacing:-.03em}.fn-cycle-row{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:9px;color:#667085;font-weight:800}.fn-cycle-bar{height:4px;background:#f2f4f7;border-radius:999px;overflow:hidden;margin-top:9px}.fn-cycle-bar span{display:block;height:100%;background:#12b76a;border-radius:999px}.fn-empty{padding:34px 18px;text-align:center;color:#667085}.fn-empty i{display:block;font-size:22px;margin-bottom:9px;color:#98a2b3}.fn-empty strong{display:block;color:#344054;font-size:13px}.fn-empty span{display:block;margin-top:5px;font-size:11px}
       .fn-page-actions{display:flex;justify-content:center;padding:12px;border-top:1px solid #eaecf0;background:#f9fafb}
-      .fn-cash-workspace{position:relative;flex:1;display:grid;grid-template-columns:minmax(270px,320px) minmax(0,1fr);gap:12px;align-items:stretch;min-height:0}.fn-chart-card{min-width:0;min-height:0;display:flex;flex-direction:column}.fn-cash-chart-head{align-items:flex-start;flex:0 0 auto}.fn-chart-head-actions{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex-wrap:wrap}.fn-legend{display:flex;align-items:center;gap:12px;font-size:10px;font-weight:850;color:#667085}.fn-legend span{display:flex;align-items:center;gap:5px}.fn-legend i{width:18px;height:3px;border-radius:999px}.fn-cash-settings{display:flex;gap:7px;align-items:center}.fn-clearing{display:flex;align-items:center;gap:5px;font-size:9px;font-weight:850;color:#667085;white-space:nowrap}.fn-clearing input{width:64px;border:1px solid #d0d5dd;border-radius:7px;padding:5px 6px;font-weight:850;font-size:10px;color:#344054}.fn-chart-wrap{position:relative;flex:1;min-height:0;padding:10px 10px 2px}.fn-chart{display:block;width:100%;height:100%;min-height:0;overflow:visible}.fn-grid-line{stroke:#eaecf0;stroke-width:1}.fn-zero-line{stroke:#98a2b3;stroke-width:1.4;stroke-dasharray:5 5}.fn-axis-label{fill:#667085;font-size:10px;font-weight:750}.fn-line{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.fn-line.available{stroke:#2e90fa}.fn-line.expected{stroke:#7f56d9;stroke-dasharray:7 5}.fn-line.safe{stroke:#12b76a}.fn-node{stroke:#fff;stroke-width:2;cursor:pointer;outline:none;transition:r .12s,stroke-width .12s}.fn-node.available{fill:#2e90fa}.fn-node.expected{fill:#7f56d9}.fn-node.safe{fill:#12b76a}.fn-node:hover,.fn-node:focus,.fn-node.is-highlighted{stroke:#101828;stroke-width:3;r:6}.fn-tooltip{position:fixed;z-index:2147483640;width:270px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:hidden;box-sizing:border-box;pointer-events:none;background:#101828;color:#fff;border-radius:9px;padding:10px;box-shadow:0 12px 30px rgba(16,24,40,.25);font-size:10px;display:none}.fn-tooltip.show{display:block}.fn-tooltip>strong{display:block;font-size:11px}.fn-tooltip-total{display:flex;justify-content:space-between;gap:8px;margin-top:7px;color:#d0d5dd;font-weight:850}.fn-tooltip-exposure{margin-top:8px;padding:7px 0;border-top:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);display:grid;gap:5px}.fn-tooltip-exposure span{display:flex;align-items:center;gap:6px;color:#d0d5dd}.fn-tooltip-exposure span b{margin-left:auto;color:#fff}.fn-tooltip-exposure .warn,.fn-tooltip-exposure .warn b{color:#fec84b}.fn-tooltip-list{margin-top:7px;display:flex;flex-direction:column;gap:4px}.fn-tooltip-item{display:flex;justify-content:space-between;gap:8px}.fn-tooltip-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-chart-empty{height:100%;min-height:0;display:grid;place-items:center;color:#667085;font-size:11px;font-weight:800}
-      .fn-transaction-rail{min-height:0;height:auto;display:flex;flex-direction:column}.fn-transaction-rail .fn-card-head{flex:0 0 auto;padding:11px 12px}.fn-transaction-list{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}.fn-transaction{position:relative;width:100%;border:0;border-bottom:1px solid #f0f2f5;background:#fff;padding:8px 9px;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;cursor:pointer;transition:background .12s,box-shadow .12s}.fn-transaction:hover,.fn-transaction:focus,.fn-transaction.is-highlighted{outline:0;background:#f5f8ff;box-shadow:inset 3px 0 #2e90fa}.fn-tx-icon{width:25px;height:25px;border-radius:7px;display:grid;place-items:center;font-size:9px}.fn-tx-icon.in{background:#ecfdf3;color:#067647}.fn-tx-icon.out{background:#fef3f2;color:#b42318}.fn-tx-main{min-width:0;display:block}.fn-tx-title,.fn-tx-meta,.fn-tx-state{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-tx-title{font-size:10px;font-weight:900;color:#344054}.fn-tx-meta{margin-top:2px;font-size:8px;font-weight:750;color:#667085}.fn-tx-state{width:max-content;max-width:100%;margin-top:3px;padding:2px 5px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:7px;font-weight:900;text-transform:uppercase;letter-spacing:.03em}.fn-tx-state.actual{background:#ecfdf3;color:#067647}.fn-tx-state.scheduled{background:#eff8ff;color:#175cd3}.fn-tx-state.estimated{background:#f9f5ff;color:#6941c6}.fn-tx-state.undated{background:#fffaeb;color:#b54708}.fn-tx-amount{font-size:10px;white-space:nowrap}.fn-empty.compact{padding:30px 12px}.fn-empty.compact i{font-size:18px}.fn-tx-popover{position:fixed;z-index:2147483300;display:none;width:270px;padding:10px;border-radius:9px;background:#101828;color:#fff;box-shadow:0 14px 34px rgba(16,24,40,.28);pointer-events:none;font-size:9px}.fn-tx-popover.show{display:block}.fn-tx-popover>strong,.fn-tx-popover>span{display:block}.fn-tx-popover>strong{font-size:11px}.fn-tx-popover>span{margin-top:3px;color:#98a2b3;font-weight:750}.fn-tx-popover-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}.fn-tx-popover-grid span{color:#98a2b3}.fn-tx-popover-grid b{display:block;margin-top:2px;color:#fff}
-      .fn-link{border:0;background:transparent;padding:0;color:#175cd3;font-weight:850;font-size:11px;cursor:pointer;text-align:left}.fn-link:hover{text-decoration:underline}.fn-muted{color:#98a2b3;font-weight:750}
+      /* GP-534: a card in the scrolling content keeps its full height; shrunk to the window it hid its last rows with no scroll. */
+      .fn-content>.fn-card,.fn-content>.fn-metrics,.fn-content>.fn-widget-host{flex-shrink:0}.fn-table td.fn-method{white-space:nowrap}.fn-table td.fn-method::first-letter{text-transform:uppercase}
+      .fn-cash-workspace{position:relative;flex:1;display:grid;grid-template-columns:minmax(270px,320px) minmax(0,1fr);gap:12px;align-items:stretch;min-height:0}.fn-chart-card{min-width:0;min-height:0;display:flex;flex-direction:column}.fn-cash-chart-head{align-items:flex-start;flex:0 0 auto}.fn-chart-head-actions{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex-wrap:wrap}.fn-legend{display:flex;align-items:center;gap:12px;font-size:10px;font-weight:850;color:#667085}.fn-legend span{display:flex;align-items:center;gap:5px}.fn-legend i{width:18px;height:3px;border-radius:999px}.fn-cash-settings{display:flex;gap:7px;align-items:center}.fn-clearing{display:flex;align-items:center;gap:5px;font-size:9px;font-weight:850;color:#667085;white-space:nowrap}.fn-clearing input{width:64px;border:1px solid #d0d5dd;border-radius:7px;padding:5px 6px;font-weight:850;font-size:10px;color:#344054}.fn-chart-wrap{position:relative;flex:1;min-height:0;padding:10px 10px 2px}.fn-chart{display:block;width:100%;height:100%;min-height:0;overflow:visible}.fn-grid-line{stroke:#eaecf0;stroke-width:1}.fn-zero-line{stroke:#98a2b3;stroke-width:1.4;stroke-dasharray:5 5}.fn-axis-label{fill:#667085;font-size:10px;font-weight:750}.fn-line{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.fn-line.available{stroke:#2e90fa}.fn-line.expected{stroke:#7f56d9;stroke-dasharray:7 5}.fn-line.safe{stroke:#12b76a}.fn-point{cursor:pointer;outline:none}.fn-hit{fill:transparent;pointer-events:all}.fn-node{stroke:#fff;stroke-width:2;pointer-events:none;transition:r .12s,stroke-width .12s}.fn-node.available{fill:#2e90fa}.fn-node.expected{fill:#7f56d9}.fn-node.safe{fill:#12b76a}.fn-point:hover .fn-node,.fn-point:focus .fn-node,.fn-point.is-highlighted .fn-node{stroke:#101828;stroke-width:3;r:6}.fn-tooltip{position:fixed;z-index:2147483640;width:270px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:hidden;box-sizing:border-box;pointer-events:none;background:#101828;color:#fff;border-radius:9px;padding:10px;box-shadow:0 12px 30px rgba(16,24,40,.25);font-size:10px;display:none}.fn-tooltip.show{display:block}.fn-tooltip>strong{display:block;font-size:11px}.fn-tooltip-total{display:flex;justify-content:space-between;gap:8px;margin-top:7px;color:#d0d5dd;font-weight:850}.fn-tooltip-exposure{margin-top:8px;padding:7px 0;border-top:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);display:grid;gap:5px}.fn-tooltip-exposure span{display:flex;align-items:center;gap:6px;color:#d0d5dd}.fn-tooltip-exposure span b{margin-left:auto;color:#fff}.fn-tooltip-exposure .warn,.fn-tooltip-exposure .warn b{color:#fec84b}.fn-tooltip-list{margin-top:7px;display:flex;flex-direction:column;gap:4px}.fn-tooltip-item{display:flex;justify-content:space-between;gap:8px}.fn-tooltip-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-chart-empty{height:100%;min-height:0;display:grid;place-items:center;color:#667085;font-size:11px;font-weight:800}
+      .fn-transaction-rail{min-height:0;height:auto;display:flex;flex-direction:column}.fn-transaction-rail .fn-card-head{flex:0 0 auto;padding:11px 12px}.fn-transaction-list{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}.fn-transaction{position:relative;width:100%;border:0;border-bottom:1px solid #f0f2f5;background:#fff;padding:8px 9px;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;cursor:pointer;transition:background .12s,box-shadow .12s}.fn-transaction:hover,.fn-transaction:focus,.fn-transaction.is-highlighted{outline:0;background:rgba(var(--primary-rgb,217,48,37),.06);box-shadow:inset 3px 0 var(--primary,#d93025)}.fn-tx-icon{width:25px;height:25px;border-radius:7px;display:grid;place-items:center;font-size:9px}.fn-tx-icon.in{background:#ecfdf3;color:#067647}.fn-tx-icon.out{background:#fef3f2;color:#b42318}.fn-tx-main{min-width:0;display:block}.fn-tx-title,.fn-tx-meta,.fn-tx-state{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-tx-title{font-size:10px;font-weight:900;color:#344054}.fn-tx-meta{margin-top:2px;font-size:8px;font-weight:750;color:#667085}.fn-tx-state{width:max-content;max-width:100%;margin-top:3px;padding:2px 5px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:7px;font-weight:900;text-transform:uppercase;letter-spacing:.03em}.fn-tx-state.actual{background:#ecfdf3;color:#067647}.fn-tx-state.scheduled{background:#eff8ff;color:#175cd3}.fn-tx-state.estimated{background:#f9f5ff;color:#6941c6}.fn-tx-state.undated{background:#fffaeb;color:#b54708}.fn-tx-amount{font-size:10px;white-space:nowrap}.fn-empty.compact{padding:30px 12px}.fn-empty.compact i{font-size:18px}.fn-tx-popover{position:fixed;z-index:2147483300;display:none;width:270px;padding:10px;border-radius:9px;background:#101828;color:#fff;box-shadow:0 14px 34px rgba(16,24,40,.28);pointer-events:none;font-size:9px}.fn-tx-popover.show{display:block}.fn-tx-popover>strong,.fn-tx-popover>span{display:block}.fn-tx-popover>strong{font-size:11px}.fn-tx-popover>span{margin-top:3px;color:#98a2b3;font-weight:750}.fn-tx-popover-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}.fn-tx-popover-grid span{color:#98a2b3}.fn-tx-popover-grid b{display:block;margin-top:2px;color:#fff}
+      .fn-link{border:0;background:transparent;padding:0;color:var(--primary-readable,var(--primary,#d93025));font-weight:850;font-size:11px;cursor:pointer;text-align:left}.fn-link:hover{text-decoration:underline}.fn-muted{color:#98a2b3;font-weight:750}
       .fn-metrics.payouts{grid-template-columns:repeat(6,minmax(0,1fr))}
+      .fn-card-tools{display:flex;align-items:center;gap:8px}.fn-receipt-note{display:flex;align-items:center;gap:9px;margin:10px 15px 0;padding:9px 11px;border:1px solid #abefc6;border-radius:9px;background:#ecfdf3;color:#067647;font-size:11px;font-weight:800}.fn-receipt-note.warn{border-color:#fedf89;background:#fffaeb;color:#b54708}.fn-receipt-note span{flex:1;min-width:0}.fn-receipt-note .fn-icon-btn{border:0;background:transparent;color:inherit;cursor:pointer;padding:2px 4px}
+      .fn-select-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 15px 0;padding:8px 10px;border-radius:9px;background:#f2f4f7}.fn-select-bar strong{font-size:11px;margin-right:auto}
+      .fn-table th.fn-check,.fn-table td.fn-check{width:1%;padding-right:0}.fn-pick{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;cursor:pointer;flex:0 0 auto}.fn-pick input,.fn-check input{width:16px;height:16px;margin:0;cursor:pointer;accent-color:var(--primary,#d93025)}
+      .fn-table tr.is-selected td{background:#f9fafb}.fn-btn.fn-assign{min-height:28px;padding:5px 9px}.fn-preceipt .fn-btn.fn-assign{margin-top:4px}
+      .fn-modal.fn-assign-modal{width:min(520px,96vw)}.fn-assign-search{width:100%;box-sizing:border-box;font:inherit;font-size:12px;padding:9px 11px;border:1px solid #d0d5dd;border-radius:8px}.fn-assign-list{display:grid;gap:6px;max-height:min(52vh,420px);overflow:auto}.fn-assign-pick{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 11px;border:1px solid #eaecf0;border-radius:9px;background:#fff;font:inherit;cursor:pointer;color:#101828}.fn-assign-pick:hover{border-color:#d0d5dd;background:#f9fafb}.fn-assign-pick:disabled{opacity:.6;cursor:default}.fn-assign-pick strong,.fn-assign-pick small{display:block}.fn-assign-pick strong{font-size:12px}.fn-assign-pick small{margin-top:2px;color:#667085;font-size:10px;font-weight:750}.fn-assign-error{padding:8px 10px;border-radius:8px;background:#fef3f2;color:#b42318;font-size:11px;font-weight:800}.fn-assign-none{margin:6px 0;font-size:11px}
       .fn-badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 8px;font-size:9px;font-weight:950;text-transform:capitalize;background:#f2f4f7;color:#475467}
       .fn-badge.good{background:#ecfdf3;color:#067647}.fn-badge.info{background:#eff8ff;color:#175cd3}.fn-badge.warn{background:#fffaeb;color:#b54708}.fn-badge.bad{background:#fef3f2;color:#b42318}
       .fn-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
       .fn-chip{border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;padding:6px 11px;font-weight:900;font-size:10px;line-height:1;cursor:pointer;white-space:nowrap}
-      .fn-chip:hover{border-color:#98a2b3}.fn-chip.active{border-color:#101828;background:#101828;color:#fff}
+      .fn-chip:hover{border-color:#98a2b3}.fn-chip.active{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .fn-chip small{font-weight:800;opacity:.7;margin-left:4px}
       .fn-shade{position:fixed;inset:0;z-index:2147483200;background:rgba(16,24,40,.5);display:grid;place-items:center;padding:18px}
       .fn-modal{width:min(860px,96vw);max-height:92vh;overflow:auto;border-radius:15px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.4)}
@@ -200,7 +214,7 @@
       .fn-active-filters>span{font-size:11px;font-weight:850;color:#667085;margin-right:2px}
       .fn-filter-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#344054;padding:5px 6px 5px 10px;font:inherit;font-size:11px;font-weight:800;cursor:pointer}
       .fn-filter-chip i{font-size:10px;color:#98a2b3}.fn-filter-chip:hover{border-color:#98a2b3}.fn-filter-chip:hover i{color:#b42318}
-      .fn-filter-clear{border:0;background:transparent;color:#175cd3;font:inherit;font-size:11px;font-weight:850;cursor:pointer;padding:4px}
+      .fn-filter-clear{border:0;background:transparent;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-size:11px;font-weight:850;cursor:pointer;padding:4px}
       .fn-tip{display:inline-grid;place-items:center;width:16px;height:16px;margin-left:4px;color:#98a2b3;font-size:11px;vertical-align:-1px;cursor:help;border-radius:999px}
       .fn-tip:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
       .fn-metric[data-fm-tooltip]{cursor:help}.fn-metric:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
@@ -258,7 +272,7 @@
         .fn-prow-top{display:flex;align-items:flex-start;gap:12px}
         .fn-prow-name{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
         .fn-prow-name>strong,.fn-prow-name>.fn-link{font-size:13.5px;font-weight:800;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .fn-prow-name>.fn-link{color:#175cd3}
+        .fn-prow-name>.fn-link{color:var(--primary-readable,var(--primary,#d93025))}
         .fn-prow-name>small{font-size:11.5px;font-weight:650;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .fn-prow-when{display:inline-flex;align-items:center;gap:5px;margin-top:3px;font-size:11px;font-weight:800;color:#067647}.fn-prow-when.unscheduled{color:#b54708}
         .fn-prow-figure{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
@@ -267,7 +281,7 @@
         .fn-prow-facts>div{min-width:0}.fn-prow-facts dt{font-size:9.5px;font-weight:900;color:#667085;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fn-prow-facts dd{margin:2px 0 0;font-size:13px;font-weight:800}
         .fn-pcycles{display:flex;flex-direction:column;padding:4px 0}
         .fn-pcycle{display:grid;grid-template-columns:62px minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:9px 14px}
-        .fn-pcycle.current{background:#f6fef9}
+        .fn-pcycle.current{background:rgba(var(--primary-rgb,217,48,37),.05)}
         .fn-pcycle-label{grid-row:span 2;font-size:12px;font-weight:850;color:#344054}.fn-pcycle-label small{display:block;margin-top:1px;font-size:9.5px;font-weight:800;color:#067647}
         .fn-pcycle-bar{height:6px;border-radius:999px;background:#f2f4f7;overflow:hidden}.fn-pcycle-bar>span{display:block;height:100%;border-radius:999px}
         .fn-pcycle>strong{font-size:14px;text-align:right}
@@ -647,6 +661,10 @@
       filtersOpen:false,
       settingsOpen:false,
       widget:null,
+      // GP-532: receipts chosen for Assign to project, the assign dialog, and the upload in progress or just done.
+      selected:new Set(),
+      assign:null,
+      upload:null,
       data:null,
       loading:true,
       error:null,
@@ -702,7 +720,7 @@
     }
 
     function viewTitle(view){
-      return ({ projects:'Profitability', cashflow:'Cash flow', payouts:'Payouts', receipts:'Receipts', disputes:'Disputes' })[view] || 'Financials';
+      return ({ projects:'Profitability', cashflow:'Cash flow', payouts:'Payouts', invoices:'Invoices', receipts:'Receipts', disputes:'Disputes' })[view] || 'Financials';
     }
 
     // GP-113: one tooltip affordance for every explanation that used to be a subtitle.
@@ -794,8 +812,11 @@
       const search = !dated && viewFilters().includes('q') ? `<button type="button" class="fn-psearch" data-fn-filters-toggle aria-expanded="${state.filtersOpen}" aria-controls="fnFilterPanel"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>${esc(clean(state.filters.q) || 'Search and filter receipts')}</span>${activeFilters().length ? `<b>${activeFilters().length}</b>` : ''}</button>` : '';
       const settings = standalone ? `<button type="button" class="fn-btn fn-icon-btn" data-fn-settings aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_44392902abcd78","Financials settings") ?? "Financials settings")}"><i class="fas fa-gear"></i></button>` : '';
       const bar = period || search || settings ? `<div class="fn-pbar">${period}${search || filterButtonHtml()}${settings}${filterPanelHtml()}</div>` : '';
-      return `${window.AppChrome.header({ title:standalone ? viewTitle(state.view) : 'Financials', icon:'fa-chart-line', strip })}${bar}<div class="fn-content${state.view === 'cashflow' ? ' fn-content-cash' : ''}">${activeFiltersHtml()}`;
+      return `${window.AppChrome.header({ title:standalone ? viewTitle(state.view) : 'Financials', icon:'fa-chart-line', strip })}${bar}<div class="fn-content${contentClass()}">${activeFiltersHtml()}`;
     }
+
+    // The Invoices app brings its own padding and scrolling (GP-532).
+    function contentClass(){ return state.view === 'cashflow' ? ' fn-content-cash' : state.view === 'invoices' ? ' fn-content-app' : ''; }
 
     function headerHtml(){
       if (isPhone()) return phoneHeaderHtml();
@@ -803,7 +824,7 @@
       const settings = `<button type="button" class="fn-btn" data-fn-settings aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_44392902abcd78","Financials settings") ?? "Financials settings")}" data-fm-tooltip="Financials settings"><i class="fas fa-gear"></i></button>`;
       return `${window.AppChrome.header({ title:standalone ? viewTitle(state.view) : 'Financials', icon:'fa-chart-line',
         tabs:`${dateControlsHtml()}${standalone ? '' : window.AppChrome.tabs('financials', state.view, 'data-fn-view', context)}`,
-        actions:`${filterButtonHtml()}${settings}` }).replace('</header>', `${filterPanelHtml()}</header>`)}<div class="fn-content${state.view === 'cashflow' ? ' fn-content-cash' : ''}">${activeFiltersHtml()}`;
+        actions:`${filterButtonHtml()}${settings}` }).replace('</header>', `${filterPanelHtml()}</header>`)}<div class="fn-content${contentClass()}">${activeFiltersHtml()}`;
     }
 
     // A project is its customer (or a name someone gave it) and its address; a stand-in title ("New Project") and
@@ -884,11 +905,11 @@
       const at = payment.settled_at || payment.received_at || payment.created_at;
       const method = clean(payment.method?.label || payment.method?.type || payment.kind).replace(/_/g, ' ');
       return `<tr>
-        <td>${esc(dateLabel(at, { year:false }))}</td>
+        <td>${esc(paymentDateLabel(at))}</td>
         <td>${projectId ? `<button type="button" class="fn-link" data-fn-open-project="${esc(projectId)}">${esc(clean(payment.project_title) || 'Open project')}</button>` : `<span class="fn-muted">${(globalThis.PlatformLanguage?.htmlText("financials","m_500872d3c049f6","Company") ?? "Company")}</span>`}</td>
-        <td><span class="fn-tx-icon ${inbound ? 'in' : 'out'}" style="width:20px;height:20px;font-size:9px"><i class="fas ${inbound ? 'fa-arrow-down' : 'fa-arrow-up'}"></i></span> ${esc(method || (inbound ? 'payment' : 'payment out'))}</td>
+        <td class="fn-method">${esc(method || (inbound ? 'payment' : 'payment out'))}</td>
         <td class="fn-right ${inbound ? 'fn-positive' : 'fn-negative'}">${inbound ? '+' : '−'}${money(Math.abs(number(payment.amount_cents)))}</td>
-        <td>${cleared ? esc(dateLabel(payment.cleared_at, { year:false })) : `<span class="fn-muted">${(globalThis.PlatformLanguage?.htmlText("financials","m_df2a233dc044ae","Awaiting bank") ?? "Awaiting bank")}</span>`}</td>
+        <td>${cleared ? esc(paymentDateLabel(payment.cleared_at)) : `<span class="fn-muted">${(globalThis.PlatformLanguage?.htmlText("financials","m_df2a233dc044ae","Awaiting bank") ?? "Awaiting bank")}</span>`}</td>
         <td class="fn-right">${cleared
           ? `<button type="button" class="fn-btn" data-fn-unclear-payment="${esc(id)}" ${state.loading ? 'disabled' : ''}><i class="fas fa-ban"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_121bd1ce330c8e"," Unclear") ?? " Unclear")}</button>`
           : `<button type="button" class="fn-btn primary" data-fn-clear-payment="${esc(id)}" ${state.loading ? 'disabled' : ''}><i class="fas fa-check-double"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_040ce86d2436e1"," Mark cleared") ?? " Mark cleared")}</button>`}</td>
@@ -906,9 +927,9 @@
         const method = clean(payment.method?.label || payment.method?.type || payment.kind).replace(/_/g, ' ') || (inbound ? 'payment' : 'payment out');
         return `<article class="fn-prow fn-ppay">
           <span class="fn-tx-icon ${inbound ? 'in' : 'out'}"><i class="fas ${inbound ? 'fa-arrow-down' : 'fa-arrow-up'}" aria-hidden="true"></i></span>
-          <span class="fn-prow-name">${projectId ? `<button type="button" class="fn-link" data-fn-open-project="${esc(projectId)}">${esc(clean(payment.project_title) || 'Open project')}</button>` : `<strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_500872d3c049f6","Company") ?? "Company")}</strong>`}<small>${esc(method)} · ${esc(dateLabel(at, { year:false }))}</small></span>
+          <span class="fn-prow-name">${projectId ? `<button type="button" class="fn-link" data-fn-open-project="${esc(projectId)}">${esc(clean(payment.project_title) || 'Open project')}</button>` : `<strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_500872d3c049f6","Company") ?? "Company")}</strong>`}<small>${esc(method)} · ${esc(paymentDateLabel(at))}</small></span>
           <strong class="fn-ppay-amount ${inbound ? 'fn-positive' : 'fn-negative'}">${inbound ? '+' : '−'}${esc(moneyFine(Math.abs(number(payment.amount_cents))))}</strong>
-          <span class="fn-ppay-state">${cleared ? `Cleared ${esc(dateLabel(payment.cleared_at, { year:false }))}` : (globalThis.PlatformLanguage?.htmlText("financials","m_df2a233dc044ae","Awaiting bank") ?? "Awaiting bank")}</span>
+          <span class="fn-ppay-state">${cleared ? `Cleared ${esc(paymentDateLabel(payment.cleared_at))}` : (globalThis.PlatformLanguage?.htmlText("financials","m_df2a233dc044ae","Awaiting bank") ?? "Awaiting bank")}</span>
           ${cleared
             ? `<button type="button" class="fn-btn" data-fn-unclear-payment="${esc(id)}" ${state.loading ? 'disabled' : ''}><i class="fas fa-ban"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_121bd1ce330c8e"," Unclear") ?? " Unclear")}</button>`
             : `<button type="button" class="fn-btn primary" data-fn-clear-payment="${esc(id)}" ${state.loading ? 'disabled' : ''}><i class="fas fa-check-double"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_040ce86d2436e1"," Mark cleared") ?? " Mark cleared")}</button>`}
@@ -968,8 +989,9 @@
           ${metricHtml({ label:'No project', icon:'fa-folder-open', value:String(unassigned.length), short:'No project', phoneNote:moneyShort(total(unassigned)), tooltip:'Receipts uploaded without a project. Select to list only these.', filter:'unassigned' })}
           ${metricHtml({ label:'All receipts', icon:'fa-receipt', value:`${all.length} · ${money(total(all))}`, short:'All', phone:String(all.length), phoneNote:moneyShort(total(all)), tooltip:'Every receipt your organization has uploaded. Select to list them all.', filter:'' })}
         </section>
-        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v4) => globalThis.PlatformLanguage?.text("financials","m_9920ef9e94207d",`Receipts${v4}`,{v4}) ?? `Receipts${v4}`)(tipHtml('Every uploaded receipt, newest first. Review one here or in its project’s Finances: both open the same review form.'))}</h2></div><span class="fn-count">${esc(rows.length === all.length ? `${all.length}` : `${rows.length} of ${all.length}`)}</span></div>
-          ${rows.length && isPhone() ? receiptListHtml(rows) : rows.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr><th>Date</th><th>Receipt</th><th>Project</th><th>Uploaded by</th><th class="fn-right">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((receipt) => {
+        <section class="fn-card"><div class="fn-card-head"><div><h2>${((v4) => globalThis.PlatformLanguage?.text("financials","m_9920ef9e94207d",`Receipts${v4}`,{v4}) ?? `Receipts${v4}`)(tipHtml('Every uploaded receipt, newest first. Review one here or in its project’s Finances: both open the same review form.'))}</h2></div><div class="fn-card-tools"><span class="fn-count">${esc(rows.length === all.length ? `${all.length}` : `${rows.length} of ${all.length}`)}</span>${receiptUploadButtonHtml()}</div></div>
+          ${receiptUploadStatusHtml()}${receiptSelectionHtml(rows)}
+          ${rows.length && isPhone() ? receiptListHtml(rows) : rows.length ? `<div class="fn-table-wrap"><table class="fn-table"><thead><tr>${canAssignReceipts() ? `<th class="fn-check">${selectAllHtml(rows)}</th>` : ''}<th>Date</th><th>Receipt</th><th>Project</th><th>Uploaded by</th><th class="fn-right">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((receipt) => {
             const projectId = clean(receipt.project_id);
             const project = object(state.data?.projectsById?.[projectId]);
             const names = projectId ? projectNames({ id:projectId, ...project }) : null;
@@ -977,16 +999,17 @@
             const image = /^image\//.test(clean(receipt.file?.content_type)) && window.PaymentsAPI?.receipts?.fileUrl ? window.PaymentsAPI.receipts.fileUrl(state.orgId, receipt.id, { inline:true }) : '';
             const title = clean(receipt.title || receipt.extraction?.vendor_name || receipt.file?.file_name) || 'Receipt';
             const fileName = clean(receipt.file?.file_name);
-            return `<tr data-fn-receipt="${esc(receipt.id)}" tabindex="0">
+            return `<tr data-fn-receipt="${esc(receipt.id)}" tabindex="0"${state.selected.has(clean(receipt.id)) ? ' class="is-selected"' : ''}>
+              ${canAssignReceipts() ? `<td class="fn-check">${projectId ? '' : selectBoxHtml(receipt, title)}</td>` : ''}
               <td>${esc(dateLabel(receiptDate(receipt)))}</td>
               <td><div class="fn-receipt"><span class="fn-receipt-mark">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : '<i class="fas fa-receipt"></i>'}</span><span><strong>${esc(title)}</strong>${fileName && fileName !== title ? `<small>${esc(fileName)}</small>` : ''}</span></div></td>
-              <td>${names ? `<button type="button" class="fn-link" data-fn-open-project="${esc(projectId)}" data-fm-tooltip="${esc(names.secondary || names.primary)}">${esc(names.primary)}</button>` : '<span class="fn-muted">No project</span>'}</td>
+              <td>${names ? `<button type="button" class="fn-link" data-fn-open-project="${esc(projectId)}" data-fm-tooltip="${esc(names.secondary || names.primary)}">${esc(names.primary)}</button>` : assignButtonHtml(receipt)}</td>
               <td>${esc(clean(receipt.uploaded_by?.name) || 'Unknown')}</td>
               <td class="fn-right">${receiptAmount(receipt) ? moneyFine(receiptAmount(receipt)) : '<span class="fn-muted">Not read</span>'}</td>
               <td><span class="fn-badge ${reviewed ? 'good' : 'warn'}">${reviewed ? 'Reviewed' : 'Needs review'}</span></td>
               <td class="fn-actions"><button type="button" class="fn-btn${reviewed ? '' : ' primary'}" data-fn-open-receipt="${esc(receipt.id)}">${reviewed ? '<i class="fas fa-eye" aria-hidden="true"></i>Open' : '<i class="fas fa-pen-to-square" aria-hidden="true"></i>Review'}</button></td>
             </tr>`;
-          }).join('')}</tbody></table></div>` : `<div class="fn-empty"><i class="fas fa-receipt"></i><strong>${all.length ? 'No receipts match these filters' : 'No receipts yet'}</strong><span>${all.length ? 'Change or clear the filters to see more.' : 'Receipts uploaded from a project or the phone app appear here.'}</span></div>`}
+          }).join('')}</tbody></table></div>` : `<div class="fn-empty"><i class="fas fa-receipt"></i><strong>${all.length ? 'No receipts match these filters' : 'No receipts yet'}</strong><span>${all.length ? 'Change or clear the filters to see more.' : canAssignReceipts() ? 'Upload receipts here, from a project or from the phone app.' : 'Receipts uploaded from a project or the phone app appear here.'}</span></div>`}
         </section>`;
     }
 
@@ -1000,10 +1023,11 @@
         const reviewed = receiptReviewed(receipt);
         const image = /^image\//.test(clean(receipt.file?.content_type)) && window.PaymentsAPI?.receipts?.fileUrl ? window.PaymentsAPI.receipts.fileUrl(state.orgId, receipt.id, { inline:true }) : '';
         const title = clean(receipt.title || receipt.extraction?.vendor_name || receipt.file?.file_name) || 'Receipt';
-        return `<article class="fn-prow fn-preceipt" data-fn-receipt="${esc(receipt.id)}" tabindex="0" role="button" aria-label="${esc(`${reviewed ? 'Open' : 'Review'} ${title}`)}">
+        return `<article class="fn-prow fn-preceipt${state.selected.has(clean(receipt.id)) ? ' is-selected' : ''}" data-fn-receipt="${esc(receipt.id)}" tabindex="0" role="button" aria-label="${esc(`${reviewed ? 'Open' : 'Review'} ${title}`)}">
+          ${canAssignReceipts() && !projectId ? selectBoxHtml(receipt, title) : ''}
           <span class="fn-receipt-mark">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : '<i class="fas fa-receipt"></i>'}</span>
           <span class="fn-prow-name"><strong>${esc(title)}</strong><small>${names ? esc(names.primary) : 'No project'} · ${esc(dateLabel(receiptDate(receipt), { year:false }))}</small><small>${esc(clean(receipt.uploaded_by?.name) || 'Unknown')}</small></span>
-          <span class="fn-prow-figure"><strong>${receiptAmount(receipt) ? esc(moneyFine(receiptAmount(receipt))) : '<span class="fn-muted">Not read</span>'}</strong><span class="fn-badge ${reviewed ? 'good' : 'warn'}">${reviewed ? 'Reviewed' : 'Needs review'}</span></span>
+          <span class="fn-prow-figure"><strong>${receiptAmount(receipt) ? esc(moneyFine(receiptAmount(receipt))) : '<span class="fn-muted">Not read</span>'}</strong><span class="fn-badge ${reviewed ? 'good' : 'warn'}">${reviewed ? 'Reviewed' : 'Needs review'}</span>${projectId ? '' : assignButtonHtml(receipt)}</span>
         </article>`;
       }).join('')}</div>`;
     }
@@ -1022,6 +1046,151 @@
       </form></div>`;
     }
 
+    // --- Receipts: upload, and assign to a project one at a time or in a batch (GP-532) ---------
+    // Receipts uploaded here have no project; a receipt without one is assigned to a project from its row, or chosen
+    // with others and assigned together. A receipt already on a project is not moved (the server refuses it).
+    const hasPerm = (permission) => window.Portal?.util?.hasPerm?.(permission) === true;
+    function canAssignReceipts(){ return hasPerm('manage_projects') && !!window.PaymentsAPI?.receipts?.assign; }
+    function unassignedIds(rows){ return rows.filter((receipt) => !clean(receipt.project_id)).map((receipt) => clean(receipt.id)); }
+    function receiptUploadButtonHtml(){
+      if (!canAssignReceipts() || !window.PaymentsAPI?.receipts?.uploadBatchFor) return '';
+      const busy = state.upload?.running;
+      return `<button type="button" class="fn-btn primary" data-fn-receipt-upload ${busy ? 'disabled' : ''}><i class="fas ${busy ? 'fa-circle-notch fn-spin' : 'fa-upload'}" aria-hidden="true"></i><span>Upload receipts</span></button><input type="file" data-fn-receipt-file multiple accept="image/*,application/pdf,.heic,.heif" hidden>`;
+    }
+    function receiptUploadStatusHtml(){
+      const upload = state.upload;
+      if (!upload) return '';
+      const items = array(upload.items);
+      const done = items.filter((item) => item.status === 'ready').length;
+      const failed = items.filter((item) => item.status === 'error');
+      const text = upload.running
+        ? `Uploading ${done + failed.length} of ${items.length} receipt${items.length === 1 ? '' : 's'}…`
+        : `${done} receipt${done === 1 ? '' : 's'} uploaded${done ? ': choose a project for them below.' : '.'}${failed.length ? ` ${failed.length} could not be uploaded: ${failed.map((item) => `${clean(item.file_name)} (${clean(item.error)})`).join(', ')}` : ''}`;
+      return `<div class="fn-receipt-note${failed.length && !upload.running ? ' warn' : ''}" role="status"><i class="fas ${upload.running ? 'fa-circle-notch fn-spin' : failed.length ? 'fa-triangle-exclamation' : 'fa-circle-check'}" aria-hidden="true"></i><span>${esc(text)}</span>${upload.running ? '' : `<button type="button" class="fn-icon-btn" data-fn-upload-dismiss aria-label="Dismiss"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}</div>`;
+    }
+    function selectedIds(){ return [...state.selected].filter((id) => array(state.data?.receipts).some((receipt) => clean(receipt.id) === id && !clean(receipt.project_id))); }
+    function receiptSelectionHtml(){
+      const ids = selectedIds();
+      if (!canAssignReceipts() || !ids.length) return '';
+      return `<div class="fn-select-bar" role="region" aria-label="Chosen receipts"><strong>${ids.length} selected</strong><button type="button" class="fn-btn primary" data-fn-assign-selected><i class="fas fa-folder-plus" aria-hidden="true"></i><span>Assign to project</span></button><button type="button" class="fn-btn" data-fn-select-clear>Clear</button></div>`;
+    }
+    function selectAllHtml(rows){
+      const ids = unassignedIds(rows);
+      if (!ids.length) return '';
+      const chosen = ids.filter((id) => state.selected.has(id)).length;
+      return `<input type="checkbox" data-fn-select-all ${chosen === ids.length ? 'checked' : ''} aria-label="Choose every receipt without a project">`;
+    }
+    function selectBoxHtml(receipt, title){
+      const id = clean(receipt.id);
+      return `<label class="fn-pick"><input type="checkbox" data-fn-select="${esc(id)}" ${state.selected.has(id) ? 'checked' : ''} aria-label="${esc(`Choose ${title}`)}"></label>`;
+    }
+    function assignButtonHtml(receipt){
+      if (!canAssignReceipts()) return '<span class="fn-muted">No project</span>';
+      return `<button type="button" class="fn-btn fn-assign" data-fn-assign="${esc(receipt.id)}"><i class="fas fa-folder-plus" aria-hidden="true"></i><span>Assign</span></button>`;
+    }
+
+    async function uploadReceipts(filesValue){
+      const files = Array.from(filesValue || []).filter(Boolean);
+      if (!files.length || state.upload?.running || !window.PaymentsAPI?.receipts?.uploadBatchFor) return;
+      const orgId = state.orgId;
+      state.upload = { running:true, items:files.map((file, index) => ({ index, file_name:file.name || `Receipt ${index + 1}`, status:'queued' })) };
+      render();
+      try {
+        const result = await window.PaymentsAPI.receipts.uploadBatchFor(orgId, files, {
+          concurrency:4,
+          idempotency_key:window.crypto?.randomUUID?.() || `financials-receipts-${Date.now()}`,
+          metadata:{ source_surface:'financials_receipts' },
+          onUpdate:(_item, items) => { if (!state.destroyed && state.upload?.running) { state.upload.items = items; render(); } }
+        });
+        if (state.destroyed || orgId !== state.orgId) return;
+        state.upload = { running:false, items:array(result?.items) };
+        // What was just uploaded is chosen, ready for Assign to project.
+        array(result?.receipts).forEach((receipt) => { if (clean(receipt?.id) && !clean(receipt.project_id)) state.selected.add(clean(receipt.id)); });
+      } catch (error) {
+        if (state.destroyed) return;
+        state.upload = { running:false, items:state.upload.items.map((item) => item.status === 'ready' ? item : { ...item, status:'error', error:clean(error?.message) || 'Upload failed.' }) };
+      }
+      window.dispatchEvent(new CustomEvent('fm:money:updated', { detail:{ source:'financials-receipts' } }));
+      await load({ silent:true });
+    }
+
+    function openAssign(ids){
+      const receiptIds = ids.map(clean).filter(Boolean);
+      if (!receiptIds.length || !canAssignReceipts()) return;
+      state.assign = { receiptIds, query:'', saving:false, error:'' };
+      renderAssign();
+      root.querySelector('[data-fn-assign-search]')?.focus();
+    }
+    function closeAssign(){
+      state.assign = null;
+      root.querySelector('[data-fn-assign-shade]')?.remove();
+    }
+    function assignProjects(){
+      const query = clean(state.assign?.query).toLowerCase();
+      return Object.entries(object(state.data?.projectsById || state.projectsById))
+        .map(([id, project]) => ({ id, ...projectNames({ id, ...project }), text:[project.title, project.address, project.customer_name].map(clean).join(' ').toLowerCase() }))
+        .filter((project) => !query || project.text.includes(query))
+        .sort((a, b) => a.primary.localeCompare(b.primary))
+        .slice(0, 60);
+    }
+    function assignListHtml(){
+      const projects = assignProjects();
+      if (!projects.length) return `<p class="fn-muted fn-assign-none">${state.assign?.query ? 'No project matches.' : 'No projects yet.'}</p>`;
+      return projects.map((project) => `<button type="button" class="fn-assign-pick" data-fn-assign-project="${esc(project.id)}" ${state.assign?.saving ? 'disabled' : ''}><span><strong>${esc(project.primary)}</strong>${project.secondary ? `<small>${esc(project.secondary)}</small>` : ''}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`).join('');
+    }
+    // The dialog is drawn on its own (not by render), so a background refresh never closes it or loses the search.
+    function renderAssign(){
+      const assign = state.assign;
+      if (!assign) return;
+      let shade = root.querySelector('[data-fn-assign-shade]');
+      const count = assign.receiptIds.length;
+      if (!shade) {
+        shade = document.createElement('div');
+        shade.className = 'fn-shade';
+        shade.dataset.fnAssignShade = '';
+        shade.innerHTML = `<div class="fn-modal fn-modal-small fn-assign-modal" role="dialog" aria-modal="true" aria-labelledby="fnAssignTitle">
+          <div class="fn-modal-head"><div><strong id="fnAssignTitle"></strong><span class="fn-modal-sub">The receipt is added to the project's documents and its Finances, ready to review.</span></div><button type="button" data-fn-assign-close aria-label="Close"><i class="fas fa-xmark"></i></button></div>
+          <div class="fn-modal-body"><input type="search" class="fn-assign-search" data-fn-assign-search placeholder="Search projects, addresses or customers" aria-label="Find a project" autocomplete="off"><div class="fn-assign-error" data-fn-assign-error role="alert" hidden></div><div class="fn-assign-list" data-fn-assign-list></div></div>
+        </div>`;
+        root.appendChild(shade);
+        shade.addEventListener('click', (event) => { if (event.target === shade && !state.assign?.saving) closeAssign(); });
+        shade.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !state.assign?.saving) { event.stopPropagation(); closeAssign(); } });
+        shade.querySelector('[data-fn-assign-close]').addEventListener('click', () => { if (!state.assign?.saving) closeAssign(); });
+        shade.querySelector('[data-fn-assign-search]').addEventListener('input', (event) => { if (state.assign) { state.assign.query = event.target.value; renderAssign(); } });
+        shade.querySelector('[data-fn-assign-list]').addEventListener('click', (event) => {
+          const pick = event.target.closest('[data-fn-assign-project]');
+          if (pick) void assignTo(pick.dataset.fnAssignProject);
+        });
+      }
+      shade.querySelector('#fnAssignTitle').textContent = assign.saving ? `Assigning ${count} receipt${count === 1 ? '' : 's'}…` : `Assign ${count} receipt${count === 1 ? '' : 's'} to a project`;
+      const error = shade.querySelector('[data-fn-assign-error]');
+      error.hidden = !assign.error;
+      error.textContent = assign.error;
+      shade.querySelector('[data-fn-assign-list]').innerHTML = assignListHtml();
+    }
+    async function assignTo(projectId){
+      const assign = state.assign;
+      if (!assign || assign.saving || !clean(projectId)) return;
+      assign.saving = true;
+      assign.error = '';
+      renderAssign();
+      const orgId = state.orgId;
+      const failed = [];
+      for (const receiptId of assign.receiptIds) {
+        try { await window.PaymentsAPI.receipts.assign(orgId, receiptId, projectId); state.selected.delete(receiptId); }
+        catch (error) { failed.push({ receiptId, message:clean(error?.message) || 'It could not be assigned.' }); }
+      }
+      if (state.destroyed || state.assign !== assign) return;
+      window.dispatchEvent(new CustomEvent('fm:money:updated', { detail:{ source:'financials-receipts', project_id:projectId } }));
+      if (failed.length) {
+        assign.saving = false;
+        assign.receiptIds = failed.map((item) => item.receiptId);
+        assign.error = `${failed.length} receipt${failed.length === 1 ? '' : 's'} could not be assigned: ${[...new Set(failed.map((item) => item.message))].join(' ')}`;
+        renderAssign();
+      } else closeAssign();
+      await load({ silent:true });
+    }
+
     // --- Payouts and Disputes: the shared payments widgets (GP-76) -----------
 
     // One widget element per view, kept across renders so its state survives.
@@ -1029,10 +1198,13 @@
     function widgetHtml(){ return `<div class="fn-widget-host" data-fn-widget="${esc(state.view)}" data-patch-opaque></div>`; }
 
     function mountWidget(){
+      // The Invoices app is let go when another view opens, with its route handler and refreshes.
+      if (state.widget?.view === 'invoices' && state.view !== 'invoices') { state.widget.instance?.destroy?.(); state.widget = null; }
       const host = root.querySelector('[data-fn-widget]');
       if (!host || (state.widget && host.firstElementChild === state.widget.element && state.widget.view === state.view && state.widget.orgId === state.orgId)) return;
       const widgets = window.FirstMatePaymentsWidgets;
       if (!widgets) { host.innerHTML = `<div class="fn-empty"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("financials","m_0243634a51f011","Payments are unavailable right now.") ?? "Payments are unavailable right now.")}</strong></div>`; return; }
+      if (state.view === 'invoices') { mountInvoices(host); return; }
       if (!state.widget || state.widget.view !== state.view || state.widget.orgId !== state.orgId) {
         state.widget?.instance?.destroy?.();
         const element = document.createElement('div');
@@ -1042,6 +1214,24 @@
         state.widget = { view:state.view, orgId:state.orgId, element, instance };
       }
       host.replaceChildren(state.widget.element);
+    }
+
+    // GP-532: the Invoices app itself, kept across renders like a widget. Its route lives under Financials (or under
+    // the member's own tab when the organization placed Invoices on its own).
+    function mountInvoices(host){
+      const app = runtime.getApp('portal.invoices');
+      if (!app?.mount) { host.innerHTML = `<div class="fn-empty"><i class="fas fa-triangle-exclamation"></i><strong>Invoices are unavailable right now.</strong></div>`; return; }
+      if (!state.widget || state.widget.view !== 'invoices' || state.widget.orgId !== state.orgId) {
+        state.widget?.instance?.destroy?.();
+        const element = document.createElement('div');
+        host.replaceChildren(element);
+        const routeHome = context.params?.standalone ? { tab:clean(window.Portal?.navigation?.read?.()?.tab) || 'financials.invoices' } : { tab:'financials', financialView:'invoices' };
+        const instance = app.mount({ ...context, root:element, roots:{ main:element }, orgId:state.orgId, instanceId:`financials-${context.instanceId || 'main'}`, params:{ ...(context.params || {}), embedded:true, routeHome } });
+        state.widget = { view:'invoices', orgId:state.orgId, element, instance };
+        instance?.setActive?.(state.active);
+        return;
+      }
+      if (host.firstElementChild !== state.widget.element) host.replaceChildren(state.widget.element);
     }
 
     function switchView(view){
@@ -1083,9 +1273,12 @@
       const path = (key) => series.map((item, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(item[key]).toFixed(1)}`).join(' ');
       const ticks = Array.from({ length:5 }, (_, index) => max - (max - min) * index / 4);
       const xEvery = Math.max(1, Math.ceil(series.length / (compact ? 4 : 8)));
+      // Half the gap to the next day, so neighbouring points never share a hover area; never smaller than 9 or larger than 16.
+      const hitRadius = Math.max(9, Math.min(16, series.length > 1 ? (width - pad.left - pad.right) / (series.length - 1) / 2 : 16));
       const nodes = (key, cssClass, eventsForDay, exposure = false) => series.map((item, index) => {
         const related = exposure ? item.safeExposureTransactions : eventsForDay(item);
-        return `<circle class="fn-node ${cssClass}" tabindex="0" data-fn-node="${index}" data-fn-line="${key}" data-fn-transaction-ids="${esc(transactionIds(related))}" cx="${x(index)}" cy="${y(item[key])}" r="${compact ? 3 : 4}"><title>${esc(dateLabel(item.date))}: ${esc(key.replace(/_/g, ' '))} ${money(item[key])}</title></circle>`;
+        // GP-534: each point is a group: the visible dot plus a wider transparent circle that takes the hover.
+        return `<g class="fn-point" tabindex="0" data-fn-node="${index}" data-fn-line="${key}" data-fn-transaction-ids="${esc(transactionIds(related))}"><circle class="fn-hit" cx="${x(index)}" cy="${y(item[key])}" r="${hitRadius}"></circle><circle class="fn-node ${cssClass}" cx="${x(index)}" cy="${y(item[key])}" r="${compact ? 3 : 4}"></circle><title>${esc(dateLabel(item.date))}: ${esc(key.replace(/_/g, ' '))} ${money(item[key])}</title></g>`;
       }).join('');
       return ("<svg class=\"fn-chart\" viewBox=\"0 0 " + String(width) + " " + String(height) + "\" role=\"img\" aria-label=\"" + ((v2) => globalThis.PlatformLanguage?.text("financials","m_e39427244e8681",`Available, expected, and safe-to-spend cash for ${v2}`,{v2}) ?? `Available, expected, and safe-to-spend cash for ${v2}`)(esc(rangeTitle(state.grain, range()))) + "\">\n        " + String(ticks.map((tick) => `<line class="fn-grid-line" x1="${pad.left}" x2="${width - pad.right}" y1="${y(tick)}" y2="${y(tick)}"></line><text class="fn-axis-label" x="${pad.left - 10}" y="${y(tick) + 3}" text-anchor="end">${esc(money(tick, true))}</text>`).join('')) + "\n        " + String(min < 0 && max > 0 ? `<line class="fn-zero-line" x1="${pad.left}" x2="${width - pad.right}" y1="${y(0)}" y2="${y(0)}"></line>` : '') + "\n        <path class=\"fn-line available\" d=\"" + String(path('available')) + "\"></path><path class=\"fn-line expected\" d=\"" + String(path('expected')) + "\"></path><path class=\"fn-line safe\" d=\"" + String(path('safe')) + "\"></path>\n        " + String(nodes('available', 'available', (item) => item.availableEvents)) + String(nodes('expected', 'expected', (item) => item.expectedEvents)) + String(nodes('safe', 'safe', () => [], true)) + "\n        " + String(series.map((item, index) => index % xEvery === 0 || index === series.length - 1 ? `<text class="fn-axis-label" x="${x(index)}" y="${height - 10}" text-anchor="middle">${esc(item.date.toLocaleDateString(undefined, { month:'short', day:'numeric' }))}</text>` : '').join('')) + "\n      </svg>");
     }
@@ -1121,7 +1314,9 @@
       if (!state.data && (state.loading || state.error)) { renderState(); bind(); return; }
       const focused = document.activeElement?.closest?.('[data-fn-filter-panel]') ? clean(document.activeElement.name) : '';
       const body = viewBodyHtml();
+      const assignShade = root.querySelector('[data-fn-assign-shade]');
       root.innerHTML = appHtml(body);
+      if (assignShade && state.assign) root.appendChild(assignShade);
       state.drawnKey = drawnKey();
       bind();
       mountWidget();
@@ -1131,7 +1326,7 @@
     function appHtml(body){ return `<div class="fn-shell">${headerHtml()}${body}</div></div>${state.settingsOpen ? settingsModalHtml() : ''}`; }
     function viewBodyHtml(){
       const transactions = modelTransactions();
-      return state.view === 'cashflow' ? cashflowHtml(transactions) : state.view === 'payouts' ? payoutsHtml() : state.view === 'receipts' ? receiptsHtml() : state.view === 'disputes' ? widgetHtml() : profitabilityHtml();
+      return state.view === 'cashflow' ? cashflowHtml(transactions) : state.view === 'payouts' ? payoutsHtml() : state.view === 'receipts' ? receiptsHtml() : state.view === 'disputes' || state.view === 'invoices' ? widgetHtml() : profitabilityHtml();
     }
 
     // GP-404: a background refresh (the 30 s tick, the fm:* refresh events, coming back to the tab) compares what it
@@ -1141,7 +1336,7 @@
     const drawnKey = () => JSON.stringify(state.data, (key, value) => key === 'asOf' ? undefined : value);
     const patchKey = (node) => node.dataset?.fnTransaction || node.dataset?.fnReceipt || node.dataset?.projectId || null;
     const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
-    const refreshBusy = () => state.settingsOpen || state.filtersOpen || !!root.querySelector('[data-fn-tooltip].show,[data-fn-transaction-tooltip].show');
+    const refreshBusy = () => state.settingsOpen || state.filtersOpen || state.upload?.running || !!state.assign || !!root.querySelector('[data-fn-tooltip].show,[data-fn-transaction-tooltip].show');
     function refreshInPlace(){
       if (state.destroyed || !state.view || !state.data) return;
       if (drawnKey() === state.drawnKey || refreshBusy()) return;
@@ -1153,7 +1348,7 @@
     }
 
     function clearCashHighlights(){
-      root.querySelectorAll('.fn-node.is-highlighted,.fn-transaction.is-highlighted').forEach((element) => element.classList.remove('is-highlighted'));
+      root.querySelectorAll('.fn-point.is-highlighted,.fn-transaction.is-highlighted').forEach((element) => element.classList.remove('is-highlighted'));
     }
 
     function highlightTransactions(ids = [], options = {}){
@@ -1228,6 +1423,11 @@
 
     function openInvoice(invoiceId){
       if (!invoiceId || window.Portal?.navigation?.applying) return;
+      // Opened in Financials' own Invoices when the person has it there (GP-532).
+      if (!context.params?.standalone && window.AppChrome.members('financials', context).some((member) => member.id === 'invoices')) {
+        window.Portal?.navigation?.push?.({ tab:'financials', financialView:'invoices', invoice:invoiceId }, { source:'financials-payout-invoice', ownedKeys:['financialView', 'invoice'] });
+        return;
+      }
       window.Portal?.navigation?.push?.({ tab:'invoices', invoice:invoiceId }, { source:'financials-payout-invoice', ownedKeys:['invoice'] });
     }
 
@@ -1302,9 +1502,26 @@
       scope.querySelectorAll('[data-fn-review-filter]').forEach((button) => button.addEventListener('click', () => setFilters({ review:button.dataset.fnReviewFilter })));
       scope.querySelectorAll('[data-fn-open-receipt]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openReceipt(button.dataset.fnOpenReceipt); }));
       scope.querySelectorAll('[data-fn-receipt]').forEach((row) => {
-        row.addEventListener('click', () => openReceipt(row.dataset.fnReceipt));
+        row.addEventListener('click', (event) => { if (!event.target.closest?.('.fn-check,.fn-pick,[data-fn-assign]')) openReceipt(row.dataset.fnReceipt); });
         row.addEventListener('keydown', (event) => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openReceipt(row.dataset.fnReceipt); } });
       });
+      // GP-532: upload, choose and assign receipts.
+      const fileInput = scope.querySelector('[data-fn-receipt-file]');
+      scope.querySelector('[data-fn-receipt-upload]')?.addEventListener('click', () => fileInput?.click());
+      fileInput?.addEventListener('change', () => { const files = [...(fileInput.files || [])]; fileInput.value = ''; void uploadReceipts(files); });
+      scope.querySelector('[data-fn-upload-dismiss]')?.addEventListener('click', () => { state.upload = null; render(); });
+      scope.querySelectorAll('[data-fn-select]').forEach((box) => box.addEventListener('change', () => {
+        if (box.checked) state.selected.add(box.dataset.fnSelect); else state.selected.delete(box.dataset.fnSelect);
+        render();
+      }));
+      scope.querySelector('[data-fn-select-all]')?.addEventListener('change', (event) => {
+        const ids = unassignedIds(filteredReceipts());
+        ids.forEach((id) => { if (event.target.checked) state.selected.add(id); else state.selected.delete(id); });
+        render();
+      });
+      scope.querySelector('[data-fn-select-clear]')?.addEventListener('click', () => { state.selected.clear(); render(); });
+      scope.querySelector('[data-fn-assign-selected]')?.addEventListener('click', () => openAssign(selectedIds()));
+      scope.querySelectorAll('[data-fn-assign]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openAssign([button.dataset.fnAssign]); }));
       scope.querySelector('[data-fn-settings]')?.addEventListener('click', () => openSettings(true));
       scope.querySelectorAll('[data-fn-settings-close]').forEach((button) => button.addEventListener('click', () => openSettings(false)));
       const shade = scope.querySelector('[data-fn-settings-shade]');
@@ -1440,6 +1657,12 @@
           state.loadedAt = Date.now();
           return;
         }
+        // The Invoices app reads and refreshes its own data (GP-532).
+        if (state.view === 'invoices') {
+          state.data = { kind:'invoices' };
+          state.loadedAt = Date.now();
+          return;
+        }
         if (state.view === 'disputes') {
           // The widget loads its own data; a refresh reaches it.
           if (state.data?.kind === state.view) state.widget?.instance?.refresh?.();
@@ -1528,7 +1751,7 @@
 
     return {
       destroy(){ state.widget?.instance?.destroy?.(); state.widget = null; window.removeEventListener('fm:app-placements:updated',onLayout); window.removeEventListener('fm:app-subviews:updated',onLayout); clearInterval(refreshTimer); state.destroyed = true; state.loadToken++; unregisterRoute?.(); refreshEvents.forEach((name) => window.removeEventListener(name, scheduleRefresh)); window.removeEventListener('fm:capabilities:updated', onCapabilitiesUpdated); document.removeEventListener('pointerdown', onPointerDown, true); phoneQuery?.removeEventListener?.('change', onPhoneChange); root.innerHTML = ''; },
-      setActive(active){ state.active = !!active; if (active && Date.now() - state.loadedAt > 60_000 && !state.loading) load({ silent:!!state.data, background:!!state.data }); },
+      setActive(active){ state.active = !!active; if (state.widget?.view === 'invoices') state.widget.instance?.setActive?.(state.active); if (active && Date.now() - state.loadedAt > 60_000 && !state.loading) load({ silent:!!state.data, background:!!state.data }); },
       update(nextContext = {}){ const nextOrg = clean(nextContext.orgId || nextContext.currentUser?.organization_id); if (nextOrg && nextOrg !== state.orgId) { state.orgId = nextOrg; state.data = null; load(); } },
       refresh(){ return load(); }
     };
@@ -1550,10 +1773,13 @@
   });
   // GP-113: Reconcile is part of Payouts (old links to it land there); Receipts lists every receipt.
   const merchantProcessing = (context) => (context.capabilities?.current?.() || window.Portal?.capabilities?.current?.())?.effective_by_key?.['money.merchant_processing'] === true;
+  // GP-532: Invoices is a Financials view wherever the company has invoices (the Invoices app's own switch).
+  const invoicesOn = (context) => (context.capabilities?.current?.() || window.Portal?.capabilities?.current?.())?.effective_by_key?.['money.invoices'] === true;
   const moneyOn = () => (window.Portal?.appFlags || window.PlatformAPI?.appFlags)?.value?.('platform', 'money', true) !== false;
   window.AppChrome.registerGroup({id:'financials',parent:'portal.financials',routeParam:'financialView',title:(globalThis.PlatformLanguage?.text("financials","m_187b087cb700ce","Financials") ?? "Financials"),icon:'fa-chart-line',default:'projects',
     members:[{id:'projects',title:(globalThis.PlatformLanguage?.text("financials","m_b25e412b4ffbc5","Profitability") ?? "Profitability"),short:'Profit',icon:'fa-chart-line'},{id:'cashflow',title:(globalThis.PlatformLanguage?.text("financials","m_805ee16e5f3952","Cash flow") ?? "Cash flow"),icon:'fa-chart-area'},
       {id:'payouts',title:(globalThis.PlatformLanguage?.text("financials","m_e06874e8b912d9","Payouts") ?? "Payouts"),icon:'fa-building-columns'},
+      {id:'invoices',title:(globalThis.PlatformLanguage?.text("financials","m_74b68c454b06a0","Invoices") ?? "Invoices"),icon:'fa-file-invoice-dollar',available:invoicesOn},
       {id:'receipts',title:(globalThis.PlatformLanguage?.text("financials","m_fc54001a0cc000","Receipts") ?? "Receipts"),icon:'fa-receipt',available:moneyOn},
       {id:'disputes',title:(globalThis.PlatformLanguage?.text("financials","m_9b7a2edd995dfe","Disputes") ?? "Disputes"),icon:'fa-scale-balanced',available:merchantProcessing}],
     mount:(view,context)=>createApp({...context,params:{...context.params,standalone:view}})});

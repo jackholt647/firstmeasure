@@ -1898,7 +1898,9 @@
   //   (expense receipts), opened in the shared file viewer; receiptsById: receipts by id, for receipt tiles' amount and
   //   date; invoices: Money invoices, for what an invoice's tile says; title, icon, menuDescription (HTML),
   //   searchPlaceholder, emptyMessage; visibleCategories (ids) and
-  //   onCategoriesChange(ids), to keep what the person chose to show; toolbarActions: more buttons before Shown (`placement: 'end'`: after it).
+  //   onCategoriesChange(ids), to keep what the person chose to show; toolbarActions: more buttons before Shown (`placement: 'end'`: after it);
+  //   categories (ids): the only categories it has, the rest left out of it and its Shown menu (GP-532: the company
+  //   Documents app has no receipts or invoices).
   // A gallery of one category (GP-511: Documents' Proposals, Reports, Receipts and Invoices views) passes `category`:
   // only that category, its title and icon unless given, and no Shown menu; `filters` then fill a Filter menu, each
   // { id, label, icon, options:[{ id, label, icon }] (listed even when none match), labelOf(value), valueOf(entry) } where
@@ -1909,8 +1911,9 @@
     if (!panel) return null;
     injectStyles();
     let current = { ...options };
-    const categoryIds = DOCUMENT_CATEGORIES.map((category) => category.id);
-    const fixed = DOCUMENT_CATEGORIES.find((category) => category.id === cleanText(options.category)) || null;
+    const categories = Array.isArray(options.categories) ? DOCUMENT_CATEGORIES.filter((category) => options.categories.includes(category.id)) : DOCUMENT_CATEGORIES;
+    const categoryIds = categories.map((category) => category.id);
+    const fixed = categories.find((category) => category.id === cleanText(options.category)) || null;
     const filterSpecs = () => (fixed && Array.isArray(current.filters) ? current.filters : []).filter((filter) => filter && cleanText(filter.id) && typeof filter.valueOf === 'function');
     const savedFilters = options.filterValues && typeof options.filterValues === 'object' ? options.filterValues : {};
     const local = {
@@ -1933,7 +1936,7 @@
         .filter((record) => record && typeof record === 'object' && cleanText(record.status).toLowerCase() !== 'void')
         .map((record, index) => ({ ...engineDocEntry(record, index), project: record.project })),
       ...(Array.isArray(current.files) ? current.files : [])
-    ]);
+    ]).filter((doc) => categoryIds.includes(documentCategory(doc)));
     const tileContext = () => ({ measurements: null, receiptsById: current.receiptsById instanceof Map ? current.receiptsById : new Map(), invoices: Array.isArray(current.invoices) ? current.invoices : [], showProject: true });
     // The documents as drawn, not the raw records (signed URLs, read times): GP-408.
     const contentKey = (entries) => entries.map((doc) => drawnDocumentKey(doc, local.context)).join('\u0000');
@@ -1997,7 +2000,7 @@
     const menuHtml = (counts, filterCounts) => {
       if (!local.menuOpen) return '';
       if (fixed) return filterSpecs().length ? filterMenuHtml(filterSpecs(), local.filterValues, filterCounts) : '';
-      return categoryMenuHtml(local.visible, counts, current.menuDescription || '');
+      return categoryMenuHtml(local.visible, counts, current.menuDescription || '', categories);
     };
     // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter menu when it has filters, then
     // the host's buttons with `placement: 'end'` (GP-512: New at the right end, as in a project's Docs tab).
@@ -2173,9 +2176,9 @@
   }
   // The Shown menu: which document categories the gallery shows. description (HTML) says of what: this project, or
   // the company (mountDocumentGallery).
-  function categoryMenuHtml(visible, counts, description){
-    const allShown = DOCUMENT_CATEGORIES.every((category) => visible.has(category.id));
-    return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_80fdf3a3a8501b","Items shown") ?? "Items shown")}</strong><span>${description}</span></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div><section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_5d7c7ad6033624","Documents") ?? "Documents")}</strong><em>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("docs","m_1e1c07222eea9e",`${v0} of ${v1}`,{v0,v1}) ?? `${v0} of ${v1}`)(visible.size,DOCUMENT_CATEGORIES.length)}</em></span><button type="button" data-doc-category-all data-doc-category-action="${String(allShown ? 'none' : 'all')}">${String(allShown ? 'Hide all' : 'Show all')}</button></div><div class="fm-doc-filter-options">${String(DOCUMENT_CATEGORIES.map((category) => `<button type="button" class="fm-doc-filter-option${visible.has(category.id) ? ' active' : ''}" data-doc-category-toggle="${category.id}" aria-pressed="${visible.has(category.id) ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${category.icon}"></i><span>${escapeHtml(category.label)}</span><small class="fm-doc-filter-count">${counts[category.id] || 0}</small></button>`).join(''))}</div></section></div>`;
+  function categoryMenuHtml(visible, counts, description, categories = DOCUMENT_CATEGORIES){
+    const allShown = categories.every((category) => visible.has(category.id));
+    return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_80fdf3a3a8501b","Items shown") ?? "Items shown")}</strong><span>${description}</span></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div><section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_5d7c7ad6033624","Documents") ?? "Documents")}</strong><em>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("docs","m_1e1c07222eea9e",`${v0} of ${v1}`,{v0,v1}) ?? `${v0} of ${v1}`)(visible.size,categories.length)}</em></span><button type="button" data-doc-category-all data-doc-category-action="${String(allShown ? 'none' : 'all')}">${String(allShown ? 'Hide all' : 'Show all')}</button></div><div class="fm-doc-filter-options">${String(categories.map((category) => `<button type="button" class="fm-doc-filter-option${visible.has(category.id) ? ' active' : ''}" data-doc-category-toggle="${category.id}" aria-pressed="${visible.has(category.id) ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${category.icon}"></i><span>${escapeHtml(category.label)}</span><small class="fm-doc-filter-count">${counts[category.id] || 0}</small></button>`).join(''))}</div></section></div>`;
   }
   // A one-category gallery's Filter menu (GP-511): a section per filter, All and its options, each with its count.
   function filterMenuHtml(filters, values, counts){

@@ -242,6 +242,8 @@
     audit(orgId, receiptId){ return request(orgPath(orgId, `/receipts/${enc(receiptId)}/audit`)); },
     update(orgId, receiptId, payload = {}){ return request(orgPath(orgId, `/receipts/${enc(receiptId)}`), { method: 'PATCH', body: payload || {} }); },
     apply(orgId, receiptId, payload = {}){ return request(orgPath(orgId, `/receipts/${enc(receiptId)}/apply`), { method: 'POST', body: payload || {} }); },
+    // A receipt uploaded without a project, assigned to one (GP-532). One already on another project answers 409.
+    assign(orgId, receiptId, projectId){ return request(orgPath(orgId, `/receipts/${enc(receiptId)}/project`), { method: 'POST', body: { project_id: projectId } }); },
     extract(orgId, receiptId){ return request(orgPath(orgId, `/receipts/${enc(receiptId)}/extract`), { method: 'POST', body: {} }); },
     remove(orgId, receiptId){ return request(orgPath(orgId, `/receipts/${enc(receiptId)}`), { method: 'DELETE' }); },
     fileUrl(orgId, receiptId, options = {}){

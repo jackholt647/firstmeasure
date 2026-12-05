@@ -6,7 +6,7 @@
   const clean = value => String(value ?? '').trim();
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // Resolved against this script; an inline copy on an opaque page (about:blank) falls back to a relative path.
-  const activityScriptUrl=(()=>{const path='activity-presenter.js?v=20261125-gp259-photo-edit';try{return new URL(path,document.currentScript?.src || location.href).href;}catch(_){return path;}})();
+  const activityScriptUrl=(()=>{const path='activity-presenter.js?v=20261205-gp533-contact';try{return new URL(path,document.currentScript?.src || location.href).href;}catch(_){return path;}})();
   let activityPromise;
   function activityPresenter(){
     if(root.FirstMateActivity)return Promise.resolve(root.FirstMateActivity);
@@ -103,9 +103,12 @@
     }
     return definition.mount?.(node,{getProject,projectId:pid,orgId:oid});
   }
-  function mountActivity(node,oid,pid,getProject=()=>({id:pid})) {
+  // `contact` (GP-533): the timeline of a contact instead of a project, {id, projectTitle(projectId)}: its own events and
+  // its projects' activity from PlatformAPI.contacts.activity, its own notes, each project entry named by its project.
+  function mountActivity(node,oid,pid,getProject=()=>({id:pid}),contact=null) {
+    const contactId=clean(contact?.id);let contactProjects=new Set();
     // A draft project has no activity yet: show the empty timeline until it is saved.
-    let loaded=!pid;
+    let loaded=!pid&&!contactId;
     let events=[],before='',loading=false,dead=false,visible=true,lastMarkup='',updateTimer=0,refreshQueued=false;
     let presenter,activityContext;
     const selectedTypes=new Set();
@@ -137,7 +140,7 @@
       .fm-activity-more{width:100%;font:inherit;font-size:11px;color:#475467;border:1px solid #e4e7ec;background:#fff;padding:8px;border-radius:6px;margin-top:10px;cursor:pointer}.fm-activity-widget button:disabled{opacity:.45;cursor:wait}
     `;
     node.append(style);
-    const shell=document.createElement('section');shell.className='fm-activity-widget';shell.setAttribute('aria-label','Project activity');
+    const shell=document.createElement('section');shell.className='fm-activity-widget';shell.setAttribute('aria-label',contactId?'Contact history':'Project activity');
     shell.innerHTML='<div class="fm-project-activity-tools"><label class="fm-activity-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" aria-label="Search activity" placeholder="Search activity…"></label><button type="button" class="fm-activity-filter-toggle" aria-label="Filter activity: All activity" aria-haspopup="dialog" aria-expanded="false"><i class="fas fa-filter" aria-hidden="true"></i><span>All activity</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button></div><div class="fm-activity-error" role="alert" hidden></div><div class="fm-project-activity" role="log" aria-label="Activity timeline" aria-live="off"></div>';
     node.append(shell);
     const log=shell.querySelector('[role=log]'),search=shell.querySelector('input'),filter=shell.querySelector('.fm-activity-filter-toggle'),failure=shell.querySelector('[role=alert]');
@@ -221,9 +224,10 @@
         const description=`<strong>${esc(presentation?.headline||summary)}</strong>${presentation?.suffix?` ${esc(presentation.suffix)}`:''}${presentation?.detail&&!isNote?` — ${esc(presentation.detail)}`:''}`;
         const noteText=isNote?presentation.detail:'',characters=Array.from(noteText),long=characters.length>140,expanded=expandedNotes.has(key),noteId=notePrefix+encodeURIComponent(key);
         const noteHtml=noteText?`<p class="fm-activity-note" id="${esc(noteId)}">${esc(long&&!expanded?characters.slice(0,140).join('').trimEnd()+'…':noteText)}</p>${long?`<a class="fm-activity-note-more" href="#${esc(noteId)}" data-activity-note="${esc(key)}" aria-expanded="${expanded}" aria-controls="${esc(noteId)}">${expanded?'See less':'See more'}</a>`:''}`:'';
+        const eventProject=clean(event.project_id||event.target?.project_id),projectName=contactId&&eventProject?clean(contact.projectTitle?.(eventProject)):'';
         const actorHtml=user?.id?`<button type="button" class="fm-activity-actor"${preview} aria-label="Preview ${esc(name||'team member')}">${esc(name||'Team member')}</button>`:name?`<span>${esc(name)}</span>`:'';
-        return `${heading}<article data-activity-key="${esc(key)}"><span class="fm-activity-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><div><p>${description}</p>${noteHtml}<div class="fm-activity-meta">${actorHtml?`${actorHtml}<span aria-hidden="true">·</span>`:''}<span>${label}</span>${valid?`<span aria-hidden="true">·</span><time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${esc(date.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</time>`:''}</div></div></article>`;
-      }).join('') || `<div class="fm-activity-empty"><i class="fas ${loaded?'fa-clock-rotate-left':'fa-spinner'}" aria-hidden="true"></i><strong>${loaded?(query||selectedTypes.size?'No matching activity':'No activity yet'):'Loading activity…'}</strong>${loaded?(query||selectedTypes.size?'Try another search or activity type.':'Project updates will appear here as work progresses.'):''}</div>`;
+        return `${heading}<article data-activity-key="${esc(key)}"><span class="fm-activity-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><div><p>${description}</p>${noteHtml}<div class="fm-activity-meta">${actorHtml?`${actorHtml}<span aria-hidden="true">·</span>`:''}<span>${label}</span>${projectName?`<span aria-hidden="true">·</span><span class="fm-activity-project">${esc(projectName)}</span>`:''}${valid?`<span aria-hidden="true">·</span><time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${esc(date.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</time>`:''}</div></div></article>`;
+      }).join('') || `<div class="fm-activity-empty"><i class="fas ${loaded?'fa-clock-rotate-left':'fa-spinner'}" aria-hidden="true"></i><strong>${loaded?(query||selectedTypes.size?'No matching activity':'No activity yet'):'Loading activity…'}</strong>${loaded?(query||selectedTypes.size?'Try another search or activity type.':contactId?'Changes to this contact and its projects will appear here.':'Project updates will appear here as work progresses.'):''}</div>`;
       // GP-398 GP-403: the 30 s poll and realtime refreshes patch the entries by key: an unchanged entry stays the same
       // node (scroll, focus, an expanded note, the actor preview). docs/architecture/incremental-refresh.md
       if(markup!==lastMarkup){
@@ -237,22 +241,43 @@
       log.scrollTop=top;
     }
     async function refresh(older=false){
-      if(dead||!pid)return;if(loading){if(!older)refreshQueued=true;return;}loading=true;log.setAttribute('aria-busy','true');failure.hidden=true;
+      if(dead||!(pid||contactId))return;if(loading){if(!older)refreshQueued=true;return;}loading=true;log.setAttribute('aria-busy','true');failure.hidden=true;
       shell.querySelector('.fm-activity-more')?.setAttribute('disabled','');
       try{
         presenter=await activityPresenter();activityContext ||= presenter.context();
-        const [work,audit]=await Promise.all([root.PlatformAPI.work.activity(oid,{projectId:pid,limit:100,before:older?before:''}),older?{events:[]}:root.PlatformAPI.userActivity.listForProject(oid,pid,{limit:200})]);
+        const [work,audit]=contactId?await contactActivity(older):await Promise.all([root.PlatformAPI.work.activity(oid,{projectId:pid,limit:100,before:older?before:''}),older?{events:[]}:root.PlatformAPI.userActivity.listForProject(oid,pid,{limit:200})]);
         if(dead)return;
         // Keep previously loaded pages on polling; source namespaces prevent ID collisions.
         const next=[...(work.events||[]).map(e=>({...e,_source:'work'})),...(audit.events||[]).map(e=>({...e,_source:'audit'}))];
         const merged=[...new Map([...events,...next].map(e=>[e._source+':'+(e.id||[e.type,e.created_at,format(e)].join('|')),e])).values()];
         await presenter.hydrate(activityContext,merged,{platform:root.PlatformAPI,documents:root.DocumentsAPI,materials:root.MaterialsAPI,communications:root.CommunicationsAPI,channels:root.ChannelsAPI,projectNotes:root.Portal?.ProjectNotes},oid,pid,getProject());
+        if(contactId)await contactNotes();
         if(dead)return;
         events=presenter.merge(merged);
-        if(older||!loaded)before=work.events?.length===100?work.next_before || '':'';
+        if(older||!loaded)before=contactId?clean(work.next_before):work.events?.length===100?work.next_before || '':'';
         loaded=true;
       }catch(error){if(!dead){failure.textContent=(loaded?'Could not update activity. ':'Could not load activity. ')+(error.message || '')+' Retrying automatically.';failure.hidden=false;}}
       finally{loading=false;if(!dead){log.setAttribute('aria-busy','false');render();if(refreshQueued){refreshQueued=false;scheduleUpdate();}}}
+    }
+    // A contact's page: the server's (its events and its projects'), and on the first page the people's own audit
+    // entries that name the contact or one of those projects.
+    async function contactActivity(older){
+      const work=await root.PlatformAPI.contacts.activity(oid,contactId,{limit:100,before:older?before:''});
+      contactProjects=new Set((work.project_ids||[]).map(clean));
+      if(older)return [work,{events:[]}];
+      const audit=await root.PlatformAPI.userActivity.list(oid).catch(()=>({events:[]}));
+      const own=event=>{const target=event.target&&typeof event.target==='object'?event.target:{};return clean(target.contact_id)===contactId||contactProjects.has(clean(target.project_id||event.project_id));};
+      return [work,{events:(audit.events||[]).filter(own).slice(0,200)}];
+    }
+    // The contact's own notes (GP-523) join its timeline the way a project's notes join the project's.
+    async function contactNotes(){
+      const channels=root.ChannelsAPI;if(!channels?.channels?.contact||!channels.messages?.list)return;
+      try{
+        const found=await channels.channels.contact(oid,contactId).catch(()=>null),id=clean(found?.channel?.id);
+        if(!id){activityContext.noteMessages=new Map();return;}
+        const listed=await channels.messages.list(oid,id,{limit:200,view:'notes'});
+        activityContext.noteMessages=new Map((listed?.messages||[]).filter(m=>m.metadata?.project_note===true).map(m=>[m.id,{...m,contact_note:true}]));
+      }catch(_){/* history still shows without the notes */}
     }
     search.oninput=()=>{log.scrollTop=0;render();};
     log.addEventListener('click',event=>{
@@ -261,11 +286,12 @@
       render();Array.from(log.querySelectorAll('a[data-activity-note]')).find(a=>a.dataset.activityNote===key)?.focus({preventScroll:true});
     });
     function scheduleUpdate(){if(!visible||dead)return;clearTimeout(updateTimer);updateTimer=setTimeout(()=>{if(!dead&&visible)void refresh();},250);}
-    const onChange=event=>{if(pid&&(!event?.detail?.projectId||event.detail.projectId===pid))scheduleUpdate();};
+    const mine=project=>contactId?!project||contactProjects.has(clean(project)):!!pid&&(!project||project===pid);
+    const onChange=event=>{if(mine(event?.detail?.projectId))scheduleUpdate();};
     root.addEventListener('fm:project-notes:refreshed',onChange);root.addEventListener('fm:projects:refresh',onChange);
     const stopRealtime=root.PlatformRealtime?.subscribe?.(oid,'',event=>{
       const payload=event.payload||{},project=payload.project_id||payload.projectId||payload.context?.project_id;
-      if(pid&&(!project||project===pid)&&/^(work|channels|documents|payments|materials|communication|messaging|platform\.(project|media|activity))\./.test(event.topic||''))scheduleUpdate();
+      if(mine(project)&&/^(work|channels|documents|payments|materials|communication|messaging|platform\.(project|media|activity))\./.test(event.topic||''))scheduleUpdate();
     },{onResync:scheduleUpdate});
     const poll=setInterval(()=>{if(visible)void refresh();},30000);
     render();void refresh();
@@ -750,7 +776,12 @@ ${agentBarCss({host:'.fm-project-content',bar:'.fm-project-tray',panel:'.fm-proj
     update();
     return {requestClose,update,close,open,available,interactionVersion:()=>interactionVersion,select(key){if(key===null){close();return;}if(!available().includes(key))throw Error('Unavailable project tray: '+key);update();return selected===key?Promise.resolve():open(key);},destroy() {disposed = true;clearTimeout(agentHideTimer);dockTop.removeEventListener('fm:assistant:dock',dockChanged);agentDock?.destroy();agentCleanup();root.removeEventListener('fm:project-camera',cameraChanged);root.removeEventListener('fm:agentic-flow:phone',flowPhone);root.removeEventListener('fm:route-state:updated',contextChanged);root.removeEventListener('fm:project-window:placement',contextChanged);closeMenu?.remove();pinStyle.remove();clearTimeout(activityTimer);handles.forEach(handle => handle.destroy?.());root.removeEventListener('fm:project-trays:updated',changed); root.removeEventListener('fm:project-trays:tabs',renderTabs); root.removeEventListener('fm:window-views:updated',renderTabs); root.removeEventListener('fm:project-trays:select',selectRequested); root.removeEventListener('fm:capabilities:updated',changed);root.removeEventListener('fm:project-notes:refreshed',activityChanged);root.removeEventListener('fm:projects:refresh',activityChanged);content.before(preview);content.remove();tabs.remove();tabsAnchor.remove();style.remove();}};
   }
-  root.FirstMateProjectTrays = {mount,definitions,register,mountWidget,registerWidgets};
+  // A contact's history (GP-533): the project Activity timeline for a contact, for the contact window's History tray.
+  function mountContactActivity(node,{orgId,contactId,projectTitle}={}){
+    node.style.cssText='height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden';
+    return mountActivity(node,clean(orgId),'',()=>({}),{id:contactId,projectTitle});
+  }
+  root.FirstMateProjectTrays = {mount,definitions,register,mountWidget,registerWidgets,mountContactActivity};
   root.FirstMateAgentBar = {css:agentBarCss,create:createAgentBar};
   registerWidgets();
 })(window);

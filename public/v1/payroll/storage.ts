@@ -409,7 +409,7 @@ export async function findPayrollLedgerSourceEntries(orgId: string, sourceEventI
     .all(orgId, sourceEventId)).map(ledgerEntryView);
 }
 
-export async function listPayrollLedgerEntries(orgId: string, options: JsonObject = {}) {
+function ledgerConditions(orgId: string, options: JsonObject) {
   const conditions = ["l.organization_id=?"];
   const params: SQLInputValue[] = [orgId];
   const mapping: Array<[string, string]> = [
@@ -422,14 +422,80 @@ export async function listPayrollLedgerEntries(orgId: string, options: JsonObjec
   }
   if (cleanText(options.eligible_through)) { conditions.push("l.eligible_at<=?"); params.push(cleanText(options.eligible_through)); }
   if (cleanText(options.eligible_from)) { conditions.push("l.eligible_at>=?"); params.push(cleanText(options.eligible_from)); }
+  // Whole eligible days (YYYY-MM-DD), the way the earnings reports and exports compare them.
+  if (cleanText(options.eligible_day_from)) { conditions.push("substr(l.eligible_at, 1, 10)>=?"); params.push(cleanText(options.eligible_day_from)); }
+  if (cleanText(options.eligible_day_through)) { conditions.push("substr(l.eligible_at, 1, 10)<=?"); params.push(cleanText(options.eligible_day_through)); }
+  if (options.exclude_projected === true) conditions.push("l.state<>'projected'");
+  if (options.exclude_void === true) conditions.push("l.state<>'void'");
+  if (options.unassigned_only === true) conditions.push("(l.schedule_id IS NULL OR l.schedule_id='')");
+  const excludedSchedules = [...new Set(asArray(options.exclude_schedule_ids).map(cleanText).filter(Boolean))];
+  if (excludedSchedules.length) {
+    conditions.push(`(l.schedule_id IS NULL OR l.schedule_id NOT IN (${excludedSchedules.map(() => "?").join(",")}))`);
+    params.push(...excludedSchedules);
+  }
   if (options.open_only === true || cleanText(options.open_only) === "1") {
     conditions.push(`l.state<>'void' AND (l.amount_cents - COALESCE((SELECT SUM(a2.applied_cents) FROM payroll_allocations a2
       JOIN payroll_batches b2 ON b2.id=a2.batch_id WHERE a2.ledger_entry_id=l.id AND b2.status<>'void'), 0)) <> 0`);
   }
+  return { conditions, params };
+}
+
+/** One page of the ledger, oldest eligible first (`limit` at most 5,000, with `offset`). For a complete read use listAllPayrollLedgerEntries. */
+export async function listPayrollLedgerEntries(orgId: string, options: JsonObject = {}) {
+  const { conditions, params } = ledgerConditions(orgId, options);
   const limit = Math.max(1, Math.min(5000, Math.floor(Number(options.limit || 500))));
   params.push(limit, Math.max(0, Math.floor(Number(options.offset || 0))));
   return (await getPayrollDatabase().prepare(`${ledgerSelect()} WHERE ${conditions.join(" AND ")} ORDER BY l.eligible_at ASC, l.created_at ASC, l.id ASC LIMIT ? OFFSET ?`)
     .all(...params)).map(ledgerEntryView);
+}
+
+const LEDGER_READ_PAGE = 2000;
+
+/**
+ * Every ledger entry the filters match, oldest eligible first. Money totals and pay runs must not stop at a row
+ * cap, so this reads on (by the sort key, not an offset) until the ledger has no more; narrow it with the filters.
+ */
+export async function listAllPayrollLedgerEntries(orgId: string, options: JsonObject = {}) {
+  const pageSize = Math.max(1, Math.min(5000, Math.floor(Number(options.page_size || LEDGER_READ_PAGE))));
+  const entries: ReturnType<typeof ledgerEntryView>[] = [];
+  let after: { eligible_at: string; created_at: string; id: string } | null = null;
+  for (;;) {
+    const { conditions, params } = ledgerConditions(orgId, options);
+    if (after) {
+      conditions.push("(l.eligible_at>? OR (l.eligible_at=? AND (l.created_at>? OR (l.created_at=? AND l.id>?))))");
+      params.push(after.eligible_at, after.eligible_at, after.created_at, after.created_at, after.id);
+    }
+    params.push(pageSize);
+    const page = (await getPayrollDatabase().prepare(`${ledgerSelect()} WHERE ${conditions.join(" AND ")} ORDER BY l.eligible_at ASC, l.created_at ASC, l.id ASC LIMIT ?`)
+      .all(...params)).map(ledgerEntryView);
+    entries.push(...page);
+    const last = page.at(-1);
+    if (page.length < pageSize || !last) return entries;
+    after = { eligible_at: last.eligible_at, created_at: last.created_at, id: last.id };
+  }
+}
+
+/**
+ * Accrued ledger amounts summed in the database, one row per project, kind, subgroup and payee. Project cost
+ * figures (commissions and labor accrued) read these, so they are complete however long the ledger is. Each row
+ * has the shape of a ledger entry plus `entry_count`, the number of entries it stands for.
+ */
+export async function listPayrollProjectAccruals(orgId: string, options: JsonObject = {}) {
+  const conditions = ["organization_id=?", "state='accrued'", "project_id<>''"];
+  const params: SQLInputValue[] = [orgId];
+  if (cleanText(options.project_id)) { conditions.push("project_id=?"); params.push(cleanText(options.project_id)); }
+  return (await getPayrollDatabase().prepare(`SELECT project_id, kind, subgroup, payee_type, payee_id,
+      SUM(amount_cents) AS amount_cents, COUNT(*) AS entry_count
+    FROM payroll_ledger_entries WHERE ${conditions.join(" AND ")}
+    GROUP BY project_id, kind, subgroup, payee_type, payee_id
+    ORDER BY project_id, kind, subgroup, payee_type, payee_id`).all(...params)).map((rowValue) => {
+    const row = asObject(rowValue);
+    return {
+      project_id: cleanText(row.project_id), kind: cleanText(row.kind), subgroup: cleanText(row.subgroup), state: "accrued",
+      payee: { type: cleanText(row.payee_type), id: cleanText(row.payee_id) },
+      amount_cents: Number(row.amount_cents || 0), entry_count: Number(row.entry_count || 0)
+    } as JsonObject;
+  });
 }
 
 function normalizedEarningsPayees(payees: PayrollPayeeRef[]) {
@@ -648,22 +714,48 @@ function batchItemView(rowValue: unknown) {
   };
 }
 
+const BATCH_READ_CHUNK = 500;
+type BatchItemEntry = ReturnType<typeof ledgerEntryView> & { allocation_cents: number };
+type BatchItem = ReturnType<typeof batchItemView> & { entries: BatchItemEntry[] };
+
+/** Items and their ledger entries for many pay runs in two queries per 500 ids, instead of one per run and per item. */
+async function withPayrollBatchItems(orgId: string, batches: ReturnType<typeof batchView>[]) {
+  type Item = BatchItem;
+  const itemsByBatch = new Map<string, Item[]>();
+  const itemsById = new Map<string, Item>();
+  const batchIds = batches.map((batch) => batch.id);
+  for (let start = 0; start < batchIds.length; start += BATCH_READ_CHUNK) {
+    const chunk = batchIds.slice(start, start + BATCH_READ_CHUNK);
+    const rows = await getPayrollDatabase().prepare(`SELECT * FROM payroll_batch_items WHERE organization_id=? AND batch_id IN (${chunk.map(() => "?").join(",")})
+      ORDER BY batch_id, worker_type, payee_name, payee_id`).all(orgId, ...chunk);
+    for (const row of rows) {
+      const item: Item = { ...batchItemView(row), entries: [] };
+      itemsByBatch.set(item.batch_id, [...(itemsByBatch.get(item.batch_id) || []), item]);
+      itemsById.set(item.id, item);
+    }
+  }
+  const itemIds = [...itemsById.keys()];
+  for (let start = 0; start < itemIds.length; start += BATCH_READ_CHUNK) {
+    const chunk = itemIds.slice(start, start + BATCH_READ_CHUNK);
+    const rows = await getPayrollDatabase().prepare(`SELECT l.*, a.applied_cents AS allocation_cents, a.batch_item_id AS allocation_batch_item_id
+      FROM payroll_allocations a JOIN payroll_ledger_entries l ON l.id=a.ledger_entry_id
+      WHERE a.organization_id=? AND a.batch_item_id IN (${chunk.map(() => "?").join(",")})
+      ORDER BY a.batch_item_id, l.eligible_at, l.created_at`).all(orgId, ...chunk);
+    for (const row of rows) {
+      const value = asObject(row);
+      itemsById.get(cleanText(value.allocation_batch_item_id))?.entries.push({ ...ledgerEntryView(value), allocation_cents: Number(value.allocation_cents || 0) });
+    }
+  }
+  return batches.map((batch) => ({ ...batch, items: itemsByBatch.get(batch.id) || [] }));
+}
+
 export async function readPayrollBatch(orgId: string, batchId: string) {
   const row = (await getPayrollDatabase().prepare("SELECT * FROM payroll_batches WHERE organization_id=? AND id=?").get(orgId, batchId));
   if (!row) throw notFound("payroll_batch_not_found", "Payroll batch was not found.");
-  const batch = batchView(row);
-  const items = (await Promise.all((await getPayrollDatabase().prepare("SELECT * FROM payroll_batch_items WHERE organization_id=? AND batch_id=? ORDER BY worker_type, payee_name, payee_id")
-    .all(orgId, batchId)).map(async (itemRow) => {
-      const item = batchItemView(itemRow);
-      const entries = (await getPayrollDatabase().prepare(`SELECT l.*, a.applied_cents AS allocation_cents
-        FROM payroll_allocations a JOIN payroll_ledger_entries l ON l.id=a.ledger_entry_id
-        WHERE a.organization_id=? AND a.batch_item_id=? ORDER BY l.eligible_at, l.created_at`)
-        .all(orgId, item.id)).map((entryRow) => ({ ...ledgerEntryView(entryRow), allocation_cents: Number(asObject(entryRow).allocation_cents || 0) }));
-      return { ...item, entries };
-    })));
-  return { ...batch, items };
+  return (await withPayrollBatchItems(orgId, [batchView(row)]))[0]!;
 }
 
+/** Pay runs, newest pay date first. `headers_only` skips the items and their entries (`items` is then empty) for callers that read totals and dates only. */
 export async function listPayrollBatches(orgId: string, options: JsonObject = {}) {
   const conditions = ["organization_id=?"];
   const params: SQLInputValue[] = [orgId];
@@ -673,8 +765,9 @@ export async function listPayrollBatches(orgId: string, options: JsonObject = {}
   if (cleanText(options.through)) { conditions.push("pay_date<=?"); params.push(cleanText(options.through)); }
   const limit = Math.max(1, Math.min(500, Math.floor(Number(options.limit || 100))));
   params.push(limit, Math.max(0, Math.floor(Number(options.offset || 0))));
-  const rows = (await getPayrollDatabase().prepare(`SELECT * FROM payroll_batches WHERE ${conditions.join(" AND ")} ORDER BY pay_date DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...params));
-  return (await Promise.all(rows.map(async (row) => (await readPayrollBatch(orgId, cleanText(asObject(row).id))))));
+  const batches = (await getPayrollDatabase().prepare(`SELECT * FROM payroll_batches WHERE ${conditions.join(" AND ")} ORDER BY pay_date DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`).all(...params)).map(batchView);
+  if (options.headers_only === true) return batches.map((batch) => ({ ...batch, items: [] as BatchItem[] }));
+  return withPayrollBatchItems(orgId, batches);
 }
 
 export async function readPayrollBatchItem(orgId: string, batchId: string, itemId: string) {

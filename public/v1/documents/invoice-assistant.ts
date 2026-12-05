@@ -1,7 +1,8 @@
 // Generate Invoice as an agentic flow (GP-390, `flow_template/invoice_generate`, docs/architecture/flows.md "Agentic
-// flows", "Document flows that switch"): the agent asks a few questions, the invoice's settings are the invoice form itself
-// (the invoice document's workflow, wfl_invoice, as Finances › Generate invoice draws it, GP-104) in the conversation,
-// the invoice on the other side, then sending or downloading it. It is about the project: the invoice it makes is the
+// flows", "Document flows that switch"): the invoice is a widget of its own on the other side (GP-531): the invoice form
+// itself (the invoice document's workflow, wfl_invoice, as Finances › Generate invoice draws it, GP-104) with its total,
+// Preview, Download and Send, which works without the agent. The agent opens with the project's account and asks what to
+// charge for, with the payments it could bill as replies, and changes the invoice from what the person says. It is about the project: the invoice it makes is the
 // Finances invoice (payments/invoices.ts), whatever it was opened from (Finances, Docs › New, a proposal that turned out
 // to be an invoice, the global assistant).
 //
@@ -94,6 +95,26 @@ export function invoiceInputFromDraft(resolvedParams: JsonObject) {
   };
 }
 
+/**
+ * The project's account in plain values (GP-531): what the opening says and what the agent answers "how much do they owe"
+ * from: the agreement's total, what was paid and what is still owed, and each payment of its schedule.
+ */
+export function accountSummary(resolved: JsonObject) {
+  const account = asObject(asObject(asObject(resolved.scope).params).account);
+  const schedule = (Array.isArray(account.schedule) ? account.schedule : []).map(asObject);
+  return {
+    has_agreement: account.has_contract === true,
+    ...(cleanText(account.contract_title) ? { agreement: cleanText(account.contract_title) } : {}),
+    total: money(account.total_cents), paid: money(account.paid_cents), owed: money(account.balance_cents),
+    payments: schedule.map((row) => ({ name: cleanText(row.label) || "Payment", amount: money(row.amount_cents), paid: money(row.paid_cents), owed: money(row.balance_cents), when: cleanText(row.due_text) }))
+  };
+}
+/** The project's name and customer, as the opening says them. */
+function projectNames(resolved: JsonObject) {
+  const scope = asObject(resolved.scope), project = asObject(scope.project), customer = asObject(scope.customer);
+  return { project: cleanText(project.title || project.project_title || project.name || project.address), customer: cleanText(customer.name || [customer.first_name, customer.last_name].map(cleanText).filter(Boolean).join(" ")) };
+}
+
 /** What the agent reads of a draft: what it bills (and could), its charges, dates, tax, note and the total, in plain values. */
 function summaryOf(resolved: JsonObject, draft: Draft) {
   const params = asObject(asObject(resolved.scope).params), saved = draft.params, account = asObject(params.account), billing = asObject(params.billing);
@@ -108,6 +129,7 @@ function summaryOf(resolved: JsonObject, draft: Draft) {
     notes: cleanText(saved.notes),
     total: money(billing.total_cents), amount_due: money(params.amount_due_cents),
     customer_email: cleanText(asObject(params.customer).email),
+    project_account: accountSummary(resolved),
     ...(draft.invoice_id ? { made: `Already made into invoice ${draft.invoice_number || draft.invoice_id}: invoice_flow_set with new_invoice starts the next one.` } : {})
   };
 }
@@ -161,11 +183,9 @@ export function applyInvoiceChanges(params: JsonObject, resolvedParams: JsonObje
   return { params: next, skipped };
 }
 
-/** The settings and the invoice drawn again after a change (the form in the conversation, the invoice beside it). */
-function showDraft(run: AgentRun, summary: ReturnType<typeof summaryOf>) {
-  // `changed`: the form in the conversation reads the saved draft again (an inline widget hears only a render with `set`).
-  pushWidgetRender(run, { widget: "invoice_settings", inline: true, set: { changed: true } });
-  pushWidgetRender(run, { widget: "invoice_preview", open: true, inline: true, title: "Invoice", rows: [{ label: "Total", value: summary.total }, { label: "Due", value: summary.due_date || "on receipt" }] });
+/** The invoice drawn again after a change: its widget on the other side reads the saved draft again (GP-531). */
+function showDraft(run: AgentRun) {
+  pushWidgetRender(run, { widget: "invoice_settings", open: true });
 }
 
 const read = { effect: "read" as const };
@@ -203,7 +223,7 @@ export const invoiceFlowTools: AgentTool[] = [
     const saved = await invoiceFlowDraft(ctx.orgId, id, { params });
     const summary = summaryOf(saved.resolved as unknown as JsonObject, saved.draft);
     run.changeLog.push("Changed the invoice.");
-    showDraft(run, summary);
+    showDraft(run);
     // What comes next, unless the agent offers its own (agentic_flow_reply_options replaces these).
     replyOptions(run, AFTER_PREVIEW, "Or tell me what to change...");
     return { ok: true, ...summary, ...(skipped.length ? { not_changed: skipped } : {}) };
@@ -214,31 +234,58 @@ export const invoiceFlowInstructions = `## Invoices
 In Generate Invoice (invoice_generate), invoice_flow_read reads the invoice being made and invoice_flow_set changes it; the person can also fill the invoice form themselves. Talk about it in plain words: never ids or JSON.`;
 
 /*
- * The opening (Jack, GP-390): "Let's generate your invoice. First a few questions for you." with the invoice form in the
- * conversation; once they are through it the invoice is shown, then "Anything you want to change, or do you want to send
- * it?" with sending or downloading.
+ * The opening (Jack, GP-531): "Let's generate an invoice for <project>." with what the customer agreed to, paid and still
+ * owes, then "What do you want to charge for?" with the invoice open on the other side and the payments it could bill as
+ * replies (the deposit, the next progress payment, the final payment). A reply picks it on the invoice at once; anything
+ * else goes to the agent, and the person can always fill the invoice themselves.
  */
 const SETTINGS_DONE = "These look right";
 /** What the send widget says as the person once the invoice is made (libraries/flows/agentic-invoice-widgets.js). */
 export const INVOICE_SENT = "I sent the invoice.", INVOICE_DOWNLOADED = "I downloaded the invoice.";
+const ANOTHER = "Make another invoice", SOMETHING_ELSE = "Something else";
 const AFTER_PREVIEW = ["Send it to the customer", "Download it", "Change something"];
-/** The first question: what to bill (the payments the project's agreement has to bill), with the form to answer it in. */
+const AFTER_PICK = ["Send it to the customer", "Show me the invoice", "Add a charge"];
+/** No agreement to bill from: the usual kinds of invoice, which the agent asks the amount of. */
+const KINDS = ["Deposit", "Progress payment", "Final payment"];
+type BillOption = { value: string; label: string; price_cents: number; description: string };
+/** The payments it could bill now (each open one, then everything open), as the replies say them. */
+export function billChoices(resolvedParams: JsonObject) {
+  const options = (Array.isArray(asObject(resolvedParams.account).bill_options) ? asObject(resolvedParams.account).bill_options as unknown[] : []).map(asObject)
+    .map((option): BillOption => ({ value: cleanText(option.value), label: cleanText(option.label) || "Payment", price_cents: cents(option.price_cents), description: cleanText(option.description) }))
+    .filter((option) => option.value && option.description !== "Paid");
+  return options.map((option) => ({ ...option, reply: `${option.label} (${money(option.price_cents)})`.slice(0, 60) }));
+}
+/** What the opening says of the project: its name and customer, the agreement, what was paid and what is still owed. */
+export function projectLine(resolved: JsonObject) {
+  const names = projectNames(resolved), account = accountSummary(resolved);
+  const params = asObject(asObject(resolved.scope).params);
+  const open = billChoices(params).filter((option) => option.value !== "balance");
+  const who = names.project ? ` for ${names.project}${names.customer && names.customer !== names.project ? ` (${names.customer})` : ""}` : "";
+  if (!account.has_agreement) return `Let's generate an invoice${who}. There's no signed agreement or payment schedule on it yet, so the invoice bills the charges you add.`;
+  if (!account.payments.length) return `Let's generate an invoice${who}. The signed agreement${account.agreement ? `, ${account.agreement},` : ""} is ${account.total}, with no payment schedule yet.`;
+  const next = open[0] ? ` Next up is the ${open[0].label.toLowerCase()}, ${money(open[0].price_cents)}${open[0].description ? ` (${open[0].description.toLowerCase()})` : ""}.` : " Everything on it is paid.";
+  return `Let's generate an invoice${who}. The agreement is ${account.total}: ${account.paid} paid so far and ${account.owed} still owed.${next}`;
+}
+/** The question: what to charge for, with the invoice on the other side and the payments it could bill as replies. */
 async function firstQuestion(ctx: PlatformAuthContext, projectId: string, fresh = false) {
   const result = await invoiceFlowDraft(ctx.orgId, projectId, fresh ? { fresh: true } : {}).catch(() => null);
-  const account = asObject(asObject(asObject(asObject(result?.resolved).scope).params).account);
-  const options = Array.isArray(account.bill_options) ? account.bill_options : [];
-  return { content: options.length ? "What are we billing for? Pick it in the invoice details, with the dates and sales tax, or just tell me." : "What are we charging for? Add the charges in the invoice details, with the dates and sales tax, or just tell me.",
-    widgets: ["invoice_settings"], suggested_replies: [SETTINGS_DONE], composer_placeholder: "Or tell me what to bill..." };
+  const params = asObject(asObject(asObject(result?.resolved).scope).params);
+  const choices = billChoices(params);
+  const replies = choices.length ? [...choices.filter((option) => option.value !== "balance").slice(0, 3), ...choices.filter((option) => option.value === "balance")].slice(0, 3).map((option) => option.reply) : KINDS;
+  return { content: "What do you want to charge for? Pick it on the invoice, or tell me.", widgets: ["invoice_settings"],
+    suggested_replies: [...replies, SOMETHING_ELSE].slice(0, 4), composer_placeholder: "Or tell me what to charge for...", resolved: asObject(result?.resolved) };
 }
+const line = ({ resolved: _resolved, ...question }: Awaited<ReturnType<typeof firstQuestion>>) => question;
 registerAgenticOpening(INVOICE_FLOW_ID, async (ctx, subject, lines) => {
   if (!cleanText(subject.project_id)) return lines;
-  return [{ content: "Let's generate your invoice. First, a few questions for you." }, await firstQuestion(ctx, cleanText(subject.project_id))];
+  const question = await firstQuestion(ctx, cleanText(subject.project_id));
+  return [{ content: projectLine(question.resolved) }, line(question)];
 });
 /** Opened again after an invoice was made (Finances › Generate invoice again): the next invoice, on a new draft. */
 registerAgenticReopen(INVOICE_FLOW_ID, async (ctx, { record }) => {
   if (!record || record.startsWith("~") || !(await storedDraft(ctx.orgId, record).catch(() => null))?.invoice_id) return null;
   const question = await firstQuestion(ctx, record, true);
-  return { ...question, content: `Let's generate another invoice. ${question.content}` };
+  return { ...line(question), content: `Let's generate another invoice. ${question.content}` };
 });
 /** The send or download widget made the invoice (it says so as the person): done, and what they can do next. */
 registerAgenticFollowUps(INVOICE_FLOW_ID, async (run, said) => {
@@ -247,7 +294,7 @@ registerAgenticFollowUps(INVOICE_FLOW_ID, async (run, said) => {
   const ctx = auth(run), id = projectOf(run, {});
   const draft = id ? await storedDraft(ctx.orgId, id).catch(() => null) : null;
   const name = cleanText(draft?.invoice_number) ? `Invoice ${cleanText(draft?.invoice_number)}` : "The invoice";
-  replyOptions(run, ["Make another invoice"], "Or tell me what else to do...");
+  replyOptions(run, [ANOTHER], "Or tell me what else to do...");
   return { content: made === "sent" ? `Done: ${name} is on its way to the customer. It's in Finances with its payment status.` : `Done: ${name} is made and its PDF downloaded. It's in Finances, where you can email it any time.` };
 });
 /** The project's invoices and its account, every turn: what the agent needs to know before asking. */
@@ -268,44 +315,57 @@ registerAgenticPresets(INVOICE_FLOW_ID, async (run, said) => {
   const words = said.toLowerCase();
   const ctx = auth(run), id = projectOf(run, {});
   if (!id) return null;
+  // A payment it could bill, from the replies (GP-531): on the invoice at once. A long message is the agent's.
+  if (words.length > 80) return null;
+  const current = await invoiceFlowDraft(ctx.orgId, id);
+  const resolvedParams = asObject(asObject(current.resolved.scope).params);
+  const choice = billChoices(resolvedParams).find((option) => option.reply.toLowerCase() === words || option.label.toLowerCase() === words);
+  if (choice && !current.draft.invoice_id) {
+    const { params } = applyInvoiceChanges(current.draft.params, resolvedParams, { bill: choice.value });
+    const saved = await invoiceFlowDraft(ctx.orgId, id, { params });
+    const summary = summaryOf(saved.resolved as unknown as JsonObject, saved.draft);
+    run.changeLog.push("Changed the invoice.");
+    showDraft(run);
+    replyOptions(run, AFTER_PICK, "Or tell me what to change...");
+    return { content: `Done: the invoice bills the ${choice.label.toLowerCase()}, ${money(choice.price_cents)}, for a total of ${summary.total}. Anything to add, or shall we send it?` };
+  }
+  if ([SOMETHING_ELSE.toLowerCase(), "add a charge"].includes(words)) {
+    showDraft(run);
+    replyOptions(run, [], "Say what it's for and how much...");
+    return { content: "What's the charge for, and how much? Tell me, or add a row under Charges on the invoice." };
+  }
   if (words === SETTINGS_DONE.toLowerCase() || words === "looks good" || words === "show me the invoice") {
-    const result = await invoiceFlowDraft(ctx.orgId, id);
-    const summary = summaryOf(result.resolved as unknown as JsonObject, result.draft);
-    const input = invoiceInputFromDraft(asObject(asObject(result.resolved.scope).params));
+    const summary = summaryOf(current.resolved as unknown as JsonObject, current.draft);
+    const input = invoiceInputFromDraft(resolvedParams);
     if (!input.line_items.length) {
-      pushWidgetRender(run, { widget: "invoice_settings", inline: true });
-      replyOptions(run, [], "Or tell me what to bill...");
+      showDraft(run);
+      replyOptions(run, [], "Or tell me what to charge for...");
       return { content: "There's nothing on it yet. Pick what to bill, or add a charge, or tell me what it's for." };
     }
-    showDraft(run, summary);
+    pushWidgetRender(run, { widget: "invoice_preview", open: true });
     replyOptions(run, AFTER_PREVIEW, "Or tell me what to change...");
-    return { content: `Great, here's the invoice: ${summary.total}. Anything you want to change, or do you want to send it?` };
+    return { content: `Here's the invoice: ${summary.total}. Anything you want to change, or do you want to send it?` };
   }
-  if (["send it to the customer", "send it", "let's send it", "looks good, send it"].includes(words)) {
-    pushWidgetRender(run, { widget: "invoice_send", open: true, inline: true });
+  if (["send it to the customer", "send it", "let's send it", "looks good, send it", "send it instead"].includes(words)) {
+    pushWidgetRender(run, { widget: "invoice_settings", open: true, set: { mode: "send" } });
     replyOptions(run, ["Download it instead", "Change something"], "Or tell me what to change first...");
-    return { content: "Here's the email: check who it goes to and the message, then press Send. That makes the invoice and emails it." };
+    return { content: "Check who it goes to and the message under the invoice, then press Send. That makes the invoice and emails it." };
   }
   if (["download it", "download it instead", "just download it", "print it"].includes(words)) {
-    pushWidgetRender(run, { widget: "invoice_send", open: true, inline: true, set: { mode: "download" } });
+    pushWidgetRender(run, { widget: "invoice_settings", open: true, set: { mode: "download" } });
     replyOptions(run, ["Send it instead", "Change something"], "Or tell me what to change first...");
-    return { content: "Press Download to make the invoice and save its PDF." };
+    return { content: "Press Download under the invoice to make it and save its PDF." };
   }
-  if (words === "send it instead") {
-    pushWidgetRender(run, { widget: "invoice_send", open: true, inline: true });
-    replyOptions(run, ["Download it instead", "Change something"], "Or tell me what to change first...");
-    return { content: "Here's the email: check who it goes to and the message, then press Send." };
-  }
-  if (words === "make another invoice") {
+  if (words === ANOTHER.toLowerCase()) {
     const question = await firstQuestion(ctx, id, true);
-    pushWidgetRender(run, { widget: "invoice_settings", inline: true });
+    showDraft(run);
     replyOptions(run, question.suggested_replies, question.composer_placeholder);
     return { content: `Let's do the next one. ${question.content}` };
   }
   if (words === "change something") {
-    pushWidgetRender(run, { widget: "invoice_settings", inline: true });
-    replyOptions(run, [SETTINGS_DONE], "Tell me what to change...");
-    return { content: "Change it in the invoice details, or tell me what to change." };
+    showDraft(run);
+    replyOptions(run, AFTER_PICK.slice(1), "Tell me what to change...");
+    return { content: "Change it on the invoice, or tell me what to change." };
   }
   return null;
 });

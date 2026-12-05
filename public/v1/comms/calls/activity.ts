@@ -1,5 +1,7 @@
 import { commsMessageView } from "../service.js";
-import { listCalls, readCall, database, object, text, type CustomerCall, type Json } from "./storage.js";
+import type { SQLInputValue } from "node:sqlite";
+import { incomingWorkflowSql } from "../../messaging/communications_storage.js";
+import { listCalls, readCall, callRow, database, object, text, type CustomerCall, type Json } from "./storage.js";
 
 // People read a call's outcome as words, never as its stored key (FM-555).
 const dispositionLabels:Record<string,string>={answered:"Answered",voicemail:"Left voicemail",no_answer:"No answer",busy:"Busy",wrong_number:"Wrong number",
@@ -40,10 +42,26 @@ export async function unreadSince(orgId:string,userId:string,kind:string,sourceI
   const marker=object((await database().prepare("SELECT read_at FROM customer_communication_read_markers WHERE organization_id=? AND user_id=? AND kind=? AND source_id=?").get(orgId,userId,kind,sourceId)));
   return inboundAt>text(marker.read_at);
 }
+/**
+ * One page of calls for the organization inbox, newest first. Branch, workflow status and snooze are applied in
+ * the query before the limit; `before_at` + `before_id` continue after the previous page's last row.
+ */
 export async function callInbox(orgId:string,filters:Json={}){
-  return (await Promise.all((await listCalls(orgId,filters)).calls.map(async call=>{
+  const flow=incomingWorkflowSql("(CASE WHEN c.direction='inbound' THEN c.created_at ELSE '' END)","(CASE WHEN c.wrap_up_state='saved' THEN 'closed' ELSE 'open' END)");
+  const clauses=["c.organization_id=?","c.mode<>'diagnostic'"],values:SQLInputValue[]=[orgId];
+  if(text(filters.branch_id)){clauses.push("c.branch_id=?");values.push(text(filters.branch_id));}
+  if(text(filters.before_at)&&text(filters.before_id)){clauses.push("(c.created_at<? OR (c.created_at=? AND c.id<?))");values.push(text(filters.before_at),text(filters.before_at),text(filters.before_id));}
+  if(text(filters.status)){clauses.push(`${flow.status}=?`);values.push(text(filters.status));}
+  const now=text(filters.now)||new Date().toISOString();
+  if(filters.snoozed===true){clauses.push(`${flow.snoozedUntil}>?`);values.push(now);}
+  else if(filters.snoozed===false){clauses.push(`(${flow.snoozedUntil}='' OR ${flow.snoozedUntil}<=?)`);values.push(now);}
+  const limit=Math.max(1,Math.min(251,Number(filters.limit)||50));
+  const calls=(await database().prepare(`SELECT c.* FROM customer_calls c
+    LEFT JOIN customer_communication_workflow w ON w.organization_id=c.organization_id AND w.kind='call' AND w.source_id=c.id
+    WHERE ${clauses.join(" AND ")} ORDER BY c.created_at DESC,c.id DESC LIMIT ?`).all(...values,limit)).map(callRow) as CustomerCall[];
+  return Promise.all(calls.map(async call=>{
     const flow=(await incomingWorkflow(orgId,"call",call.id,call.direction==='inbound'?call.created_at:'',text(filters.user_id)));
     return {id:call.id,channel:"call",subject:text(call.metadata.purpose)||"Customer call",project_id:call.project_id,project_title:"",contact_name:call.customer_name,
       contact_address:call.customer_number,last_message:callActivity(call),last_message_at:call.created_at,...flow};
-  }))).filter(row=>!text(filters.status)||row.status===filters.status);
+  }));
 }

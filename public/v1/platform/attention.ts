@@ -1,3 +1,4 @@
+import { publishAttentionChanged } from "./shell_events.js";
 /**
  * Org-wide "attention" banner platform.
  *
@@ -344,6 +345,7 @@ export async function registerAttentionRoutes(app: FastifyInstance) {
     const entryId = cleanText((request.params as JsonObject).entryId);
     if (!entryId) throw badRequest("invalid_attention_entry", "An attention entry id is required.");
     const state = await setUserAttentionState(orgId, ctx.userId, entryId, objectBodySchema.parse(request.body ?? {}));
+    await publishAttentionChanged(orgId, [ctx.userId]);
     return { ok: true, state };
   });
 
@@ -356,6 +358,7 @@ export async function registerAttentionRoutes(app: FastifyInstance) {
       data: entry,
       metadata: { kind: "attention_banner", source: entry.source }
     }, { replace: true });
+    await publishAttentionChanged(orgId);
     reply.code(201);
     return { ok: true, entry, document: saved };
   });
@@ -373,6 +376,7 @@ export async function registerAttentionRoutes(app: FastifyInstance) {
       data: entry,
       metadata: existing.metadata
     }, { replace: true });
+    await publishAttentionChanged(orgId);
     return { ok: true, entry, document: saved };
   });
 
@@ -381,6 +385,7 @@ export async function registerAttentionRoutes(app: FastifyInstance) {
     await requirePlatformAuth(request, { orgId, csrf: true, permission: ATTENTION_WRITE_PERMISSION });
     const bannerId = cleanText((request.params as JsonObject).bannerId);
     await deleteDocument(orgId, ATTENTION_COLLECTION, bannerId);
+    await publishAttentionChanged(orgId);
     return { ok: true, deleted: bannerId };
   });
 }

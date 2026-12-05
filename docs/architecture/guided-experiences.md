@@ -1347,8 +1347,28 @@ off by default, running `feedback.requestReview.v1` (one request per project): `
 `platform_feedback_after_crew_closeout` (`crew.checklist.completed`). The chosen one is stored switched on, the others
 are left as their defaults; "only when I ask" leaves all three off. The settings' `delivery.trigger` (Settings ›
 Feedback) is read back from those rules and saving it switches them the same way; the engine has no feedback code of
-its own. Messages, the survey and more review destinations stay in Settings › Feedback. Run
-`tests/feedback-api.test.ts` for changes here.
+its own. Messages, the survey and more review destinations stay in Settings › Feedback.
+
+**The agentic feedback setup** (Jack, GP-517). `feedback.setup` names the launch point `feedback.setup`
+([flows](flows.md), "Launch points"); its other candidate, and the platform default (config
+`flow_launch_default/feedback.setup`), is the agentic flow `flow_template/feedback_setup`: the assistant on the left,
+asking the same questions in a conversation with the likely answers as suggested replies, and understanding anything
+else the person says. It saves as it goes with the assistant's feedback tools (`feedback/assistant.ts`, the
+assistant's everywhere): `feedback_read`, `feedback_timing_set` (a timing, or a **schedule** in the person's words:
+"on the 2nd of every month", "three days after the job"), `feedback_settings_save` (channels, every message, the
+survey, who is offered a public review and the minimum rating), `feedback_review_pages_find` and
+`feedback_review_page_add`, `feedback_request_send` and `feedback_results`. A schedule is the organization's own rule
+`feedback_scheduled_requests`, a cron that runs `feedback.requestFinished.v1` (every customer whose work finished, or
+final payment came in, or crew closed out, within a window of days, asked once). `feedback_review_pages_find` looks for
+the company's review pages by its name and address (Settings › Company, or what the person says; never a name alone):
+its Google Business profile from Google Places (the legacy Find Place and Details API; the review link is
+`search.google.com/local/writereview?placeid=…`) and its pages on Yelp, Facebook, BBB, Angi, Houzz, Nextdoor and
+Trustpilot from an OpenAI web search (`feedback/review-search.ts`, kept ten minutes). Its widgets are the source
+`feedback` (`libraries/flows/agentic-feedback-widgets.js`): `review_pages` (what it found, each with Use this, which
+saves it through `feedback.review_destination.save`, a field for their own link, and None of these are mine) and
+`summary` (Feedback as it stands, drawn again after every change, with Looks good). The conversation's context is the
+settings and whether a search is possible (`registerAgenticContext`). Anything it saves marks the guided setup done.
+Run `tests/feedback-api.test.ts` for changes here.
 
 ## Equipment setup
 

@@ -343,6 +343,10 @@ export const patchReceiptSchema = jsonObjectSchema.extend({
   metadata: jsonObjectSchema.optional()
 }).passthrough();
 
+export const assignReceiptProjectSchema = z.object({
+  project_id: z.string().trim().min(1).max(200)
+}).strict();
+
 export const applyReceiptSchema = patchReceiptSchema.extend({
   target_keys: z.array(z.string().trim().min(1).max(400)).min(1),
   accepted_suggestion: z.boolean().optional(),

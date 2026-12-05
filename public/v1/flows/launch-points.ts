@@ -26,6 +26,7 @@ export const LAUNCH_POINTS: readonly LaunchPoint[] = [
   { id: "documents.new_proposal", label: "New proposal", description: "Documents › New › Proposal: how a new proposal is built.", candidates_from: ["caller", "organization_flows"] },
   { id: "documents.setup", label: "Set up documents", description: "Set up documents: the first New document. The guided setup, or a flow that sets documents up.", candidates_from: ["caller", "organization_flows"] },
   { id: "appointments.setup", label: "Set up appointments", description: "Set up appointments: Scheduling's first visit or first New appointment. The guided setup, or a flow that sets appointments up.", candidates_from: ["caller", "organization_flows"] },
+  { id: "feedback.setup", label: "Set up customer feedback", description: "Set up customer feedback: adding the Feedback app, or its first visit. The guided setup, or the agent that sets feedback up with you (GP-517).", candidates_from: ["caller", "organization_flows"] },
   { id: "leads.setup", label: "Set up new leads", description: "Set up new leads: the CRM's first visit (or Automations'). The guided setup, or a flow that sets the CRM's new leads up.", candidates_from: ["caller", "organization_flows"] }
 ];
 /** A flow's own point (`flow:<flow id>`): wherever that flow is opened. */

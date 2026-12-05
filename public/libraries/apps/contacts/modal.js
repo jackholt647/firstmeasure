@@ -128,7 +128,7 @@
     return {install,open:show,close};
   })());
   let contactWindow = null;
-  let contactShell=null,contactPanes=null,contactTrays=null,contactCamera=null;
+  let contactShell=null,contactPanes=null,contactTrays=null,contactCamera=null,contactTodoTray=null;
   let saveTimer=null, savePromise=null, revision=0, savedRevision=0;
   let draftMedia=[];
 
@@ -590,6 +590,29 @@
     for(const view of extraViews.values())attachExtraView(view);
     const header=element.querySelector('.fm-contact-window-header');
     contactTrays=window.FirstMateWindowShell.trayHost({container:element.querySelector('.fm-contact-content'),header,getContext:()=>({contact:state.contact,orgId:orgId()})});
+    // Notes (GP-523): the contact's own notes, the project window's Notes workspace on the contact's thread. Shown
+    // unless the person hides it under "Top right" in the window view editor; the trays reset when the contact changes.
+    contactTrays.register({id:'notes',label:'Notes',icon:'fas fa-note-sticky',available:contactNotesAvailable,
+      mount:(node)=>{
+        if(!state.stored||!cleanText(state.contact?.id))return trayAfterSave(node,'notes_after_save','Notes can be added once the contact is saved.');
+        return window.Portal.ProjectNotes.mount(trayBody(node),{contact:{id:cleanText(state.contact.id)}});
+      }});
+    // To Do and History (GP-533): the contact's to-dos (its own and its projects') and its history (its own changes, its
+    // notes and its projects' activity), the project window's To Do and Activity trays for a contact. Shown unless hidden.
+    contactTrays.register({id:'todo',label:'To Do',icon:'fas fa-list-check',available:contactTodoAvailable,
+      mount:(node)=>{
+        if(!state.stored||!cleanText(state.contact?.id))return trayAfterSave(node,'todo_after_save','To-dos can be added once the contact is saved.');
+        const body=trayBody(node);body.style.padding='12px';body.style.boxSizing='border-box';
+        contactTodoTray={node:body,controller:window.PlatformActionItems.renderTodayList(body,contactTodoOptions())};
+        const tray=contactTodoTray;
+        return {destroy(){tray.controller?.destroy?.();if(contactTodoTray===tray)contactTodoTray=null;}};
+      }});
+    contactTrays.register({id:'activity',label:'History',icon:'fas fa-clock-rotate-left',available:contactHistoryAvailable,
+      mount:(node)=>{
+        if(!state.stored||!cleanText(state.contact?.id))return trayAfterSave(node,'history_after_save','History starts once the contact is saved.');
+        return window.FirstMateProjectTrays.mountContactActivity(trayBody(node),{orgId:orgId(),contactId:cleanText(state.contact.id),
+          projectTitle:id=>{const project=(state.projects||[]).find(item=>projectId(item)===id);return project?projectTitle(project):'';}});
+      }});
     // The Agent (GP-339): off until the person turns it on under "Top right" in the window view editor. It is the
     // person's assistant with this contact as where they are (ui_context surface 'contact', contactId).
     contactTrays.register({id:'agent',label:'Agent',icon:'fas fa-wand-magic-sparkles',available:contactAgentAvailable,
@@ -599,6 +622,19 @@
     contactShell=window.FirstMateWindowShell.mount({element,header,identity:element.querySelector('.fm-contact-window-identity'),tabs:element.querySelector('.fm-contact-tabs'),sidebar:element.querySelector('.fm-contact-left'),panes:contactPanes,trays:contactTrays,headerRows:2,
       // The title opens and closes the details column, as the project window's title does its details tray (GP-152).
       sidebarToggle:{open:detailsStartOpen(),onChange:rememberDetailsOpen}});
+  }
+  /** A tray's content fills an element of its own: the tray panel's display stays the host's, which hides it. */
+  function trayBody(node){
+    const body=document.createElement('div');
+    body.style.cssText='height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden';
+    node.append(body);
+    return body;
+  }
+  /** A tray opened on a contact that is not saved yet says what it waits for. */
+  function trayAfterSave(node,key,words){
+    const body=trayBody(node);body.style.cssText='padding:16px;color:#667085;font-size:13px';
+    body.textContent=globalThis.PlatformLanguage?.text?.('contacts',key,words) ?? words;
+    return null;
   }
   /** The tabs' selected state. On a phone Details is selected in place of the open view. */
   function syncContactTabs(){
@@ -1168,8 +1204,13 @@
     }
     section.hidden = false;
     destroyTodoController();
-    state.todoController = window.PlatformActionItems.renderTodayList(mount, {
-      orgId: oid,
+    state.todoController = window.PlatformActionItems.renderTodayList(mount, contactTodoOptions());
+  }
+  /** The contact's to-do list: its own to-dos and its linked projects' (the left column's list and the To Do tray). */
+  function contactTodoOptions(){
+    const contactId = firstText(state.contact?.id, state.contact?.contact_id);
+    return {
+      orgId: orgId(),
       userId: firstText(cfg.userId, window.__APP?.userId, window.Portal?.currentUser?.id),
       contactId,
       contactName: firstText(state.contact?.name),
@@ -1184,7 +1225,14 @@
       showFuture: true,
       showProjectContext: true,
       query: { includeAll: true, includeFuture: true }
-    });
+    };
+  }
+  /** An open To Do tray follows the contact's projects as they load. */
+  function remountTodoTray(){
+    const tray = contactTodoTray;
+    if (!tray || !state.open) return;
+    tray.controller?.destroy?.();
+    tray.controller = window.PlatformActionItems.renderTodayList(tray.node, contactTodoOptions());
   }
   function projectStageLabel(project = {}){
     const projection = project.work_projection && typeof project.work_projection === 'object' ? project.work_projection : {};
@@ -1284,7 +1332,7 @@
   function renderProfile(){
     const mount=$('#fmContactProfile');if(!mount)return;
     const id=state.contact.profile_media_id || state.contact.custom_field_values?.profile_photo?.media_id;
-    mount.innerHTML=`<div class="fm-contact-photo-wrap"><button type="button" class="fm-contact-photo-tile" id="fmContactPhotoEdit" aria-label="${id?'Edit profile photo':'Upload profile photo'}">${id?`<img src="${escapeHtml(window.PlatformAPI.media.fileUrl(orgId(),id))}" alt="Contact profile photo">`:'<i class="fas fa-camera"></i><span>Upload</span>'}</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden id="fmContactPhotoUpload">${id?'<button class="fm-contact-photo-remove" type="button" id="fmContactPhotoRemove" aria-label="Remove profile photo" title="Remove photo"><i class="fas fa-trash-can"></i></button>':''}</div>`;
+    mount.innerHTML=`<div class="fm-contact-photo-wrap"><button type="button" class="fm-contact-photo-tile" id="fmContactPhotoEdit" aria-label="${id?'Edit profile photo':'Upload profile photo'}">${id?`<img src="${escapeHtml(window.PlatformAPI.media.thumbnailUrl(orgId(),id,320))}" alt="Contact profile photo">`:'<i class="fas fa-camera"></i><span>Upload</span>'}</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden id="fmContactPhotoUpload">${id?'<button class="fm-contact-photo-remove" type="button" id="fmContactPhotoRemove" aria-label="Remove profile photo" title="Remove photo"><i class="fas fa-trash-can"></i></button>':''}</div>`;
     const wrap=mount.firstElementChild;if(id){wrap.setAttribute('data-offline-record',id);wrap.setAttribute('data-offline-compact','');markWaiting(mount);}
     $('#fmContactPhotoEdit').addEventListener('click',()=>id?editProfilePhoto(id):$('#fmContactPhotoUpload').click());
     $('#fmContactPhotoUpload')?.addEventListener('change',event=>uploadContactFiles(event.target.files,true));
@@ -1377,7 +1425,10 @@
           const icon=[...(button?.querySelector('i')?.classList||[])].find((name)=>name.startsWith('fa-')&&name!=='fa-solid')||'';
           return {appId:contactViewAppId(tab),tabId:tab,label:cleanText(button?.querySelector('.pv-tab-label')?.textContent)||tab,icon,pinned:contactViewPinned(tab),defaultPinned:true,offered:false,active:state.paneIds.includes(tab)};
         }),
-        header:()=>contactAgentOffered()?[{id:'agent',label:'Agent',icon:'fa-wand-magic-sparkles',shown:contactAgentShown(),defaultShown:false}]:[],
+        header:()=>[...(contactNotesOffered()?[{id:'notes',label:'Notes',icon:'fa-note-sticky',shown:contactNotesShown(),defaultShown:true}]:[]),
+          ...(contactTodoOffered()?[{id:'todo',label:'To Do',icon:'fa-list-check',shown:contactTodoShown(),defaultShown:true}]:[]),
+          ...(contactHistoryOffered()?[{id:'activity',label:'History',icon:'fa-clock-rotate-left',shown:contactHistoryShown(),defaultShown:true}]:[]),
+          ...(contactAgentOffered()?[{id:'agent',label:'Agent',icon:'fa-wand-magic-sparkles',shown:contactAgentShown(),defaultShown:false}]:[])],
         onOpenApp:(app)=>showContactTab(app.tabId),
         onChange:()=>{syncContactViews();contactTrays?.refresh();},
         onToggle:(open)=>{
@@ -1402,6 +1453,15 @@
   const contactAgentOffered=()=>window.Portal?.can?.('apps.assistant')!==false&&typeof window.PlatformAssistant?.mountSurface==='function';
   const contactAgentShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','agent',false)===true;
   const contactAgentAvailable=()=>contactAgentOffered()&&contactAgentShown();
+  const contactNotesOffered=()=>window.Portal?.can?.('channels.project_notes')!==false&&typeof window.Portal?.ProjectNotes?.mount==='function'&&!!window.ChannelsAPI;
+  const contactNotesShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','notes',true)!==false;
+  const contactNotesAvailable=()=>contactNotesOffered()&&contactNotesShown();
+  const contactTodoOffered=()=>window.Portal?.util?.hasPerm?.('view_projects')===true&&typeof window.PlatformActionItems?.renderTodayList==='function';
+  const contactTodoShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','todo',true)!==false;
+  const contactTodoAvailable=()=>contactTodoOffered()&&contactTodoShown();
+  const contactHistoryOffered=()=>typeof window.FirstMateProjectTrays?.mountContactActivity==='function'&&typeof window.PlatformAPI?.contacts?.activity==='function';
+  const contactHistoryShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','activity',true)!==false;
+  const contactHistoryAvailable=()=>contactHistoryOffered()&&contactHistoryShown();
   function contactAgentContext(){
     const contact=state.contact||{},id=cleanText(contact.id),name=cleanText(contact.name||[contact.first_name,contact.last_name].map(cleanText).filter(Boolean).join(' '));
     return {...(window.Portal?.assistantContext?.read?.()||{}),surface:'contact',...(id?{contactId:id}:{}),...(name?{contactName:name.slice(0,200)}:{})};
@@ -1562,7 +1622,7 @@
     renderProjects();
     // The project list feeds the to-do scope (project to-dos union contact
     // to-dos), so remount once the linked projects are known.
-    if (state.open) mountContactTodos();
+    if (state.open) { mountContactTodos(); remountTodoTray(); }
   }
   async function openProject(project){
     const contact = readContactInputs();

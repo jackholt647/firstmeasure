@@ -498,10 +498,12 @@ export async function templateContext(orgId: string, batch: JsonObject, definiti
   if (range && definition.rows === "earning") {
     // The ledger for the dates, as the earnings report always read it: by eligible day, forecasts only when asked for.
     const projected = range.include_projected === true || definition.include_projected === true;
-    const entries = await (await import("./storage.js")).listPayrollLedgerEntries(orgId, { limit: 5000 });
-    ctx.entries = entries.filter((entry) => cleanText(entry.eligible_at).slice(0, 10) >= range.from && cleanText(entry.eligible_at).slice(0, 10) <= range.through
-      && (projected || cleanText(entry.state) !== "projected") && (!range.scope || range.scope.visible(asObject(entry.payee))));
-    if (entries.length >= 5000) ctx.warnings!.push("Only the first 5,000 earnings of the ledger were read.");
+    // The database applies the dates and the forecast switch, and the read has no row cap: a recent period exports in
+    // full however long the ledger is.
+    const entries = await (await import("./storage.js")).listAllPayrollLedgerEntries(orgId, {
+      eligible_day_from: range.from, eligible_day_through: range.through, ...(projected ? {} : { exclude_projected: true })
+    });
+    ctx.entries = entries.filter((entry) => !range.scope || range.scope.visible(asObject(entry.payee)));
   }
   if (range && definition.rows === "reimbursement") {
     const receipts = await listDocuments(orgId, "payment_receipts");

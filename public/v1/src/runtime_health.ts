@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { hostname } from "node:os";
 
 import { env } from "./config/env.js";
-import { isFirstMeasurePostgresEnabled, postgresLastAnswerAt, postgresPoolSnapshot, queryPostgres } from "./database/postgres.js";
+import { isFirstMeasurePostgresEnabled, postgresLastAnswerAt, postgresPooledTimeouts, postgresPoolSnapshot, queryPostgres } from "./database/postgres.js";
 import {
   checkProjectArtifactStorage,
   isSpacesArtifactStorageEnabled,
@@ -242,6 +242,10 @@ async function inspect(): Promise<RuntimeReadiness> {
       error = cause instanceof Error ? cause.message : String(cause);
     }
   }
+
+  // Behind a pooler the timeouts are role defaults; say so here if the role was never given them.
+  const pooledTimeouts = postgresPooledTimeouts();
+  if (pooledTimeouts && !pooledTimeouts.ok) warnings.push(`Pooled connections have no ${pooledTimeouts.missing.join(", ")} (docs/scaling/connection-pooler.md).`);
 
   const storage = await probeArtifactStorage();
   if (!storage.ok) {

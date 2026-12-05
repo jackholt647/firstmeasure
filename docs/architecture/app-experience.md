@@ -262,15 +262,20 @@ losing focus folds it away, and a field with a query stays open until the icon
 closes it (`topbar.js`, on `fm:portal-tab:activated`). It is presentation, not a
 setting or a permission; other apps and desktop keep the search bar.
 
-Opening another app slides its panel in (GP-530): one shared half-second
-entrance that `activateTab` (`portal/scripts/core.js`) plays on the panel
-itself, so every portal tab gets it without code of its own. It moves only
-`transform` and `opacity`, never plays on the first paint, a re-render or with
-reduced motion, and the `fm-tabpanel-enter` class (and its transform) leaves
-when it ends. An app that wants another declares it on its manifest entry:
-`presentation: { transition: 'fade' }` or `'none'`; one that draws its own
-styles `#tab_<id>.fm-tabpanel-enter`. Run `tests/portal-tab-transition.test.mjs`
-for changes here.
+Opening another app populates it (GP-530): `activateTab`
+(`portal/scripts/core.js`) fades the panel in and its pieces (title, tools,
+cards, rows, columns) rise into place in a wave from the top left, so every
+portal tab gets the same entrance with no code of its own. The pieces are read
+from the layout once: wrappers with one child are walked through, large blocks
+split again, only what is in view moves. On an app's first open the wave starts
+when the app replaces the host's loader, and what it adds inside for the next
+moment (its data arriving) populates too; a redraw of its whole page does not
+animate again. Only opacity and `translate` move, through Web Animations that
+leave nothing behind; never on the first paint, a re-render, a hidden page or
+with reduced motion. An app that wants another declares it on its manifest
+entry: `presentation: { transition: 'fade' }` (the panel only) or `'none'`
+(then it can draw its own on `fm:portal-tab:activated`). Run
+`tests/portal-tab-transition.test.mjs` for changes here.
 
 The More (⋯) button opens a menu at the top right with every desktop top bar action:
 the assistant, To Do, messages, notifications, the phone and development

@@ -33,7 +33,8 @@ import {
   createAgentAwait,
   createAgentSchedule,
   createAgentThread,
-  listActiveRecurringAgentSchedules,
+  listDueRecurringAgentSchedules,
+  setAgentScheduleNextFire,
   listAgentSchedules,
   listAgentThreads,
   listDueAgentAwaits,
@@ -70,6 +71,7 @@ const MAX_AWAIT_HOURS = 24 * 7;
 const MIN_SCHEDULE_LEAD_MS = 30_000;
 const MAX_SCHEDULE_DAYS = 366;
 const MAX_ACTIVE_SCHEDULES_PER_THREAD = 12;
+const RECURRING_SWEEP_PAGE = 200;
 
 /**
  * First minute strictly after `from` that matches the cron expression in the
@@ -602,10 +604,23 @@ export async function sweepAgentSchedules(now = new Date(), options: { surface?:
   for (const entry of await listDueOnceAgentSchedules(now.toISOString(), 20, options.surface)) {
     if (await claimDueOnceAgentSchedule(cleanText(entry.id), now.toISOString())) queued++;
   }
-  for (const entry of await listActiveRecurringAgentSchedules(200, options.surface)) {
-    const after = cleanText(entry.last_fired_at) || cleanText(entry.created_at);
-    const fireAt = latestCronFire(cleanText(entry.cron), after, now, cleanText(entry.timezone) || undefined);
-    if (fireAt && await claimRecurringAgentScheduleFire(cleanText(entry.id), cleanText(entry.last_fired_at), fireAt)) queued++;
+  // Only the schedules whose stored next fire time has come are read, page after page until none is left, so the
+  // tick neither skips schedules past a row limit nor evaluates every schedule of every organization each minute.
+  let after: { next_fire_at: string; id: string } | undefined;
+  for (;;) {
+    const page = await listDueRecurringAgentSchedules(now.toISOString(), RECURRING_SWEEP_PAGE, options.surface, after);
+    for (const entry of page) {
+      const cron = cleanText(entry.cron), timezone = cleanText(entry.timezone);
+      const since = cleanText(entry.last_fired_at) || cleanText(entry.created_at);
+      const fireAt = latestCronFire(cron, since, now, timezone || undefined);
+      // A cron with no match in the coming year (or an invalid one) is looked at again in a day.
+      const nextFireAt = nextCronFire(cron, timezone, now) || new Date(now.getTime() + 86_400_000).toISOString();
+      if (fireAt) { if (await claimRecurringAgentScheduleFire(cleanText(entry.id), cleanText(entry.last_fired_at), fireAt, nextFireAt)) queued++; }
+      else await setAgentScheduleNextFire(cleanText(entry.id), nextFireAt);
+    }
+    const last = page.at(-1);
+    if (page.length < RECURRING_SWEEP_PAGE || !last) break;
+    after = { next_fire_at: cleanText(last.next_fire_at), id: cleanText(last.id) };
   }
   return queued;
 }

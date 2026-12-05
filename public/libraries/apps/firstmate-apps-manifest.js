@@ -34,7 +34,7 @@
     latestWriteBundle,
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
     versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-    versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
+    versionedBundle('../channels-api/channels-api.js', '20261205-gp533-contact'),
     versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
     versionedBundle('../audio-structure/audio-structure.js', '20260725-checklist-voice-v1'),
     versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
@@ -46,8 +46,8 @@
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
-    versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
-    versionedBundle('../project-trays/project-trays.js', '20261204-gp480-centre')
+    versionedBundle('../project-trays/activity-presenter.js', '20261205-gp533-contact'),
+    versionedBundle('../project-trays/project-trays.js', '20261205-gp533-contact')
   ];
   const fieldApprovalBundles = [
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
@@ -127,7 +127,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261201-gp440'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261201-gp440')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261205-gp533'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261201-gp440')]
     },
     {
       id: 'portal.photos_feed',
@@ -305,7 +305,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261205-gp519c'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261204-gp481')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261205-gp519c'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261205-gp531')]
     },
     {
       id: 'project.request',
@@ -393,7 +393,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261201-gp440'), versionedBundle('comms/phone-tray.js', '20261201-gp440'), versionedBundle('comms/calling-runtime.js', '20261201-gp401-patch'), versionedBundle('comms/phone-modal.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('comms/workspace.js', '20261204-gp474'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261201-gp401-patch')]
+      bundles: [versionedBundle('../comms-api/comms-api.js', '20261204-shared-reads'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'), versionedBundle('comms/communications-ui.js', '20261201-gp440'), versionedBundle('comms/phone-tray.js', '20261201-gp440'), versionedBundle('comms/calling-runtime.js', '20261201-gp401-patch'), versionedBundle('comms/phone-modal.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('comms/workspace.js', '20261204-gp474'), versionedBundle('comms/project-call-tray.js', '20261123-gp155-call-tray'), versionedBundle('comms/project.js', '20261201-gp401-patch')]
     },
     {
       id: 'project.measurements',
@@ -480,7 +480,7 @@
       bundles: [
         versionedBundle('app-studio/styles.js', '20261124-app-studio-2'),
         versionedBundle('app-studio/panels.js', '20261201-gp-405'),
-        versionedBundle('app-studio/studio.js', '20261201-gp-405')
+        versionedBundle('app-studio/studio.js', '20261204-turn-push')
       ]
     },
     {
@@ -514,12 +514,11 @@
       placementWithoutAppsMenu: 'settings',
       fullBleed: true,
       // Its categories are views a person can pin to the left column, each the gallery of that one kind (GP-511).
+      // Receipts and invoices are Financials' (GP-532).
       // Proposals and reports read the organization's terms when they are listed.
       subviews: [
         { id: 'proposals', get label(){ return globalThis.PlatformTerminology?.get?.('proposals.proposals', 'Proposals') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_proposals","Proposals") ?? "Proposals"); }, icon: 'fa-file-signature', route: { documentsKind: 'proposal' } },
-        { id: 'reports', get label(){ return globalThis.PlatformTerminology?.get?.('reports.reports', 'Reports') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_reports","Reports") ?? "Reports"); }, icon: 'fa-file-lines', route: { documentsKind: 'report' } },
-        { id: 'receipts', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_receipts","Receipts") ?? "Receipts"), icon: 'fa-receipt', route: { documentsKind: 'receipt' } },
-        { id: 'invoices', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_invoices","Invoices") ?? "Invoices"), icon: 'fa-file-invoice-dollar', route: { documentsKind: 'invoice' } }
+        { id: 'reports', get label(){ return globalThis.PlatformTerminology?.get?.('reports.reports', 'Reports') || (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_documents_reports","Reports") ?? "Reports"); }, icon: 'fa-file-lines', route: { documentsKind: 'report' } }
       ],
       bundles: [
         versionedBundle('../documents-api/documents-api.js', '20261119-gp69'),
@@ -541,7 +540,7 @@
       bundles: [
         versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261119-gp69'),
-        versionedBundle('invoices/app.js', '20261201-gp404')
+        versionedBundle('invoices/app.js', '20261205-gp531')
       ]
     },
     {
@@ -563,7 +562,9 @@
         versionedBundle('../financials-api/financials-api.js', '20260715-financial-read-model'),
         versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
         versionedBundle('../payments-widgets/payments-widgets.js', '20261120-gp134'),
-        versionedBundle('financials/app.js', '20261204-gp474')
+        versionedBundle('financials/app.js', '20261205-gp532'),
+        // Financials › Invoices mounts the Invoices app (GP-532).
+        versionedBundle('invoices/app.js', '20261205-gp532')
       ]
     },
     {
@@ -608,7 +609,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'chat',
       bundles: [
-        versionedBundle('../comms-api/comms-api.js', '20261111-offline-messages'),
+        versionedBundle('../comms-api/comms-api.js', '20261204-shared-reads'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('comms/communications-ui.js', '20261201-gp440'),
@@ -631,7 +632,7 @@
       order: 44,
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-        versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
+        versionedBundle('../channels-api/channels-api.js', '20261205-gp533-contact'),
         versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
@@ -1072,8 +1073,14 @@
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     money: { moneyView:{ default:'overview', values:['overview','ledger','payments','invoices','recurring','expenses','receipts','take_payment','new_invoice'], history:'push' }, receipt:{ history:'push' } },
     receipts: { receipt:{ history:'push' } },
-    documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report','receipt','invoice'], history:'push' } },
+    documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report'], history:'push' } },
     invoices: { invoicesView:{ default:'outstanding', values:['outstanding','needs_invoicing','history'], history:'push' }, invoice:{ history:'push' }, invoicesStatus:{ history:'replace' } },
+    // GP-532: Financials › Invoices is the Invoices app, its route under Financials (or the view's own tab when placed alone).
+    financials: {
+      invoicesView:{ default:'outstanding', values:['outstanding','needs_invoicing','history'], history:'push', scope:{ tab:'financials', financialView:'invoices' }, scopes:[{ tab:'financials.invoices' }] },
+      invoice:{ history:'push', scope:{ tab:'financials', financialView:'invoices' }, scopes:[{ tab:'financials.invoices' }] },
+      invoicesStatus:{ history:'replace', scope:{ tab:'financials', financialView:'invoices' }, scopes:[{ tab:'financials.invoices' }] }
+    },
     docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' }, documentFolder:{ history:'push' } },
     materials: { materialList:{ history:'push' }, materialSection:{ default:'all', history:'replace' } },
     measurements: { reportView:{ default:'model', history:'push' } },

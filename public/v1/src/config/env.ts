@@ -151,6 +151,13 @@ export const env = {
   firstmeasureDatabaseMode: readDatabaseMode(),
   firstmeasureSqliteBusyTimeoutMs: readNumber("FIRSTMEASURE_SQLITE_BUSY_TIMEOUT_MS", 15_000),
   databaseUrl: process.env.DATABASE_URL ?? "",
+  // A transaction-mode pooler (PgBouncer, a DigitalOcean connection pool) in front of the database
+  // (docs/scaling/connection-pooler.md). When set, the application pool connects here and DATABASE_URL stays the
+  // direct address, used for work that needs a real session: session advisory locks, schema setup, the heartbeat.
+  // Unset (the default), everything uses DATABASE_URL exactly as before.
+  databasePoolUrl: process.env.DATABASE_POOL_URL ?? "",
+  // Direct connections one process may open for session work while a pooler is configured. They close when idle.
+  postgresDirectPoolMax: readNumber("POSTGRES_DIRECT_POOL_MAX", 2),
   databaseAdminUrl: process.env.DATABASE_ADMIN_URL ?? "",
   databaseCaCertPath: process.env.DATABASE_CA_CERT_PATH ?? "",
   // Each clustered web process owns a pool. One connection per process gives

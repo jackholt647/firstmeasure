@@ -1259,11 +1259,15 @@
         rootWindow.Portal.navigation.replace?.({ moneyView:viewForFilter(state.ledgerFilter) }, { source:'project-money-take-payment-close', ownedKeys:['moneyView'] });
       }
     }
-    if (state.modal?.type === 'invoice' && rootWindow.Portal?.navigation?.read?.()?.moneyView === 'new_invoice') {
-      rootWindow.Portal.navigation.replace?.({ moneyView:viewForFilter(state.ledgerFilter) }, { source:'project-money-new-invoice-close', ownedKeys:['moneyView'] });
-    }
+    if (state.modal?.type === 'invoice') clearNewInvoiceRoute();
     state.modal = null;
     renderModal({ force:true });
+  }
+
+  // The route's moneyView=new_invoice opened Generate invoice; closed, it is the ledger's view again (GP-531).
+  function clearNewInvoiceRoute(){
+    if (rootWindow.Portal?.navigation?.read?.()?.moneyView !== 'new_invoice') return;
+    rootWindow.Portal.navigation.replace?.({ moneyView:viewForFilter(state.ledgerFilter) }, { source:'project-money-new-invoice-close', ownedKeys:['moneyView'] });
   }
 
   function modalFrame({ title, icon = '', body, foot = '', size = '', attrs = '' }){
@@ -1394,7 +1398,7 @@
   // (libraries/flows/agentic-invoice-widgets.js, documents/invoice-assistant.ts). It opens over the page; the dialog
   // below opens instead when the assistant is off for the company or the flow player cannot load.
   const INVOICE_FLOW_ID = 'invoice_generate';
-  const AGENTIC_FLOWS_VERSION = '20261201-gp397';
+  const AGENTIC_FLOWS_VERSION = '20261205-gp531';
   function agenticInvoiceOffered(){
     // The assistant's switch as the player reads it (flows/agentic.js): flags not read yet count as on.
     try {
@@ -1421,7 +1425,8 @@
         flowId:INVOICE_FLOW_ID,
         subject:{ project_id:projectId() },
         getContext:() => ({ projectId:projectId() }),
-        onClose:() => { state.agenticInvoice = null; void loadData(); }
+        // GP-531: closed, the route forgets new_invoice first, so the reload behind it never opens it again.
+        onClose:() => { state.agenticInvoice = null; clearNewInvoiceRoute(); void loadData(); }
       });
     } catch (error) {
       console.warn('Generate Invoice could not open; opening the invoice dialog', error);
@@ -3428,7 +3433,8 @@
       if (canManageMoney() && state.modal?.type !== 'take_payment') openModal({ type:'take_payment' });
     } else if (view === 'new_invoice') {
       // GP-60: the global Invoices tab's New invoice opens this project's Generate invoice dialog.
-      if (canManageMoney() && state.modal?.type !== 'invoice' && !moneyMutationBusy()) openModal({ type:'invoice' });
+      // The agentic Generate Invoice leaves state.modal empty: it is open while state.agenticInvoice is (GP-531).
+      if (canManageMoney() && state.modal?.type !== 'invoice' && !state.agenticInvoice && !moneyMutationBusy()) openModal({ type:'invoice' });
     } else if (viewForFilter(state.ledgerFilter) !== (view || 'overview') && !(view === 'ledger' && state.ledgerFilter === 'all')) {
       setLedgerFilter(filterForView(view), { route:false });
       const select = rootNode()?.querySelector('[data-money-ledger-filter]');

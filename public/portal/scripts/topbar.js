@@ -19,8 +19,26 @@
   // Every portal tab polls, and over HTTP/1.1 all of a browser's tabs share six connections to the site:
   // one read at a time, and a tab nobody is looking at asks once a minute (its chime still plays) and
   // catches up when it is shown, so a reload elsewhere is not left waiting for a connection (GP-14).
-  const POLL_MS = 10000, HIDDEN_POLL_MS = 60000;
+  //
+  // The server now says when either list changes (`notifications.changed`, `channels.*` on the page's one
+  // realtime stream), so the page reads then, hidden or not (the chime still plays). What is left on a timer
+  // is a slow read for what no event covers (a notification expiring, a preference changed elsewhere): once
+  // every 60 to 90 s, a different moment in every tab, and only while the page is seen. Without the realtime
+  // client the old 10 s poll stays.
+  const PUSHED = typeof window.PlatformRealtime?.subscribe === 'function';
+  const POLL_MS = PUSHED ? 60000 + Math.floor(Math.random() * 30000) : 10000, HIDDEN_POLL_MS = PUSHED ? 0 : 60000;
   let pollInFlight = null, lastPollAt = 0;
+  // Several events for one change (a notification's bell, sound and toast each become available) are one read.
+  let notificationsDue = 0, notificationsMissed = false;
+  function notificationsChanged(){
+    // A project window's document that nobody sees reads when it is seen again, as its poll did.
+    if (window.Portal?.projectContentOnly && window.PlatformAttention && !window.PlatformAttention.seen) { notificationsMissed = true; return; }
+    if (notificationsDue) return;
+    notificationsDue = setTimeout(() => {
+      notificationsDue = 0;
+      window.PlatformNotifications?.load(orgId(), notificationLoadOptions()).catch(() => null);
+    }, 250);
+  }
   function pollTopbar(){
     if (pollInFlight || (document.hidden && Date.now() - lastPollAt < HIDDEN_POLL_MS)) return;
     lastPollAt = Date.now();
@@ -1138,6 +1156,18 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return true;
   }
 
+  // A message in a contact's own notes (GP-523) opens the contact with its Notes tray.
+  function openContactNotification(item = {}){
+    const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
+    const contactId = String(action.kind || '').trim() === 'open_contact' ? String(action.contact_id || '').trim() : '';
+    const open = window.Portal?.modules?.contacts?.open;
+    if (!contactId || typeof open !== 'function') return false;
+    const show = (contact) => open(contact, { layout:{ tray:'notes' } }).catch(() => open(contact));
+    if (!window.PlatformAPI?.contacts?.get) void show({ id: contactId });
+    else void window.PlatformAPI.contacts.get(orgId(), contactId).then((result) => show(result?.contact || { id: contactId })).catch(() => show({ id: contactId }));
+    return true;
+  }
+
   function openMerchantPortalNotification(item = {}){
     const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
     if (String(action.kind || '').trim() !== 'open_merchant_portal') return false;
@@ -1757,7 +1787,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   async function openNotificationItem(item){
     if (!item) return;
     window.PlatformNotifications?.markSeen(orgId(), item.id, notificationLoadOptions({ reload:true })).catch(() => null);
-    if (openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
+    if (openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
       closeNotificationMenus();
     } else if (notificationOpensProject(item) || (!item.frontend_action?.kind && (item.context?.project_id || item.data?.project_id))) {
       await openNotificationProject(item);
@@ -1947,9 +1977,12 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     window.addEventListener('fm:capabilities:updated', refreshMessagesAccess);
     window.addEventListener('fm:app-flags:updated', refreshMessagesAccess);
     window.PlatformNotifications?.subscribe(renderNotifications);
+    // onResync: events were missed (the stream was away too long), so read both lists once.
     window.PlatformRealtime?.subscribe?.(orgId(), "channels.", event => {
       if (['channels.read.updated','channels.read_state.updated','channels.unreads.changed','channels.message.created','channels.reaction.updated'].includes(event.topic)) loadMessagesInbox().catch(() => null);
-    });
+    }, { onResync: () => { loadMessagesInbox().catch(() => null); } });
+    window.PlatformRealtime?.subscribe?.(orgId(), "notifications.", notificationsChanged, { onResync: notificationsChanged });
+    window.PlatformAttention?.on?.((seen) => { if (seen && notificationsMissed) { notificationsMissed = false; notificationsChanged(); } });
     window.addEventListener('fm:notification:open', async (event) => {
       const id = String(event.detail?.id || '');
       if (!id) return;

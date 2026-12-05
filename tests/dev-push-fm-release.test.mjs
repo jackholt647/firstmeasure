@@ -16,6 +16,7 @@ const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 const SUPERVISOR = '// built server\nconst ROLLING_REPLACE = "v1-rolling-replace";\n';
 const SERVICE = 'firstmeasure-development-web.service';
+const STANDBY = 'firstmeasure-development-web-standby.service';
 
 function release(releases, id, server) {
   const dir = path.join(releases, id);
@@ -26,25 +27,41 @@ function release(releases, id, server) {
 }
 
 // journal: what the primary logs after the Nth SIGHUP ('complete' or 'failed'); restartCode: what `systemctl restart` exits with.
-async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], children = true, restartCode = 0 } = {}) {
+// standby: the role has the standby copy of the API on its own port; each service then answers for the release it was
+// last restarted onto (not for `current`), and `notReady` lists releases a service never becomes ready on.
+async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], children = true, restartCode = 0, standby = false, notReady = {} } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fm500-release-'));
   const root = path.join(tmp, 'opt');
   const releases = path.join(root, 'releases');
   release(releases, A, SUPERVISOR);
   release(releases, B, newServer);
   fs.symlinkSync(path.join(releases, A), path.join(root, 'current'));
-  const server = http.createServer((request, response) => {
-    const id = path.basename(fs.realpathSync(path.join(root, 'current')));
-    response.end(JSON.stringify({ ok: true, release_id: id, data_environment: 'development', outbound_safety: { ok: true, enforced: true } }));
-  });
+  const state = path.join(tmp, 'state');
+  fs.mkdirSync(state);
+  fs.writeFileSync(path.join(state, 'main'), A);
+  fs.writeFileSync(path.join(state, 'standby'), A);
+  const answerFor = which => (request, response) => {
+    const id = standby ? fs.readFileSync(path.join(state, which), 'utf8').trim() : path.basename(fs.realpathSync(path.join(root, 'current')));
+    const ok = !(notReady[which] || []).includes(id);
+    response.end(JSON.stringify({ ok, release_id: id, data_environment: 'development', outbound_safety: { ok: true, enforced: true } }));
+  };
+  const server = http.createServer(answerFor('main'));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const second = http.createServer(answerFor('standby'));
+  await new Promise(resolve => second.listen(0, '127.0.0.1', resolve));
   const proc = path.join(tmp, 'proc');
   fs.mkdirSync(path.join(proc, '77/task/77'), { recursive: true });
   fs.symlinkSync(path.join(releases, A, 'public/v1'), path.join(proc, '77/cwd'));
   fs.writeFileSync(path.join(proc, '77/task/77/children'), children ? '78 79 ' : '');
   fs.writeFileSync(path.join(proc, '77/environ'), ['FIRSTMEASURE_DATA_ENVIRONMENT=development', `V1_PORT=${server.address().port}`, `RELEASE_ID=${A}`].join('\0'));
+  fs.mkdirSync(path.join(proc, '88/task/88'), { recursive: true });
+  fs.symlinkSync(path.join(releases, A, 'public/v1'), path.join(proc, '88/cwd'));
+  fs.writeFileSync(path.join(proc, '88/task/88/children'), '89 ');
+  fs.writeFileSync(path.join(proc, '88/environ'), ['FIRSTMEASURE_DATA_ENVIRONMENT=development', `V1_PORT=${second.address().port}`, `RELEASE_ID=${A}`].join('\0'));
   const config = path.join(tmp, 'role.json');
-  fs.writeFileSync(config, JSON.stringify({ role: 'web', releases_root: releases, services: [SERVICE], reload: ['php8.3-fpm.service'], readiness: 'http' }));
+  fs.writeFileSync(config, JSON.stringify({ role: 'web', releases_root: releases, services: [SERVICE], reload: ['php8.3-fpm.service'], readiness: 'http', ...(standby ? { standby: { service: STANDBY } } : {}) }));
+  const events = path.join(tmp, 'restarts.log');
+  fs.writeFileSync(events, '');
   const bin = path.join(tmp, 'bin');
   fs.mkdirSync(bin);
   const log = path.join(tmp, 'systemctl.log');
@@ -53,9 +70,21 @@ async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], childr
 echo "$*" >> ${JSON.stringify(log)}
 case "$1" in
   is-active) exit 0 ;;
-  show) echo 77 ;;
-  restart) exit ${restartCode} ;;
-  kill|reload) exit 0 ;;
+  show) if [[ "$2" == ${STANDBY} ]]; then echo 88; else echo 77; fi ;;
+  restart)
+    if [[ ${standby ? 1 : 0} == 1 ]]; then
+      # The service now runs the release \`current\` names. Logged with what the OTHER service was running at that moment.
+      if [[ "$2" == ${STANDBY} ]]; then me=standby; other=main; pid=88; else me=main; other=standby; pid=77; fi
+      id="$(basename "$(readlink -f ${JSON.stringify(path.join(root, 'current'))})")"
+      echo "$me $id $(cat ${JSON.stringify(state)}/$other)" >> ${JSON.stringify(events)}
+      printf %s "$id" > ${JSON.stringify(state)}/$me
+      ln -sfn ${JSON.stringify(releases)}/$id/public/v1 ${JSON.stringify(proc)}/$pid/cwd
+    fi
+    exit ${restartCode} ;;
+  kill) # a rolling replace: the primary's workers now run the release current names
+    if [[ ${standby ? 1 : 0} == 1 ]]; then printf %s "$(basename "$(readlink -f ${JSON.stringify(path.join(root, 'current'))})")" > ${JSON.stringify(state)}/main; fi
+    exit 0 ;;
+  reload) exit 0 ;;
   *) exit 9 ;;
 esac
 `, { mode: 0o755 });
@@ -76,16 +105,20 @@ else echo "v1 HTTP cluster rolling replace failed: the new worker exited before 
   return {
     calls: () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(line => line && !line.startsWith('show') && !line.startsWith('is-active')),
     current: () => path.basename(fs.realpathSync(path.join(root, 'current'))),
+    running: which => fs.readFileSync(path.join(state, which), 'utf8').trim(),
+    // [service restarted, release it moved onto, release the other service was running then]
+    restarts: () => fs.readFileSync(events, 'utf8').trim().split('\n').filter(Boolean).map(line => line.split(' ')),
     run: (...args) => new Promise(done => {
       const child = spawn('python3', [HELPER, ...args], {
         env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FM_RELEASE_ROOT: root, FM_RELEASE_CONFIG: config, FM_RELEASE_PROC: proc,
-          FM_RELEASE_LOCK: path.join(tmp, 'fm-release.lock'), FM_RELEASE_AWAITING: path.join(tmp, 'awaiting-release'), FM_RELEASE_ROLLING_TIMEOUT: '20' }
+          FM_RELEASE_LOCK: path.join(tmp, 'fm-release.lock'), FM_RELEASE_AWAITING: path.join(tmp, 'awaiting-release'), FM_RELEASE_ROLLING_TIMEOUT: '20', FM_RELEASE_STANDBY_TIMEOUT: '3', FM_RELEASE_READY_TIMEOUT: '3' }
       });
       let out = '';
       child.stdout.on('data', chunk => { out += chunk; });
       child.stderr.on('data', chunk => { out += chunk; });
       child.on('close', status => {
         server.close();
+        second.close();
         let answer = {};
         try { answer = JSON.parse(out.trim().split('\n').at(-1)); } catch { /* reported below */ }
         done({ status, out, answer });
@@ -144,4 +177,76 @@ test('rollback (the router putting a role back) hands over by rolling replace', 
   assert.equal(status, 0, out);
   assert.equal(host.current(), B);
   assert.deepEqual(host.calls(), [SIGHUP, 'reload php8.3-fpm.service']);
+});
+
+// ---- Standby handover (scaling audit 2026-12-04): a restart of the main service never leaves both ports down.
+const CHANGED = `${SUPERVISOR}// changed\n`;
+
+/** Every restart happened while the other service was serving a release it is ready on: nginx always had an upstream. */
+function assertNeverBothDown(host, notReady = {}) {
+  for (const [service, release, other] of host.restarts()) {
+    const otherName = service === 'main' ? 'standby' : 'main';
+    assert.ok(!(notReady[otherName] || []).includes(other), `${service} was restarted onto ${release} while ${otherName} was not ready (on ${other})`);
+  }
+}
+
+test('with a standby, a release that changes server.js moves the standby first and restarts main only once it is ready', async () => {
+  const host = await fakeHost({ newServer: CHANGED, standby: true });
+  const { status, out, answer } = await host.run('activate', 'platform', B, '--expect', A);
+  assert.equal(status, 0, out);
+  assert.deepEqual(answer.handover, [SERVICE]);
+  assert.deepEqual(answer.rolling, []);
+  assert.deepEqual(host.calls(), [`restart ${STANDBY}`, `restart ${SERVICE}`, 'reload php8.3-fpm.service']);
+  // When main went down, the standby was already serving the new release.
+  assert.deepEqual(host.restarts(), [['standby', B, A], ['main', B, B]]);
+  assert.deepEqual([host.current(), host.running('main'), host.running('standby')], [B, B, B]);
+  assertNeverBothDown(host);
+});
+
+test('a standby that never gets ready on the release aborts: main is not restarted and keeps serving the old release', async () => {
+  const notReady = { standby: [B] };
+  const host = await fakeHost({ newServer: CHANGED, standby: true, notReady });
+  const { status, out, answer } = await host.run('activate', 'platform', B, '--expect', A);
+  assert.equal(status, 1, out);
+  assert.match(answer.error, /standby not ready/);
+  assert.equal(answer.rolled_back, true);
+  assert.equal(answer.main_restarted, false);
+  assert.equal(answer.standby_error, null, 'the standby is back on the old release');
+  assert.ok(!host.calls().includes(`restart ${SERVICE}`), out);
+  assert.deepEqual(host.calls(), [`restart ${STANDBY}`, `restart ${STANDBY}`, 'reload php8.3-fpm.service']);
+  assert.deepEqual([host.current(), host.running('main'), host.running('standby')], [A, A, A]);
+  assertNeverBothDown(host, notReady);
+});
+
+test('main failing to start on the release is put back while the standby keeps serving; the standby follows last', async () => {
+  const notReady = { main: [B] };
+  const host = await fakeHost({ newServer: CHANGED, standby: true, notReady });
+  const { status, out, answer } = await host.run('activate', 'platform', B, '--expect', A);
+  assert.equal(status, 1, out);
+  assert.equal(answer.rolled_back, true, out);
+  // Forward: standby, then main. Back: main first (the standby is what serves), then the standby.
+  assert.deepEqual(host.restarts().map(([service, release]) => `${service} ${release}`), [`standby ${B}`, `main ${B}`, `main ${A}`, `standby ${A}`]);
+  assert.deepEqual([host.current(), host.running('main'), host.running('standby')], [A, A, A]);
+  // At no restart was the other service down or unready: main was only ever restarted with the standby ready, and
+  // the standby only with main ready.
+  const [, , backMain, backStandby] = host.restarts();
+  assert.equal(backMain[2], B, 'the standby (ready on the new release) served while main went back');
+  assert.equal(backStandby[2], A, 'main was back on the old release before the standby moved');
+});
+
+test('with a standby, a release the primary can roll onto still hands over by rolling replace and restarts nothing', async () => {
+  const host = await fakeHost({ standby: true });
+  const { status, out, answer } = await host.run('activate', 'platform', B, '--expect', A);
+  assert.equal(status, 0, out);
+  assert.deepEqual(answer.rolling, [SERVICE]);
+  assert.deepEqual(answer.handover, []);
+  assert.deepEqual(host.calls(), [SIGHUP, 'reload php8.3-fpm.service']);
+});
+
+test('rollback with a standby goes the same way: standby first, then main', async () => {
+  const host = await fakeHost({ newServer: CHANGED, standby: true });
+  const { status, out } = await host.run('rollback', 'platform', B);
+  assert.equal(status, 0, out);
+  assert.deepEqual(host.calls(), [`restart ${STANDBY}`, `restart ${SERVICE}`, 'reload php8.3-fpm.service']);
+  assertNeverBothDown(host);
 });

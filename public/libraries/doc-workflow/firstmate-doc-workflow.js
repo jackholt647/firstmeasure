@@ -5293,8 +5293,11 @@
 .fmdw-step-heading{flex:1;min-width:0}
 .fmdw-step-info{position:relative;border:0;background:none;padding:2px 4px;margin-left:2px;color:#98a2b3;font-size:13px;cursor:help;vertical-align:middle}
 .fmdw-step-info:hover,.fmdw-step-info:focus-visible{color:var(--fmdw-primary);outline:0}
-.fmdw-step-info::after{content:attr(data-fmdw-tip);position:absolute;left:-6px;top:calc(100% + 6px);z-index:30;width:min(360px,72vw);padding:10px 12px;border-radius:10px;background:#111827;color:#fff;font-size:12px;font-weight:700;line-height:1.45;text-align:left;white-space:normal;box-shadow:0 12px 30px rgba(16,24,40,.25);opacity:0;visibility:hidden;transform:translateY(-3px);transition:opacity .12s ease,transform .12s ease;pointer-events:none}
-.fmdw-step-info:hover::after,.fmdw-step-info:focus::after{opacity:1;visibility:visible;transform:none}
+/* GP-531: hidden, the bubble is not drawn at all: a hidden one beside a right-hand field widened its scroller (a stray
+   horizontal scrollbar under the form). It fades in when shown. */
+.fmdw-step-info::after{content:attr(data-fmdw-tip);display:none;position:absolute;left:-6px;top:calc(100% + 6px);z-index:30;width:min(360px,72vw);padding:10px 12px;border-radius:10px;background:#111827;color:#fff;font-size:12px;font-weight:700;line-height:1.45;text-align:left;white-space:normal;box-shadow:0 12px 30px rgba(16,24,40,.25);pointer-events:none}
+.fmdw-step-info:hover::after,.fmdw-step-info:focus::after{display:block;animation:fmdw-tip-in .12s ease both}
+@keyframes fmdw-tip-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 .fmdw-item-tip{padding:0 3px;margin-left:3px;font-size:11px;line-height:1;text-transform:none;letter-spacing:0;vertical-align:baseline}
 .fmdw-item-tip::after{width:min(260px,70vw);font-size:11.5px}
 .fmdw-item-tip.end::after{left:auto;right:-6px}

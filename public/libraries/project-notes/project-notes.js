@@ -173,9 +173,10 @@
     let entry = stores.get(projectId);
     if (!entry) {
       // A comment thread on one item: a media file (commentMediaId) or a project document that is not one
-      // (commentDocument: { project_id, document_id, title }, GP-68).
+      // (commentDocument: { project_id, document_id, title }, GP-68). A contact's own notes (contactId, GP-523) are
+      // kept under 'contact:<id>'.
       const commentDocument = projectValue?.commentDocument && typeof projectValue.commentDocument === 'object' ? projectValue.commentDocument : null;
-      entry = { projectId, mediaId:clean(projectValue?.commentMediaId), document:commentDocument && clean(commentDocument.project_id) && clean(commentDocument.document_id) ? { project_id:clean(commentDocument.project_id), document_id:clean(commentDocument.document_id), title:clean(commentDocument.title) } : null, channelId:'', notes:[], loaded:false, loading:null, lastOp:Promise.resolve(), unsubscribe:null, refreshTimer:0 };
+      entry = { projectId, contactId:clean(projectValue?.contactId), mediaId:clean(projectValue?.commentMediaId), document:commentDocument && clean(commentDocument.project_id) && clean(commentDocument.document_id) ? { project_id:clean(commentDocument.project_id), document_id:clean(commentDocument.document_id), title:clean(commentDocument.title) } : null, channelId:'', notes:[], loaded:false, loading:null, lastOp:Promise.resolve(), unsubscribe:null, refreshTimer:0 };
       stores.set(projectId, entry);
     }
     return entry;
@@ -203,7 +204,7 @@
    * its notes are kept under a local channel id until the project is sent, so that id is never remembered. */
   const localChannel = (channelId) => !!channels()?.isLocalChannel?.(channelId);
   const postNote = (entry, body) => localChannel(entry.channelId)
-    ? channels().messages.postToProject(orgId(), entry.projectId, body)
+    ? entry.contactId ? channels().messages.postToContact(orgId(), entry.contactId, body) : channels().messages.postToProject(orgId(), entry.projectId, body)
     : channels().messages.post(orgId(), entry.channelId, body);
   /** What to say when a request failed: in plain words when the reason is that there is no connection. */
   function failureText(error, fallback){
@@ -219,6 +220,7 @@
     if (!api || !oid) throw new Error('Channels API unavailable');
     const ensured = await (entry.mediaId ? api.channels.ensurePhoto(oid, entry.mediaId)
       : entry.document ? api.channels.ensureDocument(oid, entry.document)
+      : entry.contactId ? api.channels.ensureContact(oid, entry.contactId)
       : api.channels.ensureProject(oid, entry.projectId));
     entry.channelId = clean(ensured.channel?.id);
     subscribeRealtime(entry);
@@ -365,7 +367,7 @@
     // The attachment and its media are named on this device, so the file can wait here with its note when there
     // is no connection (docs/architecture/offline.md, "Uploads of other apps").
     const uploaded = await api.uploads.send(orgId(), file, entry.channelId, { deviceIds: !localChannel(entry.channelId) });
-    if ((contentType.startsWith('image/') || contentType.startsWith('video/')) && uploaded?.attachment?.media_id) {
+    if (!entry.contactId && (contentType.startsWith('image/') || contentType.startsWith('video/')) && uploaded?.attachment?.media_id) {
       window.dispatchEvent(new CustomEvent('fm:project-note-media-uploaded', {
         detail:{
           projectId:entry.projectId,
@@ -445,7 +447,7 @@
     return `<div class="pn-media-grid">${media.map((item) => {
       const url = api.mediaFileUrl(orgId(), item.media_id);
       const contentType = String(item.content_type || '').toLowerCase();
-      if (contentType.startsWith('image/')) return `<a class="pn-media-item" href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(url)}" alt="${escapeHtml(item.file_name || 'Note image')}"></a>`;
+      if (contentType.startsWith('image/')) return `<a class="pn-media-item" href="${escapeHtml(url)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${escapeHtml(api.mediaFileUrl(orgId(), item.media_id, 'thumb_640'))}" alt="${escapeHtml(item.file_name || 'Note image')}"></a>`;
       if (contentType.startsWith('video/')) return `<div class="pn-media-item"><video src="${escapeHtml(url)}" controls preload="metadata"></video></div>`;
       return `<a class="pn-file-item" href="${escapeHtml(url)}" target="_blank" rel="noopener"><i class="fas fa-paperclip"></i><span>${escapeHtml(item.file_name || 'Attachment')}</span></a>`;
     }).join('')}</div>`;
@@ -810,8 +812,11 @@
   }
 
   ensureTypeTagStyles();
-  /** Shared note workspace, also mounted by the project's Channels Notes tab. */
+  /** Shared note workspace, also mounted by the project's Channels Notes tab. `mount(node, { contact: { id } })` is a
+   * contact's own notes (GP-523): the same workspace on the contact's thread. */
   function mount(container, options = {}) {
+    const contactId = clean(options.contact?.id);
+    if (contactId) options = { ...options, project:{ id:'contact:' + contactId, contactId }, getProject:null, ensureProject:null };
     if (!document.getElementById('fm-notes-workspace-css')) {
       const style = document.createElement('style'); style.id = 'fm-notes-workspace-css';
       style.textContent = `.pn-workspace{display:flex;flex-direction:column;flex:1;min-height:0;height:100%;font-size:13px;color:#101828;background:white}.pn-tools{display:flex;gap:8px;align-items:center;padding:10px;flex:none}.pn-tools input[type=search]{min-width:0;flex:1;border:1px solid #d0d5dd;border-radius:6px;padding:7px}.pn-tools label{white-space:nowrap;font-size:11px}.pn-pinned{flex:none;padding:0 10px;max-height:50%;overflow:auto;border-bottom:1px solid #e4e7ec}.pn-pinned[hidden]{display:none}.pn-pinned h4{margin:5px 0 8px;font-size:12px;color:#667085}.pn-history{flex:1;min-height:60px;overflow:auto;padding:10px}.pn-card{background:#fff;border:1px solid #e4e7ec;border-radius:9px;margin-bottom:9px;padding:9px}.pn-pinned .pn-card{background:#fffcf5;border-color:#f3e6be}.pn-card header{display:flex;align-items:center;gap:6px;font-size:11px}.pn-card header span{font-weight:600}.pn-card time{color:#667085;margin-left:auto}.pn-card-content{max-height:180px;overflow:hidden;overflow-wrap:anywhere}.pn-card-content.expanded{max-height:none}.pn-card-content p{white-space:pre-wrap}.pn-card footer{display:flex;align-items:center;gap:4px;color:#667085;font-size:11px;margin-top:8px}.pn-card footer button{margin-left:auto}.pn-workspace button{border:1px solid #e4e7ec;background:#fff;border-radius:5px;padding:5px 8px;color:#344054}.pn-menu{position:relative}.pn-menu summary{cursor:pointer;padding:5px;list-style:none}.pn-menu>div{position:absolute;top:100%;right:0;z-index:80;width:160px;padding:5px;background:white;border:1px solid #e4e7ec;border-radius:8px;box-shadow:0 8px 20px #10182820}.pn-menu button{display:block;width:100%;border:0;text-align:left}.pn-menu button:hover{background:#f2f4f7}.pn-composer{padding:10px;border-top:1px solid #e4e7ec;flex:none}.pn-composer textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:58px;max-height:180px;border:1px solid #d0d5dd;border-radius:8px;padding:8px;font:inherit}.pn-compose-actions{display:flex;align-items:center;gap:6px;margin-top:7px}.pn-compose-actions select{min-width:0;max-width:95px;font-size:11px;border:1px solid #e4e7ec;border-radius:5px;padding:4px}.pn-icon{padding:5px;cursor:pointer}.pn-add{margin-left:auto;display:flex;white-space:nowrap}.pn-add button{background:var(--primary,#175cd3);color:white;border:0;border-radius:6px 0 0 6px}.pn-add button+button{border-left:1px solid #ffffff55;border-radius:0 6px 6px 0}.pn-status{font-size:12px;color:#667085;padding:0 10px}.pn-status:empty{display:none}.pn-empty{color:#667085}.pn-uploads{max-height:180px;overflow:auto}.pn-more{font-size:11px;margin-top:5px}.pn-removed{color:#667085}`;

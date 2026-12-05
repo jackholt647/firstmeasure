@@ -75,6 +75,13 @@ with only a padded Close control. Menus, move/resize gestures and minimize/maxim
 are disabled. Set `mobileFullscreen: false` to explicitly opt out for a specialized
 window. Narrow desktop iframes keep desktop controls.
 
+`narrowWidth: 760` (the project window, GP-525) marks a desktop window that is at most that wide with
+`data-window-narrow="true"` on the window and its header, from a ResizeObserver on the window's width. It keeps
+every desktop control and placement; it only lets the window's content take the phone's layout (the project
+window's tabs that name themselves, its trays as a footer bar and bottom sheets, its details tray as a sheet). A
+phone is never narrow, and a minimized window keeps the value it had. Camera, touch and photo behaviour stay keyed
+on `data-window-mobile`.
+
 `mobileSheet: true` makes that phone placement a bottom sheet instead (the phone tray, FM-538): it slides up
 over the page from the bottom, leaving the top of the page dimmed in view, and has a grab handle. Dragging its
 header down (far or fast enough) or tapping the dimmed page puts it away: minimized to a full-width bar above

@@ -2,6 +2,12 @@ import { ensurePostgresPlatformStorage } from "./storage_postgres.js";
 import { queryPostgres, withPostgresTransaction } from "../src/database/postgres.js";
 import type { RealtimeEvent } from "./realtime.js";
 
+/** NOTIFY channel that wakes every API process holding a page of the company named in the payload (platform/postgres_notify.ts). */
+export const REALTIME_NOTIFY_CHANNEL = "platform_realtime";
+let notifySuppressed = false;
+/** Tests: publish without the wake-up, so only a listener's safety poll can deliver the event. */
+export function suppressRealtimeNotifyForTests(value: boolean) { notifySuppressed = value; }
+
 let schema: Promise<void> | undefined;
 export const RETAINED_REALTIME_EVENTS = 1000;
 /** Old events are deleted on every Nth sequence of a company, not on every publish; reads apply the window themselves. */
@@ -36,8 +42,10 @@ export async function appendRealtimeEvent(input: Omit<RealtimeEvent, "seq" | "ts
       RETURNING latest_seq`, [input.organization_id]);
     const seq = Number(head.rows[0]!.latest_seq);
     const event: RealtimeEvent = { ...input, seq, ts: new Date().toISOString() };
+    // The wake-up rides on the insert (no extra round trip) and is delivered when this transaction commits.
     await client.query(`INSERT INTO platform_realtime_events (organization_id, seq, topic, user_ids, payload, ts)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6)`, [event.organization_id, seq, event.topic, event.user_ids, JSON.stringify(event.payload), event.ts]);
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6)${notifySuppressed ? "" : ` RETURNING pg_notify('${REALTIME_NOTIFY_CHANNEL}', organization_id)`}`,
+      [event.organization_id, seq, event.topic, event.user_ids, JSON.stringify(event.payload), event.ts]);
     if (seq % REALTIME_TRIM_EVERY === 0) await client.query("DELETE FROM platform_realtime_events WHERE organization_id = $1 AND seq <= $2", [event.organization_id, seq - RETAINED_REALTIME_EVENTS]);
     return event;
   });

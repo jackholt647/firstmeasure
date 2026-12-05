@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 5, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 6, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -605,6 +605,33 @@ export async function listEventRecords(orgId: string, options: JsonObject = {}) 
   const limit = Math.min(500, Math.max(1, Number(options.limit || 100)));
   params.push(limit);
   return (await getWorkDatabase().prepare(`SELECT * FROM work_events WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT ?`).all(...params)).map(eventFromRow);
+}
+
+/** A contact's history (GP-533): the activity of the projects it is linked to and its own contact events
+ * (contact.created, .updated, .tagged, .merged; not the scheduler's contact.date), newest first. Contact events
+ * carry no project, so they are found by the contact id in their payload (docs/optimization-backlog.md). `before`
+ * pages as `listEventRecords` does; `next_before` is empty on the last page. */
+export async function listContactActivityRecords(orgId: string, options: { contact_id: string; project_ids?: string[]; before?: string; limit?: number }) {
+  const contactId = cleanText(options.contact_id);
+  const projectIds = [...new Set((options.project_ids || []).map(cleanText).filter(Boolean))];
+  const like = `%"contact_id":${JSON.stringify(contactId).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const any = ["(type LIKE 'contact.%' AND type <> 'contact.date' AND payload_json LIKE ? ESCAPE '\\')"];
+  const params: SQLInputValue[] = [orgId, like];
+  if (projectIds.length) {
+    any.push(`(project_id IN (${projectIds.map(() => "?").join(", ")}) AND visibility = 'activity')`);
+    params.push(...projectIds);
+  }
+  const where = ["organization_id = ?", `(${any.join(" OR ")})`];
+  if (cleanText(options.before)) {
+    where.push("created_at < ?");
+    params.push(cleanText(options.before));
+  }
+  const limit = Math.min(500, Math.max(1, Number(options.limit || 100)));
+  params.push(limit);
+  const rows = (await getWorkDatabase().prepare(`SELECT * FROM work_events WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT ?`).all(...params)).map(eventFromRow);
+  // The text match finds candidates; a contact event counts only when it names exactly this contact.
+  const events = rows.filter((event) => !cleanText(event.type).startsWith("contact.") || cleanText((event.payload as JsonObject)?.contact_id) === contactId);
+  return { events, next_before: rows.length === limit ? cleanText(rows[rows.length - 1].created_at) : "" };
 }
 
 // ── Scope agent threads ────────────────────────────────────────────────────

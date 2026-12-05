@@ -353,7 +353,7 @@
 
   function contactAvatar(contact = {}){
     const letter = cleanText(contact.name, contact.email, contact.phone).charAt(0).toUpperCase() || '?';
-    if(contact.profile_media_id)return `<img class="ct-avatar ct-avatar-photo" alt="Contact profile photo" src="${escapeHtml(window.PlatformAPI.media.fileUrl(orgId(),contact.profile_media_id))}">`;
+    if(contact.profile_media_id)return `<img class="ct-avatar ct-avatar-photo" alt="Contact profile photo" loading="lazy" src="${escapeHtml(window.PlatformAPI.media.thumbnailUrl(orgId(),contact.profile_media_id,160))}">`;
     return `<span class="ct-avatar">${escapeHtml(letter)}</span>`;
   }
 
@@ -439,7 +439,7 @@
     if (contact._shared) return `<article class="ct-card" data-ct-contact="${escapeHtml(contact.key)}"><div class="ct-card-head">${contactAvatar(contact)}<div class="ct-contact-title"><h3>${escapeHtml(contact.name)}</h3><div class="ct-contact-line">${contactLine(contact)}</div>${sharingView().badge(contact)}</div><button type="button" class="ct-open-contact" data-ct-open-contact="${escapeHtml(contact.key)}" aria-label="Open ${escapeHtml(contact.name)}"><i class="fas fa-address-card"></i></button></div></article>`;
     return `
       <article class="ct-card" data-ct-contact="${String(escapeHtml(contact.key))}">
-        ${contact.profile_media_id?`<img class="ct-profile-photo" alt="${escapeHtml(contact.name)} profile photo" src="${escapeHtml(window.PlatformAPI.media.fileUrl(orgId(),contact.profile_media_id))}">`:""}<div class="ct-card-head">
+        ${contact.profile_media_id?`<img class="ct-profile-photo" alt="${escapeHtml(contact.name)} profile photo" src="${escapeHtml(window.PlatformAPI.media.thumbnailUrl(orgId(),contact.profile_media_id))}">`:""}<div class="ct-card-head">
           ${String(contactAvatar(contact))}
           <div class="ct-contact-title">
             <h3>${String(escapeHtml(contact.name))}</h3>
