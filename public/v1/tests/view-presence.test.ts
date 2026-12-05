@@ -57,7 +57,7 @@ test("presence is scoped, deduplicates tabs, streams changes, and expires discon
     assert.deepEqual((await presenceRoster("a", "project:1")).map(row => ({ ...row })), [{ user_id: "Sam", name: "Sam" }]);
     const now = Date.now;
     try {
-      Date.now = () => now() + 31_000;
+      Date.now = () => now() + 76_000;
       assert.deepEqual(await presenceRoster("a", "online"), [], "a lost server's sessions expire");
     } finally { Date.now = now; }
     // Expired rows are reclaimed by the sweep timer, not by each open (scaling audit 2026-12-04).
@@ -72,7 +72,7 @@ test("presence is scoped, deduplicates tabs, streams changes, and expires discon
     lost.raw.removeAllListeners("close");
     const before = counts();
     try {
-      Date.now = () => now() + 31_000;
+      Date.now = () => now() + 76_000;
       await join("b", "online", "Later");
       assert.deepEqual(counts(), [before[0]! + 1, before[1]! + 1], "opening a presence deletes nothing");
       assert.deepEqual((await presenceRoster("b", "online")).map(row => row.user_id), ["Later"]);

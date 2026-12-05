@@ -405,6 +405,9 @@
     async function loadThreads() { try { ws.threads = (await api(`/apps/${appId}/threads`)).threads || []; drawThreads(); } catch (_) { /* the list is not worth an error of its own */ } }
 
     let stopLive = null;
+    // A turn's steps and its end arrive on the realtime stream (watch below); the timed read is only the safety
+    // net for a missed event, so it is slow while the stream is watched and 3 s where there is no stream.
+    const turnPollMs = () => stopLive ? 30000 + Math.floor(Math.random() * 10000) : 3000;
     function watch(threadId) {
       try { stopLive?.(); } catch (_) {}
       stopLive = null;
@@ -418,7 +421,7 @@
           drawFeed({ keep: true });
         }
         if (data.kind === 'finished') void settle();
-      });
+      }, { onResync: () => { if (!ws.destroyed && ws.live) void loadThread(); } });
     }
     async function selectThread(threadId) {
       clearInterval(ws.poll); ws.poll = 0;
@@ -441,7 +444,7 @@
         const running = ws.turns.find((turn) => turn.status === 'running');
         ws.live = running ? { id: running.id, steps: running.steps || [], started_at: running.started_at, message: running.message } : null;
         if (result.thread.model && [...modelPick.options].some((option) => option.value === result.thread.model)) modelPick.value = result.thread.model;
-        if (running && !ws.poll) ws.poll = setInterval(() => void loadThread(), 3000);
+        if (running && !ws.poll) ws.poll = setInterval(() => void loadThread(), turnPollMs());
         if (!running) { clearInterval(ws.poll); ws.poll = 0; }
         drawFeed({ keep: !!running });
         syncSend();
@@ -600,7 +603,7 @@
         syncSend();
         void loadThreads();
         clearInterval(ws.poll);
-        ws.poll = setInterval(() => void loadThread(), 3000);
+        ws.poll = setInterval(() => void loadThread(), turnPollMs());
       } catch (error) { toast(problem(error), 'error'); syncSend(); }
     }
     input.addEventListener('input', () => { grow(); syncSend(); });

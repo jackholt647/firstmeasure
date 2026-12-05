@@ -1,3 +1,4 @@
+import { publishAttentionChanged, publishNotificationsChanged } from "./shell_events.js";
 import { platformTimersRunOnWorker } from "./runtime.js";
 import {assertAppointmentDepartmentPermission,validateAppointmentDepartments,canViewAppointmentDepartment} from '../appointments/department-access.js';
 import { matchesDepartmentFilter as matchesWorkDepartmentFilter, relevantDepartmentContext as workDepartmentContext } from "../workforce/department-access.js";
@@ -591,6 +592,8 @@ export const registerPlatformApi: FastifyPluginAsync<PlatformApiOptions> = async
     return { ok: true };
   });
   app.addHook("preClose", async () => closePresenceStreams());
+  // The dedicated LISTEN connection (platform/postgres_notify.ts) is not part of the pool, so it is closed here.
+  app.addHook("onClose", async () => { const [{ closeRealtimeReplication }, { closePostgresListener }] = await Promise.all([import("./realtime.js"), import("./postgres_notify.js")]); closeRealtimeReplication(); closePostgresListener(); });
   startTiktokEventsOutbox(app);
   // The signup form embedded on the FirstMate websites: exact-origin allowlist for /auth/*, catalogs and phone examples.
   registerSignupEmbed(app);
@@ -1409,9 +1412,12 @@ app.get("/auth/google/config", async () => ({
   app.patch("/organizations/:orgId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings" });
+    const organization = await patchOrganization(orgId, objectBodySchema.parse(request.body ?? {}));
+    // The "add your company name" banner follows the saved name.
+    await publishAttentionChanged(orgId);
     return {
       ok: true,
-      organization: await patchOrganization(orgId, objectBodySchema.parse(request.body ?? {}))
+      organization
     };
   });
 
@@ -2901,6 +2907,8 @@ app.get("/auth/google/config", async () => ({
     const notificationId = getParam(request.params, "notificationId");
     await requireVisibleNotification(orgId, ctx.userId, notificationId, ctx.branchId);
     const state = await setUserNotificationState(orgId, ctx.userId, notificationId, body);
+    // The person's other tabs and devices show the same read and dismissed state.
+    await publishNotificationsChanged(orgId, [ctx.userId]);
     return { ok: true, state };
   });
 
@@ -4238,6 +4246,9 @@ export async function createPlatformNotification(orgId: string, input: Record<st
     throw error;
   }
   await enqueueNotification(orgId, notification, asObject(input.notification_event));
+  // Delivery version 2 tells each recipient when their delivery becomes available (notifications/delivery.ts);
+  // an older notification is visible to its targets as soon as it is stored.
+  if (asObject(notification).delivery_version !== 2) await publishNotificationsChanged(orgId);
   return saved;
 }
 
