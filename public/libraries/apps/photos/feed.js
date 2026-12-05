@@ -471,6 +471,11 @@
     if (/^(material|crew|measurement)\./.test(type)) return 'field';
     return 'project';
   }
+  // GP-550: a document card (invoice, receipt, proposal...) shows only while its kind of activity is on in Shown, like
+  // the events about it: invoices and receipts are Payments & expenses, every other document is Documents.
+  function feedDocumentActivity(doc = {}){
+    return ['invoice', 'receipt'].includes(doc.category) ? 'payments' : 'documents';
+  }
   function feedActivityIcon(event = {}){
     const type = cleanText(event.type);
     if (type === 'payment.received' || type === 'proposal.payment.received' || type === 'document.payment.received') return 'fa-circle-dollar-to-slot';
@@ -1647,6 +1652,7 @@
       }));
     const documentEntries = state.documents
       .filter((doc) => state.visibleDocuments.has(doc.category))
+      .filter((doc) => state.visibleActivity.has(feedDocumentActivity(doc)))
       .map((doc) => {
         const project = doc.project || projectForId(doc.project_id);
         const search = [doc.title, doc.type_label, projectTitle(project), projectAddress(project), documentTimestamp(doc)].join(' ').toLowerCase();
