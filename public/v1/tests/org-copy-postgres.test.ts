@@ -37,7 +37,7 @@ test("an organization copies exactly into a new one, with new logins, and shares
   const reportUrl = `/v1/firstmeasure/projects/${orderId}/artifacts/Report.pdf`;
   await storageEarly.upsertDocument(ctx.orgId, "projects", { id: String(linkedProject.id), data: { ...(linkedProject.data as Record<string, unknown>), measurement_project_id: orderId, measurement_project: { id: orderId, folder: orderId, status: "completed", report_url: reportUrl }, report_url: reportUrl } }, { replace: true });
 
-  const { copyOrganization, deleteOrganizationData } = await import("../platform/org-copy/copy.js");
+  const { copyOrganization, copyProgress, deleteOrganizationData, setCopyJobStatus } = await import("../platform/org-copy/copy.js");
   const { TABLE_RULES, COLLECTION_RULES } = await import("../platform/org-copy/rules.js");
   const { hashPassword, loginPlatformIdentity } = await import("../platform/auth.js");
   const { queryPostgres } = await import("../src/database/postgres.js");
@@ -45,9 +45,9 @@ test("an organization copies exactly into a new one, with new logins, and shares
   const source = ctx.orgId;
   const ownerHash = await hashPassword("owner-password-1");
   const otherHash = await hashPassword("nobody-knows-this");
-  // The first copy writes on several connections at once; the second on the reading connection alone.
-  const copy = (tag: string, connections?: number) => copyOrganization(source, {
-    ownerIdentityId: ctx.identityId, connections,
+  // The first copy writes on three connections at once; the second is stopped and killed part-way and resumed.
+  const copy = (tag: string, options: { connections?: number; targetOrgId?: string; afterUnit?: (unit: string) => unknown; onProgress?: (step: string, detail?: Record<string, unknown>) => void } = {}) => copyOrganization(source, {
+    ownerIdentityId: ctx.identityId, ...options,
     login: (person) => person.isOwner ? { email: `owner-${tag}@copy.test`, password_hash: ownerHash, password_algo: "bcrypt" } : { email: person.email.replace("@", `+${tag}@`), password_hash: otherHash, password_algo: "bcrypt" }
   });
 
@@ -157,21 +157,59 @@ test("an organization copies exactly into a new one, with new logins, and shares
   const project = (await storage.listDocuments(target, "projects"))[0]!;
   await storage.upsertDocument(target, "projects", { id: String(project.id), data: { ...(project.data as Record<string, unknown>), title: "Changed in the copy" } }, { replace: true });
   assert.notEqual(((await storage.readDocument(source, "projects", String(project.id))).data as Record<string, unknown>).title, "Changed in the copy");
-  const second = await copy("b", 0);
-  assert.equal(second.timings.writers, undefined, "written on the reading connection");
-  assert.deepEqual(second.rows, first.rows, "both ways copy the same rows");
+  // A copy survives anything that stops it part-way: killed after a few chunks (as a restart kills it), stopped with
+  // Stop, killed again, then resumed, it is exactly the copy made in one go into the same organization; its progress
+  // only goes forward, and it never writes a chunk twice.
+  const resumed = "org_copytestresumed01";
+  const seen: number[] = [];
+  const watch = (_step: string, detail?: Record<string, unknown>) => { if (detail) seen.push(Number(detail.rows_done) + Number(detail.files_done) + (detail.phase === "complete" ? 1 : 0)); };
+  const after = (n: number, then: () => unknown) => { let count = 0; return () => { count += 1; if (count === n) return then(); return undefined; }; };
+  await assert.rejects(copy("b", { targetOrgId: resumed, connections: 2, onProgress: watch, afterUnit: after(3, () => { throw new Error("killed"); }) }), /killed/);
+  const killed = (await copyProgress(resumed))!;
+  assert.ok(killed.rows_done > 0 && killed.rows_done < killed.rows_total, JSON.stringify(killed));
+  const stopped = await copy("b", { targetOrgId: resumed, connections: 2, onProgress: watch, afterUnit: after(2, () => setCopyJobStatus(resumed, "stopped")) });
+  assert.equal(stopped.stopped, true, "Stop stops it between chunks");
+  assert.equal((await copy("b", { targetOrgId: resumed })).stopped, true, "a stopped copy waits for Resume");
+  assert.equal(await setCopyJobStatus(resumed, "running"), true);
+  await assert.rejects(copy("b", { targetOrgId: resumed, connections: 3, onProgress: watch, afterUnit: after(4, () => { throw new Error("killed"); }) }), /killed/);
+  const second = await copy("b", { targetOrgId: resumed, connections: 2, onProgress: watch });
+  assert.equal(second.stopped, undefined);
+  assert.equal((await copyProgress(resumed))!.phase, "complete");
+  assert.deepEqual(seen, [...seen].sort((x, y) => x - y), "progress only goes forward");
+  assert.deepEqual(second.rows, first.rows, "the resumed copy has every row");
+  // Every copied table's rows, as text: the same as a copy made in one go into the same organization.
+  const contents = async (orgId: string) => {
+    const out: Record<string, string> = {};
+    for (const table of tables) {
+      const rule = TABLE_RULES[table.name];
+      if (rule?.copy !== "copy" || (rule as { where?: string }).where || table.name === "document_signing_ledger") continue;
+      const column = ["organization_id", "org_id", "owner_org_id"].find((name) => table.columns.includes(name));
+      if (!column) continue;
+      // A serial column is numbered by the database as rows arrive, so it is left out.
+      const serial = (await queryPostgres("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND (column_default LIKE 'nextval%' OR is_identity = 'YES')", [table.name])).rows.map((entry) => String(entry.column_name));
+      const row = (await queryPostgres(`SELECT count(*)::int AS n, md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) AS h FROM (SELECT to_jsonb(t) - $2::text[] AS r FROM "${table.name}" t WHERE "${column}" = $1) x`, [orgId, serial])).rows[0]!;
+      if (row.n) out[table.name] = `${row.n}:${row.h}`;
+    }
+    return out;
+  };
+  const interrupted = await contents(resumed);
+  await deleteOrganizationData(resumed);
+  assert.equal(await copyProgress(resumed), null, "removing a copy removes its plan and checkpoints");
+  const inOneGo = await copy("b", { targetOrgId: resumed });
+  assert.deepEqual(await contents(resumed), interrupted, "stopped, killed and resumed, it is the copy made in one go");
+  assert.deepEqual(inOneGo.rows, second.rows);
   const ids = async (orgId: string) => new Set((await queryPostgres("SELECT id FROM work_events WHERE organization_id = $1", [orgId])).rows.map((row) => row.id));
-  const [a, b] = [await ids(target), await ids(second.org_id)];
+  const [a, b] = [await ids(target), await ids(resumed)];
   assert.equal([...a].filter((id) => b.has(id)).length, 0, "two copies share no work event id");
   console.log("SECOND COPY ms", second.ms);
 
   // Removing a copy removes every row it had and leaves the source whole.
-  const secondOrders = (await queryPostgres("SELECT id FROM projects WHERE organization_id = $1", [second.org_id])).rows.map((row) => String(row.id));
+  const secondOrders = (await queryPostgres("SELECT id FROM projects WHERE organization_id = $1", [resumed])).rows.map((row) => String(row.id));
   assert.equal(secondOrders.includes(newOrder), false, "two copies share no order");
-  await deleteOrganizationData(second.org_id);
+  await deleteOrganizationData(resumed);
   for (const id of secondOrders) assert.equal(await fm.readManifest(id).catch(() => null), null, "a removed copy's orders are gone");
   assert.deepEqual((await fm.readArtifact(orderId, "Report.pdf")).content, reportPdf, "the source's report survives removing a copy");
   // The signing ledger is one append-only chain: its entries stay (removing them would break every later entry).
-  assert.deepEqual(ledgerless(await counted(second.org_id)), {});
+  assert.deepEqual(ledgerless(await counted(resumed)), {});
   assert.deepEqual(ledgerless(await counted(source)), ledgerless(before));
 });

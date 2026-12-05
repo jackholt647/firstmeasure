@@ -57,6 +57,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_control_documents: { copy: "copy", where: "namespace = 'configuration' AND id = :rollout", note: "Only the organization's own rollout audience (platform_rollout_<hash of org>)." },
   platform_registration_locks: { copy: "global", why: "Short locks while an email registers." },
   platform_sql_schemas: { copy: "global", why: "Which store schemas are installed." },
+  org_copy_jobs: { copy: "global", why: "The copier's own plan and status for each copy being made (removed with the copy)." },
+  org_copy_done: { copy: "global", why: "The copier's checkpoints: which chunks of a copy are written (removed with the copy)." },
   firstmeasure_claim_rate_limits: { copy: "global", why: "Claim attempts per login identity; no organization's rows." },
   // Tables left in development databases by retired code: nothing creates or reads them now.
   guided_copy: { copy: "global", why: "Retired development table: guided copy moved into the config library (guided-experiences/dev.ts)." },

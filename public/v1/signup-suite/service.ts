@@ -11,7 +11,7 @@ import { closeSignup, flagState, readJourney, setSignupVariables, startSignup } 
 import { journeyVariables } from "../signup-journey/variables.js";
 import { createTestInstance, deleteTestOrg, ensureSeedData } from "../signup-sandbox/service.js";
 import { sandboxStore, type JsonObject } from "../signup-sandbox/storage.js";
-import { copyRecords, holdCopyLock, tryHoldCopyLock } from "./copies.js";
+import { copyAlive, copyRecords, tryHoldCopyLock } from "./copies.js";
 
 /**
  * The Signup Suite (docs/architecture/signup-journey.md, "Signup Suite"): a development tool, forked from the signup
@@ -413,25 +413,23 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
   const orgName = named?.name || `${String(masterRecord.org_name || "Demo company").replace(/\s+[0-9a-f]{6}$/i, "")} ${suffix}`;
   const ownerIdentityId = String(masterRecord.identity_id);
   const at = nowIso();
+  // The launch's logo and colors are applied once the copy is made, by whichever process finishes it: kept until then.
+  if (organization.logo || organization.colors.primary || organization.colors.secondary) await saveLaunchBranding(instanceId, organization);
   const suite: JsonObject = { layer: "configured", preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: at,
     ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}),
-    copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version },
+    copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version, owner_identity_id: ownerIdentityId },
     setup: { status: "running", started_at: at }, setup_report: [] };
-  // What the copy needs is kept on the record, so any process can run it again after a restart (runCopyJob).
-  const job: JsonObject = { master_id: master.id, master_org_id: master.org_id, owner_identity_id: ownerIdentityId,
-    branding: { colors: organization.colors, ...(organization.logo ? { logo: { filename: organization.logo.filename, content_type: organization.logo.content_type, data_base64: organization.logo.bytes.toString("base64") } } : {}) } };
-  // Taken before the record says "running", and held until the copy ends: how anyone tells a live copy from one whose
-  // process went away (signup-suite/copies.ts).
-  const lock = await holdCopyLock(instanceId);
-  try { await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
+  await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
     identity_id: freshId(ownerIdentityId, orgId), email, password, workflow_id: masterRecord.workflow_id, workflow_title: masterRecord.workflow_title,
-    ...(Array.isArray(masterRecord.completed_stage_ids) ? { completed_stage_ids: masterRecord.completed_stage_ids } : {}), created_at: at, suite: { ...suite, copy_job: job } }); }
-  catch (error) { await lock.release(); throw error; }
-  const finish = () => runCopyJob(instanceId, lock);
+    ...(Array.isArray(masterRecord.completed_stage_ids) ? { completed_stage_ids: masterRecord.completed_stage_ids } : {}), created_at: at, suite });
   let authContext: PlatformAuthContext | null = null;
-  if (options.background) void withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, finish).catch(() => null);
+  if (options.background) void withChangeSource({ kind: "system", tool: `signup_suite${presetId ? `:${presetId}` : ""}` }, () => resumeCopy(instanceId)).catch((error) => console.warn("Signup Suite copy stopped; the sweep resumes it", instanceId, error));
   else {
-    await finish();
+    const outcome = await resumeCopy(instanceId);
+    if (outcome !== "complete") {
+      const setup = object(object((await sandboxStore.readTestOrg(instanceId))?.suite).setup);
+      throw badRequest("suite_copy", text(setup.error) || `The copy is ${outcome}.`);
+    }
     const { loginPlatformIdentity } = await import("../platform/auth.js");
     authContext = await loginPlatformIdentity({ email, password, organizationId: orgId, metadata: { source: "signup_suite_copy", sandbox_instance_id: instanceId } });
   }
@@ -440,81 +438,139 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
     org_name: orgName, name_suffixed: named ? named.suffixed : false };
 }
 
+// ---- Copies: resumable, stoppable, recovered by themselves -----------------------------------------------------------
 
-/** Times a copy is started again after its process went away before it is marked failed. */
-const COPY_ATTEMPTS = 6;
+const launchBrandingName = (instanceId: string) => `signup_suite_launch_${instanceId}`;
+
+async function saveLaunchBranding(instanceId: string, organization: ReturnType<typeof launchOrganization>) {
+  const { mutatePlatformConfiguration } = await import("../platform/storage.js");
+  await mutatePlatformConfiguration(launchBrandingName(instanceId), () => ({ name: organization.name, colors: organization.colors,
+    logo: organization.logo ? { filename: organization.logo.filename, content_type: organization.logo.content_type, data_base64: organization.logo.bytes.toString("base64") } : null }));
+}
+
+async function readLaunchBranding(instanceId: string) {
+  const { readPlatformConfiguration } = await import("../platform/storage.js");
+  const saved = await readPlatformConfiguration(launchBrandingName(instanceId)).catch(() => null);
+  return saved && Object.keys(saved).length ? launchOrganization(saved) : null;
+}
+
+async function forgetLaunchBranding(instanceId: string) {
+  const { mutatePlatformConfiguration } = await import("../platform/storage.js");
+  await mutatePlatformConfiguration(launchBrandingName(instanceId), () => null as unknown as JsonObject).catch(() => null);
+}
+
+async function saveSetup(instanceId: string, change: (setup: JsonObject, suite: JsonObject) => JsonObject | null, copy?: JsonObject) {
+  const current = await sandboxStore.readTestOrg(instanceId);
+  if (!current) return null;
+  const suite = object(current.suite);
+  const next = change(object(suite.setup), suite);
+  if (!next) return current;
+  const saved = { ...current, suite: { ...suite, setup: next, ...(copy ? { copy: { ...object(suite.copy), ...copy } } : {}) } };
+  await sandboxStore.saveTestOrg(saved);
+  return saved;
+}
 
 /**
- * Runs (or runs again) the copy a launch record describes, then releases `lock`. A copy that stopped part-way is
- * started over: what it wrote is removed first, so the copy is the same however many times a restart stopped it.
+ * Makes or continues a launch's copy of its master (platform/org-copy `runCopyJob`) and, once every unit is written,
+ * names and brands it and marks the launch complete. Runs where it is asked to (the launch, the sweep, Resume) and in
+ * one process at a time: the copy lock (copies.ts) is taken or the call does nothing ("busy"). A copy stopped with Stop
+ * stays stopped; one interrupted by anything else (a restart, a lost connection) is left running for the sweep to
+ * resume; one that cannot finish (a refusal, a unit that failed three times) has what it wrote removed and the launch
+ * marked failed with the copier's reason.
  */
-async function runCopyJob(instanceId: string, lock: { release: () => Promise<void> }) {
+export async function resumeCopy(instanceId: string): Promise<"complete" | "stopped" | "failed" | "busy" | "skipped"> {
+  const record = await sandboxStore.readTestOrg(instanceId);
+  const suite = object(record?.suite), copy = object(suite.copy), setup = object(suite.setup);
+  if (!record || !Object.keys(copy).length || setup.status !== "running") return "skipped";
+  const lock = await tryHoldCopyLock(instanceId);
+  if (!lock) return "busy";
   try {
-    const record = await sandboxStore.readTestOrg(instanceId);
-    if (!record) return;
-    const suite = object(record.suite), job = object(suite.copy_job), setup = object(suite.setup);
     const orgId = String(record.org_id), email = String(record.email), password = String(record.password);
-    const { copyOrganization, deleteOrganizationData } = await import("../platform/org-copy/copy.js");
-    const started = Date.now();
-    let result: JsonObject;
-    let copied: JsonObject = {};
+    const { runCopyJob, copyProgress, deleteOrganizationData, OrgCopyError } = await import("../platform/org-copy/copy.js");
+    const { hashPassword } = await import("../platform/auth.js");
+    const [ownerHash, otherHash] = await Promise.all([hashPassword(password), hashPassword(randomBytes(24).toString("base64url"))]);
+    const tag = orgId.slice(-6);
+    const legacy = object(suite.copy_job);
+    const ownerIdentityId = text(copy.owner_identity_id) || text(legacy.owner_identity_id) || String((await sandboxStore.readTestOrg(text(copy.master)))?.identity_id || "");
+    // A launch started before copies were resumable has no checkpoints: what it wrote is removed and it is copied afresh.
+    if (Object.keys(legacy).length && !(await copyProgress(orgId))) await deleteOrganizationData(orgId);
+    let result: Awaited<ReturnType<typeof runCopyJob>>;
     try {
-      if (Number(setup.attempt || 1) > 1) await deleteOrganizationData(orgId);
-      const { hashPassword } = await import("../platform/auth.js");
-      const [ownerHash, otherHash] = await Promise.all([hashPassword(password), hashPassword(randomBytes(24).toString("base64url"))]);
-      const tag = orgId.slice(-6);
-      const copiedRows = await copyOrganization(String(job.master_org_id), { targetOrgId: orgId, ownerIdentityId: String(job.owner_identity_id), also: { [String(job.master_id)]: instanceId },
+      result = await runCopyJob(text(copy.master_org_id), { targetOrgId: orgId, ownerIdentityId, also: { [text(copy.master)]: instanceId },
         login: (person) => person.isOwner ? { email, password_hash: ownerHash, password_algo: "bcrypt" } : { email: person.email.replace("@", `+${tag}@`), password_hash: otherHash, password_algo: "bcrypt" } });
-      const { patchOrganization } = await import("../platform/storage.js");
-      await patchOrganization(orgId, { name: String(record.org_name) });
-      const brandingJob = object(job.branding), logo = object(brandingJob.logo), colors = object(brandingJob.colors);
-      const branding = await applyBranding(orgId, { name: String(record.org_name), colors: { primary: String(colors.primary || ""), secondary: String(colors.secondary || "") },
-        logo: logo.data_base64 ? { filename: String(logo.filename || "logo"), content_type: String(logo.content_type || "image/png"), bytes: Buffer.from(String(logo.data_base64), "base64") } : null });
-      copied = { ms: copiedRows.ms, rows: Object.values(copiedRows.rows).reduce((sum, n) => sum + n, 0), objects: copiedRows.objects, timings: copiedRows.timings, ...(Object.keys(branding).length ? { branding } : {}) };
-      result = { ...setup, status: "complete", finished_at: nowIso() };
     } catch (error) {
-      result = { ...setup, status: "failed", finished_at: nowIso(), error: String((error as Error).message || error).slice(0, 500) };
+      if (!(error instanceof OrgCopyError)) throw error;
+      // It cannot finish: what it wrote is removed, and the launch says why.
       await deleteOrganizationData(orgId).catch(() => null);
+      await forgetLaunchBranding(instanceId);
+      await saveSetup(instanceId, (now) => ({ ...now, status: "failed", finished_at: nowIso(), error: String(error.message).slice(0, 500) }));
+      return "failed";
     }
-    const current = await sandboxStore.readTestOrg(instanceId);
-    // Deleted or ended while it ran: what it wrote belongs to nobody, so it goes, and the record is left as it is.
-    if (!current || object(object(current.suite).setup).status !== "running") {
-      if (result.status === "complete") await deleteOrganizationData(orgId).catch(() => null);
-      throw badRequest("suite_copy", "The launch was removed while it was being copied.");
+    if (result.stopped) {
+      await saveSetup(instanceId, (now) => now.status === "running" ? { ...now, status: "stopped", stopped_at: nowIso() } : null);
+      return "stopped";
     }
-    const { copy_job: _job, ...rest } = object(current.suite);
-    const keep = result.status === "complete" ? rest : object(current.suite);
-    await sandboxStore.saveTestOrg({ ...current, suite: { ...keep, setup: result, copy: { ...object(object(current.suite).copy), ...copied, seconds: Math.round((Date.now() - started) / 100) / 10 } } });
-    if (result.status === "failed") throw badRequest("suite_copy", String(result.error));
+    const { patchOrganization } = await import("../platform/storage.js");
+    await patchOrganization(orgId, { name: String(record.org_name) });
+    const saved = object(legacy.branding), logo = object(saved.logo);
+    const organization = await readLaunchBranding(instanceId) || (Object.keys(saved).length ? launchOrganization({ name: String(record.org_name), colors: saved.colors,
+      logo: logo.data_base64 ? { filename: logo.filename, content_type: logo.content_type, data_base64: logo.data_base64 } : null }) : null);
+    const branding = organization ? await applyBranding(orgId, organization) : {};
+    const latest = await sandboxStore.readTestOrg(instanceId);
+    // Deleted while it ran: what it wrote belongs to nobody.
+    if (!latest) { await deleteOrganizationData(orgId).catch(() => null); await forgetLaunchBranding(instanceId); return "failed"; }
+    const startedAt = Date.parse(text(setup.started_at));
+    await saveSetup(instanceId, (now) => ({ ...now, status: "complete", finished_at: nowIso() }), { ms: result.ms, rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), objects: result.objects, timings: result.timings,
+      seconds: Number.isFinite(startedAt) ? Math.round((Date.now() - startedAt) / 100) / 10 : 0, ...(Object.keys(branding).length ? { branding } : {}) });
+    await forgetLaunchBranding(instanceId);
+    return "complete";
   } finally { await lock.release(); }
 }
 
 /**
- * Starts again every copy launch whose process went away part-way (a release restarts the web service): the copy is
- * run again from its record by whichever process takes its lock first, up to COPY_ATTEMPTS times, so a launch survives
- * restarts without anyone launching again. Runs with the Suite's sweep, first a few seconds after start. Development only.
+ * Resumes every copy whose record says it is running and whose process went away (its lock is free): a release, a
+ * crash, an out-of-memory restart. Runs at startup and every 30 s (api.ts), from any process; each copy is resumed by
+ * one of them. Returns the instances it started.
  */
-export async function recoverStoppedCopies(now = Date.now()) {
-  const resumed: string[] = [];
-  for (const record of await copyRecords(now)) {
-    if (record.alive) continue;
-    const lock = await tryHoldCopyLock(record.id);
-    if (!lock) continue;
-    const current = await sandboxStore.readTestOrg(record.id);
-    const latest = object(object(current?.suite).setup);
-    if (!current || latest.status !== "running") { await lock.release(); continue; }
-    const attempt = Number(latest.attempt || 1) + 1;
-    if (!Object.keys(object(object(current.suite).copy_job)).length || attempt > COPY_ATTEMPTS) {
-      await (await import("../platform/org-copy/copy.js")).deleteOrganizationData(record.org_id).catch(() => null);
-      await sandboxStore.saveTestOrg({ ...current, suite: { ...object(current.suite), setup: { ...latest, status: "failed", finished_at: nowIso(), error: `The copy was stopped by server restarts ${attempt - 1} times; launch again.` } } });
-      await lock.release();
-      continue;
-    }
-    await sandboxStore.saveTestOrg({ ...current, suite: { ...object(current.suite), setup: { ...latest, attempt, resumed_at: nowIso() } } });
-    void withChangeSource({ kind: "system", tool: "signup_suite:copy_resume" }, () => runCopyJob(record.id, lock)).catch(() => null);
-    resumed.push(record.id);
+export async function resumeStoppedCopies(now = Date.now()) {
+  const started: string[] = [];
+  for (const entry of await copyRecords(now)) {
+    if (entry.alive) continue;
+    started.push(entry.id);
+    void resumeCopy(entry.id).catch((error) => console.warn("Signup Suite copy stopped again; the sweep resumes it", entry.id, error));
   }
-  return resumed;
+  return started;
+}
+
+/** Stops a running copy between chunks; it keeps what it wrote, and Resume continues it. */
+export async function stopCopy(instanceId: string) {
+  const record = await suiteRecord(instanceId);
+  if (!Object.keys(object(object(record.suite).copy)).length) throw badRequest("suite_not_copy", "This launch is not a copy of a master.");
+  if (object(object(record.suite).setup).status !== "running") throw conflict("suite_copy_not_running", "This copy is not running.");
+  await (await import("../platform/org-copy/copy.js")).setCopyJobStatus(String(record.org_id), "stopped");
+  await saveSetup(instanceId, (now) => now.status === "running" ? { ...now, status: "stopped", stopped_at: nowIso() } : null);
+  return copyState(instanceId);
+}
+
+/** Continues a stopped copy from where it stopped. */
+export async function continueCopy(instanceId: string) {
+  const record = await suiteRecord(instanceId);
+  if (!Object.keys(object(object(record.suite).copy)).length) throw badRequest("suite_not_copy", "This launch is not a copy of a master.");
+  if (object(object(record.suite).setup).status !== "stopped") throw conflict("suite_copy_not_stopped", "Only a stopped copy is resumed.");
+  await (await import("../platform/org-copy/copy.js")).setCopyJobStatus(String(record.org_id), "running");
+  await saveSetup(instanceId, (now) => now.status === "stopped" ? { ...now, status: "running", resumed_at: nowIso() } : null);
+  void resumeCopy(instanceId).catch((error) => console.warn("Signup Suite copy stopped; the sweep resumes it", instanceId, error));
+  return copyState(instanceId);
+}
+
+/** A launch's copy as the Suite shows it: its setup and, while it is not complete, where the copy stands. */
+export async function copyState(instanceId: string) {
+  const record = await sandboxStore.readTestOrg(instanceId);
+  const suite = object(record?.suite), setup = object(suite.setup);
+  if (!record || !Object.keys(object(suite.copy)).length) return null;
+  const progress = setup.status === "complete" ? null : await (await import("../platform/org-copy/copy.js")).copyProgress(String(record.org_id)).catch(() => null);
+  return { status: text(setup.status), started_at: text(setup.started_at), ...(setup.finished_at ? { finished_at: text(setup.finished_at) } : {}), ...(setup.error ? { error: text(setup.error) } : {}),
+    seconds: Number(object(suite.copy).seconds) || 0, ...(progress ? { progress } : {}) };
 }
 
 // ---- Instances -------------------------------------------------------------------------------------------------------
@@ -563,7 +619,12 @@ export async function deleteInstance(instanceId: string) {
   // A copy's rows, logins and files are all the copy's own (org-copy marks its logins), and one whose copy failed has no
   // organization left: removed through the clone rules, then its record.
   if (object(record.suite).copy) {
-    await (await import("../platform/org-copy/copy.js")).deleteOrganizationData(String(record.org_id));
+    // A copy still being made is stopped first (between chunks), so nothing writes after the removal.
+    const orgCopy = await import("../platform/org-copy/copy.js");
+    await orgCopy.setCopyJobStatus(String(record.org_id), "stopped").catch(() => false);
+    for (let waited = 0; waited < 120 && await copyAlive(instanceId).catch(() => false); waited += 1) await new Promise((resolve) => setTimeout(resolve, 1000));
+    await orgCopy.deleteOrganizationData(String(record.org_id));
+    await forgetLaunchBranding(instanceId);
     await sandboxStore.deleteTestOrg(instanceId);
     return { deleted: instanceId, org_id: record.org_id };
   }

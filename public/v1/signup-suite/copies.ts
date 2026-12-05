@@ -4,10 +4,11 @@
  * histories pause between projects and nothing resumes or starts one. Kept small: the demo history's worker process
  * loads it. Development only.
  *
- * A running copy holds a PostgreSQL session advisory lock on its own direct connection for as long as it runs. The
- * database lets go of it the moment that connection ends, whatever ended it (the copy finishing, a release restarting
- * the process, the host going away), so "is this copy alive" is asked of the database, from any process or node,
- * and never depends on the copy managing to write anything while it is busy.
+ * The process working on a copy holds a PostgreSQL session advisory lock on its own direct connection for as long as
+ * it works. The database lets go of it the moment that connection ends, whatever ended it (the copy finishing, a
+ * release restarting the process, the host going away), so "is this copy alive" is asked of the database, from any
+ * process or node, and never depends on the copy managing to write anything while it is busy. A copy whose lock is
+ * free is resumed from its checkpoints (service.ts `resumeStoppedCopies`).
  */
 import { sandboxStore, type JsonObject } from "../signup-sandbox/storage.js";
 import { createPostgresDedicatedClient, isFirstMeasurePostgresEnabled, withPostgresDirectClient } from "../src/database/postgres.js";
@@ -21,8 +22,8 @@ const object = (value: unknown): JsonObject => value && typeof value === "object
 const lockKey = (instanceId: string) => `signup-suite-copy:${instanceId}`;
 
 /**
- * Takes the lock that says this copy is running, on a connection of its own (never the pool's, which may be a
- * transaction pooler). Call `release` when the copy has ended.
+ * Takes the lock that says this copy is running, waiting for it, on a connection of its own (never the pool's, which
+ * may be a transaction pooler). Call `release` when the copy has ended. (Tests; a copy takes it with `tryHoldCopyLock`.)
  */
 export async function holdCopyLock(instanceId: string) {
   if (!isFirstMeasurePostgresEnabled()) return { release: async () => undefined };
@@ -35,7 +36,7 @@ export async function holdCopyLock(instanceId: string) {
   return { release: async () => { if (!released) { released = true; await client.end().catch(() => undefined); } } };
 }
 
-/** `holdCopyLock`, but returns null at once when another process holds it (two sweeps resuming the same copy). */
+/** The lock, if nobody holds it (the copy is not running anywhere); null when another process is running the copy. */
 export async function tryHoldCopyLock(instanceId: string) {
   if (!isFirstMeasurePostgresEnabled()) return { release: async () => undefined };
   const client = createPostgresDedicatedClient("signup-suite-copy");
@@ -43,8 +44,8 @@ export async function tryHoldCopyLock(instanceId: string) {
   await client.connect();
   let got = false;
   try { got = Boolean((await client.query("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS got", [lockKey(instanceId)])).rows[0]?.got); }
-  catch (error) { await client.end().catch(() => undefined); throw error; }
-  if (!got) { await client.end().catch(() => undefined); return null; }
+  finally { if (!got) await client.end().catch(() => undefined); }
+  if (!got) return null;
   let released = false;
   return { release: async () => { if (!released) { released = true; await client.end().catch(() => undefined); } } };
 }

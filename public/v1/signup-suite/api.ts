@@ -38,16 +38,16 @@ export async function resumeStoppedSuiteHistories(only?: string[]) {
 function scheduleStoppedHistoryResume(app: FastifyInstance) {
   if (env.isProduction || env.isTest) return;
   // Then each master demo company is kept current, one build at a time (master.ts).
-  const sweep = () => { void import("./service.js").then((service) => service.recoverStoppedCopies()).then((ended) => { if (ended.length) app.log.warn({ ended }, "Copies stopped by a restart were started again"); }, (error) => app.log.warn(error, "Stopped copy sweep failed; it runs again"))
-    .then(() => resumeStoppedSuiteHistories()).then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Demo histories resumed after a restart"); }, (error) => app.log.warn(error, "Demo history resume sweep failed; it runs again"))
+  const sweep = () => { void resumeStoppedSuiteHistories().then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Demo histories resumed after a restart"); }, (error) => app.log.warn(error, "Demo history resume sweep failed; it runs again"))
     .then(() => import("./master.js")).then((masters) => masters.ensureMasters()).then((result) => { if (result && (result.started || result.removed.length || result.error)) app.log.info({ result }, "Signup Suite master companies"); }, (error) => app.log.warn(error, "Signup Suite master sweep failed; it runs again")); };
   // A worker stopped by this restart is judged gone once its heartbeat is stale (90 s), so the first look waits for that.
   const first = setTimeout(sweep, 100_000), every = setInterval(sweep, 120_000);
-  // Copies a restart stopped start again within seconds of this process starting, and are looked at every 20 s.
-  const copySweep = () => { void import("./service.js").then((service) => service.recoverStoppedCopies()).then((resumed) => { if (resumed.length) app.log.warn({ resumed }, "Copies stopped by a restart were started again"); }, (error) => app.log.warn(error, "Stopped copy sweep failed; it runs again")); };
-  const firstCopy = setTimeout(copySweep, 5_000), everyCopy = setInterval(copySweep, 20_000);
-  first.unref(); every.unref(); firstCopy.unref(); everyCopy.unref();
-  app.addHook("onClose", async () => { clearTimeout(first); clearInterval(every); clearTimeout(firstCopy); clearInterval(everyCopy); });
+  // A copy is a person waiting: one whose process went away (its lock is free) is resumed from its checkpoints as soon
+  // as this process is up, and looked for every 30 s.
+  const copies = () => { void import("./service.js").then((service) => service.resumeStoppedCopies()).then((resumed) => { if (resumed.length) app.log.info({ resumed }, "Copies resumed from their checkpoints"); }, (error) => app.log.warn(error, "Copy resume sweep failed; it runs again")); };
+  const copiesFirst = setTimeout(copies, 3_000), copiesEvery = setInterval(copies, 30_000);
+  first.unref(); every.unref(); copiesFirst.unref(); copiesEvery.unref();
+  app.addHook("onClose", async () => { clearTimeout(first); clearInterval(every); clearTimeout(copiesFirst); clearInterval(copiesEvery); });
 }
 
 export async function registerSignupSuiteApi(app: FastifyInstance) {
@@ -126,7 +126,9 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
     const setup = suite.setup || {};
     const copying = suite.copy && setup.status !== "complete";
     const history = copying ? { status: "idle", done: 0, total: 0, started_at: "", finished_at: "" } : await (await import("../development/demo-history/index.js")).demoHistoryStatus(String(record.org_id));
-    return { ok: true, history, ...(setup.status ? { setup: { status: setup.status, started_at: setup.started_at || "", ...(setup.finished_at ? { finished_at: setup.finished_at } : {}), ...(setup.error ? { error: setup.error } : {}), ...(suite.copy ? { copy: true, seconds: suite.copy.seconds || 0 } : {}) } } : {}) };
+    // A copy's progress: rows written of the rows planned, the table it is on, then its files (platform/org-copy).
+    const copy = suite.copy ? await (await import("./service.js")).copyState(String(record.id)) : null;
+    return { ok: true, history, ...(setup.status ? { setup: { status: setup.status, started_at: setup.started_at || "", ...(setup.finished_at ? { finished_at: setup.finished_at } : {}), ...(setup.error ? { error: setup.error } : {}), ...(suite.copy ? { copy: true, seconds: suite.copy.seconds || 0, ...(copy?.progress ? { progress: copy.progress } : {}) } : {}) } } : {}) };
   });
   // The master demo companies (master.ts): the one each launch copies, the one building, and Rebuild. Rebuild answers
   // with what the sweep did (started, waiting for another build, busy) so the Suite can say why nothing builds.
@@ -153,6 +155,9 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
     if (!record || !record.suite) return reply.code(404).send({ ok: false, error: "That Signup Suite organization was not found." });
     return { ok: true, history: await (await import("../development/demo-history/index.js")).stopDemoHistory(String(record.org_id)) };
   });
+  // Stop a copy of the master between chunks (it keeps what it wrote), or continue a stopped one from where it stopped.
+  app.post("/instances/:id/copy/stop", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request) => ({ ok: true, copy: await (await import("./service.js")).stopCopy(param(request, "id")) }));
+  app.post("/instances/:id/copy/resume", { config: { access: { public: "Signup Suite, development only: the plugin hooks answer 404 in production and require the admin login where gated" } } }, async (request) => ({ ok: true, copy: await (await import("./service.js")).continueCopy(param(request, "id")) }));
   app.delete("/instances/:id", async (request) => ({ ok: true, ...(await deleteInstance(param(request, "id"))) }));
   // Open a launched organization again (sign in as its owner).
   app.post("/instances/:id/open", async (request, reply) => {
