@@ -1,7 +1,9 @@
 /* public/libraries/apps/settings/contacts.js
- * Contacts settings: mass contact import (vCard / CSV) and import history.
- * Mounted by company settings as window.FirstMateContactsSettings.mount(host, options).
- * options.tabsHost: render the Import/History/Tags/Preferences tabs there (a bottom bar) instead of above the page.
+ * Contacts settings: mass contact import (vCard / CSV), import history, and contact settings (tags and preferences).
+ * Mounted by company settings and the contacts app as window.FirstMateContactsSettings.mount(host, options).
+ * options.tabsHost: render the Import / History / Settings tabs there instead of above the page, styled by
+ * options.tabsStyle: 'bottom' (a phone sheet's bottom bar, the default) or 'header' (a header row).
+ * options.onView(view): told which tab shows, on mount and on every change.
  */
 (function(root){
   'use strict';
@@ -10,6 +12,12 @@
   const text = (...values) => String(values.find((value) => value != null && String(value).trim()) ?? '').trim();
   const array = (value) => Array.isArray(value) ? value : [];
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+
+  // GP-568: three views. Contact tags and preferences were two tabs of one option each; they are one Settings view,
+  // and the old route values still open it.
+  const VIEWS = ['import','history','settings'];
+  const viewOf = (value) => ['tags','preferences'].includes(value) ? 'settings' : VIEWS.includes(value) ? value : '';
+  const lt = (key, fallback, values) => globalThis.PlatformLanguage?.text("settings", key, fallback, values) ?? fallback;
 
   const MAPPING_FIELD_LABELS = {
     name: 'Full name', first_name: 'First name', middle_name: 'Middle name', last_name: 'Last name',
@@ -30,122 +38,107 @@
     const style = document.createElement('style');
     style.id = 'fmContactsSettingsCss';
     style.textContent = `
-      .cti-page{color:#17212b;min-height:640px}.cti-page *{box-sizing:border-box}
-      .cti-subtabs{display:flex;gap:4px;border-bottom:1px solid #e3e7ec;margin:-4px 0 22px}.cti-subtab{appearance:none;border:0;border-bottom:3px solid transparent;background:transparent;padding:11px 14px 10px;font:900 13px/1 inherit;color:#697586;cursor:pointer}.cti-subtab.active{color:#18222d;border-bottom-color:var(--primary-readable,var(--primary,#d93025))}
-      .cti-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}.cti-kicker{margin-bottom:5px;color:#667085;font-size:10px;font-weight:950;letter-spacing:.08em;text-transform:uppercase}.cti-head h3{margin:0;font-size:24px;line-height:1.15;letter-spacing:-.02em}.cti-head p{max-width:720px;margin:6px 0 0;color:#667085;font-size:12px;line-height:1.5}
+      .cti-page{color:#17212b}.cti-page *{box-sizing:border-box}
+      .cti-page button,.cti-page input,.cti-page select{font-family:inherit}
+      /* GP-568: Import, History and Settings. Above the page in company settings; in the contacts workspace header (header) or a phone sheet's bottom bar (bottom). */
+      .cti-subtabs{display:flex;gap:4px;border-bottom:1px solid #eaecf0;margin:0 0 20px}
+      .cti-subtab{appearance:none;border:0;border-bottom:2px solid transparent;background:transparent;padding:10px 12px;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;line-height:1.2;color:#667085;cursor:pointer;white-space:nowrap}
+      .cti-subtab:hover{color:#101828}
+      .cti-subtab.active{color:#101828;border-bottom-color:var(--primary-readable,var(--primary,#d93025))}
+      .cti-subtab>i{display:none}
+      .cti-subtabs-header{margin:0;border:0;align-items:stretch}.cti-subtabs-header .cti-subtab{padding:0 12px}
+      .cti-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;min-width:0}
+      .cti-toolbar-title{min-width:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+      .cti-toolbar-title strong{font-size:15px;font-weight:700;color:#101828;overflow-wrap:anywhere}.cti-toolbar-title span{font-size:12px;color:#667085;overflow-wrap:anywhere}
       .cti-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-      .cti-btn{appearance:none;border:1px solid #d6dce3;background:#fff;color:#263442;border-radius:7px;padding:9px 12px;font:900 12px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:7px}.cti-btn:hover{background:#f7f9fb}.cti-btn.primary{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));color:#fff}.cti-btn.primary:hover{filter:brightness(.97);background:var(--primary-readable,var(--primary,#d93025))}.cti-btn.danger{color:#b42318}.cti-btn:disabled{opacity:.55;cursor:not-allowed}
-      .cti-block{border:1px solid #dde2e8;border-radius:11px;background:#fff;padding:18px;margin-bottom:14px}.cti-block h4{font-size:15px;margin:0 0 5px}.cti-block>p{font-size:12px;color:#697586;margin:0 0 13px;line-height:1.45}
-      .cti-drop{border:2px dashed #ccd4dd;border-radius:12px;background:#fbfcfd;padding:40px 24px;text-align:center;cursor:pointer;transition:border-color .14s ease,background .14s ease}
+      .cti-btn{appearance:none;border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:8px;min-height:36px;padding:0 12px;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+      .cti-btn:hover{background:#f9fafb}.cti-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.cti-btn.primary:hover{filter:brightness(.95);background:var(--primary,#d93025)}
+      .cti-btn.danger{color:#b42318}.cti-btn.ghost{border-color:transparent;background:transparent}.cti-btn.ghost:hover{background:#f2f4f7}.cti-btn:disabled{opacity:.55;cursor:not-allowed}
+      .cti-icon-btn{appearance:none;border:0;background:transparent;width:32px;height:32px;border-radius:8px;display:inline-grid;place-items:center;color:#98a2b3;cursor:pointer;flex:none}.cti-icon-btn:hover{background:#f2f4f7;color:#b42318}
+      .cti-info{appearance:none;border:0;background:transparent;padding:0 2px;color:#98a2b3;cursor:help;font-size:12px;vertical-align:baseline}.cti-info:hover,.cti-info:focus-visible{color:#475467}
+      .cti-section{padding:0 0 18px;margin:0 0 18px;border-bottom:1px solid #f2f4f7}.cti-section:last-child{border-bottom:0;margin-bottom:0}
+      .cti-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+      .cti-section h4{margin:0;font-size:14px;font-weight:700;color:#101828;display:flex;align-items:center;gap:6px}
+      .cti-note{margin:0 0 10px;font-size:12px;color:#667085;line-height:1.45}
+      .cti-drop{border:1.5px dashed #d0d5dd;border-radius:12px;background:#fcfcfd;padding:36px 24px;text-align:center;cursor:pointer;transition:border-color .14s ease,background .14s ease}
       .cti-drop:hover,.cti-drop.dragging{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.03)}
-      .cti-drop i{font-size:26px;color:#98a2b3}.cti-drop strong{display:block;margin-top:10px;font-size:14px;color:#344054}.cti-drop span{display:block;margin-top:5px;font-size:11.5px;color:#697586}
-      .cti-formats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}
-      .cti-format{border:1px solid #e4e7ec;border-radius:9px;background:#fff;padding:12px;display:flex;gap:10px;align-items:flex-start}
-      .cti-format i{color:#667085;margin-top:2px}.cti-format strong{display:block;font-size:12px;color:#344054}.cti-format span{display:block;margin-top:3px;font-size:10.5px;line-height:1.4;color:#697586}
-      .cti-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:14px}
-      .cti-stat{position:relative;overflow:hidden;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:13px 14px}.cti-stat:before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:#98a2b3}.cti-stat.new:before{background:#12b76a}.cti-stat.duplicate:before{background:#f79009}.cti-stat.invalid:before{background:#d92d20}
-      .cti-stat span{display:block;color:#667085;font-size:10px;font-weight:850}.cti-stat strong{display:block;margin-top:5px;font-size:22px;line-height:1;font-weight:950;font-variant-numeric:tabular-nums}
-      .cti-field{display:grid;gap:6px;min-width:0}.cti-field>span{font-size:11px;font-weight:950;color:#526171}
-      .cti-input,.cti-select{width:100%;border:1px solid #ccd4dd;border-radius:7px;background:#fff;color:#18222d;padding:9px 10px;font:800 12.5px/1.3 inherit;outline:none}
+      .cti-drop>i{font-size:24px;color:var(--primary-readable,var(--primary,#d93025))}.cti-drop strong{display:block;margin-top:10px;font-size:14px;font-weight:700;color:#344054}.cti-drop>span{display:block;margin-top:4px;font-size:12px;color:#667085}
+      .cti-sources{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:#667085}
+      .cti-source{display:inline-flex;align-items:center;gap:6px;border:1px solid #eaecf0;border-radius:999px;background:#fff;padding:4px 10px;color:#344054;font-weight:600;cursor:help}.cti-source i{color:#98a2b3}
+      .cti-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:18px}
+      .cti-stat{border:1px solid #eaecf0;border-radius:10px;background:#fff;padding:10px 12px;border-left:3px solid #98a2b3}.cti-stat.new{border-left-color:#12b76a}.cti-stat.duplicate{border-left-color:#f79009}.cti-stat.invalid{border-left-color:#d92d20}
+      .cti-stat span{display:block;color:#667085;font-size:11px;font-weight:600}.cti-stat strong{display:block;margin-top:4px;font-size:20px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+      .cti-field{display:grid;gap:6px;min-width:0}.cti-field>span{font-size:12px;font-weight:600;color:#475467}
+      .cti-input,.cti-select{width:100%;min-height:36px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;padding:0 10px;font-size:13px;outline:none}
       .cti-input:focus,.cti-select:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.11)}
-      .cti-option-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-      .cti-option{appearance:none;border:1px solid #d6dce3;border-radius:9px;background:#fff;padding:12px;text-align:left;display:flex;flex-direction:column;gap:4px;cursor:pointer;color:#263442}
-      .cti-option strong{font-size:12px}.cti-option span{font-size:10.5px;line-height:1.35;color:#697586}
-      .cti-option.active{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.10)}
+      .cti-option-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+      .cti-option{appearance:none;border:1px solid #d0d5dd;border-radius:9px;background:#fff;padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:3px;cursor:pointer;color:#344054}
+      .cti-option strong{font-size:13px;font-weight:700}.cti-option span{font-size:12px;line-height:1.35;color:#667085}
+      .cti-option.active{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 1px var(--primary-readable,var(--primary,#d93025))}
       .cti-option.active strong{color:var(--primary-readable,var(--primary,#d93025))}
-      .cti-tag-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-      .cti-tag{display:inline-flex;align-items:center;gap:6px;border:1px solid #e4e7ec;border-radius:999px;background:#f8fafc;color:#344054;font-size:11px;font-weight:900;padding:5px 10px;line-height:1.2}
+      .cti-tag-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cti-tag-row .cti-select{width:auto;min-width:160px}
+      .cti-tag{display:inline-flex;align-items:center;gap:6px;border:1px solid #eaecf0;border-radius:999px;background:#f9fafb;color:#344054;font-size:12px;font-weight:600;padding:4px 10px;line-height:1.2}
       .cti-tag button{border:0;background:none;color:#98a2b3;cursor:pointer;padding:0;display:inline-flex;font-size:10px}.cti-tag button:hover{color:#b42318}
-      .cti-tag-input{border:1px dashed #ccd4dd;border-radius:999px;background:#fff;min-width:120px;font:900 11px/1.2 inherit;color:#18222d;padding:5px 11px;outline:none}
-      .cti-tag-input:focus{border-color:var(--primary-readable,var(--primary,#d93025))}
-      .cti-tag-suggest{border:1px dashed #ccd4dd;border-radius:999px;background:#fff;color:#697586;font:900 11px/1.2 inherit;padding:5px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-      .cti-tag-suggest:hover{color:var(--primary-readable,var(--primary,#d93025));border-color:var(--primary-readable,var(--primary,#d93025))}
-      .cti-map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:9px}
-      .cti-map-row{border:1px solid #e4e7ec;border-radius:8px;background:#fbfcfd;padding:9px;display:grid;gap:6px}
-      .cti-map-row>strong{font-size:11px;color:#344054;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .cti-table-wrap{border:1px solid #e5e7eb;border-radius:9px;overflow:auto;max-height:380px}
+      .cti-map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+      .cti-map-row{border:1px solid #eaecf0;border-radius:8px;background:#fcfcfd;padding:8px;display:grid;gap:6px}
+      .cti-map-row>strong{font-size:12px;font-weight:600;color:#344054;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .cti-table-wrap{border:1px solid #eaecf0;border-radius:9px;overflow:auto;max-height:380px}
       .cti-table{width:100%;border-collapse:collapse;font-size:12px}
-      .cti-table th{position:sticky;top:0;background:#f9fafb;border-bottom:1px solid #e5e7eb;padding:8px 10px;text-align:left;color:#667085;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
-      .cti-table td{border-bottom:1px solid #f0f2f5;padding:8px 10px;color:#344054;font-weight:800;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .cti-table th{position:sticky;top:0;background:#f9fafb;border-bottom:1px solid #eaecf0;padding:8px 10px;text-align:left;color:#667085;font-size:11px;font-weight:600;white-space:nowrap}
+      .cti-table td{border-bottom:1px solid #f2f4f7;padding:8px 10px;color:#344054;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .cti-table tr:last-child td{border-bottom:0}
-      .cti-badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:950}
+      .cti-badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:600;white-space:nowrap}
       .cti-badge.new{background:#ecfdf3;color:#067647}.cti-badge.duplicate{background:#fffaeb;color:#b54708}.cti-badge.invalid{background:#fef3f2;color:#b42318}
       .cti-badge.committed{background:#ecfdf3;color:#067647}.cti-badge.pending{background:#eff8ff;color:#175cd3}.cti-badge.undone{background:#f2f4f7;color:#475467}
-      .cti-warnings{display:grid;gap:6px;margin-bottom:13px}
-      .cti-warning{border:1px solid #fedf89;border-radius:8px;background:#fffcf5;padding:9px 11px;color:#b54708;font-size:11px;font-weight:850}
+      .cti-warnings{display:grid;gap:6px;margin-bottom:14px}
+      .cti-warning{border:1px solid #fedf89;border-radius:8px;background:#fffcf5;padding:8px 11px;color:#b54708;font-size:12px}
+      .cti-check{display:flex;align-items:flex-start;gap:9px;font-size:13px;color:#344054;line-height:1.4;cursor:pointer}.cti-check input{margin:2px 0 0;width:16px;height:16px;flex:none;accent-color:var(--primary,#d93025)}
+      .cti-check small{display:block;font-size:12px;color:#667085}
+      .cti-checks{display:grid;gap:12px}
       .cti-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
-      .cti-status{font-size:12px;font-weight:850;color:#697586;min-height:16px}
-      .cti-history-row{display:grid;grid-template-columns:minmax(220px,1.4fr) minmax(160px,1fr) minmax(150px,1fr) auto;gap:12px;align-items:center;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:13px 14px;margin-bottom:8px}
-      .cti-history-main strong{display:block;font-size:13px;color:#101828}
-      .cti-history-main span{display:block;margin-top:3px;font-size:11px;color:#667085;font-weight:800}
-      .cti-history-counts{font-size:11.5px;font-weight:850;color:#475467;line-height:1.5}
-      .cti-empty{padding:26px;text-align:center;color:#7b8794;font-size:12px;border:1px dashed #ccd4dd;border-radius:9px}
-      .cti-loading{display:grid;place-items:center;min-height:280px;color:#667085;font-size:12px;font-weight:850}
-      .cti-error{border:1px solid #fecdca;border-radius:10px;background:#fef3f2;padding:12px;color:#b42318;font-size:11px;font-weight:850}
-      .cti-done{display:grid;place-items:center;text-align:center;padding:44px 20px}
-      .cti-done i{font-size:34px;color:#12b76a}.cti-done h4{margin:14px 0 4px;font-size:18px}.cti-done p{margin:0 0 18px;color:#667085;font-size:12.5px}
-      @media(max-width:900px){.cti-formats,.cti-option-grid{grid-template-columns:1fr}.cti-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cti-history-row{grid-template-columns:1fr;align-items:stretch}.cti-history-row .cti-actions{justify-content:flex-start}}
-      .cti-help{display:none}
-      .cti-tab-short,.cti-drop .cti-drop-mobile,.cti-subtab>i{display:none}
+      .cti-status{font-size:12px;color:#667085;min-height:16px}
+      .cti-history{border:1px solid #eaecf0;border-radius:10px;overflow:hidden}
+      .cti-history-row{display:grid;grid-template-columns:minmax(200px,1.4fr) minmax(150px,1fr) minmax(120px,1fr) auto;gap:12px;align-items:center;background:#fff;padding:12px 14px}
+      .cti-history-row+.cti-history-row{border-top:1px solid #f2f4f7}
+      .cti-history-main strong{display:block;font-size:13px;font-weight:600;color:#101828;overflow-wrap:anywhere}
+      .cti-history-main span{display:block;margin-top:2px;font-size:12px;color:#667085;overflow-wrap:anywhere}
+      .cti-history-counts{font-size:12px;color:#475467;line-height:1.5}
+      .cti-history-row>.cti-actions{align-items:center}
+      .cti-tag-table{display:grid;gap:6px;margin-bottom:10px}
+      .cti-tag-line{display:grid;grid-template-columns:minmax(0,320px) auto auto;align-items:center;gap:12px}
+      .cti-tag-line .cti-check{align-items:center}.cti-tag-line .cti-check input{margin:0}
+      .cti-empty{padding:28px 16px;text-align:center;color:#667085;font-size:13px}
+      .cti-loading{display:grid;place-items:center;min-height:200px;color:#667085;font-size:13px}
+      .cti-error{border:1px solid #fecdca;border-radius:8px;background:#fef3f2;padding:10px 12px;margin-bottom:12px;color:#b42318;font-size:12px}
+      .cti-done{display:grid;place-items:center;text-align:center;padding:40px 20px}
+      .cti-done i.fa-circle-check{font-size:32px;color:#12b76a}.cti-done h4{margin:12px 0 4px;font-size:17px;font-weight:700}.cti-done p{margin:0 0 16px;color:#667085;font-size:13px}
+      .cti-done .cti-warning{margin-bottom:8px;text-align:left}
+      @media(max-width:900px){.cti-option-grid{grid-template-columns:1fr}.cti-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cti-history-row{grid-template-columns:minmax(0,1fr) auto}.cti-history-counts,.cti-history-row>.cti-tag-row{grid-column:1/-1}.cti-history-row>.cti-actions{grid-column:2;grid-row:1;flex-direction:column;align-items:flex-end}}
       @media(max-width:820px){
-        .cti-page{min-height:0;padding:0 12px 20px;max-width:100%;font-size:14px}
-        .cti-page button,.cti-page input,.cti-page select{font-family:inherit}
-        .cti-catalog-actions{justify-content:flex-start;margin-top:12px}
-        .cti-subtabs{position:sticky;top:0;z-index:2;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:0 -12px 16px;padding:0 8px;background:#fff;border-bottom:1px solid #eaecf0}
-        .cti-subtab{min-width:0;min-height:44px;padding:10px 4px;font-size:12px;font-weight:650;white-space:nowrap}
-        .cti-subtab.active{color:var(--primary-readable,var(--primary,#d93025))}
-        .cti-tab-full,.cti-drop .cti-drop-desktop{display:none}.cti-tab-short,.cti-drop .cti-drop-mobile{display:inline}
-        .cti-subtab{display:inline-flex;align-items:center;justify-content:center;gap:6px}.cti-subtab>i{display:inline-block;font-size:13px}
-        /* A host that passes tabsHost (the phone import sheet) shows the tabs as a bottom bar: icon over label. */
+        .cti-page{padding:0 12px 20px;max-width:100%;font-size:14px}
+        .cti-subtabs{position:sticky;top:0;z-index:2;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:0 -12px 16px;padding:0 8px;background:#fff}
+        .cti-subtab{min-width:0;min-height:44px;padding:10px 4px;justify-content:center;font-size:12px}
+        .cti-subtabs-header{position:static;margin:0;padding:0;background:transparent}.cti-subtabs-header .cti-subtab{min-height:40px}
+        /* A phone import sheet shows the tabs as a bottom bar: icon over label. */
         .cti-subtabs.cti-subtabs-bottom{position:static;margin:0;padding:0 4px;border-bottom:0;border-top:1px solid #eaecf0}
-        .cti-subtabs-bottom .cti-subtab{flex-direction:column;gap:4px;min-height:58px;padding:9px 4px 8px;border-bottom:0;font-size:11px;font-weight:600}
-        .cti-subtabs-bottom .cti-subtab>i{font-size:19px;line-height:1}
-        .cti-head{align-items:center;gap:10px;margin-bottom:16px;min-width:0}
-        .cti-head>div:first-child{min-width:0;flex:1}
-        .cti-head h3{font-size:18px;line-height:1.3}
-        .cti-kicker{display:none}
-        .cti-head p{overflow-wrap:anywhere;font-size:12px}
-        .cti-head h3,.cti-block h4,.cti-format strong{display:flex;align-items:center;gap:6px}
-        .cti-block{border:0;border-radius:0;background:transparent;padding:0 0 18px;margin:0 0 18px;border-bottom:1px solid #eaecf0}
-        .cti-block:last-child{border-bottom:0}
-        .cti-block h4{font-size:14px;margin-bottom:10px}
-        .cti-help{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:#98a2b3;font-size:14px;cursor:pointer;vertical-align:middle}
-        .cti-help:focus-visible{outline:2px solid var(--primary,#d93025)}
-        .cti-supporting-copy{display:none!important}
-        .cti-btn{min-height:44px;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:650;line-height:1.3;justify-content:center}
-        .cti-actions{gap:8px}
-        .cti-input,.cti-select{min-height:44px;font-size:16px;border-radius:10px;font-weight:400}
-        .cti-drop{border:0;padding:26px 14px;background:#f8fafc;border-radius:14px}
-        .cti-drop>i{color:var(--primary-readable,var(--primary,#d93025));font-size:28px}
-        .cti-drop strong{font-size:15px;margin-top:12px}.cti-drop>span{font-size:12px;line-height:1.5}
-        .cti-formats{grid-template-columns:1fr;gap:0;margin-top:10px}
-        .cti-format{border:0;border-bottom:1px solid #f2f4f7;border-radius:0;padding:6px 0;align-items:center;gap:10px}
-        .cti-format:last-child{border-bottom:0}.cti-format>i{width:24px;text-align:center;color:var(--primary-readable,var(--primary,#d93025))}.cti-format>div{flex:1;min-width:0}
-        .cti-format strong{font-size:13px;justify-content:space-between;font-weight:600}
-        .cti-map-grid{grid-template-columns:minmax(0,1fr);gap:8px}.cti-map-row{padding:10px;border-radius:10px}
-        .cti-map-row>strong{white-space:normal;overflow-wrap:anywhere;font-size:12px}
-        .cti-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cti-stat{padding:12px;border-radius:10px}.cti-stat strong{font-size:24px}
-        .cti-option-grid{grid-template-columns:minmax(0,1fr);gap:8px}.cti-option{padding:12px;border-radius:10px;min-height:60px}.cti-option strong{font-size:13px}.cti-option span{font-size:12px;line-height:1.4}
-        .cti-tag-row{gap:8px}.cti-tag{min-height:32px;max-width:100%;overflow-wrap:anywhere}.cti-tag button{width:28px;height:28px;justify-content:center;align-items:center;flex:none}
+        .cti-subtabs-bottom .cti-subtab{flex-direction:column;gap:4px;min-height:58px;padding:9px 4px 8px;border-bottom:0;font-size:11px}
+        .cti-subtabs-bottom .cti-subtab>i{display:inline-block;font-size:19px;line-height:1}
+        .cti-subtabs-bottom .cti-subtab.active{color:var(--primary-readable,var(--primary,#d93025))}
+        .cti-btn{min-height:44px;border-radius:10px}
+        .cti-input,.cti-select{min-height:44px;font-size:16px;border-radius:10px}
+        .cti-drop{padding:26px 14px;border-radius:14px}
+        .cti-map-grid{grid-template-columns:minmax(0,1fr)}.cti-map-row>strong{white-space:normal;overflow-wrap:anywhere}
         .cti-table-wrap{border:0;max-height:none;overflow:visible;border-radius:0}
         .cti-table,.cti-table tbody{display:block;width:100%}.cti-table thead{display:none}
         .cti-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border:1px solid #eaecf0;border-radius:12px;padding:12px;margin-bottom:8px}
-        .cti-table td{display:block;min-width:0;max-width:none;padding:0;border:0;white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:12px;font-weight:400}
+        .cti-table td{display:block;min-width:0;max-width:none;padding:0;border:0;white-space:normal;overflow:visible;overflow-wrap:anywhere}
         .cti-table td::before{content:attr(data-label);display:block;margin-bottom:4px;font-size:10px;font-weight:600;color:#98a2b3}
-        .cti-table td:first-child,.cti-table td:nth-child(2),.cti-table td:last-child{grid-column:1/-1}.cti-table td:first-child::before{display:none}.cti-table td:nth-child(2){font-size:15px;font-weight:650}
+        .cti-table td:first-child,.cti-table td:nth-child(2),.cti-table td:last-child{grid-column:1/-1}.cti-table td:first-child::before{display:none}.cti-table td:nth-child(2){font-size:15px;font-weight:600}
         .cti-table td:empty{display:none}
-        .cti-footer{align-items:stretch;flex-wrap:wrap;gap:8px}.cti-footer>.cti-actions{width:100%}.cti-footer>.cti-actions>.cti-btn{flex:1}.cti-status:empty{display:none}.cti-status{font-size:12px}
-        .cti-history-row{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px;border-radius:12px;margin-bottom:10px}
-        .cti-history-main{min-width:0}.cti-history-main strong,.cti-history-main span{overflow-wrap:anywhere}.cti-history-main strong{font-size:14px;font-weight:650}.cti-history-main span{font-size:11px;font-weight:400;line-height:1.5}
-        .cti-history-row>.cti-actions{grid-column:2;grid-row:1;align-items:center;flex-direction:column;gap:6px;justify-content:flex-start}
-        .cti-history-counts,.cti-history-row>.cti-tag-row{grid-column:1/-1;font-size:12px;font-weight:400}
-        .cti-history-row[data-catalog-id]>label:first-child{grid-column:1/-1;display:grid;gap:6px;font-size:12px;color:#667085}
-        .cti-history-row[data-catalog-id]>label:nth-child(2){display:flex;align-items:center;gap:8px;font-size:13px}
-        .cti-page input[type=checkbox]{width:20px;height:20px;accent-color:var(--primary,#d93025);vertical-align:middle;flex:none}
-        .cti-block>label:is(:has(>input[type=checkbox]),:has(>*>input[type=checkbox])){display:inline-flex;gap:8px;align-items:center;font-size:13px;line-height:1.5;max-width:calc(100% - 36px)}
-        .cti-field>span:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;line-height:1.5;font-weight:500}
-        .cti-empty{border:0;background:#f8fafc;padding:24px 16px;font-size:13px;line-height:1.5}.cti-done{padding:28px 0}.cti-done .cti-actions{width:100%;flex-direction:column}
-        .cti-warning,.cti-error{overflow-wrap:anywhere;line-height:1.5;font-weight:500}
+        .cti-footer{align-items:stretch;flex-wrap:wrap;gap:8px}.cti-footer>.cti-actions{width:100%}.cti-footer>.cti-actions>.cti-btn{flex:1}.cti-status:empty{display:none}
+        .cti-tag-line{grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+        .cti-check input{width:20px;height:20px}
+        .cti-done{padding:28px 0}.cti-done .cti-actions{width:100%;flex-direction:column}
       }
 
     `;
@@ -164,7 +157,7 @@
     const routeViewKey = routeScope === 'contacts' ? 'contactsSettingsView' : 'settingsView';
     const routedView = String(root.Portal?.navigation?.read?.()?.[routeViewKey] || options.initialSubtab || '').trim();
     const state = {
-      subtab: ['import','history','tags','preferences'].includes(routedView) ? routedView : 'import',
+      subtab: viewOf(routedView) || 'import',
       step: 'upload',
       file: null,
       preview: null,
@@ -189,7 +182,7 @@
     const page = host.querySelector('.cti-page');
 
     function setSubtab(next, opts = {}){
-      const value = ['import','history','tags','preferences'].includes(next) ? next : 'import';
+      const value = viewOf(next) || 'import';
       state.subtab = value;
       if (opts.updateRoute !== false && !root.Portal?.navigation?.applying) {
         const patch = routeScope === 'contacts'
@@ -201,10 +194,12 @@
     }
 
     function subTabs(){
-      const shortLabels = {import:'Import',history:'History',tags:'Tags',preferences:'Preferences'};
-      const icons = {import:'file-import',history:'clock-rotate-left',tags:'tags',preferences:'sliders'};
-      return `<div class="cti-subtabs">${[['import','Import contacts'],['history','Import history'],...(canManageTags?[['tags','Contact tags'],['preferences','Preferences']]:[])].map(([id,label]) => `<button class="cti-subtab ${state.subtab===id?'active':''}" data-cti-subtab="${id}" type="button"${state.subtab===id?' aria-current="page"':''}><i class="fas fa-${icons[id]}" aria-hidden="true"></i><span class="cti-tab-full">${esc(label)}</span><span class="cti-tab-short">${esc(globalThis.PlatformLanguage?.text("settings", "contacts_tab_"+id, shortLabels[id]) ?? shortLabels[id])}</span></button>`).join('')}</div>`;
+      const tabs = [['import','file-import',lt('contacts_tab_import','Import')], ['history','clock-rotate-left',lt('contacts_tab_history','History')],
+        ...(canManageTags ? [['settings','gear',lt('contacts_tab_settings','Settings')]] : [])];
+      return `<div class="cti-subtabs" role="tablist">${tabs.map(([id,icon,label]) => `<button class="cti-subtab ${state.subtab===id?'active':''}" data-cti-subtab="${id}" type="button" role="tab" aria-selected="${state.subtab===id}"><i class="fas fa-${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`;
     }
+    // A short explanation behind an info icon: a tooltip on hover, and on a tap.
+    const info = (textValue) => `<button type="button" class="cti-info" data-cti-info="${esc(textValue)}" data-fm-tooltip="${esc(textValue)}" aria-label="${esc(textValue)}"><i class="fas fa-circle-info" aria-hidden="true"></i></button>`;
     function bindSubTabs(){
       host.querySelectorAll('[data-cti-subtab]').forEach((button) => button.addEventListener('click', () => setSubtab(button.dataset.ctiSubtab)));
     }
@@ -317,28 +312,23 @@
     // ----------------------------------------------------------------- markup
 
     function uploadMarkup(){
+      const H = (key, fallback) => globalThis.PlatformLanguage?.htmlText("settings", key, fallback) ?? fallback;
+      const T = (key, fallback) => globalThis.PlatformLanguage?.text("settings", key, fallback) ?? fallback;
+      // GP-568: where to export from stays one hover away on each source; no page title or blurb.
+      const sources = [
+        ['fab fa-apple', H("m_bcb79a20aeb319","Apple Contacts"), T("m_9f5e0b71577398","Select contacts, then File > Export > Export vCard (.vcf).")],
+        ['fab fa-google', H("m_56fadcddead076","Google Contacts"), T("m_2cf379758e466f","Export as Google CSV or vCard from contacts.google.com.")],
+        ['fas fa-envelope', H("m_e956f072a7a2a7","Outlook &amp; everything else"), T("m_70443ebd875827","Outlook CSV, Yahoo CSV, or any spreadsheet with name, email, and phone columns.")]
+      ];
       return `
-        <div class="cti-head">
-          <div>
-            <div class="cti-kicker">${(globalThis.PlatformLanguage?.htmlText("settings","m_f652711330f9fa","Contacts · Import") ?? "Contacts · Import")}</div>
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_dd7c09f845edda","Import contacts") ?? "Import contacts")}</h3>
-            <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_3a5c4099f28772","Bring an entire contact book into FirstMate. Drop in an export from any major contacts app — duplicates are detected before anything is written, and every import can be undone.") ?? "Bring an entire contact book into FirstMate. Drop in an export from any major contacts app — duplicates are detected before anything is written, and every import can be undone.")}</p>
-          </div>
+        <div class="cti-drop" data-cti-drop role="button" tabindex="0" aria-label="${H("m_b57aeb22381727","Choose a contact file")}">
+          <i class="fas fa-file-import" aria-hidden="true"></i>
+          <strong>${esc(state.busy ? T('contacts_reading_file','Reading file…') : T('contacts_drop_file','Drop a contact file here or choose one'))}</strong>
+          <span>${H("m_875b636e51160c",".vcf (vCard), .csv, or .tsv · up to 25,000 contacts per file")}</span>
+          <input type="file" data-cti-file accept=".vcf,.csv,.tsv,.txt,text/vcard,text/csv,text/plain" hidden>
         </div>
-        <div class="cti-block">
-          <div class="cti-drop" data-cti-drop role="button" tabindex="0" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_b57aeb22381727","Choose a contact file") ?? "Choose a contact file")}">
-            <i class="fas fa-file-import"></i>
-            <strong><span class="cti-drop-desktop">${String(state.busy ? 'Reading file...' : 'Drop a contact file here, or click to browse')}</span><span class="cti-drop-mobile">${esc(state.busy ? (globalThis.PlatformLanguage?.text('settings','contacts_reading_file','Reading file…') ?? 'Reading file…') : (globalThis.PlatformLanguage?.text('settings','contacts_choose_file','Choose a contact file') ?? 'Choose a contact file'))}</span></strong>
-            <span>${(globalThis.PlatformLanguage?.htmlText("settings","m_875b636e51160c",".vcf (vCard), .csv, or .tsv · up to 25,000 contacts per file") ?? ".vcf (vCard), .csv, or .tsv · up to 25,000 contacts per file")}</span>
-            <input type="file" data-cti-file accept=".vcf,.csv,.tsv,.txt,text/vcard,text/csv,text/plain" hidden>
-          </div>
-          <div class="cti-formats">
-            <div class="cti-format"><i class="fab fa-apple"></i><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_bcb79a20aeb319","Apple Contacts") ?? "Apple Contacts")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_9f5e0b71577398","Select contacts, then File &gt; Export &gt; Export vCard (.vcf).") ?? "Select contacts, then File &gt; Export &gt; Export vCard (.vcf).")}</span></div></div>
-            <div class="cti-format"><i class="fab fa-google"></i><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_56fadcddead076","Google Contacts") ?? "Google Contacts")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_2cf379758e466f","Export as Google CSV or vCard from contacts.google.com.") ?? "Export as Google CSV or vCard from contacts.google.com.")}</span></div></div>
-            <div class="cti-format"><i class="fas fa-envelope"></i><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_e956f072a7a2a7","Outlook &amp; everything else") ?? "Outlook &amp; everything else")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_70443ebd875827","Outlook CSV, Yahoo CSV, or any spreadsheet with name, email, and phone columns.") ?? "Outlook CSV, Yahoo CSV, or any spreadsheet with name, email, and phone columns.")}</span></div></div>
-          </div>
-        </div>
-        ${String(state.status ? `<div class="cti-warnings"><div class="cti-warning">${esc(state.status)}</div></div>` : '')}
+        <div class="cti-sources">${sources.map(([icon, label, how]) => `<span class="cti-source" tabindex="0" data-cti-info="${esc(how)}" data-fm-tooltip="${esc(how)}"><i class="${icon}" aria-hidden="true"></i>${label}</span>`).join('')}</div>
+        ${String(state.status ? `<div class="cti-warnings" style="margin-top:14px"><div class="cti-warning">${esc(state.status)}</div></div>` : '')}
       `;
     }
 
@@ -347,9 +337,9 @@
       if (preview.format !== 'csv' || !array(preview.headers).length) return '';
       const fields = array(preview.mapping_fields).length ? preview.mapping_fields : Object.keys(MAPPING_FIELD_LABELS);
       return `
-        <div class="cti-block">
-          <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_a5b45045826851","Column mapping") ?? "Column mapping")}</h4>
-          <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_101cc692b62f6e","Columns were matched automatically. Adjust any that were missed, then re-run the preview.") ?? "Columns were matched automatically. Adjust any that were missed, then re-run the preview.")}</p>
+        <div class="cti-section">
+          <div class="cti-section-head"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_a5b45045826851","Column mapping") ?? "Column mapping")}${info(globalThis.PlatformLanguage?.text("settings","m_101cc692b62f6e","Columns were matched automatically. Adjust any that were missed, then re-run the preview.") ?? "Columns were matched automatically. Adjust any that were missed, then re-run the preview.")}</h4>
+            <button class="cti-btn" type="button" data-cti-remap ${String(state.busy ? 'disabled' : '')}><i class="fas fa-rotate" aria-hidden="true"></i>${esc(lt("contacts_remap","Apply mapping"))}</button></div>
           <div class="cti-map-grid">
             ${String(preview.headers.map((header, index) => `
               <label class="cti-map-row">
@@ -359,11 +349,6 @@
                 </select>
               </label>
             `).join(''))}
-          </div>
-
-        <div class="cti-footer">
-            <span></span>
-            <button class="cti-btn" type="button" data-cti-remap ${String(state.busy ? 'disabled' : '')}><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_2ff538bc47e4ef"," Re-run preview with this mapping") ?? " Re-run preview with this mapping")}</button>
           </div>
         </div>
       `;
@@ -380,14 +365,10 @@
         ['create', 'Import anyway', 'Create separate new contacts even when a match exists.']
       ];
       return `
-        <div class="cti-head">
-          <div>
-            <div class="cti-kicker">${(globalThis.PlatformLanguage?.htmlText("settings","m_f652711330f9fa","Contacts · Import") ?? "Contacts · Import")}</div>
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_fabdad74b5d57e","Review &amp; import") ?? "Review &amp; import")}</h3>
-            <p><strong>${String(esc(preview.source_label || 'Contact file'))}</strong> · ${String(esc(text(state.file?.name)))}</p>
-          </div>
+        <div class="cti-toolbar">
+          <div class="cti-toolbar-title"><strong>${String(esc(text(state.file?.name) || preview.source_label || 'Contact file'))}</strong><span>${String(esc(preview.source_label || ''))}</span></div>
           <div class="cti-actions">
-            <button class="cti-btn" type="button" data-cti-cancel ${String(state.busy ? 'disabled' : '')}><i class="fas fa-arrow-left"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_579e54971fc141"," Start over") ?? " Start over")}</button>
+            <button class="cti-btn" type="button" data-cti-cancel ${String(state.busy ? 'disabled' : '')}><i class="fas fa-arrow-left" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_579e54971fc141"," Start over") ?? " Start over")}</button>
           </div>
         </div>
         ${String(array(preview.warnings).length ? `<div class="cti-warnings">${preview.warnings.map((warning) => `<div class="cti-warning">${esc(warning)}</div>`).join('')}</div>` : '')}
@@ -399,26 +380,24 @@
         </div>
         ${String(mappingMarkup())}
         ${String(Number(summary.duplicate_count || 0) ? `
-        <div class="cti-block">
-          <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_8e10e9eec3f012","Duplicates") ?? "Duplicates")}</h4>
-          <p>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("settings","m_dbbdf490d785ff",`${v0} contact${v1} in this file match contacts you already have (by email, phone, or name).`,{v0,v1}) ?? `${v0} contact${v1} in this file match contacts you already have (by email, phone, or name).`)(Number(summary.duplicate_count || 0),Number(summary.duplicate_count || 0) === 1 ? '' : 's')}</p>
+        <div class="cti-section">
+          <div class="cti-section-head"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_8e10e9eec3f012","Duplicates") ?? "Duplicates")}</h4></div>
+          <p class="cti-note">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("settings","m_dbbdf490d785ff",`${v0} contact${v1} in this file match contacts you already have (by email, phone, or name).`,{v0,v1}) ?? `${v0} contact${v1} in this file match contacts you already have (by email, phone, or name).`)(Number(summary.duplicate_count || 0),Number(summary.duplicate_count || 0) === 1 ? '' : 's')}</p>
           <div class="cti-option-grid">
             ${duplicateOptions.map(([id, label, description]) => `
               <button class="cti-option ${state.duplicateAction === id ? 'active' : ''}" data-cti-duplicate="${id}" type="button"><strong>${label}</strong><span>${description}</span></button>
             `).join('')}
           </div>
         </div>` : '')}
-        <div class="cti-block">
-          <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_bc4c06df6d4499","Tag these contacts") ?? "Tag these contacts")}</h4>
-          <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_8063fbcd381e1d","Tags are applied to every imported contact and are searchable from My Contacts — e.g. \"Gutter customers\" or where the list came from.") ?? "Tags are applied to every imported contact and are searchable from My Contacts — e.g. \"Gutter customers\" or where the list came from.")}</p>
+        <div class="cti-section">
+          <div class="cti-section-head"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_bc4c06df6d4499","Tag these contacts") ?? "Tag these contacts")}</h4></div>
           <div class="cti-tag-row">
             ${String(state.tags.map((tag) => `<span class="cti-tag" data-cti-tag="${esc(tag)}">${esc(tag)}<button type="button" aria-label="${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_69337ba9a988cf",`Remove tag ${v2}`,{v2}) ?? `Remove tag ${v2}`)(esc(tag))}"><i class="fas fa-times"></i></button></span>`).join(''))}
             <select class="cti-select" data-cti-managed-tag aria-label="Add managed tag"><option value="">Add tag…</option>${state.catalog.filter(row=>row.id!=='org' && row.enabled!==false && !state.tags.includes(row.id)).map(row=>`<option value="${esc(row.id)}">${esc(row.label)}</option>`).join('')}</select>
           </div>
         </div>
-        <div class="cti-block">
-          <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_afff48796c3165","Preview") ?? "Preview")}</h4>
-          <p>${((v12,v13) => globalThis.PlatformLanguage?.htmlText("settings","m_152570a89b70d1",`The first ${v12} of ${v13} contacts read from the file.`,{v12,v13}) ?? `The first ${v12} of ${v13} contacts read from the file.`)(sample.length,Number(summary.total || 0))}</p>
+        <div class="cti-section">
+          <div class="cti-section-head"><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_afff48796c3165","Preview") ?? "Preview")}</h4><span class="cti-status">${((v12,v13) => globalThis.PlatformLanguage?.htmlText("settings","m_152570a89b70d1",`The first ${v12} of ${v13} contacts read from the file.`,{v12,v13}) ?? `The first ${v12} of ${v13} contacts read from the file.`)(sample.length,Number(summary.total || 0))}</span></div>
           <div class="cti-table-wrap">
             <table class="cti-table">
               <thead><tr><th>${(globalThis.PlatformLanguage?.htmlText("settings","m_1352cafa75b8da","Status") ?? "Status")}</th><th>${(globalThis.PlatformLanguage?.htmlText("settings","m_8cf345002184e5","Name") ?? "Name")}</th><th>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</th><th>${(globalThis.PlatformLanguage?.htmlText("settings","m_ed04c65845180f","Phone") ?? "Phone")}</th><th>${(globalThis.PlatformLanguage?.htmlText("settings","m_53d803cdbe9ab1","Address") ?? "Address")}</th><th>${(globalThis.PlatformLanguage?.htmlText("settings","m_562d2cd3a48b8f","Tags") ?? "Tags")}</th><th>${(globalThis.PlatformLanguage?.htmlText("settings","m_25ccde60a3236c","Detail") ?? "Detail")}</th></tr></thead>
@@ -439,12 +418,12 @@
             </table>
           </div>
         </div>
-          <div class="cti-block"><label><input type="checkbox" data-cti-import-photos ${state.importPhotos?'checked':''}> Import available profile photos (optional)</label><p>Embedded vCard photos and mapped HTTPS photo URLs are added to each contact’s media library. Photo failures are reported separately.</p></div>
+        <div class="cti-section"><label class="cti-check"><input type="checkbox" data-cti-import-photos ${state.importPhotos?'checked':''}><span>${esc(lt("contacts_import_photos","Import profile photos"))} ${info(lt("contacts_import_photos_help","Embedded vCard photos and mapped HTTPS photo URLs are added to each contact’s media library. Photo failures are reported separately."))}</span></label></div>
         <div class="cti-footer">
           <span class="cti-status" data-cti-status>${String(esc(state.status))}</span>
           <div class="cti-actions">
             <button class="cti-btn primary" type="button" data-cti-commit ${String(state.busy ? 'disabled' : '')}>
-              <i class="fas fa-file-import"></i>
+              <i class="fas fa-file-import" aria-hidden="true"></i>
               ${String(state.busy ? 'Importing…' : `Import ${Number(summary.new_count || 0) + (state.duplicateAction !== 'skip' ? Number(summary.duplicate_count || 0) : 0)} contact${(Number(summary.new_count || 0) + (state.duplicateAction !== 'skip' ? Number(summary.duplicate_count || 0) : 0)) === 1 ? '' : 's'}`)}
             </button>
           </div>
@@ -464,7 +443,7 @@
         Number(counts.failed || 0) ? `${Number(counts.failed)} failed` : ''
       ].filter(Boolean).join(' · ');
       return `
-        <div class="cti-block cti-done">
+        <div class="cti-done">
           <div>
             <i class="fas fa-circle-check"></i>
             <h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_8a7ec9254c9426","Import complete") ?? "Import complete")}</h4>
@@ -485,8 +464,8 @@
       if (state.historyLoading) return `<div class="cti-loading"><span><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_f0125556e9c81e"," Loading imports…") ?? " Loading imports…")}</span></div>`;
       if (state.historyError) return `<div class="cti-error">${esc(state.historyError)}</div>`;
       const imports = state.imports.filter((record) => text(record.status) !== 'pending');
-      if (!imports.length) return `<div class="cti-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_05bc75074ce912","No imports yet. Contact books you import will be listed here with their tags and an undo option.") ?? "No imports yet. Contact books you import will be listed here with their tags and an undo option.")}</div>`;
-      return imports.map((record) => {
+      if (!imports.length) return `<div class="cti-empty">${esc(lt("contacts_history_empty","No imports yet."))}</div>`;
+      return `<div class="cti-history">${imports.map((record) => {
         const counts = object(record.counts);
         const summary = object(record.summary);
         const status = text(record.status);
@@ -509,7 +488,7 @@
             </div>
           </div>
         `;
-      }).join('');
+      }).join('')}</div>`;
     }
 
     // ----------------------------------------------------------------- render
@@ -594,22 +573,58 @@
       host.querySelector('[data-cti-refresh-history]')?.addEventListener('click', () => loadHistory(true));
     }
 
-    function tagsMarkup(){
-      return `<div class="cti-head"><div><h3>Contact tags</h3><p>Admins manage the tags available to contacts. Existing tags remain on contacts. The built-in ${esc(root.PlatformTerminology?.get?.('contacts.org','Org') || 'Org')} tag follows the contact type; its name is managed in Terminology.</p></div></div>
-        ${state.catalogError?`<div class="cti-error">${esc(state.catalogError)}</div>`:''}
-        <div class="cti-block">${state.catalog.filter(row=>row.id!=='org').map(row=>`<div class="cti-history-row" data-catalog-id="${esc(row.id)}"><label>Tag name<input class="cti-input" data-catalog-label value="${esc(row.label)}" maxlength="80"></label><label><input type="checkbox" data-catalog-enabled ${row.enabled!==false?'checked':''}> Available</label><button class="cti-btn danger" type="button" data-catalog-remove="${esc(row.id)}" aria-label="Remove ${esc(row.label)} tag">Remove</button></div>`).join('')}
-        <div class="cti-actions cti-catalog-actions"><button class="cti-btn" type="button" data-catalog-add>Add tag</button><button class="cti-btn primary" type="button" data-catalog-save>Save tags</button></div></div>`;
+    // GP-568: Settings is tags and preferences on one page with one Save.
+    function settingsMarkup(){
+      const orgTerm = root.PlatformTerminology?.get?.('contacts.org','Org') || 'Org';
+      const rows = state.catalog.filter(row=>row.id!=='org');
+      return `${state.catalogError?`<div class="cti-error">${esc(state.catalogError)}</div>`:''}
+        <div class="cti-section">
+          <div class="cti-section-head"><h4>${esc(lt("contacts_tags_heading","Tags"))}${info(lt("contacts_tags_help",`Tags people can put on contacts. Removing a tag here leaves it on contacts that have it. The built-in ${orgTerm} tag follows the contact type; rename it in Terminology.`,{v0:orgTerm}))}</h4>
+            <button class="cti-btn ghost" type="button" data-catalog-add><i class="fas fa-plus" aria-hidden="true"></i>${esc(lt("contacts_tag_add","Add tag"))}</button></div>
+          <div class="cti-tag-table">${rows.map(row=>`<div class="cti-tag-line" data-catalog-id="${esc(row.id)}"><input class="cti-input" data-catalog-label value="${esc(row.label)}" maxlength="80" aria-label="${esc(lt("contacts_tag_name","Tag name"))}"><label class="cti-check"><input type="checkbox" data-catalog-enabled ${row.enabled!==false?'checked':''}><span>${esc(lt("contacts_tag_available","Available"))}</span></label><button class="cti-icon-btn" type="button" data-catalog-remove="${esc(row.id)}" aria-label="${esc(lt("contacts_tag_remove",`Remove ${row.label} tag`,{v0:row.label}))}" data-fm-tooltip="${esc(lt("contacts_tag_remove_short","Remove"))}"><i class="fas fa-trash-can" aria-hidden="true"></i></button></div>`).join('') || `<div class="cti-note">${esc(lt("contacts_tags_none","No tags yet."))}</div>`}</div>
+        </div>
+        <div class="cti-section">
+          <div class="cti-section-head"><h4>${esc(lt("contacts_preferences_heading","Preferences"))}</h4></div>
+          <div class="cti-checks">
+            <label class="cti-check"><input type="checkbox" data-cti-time-zones ${state.trackTimeZones?'checked':''}><span>${esc(lt("contacts_pref_time_zones","Track each contact’s time zone"))}<small>${esc(lt("contacts_pref_time_zones_hint","Adds a time zone field to the contact editor."))}</small></span></label>
+            <label class="cti-check"><input type="checkbox" data-cti-auto-attach ${state.autoAttachExact?'checked':''}><span>${esc(lt("contacts_pref_auto_attach","Reuse contacts with the same email or phone"))}<small>${esc(lt("contacts_pref_auto_attach_hint","A new lead or contact with a known email or phone number uses that contact instead of creating another."))}</small></span></label>
+          </div>
+        </div>
+        <div class="cti-footer"><span class="cti-status" data-cti-status></span><div class="cti-actions"><button class="cti-btn primary" type="button" data-cti-save-settings>${esc(lt("contacts_settings_save","Save"))}</button></div></div>`;
+    }
+    async function saveSettings(button){
+      collectCatalog();
+      const timeZones = page.querySelector('[data-cti-time-zones]'), autoAttach = page.querySelector('[data-cti-auto-attach]');
+      if (timeZones) state.trackTimeZones = timeZones.checked;
+      if (autoAttach) state.autoAttachExact = autoAttach.checked;
+      button.disabled = true;
+      try {
+        const result = await root.PlatformAPI.contacts.saveSettings(orgId, { version:2, tags:state.catalog, track_time_zones:state.trackTimeZones, auto_attach_exact:state.autoAttachExact });
+        state.catalog = result.settings.tags;
+        state.trackTimeZones = result.settings.track_time_zones === true;
+        state.autoAttachExact = result.settings.auto_attach_exact !== false;
+        state.catalogError = '';
+        root.dispatchEvent(new CustomEvent('fm:contact-tags:updated'));
+        root.dispatchEvent(new CustomEvent('fm:contact-settings:updated', { detail:{ track_time_zones:state.trackTimeZones } }));
+        toast(lt("contacts_settings_title","Contact settings"), lt("contacts_settings_saved","Saved."), true);
+      } catch (error) {
+        state.catalogError = error.message;
+      } finally {
+        render();
+      }
     }
     function bindCatalog(){
-      host.querySelectorAll('[data-catalog-remove]').forEach(button=>button.addEventListener('click',()=>{collectCatalog();state.catalog=state.catalog.filter(row=>row.id!==button.dataset.catalogRemove);render();}));
+      const keepPreferences = () => {
+        const timeZones = page.querySelector('[data-cti-time-zones]'), autoAttach = page.querySelector('[data-cti-auto-attach]');
+        if (timeZones) state.trackTimeZones = timeZones.checked;
+        if (autoAttach) state.autoAttachExact = autoAttach.checked;
+      };
+      host.querySelectorAll('[data-catalog-remove]').forEach(button=>button.addEventListener('click',()=>{collectCatalog();keepPreferences();state.catalog=state.catalog.filter(row=>row.id!==button.dataset.catalogRemove);render();}));
       host.querySelector('[data-catalog-add]')?.addEventListener('click',()=>{
-        collectCatalog();state.catalog.push({id:'tag_'+crypto.randomUUID().replaceAll('-','').slice(0,16),label:'New tag',enabled:true});render();
+        collectCatalog();keepPreferences();state.catalog.push({id:'tag_'+crypto.randomUUID().replaceAll('-','').slice(0,16),label:lt('contacts_tag_new','New tag'),enabled:true});render();
+        const inputs=page.querySelectorAll('[data-catalog-label]');const last=inputs[inputs.length-1];last?.focus();last?.select();
       });
-      host.querySelector('[data-catalog-save]')?.addEventListener('click',async event=>{
-        collectCatalog();event.target.disabled=true;
-         try{const result=await root.PlatformAPI.contacts.saveSettings(orgId,{version:2,tags:state.catalog,track_time_zones:state.trackTimeZones,auto_attach_exact:state.autoAttachExact});state.catalog=result.settings.tags;state.autoAttachExact=result.settings.auto_attach_exact!==false;state.catalogError='';toast('Contact tags','Saved.',true);root.dispatchEvent(new CustomEvent('fm:contact-tags:updated'));}
-        catch(error){state.catalogError=error.message;}finally{render();}
-      });
+      host.querySelector('[data-cti-save-settings]')?.addEventListener('click',event=>saveSettings(event.currentTarget));
     }
     function collectCatalog(){
       host.querySelectorAll('[data-catalog-id]').forEach(row=>{
@@ -617,22 +632,21 @@
       });
     }
     function renderContent(){
-      if(state.subtab==='tags' && canManageTags){page.innerHTML=subTabs()+tagsMarkup();bindSubTabs();bindCatalog();return;}
-      if(state.subtab==='preferences' && canManageTags){
-        page.innerHTML=subTabs()+`<div class="cti-head"><div><h3>Contact preferences</h3><p>Choose what your organization tracks on every contact and how new contacts are matched.</p></div></div><div class="cti-block"><h4>Contact time zones</h4><p>Show a time-zone dropdown in the contact editor.</p><label class="cti-field"><span><input type="checkbox" data-cti-time-zones ${state.trackTimeZones?'checked':''}> Track individual contact time zones</span></label></div><div class="cti-block"><h4>Matching existing contacts</h4><p>When a new lead or contact has the same email or phone number as an existing contact, use that contact instead of creating another one.</p><label class="cti-field"><span><input type="checkbox" data-cti-auto-attach ${state.autoAttachExact?'checked':''}> Use existing contacts with the same email or phone</span></label><div class="cti-actions"><button class="cti-btn primary" type="button" data-cti-save-preferences>Save preferences</button></div>${state.catalogError?`<div class="cti-error">${esc(state.catalogError)}</div>`:''}</div>`;
-        bindSubTabs();page.querySelector('[data-cti-save-preferences]').onclick=async event=>{event.target.disabled=true;try{const result=await root.PlatformAPI.contacts.saveSettings(orgId,{version:2,tags:state.catalog,track_time_zones:page.querySelector('[data-cti-time-zones]').checked,auto_attach_exact:page.querySelector('[data-cti-auto-attach]').checked});state.trackTimeZones=result.settings.track_time_zones===true;state.autoAttachExact=result.settings.auto_attach_exact!==false;state.catalog=result.settings.tags;state.catalogError='';root.dispatchEvent(new CustomEvent('fm:contact-settings:updated',{detail:{track_time_zones:state.trackTimeZones}}));toast('Contact preferences','Saved.',true);}catch(error){state.catalogError=error.message;}finally{render();}};
+      if (state.subtab === 'settings' && canManageTags) {
+        page.innerHTML = subTabs() + settingsMarkup();
+        bindSubTabs();
+        bindCatalog();
         return;
       }
-
+      if (state.subtab === 'settings') state.subtab = 'import';
       if (!api) {
         page.innerHTML = (String(subTabs()) + "<div class=\"cti-error\">" + (globalThis.PlatformLanguage?.htmlText("settings","m_4d69c2b47d6b55","Contact imports are unavailable — the platform API client is missing.") ?? "Contact imports are unavailable — the platform API client is missing.") + "</div>");
         bindSubTabs();
         return;
       }
       if (state.subtab === 'history') {
-        page.innerHTML = (String(subTabs()) + "\n          <div class=\"cti-head\">\n            <div>\n              <div class=\"cti-kicker\">" + (globalThis.PlatformLanguage?.htmlText("settings","m_f73fef8a7642ab","Contacts · History") ?? "Contacts · History") + "</div>\n              <h3>" + (globalThis.PlatformLanguage?.htmlText("settings","m_57107f62fe4923","Import history") ?? "Import history") + "</h3>\n              <p>" + (globalThis.PlatformLanguage?.htmlText("settings","m_4f2549d8012644","Every committed contact import, who ran it, what it created, and the tags it applied. Undo removes the contacts an import created as long as they have not been used on a project.") ?? "Every committed contact import, who ran it, what it created, and the tags it applied. Undo removes the contacts an import created as long as they have not been used on a project.") + "</p>\n            </div>\n            <div class=\"cti-actions\"><button class=\"cti-btn\" type=\"button\" data-cti-refresh-history><i class=\"fas fa-rotate\"></i>" + (globalThis.PlatformLanguage?.htmlText("settings","m_4f524800833039"," Refresh") ?? " Refresh") + "</button></div>\n          </div>\n          " + String(historyMarkup()));
+        page.innerHTML = String(subTabs()) + String(historyMarkup());
         bindSubTabs();
-        page.querySelector('[data-cti-refresh-history]')?.closest('.cti-actions')?.remove();
         bindHistory();
         if (!state.historyLoaded && !state.historyLoading && !state.historyError) loadHistory();
         return;
@@ -643,28 +657,21 @@
       bindImport();
     }
 
+    let shownView = '';
     function render(){
       root.PlatformUI?.hideTooltip?.();
       renderContent();
       if (options.tabsHost) {
         const tabs = page.querySelector(':scope > .cti-subtabs');
-        tabs?.classList.add('cti-subtabs-bottom');
+        tabs?.classList.add(options.tabsStyle === 'header' ? 'cti-subtabs-header' : 'cti-subtabs-bottom');
         options.tabsHost.replaceChildren(...(tabs ? [tabs] : []));
       }
-      // Keep existing, localized explanatory copy available through the platform tooltip on a phone.
-      page.querySelectorAll('.cti-head p:not(:has(strong)), .cti-block > p, .cti-format span').forEach(copy => {
-        if (copy.closest('.cti-done') || copy.parentElement.querySelector(':scope > .cti-table-wrap') || !copy.textContent.trim()) return;
-        const heading = copy.parentElement.querySelector('h3,h4,strong');
-        const anchor = heading || copy.previousElementSibling;
-        if (!anchor) return;
-        copy.classList.add('cti-supporting-copy');
-        const help = document.createElement('button');
-        help.type = 'button'; help.className = 'cti-help';
-        help.setAttribute('aria-label', globalThis.PlatformLanguage?.text('settings','contacts_more_info','More information') ?? 'More information');
-        help.innerHTML = '<i class="fas fa-circle-info" aria-hidden="true"></i>';
-        help.addEventListener('click', () => root.PlatformUI?.showTooltip?.(help, {text:copy.textContent.trim(),delay:0}));
-        if (heading) heading.append(help); else anchor.after(help);
-      });
+      if (shownView !== state.subtab) { shownView = state.subtab; options.onView?.(state.subtab); }
+      // An info icon shows its explanation on a tap too (a phone has no hover).
+      host.querySelectorAll('[data-cti-info]').forEach((element) => element.addEventListener('click', (event) => {
+        event.preventDefault();
+        root.PlatformUI?.showTooltip?.(element, { text:element.dataset.ctiInfo, delay:0 });
+      }));
       page.querySelectorAll('.cti-table').forEach(table => {
         const labels = Array.from(table.querySelectorAll('th'), cell => cell.textContent.trim());
         table.querySelectorAll('tbody tr').forEach(row => Array.from(row.cells).forEach((cell,index) => { cell.dataset.label = labels[index] || ''; }));
@@ -681,7 +688,7 @@
           ? route.tab === 'contacts' && ['import','settings'].includes(route.contactsWorkspace)
           : route.tab === 'company_settings' && route.sub === 'contacts';
         if (!matches) return;
-        const next = ['import','history','tags','preferences'].includes(route[routeViewKey]) ? route[routeViewKey] : (options.initialSubtab || 'import');
+        const next = viewOf(route[routeViewKey]) || viewOf(options.initialSubtab) || 'import';
         if (next !== state.subtab) setSubtab(next, { updateRoute: false });
       }
     });
