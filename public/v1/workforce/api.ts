@@ -48,6 +48,7 @@ import {
   resolveAccessProfile
 } from "./access.js";
 import { deviceTypesForClient } from "../platform/app-experience/devices.js";
+import { experienceCatalogEntry } from "../platform/app-experience/experience-options.js";
 import {
   applyPersonaTemplate,
   archivePersonaTemplate,
@@ -209,6 +210,8 @@ export const registerWorkforceApi: FastifyPluginAsync = async (app) => {
       // and whether its app is on for this organization.
       permission_catalog: permissionCatalog(effectiveByKey),
       apps,
+      // Settings of the whole experience rather than one app (GP-563): stored with each layer's app settings under its id.
+      experience: experienceCatalogEntry(),
       roles: (await listAccessRoles(orgId))
     };
   });
