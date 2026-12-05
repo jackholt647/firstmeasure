@@ -39,7 +39,7 @@ export async function installDemoProfile(ctx: PlatformAuthContext, trades: DemoT
 export async function installDemoAppointments(ctx: PlatformAuthContext, trades: DemoTrades) {
   const { readAppointmentSetup, saveAppointmentKinds, applyAppointmentSetup } = await import('../../appointments/setup.js');
   if ((await readAppointmentSetup(ctx.orgId)).applied_at) return readAppointmentSetup(ctx.orgId);
-  const goes: Array<[string, 'sales' | 'production', 'sales_team' | 'crews' | 'technician' | 'subcontractors']> = [
+  const goes: ReadonlyArray<readonly [string, 'sales' | 'production', 'sales_team' | 'crews' | 'technician' | 'subcontractors']> = [
     ['sales', 'sales', 'sales_team'],
     ...(trades.roofing ? [['roof_installation', 'production', 'crews'], ['roof_repair', 'production', 'technician']] as const : []),
     ...(trades.gutters ? [['gutter_installation', 'production', 'subcontractors']] as const : []),
