@@ -60,7 +60,38 @@
       case 'last_12_months': return (globalThis.PlatformLanguage?.text("stats","m_8d1d4d426e3c63","Last 12 months") ?? "Last 12 months");
       case 'all_time': return (globalThis.PlatformLanguage?.text("stats","m_b74dcf2a6778d9","All time") ?? "All time");
       case 'custom': return (globalThis.PlatformLanguage?.text("stats","m_63015710e25101","Custom range") ?? "Custom range");
-      default: return clean(key).replace(/_/g, ' ');
+      case 'tomorrow': return (globalThis.PlatformLanguage?.text("stats","m_30ba130d2fab2a","Tomorrow") ?? "Tomorrow");
+      case 'next_week': return (globalThis.PlatformLanguage?.text("stats","m_d9cb8275dfb52b","Next week") ?? "Next week");
+      case 'next_month': return (globalThis.PlatformLanguage?.text("stats","m_5f5bc76acbb8de","Next month") ?? "Next month");
+      case 'next_quarter': return (globalThis.PlatformLanguage?.text("stats","m_040a3b1e8a6a40","Next quarter") ?? "Next quarter");
+      case 'next_year': return (globalThis.PlatformLanguage?.text("stats","m_517a7e8bb14802","Next year") ?? "Next year");
+      case 'week_to_date': return (globalThis.PlatformLanguage?.text("stats","m_44d6043b8f65be","Week to date") ?? "Week to date");
+      case 'month_to_date': return (globalThis.PlatformLanguage?.text("stats","m_d1d4b195a0d51c","Month to date") ?? "Month to date");
+      case 'quarter_to_date': return (globalThis.PlatformLanguage?.text("stats","m_d6dd8c295ecb8a","Quarter to date") ?? "Quarter to date");
+      case 'year_to_date': return (globalThis.PlatformLanguage?.text("stats","m_2f73a30d45c74a","Year to date") ?? "Year to date");
+      default: return rollingLabel(clean(key)) || clean(key).replace(/_/g, ' ');
+    }
+  }
+  // Any rolling window the server takes (GP-538): last_17_days, next_4_weeks, ...
+  function rollingLabel(key){
+    const match = key.match(/^(last|next)_(\d+)_(days|weeks|months|quarters|years)$/);
+    if (!match) return '';
+    const count = match[2];
+    if (match[1] === 'next') {
+      switch (match[3]) {
+        case 'days': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_3ed81cfcaa1c4c",`Next ${v0} days`,{v0}) ?? `Next ${v0} days`)(count);
+        case 'weeks': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_56b5bcafdedbfc",`Next ${v0} weeks`,{v0}) ?? `Next ${v0} weeks`)(count);
+        case 'months': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_724a3e77a5ef55",`Next ${v0} months`,{v0}) ?? `Next ${v0} months`)(count);
+        case 'quarters': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_dc068e6076210b",`Next ${v0} quarters`,{v0}) ?? `Next ${v0} quarters`)(count);
+        default: return ((v0) => globalThis.PlatformLanguage?.text("stats","m_c7e039fc867656",`Next ${v0} years`,{v0}) ?? `Next ${v0} years`)(count);
+      }
+    }
+    switch (match[3]) {
+      case 'days': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_c3713163b695f1",`Last ${v0} days`,{v0}) ?? `Last ${v0} days`)(count);
+      case 'weeks': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_b66a8e78517267",`Last ${v0} weeks`,{v0}) ?? `Last ${v0} weeks`)(count);
+      case 'months': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_448a324456e9cf",`Last ${v0} months`,{v0}) ?? `Last ${v0} months`)(count);
+      case 'quarters': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_02e4b2a0ae2ab3",`Last ${v0} quarters`,{v0}) ?? `Last ${v0} quarters`)(count);
+      default: return ((v0) => globalThis.PlatformLanguage?.text("stats","m_b40d46322d71c7",`Last ${v0} years`,{v0}) ?? `Last ${v0} years`)(count);
     }
   }
   // 'Last 12 months' was last_365_days until GP-487: a period remembered from then is the calendar one now.
@@ -84,6 +115,8 @@
     if (format === 'money') return formatMoney(num);
     if (format === 'percent') return `${num.toFixed(Math.abs(num) >= 100 ? 0 : 1)}%`;
     if (format === 'days') return `${num.toFixed(Math.abs(num) >= 100 ? 0 : 1)}d`;
+    if (format === 'hours') return `${num.toFixed(Math.abs(num) >= 100 ? 0 : 1)}h`;
+    if (format === 'decimal') return num.toLocaleString(undefined, { maximumFractionDigits: 2 });
     if (Math.abs(num) >= 10_000) return num.toLocaleString(undefined, { maximumFractionDigits: 0 });
     return Number.isInteger(num) ? String(num) : num.toFixed(1);
   }
@@ -217,6 +250,19 @@
       .st-funnel-value{font-weight:700;font-size:12.5px;color:#101828;}
       .st-funnel-pct{color:#98a2b3;font-size:11.5px;}
       .st-empty{color:#98a2b3;text-align:center;padding:18px 8px;font-weight:600;}
+      .st-table th{padding:6px 4px;border-bottom:1px solid #e4e7ec;color:#667085;font-size:11.5px;font-weight:700;text-align:right;white-space:nowrap;}
+      .st-table th:first-child{text-align:left;}
+      .st-table.st-multi td{text-align:right;font-weight:600;}
+      .st-table.st-multi td:first-child{text-align:left;font-weight:500;}
+      .st-table-wrap{overflow:auto;max-height:420px;}
+      .st-heat td{text-align:center !important;font-weight:600;font-size:12px;border:2px solid #fff;border-radius:4px;}
+      .st-heat td:first-child{text-align:left !important;background:none !important;color:#344054;}
+      .st-kpi-delta{font-size:12.5px;font-weight:700;margin-top:4px;}
+      .st-kpi-delta.up{color:#067647;}
+      .st-kpi-delta.down{color:#b42318;}
+      .st-progress{height:10px;border-radius:6px;background:#f0f2f5;overflow:hidden;margin-top:10px;}
+      .st-progress span{display:block;height:100%;border-radius:6px;background:#12b76a;}
+      .st-area{opacity:.12;}
       .st-empty-view{background:#fff;border:1px dashed #d0d5dd;border-radius:14px;padding:44px 20px;text-align:center;color:#667085;}
       .st-empty-view h3{margin:0 0 6px;color:#344054;}
       /* The assistant: the core assistant in its standard workspace, conversation left, dashboard right (GP-311). */
@@ -324,6 +370,27 @@
     return raw;
   }
 
+  function splitLabelFor(row){
+    return clean(row.split_label) || clean(row.split) || '—';
+  }
+
+  // One metric broken down twice (a second dimension, or groups over time) draws as one series per breakdown value.
+  function expandedSeries(widget, data, labels){
+    const series = seriesOf(widget, data);
+    if (series.length !== 1) return series;
+    const only = series[0];
+    const split = only.rows.some((row) => row.split !== undefined);
+    const groupedOverTime = !split && only.rows.some((row) => row.bucket !== undefined) && only.rows.some((row) => row.group !== undefined);
+    if (!split && !groupedOverTime) return series;
+    const nameOf = (row) => split ? splitLabelFor(row) : labelForRow(row, only.spec, labels);
+    const names = [...new Set(only.rows.map(nameOf))].slice(0, 8);
+    return names.map((name) => ({
+      key: name,
+      spec: only.spec,
+      rows: only.rows.filter((row) => nameOf(row) === name).map((row) => split && row.bucket === undefined ? { ...row, bucket: undefined, split: undefined } : row)
+    }));
+  }
+
   function seriesOf(widget, data){
     const metrics = array(widget.metrics);
     if (metrics.length) {
@@ -346,8 +413,8 @@
     return width > 0 ? Math.round(Math.min(360, Math.max(170, (1080 * CHART_HEIGHT) / width))) : 300;
   }
 
-  function svgLineChart(widget, data, labels, chartWidth){
-    const series = seriesOf(widget, data);
+  function svgLineChart(widget, data, labels, chartWidth, area = false){
+    const series = expandedSeries(widget, data, labels);
     const format = clean(widget.format) || 'number';
     const buckets = [...new Set(series.flatMap((s) => s.rows.map((row) => clean(row.bucket))))].filter(Boolean).sort();
     if (!buckets.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
@@ -380,7 +447,8 @@
       const nodes = points.map((p) =>
         `<circle class="st-node" cx="${x(p.index).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3.4" fill="${color}">`
         + `<title>${esc(s.key)} — ${esc(formatBucket(buckets[p.index]))}: ${esc(formatValue(p.value, format))}</title></circle>`).join('');
-      return `<path class="st-line" stroke="${color}" d="${path}"></path>${nodes}`;
+      const fill = area && points.length ? `<path class="st-area" fill="${color}" d="${path} L${x(points[points.length - 1].index).toFixed(1)} ${y(Math.max(min, 0)).toFixed(1)} L${x(points[0].index).toFixed(1)} ${y(Math.max(min, 0)).toFixed(1)} Z"></path>` : '';
+      return `${fill}<path class="st-line" stroke="${color}" d="${path}"></path>${nodes}`;
     }).join('');
     const legend = series.length > 1
       ? `<div class="st-legend">${series.map((s, si) => `<span><i class="st-dot" style="background:${SERIES_COLORS[si % SERIES_COLORS.length]}"></i>${esc(s.key)}</span>`).join('')}</div>`
@@ -440,14 +508,89 @@
       + `<div class="st-legend" style="flex-direction:column;align-items:flex-start;gap:6px;margin-top:0;">${legend}</div></div>`;
   }
 
-  function tableWidget(widget, data, labels){
+  // Rows by group (or bucket); one value column per metric, or per split_by value: a pivot table (GP-538).
+  function pivotOf(widget, data, labels){
     const series = seriesOf(widget, data);
+    const first = series[0].rows;
+    const split = first.some((row) => row.split !== undefined);
+    const nameOf = (row, spec) => row.group === undefined && row.bucket !== undefined ? formatBucket(row.bucket) : labelForRow(row, spec, labels);
+    if (split) {
+      const columns = [...new Set(first.map(splitLabelFor))].slice(0, 12);
+      const names = [...new Set(first.map((row) => nameOf(row, series[0].spec)))];
+      const cell = new Map(first.map((row) => [`${nameOf(row, series[0].spec)}\u0000${splitLabelFor(row)}`, row.value]));
+      return { columns, rows: names.map((name) => ({ name, values: columns.map((column) => cell.has(`${name}\u0000${column}`) ? cell.get(`${name}\u0000${column}`) : null) })) };
+    }
+    const names = [...new Set(series.flatMap((s) => s.rows.map((row) => nameOf(row, s.spec))))];
+    return {
+      columns: series.map((s) => s.key),
+      rows: names.map((name) => ({ name, values: series.map((s) => { const row = s.rows.find((entry) => nameOf(entry, s.spec) === name); return row ? row.value : null; }) }))
+    };
+  }
+
+  function tableWidget(widget, data, labels){
     const format = clean(widget.format) || 'number';
-    const rows = series[0].rows.slice(0, 15);
+    const pivot = pivotOf(widget, data, labels);
+    const rows = pivot.rows.slice(0, 50);
     if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
-    return `<table class="st-table">${rows.map((row) =>
-      `<tr><td>${esc(row.bucket !== undefined ? formatBucket(row.bucket) : labelForRow(row, series[0].spec, labels))}</td>`
-      + `<td>${esc(formatValue(row.value, format))}</td></tr>`).join('')}</table>`;
+    if (pivot.columns.length === 1) {
+      return `<div class="st-table-wrap"><table class="st-table">${rows.map((row) =>
+        `<tr><td>${esc(row.name)}</td><td>${esc(formatValue(row.values[0], format))}</td></tr>`).join('')}</table></div>`;
+    }
+    return `<div class="st-table-wrap"><table class="st-table st-multi"><tr><th></th>${pivot.columns.map((column) => `<th>${esc(column)}</th>`).join('')}</tr>${rows.map((row) =>
+      `<tr><td>${esc(row.name)}</td>${row.values.map((value) => `<td>${value === null ? '' : esc(formatValue(value, format))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  }
+
+  // group_by rows x split_by columns, each cell shaded by its value (busiest hours of the week, crew x month).
+  function heatmapWidget(widget, data, labels){
+    const format = clean(widget.format) || 'number';
+    const pivot = pivotOf(widget, data, labels);
+    const rows = pivot.rows.slice(0, 40);
+    if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
+    const max = Math.max(...rows.flatMap((row) => row.values.map((value) => Number(value) || 0)), 1);
+    return `<div class="st-table-wrap"><table class="st-table st-heat"><tr><th></th>${pivot.columns.map((column) => `<th>${esc(column)}</th>`).join('')}</tr>${rows.map((row) =>
+      `<tr><td>${esc(row.name)}</td>${row.values.map((value) => {
+        const share = Math.max(0, Number(value) || 0) / max;
+        return `<td style="background:rgba(46,144,250,${(0.06 + share * 0.8).toFixed(2)});color:${share > 0.55 ? '#fff' : '#344054'}" title="${esc(row.name)}: ${esc(formatValue(value, format))}">${value === null ? '' : esc(formatValue(value, format))}</td>`;
+      }).join('')}</tr>`).join('')}</table></div>`;
+  }
+
+  // Bars per bucket (or group), stacked by split_by, by group over time, or by metric.
+  function svgStackedBar(widget, data, labels, chartWidth){
+    const series = expandedSeries(widget, data, labels);
+    const format = clean(widget.format) || 'number';
+    const bucketed = series.some((s) => s.rows.some((row) => row.bucket !== undefined));
+    const categoryOf = (row, spec) => bucketed ? clean(row.bucket) : labelForRow(row, spec, labels);
+    const categories = [...new Set(series.flatMap((s) => s.rows.map((row) => categoryOf(row, s.spec))))];
+    if (bucketed) categories.sort();
+    if (!categories.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
+    const width = 1080, height = chartHeight(chartWidth), padX = 46, padY = 34;
+    const value = (s, category) => s.rows.filter((row) => categoryOf(row, s.spec) === category).reduce((sum, row) => sum + (Number(row.value) || 0), 0);
+    const totals = categories.map((category) => series.reduce((sum, s) => sum + Math.max(0, value(s, category)), 0));
+    const max = Math.max(...totals, 1);
+    const band = (width - padX * 2) / categories.length;
+    const barWidth = Math.min(64, band * 0.62);
+    const bars = categories.map((category, index) => {
+      const cx = padX + band * index + band / 2;
+      let top = height - padY;
+      const name = bucketed ? formatBucket(category) : category;
+      const stack = series.map((s, si) => {
+        const amount = Math.max(0, value(s, category));
+        const barHeight = (amount / max) * (height - padY * 2);
+        top -= barHeight;
+        return amount ? `<rect class="st-bar" x="${(cx - barWidth / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" fill="${SERIES_COLORS[si % SERIES_COLORS.length]}"><title>${esc(name)} · ${esc(s.key)}: ${esc(formatValue(amount, format))}</title></rect>` : '';
+      }).join('');
+      const shortName = name.length > 13 ? `${name.slice(0, 12)}…` : name;
+      return `${stack}<text class="st-bar-label" x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle">${esc(shortName)}</text>`;
+    }).join('');
+    const gridLines = [0.5, 1].map((frac) => {
+      const y = height - padY - frac * (height - padY * 2);
+      return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y}" y2="${y}"></line>`
+        + `<text class="st-axis" x="${padX - 6}" y="${y + 4}" text-anchor="end">${esc(formatValue(max * frac, format))}</text>`;
+    }).join('');
+    const legend = series.length > 1
+      ? `<div class="st-legend">${series.map((s, si) => `<span><i class="st-dot" style="background:${SERIES_COLORS[si % SERIES_COLORS.length]}"></i>${esc(s.key)}</span>`).join('')}</div>`
+      : '';
+    return `<svg class="st-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img">${gridLines}${bars}</svg>${legend}`;
   }
 
   function leaderboardWidget(widget, data, labels){
@@ -485,11 +628,26 @@
   function kpiWidget(widget, data){
     const series = seriesOf(widget, data);
     const format = clean(widget.format) || 'number';
+    const total = (rows) => rows.length > 1 ? rows.reduce((sum, row) => sum + (Number(row.value) || 0), 0) : rows.length ? rows[0].value : null;
     const rows = series[0].rows;
-    const value = rows.length ? rows[0].value : null;
-    const count = rows.length && rows[0].row_count !== undefined ? Number(rows[0].row_count) : null;
-    return `<div class="st-kpi-value">${esc(formatValue(value, format))}</div>`
-      + (count !== null && format !== 'number' ? `<div class="st-kpi-sub">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("stats","m_8dca106357a148",`${v0} project${v1}`,{v0,v1}) ?? `${v0} project${v1}`)(count.toLocaleString(globalThis.PlatformLanguage?.formatLocale?.()),count === 1 ? '' : 's')}</div>` : '');
+    const value = total(rows);
+    const count = rows.length === 1 && rows[0].row_count !== undefined ? Number(rows[0].row_count) : null;
+    const projects = !clean(series[0].spec.source) || clean(series[0].spec.source) === 'projects';
+    // compare: the second metric is the period (or anything) the first is compared with (GP-538).
+    let delta = '';
+    if (widget.compare === true && series.length > 1) {
+      const before = Number(total(series[1].rows)) || 0;
+      const change = before ? ((Number(value) || 0) - before) / Math.abs(before) * 100 : null;
+      delta = change === null
+        ? `<div class="st-kpi-delta">${((v0,v1) => globalThis.PlatformLanguage?.text("stats","m_d839f18e9f1037",`vs ${v0} (${v1})`,{v0,v1}) ?? `vs ${v0} (${v1})`)(esc(formatValue(before, format)),esc(series[1].key))}</div>`
+        : `<div class="st-kpi-delta ${change >= 0 ? 'up' : 'down'}">${((v1,v2,v3) => globalThis.PlatformLanguage?.text("stats","m_ceff09e934673c",`${v1} ${v2}% vs ${v3}`,{v1,v2,v3}) ?? `${v1} ${v2}% vs ${v3}`)(change >= 0 ? '▲' : '▼',Math.abs(change).toFixed(1),esc(series[1].key))}</div>`;
+    }
+    const goal = Number(widget.goal);
+    const progress = Number.isFinite(goal) && goal > 0
+      ? `<div class="st-progress"><span style="width:${Math.min(100, Math.max(0, (Number(value) || 0) / goal * 100)).toFixed(1)}%"></span></div><div class="st-kpi-sub">${((v1,v2) => globalThis.PlatformLanguage?.text("stats","m_8331da3651a75c",`${v1}% of ${v2}`,{v1,v2}) ?? `${v1}% of ${v2}`)((Math.max(0, (Number(value) || 0) / goal * 100)).toFixed(0),esc(formatValue(goal, format)))}</div>`
+      : '';
+    return `<div class="st-kpi-value">${esc(formatValue(value, format))}</div>` + delta + progress
+      + (!progress && count !== null && format !== 'number' && projects ? `<div class="st-kpi-sub">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("stats","m_8dca106357a148",`${v0} project${v1}`,{v0,v1}) ?? `${v0} project${v1}`)(count.toLocaleString(globalThis.PlatformLanguage?.formatLocale?.()),count === 1 ? '' : 's')}</div>` : '');
   }
 
   function renderWidgetBody(widget, data, labels, chartWidth){
@@ -497,6 +655,10 @@
       switch (clean(widget.type)) {
         case 'kpi': return kpiWidget(widget, data);
         case 'line': return svgLineChart(widget, data, labels, chartWidth);
+        case 'area': return svgLineChart(widget, data, labels, chartWidth, true);
+        case 'stacked_bar': return svgStackedBar(widget, data, labels, chartWidth);
+        case 'heatmap': return heatmapWidget(widget, data, labels);
+        case 'progress': return kpiWidget(widget, data);
         case 'bar': return svgBarChart(widget, data, labels, chartWidth);
         case 'donut': return svgDonut(widget, data, labels);
         case 'table': return tableWidget(widget, data, labels);
@@ -1058,7 +1220,7 @@
         const period = clean(widget.id) ? widgetPeriod(widget, currentRange()) : null;
         if (!period) return '';
         const label = periodLabel(period.key);
-        const tip = period.own ? label : `${(globalThis.PlatformLanguage?.htmlText("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard")} · ${esc(periodLabel(period.key))}`;
+        const tip = period.own ? label : `${(globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard")} · ${esc(periodLabel(period.key))}`;
         return `<button type="button" class="st-period${period.own ? ' own' : ''}" data-st-period="${esc(widget.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(tip)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}: ${esc(label)}">`
           + (period.own ? `<span>${esc(label)}</span>` : '<i class="fas fa-calendar-days" aria-hidden="true"></i>')
           + '<i class="fas fa-chevron-down st-period-caret" aria-hidden="true"></i></button>';

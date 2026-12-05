@@ -1051,3 +1051,19 @@ written, backfilled once) with an index on `(organization_id, contact_id, create
 
 **Why it can wait.** It runs when someone opens a contact's History tray and on its 30-second refresh while open, and
 stops at the first page of 100.
+
+## Stats record kinds are rebuilt from whole stores
+
+**Today.** The stats warehouse's record kinds (GP-538, `public/v1/stats/records.ts`: schedule events and their
+assignees, payments, invoices, expenses, documents, labor, materials, time clock, payroll, to-dos, stages, calls,
+messages, photos, contacts, reviews, checklist items) are rebuilt for an organization every two minutes (every 20
+seconds while its event log moves) by reading each source store whole: the projects' embedded events, the payment and
+document collections, the work, workforce, payroll, communications and contacts tables and the media list. A kind is
+written only when its rows changed (a digest), so a quiet organization costs reads, never writes.
+
+**Where the change goes.** Tail each store by its own change marker (`updated_at`, a revision or an event) and rebuild
+only the records that changed, as the project rows already do from the work-event tail.
+
+**Why it can wait.** It runs on the worker's stats scheduler, never on a request, and only for organizations that use
+stats; the reads are one pass per store and the largest stores (projects, media) are read with only the fields the
+adapters need.

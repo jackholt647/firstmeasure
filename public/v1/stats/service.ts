@@ -5,7 +5,7 @@ import { badRequest, notFound } from "../platform/errors.js";
 import { listDocuments } from "../platform/storage.js";
 import { resolveOrganizationStructure } from '../workforce/organization-structure.js';
 import { getWorkDatabase } from "../work/storage.js";
-import { describeStatsFields, validateMetricSpec, TIME_PRESETS } from "./metrics.js";
+import { describeStatsFields, isTimePreset, statsSources, validateMetricSpec, TIME_PRESETS } from "./metrics.js";
 import { METRIC_PRESETS, VIEW_PRESETS, viewPreset } from "./presets.js";
 import {
   deleteViewRecord,
@@ -15,12 +15,14 @@ import {
   readViewRecord,
   saveViewRecord,
   updateSyncState,
+  warehouseCoverage,
   type JsonObject
 } from "./storage.js";
 
-export const WIDGET_TYPES = ["kpi", "line", "bar", "donut", "table", "leaderboard", "funnel"] as const;
+// GP-538: area, stacked_bar, heatmap (group_by x split_by) and progress (a KPI against `goal`) too.
+export const WIDGET_TYPES = ["kpi", "line", "area", "bar", "stacked_bar", "donut", "table", "leaderboard", "funnel", "heatmap", "progress"] as const;
 export const WIDGET_SIZES = ["sm", "md", "lg", "xl"] as const;
-export const WIDGET_FORMATS = ["number", "money", "percent", "days"] as const;
+export const WIDGET_FORMATS = ["number", "money", "percent", "days", "hours", "decimal"] as const;
 const MAX_WIDGETS = 24;
 
 function cleanText(value: unknown) {
@@ -43,6 +45,24 @@ async function distinctColumn(orgId: string, column: string, where = "") {
     .all(orgId))
     .map((row) => cleanText(asObject(row).value))
     .filter(Boolean);
+}
+
+/** What the record kinds hold (GP-538): the assignees on work, and the type and status values of each kind, so filters use real values. */
+async function recordCatalog(orgId: string) {
+  const db = getStatsDatabase();
+  const assignees = (await db.prepare(`SELECT subject_kind AS kind, subject_id AS id, MAX(subject_label) AS name, MAX(subject_type) AS type, COUNT(DISTINCT project_id) AS projects
+    FROM stats_records WHERE organization_id = ? AND kind = 'assignment' AND subject_id <> '' GROUP BY subject_kind, subject_id ORDER BY 5 DESC LIMIT 300`).all(orgId))
+    .map((row) => asObject(row)).map((row) => ({ kind: cleanText(row.kind), id: cleanText(row.id), name: cleanText(row.name), type: cleanText(row.type), projects: Number(row.projects || 0) }));
+  const values: Record<string, { types: string[]; statuses: string[] }> = {};
+  for (const raw of await db.prepare(`SELECT kind, type, status, COUNT(*) AS count FROM stats_records WHERE organization_id = ? GROUP BY kind, type, status ORDER BY 4 DESC LIMIT 600`).all(orgId)) {
+    const row = asObject(raw);
+    const entry = values[cleanText(row.kind)] ??= { types: [], statuses: [] };
+    if (cleanText(row.type) && !entry.types.includes(cleanText(row.type)) && entry.types.length < 40) entry.types.push(cleanText(row.type));
+    if (cleanText(row.status) && !entry.statuses.includes(cleanText(row.status)) && entry.statuses.length < 20) entry.statuses.push(cleanText(row.status));
+  }
+  const eventTypes = (await db.prepare("SELECT type, COUNT(*) AS count FROM stats_events WHERE organization_id = ? GROUP BY type ORDER BY 2 DESC LIMIT 120").all(orgId))
+    .map((row) => cleanText(asObject(row).type)).filter(Boolean);
+  return { assignees, record_values: values, event_types: eventTypes, coverage: await warehouseCoverage(orgId) };
 }
 
 export async function statsSchema(orgId: string) {
@@ -72,6 +92,7 @@ export async function statsSchema(orgId: string) {
     widget_sizes: [...WIDGET_SIZES],
     widget_formats: [...WIDGET_FORMATS],
     time_presets: [...TIME_PRESETS],
+    data_sources: statsSources(),
     templates,
     users,
     departments: structure.catalog.departments.filter(entry => entry.status !== 'archived').map(({id,label})=>({id,label})),
@@ -79,6 +100,7 @@ export async function statsSchema(orgId: string) {
     sources: (await distinctColumn(orgId, "source", "source <> ''")),
     stages: (await distinctColumn(orgId, "stage_title", "stage_title <> ''")),
     branches: (await distinctColumn(orgId, "branch_id")),
+    ...(await recordCatalog(orgId)),
     metric_presets: METRIC_PRESETS.map((preset) => ({ id: preset.id, label: preset.label, description: preset.description, format: preset.format, spec: preset.spec })),
     view_presets: VIEW_PRESETS.map((preset) => ({ id: preset.id, title: preset.title, icon: preset.icon, color: preset.color, description: preset.description }))
   };
@@ -91,7 +113,7 @@ export function validateViewDefinition(definitionValue: unknown) {
   const definition = asObject(definitionValue);
   if (!cleanText(definition.title)) errors.push("The view needs a title.");
   const timeDefault = cleanText(definition.time_default);
-  if (timeDefault && !TIME_PRESETS.includes(timeDefault as never)) {
+  if (timeDefault && !isTimePreset(timeDefault)) {
     errors.push(`Unknown time_default '${timeDefault}'. Use one of: ${TIME_PRESETS.join(", ")}.`);
   }
   // Zero widgets is allowed: views can start blank and be filled by the agent.
@@ -116,9 +138,10 @@ export function validateViewDefinition(definitionValue: unknown) {
     }
     // The widget's own period (GP-487): over the view's, for every time-bound metric in it.
     const timePreset = cleanText(widget.time_preset);
-    if (widget.time_preset !== undefined && widget.time_preset !== null && timePreset && !TIME_PRESETS.includes(timePreset as never)) {
-      errors.push(`${label}: unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")}, or leave it out to follow the view's period.`);
+    if (widget.time_preset !== undefined && widget.time_preset !== null && timePreset && !isTimePreset(timePreset)) {
+      errors.push(`${label}: unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")} (or any last_N_days, last_N_weeks, last_N_months, next_N_days), or leave it out to follow the view's period.`);
     }
+    if (widget.goal !== undefined && widget.goal !== null && !Number.isFinite(Number(widget.goal))) errors.push(`${label}: goal must be a number.`);
     const series = asArray(widget.metrics);
     const specs = series.length ? series.map((entry) => asObject(entry).spec) : widget.metric !== undefined ? [widget.metric] : [];
     if (!specs.length) errors.push(`${label}: needs a 'metric' spec (or a 'metrics' array of {key, spec}).`);

@@ -28,10 +28,10 @@ import {
 } from "../agents/util.js";
 import { can, hasPermission, requireCapability, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden, notFound } from "../platform/errors.js";
-import { applyTimePreset, executeMetricSpec, TIME_PRESETS, validateMetricSpec } from "./metrics.js";
+import { applyTimePreset, executeMetricSpec, isTimePreset, TIME_PRESETS, validateMetricSpec } from "./metrics.js";
 import { createViewFromPreset, statsSchema, validateViewDefinition, WIDGET_TYPES } from "./service.js";
 import { statsSyncStatus } from "./sync.js";
-import { deleteViewRecord, listViewRecords, readViewRecord, saveViewRecord } from "./storage.js";
+import { deleteViewRecord, listViewRecords, readViewRecord, saveViewRecord, warehouseCoverage } from "./storage.js";
 import { buildStatsManifest } from "./agent/manifest.js";
 
 export const STATS_SUBJECT = "stats";
@@ -127,7 +127,7 @@ async function executeStatsWidget(orgId: string, raw: JsonObject): Promise<Stats
   // The widget's own period (GP-487) applies here as on the Stats page.
   const timePreset = cleanText(raw.time_preset);
   try {
-    if (timePreset && !TIME_PRESETS.includes(timePreset as never)) return `Unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")}.`;
+    if (timePreset && !isTimePreset(timePreset)) return `Unknown time_preset '${timePreset}'. Use one of: ${TIME_PRESETS.join(", ")}, or any last_N_days / last_N_weeks / last_N_months / next_N_days.`;
     for (const { key, spec: rawSpec } of specs.slice(0, 6)) {
       const spec = timePreset ? applyTimePreset(rawSpec, timePreset) : rawSpec;
       validateMetricSpec(spec);
@@ -140,6 +140,7 @@ async function executeStatsWidget(orgId: string, raw: JsonObject): Promise<Stats
 }
 
 const rowLabel = (row: JsonObject) => cleanText(row.group_label || row.group || row.bucket) || "(none)";
+const splitLabel = (row: JsonObject) => cleanText(row.split_label || row.split) || "(none)";
 const rowNumber = (row: JsonObject) => { const value = Number(row.value); return Number.isFinite(value) ? value : 0; };
 
 /** The same widget as the assistant's declarative `visualization` (agents/panels.ts): money in dollars, rows as series. */
@@ -152,13 +153,37 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
   const entries = Object.entries(data);
   const base = { title, unit, subtitle: cleanText(widget.subtitle || widget.description) };
   const type = cleanText(widget.type);
-  if (type === "kpi") {
+  const total = (rows: JsonObject[]) => rows.reduce((sum, row) => sum + rowNumber(row), 0);
+  if (type === "kpi" || type === "progress") {
+    const goal = Number(widget.goal);
+    // A comparison KPI: the second metric is what the first is compared with.
+    if ((widget.compare === true && entries.length === 2) || (type === "progress" && Number.isFinite(goal) && goal > 0)) {
+      const value = total(entries[0]?.[1] || []);
+      const against = widget.compare === true && entries.length === 2 ? total(entries[1]?.[1] || []) : goal;
+      const change = against ? ((value - against) / Math.abs(against)) * 100 : null;
+      return normalizeVisualizationWidget({
+        ...base, kind: "metrics",
+        metrics: [{ label: title, value: scale(value), unit, delta: change === null ? "" : `${change >= 0 ? "+" : ""}${change.toFixed(1)}% ${type === "progress" ? "vs goal" : `vs ${entries[1]?.[0] || "before"}`}`, trend: change === null ? "flat" : change > 0 ? "up" : change < 0 ? "down" : "flat" }]
+      });
+    }
     return normalizeVisualizationWidget({
       ...base, kind: "metrics",
-      metrics: entries.map(([key, rows]) => ({ label: entries.length > 1 ? key : title, value: scale(rows.reduce((sum, row) => sum + rowNumber(row), 0)), unit }))
+      metrics: entries.map(([key, rows]) => ({ label: entries.length > 1 ? key : title, value: scale(total(rows)), unit }))
     });
   }
-  if (type === "table" || type === "leaderboard") {
+  const firstRows = entries[0]?.[1] || [];
+  const split = firstRows.some((row) => row.split !== undefined);
+  if (type === "table" || type === "leaderboard" || type === "heatmap") {
+    if (split) {
+      // One row per group, one column per split value.
+      const columns = [...new Set(firstRows.map(splitLabel))].slice(0, 7);
+      const groups = [...new Set(firstRows.map(rowLabel))];
+      const rows = groups.map((group) => [group, ...columns.map((column) => {
+        const row = firstRows.find((entry) => rowLabel(entry) === group && splitLabel(entry) === column);
+        return row ? scale(rowNumber(row)) : "";
+      })]);
+      return normalizeVisualizationWidget({ ...base, kind: "table", columns: ["", ...columns], rows });
+    }
     const labels = [...new Set(entries.flatMap(([, rows]) => rows.map(rowLabel)))];
     const rows = labels.map((label) => [label, ...entries.map(([, series]) => {
       const row = series.find((entry) => rowLabel(entry) === label);
@@ -167,19 +192,20 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
     if (type === "leaderboard") rows.sort((a, b) => Number(b[1] || 0) - Number(a[1] || 0));
     return normalizeVisualizationWidget({ ...base, kind: "table", columns: ["", ...entries.map(([key]) => key)], rows });
   }
-  // line, bar, donut, funnel: labels are the time buckets (or groups); one series per metric, or per group when a
-  // single bucketed metric is also grouped.
-  const firstRows = entries[0]?.[1] || [];
+  // line, area, bar, stacked_bar, donut, funnel: labels are the time buckets (or groups); one series per metric, or
+  // per group when a single bucketed metric is also grouped, or per split value.
   const bucketed = firstRows.some((row) => row.bucket !== undefined);
   const grouped = firstRows.some((row) => row.group !== undefined);
   const labelOf = (row: JsonObject) => bucketed ? cleanText(row.bucket) : rowLabel(row);
   const labels = [...new Set(entries.flatMap(([, rows]) => rows.map(labelOf)))];
   if (bucketed) labels.sort();
-  const kind = type === "donut" ? "donut" : type === "line" ? "line" : "bar";
+  const kind = type === "donut" ? "donut" : type === "line" || type === "area" ? "line" : "bar";
   const valuesFor = (rows: JsonObject[]) => labels.map((label) => scale(rows.filter((row) => labelOf(row) === label).reduce((sum, row) => sum + rowNumber(row), 0)));
-  const series = entries.length === 1 && bucketed && grouped && kind !== "donut"
-    ? [...new Set(firstRows.map(rowLabel))].slice(0, 6).map((group) => ({ name: group, values: valuesFor(firstRows.filter((row) => rowLabel(row) === group)) }))
-    : entries.map(([key, rows]) => ({ name: key, values: valuesFor(rows) }));
+  const series = entries.length === 1 && split && kind !== "donut"
+    ? [...new Set(firstRows.map(splitLabel))].slice(0, 6).map((name) => ({ name, values: valuesFor(firstRows.filter((row) => splitLabel(row) === name)) }))
+    : entries.length === 1 && bucketed && grouped && kind !== "donut"
+      ? [...new Set(firstRows.map(rowLabel))].slice(0, 6).map((group) => ({ name: group, values: valuesFor(firstRows.filter((row) => rowLabel(row) === group)) }))
+      : entries.map(([key, rows]) => ({ name: key, values: valuesFor(rows) }));
   return normalizeVisualizationWidget({ ...base, kind, labels: labels.length ? labels : [title], series: labels.length ? series : series.map((entry) => ({ ...entry, values: [0] })) });
 }
 
@@ -200,7 +226,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
     }),
     read({
       name: "render_widget",
-      description: "Show the user a stats chart or table right in this conversation (kpi, line, bar, donut, table, leaderboard, funnel), from live warehouse numbers. Provide a dashboard widget object with title, type, format (number|money|percent|days), and metric (or metrics [{key, spec}] for multi-series). The data is executed and displayed; you also get it back to narrate. The same widget object can be added to a dashboard with add_widget_to_view.",
+      description: "Show the user a stats chart or table right in this conversation (kpi, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap, progress), from live warehouse numbers. Provide a dashboard widget object with title, type, format (number|money|percent|days|hours|decimal), and metric (or metrics [{key, spec}] for multi-series; compare: true on a kpi with two metrics shows the change; goal on progress). Any source (projects, events, schedule, assignments, payments, invoices, expenses, documents, labor, materials, time_entries, payroll, tasks, stages, calls, messages, photos, contacts, reviews, checklist_items) and any period (last_17_days, from/through, offsets). The data is executed and displayed; you also get it back to narrate. The same widget object can be added to a dashboard with add_widget_to_view.",
       parameters: { type: "object", properties: { widget: { type: "string", description: "The widget as a JSON string: {type, title, format, metric | metrics}." } }, required: ["widget"], additionalProperties: false },
       async execute(run, args) {
         const widget = parseJsonArg(args.widget, "widget");
@@ -309,7 +335,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
     write({
       name: "set_widget_period",
       description: "Set one dashboard widget's own period (GP-487): the time preset it shows whatever the view's period is, so a dashboard can mix periods (\"keep revenue on the last 12 months, show this week's leads\"). time_preset 'view' (or empty) makes the widget follow the view's period again. Defaults to the view in focus. Changes nothing else.",
-      parameters: { type: "object", properties: { view_id: { type: "string" }, widget_id: { type: "string" }, time_preset: { type: "string", description: `One of: ${TIME_PRESETS.join(", ")}; or 'view' to follow the view's period.` } }, required: ["widget_id", "time_preset"], additionalProperties: false },
+      parameters: { type: "object", properties: { view_id: { type: "string" }, widget_id: { type: "string" }, time_preset: { type: "string", description: `One of: ${TIME_PRESETS.join(", ")}, any last_N_days / last_N_weeks / last_N_months / next_N_days; or 'view' to follow the view's period.` } }, required: ["widget_id", "time_preset"], additionalProperties: false },
       async execute(run, args) {
         const viewId = cleanText(args.view_id) || focusedViewId(run);
         if (!viewId) return toolError("view_id is required: call list_views and pick the dashboard.");
@@ -317,7 +343,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
         if (!view) return toolError("That view was not found.");
         const preset = cleanText(args.time_preset);
         const follow = !preset || preset === "view";
-        if (!follow && !TIME_PRESETS.includes(preset as never)) return toolError(`Unknown time preset '${preset}'. Use one of: ${TIME_PRESETS.join(", ")}, or 'view'.`);
+        if (!follow && !isTimePreset(preset)) return toolError(`Unknown time preset '${preset}'. Use one of: ${TIME_PRESETS.join(", ")}, any last_N_days / last_N_weeks / last_N_months / next_N_days, or 'view'.`);
         const definition = JSON.parse(JSON.stringify(asObject(view.definition))) as JsonObject;
         const widgets = asArray(definition.widgets).map(asObject);
         const index = widgets.findIndex((entry) => cleanText(entry.id) === cleanText(args.widget_id));
@@ -372,7 +398,7 @@ export function statsTools(options: { gate?: AgentTool["gate"]; legacyRenders?: 
 
 /** What every assistant conversation knows about stats (the DSL and fields are in the assistant manifest). */
 export const statsInstructions = `## Stats and dashboards
-You can answer with live numbers anywhere, not only on the Stats page. run_stats_queries runs metric specs; get_stats_schema gives ids, labels, metric presets and view presets. render_widget shows a stats chart or table in this chat: a widget is { type: kpi|line|bar|donut|table|leaderboard|funnel, title, format: number|money|percent|days, size?: sm|md|lg|xl, time_preset?: <time preset>, metric: <spec> } (or metrics: [{ key, spec }] for several series); time series need time.bucket, breakdowns group_by. time_preset is the widget's own period on a dashboard (over the view's period; leave it out to follow the view): to change one stat's period ("show revenue for the last 12 months, keep the rest on this week"), set it with set_widget_period (the widget's id from read_view). The Stats page's dashboards are views: list_views, read_view, add_widget_to_view (puts one widget on a dashboard, "send it to the stats page"), save_view (a complete definition { title, icon, color, description, time_default, widgets }), create_view_from_preset and delete_view. When asked to build a stat and send it to the stats page, render it here first, then add it with add_widget_to_view (ask which dashboard when there are several and none is in focus) and attach a button to the Stats tab with suggest_navigation (tab 'stats'). Only change a dashboard when the user asked for it or said yes.`;
+You can answer with live numbers anywhere, not only on the Stats page. run_stats_queries runs metric specs; get_stats_schema gives ids, labels, metric presets and view presets. render_widget shows a stats chart or table in this chat: a widget is { type: kpi|line|area|bar|stacked_bar|donut|table|leaderboard|funnel|heatmap|progress, title, format: number|money|percent|days|hours|decimal, size?: sm|md|lg|xl, time_preset?: <any period, e.g. last_17_days>, goal?, compare?, metric: <spec> } (or metrics: [{ key, spec }] for several series); time series need time.bucket, breakdowns group_by (a second one split_by). The warehouse holds projects, the activity log, schedule events, who was assigned to what (crews, people, subcontractors), payments, invoices, expenses, documents, labor, materials, time clock, payroll, tasks, stages, calls, messages, photos, contacts, reviews and checklists: never refuse a stat before checking them; refuse only when no source has the data, and then say what is missing and offer the closest stat. time_preset is the widget's own period on a dashboard (over the view's period; leave it out to follow the view): to change one stat's period ("show revenue for the last 12 months, keep the rest on this week"), set it with set_widget_period (the widget's id from read_view). The Stats page's dashboards are views: list_views, read_view, add_widget_to_view (puts one widget on a dashboard, "send it to the stats page"), save_view (a complete definition { title, icon, color, description, time_default, widgets }), create_view_from_preset and delete_view. When asked to build a stat and send it to the stats page, render it here first, then add it with add_widget_to_view (ask which dashboard when there are several and none is in focus) and attach a button to the Stats tab with suggest_navigation (tab 'stats'). Only change a dashboard when the user asked for it or said yes.`;
 
 async function organizationName(orgId: string) {
   try {
@@ -404,8 +430,13 @@ export async function statsConversationContext(ctx: PlatformAuthContext | null, 
     }
   }
   const sync = await statsSyncStatus(ctx.orgId);
+  const coverage = await warehouseCoverage(ctx.orgId).catch(() => null);
+  const span = (first: string, last: string) => first ? ` (${first} to ${last})` : "";
+  const coverageNote = coverage
+    ? `What the warehouse holds: ${coverage.projects.count} projects created${span(coverage.projects.first_created, coverage.projects.last_created)}, sold${span(coverage.projects.first_sold, coverage.projects.last_sold)}; ${coverage.events.count} activity events${span(coverage.events.first, coverage.events.last)}; ${Object.entries(coverage.records).map(([kind, entry]) => `${kind} ${entry.count}${span(entry.first, entry.last)}`).join(", ") || "no other records yet"}. When a period shows nothing but these dates have data, say so and offer the period that has it.`
+    : "";
   const syncNote = sync.backfill_done
-    ? `The warehouse currently tracks ${sync.project_count} projects.`
+    ? `The warehouse currently tracks ${sync.project_count} projects. ${coverageNote}`
     : "NOTE: the stats warehouse is building its first snapshot right now — tell the user numbers may be incomplete for a minute.";
   const orgName = await organizationName(ctx.orgId);
   return `## Stats page
@@ -424,7 +455,9 @@ When the navigation metadata has highlighted_widgets, those are the ids of the d
 - Money values come back in integer cents: divide by 100 and speak in dollars.
 - When you answer something that is NOT already on one of their dashboards, offer at the end of your reply to add it ("Want me to add this to your dashboard so you can track it going forward?"). Only save after they say yes.
 - When editing views: read the current definition first, keep existing widgets unless asked to remove them, give widgets stable ids, and submit the COMPLETE definition to save_view (or one widget to add_widget_to_view). Validation errors tell you exactly what to fix — iterate until the save succeeds. If you cannot succeed after a few attempts, call report_result with status "failed" (your changes will be reverted) and explain simply.
-- If the warehouse is still building its first snapshot, say numbers may be incomplete for another minute or two.`;
+- If the warehouse is still building its first snapshot, say numbers may be incomplete for another minute or two.
+- Never refuse a stat the warehouse can answer. Crews, people and subcontractors, any rolling or custom period, comparisons, breakdowns by weekday or hour, leaderboards, pivots and new views with new widgets are all expressible: build them. Refuse only when no source holds the data, and then name exactly what is missing and offer the closest stat that exists.
+- Asked for a new view (dashboard) with new widgets: render the widget first, then create the view with save_view (title, widgets) and say it is on the Stats page.`;
 }
 
 const OPENING = {
