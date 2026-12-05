@@ -335,7 +335,7 @@ export async function sendEngineEmail(
     subject: string;
     text?: string;
     html?: string;
-    purpose?: "customer_care" | "transactional" | "appointment" | "project_update" | "billing" | "account_notification" | "delivery_notification";
+    purpose?: "customer_care" | "transactional" | "appointment" | "project_update" | "billing" | "marketing" | "account_notification" | "delivery_notification";
     tags?: string[];
     context?: Json;
     source?: Json;

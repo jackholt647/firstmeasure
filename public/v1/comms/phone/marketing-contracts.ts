@@ -14,5 +14,5 @@ export const broadcastSchema=z.object({label:z.string().trim().min(1).max(160),s
  scheduled_for:z.union([z.string().datetime(),z.literal('')]).default(''),expiry_hours:z.number().int().min(1).max(720).default(72),stop_on_reply:z.boolean().default(true),
  messages_per_second:z.number().min(0.01).max(10).default(1),lead_source_id:z.string().max(180).default(''),marketing_campaign_id:z.string().max(180).default(''),revision
 }).strict();
-export const audienceSchema=z.object({contacts:z.array(z.object({project_id:key,contact_id:key}).strict()).min(1).max(500),revision}).strict();
+export const audienceSchema=z.object({contacts:z.array(z.object({project_id:z.union([key,z.literal('')]).default(''),contact_id:key}).strict()).min(1).max(500),revision}).strict();
 export const broadcastCommandSchema=z.object({action:z.enum(['start','pause','resume','cancel']),revision,confirmed:z.literal(true)}).strict();

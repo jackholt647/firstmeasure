@@ -54,6 +54,7 @@ import { registerSchedulePublication } from "../../scheduling/publication.js";
 import { registerCloseoutPublication } from "../../closeout/publication.js";
 import { registerProjectHistoryPublication } from "../../history/publication.js";
 import { registerSlotsPublication } from "../slots/publication.js";
+import { registerListMessagingPublication } from "../../comms/list-messaging-publication.js";
 
 let initialized = false;
 /** All execution hosts use this same catalog. No browser can register server handlers. */
@@ -61,6 +62,7 @@ export function initializePublication() {
   registerCallPublication();
   registerPhonePublication();
   registerPhoneMarketingPublication();
+  registerListMessagingPublication();
   registerCallAnalysisPublication();
   registerSupervisionPublication();
   if (initialized) return;
