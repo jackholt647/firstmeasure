@@ -34,7 +34,7 @@
     latestWriteBundle,
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
     versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-    versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
+    versionedBundle('../channels-api/channels-api.js', '20261205-gp533-contact'),
     versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
     versionedBundle('../audio-structure/audio-structure.js', '20260725-checklist-voice-v1'),
     versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
@@ -46,8 +46,8 @@
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
-    versionedBundle('../project-trays/activity-presenter.js', '20261125-gp259-photo-edit'),
-    versionedBundle('../project-trays/project-trays.js', '20261204-gp480-centre')
+    versionedBundle('../project-trays/activity-presenter.js', '20261205-gp533-contact'),
+    versionedBundle('../project-trays/project-trays.js', '20261205-gp533-contact')
   ];
   const fieldApprovalBundles = [
     versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
@@ -127,7 +127,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261201-gp440'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261201-gp440')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261205-gp533'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261201-gp440')]
     },
     {
       id: 'portal.photos_feed',
@@ -632,7 +632,7 @@
       order: 44,
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-        versionedBundle('../channels-api/channels-api.js', '20261111-offline-wave3'),
+        versionedBundle('../channels-api/channels-api.js', '20261205-gp533-contact'),
         versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),

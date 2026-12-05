@@ -103,7 +103,7 @@
       subject=t.endsWith('received')&&first(person?.name,sender)?'from '+first(person?.name,sender):'';
       detail=first(p.subject,obj(get(c,'messages',p.message_id).content).subject);
     }else if(/^call\./.test(t)){action=(t.endsWith('completed')?'Completed':t.endsWith('started')?'Started':t.endsWith('missed')?'Missed':'Updated')+' call';const person=(c.project?.contacts||[]).find(x=>p.phone&&clean(x.phone).replace(/\D/g,'')===clean(p.phone).replace(/\D/g,''));subject=first(p.customer_name,person?.name,p.phone)?'with '+first(p.customer_name,person?.name,p.phone):'';}
-    else if(/^project\.note\./.test(t)){action=(({created:'Added',edited:'Edited',deleted:'Archived',restored:'Restored',pinned:'Pinned',unpinned:'Unpinned',shared:'Shared'})[t.split('.').pop()]||'Updated')+' a project note';detail=first(p.note_text,get(c,'noteMessages',first(p.message_id,target(e).message_id)).text);}
+    else if(/^project\.note\./.test(t)){action=(({created:'Added',edited:'Edited',deleted:'Archived',restored:'Restored',pinned:'Pinned',unpinned:'Unpinned',shared:'Shared'})[t.split('.').pop()]||'Updated')+(p.contact_note?' a contact note':' a project note');detail=first(p.note_text,get(c,'noteMessages',first(p.message_id,target(e).message_id)).text);}
     else if(/^project\./.test(t)){action=t.endsWith('created')?'Created':t.endsWith('completed')?'Completed':'Updated';subject=label||'project';}
     else if(/^(task|todo|action[._]item)[._]/.test(t)){action=t.endsWith('completed')?'Completed':t.endsWith('created')?'Added':'Updated';subject=label||'to-do';}
     else if(/^(report|measurement)[._]/.test(t)){action=t.endsWith('created')||t.endsWith('completed')?'Completed':t.endsWith('ordered')?'Ordered':'Updated';subject=label||'measurement report';}
@@ -154,7 +154,7 @@
     for(const message of c.noteMessages.values()){
       if(message.kind==='system'||message.parent_id||message.deleted_at||(!clean(message.text)&&!message.attachments?.length))continue;
       if(created.has(message.id))continue;
-      result.push({id:'note-created:'+message.id,_source:'notes',type:'project.note.created',created_at:message.created_at,actor_user_id:message.author?.id,payload:{message_id:message.id,actor_name:message.author?.name,note_text:message.text}});
+      result.push({id:'note-created:'+message.id,_source:'notes',type:'project.note.created',created_at:message.created_at,actor_user_id:message.author?.id,payload:{message_id:message.id,actor_name:message.author?.name,note_text:message.text,...(message.contact_note?{contact_note:true}:{})}});
     }
     return result.sort((a,b)=>Date.parse(stamp(b))-Date.parse(stamp(a)));
   }
@@ -174,6 +174,8 @@
     c.project=project;
     const read=async(call)=>{let timer;try{return await Promise.race([Promise.resolve().then(call),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000);})]);}catch{return null;}finally{clearTimeout(timer);}};
     const jobs=[];
+    // A contact's history (GP-533) has no one project: only the organization-wide reads below run.
+    if(pid){
     if(!project.contacts&&api.platform?.projects?.get)jobs.push(read(()=>api.platform.projects.get(oid,pid)).then(r=>{const v=r?.document?.data||r?.project||r?.document;if(v)c.project={...v,...project,contacts:project.contacts||v.contacts};}));
     const cachedNotes=api.projectNotes?.visible?.(project)||[];
     if(cachedNotes.length)c.noteMessages=new Map(cachedNotes.map(n=>[n.id,{...n,author:n.created_by}]));
@@ -184,10 +186,11 @@
       const messages=[...new Map([...(r?.messages||[]),...(pins?.messages||[])].map(m=>[m.id,m])).values()].filter(m=>m.metadata?.project_note===true);
       c.noteMessages=new Map(messages.map(m=>[m.id,m]));
     }));
+    }
     if(api.platform?.users?.list)jobs.push(read(()=>api.platform.users.list(oid)).then(r=>(r?.users||r?.documents||[]).forEach(u=>{const v=u.data?{...u.data,id:u.id}:u;c.users.set(v.id,v);})));
-    if(api.platform?.media?.list)jobs.push(read(()=>api.platform.media.list(oid,{projectId:pid})).then(r=>(r?.media||[]).forEach(m=>c.media.set(m.id,m))));
-    if(api.documents?.documents?.listForProject)jobs.push(read(()=>api.documents.documents.listForProject(oid,pid)).then(r=>(r?.documents||[]).forEach(d=>c.documents.set(d.id,d))));
-    if(api.platform?.projectDocuments?.list)jobs.push(read(()=>api.platform.projectDocuments.list(oid,pid)).then(r=>(r?.documents||[]).forEach(d=>c.documents.set(d.id,d))));
+    if(pid&&api.platform?.media?.list)jobs.push(read(()=>api.platform.media.list(oid,{projectId:pid})).then(r=>(r?.media||[]).forEach(m=>c.media.set(m.id,m))));
+    if(pid&&api.documents?.documents?.listForProject)jobs.push(read(()=>api.documents.documents.listForProject(oid,pid)).then(r=>(r?.documents||[]).forEach(d=>c.documents.set(d.id,d))));
+    if(pid&&api.platform?.projectDocuments?.list)jobs.push(read(()=>api.platform.projectDocuments.list(oid,pid)).then(r=>(r?.documents||[]).forEach(d=>c.documents.set(d.id,d))));
     const planIds=[...new Set(events.map(e=>first(e.plan_id,payload(e).plan_id,target(e).plan_id)).filter(Boolean))];
     const walk=nodes=>{for(const n of nodes||[]){c.nodes.set(n.id,n);walk(n.children);}};
     for(const id of planIds)if(!c.plans.has(id)&&api.platform?.work?.plan)jobs.push(read(()=>api.platform.work.plan(oid,id)).then(r=>{if(r?.plan){c.plans.set(id,r.plan);walk(r.plan.root_nodes);}}));
@@ -196,7 +199,7 @@
       if(!c.orders.has(id)&&api.materials?.orders?.get)jobs.push(read(()=>api.materials.orders.get(oid,id)).then(r=>{if(r?.order)c.orders.set(id,r.order);}));
       if(api.materials?.orders?.deliveries)jobs.push(read(()=>api.materials.orders.deliveries(oid,id)).then(r=>(r?.deliveries||[]).forEach(d=>c.deliveries.set(d.id,d))));
     }
-    if(orderIds.length&&api.materials?.projects?.list)jobs.push(read(()=>api.materials.projects.list(oid,pid)).then(r=>(r?.material_lists||[]).forEach(l=>c.materialLists.set(l.id,l))));
+    if(pid&&orderIds.length&&api.materials?.projects?.list)jobs.push(read(()=>api.materials.projects.list(oid,pid)).then(r=>(r?.material_lists||[]).forEach(l=>c.materialLists.set(l.id,l))));
     for(const id of [...new Set(events.map(e=>payload(e).message_id).filter(Boolean))])if(!c.messages.has(id)&&api.communications?.messages?.get)jobs.push(read(()=>api.communications.messages.get(oid,id)).then(r=>{if(r)c.messages.set(id,r.message||r);}));
     await Promise.all(jobs);
     for(const m of project.photos||[])if(!c.media.has(first(m.media_id,m.id)))c.media.set(first(m.media_id,m.id),m);

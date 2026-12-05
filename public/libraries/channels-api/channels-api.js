@@ -150,6 +150,16 @@
     if (error?.offline) error.message = noConnectionText('GET');
     throw error;
   }
+  /** A contact's notes thread (GP-523) without a connection: only the read-only lookup, saved on this device. */
+  async function contactChannelOnDevice(orgId, contactId, error){
+    if (!unreachable(error)) throw error;
+    try {
+      const found = await request(orgPath(orgId, `/channels/contact/${enc(contactId)}`));
+      if (found?.channel?.id) return { ...found, offline: true };
+    } catch (e) {}
+    if (error?.offline) error.message = noConnectionText('GET');
+    throw error;
+  }
 
   const api = {
     configure,
@@ -177,6 +187,11 @@
       ensureDocument: (orgId, input) => request(orgPath(orgId, '/channels/document'), { method: 'POST', body: input }),
       ensureProject: (orgId, projectId) => request(orgPath(orgId, `/channels/project/${enc(projectId)}`), { method: 'POST' })
         .catch((error) => projectChannelOnDevice(orgId, projectId, error)),
+      // A contact's own notes thread (GP-523): found or made, with the contact's access.
+      ensureContact: (orgId, contactId) => request(orgPath(orgId, `/channels/contact/${enc(contactId)}`), { method: 'POST' })
+        .catch((error) => contactChannelOnDevice(orgId, contactId, error)),
+      // The contact's notes thread as the caller already sees it, without making or joining it (404 when there is none).
+      contact: (orgId, contactId) => request(orgPath(orgId, `/channels/contact/${enc(contactId)}`)),
       addMembers: (orgId, channelId, userIds) => request(orgPath(orgId, `/channels/${enc(channelId)}/members`), { method: 'POST', body: { user_ids: userIds } }),
       removeMember: (orgId, channelId, userId) => request(orgPath(orgId, `/channels/${enc(channelId)}/members/${enc(userId)}`), { method: 'DELETE' }),
       setNotifyLevel: (orgId, channelId, userId, level) => request(orgPath(orgId, `/channels/${enc(channelId)}/members/${enc(userId)}`), { method: 'PATCH', body: { notify_level: level } })
@@ -190,6 +205,8 @@
       // A message addressed by project: the server finds or makes the channel. For a project whose channel
       // the device does not know yet (the project was created without a connection).
       postToProject: (orgId, projectId, input) => request(orgPath(orgId, `/channels/project/${enc(projectId)}/messages`), { method: 'POST', body: input }),
+      // A message addressed by contact: the server finds or makes the contact's notes thread (GP-523).
+      postToContact: (orgId, contactId, input) => request(orgPath(orgId, `/channels/contact/${enc(contactId)}/messages`), { method: 'POST', body: input }),
       get: (orgId, messageId) => request(orgPath(orgId, `/messages/${enc(messageId)}`)),
       edit: (orgId, messageId, input) => request(orgPath(orgId, `/messages/${enc(messageId)}`), { method: 'PATCH', body: input }),
       remove: (orgId, messageId) => request(orgPath(orgId, `/messages/${enc(messageId)}`), { method: 'DELETE' }),

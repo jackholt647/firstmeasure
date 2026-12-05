@@ -1039,3 +1039,15 @@ and a per-lead count is one grouped query the CRM collection can join once.
 
 **Why it can wait.** Totals are read when someone opens the Automations screen and the activity when someone opens a
 lead; both are bounded by the period or by one project.
+
+## A contact's history matches contact events by payload text
+
+**Today.** `listContactActivityRecords` (`work/storage.ts`), which the contact window's History tray reads (GP-533),
+finds a contact's own events (`contact.*`, which carry no project) with `payload_json LIKE '%"contact_id":"<id>"%'`,
+so the database walks the organization's work events newest first until it fills the page.
+
+**Where the change goes.** A `contact_id` column on `work_events` (set from the payload when a contact event is
+written, backfilled once) with an index on `(organization_id, contact_id, created_at)`.
+
+**Why it can wait.** It runs when someone opens a contact's History tray and on its 30-second refresh while open, and
+stops at the first page of 100.

@@ -140,6 +140,39 @@ Photo import is optional and off by default. It accepts embedded vCard photos
 or mapped HTTPS URLs, pins a public IPv4 DNS result, rejects private networks,
 and bounds size, time and decoding. A failed photo leaves its contact intact.
 
+## Notes
+
+A contact has its own notes thread (GP-523, `channels/contact-notes.ts`): the
+project Notes contract (audiences, replies, pins, archive) in a Channels thread
+keyed `contact-notes:<contact id>`, reached through
+`/v1/channels/organizations/:org/channels/contact/:contactId` (POST finds or
+makes it, GET only reads, `/messages` posts by contact). Access is the
+contact's: `view_contacts` and its branches, checked on every read and post;
+like project notes it works without the Channels app (`channels.project_notes`).
+It is never listed with the channels. A merge carries it to the survivor
+(reference adapter `contact-notes`). In the browser,
+`Portal.ProjectNotes.mount(node, { contact: { id } })` is the same notes
+workspace on that thread; the contact window shows it as its Notes tray.
+Project notes stay on projects.
+
+## Contact window trays
+
+The contact window's top right has the project window's trays for a contact
+(GP-533), each listed under "Top right" in the window view editor:
+
+- **Notes**: the contact's own notes thread (above).
+- **To Do**: the to-do list (`PlatformActionItems.renderTodayList`) scoped to
+  the contact: to-dos that name it (`contact_refs`) and its linked projects'.
+  One added there names the contact.
+- **History**: the project Activity timeline for a contact
+  (`FirstMateProjectTrays.mountContactActivity`), read from
+  `GET /v1/platform/organizations/:org/contacts/:contactId/activity`: the
+  contact's own events (`contact.created`, `.updated`, `.tagged`, `.merged`)
+  and, for someone with `view_projects`, its linked projects' activity, each
+  marked with its project; its notes join the timeline. Access is the contact's
+  (`view_contacts` and its branches).
+- **Agent**: off until turned on.
+
 ## Contact types
 
 What kind of contact someone is (GP-233) is worked out where it is shown,
@@ -242,6 +275,8 @@ change source and, for a person, `actor_user_id`.
   edit rewrites every linked project's projection, and contact import and the
   partner-sharing contact list page through every contact
   ([optimization backlog](../optimization-backlog.md#contact-options-and-projection-fan-out)).
+- A contact's history finds its own events by the contact id in their payload
+  ([optimization backlog](../optimization-backlog.md#a-contacts-history-matches-contact-events-by-payload-text)).
 
 ## Phases
 

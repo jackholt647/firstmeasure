@@ -3554,6 +3554,8 @@
     async listAll(orgId,query={}){const rows=[];let after='';do{const page=await contacts.list(orgId,{...query,limit:200,after});rows.push(...(page.contacts||[]));after=page.next||'';}while(after&&rows.length<20000);return rows;},
     get(orgId,reference){const id=typeof reference==='string'?reference:reference?.contact_id;return request(orgPath(orgId,'/contacts/'+enc(id)));},
     create(orgId,contact={}){return request(orgPath(orgId,'/contacts'),{method:'POST',body:contact||{}});},
+    /* A contact's history (GP-533): its own events and its projects' activity, newest first; `before` pages older ones. */
+    activity(orgId,contactId,options={}){const params=new URLSearchParams();if(options.limit)params.set('limit',String(options.limit));if(options.before)params.set('before',options.before);const qs=params.toString();return request(orgPath(orgId,'/contacts/'+enc(contactId)+'/activity')+(qs?'?'+qs:''));},
     update(orgId,contactId,changes={},expectedRevision){return request(orgPath(orgId,'/contacts/'+enc(contactId)),{method:'PATCH',body:{contact:changes||{},...(expectedRevision?{expected_revision:expectedRevision}:{})}});},
     match(orgId,points={}){return request(orgPath(orgId,'/contacts/match'),{method:'POST',body:points||{}});},
     merge(orgId,survivorId,mergedId,prefer={}){return request(orgPath(orgId,'/contacts/'+enc(survivorId)+'/merge'),{method:'POST',body:{merged_id:mergedId,prefer}});},
