@@ -66,11 +66,11 @@ test("commission and piece rate are offered only while their switches are on, an
 
     // A commission rule worked out someone's pay. Turning commission off is not refused; the rule is named as still paying.
     const db = store.getPayrollDatabase();
-    db.prepare(`INSERT INTO pay_rule_units (organization_id, payee_type, payee_id, rule_id, unit_key, digest, status, evaluated_at) VALUES (?, 'organization_user', 'ana', 'estimator_commission_sold', 'p1', 'x', 'ok', ?)`).run(ORG, new Date().toISOString());
+    await db.prepare(`INSERT INTO pay_rule_units (organization_id, payee_type, payee_id, rule_id, unit_key, digest, status, evaluated_at) VALUES (?, 'organization_user', 'ana', 'estimator_commission_sold', 'p1', 'x', 'ok', ?)`).run(ORG, new Date().toISOString());
     const off = await act("payroll.payKinds.set", { commission: false });
     const commission = (off.value as any).switches.find((item: any) => item.kind === "commission");
     assert.deepEqual([commission.enabled, commission.rules_paying.map((rule: any) => rule.id)], [false, ["estimator_commission_sold"]]);
-    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pay_rule_units WHERE organization_id=?").get(ORG).n, 1, "nothing it worked out is touched");
+    assert.equal(Number(((await db.prepare("SELECT COUNT(*) AS n FROM pay_rule_units WHERE organization_id=?").get(ORG)) as any).n), 1, "nothing it worked out is touched");
     auth = await authFor();
     assert.ok(!(await read("pay_rule_vocabulary")).earning_kinds.includes("commission"));
 

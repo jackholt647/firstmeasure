@@ -33,7 +33,7 @@ export async function offeredScheduleKinds(orgId: string): Promise<string[]> {
 /** Each switch, whether it is on, and the active rules of its kind that have worked out someone's pay. */
 export async function payKindSwitches(orgId: string) {
   await ensurePayRuleSchema();
-  const used = new Set((getPayrollDatabase().prepare("SELECT DISTINCT rule_id FROM pay_rule_units WHERE organization_id=?").all(orgId) as { rule_id: string }[]).map((row) => row.rule_id));
+  const used = new Set(((await getPayrollDatabase().prepare("SELECT DISTINCT rule_id FROM pay_rule_units WHERE organization_id=?").all(orgId)) as { rule_id: string }[]).map((row) => row.rule_id));
   const rules = (await listPayRules(orgId)).filter((rule) => rule.status === "active" && used.has(rule.id));
   const out = [];
   for (const [kind, capability] of Object.entries(SWITCHED_PAY_KINDS)) {
