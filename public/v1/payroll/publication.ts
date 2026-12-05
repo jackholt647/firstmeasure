@@ -90,7 +90,7 @@ export function registerPayrollPublication(){
  if(registered)return;registered=true;
  const exports:Record<string,DataExport>={};
  for(const name of payrollDataExports){
-  const access=name==='my_earnings'?self:name==='my_timesheets'?selfClock:name==='my_approvals'?approver:name==='timesheets'?{...timesheetsOrg,scopes:['organization','project']}:name==='earnings'?{...payOrg,scopes:['organization','project']}:['timesheet_pay','off_cycle_payments','schedules','schedule','configuration'].includes(name)?payOrg:['records','entry'].includes(name)?both:org;
+  const access=name==='my_earnings'?self:name==='my_timesheets'?selfClock:name==='my_approvals'?approver:name==='timesheets'?{...timesheetsOrg,scopes:['organization','project'] as const}:name==='earnings'?{...payOrg,scopes:['organization','project'] as const}:['timesheet_pay','off_cycle_payments','schedules','schedule','configuration'].includes(name)?payOrg:['records','entry'].includes(name)?both:org;
   const argsSchema=['my_earnings','my_timesheets','my_approvals'].includes(name)?contract.querySchema.omit({payees:true,payee_id:true,payee_type:true,user_id:true,branch_ids:true}):contract.querySchema;
   exports[name]={description:descriptions[name]!,schema:contract.jsonSchema(schemas[name]!),schemaVersion:'2',argsSchema:contract.jsonSchema(argsSchema),access,
    authorizeRef:async(ctx,ref)=>{argsSchema.parse(ref.args||{});await authorizeArgs(ctx,ref);},
