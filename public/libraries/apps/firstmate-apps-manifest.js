@@ -98,7 +98,7 @@
         { id: 'tiles', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_tiles","Tiles") ?? "Tiles"), icon: 'fa-grip', route: { projectView: 'tiles' } },
         { id: 'map', label: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","subview_projects_map","Map") ?? "Map"), icon: 'fa-map-location-dot', route: { projectView: 'map' }, requires: { appFlags: [['apps', 'project_map']] } }
       ],
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261204-map-locations'), versionedBundle('projects/viewer.js', '20261204-gp474')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261205-gp528'), versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('projects/map-view.js', '20261204-map-locations'), versionedBundle('projects/viewer.js', '20261205-gp528')]
     },
     {
       id: 'portal.crm',
@@ -116,7 +116,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [bookingBundle, versionedBundle('crm/actions.js', '20261205-list-actions-fixes'), versionedBundle('crm/app.js', '20261205-automations-fixes')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261205-gp528'), bookingBundle, versionedBundle('crm/actions.js', '20261205-list-actions-fixes'), versionedBundle('crm/app.js', '20261205-gp528-automations')]
     },
     {
       id: 'portal.contacts',

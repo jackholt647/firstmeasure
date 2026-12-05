@@ -127,49 +127,26 @@
 .crm-dim{color:var(--crm-faint)}
 .crm-due-late{color:#b42318;font-weight:700}
 
-/* Board (GP-521): drawn like My Projects' stages board (projects/viewer.js, .v-stage-col): a column per group
-   in its colour (--stage-color, set per column), raised cards, a drop state that names itself. */
+/* Board (GP-521, GP-528): columns, cards, the drop state and the move are the shared stage board
+   (libraries/stage-board/stage-board.js, .fm-stage-*), the same as My Projects' Stages. Only the CRM's own is here:
+   how the board sits and scrolls, a column's sum and action button, and what a card says. */
 .crm-content:has(>.crm-board){border:0;border-radius:0;background:none}
 .crm-board{display:flex;gap:12px;padding:2px 2px 12px;height:100%;min-height:320px;align-items:stretch}
-.crm-col{--stage-color:#667085;flex:1 0 270px;min-width:270px;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid color-mix(in srgb,var(--stage-color) 20%,#e3e7ec);border-top:4px solid var(--stage-color);border-radius:12px;background:linear-gradient(180deg,#fff 0%,#f8fafc 100%);box-shadow:0 10px 24px rgba(15,23,42,.06)}
-.crm-col-head{flex:none;padding:12px 12px 10px;background:rgba(255,255,255,.92);border-bottom:1px solid rgba(15,23,42,.07)}
-.crm-col-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.crm-col-title{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;font-weight:900;color:#1f2937}
-.crm-col-title>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-col{--stage-color:#667085;flex:1 0 270px;min-width:270px}
 /* The column's action button (docs/architecture/list-actions.md): stage name on the left, count and button on the right. */
-.crm-col-title-row>.crm-col-title{flex:1}
 .crm-col-actions{flex:none;display:inline-flex;margin-left:-4px}
 .crm-col-action{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 6px;border:0;border-radius:7px;background:none;color:#667085;cursor:pointer;font-size:12px}
 .crm-col-action:hover:not(:disabled),.crm-col-action[aria-expanded="true"]{background:#eef2f7;color:#1f2937}
 .crm-col-action:disabled{opacity:.4;cursor:default}
 .crm-head-listactions{display:inline-flex}
 .crm-head-actions .crm-btn .fla-caret{margin-left:-1px}
-.crm-col-icon{width:26px;height:26px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--stage-color);background:color-mix(in srgb,var(--stage-color) 10%,#fff);border:1px solid color-mix(in srgb,var(--stage-color) 22%,#fff);font-size:12px}
-.crm-col-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:26px;height:24px;padding:0 8px;border-radius:999px;background:#eef2f7;color:#536071;font-size:11px;font-weight:900;font-variant-numeric:tabular-nums}
 .crm-col-sum{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--crm-muted);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 .crm-col-sum b{color:#344054;font-weight:900}
-.crm-col-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:7px;padding:9px;overflow:auto;-webkit-overflow-scrolling:touch}
-.crm-col-empty{margin:auto;padding:22px 10px;text-align:center;color:var(--crm-faint);font-size:12px;font-weight:800;line-height:1.35}
-.crm-col-empty i{display:block;margin-bottom:8px;color:#c7ced8}
-.crm-col.drop-target{border-color:var(--stage-color);box-shadow:0 0 0 3px color-mix(in srgb,var(--stage-color) 18%,transparent),0 16px 32px rgba(15,23,42,.1)}
-.crm-col.drop-target .crm-col-body{background:color-mix(in srgb,var(--stage-color) 7%,#fff)}
-.crm-col.drop-target .crm-col-head[data-drop-label]::after{content:attr(data-drop-label);display:block;margin-top:8px;color:var(--stage-color);font-size:10px;font-weight:900}
-.crm-card{flex:none;display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid rgba(15,23,42,.08);border-radius:10px;background:#fff;box-shadow:0 6px 14px rgba(15,23,42,.045);cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
-.crm-card:hover{transform:translateY(-2px);border-color:rgba(var(--crm-accent-rgb),.26);box-shadow:0 14px 28px rgba(15,23,42,.1)}
-.crm-card[draggable="true"]{cursor:grab}
-.crm-card[draggable="true"]:active{cursor:grabbing}
-.crm-card.dragging{opacity:.42;transform:scale(.98)}
-.crm-card-top{display:flex;align-items:center;gap:8px}
-.crm-card-title{flex:1;min-width:0;color:#18222d;font-size:13px;font-weight:900;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-card-handle{display:none;flex:none;color:var(--crm-faint);font-size:11px}
-.crm-card[draggable="true"] .crm-card-handle{display:inline-flex}
-.crm-card[draggable="true"]:hover .crm-card-handle{color:var(--crm-accent-ink)}
 .crm-card-sub{min-width:0;color:#425466;font-size:12px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-card-meta{display:flex;flex-wrap:wrap;gap:4px 10px;color:#536071;font-size:11px;font-weight:700}
 .crm-card-meta span{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 .crm-card-meta i{color:var(--crm-faint);font-size:10px}
 .crm-card-meta .crm-due-late i{color:inherit}
-.crm-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:1px;color:var(--crm-faint);font-size:10px;font-weight:800}
 .crm-card-foot>span{display:inline-flex;align-items:center;gap:4px;min-width:0;white-space:nowrap}
 .crm-card-days{font-variant-numeric:tabular-nums}
 

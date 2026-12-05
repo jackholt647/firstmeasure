@@ -16,6 +16,7 @@ useBrowser();
 const DOCK = 'projects.selection.dock';
 const dockDefaults = JSON.parse(await readFile(new URL('./fixtures/slots/projects.selection.dock.json', import.meta.url), 'utf8'));
 const headerDefaults = JSON.parse(await readFile(new URL('./fixtures/slots/projects.header.end.json', import.meta.url), 'utf8'));
+const stageBoardSource = await read('libraries/stage-board/stage-board.js');
 const viewerSource = await read('libraries/apps/projects/viewer.js');
 const selectionSource = await read('libraries/apps/projects/selection.js');
 const mapViewSource = await read('libraries/apps/projects/map-view.js');
@@ -115,6 +116,7 @@ async function mountProjects({ width = 'desktop', view = 'tiles', slots = false,
   }
   await page.addScriptTag({ content: mapViewSource });
   await page.addScriptTag({ content: selectionSource });
+  await page.addScriptTag({ content: stageBoardSource });
   await page.addScriptTag({ content: viewerSource });
   await page.evaluate(() => window.viewerApp.mount(document.querySelector('#tab_viewer')));
   await settle(page);

@@ -2537,6 +2537,7 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
   <script src="../libraries/apps/measurements/project.js?v=<?= portalAssetVersion('../libraries/apps/measurements/project.js') ?>"></script>
   <script src="../libraries/apps/firstmeasure/order/exteriors.js?v=<?= portalAssetVersion('../libraries/apps/firstmeasure/order/exteriors.js') ?>"></script>
   <script src="../libraries/apps/firstmeasure/order/app.js?v=<?= portalAssetVersion('../libraries/apps/firstmeasure/order/app.js') ?>"></script>
+  <script src="../libraries/stage-board/stage-board.js?v=<?= portalAssetVersion('../libraries/stage-board/stage-board.js') ?>"></script>
   <script src="../libraries/apps/projects/map-view.js?v=<?= portalAssetVersion('../libraries/apps/projects/map-view.js') ?>"></script>
   <script src="../libraries/apps/projects/selection.js?v=<?= portalAssetVersion('../libraries/apps/projects/selection.js') ?>"></script>
   <script src="../libraries/apps/projects/viewer.js?v=<?= portalAssetVersion('../libraries/apps/projects/viewer.js') ?>"></script>
