@@ -1573,8 +1573,9 @@
       const state = active ? 'is-active' : along ? 'is-along' : placed ? 'is-placed' : 'is-unplaced';
       const kind = span ? 'job' : isMaterialDeliveryEvent(event) ? 'delivery' : 'work';
       const days = scheduleItemDayCount(event);
-      // GP-547: a placed item says when it is (its first day, or first to last), in the person's date order.
-      const when = placed ? scheduleWaitingDateLabel(event, days) : '', whenLong = when ? scheduleWaitingDateLabel(event, days, true) : '';
+      // GP-547: a placed item shows its first day in the person's date order (the pill says how long);
+      // its label says first to last day.
+      const when = placed ? scheduleWaitingDateLabel(event) : '', whenLong = when ? scheduleWaitingDateLabel(event, days, true) : '';
       const hint = active ? `Placing ${title}. Click it again or press Esc to stop.` : along ? `${title} is placed with it` : placed ? (whenLong ? `${title} is on the schedule: ${whenLong}` : `${title} is on the schedule`) : `Schedule ${title}`;
       const label = parent ? `${hint} (part of ${scheduleWaitingTitle(parent)})` : hint;
       const icon = placed && !active && !along ? 'fa-circle-check' : span ? 'fa-layer-group' : productionResourceIcon(event);
