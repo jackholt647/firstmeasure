@@ -16,7 +16,7 @@ import { parseAgenticSubject, pushWidgetRender, registerAgenticContext } from ".
 import { feedbackRequestSummary } from "./service.js";
 import { asArray, readFeedbackSettings, writeFeedbackSettings } from "./storage.js";
 import { FEEDBACK_TIMING_RULES, feedbackScheduleSchema, markFeedbackSetupDone, readFeedbackOverview, saveFeedbackSchedule, saveFeedbackTiming, saveReviewDestination } from "./setup.js";
-import { companyIdentity, findReviewProfiles } from "./review-search.js";
+import { companyIdentity, findReviewProfiles, rememberReviewSearch } from "./review-search.js";
 
 export const FEEDBACK_SETUP_FLOW_ID = "feedback_setup";
 const MANAGE = "manage_company_settings";
@@ -97,7 +97,7 @@ export const feedbackTools: AgentTool[] = [
       if (!parsed.success) return toolError(`The schedule is not complete: ${parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ")}.`);
       const saved = await saveFeedbackSchedule(ctx.orgId, branchOf(run), parsed.data, { authorUserId: ctx.userId });
       await markFeedbackSetupDone(ctx);
-      changed(run, `Feedback requests now go out ${parsed.data.description}.`);
+      changed(run, `Feedback requests now go out ${parsed.data.description.charAt(0).toLowerCase()}${parsed.data.description.slice(1)}.`);
       return { ok: true, schedule: saved };
     }
     if (!PRESETS.includes(timing)) return toolError(`Choose one of ${PRESETS.join(", ")} or schedule.`);
@@ -164,6 +164,7 @@ export const feedbackTools: AgentTool[] = [
   }, [], "read", async (run, args) => {
     const ctx = auth(run);
     const result = await findReviewProfiles(ctx.orgId, { name: cleanText(args.company_name), address: cleanText(args.address), branchId: branchOf(run), fresh: args.fresh === true });
+    if (result.status !== "needs_details") await rememberReviewSearch(ctx.orgId, result, branchOf(run));
     if (inSetup(run) && result.status !== "needs_details") pushWidgetRender(run, { widget: "review_pages", open: true, set: { searched: true } });
     return { ok: true, status: result.status, company: result.company, ...(result.message ? { message: result.message } : {}),
       pages: result.profiles.map((profile) => ({ site: profile.label, name: profile.name, address: profile.address, rating: profile.rating, reviews: profile.reviews, review_link: profile.review_url })) };

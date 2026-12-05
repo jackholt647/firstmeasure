@@ -10,8 +10,13 @@
 .fla-caret{font-size:9px;opacity:.7}
 [data-fla-button][aria-busy="true"]{opacity:.6;pointer-events:none}
 
-.fla-pop{position:fixed;z-index:2147483400;box-sizing:border-box;max-width:calc(100vw - 16px);max-height:min(520px,calc(100vh - 16px));overflow:auto;background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);padding:8px;font-size:13px;color:#344054;text-align:left}
+.fla-pop{position:fixed;z-index:2147483400;box-sizing:border-box;display:flex;flex-direction:column;max-width:calc(100vw - 16px);max-height:min(520px,calc(100vh - 16px));overflow:hidden;background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);font-size:13px;color:#344054;text-align:left}
 .fla-pop:focus{outline:none}
+.fla-pop-body{flex:0 1 auto;min-height:0;overflow:auto;padding:8px}
+/* Every popover but a menu: a close X in the top-right corner, kept clear of the title. */
+.fla-pop-x{position:absolute;top:6px;right:6px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:7px;background:none;cursor:pointer;color:#667085;font-size:14px}
+.fla-pop-x:hover,.fla-pop-x:focus-visible{background:#f2f4f7;color:#101828;outline:none}
+.fla-closable>.fla-pop-body>h5:first-child{margin-right:34px}
 .fla-pop h5{margin:6px 8px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#667085;font-weight:700}
 .fla-pop-head{margin:4px 8px 2px;font-weight:700;color:#101828}
 .fla-item{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 8px;border:0;border-radius:7px;background:none;text-align:left;cursor:pointer;color:#344054;font:inherit}

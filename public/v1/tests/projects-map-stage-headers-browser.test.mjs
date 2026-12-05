@@ -192,7 +192,7 @@ test('with all boards shown, the headers are the boards', async () => {
   } finally { await browser.close(); }
 });
 
-test('hovering a pin scrolls its row fully into view below its sticky stage header (GP-489)', async () => {
+test('clicking a pin scrolls its row fully into view below its sticky stage header (GP-489)', async () => {
   const { browser, open, errors } = await setup();
   const item = (id, groupId, i) => ({ id, title:`Project ${id}`, line1:`${i} Main St`, address:`${i} Main St`, groupId, groupTitle:groupId, color:'#2563eb', point:point(i) });
   try {
@@ -204,7 +204,8 @@ test('hovering a pin scrolls its row fully into view below its sticky stage head
       items:[item('a1', 'first', 1), ...Array.from({ length:30 }, (_, i) => item(`m${i}`, 'many', i + 2)), item('z1', 'last', 40)]
     });
     await page.waitForFunction(() => document.querySelectorAll('.pm-marker').length === 32);
-    const hover = (id) => page.evaluate((id) => document.querySelector(`.pm-marker[data-id="${id}"] .pm-pin`).dispatchEvent(new MouseEvent('mouseenter')), id);
+    // GP-535: a click reveals the row; hovering only shows the pin's tip.
+    const hover = (id) => page.evaluate((id) => document.querySelector(`.pm-marker[data-id="${id}"] .pm-pin`).click(), id);
     // Where the row is, against the list's visible area below its own (sticky) stage header.
     const place = (id) => page.evaluate((id) => {
       const row = document.querySelector(`.pm-row[data-id="${id}"]`);
@@ -224,6 +225,44 @@ test('hovering a pin scrolls its row fully into view below its sticky stage head
     await page.locator('.pm-list').evaluate((list) => { const row = list.querySelector('.pm-row[data-id="m12"]'); list.scrollTop = row.offsetTop - 6; });
     await hover('m12');
     assert.deepEqual(await place('m12'), { belowHead:true, aboveBottom:true, insideTop:true });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('hovering a pin shows its name and address in a tip and leaves the list where it is (GP-535)', async () => {
+  const { browser, open, errors } = await setup();
+  const item = (id, i) => ({ id, title:`Project ${id}`, line1:`${i} Main St`, line2:'Austin, TX', address:`${i} Main St`, groupId:'many', groupTitle:'Completed', color:'#16a34a', point:point(i) });
+  try {
+    const page = await open();
+    await page.emulateMedia({ reducedMotion:'reduce' });
+    await draw(page, {
+      groupLabel:'stage', scopeKey:'board:gp535',
+      groups:[{ id:'many', title:'Completed', color:'#16a34a' }],
+      items:Array.from({ length:30 }, (_, i) => item(`m${i}`, i + 1))
+    });
+    await page.waitForFunction(() => document.querySelectorAll('.pm-marker').length === 30);
+    const pin = (id) => page.locator(`.pm-marker[data-id="${id}"] .pm-pin`);
+    const tips = () => page.evaluate(() => [...document.querySelectorAll('.pm-tip')].map((tip) => ({ id:tip.closest('.pm-marker')?.dataset.id, text:tip.innerText.split('\n') })));
+    const scrollTop = () => page.locator('.pm-list').evaluate((list) => list.scrollTop);
+    assert.equal(await scrollTop(), 0);
+    await pin('m25').dispatchEvent('mouseenter');
+    assert.deepEqual(await tips(), [{ id:'m25', text:['Project m25', '26 Main St'] }]);
+    assert.equal(await scrollTop(), 0, 'hovering a pin does not scroll the list');
+    assert.equal(await page.locator('.pm-row[data-id="m25"]').evaluate((row) => row.classList.contains('is-hot')), true);
+    // One tip: moving to another pin moves it; leaving removes it.
+    await pin('m25').dispatchEvent('mouseleave');
+    await pin('m3').dispatchEvent('mouseenter');
+    assert.deepEqual(await tips(), [{ id:'m3', text:['Project m3', '4 Main St'] }]);
+    await pin('m3').dispatchEvent('mouseleave');
+    assert.deepEqual(await tips(), []);
+    // A click opens the full preview instead, with no tip over it.
+    await pin('m3').dispatchEvent('mouseenter');
+    await pin('m3').dispatchEvent('click');
+    assert.equal(await page.locator('.pm-preview .pm-preview-title').textContent(), 'Project m3');
+    assert.deepEqual(await tips(), []);
+    await pin('m3').dispatchEvent('mouseleave');
+    await pin('m3').dispatchEvent('mouseenter');
+    assert.deepEqual(await tips(), [], 'no tip on the pin whose preview is open');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

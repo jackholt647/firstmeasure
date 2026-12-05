@@ -281,7 +281,7 @@ export function registerFeedbackSetupPublication() {
       schema: { type: "object", additionalProperties: true }, schemaVersion: "1", access: readAccess,
       read: async (ctx) => {
         const { findReviewProfiles, latestReviewSearch } = await import("./review-search.js");
-        const value = latestReviewSearch(ctx.organizationId) || await findReviewProfiles(ctx.organizationId, { branchId: ctx.branchId || "default" });
+        const value = await latestReviewSearch(ctx.organizationId, ctx.branchId || "default") || await findReviewProfiles(ctx.organizationId, { branchId: ctx.branchId || "default" });
         return { value, revision: value.searched_at };
       } }
   } });

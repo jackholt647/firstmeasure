@@ -220,6 +220,43 @@ test('the bulk bar: checked rows, the first actions as buttons, the rest behind 
   } finally { await browser.close(); }
 });
 
+test('every popover but a menu has a close X in its top-right corner (GP-536)', async () => {
+  const browser = await launch();
+  try {
+    const { page, errors } = await openPage(browser, { actions: await defaults(), menus: {}, can_edit: true });
+    await page.evaluate(() => { window.FirstMateListActions.button(document.getElementById('button'), { surface: 'crm.stage', scope: { kind: 'stage', template_id: 'sales_pipeline', stage_id: 'new' }, subjects: async () => [{ type: 'project', project_id: 'p1', name: 'One' }] }); });
+    await page.locator('#button [data-fla-button]').click();
+    await page.waitForSelector('.fla-pop [data-fla-run="todo"]');
+    assert.equal(await page.locator('.fla-pop [data-fla-close]').count(), 0, 'a menu closes when an item is picked; it has no X');
+    // An action's form: the X sits in the corner, clear of the title, and closing with it runs nothing.
+    const result = page.evaluate(() => window.FirstMateListActions.run('todo', { subjects: [{ type: 'project', project_id: 'p1', name: 'One' }] }));
+    await page.waitForSelector('.fla-pop [data-fla-todo-title]');
+    const box = await page.evaluate(() => {
+      const pop = document.querySelector('.fla-pop').getBoundingClientRect(), x = document.querySelector('.fla-pop [data-fla-close]').getBoundingClientRect();
+      const range = document.createRange(); range.selectNodeContents(document.querySelector('.fla-pop h5')); const title = range.getBoundingClientRect();
+      return { right: pop.right - x.right, top: x.top - pop.top, clear: x.left - title.right, label: document.querySelector('.fla-pop [data-fla-close]').getAttribute('aria-label') };
+    });
+    assert.ok(box.right < 12 && box.top < 12, `the X is in the top-right corner (${JSON.stringify(box)})`);
+    assert.ok(box.clear > 0, 'the title does not run under the X');
+    assert.equal(box.label, 'Close');
+    await page.locator('.fla-pop [data-fla-close]').click();
+    assert.equal(await result, false, 'the form resolved with nothing');
+    assert.equal(await page.locator('.fla-pop').count(), 0);
+    assert.deepEqual(await calls(page, 'work.createTodo'), []);
+    // The menu editor redraws itself on every change; the X stays.
+    await page.locator('#button [data-fla-button]').click();
+    await page.locator('.fla-pop [data-fla-more]').click();
+    await page.locator('.fla-pop [data-fla-edit]').click();
+    await page.waitForSelector('.fla-editor [data-fla-row="email"]');
+    await page.locator('.fla-editor [data-fla-row="email"] [data-fla-hide]').click();
+    assert.equal(await page.locator('.fla-editor [data-fla-close]').count(), 1);
+    await page.locator('.fla-editor [data-fla-close]').click();
+    assert.equal(await page.locator('.fla-pop').count(), 0);
+    assert.deepEqual(await calls(page, 'listActions.saveMenu'), [], 'closing the editor saves nothing');
+    assert.deepEqual(errors, [], 'no page errors');
+  } finally { await browser.close(); }
+});
+
 test('the core handlers go through the existing writers', async () => {
   const browser = await launch();
   try {

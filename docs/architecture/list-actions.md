@@ -153,6 +153,9 @@ What the code settled beyond the first draft of this contract (2026-12-04):
   `ui` is `{ popover(anchor, html, { width, alignRight, onClose }), close(), toast(message, ok),
   confirm(message, options), prompt(message, value, options), each(subjects, label, fn), esc, text, label }`:
   `each` runs four at a time and toasts "{label}: {done} done, {failed} not done".
+  `popover` returns the element to draw into; every popover but a menu has a close X in
+  its top-right corner (`close: false` leaves it out), which closes it like Escape or a
+  click outside, so `onClose` runs and a form resolves to nothing (GP-536).
 - **What a handler returns.** `false` when nothing was done (the person cancelled):
   the surface does not read its rows again. Anything else (or nothing) means done:
   the surface's `onDone` runs and the document gets `fm:list-actions:done` with

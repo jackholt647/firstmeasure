@@ -11,7 +11,7 @@ import { closeSignup, flagState, readJourney, setSignupVariables, startSignup } 
 import { journeyVariables } from "../signup-journey/variables.js";
 import { createTestInstance, deleteTestOrg, ensureSeedData } from "../signup-sandbox/service.js";
 import { sandboxStore, type JsonObject } from "../signup-sandbox/storage.js";
-import { COPY_STALE_MS } from "./copies.js";
+import { copyRecords, holdCopyLock } from "./copies.js";
 
 /**
  * The Signup Suite (docs/architecture/signup-journey.md, "Signup Suite"): a development tool, forked from the signup
@@ -416,22 +416,19 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
   const suite: JsonObject = { layer: "configured", preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: at,
     ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}),
     copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version },
-    setup: { status: "running", started_at: at, heartbeat_at: at }, setup_report: [] };
-  await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
+    setup: { status: "running", started_at: at }, setup_report: [] };
+  // Taken before the record says "running", and held until the copy ends: how anyone tells a live copy from one whose
+  // process went away (signup-suite/copies.ts).
+  const lock = await holdCopyLock(instanceId);
+  try { await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
     identity_id: freshId(ownerIdentityId, orgId), email, password, workflow_id: masterRecord.workflow_id, workflow_title: masterRecord.workflow_title,
-    ...(Array.isArray(masterRecord.completed_stage_ids) ? { completed_stage_ids: masterRecord.completed_stage_ids } : {}), created_at: at, suite });
-  const finish = async () => {
+    ...(Array.isArray(masterRecord.completed_stage_ids) ? { completed_stage_ids: masterRecord.completed_stage_ids } : {}), created_at: at, suite }); }
+  catch (error) { await lock.release(); throw error; }
+  const finish = async () => { try { await copyAndRecord(); } finally { await lock.release(); } };
+  const copyAndRecord = async () => {
     const started = Date.now();
     let setup: JsonObject;
     let copied: JsonObject = {};
-    // The copy says it is alive every 30 s; one whose process went away (a release) is ended by recoverStoppedCopies.
-    let beat: Promise<unknown> = Promise.resolve();
-    const heartbeat = setInterval(() => { beat = beat.then(async () => {
-      const record = await sandboxStore.readTestOrg(instanceId);
-      const now = object(object(record?.suite).setup);
-      if (record && now.status === "running") await sandboxStore.saveTestOrg({ ...record, suite: { ...object(record.suite), setup: { ...now, heartbeat_at: nowIso() } } });
-    }).catch(() => null); }, COPY_HEARTBEAT_MS);
-    heartbeat.unref?.();
     try {
       const { hashPassword } = await import("../platform/auth.js");
       const [ownerHash, otherHash] = await Promise.all([hashPassword(password), hashPassword(randomBytes(24).toString("base64url"))]);
@@ -447,10 +444,13 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
       setup = { status: "failed", started_at: at, finished_at: nowIso(), error: String((error as Error).message || error).slice(0, 500) };
       await deleteOrganizationData(orgId).catch(() => null);
     }
-    clearInterval(heartbeat);
-    await beat;
     const current = await sandboxStore.readTestOrg(instanceId);
-    if (current) await sandboxStore.saveTestOrg({ ...current, suite: { ...object(current.suite), setup, copy: { ...object(object(current.suite).copy), ...copied, seconds: Math.round((Date.now() - started) / 100) / 10 } } });
+    // Deleted or ended while it ran: what it wrote belongs to nobody, so it goes, and the record is left as it is.
+    if (!current || object(object(current.suite).setup).status !== "running") {
+      if (setup.status === "complete") await deleteOrganizationData(orgId).catch(() => null);
+      throw badRequest("suite_copy", "The launch was removed while it was being copied.");
+    }
+    await sandboxStore.saveTestOrg({ ...current, suite: { ...object(current.suite), setup, copy: { ...object(object(current.suite).copy), ...copied, seconds: Math.round((Date.now() - started) / 100) / 10 } } });
     if (setup.status === "failed") throw badRequest("suite_copy", String(setup.error));
   };
   let authContext: PlatformAuthContext | null = null;
@@ -465,8 +465,6 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
     org_name: orgName, name_suffixed: named ? named.suffixed : false };
 }
 
-const COPY_HEARTBEAT_MS = 30_000;
-export { COPY_STALE_MS };
 
 /**
  * Ends every copy launch whose process went away part-way (a release restarts the web service): what it wrote is
@@ -475,17 +473,14 @@ export { COPY_STALE_MS };
  */
 export async function recoverStoppedCopies(now = Date.now()) {
   const ended: string[] = [];
-  for (const record of await sandboxStore.listTestOrgs()) {
-    const suite = object(record.suite), setup = object(suite.setup);
-    if (!Object.keys(object(suite.copy)).length || setup.status !== "running") continue;
-    const beat = Date.parse(text(setup.heartbeat_at) || text(setup.started_at));
-    if (Number.isFinite(beat) && now - beat < COPY_STALE_MS) continue;
-    await (await import("../platform/org-copy/copy.js")).deleteOrganizationData(String(record.org_id)).catch(() => null);
-    const current = await sandboxStore.readTestOrg(String(record.id));
+  for (const record of await copyRecords(now)) {
+    if (record.alive) continue;
+    await (await import("../platform/org-copy/copy.js")).deleteOrganizationData(record.org_id).catch(() => null);
+    const current = await sandboxStore.readTestOrg(record.id);
     const latest = object(object(current?.suite).setup);
-    if (!current || latest.status !== "running" || text(latest.heartbeat_at) !== text(setup.heartbeat_at)) continue;
+    if (!current || latest.status !== "running") continue;
     await sandboxStore.saveTestOrg({ ...current, suite: { ...object(current.suite), setup: { ...latest, status: "failed", finished_at: nowIso(), error: "The copy stopped when the server restarted part-way. What it had written was removed; launch again." } } });
-    ended.push(String(record.id));
+    ended.push(record.id);
   }
   return ended;
 }

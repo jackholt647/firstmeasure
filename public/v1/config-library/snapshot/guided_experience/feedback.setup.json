@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "feedback.setup",
-  "revision": 2,
-  "sha256": "8e504f547aa06ff9986822490b0537c5a1b52028e3d8f61debef44f6f55653bf",
+  "revision": 3,
+  "sha256": "c9457170ac022f4a3b3033275e3fcbb76dd3821d3c30f4439c131a182b25a2c3",
   "title": "Set up customer feedback",
-  "updated_at": "2026-12-04T23:13:05.624Z",
+  "updated_at": "2026-12-05T02:21:34.731Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "feedback.setup",
@@ -184,6 +184,7 @@
       ],
       "then": []
     },
+    "launch_point": "feedback.setup",
     "replayable": true,
     "reveal": []
   }
