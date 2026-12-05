@@ -22,7 +22,7 @@ const PROJECT_DOCUMENT_SCRIPT_BUDGET = 165;
 
 /** Runs PHP with project-document.php loaded; `code` echoes JSON. */
 function php(code, input = '') {
-  const result = spawnSync('php', ['-r', `chdir(${JSON.stringify(portalDir)}); require 'project-document.php'; require_once 'tiktok-pixel.php'; ${code}`], { input, encoding: 'utf8', maxBuffer: 64e6 });
+  const result = spawnSync('php', ['-r', `chdir(${JSON.stringify(portalDir)}); require 'project-document.php'; require_once 'lazy-files.php'; require_once 'tiktok-pixel.php'; ${code}`], { input, encoding: 'utf8', maxBuffer: 64e6 });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   return JSON.parse(result.stdout);
 }
@@ -34,7 +34,8 @@ function renderedPortal() {
     $html = preg_replace("/<\\\\?= *portalAssetVersion\\\\('[^']*'\\\\) *\\\\?>/", 'v', $html);
     $html = preg_replace('/<\\\\?= *fm_tiktok_pixel\\\\(\\\\) *\\\\?>/', fm_tiktok_pixel(), $html);
     $html = preg_replace('/<\\\\?(php|=).*?\\\\?>/s', '', substr($html, strpos($html, '<!DOCTYPE html>')));
-    echo json_encode(['portal' => $html, 'project' => portalProjectDocumentFilter($html)]);
+    $_GET = ['projectWindow' => 'x'];
+    echo json_encode(['portal' => $html, 'project' => portalProjectDocumentFilter($html), 'sent' => portalDocumentFilter($html)]);
   `);
 }
 const scriptSrcs = (html) => [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/g)].map((match) => match[1]);
@@ -53,10 +54,14 @@ function projectAppBundles() {
 }
 
 test('a project document stays within its script budget and keeps what project tabs need', { skip: !hasPhp && 'PHP is not installed' }, () => {
-  const { portal, project } = renderedPortal();
+  const { portal, project, sent } = renderedPortal();
   const portalScripts = scriptSrcs(portal).map(path), projectScripts = scriptSrcs(project).map(path);
   assert.ok(portalScripts.length > 200, `the portal page still lists its scripts (${portalScripts.length})`);
-  assert.ok(projectScripts.length <= PROJECT_DOCUMENT_SCRIPT_BUDGET, `a project document loads ${projectScripts.length} scripts; the budget is ${PROJECT_DOCUMENT_SCRIPT_BUDGET}`);
+  // What is sent is also without the files that wait for their app (portal/lazy-files.php); `project` below is this
+  // filter alone, so the checks on what it keeps and leaves out stay about this filter.
+  const sentScripts = scriptSrcs(sent).map(path);
+  assert.ok(sentScripts.length <= PROJECT_DOCUMENT_SCRIPT_BUDGET, `a project document loads ${sentScripts.length} scripts; the budget is ${PROJECT_DOCUMENT_SCRIPT_BUDGET}`);
+  assert.deepEqual(sentScripts.filter((src) => !projectScripts.includes(src)), [], 'waiting files only take scripts away');
   const left = portalScripts.filter((src) => !projectScripts.includes(src));
   assert.ok(left.length >= 60, `the portal's own apps are left out (${left.length})`);
   if (process.env.VERBOSE) console.log({ portal: portalScripts.length, project: projectScripts.length, left: left.length });
@@ -92,7 +97,9 @@ test('a project document stays within its script budget and keeps what project t
 
 test('the portal page itself is unchanged: only project windows and panes are filtered', { skip: !hasPhp && 'PHP is not installed' }, () => {
   const index = readFileSync(new URL('../public/portal/index.php', import.meta.url), 'utf8');
-  assert.match(index, /if \(portalProjectDocument\(\)\) ob_start\('portalProjectDocumentFilter'\);/);
+  // Every document goes through portal/lazy-files.php, which applies the project filter only to a project document.
+  assert.match(index, /ob_start\('portalDocumentFilter'\);/);
+  assert.match(readFileSync(new URL('../public/portal/lazy-files.php', import.meta.url), 'utf8'), /portalProjectDocument\(\)\) \? portalProjectDocumentFilter\(\$html\) : \$html;/);
   assert.deepEqual(php(`$_GET = []; echo json_encode([portalProjectDocument()]);`), [false]);
   assert.deepEqual(php(`$_GET = ['projectWindow' => 'x']; echo json_encode([portalProjectDocument()]);`), [true]);
   assert.deepEqual(php(`$_GET = ['projectPane' => 'x']; echo json_encode([portalProjectDocument()]);`), [true]);

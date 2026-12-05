@@ -80,9 +80,12 @@ portalOfflineShellHeaders($_SESSION['platform_user_id'] ?? '', $userOrgId ?? '')
 
 session_write_close();
 
-// A project window or pane leaves out the portal's own apps (GP-442, project-document.php).
+// A project window or pane leaves out the portal's own apps (GP-442, project-document.php). Every portal page
+// leaves out the files that wait until an app is opened (lazy-files.php): their script tags stay below, as the
+// record of where each file runs among the others, and are taken out of what is sent.
 require_once __DIR__ . '/project-document.php';
-if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
+require_once __DIR__ . '/lazy-files.php';
+ob_start('portalDocumentFilter');
 
 ?>
 <!DOCTYPE html>
@@ -98,9 +101,9 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
     document.documentElement.style.setProperty('--fm-window-safe-bottom', '0px');
   }
 </script>
-<script src="/libraries/apps/partners/invite-continuation.js?v=20260930-v2"></script>
-<script src="/libraries/apps/partners/shared-list.js?v=20261001-sharing-polish-v1"></script>
-<script src="/libraries/apps/partners/share-dialog.js?v=20261001-sharing-polish-v1"></script>
+<script src="/libraries/apps/partners/invite-continuation.js?v=<?= portalAssetVersion('../libraries/apps/partners/invite-continuation.js') ?>"></script>
+<script src="/libraries/apps/partners/shared-list.js?v=<?= portalAssetVersion('../libraries/apps/partners/shared-list.js') ?>"></script>
+<script src="/libraries/apps/partners/share-dialog.js?v=<?= portalAssetVersion('../libraries/apps/partners/share-dialog.js') ?>"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#d93025">
@@ -1896,7 +1899,7 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
   gtag('config', 'G-W7MP6MZNMZ');
 </script>
 <?= fm_tiktok_pixel() ?>
-  <script defer src="../libraries/date-time-picker/date-time-picker.js?v=<?= (int)filemtime(__DIR__ . '/../libraries/date-time-picker/date-time-picker.js') ?>"></script>
+  <script defer src="../libraries/date-time-picker/date-time-picker.js?v=<?= portalAssetVersion('../libraries/date-time-picker/date-time-picker.js') ?>"></script>
 </head>
 <body class="platform-booting">
   <style>
