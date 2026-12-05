@@ -545,9 +545,22 @@ export function queryListedDocuments<T extends Json>(collection: string, documen
  * `measurement` where it is a second copy of `measurement_project` (the page puts it back from that copy), and inside
  * the order's raw record its own nested copies of the measurement and the histories no list reads. The project window
  * reads the whole record when it opens.
+ *
+ * Also left out, measured on dev's demo organization (a 25-card page was 1.07 MB with them): the parts of the order's
+ * manifest that only a report reads (`language_snapshot` alone is 26 KB an order), whether the raw record holds the
+ * manifest flat or under `manifest`, and the parts of `work_projection` no list reads (the whole plan records and the
+ * active nodes; lists read `instances`, `active_instances` and `lifecycle`).
  */
+export const PROJECT_CARD_RAW_OMITTED = ["measurement", "measurement_project", "work_history", "email_events", "email_state", "qa_history", "qa_threads"];
+export const PROJECT_CARD_MANIFEST_OMITTED = ["language_snapshot", "report_dictionary", "terminology", "catalog_versions", "pdf_sync", "audit", "editor_presence", "qa_thread_drafts"];
+export const PROJECT_CARD_PROJECTION_OMITTED = ["plans", "active_phases", "active_stages", "primary_phase", "primary_stage"];
 export const PROJECT_CARD_OMITTED = {
   omitSame: [["measurement", "measurement_project"]] as Array<[string, string]>,
-  omitPaths: ["measurement", "measurement_project"].flatMap((holder) => ["measurement", "measurement_project", "work_history", "email_events", "email_state", "qa_history", "qa_threads"]
-    .map((field) => ["data", holder, "raw", field]))
+  omitPaths: [
+    ...["measurement", "measurement_project"].flatMap((holder) => [
+      ...[...PROJECT_CARD_MANIFEST_OMITTED, ...PROJECT_CARD_RAW_OMITTED.slice(2)].map((field) => ["data", holder, "raw", "manifest", field]),
+      ...[...PROJECT_CARD_RAW_OMITTED, ...PROJECT_CARD_MANIFEST_OMITTED].map((field) => ["data", holder, "raw", field])
+    ]),
+    ...PROJECT_CARD_PROJECTION_OMITTED.map((field) => ["data", "work_projection", field])
+  ]
 };

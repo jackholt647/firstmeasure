@@ -259,3 +259,74 @@ test("a page of the project list costs a few queries and a fraction of the bytes
   assert.ok(saved.usage.acquisitions <= 23, `saving one project: ${saved.usage.acquisitions} checkouts`);
   await (await import("../platform/storage.js")).flushProjectListChanges();
 });
+
+// Measured on dev 2026-12-04 (organization of 424 demo projects): a card was 43 KB, 25 KB of it the report's
+// `language_snapshot` inside the order's manifest and 3 KB the plan records inside `work_projection`. This project
+// carries both at those sizes, once with the manifest under `raw.manifest` and once with it flat in `raw`.
+test("a card of a project with a full measurement project and work projection is a few KB", { skip: !databaseUrl }, async () => {
+  const storage = await import("../platform/storage.js");
+  const { projectListedDocument, PROJECT_CARD_OMITTED } = await import("../platform/list-keys.js");
+  const manifest = {
+    id: "order-full", status: "completed", address: "1 Full Way", lat: 30.1, lng: -97.1, project_type: "residential",
+    pins: [{ lat: 30.1, lng: -97.1 }], components: { roof: true }, artifacts: { report_url: "/v1/firstmeasure/projects/order-full/artifacts/Report.pdf" },
+    timestamps: { created_at: "2026-11-01T10:00:00Z", completed_at: "2026-11-01T12:00:00Z" }, delivery: { status: "released" },
+    language_snapshot: { locale: "en", report_dictionary: Object.fromEntries(Array.from({ length: 520 }, (unused, i) => [`report_label_${i}`, `Eave Drip Edge (${i} ft) label text`])) },
+    pdf_sync: { state: "s".repeat(220) }, audit: { by: "a".repeat(90) }, work_history: [{ note: "w".repeat(3000) }]
+  };
+  const record = (flat: boolean) => ({
+    id: "order-full", project_id: "order-full", folder: "order-full", status: "completed", report_mode: "full", submitted_at: "2026-11-01T10:00:00Z",
+    report_url: "/v1/firstmeasure/projects/order-full/artifacts/Report.pdf",
+    raw: flat ? { ...manifest, folder: "order-full" } : { id: "order-full", folder: "order-full", status: "completed", manifest }
+  });
+  const instance = (n: number) => ({ plan_id: `plan_${n}`, template_id: "tpl_roof", sales: n === 0, outcome: "", category_ids: ["sales"], source_type: "scope", status: n ? "completed" : "active",
+    title: `Scope ${n}`, color: "#336699", started_at: "2026-11-01T10:00:00Z", completed_at: "", canceled_at: "", stage_id: "stage_1", stage_title: "Estimate", stage_color: "#336699", stage_entered_at: "2026-11-02T10:00:00Z" });
+  const node = (n: number) => ({ id: `node_${n}`, plan_id: "plan_0", title: `Stage ${n}`, status: "active", terminology_key: "work.stage", metadata: { note: "n".repeat(200) } });
+  const plan = (n: number) => ({ id: `plan_${n}`, project_id: "project_full", template_id: "tpl_roof", status: n ? "completed" : "active", title: `Scope ${n}`, metadata: { board_color: "#336699", settings: "p".repeat(1400) } });
+  const work_projection = {
+    project_id: "project_full", plans: [plan(0), plan(1)], instances: [instance(0), instance(1)], active_instances: [instance(0)],
+    lifecycle: { state: "sold", sold_at: "2026-11-03T10:00:00Z" }, active_phases: [node(1)], active_stages: [node(2)], primary_phase: node(1), primary_stage: node(2), completed: false
+  };
+  const ids = ["project_full", "project_full_flat"];
+  try {
+    for (const id of ids) {
+      const measurement = record(id.endsWith("flat"));
+      await storage.upsertDocument(orgId, "projects", { id, data: {
+        title: "1 Full Way", address: "1 Full Way, Austin, TX 78701", created_at: "2026-11-01T10:00:00Z", has_report: true, measurement_project_id: `order-${id}`,
+        measurement_project: { ...measurement, id: `order-${id}` }, measurement: { ...structuredClone(measurement), id: `order-${id}` }, work_projection: { ...work_projection, project_id: id }
+      } });
+    }
+    for (const id of ids) {
+      const whole = (await get(`${base()}/projects/${id}`)).document;
+      const answer = await send("GET", `${base()}/projects?limit=5&view=card&ids=${id}`);
+      assert.equal(answer.statusCode, 200, answer.body);
+      const [card] = answer.json().documents as any[];
+      const wholeBytes = Buffer.byteLength(JSON.stringify(whole)), cardBytes = Buffer.byteLength(JSON.stringify(card));
+      console.log(`card of ${id}: ${cardBytes} bytes of ${wholeBytes}`);
+      assert.ok(wholeBytes > 60_000, `the fixture is as large as dev's: ${wholeBytes}`);
+      assert.ok(cardBytes < 5_000, `a card is a few KB: ${cardBytes}`);
+
+      // What the lists read stays: the instances and lifecycle, the order's files, place and status.
+      assert.deepEqual(card.data.work_projection, { project_id: id, instances: work_projection.instances, active_instances: work_projection.active_instances, lifecycle: work_projection.lifecycle, completed: false, _card_view: true });
+      assert.deepEqual(card.data.measurement, { _same_as: "measurement_project" });
+      const kept = id.endsWith("flat") ? card.data.measurement_project.raw : card.data.measurement_project.raw.manifest;
+      assert.deepEqual({ artifacts: kept.artifacts, pins: kept.pins, status: kept.status, timestamps: kept.timestamps }, { artifacts: manifest.artifacts, pins: manifest.pins, status: "completed", timestamps: manifest.timestamps });
+      assert.equal(kept.language_snapshot, undefined);
+      // The database's card is the card the shared rule describes, plus the marks.
+      const expected: any = projectListedDocument(whole, PROJECT_CARD_OMITTED);
+      expected.data = { ...expected.data, work_projection: { ...expected.data.work_projection, _card_view: true },
+        measurement_project: { ...expected.data.measurement_project, raw: { ...expected.data.measurement_project.raw, _card_view: true } } };
+      assert.deepEqual(card.data, expected.data);
+
+      // A card's work projection is never saved, alone or with the rest of the card.
+      for (const [method, data] of [["PATCH", { work_projection: card.data.work_projection }], ["PUT", { ...card.data, measurement: undefined, measurement_project: undefined }]] as const) {
+        const refused = await send(method, `${base()}/projects/${id}`, { data });
+        assert.equal(refused.statusCode, 400, refused.body);
+        assert.match(refused.body, /project_card_copy/);
+      }
+      assert.deepEqual((await get(`${base()}/projects/${id}`)).document.data, whole.data, "the stored project is untouched");
+    }
+  } finally {
+    for (const id of ids) await storage.deleteDocument(orgId, "projects", id).catch(() => undefined);
+    await storage.flushProjectListChanges();
+  }
+});

@@ -55,9 +55,12 @@ per-person filter today, paged or not.
 `view=card` leaves out what no list shows (`PROJECT_CARD_OMITTED`): the nested copies of the measurement and the
 histories inside each measurement record's `raw`, and `data.measurement` where it repeats `data.measurement_project`
 (sent as `{ "_same_as": "measurement_project" }`; `PlatformAPI.projects.listPage` puts the copy back). On dev's
-shape a card is about 0.7 KB against 33 KB.
+shape a card is about 0.7 KB against 33 KB. It also leaves out the parts of the order's manifest only a report reads
+(`language_snapshot` is 26 KB an order; the manifest may sit under `raw.manifest` or flat in `raw`) and the parts of
+`work_projection` no list reads (`plans` and the active nodes; lists read `instances`, `active_instances` and
+`lifecycle`). Before a list reads something new from a project, check it is not on these lists in `list-keys.ts`.
 
-**A card is never saved.** Each shortened record carries `raw._card_view`. The project write routes refuse a body
+**A card is never saved.** Each shortened record carries `raw._card_view`, and the work projection `_card_view`. The project write routes refuse a body
 that carries it (`project_card_copy`), `PlatformAPI.projects.patch` drops such a field, and the baseline a card left
 is completed by the first whole read of the project. The project window reads the whole project when it opens.
 

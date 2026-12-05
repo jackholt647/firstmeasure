@@ -836,8 +836,18 @@ function listQuerySql(organizationId: string, collection: PlatformCollection, de
     step((doc) => `CASE WHEN (${doc}->'data'->${bind(field)}) = (${doc}->'data'->${bind(sameAs)})
       THEN jsonb_set(${doc}, ${bind(["data", field])}::text[], jsonb_build_object('${LIST_SAME_AS}', ${bind(sameAs)}::text)) ELSE ${doc} END`);
   }
+  // One step for each object that loses fields (its fields go together), in the order the paths name them.
+  const omitted = new Map<string, { parent: string[]; keys: string[] }>();
   for (const path of query.omitPaths ?? []) {
-    if (path.length) step((doc) => `CASE WHEN jsonb_typeof(${doc} #> ${bind(path.slice(0, -1))}::text[]) = 'object' THEN ${doc} #- ${bind(path)}::text[] ELSE ${doc} END`);
+    if (!path.length) continue;
+    const parent = path.slice(0, -1), key = JSON.stringify(parent);
+    if (!omitted.has(key)) omitted.set(key, { parent, keys: [] });
+    omitted.get(key)!.keys.push(path[path.length - 1]!);
+  }
+  for (const { parent, keys } of omitted.values()) {
+    if (!parent.length) { step((doc) => `${doc} - ${bind(keys)}::text[]`); continue; }
+    step((doc) => `CASE WHEN jsonb_typeof(${doc} #> ${bind(parent)}::text[]) = 'object'
+      THEN jsonb_set(${doc}, ${bind(parent)}::text[], (${doc} #> ${bind(parent)}::text[]) - ${bind(keys)}::text[]) ELSE ${doc} END`);
   }
   return {
     limit, values, countValues, descending,
