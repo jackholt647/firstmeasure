@@ -175,7 +175,7 @@ after(async () => {
 async function setTracking(orgId: string, on: boolean) {
   const { saveGlobal } = await import("../platform/storage.js");
   await saveGlobal(orgId, { data: { app_flags: {
-    platform: { expanded_access: true, money: true }, apps: { payroll: true, crew: true }, crew: { time_clock: true, receipts: true }, payroll: { location_tracking: on }
+    platform: { expanded_access: true, money: true }, apps: { payroll: true, crew: true }, crew: { time_clock: true, receipts: true, location_tracking: on }
   } } }, { replace: false });
 }
 
@@ -303,4 +303,63 @@ test("road snapping keeps fix times, spreads them over added road points, and st
   } finally {
     (env as any).googleMapsApiKey = previous;
   }
+});
+
+test("the seeded day shows two coloured groups, a peel-off with a receipt stop, project visits and permission states", async () => {
+  const owner = client();
+  const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const registered = await owner.request("POST", "/v1/platform/auth/register", {
+    phone: nextTestPhone(), email: `tracking-seed-${suffix}@example.test`, password: "correct horse battery staple",
+    name: "Seed Owner", company: "Seed Org", organization_id: `org_seed_${suffix}`
+  });
+  const orgId = String(registered.organization.id);
+  await enableExpandedPlatformFixture(orgId);
+  await setTracking(orgId, true);
+  const { seedTrackingDay } = await import("../assignee-tracking/seed.js");
+  await seedTrackingDay(orgId, { date: "2026-12-03", tz: "America/New_York" });
+  await seedTrackingDay(orgId, { date: "2026-12-03", tz: "America/New_York" });   // twice changes nothing
+
+  const day = await owner.request("GET", `/v1/payroll/organizations/${orgId}/tracking/day?date=2026-12-03&tz=America/New_York`);
+  assert.equal(day.people.length, 6);
+  assert.deepEqual(day.groups.map((g: Json) => g.color).sort(), ["#16a34a", "#2563eb"]);
+  const by = (key: string) => day.people.find((p: Json) => p.user_id === `seedtrack_user_${key}`);
+  const north = ["alex", "jordan", "sam"].map(by);
+  assert.equal(new Set(north.map((p: Json) => p.color)).size, 3, "each member has their own shade");
+  assert.ok(north.every((p: Json) => p.group_color === "#2563eb"));
+
+  const sam = by("sam");
+  const receiptStop = sam.stops.find((s: Json) => s.place.kind === "receipt");
+  assert.ok(receiptStop, "the supplier is a stop labelled by the receipt");
+  assert.equal(receiptStop.place.label, "Home Depot");
+  assert.equal(sam.receipts[0].stop_id, receiptStop.id);
+  assert.equal(sam.receipts[0].total_cents, 18420);
+  const samVisits = sam.visits.filter((v: Json) => v.project_id === "seedtrack_project_a");
+  assert.equal(samVisits.length, 2, "Sam left project A and came back");
+
+  const alex = by("alex");
+  assert.ok(alex.visits.some((v: Json) => v.project_id === "seedtrack_project_a" && v.source === "geofence"));
+  assert.ok(alex.events.some((e: Json) => e.kind === "checklist" && e.located === "breadcrumb"));
+  assert.ok(by("jordan").events.some((e: Json) => e.kind === "photo"));
+  assert.ok(alex.stops.some((s: Json) => s.place.kind === "project" && s.place.project_id === "seedtrack_project_a"));
+
+  assert.equal(by("taylor").permission.current, "foreground_only");
+  assert.equal(by("drew").permission.current, "no_app");
+  assert.equal(by("drew").track.raw_points, 0);
+  assert.equal(by("drew").events.find((e: Json) => e.kind === "clock_in").located, "device");
+  assert.ok(by("casey").track.segments.some((s: Json) => s.kind === "gap"), "the quiet drive back is a gap");
+  assert.deepEqual(day.projects.map((p: Json) => p.id).sort(), ["seedtrack_project_a", "seedtrack_project_b"]);
+  assert.ok(day.projects.find((p: Json) => p.id === "seedtrack_project_a").assigned_user_ids.includes("seedtrack_user_alex"));
+
+  const north2 = await owner.request("GET", `/v1/payroll/organizations/${orgId}/tracking/day?date=2026-12-03&tz=America/New_York&group_ids=seedtrack_group_north`);
+  assert.deepEqual(north2.people.map((p: Json) => p.user_id).sort(), ["seedtrack_user_alex", "seedtrack_user_jordan", "seedtrack_user_sam"]);
+  const onB = await owner.request("GET", `/v1/payroll/organizations/${orgId}/tracking/day?date=2026-12-03&tz=America/New_York&project_ids=seedtrack_project_b`);
+  assert.deepEqual(onB.people.map((p: Json) => p.user_id).sort(), ["seedtrack_user_casey", "seedtrack_user_taylor"]);
+
+  const colour = await owner.request("PUT", `/v1/payroll/organizations/${orgId}/tracking/groups/seedtrack_group_south/color`, { color: "#EA580C" });
+  assert.equal(colour.group.color, "#ea580c");
+  const recoloured = await owner.request("GET", `/v1/payroll/organizations/${orgId}/tracking/day?date=2026-12-03&tz=America/New_York&group_ids=seedtrack_group_south`);
+  assert.equal(recoloured.groups[0].color, "#ea580c");
+
+  const { writeFileSync } = await import("node:fs");
+  if (process.env.TRACKING_FIXTURE_OUT) writeFileSync(process.env.TRACKING_FIXTURE_OUT, JSON.stringify(day, null, 2));
 });

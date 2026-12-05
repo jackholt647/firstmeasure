@@ -7,7 +7,8 @@
  */
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
-import { buildTrackingDay, ingestLocationBatch, readTrackingSettings, saveTrackingSettings, setGroupColor, trackingStateFor, TRACKING_CAPABILITY } from "./service.js";
+import { forbidden } from "../platform/errors.js";
+import { buildTrackingDay, ingestLocationBatch, readTrackingSettings, saveTrackingSettings, setGroupColor, trackingStateFor, TRACKING_CAPABILITY, viewerAppOn } from "./service.js";
 
 const param = (request: FastifyRequest, key: string) => String((request.params as Record<string, unknown>)?.[key] ?? "").trim();
 const MAX_BATCH_BYTES = 256 * 1024;
@@ -39,8 +40,13 @@ export const registerAssigneeTrackingPersonRoutes: FastifyPluginAsync = async (a
 
 /** Managers: everyone's day, the tracking settings and group colours. Same reach as the Timesheets list. */
 export const registerAssigneeTrackingPayrollRoutes: FastifyPluginAsync = async (app) => {
-  const read = (request: FastifyRequest, orgId: string) => requirePlatformAuth(request, { orgId, permission: "manage_payroll|manage_company_settings", capability: "apps.payroll" });
-  const write = (request: FastifyRequest, orgId: string) => requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_payroll|manage_company_settings", capability: "apps.payroll" });
+  // Payroll or the Timesheets app: the map is part of Timesheets wherever Timesheets lives.
+  const gate = async <T>(orgId: string, ctx: T) => {
+    if (!(await viewerAppOn(orgId))) throw forbidden("tracking_app_unavailable", "Timesheets is not on for this organization.");
+    return ctx;
+  };
+  const read = async (request: FastifyRequest, orgId: string) => gate(orgId, await requirePlatformAuth(request, { orgId, permission: "manage_payroll|manage_company_settings" }));
+  const write = async (request: FastifyRequest, orgId: string) => gate(orgId, await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_payroll|manage_company_settings" }));
 
   app.get("/organizations/:orgId/tracking/day", { config: { access: "customer" } }, async (request) => {
     const orgId = param(request, "orgId");

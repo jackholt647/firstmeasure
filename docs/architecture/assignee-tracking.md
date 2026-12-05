@@ -11,8 +11,9 @@ types, never a fixed word.
 
 ## Switches and who is recorded
 
-- **Organization:** the capability `payroll.location_tracking` ("Location Tracking", under Payroll; it needs
-  `crew.time_clock`). It is off until an organization turns it on.
+- **Organization:** the capability `crew.location_tracking` ("Location Tracking", in the field app next to the time
+  clock, which it needs). It is off until an organization turns it on. The map is part of Timesheets, so it shows
+  with Payroll or with the Timesheets app (`apps.payroll` or `apps.timesheets`).
 - **Person:** everyone who clocks in is included, except people listed in `excluded_user_ids` in the tracking
   settings (`GET/PUT /v1/payroll/organizations/:orgId/tracking/settings`, payroll managers).
 - **Only while clocked in.** The server keeps a fix only inside one of that person's shifts, from clock in to clock

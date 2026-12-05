@@ -7,14 +7,18 @@ import type { AccessPolicy, JsonSchema, PublicationContext, SourceRef } from "..
 import { registerDataProvider } from "../platform/publication/providers.js";
 import { forbidden } from "../platform/errors.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
-import { buildTrackingDay } from "./service.js";
+import { buildTrackingDay, viewerAppOn } from "./service.js";
 
 const PERMISSION = "manage_payroll|manage_company_settings";
 const person = (ctx: PublicationContext): PlatformAuthContext => {
   if (!ctx.auth || !hasPermission(ctx.auth, PERMISSION)) throw forbidden("tracking_access", "Payroll management access is required.");
   return ctx.auth;
 };
-const access: AccessPolicy = { scopes: ["organization"], permissions: [PERMISSION], capabilities: ["apps.payroll"], authorize: (ctx) => { person(ctx); } };
+// Payroll or the Timesheets app, checked in authorize: a policy's capabilities must all be on.
+const access: AccessPolicy = { scopes: ["organization"], permissions: [PERMISSION], authorize: async (ctx) => {
+  const auth = person(ctx);
+  if (!(await viewerAppOn(auth.orgId))) throw forbidden("tracking_app_unavailable", "Timesheets is not on for this organization.");
+} };
 const strings = { type: "array", items: { type: "string" } };
 const argsSchema: JsonSchema = {
   type: "object", additionalProperties: false,

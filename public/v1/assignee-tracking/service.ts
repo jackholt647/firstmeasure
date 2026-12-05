@@ -4,7 +4,7 @@
  *
  * Recording happens only while the person is clocked in: the server keeps a fix only inside one of their shifts
  * (with a short grace either side), whatever the phone sends. The organization switch is the capability
- * `payroll.location_tracking` (off by default); people can be left out in the tracking settings.
+ * `crew.location_tracking` (off by default, under the field app next to the time clock); people can be left out in the tracking settings.
  */
 import { z } from "zod";
 import type { PlatformAuthContext } from "../platform/auth.js";
@@ -23,7 +23,13 @@ import {
 import { roadSnappingStatus, withStoredSnaps } from "./snap.js";
 import { insertPoints, readPoints, readSettingsRow, readStatuses, recordStatus, writeSettingsRow, type StoredPoint } from "./store.js";
 
-export const TRACKING_CAPABILITY = "payroll.location_tracking";
+export const TRACKING_CAPABILITY = "crew.location_tracking";
+/** The map lives in Timesheets: inside Payroll, or the Timesheets app when Payroll is off. Either one shows it. */
+export const VIEWER_APPS = ["apps.payroll", "apps.timesheets"] as const;
+export async function viewerAppOn(orgId: string) {
+  for (const key of VIEWER_APPS) if (await isCapabilityEnabled(orgId, key).catch(() => false)) return true;
+  return false;
+}
 const GRACE_MS = 2 * 60 * 1000;
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_MS = 10 * 60 * 1000;
@@ -367,13 +373,13 @@ export async function buildTrackingDay(ctx: PlatformAuthContext, queryValue: unk
   // Projects: everyone's assignments that day, and every located project for geofences.
   type ProjectInfo = { id: string; title: string; address: string; lat: number | null; lng: number | null; branch_id: string; assigned: Set<string> };
   const projects = new Map<string, ProjectInfo>();
+  const groupIdsOf = new Map(peopleIds.map((userId) => [userId, new Set(groupDirectory.filter((g) => membersOf.get(g.assignee_id)?.includes(userId)).map((g) => g.assignee_id))]));
   for (const doc of projectDocs) {
     const data = { id: text(obj(doc).id), ...obj(obj(doc).data) } as Obj;
     const point = projectSatellitePoint(data as JsonObject);
     const info: ProjectInfo = { id: text(data.id), title: projectTitle(data), address: projectAddress(data), lat: point?.lat ?? null, lng: point?.lng ?? null, branch_id: text(data.branch_id || "default"), assigned: new Set() };
     for (const userId of peopleIds) {
-      const groupIds = new Set(groupDirectory.filter((g) => membersOf.get(g.assignee_id)?.includes(userId)).map((g) => g.assignee_id));
-      const events = assignedProjectWorkEvents(data as JsonObject, { userId, groupIds });
+      const events = assignedProjectWorkEvents(data as JsonObject, { userId, groupIds: groupIdsOf.get(userId)! });
       if (events.some((event) => { const range = eventDateRange(obj(event)); return !!range.start && range.start <= date && range.end >= date; })) info.assigned.add(userId);
     }
     projects.set(info.id, info);
