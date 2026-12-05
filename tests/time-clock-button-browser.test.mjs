@@ -24,7 +24,7 @@ async function withPortal(run, { option = true, timeClock = true, shift = null }
     await page.evaluate(({ option, timeClock, shift }) => {
       window.__APP = { userOrgId: "org_test" };
       window.sidebar = document.querySelector(".sidebar");
-      window.closeSidebar = () => {};
+      window.closeSidebar = () => { window.__drawerClosed = true; };
       // Seen, so every() runs; ticks are driven by the test through __tick.
       window.__ticks = [];
       window.PlatformAttention = { every: (ms, fn) => { const entry = { ms, fn, stopped: false }; window.__ticks.push(entry); return { stop() { entry.stopped = true; }, now() { fn(); } }; } };
@@ -48,6 +48,7 @@ async function withPortal(run, { option = true, timeClock = true, shift = null }
       const view = (state, worked) => state === "out" ? { active: false, current_shift: null } : { active: true, current_shift: { status: "active", on_break: state === "break", worked_seconds: worked } };
       window.CrewAPI.me.timeClock = async () => ({ ok: true, time_clock: window.__shift || view("out") });
       window.CrewAPI.me.timeAction = async (orgId, action, payload) => {
+        if (window.__hold) await window.__hold;
         window.__actions.push({ orgId, action, timezone: payload.metadata.timezone, location: payload.metadata.location?.status || "" });
         const next = { clock_in: "in", break_start: "break", break_end: "in", clock_out: "out" }[action];
         const result = { ok: true, action, ...view(next, 3725), shift: { worked_seconds: 3725 } };
@@ -102,12 +103,44 @@ test("crew clock in, take a break, come back and clock out from the New button",
     // Clock out is the button's own: one press.
     await page.locator("#btnNewReq").click();
     await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "out");
-    assert.equal(await bubble(page).count(), 0, "the break goes with the shift");
+    await page.waitForFunction(() => !document.querySelector("#newMenuWrap > .tcb-break"), null, { timeout: 2000 }); // the break goes with the shift
     assert.equal((await face(page)).trim(), "Clock in");
     assert.deepEqual((await page.evaluate(() => window.__actions)).map((entry) => entry.action), ["clock_in", "break_start", "break_end", "clock_out"]);
     assert.equal(await page.evaluate(() => window.__toasts?.at(-1)?.title), "Clocked out");
     assert.ok(await page.evaluate(() => window.__ticks.filter((entry) => entry.ms === 1000).every((entry) => entry.stopped)), "nothing ticks once clocked out");
   });
+});
+
+test("a press shows its new state at once and leaves the drawer open (GP-566)", async () => {
+  await withPortal(async (page) => {
+    await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "in");
+    await page.evaluate(() => { window.__hold = new Promise((resolve) => { window.__release = resolve; }); });
+    await page.locator("#newMenuWrap > .tcb-break").click();
+    // The server has not answered yet: the button already says the break started, and nothing is dimmed.
+    assert.equal(await page.locator("#newMenuWrap").getAttribute("data-time-clock-state"), "break");
+    assert.equal((await page.locator("#newMenuWrap > .tcb-break").innerText()).trim(), "Back from break");
+    assert.equal(await page.locator("#btnNewReq").evaluate((node) => node.disabled), false);
+    await page.locator("#newMenuWrap > .tcb-break").click();
+    assert.equal(await page.evaluate(() => window.__actions.length), 0, "a second press waits for the first answer");
+    await page.evaluate(() => window.__release());
+    await page.waitForFunction(() => window.__actions.length === 1 && !document.getElementById("btnNewReq").hasAttribute("aria-busy"));
+    assert.equal(await page.locator("#newMenuWrap").getAttribute("data-time-clock-state"), "break");
+    await page.evaluate(() => { window.__hold = null; });
+    await page.locator("#btnNewReq").click();
+    await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "out");
+    await page.waitForFunction(() => !document.querySelector("#newMenuWrap > .tcb-break"));
+    assert.equal(await page.evaluate(() => window.__drawerClosed || false), false, "the drawer stays open; the person closes it");
+  }, { shift: { active: true, current_shift: { status: "active", on_break: false, worked_seconds: 600 } } });
+});
+
+test("a refused press puts the button back", async () => {
+  await withPortal(async (page) => {
+    await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "in");
+    await page.evaluate(() => { window.CrewAPI.me.timeAction = async () => { throw new Error("Shift already on break"); }; });
+    await page.locator("#newMenuWrap > .tcb-break").click();
+    await page.waitForFunction(() => window.__toasts?.length === 1);
+    await page.waitForFunction(() => document.getElementById("newMenuWrap").dataset.timeClockState === "in");
+  }, { shift: { active: true, current_shift: { status: "active", on_break: false, worked_seconds: 600 } } });
 });
 
 test("an open shift shows at once, and clocking from Today moves the button", async () => {

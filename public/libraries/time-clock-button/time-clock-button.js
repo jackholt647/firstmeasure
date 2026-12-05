@@ -62,8 +62,9 @@
     return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
   };
 
-  let parts = null;      // { wrap, btn, menu, closeMenu, closeDrawer }
+  let parts = null;      // { wrap, btn, menu, closeMenu }
   let breakBtn = null;   // the thinner bubble under Clock out, this library's own
+  let shownState = '';   // the state last drawn, so a change can be animated
   let shift = null;      // null until the first read answers
   let loading = null;
   let busy = '';
@@ -91,8 +92,9 @@
     wrap.classList.toggle('has-tcb-break', !!second);
     wrap.dataset.timeClockState = state;
     btn.dataset.newButtonMode = 'clock';
+    // Busy does not dim anything: the new state is already drawn (GP-566); presses wait until the server answers.
     btn.toggleAttribute('aria-busy', !!busy);
-    btn.disabled = !shift || !!busy;
+    btn.disabled = !shift;
     btn.setAttribute('aria-haspopup', 'false');
     btn.setAttribute('aria-expanded', 'false');
     btn.setAttribute('aria-label', time ? `${label}, ${status} ${time}` : label);
@@ -117,18 +119,42 @@
           if (action && actions().includes(action)) void run(action);
         });
       }
-      if (breakBtn.parentNode !== wrap) btn.after(breakBtn);
+      breakBtn.getAnimations?.().forEach((animation) => animation.cancel());
+      if (breakBtn.parentNode !== wrap) { btn.after(breakBtn); if (shownState) animate(breakBtn, ENTER); }
       breakBtn.dataset.timeClockAction = second;
-      breakBtn.disabled = !!busy;
       const text = actionLabel(second);
       breakBtn.setAttribute('aria-label', text);
       breakBtn.setAttribute('data-fm-tooltip', text);
       const html = `<i class="fas ${ICONS[second]}" aria-hidden="true"></i><span>${esc(text)}</span>`;
       if (breakBtn.dataset.tcbFace !== html) { breakBtn.innerHTML = html; breakBtn.dataset.tcbFace = html; }
-    } else {
-      breakBtn?.remove();
+    } else if (breakBtn?.parentNode) {
+      const leaving = breakBtn;
+      const animation = shownState ? animate(leaving, LEAVE) : null;
+      if (animation) animation.onfinish = () => { if (leaving.parentNode && !wrap.classList.contains('has-tcb-break')) leaving.remove(); };
+      else leaving.remove();
     }
+    // A change of state answers the press where it was made: the drawer stays open and the button moves.
+    if (shownState && shownState !== state) animate(btn, POP);
+    if (shift) shownState = state;
     syncTicker();
+  }
+
+  const POP = [{ transform:'scale(.95)' }, { transform:'scale(1.02)', offset:.6 }, { transform:'scale(1)' }];
+  const ENTER = [{ opacity:0, transform:'translateY(-8px) scale(.97)' }, { opacity:1, transform:'none' }];
+  const LEAVE = [{ opacity:1, transform:'none' }, { opacity:0, transform:'translateY(-8px) scale(.97)' }];
+  function animate(node, frames){
+    if (typeof node?.animate !== 'function' || root.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return null;
+    return node.animate(frames, { duration:frames === POP ? 320 : 220, easing:'cubic-bezier(.2,.8,.2,1)', fill:frames === LEAVE ? 'forwards' : 'none' });
+  }
+
+  /** What the shift will be once the server takes `action`: drawn at once, then replaced by the server's answer. */
+  function expected(action){
+    const now = Date.now();
+    const worked = shift ? workedNow(shift) : 0;
+    if (action === 'clock_in') return { state:'in', worked:0, at:now };
+    if (action === 'break_start') return { state:'break', worked, at:now };
+    if (action === 'break_end') return { state:'in', worked, at:now };
+    return { state:'out', worked:0, at:now };
   }
 
   // Only the seconds change while the shift runs: write just the time, and only while someone sees the page.
@@ -163,7 +189,8 @@
     if (!parts || busy) return;
     busy = action;
     parts.closeMenu?.();
-    parts.closeDrawer?.();
+    const before = shift;
+    shift = expected(action);
     render();
     try {
       const result = await root.CrewAPI.me.clock(orgId(), action, { source:'new_button' });
@@ -173,6 +200,7 @@
         root.Portal?.ui?.showToast?.(COPY.clockedOut(), Number.isFinite(worked) ? durationText(worked) : '', true);
       }
     } catch (error) {
+      shift = before;
       root.Portal?.ui?.showToast?.(COPY.timeClock(), clean(error?.data?.message || error?.message) || COPY.failed(), false);
       // The shift may have changed elsewhere (Today, another device): show what the server has.
       void read();
@@ -214,6 +242,7 @@
       delete menu.dataset.tcbMenu;
       breakBtn?.remove();
       breakBtn = null;
+      shownState = '';
       parts = null;
       refresher?.stop();
       refresher = null;
