@@ -18,17 +18,4 @@
 
 /* The pickers of the Lists actions (make a call list, save a worklist, start a flow list) and the Lists section of
    the CRM's views menu. */
-.flr-form{display:flex;flex-direction:column;gap:10px;padding:4px 2px;font-size:13px}
-.flr-form h5{margin:0;font-size:14px;font-weight:800}
-.flr-form p{margin:0;color:#667085}
-.flr-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#344054}
-.flr-form input[type="text"],.flr-form select{height:36px;border:1px solid #d0d5dd;border-radius:8px;padding:0 10px;font:inherit;font-weight:400;background:#fff;color:#101828;min-width:0}
-.flr-form .flr-choice{display:flex;gap:6px;flex-wrap:wrap}
-.flr-form .flr-choice button{height:32px;padding:0 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font:inherit;font-weight:600;cursor:pointer}
-.flr-form .flr-choice button[aria-pressed="true"]{border-color:var(--primary,#d93025);box-shadow:inset 0 0 0 1px var(--primary,#d93025)}
-.flr-form .flr-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
-.flr-form .flr-actions button{height:36px;padding:0 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font:inherit;font-weight:700;cursor:pointer}
-.flr-form .flr-actions button.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--primary-contrast,#fff)}
-.flr-form .flr-actions button:disabled{opacity:.5;cursor:default}
-.flr-form .flr-note{font-size:12px;color:#667085}
 .crm-rail-item .flr-kind{font-size:11px;color:var(--crm-faint,#98a2b3);font-weight:600}
