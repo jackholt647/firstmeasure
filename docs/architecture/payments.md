@@ -320,8 +320,13 @@ organization, a history refund at the simulator, the bank element).
 
 `payments/webhooks_forward.ts` verifies the Svix signature, routes by Forward
 account, application, business or our organization id (`external_account_id`),
-stores each event once, processes it, then marks it processed; an event whose
-processing failed answers 500 and is processed again on redelivery.
+stores each event once and answers 200; only a failure to store answers 500.
+The event is then processed from its stored row (`platform/webhook_inbox.ts`):
+by the platform worker's `webhook-inbox-forward` task in a cluster, in the same
+process otherwise. Processing is claimed, so one processor handles an event,
+and a failure is recorded on the row and retried with backoff; the event is
+marked processed only after its effects. A redelivery of an unfinished event
+makes it due again and never applies it twice.
 `v2.account.*` events (including the mandatory `v2.account.gateway_updated`)
 re-read the account from Forward and keep `processing_enabled`,
 `payouts_enabled`, account status and gateway MID current.

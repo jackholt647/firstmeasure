@@ -2,7 +2,16 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 
 import { env } from "../src/config/env.js";
-import { listDocuments, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { listDocuments, readDocument, readDocuments, upsertDocument, type JsonObject } from "../platform/storage.js";
+import {
+  drainWebhookInbox,
+  kickWebhookInbox,
+  startWebhookInboxRetryTimer,
+  storeWebhookInboxEvent,
+  type WebhookInboxConfig,
+  type WebhookInboxRow
+} from "../platform/webhook_inbox.js";
+import { requeueWebhookInboxEvent } from "../messaging/communications_storage.js";
 import { findOrganizationByForwardIds, getMerchantConfigForOps, maybeNotifyMerchantApproved, upsertMerchantConfig } from "./merchant_config.js";
 import { findCheckoutByPaymentId, finishCheckoutFromProvider, PAYMENT_CHECKOUT_COLLECTION } from "./intake.js";
 import { refundInFlight } from "./provider_refunds.js";
@@ -28,7 +37,11 @@ import {
  * (svix-id / svix-timestamp / svix-signature headers, HMAC-SHA256 over
  * `{id}.{timestamp}.{body}` with a base64 `whsec_` secret). Verified events
  * are stored per-org in the `payment_provider_events` collection keyed by the
- * Svix message id for idempotency, then dispatched by `v2.*` type prefix.
+ * Svix message id for idempotency and queued in the webhook inbox
+ * (platform/webhook_inbox.ts); the request answers 200 once both are stored.
+ * The event is then dispatched by `v2.*` type prefix from its stored record:
+ * by the platform worker in a cluster (task webhook-inbox-forward), by this
+ * process otherwise, and again with a backoff while it fails.
  * Completely separate from the Stripe SaaS-billing webhook path.
  */
 
@@ -476,10 +489,10 @@ export async function dispatchForwardEvent(orgId: string, eventType: string, eve
 }
 
 /**
- * Post-verification ingestion path shared by the HTTP webhook route and the
- * mock provider's synthesized events: persist once per message id (replay and
- * redelivery behave identically), then dispatch. Returns whether the message
- * was new.
+ * In-process ingestion for the mock provider's synthesized events (and tests):
+ * persist once per message id (replay and redelivery behave identically), then
+ * dispatch in the caller. The HTTP webhook route stores and queues instead
+ * (queueForwardEvent). Returns whether the message was new.
  */
 export async function ingestForwardEvent(
   orgId: string,
@@ -501,6 +514,84 @@ export async function ingestForwardEvent(
   return { stored: true };
 }
 
+/** The inbox row for a stored event: organization and stored record id (the event itself stays in the record). */
+function forwardInboxEventId(orgId: string, messageId: string) {
+  return `${cleanText(orgId)}:${eventDocumentId(messageId)}`;
+}
+
+/**
+ * Process one stored event. The stored record says whether it is done, so a repeat (a second
+ * delivery, a drain after a processor stopped) changes nothing once it is marked processed; before
+ * that, the handlers themselves tolerate a repeat, as they did for the processor's redeliveries.
+ */
+async function processForwardInboxRow(row: WebhookInboxRow) {
+  const pointer = asObject(row.payload);
+  const orgId = cleanText(pointer.organization_id);
+  const messageId = cleanText(pointer.message_id);
+  // Null only when the record is gone; a failed read throws and the row is tried again.
+  const [document] = await readDocuments(orgId, PAYMENT_PROVIDER_EVENT_COLLECTION, [eventDocumentId(messageId)]);
+  const stored = asObject(asObject(document).data);
+  if (!cleanText(stored.id) || stored.processed === true) return;
+  try {
+    await dispatchForwardEvent(orgId, cleanText(stored.event_type), asObject(stored.event));
+  } catch (error) {
+    await markForwardEvent(orgId, messageId, {
+      processed: false,
+      attempts: Number(stored.attempts || 0) + 1,
+      last_error: String((error as Error)?.message || error).slice(0, 500),
+      failed_at: new Date().toISOString()
+    }).catch(() => null);
+    throw error;
+  }
+  await markForwardEvent(orgId, messageId, { processed: true, processed_at: new Date().toISOString() });
+}
+
+/**
+ * One at a time: events for one payment (created, captured, refund) read and rewrite the same
+ * records. A long lease because a handler may call Forward. Sixty attempts with the inbox's backoff
+ * is most of a day, about as long as the processor's own redeliveries used to cover.
+ */
+const FORWARD_INBOX: WebhookInboxConfig = {
+  provider: "forward",
+  concurrency: 1,
+  leaseMs: 5 * 60_000,
+  maxAttempts: 60,
+  process: processForwardInboxRow
+};
+
+/**
+ * The webhook route's path: store the event once per message id and queue it for processing. Throws
+ * when either write fails, so the route answers 5xx and the processor sends it again; a second
+ * delivery of an event that is not processed yet queues it again (and makes a failed one due now).
+ */
+export async function queueForwardEvent(
+  orgId: string,
+  messageId: string,
+  eventType: string,
+  event: JsonObject,
+  options: { provider?: string } = {}
+): Promise<{ stored: boolean; queued: boolean }> {
+  const { stored, retry } = await storeForwardEvent(orgId, messageId, eventType, event, options);
+  if (!stored && !retry) return { stored: false, queued: false };
+  const inboxEventId = forwardInboxEventId(orgId, messageId);
+  const queued = await storeWebhookInboxEvent({
+    provider: FORWARD_INBOX.provider,
+    event_id: inboxEventId,
+    event_type: eventType,
+    provider_object_id: cleanText(asObject(event.data).id),
+    payload: { organization_id: orgId, message_id: cleanText(messageId) },
+    occurred_at: cleanText(event.timestamp || event.created_at)
+  });
+  if (!queued.created && retry) await requeueWebhookInboxEvent(FORWARD_INBOX.provider, inboxEventId);
+  kickWebhookInbox(FORWARD_INBOX, inboxEventId);
+  return { stored, queued: true };
+}
+
+/** Process waiting Forward events: new, due for another attempt, or left by a processor that stopped. */
+export async function drainForwardWebhookInbox(options: { limit?: number; maxMs?: number } = {}) {
+  return drainWebhookInbox(FORWARD_INBOX, options);
+}
+
 /** Generates a Svix-shaped message id for provider-synthesized (mock) events. */
 export function generatedForwardMessageId() {
   return `mockmsg_${Date.now().toString(36)}${randomBytes(6).toString("hex")}`;
@@ -511,6 +602,7 @@ export const registerForwardWebhooks: FastifyPluginAsync = async (app) => {
   // mirroring the Telnyx webhook registration in messaging/api.ts.
   app.removeContentTypeParser("application/json");
   app.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: 512 * 1024 }, (_request, body, done) => done(null, body));
+  startWebhookInboxRetryTimer(FORWARD_INBOX);
 
   app.post("/webhooks/forward", { bodyLimit: 512 * 1024 }, async (request, reply) => {
     const rawBody = Buffer.isBuffer(request.body) ? request.body : Buffer.from(String(request.body ?? ""));
@@ -561,13 +653,15 @@ export const registerForwardWebhooks: FastifyPluginAsync = async (app) => {
       request.log.warn({ event_type: eventType, svix_id: svixId }, "Forward webhook could not be routed to an organization.");
       return { ok: true, ignored: true, reason: "organization_unresolved" };
     }
+    // Stored, then answered. Nothing is processed in this request: the event is processed from its
+    // stored record afterwards and retried there, so Forward is not kept waiting and need not redeliver.
     try {
-      const { stored } = await ingestForwardEvent(resolved.orgId, svixId, eventType, event);
+      const { stored } = await queueForwardEvent(resolved.orgId, svixId, eventType, event);
       if (!stored) return { ok: true, duplicate: true };
     } catch (error) {
-      request.log.error({ event_type: eventType, svix_id: svixId, error: String((error as Error)?.message || error) }, "Forward webhook processing failed; awaiting redelivery.");
+      request.log.error({ event_type: eventType, svix_id: svixId, error: String((error as Error)?.message || error) }, "Forward webhook could not be stored; awaiting redelivery.");
       reply.code(500);
-      return { ok: false, error: "processing_failed" };
+      return { ok: false, error: "storage_failed" };
     }
     return { ok: true, received: true, type: eventType };
   });

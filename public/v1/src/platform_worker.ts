@@ -49,6 +49,11 @@ const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> 
   { name: "signing-outbox", interval: 10000, run: async () => (await import("../documents/signing/service.js")).drainSigningOutbox() },
   { name: "assistant-agents", interval: 15000, run: async () => { if (String(env.openaiApiKey || "").trim() && process.env.ASSISTANT_AGENT_LANE_DISABLED !== "1") await (await import("../assistant/agent/agents.js")).runAssistantAgentLane(); } },
   { name: "payments-autopay", interval: 3600000, run: async () => { if (process.env.PAYMENT_AUTOPAY_DISABLED !== "1") await (await import("../payments/autopay.js")).runAutopayTick(); } },
+  // Stored provider events (platform/webhook_inbox.ts): HTTP processes store and answer, these process. The
+  // interval is under the 1 s tick so each runs every tick: an inbound text or a payment event waits about a second.
+  { name: "webhook-inbox-telnyx", interval: 500, run: async () => (await import("../messaging/telnyx_webhooks.js")).drainTelnyxWebhookInbox() },
+  { name: "webhook-inbox-forward", interval: 500, run: async () => (await import("../payments/webhooks_forward.js")).drainForwardWebhookInbox() },
+  { name: "webhook-inbox-email", interval: 500, run: async () => (await import("../email/api.js")).drainInboundEmailInbox() },
   { name: "platform-billing", interval: 3600000, run: async () => (await import("../platform-billing/metering.js")).sweepBilling() },
   // Projects with an address and no point yet (projects/location.ts); the first run after a start fills in old ones.
   { name: "project-locations", interval: 3600000, run: async () => (await import("../projects/location.js")).sweepProjectLocations() },

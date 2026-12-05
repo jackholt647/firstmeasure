@@ -11,7 +11,7 @@ import { buildRenderHarnessHtml } from "../render.js";
 import { renderDocumentPdf } from "../pdf.js";
 import { documentCapabilityState, documentCapabilityEnabled, DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { object, text, digest, token, signatureDefinitions, signerPlan, disclosure, validateSignature, assertRouting, signaturesComplete, publicSignatureOutputs, type SigningPackage, type Signer } from "./model.js";
-import { withSigningLock, signingStore, readPackage, savePackage, packagesForDocument, packageForSnapshot, addInvitation, resolveSigningInvitation, queueSigningEvent } from "./store.js";
+import { withSigningLock, withDocumentWorkLock, signingStore, readPackage, savePackage, packagesForDocument, packageForSnapshot, addInvitation, resolveSigningInvitation, queueSigningEvent } from "./store.js";
 import { env } from "../../src/config/env.js";
 import { sealPdf } from "./seal.js";
 import { appendLedger, anchorLedger, ledgerEntriesForPackage, verifyLedgerFrom } from "./ledger.js";
@@ -140,18 +140,19 @@ async function activePackage(access: SigningAccess, routing = true) {
 }
 
 export async function prepareSigning(access: SigningAccess) {
-  return withSigningLock(access.pkg.organization_id, access.pkg.document_id, async () => {
+  // The review copy may have to be rendered (Chromium): the document is held by a lease, not a transaction.
+  return withDocumentWorkLock(access.pkg.organization_id, access.pkg.document_id, async () => {
     const { pkg, document } = await activePackage(access);
     const sourceHash = digest(signingSource(document));
     if (Object.keys(pkg.receipts).length && sourceHash !== pkg.source_hash) throw conflict("signature_content_changed", "The accepted document no longer matches its retained revision. Signing is blocked.");
     if (!pkg.content_hash || sourceHash !== pkg.source_hash) await refreshPackageContent(pkg, document, sourceHash);
     else if (!pkg.source) pkg.source = signingSource(document);
     const challenge = { id: token(), content_hash: pkg.content_hash, expires_at: new Date(Date.now() + 30 * 60000).toISOString() };
-    pkg.challenges[access.signer.id] = challenge; await savePackage(pkg);
+    pkg.challenges[access.signer.id] = challenge; await withSigningLock(pkg.organization_id, pkg.document_id, () => savePackage(pkg));
     return { package_id: pkg.id, content_hash: pkg.content_hash, challenge: challenge.id, disclosure: pkg.disclosure, signer: access.signer, fields: access.signer.fields, receipts: publicReceipts(pkg), expires_at: pkg.expires_at };
   });
 }
-/** Renders the content a signer reviews and accepts; callers hold the signing lock. */
+/** Renders the content a signer reviews and accepts; callers hold the document (withDocumentWorkLock) and save the package after. */
 async function refreshPackageContent(pkg: SigningPackage, document: JsonObject, sourceHash: string) {
       const { resolveDocumentInstance, documentCheckoutPricing } = await import("../service.js");
       const snapshot = await readDocumentSnapshot(pkg.organization_id, pkg.snapshot_id);
@@ -234,7 +235,9 @@ async function stampSignaturePlacements(pkg: SigningPackage) {
 export async function acceptSigning(access: SigningAccess, field: string, input: JsonObject, audit: JsonObject = {}, options: { deferOutbox?: boolean } = {}) {
   const value = await validateSignature(input.value);
   const requestHash = digest({ field, value, content_hash: input.content_hash, consent: input.consent });
-  const result = await withSigningLock(access.pkg.organization_id, access.pkg.document_id, async () => {
+  // Held by a lease: a signer's own choices can call for a new render, and the executed copy is assembled here.
+  // The receipt, the ledger entries, the package and its queued events are one transaction at the end.
+  const result = await withDocumentWorkLock(access.pkg.organization_id, access.pkg.document_id, async () => {
     const retained = await readPackage(access.pkg.id);
     const prior = retained?.receipts[field];
     if (prior) {
@@ -268,6 +271,7 @@ export async function acceptSigning(access: SigningAccess, field: string, input:
       pkg.final_pdf = final.toString("base64"); pkg.final_pdf_hash = createHash("sha256").update(final).digest("hex");
       pkg.status = "completed"; pkg.completed_at = now; pkg.seal = { status: "pending" };
     }
+    await withSigningLock(pkg.organization_id, pkg.document_id, async () => {
     await signingStore().prepare("INSERT INTO document_signing_receipts(id,package_id,field_key,value_json) VALUES(?,?,?,?)").run(receipt.id, pkg.id, field, JSON.stringify(receipt));
     await appendLedger({ organization_id: pkg.organization_id, package_id: pkg.id, kind: "receipt", subject_hash: digest(receipt), payload: { field, receipt_id: receipt.id, content_hash: pkg.content_hash } });
     if (pkg.status === "completed") await appendLedger({ organization_id: pkg.organization_id, package_id: pkg.id, kind: "executed", subject_hash: pkg.final_pdf_hash, payload: { content_hash: pkg.content_hash } });
@@ -277,6 +281,7 @@ export async function acceptSigning(access: SigningAccess, field: string, input:
     if (pkg.status === "completed") await queueSigningEvent(pkg, "document.signed", "", { signed_at: now });
     if (pkg.status === "completed") await queueSigningEvent(pkg, "document.signing.seal", "", {});
     if (pkg.status === "completed") for (const signer of pkg.signers.filter(s => s.email)) await queueSigningEvent(pkg, "document.signing.deliver_copy", signer.id, { signer_id: signer.id });
+    });
     return { pkg, receipt, duplicate: false };
   });
   // SQL receipts/outbox are authoritative; interrupted projection is repaired by the worker.

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
@@ -20,6 +20,14 @@ import {
   type JsonObject
 } from "../platform/storage.js";
 import { LOOKUP_KINDS } from "../platform/lookup_keys.js";
+import {
+  drainWebhookInbox,
+  kickWebhookInbox,
+  startWebhookInboxRetryTimer,
+  storeWebhookInboxEvent,
+  type WebhookInboxConfig,
+  type WebhookInboxRow
+} from "../platform/webhook_inbox.js";
 import { lookupOrScan } from "../platform/lookups.js";
 import { env } from "../src/config/env.js";
 import { parseOpenAIJsonOutput, requestOpenAIResponse } from "../src/openai/responses.js";
@@ -757,7 +765,87 @@ function verifyInboundWebhook(request: { headers: Record<string, unknown>; query
   if (provided !== configured) throw unauthorized("invalid_webhook_token", "Invalid inbound email webhook token.");
 }
 
+/**
+ * Inbound mail is stored, answered and then processed from the stored row (platform/webhook_inbox.ts):
+ * the lead extractor's AI call and everything after it no longer run inside the provider's request.
+ * The row's payload is `{ route, body }`, the request body as it was authenticated and validated.
+ */
+async function processEmailInboxRow(row: WebhookInboxRow): Promise<{ status: number; body: JsonObject }> {
+  // The return value is what the route answered when it processed the mail itself. Nothing reads it
+  // in production (the provider has its answer already); tests compare it with the records.
+  const stored = asObject(row.payload);
+  if (cleanText(stored.route) === "postmark") {
+    const body = asObject(stored.body);
+    const result = await processLeadPayload(body);
+    if (!result) return { status: 202, body: { ok: true, accepted: false, reason: "no_matching_lead_import_address", recipients: postmarkRecipients(body) } };
+    return { status: result.accepted ? 200 : 202, body: { ok: true, ...result } };
+  }
+  const payload = inboundEmailSchema.parse(stored.body ?? {});
+  const lead = await processInboundLeadEmail(payload);
+  if (lead) return { status: lead.accepted ? 200 : 202, body: { ok: true, ...lead } };
+  try {
+    const result = await processInboundEmail(payload);
+    return { status: 200, body: { ok: true, accepted: true, created: result.created, message_id: asObject(result.message).id } };
+  } catch (error) {
+    // Mail for no inbox of ours was answered 202 and dropped; it still is dropped.
+    if (error instanceof PlatformError && error.code === "inbox_not_found") {
+      return { status: 202, body: { ok: true, accepted: false, reason: "no_matching_inbox" } };
+    }
+    throw error;
+  }
+}
+
+/** A refusal that sending the same mail again cannot change (a lead email with no contact or address data). */
+function emailFailureIsFinal(error: unknown) {
+  if (error instanceof ZodError) return true;
+  return error instanceof PlatformError && error.statusCode >= 400 && error.statusCode < 500
+    && ![408, 409, 423, 425, 429].includes(error.statusCode);
+}
+
+/**
+ * Two at once: one slow extraction does not hold the next message. A long lease, because the
+ * extractor may take 45 s before lead creation starts. The stored body is emptied once the row is
+ * closed (the message or lead holds the mail by then); the row stays as the duplicate marker.
+ */
+const EMAIL_INBOX: WebhookInboxConfig = {
+  provider: "email_inbound",
+  concurrency: 2,
+  leaseMs: 5 * 60_000,
+  clearPayload: true,
+  terminal: emailFailureIsFinal,
+  process: processEmailInboxRow
+};
+
+/**
+ * One row per provider delivery. A delivery the provider names (its event or message id) is stored
+ * once however often it is sent; the recipients are part of the key because a provider's ids are only
+ * unique for it. A delivery with no id gets its own row every time, and is deduplicated where it was
+ * before (a lead by its message id or content; other mail not at all).
+ */
+function inboundEmailEventId(source: string, providerId: string, recipients: string[]) {
+  if (!providerId) return `unkeyed_${randomUUID()}`;
+  return createHash("sha256").update(JSON.stringify([source, providerId, [...recipients].sort()])).digest("hex");
+}
+
+async function queueInboundEmail(route: "events" | "postmark", eventId: string, eventType: string, body: unknown, occurredAt: string) {
+  const stored = await storeWebhookInboxEvent({
+    provider: EMAIL_INBOX.provider,
+    event_id: eventId,
+    event_type: eventType,
+    payload: { route, body },
+    occurred_at: Number.isFinite(Date.parse(occurredAt)) ? new Date(occurredAt).toISOString() : ""
+  });
+  kickWebhookInbox(EMAIL_INBOX, eventId);
+  return { ok: true, queued: true, duplicate: !stored.created, event_id: eventId };
+}
+
+/** Process waiting inbound mail: new, due for another attempt, or left by a processor that stopped. */
+export async function drainInboundEmailInbox(options: { limit?: number; maxMs?: number } = {}) {
+  return drainWebhookInbox(EMAIL_INBOX, options);
+}
+
 export const registerEmailApi: FastifyPluginAsync = async (app) => {
+  startWebhookInboxRetryTimer(EMAIL_INBOX);
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
       reply.code(400);
@@ -851,42 +939,26 @@ export const registerEmailApi: FastifyPluginAsync = async (app) => {
 
   // Normalized inbound email events for the FirstMate Mail engine. The
   // Cloudflare Email Worker (and the dev spool replayer) converts provider payloads into this
-  // shape; simulation posts here too. 202 (not 4xx) for unroutable mail so
-  // providers do not retry forever.
+  // shape; simulation posts here too. The request authenticates, validates and stores the mail, then
+  // answers 202; it is processed from the stored row (processEmailInboxRow) and retried there.
+  // A failed store answers 5xx, so the provider sends it again.
   app.post("/inbound/events", async (request, reply) => {
     verifyInboundWebhook({ headers: request.headers, query: request.query });
     const payload = inboundEmailSchema.parse(request.body ?? {});
-    const lead = await processInboundLeadEmail(payload);
-    if (lead) {
-      if (!lead.accepted) reply.code(202);
-      return { ok: true, ...lead };
-    }
-    try {
-      const result = await processInboundEmail(payload);
-      return { ok: true, accepted: true, created: result.created, message_id: asObject(result.message).id };
-    } catch (error) {
-      if (error instanceof PlatformError && error.code === "inbox_not_found") {
-        reply.code(202);
-        return { ok: true, accepted: false, reason: "no_matching_inbox" };
-      }
-      throw error;
-    }
+    const source = cleanText(payload.provider) || "firstmate_mail";
+    const eventId = inboundEmailEventId(source, cleanText(payload.provider_event_id), payload.to.map((recipient) => cleanText(recipient.address).toLowerCase()));
+    reply.code(202);
+    return queueInboundEmail("events", eventId, source, payload, cleanText(payload.occurred_at));
   });
 
   app.post("/inbound/postmark", async (request, reply) => {
     verifyInboundWebhook({ headers: request.headers, query: request.query });
     const payload = objectBodySchema.parse(request.body ?? {});
     const recipients = postmarkRecipients(payload);
-    if (!recipients.length) {
-      reply.code(202);
-      return { ok: true, accepted: false, reason: "no_recipients" };
-    }
-    const result = await processLeadPayload(payload);
-    if (!result) {
-      reply.code(202);
-      return { ok: true, accepted: false, reason: "no_matching_lead_import_address", recipients };
-    }
-    if (!result.accepted) reply.code(202);
-    return { ok: true, ...result };
+    reply.code(202);
+    if (!recipients.length) return { ok: true, accepted: false, reason: "no_recipients" };
+    // The same id a lead from this mail is deduplicated by (processLeadPayload).
+    const messageId = cleanText(payload.MessageID || payload.MessageId) || createHash("sha256").update(JSON.stringify([payload.From,payload.Subject,payload.TextBody,payload.HtmlBody])).digest("hex");
+    return queueInboundEmail("postmark", inboundEmailEventId("postmark", messageId, recipients), "postmark", payload, cleanText(payload.Date));
   });
 };

@@ -131,16 +131,19 @@ async function register(client: ReturnType<typeof createSessionClient>, label: s
   return { orgId, projectId, auth: auth! };
 }
 
-function signedWebhook(body: any, id: string) {
+async function signedWebhook(body: any, id: string) {
   const text = JSON.stringify(body);
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = `v1,${createHmac("sha256", WEBHOOK_SECRET_BYTES).update(`${id}.${timestamp}.${text}`).digest("base64")}`;
-  return (app.inject as any)({
+  const response = await (app.inject as any)({
     method: "POST",
     url: "/v1/payments/webhooks/forward",
     payload: text,
     headers: { "content-type": "application/json", "webhook-id": id, "webhook-timestamp": timestamp, "webhook-signature": signature }
   });
+  // The route stores the event and answers; processing is the inbox drain (the worker's task in a cluster).
+  await (await import("../payments/webhooks_forward.js")).drainForwardWebhookInbox();
+  return response;
 }
 
 async function storedEvent(orgId: string, messageId: string) {

@@ -2194,6 +2194,7 @@ export async function storeMediaUpload(orgId: string, input: MediaUploadOptions)
 
   const { withStorageAllowance } = await import("../platform-billing/storage-allowance.js");
   return withStorageAllowance(orgId, mediaId, Object.values(variants).reduce((sum,v)=>sum+Number(v.size_bytes||0),0), async()=>{
+  (await import("./external_work.js")).noteExternalWork("media_object_put");
   for(const file of pendingWrites)await writeFile(file.path,file.bytes);
   const now = nowIso();
   const markup = await writeInitialMarkup(normalizedOrgId, mediaId, input.markup);

@@ -41,6 +41,10 @@ export function postgresWriteGeneration() { return writeGeneration; }
 const READ_ONLY_STATEMENT = /^\s*(?:SELECT|WITH)\b/i;
 const WRITING_KEYWORD = /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|FOR\s+UPDATE|nextval|setval|pg_advisory)\b/i;
 function isPlainRead(text: string) { return READ_ONLY_STATEMENT.test(text) && !WRITING_KEYWORD.test(text); }
+/** True while the caller is inside a platform SQL store transaction (and so holds a pool connection and its locks). */
+export function insidePlatformPostgresTransaction() {
+  return !!platformTransactionClient.getStore();
+}
 /** Runs outside any platform transaction: work that must not commit or roll back with the caller's. */
 export function outsidePlatformPostgresClient<T>(operation: () => T): T {
   return platformTransactionClient.exit(operation);

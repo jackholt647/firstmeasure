@@ -82,6 +82,10 @@ after(async () => {
   }
 });
 
+async function drainTelnyxInbox() {
+  return (await import("../messaging/telnyx_webhooks.js")).drainTelnyxWebhookInbox();
+}
+
 async function register(client: ReturnType<typeof createSessionClient>, smsSettings = true) {
   const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const data = await client.request("POST", "/v1/platform/auth/register", {phone: nextTestPhone(), 
@@ -2536,6 +2540,9 @@ test("live Telnyx transport requires consent and signed webhooks finalize delive
           headers: { "content-type": "application/json", "telnyx-timestamp": earlyTimestamp, "telnyx-signature-ed25519": earlySignature }
         });
         assert.equal(earlyWebhook.statusCode, 200, earlyWebhook.body);
+        // The receipt is stored and answered; processing it here keeps this test's order (receipt applied before
+        // the send's own answer), which the route did itself when it processed inside the request.
+        await drainTelnyxInbox();
         response.end(JSON.stringify({
           data: {
             id: providerMessageId,
@@ -2686,6 +2693,8 @@ test("live Telnyx transport requires consent and signed webhooks finalize delive
       headers: { "content-type": "application/json", "telnyx-timestamp": timestamp, "telnyx-signature-ed25519": signature }
     });
     assert.equal(finalized.statusCode, 200, finalized.body);
+    // The route stores and answers; processing is the inbox drain (the worker's task in a cluster).
+    await drainTelnyxInbox();
 
     const duplicate = await app.inject({
       method: "POST",
@@ -2731,6 +2740,7 @@ test("live Telnyx transport requires consent and signed webhooks finalize delive
       headers: { "content-type": "application/json", "telnyx-timestamp": stopTimestamp, "telnyx-signature-ed25519": stopSignature }
     });
     assert.equal(stopped.statusCode, 200, stopped.body);
+    await drainTelnyxInbox();
 
     const infoEnvelope = {
       data: {
@@ -2759,6 +2769,7 @@ test("live Telnyx transport requires consent and signed webhooks finalize delive
       headers: { "content-type": "application/json", "telnyx-timestamp": infoTimestamp, "telnyx-signature-ed25519": infoSignature }
     });
     assert.equal(info.statusCode, 200, info.body);
+    await drainTelnyxInbox();
     assert.equal(requests.length, 1, "FirstMate must not send a duplicate local HELP response when Telnyx auto-responds");
 
     const managedResponseEnvelope = {
@@ -2789,6 +2800,7 @@ test("live Telnyx transport requires consent and signed webhooks finalize delive
       headers: { "content-type": "application/json", "telnyx-timestamp": managedResponseTimestamp, "telnyx-signature-ed25519": managedResponseSignature }
     });
     assert.equal(managedResponse.statusCode, 200, managedResponse.body);
+    await drainTelnyxInbox();
     const usageAfterManagedResponse = await client.request("GET", `/v1/messaging/organizations/${orgId}/sms/usage`);
     assert.ok(usageAfterManagedResponse.events.some((event: any) => event.provider_message_id === "telnyx-managed-response-1"
       && event.metadata?.provider_managed === true));

@@ -1,5 +1,6 @@
 import { seedNewOrganizationAppFlags } from "./helpers/config-library.js";
 import { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStores } from "./helpers/platform-fixture.js";
+import { deliverInboundEmail } from "./helpers/webhook-inbox.js";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -135,7 +136,9 @@ test("FirstMate Mail inbound lead email creates project contacts and notificatio
   assert.match(inboundEmail, /@firstmatemail\.com$/);
   assert.deepEqual(settings.settings.legacy_inbound_emails, [legacyInboundEmail]);
 
-  const inbound = await client.request("POST", "/v1/email/inbound/events", {
+  // The route stores the mail and answers 202; the inbox drain processes it. `inbound` is what processing
+  // produced, which the route answered itself when it processed inside the request.
+  const delivered = await deliverInboundEmail(() => client.raw("POST", "/v1/email/inbound/events", {
     provider: "ses",
     provider_event_id: "ses-lead-test-message-1",
     from: { address: "leads@example-provider.test", name: "Example Provider" },
@@ -148,7 +151,11 @@ test("FirstMate Mail inbound lead email creates project contacts and notificatio
       "Address: 123 Cedar Street, Boise, ID 83702"
     ].join("\n"),
     headers: { message_id: "ses-lead-test-message-1" }
-  });
+  }));
+  assert.equal(delivered.response.statusCode, 202, delivered.response.body);
+  assert.equal(delivered.queued.queued, true);
+  assert.equal(delivered.outcome?.status, 200);
+  const inbound = delivered.outcome!.body;
 
   assert.equal(inbound.accepted, true);
   assert.equal(inbound.project.data.work_projection.active_instances[0].template_id, "sales_pipeline");
@@ -199,13 +206,16 @@ test("authenticated Cloudflare delivery imports other trades and deduplicates co
  const send=(token?:string)=>app.inject({method:"POST",url:"/v1/email/inbound/events",payload,headers:token?{authorization:`Bearer ${token}`}:{}});
  assert.equal((await send()).statusCode,401);
  assert.equal((await send("wrong")).statusCode,401);
- const first=await send("email-test-token");assert.equal(first.statusCode,200,first.body);assert.equal(first.json().accepted,true);
+ // The route stores and answers 202; the inbox drain imports the lead (deliverInboundEmail does both).
+ const first=await deliverInboundEmail(()=>send("email-test-token"));assert.equal(first.response.statusCode,202,first.response.body);assert.equal(first.outcome?.status,200);assert.equal(first.outcome!.body.accepted,true);
+ // Retries of a stored mail stop at the inbox: stored once, so the lead import sees one delivery, not six.
  const repeats=await Promise.all(Array.from({length:5},()=>send("email-test-token")));
- for(const r of repeats){assert.equal(r.statusCode,200,r.body);assert.equal(r.json().duplicate,true);assert.equal(r.json().project.id,first.json().project.id);}
- const projects=await client.request("GET",`/v1/platform/organizations/${orgId}/projects`);assert.equal(projects.documents.length,1);
- const history=await client.request("GET",`/v1/email/organizations/${orgId}/branch/default/lead-import/deliveries`);assert.equal(history.items.length,1);assert.equal(history.items[0].attempts,6);
- const rejected=await app.inject({method:"POST",url:"/v1/email/inbound/events",headers:{authorization:"Bearer email-test-token"},payload:{...payload,headers:{message_id:"newsletter-1"},subject:"Monthly newsletter",text:"Unsubscribe from our newsletter."}});
- assert.equal(rejected.statusCode,202);assert.equal(rejected.json().reason,"not_a_lead");
+ for(const r of repeats){assert.equal(r.statusCode,202,r.body);assert.equal(r.json().duplicate,true);assert.equal(r.json().event_id,first.queued.event_id);}
+ assert.deepEqual(await (await import("../email/api.js")).drainInboundEmailInbox(),{processed:0,failed:0,dropped:0});
+ const projects=await client.request("GET",`/v1/platform/organizations/${orgId}/projects`);assert.equal(projects.documents.length,1);assert.equal(projects.documents[0].id,first.outcome!.body.project.id);
+ const history=await client.request("GET",`/v1/email/organizations/${orgId}/branch/default/lead-import/deliveries`);assert.equal(history.items.length,1);assert.equal(history.items[0].attempts,1);
+ const rejected=await deliverInboundEmail(()=>app.inject({method:"POST",url:"/v1/email/inbound/events",headers:{authorization:"Bearer email-test-token"},payload:{...payload,provider_event_id:"newsletter-1",headers:{message_id:"newsletter-1"},subject:"Monthly newsletter",text:"Unsubscribe from our newsletter."}}));
+ assert.equal(rejected.response.statusCode,202);assert.equal(rejected.outcome?.status,202);assert.equal(rejected.outcome!.body.reason,"not_a_lead");
 });
 
 test("intake serializes first delivery, scopes identities and requires review after an interrupted dispatch",async()=>{
@@ -233,8 +243,8 @@ test("published intake has durable action receipts and fresh permissions; inbox 
  const regenerated=await client.request("PATCH",`/v1/email/organizations/${orgId}/branch/default/lead-import`,{regenerate:true});
  assert.notEqual(regenerated.settings.inbound_email,settings.settings.inbound_email);
  assert.deepEqual(regenerated.settings.legacy_inbound_emails,[]);
- const old=await client.raw("POST","/v1/email/inbound/events",{from:{address:"provider@example.test"},to:[{address:settings.settings.inbound_email}],subject:"Window replacement request",text:"Name: Customer\nEmail: customer@example.test"});
- assert.equal(old.statusCode,202,old.body);assert.equal(old.json().accepted,false);
+ const old=await deliverInboundEmail(()=>client.raw("POST","/v1/email/inbound/events",{from:{address:"provider@example.test"},to:[{address:settings.settings.inbound_email}],subject:"Window replacement request",text:"Name: Customer\nEmail: customer@example.test"}));
+ assert.equal(old.response.statusCode,202,old.response.body);assert.equal(old.outcome?.status,202);assert.equal(old.outcome!.body.accepted,false);
  const payload={action:"leads.import",target:{scope:"organization",organizationId:orgId},idempotencyKey:"published-lead-1",input:{source_id:"custom-feed",external_id:"provider-1",contacts:[{name:"Customer",email:"customer@example.test"}]}};
  const url=`/v1/publication/organizations/${orgId}/actions/invoke`;
  const first=await client.request("POST",url,payload),replay=await client.request("POST",url,payload);

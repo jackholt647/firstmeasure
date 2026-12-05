@@ -8,6 +8,9 @@ import { putProjectContacts } from "./helpers/project-contacts.js";
 
 let app: any = null;
 let storageRoot = "";
+// Every render, stored file and message of the flows below, with whether a transaction was open when it started
+// (scaling phase 3: none may be).
+const externalWork: Array<{ kind: string; inTransaction: boolean; inSigningTransaction: boolean }> = [];
 
 function readCookie(setCookie: string[] | string | undefined, name: string) {
   const values = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
@@ -61,6 +64,9 @@ before(async () => {
   process.env.EMAIL_OUTBOUND_DISABLED = "1";
   process.env.V1_LOG_LEVEL = "error";
 
+  const { watchExternalWork } = await import("../platform/external_work.js");
+  const { insideSigningTransaction } = await import("../documents/signing/store.js");
+  watchExternalWork((work) => { externalWork.push({ ...work, inSigningTransaction: insideSigningTransaction() }); });
   const { buildApp } = await import("../src/app.js");
   app = await buildApp();
   // The documents API is mounted centrally by the integrator in src/app.ts;
@@ -302,4 +308,10 @@ test("signing: the signer's own option choice after review is signed; a company 
   const refused = await client.raw("POST", `/v1/documents/public/${edited.token}/outputs/sig_customer`, payload(editedReview));
   assert.equal(refused.statusCode, 409);
   assert.equal(JSON.parse(refused.body).code ?? JSON.parse(refused.body).error, "signature_content_changed");
+});
+
+test("signing: no render, stored file or message of these flows ran inside a transaction", () => {
+  const kinds = new Set(externalWork.map((work) => work.kind));
+  assert.ok(kinds.has("document_pdf_render"), `the flows rendered (saw ${[...kinds].join(", ") || "nothing"})`);
+  assert.deepEqual(externalWork.filter((work) => work.inTransaction || work.inSigningTransaction), []);
 });

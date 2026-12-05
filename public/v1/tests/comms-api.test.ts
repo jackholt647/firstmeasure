@@ -1,4 +1,5 @@
 import { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStores } from "./helpers/platform-fixture.js";
+import { deliverInboundEmail } from "./helpers/webhook-inbox.js";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -271,36 +272,42 @@ test("comms: outbound email is captured with a test flag, threads, and inbound r
   // Inbound email from a sender with a contact match routes to the project
   // even via the raw provider webhook (no auth).
   const inboxInfo = await client.request("GET", `/v1/email/organizations/${orgId}/inbox`);
-  const webhook = await client.raw("POST", "/v1/email/inbound/events", {
+  // The route stores the mail and answers 202; the inbox drain processes it (deliverInboundEmail does both;
+  // `outcome` is what the route answered when it processed inside the request).
+  const webhook = await deliverInboundEmail(() => client.raw("POST", "/v1/email/inbound/events", {
     provider: "test_provider",
     provider_event_id: `evt_${suffix}_1`,
     from: { address: contactEmail, name: "Casey Customer" },
     to: [{ address: inboxInfo.inbox.address }],
     subject: "Gate code",
     text: "The gate code is 4321."
-  });
-  assert.equal(webhook.statusCode, 200, webhook.body);
-  assert.equal(webhook.data.accepted, true);
-  // Duplicate provider event is deduped.
-  const duplicate = await client.raw("POST", "/v1/email/inbound/events", {
+  }));
+  assert.equal(webhook.response.statusCode, 202, webhook.response.body);
+  assert.equal(webhook.outcome?.status, 200);
+  assert.equal(webhook.outcome!.body.accepted, true);
+  assert.equal(webhook.outcome!.body.created, true);
+  // Duplicate provider event is deduped: stored once, so nothing is processed again.
+  const duplicate = await deliverInboundEmail(() => client.raw("POST", "/v1/email/inbound/events", {
     provider: "test_provider",
     provider_event_id: `evt_${suffix}_1`,
     from: { address: contactEmail },
     to: [{ address: inboxInfo.inbox.address }],
     subject: "Gate code",
     text: "The gate code is 4321."
-  });
-  assert.equal(duplicate.data.created, false);
+  }));
+  assert.equal(duplicate.queued.duplicate, true);
+  assert.equal(duplicate.outcome, undefined);
 
-  // Unroutable inbound mail gets a 202, not an error (providers must not retry).
-  const unroutable = await client.raw("POST", "/v1/email/inbound/events", {
+  // Unroutable inbound mail gets a 202, not an error (providers must not retry), and is dropped.
+  const unroutable = await deliverInboundEmail(() => client.raw("POST", "/v1/email/inbound/events", {
     from: { address: "stranger@example.test" },
     to: [{ address: "nobody@firstmatemail.com" }],
     subject: "Hello",
     text: "Hi"
-  });
-  assert.equal(unroutable.statusCode, 202, unroutable.body);
-  assert.equal(unroutable.data.accepted, false);
+  }));
+  assert.equal(unroutable.response.statusCode, 202, unroutable.response.body);
+  assert.equal(unroutable.outcome?.status, 202);
+  assert.equal(unroutable.outcome!.body.accepted, false);
 });
 
 test("comms: an email snippet drops quoted history and Markdown marks", async () => {

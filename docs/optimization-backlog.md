@@ -1093,3 +1093,31 @@ only the records that changed, as the project rows already do from the work-even
 **Why it can wait.** It runs on the worker's stats scheduler, never on a request, and only for organizations that use
 stats; the reads are one pass per store and the largest stores (projects, media) are read with only the fields the
 adapters need.
+
+
+## Heavy work still inside web requests
+
+**Today.** After phase 3 of the 2026-12-04 scaling audit, document send, PDF generation and the signing review hold
+the document with a lease and no transaction (`documents/signing/store.ts`), document and proposal PDFs share one
+Chromium per process (`platform/shared_browser.ts`), and an upload under a storage allowance is stored outside the
+billing transaction. These still do slow work in the request, some of it under a transaction:
+
+- An assistant turn (the model loop, up to 300 s) runs inside `POST .../threads/:id/messages` and the page draws the
+  reply from that response (`assistant/api.ts`, `agents/api.ts`, `app-studio/assistant.ts`).
+- Confirming an uploaded paper document (`confirmUploadedDocument`) reads the original from object storage and makes
+  a snapshot inside its signing transaction: `importSigningEvidence` is called from within it.
+- A document step called from inside another transaction (an automation action, a module) still renders in that
+  transaction: `withDocumentWorkLock` can only use the caller's transaction there. Set
+  `EXTERNAL_WORK_TRANSACTION_WARN=1` to log each kind once when it happens (`platform/external_work.ts`).
+- The report PDF runtimes (`firstmeasure/pdf_runtime.ts`, `firstmeasure/instant_pdf.ts`, `code-reports/pdf.ts`) and
+  App Studio previews launch a browser per render. Previews run an organization's own code and stay on a browser of
+  their own on purpose.
+- A send still renders, stores and emails before the request answers; it only no longer holds a connection meanwhile.
+
+**Where the change goes.** Assistant turns: accept the turn, run it from the worker or a detached task, and deliver
+progress and the result as realtime events on the thread (the page must then draw from events, resume after a
+reload, and cancel by request instead of by closing the connection). Upload confirmation: take the work lock at the
+top of `confirmUploadedDocument` and group its writes. Sends: a queued send with its state on the document.
+
+**Why it can wait.** None of these holds a pool connection across a render for an ordinary request any more, which
+was what exhausted the pool. Upload confirmation is rare.
