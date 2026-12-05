@@ -15219,6 +15219,10 @@
     "m_b40d46322d71c7": {
       "message": "Last {v0} years",
       "format": "icu"
+    },
+    "m_4bee18156863bc": {
+      "message": "Goal: {v4}",
+      "format": "icu"
     }
   },
   "tab-promos": {

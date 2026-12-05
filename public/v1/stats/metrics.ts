@@ -85,7 +85,7 @@ function projectFields(prefix = ""): FieldDef[] {
     { key: "status", sql: c("status"), kind: "dimension", label: "Lifecycle status", description: "open, completed, canceled, or lost" },
     { key: "branch_id", sql: c("branch_id"), kind: "dimension", label: "Branch", description: "Branch the project belongs to" },
     { key: "source", sql: c("source"), kind: "dimension", label: "Lead source", description: "Where the project came from (website, referral, canvassing, ...)" },
-    { key: "template_id", sql: c("template_id"), kind: "dimension", label: "Project type", description: "The scope/pipeline template (project type)", labelSql: `MAX(${c("template_title")})` },
+    { key: "template_id", sql: c("template_id"), kind: "dimension", label: "Project type", description: "The scope/pipeline template (project type)", labelSql: `MAX(CASE WHEN ${c("template_id")} <> '' THEN ${c("template_title")} END)` },
     { key: "stage_title", sql: c("stage_title"), kind: "dimension", label: "Current stage", description: "The active pipeline stage title (open projects)" },
     { key: "primary_user_id", sql: c("primary_user_id"), kind: "dimension", label: "Owner / rep", description: "The user credited with the project (sales rep or owner)", ref: "user" },
     { key: "city", sql: c("city"), kind: "dimension", label: "City", description: "City of the project's address" },
@@ -135,7 +135,61 @@ function projectFields(prefix = ""): FieldDef[] {
       description: "Days since the project last changed (filter gt 14 for stale leads)"
     },
     { key: "event_count", sql: c("event_count"), kind: "measure", label: "Activity count", description: "Activity events logged on the project (touches)" },
-    { key: "schedule_count", sql: c("schedule_count"), kind: "measure", label: "Scheduled events", description: "Schedule events (appointments, installs) on the project" }
+    { key: "schedule_count", sql: c("schedule_count"), kind: "measure", label: "Scheduled events", description: "Schedule events (appointments, installs) on the project" },
+    ...projectMilestoneFields(prefix)
+  ];
+}
+
+/**
+ * A project's milestones and counts read from its records (GP-538): when it was first contacted, first had an
+ * appointment, had a proposal sent and signed, started installing and was paid in full, so cycle times across
+ * sources ("lead to first call", "completed to paid") are one measure. Correlated over the indexed project column.
+ */
+function projectMilestoneFields(prefix: string): FieldDef[] {
+  const outer = (column: string) => `${prefix || "stats_projects."}${column}`;
+  const records = (select: string, where: string) => `(SELECT ${select} FROM stats_records r2 WHERE r2.organization_id = ${outer("organization_id")} AND r2.project_id = ${outer("project_id")} AND ${where})`;
+  const direction = attrSql("r2.attrs_json", "direction").text;
+  const firstContact = records("MIN(r2.occurred_at)", `((r2.kind = 'call') OR (r2.kind = 'message' AND ${direction} = 'outbound'))`);
+  const firstAppointment = records("MIN(r2.occurred_at)", "r2.kind = 'schedule' AND r2.status <> 'canceled'");
+  const proposalSent = records("MIN(r2.second_at)", "r2.kind = 'document' AND r2.second_at IS NOT NULL AND r2.second_at <> ''");
+  const signed = records("MIN(r2.ended_at)", "r2.kind = 'document' AND r2.ended_at IS NOT NULL AND r2.ended_at <> ''");
+  const installStart = records("MIN(r2.occurred_at)", `r2.kind = 'schedule' AND r2.status <> 'canceled' AND ${outer("sold_at")} IS NOT NULL AND r2.occurred_at >= ${outer("sold_at")}`);
+  const lastPayment = records("MAX(r2.occurred_at)", `r2.kind = 'payment' AND ${attrSql("r2.attrs_json", "direction").text} <> 'outbound'`);
+  const paidInFull = `CASE WHEN ${outer("contract_cents")} > 0 AND ${outer("outstanding_cents")} <= 0 THEN ${lastPayment} END`;
+  const count = (kind: string, where = "") => records("COUNT(*)", `r2.kind = '${kind}'${where ? ` AND ${where}` : ""}`);
+  const between = (key: string, label: string, description: string, later: string, earlier: string, scale = 1): FieldDef => ({
+    key, kind: "measure", label, description,
+    sql: `CASE WHEN ${later} IS NOT NULL AND ${earlier} IS NOT NULL THEN ${daysBetween(later, earlier)}${scale === 1 ? "" : ` * ${scale}`} END`
+  });
+  return [
+    { key: "first_contact_at", sql: firstContact, kind: "date", label: "First contacted", description: "First phone call or outbound text/email on the project" },
+    { key: "first_appointment_at", sql: firstAppointment, kind: "date", label: "First appointment", description: "Start of the project's first schedule event (not canceled)" },
+    { key: "proposal_sent_at", sql: proposalSent, kind: "date", label: "Proposal sent", description: "When a document (estimate, proposal) was first sent" },
+    { key: "signed_at", sql: signed, kind: "date", label: "Signed", description: "When a document was first signed" },
+    { key: "install_started_at", sql: installStart, kind: "date", label: "Work started", description: "First schedule event on or after the sale (the install / production start)" },
+    { key: "last_payment_at", sql: lastPayment, kind: "date", label: "Last payment", description: "When the last customer payment was received" },
+    { key: "paid_in_full_at", sql: paidInFull, kind: "date", label: "Paid in full", description: "When the last payment arrived, for a project with nothing outstanding" },
+    between("minutes_to_first_contact", "Minutes to first contact", "Minutes from the lead's creation to its first call or outbound message (speed to lead)", firstContact, outer("created_at"), 1440),
+    between("days_to_first_appointment", "Days to first appointment", "Days from creation to the first appointment", firstAppointment, outer("created_at")),
+    between("days_appointment_to_proposal", "Days appointment to proposal", "Days from the first appointment to sending a proposal (0 = same day)", proposalSent, firstAppointment),
+    between("days_proposal_to_signed", "Days proposal to signature", "Days from sending a proposal to its signature", signed, proposalSent),
+    between("days_sold_to_install", "Days sold to work start", "Days from the sale to the first scheduled work", installStart, outer("sold_at")),
+    between("days_complete_to_paid", "Days completion to paid in full", "Days from completion to the last payment of a paid-off project", paidInFull, outer("completed_at")),
+    between("days_sold_to_paid", "Days sale to paid in full", "Days from the sale to being paid in full", paidInFull, outer("sold_at")),
+    { key: "call_count", sql: count("call"), kind: "measure", label: "Calls", description: "Phone calls on the project" },
+    { key: "message_count", sql: count("message"), kind: "measure", label: "Texts and emails", description: "Texts and emails on the project" },
+    { key: "photo_count", sql: count("media"), kind: "measure", label: "Photos", description: "Photos and files on the project" },
+    { key: "document_count", sql: count("document"), kind: "measure", label: "Documents", description: "Documents made on the project" },
+    { key: "visit_count", sql: count("schedule", "r2.status <> 'canceled'"), kind: "measure", label: "Visits / trips", description: "Schedule events (not canceled) on the project: more than 1 after the sale = return trips" },
+    { key: "canceled_event_count", sql: count("schedule", "r2.status = 'canceled'"), kind: "measure", label: "Canceled appointments", description: "Schedule events canceled on the project (no-shows and cancellations)" },
+    {
+      key: "touches_before_sale", kind: "measure", label: "Touches before sale", description: "Activity events logged on the project before it was sold (all of them while unsold)",
+      sql: `(SELECT COUNT(*) FROM stats_events e2 WHERE e2.organization_id = ${outer("organization_id")} AND e2.project_id = ${outer("project_id")} AND e2.visibility = 'activity' AND (${outer("sold_at")} IS NULL OR e2.created_at < ${outer("sold_at")}))`
+    },
+    {
+      key: "customer_project_count", kind: "measure", label: "Customer's projects", description: "How many projects the project's customer has (more than 1 = a repeat customer)",
+      sql: `CASE WHEN ${outer("contact_id")} <> '' THEN (SELECT COUNT(*) FROM stats_projects p2 WHERE p2.organization_id = ${outer("organization_id")} AND p2.contact_id = ${outer("contact_id")}) END`
+    }
   ];
 }
 
@@ -504,7 +558,10 @@ function likeEscape(value: string) {
 }
 
 function resolveDimension(key: string, source: string, tzMinutes: number, joins: Set<string>): { dim: Dimension; sql: string } {
-  const [name = "", part = ""] = key.split(":");
+  const split = key.lastIndexOf(":");
+  const suffix = split > 0 ? key.slice(split + 1) : "";
+  // attr:<name> is a field; only a trailing date part is a part.
+  const [name, part] = suffix && DATE_PARTS.includes(suffix as never) ? [key.slice(0, split), suffix] : [key, ""];
   const field = resolveField(name, source);
   if (field.join) joins.add(field.join);
   if (part) {
@@ -517,15 +574,19 @@ function resolveDimension(key: string, source: string, tzMinutes: number, joins:
   return { dim: { field, part: "", key }, sql: `COALESCE(CAST(${field.textSql || field.sql} AS TEXT), '')` };
 }
 
-function compileFilters(filters: unknown, source: string, where: string[], params: unknown[], joins: Set<string>) {
+function compileFilters(filters: unknown, source: string, where: string[], params: unknown[], joins: Set<string>, tzMinutes = 0) {
   for (const raw of asArray(filters).slice(0, 24)) {
     const filter = asObject(raw);
-    const field = resolveField(cleanText(filter.field), source);
-    if (field.join) joins.add(field.join);
+    // A date part filters as its number: created_at:day_of_week in [6, 7] (weekends), created_at:hour_of_day gte 17.
+    const dimension = resolveDimension(cleanText(filter.field), source, tzMinutes, joins);
+    const part = dimension.dim.part;
+    const field: FieldDef = part
+      ? { ...dimension.dim.field, kind: "measure", textSql: undefined, sql: BUCKETS.has(part) ? dimension.sql : `CAST(${dimension.sql} AS INTEGER)` }
+      : dimension.dim.field;
     const op = cleanText(filter.op || "eq");
     if (!OPS.has(op)) throw badRequest("stats_unknown_op", `Unknown filter op '${op}'. Use one of: ${[...OPS].join(", ")}.`);
     const values = (Array.isArray(filter.values) ? filter.values : filter.value !== undefined ? [filter.value] : [])
-      .map((value) => (typeof value === "number" ? value : cleanText(value)));
+      .map((value) => (typeof value === "number" ? value : part && !BUCKETS.has(part) && /^-?\d+$/.test(cleanText(value)) ? Number(value) : cleanText(value)));
     const numeric = ["gt", "gte", "lt", "lte", "between"].includes(op) && values.every((value) => typeof value === "number" || /^-?\d+(\.\d+)?$/.test(String(value)));
     // Custom fields compare as numbers when given numbers and as text otherwise.
     const column = field.textSql && !numeric ? field.textSql : field.sql;
@@ -684,7 +745,7 @@ function compileMetric(orgId: string, spec: JsonObject, now: Date, context: Quer
     groupBy.push("split");
   }
 
-  compileFilters(spec.filters, source, where, params, joins);
+  compileFilters(spec.filters, source, where, params, joins, context.tzMinutes);
 
   const projectJoin = (left: string) => ` LEFT JOIN stats_projects p ON p.organization_id = ${left}.organization_id AND p.project_id = ${left}.project_id`;
   const from = source === "events"
@@ -694,7 +755,8 @@ function compileMetric(orgId: string, spec: JsonObject, now: Date, context: Quer
       : "stats_projects";
 
   const limit = Math.min(MAX_GROUPS, Math.max(1, Math.floor(Number(spec.limit) || 50)));
-  const sortKey = cleanText(spec.sort || (bucket ? "bucket_asc" : groupKey ? "value_desc" : ""));
+  // Weekdays, hours and months read in their own order unless asked otherwise.
+  const sortKey = cleanText(spec.sort || (bucket ? "bucket_asc" : group?.part ? "group_asc" : groupKey ? "value_desc" : ""));
 
   if (percentile !== null) {
     if (measureSql === "*") throw badRequest("stats_measure_required", `Aggregation '${agg}' needs a measure field.`);
@@ -731,11 +793,20 @@ function compileMetric(orgId: string, spec: JsonObject, now: Date, context: Quer
 
 // ── Formula evaluation ─────────────────────────────────────────────────────
 
-type Token = { type: "num" | "name" | "op" | "paren"; value: string };
+// Numbers, input names, + - * /, parentheses and a few functions (GP-538): max(a, b, ...), min(...), abs(x),
+// round(x[, digits]), floor(x), ceil(x). A null input makes the result null; division by zero is null.
+type Token = { type: "num" | "name" | "op" | "paren" | "comma"; value: string };
+type Formula =
+  | { type: "num"; value: number }
+  | { type: "name"; name: string }
+  | { type: "neg"; arg: Formula }
+  | { type: "bin"; op: string; left: Formula; right: Formula }
+  | { type: "call"; fn: string; args: Formula[] };
+const FORMULA_FUNCTIONS: Record<string, [number, number]> = { max: [1, 8], min: [1, 8], abs: [1, 1], round: [1, 2], floor: [1, 1], ceil: [1, 1] };
 
 function tokenizeFormula(expr: string): Token[] {
   const tokens: Token[] = [];
-  const pattern = /\s*(\d+(?:\.\d+)?|[a-zA-Z_][a-zA-Z0-9_]*|[+\-*/()])/y;
+  const pattern = /\s*(\d+(?:\.\d+)?|[a-zA-Z_][a-zA-Z0-9_]*|[+\-*/(),])/y;
   let index = 0;
   while (index < expr.length) {
     pattern.lastIndex = index;
@@ -746,7 +817,7 @@ function tokenizeFormula(expr: string): Token[] {
     }
     const value = match[1];
     tokens.push({
-      type: /^\d/.test(value) ? "num" : /^[a-zA-Z_]/.test(value) ? "name" : value === "(" || value === ")" ? "paren" : "op",
+      type: /^\d/.test(value) ? "num" : /^[a-zA-Z_]/.test(value) ? "name" : value === "(" || value === ")" ? "paren" : value === "," ? "comma" : "op",
       value
     });
     index = pattern.lastIndex;
@@ -755,57 +826,84 @@ function tokenizeFormula(expr: string): Token[] {
   return tokens;
 }
 
-function toRpn(tokens: Token[]): Token[] {
-  const output: Token[] = [];
-  const stack: Token[] = [];
-  const precedence: Record<string, number> = { "+": 1, "-": 1, "*": 2, "/": 2 };
-  for (const token of tokens) {
-    if (token.type === "num" || token.type === "name") output.push(token);
-    else if (token.value === "(") stack.push(token);
-    else if (token.value === ")") {
-      while (stack.length && stack[stack.length - 1]?.value !== "(") output.push(stack.pop() as Token);
-      if (!stack.length) throw badRequest("stats_formula_invalid", "Formula has unbalanced parentheses.");
-      stack.pop();
-    } else {
-      for (;;) {
-        const top = stack[stack.length - 1];
-        if (!top || top.type !== "op" || (precedence[top.value] ?? 0) < (precedence[token.value] ?? 0)) break;
-        output.push(stack.pop() as Token);
-      }
-      stack.push(token);
+function parseFormula(expr: string): Formula {
+  const tokens = tokenizeFormula(expr);
+  let index = 0;
+  const peek = () => tokens[index];
+  const fail = (message: string): never => { throw badRequest("stats_formula_invalid", message); };
+  const expect = (value: string) => { if (peek()?.value !== value) fail(`Formula expects '${value}' near token ${index + 1}.`); index += 1; };
+  const primary = (): Formula => {
+    const token = peek();
+    if (!token) return fail("Formula is malformed.");
+    index += 1;
+    if (token.type === "num") return { type: "num", value: Number(token.value) };
+    if (token.value === "-") return { type: "neg", arg: primary() };
+    if (token.value === "(") { const inner = sum(); expect(")"); return inner; }
+    if (token.type === "name") {
+      if (peek()?.value !== "(") return { type: "name", name: token.value };
+      const fn = token.value.toLowerCase();
+      const arity = FORMULA_FUNCTIONS[fn];
+      if (!arity) fail(`Unknown formula function '${token.value}'. Use ${Object.keys(FORMULA_FUNCTIONS).join(", ")}.`);
+      index += 1;
+      const args: Formula[] = [sum()];
+      while (peek()?.type === "comma") { index += 1; args.push(sum()); }
+      expect(")");
+      if (args.length < arity![0] || args.length > arity![1]) fail(`${fn}() takes ${arity![0]} to ${arity![1]} values.`);
+      return { type: "call", fn, args };
     }
+    return fail(`Formula has an unexpected '${token.value}'.`);
+  };
+  const product = (): Formula => {
+    let left = primary();
+    while (peek()?.value === "*" || peek()?.value === "/") { const op = peek()!.value; index += 1; left = { type: "bin", op, left, right: primary() }; }
+    return left;
+  };
+  function sum(): Formula {
+    let left = product();
+    while (peek()?.value === "+" || peek()?.value === "-") { const op = peek()!.value; index += 1; left = { type: "bin", op, left, right: product() }; }
+    return left;
   }
-  while (stack.length) {
-    const token = stack.pop() as Token;
-    if (token.value === "(") throw badRequest("stats_formula_invalid", "Formula has unbalanced parentheses.");
-    output.push(token);
-  }
-  return output;
+  const result = sum();
+  if (index < tokens.length) fail("Formula is malformed (unbalanced parentheses or a missing operator).");
+  return result;
 }
 
-function evaluateRpn(rpn: Token[], values: Record<string, number>): number | null {
-  const stack: Array<number | null> = [];
-  for (const token of rpn) {
-    if (token.type === "num") stack.push(Number(token.value));
-    else if (token.type === "name") {
-      if (!(token.value in values)) throw badRequest("stats_formula_invalid", `Formula references unknown input '${token.value}'.`);
-      stack.push(values[token.value] ?? 0);
-    } else {
-      const right = stack.pop();
-      const left = stack.pop();
-      if (left === undefined || right === undefined) throw badRequest("stats_formula_invalid", "Formula is malformed.");
-      if (left === null || right === null) {
-        stack.push(null);
-        continue;
+function formulaNames(node: Formula): string[] {
+  if (node.type === "name") return [node.name];
+  if (node.type === "neg") return formulaNames(node.arg);
+  if (node.type === "bin") return [...formulaNames(node.left), ...formulaNames(node.right)];
+  if (node.type === "call") return node.args.flatMap(formulaNames);
+  return [];
+}
+
+function evaluateFormula(node: Formula, values: Record<string, number | null>): number | null {
+  const result = ((): number | null => {
+    switch (node.type) {
+      case "num": return node.value;
+      case "name":
+        if (!(node.name in values)) throw badRequest("stats_formula_invalid", `Formula references unknown input '${node.name}'.`);
+        return values[node.name] ?? 0;
+      case "neg": { const value = evaluateFormula(node.arg, values); return value === null ? null : -value; }
+      case "bin": {
+        const left = evaluateFormula(node.left, values), right = evaluateFormula(node.right, values);
+        if (left === null || right === null) return null;
+        if (node.op === "/") return right === 0 ? null : left / right;
+        return node.op === "*" ? left * right : node.op === "+" ? left + right : left - right;
       }
-      if (token.value === "/") stack.push(right === 0 ? null : left / right);
-      else if (token.value === "*") stack.push(left * right);
-      else if (token.value === "+") stack.push(left + right);
-      else stack.push(left - right);
+      case "call": {
+        const args = node.args.map((arg) => evaluateFormula(arg, values));
+        if (args.some((arg) => arg === null)) return null;
+        const numbers = args as number[];
+        if (node.fn === "max") return Math.max(...numbers);
+        if (node.fn === "min") return Math.min(...numbers);
+        if (node.fn === "abs") return Math.abs(numbers[0] as number);
+        if (node.fn === "floor") return Math.floor(numbers[0] as number);
+        if (node.fn === "ceil") return Math.ceil(numbers[0] as number);
+        const factor = 10 ** Math.max(0, Math.min(6, Math.floor(numbers[1] ?? 0)));
+        return Math.round((numbers[0] as number) * factor) / factor;
+      }
     }
-  }
-  if (stack.length !== 1) throw badRequest("stats_formula_invalid", "Formula is malformed.");
-  const result = stack[0] ?? null;
+  })();
   return result === null || !Number.isFinite(result) ? null : result;
 }
 
@@ -1078,7 +1176,7 @@ export async function executeMetricSpec(orgId: string, specValue: unknown, now =
     const inputs = asObject(spec.inputs);
     const names = Object.keys(inputs).slice(0, 8);
     if (!names.length) throw badRequest("stats_formula_invalid", "Formula metrics need an inputs map of named sub-queries.");
-    const rpn = toRpn(tokenizeFormula(cleanText(spec.formula)));
+    const formula = parseFormula(cleanText(spec.formula));
     const inputRows = new Map<string, MetricRow[]>();
     const scalars = new Set<string>();
     let shapeSignature = "";
@@ -1116,7 +1214,7 @@ export async function executeMetricSpec(orgId: string, specValue: unknown, now =
         const match = scalars.has(name) ? rows[0] : rows.find((row) => rowKey(row) === key);
         values[name] = match && match.value !== null ? match.value : 0;
       }
-      results.push({ ...base, value: evaluateRpn(rpn, values) });
+      results.push({ ...base, value: evaluateFormula(formula, values) });
     }
     const sort = cleanText(spec.sort);
     results.sort((a, b) => cleanText(a.bucket).localeCompare(cleanText(b.bucket))
@@ -1166,8 +1264,7 @@ export function validateMetricSpec(specValue: unknown) {
     const inputs = asObject(spec.inputs);
     const names = Object.keys(inputs);
     if (!names.length) throw badRequest("stats_formula_invalid", "Formula metrics need an inputs map of named sub-queries.");
-    const rpn = toRpn(tokenizeFormula(cleanText(spec.formula)));
-    for (const token of rpn) if (token.type === "name" && !names.includes(token.value)) throw badRequest("stats_formula_invalid", `Formula references unknown input '${token.value}'.`);
+    for (const name of formulaNames(parseFormula(cleanText(spec.formula)))) if (!names.includes(name)) throw badRequest("stats_formula_invalid", `Formula references unknown input '${name}'.`);
     for (const name of names) validateMetricSpec(inputs[name]);
     return;
   }

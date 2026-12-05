@@ -66,6 +66,9 @@ from/through range. A comparison is a second series with the same spec plus
 time.offset ("this month vs last month", "same period last year"); with a
 bucket, an offset series is drawn on the same buckets as the first.
 
+Filters take a date part too: { "field": "created_at:day_of_week", "op": "in",
+"values": [6, 7] } is weekends; "created_at:hour_of_day" gte 17 is after hours.
+
 Derived metrics use a formula over named sub-queries (inputs share group_by,
 split_by and bucket; an input with none is one number used for every group,
 e.g. a total or a target):
@@ -73,6 +76,9 @@ e.g. a total or a target):
   "formula": "sold / leads * 100",
   "inputs": { "sold": { ...spec... }, "leads": { ...spec... } }
 }
+Formulas take + - * /, parentheses and max(a, b, ...), min(...), abs(x),
+round(x, digits), floor(x), ceil(x): overtime per person is
+max(hours - 40, 0) over a weekly bucket.
 Inputs may come from different sources when they are grouped by the same ids
 (revenue per crew hour: payments or labor grouped by assignee_id over
 assignments hours grouped by assignee_id).
@@ -89,6 +95,12 @@ Rules of thumb:
 - AR aging: invoices sum balance_cents filtered balance_cents gt 0, group_by status or days_overdue ranges via filters.
 - Time in stage: stages avg days_in_stage group_by stage. Funnel: projects counts per step, or stages count_distinct project_id group_by stage.
 - Proposal win rate: documents, formula signed / sent (filters signed_at is_set vs sent_at is_set).
+- Cycle times across records are project measures: minutes_to_first_contact (speed to lead), days_to_first_appointment,
+  days_appointment_to_proposal, days_proposal_to_signed, days_sold_to_install, days_complete_to_paid, days_sold_to_paid;
+  their dates (first_contact_at, first_appointment_at, proposal_sent_at, signed_at, install_started_at, paid_in_full_at)
+  filter and bucket like any date. Per-project counts: call_count, message_count, photo_count, document_count,
+  visit_count (return trips), canceled_event_count, touches_before_sale, customer_project_count (repeat customers).
+- Compare two groups of projects with filters on these (minutes_to_first_contact lte 5 vs gt 5, close rate each).
 - Answer rate: calls avg answered (x100). Average rating: reviews avg rating.
 
 ## Never refuse what the data can answer
@@ -111,11 +123,14 @@ A dashboard view definition:
       "time_preset": "last_12_months",
       "goal": 100000,                       // progress (and kpi): the target, in the metric's units (cents for money)
       "compare": true,                      // kpi with two metrics: the second is the comparison (shows the change)
+      // goal also draws a target line on line, area and bar charts
       "metric": { ...spec... } }
   ]
 }
-Multi-series charts may use "metrics": [{ "key": "Sold", "spec": {...} }, ...]
-instead of "metric". table: one row per group, one column per metric (or per
+Multi-series charts may use "metrics": [{ "key": "Sold", "spec": {...}, "format": "money" }, ...]
+instead of "metric" (format per series: a money column beside a count column).
+funnel with several metrics: each metric is a step, in order. leaderboard with
+several metrics: the first ranks, the next two show beside it. table: one row per group, one column per metric (or per
 split_by value). heatmap: group_by rows x split_by columns, shaded (e.g.
 created_at:day_of_week x created_at:hour_of_day). stacked_bar: bars per
 bucket or group, stacked by split_by. leaderboard: ranked bars. progress: a
