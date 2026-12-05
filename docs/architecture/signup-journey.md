@@ -309,6 +309,13 @@ Signup Suite's master company is its first user.
   registered collection without a rule, and for a skip without a why. Object
   storage prefixes the copy brings along are `OBJECT_PREFIXES` (media and call
   recordings). Add a rule with every new store.
+- **History that is also a queue** is copied with `settle`: a row still
+  waiting to run or send in the source arrives in the copy finished, with
+  the reason, so the copy shows what its source had and its worker replays
+  none of it. Work events waiting or in flight arrive `skipped`, unsent
+  texts arrive `failed`, and notifications not yet worked out arrive done or
+  cancelled. A new table whose rows a worker picks up by status needs
+  `settle` (or `skip`), never a plain `copy`.
 - **The copy** is a resumable job (`runCopyJob`). It is planned once
   (`org_copy_jobs`): each table's rows are cut into chunks by key, at most
   2,000 rows or about 4 MB as stored each, by its primary key; a tree (rows

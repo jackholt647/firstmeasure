@@ -310,31 +310,45 @@ published source (see the first entry).
 ## Assignee directory and roster read everything on every request
 
 **Today.** The assignee directory reads every assignee, and each user's custom fields one at a time, on every read.
-The roster's conflict check reads every project's schedule events.
+(The roster's other work now comes from the schedule event index: `scheduledWork` reads only the events in its window.)
 
-**Where the change goes.** `public/v1/assignees/directory.ts` (batch the field reads; cache per request) and
-`roster.ts` (read events for the window and the assignees involved only, through an index on schedule events).
+**Where the change goes.** `public/v1/assignees/directory.ts` (batch the field reads; cache per request).
 
-**Why it can wait.** Small organizations; the cost grows with users times fields and with total events.
+**Why it can wait.** Small organizations; the cost grows with users times fields.
 (docs/architecture/assignee-base.md)
 
-## Schedule roster reads every project
+## Schedule roster loads the assignee directory once per event
 
-**Today.** `schedule-roster.events` (`public/v1/scheduling/roster.ts`) answers up to 200 events per read. It reads
-every project and calendar event once per read to find the other work in the window the events cover, keeping only
-events in that window that name an assignee, and `assessAssigneeOverlap` reads them all again for the overlap check.
-Time off and the scheduling settings' days off are read once per read. Each event still runs `checkAssignment`, which
-loads the assignee directory (with the fields of only the people involved) and the base records, so a read of a busy
-week does that once per event.
+**Today.** `schedule-roster.events` (`public/v1/scheduling/roster.ts`) answers up to 200 events per read. The other
+work in the window, and the overlap check's events, come from the schedule event index in one bounded query each
+(docs/architecture/schedule-events.md, "The event index"); time off and the scheduling settings' days off are read
+once per read. Each event still runs `checkAssignment`, which loads the assignee directory (with the fields of only
+the people involved) and the base records, so a read of a busy week does that once per event. On local file storage,
+and on PostgreSQL until the index backfill is recorded, the events are still read from every project.
 
-**Where the change goes.** An index on schedule events by time and by assignee key, read by both `scheduledWork` in
-`assignees/roster.ts` and `scheduledEvents` in `scheduling/occupancy.ts`, so one bounded query serves the window.
-For the per-event directory load, `checkAssignment` / `loadRoster` would take an already loaded directory as one more
+**Where the change goes.** `checkAssignment` / `loadRoster` would take an already loaded directory as one more
 `sources` entry (an assignee-base change: the contract itself is unchanged).
 
 **Why it can wait.** The views ask only for the events on screen, in one read per render, and cache the answer for a
-minute. Cost grows with the total number of events and with events on screen.
+minute. Cost grows with events on screen.
 (docs/architecture/schedule-events.md, "Roster and warnings")
+
+## The Scheduling app downloads every project
+
+**Today.** The Scheduling app and the project schedule views build the calendar in the browser from every project
+document (`Scheduling.listProjects`, `PlatformAPI.projects.list`) and every calendar event, whatever range is on
+screen. The server can answer a range from the schedule event index
+(`GET /organizations/:orgId/schedule/events?from=&until=`), but no page asks it yet.
+
+**Where the change goes.** `public/libraries/platform-scheduling/platform-scheduling.js` and
+`public/libraries/apps/scheduling/app.js`: load the visible range (and the unscheduled items, which hold no range and
+need their own read) instead of the project list, and re-read on navigation. The views also read project fields
+beyond the three the range read returns; each one needs either adding to the index row's `project` (a version bump
+and a backfill) or a read of the projects on screen by id (`readDocuments`).
+
+**Why it can wait.** It cannot for long: it is the largest read the app makes for an organization with thousands of
+projects. It was left out of the index change because it rewrites how the schedule views hold their data.
+(docs/architecture/schedule-events.md, "The event index")
 
 ## Appointment slots read every project's events
 
@@ -343,8 +357,10 @@ calendar event of the organization to find the work of the assignees it offers, 
 GP-471 that happens once per request (the booking calendar asks for a month at once) instead of once per day, and
 people are listed without their access profiles; on the dev test organization (230 projects) the read is about 70 ms.
 
-**Where the change goes.** The same index on schedule events by time and assignee key as the roster entry above:
-preparation would read only events that end after the earliest and start before the latest date it will evaluate.
+**Where the change goes.** The schedule event index exists now (`scheduleSources` in
+`public/v1/scheduling/event-store.ts`), but preparation holds no dates: it reads once and evaluates any range
+afterwards. It would take the earliest and latest date it will evaluate (the callers know them) and read only the
+events in that range for the assignees it offers.
 
 **Why it can wait.** One read per calendar month is a small part of the request now, and organizations have hundreds
 to a few thousand projects. (docs/architecture/schedule-events.md, "Appointment slots")
@@ -354,14 +370,13 @@ to a few thousand projects. (docs/architecture/schedule-events.md, "Appointment 
 **Today.** `payroll.work_roster` and the time clock's projected reading (`public/v1/payroll/roster-sources.ts`,
 `workRosterRows` and `projectedShiftRows`) read every project to find the schedule events that name an assignee, then
 ask `readEventRosters` for each of them in batches of 200, each batch paying the schedule roster's own cost (see
-[Schedule roster reads every project](#schedule-roster-reads-every-project)). A split rule that reads the roster selects
+[Schedule roster loads the assignee directory once per event](#schedule-roster-loads-the-assignee-directory-once-per-event)). A split rule that reads the roster selects
 it once per group refresh, and a projection of a rule that reads the time clock selects the projected reading once per
 payee, so a refresh of many groups reads every event's roster once per group.
 
 **Where the change goes.** `workRosterRows` only: take the window from the selection (the earliest and latest earned
 day the refresh can touch) instead of reading every event, and keep one answer for a whole organization refresh
-rather than one per group. With an index on schedule events by time and assignee (the schedule roster entry), the window
-becomes one bounded query.
+rather than one per group. With the schedule event index (`scheduleSources`), the window becomes one bounded query.
 
 **Why it can wait.** Organizations on the platform schedule a few hundred events, a roster read is milliseconds per
 event, and an unchanged refresh skips the formulas by digest; only the reads repeat.
@@ -1093,3 +1108,81 @@ only the records that changed, as the project rows already do from the work-even
 **Why it can wait.** It runs on the worker's stats scheduler, never on a request, and only for organizations that use
 stats; the reads are one pass per store and the largest stores (projects, media) are read with only the fields the
 adapters need.
+
+
+## Heavy work still inside web requests
+
+**Today.** After phase 3 of the 2026-12-04 scaling audit, document send, PDF generation and the signing review hold
+the document with a lease and no transaction (`documents/signing/store.ts`), document and proposal PDFs share one
+Chromium per process (`platform/shared_browser.ts`), and an upload under a storage allowance is stored outside the
+billing transaction. These still do slow work in the request, some of it under a transaction:
+
+- An assistant turn (the model loop, up to 300 s) runs inside `POST .../threads/:id/messages` and the page draws the
+  reply from that response (`assistant/api.ts`, `agents/api.ts`, `app-studio/assistant.ts`).
+- Confirming an uploaded paper document (`confirmUploadedDocument`) reads the original from object storage and makes
+  a snapshot inside its signing transaction: `importSigningEvidence` is called from within it.
+- A document step called from inside another transaction (an automation action, a module) still renders in that
+  transaction: `withDocumentWorkLock` can only use the caller's transaction there. Set
+  `EXTERNAL_WORK_TRANSACTION_WARN=1` to log each kind once when it happens (`platform/external_work.ts`).
+- The report PDF runtimes (`firstmeasure/pdf_runtime.ts`, `firstmeasure/instant_pdf.ts`, `code-reports/pdf.ts`) and
+  App Studio previews launch a browser per render. Previews run an organization's own code and stay on a browser of
+  their own on purpose.
+- A send still renders, stores and emails before the request answers; it only no longer holds a connection meanwhile.
+
+**Where the change goes.** Assistant turns: accept the turn, run it from the worker or a detached task, and deliver
+progress and the result as realtime events on the thread (the page must then draw from events, resume after a
+reload, and cancel by request instead of by closing the connection). Upload confirmation: take the work lock at the
+top of `confirmUploadedDocument` and group its writes. Sends: a queued send with its state on the document.
+
+**Why it can wait.** None of these holds a pool connection across a render for an ordinary request any more, which
+was what exhausted the pool. Upload confirmation is rare.
+
+## Paged lists: what still reads whole collections
+
+Paged lists ([paged lists](architecture/paged-lists.md)) moved the portal's project list and the `projects` and
+`users` list routes to pages of cards. Left on purpose, in the order they will hurt:
+
+**Server code that lists every project to find a few** (50 places). Worst first: `workforce/assignment_scope.ts:97`
+(`assignedProjectIdsForUser`, on requests of people limited to their own projects), `scheduling/occupancy.ts:99` and
+`scheduling/roster.ts:207` (each schedule read; the events table work moves these), `platform/api.ts:4115`
+(`buildPlatformSearchIndex`, the top bar search), `platform/api.ts:3897` (`cachedContactProjectSummaryDocuments`),
+`crm/records.ts:113` (every CRM collection read), `work/service.ts:869` (boards), `channels/feed.ts:263`,
+`routing/service.ts:232`, `comms/lists.ts:78`. All of them: `appointments/availability.ts:310`, `assignees/roster.ts:290`, `assistant/agent/definition.ts:316`, `channels/feed.ts:263`, `collaboration/resources.ts:37`, `comms/call-lists.ts:426`, `comms/calls/migration.ts:13`, `comms/calls/service.ts:55,295`, `comms/calls/worker.ts:51`, `comms/lists.ts:78`, `comms/phone/service.ts:121`, `contacts/migration.ts:14,54`, `crm/api.ts:72`, `crm/publication.ts:77`, `crm/records.ts:113`, `development/demo-reports/index.ts:306`, `development/software-layers.ts:70`, `development/synthetic-data.ts:54`, `documents/api.ts:739`, `equipment/service.ts:206`, `financials/read_model.ts:622`, `firstmeasure/project-events.ts:98`, `internal/api.ts:3705,3823,4775`, `payments/invoices.ts:317`, `payments/payouts.ts:197`, `payments/storage.ts:916`, `payroll/pay-sources.ts:80,132`, `payroll/roster-sources.ts:30`, `platform/api.ts:3897,4115,5287,11428`, `platform/portal_widgets.ts:563`, `platform/publication/firstmeasure-datasets.ts:117`, `projects/location.ts:191`, `routing/service.ts:232`, `scheduling/occupancy.ts:99`, `scheduling/roster.ts:207`, `scopes/agent/definition.ts:466`, `stats/sync.ts:450`, `websites/api.ts:259`, `work/service.ts:869`, `workforce/assignment_scope.ts:97`, `workforce/crew_api.ts:753`, `workforce/sales_api.ts:197`.
+Where the change goes: `queryDocuments` with `ids`, a tag (add the key to the projects deriver and bump its
+version) or a search, instead of `listDocuments`. Why it can wait: each returns the same rows as before; the largest
+dev organization has 3,504 projects.
+
+**Server code that lists every user** (54 places): `appointments/sales-team.ts:64`, `assignees/adapters.ts:91`, `canvassing/service.ts:359`, `channels/service.ts:213,247`, `collaboration/api.ts:45`, `comms/calls/migration.ts:14`, `comms/calls/service.ts:289`, `comms/phone/notifications.ts:7`, `comms/phone/service.ts:125`, `crm/records.ts:86`, `development/demo-history/adapters.ts:64`, `development/demo-reports/cli.ts:51`, `development/fixtures.ts:116`, `development/roofing-company.ts:24`, `development/roofing-people.ts:390,436`, `equipment/service.ts:486`, `firstmeasure/notifications.ts:36`, `internal/api.ts:1686,3415,3704,3822,4774`, `labor/labor-setup.ts:250`, `messaging/approval_notifications.ts:28`, `payments/merchant_config.ts:277`, `payroll/export-templates.ts:514`, `payroll/operations.ts:24`, `payroll/pay-refresh.ts:890`, `payroll/pay-rule-publication.ts:73`, `payroll/payables.ts:55`, `payroll/timesheets.ts:36`, `platform/api.ts:6000,6016,6029,10411,10650,10681`, `platform/auth.ts:628`, `platform/flag-console.ts:450`, `platform/notification_delivery.ts:179`, `platform/notification_events.ts:23`, `platform/notifications/delivery.ts:59,73`, `platform/notifications/subscriptions.ts:26`, `signup-sandbox/service.ts:774,803`, `signup-suite/service.ts:282`, `stats/service.ts:59`, `websites/api.ts:252`, `work/context.ts:110`, `workforce/service.ts:102,114`. Same change; the notification and
+permission scans come first.
+
+**Browser code that still asks for every project**: the top bar search fallback, the contacts app, the schedule and
+the pickers call `PlatformAPI.projects.list`; `existingPlatformProjectsByMeasurementKey` and
+`bonusDiagnosticsLoadProjects` in `portal/scripts/core.js` too. Where the change goes: `PlatformAPI.projects.listPage`
+with a search or ids. The People list and the people pickers likewise still read `PlatformAPI.users.list`; the `users`
+route already pages and searches (`limit`, `search`, `branch_ids`).
+
+**Stages are filled from the loaded list.** A column's cards and counts come from the boards read and the projects
+the page holds, so a long list is complete only when its last page has arrived (pages of 500 behind the first 200).
+Where the change goes: the stage as a list tag written when a plan moves, a count grouped by tag, and a page per
+column. The CRM's collections are built on the server from whole collections the same way (`crm/records.ts`).
+
+**Search scans.** A search is `strpos` over `list_search` of the organization's rows (no trigram index; `pg_trgm`
+is not installed on dev). Fine to tens of thousands of rows per organization.
+
+**A numbered page far into a list** (`offset`) reads the index entries before it. Tiles asks for 25 at a time; a
+continued list uses `after` and does not.
+
+**The first list read of an organization after a release, or after the rule changes, writes its keys** (100
+documents a statement). `scripts/backfill-list-keys.ts` does it ahead of time.
+
+**Rows with exactly the same date.** One row that stands for several projects of one order is placed by its own
+write time; the browser used the newest write among them. Same rows; the order can differ only among rows whose
+dates are equal to the millisecond, and only for such rows.
+
+**A changed project's order-mates.** After a `projects.changed` event a long list re-reads the projects named. If
+the change made a different project of the same order the one that is listed, that one is picked up by the next
+whole read.
+
+**The empty-draft rule hides nothing.** A listed project always has a title ("New Project" when it has no other), so
+`isDraftPlatformProject` is never true and `hide_drafts` removes no platform project. Kept as it is (the server key
+copies the rule); deciding what a draft is belongs to the projects app.

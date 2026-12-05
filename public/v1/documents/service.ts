@@ -23,7 +23,7 @@ import {
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { hasPermission } from "../platform/auth.js";
 import { inferSignatureDefinitions, signatureDefinitions, publicSignatureOutputs } from "./signing/model.js";
-import { withSigningLock, packageForSnapshot, packagesForDocument } from "./signing/store.js";
+import { withSigningLock, withDocumentWorkLock, packageForSnapshot, packagesForDocument } from "./signing/store.js";
 import { withDocumentChange } from "./versions/context.js";
 import { assertSigningEditable, validateSigningIssue, issueSigningPackage, revokeSigningPackages, publicSigningAccess, internalSigningAccess, presentedSigningAccess, acceptSigning, signingPdf, signingStatus } from "./signing/service.js";
 import { listProjectObligations, listProjectPayments } from "../payments/storage.js";
@@ -68,6 +68,7 @@ import {
 import { registerBuiltinDocumentSources } from "./sources/builtins.js";
 import { buildRenderHarnessHtml } from "./render.js";
 import { renderDocumentFallbackPdf, renderDocumentPdf } from "./pdf.js";
+import { noteExternalWork } from "../platform/external_work.js";
 import { applyInvoiceOnSend, deriveAccountParams, documentPaymentTarget, persistAccountParams } from "./account.js";
 import { applyDocumentInput, classifyTracedBindings, touchedParamKeys, tracedBindings } from "./inputs.js";
 import { ensureDefaultDocumentAssets, ensureLibraryTemplate, templateFollowsLibrary } from "./library-copies.js";
@@ -2031,7 +2032,9 @@ export async function resolveDocumentInstance(
 // ---------------------------------------------------------------------------
 
 export async function createSnapshot(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext | null) {
-  return withDocumentChange({ cut: "snapshot", documentId, userId: ctx?.userId, label: cleanText(input.reason) }, () => withSigningLock(orgId, documentId, () => createSnapshotLocked(orgId, documentId, input, ctx)));
+  // Resolving inlines images from object storage and may render a PDF: the document is held by a lease, and only
+  // the writes below run in a transaction (documents/signing/store.ts).
+  return withDocumentChange({ cut: "snapshot", documentId, userId: ctx?.userId, label: cleanText(input.reason) }, () => withDocumentWorkLock(orgId, documentId, () => createSnapshotLocked(orgId, documentId, input, ctx)));
 }
 async function createSnapshotLocked(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext | null) {
   await assertSigningEditable(orgId, documentId);
@@ -2090,17 +2093,21 @@ async function createSnapshotLocked(orgId: string, documentId: string, input: Js
     updated_at: now,
     metadata: asObject(input.metadata)
   };
-  const snapshot = await saveDocumentSnapshot(orgId, id, data);
-  await saveDocumentInstance(orgId, documentId, {
-    ...document,
-    delivery: {
-      ...deliveryState(document.delivery),
-      current_snapshot_id: id,
-      public_token: publicToken
-    },
-    updated_at: now
+  // The snapshot, the document's pointer to it and the event land together or not at all.
+  const snapshot = await withSigningLock(orgId, documentId, async () => {
+    const saved = await saveDocumentSnapshot(orgId, id, data);
+    await saveDocumentInstance(orgId, documentId, {
+      ...document,
+      delivery: {
+        ...deliveryState(document.delivery),
+        current_snapshot_id: id,
+        public_token: publicToken
+      },
+      updated_at: now
+    });
+    await recordDocumentEvent(orgId, document, "document.snapshot_created", { snapshot_id: id, reason }, ctx, { emit: false });
+    return saved;
   });
-  await recordDocumentEvent(orgId, document, "document.snapshot_created", { snapshot_id: id, reason }, ctx, { emit: false });
   if (input.generate_pdf === true) {
     await generateDocumentPdf(orgId, documentId, { snapshot_id: id, store: true }, ctx).catch(() => null);
   }
@@ -2213,7 +2220,10 @@ export async function documentSendPreview(orgId: string, documentId: string, ctx
 }
 
 export async function sendDocument(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext) {
-  return withDocumentChange({ cut: "send", documentId, userId: ctx.userId }, () => withSigningLock(orgId, documentId, () => sendDocumentLocked(orgId, documentId, input, ctx)));
+  // A send resolves, renders, stores and emails. It holds the document by a lease (documents/signing/store.ts);
+  // what makes the document sent (the signing package, the sent status, the invoice's receivable and the sent event)
+  // is one short transaction, and email and text go out only after it has committed.
+  return withDocumentChange({ cut: "send", documentId, userId: ctx.userId }, () => withDocumentWorkLock(orgId, documentId, () => sendDocumentLocked(orgId, documentId, input, ctx)));
 }
 async function sendDocumentLocked(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext) {
   if (ctx.userId !== "system_automation" && !hasPermission(ctx, "issue_documents")) throw forbidden("signature_issue_permission", "Document issuing permission is required to assign signers and send contracts.");
@@ -2252,7 +2262,6 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
   if (ctx) requireDocumentDepartmentAccess(ctx, document);
   const now = nowIso();
   const delivery = deliveryState(document.delivery);
-  const signing = await issueSigningPackage(orgId, document, snapshot, recipients, input);
   // Where a recipient reads, signs and pays: the project's customer portal,
   // opened on this document. A signer's link carries their own signing
   // credential in its fragment, which browsers never send to a server. A
@@ -2269,10 +2278,8 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
   const customerLink = (invitationToken = "") => portalHome
     ? `${portalHome}${portalHome.includes("?") ? "&" : "?"}document=${encodeURIComponent(documentId)}${invitationToken ? `#sign=${encodeURIComponent(invitationToken)}` : ""}`
     : publicDocumentPortalUrl(invitationToken || cleanText(snapshot.public_token));
-  const recipientUrl = (recipient: JsonObject) => {
-    const invitation = signing.invitations.find(i => i.signer_id === (recipient.signer_id || recipient.role || "customer") && (!i.email || i.email === cleanText(recipient.email).toLowerCase()));
-    return customerLink(cleanText(invitation?.token));
-  };
+  const { signing, updated } = await withSigningLock(orgId, documentId, async () => {
+  const signing = await issueSigningPackage(orgId, document, snapshot, recipients, input);
   const updated = await saveDocumentInstance(orgId, documentId, {
     ...document,
     status: advanceStatus(document.status, "sent"),
@@ -2299,6 +2306,12 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
       phone: cleanText(recipient.phone)
     }))
   }, ctx);
+  return { signing, updated };
+  });
+  const recipientUrl = (recipient: JsonObject) => {
+    const invitation = signing.invitations.find(i => i.signer_id === (recipient.signer_id || recipient.role || "customer") && (!i.email || i.email === cleanText(recipient.email).toLowerCase()));
+    return customerLink(cleanText(invitation?.token));
+  };
   const portalUrl = customerLink();
   const emailed: JsonObject[] = [];
   const attachment = input.include_pdf === true
@@ -2311,6 +2324,7 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
     for (const recipient of recipients) {
       const email = cleanText(recipient.email);
       if (!email) continue;
+      noteExternalWork("document_email");
       const result = await sendDocumentEmail(orgId, updated, {
         to: email,
         subject: copy.subject,
@@ -2333,6 +2347,7 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
     for (const recipient of recipients) {
       const phone = cleanText(recipient.phone);
       if (!phone) continue;
+      noteExternalWork("document_sms");
       const result = await sendProjectSms(
         orgId,
         cleanText(updated.branch_id || "default") || "default",
@@ -2378,7 +2393,9 @@ export function fallbackPagesFromDefinition(definition: JsonObject) {
 }
 
 export async function generateDocumentPdf(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext | null) {
-  return withDocumentChange({ cut: "pdf", documentId, userId: ctx?.userId }, () => withSigningLock(orgId, documentId, () => generateDocumentPdfLocked(orgId, documentId, input, ctx)));
+  // The render and the stored file happen under a lease; only recording the file on the snapshot and the document
+  // is a transaction (documents/signing/store.ts).
+  return withDocumentChange({ cut: "pdf", documentId, userId: ctx?.userId }, () => withDocumentWorkLock(orgId, documentId, () => generateDocumentPdfLocked(orgId, documentId, input, ctx)));
 }
 async function generateDocumentPdfLocked(orgId: string, documentId: string, input: JsonObject, ctx: PlatformAuthContext | null) {
   const document = await readDocumentInstance(orgId, documentId);
@@ -2453,23 +2470,26 @@ async function generateDocumentPdfLocked(orgId: string, documentId: string, inpu
     size_bytes: Number(media.size_bytes || rendered.bytes.length)
   };
   const now = nowIso();
-  await saveDocumentSnapshot(orgId, snapshotId, {
-    ...snapshot,
-    pdf: { media_id: cleanText(media.id), media_ref: mediaRef, page_count: rendered.pageCount, generated_at: now },
-    updated_at: now
-  });
-  const latest = await readDocumentInstance(orgId, documentId);
-  await saveDocumentInstance(orgId, documentId, {
-    ...latest,
-    pdf: {
-      ...asObject(latest.pdf),
-      latest_media_id: cleanText(media.id),
-      latest_media_ref: mediaRef,
-      latest_snapshot_id: snapshotId,
-      page_count: rendered.pageCount,
-      generated_at: now
-    },
-    updated_at: now
+  const stored = snapshot;
+  await withSigningLock(orgId, documentId, async () => {
+    await saveDocumentSnapshot(orgId, snapshotId, {
+      ...stored,
+      pdf: { media_id: cleanText(media.id), media_ref: mediaRef, page_count: rendered.pageCount, generated_at: now },
+      updated_at: now
+    });
+    const latest = await readDocumentInstance(orgId, documentId);
+    await saveDocumentInstance(orgId, documentId, {
+      ...latest,
+      pdf: {
+        ...asObject(latest.pdf),
+        latest_media_id: cleanText(media.id),
+        latest_media_ref: mediaRef,
+        latest_snapshot_id: snapshotId,
+        page_count: rendered.pageCount,
+        generated_at: now
+      },
+      updated_at: now
+    });
   });
   return { ...rendered, media, media_ref: mediaRef, snapshot };
 }

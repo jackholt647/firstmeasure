@@ -19,7 +19,6 @@ import {
   findSenderIdentityByAddress,
   findSmsConversationRecord,
   listWebhookInboxEventsForObject,
-  listPendingWebhookInboxEvents,
   markWebhookInboxEventProcessed,
   markProviderOperationFailed,
   readMessageRecord,
@@ -45,6 +44,13 @@ import {
 } from "./storage.js";
 import { smsAutoresponsesReady } from "./autoresponses.js";
 import { ensureInboundGroupMmsConversation, smsGroup } from "./group_mms.js";
+import {
+  drainWebhookInbox,
+  kickWebhookInbox,
+  processWebhookInboxEvent,
+  startWebhookInboxRetryTimer,
+  type WebhookInboxConfig
+} from "../platform/webhook_inbox.js";
 
 const STOP_KEYWORDS = new Set(["STOP", "STOPALL", "STOP ALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"]);
 const START_KEYWORDS = new Set(["START", "UNSTOP"]);
@@ -753,7 +759,24 @@ export async function processTenDlcEvent(eventId: string, eventType: string, occ
   return mutation;
 }
 
-export async function acceptTelnyxWebhook(body: unknown, correlatedDeliveryId = "") {
+async function applyTelnyxEnvelope(envelope: ReturnType<typeof webhookEnvelope>) {
+  if (envelope.eventType === "message.received") await processInbound(envelope.eventId, envelope.occurredAt, envelope.payload);
+  else if (envelope.eventType === "message.sent" || envelope.eventType === "message.finalized") (await processOutbound(envelope.eventId, envelope.eventType, envelope.occurredAt, envelope.payload, envelope.correlatedDeliveryId));
+  else if (envelope.eventType.startsWith("10dlc.")) await processTenDlcEvent(envelope.eventId, envelope.eventType, envelope.occurredAt, envelope.payload);
+}
+
+/**
+ * Telnyx events are processed from their stored rows (platform/webhook_inbox.ts). Receipts and
+ * inbound texts for different messages do not depend on each other, so a drain runs a few at once,
+ * as concurrent webhook requests did.
+ */
+const TELNYX_INBOX: WebhookInboxConfig = {
+  provider: "telnyx",
+  concurrency: 4,
+  process: (row) => applyTelnyxEnvelope(webhookEnvelope(row.payload))
+};
+
+async function storeTelnyxEvent(body: unknown, correlatedDeliveryId = "") {
   const storedBody = correlatedDeliveryId ? { ...asObject(body), _firstmate_delivery_id: correlatedDeliveryId } : body;
   const envelope = webhookEnvelope(storedBody);
   if (!envelope.eventId || !envelope.eventType) throw new Error("Telnyx webhook is missing data.id or data.event_type.");
@@ -761,19 +784,35 @@ export async function acceptTelnyxWebhook(body: unknown, correlatedDeliveryId = 
     provider: "telnyx", event_id: envelope.eventId, event_type: envelope.eventType,
     provider_object_id: cleanText(envelope.payload.group_message_id || envelope.payload.id), payload: storedBody, occurred_at: envelope.occurredAt
   }));
-  const claimed = (await claimWebhookInboxEvent("telnyx", envelope.eventId, webhookProcessorId));
-  if (!claimed) return { duplicate: !accepted.created, in_progress: true, event_id: envelope.eventId };
-  const claimedEnvelope = webhookEnvelope(claimed.payload);
-  try {
-    if (claimedEnvelope.eventType === "message.received") await processInbound(claimedEnvelope.eventId, claimedEnvelope.occurredAt, claimedEnvelope.payload);
-    else if (claimedEnvelope.eventType === "message.sent" || claimedEnvelope.eventType === "message.finalized") (await processOutbound(claimedEnvelope.eventId, claimedEnvelope.eventType, claimedEnvelope.occurredAt, claimedEnvelope.payload, claimedEnvelope.correlatedDeliveryId));
-    else if (claimedEnvelope.eventType.startsWith("10dlc.")) await processTenDlcEvent(claimedEnvelope.eventId, claimedEnvelope.eventType, claimedEnvelope.occurredAt, claimedEnvelope.payload);
-    (await markWebhookInboxEventProcessed("telnyx", claimedEnvelope.eventId));
-    return { duplicate: !accepted.created, event_id: claimedEnvelope.eventId };
-  } catch (error) {
-    (await markWebhookInboxEventProcessed("telnyx", claimedEnvelope.eventId, error instanceof Error ? error.message : String(error)));
-    return { duplicate: !accepted.created, event_id: claimedEnvelope.eventId, orphaned: true };
-  }
+  return { envelope, created: accepted.created };
+}
+
+/**
+ * The webhook route: store the verified event and return, so Telnyx is answered before anything is
+ * processed. Outside a cluster this process then processes it; in a cluster the platform worker does
+ * (task webhook-inbox-telnyx).
+ */
+export async function storeTelnyxWebhook(body: unknown, correlatedDeliveryId = "") {
+  const { envelope, created } = await storeTelnyxEvent(body, correlatedDeliveryId);
+  kickWebhookInbox(TELNYX_INBOX, envelope.eventId);
+  return { duplicate: !created, event_id: envelope.eventId, queued: true };
+}
+
+/** Store and process in the caller (reconciliation, which runs on the worker, and tests). */
+export async function acceptTelnyxWebhook(body: unknown, correlatedDeliveryId = "") {
+  const { envelope, created } = await storeTelnyxEvent(body, correlatedDeliveryId);
+  const outcome = await processWebhookInboxEvent(TELNYX_INBOX, envelope.eventId);
+  if (!outcome) return { duplicate: !created, in_progress: true, event_id: envelope.eventId };
+  return { duplicate: !created, event_id: envelope.eventId, ...(outcome === "processed" ? {} : { orphaned: true }) };
+}
+
+/** Process waiting Telnyx events: new, due for another attempt, or left by a processor that stopped. */
+export async function drainTelnyxWebhookInbox(options: { limit?: number; maxMs?: number } = {}) {
+  return drainWebhookInbox(TELNYX_INBOX, options);
+}
+
+export function startTelnyxWebhookInbox() {
+  startWebhookInboxRetryTimer(TELNYX_INBOX);
 }
 
 export async function retryTelnyxWebhookEventsForObject(providerObjectId: string) {
@@ -784,9 +823,7 @@ export async function retryTelnyxWebhookEventsForObject(providerObjectId: string
     if (!claimed) continue;
     const envelope = webhookEnvelope(claimed.payload);
     try {
-      if (envelope.eventType === "message.received") await processInbound(envelope.eventId, envelope.occurredAt, envelope.payload);
-      else if (envelope.eventType === "message.sent" || envelope.eventType === "message.finalized") (await processOutbound(envelope.eventId, envelope.eventType, envelope.occurredAt, envelope.payload, envelope.correlatedDeliveryId));
-      else if (envelope.eventType.startsWith("10dlc.")) await processTenDlcEvent(envelope.eventId, envelope.eventType, envelope.occurredAt, envelope.payload);
+      await applyTelnyxEnvelope(envelope);
       (await markWebhookInboxEventProcessed("telnyx", envelope.eventId));
       processed += 1;
     } catch {
@@ -797,21 +834,5 @@ export async function retryTelnyxWebhookEventsForObject(providerObjectId: string
 }
 
 export async function retryPendingTelnyxWebhookEvents(limit = 25) {
-  const rows = (await listPendingWebhookInboxEvents("telnyx", limit));
-  let processed = 0;
-  for (const row of rows) {
-    const claimed = (await claimWebhookInboxEvent("telnyx", cleanText(asObject(row).event_id), webhookProcessorId));
-    if (!claimed) continue;
-    const envelope = webhookEnvelope(claimed.payload);
-    try {
-      if (envelope.eventType === "message.received") await processInbound(envelope.eventId, envelope.occurredAt, envelope.payload);
-      else if (envelope.eventType === "message.sent" || envelope.eventType === "message.finalized") (await processOutbound(envelope.eventId, envelope.eventType, envelope.occurredAt, envelope.payload, envelope.correlatedDeliveryId));
-      else if (envelope.eventType.startsWith("10dlc.")) await processTenDlcEvent(envelope.eventId, envelope.eventType, envelope.occurredAt, envelope.payload);
-      (await markWebhookInboxEventProcessed("telnyx", envelope.eventId));
-      processed += 1;
-    } catch (error) {
-      (await markWebhookInboxEventProcessed("telnyx", envelope.eventId, error instanceof Error ? error.message : String(error)));
-    }
-  }
-  return processed;
+  return (await drainWebhookInbox(TELNYX_INBOX, { limit })).processed;
 }

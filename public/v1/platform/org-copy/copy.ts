@@ -353,10 +353,24 @@ async function rowRewriter(plan: Plan, prepared: Prepared, source: string, targe
   const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, prepared.map) : null;
   const sealedAt = table.name === "document_signing_packages" ? columns.findIndex((column) => column.name === "value_json") : -1;
   const map = prepared.map;
+  // A row still open in the source arrives finished (the rule's `settle`). Written after the mapping, so the
+  // note keeps the source's id.
+  const settle = plan.rule.settle;
+  const at = (name: string) => {
+    const index = columns.findIndex((column) => column.name === name);
+    if (index < 0) throw new OrgCopyError(`${table.name} has no column ${name}, which its rule's settle names (platform/org-copy/rules.ts).`);
+    return index;
+  };
+  const settled = settle ? { column: at(settle.column), open: new Set(settle.open), to: settle.to,
+    set: Object.entries(settle.set || {}).map(([name, value]) => [at(name), value === null ? null : value.replaceAll(":source", source)] as const) } : null;
   return {
     columns,
     apply: (rows: Array<Array<string | null>>) => rows.map((row) => {
       const next = row.map((value, index) => value === null || !rewritten[index] ? value : index === sealedAt ? sealedRow(value, map) : map.rewrite(value));
+      if (settled && settled.open.has(String(next[settled.column]))) {
+        next[settled.column] = settled.to;
+        for (const [index, value] of settled.set) next[index] = value;
+      }
       if (table.name === "platform_identities") identityRow(columns, next, prepared.logins, source, target, map);
       revisions?.(next);
       heads?.(next);
@@ -770,6 +784,14 @@ export async function runCopyJob(sourceOrgId: string, options: CopyOptions & { t
     await queryPostgres("INSERT INTO org_copy_done (target_org_id, unit, rows) VALUES ($1, 'lookups', 0) ON CONFLICT DO NOTHING", [target]);
     done.set("lookups", 0);
     lap("lookups");
+  }
+  // The same goes for the schedule event index (scheduling/event-store.ts).
+  if (!done.has("schedule_index")) {
+    if (await stoppedNow()) return result(true);
+    await (await import("../../scheduling/event-store.js")).rebuildOrganizationScheduleIndex(target).catch((error) => failed("schedule_index", "", error));
+    await queryPostgres("INSERT INTO org_copy_done (target_org_id, unit, rows) VALUES ($1, 'schedule_index', 0) ON CONFLICT DO NOTHING", [target]);
+    done.set("schedule_index", 0);
+    lap("schedule_index");
   }
   await queryPostgres("UPDATE org_copy_jobs SET status = 'complete', updated_at = now() WHERE target_org_id = $1", [target]);
   report();

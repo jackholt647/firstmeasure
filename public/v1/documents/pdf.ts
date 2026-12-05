@@ -2,9 +2,12 @@ import { access, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { chromium } from "playwright-core";
-
 import { sendJsonToPage } from "../firstmeasure/pdf_runtime.js";
+import { noteExternalWork } from "../platform/external_work.js";
+import { withSharedBrowser } from "../platform/shared_browser.js";
+
+/** The launch every document render uses. The browser is the process's shared one (platform/shared_browser.ts). */
+export const DOCUMENT_BROWSER_ARGS = ["--disable-gpu", "--font-render-hinting=medium", "--disable-dev-shm-usage"];
 
 export type PaperDimensions = { w_pt: number; h_pt: number };
 
@@ -83,16 +86,14 @@ export async function renderDocumentPdf(input: {
   const heightPt = Number(paper.h_pt) > 0 ? Number(paper.h_pt) : 792;
   const widthIn = widthPt / 72;
   const heightIn = heightPt / 72;
-  const browser = await chromium.launch({
-    executablePath: await resolveBrowserExecutablePath(),
-    headless: true,
-    args: ["--disable-gpu", "--font-render-hinting=medium", "--disable-dev-shm-usage"]
-  });
-  try {
+  noteExternalWork("document_pdf_render");
+  return withSharedBrowser({ executablePath: await resolveBrowserExecutablePath(), args: DOCUMENT_BROWSER_ARGS }, async (browser) => {
+    // A page of its own (and so a context of its own) on the shared browser; closing it closes that context.
     const page = await browser.newPage({
       viewport: { width: Math.round(widthIn * 96), height: Math.round(heightIn * 96) },
       deviceScaleFactor: 1
     });
+    try {
     if (input.strict) await page.route("**/*", route => {
       const url = route.request().url();
       return /^(data:|blob:|about:)/.test(url) ? route.continue() : route.abort();
@@ -150,9 +151,10 @@ export async function renderDocumentPdf(input: {
       pageCount: renderedPageCount || 1,
       signaturePlacements
     };
-  } finally {
-    await browser.close();
-  }
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  });
 }
 
 /**
@@ -174,13 +176,10 @@ export async function renderDocumentPageImages(input: {
   const widthPt = Number(input.paper?.w_pt) > 0 ? Number(input.paper.w_pt) : 612;
   const heightPt = Number(input.paper?.h_pt) > 0 ? Number(input.paper.h_pt) : 792;
   const scale = Math.min(2, Math.max(0.5, Number(input.scale) || 1.25));
-  const browser = await chromium.launch({
-    executablePath: await resolveBrowserExecutablePath(),
-    headless: true,
-    args: ["--disable-gpu", "--font-render-hinting=medium", "--disable-dev-shm-usage"]
-  });
-  try {
+  noteExternalWork("document_page_images");
+  return withSharedBrowser({ executablePath: await resolveBrowserExecutablePath(), args: DOCUMENT_BROWSER_ARGS }, async (browser) => {
     const page = await browser.newPage({ viewport: { width: Math.round(widthPt * 96 / 72), height: Math.round(heightPt * 96 / 72) }, deviceScaleFactor: scale * 72 / 96 });
+    try {
     // Everything the page needs is in it; nothing is fetched.
     await page.route("**/*", route => (/^(data:|blob:|about:)/.test(route.request().url()) ? route.continue() : route.abort()));
     await page.emulateMedia({ media: "print" });
@@ -206,9 +205,10 @@ export async function renderDocumentPageImages(input: {
       images.push({ page: number, image: `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}` });
     }
     return { pageCount, images, error };
-  } finally {
-    await browser.close();
-  }
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  });
 }
 
 function wrapText(font: PDFFont, text: string, size: number, maxWidth: number) {

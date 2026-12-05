@@ -302,7 +302,7 @@ test('platform sync is skipped and the board lists FirstMeasure directly without
   ctx.window.Portal.capabilities.current = () => null;
   assert.equal(ctx.platformExpandedAccess(), false, 'before capabilities load the session flag decides');
   const list = between(core, "    if (action === 'list_projects') {", "    if (action === 'queue') {");
-  assert.match(list, /const platformProjects = platformExpandedAccess\(\) \? await listPlatformProjectCandidates\(\)/);
+  assert.match(list, /const platformPage = platformExpandedAccess\(\) \? await platformProjectListPage\(fields, includeFirstMeasure\)/);
 });
 
 // 1M8-230: an org without expanded access keeps the platform mirror its portal wrote before the
@@ -316,7 +316,7 @@ function projectListRouting({ expanded, platform, firstMeasure }) {
     truthyField: value => value === true || value === '1',
     dedupeProjectsByIdentity: projects => projects,
     withTimeout: promise => promise,
-    listPlatformProjectCandidates: async () => platform,
+    platformProjectListPage: async () => ({ candidates: platform, unfiltered: platform.length, pagination: {} }),
     listFirstMeasureProjectCandidates: async () => firstMeasure,
     warmFirstMeasureProjectImport: () => {},
     projectPageFromCandidates: async projects => ({ projects: projects.map(p => p.id) })

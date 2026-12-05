@@ -206,8 +206,10 @@ import {
   updateMediaTags,
   setMediaPinned,
   renameMedia,
-  upsertDocument
+  upsertDocument,
+  queryDocuments
 } from "./storage.js";
+import { listPageSize, PROJECT_CARD_OMITTED, type DocumentListQuery } from "./list-keys.js";
 import { badRequest, conflict, forbidden, notFound } from "./errors.js";
 import { attachRealtimeConnection, pollRealtimeEvents, realtimeWatchList, registerRealtimeChannelKind, resolveRealtimeChannels } from "./realtime.js";
 import { registerLiveAssetsChannel } from "./live_assets.js";
@@ -2229,6 +2231,25 @@ app.get("/auth/google/config", async () => ({
     return { ok: true, ...result, assignee_conflicts: [...result.assignee_conflicts, ...roster.person_conflicts], roster_warnings: roster.roster_warnings, ...(roster.roster_error ? { roster_error: roster.roster_error } : {}) };
   });
 
+  // The calendar's range read: the events that hold part of a range, from the schedule event index
+  // (docs/architecture/schedule-events.md, "The event index"). Readable by whoever may list projects and calendar
+  // events, with the calendar events' department rule.
+  app.get("/organizations/:orgId/schedule/events", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, allowScopedPermission: true });
+    const query = asObject(request.query);
+    const from = Date.parse(cleanText(query.from)), until = Date.parse(cleanText(query.until));
+    const { MAX_SCHEDULE_RANGE_DAYS, readScheduleRange } = await import("../scheduling/event-store.js");
+    if (!Number.isFinite(from) || !Number.isFinite(until) || until <= from) throw badRequest("invalid_schedule_range", "from and until must be dates, with until after from.");
+    if (until - from > MAX_SCHEDULE_RANGE_DAYS * 86_400_000) throw badRequest("schedule_range_too_long", `A schedule read covers at most ${MAX_SCHEDULE_RANGE_DAYS} days.`);
+    const read = await readScheduleRange(orgId, from, until);
+    return {
+      ok: true, from: new Date(from).toISOString(), until: new Date(until).toISOString(), indexed: read.indexed,
+      projects: read.projects,
+      calendar_events: read.calendar.filter((document) => canViewAppointmentDepartment(ctx, document.data as JsonObject))
+    };
+  });
+
   app.get("/organizations/:orgId/assignee-scheduling", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requirePlatformAuth(request, { orgId, permission: "manage_schedule|manage_projects|manage_company_settings", allowScopedPermission: true });
@@ -3306,6 +3327,9 @@ app.get("/auth/google/config", async () => ({
     const collection = getParam(request.params, "collection");
     assertCanonicalPlatformCollection(collection);
     const ctx=await requirePlatformAuth(request, { orgId, permission: collectionReadPermission(collection),allowScopedPermission:collection==='calendar_events' });
+    // A paged list (docs/architecture/paged-lists.md): asked for with `limit`. Without it the answer is every document, as before.
+    const paged=await pagedCollectionList(ctx,orgId,collection,request.query);
+    if(paged)return paged;
     const documents=await listDocuments(orgId,collection);
     return {ok:true,documents:collection==='calendar_events'?documents.filter(d=>canViewAppointmentDepartment(ctx,d.data)):collection==='users'?(await import('../workforce/branch-guards.js')).scopeUsers(ctx,documents,request.query).map(userDocumentView):documents};
   });
@@ -3387,6 +3411,7 @@ app.get("/auth/google/config", async () => ({
     assertCanonicalPlatformCollection(collection);
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: collectionWritePermission(collection, "replace"),allowScopedPermission:collection==="calendar_events" });
     const parsedBody = objectBodySchema.parse(request.body ?? {});
+    assertNotProjectCardCopy(collection, parsedBody);
     const body = collection === "calendar_events"
       ? await prepareCalendarEventWrite(orgId, getParam(request.params, "documentId"), parsedBody, true)
       : parsedBody;
@@ -3453,6 +3478,7 @@ app.get("/auth/google/config", async () => ({
     const collection = getParam(request.params, "collection");
     assertCanonicalPlatformCollection(collection);
     const parsedBody = objectBodySchema.parse(request.body ?? {});
+    assertNotProjectCardCopy(collection, parsedBody);
     const documentId = getParam(request.params, "documentId");
     // Every member may save their own personal preferences (scheduling view
     // settings etc.) on their organization user record; nothing else on it.
@@ -5394,6 +5420,72 @@ function publicIdentity(identity: unknown) {
     value.metadata = { ...metadata, signup_email_verification: safeVerification };
   }
   return value;
+}
+
+/**
+ * One page of the projects or users list, when the request has `limit`. Filtering, order and the cut are the
+ * store's (queryDocuments); who may see a user is branch scope, passed as tags so it applies before the cut.
+ * `page` (from 1) is a numbered pager's position, `after` the next position of a continued list, `count=1` adds the
+ * number of documents the filters keep, `view=card` leaves out what a card does not use.
+ */
+export async function pagedCollectionList(ctx: PlatformAuthContext, orgId: string, collection: string, queryValue: unknown) {
+  const query = asObject(queryValue);
+  if ((collection !== "projects" && collection !== "users") || query.limit === undefined || query.limit === "") return null;
+  const limit = listPageSize(query.limit);
+  const flag = (value: unknown) => value === true || ["1", "true"].includes(String(value ?? "").toLowerCase());
+  const pageNumber = Math.max(1, Math.floor(Number(query.page) || 1));
+  const listQuery: DocumentListQuery = {
+    limit, search: String(query.search ?? ""), count: flag(query.count),
+    ...(query.after ? { after: String(query.after) } : pageNumber > 1 ? { offset: (pageNumber - 1) * limit } : {})
+  };
+  if (collection === "users") {
+    const { branchScope, requestedBranchIds } = await import("../workforce/branch-scope.js");
+    const requested = requestedBranchIds(branchScope(ctx), query);
+    if (requested) { listQuery.tags = requested.map((id) => `branch:${id}`); listQuery.alwaysIds = [ctx.userId]; }
+    const result = await queryDocuments(orgId, collection, listQuery);
+    return { ok: true, paged: true, ...result, documents: result.documents.map(userDocumentView) };
+  }
+  listQuery.includeHidden = !flag(query.hide_drafts);
+  const ids = String(query.ids ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+  if (query.ids !== undefined) listQuery.ids = ids.slice(0, 500);
+  const card = String(query.view ?? "") === "card";
+  if (card) Object.assign(listQuery, PROJECT_CARD_OMITTED);
+  const result = await queryDocuments(orgId, collection, listQuery);
+  // `unfiltered`: how many rows the list has before the search and the drafts rule, which is what the portal calls
+  // the number of projects. The same count unless one of them is in force.
+  let unfiltered = result.total;
+  if (listQuery.count && (listQuery.search!.trim() || !listQuery.includeHidden || listQuery.ids)) {
+    unfiltered = (await queryDocuments(orgId, collection, { count: true, countOnly: true, includeHidden: true })).total;
+  }
+  return {
+    ok: true, paged: true, ...(card ? { view: "card" } : {}), ...result, ...(listQuery.count ? { unfiltered } : {}),
+    documents: card ? result.documents.map(markProjectCard) : result.documents
+  };
+}
+/**
+ * A card copy says so inside each measurement record it shortened, so that copy can never be saved over the whole
+ * one: the project write routes refuse it (assertNotProjectCardCopy) and the browser never sends it.
+ */
+const PROJECT_CARD_MARK = "_card_view";
+function markProjectCard(document: JsonObject): JsonObject {
+  const data = asObject(document.data);
+  const marked: JsonObject = {};
+  for (const holder of ["measurement", "measurement_project"]) {
+    const record = data[holder];
+    if (record && typeof record === "object" && !Array.isArray(record) && (record as JsonObject).raw && typeof (record as JsonObject).raw === "object" && !Array.isArray((record as JsonObject).raw)) {
+      marked[holder] = { ...(record as JsonObject), raw: { ...((record as JsonObject).raw as JsonObject), [PROJECT_CARD_MARK]: true } };
+    }
+  }
+  return Object.keys(marked).length ? { ...document, data: { ...data, ...marked } } : document;
+}
+function assertNotProjectCardCopy(collection: string, body: JsonObject) {
+  if (collection !== "projects") return;
+  const data = asObject(body.data);
+  for (const holder of ["measurement", "measurement_project"]) {
+    if (asObject(asObject(data[holder]).raw)[PROJECT_CARD_MARK] === true || "_same_as" in asObject(data[holder])) {
+      throw badRequest("project_card_copy", "This copy of the project is a list card and cannot be saved. Read the project and save that.");
+    }
+  }
 }
 
 function userDocumentView(document: JsonObject) {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
+import { readDocument, type JsonObject } from "../platform/storage.js";
 import { resolveOrganizationTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
 import { contentHash } from "../platform/publication/validation.js";
 import { listAssigneeRecords } from "../assignees/base.js";
@@ -10,6 +10,7 @@ import { listTimeOff } from "../assignees/time-off.js";
 import { assessAssigneeOverlap, type AssigneeConflict, type OverlapMode, type OverlapSubject } from "./occupancy.js";
 import { eventDescendants, eventFamilyIds, eventParentId, isAssigneeKind, resourceRefKind } from "./event-model.js";
 import { placeChildren } from "./placement.js";
+import { scheduleSources } from "./event-store.js";
 
 /**
  * Who is on each schedule event, and what is wrong with it, from the assignee base's roster and check. See
@@ -132,8 +133,8 @@ function rosterDays(check: AssignmentCheck, timezone: string): EventRoster["days
 
 /**
  * The roster and the warnings of each event asked for, with its children, and of a draft being placed. One read of the
- * schedule serves every event: other work is everything scheduled in the window the events cover, which the overlap
- * check reads as well (docs/optimization-backlog.md, "Schedule roster reads every project").
+ * schedule serves every event: other work is everything scheduled in the window the events cover, read from the
+ * schedule event index (docs/architecture/schedule-events.md, "The event index").
  */
 export async function readEventRosters(orgId: string, auth: PlatformAuthContext | null | undefined, branchIdValue: string, input: unknown): Promise<EventRosterResult> {
   const parsed = eventRosterInputSchema.parse(input ?? {});
@@ -204,12 +205,14 @@ export async function readEventRosters(orgId: string, auth: PlatformAuthContext 
       const assignment = visibleEntries(assignmentFromEvent(event), visible);
       if (assignment.length) work.push({ id: eventId, title: text(event.title) || title, project_id: projectId, ...range, assignment, family_key: `${projectId}:${eventId}` });
     };
-    for (const document of await listDocuments(orgId, "projects")) {
+    // Only the events in the span are read; the project being placed keeps its place in the order (scheduling/event-store.ts).
+    const sources = await scheduleSources(orgId, { from: Date.parse(span.from), until: Date.parse(span.until), ...(replace ? { placeProjectId: replace.projectId } : {}) });
+    for (const document of sources.projects) {
       const data = obj(document.data);
       const events = replace?.projectId === document.id ? replace.events : list(data.events);
       for (const event of events) touch(event, document.id, projectTitle(data));
     }
-    for (const document of await listDocuments(orgId, "calendar_events").catch(() => [])) touch({ ...obj(document.data), id: document.id }, "", "");
+    for (const document of sources.calendar) touch({ ...obj(document.data), id: document.id }, "", "");
     const [timeOff, exceptions] = await Promise.all([listTimeOff(orgId, span), scheduleExceptions(orgId, branchId, span)]);
     unavailable = [
       ...timeOff.map((entry): Unavailability => ({ assignee_id: entry.assignee_id, from: entry.from, until: entry.until, reason: entry.reason || "Time off", source: "time_off", source_id: entry.id })),

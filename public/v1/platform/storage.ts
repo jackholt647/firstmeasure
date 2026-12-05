@@ -56,6 +56,7 @@ import { COMPANY_DOCUMENT_COLLECTIONS, companyCached, PLATFORM_SCOPE } from "./c
 import { isSpacesArtifactStorageEnabled } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
 import { mediaNeedsVideoPoster, mediaQuality, mediaVariantEntry, uploadThumbnailSettings, VIDEO_POSTER_SIZES } from "./media_variants.js";
+import { queryListedDocuments, type DocumentListPage, type DocumentListQuery } from "./list-keys.js";
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 
 export type JsonObject = Record<string, unknown>;
@@ -1448,6 +1449,16 @@ export async function readDocuments(orgId: string, collectionValue: string, docu
     return (await pathExists(file)) ? readJsonFile<StoredDocument>(file) : null;
   }));
 }
+/**
+ * One page of a collection's list (docs/architecture/paged-lists.md): filtered, sorted and cut by the store, each
+ * document without the `data` fields the caller left out. Only collections with list keys (platform/list-keys.ts).
+ * Same organization check as listDocuments; who may see which rows is the caller's to pass as `tags`, so it is
+ * applied before the page is cut, never after.
+ */
+export async function queryDocuments(orgId: string, collectionValue: string, query: DocumentListQuery = {}): Promise<DocumentListPage<StoredDocument>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).queryDocuments(orgId, collectionValue, query) as Promise<DocumentListPage<StoredDocument>>;
+  return queryListedDocuments(assertCollection(collectionValue), await listDocuments(orgId, collectionValue), query);
+}
 async function readDocumentUncached(orgId: string, collectionValue: string, documentId: string) {
   if (isFirstMeasurePostgresEnabled()) {
     const load = async () => (await postgresStorage()).readDocument(orgId, collectionValue, documentId) as Promise<StoredDocument>;
@@ -1467,6 +1478,36 @@ export type UpsertDocumentOptions = {
   contactsProjection?: boolean;
 };
 
+/**
+ * Open pages are told which projects changed, so a project list re-reads those and nothing else
+ * (docs/architecture/paged-lists.md). One event per organization a second at most, sent after the write; a list
+ * that misses one catches up on its next whole read.
+ */
+export const PROJECT_LIST_CHANGED_TOPIC = "projects.changed";
+const projectListChanges = new Map<string, Set<string>>();
+let projectListChangesTimer: ReturnType<typeof setTimeout> | null = null;
+function noteProjectListChanged(orgId: string, projectId: string) {
+  let ids = projectListChanges.get(orgId);
+  if (!ids) projectListChanges.set(orgId, ids = new Set());
+  ids.add(projectId);
+  if (projectListChangesTimer) return;
+  projectListChangesTimer = setTimeout(() => { void flushProjectListChanges(); }, 1000);
+  projectListChangesTimer.unref?.();
+}
+/** Sends the waiting project change events now. Exported for tests. */
+export async function flushProjectListChanges() {
+  if (projectListChangesTimer) clearTimeout(projectListChangesTimer);
+  projectListChangesTimer = null;
+  const batch = [...projectListChanges];
+  projectListChanges.clear();
+  if (!batch.length) return;
+  const { publishRealtimeEvent } = await import("./realtime.js");
+  // More than a page of ids: the list reads itself again instead.
+  for (const [organization_id, ids] of batch) {
+    await Promise.resolve(publishRealtimeEvent({ organization_id, topic: PROJECT_LIST_CHANGED_TOPIC, payload: ids.size > 100 ? { all: true } : { ids: [...ids] } })).catch(() => undefined);
+  }
+}
+
 export async function upsertDocument(orgId: string, collectionValue: string, input: JsonObject = {}, options: UpsertDocumentOptions = {}) {
   forgetSnapshotReads();
   try { return await upsertDocumentUnsnapshotted(orgId, collectionValue, input, options); } finally { forgetSnapshotReads(); }
@@ -1483,6 +1524,7 @@ async function upsertDocumentUnsnapshotted(orgId: string, collectionValue: strin
   // A project's address is looked up once and its point stored, for the projects map (projects/location.ts). Not awaited.
   if (collectionValue === "projects" && saved?.id) {
     void import("../projects/location.js").then(({ noteProjectSaved }) => noteProjectSaved(orgId, saved)).catch(() => undefined);
+    noteProjectListChanged(orgId, String(saved.id));
   }
   return saved;
 }
@@ -1595,6 +1637,7 @@ async function deleteDocumentUnsnapshotted(orgId: string, collectionValue: strin
     : await deleteFileDocument(orgId, collectionValue, documentId);
   // A deleted project no longer has contacts; the contacts themselves stay.
   if (collectionValue === "projects") await (await import("../contacts/records.js")).setProjectContactLinks(orgId, documentId, []);
+  if (collectionValue === "projects" && existing) noteProjectListChanged(orgId, documentId);
   return existing;
 }
 
@@ -2194,6 +2237,7 @@ export async function storeMediaUpload(orgId: string, input: MediaUploadOptions)
 
   const { withStorageAllowance } = await import("../platform-billing/storage-allowance.js");
   return withStorageAllowance(orgId, mediaId, Object.values(variants).reduce((sum,v)=>sum+Number(v.size_bytes||0),0), async()=>{
+  (await import("./external_work.js")).noteExternalWork("media_object_put");
   for(const file of pendingWrites)await writeFile(file.path,file.bytes);
   const now = nowIso();
   const markup = await writeInitialMarkup(normalizedOrgId, mediaId, input.markup);
