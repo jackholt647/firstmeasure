@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Projecten laden...",
     "m_3d87fe0f297c41": "Er zijn nog geen projecten aan dit contact gekoppeld.",
     "m_27136d1254783a": "Project openen",
-    "m_9ed0a85dcdfd8e": "Nieuw contact"
+    "m_9ed0a85dcdfd8e": "Nieuw contact",
+    "contacts_sort_recent": "Recente activiteit",
+    "contacts_sort_a_z": "A tot Z",
+    "contacts_sort_z_a": "Z tot A",
+    "contacts_sort_newest": "Nieuwste eerst",
+    "contacts_sort_oldest": "Oudste eerst",
+    "contacts_sort_most": "Meeste eerst",
+    "contacts_sort_fewest": "Minste eerst",
+    "contacts_sort_summary": {
+      "message": "Sortering: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Sorteren op",
+    "contacts_sort_order": "Volgorde",
+    "contacts_sort_title": "Contacten sorteren",
+    "contacts_import_history_title": "Importgeschiedenis",
+    "contacts_settings_title": "Contactinstellingen"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Controleren",
@@ -8389,7 +8405,39 @@
     "pitch_notation_degrees": "Graden (26,6°)",
     "rp_section_units": "Eenheden",
     "rp_section_units_sub": "Hoe nieuwe rapporten maten schrijven.",
-    "rp_tip_pitch_notation": "Stijging per 12 (6/12), zoals dakdekkers in de VS het schrijven, of graden (26,6°), zoals elders. Rapporten die al besteld zijn, houden de hunne."
+    "rp_tip_pitch_notation": "Stijging per 12 (6/12), zoals dakdekkers in de VS het schrijven, of graden (26,6°), zoals elders. Rapporten die al besteld zijn, houden de hunne.",
+    "contacts_tab_import": "Importeren",
+    "contacts_tab_history": "Geschiedenis",
+    "contacts_tab_settings": "Instellingen",
+    "contacts_reading_file": "Bestand lezen…",
+    "contacts_drop_file": "Zet hier een contactbestand neer of kies er een",
+    "contacts_remap": "Koppeling toepassen",
+    "contacts_import_photos": "Profielfoto’s importeren",
+    "contacts_import_photos_help": "Ingesloten vCard-foto’s en gekoppelde HTTPS-foto-URL’s worden aan de mediabibliotheek van elk contact toegevoegd. Fouten met foto’s worden apart gemeld.",
+    "contacts_history_empty": "Nog geen imports.",
+    "contacts_tags_heading": "Tags",
+    "contacts_tags_help": {
+      "message": "Tags die op contacten kunnen. Een tag hier verwijderen laat hem op contacten die hem hebben. De ingebouwde tag {v0} volgt het contacttype; wijzig de naam bij Terminologie.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Tag toevoegen",
+    "contacts_tag_name": "Tagnaam",
+    "contacts_tag_available": "Beschikbaar",
+    "contacts_tag_remove": {
+      "message": "Tag {v0} verwijderen",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Verwijderen",
+    "contacts_tags_none": "Nog geen tags.",
+    "contacts_preferences_heading": "Voorkeuren",
+    "contacts_pref_time_zones": "Tijdzone per contact bijhouden",
+    "contacts_pref_time_zones_hint": "Voegt een tijdzoneveld toe aan de contacteditor.",
+    "contacts_pref_auto_attach": "Contacten met hetzelfde e-mailadres of telefoonnummer hergebruiken",
+    "contacts_pref_auto_attach_hint": "Een nieuwe lead of contact met een bekend e-mailadres of telefoonnummer gebruikt dat contact in plaats van een nieuw te maken.",
+    "contacts_settings_save": "Opslaan",
+    "contacts_settings_title": "Contactinstellingen",
+    "contacts_settings_saved": "Opgeslagen.",
+    "contacts_tag_new": "Nieuwe tag"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Werk toevoegen",

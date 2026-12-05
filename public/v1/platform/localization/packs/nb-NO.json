@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Laster inn prosjekter...",
     "m_3d87fe0f297c41": "Ingen prosjekter er knyttet til denne kontakten ennå.",
     "m_27136d1254783a": "Åpne prosjekt",
-    "m_9ed0a85dcdfd8e": "Ny kontakt"
+    "m_9ed0a85dcdfd8e": "Ny kontakt",
+    "contacts_sort_recent": "Nylig aktivitet",
+    "contacts_sort_a_z": "A til Å",
+    "contacts_sort_z_a": "Å til A",
+    "contacts_sort_newest": "Nyeste først",
+    "contacts_sort_oldest": "Eldste først",
+    "contacts_sort_most": "Flest først",
+    "contacts_sort_fewest": "Færrest først",
+    "contacts_sort_summary": {
+      "message": "Sortering: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Sorter etter",
+    "contacts_sort_order": "Rekkefølge",
+    "contacts_sort_title": "Sorter kontakter",
+    "contacts_import_history_title": "Importhistorikk",
+    "contacts_settings_title": "Kontaktinnstillinger"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Gjennomgå",
@@ -8385,7 +8401,39 @@
     "pitch_notation_degrees": "Grader (26,6°)",
     "rp_section_units": "Enheter",
     "rp_section_units_sub": "Hvordan nye rapporter skriver mål.",
-    "rp_tip_pitch_notation": "Stigning per 12 (6/12), slik taktekkere i USA skriver det, eller grader (26,6°), slik taktekkere andre steder gjør. Rapporter som allerede er bestilt, beholder sin."
+    "rp_tip_pitch_notation": "Stigning per 12 (6/12), slik taktekkere i USA skriver det, eller grader (26,6°), slik taktekkere andre steder gjør. Rapporter som allerede er bestilt, beholder sin.",
+    "contacts_tab_import": "Import",
+    "contacts_tab_history": "Historikk",
+    "contacts_tab_settings": "Innstillinger",
+    "contacts_reading_file": "Leser fil…",
+    "contacts_drop_file": "Slipp en kontaktfil her, eller velg en",
+    "contacts_remap": "Bruk tilordning",
+    "contacts_import_photos": "Importer profilbilder",
+    "contacts_import_photos_help": "Innebygde vCard-bilder og tilordnede HTTPS-bilde-URL-er legges til i hver kontakts mediebibliotek. Feil med bilder rapporteres separat.",
+    "contacts_history_empty": "Ingen importer ennå.",
+    "contacts_tags_heading": "Tagger",
+    "contacts_tags_help": {
+      "message": "Tagger som kan settes på kontakter. Fjernes en tagg her, blir den værende på kontakter som har den. Den innebygde {v0}-taggen følger kontakttypen; gi den nytt navn under Terminologi.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Legg til tagg",
+    "contacts_tag_name": "Taggnavn",
+    "contacts_tag_available": "Tilgjengelig",
+    "contacts_tag_remove": {
+      "message": "Fjern taggen {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Fjern",
+    "contacts_tags_none": "Ingen tagger ennå.",
+    "contacts_preferences_heading": "Innstillinger",
+    "contacts_pref_time_zones": "Registrer hver kontakts tidssone",
+    "contacts_pref_time_zones_hint": "Legger til et tidssonefelt i kontaktredigeringen.",
+    "contacts_pref_auto_attach": "Gjenbruk kontakter med samme e-post eller telefon",
+    "contacts_pref_auto_attach_hint": "Et nytt lead eller en ny kontakt med kjent e-post eller telefonnummer bruker den kontakten i stedet for å opprette en ny.",
+    "contacts_settings_save": "Lagre",
+    "contacts_settings_title": "Kontaktinnstillinger",
+    "contacts_settings_saved": "Lagret.",
+    "contacts_tag_new": "Ny tagg"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Legg til arbeid",

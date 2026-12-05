@@ -614,7 +614,23 @@
     "m_86ecafe542db8d": "Läser in projekt...",
     "m_3d87fe0f297c41": "Inga projekt är kopplade till den här kontakten ännu.",
     "m_27136d1254783a": "Öppna projekt",
-    "m_9ed0a85dcdfd8e": "Ny kontakt"
+    "m_9ed0a85dcdfd8e": "Ny kontakt",
+    "contacts_sort_recent": "Senaste aktivitet",
+    "contacts_sort_a_z": "A till Ö",
+    "contacts_sort_z_a": "Ö till A",
+    "contacts_sort_newest": "Nyaste först",
+    "contacts_sort_oldest": "Äldsta först",
+    "contacts_sort_most": "Flest först",
+    "contacts_sort_fewest": "Färst först",
+    "contacts_sort_summary": {
+      "message": "Sortering: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Sortera efter",
+    "contacts_sort_order": "Ordning",
+    "contacts_sort_title": "Sortera kontakter",
+    "contacts_import_history_title": "Importhistorik",
+    "contacts_settings_title": "Kontaktinställningar"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Granska",
@@ -8064,7 +8080,39 @@
     "pitch_notation_degrees": "Grader (26,6°)",
     "rp_section_units": "Enheter",
     "rp_section_units_sub": "Hur nya rapporter skriver mått.",
-    "rp_tip_pitch_notation": "Höjning per 12 (6/12), som takläggare i USA skriver det, eller grader (26,6°), som takläggare på andra håll gör. Rapporter som redan beställts behåller sin."
+    "rp_tip_pitch_notation": "Höjning per 12 (6/12), som takläggare i USA skriver det, eller grader (26,6°), som takläggare på andra håll gör. Rapporter som redan beställts behåller sin.",
+    "contacts_tab_import": "Import",
+    "contacts_tab_history": "Historik",
+    "contacts_tab_settings": "Inställningar",
+    "contacts_reading_file": "Läser fil…",
+    "contacts_drop_file": "Släpp en kontaktfil här eller välj en",
+    "contacts_remap": "Tillämpa mappning",
+    "contacts_import_photos": "Importera profilbilder",
+    "contacts_import_photos_help": "Inbäddade vCard-foton och mappade HTTPS-foto-URL:er läggs till i varje kontakts mediebibliotek. Fel med foton rapporteras separat.",
+    "contacts_history_empty": "Inga importer ännu.",
+    "contacts_tags_heading": "Taggar",
+    "contacts_tags_help": {
+      "message": "Taggar som kan sättas på kontakter. Tas en tagg bort här finns den kvar på kontakter som har den. Den inbyggda taggen {v0} följer kontakttypen; byt namn på den under Terminologi.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Lägg till tagg",
+    "contacts_tag_name": "Taggnamn",
+    "contacts_tag_available": "Tillgänglig",
+    "contacts_tag_remove": {
+      "message": "Ta bort taggen {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Ta bort",
+    "contacts_tags_none": "Inga taggar ännu.",
+    "contacts_preferences_heading": "Inställningar",
+    "contacts_pref_time_zones": "Spåra varje kontakts tidszon",
+    "contacts_pref_time_zones_hint": "Lägger till ett tidszonsfält i kontaktredigeraren.",
+    "contacts_pref_auto_attach": "Återanvänd kontakter med samma e-post eller telefon",
+    "contacts_pref_auto_attach_hint": "En ny lead eller kontakt med känd e-post eller känt telefonnummer använder den kontakten i stället för att skapa en till.",
+    "contacts_settings_save": "Spara",
+    "contacts_settings_title": "Kontaktinställningar",
+    "contacts_settings_saved": "Sparat.",
+    "contacts_tag_new": "Ny tagg"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Lägg till arbete",

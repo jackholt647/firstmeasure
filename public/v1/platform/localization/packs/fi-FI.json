@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Ladataan projekteja...",
     "m_3d87fe0f297c41": "Tähän yhteystietoon ei ole vielä liitetty projekteja.",
     "m_27136d1254783a": "Avaa projekti",
-    "m_9ed0a85dcdfd8e": "Uusi yhteystieto"
+    "m_9ed0a85dcdfd8e": "Uusi yhteystieto",
+    "contacts_sort_recent": "Viimeisin toiminta",
+    "contacts_sort_a_z": "A–Ö",
+    "contacts_sort_z_a": "Ö–A",
+    "contacts_sort_newest": "Uusimmat ensin",
+    "contacts_sort_oldest": "Vanhimmat ensin",
+    "contacts_sort_most": "Eniten ensin",
+    "contacts_sort_fewest": "Vähiten ensin",
+    "contacts_sort_summary": {
+      "message": "Lajittelu: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Lajitteluperuste",
+    "contacts_sort_order": "Järjestys",
+    "contacts_sort_title": "Lajittele yhteystiedot",
+    "contacts_import_history_title": "Tuontihistoria",
+    "contacts_settings_title": "Yhteystietojen asetukset"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Tarkista",
@@ -8377,7 +8393,39 @@
     "pitch_notation_degrees": "Asteet (26,6°)",
     "rp_section_units": "Yksiköt",
     "rp_section_units_sub": "Miten uudet raportit kirjoittavat mitat.",
-    "rp_tip_pitch_notation": "Nousu per 12 (6/12), kuten kattoasentajat Yhdysvalloissa sen kirjoittavat, tai asteet (26,6°), kuten muualla. Jo tilatut raportit pitävät omansa."
+    "rp_tip_pitch_notation": "Nousu per 12 (6/12), kuten kattoasentajat Yhdysvalloissa sen kirjoittavat, tai asteet (26,6°), kuten muualla. Jo tilatut raportit pitävät omansa.",
+    "contacts_tab_import": "Tuonti",
+    "contacts_tab_history": "Historia",
+    "contacts_tab_settings": "Asetukset",
+    "contacts_reading_file": "Luetaan tiedostoa…",
+    "contacts_drop_file": "Pudota yhteystietotiedosto tähän tai valitse tiedosto",
+    "contacts_remap": "Käytä vastaavuuksia",
+    "contacts_import_photos": "Tuo profiilikuvat",
+    "contacts_import_photos_help": "Upotetut vCard-kuvat ja määritetyt HTTPS-kuva-URL-osoitteet lisätään kunkin yhteystiedon mediakirjastoon. Kuvien virheet raportoidaan erikseen.",
+    "contacts_history_empty": "Ei vielä tuonteja.",
+    "contacts_tags_heading": "Tunnisteet",
+    "contacts_tags_help": {
+      "message": "Tunnisteet, joita yhteystietoihin voi lisätä. Täältä poistettu tunniste jää yhteystietoihin, joilla se on. Sisäänrakennettu {v0}-tunniste seuraa yhteystiedon tyyppiä; nimeä se uudelleen Terminologiassa.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Lisää tunniste",
+    "contacts_tag_name": "Tunnisteen nimi",
+    "contacts_tag_available": "Käytettävissä",
+    "contacts_tag_remove": {
+      "message": "Poista tunniste {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Poista",
+    "contacts_tags_none": "Ei vielä tunnisteita.",
+    "contacts_preferences_heading": "Asetukset",
+    "contacts_pref_time_zones": "Seuraa kunkin yhteystiedon aikavyöhykettä",
+    "contacts_pref_time_zones_hint": "Lisää aikavyöhykekentän yhteystietoeditoriin.",
+    "contacts_pref_auto_attach": "Käytä uudelleen yhteystietoja, joilla on sama sähköposti tai puhelin",
+    "contacts_pref_auto_attach_hint": "Uusi liidi tai yhteystieto, jolla on tunnettu sähköposti tai puhelinnumero, käyttää kyseistä yhteystietoa uuden luomisen sijaan.",
+    "contacts_settings_save": "Tallenna",
+    "contacts_settings_title": "Yhteystietojen asetukset",
+    "contacts_settings_saved": "Tallennettu.",
+    "contacts_tag_new": "Uusi tunniste"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Lisää työtä",

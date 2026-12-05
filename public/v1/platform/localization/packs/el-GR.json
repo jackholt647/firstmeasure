@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Φόρτωση έργων...",
     "m_3d87fe0f297c41": "Δεν έχουν συνδεθεί ακόμη έργα με αυτή την επαφή.",
     "m_27136d1254783a": "Άνοιγμα έργου",
-    "m_9ed0a85dcdfd8e": "Νέα επαφή"
+    "m_9ed0a85dcdfd8e": "Νέα επαφή",
+    "contacts_sort_recent": "Πρόσφατη δραστηριότητα",
+    "contacts_sort_a_z": "Α έως Ω",
+    "contacts_sort_z_a": "Ω έως Α",
+    "contacts_sort_newest": "Νεότερα πρώτα",
+    "contacts_sort_oldest": "Παλαιότερα πρώτα",
+    "contacts_sort_most": "Περισσότερα πρώτα",
+    "contacts_sort_fewest": "Λιγότερα πρώτα",
+    "contacts_sort_summary": {
+      "message": "Ταξινόμηση: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Ταξινόμηση κατά",
+    "contacts_sort_order": "Σειρά",
+    "contacts_sort_title": "Ταξινόμηση επαφών",
+    "contacts_import_history_title": "Ιστορικό εισαγωγών",
+    "contacts_settings_title": "Ρυθμίσεις επαφών"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Έλεγχος",
@@ -8389,7 +8405,39 @@
     "pitch_notation_degrees": "Μοίρες (26,6°)",
     "rp_section_units": "Μονάδες",
     "rp_section_units_sub": "Πώς γράφουν οι νέες αναφορές τις μετρήσεις.",
-    "rp_tip_pitch_notation": "Ανύψωση ανά 12 (6/12), όπως τη γράφουν οι τεχνίτες στέγης στις ΗΠΑ, ή μοίρες (26,6°), όπως αλλού. Οι αναφορές που έχουν ήδη παραγγελθεί κρατούν τη δική τους."
+    "rp_tip_pitch_notation": "Ανύψωση ανά 12 (6/12), όπως τη γράφουν οι τεχνίτες στέγης στις ΗΠΑ, ή μοίρες (26,6°), όπως αλλού. Οι αναφορές που έχουν ήδη παραγγελθεί κρατούν τη δική τους.",
+    "contacts_tab_import": "Εισαγωγή",
+    "contacts_tab_history": "Ιστορικό",
+    "contacts_tab_settings": "Ρυθμίσεις",
+    "contacts_reading_file": "Ανάγνωση αρχείου…",
+    "contacts_drop_file": "Αποθέστε εδώ ένα αρχείο επαφών ή επιλέξτε ένα",
+    "contacts_remap": "Εφαρμογή αντιστοίχισης",
+    "contacts_import_photos": "Εισαγωγή φωτογραφιών προφίλ",
+    "contacts_import_photos_help": "Οι ενσωματωμένες φωτογραφίες vCard και οι αντιστοιχισμένες διευθύνσεις HTTPS φωτογραφιών προστίθενται στη βιβλιοθήκη πολυμέσων κάθε επαφής. Τα σφάλματα φωτογραφιών αναφέρονται χωριστά.",
+    "contacts_history_empty": "Δεν υπάρχουν ακόμη εισαγωγές.",
+    "contacts_tags_heading": "Ετικέτες",
+    "contacts_tags_help": {
+      "message": "Ετικέτες που μπορούν να μπουν σε επαφές. Αν αφαιρέσετε μια ετικέτα εδώ, παραμένει στις επαφές που την έχουν. Η ενσωματωμένη ετικέτα {v0} ακολουθεί τον τύπο επαφής· μετονομάστε τη στην Ορολογία.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Προσθήκη ετικέτας",
+    "contacts_tag_name": "Όνομα ετικέτας",
+    "contacts_tag_available": "Διαθέσιμη",
+    "contacts_tag_remove": {
+      "message": "Αφαίρεση ετικέτας {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Αφαίρεση",
+    "contacts_tags_none": "Δεν υπάρχουν ακόμη ετικέτες.",
+    "contacts_preferences_heading": "Προτιμήσεις",
+    "contacts_pref_time_zones": "Καταγραφή ζώνης ώρας κάθε επαφής",
+    "contacts_pref_time_zones_hint": "Προσθέτει πεδίο ζώνης ώρας στον επεξεργαστή επαφών.",
+    "contacts_pref_auto_attach": "Επαναχρησιμοποίηση επαφών με ίδιο email ή τηλέφωνο",
+    "contacts_pref_auto_attach_hint": "Ένας νέος υποψήφιος πελάτης ή επαφή με γνωστό email ή τηλέφωνο χρησιμοποιεί εκείνη την επαφή αντί να δημιουργήσει άλλη.",
+    "contacts_settings_save": "Αποθήκευση",
+    "contacts_settings_title": "Ρυθμίσεις επαφών",
+    "contacts_settings_saved": "Αποθηκεύτηκε.",
+    "contacts_tag_new": "Νέα ετικέτα"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Προσθήκη εργασίας",

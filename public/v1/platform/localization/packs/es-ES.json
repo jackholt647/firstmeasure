@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Cargando proyectos...",
     "m_3d87fe0f297c41": "Todavía no hay proyectos vinculados a este contacto.",
     "m_27136d1254783a": "Abrir proyecto",
-    "m_9ed0a85dcdfd8e": "Nuevo contacto"
+    "m_9ed0a85dcdfd8e": "Nuevo contacto",
+    "contacts_sort_recent": "Actividad reciente",
+    "contacts_sort_a_z": "A a Z",
+    "contacts_sort_z_a": "Z a A",
+    "contacts_sort_newest": "Más recientes primero",
+    "contacts_sort_oldest": "Más antiguos primero",
+    "contacts_sort_most": "Más primero",
+    "contacts_sort_fewest": "Menos primero",
+    "contacts_sort_summary": {
+      "message": "Orden: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Ordenar por",
+    "contacts_sort_order": "Orden",
+    "contacts_sort_title": "Ordenar contactos",
+    "contacts_import_history_title": "Historial de importaciones",
+    "contacts_settings_title": "Ajustes de contactos"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Revisar",
@@ -8377,7 +8393,39 @@
     "pitch_notation_degrees": "Grados (26,6°)",
     "rp_section_units": "Unidades",
     "rp_section_units_sub": "Cómo escriben las medidas los informes nuevos.",
-    "rp_tip_pitch_notation": "Elevación sobre 12 (6/12), como la escriben los techadores en EE. UU., o grados (26,6°), como en otros lugares. Los informes ya pedidos conservan la suya."
+    "rp_tip_pitch_notation": "Elevación sobre 12 (6/12), como la escriben los techadores en EE. UU., o grados (26,6°), como en otros lugares. Los informes ya pedidos conservan la suya.",
+    "contacts_tab_import": "Importar",
+    "contacts_tab_history": "Historial",
+    "contacts_tab_settings": "Ajustes",
+    "contacts_reading_file": "Leyendo archivo…",
+    "contacts_drop_file": "Suelta aquí un archivo de contactos o elige uno",
+    "contacts_remap": "Aplicar asignación",
+    "contacts_import_photos": "Importar fotos de perfil",
+    "contacts_import_photos_help": "Las fotos incrustadas en vCard y las URL HTTPS de fotos asignadas se añaden a la biblioteca de medios de cada contacto. Los fallos de fotos se informan aparte.",
+    "contacts_history_empty": "Aún no hay importaciones.",
+    "contacts_tags_heading": "Etiquetas",
+    "contacts_tags_help": {
+      "message": "Etiquetas que se pueden poner a los contactos. Quitar una etiqueta aquí la deja en los contactos que la tienen. La etiqueta integrada {v0} sigue el tipo de contacto; cámbiale el nombre en Terminología.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Añadir etiqueta",
+    "contacts_tag_name": "Nombre de la etiqueta",
+    "contacts_tag_available": "Disponible",
+    "contacts_tag_remove": {
+      "message": "Quitar la etiqueta {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Quitar",
+    "contacts_tags_none": "Aún no hay etiquetas.",
+    "contacts_preferences_heading": "Preferencias",
+    "contacts_pref_time_zones": "Registrar la zona horaria de cada contacto",
+    "contacts_pref_time_zones_hint": "Añade un campo de zona horaria al editor de contactos.",
+    "contacts_pref_auto_attach": "Reutilizar contactos con el mismo correo o teléfono",
+    "contacts_pref_auto_attach_hint": "Un nuevo cliente potencial o contacto con un correo o teléfono conocido usa ese contacto en lugar de crear otro.",
+    "contacts_settings_save": "Guardar",
+    "contacts_settings_title": "Ajustes de contactos",
+    "contacts_settings_saved": "Guardado.",
+    "contacts_tag_new": "Etiqueta nueva"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Añadir trabajo",

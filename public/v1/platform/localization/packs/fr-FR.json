@@ -614,7 +614,23 @@
     "m_86ecafe542db8d": "Chargement des projets...",
     "m_3d87fe0f297c41": "Aucun projet n’est encore associé à ce contact.",
     "m_27136d1254783a": "Ouvrir le projet",
-    "m_9ed0a85dcdfd8e": "Nouveau contact"
+    "m_9ed0a85dcdfd8e": "Nouveau contact",
+    "contacts_sort_recent": "Activité récente",
+    "contacts_sort_a_z": "A à Z",
+    "contacts_sort_z_a": "Z à A",
+    "contacts_sort_newest": "Plus récents d’abord",
+    "contacts_sort_oldest": "Plus anciens d’abord",
+    "contacts_sort_most": "Plus nombreux d’abord",
+    "contacts_sort_fewest": "Moins nombreux d’abord",
+    "contacts_sort_summary": {
+      "message": "Tri : {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Trier par",
+    "contacts_sort_order": "Ordre",
+    "contacts_sort_title": "Trier les contacts",
+    "contacts_import_history_title": "Historique des importations",
+    "contacts_settings_title": "Paramètres des contacts"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Vérifier",
@@ -8180,7 +8196,39 @@
     "pitch_notation_degrees": "Degrés (26,6°)",
     "rp_section_units": "Unités",
     "rp_section_units_sub": "Comment les nouveaux rapports écrivent les mesures.",
-    "rp_tip_pitch_notation": "Hauteur sur 12 (6/12), comme l'écrivent les couvreurs aux États-Unis, ou degrés (26,6°), comme ailleurs. Les rapports déjà commandés gardent la leur."
+    "rp_tip_pitch_notation": "Hauteur sur 12 (6/12), comme l'écrivent les couvreurs aux États-Unis, ou degrés (26,6°), comme ailleurs. Les rapports déjà commandés gardent la leur.",
+    "contacts_tab_import": "Importer",
+    "contacts_tab_history": "Historique",
+    "contacts_tab_settings": "Paramètres",
+    "contacts_reading_file": "Lecture du fichier…",
+    "contacts_drop_file": "Déposez un fichier de contacts ici ou choisissez-en un",
+    "contacts_remap": "Appliquer la correspondance",
+    "contacts_import_photos": "Importer les photos de profil",
+    "contacts_import_photos_help": "Les photos vCard intégrées et les URL HTTPS de photos associées sont ajoutées à la médiathèque de chaque contact. Les échecs de photos sont signalés à part.",
+    "contacts_history_empty": "Aucune importation pour l’instant.",
+    "contacts_tags_heading": "Étiquettes",
+    "contacts_tags_help": {
+      "message": "Étiquettes que l’on peut mettre sur les contacts. Retirer une étiquette ici la laisse sur les contacts qui l’ont. L’étiquette intégrée {v0} suit le type de contact ; renommez-la dans Terminologie.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Ajouter une étiquette",
+    "contacts_tag_name": "Nom de l’étiquette",
+    "contacts_tag_available": "Disponible",
+    "contacts_tag_remove": {
+      "message": "Retirer l’étiquette {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Retirer",
+    "contacts_tags_none": "Aucune étiquette pour l’instant.",
+    "contacts_preferences_heading": "Préférences",
+    "contacts_pref_time_zones": "Suivre le fuseau horaire de chaque contact",
+    "contacts_pref_time_zones_hint": "Ajoute un champ fuseau horaire à l’éditeur de contact.",
+    "contacts_pref_auto_attach": "Réutiliser les contacts ayant le même e-mail ou téléphone",
+    "contacts_pref_auto_attach_hint": "Un nouveau prospect ou contact avec un e-mail ou un numéro connu utilise ce contact au lieu d’en créer un autre.",
+    "contacts_settings_save": "Enregistrer",
+    "contacts_settings_title": "Paramètres des contacts",
+    "contacts_settings_saved": "Enregistré.",
+    "contacts_tag_new": "Nouvelle étiquette"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Ajouter un travail",
