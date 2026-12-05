@@ -34,7 +34,7 @@
     latestWriteBundle,
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
     versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-    versionedBundle('../channels-api/channels-api.js', '20261205-gp533-contact'),
+    versionedBundle('../channels-api/channels-api.js', '20261205-gp543'),
     versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
     versionedBundle('../audio-structure/audio-structure.js', '20260725-checklist-voice-v1'),
     versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
@@ -42,7 +42,7 @@
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
-    versionedBundle('photos/feed.js', '20261205-gp519c'),
+    versionedBundle('photos/feed.js', '20261205-gp543'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
@@ -137,7 +137,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261205-gp519c')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261205-gp543')]
     },
     {
       id: 'portal.receipts',
@@ -148,7 +148,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'receipts',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('photos/feed.js', '20261205-gp519c'), versionedBundle('receipts/app.js', '20261119-gp109')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('photos/feed.js', '20261205-gp543'), versionedBundle('receipts/app.js', '20261119-gp109')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -221,7 +221,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261201-gp440'),
-        versionedBundle('photos/feed.js', '20261205-gp519c'),
+        versionedBundle('photos/feed.js', '20261205-gp543'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
@@ -249,7 +249,7 @@
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261201-gp440'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261119-gp102-focal'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261201-gp440'),
-        versionedBundle('photos/feed.js', '20261205-gp519c'),
+        versionedBundle('photos/feed.js', '20261205-gp543'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../doc-agent/doc-agent.js', '20260812-agent-command-actions'),
@@ -305,7 +305,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       dependencies: ['project.proposal', 'project.materials'],
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261205-gp519c'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261205-gp531')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261019-payroll-closeout-v1'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261205-gp543'), versionedBundle('receipts/app.js', '20261119-gp109'), versionedBundle('money/project.js', '20261205-gp531')]
     },
     {
       id: 'project.request',
@@ -632,13 +632,13 @@
       order: 44,
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-        versionedBundle('../channels-api/channels-api.js', '20261205-gp533-contact'),
+        versionedBundle('../channels-api/channels-api.js', '20261205-gp543'),
         versionedBundle('../audio-notes/audio-notes.js', '20261201-gp432-mic'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261201-gp449'),
-        versionedBundle('photos/feed.js', '20261205-gp519c'),
+        versionedBundle('photos/feed.js', '20261205-gp543'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
     versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
