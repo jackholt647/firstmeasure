@@ -5,12 +5,13 @@
  * city) are known: a search on a name alone finds someone else's business. Nothing is saved: the person picks one
  * (feedback.review_destination.save) or gives their own link.
  *
- * Results are kept a few minutes per organization and query, so the agent's tool and the widget that shows them read one
- * search (the widget reads through feedback-setup.review_profiles).
+ * Results are kept a few minutes per organization and query. The agent's search (with what the person told it) is also
+ * kept as the organization's latest (`rememberReviewSearch`, the branch module `feedback_review_search`), which the widget
+ * shows (feedback-setup.review_profiles): any web node, the same search.
  */
 import { env } from "../src/config/env.js";
 import { openAIResponseText, requestOpenAIResponse } from "../src/openai/responses.js";
-import { readDocument, readOrganization, type JsonObject } from "../platform/storage.js";
+import { readBranchModule, readDocument, readOrganization, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { asObject, cleanText } from "./storage.js";
 
 export type ReviewProfile = {
@@ -149,8 +150,17 @@ export async function findReviewProfiles(orgId: string, options: { name?: string
   return value;
 }
 
-/** The organization's latest search, when there was one in the last few minutes. */
-export function latestReviewSearch(orgId: string) {
+const LATEST_MODULE = "feedback_review_search";
+const LATEST_TTL = 60 * 60_000;
+/** Keeps the agent's search as the organization's latest, for the widget that shows it. */
+export async function rememberReviewSearch(orgId: string, search: ReviewSearch, branchId = "default") {
+  await saveBranchModule(orgId, cleanText(branchId) || "default", LATEST_MODULE, { data: search as unknown as JsonObject, metadata: { kind: "feedback_review_search" } }, { replace: true }).catch(() => null);
+}
+/** The organization's latest search, when there was one in the last hour. */
+export async function latestReviewSearch(orgId: string, branchId = "default") {
   const kept = cache.get(`${orgId}|latest`);
-  return kept && Date.now() - kept.at < TTL ? kept.value : null;
+  if (kept && Date.now() - kept.at < TTL) return kept.value;
+  const stored = await readBranchModule(orgId, cleanText(branchId) || "default", LATEST_MODULE).catch(() => null);
+  const value = asObject(stored?.data) as unknown as ReviewSearch;
+  return value?.searched_at && Date.now() - Date.parse(value.searched_at) < LATEST_TTL ? value : null;
 }
