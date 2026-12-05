@@ -2636,6 +2636,8 @@ ob_start('portalDocumentFilter');
   <?php endif; ?>
 <script src="../libraries/phone-features/phone-features.js?v=<?= portalAssetVersion('../libraries/phone-features/phone-features.js') ?>"></script>
 <script src="../libraries/phone-features/app-download.js?v=<?= portalAssetVersion('../libraries/phone-features/app-download.js') ?>"></script>
+<!-- Location tracking while clocked in: steers the phone app's tracker at page start and after clock actions (native/firstmate/README.md). -->
+<script src="../libraries/assignee-tracking/tracking-client.js?v=<?= portalAssetVersion('../libraries/assignee-tracking/tracking-client.js') ?>"></script>
   <script src="../libraries/apps/settings/platform-billing.js?v=<?= portalAssetVersion('../libraries/apps/settings/platform-billing.js') ?>"></script>
   <script src="../libraries/brand-kit/brand-kit.js?v=<?= portalAssetVersion('../libraries/brand-kit/brand-kit.js') ?>"></script>
   <script src="../libraries/brand-colorize/brand-colorize.js?v=<?= portalAssetVersion('../libraries/brand-colorize/brand-colorize.js') ?>"></script>
