@@ -261,6 +261,15 @@ async function dependenciesSatisfied(node: JsonObject) {
   });
 }
 
+// A background work item (metadata.background) runs beside its parent without
+// being part of the parent's work: a follow-up cadence on a stage. It starts
+// when the parent is open, never counts toward the parent's roll-up and is
+// closed when the parent finishes.
+const backgroundNode = (node: JsonObject) => asObject(node.metadata).background === true;
+const parentOpenFor = (node: JsonObject, parent: JsonObject | null | undefined) => !parent
+  || cleanText(parent.status) === "active"
+  || (backgroundNode(node) && cleanText(parent.status) === "ready");
+
 function lastTransitionReason(node: JsonObject) {
   const history = asArray(asObject(node.metadata).history).map(asObject);
   return cleanText(history[history.length - 1]?.reason);
@@ -354,7 +363,7 @@ export async function transitionWorkNode(orgId: string, nodeId: string, statusVa
         const entryStatus = cleanText(entry.status);
         if (!['ready', 'active'].includes(entryStatus) || cleanText(entry.id) === cleanText(next.id)) continue;
         const parent = cleanText(entry.parent_id) ? byId.get(cleanText(entry.parent_id)) : null;
-        if ((!parent || cleanText(parent.status) === 'active') && (await dependenciesSatisfied(entry))) continue;
+        if (parentOpenFor(entry, parent) && (await dependenciesSatisfied(entry))) continue;
         await setNodeStatus(orgId, entry, 'blocked', { reason:'dependency_reopened' });
         changed = true;
       }
@@ -441,9 +450,10 @@ export async function recalculateWorkPlan(orgId: string, planId: string) {
       const nodeChildren = children.get(cleanText(node.id)) || [];
       if (["pending", "blocked"].includes(status)) {
         const parent = cleanText(node.parent_id) ? byId.get(cleanText(node.parent_id)) : null;
-        const parentActive = !parent || cleanText(parent.status) === "active";
+        const parentActive = parentOpenFor(node, parent);
+        const ownWork = nodeChildren.filter((child) => !backgroundNode(child));
         if (parentActive && (await dependenciesSatisfied(node))) {
-          await setNodeStatus(orgId, node, nodeChildren.length ? "active" : "ready", { reason: "dependencies_satisfied" });
+          await setNodeStatus(orgId, node, ownWork.length ? "active" : "ready", { reason: "dependencies_satisfied" });
           changed = true;
           continue;
         }
@@ -452,12 +462,21 @@ export async function recalculateWorkPlan(orgId: string, planId: string) {
           changed = true;
         }
       }
-      if (status === "active" && nodeChildren.length) {
+      const countedChildren = nodeChildren.filter((child) => !backgroundNode(child));
+      if (status === "active" && countedChildren.length) {
         const mode = cleanText(node.completion_mode);
-        const allTerminal = nodeChildren.every((child) => terminalNodeStatus(child.status));
-        const anyCompleted = nodeChildren.some((child) => ["completed", "skipped"].includes(cleanText(child.status)));
+        const allTerminal = countedChildren.every((child) => terminalNodeStatus(child.status));
+        const anyCompleted = countedChildren.some((child) => ["completed", "skipped"].includes(cleanText(child.status)));
         if ((mode === "all_children" && allTerminal) || (mode === "any_child" && anyCompleted)) {
           await setNodeStatus(orgId, node, "completed", { reason: "child_rollup" });
+          changed = true;
+          continue;
+        }
+      }
+      if (terminalNodeStatus(status)) {
+        for (const child of nodeChildren) {
+          if (!backgroundNode(child) || !["ready", "active"].includes(cleanText(child.status))) continue;
+          await setNodeStatus(orgId, child, "skipped", { reason: "parent_finished" });
           changed = true;
         }
       }

@@ -366,6 +366,74 @@ one organization rule with an id starting `contact_rule_`; saving replaces only 
 The events and the engine side are in [contacts](contacts.md#contact-events) and
 [automation authoring](automation-authoring.md#rules-that-start-from-a-contact).
 
+## Automation on a lead
+
+The lead drawer has an **Automation** section (`public/libraries/apps/crm/automation-activity.js`)
+that answers, for the lead that is open: which cadences are running and how far along each
+is ("2 of 4 done"), what each step did and when, what is next and when, and what stopped a
+cadence. It draws one read and stores nothing:
+
+- `GET /v1/crm/organizations/:orgId/projects/:projectId/automation` (`view_projects`, the
+  caller's access to that project), and the same value as the published export
+  `crm.automation_activity` (project scope) for the assistant and programs.
+- `leadAutomationActivity` (`crm/automation-activity.ts`) builds it from what the engine
+  records ([automation authoring](automation-authoring.md#what-a-sequence-leaves-behind)): a
+  **cadence** is any work item with a compiled `sequence`; a step is `done` (its actions ran;
+  each carries what was sent and the message id), `held` (it fired and its conditions let
+  nothing run), `failed`, `scheduled` (with `due_at`, the anchor plus its offset) or `stopped`
+  (the work item ended first). `ended.reason` is `replied`, `stage_finished`, `lost`,
+  `person`, `removed`, `canceled` or `event`. `history` is every automated text, email,
+  call-list entry, to-do, outcome and pipeline start on the project, from a cadence, a
+  stage's own automation or an organization rule, newest first; `counts` totals them.
+- **Past totals**: `GET /v1/crm/organizations/:orgId/automation-totals?from&to&template_id&stage_id`
+  and the export `crm.automation_totals` count automated texts, emails, call-list entries
+  and to-dos in a period (the last 30 days by default), overall and by pipeline and stage,
+  over the projects the caller may see.
+
+The `opportunities` rows carry no automation counts
+([optimization backlog](../optimization-backlog.md#automation-totals-and-counts-read-plans-and-work-items-per-request)).
+
+## Automations
+
+CRM settings › **Automations** (`public/libraries/apps/crm/automations.js`) is the one place
+to see and change what happens automatically. `FirstMateCrmAutomations.open({ template_id,
+stage_id })` goes there from anywhere in the CRM (a stage's menu on the board, a cadence in
+the drawer). It has no engine and no store: it reads the scope templates, intake routing,
+the organization rules and the automation catalog, and saves through the routes Settings ›
+Project Scopes and the rules use, each with the revision it read (a conflict reloads).
+
+For the chosen pipeline it lists, each row in words (when it runs, what it does):
+
+- **New leads**, before any pipeline: where a new lead goes (intake routing's rules in
+  order, then the default: stays a new lead, or straight onto a pipeline) and what happens
+  when one arrives (every organization rule on `lead.received`: the platform's defaults,
+  the call list and the flow its call plays, lead routing, and the organization's own).
+  A default can be switched off; lead routing is changed in its own section. **New
+  automation** here saves an organization rule `crm_new_lead_<id>` on `lead.received`; it
+  has no waits, because nothing holds a timer before a pipeline.
+- **All stages**: automations on every stage of the pipeline, and the pipeline's own
+  bindings (read only).
+- **Each stage**: the automations made here, and under a fold the ones made elsewhere
+  (Settings › Project Scopes, the assistant, a preset), read only.
+
+**An automation made here** is a [background work item](automation-authoring.md#background-work-items)
+on the stage with a `sequence`: `auto_<stage>_<id>`, `metadata.crm_automation: { id,
+all_stages }`. One step with no wait is "when a lead enters the stage"; steps with waits are
+a cadence. A step is a wait (after the previous step), optional conditions (the one
+condition contract over the project, in the filter editor views use) and what to do: text
+or email the customer, add to a call list, add a to-do (the list actions that have an
+unattended twin, [list actions](list-actions.md)). A text or email is skipped, not failed,
+for a customer with no phone or email. **Stop when the customer replies** is an external
+trigger on `communication.received` that completes that work item only. **All stages** puts
+the same work item on every stage, sharing the id; a stage added later shows as missing
+until the automation is saved again. Nothing here moves a lead to another stage: no
+registered automation does that.
+
+**Who a save reaches.** Every save says it applies to leads that enter the stage from now
+on, and offers, unticked, to also apply it to leads already on the pipeline (the explicit
+push in `scopes/instances.ts`). Deleting leaves it running on leads already in it until
+they leave the stage.
+
 ## The CRM app
 
 `portal.crm` (`public/libraries/apps/crm/app.js`, `crm.css`), the CRM tab. It is declared
@@ -406,11 +474,13 @@ The tab:
   scopes present plus New leads. Dragging to a stage starts or moves the scope;
   dragging to a person sets that field.
 - **Agenda** for appointments, by day.
-- **Lead drawer** on row select; the **worklist** as a focused full panel.
+- **Lead drawer** on row select, with its Automation section; the **worklist** as a
+  focused full panel.
 - **Funnel**: period and grouping, bars and the table, each cell a link to its leads.
 - **Duplicates**: suggested contacts and projects side by side; keep one or dismiss.
 - **Sources**: the tree with rules, and spend.
-- **CRM settings**: setup, lead routing and scoring with their custom code, contact
+- **CRM settings**: three tabs, General, Automations and Flows. General: setup, lead
+  routing and scoring with their custom code, contact
   automations, the funnel steps, cancellation rules. What a section or field does is an
   (i) beside its heading (`infoTip`), not a paragraph under it: hover shows it on a
   desktop, a tap opens and closes it on a phone. A business kind's description shows
@@ -482,5 +552,8 @@ by turns, capacity, fallback and rules, scoring, passing on untouched leads),
 `tests/contact-triggers.test.ts` (contact automations on created, tagged, changed and dated
 contacts) and
 `tests/crm-assistant.test.ts` (the assistant's CRM tools and the AI-made mark) and
+`tests/crm-automation-activity.test.ts` (a cadence part-way, held, stopped by a reply, ended
+by its stage, finished; totals; the exports), `tests/crm-automations-browser.test.mjs` (the
+drawer section and CRM settings › Automations in a browser) and
 `tests/crm-app-browser.test.mjs` (the app in a browser against the server; set `CRM_SCREENSHOTS` to keep a screenshot of each screen and
 `CORS_ALLOWED_ORIGINS=http://crm.test` to run it outside the regression server).

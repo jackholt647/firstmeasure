@@ -15,6 +15,10 @@ import { applyCrmPreset, ensureBaseViews, INDUSTRY_PACKS, isIndustryPack, sizeTi
 import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIELDS } from "./routing.js";
 import { readContactRules, saveContactRules } from "./contact-rules.js";
 import { ensureCrmConversation } from "./assistant.js";
+import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
+import { rowAccess } from "./records.js";
+import { listDocuments, readDocument } from "../platform/storage.js";
+import { notFound } from "../platform/errors.js";
 
 // The CRM routes (docs/architecture/crm.md). Every collection row is filtered by the
 // caller's branch scope and department access before a view's filter runs; nothing here
@@ -59,6 +63,14 @@ export async function collectionFor(ctx: PlatformAuthContext | null, orgId: stri
   const result = await opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones, stageEntered });
   if (funnel) for (const m of funnel.milestones) result.fields.push({ key: `milestone.${m.id}`, label: m.label, term: m.term || undefined, type: "date", group: "funnel", groupable: false });
   return result;
+}
+
+/** Which projects one viewer may see, for reads that count across projects. */
+export async function visibleProjects(ctx: PlatformAuthContext | null, orgId: string) {
+  if (!ctx) return () => true;
+  const access = rowAccess(ctx);
+  const allowed = new Set((await listDocuments(orgId, "projects")).filter(doc => access.project({ ...object(doc.data), id: doc.id })).map(doc => doc.id));
+  return (projectId: string) => allowed.has(projectId);
 }
 
 function assertCollection(value: unknown): CrmCollection {
@@ -142,6 +154,21 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const orgId = param(request, "orgId");
     await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "view_projects", capability: "crm.views" });
     return { ok: true, results: await projectResults(orgId, param(request, "projectId")) };
+  });
+
+  // ---- What automation did and will do (crm/automation-activity.ts) ----
+  app.get("/organizations/:orgId/projects/:projectId/automation", async request => {
+    const orgId = param(request, "orgId"), projectId = param(request, "projectId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "view_projects", capability: "crm.views" });
+    const project = await readDocument(orgId, "projects", projectId).catch(() => null);
+    if (!project || !rowAccess(ctx).project({ ...object(project.data), id: project.id })) throw notFound("project_not_found", "That project was not found.");
+    return { ok: true, automation: await leadAutomationActivity(orgId, projectId) };
+  });
+  app.get("/organizations/:orgId/automation-totals", async request => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "view_projects", capability: "crm.views" });
+    const query = z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional(), template_id: z.string().max(180).optional(), stage_id: z.string().max(180).optional() }).parse(request.query || {});
+    return { ok: true, ...(await automationTotals(orgId, { ...query, visible: await visibleProjects(ctx, orgId) })) };
   });
 
   // ---- Sources and spend ----
