@@ -282,6 +282,7 @@
   "libraries/project-trays/project-trays.js",
   "libraries/proposals-api/proposals-api.js",
   "libraries/sales-api/sales-api.js",
+  "libraries/stage-board/stage-board.js",
   "libraries/stats-api/stats-api.js",
   "libraries/training-api/training-api.js",
   "libraries/visual-editor/firstmate-visual-editor.js",

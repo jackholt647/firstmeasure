@@ -19,7 +19,7 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 test("an unreachable compatibility host is the service's own 503, never the socket error", async () => {
   const { createReferralService } = await import("../internal/crm/referrals_service.js");
   const service = createReferralService(web, (async () => { throw new TypeError("fetch failed: connect ECONNREFUSED 10.255.255.1:80"); }) as typeof fetch);
-  await assert.rejects(service.customerReferralStatus("org_test"), (error: any) => {
+  await assert.rejects(service.customerReferralStatus("org_test" as never), (error: any) => {
     assert.equal(error.code, "referral_service_unavailable");
     assert.equal(error.statusCode ?? error.status, 503);
     assert.doesNotMatch(String(error.message), /10\.255|ECONNREFUSED|fetch failed/);
@@ -43,7 +43,7 @@ test("after one unanswered call a web node stops trying for a moment, then tries
   assert.equal(calls, 1);
   // Signups during the outage do not each wait for the timeout.
   await assert.rejects(service.completeAcquisitionSignup({ org_id: "org_test", email: "a@example.test" } as any), /temporarily unavailable/);
-  await assert.rejects(service.customerReferralStatus("org_test"), /temporarily unavailable/);
+  await assert.rejects(service.customerReferralStatus("org_test" as never), /temporarily unavailable/);
   assert.equal(calls, 1, "calls inside the pause must not reach the network");
 
   clock += 10_001;
@@ -59,8 +59,8 @@ test("a host that answers with an error is not paused: the next call still reach
   let calls = 0;
   const request = (async () => { calls += 1; return new Response("{}", { status: 500 }); }) as typeof fetch;
   const service = createReferralService(web, request);
-  await assert.rejects(service.customerReferralStatus("org_test"), /temporarily unavailable/);
-  await assert.rejects(service.customerReferralStatus("org_test"), /temporarily unavailable/);
+  await assert.rejects(service.customerReferralStatus("org_test" as never), /temporarily unavailable/);
+  await assert.rejects(service.customerReferralStatus("org_test" as never), /temporarily unavailable/);
   assert.equal(calls, 2);
 });
 
