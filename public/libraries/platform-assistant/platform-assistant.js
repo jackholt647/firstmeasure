@@ -4011,7 +4011,7 @@
     const key = to === 'project' && place.project_id ? `project:${place.project_id}` : to === 'contact' && place.contact_id ? `contact:${place.contact_id}` : '';
     if (!key) return false;
     const holder = holderFor(key);
-    if (holder === from) return true;
+    if (holder && holder === from) return true;
     if (holder) { await holder.hold(id); letGo(); await showPlace(place); return true; }
     waiting.set(key, { threadId:id, letGo });
     try { await showPlace(place); }
