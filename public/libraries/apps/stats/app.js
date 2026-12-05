@@ -149,7 +149,7 @@
          of it, then on the right the views dropdown, the period and the view's settings. */
       .st-top{position:relative;z-index:20;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:16px 40px 8px 32px;background:#fff;}
       .st-title{flex:none;min-width:0;display:flex;align-items:center;gap:11px;}
-      .st-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+      .st-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
       .st-title h2{margin:0;color:#101828;font-size:18px;font-weight:1000;letter-spacing:0;line-height:1.2;white-space:nowrap;}
       .st-break{display:none;}
       .st-tools{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;}
