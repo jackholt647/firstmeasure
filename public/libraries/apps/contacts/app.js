@@ -104,6 +104,14 @@
   const TILE_PROJECT_LIMIT = 3;
   const LS_VIEW_KEY = 'fm_contacts_view_v2';
   const LS_SORT_KEY = 'fm_contacts_sort_v1';
+  const LS_SORT_DIR_KEY = 'fm_contacts_sort_dir_v1';
+  // GP-568: what the list is sorted by and in which order, both picked in one icon menu. Each key has a natural order
+  // (names A to Z, the newest first, the most projects first) that a new key starts in.
+  const SORT_KEYS = ['name','recent','projects'];
+  const NATURAL_DIR = { name:'asc', recent:'desc', projects:'desc' };
+  const storedSort = (() => { try { return localStorage.getItem(LS_SORT_KEY); } catch (_) { return null; } })();
+  const initialSort = SORT_KEYS.includes(storedSort) ? storedSort : 'name';
+  const storedSortDir = (() => { try { return localStorage.getItem(LS_SORT_DIR_KEY); } catch (_) { return null; } })();
   // GP-233: which kinds of contact show is the contact-type filter (contact-types.js), kept under this list name.
   const TYPE_LIST = 'contacts';
   const ContactTypes = () => window.FirstMateContactTypes || null;
@@ -122,7 +130,8 @@
     projects: [],
     contacts: [],
     view: localStorage.getItem(LS_VIEW_KEY) === 'tiles' ? 'tiles' : 'list',
-    sort: localStorage.getItem(LS_SORT_KEY) || 'name',
+    sort: initialSort,
+    sortDir: ['asc','desc'].includes(storedSortDir) ? storedSortDir : NATURAL_DIR[initialSort],
     typeHidden: window.FirstMateContactTypes?.readHidden(TYPE_LIST) || new Set(),
     suppliers: [],
     loading: false,
@@ -341,13 +350,13 @@
   const sharingView = () => contactSharing ||= window.FirstMateSharedList?.create('contact', orgId);
   function sortedContacts(){
     const filtered = state.contacts.filter(c => typeShown(c) && (!sharingView() || sharingView().matches(c,c.id)));
-    if (state.sort === 'recent') {
-      filtered.sort((a, b) => (b.latestDateMs || 0) - (a.latestDateMs || 0) || a.name.localeCompare(b.name));
-    } else if (state.sort === 'projects') {
-      filtered.sort((a, b) => (b.projectCount || 0) - (a.projectCount || 0) || a.name.localeCompare(b.name));
-    } else {
-      filtered.sort((a, b) => a.name.localeCompare(b.name) || (b.latestDateMs || 0) - (a.latestDateMs || 0));
-    }
+    const by = {
+      name:(a, b) => a.name.localeCompare(b.name),
+      recent:(a, b) => (a.latestDateMs || 0) - (b.latestDateMs || 0),
+      projects:(a, b) => (a.projectCount || 0) - (b.projectCount || 0)
+    }[state.sort] || ((a, b) => a.name.localeCompare(b.name));
+    const sign = state.sortDir === 'desc' ? -1 : 1;
+    filtered.sort((a, b) => sign * by(a, b) || a.name.localeCompare(b.name) || (b.latestDateMs || 0) - (a.latestDateMs || 0));
     return filtered;
   }
 
@@ -574,6 +583,55 @@
       : `<div class="ct-grid">${contacts.map(renderTile).join('')}</div>`;
   }
 
+  // GP-568: one icon opens Sort by and Order side by side; a choice applies at once and the menu stays open.
+  const lt = (key, fallback, values) => globalThis.PlatformLanguage?.text("contacts", key, fallback, values) ?? fallback;
+  function sortKeyLabel(key){
+    return { name:lt("m_8cf345002184e5","Name"), recent:lt("contacts_sort_recent","Recent activity"), projects:lt("m_6e3f0973d60412","Project count") }[key] || key;
+  }
+  function sortDirLabel(key, dir){
+    const labels = {
+      name:{ asc:lt("contacts_sort_a_z","A to Z"), desc:lt("contacts_sort_z_a","Z to A") },
+      recent:{ desc:lt("contacts_sort_newest","Newest first"), asc:lt("contacts_sort_oldest","Oldest first") },
+      projects:{ desc:lt("contacts_sort_most","Most first"), asc:lt("contacts_sort_fewest","Fewest first") }
+    };
+    return labels[key]?.[dir] || dir;
+  }
+  function sortSummaryLabel(){
+    return lt("contacts_sort_summary", `Sort: ${sortKeyLabel(state.sort)}, ${sortDirLabel(state.sort, state.sortDir)}`, { v0:sortKeyLabel(state.sort), v1:sortDirLabel(state.sort, state.sortDir) });
+  }
+  function sortChoicesHtml(){
+    const choice = (attr, value, label, on) => `<button type="button" class="ct-sort-option" role="menuitemradio" aria-checked="${on}" ${attr}="${value}"><i class="fas fa-check" aria-hidden="true"></i><span>${escapeHtml(label)}</span></button>`;
+    const dirs = NATURAL_DIR[state.sort] === 'asc' ? ['asc','desc'] : ['desc','asc'];
+    return `<div class="ct-sort-col" role="group" aria-label="${escapeHtml(lt("contacts_sort_by","Sort by"))}"><span class="ct-sort-heading">${escapeHtml(lt("contacts_sort_by","Sort by"))}</span>${SORT_KEYS.map((key) => choice('data-ct-sort', key, sortKeyLabel(key), state.sort === key)).join('')}</div>`
+      + `<div class="ct-sort-col" role="group" aria-label="${escapeHtml(lt("contacts_sort_order","Order"))}"><span class="ct-sort-heading">${escapeHtml(lt("contacts_sort_order","Order"))}</span>${dirs.map((dir) => choice('data-ct-sort-dir', dir, sortDirLabel(state.sort, dir), state.sortDir === dir)).join('')}</div>`;
+  }
+  function sortMenuHtml(){
+    const summary = escapeHtml(sortSummaryLabel());
+    return `<details class="fm-sharing-menu ct-sort-menu" data-ct-manage><summary class="ct-select ct-sort-toggle" aria-label="${summary}" data-fm-tooltip="${summary}"><i class="fas fa-arrow-down-wide-short" aria-hidden="true"></i></summary><div class="fm-sharing-popover ct-sort-popover"><div class="ct-sheet-head"><strong>${escapeHtml(lt("contacts_sort_title","Sort contacts"))}</strong><button type="button" class="ct-sheet-done" data-ct-manage-done>${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_manage_view_done","Done") ?? "Done")}</button></div><div class="ct-sort-cols" role="menu" aria-label="${escapeHtml(lt("contacts_sort_title","Sort contacts"))}">${sortChoicesHtml()}</div>${sharingView()?.fields() || ''}</div></details>`;
+  }
+  function setSort(key, dir){
+    if (!SORT_KEYS.includes(key)) return;
+    const nextDir = dir || (key === state.sort ? state.sortDir : NATURAL_DIR[key]);
+    if (key === state.sort && nextDir === state.sortDir) return;
+    state.sort = key;
+    state.sortDir = nextDir === 'desc' ? 'desc' : 'asc';
+    try { localStorage.setItem(LS_SORT_KEY, state.sort); localStorage.setItem(LS_SORT_DIR_KEY, state.sortDir); } catch (_) {}
+    // The menu is patched in place so it stays open with focus where it was; only the results are drawn again.
+    const menu = state.root?.querySelector('[data-ct-manage]');
+    const cols = menu?.querySelector('.ct-sort-cols');
+    if (cols) {
+      const focused = document.activeElement?.closest?.('.ct-sort-option');
+      const focusKey = focused ? (focused.hasAttribute('data-ct-sort') ? `[data-ct-sort="${state.sort}"]` : `[data-ct-sort-dir="${state.sortDir}"]`) : '';
+      cols.innerHTML = sortChoicesHtml();
+      if (focusKey) cols.querySelector(focusKey)?.focus({ preventScroll:true });
+      const summary = menu.querySelector('summary');
+      const label = sortSummaryLabel();
+      summary.setAttribute('aria-label', label);
+      summary.setAttribute('data-fm-tooltip', label);
+    }
+    renderResults();
+  }
+
   function render(){
     if (!state.root) return;
     if (state.settingsHandle?.destroy) state.settingsHandle.destroy();
@@ -581,17 +639,18 @@
     const inSheet = state.workspace !== 'list' && usesSheet();
     if (inSheet) openSheet(); else closeSheet();
     if (state.workspace !== 'list' && !inSheet) {
-      const isImport = state.workspace === 'import';
+      // GP-568: one compact header, the way back and the Import / History / Settings tabs in one row; no blurb.
+      const back = globalThis.PlatformLanguage?.htmlText("contacts","m_41f0654d7535f1","Back to contacts") ?? "Back to contacts";
       state.root.innerHTML = `
-        <div class="ct-shell">
+        <div class="ct-shell ct-workspace">
           <header class="ct-workspace-head">
-            <button class="ct-back" type="button" data-ct-workspace-back aria-label="Back to contacts" data-fm-tooltip="Back to contacts"><i class="fas fa-arrow-left"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_41f0654d7535f1","Back to contacts") ?? "Back to contacts")}</span></button>
-            <div><h2>${String(isImport ? 'Import contacts' : 'Contact settings')}</h2><p>${String(isImport ? 'Bring contacts into FirstMate without leaving your contact list.' : 'Manage contact imports and review their history.')}</p></div>
+            <button class="ct-back" type="button" data-ct-workspace-back aria-label="${back}" data-fm-tooltip="${back}"><i class="fas fa-arrow-left" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_2bf043c3cce511","My Contacts") ?? "My Contacts")}</span></button>
+            <nav class="ct-workspace-tabs" data-ct-workspace-tabs></nav>
           </header>
           <main class="ct-body ct-workspace-body"><div data-ct-settings-host></div></main>
         </div>`;
       state.root.querySelector('[data-ct-workspace-back]')?.addEventListener('click', closeWorkspace);
-      state.settingsHandle = mountSettings(state.root.querySelector('[data-ct-settings-host]'));
+      state.settingsHandle = mountSettings(state.root.querySelector('[data-ct-settings-host]'), state.root.querySelector('[data-ct-workspace-tabs]'), 'header');
       syncWorkspaceClass();
       return;
     }
@@ -614,11 +673,7 @@
             </div>
             ${ContactTypes() ? ContactTypes().buttonHtml({ list:TYPE_LIST, types:typeCatalog(), counts:typeCounts(), hidden:state.typeHidden, title:(globalThis.PlatformLanguage?.text("contacts","contacts_type_filter_title","Show contacts") ?? "Show contacts"), className:'ct-type-filter' }) : ''}
             <button type="button" class="ct-action" data-ct-open-import aria-label="${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_import_tooltip","Import contacts") ?? "Import contacts")}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_import_tooltip","Import contacts") ?? "Import contacts")}"><i class="fas fa-file-import"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_f1f14ba348face","Import") ?? "Import")}</span></button>
-            <details class="fm-sharing-menu" data-ct-manage><summary class="ct-select" aria-label="Manage view" data-fm-tooltip="Manage view"><i class="fas fa-sliders" aria-hidden="true"></i> <span>Manage view</span></summary><div class="fm-sharing-popover"><div class="ct-sheet-head"><strong>${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_manage_view_title","Manage view") ?? "Manage view")}</strong><button type="button" class="ct-sheet-done" data-ct-manage-done>${(globalThis.PlatformLanguage?.htmlText("contacts","contacts_manage_view_done","Done") ?? "Done")}</button></div><label>Order by<select id="ctSort" class="ct-select" aria-label="${(globalThis.PlatformLanguage?.htmlText("contacts","m_05b258030f62ea","Sort contacts") ?? "Sort contacts")}">
-              <option value="name" ${String(state.sort === 'name' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_8cf345002184e5","Name") ?? "Name")}</option>
-              <option value="recent" ${String(state.sort === 'recent' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_fec172c2f71d24","Recent") ?? "Recent")}</option>
-              <option value="projects" ${String(state.sort === 'projects' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("contacts","m_6e3f0973d60412","Project count") ?? "Project count")}</option>
-            </select></label>${sharingView()?.fields() || ''}</div></details>
+            ${sortMenuHtml()}
             <button type="button" class="ct-action ct-new" data-ct-new-contact aria-label="${(globalThis.PlatformLanguage?.htmlText("contacts","m_9ed0a85dcdfd8e","New contact") ?? "New contact")}" data-fm-tooltip="${(globalThis.PlatformLanguage?.htmlText("contacts","m_9ed0a85dcdfd8e","New contact") ?? "New contact")}"><i class="fas fa-plus" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_9ed0a85dcdfd8e","New contact") ?? "New contact")}</span></button>
           </div>
         </header>
@@ -661,7 +716,13 @@
     slots.adopt(row, CONTACTS_SLOT, { part: (element) => CONTACTS_PARTS.find(([selector]) => element.matches(selector))?.[1] || '' });
   }
 
-  function mountSettings(host, tabsHost){
+  function workspaceTitle(view){
+    if (view === 'history') return lt("contacts_import_history_title","Import history");
+    if (view === 'settings') return lt("contacts_settings_title","Contact settings");
+    return lt("contacts_import_tooltip","Import contacts");
+  }
+
+  function mountSettings(host, tabsHost, tabsStyle = 'bottom', onView){
     if (!window.FirstMateContactsSettings?.mount) {
       host.innerHTML = `<div class="ct-state error"><i class="fas fa-triangle-exclamation"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_015c3ba3975f3f","Contact tools could not be loaded.") ?? "Contact tools could not be loaded.")}</span></div>`;
       return null;
@@ -671,9 +732,11 @@
       showToast,
       routeScope:'contacts',
       workspace:state.workspace,
-      initialSubtab:state.workspace === 'import' ? 'import' : 'history',
+      initialSubtab:state.workspace === 'import' ? 'import' : 'settings',
       instanceId:'contacts-tab',
-      tabsHost
+      tabsHost,
+      tabsStyle,
+      onView
     }) || null;
   }
 
@@ -709,10 +772,9 @@
     if (sheet.workspace === state.workspace) return;
     sheet.handle?.destroy?.();
     sheet.workspace = state.workspace;
-    sheet.element.querySelector('.ct-import-sheet-title').textContent = state.workspace === 'import'
-      ? (globalThis.PlatformLanguage?.text("contacts","contacts_import_tooltip","Import contacts") ?? "Import contacts")
-      : 'Contact settings';
-    sheet.handle = mountSettings(sheet.element.querySelector('[data-ct-settings-host]'), sheet.element.querySelector('.ct-import-sheet-tabs'));
+    const title = sheet.element.querySelector('.ct-import-sheet-title');
+    title.textContent = workspaceTitle(state.workspace === 'import' ? 'import' : 'settings');
+    sheet.handle = mountSettings(sheet.element.querySelector('[data-ct-settings-host]'), sheet.element.querySelector('.ct-import-sheet-tabs'), 'bottom', (view) => { title.textContent = workspaceTitle(view); });
   }
 
   function closeSheet(){
@@ -725,10 +787,15 @@
 
   function bindChrome(){
     const menu=state.root?.querySelector('[data-ct-manage]');
-    menu?.addEventListener('change',event=>{if(sharingView()?.change(event)){render();const next=state.root?.querySelector('[data-ct-manage]');if(next){next.open=true;const selector=event.target.matches('[data-sharing-kind]')?`[data-sharing-kind="${event.target.dataset.sharingKind}"]`:'[data-sharing-owner]';next.querySelector(selector)?.focus();}}});
+    menu?.addEventListener('change',event=>{if(sharingView()?.change(event)){render();const next=state.root?.querySelector('[data-ct-manage]');if(next){next.setAttribute('data-ct-kept','');next.open=true;const selector=event.target.matches('[data-sharing-kind]')?`[data-sharing-kind="${event.target.dataset.sharingKind}"]`:'[data-sharing-owner]';next.querySelector(selector)?.focus();}}});
     menu?.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});
     menu?.querySelector('[data-ct-manage-done]')?.addEventListener('click',()=>{menu.open=false;menu.querySelector('summary').focus({preventScroll:true});});
-    SelectMenu.install('.ct-shell [data-ct-manage]',MOBILE_QUERY);
+    menu?.addEventListener('click',event=>{
+      const option=event.target.closest('.ct-sort-option');
+      if(!option)return;
+      if(option.hasAttribute('data-ct-sort'))setSort(option.dataset.ctSort);
+      else setSort(state.sort,option.dataset.ctSortDir);
+    });
     state.root?.querySelector('[data-contact-type-filter]')?.addEventListener('click', (event) => {
       ContactTypes()?.open(event.currentTarget, {
         types:typeCatalog(), counts:typeCounts(), hidden:state.typeHidden,
@@ -740,12 +807,6 @@
           ContactTypes().refresh(state.root, { counts:typeCounts() });
         }
       });
-    });
-    state.root?.querySelector('#ctSort')?.addEventListener('change', (event) => {
-      state.sort = event.target.value || 'name';
-      try { localStorage.setItem(LS_SORT_KEY, state.sort); } catch (_) {}
-      render();
-      keepManageOpen();
     });
     state.root?.querySelector('#ctViewTiles')?.addEventListener('click', () => setView('tiles'));
     state.root?.querySelector('#ctViewList')?.addEventListener('click', () => setView('list'));
@@ -772,7 +833,7 @@
       window.Portal?.navigation?.push?.({
         tab:'contacts',
         contactsWorkspace:next === 'list' ? null : next,
-        contactsSettingsView:next === 'import' ? 'import' : next === 'settings' ? 'history' : null
+        contactsSettingsView:next === 'import' ? 'import' : next === 'settings' ? 'settings' : null
       }, { source:'contacts-workspace', ownedKeys:['contactsWorkspace','contactsSettingsView'] });
     }
   }
@@ -820,13 +881,14 @@
     });
   }
 
-  // A phone shows Manage view as a bottom sheet; a tap outside it closes it without
-  // reaching the row underneath.
+  // A click outside the sort menu closes it. A phone shows it as a bottom sheet; there a tap outside closes it
+  // without reaching the row underneath.
   let swallowNextClick = false;
   document.addEventListener('pointerdown', (event) => {
     const menu = state.root?.querySelector('[data-ct-manage][open]');
-    if (!menu || !isMobile() || menu.contains(event.target) || event.target.closest?.('[data-fm-select-menu]')) return;
+    if (!menu || menu.contains(event.target) || event.target.closest?.('[data-fm-select-menu]')) return;
     menu.open = false;
+    if (!isMobile()) return;
     swallowNextClick = true;
     window.setTimeout(() => { swallowNextClick = false; }, 400);
   }, true);
@@ -836,15 +898,6 @@
     event.preventDefault();
     event.stopPropagation();
   }, true);
-
-  // On a phone the Manage view sheet stays up while its choices change, until Done or a tap outside.
-  function keepManageOpen(){
-    if (!isMobile()) return;
-    const menu = state.root?.querySelector('[data-ct-manage]');
-    if (!menu) return;
-    menu.setAttribute('data-ct-kept', '');
-    menu.open = true;
-  }
 
   function setView(view){
     state.view = view === 'list' ? 'list' : 'tiles';
@@ -998,6 +1051,21 @@
       .ct-action{height:38px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#344054;padding:0 12px;display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:12px;font-weight:900;cursor:pointer}.ct-action:hover{background:#f8fafc;border-color:rgba(var(--primary-rgb,217,48,37),.3);color:var(--primary-readable,var(--primary,#d93025))}
       .ct-shell .ct-new,.ct-shell .ct-new:hover{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.ct-shell .ct-new:hover{filter:brightness(.94)}
       .ct-icon{width:38px;height:38px;border:1px solid #d0d5dd;border-radius:10px;flex:0 0 auto}
+      /* GP-568: the sort menu, an icon that opens Sort by and Order side by side. */
+      .ct-shell summary.ct-sort-toggle{width:38px;padding:0;justify-content:center;font-size:14px;color:#475467}
+      .ct-shell summary.ct-sort-toggle:hover,.ct-shell .ct-sort-menu[open]>summary{border-color:rgba(var(--primary-rgb,217,48,37),.35);color:var(--primary-readable,var(--primary,#d93025))}
+      .ct-shell .ct-sort-menu[open]>summary{background:rgba(var(--primary-rgb,217,48,37),.08)}
+      .ct-shell .ct-sort-popover{width:340px;padding:8px}
+      .ct-sort-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+      .ct-sort-col{display:grid;align-content:start;gap:2px;min-width:0}
+      .ct-sort-col+.ct-sort-col{border-left:1px solid #f2f4f7;padding-left:4px}
+      .ct-sort-heading{padding:6px 8px 4px;font-size:11px;font-weight:700;color:#98a2b3}
+      .ct-sort-option{appearance:none;border:0;border-radius:7px;background:transparent;color:#344054;min-height:34px;padding:0 8px;display:flex;align-items:center;gap:8px;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer;white-space:nowrap}
+      .ct-sort-option i{width:12px;font-size:11px;visibility:hidden;color:var(--primary-readable,var(--primary,#d93025))}
+      .ct-sort-option:hover,.ct-sort-option:focus-visible{background:#f2f4f7;outline:none}
+      .ct-sort-option[aria-checked=true]{color:var(--primary-readable,var(--primary,#d93025))}
+      .ct-sort-option[aria-checked=true] i{visibility:visible}
+      .ct-sort-popover .fm-sharing-fields{margin:8px 4px 4px;padding-top:10px}
       .ct-icon:hover,.ct-open-contact:hover,.ct-project-row:hover,.ct-chip:hover{border-color:rgba(var(--primary-rgb,217,48,37),.28);color:var(--primary-readable,var(--primary,#d93025))}
       /* GP-497: the results never scroll sideways (a sideways scroll here used to drag the docked assistant with it); rows and tiles fit the width they get. */
       .ct-body{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior-x:contain;padding:0 2px 16px;container:ct-results/inline-size}
@@ -1083,7 +1151,14 @@
       .ct-import-sheet .ct-import-sheet-main{display:flex;flex-direction:column;overflow:hidden}
       .ct-import-sheet-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-top:14px}
       .ct-import-sheet-tabs{flex:none;background:#fff}.ct-import-sheet-tabs:empty{display:none}
-      .ct-workspace-head{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid #e5e7eb;background:#fbfcfd}.ct-workspace-head h2{margin:0;font-size:18px;font-weight:1000}.ct-workspace-head p{margin:3px 0 0;color:#667085;font-size:11px;font-weight:800}.ct-back{height:36px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;padding:0 11px;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:11px;font-weight:950;cursor:pointer}.ct-back:hover{color:var(--primary-readable,var(--primary,#d93025));border-color:rgba(var(--primary-rgb,217,48,37),.3)}.ct-workspace-body{background:#f6f7f9}.ct-workspace-body>[data-ct-settings-host]{width:min(1120px,100%);margin:0 auto}
+      /* GP-568: the import and settings workspace is one white card: a single header row (back, then the tabs) and the page under it. */
+      .ct-shell.ct-workspace{background:#fff;border:1px solid #eaecf0;border-radius:12px;overflow:hidden}
+      .ct-workspace-head{flex:0 0 auto;display:flex;align-items:stretch;gap:12px;min-height:56px;padding:0 16px;border-bottom:1px solid #eaecf0;background:#fff}
+      .ct-workspace-head>.ct-back{align-self:center}
+      .ct-workspace-tabs{display:flex;align-items:stretch;min-width:0;padding-left:12px;border-left:1px solid #eaecf0;margin:12px 0}
+      .ct-workspace-tabs>.cti-subtabs{margin:-12px 0;border:0}
+      .ct-back{height:36px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;padding:0 11px;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;flex:0 0 auto}.ct-back:hover{color:var(--primary-readable,var(--primary,#d93025));border-color:rgba(var(--primary-rgb,217,48,37),.3)}
+      .ct-workspace-body{background:#fff;padding:20px 24px 28px}.ct-workspace-body>[data-ct-settings-host]{max-width:1040px}
       @media(max-width:360px){.ct-tools.ct-tools{grid-template-columns:minmax(0,1fr) auto}.ct-select{grid-column:1/-1}}
       @media(max-width:760px){.ct-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto}.ct-select{width:100%;min-width:0}}
       @media(max-width:960px){
@@ -1124,7 +1199,8 @@
         .ct-shell [data-ct-manage] .ct-sheet-head strong{font-size:17px;font-weight:900;color:#101828}
         .ct-shell [data-ct-manage] .ct-sheet-done{min-height:40px;padding:0 16px;border:0;border-radius:12px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-size:15px;font-weight:800;cursor:pointer}
         .ct-shell [data-ct-manage][data-ct-kept] .fm-sharing-popover{animation:none}
-        .ct-shell [data-ct-manage] .fm-sharing-popover select{height:46px;width:100%;font-size:16px;font-weight:700;border-radius:12px}
+        .ct-shell [data-ct-manage] .ct-sort-option{min-height:44px;font-size:15px;border-radius:10px}
+        .ct-shell [data-ct-manage] .ct-sort-heading{font-size:12px}
         .ct-shell .ct-body{padding:0 0 calc(24px + env(safe-area-inset-bottom,0px))}
         .ct-shell .ct-table{min-width:0;padding:0;border:0;background:transparent;gap:8px}
         .ct-shell .ct-table-row{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 10px;padding:12px;border:1px solid #eaecf0;border-radius:14px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .14s ease,background-color .14s ease;animation:ctRiseIn .32s cubic-bezier(.2,.8,.2,1) both}
@@ -1164,11 +1240,12 @@
         .ct-shell .ct-card .ct-project-list{display:none}
         .ct-shell .ct-card:active{transform:scale(.985)}
         .ct-shell .ct-open-contact{width:40px;height:40px;border-radius:12px}
-        .ct-shell .ct-workspace-head{padding:8px 12px;gap:10px;background:#fff;border:0}
-        .ct-shell .ct-workspace-body{background:#fff;padding:0 0 env(safe-area-inset-bottom,0px)}
+        .ct-shell.ct-workspace{border:0;border-radius:0}
+        .ct-shell .ct-workspace-head{min-height:0;padding:8px 12px;gap:8px;background:#fff;border-bottom:1px solid #eaecf0}
+        .ct-shell .ct-workspace-tabs{flex:1;margin:0;padding:0;border:0}
+        .ct-shell .ct-workspace-tabs>.cti-subtabs{margin:-8px 0;flex:1}
+        .ct-shell .ct-workspace-body{background:#fff;padding:14px 0 env(safe-area-inset-bottom,0px)}
         .ct-shell .ct-workspace-body>[data-ct-settings-host]{padding:0;border:0;border-radius:0;background:transparent}
-        .ct-shell .ct-workspace-head h2{font-size:16px}
-        .ct-shell .ct-workspace-head p{display:none}
         .ct-shell .ct-back{height:40px;width:40px;padding:0;justify-content:center;border-radius:12px}
         .ct-shell .ct-back span{display:none}
       }
