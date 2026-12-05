@@ -56,11 +56,11 @@ test('Activity from is checkboxes for company and each department, with a search
   const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const feedText=(key,fallback)=>fallback;
   const start=source.indexOf('  const FEED_AUDIENCE_SEARCH_AT'),scopeBlock=source.slice(start,source.indexOf('  const DEFAULT_POST_ACTIVITY_TYPES',start));
-  const make=new Function('state','cleanText','feedEntryDepartments','orgId','localStorage','DEFAULT_ACTIVITY_FILTERS',scopeBlock+';return {feedEntryInScope,feedFiltersNarrowed,FEED_AUDIENCE_SEARCH_AT};');
+  const make=new Function('state','cleanText','feedEntryDepartments','orgId','localStorage','DEFAULT_ACTIVITY_FILTERS','window',scopeBlock+';return {feedEntryInScope,feedFiltersNarrowed,FEED_AUDIENCE_SEARCH_AT};');
   const html=new Function('state','cleanText','escapeHtml','feedText','FEED_AUDIENCE_SEARCH_AT',block('feedAudienceHtml','  function feedPostFormatBarHtml(')+';return feedAudienceHtml;');
   const departments=count=>Array.from({length:count},(_,index)=>({id:`d${index}`,label:`Department ${index}`}));
   const state={departments:departments(3),memberDepartmentIds:['d1'],feedHidden:new Set(),audienceQuery:'',visibleActivity:new Set(['a'])};
-  const scope=make(state,clean,entry=>entry.departments||[],()=>'org',{getItem:()=>null,setItem:()=>{}},['a']);
+  const scope=make(state,clean,entry=>entry.departments||[],()=>'org',{getItem:()=>null,setItem:()=>{}},['a'],{});
   let menu=html(state,clean,escapeHtml,feedText,scope.FEED_AUDIENCE_SEARCH_AT)();
   assert.equal((menu.match(/data-feed-audience="/g)||[]).length,4,'company plus three departments');
   assert.equal((menu.match(/class="pf-shown-check"/g)||[]).length,4,'each is a checkbox');
@@ -83,4 +83,16 @@ test('Activity from is checkboxes for company and each department, with a search
   assert.equal(scope.feedEntryInScope({departments:['d0']}),false);
   assert.equal(scope.feedEntryInScope({departments:['d0','d1']}),true,'one department on is enough');
   assert.equal(scope.feedEntryInScope({departments:['gone']}),false,'an unknown department counts as company activity');
+});
+
+// GP-550: with Shown set to Photos & videos, an invoice loaded after the first paint still appeared at the top.
+// Document cards obey the Shown kinds of activity like everything else.
+test('document cards are shown only while their kind of activity is on',()=>{
+  const kind=new Function(block('feedDocumentActivity','  function feedActivityIcon(')+';return feedDocumentActivity;')();
+  assert.equal(kind({category:'invoice'}),'payments');
+  assert.equal(kind({category:'receipt'}),'payments');
+  for(const category of ['proposal_report','contract','other'])assert.equal(kind({category}),'documents');
+  const entries=block('feedEntries','  function groupedFeedEntries(');
+  const documents=entries.slice(entries.indexOf('const documentEntries'),entries.indexOf('.map(',entries.indexOf('const documentEntries')));
+  assert.match(documents,/state\.visibleActivity\.has\(feedDocumentActivity\(doc\)\)/);
 });
