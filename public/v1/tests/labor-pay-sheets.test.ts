@@ -30,6 +30,12 @@ const pieceRate = {
   duration: { input: "squares", units_per_day: 25 }
 };
 
+/** These tests are about pricing, so the organization pays measured squares exactly (labor-quantities.test.ts covers waste and rounding). */
+async function exactWorkOrderQuantities(orgId: string) {
+  const d = await import("../materials/measurement-defaults.js"), settings = d.industryMeasurementDefaults();
+  await d.saveMeasurementDefaults(orgId, { settings: { ...settings, labor: { ...settings.labor, quantities: { waste: 0, rounding: "none" } } } });
+}
+
 test("a pay sheet declares what it reads and refuses a measurement outside its kind of work", async () => {
   const { paySheetInputSchema, paySheetRequirements } = await import("../labor/pay-sheets.js");
   const sheet = paySheetInputSchema.parse(pieceRate);
@@ -118,7 +124,7 @@ test("the editor's reads: the words of each kind of work, who lacks a sheet, and
   const d = await import("../platform/publication/datasets.js");
   const { systemPublicationContext, userPublicationContext } = await import("../platform/publication/context.js");
   const ORG = "org_pay_editor";
-  await s.createOrganization({ id: ORG, name: "Editor" }); await s.saveGlobal(ORG, { data: { app_flags: { platform: { expanded_access: true, materials: true } } } }, { replace: false }); await enableExpandedPlatformFixture(ORG, { "platform.materials": true, "platform.pricebook": true });
+  await s.createOrganization({ id: ORG, name: "Editor" }); await s.saveGlobal(ORG, { data: { app_flags: { platform: { expanded_access: true, materials: true } } } }, { replace: false }); await enableExpandedPlatformFixture(ORG, { "platform.materials": true, "platform.pricebook": true }); await exactWorkOrderQuantities(ORG);
   const owner = { orgId: ORG, userId: "owner", role: "owner", permissions: {} } as any;
 
   // Each kind of work, with which measurements are a part of which whole and what each work item is sized by.
@@ -190,7 +196,7 @@ test("pay sheets are stored per organization, published with their requirements 
   const { systemPublicationContext } = await import("../platform/publication/context.js");
   const d = await import("../platform/publication/datasets.js");
   try {
-    await s.createOrganization({ id: "org_pay", name: "Pay" }); await s.saveGlobal("org_pay", { data: { app_flags: { platform: { expanded_access: true, materials: true } } } }, { replace: false }); await enableExpandedPlatformFixture("org_pay", { "platform.materials": true, "platform.pricebook": true });
+    await s.createOrganization({ id: "org_pay", name: "Pay" }); await s.saveGlobal("org_pay", { data: { app_flags: { platform: { expanded_access: true, materials: true } } } }, { replace: false }); await enableExpandedPlatformFixture("org_pay", { "platform.materials": true, "platform.pricebook": true }); await exactWorkOrderQuantities("org_pay");
     await s.upsertDocument("org_pay", "projects", { id: "project_pay", data: { title: "Oak St" } });
     const owner = { orgId: "org_pay", userId: "owner", role: "owner", permissions: {} } as any;
     await assert.rejects(() => sheets.savePaySheet("org_pay", pieceRate, owner), /not available in this organization/, "a pay sheet needs a real assignee");

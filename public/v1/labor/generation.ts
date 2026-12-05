@@ -70,6 +70,13 @@ export async function paySheetForList(orgId: string, list: JsonObject, assignee:
   throw badRequest("labor_generate_sheet_ambiguous", "This assignee has more than one pay sheet that could apply. Choose which to use.");
 }
 
+/** A measured line's quantity in words: what was measured with its waste, and the rounding that made it this. */
+function quantityWords(line: { quantity: number | null; unit: string; waste_percent?: number; exact_quantity?: number }) {
+  const exact = line.exact_quantity ?? Number(line.quantity), unit = line.unit ? ` ${line.unit}` : "";
+  const waste = line.waste_percent ? ` with ${Math.round(line.waste_percent * 100) / 100}% waste` : "";
+  return `${Math.round(exact * 100) / 100}${unit}${waste}${line.exact_quantity !== undefined ? `, rounded to ${line.quantity}${unit}` : ""}`;
+}
+
 /** What generating would write, without writing it: the evaluation and the lines it becomes. Reads only. */
 export async function previewLaborList(orgId: string, input: unknown) {
   const parsed = generateInputSchema.parse(input);
@@ -110,7 +117,9 @@ export async function previewLaborList(orgId: string, input: unknown) {
       // The list multiplies quantity by unit price; the line total is stated too so rounding never moves it.
       projected_unit_price: quantity ? total / quantity : total, projected_total: total,
       ...(line.structure_id ? { structure_id: line.structure_id, structure_name: line.structure_name } : {}),
-      metadata: stamp({ pay_entry_id: line.entry_id, compensation_kind: line.kind === "hourly" || line.kind === "cost_rate" ? line.kind : "piece_rate", ...(line.kind === "cost_rate" ? { projection_only: true } : {}), ...(line.estimated ? { quantity_estimated: true, estimated_quantity: quantity } : {}), ...cover(line) })
+      // How a measured quantity came to be what it is: "14.04 sq with 10% waste, rounded".
+      ...(line.waste_percent || line.exact_quantity !== undefined ? { description: quantityWords(line) } : {}),
+      metadata: stamp({ pay_entry_id: line.entry_id, compensation_kind: line.kind === "hourly" || line.kind === "cost_rate" ? line.kind : "piece_rate", ...(line.kind === "cost_rate" ? { projection_only: true } : {}), ...(line.estimated ? { quantity_estimated: true, estimated_quantity: quantity } : {}), ...(line.waste_percent ? { waste_percent: line.waste_percent } : {}), ...(line.exact_quantity !== undefined ? { exact_quantity: line.exact_quantity } : {}), ...cover(line) })
     });
   });
   // A typed line that has no quantity yet is on the list at its rate, waiting for the number. Nothing is asked up front.

@@ -4,6 +4,7 @@ import { listDocuments, upsertDocument, type JsonObject } from "../platform/stor
 import { listMeasurementDefinitions, listMeasurementPartitions, listMeasurementSchemas, measurementAmounts, measurementBase, measurementWhole } from "../platform/publication/measurement-schemas.js";
 import { workItem, workItemMeasure, workItemsForSchemas } from "../platform/publication/work-items.js";
 import { assigneeSchema, requireActor, requireAssignee, type Actor } from "./assignees.js";
+import { laborWasteSchema, quantityRoundingSchema, roundQuantity, type LaborQuantities } from "./quantities.js";
 
 /**
  * A pay sheet is how one assignee (a person, a group of users or an outside company) is paid, written as data that can be evaluated.
@@ -43,7 +44,12 @@ const inputSchema = z.object({
   ]),
   /** A required input that is missing leaves its lines unresolved. An optional one falls back to `default`, or to nothing. */
   required: z.boolean().default(true),
-  default: amount.optional()
+  default: amount.optional(),
+  /**
+   * The waste added to this measurement, instead of the organization's (labor/quantities.ts): `roof` is the roof's own,
+   * a number a fixed allowance, 0 none. Left out, roof squares take the organization's waste and nothing else takes any.
+   */
+  waste: laborWasteSchema.optional()
 }).strict();
 const entrySchema = z.object({
   id: id.optional(),
@@ -61,6 +67,8 @@ const entrySchema = z.object({
   minimum_cents: cents.optional(),
   /** Charge this entry only when the named input is above zero. */
   when: name.optional(),
+  /** How a quantity read from the measurements rounds, instead of the organization's (labor/quantities.ts). */
+  rounding: quantityRoundingSchema.optional(),
   /** The work items and functions this entry pays for. An entry that covers none is always charged. */
   covers: z.array(workItemId).max(50).default([]),
   /**
@@ -118,6 +126,7 @@ export const paySheetInputSchema = z.object({
   const known = new Set(listMeasurementDefinitions().map((definition) => definition.id));
   sheet.inputs.forEach((input, index) => {
     if (input.source.kind === "material" && !!input.source.item_id === !!input.source.item_type) issue(`Input ${input.name} names one price book item or one item type.`, ["inputs", index, "source"]);
+    if (input.waste !== undefined && input.source.kind !== "measurement") issue(`Input ${input.name} adds waste, which only a measurement has.`, ["inputs", index, "waste"]);
     if (input.source.kind !== "measurement") return;
     const at = ["inputs", index, "source", "definition"];
     if (!known.has(input.source.definition)) issue(`${input.source.definition} is not in the measurement dictionary.`, at);
@@ -219,8 +228,13 @@ export type PayContext = {
   scope?: string[];
   /** Why something could not be read, by source kind. An input of that kind is then missing whatever its default says. */
   unavailable?: Partial<Record<PaySheetInput["source"]["kind"], string>>;
+  /**
+   * The organization's waste and rounding for work orders, and this roof's waste (the report's, else the
+   * organization's), as projectPayContext reads them. Left out, measurements are read exactly as recorded.
+   */
+  quantities?: LaborQuantities & { roof_waste_percent: number | null; roof_waste_source?: "report" | "organization" };
 };
-type Resolved = { value: number | null; structures: { id: string; name: string; value: number }[]; missing: boolean; reason: string };
+type Resolved = { value: number | null; structures: { id: string; name: string; value: number }[]; missing: boolean; reason: string; waste_percent?: number };
 const finite = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
 /** Hours estimated for the work in scope, from the sheet's hours for each item. Null when any of it cannot be sized yet. */
@@ -235,6 +249,18 @@ export function estimateWorkHours(sheet: Pick<PaySheet, "work">, context: Pick<P
   }
   const hours = waiting.length || !basis.length ? null : Math.round(basis.reduce((sum, row) => sum + row.quantity * row.hours_per_unit, 0) * 4) / 4;
   return { hours, basis, waiting };
+}
+/**
+ * The waste a measurement input adds, in percent: its own setting, else the organization's for anything measured in
+ * roof squares (the whole roof or a part of it, such as steep squares). `roof` is the roof's waste for this job, or none
+ * when it could not be worked out.
+ */
+export function inputWastePercent(input: Pick<PaySheetInput, "source" | "waste">, context: Pick<PayContext, "quantities">) {
+  if (input.source.kind !== "measurement") return 0;
+  const definition = input.source.definition;
+  const setting = input.waste ?? (listMeasurementDefinitions().find((entry) => entry.id === definition)?.unit === "roofing_square" ? context.quantities?.waste : undefined);
+  if (setting === undefined) return 0;
+  return setting === "roof" ? context.quantities?.roof_waste_percent ?? 0 : setting;
 }
 /** The dictionary measurements an input reads: its definition, and the parts of the same partition added to it. */
 export function measurementsRead(source: { definition: string; also?: string[] }) { return [source.definition, ...(source.also || [])]; }
@@ -274,6 +300,14 @@ function resolveInput(input: PaySheetInput, context: PayContext, sheet?: Pick<Pa
     const everyStructure = amounts.structures.length > 1 && amounts.structures.length === amounts.structure_count;
     const sum = amounts.structures.reduce((total, structure) => total + structure.value, 0);
     if (source.per_structure && everyStructure && (amounts.recorded_total === null || Math.abs(sum - amounts.recorded_total) <= Math.max(0.01, Math.abs(amounts.recorded_total) * 0.001))) structures = amounts.structures;
+    // Waste is added once, to what was measured: the input's own, else the organization's on roof squares.
+    const waste = inputWastePercent(input, context);
+    if (waste > 0 && value !== null) {
+      const factor = 1 + waste / 100;
+      value *= factor;
+      structures = structures.map((structure) => ({ ...structure, value: structure.value * factor }));
+      return { value, structures, missing: false, reason, waste_percent: waste };
+    }
   } else if (source.kind === "material") {
     const matching = (context.materials || []).filter((line) => (source.item_id ? line.item_id === source.item_id : line.item_type.toLowerCase() === source.item_type!.toLowerCase()));
     const units = [...new Set(matching.map((line) => line.unit.trim().toLowerCase()))];
@@ -300,11 +334,15 @@ export function resolvePaySheetInputs(sheet: Pick<PaySheet, "inputs" | "work">, 
     const typed = finite(context.manual?.[input.name]) !== null && (input.source.kind === "manual" || input.source.kind === "work_hours");
     const recorded = resolveInput({ ...input, required: true, default: undefined }, context, sheet);
     const from = resolved.missing ? "missing" : typed ? "typed" : input.source.kind === "work_hours" ? "estimated" : recorded.missing ? "default" : "job";
-    return { name: input.name, label: input.label || input.name, required: input.required, source: input.source, value: resolved.value, structures: resolved.structures, missing: resolved.missing, from, reason: resolved.missing ? resolved.reason : "" };
+    return { name: input.name, label: input.label || input.name, required: input.required, source: input.source, value: resolved.value, structures: resolved.structures, missing: resolved.missing, from, reason: resolved.missing ? resolved.reason : "", ...(resolved.waste_percent ? { waste_percent: resolved.waste_percent } : {}) };
   });
 }
 
-export type PayLine = { entry_id: string; label: string; kind: string; quantity: number | null; unit: string; rate_cents: number; total_cents: number | null; structure_id?: string; structure_name?: string; covers?: string[]; adjusts?: string[]; covers_outside?: string[]; estimated?: boolean };
+/**
+ * `waste_percent`: the waste its quantity includes. `exact_quantity`: what it came to before rounding, when the rounding
+ * changed it.
+ */
+export type PayLine = { entry_id: string; label: string; kind: string; quantity: number | null; unit: string; rate_cents: number; total_cents: number | null; structure_id?: string; structure_name?: string; covers?: string[]; adjusts?: string[]; covers_outside?: string[]; estimated?: boolean; waste_percent?: number; exact_quantity?: number };
 /**
  * Prices one job on one sheet. A line whose required input is missing comes back unresolved, never as zero, and the
  * result says which inputs are missing. An optional input that is absent contributes nothing.
@@ -343,11 +381,18 @@ export function evaluatePaySheet(sheet: PaySheet, context: PayContext) {
       unresolved.push({ entry_id: entryId, label: entry.label, input: entry.input || "", reason: resolved ? resolved.reason : "Enter the hours for this job." });
       return;
     }
-    const multiplier = entry.multiplier ?? 1, price = (quantity: number) => Math.round(quantity * multiplier * entry.rate_cents);
+    const multiplier = entry.multiplier ?? 1;
+    // A piece rate on a measurement is paid on the quantity as rounded (the entry's rounding, else the organization's):
+    // a whole square by default. A number typed for the job, a material count or a field is paid as it is.
+    const rounding = entry.kind === "piece_rate" && resolved.input.source.kind === "measurement" ? entry.rounding ?? context.quantities?.rounding : undefined;
+    const priced = (value: number) => {
+      const exact = value * multiplier, quantity = roundQuantity(exact, rounding);
+      return { quantity, total_cents: Math.round(quantity * entry.rate_cents), ...(resolved.waste_percent ? { waste_percent: resolved.waste_percent } : {}), ...(quantity !== exact ? { exact_quantity: Math.round(exact * 1e4) / 1e4 } : {}) };
+    };
     const before = lines.length;
     if (entry.kind === "flat") lines.push({ entry_id: entryId, label: entry.label, kind: entry.kind, quantity: 1, unit, rate_cents: entry.rate_cents, total_cents: entry.rate_cents });
-    else if (resolved.structures.length) { for (const structure of resolved.structures) if (structure.value * multiplier > 0) lines.push({ entry_id: entryId, label: entry.label, kind: entry.kind, quantity: structure.value * multiplier, unit, rate_cents: entry.rate_cents, total_cents: price(structure.value), structure_id: structure.id, structure_name: structure.name }); }
-    else if (Number(resolved.value) * multiplier > 0) lines.push({ entry_id: entryId, label: entry.label, kind: entry.kind, quantity: Number(resolved.value) * multiplier, unit, rate_cents: entry.rate_cents, total_cents: price(Number(resolved.value)) });
+    else if (resolved.structures.length) { for (const structure of resolved.structures) if (structure.value * multiplier > 0) lines.push({ entry_id: entryId, label: entry.label, kind: entry.kind, unit, rate_cents: entry.rate_cents, ...priced(structure.value), structure_id: structure.id, structure_name: structure.name }); }
+    else if (Number(resolved.value) * multiplier > 0) lines.push({ entry_id: entryId, label: entry.label, kind: entry.kind, unit, rate_cents: entry.rate_cents, ...priced(Number(resolved.value)) });
     // A minimum is for the entry as a whole, however many structures it was priced across.
     const earned = lines.slice(before).reduce((sum, line) => sum + (line.total_cents || 0), 0);
     if (lines.length > before && entry.minimum_cents && earned < entry.minimum_cents) lines.push({ entry_id: entryId, label: `${entry.label} (minimum)`, kind: "minimum", quantity: 1, unit: "job", rate_cents: entry.minimum_cents - earned, total_cents: entry.minimum_cents - earned });
