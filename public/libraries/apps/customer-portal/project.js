@@ -187,7 +187,7 @@
          keeps its width, so the body's breakpoints are on the scroll, 36px (its padding) under the panel's. */
       .cpo-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:2px 18px 18px;container:cpo-body / inline-size}
       .cpo-title{display:flex;align-items:center;gap:11px;min-width:0}
-      .cpo-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:15px}
+      .cpo-title>i{width:36px;height:36px;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:15px}
       .cpo-title strong{font-size:18px;line-height:1.15;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .cpo-sync{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:999px;background:#fff;border:1px solid #eaecf0;color:#667085;font-size:11px;font-weight:900;opacity:0;transform:translateY(-3px);transition:opacity .2s ease,transform .2s ease;pointer-events:none}
       .cpo-sync.is-on{opacity:1;transform:none}
