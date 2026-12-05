@@ -90,7 +90,17 @@ export const followUpConfigurationSchema = jsonObjectSchema.extend({
 export const workConfigurationSchema = jsonObjectSchema.extend({
   schema_version: z.number().int().positive().default(WORK_SCHEMA_VERSION),
   terminology: workTerminologySchema.default({ phase: "Phase", stage: "Stage", task: "To-do", board: "Board" }),
-  follow_ups: followUpConfigurationSchema
+  follow_ups: followUpConfigurationSchema,
+  // Moving a project to a stage by hand starts that stage as the pipeline reaching it does (work/service.ts,
+  // moveWorkflowToStage). Off: the move is only shown, and nothing of the stage runs.
+  // A stage starts only if the project is still there `settle_seconds` after the move (in, out and back in starts
+  // it once; a move undone in time starts nothing). A stage re-entered does not repeat what it already ran for
+  // that project within `no_repeat_hours`.
+  stage_moves: z.object({
+    start_automations: z.boolean().default(true),
+    settle_seconds: z.number().min(0).max(86_400).default(60),
+    no_repeat_hours: z.number().min(0).max(8_760).default(24)
+  }).passthrough().default({ start_automations: true, settle_seconds: 60, no_repeat_hours: 24 })
 }).passthrough();
 
 export const workNodeDefinitionSchema: z.ZodType<any> = z.lazy(() => jsonObjectSchema.extend({

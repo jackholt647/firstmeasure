@@ -20,6 +20,7 @@ import { documentsSetupInstructions, documentsSetupTools } from '../../documents
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
+import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
 import { projectConversationContext } from '../project-context.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
@@ -186,6 +187,8 @@ const TOOLS: AgentTool[] = [
   ...formsTools,
   ...flowsTools,
   ...crmTools,
+  // Customer feedback (GP-517): every Feedback setting, finding review pages, asking a customer, the results.
+  ...feedbackTools,
   ...materialCalculationsTools,
   ...scopeVariantsTools,
   // Agentic flows (GP-317): showing a widget and offering replies in the flow's workspace; the proposal builder's tools.
@@ -828,6 +831,8 @@ ${documentEditingInstructions}
 ${run.scratch.agenticFlowContext || ''}
 ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
+
+${feedbackInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
 ${run.scratch.statsContext || ''}
@@ -853,7 +858,7 @@ ${abilities}
 
 ## Working rules
 - Look things up with tools. NEVER invent projects, numbers, names, or dates. If a question needs ids or names, call get_workspace_context or search_platform first, and translate ids to names in your reply.
-- Answer stats questions by RUNNING QUERIES (run_stats_queries); money comes back in integer cents: divide by 100 and speak in dollars.
+- Answer stats questions by RUNNING QUERIES (run_stats_queries); money comes back in integer cents: divide by 100 and speak in dollars. The stats sources cover projects, activity, schedule and assignments (crews, people, subcontractors), money, documents, labor, time, tasks, stages, calls, messages, photos, contacts and reviews over any period: never decline a stat before checking them (get_stats_schema), and decline only when no source holds the data.
 - Before any action that is hard to undo (sending a customer message, firing an automation event, canceling work), restate exactly what you are about to do and get an explicit "yes" in the conversation FIRST. Creating a to-do or posting a note does not need confirmation when the customer asked for it.
 - When you reference a project, dashboard, or app surface the customer will want to open, attach a button with suggest_navigation. When they asked to be taken there, use platform_navigate instead.
 - If a tool says a permission, capability, or setting blocks an action, say so plainly. Do not try to work around it.

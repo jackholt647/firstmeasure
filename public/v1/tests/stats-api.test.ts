@@ -327,6 +327,83 @@ test("views seed from presets, validate widgets, and support CRUD", async () => 
   assert.ok(!afterDelete.views.some((view: any) => view.id === viewId));
 });
 
+// GP-538: the warehouse mirrors schedule events and who was on them (crews, people, subcontractors), payments and
+// documents, finds projects written without a work event, counts its own rows, and the views take any period and the
+// new widget types.
+test("stats warehouse answers crew leaderboards on a rolling period from schedule events, and counts its real projects", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  await seedOrganization(orgId);
+  const { upsertDocument, readDocument } = await import("../platform/storage.js");
+  const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString();
+  const event = (id: string, offset: number, refs: Array<Record<string, unknown>>) => ({ id, title: id, type_id: "project_work", status: "completed", start_at: day(offset), end_at: new Date(Date.parse(day(offset)) + 4 * 3_600_000).toISOString(), resource_refs: refs });
+  const alpha = { kind: "resource_group", id: "crew_alpha", name: "Alpha Crew", role: "crew" };
+  const beta = { kind: "resource_group", id: "crew_beta", name: "Beta Crew", role: "crew" };
+  const gutters = { kind: "organization_connection", id: "sub_gutters", name: "Keystone Gutters", role: "crew" };
+  for (const [projectId, events] of [
+    ["proj_a", [event("ev_a1", 3, [alpha, gutters]), event("ev_a2", 30, [beta])]],
+    ["proj_b", [event("ev_b1", 5, [alpha])]],
+    ["proj_c", [event("ev_c1", 10, [beta])]]
+  ] as const) {
+    const current = await readDocument(orgId, "projects", projectId);
+    await upsertDocument(orgId, "projects", { id: projectId, data: { ...(current.data as object), address: "1438 Marlowe Ave, Cincinnati, OH 45224, USA", events } }, { replace: true });
+  }
+  // A project written with no work event (an import, demo data) is still found.
+  await upsertDocument(orgId, "projects", { id: "proj_quiet", data: { title: "proj_quiet", source: "import" } });
+  await upsertDocument(orgId, "payment_transactions", { data: { project_id: "proj_b", amount_cents: 120_000, direction: "inbound", status: "settled", kind: "customer_payment", received_at: day(2), method: { type: "card" } } });
+  await upsertDocument(orgId, "documents", { data: { project_id: "proj_a", document_type: "proposal", status: "completed", title: "Proposal", params: { amount_cents: 500_000 }, delivery: { sent_at: day(6), signed_at: day(4), send_count: 1 } } });
+
+  const synced = await client.request("POST", `/v1/stats/organizations/${orgId}/sync`);
+  assert.equal(synced.sync.project_count, 7, "the warehouse's own count, not what the first backfill saw");
+  const { readRecordState } = await import("../stats/storage.js");
+  const errors = [...(await readRecordState(orgId)).entries()].filter(([, state]) => String(state.error || "")).map(([kind, state]) => `${kind}: ${state.error}`);
+  assert.deepEqual(errors, [], "every record adapter reads its store");
+
+  const result = await client.request("POST", `/v1/stats/organizations/${orgId}/query`, { queries: {
+    crews: { source: "assignments", agg: "count_distinct", measure: "project_id", group_by: "assignee_id", filters: [{ field: "assignee_kind", op: "eq", value: "group" }], time: { preset: "last_17_days" } },
+    subs: { source: "assignments", agg: "sum", measure: "hours", group_by: "assignee_id", filters: [{ field: "assignee_kind", op: "eq", value: "company" }], time: { preset: "last_30_days" } },
+    cash: { source: "payments", agg: "sum", measure: "net_amount_cents", time: { preset: "last_7_days" } },
+    signed: { source: "documents", agg: "avg", measure: "days_to_sign", time: { preset: "last_30_days" } },
+    cities: { source: "projects", agg: "count", group_by: "city", filters: [{ field: "city", op: "is_set" }] }
+  } });
+  const rows = (key: string) => result.results[key].rows;
+  assert.deepEqual(rows("crews").map((row: any) => [row.group_label, row.value]), [["Alpha Crew", 2], ["Beta Crew", 1]]);
+  assert.deepEqual(rows("subs").map((row: any) => [row.group_label, row.value]), [["Keystone Gutters", 4]]);
+  assert.equal(rows("cash")[0].value, 620_000, "the seed's 5000.00 and this 1200.00");
+  assert.ok(Math.abs(rows("signed")[0].value - 2) < 0.01);
+  assert.deepEqual(rows("cities").map((row: any) => [row.group, row.value]), [["Cincinnati", 3]]);
+
+  const schema = await client.request("GET", `/v1/stats/organizations/${orgId}/schema`);
+  assert.ok(schema.schema.data_sources.includes("assignments"));
+  assert.ok(schema.schema.assignees.some((entry: any) => entry.name === "Alpha Crew" && entry.kind === "group"));
+  assert.ok(schema.schema.fields.records.some((source: any) => source.source === "schedule"));
+  assert.equal(schema.schema.coverage.projects.count, 7);
+
+  // "Make a new view with a leaderboard of the crews on a rolling 17-day basis": a new view, a new widget, saved.
+  const view = await client.request("POST", `/v1/stats/organizations/${orgId}/views`, {
+    title: "Friends Fun Time",
+    definition: { title: "Friends Fun Time", widgets: [
+      { id: "crews", type: "leaderboard", title: "Projects per crew", time_preset: "last_17_days", metric: { source: "assignments", agg: "count_distinct", measure: "project_id", group_by: "assignee_id", filters: [{ field: "assignee_kind", op: "eq", value: "group" }] } },
+      { id: "busy", type: "heatmap", title: "Crew hours by weekday", format: "hours", metric: { source: "assignments", agg: "sum", measure: "hours", group_by: "assignee_id", split_by: "starts_at:day_of_week", time: { field: "starts_at" } } },
+      { id: "goal", type: "progress", title: "Cash this month", format: "money", goal: 1_000_000, metric: { source: "payments", agg: "sum", measure: "net_amount_cents", time: { field: "received_at" } } }
+    ] }
+  });
+  assert.equal(view.view.definition.widgets[0].time_preset, "last_17_days");
+  const { statsVisualization } = await import("../stats/assistant.js");
+  const heat = statsVisualization({ widget: view.view.definition.widgets[1], data: { Hours: [{ group: "crew_alpha", group_label: "Alpha Crew", split: "3", split_label: "Wednesday", value: 4 }] } }) as any;
+  assert.deepEqual(heat.columns, ["", "Wednesday"]);
+  assert.deepEqual(heat.rows, [["Alpha Crew", 4]]);
+  // "Show the math on hover": detail metrics are in the hover card and tables, never drawn as bars.
+  const detailWidget = { type: "bar", title: "Sold per lead", format: "money", metrics: [{ key: "Per lead", spec: {} }, { key: "Sold", role: "detail", spec: {} }, { key: "Leads", role: "detail", format: "number", spec: {} }] };
+  const detailData = { "Per lead": [{ group: "a", group_label: "Ann", value: 50_000 }], Sold: [{ group: "a", group_label: "Ann", value: 200_000 }], Leads: [{ group: "a", group_label: "Ann", value: 4 }] };
+  const bars = statsVisualization({ widget: detailWidget, data: detailData }) as any;
+  assert.deepEqual(bars.series.map((entry: any) => [entry.name, entry.values]), [["Per lead", [500]]]);
+  const table = statsVisualization({ widget: { ...detailWidget, type: "table" }, data: detailData }) as any;
+  assert.deepEqual(table.rows, [["Ann", 500, 2000, 4]]);
+  const badRole = await client.raw("POST", `/v1/stats/organizations/${orgId}/views`, { title: "Bad", definition: { title: "Bad", widgets: [{ ...detailWidget, id: "x", metrics: [{ key: "a", role: "hidden", spec: { agg: "count" } }] }] } });
+  assert.equal(badRole.statusCode, 400);
+});
+
 // Scripts globalThis.fetch to return a queue of OpenAI Responses payloads.
 function mockOpenAI(script: Array<Record<string, unknown>>) {
   const original = globalThis.fetch;
@@ -455,7 +532,7 @@ test("stats is part of the global assistant: the Stats tab conversation renders 
   const mock = mockOpenAI([
     { output: [functionCall("render_widget", { widget: JSON.stringify(widget) }, "call_1")] },
     { output: [functionCall("add_widget_to_view", { widget: JSON.stringify(widget) }, "call_2")] },
-    { output: [functionCall("report_result", { status: "success", summary: "Added." }, "call_3")] },
+    { output: [functionCall("report_result", { status: "success", summary: "Added.", suggested_replies: ["Add it to the Sales dashboard", " "] }, "call_3")] },
     { output: [messageOutput("You sold 2 jobs this month. I added it to your dashboard.")] }
   ]);
   try {
@@ -471,6 +548,8 @@ test("stats is part of the global assistant: the Stats tab conversation renders 
     assert.equal(chart.metrics[0].value, 2);
     assert.equal(chart.stats_widget.widget.type, "kpi");
     assert.equal(chart.stats_widget.data["Jobs sold this month"][0].value, 2);
+    // The agent's replies for its closing offer are the message's suggested replies (GP-538).
+    assert.deepEqual(result.assistant_message.data.suggested_replies, ["Add it to the Sales dashboard"]);
 
     const tools = (mock.calls[0] as any).tools.map((tool: any) => tool.name);
     for (const name of ["get_stats_schema", "render_widget", "list_views", "read_view", "save_view", "add_widget_to_view", "set_widget_period", "create_view_from_preset", "delete_view", "run_stats_queries"]) {

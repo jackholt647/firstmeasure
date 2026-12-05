@@ -146,9 +146,11 @@ const widgetRef = z.object({
    * invoice; send, its email or download, which makes the Finances invoice). `payments_setup` (GP-394): Forward's hosted
    * merchant application, embedded; the person says they submitted it when its finishing page returns. `document`
    * (GP-395): one step of the workflow of the document the flow is about (`config.step`), the form in the conversation,
-   * each change saved on the draft (a change order's or a completion certificate's).
+   * each change saved on the draft (a change order's or a completion certificate's). `feedback` (GP-517): the agentic
+   * feedback setup's widgets (`config.section`: review_pages, the company's review pages it found; summary, Feedback as it
+   * stands), libraries/flows/agentic-feedback-widgets.js.
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */

@@ -124,17 +124,40 @@
   if(!global.FirstMatePickerWidgets)await load('pickers.js?v=20261012-photo-picker-layer-v3');const card=shell(root,config.prompt||'Choose a GIF');const picker=global.FirstMatePickerWidgets.createGifPickerButton({orgId:(reference.target||context.target).organizationId,onSelect:item=>{const url=item.url||item.src;if(url&&url.length<=512)notifySelection({value:url},{confirmed:true,label:'GIF'});}});card.append(picker);return {destroy(){picker.destroy();root.replaceChildren();}};
  });
  // Any object producer can opt in with type + target attributes. Hosts do not switch on object kind.
- let hover,owner,handle,generation=0,closeTimer;
+ // GP-545: the box opens at once at full size (a still skeleton) with one ~0.5 s animation while the widget loads hidden
+ // inside it; the drawn card then fades in over the skeleton, and any difference in height is clipped open or shut
+ // (transform, opacity and clip-path only: no layout per frame). Heights are remembered per type so the next open fits.
+ if(!document.getElementById('fm-summary-hover-styles')){const style=document.createElement('style');style.id='fm-summary-hover-styles';style.textContent=`
+  .fm-summary-hover-skeleton{box-sizing:border-box;display:grid;align-content:start;gap:10px;padding:16px;background:var(--card,#fff);border:1px solid var(--border,#e4e7ec);border-radius:14px}
+  .fm-summary-hover-skeleton>i{display:block;height:12px;width:80%;border-radius:6px;background:#eef1f5}
+  .fm-summary-hover-skeleton>i:first-child{height:16px;width:62%}.fm-summary-hover-skeleton>.is-box{height:84px;width:auto;margin-top:6px;border-radius:10px;background:#f5f7fa;border:1px solid #edf0f4}
+  .fm-summary-hover-skeleton>.is-avatar{width:80px;height:80px;border-radius:12px}
+  .fm-summary-hover-content{position:absolute;top:0;left:0;right:0;visibility:hidden;pointer-events:none}
+ `;document.head.append(style);}
+ let hover,owner,handle,generation=0,closeTimer;const hoverHeights=new Map(),hoverEase='cubic-bezier(.2,.8,.2,1)';
+ const reducedMotion=()=>global.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
  function close(){clearTimeout(closeTimer);generation++;handle?.destroy();handle=null;hover?.remove();hover=null;owner=null;}
  function scheduleClose(){clearTimeout(closeTimer);closeTimer=setTimeout(close,250);}
+ function hoverSkeleton(projectPreview,height){const skeleton=element('div');skeleton.className='fm-summary-hover-skeleton';skeleton.setAttribute('aria-hidden','true');skeleton.style.height=height+'px';const bar=name=>{const el=element('i');if(name)el.className=name;skeleton.append(el);};if(projectPreview){bar();bar();bar('is-box');}else{bar('is-avatar');bar();bar();}return skeleton;}
+ // Swap the skeleton for the drawn card; the box keeps the skeleton's height while a clip closes or opens it to the card's.
+ function revealHover(box,skeleton,layer,type){const from=box.offsetHeight;skeleton.remove();layer.classList.remove('fm-summary-hover-content');box.style.overflow='auto';box.removeAttribute('aria-busy');const to=box.offsetHeight;hoverHeights.set(type,layer.offsetHeight);
+  if(reducedMotion())return;layer.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});if(Math.abs(to-from)<2)return;
+  const edge=bottom=>`inset(-48px -48px ${bottom}px -48px round 14px)`;
+  if(to>from){box.animate([{clipPath:edge(to-from)},{clipPath:edge(-48)}],{duration:280,easing:hoverEase});return;}
+  box.style.minHeight=from+'px';box.animate([{clipPath:edge(-48)},{clipPath:edge(from-to)}],{duration:280,easing:hoverEase}).finished.then(()=>{box.style.minHeight='';},()=>{});}
  async function show(target){if(owner===target)return;close();owner=target;const current=++generation;try{
   const organizationId=global.__APP?.userOrgId;if(!organizationId)return;
-  const ref=target.dataset.fmSummaryTarget?JSON.parse(target.dataset.fmSummaryTarget):{scope:'project',organizationId,projectId:target.dataset.fmSummaryProject};
-  const result=await global.PlatformAPI.publication.resolveWidget(organizationId,{type:target.dataset.fmSummaryType,surface:'hover',target:ref});
-  if(current!==generation||result.status!=='ready')return;
-  const projectPreview=target.dataset.fmSummaryType==='summary.project',width=projectPreview?420:340;
-  hover=element('div');hover.setAttribute('role',projectPreview?'group':'tooltip');if(projectPreview)hover.setAttribute('aria-label','Project preview');hover.style.cssText=`position:fixed;z-index:2147483646;width:min(${width}px,calc(100vw - 24px));max-height:75vh;overflow:auto;box-shadow:0 12px 40px #0002;border-radius:14px`;document.body.append(hover);const rect=target.getBoundingClientRect();hover.style.left=Math.max(12,Math.min(rect.left,innerWidth-hover.offsetWidth-12))+'px';hover.style.top=Math.max(12,Math.min(rect.bottom+6,innerHeight-Math.min(projectPreview?420:280,innerHeight*.75)-12))+'px';handle=W.mount(hover,{...result.widget,target:ref},{surface:'hover'});
- }catch{/* A hover cannot grant access or interrupt the feed. */}}
+  const type=target.dataset.fmSummaryType,ref=target.dataset.fmSummaryTarget?JSON.parse(target.dataset.fmSummaryTarget):{scope:'project',organizationId,projectId:target.dataset.fmSummaryProject};
+  const projectPreview=type==='summary.project',width=projectPreview?420:340,height=Math.round(Math.min(hoverHeights.get(type)||(projectPreview?300:186),innerHeight*.75));
+  const box=hover=element('div');box.setAttribute('role',projectPreview?'group':'tooltip');if(projectPreview)box.setAttribute('aria-label','Project preview');box.setAttribute('aria-busy','true');box.style.cssText=`position:fixed;z-index:2147483646;width:min(${width}px,calc(100vw - 24px));max-height:75vh;overflow:hidden;box-shadow:0 12px 40px #0002;border-radius:14px`;
+  const skeleton=hoverSkeleton(projectPreview,height),layer=element('div');layer.className='fm-summary-hover-content';box.append(skeleton,layer);document.body.append(box);
+  const rect=target.getBoundingClientRect(),left=Math.max(12,Math.min(rect.left,innerWidth-box.offsetWidth-12));box.style.left=left+'px';box.style.top=Math.max(12,Math.min(rect.bottom+6,innerHeight-Math.min(projectPreview?420:280,innerHeight*.75)-12))+'px';
+  if(!reducedMotion()){box.style.transformOrigin=`${Math.round(Math.max(0,Math.min(box.offsetWidth,rect.left+rect.width/2-left)))}px 0`;box.animate([{opacity:0,transform:'translateY(-8px) scale(.94)'},{opacity:1,transform:'none'}],{duration:480,easing:hoverEase});}
+  const result=await global.PlatformAPI.publication.resolveWidget(organizationId,{type,surface:'hover',target:ref});
+  if(current!==generation)return;if(result.status!=='ready'){close();return;}
+  handle=W.mount(layer,{...result.widget,target:ref},{surface:'hover'});await handle.ready;
+  if(current===generation)revealHover(box,skeleton,layer,type);
+ }catch{/* A hover cannot grant access or interrupt the feed. */if(current===generation)close();}}
  document.addEventListener('pointerover',event=>{if(hover?.contains(event.target)){clearTimeout(closeTimer);return;}const target=event.target.closest?.('[data-fm-summary-type]');if(target){clearTimeout(closeTimer);show(target);}});
  document.addEventListener('focusin',event=>{const target=event.target.closest?.('[data-fm-summary-type]');if(target)show(target);});
  document.addEventListener('pointerout',event=>{if(owner&&!owner.contains(event.relatedTarget)&&!hover?.contains(event.relatedTarget)&&(owner.contains(event.target)||hover?.contains(event.target)))scheduleClose();});

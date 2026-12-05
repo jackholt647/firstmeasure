@@ -68,7 +68,7 @@ function endedBy(node: JsonObject, plan: JsonObject) {
   const base = { at, actor_user_id: text(last.actor_user_id) };
   if (reason === "external_event:communication.received") return { ...base, reason: "replied", channel: text(object(last.payload).channel) };
   if (reason.startsWith("external_event:")) return { ...base, reason: "event", event: reason.slice("external_event:".length) };
-  if (reason === "parent_finished") return { ...base, reason: "stage_finished" };
+  if (reason === "parent_finished" || reason === "manual_stage_move") return { ...base, reason: "stage_finished" };
   if (text(node.status) === "canceled" && (text(plan.outcome) === "lost" || text(object(plan.metadata).canceled_reason) === "lost")) return { ...base, reason: "lost", detail: text(plan.outcome_reason) };
   if (reason === "template_update") return { ...base, reason: "removed" };
   if (text(node.status) === "canceled") return { ...base, reason: "canceled" };

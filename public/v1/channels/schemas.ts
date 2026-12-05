@@ -83,6 +83,17 @@ export const editMessageSchema = z.object({
   mention_users: z.array(mentionUserSchema).optional()
 });
 
+// GP-543: a Feed comment is edited with everything a comment can hold. `attachment_ids` is the whole list after the
+// edit and `metadata` sets the GIF and audio note (null removes one); left out, each stays as it was.
+export const feedEditMessageSchema = z.object({
+  text: z.string().max(250_000).default(""),
+  content: richContentSchema.optional(),
+  content_schema_version: z.number().int().min(1).max(20).optional(),
+  mention_users: z.array(mentionUserSchema).optional(),
+  attachment_ids: z.array(z.string().trim().min(1)).max(50).optional(),
+  metadata: z.object({ giphy: giphyMessageSchema.nullable().optional(), audio_note: z.record(z.unknown()).nullable().optional() }).strip().default({})
+});
+
 export const messageVisibilitySchema = z.object({
   audience: z.array(audienceGroup).optional(),
   department_ids: z.array(z.string().trim().min(1)).max(200).optional(),

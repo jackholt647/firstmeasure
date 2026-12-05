@@ -57,6 +57,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_control_documents: { copy: "copy", where: "namespace = 'configuration' AND id = :rollout", note: "Only the organization's own rollout audience (platform_rollout_<hash of org>)." },
   platform_registration_locks: { copy: "global", why: "Short locks while an email registers." },
   platform_sql_schemas: { copy: "global", why: "Which store schemas are installed." },
+  org_copy_jobs: { copy: "global", why: "The copier's own plan and status for each copy being made (removed with the copy)." },
+  org_copy_done: { copy: "global", why: "The copier's checkpoints: which chunks of a copy are written (removed with the copy)." },
   firstmeasure_claim_rate_limits: { copy: "global", why: "Claim attempts per login identity; no organization's rows." },
   // Tables left in development databases by retired code: nothing creates or reads them now.
   guided_copy: { copy: "global", why: "Retired development table: guided copy moved into the config library (guided-experiences/dev.ts)." },
@@ -96,6 +98,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   // Contacts, CRM, stats.
   ...group(copy(), ["contacts", "contact_points", "contact_branches", "contact_links", "contact_merges", "contact_duplicates", "crm_views", "crm_view_prefs", "crm_source_spend", "crm_results", "crm_call_lists", "crm_call_list_entries", "crm_call_entry_sources", "stats_projects", "stats_sync_state", "stats_views", "stats_events", "stats_agent_threads", "stats_agent_messages"]),
   stats_query_cache: { copy: "skip", why: WHY.cache },
+  stats_records: { copy: "skip", why: WHY.cache },
+  stats_record_state: { copy: "skip", why: WHY.cache },
 
   // Channels and messages.
   ...group(copy(), ["channels", "channel_members", "messages", "message_revisions", "message_reactions", "message_attachments", "message_translations", "message_mentions", "messages_fts", "saved_items", "channel_read_state", "channel_read_operations", "channel_thread_subscriptions", "channel_attention_items", "channel_scheduled_messages", "channel_message_reminders", "channel_tabs", "channel_resource_folders", "channel_resource_refs", "channel_sidebar_sections", "channel_sidebar_items", "channel_user_preferences", "channel_drafts"]),

@@ -25,13 +25,14 @@ test('Feed comments and posts attach GIFs until explicit submit and retain faile
    const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
    window.Portal={cfg:__APP,util:{escapeHtml,injectCSS:(id,css)=>{const s=document.createElement('style');s.textContent=css;document.head.append(s);}},ui:{showToast(){}},apps:{registerPortalApp:app=>window.feedApp=app},tabs:{renderTabs(){}},appFlags:{has:()=>true,load:async()=>{}},navigation:{read:()=>({}),replace(){}},routeState:{get:()=>({})}};
    window.rootMessage={id:'root',text:'Original post',created_at:new Date().toISOString(),metadata:{feed_post:true,giphy:{id:'fixture',url:'https://media.giphy.com/media/test/giphy.gif',width:200,height:160}},reply_count:0,reactions:[],author:{id:'sam',name:'Sam'}};
-   window.comments=[];window.posts=[];window.replies=[];
+   window.comments=[];window.posts=[];window.replies=[];window.edits=[];
    const thread=()=>({root:rootMessage,replies});
    window.PlatformAPI={users:{list:async()=>({documents:[{id:'sam',name:'Sam'}]})},projects:{list:async()=>({documents:[]})}};
    window.ChannelsAPI={gifs:{config:async()=>({enabled:true,sdk_key:'test'})},mediaFileUrl:()=>'',channels:{list:async()=>({channels:[]})},feed:{
     catalog:async()=>({projects:[],media:[],events:[],users:[{id:'sam',name:'Sam'}],views:['list','posts'],can_comment:true,can_react:true,can_post:true,manual_posts:[rootMessage],departments:[],user_departments:{sam:[]},member_department_ids:[]}),
     authorize:async()=>({sources:[]}),lookup:async()=>thread(),resolve:async()=>thread(),thread:async()=>thread(),
-    comment:async(org,id,body)=>{if(window.failComment){window.failComment=false;throw Error('Failed');}comments.push(body);replies.push({...body,id:'reply'+comments.length,created_at:new Date().toISOString(),author:{id:'sam',name:'Sam'}});rootMessage.reply_count++;return {};},
+    comment:async(org,id,body)=>{if(window.failComment){window.failComment=false;throw Error('Failed');}comments.push(body);replies.push({...body,id:'reply'+comments.length,created_at:new Date().toISOString(),author:{id:'sam',name:'Sam'},can_edit:true});rootMessage.reply_count++;return {};},
+    edit:async(org,id,body)=>{edits.push({id,body});const message=replies.find(reply=>reply.id===id);message.text=body.text;message.edited_at=new Date().toISOString();message.metadata={...message.metadata,giphy:body.metadata.giphy||undefined};return {};},
     createPost:async(org,body)=>{posts.push(body);return {message:{id:'new-post'}};}
    }};
   });
@@ -63,6 +64,21 @@ test('Feed comments and posts attach GIFs until explicit submit and retain faile
   await post.locator('.pf-comment').getByRole('button',{name:'Reply',exact:true}).first().click();await verifyPolishComposer(page,post.locator('[data-comment-editor]'),post.locator('[data-comment-form]'));assert.equal(await page.evaluate(()=>polishCalls.at(-1).reply_to),'reply1');await post.getByRole('button',{name:'Cancel reply'}).click();
   await choose(post.locator('[data-comment-gif]'));assert.equal(await page.evaluate(()=>comments.length),1);
   await post.getByRole('button',{name:'Post comment'}).click();await page.waitForFunction(()=>comments.length===2);assert.equal(await page.evaluate(()=>comments[1].text),'');
+  // GP-543: an edit opens the same comment box (every tool, the comment's GIF) with Cancel and Save edit on the right.
+  const gifOnly=post.locator('.pf-comment').last(),edit=post.locator('.pf-comment-edit');
+  await gifOnly.getByRole('button',{name:'Edit',exact:true}).click();await edit.waitFor();await gifOnly.screenshot({path:fileURLToPath(new URL('../../../output/composer-refinements/feed-comment-edit.png',import.meta.url))});
+  assert.equal(await edit.locator('.pf-compose-tool').count(),await post.locator('[data-comment-form] .pf-compose-tool').count(),'the edit box has every comment tool');
+  assert.equal(await edit.locator('.pf-composer-gif img').count()>0,true,'the comment GIF stays while editing');
+  assert.equal(await edit.locator('.pf-comment-tools').evaluate(n=>{const save=n.querySelector('[data-comment-edit-save]').getBoundingClientRect(),cancel=n.querySelector('[data-comment-edit-cancel]').getBoundingClientRect(),gif=n.querySelector('[data-comment-gif]').getBoundingClientRect(),row=n.getBoundingClientRect();return save.right<=row.right+1 && save.right>row.right-20 && cancel.right<=save.left && gif.right<cancel.left;}),true,'Cancel and Save edit sit on the right');
+  await edit.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await edit.count(),0,'Cancel closes the edit');
+  await gifOnly.getByRole('button',{name:'Edit',exact:true}).click();await edit.locator('[data-comment-editor]').fill('Now with words');
+  await edit.getByRole('button',{name:'Save edit'}).click();await page.waitForFunction(()=>edits.length===1);
+  assert.equal(await page.evaluate(()=>edits[0].body.text),'Now with words');assert.equal(await page.evaluate(()=>edits[0].body.metadata.giphy.id),'draft-gif','saving keeps the GIF');
+  await page.waitForFunction(()=>!document.querySelector('.pf-comment-edit'));assert.equal(await gifOnly.locator('.fm-widget-gif').count(),1);
+  await gifOnly.getByRole('button',{name:'Edit',exact:true}).click();await edit.getByRole('button',{name:'Remove GIF'}).click();
+  await edit.getByRole('button',{name:'Save edit'}).click();await page.waitForFunction(()=>edits.length===2);
+  assert.equal(await page.evaluate(()=>edits[1].body.metadata.giphy),null,'a GIF removed while editing is removed');
+  await page.waitForFunction(()=>!document.querySelector('.pf-comment-edit'));
   await page.locator('[data-feed-compose-open]').click();
   const postEditor=page.locator('[data-feed-compose] [contenteditable]');
   await verifyPolishComposer(page,postEditor,page.locator('[data-feed-compose]'),{screenshot:fileURLToPath(new URL('../../../output/shared-polish/post-modal-polishing.png',import.meta.url))});assert.equal(await page.evaluate(()=>posts.length),0);assert.equal(await page.evaluate(()=>polishCalls.at(-1).kind),'post');

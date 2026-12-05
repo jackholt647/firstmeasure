@@ -1,23 +1,26 @@
 /* public/libraries/apps/project-overview-2/app.js
- * Overview 2 (GP-503, built in GP-506): one of three competing redesigns of the project window's Overview tab.
+ * Overview 2 (GP-503; round two in GP-541): one of the competing redesigns of the project window's Overview tab.
  *
- * A dashboard meant to sit beside the open details tray (contact, address and measurements live there, so nothing
- * here repeats them). From the top:
- *   - Where it stands: each running scope's stages as a track, and the to-dos that are ready now (they open the
- *     project's To Do tray, which owns completing them and their call outcomes).
- *   - The agent strip: asks the project agent a question picked from what this page shows (an unsigned document, a
- *     balance, nothing booked, ...). Every card has its own ask button too. The agent is opened in the window's own
- *     agent tray (fm:project-trays:select) and the question goes through its composer, so it is the same
- *     conversation the person sees.
- *   - One card per project app the organization has: Photos, Schedule, Scope & materials, Money, Documents,
- *     Checklists, Conversations. Each shows its state and the one or two quick actions people take from it; an
- *     action that needs an app's own dialog opens that tab with the dialog (take a payment, book, new document,
- *     email), the camera and checklist items work in place.
+ * Where is this job, at a glance. It sits beside the open details tray (contact, address and measurements live there,
+ * so nothing here repeats them) and shows only what matters at the project's stage:
+ *   - the journey: Lead, Sold, In progress, Done, as four coloured steps with the current one lit, and under it the
+ *     one thing that happens next (an appointment, a proposal waiting to be signed, work to schedule, the crew's next
+ *     day on site, the last payment) with the one button that does it;
+ *   - two or three picture-like tiles chosen by stage (a calendar page, a proposal's state, money, materials and
+ *     checklist rings), each one tap from its tab;
+ *   - the photos, large, once work has started (a small strip before that).
+ * Nothing else: the stage decides which tiles appear and which data is read at all.
  *
- * Data comes from each app's own browser API (no routes of its own). Background updates (realtime, other apps'
- * refresh events, a slow PlatformAttention poll while the tab shows) re-read only the sections they concern and
- * patch the cards with PlatformUI.patchChildren (docs/architecture/incremental-refresh.md). The original Overview
- * (project-map/app.js) and the report order's map are not touched: no #rMap, no Portal.modules.projectMap.
+ * The agent: the journey's sparkle button opens the window's own agent tray (fm:project-trays:select). While the tray
+ * is open the journey offers two or three questions that fit the stage; they go through the tray's composer, so the
+ * person sees the same conversation.
+ *
+ * Quick actions use each app's own dialog or writer (book through the schedule app, take a payment in Money, a new
+ * document in Docs, the camera from Photos). Data comes from each app's browser API; there are no routes of our own.
+ * Background updates (realtime, other apps' refresh events, a slow PlatformAttention poll while the tab shows) re-read
+ * only what they concern and patch the drawn nodes with PlatformUI.patchChildren (docs/architecture/incremental-refresh.md).
+ * The original Overview (project-map/app.js) and the report order's map are not touched: no #rMap, no
+ * Portal.modules.projectMap.
  */
 (function(){
   const runtime = window.FirstMateEmbeddableApps;
@@ -38,6 +41,7 @@
     projectId: '',
     orgId: '',
     active: false,
+    phase: '',
     data: {},
     off: {},
     loading: {},
@@ -48,8 +52,6 @@
     stopRealtime: null,
     agentObserver: null,
     agentOpen: false,
-    busy: new Set(),
-    justChecked: new Map(),
     loadedAt: 0,
     generation: 0
   };
@@ -59,6 +61,7 @@
 
   const clean = (value) => String(value ?? '').trim();
   const array = (value) => (Array.isArray(value) ? value : []);
+  const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   function firstText(...values){
     for (const value of values) { const text = clean(value); if (text) return text; }
@@ -75,36 +78,34 @@
     const date = value instanceof Date ? value : new Date(value);
     return Number.isFinite(date.getTime()) ? date : null;
   }
-  function dayLabel(date){
-    if (!date) return '';
+  function dayDiff(date){
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const that = new Date(date); that.setHours(0, 0, 0, 0);
-    const days = Math.round((that - today) / 86400000);
+    return Math.round((that - today) / 86400000);
+  }
+  function dayLabel(date){
+    if (!date) return '';
+    const days = dayDiff(date);
     if (days === 0) return T('today', 'Today');
     if (days === 1) return T('tomorrow', 'Tomorrow');
     if (days === -1) return T('yesterday', 'Yesterday');
-    const sameYear = that.getFullYear() === today.getFullYear();
+    const sameYear = date.getFullYear() === new Date().getFullYear();
     return new Intl.DateTimeFormat(locale(), sameYear ? { weekday:'short', month:'short', day:'numeric' } : { month:'short', day:'numeric', year:'numeric' }).format(date);
   }
   /** dayLabel for the middle of a sentence ("today", not "Today"). */
   function inlineDay(date){
     const label = dayLabel(date);
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const that = new Date(date); that.setHours(0, 0, 0, 0);
-    return Math.abs(Math.round((that - today) / 86400000)) <= 1 ? label.toLowerCase() : label;
+    return Math.abs(dayDiff(date)) <= 1 ? label.toLowerCase() : label;
   }
   function timeLabel(date){
     return date ? new Intl.DateTimeFormat(locale(), { hour:'numeric', minute:'2-digit' }).format(date) : '';
   }
   function shortDate(value){
     const date = toDate(value);
-    return date ? new Intl.DateTimeFormat(locale(), { month:'short', day:'numeric' }).format(date) : '';
+    if (!date) return '';
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return new Intl.DateTimeFormat(locale(), sameYear ? { month:'short', day:'numeric' } : { month:'short', day:'numeric', year:'numeric' }).format(date);
   }
-  function humanize(value){
-    const text = clean(value).replace(/[_-]+/g, ' ');
-    return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
-  }
-  function plural(count, one, many){ return Number(count) === 1 ? one : many; }
 
   function host(){ return state.host || {}; }
   function project(){
@@ -119,20 +120,119 @@
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Data: each section reads through its app's own API. A section the organization does not have is `off` and its
-  // card is left out.
+  // Where the project is. Read from the project itself (its lifecycle and schedule), so the journey draws at once and
+  // decides which of the other apps are read at all.
 
-  const SECTIONS = ['plans', 'photos', 'events', 'materials', 'money', 'docs', 'checklists', 'comms'];
+  const PHASES = [
+    { id:'lead', icon:'fa-user-plus', color:'#7c3aed', label: () => T('ph_lead', 'Lead') },
+    { id:'sold', icon:'fa-handshake', color:'#2563eb', label: () => T('ph_sold', 'Sold') },
+    { id:'work', icon:'fa-helmet-safety', color:'#ea580c', label: () => T('ph_work', 'In progress') },
+    { id:'done', icon:'fa-flag-checkered', color:'#16a34a', label: () => T('ph_done', 'Done') }
+  ];
+  const LOST_COLOR = '#98a2b3';
+
+  function eventStart(event){
+    try { const date = window.PlatformScheduling?.eventStart?.(event); if (date instanceof Date && Number.isFinite(date.getTime())) return date; } catch (_) {}
+    return toDate(event?.start_at || event?.start || event?.scheduled_at);
+  }
+  function eventEnd(event){ return toDate(event?.end_at || event?.end); }
+  function eventScheduled(event){
+    try { if (typeof window.PlatformScheduling?.eventIsScheduled === 'function') return window.PlatformScheduling.eventIsScheduled(event); } catch (_) {}
+    return !['unscheduled', 'cancelled', 'canceled', 'deleted'].includes(clean(event?.status).toLowerCase()) && !!eventStart(event);
+  }
+  function eventIsAppointment(event){
+    const type = clean(event?.event_type_default_id || event?.event_type_id || event?.type_id || event?.type).toLowerCase();
+    return /appointment|sales|consult|estimate|inspection/.test(type);
+  }
+  function eventIsDelivery(event){
+    const type = clean(event?.event_type_default_id || event?.event_type_id || event?.type_id || event?.type).toLowerCase();
+    return /deliver/.test(type) || /\bdeliver/i.test(clean(event?.title));
+  }
+  function eventWho(event){
+    const users = array(event?.assigned_users).map((user) => firstText(user?.name, user?.email)).filter(Boolean);
+    if (users.length) return users.join(', ');
+    return array(event?.resource_refs)
+      .filter((ref) => ['organization_user', 'resource_group', 'organization_connection'].includes(ref?.kind) && ref.role !== 'operator')
+      .map((ref) => clean(ref.name)).filter(Boolean).join(', ');
+  }
+  function events(){
+    const list = state.data.events || array(project()?.events);
+    return list.filter((event) => event && !clean(event.parent_event_id)).filter(eventScheduled)
+      .map((event) => ({ event, start: eventStart(event), end: eventEnd(event), appointment: eventIsAppointment(event), delivery: eventIsDelivery(event) }))
+      .filter((entry) => entry.start)
+      .sort((a, b) => a.start - b.start);
+  }
+  /** Before the sale every booking is an appointment (a repair's visit is booked as work, but nothing is built yet). */
+  function scheduleFacts(beforeSale = false){
+    const now = Date.now();
+    const all = events();
+    const work = beforeSale ? [] : all.filter((entry) => !entry.appointment && !entry.delivery);
+    const appointments = beforeSale ? all : all.filter((entry) => entry.appointment);
+    const ended = (entry) => (entry.end || entry.start).getTime() < now;
+    const upcomingWork = work.filter((entry) => !ended(entry));
+    return {
+      all,
+      work,
+      appointments,
+      nextAppointment: appointments.find((entry) => !ended(entry)) || null,
+      lastAppointment: appointments.filter(ended).pop() || null,
+      nextWork: upcomingWork[0] || null,
+      workToday: work.find((entry) => entry.start.getTime() <= now && !ended(entry)) || work.find((entry) => !ended(entry) && dayDiff(entry.start) === 0) || null,
+      // The day the crew is first booked, the job is in progress.
+      workStarted: work.some((entry) => entry.start.getTime() <= now || dayDiff(entry.start) === 0),
+      lastWork: work.filter(ended).pop() || null,
+      firstWork: work[0] || null
+    };
+  }
+
+  function scopes(){
+    return array(object(project().work_projection).instances).filter((instance) => !['canceled', 'cancelled'].includes(clean(instance?.status).toLowerCase()));
+  }
+
+  /** The project's phase: lead, sold, work, done or lost, plus the facts the journey prints. */
+  function stage(){
+    const current = project();
+    const life = object(current.lifecycle || object(current.work_projection).lifecycle);
+    const status = clean(life.status).toLowerCase();
+    const running = scopes();
+    const sales = running.filter((scope) => scope.sales === true);
+    const jobs = running.filter((scope) => scope.sales !== true);
+    const soldAt = toDate(life.sold_at || current.won_at);
+    // A job with no sales scope running is past the sale (docs/architecture/opportunities.md: only a new lead or a
+    // sales scope is an opportunity).
+    const sold = !!soldAt || (jobs.length > 0 && !sales.some((entry) => clean(entry.status) === 'active'));
+    const schedule = scheduleFacts(!sold);
+    const scope = (jobs.find((entry) => clean(entry.status) === 'active') || sales.find((entry) => clean(entry.status) === 'active') || running[0] || null);
+    const base = { soldAt, scope, schedule, doneAt: toDate(life.completed_at), closedAt: toDate(life.canceled_at) };
+    if (status === 'lost' || status === 'canceled') return { ...base, phase:'lost', lost: status === 'lost' };
+    if (status === 'completed') return { ...base, phase:'done' };
+    if (!sold) return { ...base, phase:'lead', newLead: life.new_lead === true || !running.length };
+    if (schedule.workStarted) return { ...base, phase:'work' };
+    return { ...base, phase:'sold', scheduled: !!schedule.nextWork };
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Data: each section reads through its app's own API, and only when the stage shows it. A section the organization
+  // does not have is `off` and its tile is left out.
+
+  const SECTIONS = ['plans', 'photos', 'events', 'materials', 'money', 'docs', 'checklists'];
+  const NEEDS = {
+    lead: ['plans', 'photos', 'docs'],
+    sold: ['photos', 'materials', 'money', 'docs'],
+    work: ['photos', 'materials', 'checklists', 'money'],
+    done: ['photos', 'money', 'checklists'],
+    lost: ['photos']
+  };
+  function needed(phase = state.phase){ return NEEDS[phase] || []; }
 
   function sectionEnabled(name){
     const ctx = state.context || {};
-    if (name === 'photos') return ctx.projectPhotosEnabled !== false;
+    if (name === 'photos') return ctx.projectPhotosEnabled !== false && !!(window.PlatformAPI?.media?.list || host().getPhotos);
     if (name === 'events') return ctx.schedulePreviewAvailable !== false;
     if (name === 'materials') return ctx.materialsEnabled === true && !!window.MaterialsAPI?.projects?.list;
     if (name === 'money') return ctx.moneyEnabled === true && !!window.PaymentsAPI?.projects?.summary;
     if (name === 'docs') return ctx.projectDocsEnabled !== false && !!window.DocumentsAPI?.documents?.listForProject;
     if (name === 'checklists') return !!window.CrewAPI?.projects?.checklists;
-    if (name === 'comms') return !!window.CommsAPI?.overview;
     if (name === 'plans') return !!window.PlatformAPI?.work?.plans;
     return true;
   }
@@ -154,50 +254,47 @@
         const result = await window.PlatformAPI.media.list(oid, { project_id: pid }).catch(() => null);
         media = result ? array(result.media) : null;
       }
+      const receipt = window.Portal?.PhotoFeed?.isReceiptMedia;
       const items = (media || fromHost).filter((item) => {
-        const kind = clean(item?.kind || item?.media_type || item?.metadata?.media_type || item?.content_type || item?.mime_type || item?.type).toLowerCase();
-        const tags = array(item?.tags).map((tag) => clean(tag).toLowerCase());
-        if (tags.includes('receipt') || clean(item?.collection) === 'receipts' || item?.receipt) return false;
+        if (!item || typeof item !== 'object') return false;
+        if (item.kind === 'external_image' || item.source === 'google_static_map' || item.is_top_down_thumbnail) return false;
+        if (typeof receipt === 'function' && receipt(item)) return false;
+        const kind = clean(item.kind || item.media_type || item.metadata?.media_type || item.content_type || item.mime_type || item.type).toLowerCase();
+        const tags = array(item.tags).map((tag) => clean(tag).toLowerCase());
+        if (tags.includes('receipt') || clean(item.collection) === 'receipts' || item.receipt) return false;
         return !kind || kind.startsWith('image') || kind.startsWith('video') || kind === 'photo';
       });
       return items.map((item) => {
         const id = firstText(item.media_id, item.id);
         const video = /video/i.test(clean(item.kind || item.media_type || item.metadata?.media_type || item.content_type || item.mime_type));
-        const thumb = firstText(id && window.PlatformAPI?.media?.thumbnailUrl ? window.PlatformAPI.media.thumbnailUrl(oid, id, 320) : '', item.thumb, item.thumbnail_url, item.src, item.url);
-        return { id, thumb, video, at: firstText(item.taken_at, item.metadata?.taken_at, item.uploaded_at, item.created_at), label: firstText(item.label, item.alt, item.name) };
+        const thumb = firstText(id && window.PlatformAPI?.media?.thumbnailUrl ? window.PlatformAPI.media.thumbnailUrl(oid, id, 480) : '', item.thumb, item.thumbnail_url, item.src, item.url);
+        const aerial = /satellite|top_down|static_map/.test(clean(item.metadata?.source || item.source));
+        return { id, thumb, video, aerial, at: firstText(item.taken_at, item.metadata?.taken_at, item.metadata?.uploaded_at, item.uploaded_at, item.created_at), label: firstText(item.metadata?.label, item.label, item.alt, item.name) };
       }).filter((item) => item.thumb)
-        .sort((a, b) => (toDate(b.at)?.getTime() || 0) - (toDate(a.at)?.getTime() || 0));
+        // Real photos first, newest first; the report's top-down satellite image is the fallback picture of the house.
+        .sort((a, b) => (a.aerial - b.aerial) || ((toDate(b.at)?.getTime() || 0) - (toDate(a.at)?.getTime() || 0)));
     },
-    async events(oid, pid, options = {}){
-      let events = array(project()?.events);
-      if (options.fresh && window.PlatformAPI?.projects?.get) {
-        const result = await window.PlatformAPI.projects.get(oid, pid).catch(() => null);
-        if (result?.document?.data) events = array(result.document.data.events);
-      }
-      return events;
+    // The project's own schedule items; a background refresh reads the project again so a booking made elsewhere shows.
+    async events(oid, pid){
+      if (!window.PlatformAPI?.projects?.get) return array(project()?.events);
+      const result = await window.PlatformAPI.projects.get(oid, pid).catch(() => null);
+      return result?.document?.data ? array(result.document.data.events) : array(project()?.events);
     },
     async materials(oid, pid){
       const result = await window.MaterialsAPI.projects.list(oid, pid);
-      return array(result?.material_lists).filter((list) => !clean(list?.archived_at));
+      return array(result?.material_lists).filter((list) => !clean(list?.archived_at) && !list?.archived);
     },
     async money(oid, pid){
-      const [summary, invoices] = await Promise.all([
-        window.PaymentsAPI.projects.summary(oid, pid),
-        window.PaymentsAPI.invoices?.list ? window.PaymentsAPI.invoices.list(oid, pid).catch(() => null) : Promise.resolve(null)
-      ]);
-      return { summary: summary?.summary || {}, invoices: array(invoices?.invoices) };
+      const result = await window.PaymentsAPI.projects.summary(oid, pid);
+      return object(result?.summary);
     },
     async docs(oid, pid){
       const result = await window.DocumentsAPI.documents.listForProject(oid, pid);
-      return array(result?.documents).filter((doc) => !clean(doc?.archived_at) && !clean(doc?.deleted_at));
+      return array(result?.documents).filter((doc) => !clean(doc?.archived_at) && !clean(doc?.deleted_at) && clean(doc?.status).toLowerCase() !== 'archived');
     },
     async checklists(oid, pid){
       const result = await window.CrewAPI.projects.checklists(oid, pid);
       return array(result?.checklists);
-    },
-    async comms(oid, pid){
-      const result = await window.CommsAPI.overview(oid, pid);
-      return result?.overview || {};
     }
   };
 
@@ -208,7 +305,7 @@
       if (!sectionEnabled(name)) { state.off[name] = true; return; }
       if (!options.quiet) state.loading[name] = true;
       try {
-        const value = await loaders[name](oid, pid, options);
+        const value = await loaders[name](oid, pid);
         if (generation !== state.generation) return;
         state.data[name] = value;
         state.off[name] = false;
@@ -225,8 +322,14 @@
     if (options.quiet && generation === state.generation) render();
   }
 
+  /** Reads what the current stage shows and has not been read yet (a stage change brings new tiles). */
+  function loadMissing(){
+    const missing = needed().filter((name) => !(name in state.data) && !state.loading[name] && !state.off[name]);
+    if (missing.length) void load(missing);
+  }
+
   // ---------------------------------------------------------------------------------------------------------------
-  // Derived facts
+  // Derived facts for the tiles
 
   function walk(nodes, visit, parents = []){
     for (const node of array(nodes)) {
@@ -234,398 +337,393 @@
       walk(node.children, visit, [...parents, node]);
     }
   }
-
-  function planStages(plan){
-    const roots = array(plan?.root_nodes);
-    let stages = [];
-    walk(roots, (node) => { if (clean(node.terminology_key) === 'work.stage') stages.push(node); });
-    if (!stages.length) stages = roots.length === 1 ? array(roots[0].children) : roots;
-    return stages.sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
-  }
-
-  const DONE = new Set(['completed', 'skipped']);
-  function planSummary(plan){
-    const stages = planStages(plan);
-    const done = stages.filter((stage) => DONE.has(clean(stage.status))).length;
-    const finished = clean(plan.status) === 'completed' || !!clean(plan.completed_at);
-    const current = finished ? null : (stages.find((stage) => ['active', 'ready'].includes(clean(stage.status))) || stages.find((stage) => !DONE.has(clean(stage.status))) || null);
-    return { plan, stages, done, current, finished, color: firstText(plan.metadata?.board_color, 'var(--primary,#d93025)') };
-  }
-
-  function readyTodos(){
+  function nextTodo(){
     const todos = [];
     for (const plan of array(state.data.plans)) {
-      walk(plan.root_nodes, (node, parents) => {
+      walk(plan.root_nodes, (node) => {
         if (!node.actionable || !['ready', 'active'].includes(clean(node.status))) return;
-        const stage = [...parents].reverse().find((parent) => clean(parent.terminology_key) === 'work.stage');
-        todos.push({ id: node.id, title: clean(node.title), stage: clean(stage?.title), plan: clean(plan.title), due: toDate(node.due_at), color: firstText(plan.metadata?.board_color, 'var(--primary,#d93025)') });
+        todos.push({ id: node.id, title: clean(node.title), due: toDate(node.due_at) });
       });
     }
-    return todos.sort((a, b) => (a.due?.getTime() || Infinity) - (b.due?.getTime() || Infinity));
-  }
-
-  function eventStart(event){
-    try { const date = window.PlatformScheduling?.eventStart?.(event); if (date instanceof Date && Number.isFinite(date.getTime())) return date; } catch (_) {}
-    return toDate(event?.start_at || event?.start || event?.scheduled_at);
-  }
-  function eventEnd(event){ return toDate(event?.end_at || event?.end); }
-  function eventScheduled(event){
-    try { if (typeof window.PlatformScheduling?.eventIsScheduled === 'function') return window.PlatformScheduling.eventIsScheduled(event); } catch (_) {}
-    return !['unscheduled', 'cancelled', 'canceled'].includes(clean(event?.status).toLowerCase()) && !!eventStart(event);
-  }
-  function eventKind(event){
-    const type = clean(event?.event_type_default_id || event?.event_type_id || event?.type_id || event?.type).toLowerCase();
-    if (/appointment|sales|consult|estimate|inspection/.test(type)) return 'appointment';
-    if (/deliver/.test(type)) return 'delivery';
-    return 'work';
-  }
-  function eventAssignee(event){
-    const users = array(event?.assigned_users).map((user) => firstText(user?.name, user?.email)).filter(Boolean);
-    if (users.length) return users.join(', ');
-    return array(event?.resource_refs)
-      .filter((ref) => ['organization_user', 'resource_group', 'organization_connection'].includes(ref?.kind) && ref.role !== 'operator')
-      .map((ref) => clean(ref.name)).filter(Boolean).join(', ');
-  }
-  function scheduleFacts(){
-    const now = Date.now();
-    const events = array(state.data.events).filter((event) => !clean(event?.parent_event_id)).filter(eventScheduled)
-      .map((event) => ({ event, start: eventStart(event), end: eventEnd(event) }))
-      .filter((entry) => entry.start)
-      .sort((a, b) => a.start - b.start);
-    const upcoming = events.filter((entry) => (entry.end || entry.start).getTime() >= now);
-    const past = events.filter((entry) => (entry.end || entry.start).getTime() < now);
-    return { upcoming, last: past[past.length - 1] || null };
+    return todos.filter((todo) => todo.title).sort((a, b) => (a.due?.getTime() || Infinity) - (b.due?.getTime() || Infinity))[0] || null;
   }
 
   function docStatus(doc){
     try { const progress = window.FMDocModel?.documentProgress?.(doc); if (progress) return clean(progress).toLowerCase(); } catch (_) {}
     if (clean(doc?.signed_at)) return 'signed';
-    return clean(doc?.status || 'draft').toLowerCase();
+    return clean(object(doc?.summary).status || doc?.status || 'draft').toLowerCase();
   }
-  const WAITING_DOC = new Set(['sent', 'viewed', 'opened', 'awaiting_signature', 'pending_signature']);
-
-  function checklistFacts(){
-    const lists = array(state.data.checklists).map((list) => {
-      const items = array(list.items).filter((item) => !clean(item?.deleted_at));
-      return { list, items, done: items.filter((item) => item.completed).length };
-    }).filter((entry) => entry.items.length);
-    const open = [];
-    // An item ticked here a moment ago stays in place (done, with Undo) until its undo window closes.
-    for (const entry of lists) for (const item of entry.items) if ((!item.completed || state.justChecked.has(item.id)) && clean(item.item_type || 'check') !== 'rating') open.push({ list: entry.list, item });
-    return { lists, open, total: lists.reduce((sum, entry) => sum + entry.items.length, 0), done: lists.reduce((sum, entry) => sum + entry.done, 0) };
+  const SIGNED_DOC = new Set(['signed', 'accepted', 'completed', 'paid']);
+  const WAITING_DOC = new Set(['sent', 'viewed', 'opened', 'issued', 'open', 'awaiting_signature', 'pending_signature', 'in_progress', 'partially_signed']);
+  const DEAD_DOC = new Set(['declined', 'expired', 'void', 'voided']);
+  /** The document that tells the sale's story: a signed one, else one waiting on the customer, else the newest draft. */
+  function keyDocument(){
+    const docs = array(state.data.docs).slice().sort((a, b) => (toDate(b.updated_at || b.created_at)?.getTime() || 0) - (toDate(a.updated_at || a.created_at)?.getTime() || 0));
+    const withStatus = docs.map((doc) => ({ doc, status: docStatus(doc) }));
+    return withStatus.find((entry) => SIGNED_DOC.has(entry.status))
+      || withStatus.find((entry) => WAITING_DOC.has(entry.status))
+      || withStatus.find((entry) => !DEAD_DOC.has(entry.status))
+      || withStatus[0] || null;
   }
 
   function moneyFacts(){
-    const value = state.data.money;
-    if (!value) return null;
-    const summary = value.summary || {};
+    const summary = state.data.money;
+    if (!summary) return null;
     const total = Number(summary.project_total_cents ?? summary.projected_revenue_cents ?? 0);
     const collected = Number(summary.total_collected_cents || 0);
-    const remaining = Number(summary.total_remaining_cents ?? Math.max(0, total - collected));
+    const remaining = Math.max(0, Number(summary.total_remaining_cents ?? (total - collected)));
     const currency = firstText(summary.currency, summary.expense_summary?.currency, 'USD');
-    const profit = Number(summary.forecast_profit_cents ?? summary.projected_profit_cents ?? 0);
-    const expenses = Number(summary.forecast_expenses_cents ?? summary.projected_expenses_cents ?? 0);
-    const invoices = array(value.invoices).slice().sort((a, b) => (toDate(b.issue_date || b.created_at)?.getTime() || 0) - (toDate(a.issue_date || a.created_at)?.getTime() || 0));
-    const overdue = invoices.filter((invoice) => clean(invoice.status).toLowerCase() === 'overdue');
-    return { total, collected, remaining, currency, profit, expenses, invoices, overdue };
+    return { total, collected, remaining, currency };
   }
 
   function listItemCount(list){ return array(list?.current_items || list?.items).length; }
-  function listStatus(list){
+  function listProgress(list){
     const delivery = clean(list?.delivery_status).toLowerCase();
     const status = clean(list?.status).toLowerCase();
-    if (delivery === 'delivered' || status === 'delivered') return { key:'done', text: T('st_delivered', 'Delivered') };
-    if (status === 'partially_delivered' || delivery === 'partially_delivered') return { key:'progress', text: T('st_partly_delivered', 'Partly delivered') };
-    if (status === 'ordered' || clean(list?.ordered_at)) return { key:'progress', text: T('st_ordered', 'Ordered') };
-    if (clean(list?.schedule_status) === 'scheduled' || clean(list?.schedule_event_id)) return { key:'progress', text: T('st_scheduled', 'Scheduled') };
-    if (clean(list?.resource_type) === 'labor') return { key:'idle', text: list?.assignment && Object.keys(list.assignment).length ? T('st_assigned', 'Assigned') : T('st_not_assigned', 'Not assigned') };
-    return { key:'idle', text: T('st_not_ordered', 'Not ordered') };
+    if (delivery === 'delivered' || status === 'delivered') return 2;
+    if (status === 'ordered' || status === 'partially_delivered' || delivery === 'partially_delivered' || clean(list?.ordered_at)) return 1;
+    return 0;
+  }
+  function materialFacts(){
+    const lists = array(state.data.materials).filter((list) => clean(list.resource_type || 'material') === 'material' && listItemCount(list) > 0);
+    const ordered = lists.filter((list) => listProgress(list) >= 1).length;
+    const delivered = lists.filter((list) => listProgress(list) >= 2).length;
+    return { lists, ordered, delivered };
   }
 
-  // What the agent strip suggests asking, most useful first.
-  function agentSuggestions(){
-    const out = [];
-    const docs = array(state.data.docs);
-    const waiting = docs.find((doc) => WAITING_DOC.has(docStatus(doc)));
-    const moneyNow = moneyFacts();
-    const schedule = scheduleFacts();
-    const todos = readyTodos();
-    const checks = checklistFacts();
-    if (waiting) out.push({ label: T('ask_doc_follow', 'Follow up on “{title}”', { title: firstText(waiting.title, T('the_document', 'the document')) }), prompt: T('ask_doc_follow_prompt', 'The document “{title}” on this project was sent but is not signed yet. Draft a short, friendly follow-up message to the customer about it. Do not send anything.', { title: firstText(waiting.title, T('the_document', 'the document')) }) });
-    if (moneyNow && moneyNow.remaining > 0 && moneyNow.collected > 0) out.push({ label: T('ask_balance', 'Draft a payment reminder'), prompt: T('ask_balance_prompt', 'This project still has {amount} to collect. Draft a polite payment reminder to the customer. Do not send anything.', { amount: money(moneyNow.remaining, moneyNow.currency) }) });
-    if (!state.off.events && !schedule.upcoming.length) out.push({ label: T('ask_book', 'What should be booked next?'), prompt: T('ask_book_prompt', 'Nothing is on the schedule for this project. Based on where the project stands, what should be booked next and when? Suggest it, do not book it.') });
-    if (todos[0]) out.push({ label: T('ask_todo', 'Help with “{title}”', { title: todos[0].title }), prompt: T('ask_todo_prompt', 'Help me with the to-do “{title}” on this project: what does it involve and what do I need to do it?', { title: todos[0].title }) });
-    if (checks.open.length) out.push({ label: T('ask_checklists', 'What’s left on the checklists?'), prompt: T('ask_checklists_prompt', 'Which checklist items on this project are still open, and which matter most right now?') });
-    out.push({ label: T('ask_risks', 'Anything at risk?'), prompt: T('ask_risks_prompt', 'Look over this project (schedule, documents, money, materials, to-dos) and tell me anything that looks late, missing or at risk.') });
-    return out.slice(0, 3);
+  function checklistFacts(){
+    let total = 0, done = 0;
+    for (const list of array(state.data.checklists)) {
+      for (const item of array(list.items)) {
+        if (clean(item?.deleted_at)) continue;
+        total += 1;
+        if (item.completed) done += 1;
+      }
+    }
+    return { total, done };
   }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Rendering. Every block carries data-po2-key so a refresh patches it in place.
 
   function icon(name){ return `<i class="fas ${esc(name)}" aria-hidden="true"></i>`; }
-  function action(act, label, iconName, extra = '', kind = ''){
-    return `<button type="button" class="po2-btn${kind ? ` po2-btn-${kind}` : ''}" data-po2-act="${esc(act)}"${extra}>${iconName ? icon(iconName) : ''}<span>${esc(label)}</span></button>`;
-  }
-  function askButton(topic, label){
-    return `<button type="button" class="po2-ask" data-po2-act="ask-card" data-po2-topic="${esc(topic)}" title="${esc(label)}" aria-label="${esc(label)}">${icon('fa-wand-magic-sparkles')}</button>`;
-  }
-  function card({ key, iconName, title, open, openLabel, ask, status = '', statusKind = '', body = '', actions = '', wide = false }){
-    const head = open
-      ? `<button type="button" class="po2-card-title" data-po2-act="open" data-po2-tab="${esc(open)}" title="${esc(openLabel || title)}">${icon(iconName)}<span>${esc(title)}</span>${icon('fa-chevron-right po2-chev')}</button>`
-      : `<div class="po2-card-title">${icon(iconName)}<span>${esc(title)}</span></div>`;
-    return `<section class="po2-card${wide ? ' po2-card-wide' : ''}" data-po2-key="${esc(key)}" aria-label="${esc(title)}">
-      <header class="po2-card-head">${head}${ask ? askButton(key, ask) : ''}</header>
-      ${status ? `<div class="po2-status${statusKind ? ` po2-status-${statusKind}` : ''}">${status}</div>` : ''}
-      <div class="po2-card-body">${body}</div>
-      ${actions ? `<footer class="po2-actions">${actions}</footer>` : ''}
-    </section>`;
-  }
-  function skeleton(key, iconName, title){
-    return `<section class="po2-card is-loading" data-po2-key="${esc(key)}" aria-busy="true"><header class="po2-card-head"><div class="po2-card-title">${icon(iconName)}<span>${esc(title)}</span></div></header><div class="po2-card-body"><div class="po2-skel"></div><div class="po2-skel short"></div></div></section>`;
-  }
-  function empty(text){ return `<div class="po2-empty">${esc(text)}</div>`; }
-  function pill(text, kind){ return `<span class="po2-pill po2-pill-${esc(kind || 'idle')}">${esc(text)}</span>`; }
 
-  function renderStanding(){
-    const plans = array(state.data.plans).map(planSummary).filter((entry) => entry.stages.length);
-    const todos = readyTodos();
-    const loading = state.loading.plans && !state.data.plans;
-    let track = '';
-    if (loading) track = '<div class="po2-skel"></div><div class="po2-skel short"></div>';
-    else if (!plans.length) track = `<div class="po2-track-empty">${icon('fa-diagram-project')}<span>${esc(T('no_scope', 'No scope is running on this project yet.'))}</span>${action('open', T('open_project_tab', 'Open Project'), '', ' data-po2-tab="materials"', 'link')}</div>`;
-    else track = plans.map(({ plan, stages, done, current, finished, color }) => {
-      const outcome = clean(plan.outcome).toLowerCase();
-      const label = finished ? (outcome === 'lost' ? T('plan_lost', 'Lost') : T('plan_done', 'Complete')) : firstText(current?.title, T('plan_started', 'Started'));
-      const segments = stages.map((stage) => {
-        const status = clean(stage.status);
-        const cls = DONE.has(status) || finished ? 'done' : (stage === current ? 'now' : 'next');
-        return `<span class="po2-seg po2-seg-${cls}" title="${esc(`${clean(stage.title)} · ${humanize(status)}`)}"></span>`;
-      }).join('');
-      return `<button type="button" class="po2-plan" data-po2-act="tray" data-po2-tray="todo" style="--po2-plan:${esc(color)}">
-        <span class="po2-plan-head"><span class="po2-plan-name">${esc(plan.title)}</span><span class="po2-plan-step">${esc(finished ? label : T('stage_of', 'Stage {n} of {total}', { n: Math.min(stages.length, done + 1), total: stages.length }))}</span></span>
-        <span class="po2-segs" aria-hidden="true">${segments}</span>
-        <span class="po2-plan-now">${finished ? icon('fa-circle-check') : icon('fa-location-dot')}<strong>${esc(label)}</strong></span>
-      </button>`;
+  function journey(facts){
+    const lostPhase = facts.phase === 'lost';
+    // A lost or closed project stops where it was: before or after the sale.
+    const reached = lostPhase ? (facts.soldAt ? 1 : 0) : PHASES.findIndex((phase) => phase.id === facts.phase);
+    const dates = { lead: shortDate(project().created_at), sold: shortDate(facts.soldAt), work: facts.phase !== 'sold' ? shortDate(facts.schedule.firstWork?.start) : '', done: shortDate(facts.doneAt) };
+    const steps = PHASES.map((phase, index) => {
+      const cls = index < reached ? 'done' : (index === reached ? (lostPhase ? 'stopped' : 'now') : 'next');
+      const mark = cls === 'done' ? 'fa-check' : (cls === 'stopped' ? 'fa-xmark' : phase.icon);
+      const date = cls === 'next' ? '' : dates[phase.id] || '';
+      return `<li class="po2-step is-${cls}" style="--c:${cls === 'stopped' ? LOST_COLOR : phase.color}" data-po2-key="step-${phase.id}"${cls === 'now' ? ' aria-current="step"' : ''}>
+        <span class="po2-dot">${icon(mark)}</span>
+        <span class="po2-step-label">${esc(phase.label())}${date ? `<small>${esc(date)}</small>` : ''}</span>
+      </li>`;
     }).join('');
-    const todoRows = todos.slice(0, 4).map((todo) => `<button type="button" class="po2-todo" data-po2-act="tray" data-po2-tray="todo" data-po2-key="todo-${esc(todo.id)}">
-        <span class="po2-todo-dot" style="--po2-plan:${esc(todo.color)}"></span>
-        <span class="po2-todo-text"><strong>${esc(todo.title)}</strong><small>${esc([todo.stage, todo.plan].filter(Boolean).join(' · '))}</small></span>
-        ${todo.due ? `<span class="po2-todo-due">${esc(dayLabel(todo.due))}</span>` : ''}
-      </button>`).join('');
-    const more = todos.length > 4 ? `<button type="button" class="po2-more" data-po2-act="tray" data-po2-tray="todo">${esc(T('more_todos', '{n} more to-dos', { n: todos.length - 4 }))}</button>` : '';
-    return `<section class="po2-standing" data-po2-key="standing">
-      <div class="po2-where"><div class="po2-kicker">${esc(T('where_it_stands', 'Where it stands'))}</div>${track}</div>
-      <div class="po2-next"><div class="po2-kicker">${esc(T('next_up', 'Next up'))}${todos.length ? `<span class="po2-count">${todos.length}</span>` : ''}</div>
-        ${loading ? '<div class="po2-skel"></div>' : (todoRows ? `<div class="po2-todos">${todoRows}${more}</div>` : empty(T('no_todos', 'Nothing is waiting on anyone right now.')))}
-      </div>
-    </section>`;
+    return `<ol class="po2-journey" aria-label="${esc(T('journey_label', 'Where this project is'))}" data-po2-key="journey">${steps}</ol>`;
   }
 
-  function renderAgent(){
-    const chips = agentSuggestions().map((entry, index) => `<button type="button" class="po2-chip" data-po2-act="ask" data-po2-prompt="${esc(entry.prompt)}" data-po2-key="chip-${index}">${esc(entry.label)}</button>`).join('');
-    const lead = state.agentOpen ? T('agent_open', 'The agent is open. Ask it about anything on this page.') : T('agent_closed', 'Ask the project agent');
-    return `<section class="po2-agent${state.agentOpen ? ' is-open' : ''}" data-po2-key="agent">
-      <button type="button" class="po2-agent-ask" data-po2-act="ask" data-po2-prompt="" aria-label="${esc(T('agent_ask_label', 'Ask the project agent'))}">${icon('fa-wand-magic-sparkles')}<span>${esc(lead)}</span></button>
-      <div class="po2-chips"><button type="button" class="po2-chip po2-chip-main" data-po2-act="ask" data-po2-key="chip-main" data-po2-prompt="${esc(T('ask_catch_up_prompt', 'Catch me up on this project: where it stands, what happened last, and what should happen next.'))}">${icon('fa-bolt')}${esc(T('ask_catch_up', 'Catch me up'))}</button>${chips}</div>
-    </section>`;
+  /** The one thing that happens next at this stage, and the button that does it. */
+  function nextStep(facts){
+    const { schedule } = facts;
+    const appointmentWhen = (entry) => [entry.event.all_day === true ? T('all_day', 'All day') : timeLabel(entry.start), eventWho(entry.event)].filter(Boolean).join(' · ');
+    if (facts.phase === 'lead') {
+      const key = keyDocument();
+      if (key && WAITING_DOC.has(key.status)) return {
+        about:'docs', icon:'fa-file-signature', title: T('next_proposal_waiting', 'Waiting for a signature'),
+        sub: T('next_proposal_sent', '{title} · sent {when}', { title: firstText(key.doc.title, T('proposal', 'Proposal')), when: shortDate(key.doc.sent_at || key.doc.updated_at || key.doc.created_at) }),
+        primary: { act:'doc', label: T('open', 'Open'), icon:'fa-arrow-right', attrs:` data-po2-doc="${esc(key.doc.id)}"` }
+      };
+      if (key && SIGNED_DOC.has(key.status)) return {
+        about:'docs', icon:'fa-circle-check', title: T('next_signed', 'Signed. Mark it sold'),
+        sub: firstText(key.doc.title, T('proposal', 'Proposal')),
+        primary: { act:'tray', label: T('open_todos', 'To-dos'), icon:'fa-list-check', attrs:' data-po2-tray="todo"' }
+      };
+      if (schedule.nextAppointment) return {
+        about:'appointment', icon:'fa-calendar-check', title: T('next_appointment', 'Appointment {when}', { when: inlineDay(schedule.nextAppointment.start) }),
+        sub: appointmentWhen(schedule.nextAppointment),
+        primary: { act:'open', label: T('schedule', 'Schedule'), icon:'fa-calendar-days', attrs:' data-po2-tab="schedule"' }
+      };
+      const todo = nextTodo();
+      if (todo) return {
+        icon:'fa-circle-dot', title: todo.title,
+        sub: todo.due ? T('due_when', 'Due {when}', { when: inlineDay(todo.due) }) : firstText(facts.scope?.stage_title, T('ph_lead', 'Lead')),
+        primary: { act:'tray', label: T('open_todos', 'To-dos'), icon:'fa-list-check', attrs:' data-po2-tray="todo"' }
+      };
+      if (schedule.lastAppointment) return {
+        icon:'fa-file-signature', title: T('next_send_proposal', 'Send a proposal'),
+        sub: T('met_on', 'Met {when}', { when: inlineDay(schedule.lastAppointment.start) }),
+        primary: { act:'new-doc', label: T('new_document', 'New document'), icon:'fa-plus' }
+      };
+      return {
+        about:'appointment', icon:'fa-calendar-plus', title: T('next_book_appointment', 'Book an appointment'),
+        sub: facts.newLead ? T('new_lead', 'New lead') : firstText(facts.scope?.stage_title),
+        primary: { act:'book', label: T('book', 'Book'), icon:'fa-calendar-plus', attrs:' data-po2-kind="sales_appointment"' }
+      };
+    }
+    if (facts.phase === 'sold') {
+      if (schedule.nextWork) return {
+        about:'work', icon:'fa-calendar-check', title: T('next_work_starts', 'Work starts {when}', { when: inlineDay(schedule.nextWork.start) }),
+        sub: [firstText(schedule.nextWork.event.title), eventWho(schedule.nextWork.event)].filter(Boolean).join(' · '),
+        primary: { act:'open', label: T('schedule', 'Schedule'), icon:'fa-calendar-days', attrs:' data-po2-tab="schedule"' }
+      };
+      return {
+        about:'work', icon:'fa-calendar-plus', title: T('next_ready_to_schedule', 'Ready to schedule'), tone:'attention',
+        sub: facts.soldAt ? T('sold_on', 'Sold {when}', { when: inlineDay(facts.soldAt) }) : firstText(facts.scope?.stage_title),
+        primary: { act:'book', label: T('schedule_work', 'Schedule work'), icon:'fa-calendar-plus', attrs:' data-po2-kind="project_work"' }
+      };
+    }
+    if (facts.phase === 'work') {
+      const camera = { act:'camera', label: T('camera', 'Camera'), icon:'fa-camera' };
+      if (schedule.workToday) return {
+        about:'work', icon:'fa-helmet-safety', title: T('next_on_site_today', 'On site today'),
+        sub: [firstText(schedule.workToday.event.title), eventWho(schedule.workToday.event)].filter(Boolean).join(' · '), primary: camera
+      };
+      if (schedule.nextWork) return {
+        about:'work', icon:'fa-calendar-day', title: T('next_on_site', 'Back on site {when}', { when: inlineDay(schedule.nextWork.start) }),
+        sub: [firstText(schedule.nextWork.event.title), eventWho(schedule.nextWork.event)].filter(Boolean).join(' · '), primary: camera
+      };
+      return {
+        about:'work', icon:'fa-flag-checkered', title: T('next_wrapping_up', 'Wrapping up'),
+        sub: schedule.lastWork ? T('last_on_site', 'Last on site {when}', { when: inlineDay(schedule.lastWork.start) }) : firstText(facts.scope?.stage_title), primary: camera
+      };
+    }
+    if (facts.phase === 'done') {
+      const cash = moneyFacts();
+      if (cash && cash.remaining > 0) return {
+        about:'money', icon:'fa-hand-holding-dollar', title: T('next_collect', 'Collect {amount}', { amount: money(cash.remaining, cash.currency) }), tone:'attention',
+        sub: facts.doneAt ? T('finished_on', 'Finished {when}', { when: inlineDay(facts.doneAt) }) : '',
+        primary: { act:'money', label: T('take_payment', 'Take payment'), icon:'fa-hand-holding-dollar', attrs:' data-po2-view="take_payment"' }
+      };
+      return {
+        icon:'fa-champagne-glasses', title: T('next_complete', 'Job complete'),
+        sub: [facts.doneAt ? T('finished_on', 'Finished {when}', { when: inlineDay(facts.doneAt) }) : '', cash && cash.total > 0 ? T('paid_in_full', 'Paid in full') : ''].filter(Boolean).join(' · '),
+        primary: { act:'ask', label: T('ask_review', 'Ask for a review'), icon:'fa-star', attrs:` data-po2-prompt="${esc(T('ask_review_prompt', 'This job is finished. Draft a short, warm message asking the customer for a review. Do not send anything.'))}"` }
+      };
+    }
+    return {
+      icon:'fa-circle-xmark', title: facts.lost ? T('next_lost', 'Lost') : T('next_closed', 'Closed'),
+      sub: facts.closedAt ? T('closed_on', 'Closed {when}', { when: inlineDay(facts.closedAt) }) : ''
+    };
   }
 
-  function renderPhotos(){
-    const key = 'photos', title = T('photos', 'Photos');
-    if (state.off.photos) return '';
-    if (!state.data.photos && state.loading.photos) return skeleton(key, 'fa-images', title);
-    const photos = array(state.data.photos);
-    const shown = photos.slice(0, 8);
-    const body = shown.length
-      ? `<div class="po2-photos">${shown.map((photo, index) => `<button type="button" class="po2-photo" data-po2-act="open" data-po2-tab="photos" data-po2-key="photo-${esc(photo.id || index)}" title="${esc(photo.label || title)}"><img src="${esc(photo.thumb)}" alt="${esc(photo.label)}" loading="lazy" decoding="async">${photo.video ? `<span class="po2-photo-video">${icon('fa-play')}</span>` : ''}${index === shown.length - 1 && photos.length > shown.length ? `<span class="po2-photo-more">+${photos.length - shown.length + 1}</span>` : ''}</button>`).join('')}</div>`
-      : `<button type="button" class="po2-photo-empty" data-po2-act="camera">${icon('fa-camera')}<span>${esc(T('no_photos', 'No photos yet. Take the first ones.'))}</span></button>`;
-    const latest = toDate(photos[0]?.at);
-    return card({
-      key, iconName:'fa-images', title, open:'photos', openLabel: T('open_photos', 'Open Photos'), ask: T('ask_photos_label', 'Ask the agent about the photos'),
-      status: photos.length ? esc(T('photos_status', '{n} {noun}', { n: photos.length, noun: plural(photos.length, T('photo', 'photo'), T('photos_lc', 'photos')) })) + (latest ? ` · ${esc(T('latest', 'latest {date}', { date: inlineDay(latest) }))}` : '') : '',
-      body,
-      actions: action('camera', T('camera', 'Camera'), 'fa-camera', '', 'primary') + (photos.length ? action('open', T('all_photos', 'All photos'), 'fa-images', ' data-po2-tab="photos"') : '')
-    });
+  /** Questions for the open agent tray, by stage. */
+  function agentQuestions(facts){
+    const q = (key, label, prompt) => ({ key, label, prompt });
+    const out = [q('catch', T('ask_catch_up', 'Catch me up'), T('ask_catch_up_prompt', 'Catch me up on this project: where it stands, what happened last, and what should happen next.'))];
+    if (facts.phase === 'lead') {
+      const key = keyDocument();
+      if (key && WAITING_DOC.has(key.status)) out.push(q('follow', T('ask_follow_up', 'Draft a follow-up'), T('ask_follow_up_prompt', 'The proposal “{title}” was sent but is not signed yet. Draft a short, friendly follow-up to the customer. Do not send anything.', { title: firstText(key.doc.title, T('proposal', 'Proposal')) })));
+      else out.push(q('win', T('ask_win', 'How do we win this?'), T('ask_win_prompt', 'What should we do next to win this lead, and when?')));
+    } else if (facts.phase === 'sold') {
+      out.push(q('start', T('ask_before_start', 'What’s left before we start?'), T('ask_before_start_prompt', 'This job is sold. What still has to happen before work can start (scheduling, materials, deposit, permits)?')));
+      if (!facts.scheduled) out.push(q('when', T('ask_when', 'When can we start?'), T('ask_when_prompt', 'When could we schedule the work on this project? Suggest a date and who could do it. Do not book anything.')));
+    } else if (facts.phase === 'work') {
+      out.push(q('today', T('ask_today', 'What happens today?'), T('ask_today_prompt', 'What is happening on this job today and what is left to finish it?')));
+      out.push(q('risk', T('ask_risks', 'Anything at risk?'), T('ask_risks_prompt', 'Look over this job (schedule, materials, checklists, money) and tell me anything that looks late, missing or at risk.')));
+    } else if (facts.phase === 'done') {
+      out.push(q('profit', T('ask_profit', 'How did we do?'), T('ask_profit_prompt', 'This job is finished. How did it go: price, costs, profit and time taken?')));
+    }
+    return out.slice(0, 3);
   }
 
-  function renderSchedule(){
-    const key = 'schedule', title = T('schedule', 'Schedule');
-    if (state.off.events) return '';
-    if (!state.data.events && state.loading.events) return skeleton(key, 'fa-calendar-days', title);
-    const { upcoming, last } = scheduleFacts();
-    const kinds = { appointment: T('kind_appointment', 'Appointment'), work: T('kind_work', 'Work'), delivery: T('kind_delivery', 'Delivery') };
-    const rows = upcoming.slice(0, 3).map(({ event, start, end }) => {
-      const who = eventAssignee(event);
-      const allDay = event.all_day === true;
-      return `<button type="button" class="po2-event po2-event-${eventKind(event)}" data-po2-act="open" data-po2-tab="schedule" data-po2-key="event-${esc(event.id)}">
-        <span class="po2-date"><small>${esc(new Intl.DateTimeFormat(locale(), { month:'short' }).format(start))}</small><strong>${start.getDate()}</strong></span>
-        <span class="po2-event-text"><strong>${esc(firstText(event.title, kinds[eventKind(event)]))}</strong><small>${esc([dayLabel(start), allDay ? T('all_day', 'All day') : `${timeLabel(start)}${end ? `–${timeLabel(end)}` : ''}`, who].filter(Boolean).join(' · '))}</small></span>
-        ${pill(kinds[eventKind(event)], eventKind(event))}
-      </button>`;
-    }).join('');
-    const status = upcoming.length
-      ? esc(T('next_event', 'Next: {what} {when}', { what: firstText(upcoming[0].event.title, kinds[eventKind(upcoming[0].event)]), when: inlineDay(upcoming[0].start) }))
-      : esc(T('nothing_booked', 'Nothing booked'));
-    const footnote = last ? `<div class="po2-foot">${icon('fa-clock-rotate-left')}${esc(T('last_event', 'Last: {what}, {when}', { what: firstText(last.event.title, kinds[eventKind(last.event)]), when: inlineDay(last.start) }))}</div>` : '';
-    return card({
-      key, iconName:'fa-calendar-days', title, open:'schedule', openLabel: T('open_schedule', 'Open Schedule'), ask: T('ask_schedule_label', 'Ask the agent about the schedule'),
-      status, statusKind: upcoming.length ? '' : 'warn',
-      body: (rows ? `<div class="po2-rows">${rows}</div>` : empty(T('no_events', 'No appointments or work on the calendar.'))) + footnote,
-      actions: action('book', T('book', 'Book'), 'fa-calendar-plus', '', 'primary') + (upcoming.length > 3 ? action('open', T('more_events', '{n} more', { n: upcoming.length - 3 }), '', ' data-po2-tab="schedule"') : '')
-    });
-  }
-
-  function renderScope(){
-    const key = 'scope', title = T('scope_materials', 'Scope & materials');
-    if (state.off.materials) return '';
-    if (!state.data.materials && state.loading.materials) return skeleton(key, 'fa-boxes-stacked', title);
-    const lists = array(state.data.materials);
-    const types = { material: T('type_material', 'Materials'), labor: T('type_labor', 'Work order'), equipment: T('type_equipment', 'Equipment') };
-    const typeIcon = { material: 'fa-boxes-stacked', labor: 'fa-helmet-safety', equipment: 'fa-truck-pickup' };
-    const rows = lists.slice(0, 5).map((list) => {
-      const st = listStatus(list), count = listItemCount(list), type = clean(list.resource_type) || 'material';
-      return `<button type="button" class="po2-list" data-po2-act="open" data-po2-tab="materials" data-po2-key="list-${esc(list.id)}">
-        <span class="po2-list-icon" style="--po2-color:${esc(firstText(list.color, 'var(--primary,#d93025)'))}">${icon(typeIcon[type] || 'fa-list')}</span>
-        <span class="po2-list-text"><strong>${esc(firstText(list.title, types[type]))}</strong><small>${esc([types[type], T('items_count', '{n} {noun}', { n: count, noun: plural(count, T('item', 'item'), T('items', 'items')) })].join(' · '))}</small></span>
-        ${pill(st.text, st.key)}
-      </button>`;
-    }).join('');
-    const notOrdered = lists.filter((list) => clean(list.resource_type || 'material') === 'material' && listStatus(list).key === 'idle' && listItemCount(list) > 0).length;
-    const status = lists.length
-      ? esc(T('lists_status', '{n} {noun}', { n: lists.length, noun: plural(lists.length, T('list', 'list'), T('lists', 'lists')) })) + (notOrdered ? ` · <span class="po2-warn-text">${esc(T('not_ordered_n', '{n} not ordered', { n: notOrdered }))}</span>` : '')
+  function hero(facts){
+    const phase = PHASES.find((entry) => entry.id === facts.phase);
+    const color = phase ? phase.color : LOST_COLOR;
+    const next = nextStep(facts);
+    const primary = next.primary
+      ? `<button type="button" class="po2-primary" data-po2-act="${esc(next.primary.act)}"${next.primary.attrs || ''}>${icon(next.primary.icon)}<span>${esc(next.primary.label)}</span></button>`
       : '';
-    return card({
-      key, iconName:'fa-boxes-stacked', title, open:'materials', openLabel: T('open_project_tab', 'Open Project'), ask: T('ask_scope_label', 'Ask the agent about the scope and materials'),
-      status,
-      body: rows ? `<div class="po2-rows">${rows}</div>` : empty(T('no_lists', 'No materials, work orders or equipment yet.')),
-      actions: action('open', lists.length ? T('open_lists', 'Open lists') : T('add_lists', 'Add materials'), lists.length ? 'fa-arrow-right' : 'fa-plus', ' data-po2-tab="materials"')
-    });
+    const chips = state.agentOpen
+      ? `<div class="po2-questions" data-po2-key="questions">${agentQuestions(facts).map((entry) => `<button type="button" class="po2-question" data-po2-act="ask" data-po2-key="q-${esc(entry.key)}" data-po2-prompt="${esc(entry.prompt)}">${icon('fa-wand-magic-sparkles')}<span>${esc(entry.label)}</span></button>`).join('')}</div>`
+      : '';
+    return `<section class="po2-hero${next.tone ? ` is-${next.tone}` : ''}" style="--stage:${color}" data-po2-key="hero" data-po2-phase="${esc(facts.phase)}">
+      ${journey(facts)}
+      <div class="po2-next" data-po2-key="next">
+        <span class="po2-next-icon">${icon(next.icon)}</span>
+        <span class="po2-next-text"><strong>${esc(next.title)}</strong>${next.sub ? `<small>${esc(next.sub)}</small>` : ''}</span>
+        <span class="po2-next-acts">${primary}<button type="button" class="po2-spark${state.agentOpen ? ' is-on' : ''}" data-po2-act="agent" title="${esc(T('ask_agent', 'Ask the project agent'))}" aria-label="${esc(T('ask_agent', 'Ask the project agent'))}">${icon('fa-wand-magic-sparkles')}</button></span>
+      </div>
+      ${chips}
+    </section>`;
   }
 
-  function renderMoney(){
-    const key = 'money', title = T('money', 'Money');
-    if (state.off.money) return '';
-    if (!state.data.money && state.loading.money) return skeleton(key, 'fa-dollar-sign', title);
-    const facts = moneyFacts();
-    if (!facts) return card({ key, iconName:'fa-dollar-sign', title, open:'money', body: empty(T('money_unreadable', 'Money could not be read just now.')) });
-    const { total, collected, remaining, currency, profit, expenses, invoices, overdue } = facts;
-    const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((collected / total) * 100))) : 0;
-    const figures = total > 0
-      ? `<div class="po2-money">
-          <div class="po2-money-main"><strong>${esc(money(collected, currency))}</strong><span>${esc(T('collected_of', 'collected of {total}', { total: money(total, currency) }))}</span></div>
-          <div class="po2-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width:${percent}%"></span></div>
-          <div class="po2-money-facts">
-            <span><small>${esc(T('to_collect', 'To collect'))}</small><strong class="${remaining > 0 ? 'po2-warn-text' : ''}">${esc(money(remaining, currency))}</strong></span>
-            ${expenses ? `<span><small>${esc(T('costs', 'Costs'))}</small><strong>${esc(money(expenses, currency))}</strong></span>` : ''}
-            <span><small>${esc(T('profit', 'Profit'))}</small><strong class="${profit < 0 ? 'po2-bad-text' : ''}">${esc(money(profit, currency))}</strong></span>
-          </div>
-        </div>`
-      : `<div class="po2-money"><div class="po2-money-main is-empty"><strong>${esc(T('no_contract', 'No contract total yet'))}</strong>${expenses ? `<span>${esc(T('costs_so_far', 'Costs planned: {amount}', { amount: money(expenses, currency) }))}</span>` : ''}</div></div>`;
-    const invoiceRows = invoices.slice(0, 3).map((invoice) => {
-      const st = clean(invoice.status).toLowerCase();
-      const kind = st === 'paid' ? 'done' : (st === 'overdue' ? 'bad' : (['sent', 'due', 'open', 'partially_paid'].includes(st) ? 'progress' : 'idle'));
-      return `<button type="button" class="po2-line" data-po2-act="open" data-po2-tab="money" data-po2-key="invoice-${esc(invoice.id)}">
-        <span>${icon('fa-file-invoice-dollar')}${esc(firstText(invoice.invoice_number && `#${invoice.invoice_number}`, invoice.title, T('invoice', 'Invoice')))}</span>
-        <span class="po2-line-end">${esc(money(invoice.total_cents, currency))}${pill(humanize(st) || T('draft', 'Draft'), kind)}</span>
-      </button>`;
-    }).join('');
-    return card({
-      key, iconName:'fa-dollar-sign', title, open:'money', openLabel: T('open_money', 'Open Money'), ask: T('ask_money_label', 'Ask the agent about the money'),
-      status: overdue.length ? `<span class="po2-bad-text">${esc(T('overdue_n', '{n} overdue {noun}', { n: overdue.length, noun: plural(overdue.length, T('invoice_lc', 'invoice'), T('invoices_lc', 'invoices')) }))}</span>` : '',
-      body: figures + (invoiceRows ? `<div class="po2-lines">${invoiceRows}</div>` : ''),
-      actions: action('money', T('take_payment', 'Take payment'), 'fa-hand-holding-dollar', ' data-po2-view="take_payment"', 'primary') + action('money', T('new_invoice', 'Invoice'), 'fa-file-invoice-dollar', ' data-po2-view="new_invoice"')
-    });
+  // ---- tiles
+
+  function ring(fraction, color, center){
+    const r = 26, c = 2 * Math.PI * r;
+    const f = Math.max(0, Math.min(1, Number(fraction) || 0));
+    return `<span class="po2-ring" style="--rc:${esc(color)}"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" class="po2-ring-track"/>${f > 0 ? `<circle cx="32" cy="32" r="${r}" class="po2-ring-fill" stroke-dasharray="${(f * c).toFixed(1)} ${c.toFixed(1)}"/>` : ''}</svg><span class="po2-ring-center">${center}</span></span>`;
+  }
+  function tile({ key, tone, iconName, label, act, attrs = '', visual, value = '', sub = '', loading = false }){
+    if (loading) return `<div class="po2-tile is-loading po2-tone-${tone}" data-po2-key="tile-${key}" aria-busy="true"><span class="po2-tile-label">${icon(iconName)}${esc(label)}</span><span class="po2-skel"></span><span class="po2-skel short"></span></div>`;
+    return `<button type="button" class="po2-tile po2-tone-${tone}" data-po2-key="tile-${key}" data-po2-act="${esc(act)}"${attrs}>
+      <span class="po2-tile-label">${icon(iconName)}${esc(label)}</span>
+      <span class="po2-tile-body">${visual || ''}<span class="po2-tile-text">${value ? `<strong>${value}</strong>` : ''}${sub ? `<small>${sub}</small>` : ''}</span></span>
+    </button>`;
+  }
+  function pending(name){ return !(name in state.data) && (state.loading[name] || !state.loadedAt); }
+
+  function calendarPage(date, tone){
+    if (!date) return `<span class="po2-cal is-empty po2-cal-${tone}"><small>&nbsp;</small><strong>${icon('fa-plus')}</strong></span>`;
+    return `<span class="po2-cal po2-cal-${tone}"><small>${esc(new Intl.DateTimeFormat(locale(), { month:'short' }).format(date))}</small><strong>${date.getDate()}</strong></span>`;
   }
 
-  function renderDocs(){
-    const key = 'docs', title = T('documents', 'Documents');
+  function appointmentTile(facts){
+    if (state.off.events) return '';
+    const { nextAppointment, lastAppointment } = facts.schedule;
+    const entry = nextAppointment || lastAppointment;
+    return tile({
+      key:'appointment', tone:'blue', iconName:'fa-calendar-days', label: T('appointment', 'Appointment'),
+      act: entry ? 'open' : 'book', attrs: entry ? ' data-po2-tab="schedule"' : ' data-po2-kind="sales_appointment"',
+      visual: calendarPage(entry?.start, 'blue'),
+      value: esc(entry ? dayLabel(entry.start) : T('not_booked', 'Not booked')),
+      sub: esc(entry ? (nextAppointment ? (entry.event.all_day === true ? T('all_day', 'All day') : timeLabel(entry.start)) : T('appointment_done', 'Done')) : T('tap_to_book', 'Tap to book'))
+    });
+  }
+  function workTile(facts){
+    if (state.off.events) return '';
+    const { nextWork, lastWork } = facts.schedule;
+    const entry = nextWork || lastWork;
+    return tile({
+      key:'work', tone:'blue', iconName:'fa-calendar-days', label: T('schedule', 'Schedule'),
+      act: entry ? 'open' : 'book', attrs: entry ? ' data-po2-tab="schedule"' : ' data-po2-kind="project_work"',
+      visual: calendarPage(entry?.start, 'blue'),
+      value: esc(nextWork ? dayLabel(nextWork.start) : (lastWork ? dayLabel(lastWork.start) : T('not_scheduled', 'Not scheduled'))),
+      sub: esc(nextWork ? (nextWork.event.all_day === true ? T('all_day', 'All day') : timeLabel(nextWork.start)) : (lastWork ? T('last_visit', 'Last day on site') : T('tap_to_schedule', 'Tap to schedule')))
+    });
+  }
+  function proposalTile(facts){
     if (state.off.docs) return '';
-    if (!state.data.docs && state.loading.docs) return skeleton(key, 'fa-file-signature', title);
-    const docs = array(state.data.docs).slice().sort((a, b) => (toDate(b.updated_at || b.created_at)?.getTime() || 0) - (toDate(a.updated_at || a.created_at)?.getTime() || 0));
-    const kindOf = (status) => (['signed', 'paid', 'completed', 'accepted'].includes(status) ? 'done' : (['declined', 'expired', 'void', 'overdue'].includes(status) ? 'bad' : (WAITING_DOC.has(status) ? 'progress' : 'idle')));
-    const rows = docs.slice(0, 4).map((doc) => {
-      const status = docStatus(doc);
-      return `<button type="button" class="po2-line" data-po2-act="doc" data-po2-doc="${esc(doc.id)}" data-po2-key="doc-${esc(doc.id)}">
-        <span>${icon('fa-file-lines')}${esc(firstText(doc.title, doc.name, humanize(doc.document_type || doc.type), T('document', 'Document')))}</span>
-        <span class="po2-line-end"><small>${esc(shortDate(doc.updated_at || doc.created_at))}</small>${pill(humanize(status), kindOf(status))}</span>
-      </button>`;
-    }).join('');
-    const waiting = docs.filter((doc) => WAITING_DOC.has(docStatus(doc))).length;
-    const signed = docs.filter((doc) => kindOf(docStatus(doc)) === 'done').length;
-    const bits = [];
-    if (signed) bits.push(esc(T('signed_n', '{n} signed', { n: signed })));
-    if (waiting) bits.push(`<span class="po2-warn-text">${esc(T('waiting_n', '{n} waiting on the customer', { n: waiting }))}</span>`);
-    return card({
-      key, iconName:'fa-file-signature', title, open:'docs', openLabel: T('open_docs', 'Open Docs'), ask: T('ask_docs_label', 'Ask the agent about the documents'),
-      status: bits.join(' · '),
-      body: rows ? `<div class="po2-lines">${rows}</div>` : empty(T('no_docs', 'No proposals, contracts or other documents yet.')),
-      actions: action('new-doc', T('new_document', 'New document'), 'fa-plus', '', 'primary') + (docs.length > 4 ? action('open', T('all_docs', 'All {n}', { n: docs.length }), '', ' data-po2-tab="docs"') : '')
+    const label = T('proposal', 'Proposal');
+    if (pending('docs')) return tile({ key:'docs', tone:'violet', iconName:'fa-file-signature', label, loading:true });
+    const key = keyDocument();
+    if (!key && facts.phase !== 'lead') return '';
+    if (!key) return tile({ key:'docs', tone:'violet', iconName:'fa-file-signature', label, act:'new-doc', visual:`<span class="po2-badge-icon is-empty">${icon('fa-plus')}</span>`, value: esc(T('none_yet', 'None yet')), sub: esc(T('tap_to_create', 'Tap to create one')) });
+    const status = key.status;
+    const look = SIGNED_DOC.has(status) ? ['done', 'fa-check', T('signed', 'Signed')]
+      : WAITING_DOC.has(status) ? ['wait', 'fa-hourglass-half', T('waiting', 'Waiting')]
+        : DEAD_DOC.has(status) ? ['bad', 'fa-xmark', T('declined', 'Declined')]
+          : ['draft', 'fa-pen', T('draft', 'Draft')];
+    return tile({
+      key:'docs', tone:'violet', iconName:'fa-file-signature', label: SIGNED_DOC.has(status) ? T('contract', 'Contract') : label,
+      act:'doc', attrs:` data-po2-doc="${esc(key.doc.id)}"`,
+      visual:`<span class="po2-badge-icon is-${look[0]}">${icon('fa-file-lines')}<em>${icon(look[1])}</em></span>`,
+      value: esc(look[2]), sub: esc(firstText(key.doc.title, key.doc.name, label))
     });
   }
-
-  function renderChecklists(){
-    const key = 'checklists', title = T('checklists', 'Checklists');
+  function moneyTile(facts){
+    if (state.off.money) return '';
+    const label = T('money', 'Money');
+    if (pending('money')) return tile({ key:'money', tone:'green', iconName:'fa-dollar-sign', label, loading:true });
+    const cash = moneyFacts();
+    if (!cash) return '';
+    if (cash.total <= 0) return tile({ key:'money', tone:'green', iconName:'fa-dollar-sign', label, act:'open', attrs:' data-po2-tab="money"', visual: ring(0, '#16a34a', icon('fa-dollar-sign')), value: esc(T('no_price', 'No price yet')), sub: '' });
+    const fraction = cash.collected / cash.total;
+    const paid = cash.remaining <= 0;
+    return tile({
+      key:'money', tone:'green', iconName:'fa-dollar-sign', label,
+      act: !paid && facts.phase === 'done' ? 'money' : 'open', attrs: !paid && facts.phase === 'done' ? ' data-po2-view="take_payment"' : ' data-po2-tab="money"',
+      visual: ring(fraction, '#16a34a', `${Math.round(fraction * 100)}%`),
+      value: esc(money(cash.total, cash.currency)),
+      sub: paid ? `<span class="po2-good">${esc(T('paid_in_full', 'Paid in full'))}</span>` : esc(T('to_collect', '{amount} to collect', { amount: money(cash.remaining, cash.currency) }))
+    });
+  }
+  function materialsTile(facts){
+    if (state.off.materials) return '';
+    const label = T('materials', 'Materials');
+    if (pending('materials')) return tile({ key:'materials', tone:'amber', iconName:'fa-boxes-stacked', label, loading:true });
+    const { lists, ordered, delivered } = materialFacts();
+    if (!lists.length) return tile({ key:'materials', tone:'amber', iconName:'fa-boxes-stacked', label, act:'open', attrs:' data-po2-tab="materials"', visual:`<span class="po2-badge-icon is-empty">${icon('fa-plus')}</span>`, value: esc(T('none_yet', 'None yet')), sub: esc(T('tap_to_add', 'Tap to add')) });
+    const total = lists.length;
+    // Before work the question is "is it ordered?"; once ordered (or once work started), "has it arrived?".
+    const tracking = ordered >= total || facts.phase === 'work' || facts.phase === 'done' ? 'delivered' : 'ordered';
+    const count = tracking === 'delivered' ? delivered : ordered;
+    const all = count >= total;
+    const value = all
+      ? (tracking === 'delivered' ? T('all_delivered', 'Delivered') : T('all_ordered', 'Ordered'))
+      : (!ordered ? T('not_ordered', 'Not ordered') : (tracking === 'delivered' ? T('n_delivered', '{n} of {total} delivered', { n: count, total }) : T('n_ordered', '{n} of {total} ordered', { n: count, total })));
+    return tile({
+      key:'materials', tone:'amber', iconName:'fa-boxes-stacked', label, act:'open', attrs:' data-po2-tab="materials"',
+      visual: ring(count / total, '#ea580c', all ? icon('fa-check') : `${count}/${total}`),
+      value: esc(value),
+      sub: !ordered ? `<span class="po2-warn">${esc(T('tap_to_order', 'Tap to order'))}</span>` : ''
+    });
+  }
+  function checklistTile(facts){
     if (state.off.checklists) return '';
-    if (!state.data.checklists && state.loading.checklists) return skeleton(key, 'fa-list-check', title);
-    const facts = checklistFacts();
-    const bars = facts.lists.slice(0, 3).map(({ list, items, done }) => {
-      const percent = items.length ? Math.round((done / items.length) * 100) : 0;
-      return `<div class="po2-check-list" data-po2-key="cl-${esc(list.id)}"><span class="po2-check-name">${esc(firstText(list.title, title))}</span><span class="po2-bar small"><span style="width:${percent}%"></span></span><span class="po2-check-count">${done}/${items.length}</span></div>`;
-    }).join('');
-    const open = facts.open.slice(0, 4).map(({ list, item }) => {
-      const busy = state.busy.has(item.id);
-      const done = !!item.completed;
-      const sub = facts.lists.length > 1 ? `<small>${esc(firstText(list.title))}</small>` : '';
-      return `<button type="button" class="po2-check${done ? ' is-done' : ''}" data-po2-act="${done ? 'uncheck' : 'check'}" data-po2-list="${esc(list.id)}" data-po2-item="${esc(item.id)}" data-po2-key="ci-${esc(item.id)}"${busy ? ' disabled aria-busy="true"' : ''} aria-label="${esc(done ? T('mark_not_done', 'Undo “{title}”', { title: clean(item.title) }) : T('mark_done', 'Mark “{title}” done', { title: clean(item.title) }))}">
-        <span class="po2-box">${busy ? icon('fa-spinner fa-spin') : (done ? icon('fa-check') : '')}</span><span class="po2-check-text">${esc(clean(item.title))}${sub}</span>${done && !busy ? `<span class="po2-undo">${esc(T('undo', 'Undo'))}</span>` : ''}
-      </button>`;
-    }).join('');
-    return card({
-      key, iconName:'fa-list-check', title, open:'checklists', openLabel: T('open_checklists', 'Open Checklists'), ask: T('ask_checklists_label', 'Ask the agent about the checklists'),
-      status: facts.total ? esc(T('checks_status', '{done} of {total} done', { done: facts.done, total: facts.total })) : '',
-      statusKind: facts.total && facts.done === facts.total ? 'good' : '',
-      body: facts.lists.length ? `${bars ? `<div class="po2-check-lists">${bars}</div>` : ''}${open ? `<div class="po2-checks">${open}</div>` : `<div class="po2-empty good">${icon('fa-circle-check')}${esc(T('all_checked', 'Every item is done.'))}</div>`}` : empty(T('no_checklists', 'No checklists on this project.')),
-      actions: action('open', facts.lists.length ? T('open_checklists_short', 'All checklists') : T('add_checklist', 'Add a checklist'), facts.lists.length ? 'fa-arrow-right' : 'fa-plus', ' data-po2-tab="checklists"')
+    const label = T('checklists', 'Checklists');
+    if (pending('checklists')) return tile({ key:'checklists', tone:'teal', iconName:'fa-list-check', label, loading:true });
+    const { total, done } = checklistFacts();
+    if (!total) return facts.phase === 'done' ? '' : tile({ key:'checklists', tone:'teal', iconName:'fa-list-check', label, act:'open', attrs:' data-po2-tab="checklists"', visual:`<span class="po2-badge-icon is-empty">${icon('fa-plus')}</span>`, value: esc(T('none_yet', 'None yet')), sub: '' });
+    return tile({
+      key:'checklists', tone:'teal', iconName:'fa-list-check', label, act:'open', attrs:' data-po2-tab="checklists"',
+      visual: ring(done / total, '#0d9488', done >= total ? icon('fa-check') : `${Math.round((done / total) * 100)}%`),
+      value: esc(done >= total ? T('all_done', 'All done') : T('n_of_total', '{n} of {total}', { n: done, total })),
+      sub: done >= total ? '' : esc(T('n_left', '{n} left', { n: total - done }))
     });
   }
 
-  function renderComms(){
-    const key = 'comms', title = T('conversations', 'Conversations');
-    if (state.off.comms) return '';
-    if (!state.data.comms && state.loading.comms) return skeleton(key, 'fa-comments', title);
-    const overview = state.data.comms || {};
-    const channelIcon = { email: 'fa-envelope', sms: 'fa-comment-sms', call: 'fa-phone', webchat: 'fa-comments', portal: 'fa-comments' };
-    const recent = array(overview.recent).slice(0, 3).map((message) => {
-      const channel = clean(message.channel).toLowerCase();
-      const inbound = clean(message.direction).toLowerCase() === 'inbound';
-      const who = firstText(message.sender?.name, message.sender?.address, inbound ? T('customer', 'Customer') : T('you', 'Your team'));
-      const text = firstText(message.subject, message.text, message.summary).replace(/\s+/g, ' ').slice(0, 140);
-      return `<button type="button" class="po2-msg${inbound ? ' is-in' : ''}" data-po2-act="open" data-po2-tab="comms" data-po2-key="msg-${esc(message.id)}">
-        <span class="po2-msg-icon">${icon(channelIcon[channel] || 'fa-message')}</span>
-        <span class="po2-msg-text"><strong>${esc(who)}</strong><small>${esc(text || humanize(channel))}</small></span>
-        <span class="po2-msg-when">${esc(shortDate(message.created_at))}</span>
-      </button>`;
-    }).join('');
-    const drafts = array(overview.pending_ai_drafts).length;
-    const total = Number(overview.total_messages || 0);
-    const status = [total ? esc(T('messages_n', '{n} {noun}', { n: total, noun: plural(total, T('message', 'message'), T('messages', 'messages')) })) : '', drafts ? `<span class="po2-warn-text">${esc(T('drafts_n', '{n} {noun} to review', { n: drafts, noun: plural(drafts, T('draft_lc', 'draft'), T('drafts_lc', 'drafts')) }))}</span>` : ''].filter(Boolean).join(' · ');
-    return card({
-      key, iconName:'fa-comments', title, open:'comms', openLabel: T('open_comms', 'Open Comms'), ask: T('ask_comms_label', 'Ask the agent about the conversations'),
-      status,
-      body: recent ? `<div class="po2-rows">${recent}</div>` : empty(T('no_messages', 'No texts, emails or calls yet.')),
-      actions: action('text', T('text', 'Text'), 'fa-comment-sms', '', 'primary') + action('email', T('email', 'Email'), 'fa-envelope') + (window.Portal?.ProjectCallTray ? action('call', T('call', 'Call'), 'fa-phone') : '')
+  function photosBand(facts, big){
+    if (state.off.photos) return '';
+    const label = T('photos', 'Photos');
+    if (pending('photos')) return `<section class="po2-photos${big ? ' is-big' : ''}" data-po2-key="photos" aria-busy="true"><div class="po2-mosaic" data-count="3"><span class="po2-photo is-skel"></span><span class="po2-photo is-skel"></span><span class="po2-photo is-skel"></span></div></section>`;
+    const photos = array(state.data.photos);
+    // With none yet, the camera is a tile among the others (photoTile).
+    if (!photos.length) return '';
+    // A mosaic: the newest photo large, a few more beside it, the count of the rest on the last one.
+    const capacity = photos.length >= 5 ? 5 : (photos.length >= 3 ? 3 : photos.length);
+    const shown = photos.slice(0, capacity);
+    const extra = photos.length - shown.length;
+    const thumbs = shown.map((photo, index) => `<button type="button" class="po2-photo" data-po2-act="open" data-po2-tab="photos" data-po2-key="ph-${esc(photo.id || index)}" title="${esc(photo.label || label)}"><img src="${esc(photo.thumb)}" alt="${esc(photo.label)}" loading="lazy" decoding="async">${photo.video ? `<span class="po2-photo-video">${icon('fa-play')}</span>` : ''}${index === shown.length - 1 && extra > 0 ? `<span class="po2-photo-more">+${extra}</span>` : ''}</button>`).join('');
+    return `<section class="po2-photos${big ? ' is-big' : ''}" data-po2-key="photos" aria-label="${esc(label)}">
+      <div class="po2-mosaic" data-count="${shown.length}" data-po2-key="mosaic">${thumbs}${shown.length === 1 ? `<button type="button" class="po2-photo-add" data-po2-act="camera">${icon('fa-camera')}<span>${esc(T('add_photos', 'Add photos'))}</span></button>` : ''}</div>
+      ${shown.length > 1 ? `<button type="button" class="po2-photo-cam" data-po2-act="camera" title="${esc(T('camera', 'Camera'))}" aria-label="${esc(T('camera', 'Camera'))}">${icon('fa-camera')}</button>` : ''}
+    </section>`;
+  }
+
+  /** No photos yet: a tile that opens the camera, where photos matter (before the sale and while work goes on). */
+  function photoTile(facts){
+    if (state.off.photos || pending('photos') || array(state.data.photos).length || !['lead', 'work'].includes(facts.phase)) return '';
+    return tile({
+      key:'photos', tone:'slate', iconName:'fa-images', label: T('photos', 'Photos'), act:'camera',
+      visual:`<span class="po2-badge-icon is-camera">${icon('fa-camera')}</span>`,
+      value: esc(facts.phase === 'work' ? T('take_progress_photos', 'Progress photos') : T('take_photos', 'Take photos')),
+      sub: esc(T('none_yet', 'None yet'))
     });
+  }
+
+  function tiles(facts){
+    // The journey's next step already says one of these; its tile is not repeated.
+    const about = nextStep(facts).about || '';
+    const list = {
+      lead: [['appointment', appointmentTile], ['docs', proposalTile]],
+      sold: [['work', workTile], ['money', moneyTile], ['materials', materialsTile], ['docs', proposalTile]],
+      work: [['work', workTile], ['checklists', checklistTile], ['materials', materialsTile], ['money', moneyTile]],
+      done: [['money', moneyTile], ['checklists', checklistTile]],
+      lost: []
+    }[facts.phase] || [];
+    const shown = [...list.filter(([key]) => key !== about).map(([, draw]) => draw(facts)), photoTile(facts)].filter(Boolean);
+    if (!shown.length) return '';
+    return `<section class="po2-tiles" style="--n:${shown.length}" data-po2-key="tiles">${shown.join('')}</section>`;
   }
 
   function markup(){
-    if (!state.projectId) return `<div class="po2-draft" data-po2-key="draft">${icon('fa-gauge-high')}<p>${esc(T('draft_project', 'Save this project to see its overview: photos, schedule, scope, money and documents in one place.'))}</p></div>`;
-    const cards = [renderSchedule(), renderPhotos(), renderMoney(), renderScope(), renderDocs(), renderChecklists(), renderComms()].filter(Boolean).join('');
-    return `${renderStanding()}${renderAgent()}<div class="po2-grid" data-po2-key="grid">${cards}</div>`;
+    if (!state.projectId) return `<div class="po2-draft" data-po2-key="draft">${icon('fa-route')}<p>${esc(T('draft_project', 'Save this project to see where it is.'))}</p></div>`;
+    const facts = stage();
+    // Pictures lead once there is work to show; before that the stage's few facts come first.
+    const big = facts.phase === 'work' || facts.phase === 'done';
+    return big
+      ? `${hero(facts)}${photosBand(facts, true)}${tiles(facts)}`
+      : `${hero(facts)}${tiles(facts)}${photosBand(facts, false)}`;
   }
 
   function render(){
     if (!state.body?.isConnected) return;
+    const phase = state.projectId ? stage().phase : '';
+    if (phase !== state.phase) { state.phase = phase; state.root?.setAttribute('data-po2-phase', phase); loadMissing(); }
     const html = markup();
     if (html === state.lastHtml) return;
     const first = !state.lastHtml;
@@ -636,7 +734,7 @@
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Actions
+  // Actions: each opens the owning app's own dialog or writer.
 
   function toast(title, message = '', ok = false){
     const show = window.PlatformUI?.showToast || window.showToast;
@@ -689,16 +787,6 @@
     if (send && !send.disabled) send.click();
   }
 
-  const CARD_PROMPTS = {
-    photos: () => T('ask_photos_prompt', 'Look at the photos on this project. What do they show, and is anything missing that we should photograph?'),
-    schedule: () => T('ask_schedule_prompt', 'Summarize this project’s schedule: what is booked, who is on it, and whether anything should be scheduled that is not.'),
-    scope: () => T('ask_scope_prompt', 'Summarize this project’s scope: its material lists, work orders and equipment, and what still needs ordering, scheduling or assigning.'),
-    money: () => T('ask_money_prompt', 'Summarize the money on this project: contract total, what is collected, what is owed, costs and expected profit. Flag anything unusual.'),
-    docs: () => T('ask_docs_prompt', 'Summarize the documents on this project and where each one stands. Which ones need a follow-up?'),
-    checklists: () => T('ask_checklists_prompt', 'Which checklist items on this project are still open, and which matter most right now?'),
-    comms: () => T('ask_comms_prompt', 'Summarize the recent conversations with the customer on this project and tell me if anyone is waiting on a reply.')
-  };
-
   async function camera(){
     try { window.FirstMateCamera?.prestart?.(); } catch (_) {}
     const open = window.Portal?.modules?.request?.openCamera;
@@ -708,12 +796,10 @@
     tab?.openCamera?.();
   }
 
-  async function book(){
+  async function book(kind){
     openTab('schedule');
     const app = await whenReady('schedule', () => (typeof window.Portal?.ProjectScheduleApp?.openScheduleDialog === 'function' ? window.Portal.ProjectScheduleApp : null));
-    if (!app) return;
-    const production = array(state.data.plans).some((plan) => !plan.sales && clean(plan.status) === 'active');
-    app.openScheduleDialog(production ? 'project_work' : 'sales_appointment');
+    app?.openScheduleDialog?.(kind === 'project_work' ? 'project_work' : 'sales_appointment');
   }
 
   function moneyDialog(view){
@@ -732,37 +818,6 @@
     window.Portal?.navigation?.push?.({ projectTab:'docs', document:id }, { ownedKeys:['projectTab', 'document'] });
   }
 
-  async function email(){
-    openTab('comms');
-    const comms = await whenReady('comms', () => (typeof window.Portal?.CommsTab?.composeEmail === 'function' ? window.Portal.CommsTab : null));
-    comms?.composeEmail?.({});
-  }
-
-  function call(){
-    window.Portal?.ProjectCallTray?.open?.({ project_id: state.projectId });
-  }
-
-  /** Ticks (or, within its undo window, unticks) a checklist item through the Checklists app's own writer. */
-  async function checkItem(listId, itemId, completed = true){
-    if (!listId || !itemId || state.busy.has(itemId) || !window.CrewAPI?.projects?.updateItemInChecklist) return;
-    state.busy.add(itemId);
-    clearTimeout(state.justChecked.get(itemId));
-    state.justChecked.delete(itemId);
-    render();
-    try {
-      await window.CrewAPI.projects.updateItemInChecklist(state.orgId, state.projectId, listId, itemId, { completed });
-      const list = array(state.data.checklists).find((entry) => entry.id === listId);
-      const item = array(list?.items).find((entry) => entry.id === itemId);
-      if (item) { item.completed = completed; item.completed_at = completed ? new Date().toISOString() : null; }
-      if (completed) state.justChecked.set(itemId, setTimeout(() => { state.justChecked.delete(itemId); render(); }, 6000));
-    } catch (error) {
-      toast(completed ? T('check_failed', 'That item could not be marked done.') : T('uncheck_failed', 'That item could not be put back.'), error?.message || '');
-    } finally {
-      state.busy.delete(itemId);
-      render();
-    }
-  }
-
   function onClick(event){
     const button = event.target.closest?.('[data-po2-act]');
     if (!button || !state.root?.contains(button) || button.disabled) return;
@@ -770,22 +825,17 @@
     const act = button.dataset.po2Act;
     if (act === 'open') return openTab(button.dataset.po2Tab);
     if (act === 'tray') return openTray(button.dataset.po2Tray);
+    if (act === 'agent') return void askAgent('');
     if (act === 'ask') return void askAgent(button.dataset.po2Prompt || '');
-    if (act === 'ask-card') return void askAgent(CARD_PROMPTS[button.dataset.po2Topic]?.() || '');
     if (act === 'camera') return void camera();
-    if (act === 'book') return void book();
+    if (act === 'book') return void book(button.dataset.po2Kind);
     if (act === 'money') return moneyDialog(button.dataset.po2View);
     if (act === 'new-doc') return void newDocument();
     if (act === 'doc') return openDocument(button.dataset.po2Doc);
-    if (act === 'text') return openTray('messages');
-    if (act === 'email') return void email();
-    if (act === 'call') return call();
-    if (act === 'check') return void checkItem(button.dataset.po2List, button.dataset.po2Item, true);
-    if (act === 'uncheck') return void checkItem(button.dataset.po2List, button.dataset.po2Item, false);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Updates nobody asked for: re-read only what changed, then patch.
+  // Updates nobody asked for: re-read only what changed and what this stage shows, then patch.
 
   function queue(names){
     for (const name of names) state.dirty.add(name);
@@ -799,18 +849,20 @@
     if (!state.active || !state.dirty.size) return;
     const names = [...state.dirty];
     state.dirty.clear();
-    void load(names, { quiet:true, fresh:true });
+    // The project's own record carries the stage; others are read only while their tile shows.
+    const wanted = names.filter((name) => name === 'events' || needed().includes(name));
+    if (wanted.length) void load(wanted, { quiet:true });
+    else render();
   }
 
   const TOPICS = [
-    [/^work\./, ['plans']],
+    [/^work\./, ['plans', 'events']],
     [/^platform\.media\./, ['photos']],
     [/^platform\.project\./, ['events']],
     [/^(materials|equipment)\./, ['materials', 'money']],
     [/^payments\./, ['money']],
     [/^documents\./, ['docs', 'money']],
-    [/^(workforce|crew|checklists?)\./, ['checklists']],
-    [/^(communication|communications|channels|messaging|comms)\./, ['comms']]
+    [/^(workforce|crew|checklists?)\./, ['checklists']]
   ];
 
   const WINDOW_EVENTS = {
@@ -819,16 +871,18 @@
     'fm:calendar:refresh': ['events'],
     'fm:project-schedule:changed': ['events'],
     'fm:documents:refresh': ['docs', 'money'],
-    'fm:work:updated': ['plans'],
+    'fm:work:updated': ['plans', 'events'],
     'fm:projects:refresh': ['events', 'plans']
   };
   const windowListeners = Object.entries(WINDOW_EVENTS).map(([name, sections]) => [name, (event) => {
     const id = clean(event?.detail?.projectId || event?.detail?.project_id);
     if (!id || id === state.projectId) queue(sections);
   }]);
+  // The window read the project again (stage, schedule): redraw from it, and catch up on the rest quietly.
   const hydrated = (event) => {
     const id = clean(event?.detail?.projectId);
     if (id && state.projectId && id !== state.projectId) return;
+    delete state.data.events;
     queue(SECTIONS);
   };
 
@@ -867,7 +921,7 @@
     state.refreshTimer = 0;
   }
 
-  // The agent tray beside (or inside) the tab: the strip says so, and the cards' ask buttons stay visible.
+  // The agent tray beside (or inside) the tab: the journey offers questions for this stage while it is open.
   function readAgentOpen(){
     const content = state.root?.closest('.fm-project-content') || document.querySelector('.fm-project-content');
     if (!content) return false;
@@ -879,7 +933,6 @@
     const open = readAgentOpen();
     if (open === state.agentOpen) return;
     state.agentOpen = open;
-    state.root?.classList.toggle('po2-agent-is-open', open);
     render();
   }
   function watchAgent(){
@@ -896,167 +949,145 @@
   // Styles (one sheet per document)
 
   const CSS_TEXT = `
-.po2{container-type:inline-size;container-name:po2;box-sizing:border-box;height:100%;overflow:auto;overscroll-behavior:contain;background:#fff;color:#101828;padding:14px 16px 28px;font-size:13px;line-height:1.35;-webkit-font-smoothing:antialiased}
+.po2{container-type:inline-size;container-name:po2;box-sizing:border-box;height:100%;overflow:auto;overscroll-behavior:contain;background:#fff;color:#101828;padding:18px 20px 32px;font-size:14px;line-height:1.35;-webkit-font-smoothing:antialiased}
 :where(.po2) *{box-sizing:border-box}
 :where(.po2) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;box-shadow:none;min-height:0;text-transform:none;letter-spacing:normal}
-:where(.po2) button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px;border-radius:8px}
-.po2-body{display:flex;flex-direction:column;gap:12px;max-width:1480px;margin:0 auto}
-.po2-kicker{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085;margin-bottom:8px}
-.po2-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:11px;letter-spacing:0;display:inline-flex;align-items:center;justify-content:center}
-.po2-standing{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;border:1px solid #eaecf0;border-radius:14px;padding:14px;background:linear-gradient(180deg,#fcfcfd,#fff)}
-.po2-where{min-width:0;display:flex;flex-direction:column;gap:8px}
-.po2-plan{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head now" "segs segs";gap:6px 10px;width:100%;padding:8px 10px;border-radius:10px;transition:background .15s}
-.po2-plan:hover{background:#f9fafb}
-.po2-plan-head{grid-area:head;display:flex;align-items:baseline;gap:8px;min-width:0}
-.po2-plan-name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-plan-step{color:#667085;font-size:12px;white-space:nowrap}
-.po2-plan-now{grid-area:now;display:flex;align-items:center;gap:6px;color:var(--po2-plan);font-size:12.5px;white-space:nowrap;max-width:220px;overflow:hidden}
-.po2-plan-now strong{overflow:hidden;text-overflow:ellipsis;color:#101828}
-.po2-segs{grid-area:segs;display:flex;gap:3px}
-.po2-seg{flex:1;height:7px;border-radius:4px;background:#eaecf0}
-.po2-seg-done{background:var(--po2-plan)}
-.po2-seg-now{background:repeating-linear-gradient(-45deg,var(--po2-plan) 0 5px,color-mix(in srgb,var(--po2-plan) 55%,#fff) 5px 10px)}
-.po2-track-empty{display:flex;align-items:center;gap:8px;color:#667085;padding:6px 2px;flex-wrap:wrap}
-.po2-next{min-width:0;border-left:1px solid #eaecf0;padding-left:12px}
-.po2-todos{display:flex;flex-direction:column;gap:2px}
-.po2-todo{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border-radius:9px}
-.po2-todo:hover{background:#f9fafb}
-.po2-todo-dot{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid var(--po2-plan)}
-.po2-todo-text{display:flex;flex-direction:column;min-width:0;flex:1}
-.po2-todo-text strong,.po2-todo-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-todo-text strong{font-weight:600}
-.po2-todo-text small{color:#667085;font-size:11.5px}
-.po2-todo-due{flex:none;font-size:11.5px;color:#b54708;font-weight:600}
-.po2-more{font-size:12px;color:var(--primary,#d93025);font-weight:600;padding:4px 8px}
-.po2-agent{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px;border-radius:14px;background:linear-gradient(90deg,color-mix(in srgb,var(--primary,#d93025) 7%,#fff),#fff 70%);border:1px solid color-mix(in srgb,var(--primary,#d93025) 18%,#eaecf0)}
-.po2-agent-ask{display:flex;align-items:center;gap:8px;flex:1 1 200px;max-width:340px;min-width:0;height:36px;padding:0 12px;border-radius:10px;background:#fff;border:1px solid #e4e7ec;color:#475467;box-shadow:0 1px 2px rgba(16,24,40,.05)}
-.po2-agent-ask i{color:var(--primary,#d93025)}
-.po2-agent-ask span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-agent-ask:hover{border-color:color-mix(in srgb,var(--primary,#d93025) 45%,#e4e7ec)}
-.po2-agent.is-open .po2-agent-ask{color:#101828;font-weight:600}
-.po2-chips{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 320px;min-width:0}
-.po2-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:30px;padding:0 11px;border-radius:15px;background:#fff;border:1px solid #e4e7ec;font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-chip:hover{border-color:var(--primary,#d93025);color:var(--primary,#d93025)}
-.po2-chip-main{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-.po2-chip-main:hover{color:var(--on-primary,#fff);filter:brightness(.95)}
-.po2-grid{columns:3;column-gap:12px}
-.po2-grid>.po2-card{break-inside:avoid;margin-bottom:12px}
-.po2-card{display:flex;flex-direction:column;min-width:0;border:1px solid #eaecf0;border-radius:14px;background:#fff;padding:12px 12px 10px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-.po2-card-head{display:flex;align-items:center;gap:6px;margin-bottom:4px}
-.po2-card-title{display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:14px;font-weight:700;padding:2px 4px 2px 0;border-radius:8px}
-.po2-card-title>i:first-child{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--primary,#d93025) 9%,#fff);color:var(--primary,#d93025);font-size:13px;flex:none}
-.po2-card-title span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-chev{font-size:10px;color:#98a2b3;transition:transform .15s}
-button.po2-card-title:hover .po2-chev{transform:translateX(2px);color:#475467}
-.po2-ask{flex:none;width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#98a2b3;opacity:.0;transition:opacity .15s,background .15s,color .15s}
-.po2-card:hover .po2-ask,.po2-ask:focus-visible,.po2-agent-is-open .po2-ask{opacity:1}
-.po2-ask:hover{background:color-mix(in srgb,var(--primary,#d93025) 9%,#fff);color:var(--primary,#d93025)}
-@media (hover:none){.po2-ask{opacity:1}}
-.po2-status{font-size:12px;color:#475467;margin:0 0 8px 36px}
-.po2-status-warn{color:#b54708}
-.po2-status-good{color:#067647}
-.po2-warn-text{color:#b54708;font-weight:600}
-.po2-bad-text{color:#b42318;font-weight:600}
-.po2-card-body{min-width:0}
-.po2-empty{color:#667085;font-size:12.5px;padding:10px 4px}
-.po2-empty.good{color:#067647;display:flex;gap:6px;align-items:center}
-.po2-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid #f2f4f7}
-.po2-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;font-size:12.5px;font-weight:600;color:#344054;white-space:nowrap}
-.po2-btn:hover{background:#f9fafb}
-.po2-btn-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-.po2-btn-primary:hover{background:var(--primary,#d93025);filter:brightness(.94)}
-.po2-btn-link{border:0;color:var(--primary,#d93025);padding:0 4px;height:auto}
-.po2-rows,.po2-lines{display:flex;flex-direction:column;gap:2px}
-.po2-event,.po2-list,.po2-msg{display:flex;align-items:center;gap:10px;width:100%;padding:6px;border-radius:9px;min-width:0}
-.po2-event:hover,.po2-list:hover,.po2-msg:hover,.po2-line:hover,.po2-check:hover{background:#f9fafb}
-.po2-date{flex:none;width:40px;height:42px;border-radius:9px;border:1px solid #eaecf0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
-.po2-date small{font-size:10px;font-weight:700;text-transform:uppercase;color:var(--primary,#d93025)}
-.po2-date strong{font-size:16px}
-.po2-event-text,.po2-list-text,.po2-msg-text{display:flex;flex-direction:column;min-width:0;flex:1}
-.po2-event-text strong,.po2-list-text strong,.po2-msg-text strong{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-event-text small,.po2-list-text small,.po2-msg-text small{color:#667085;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-foot{display:flex;align-items:center;gap:6px;color:#667085;font-size:11.5px;padding:6px 6px 0}
-.po2-pill{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;background:#f2f4f7;color:#475467}
-.po2-pill-done{background:#ecfdf3;color:#067647}
-.po2-pill-progress{background:#eff8ff;color:#175cd3}
-.po2-pill-bad{background:#fef3f2;color:#b42318}
-.po2-pill-appointment{background:#f4f3ff;color:#5925dc}
-.po2-pill-work{background:#fff6ed;color:#c4320a}
-.po2-pill-delivery{background:#f0f9ff;color:#026aa2}
-.po2-list-icon{flex:none;width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--po2-color) 12%,#fff);color:var(--po2-color);font-size:12px}
-.po2-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;border-radius:10px;overflow:hidden}
-.po2-photo{position:relative;display:block;aspect-ratio:1;background:#f2f4f7;overflow:hidden}
-.po2-photo img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
-.po2-photo:hover img{transform:scale(1.04)}
-.po2-photo-video{position:absolute;left:6px;bottom:6px;width:20px;height:20px;border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font-size:8px;display:flex;align-items:center;justify-content:center}
-.po2-photo-more{position:absolute;inset:0;background:rgba(16,24,40,.55);color:#fff;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center}
-.po2-photo-empty{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:96px;border:1.5px dashed #d0d5dd;border-radius:10px;color:#475467;font-weight:500}
-.po2-photo-empty i{color:var(--primary,#d93025);font-size:18px}
-.po2-photo-empty:hover{border-color:var(--primary,#d93025)}
-.po2-money{display:flex;flex-direction:column;gap:8px;padding:2px 4px 4px}
-.po2-money-main{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.po2-money-main strong{font-size:22px;letter-spacing:-.01em}
-.po2-money-main.is-empty strong{font-size:15px}
-.po2-money-main span{color:#667085}
-.po2-bar{display:block;height:8px;border-radius:4px;background:#eaecf0;overflow:hidden}
-.po2-bar>span{display:block;height:100%;border-radius:4px;background:var(--primary,#d93025)}
-.po2-bar.small{height:6px;flex:1;min-width:40px}
-.po2-money-facts{display:flex;gap:16px;flex-wrap:wrap}
-.po2-money-facts span{display:flex;flex-direction:column}
-.po2-money-facts small{color:#667085;font-size:11px}
-.po2-money-facts strong{font-size:13.5px}
-.po2-lines{margin-top:6px}
-.po2-line{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:6px;border-radius:9px;min-width:0}
-.po2-line>span:first-child{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
-.po2-line>span:first-child i{color:#98a2b3}
-.po2-line-end{display:flex;align-items:center;gap:8px;flex:none;color:#475467}
-.po2-line-end small{color:#98a2b3;font-size:11.5px}
-.po2-check-lists{display:flex;flex-direction:column;gap:6px;padding:2px 4px 8px}
-.po2-check-list{display:flex;align-items:center;gap:8px;font-size:12px}
-.po2-check-name{flex:0 1 45%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
-.po2-check-count{flex:none;color:#667085;font-variant-numeric:tabular-nums}
-.po2-checks{display:flex;flex-direction:column;gap:1px;border-top:1px solid #f2f4f7;padding-top:4px}
-.po2-check{display:flex;align-items:center;gap:10px;width:100%;padding:6px;border-radius:9px}
-.po2-box{flex:none;width:18px;height:18px;border-radius:5px;border:1.5px solid #d0d5dd;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#667085;background:#fff;transition:border-color .15s}
-.po2-check:hover .po2-box{border-color:var(--primary,#d93025)}
-.po2-check-text{display:flex;flex-direction:column;min-width:0;flex:1}
-.po2-check.is-done .po2-box{background:#12b76a;border-color:#12b76a;color:#fff}
-.po2-check.is-done .po2-check-text{color:#98a2b3;text-decoration:line-through}
-.po2-undo{flex:none;font-size:12px;font-weight:600;color:var(--primary,#d93025)}
-.po2-check-text,.po2-check-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.po2-check-text small{color:#98a2b3;font-size:11px}
-.po2-msg-icon{flex:none;width:30px;height:30px;border-radius:50%;background:#f2f4f7;color:#475467;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
-.po2-msg.is-in .po2-msg-icon{background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary,#d93025)}
-.po2-msg-when{flex:none;font-size:11.5px;color:#98a2b3}
-.po2-skel{height:12px;border-radius:6px;margin:8px 4px;background:linear-gradient(90deg,#f2f4f7,#eaecf0,#f2f4f7);background-size:200% 100%;animation:po2-shimmer 1.2s ease-in-out infinite}
+:where(.po2) button:focus-visible{outline:2px solid var(--stage,#2563eb);outline-offset:2px}
+.po2-body{display:flex;flex-direction:column;gap:16px;max-width:1100px;margin:0 auto}
+.po2-hero{position:relative;border-radius:20px;padding:22px 22px 18px;background:linear-gradient(135deg,color-mix(in srgb,var(--stage) 13%,#fff) 0%,color-mix(in srgb,var(--stage) 4%,#fff) 60%,#fff 100%);border:1px solid color-mix(in srgb,var(--stage) 16%,#fff)}
+.po2-journey{display:flex;list-style:none;margin:0 0 20px;padding:0}
+.po2-step{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center}
+.po2-step::before{content:"";position:absolute;top:21px;right:50%;width:100%;height:4px;border-radius:2px;background:#e4e7ec;z-index:0}
+.po2-step:first-child::before{display:none}
+.po2-step.is-done::before,.po2-step.is-now::before,.po2-step.is-stopped::before{background:var(--c)}
+.po2-dot{position:relative;z-index:1;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;background:#fff;color:#98a2b3;border:3px solid #e4e7ec;transition:transform .25s}
+.po2-step.is-done .po2-dot{background:var(--c);border-color:var(--c);color:#fff;font-size:15px}
+.po2-step.is-now .po2-dot{width:58px;height:58px;margin-top:-6px;font-size:21px;background:var(--c);border-color:#fff;color:#fff;box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 22%,transparent),0 8px 20px color-mix(in srgb,var(--c) 35%,transparent)}
+.po2-step.is-now::before{top:21px}
+.po2-step.is-stopped .po2-dot{background:#fff;border-color:#f04438;color:#f04438}
+.po2-step-label{display:flex;flex-direction:column;align-items:center;font-size:12.5px;font-weight:600;color:#667085;max-width:100%}
+.po2-step.is-now .po2-step-label{color:#101828;font-size:14px;font-weight:700;margin-top:-6px}
+.po2-step.is-done .po2-step-label{color:#344054}
+.po2-step-label small{font-size:11.5px;font-weight:500;color:#98a2b3}
+.po2-next{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
+.po2-next-icon{flex:none;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;background:color-mix(in srgb,var(--stage) 12%,#fff);color:var(--stage)}
+.po2-hero.is-attention .po2-next-icon{background:#fff4e5;color:#e47b00}
+.po2-next-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.po2-next-text strong{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.po2-next-text small{font-size:13px;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.po2-next-acts{flex:none;display:flex;align-items:center;gap:8px}
+.po2-primary{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:12px;background:var(--stage);color:#fff;font-weight:700;font-size:14px;white-space:nowrap;transition:filter .15s,transform .15s}
+.po2-primary:hover{filter:brightness(.94)}
+.po2-primary:active{transform:scale(.98)}
+.po2-spark{width:42px;height:42px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#7c3aed;background:#f4f0ff;transition:background .15s}
+.po2-spark:hover,.po2-spark.is-on{background:#ebe4ff}
+.po2-questions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.po2-question{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:17px;background:#fff;border:1px solid #e9e3ff;color:#5b21b6;font-size:13px;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.po2-question i{font-size:11px;color:#8b5cf6}
+.po2-question:hover{background:#f7f4ff;border-color:#c4b5fd}
+.po2-tiles{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px}
+.po2-tile{--tc:#2563eb;--tb:#eff6ff;display:flex;flex-direction:column;gap:12px;min-width:0;min-height:132px;padding:14px 16px 16px;border-radius:18px;background:var(--tb);transition:transform .15s,box-shadow .15s}
+button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 16%,transparent)}
+.po2-tone-blue{--tc:#2563eb;--tb:#eff5ff}
+.po2-tone-green{--tc:#16a34a;--tb:#edfbf2}
+.po2-tone-amber{--tc:#ea580c;--tb:#fff5eb}
+.po2-tone-violet{--tc:#7c3aed;--tb:#f5f1ff}
+.po2-tone-teal{--tc:#0d9488;--tb:#ebfaf8}
+.po2-tone-slate{--tc:#344054;--tb:#f2f4f7}
+.po2-tile-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--tc);text-transform:uppercase;letter-spacing:.05em}
+.po2-tile-label i{font-size:12px}
+.po2-tile-body{display:flex;align-items:center;gap:14px;min-width:0;flex:1}
+.po2-tile-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.po2-tile-text strong{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.2;color:#101828;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.po2-tile-text small{font-size:12.5px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.po2-good{color:#067647;font-weight:600}
+.po2-warn{color:#c4320a;font-weight:600}
+.po2-cal{flex:none;width:58px;height:62px;border-radius:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.1)}
+.po2-cal small{display:block;height:18px;line-height:18px;text-align:center;background:var(--tc);color:#fff;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.po2-cal strong{flex:1;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#101828}
+.po2-cal.is-empty small{background:color-mix(in srgb,var(--tc) 35%,#fff)}
+.po2-cal.is-empty strong{font-size:16px;color:var(--tc)}
+.po2-ring{position:relative;flex:none;width:62px;height:62px}
+.po2-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.po2-ring circle{fill:none;stroke-width:7}
+.po2-ring-track{stroke:#fff}
+.po2-ring-fill{stroke:var(--rc);stroke-linecap:round;transition:stroke-dasharray .5s ease}
+.po2-ring-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;letter-spacing:-.02em;font-weight:800;color:var(--rc)}
+.po2-badge-icon{position:relative;flex:none;width:56px;height:62px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--tc);box-shadow:0 1px 3px rgba(16,24,40,.1)}
+.po2-badge-icon em{position:absolute;right:-6px;bottom:-6px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;border:2px solid var(--tb);font-style:normal}
+.po2-badge-icon.is-done em{background:#12b76a}
+.po2-badge-icon.is-wait em{background:#f79009}
+.po2-badge-icon.is-bad em{background:#f04438}
+.po2-badge-icon.is-draft em{background:#98a2b3}
+.po2-badge-icon.is-camera{background:#101828;color:#fff;font-size:22px}
+.po2-badge-icon.is-empty{box-shadow:none;border:2px dashed color-mix(in srgb,var(--tc) 40%,#fff);background:transparent;font-size:18px}
+.po2-photos{position:relative;min-width:0}
+.po2-mosaic{--h:200px;display:grid;gap:8px;height:var(--h);grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
+.po2-photos.is-big .po2-mosaic{--h:320px}
+.po2-mosaic[data-count="1"],.po2-photos.is-big .po2-mosaic[data-count="1"]{--h:220px;grid-template-columns:2fr 1fr}
+.po2-mosaic[data-count="2"]{grid-template-columns:1fr 1fr}
+.po2-photo-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed #d0d5dd;border-radius:14px;color:#475467;font-weight:600;transition:border-color .15s,color .15s}
+.po2-photo-add i{font-size:22px;color:#344054}
+.po2-photo-add:hover{border-color:#98a2b3;color:#101828}
+.po2-mosaic[data-count="3"]{grid-template-columns:2fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr))}
+.po2-mosaic[data-count="5"]{grid-template-columns:2fr 1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr))}
+.po2-mosaic[data-count="3"]>:first-child,.po2-mosaic[data-count="5"]>:first-child{grid-row:span 2}
+.po2-photo{position:relative;display:block;min-height:0;border-radius:14px;overflow:hidden;background:#f2f4f7}
+.po2-photo img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
+.po2-photo:hover img{transform:scale(1.03)}
+.po2-photo.is-skel{background:linear-gradient(90deg,#f2f4f7,#eaecf0,#f2f4f7);background-size:200% 100%;animation:po2-shimmer 1.2s ease-in-out infinite}
+.po2-photo-cam{position:absolute;left:14px;bottom:14px;width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;background:rgba(16,24,40,.72);box-shadow:0 4px 14px rgba(16,24,40,.3);transition:transform .15s,background .15s}
+.po2-photo-cam:hover{background:#101828;transform:scale(1.05)}
+.po2-photo-video{position:absolute;left:8px;bottom:8px;width:24px;height:24px;border-radius:50%;background:rgba(16,24,40,.6);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center}
+.po2-photo-more{position:absolute;inset:0;background:rgba(16,24,40,.5);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
+.po2-tile.is-loading{cursor:default}
+.po2-skel{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(255,255,255,.7),rgba(255,255,255,1),rgba(255,255,255,.7));background-size:200% 100%;animation:po2-shimmer 1.2s ease-in-out infinite}
 .po2-skel.short{width:55%}
 @keyframes po2-shimmer{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){.po2-skel{animation:none}.po2 *{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.po2-skel,.po2-photo.is-skel{animation:none}.po2 *{transition:none!important}}
 .po2-draft{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:240px;color:#667085;text-align:center}
 .po2-draft i{font-size:28px;color:#98a2b3}
 .po2-draft p{max-width:360px;margin:0}
-@container po2 (max-width:1080px){.po2-grid{columns:2}}
 @container po2 (max-width:760px){
-  .po2-standing{grid-template-columns:minmax(0,1fr)}
-  .po2-next{border-left:0;border-top:1px solid #eaecf0;padding:10px 0 0}
+  .po2-tiles{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr))}
+  .po2-next{flex-wrap:wrap}
+  .po2-next-acts{width:100%}
+  .po2-primary{flex:1;justify-content:center}
 }
-@container po2 (max-width:620px){
-  .po2{padding:10px 10px 24px}
-  .po2-grid{columns:1}
-  .po2-grid>.po2-card{margin-bottom:10px}
-  .po2-standing{padding:10px}
-  .po2-plan{padding:6px 4px}
-  .po2-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex-basis:100%;touch-action:pan-x pan-y}
-  .po2-chips::-webkit-scrollbar{display:none}
-  .po2-chip{flex:none;max-width:80vw}
-  .po2-agent-ask{flex-basis:100%;max-width:none}
-  .po2-btn{height:34px}
-  .po2-event,.po2-list,.po2-msg,.po2-line,.po2-check,.po2-todo{padding:8px 6px}
+@container po2 (max-width:520px){
+  .po2{padding:12px 12px 24px}
+  .po2-body{gap:12px}
+  .po2-hero{padding:16px 12px 12px;border-radius:18px}
+  .po2-journey{margin-bottom:14px}
+  .po2-dot{width:34px;height:34px;font-size:13px;border-width:2px}
+  .po2-step.is-done .po2-dot{font-size:12px}
+  .po2-step.is-now .po2-dot{width:44px;height:44px;margin-top:-5px;font-size:17px}
+  .po2-step::before{top:15px;height:3px}
+  .po2-step.is-now::before{top:15px}
+  .po2-step-label{font-size:11px}
+  .po2-step.is-now .po2-step-label{font-size:12.5px;margin-top:-5px}
+  .po2-step-label small{display:none}
+  .po2-next{padding:12px;gap:12px}
+  .po2-next-icon{width:40px;height:40px;font-size:16px;border-radius:12px}
+  .po2-next-text strong{font-size:16px}
+  .po2-tile{min-height:0;padding:12px;gap:10px;border-radius:16px}
+  .po2-tile-body{flex-direction:column;align-items:flex-start;gap:10px}
+  .po2-tile-text strong{font-size:16px;white-space:normal}
+  .po2-cal,.po2-badge-icon{width:50px;height:54px}
+  .po2-ring{width:54px;height:54px}
+  .po2-mosaic{--h:170px;gap:6px}
+  .po2-photos.is-big .po2-mosaic{--h:240px}
+  .po2-photo{border-radius:12px}
+  .po2-photo-cam{left:10px;bottom:10px;width:44px;height:44px;font-size:17px}
+  .po2-questions{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y;margin-right:-12px;padding-right:12px}
+  .po2-questions::-webkit-scrollbar{display:none}
+  .po2-question{flex:none}
 }
 `;
 
   function injectCss(){
-    if (document.getElementById('po2-css')) return;
+    const existing = document.getElementById('po2-css');
+    if (existing) { if (existing.textContent !== CSS_TEXT) existing.textContent = CSS_TEXT; return; }
     const style = document.createElement('style');
     style.id = 'po2-css';
     style.textContent = CSS_TEXT;
@@ -1093,13 +1124,14 @@ button.po2-card-title:hover .po2-chev{transform:translateX(2px);color:#475467}
     state.generation += 1;
     state.projectId = pid;
     state.orgId = oid;
+    state.phase = '';
     state.data = {};
     state.off = {};
-    state.loading = Object.fromEntries(SECTIONS.map((name) => [name, !!pid]));
+    state.loading = {};
+    state.loadedAt = 0;
     state.dirty.clear();
     state.lastHtml = '';
     render();
-    if (pid) void load(SECTIONS);
     startWatching();
     return true;
   }
@@ -1139,11 +1171,8 @@ button.po2-card-title:hover .po2-chev{transform:translateX(2px);color:#475467}
     stopWatching();
     state.root?.removeEventListener('click', onClick);
     state.generation += 1;
-    Object.assign(state, { root:null, body:null, host:null, context:null, projectId:'', orgId:'', data:{}, off:{}, loading:{}, lastHtml:'', agentOpen:false });
+    Object.assign(state, { root:null, body:null, host:null, context:null, projectId:'', orgId:'', phase:'', data:{}, off:{}, loading:{}, lastHtml:'', agentOpen:false, loadedAt:0 });
     state.dirty.clear();
-    state.busy.clear();
-    state.justChecked.forEach((timer) => clearTimeout(timer));
-    state.justChecked.clear();
   }
 
   function setActive(active, context = {}){
@@ -1160,7 +1189,7 @@ button.po2-card-title:hover .po2-chev{transform:translateX(2px);color:#475467}
     destroy,
     unmount: destroy,
     refresh: () => queue(SECTIONS),
-    context: () => ({ projectId: state.projectId, active: state.active, agentOpen: state.agentOpen, off: { ...state.off } })
+    context: () => ({ projectId: state.projectId, active: state.active, phase: state.phase, agentOpen: state.agentOpen, off: { ...state.off } })
   };
 
   runtime.registerApp({

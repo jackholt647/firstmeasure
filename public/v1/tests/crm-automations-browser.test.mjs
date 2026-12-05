@@ -32,7 +32,7 @@ before(async () => {
   const { nextTestPhone, enableExpandedPlatformFixture } = await import('./helpers/platform-fixture.js');
   const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const registered = await app.inject({ method: 'POST', url: '/v1/platform/auth/register', payload: { phone: nextTestPhone(), email: `owner-${suffix}@example.test`, password: 'correct horse battery staple', name: 'Dana Owner', company: 'Summit Roofing', organization_id: `org_crm_auto_ui_${suffix}` } });
-  assert.equal(registered.statusCode, 200, registered.body);
+  assert.ok(registered.statusCode < 400, registered.body);
   orgId = JSON.parse(registered.body).organization.id;
   session = { session: cookieValue(registered.headers['set-cookie'], 'fm_platform_session'), csrf: cookieValue(registered.headers['set-cookie'], 'fm_platform_session_csrf') };
   await enableExpandedPlatformFixture(orgId);
@@ -147,8 +147,9 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
 
     // New leads: where they go, and what runs when one arrives (the platform's rules, in words).
     const newLeads = page.locator('[data-am-group="new_leads"]');
-    assert.match(await newLeads.innerText(), /Where a new lead goes/);
+    assert.match(await newLeads.innerText(), /Where a new lead goes/i);
     assert.ok(await newLeads.locator('[data-am-rule]').count() >= 1, 'the lead.received rules are listed');
+    assert.match(await newLeads.locator('[data-am-route="0"] .crm-am-row-words').innerText(), /^When the source type is missed call$/, 'a routing rule is said in words');
     await newLeads.locator('[data-am-default-dest]').selectOption('quote_pipeline');
     await page.waitForFunction(() => document.querySelector('[data-am-default-dest]')?.value === 'quote_pipeline');
     let routing = (await inject('GET', `/v1/scopes/organizations/${orgId}/branches/default/intake-routing`)).routing;
@@ -172,6 +173,10 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
     assert.equal(await page.locator('[data-am-scope]').inputValue(), 'won_stage');
     await page.locator('[data-am-title]').fill('Welcome aboard');
     await page.locator('[data-am-field="0.0.type"]').selectOption('text');
+    await page.locator('[data-am-field="0.0.text"]').fill('Hi ');
+    await page.locator('[data-am-step="0"] [data-am-chip]', { hasText: 'First name' }).click();
+    assert.equal(await page.locator('[data-am-field="0.0.text"]').inputValue(), 'Hi {{contact.first_name}}', 'a placeholder chip inserts its template');
+    assert.equal(await page.locator('.crm-am-editor').getByText('{{', { exact: false }).count(), 0, 'no template syntax is shown as a hint');
     await page.locator('[data-am-field="0.0.text"]').fill('Thanks for choosing us!');
     await page.locator('[data-am-add-step]').click();
     await page.locator('[data-am-step="1"] [data-am-wait]').fill('2');

@@ -94,7 +94,7 @@ test("a fully set up roofing company: two departments, a Sales board and a board
     [["scopes.activateTemplate.v1", "demo_roofing", "Roofing"], ["scopes.activateTemplate.v1", "demo_gutters", "Gutters"], ["scopes.activateTemplate.v1", "demo_siding", "Siding"]]);
   for (const id of ["demo_roofing", "demo_gutters", "demo_siding"]) {
     const board = (await scopes.readScopeTemplate(org, "default", id)) as any;
-    assert.deepEqual([templateCategoryIds(board.definition), board.definition.work_plan.root_nodes[0].children.map((s: any) => s.title)], [["production"], ["Materials", "Scheduled", "In production", "Completed", "Closed out"]]);
+    assert.deepEqual([templateCategoryIds(board.definition), board.definition.work_plan.root_nodes[0].children.map((s: any) => s.title)], [["production"], ["Pre-production", "Scheduled", "In production", "Completed", "Closed out"]]);
   }
   assert.deepEqual(Object.keys(company.stages), Object.keys(DEMO_STAGES));
   const { readIntakeRouting } = await import("../scopes/router.js");
@@ -149,6 +149,19 @@ test("a fully set up roofing company: two departments, a Sales board and a board
   const { listStatsViews } = await import("../stats/service.js");
   assert.deepEqual((await listStatsViews(org)).map((view: any) => view.id).sort(), [...company.dashboards].sort());
 
+  // ---- Appointments: the appointment setup is applied (Scheduling asks for it until it is), with a sales appointment
+  // and a production appointment per trade, each going to who does that work.
+  const { readAppointmentSetup } = await import("../appointments/setup.js");
+  const appointments = await readAppointmentSetup(org);
+  assert.ok(appointments.applied_at, "the appointment setup is finished");
+  assert.deepEqual(appointments.answered, { kinds: true, types: true });
+  assert.deepEqual(appointments.kinds.map((kind: any) => [kind.id, kind.category, kind.attendees]),
+    [["sales", "sales", ["sales_team"]], ["roof_installation", "production", ["crews"]], ["roof_repair", "production", ["technician"]], ["gutter_installation", "production", ["subcontractors"]], ["siding_installation", "production", ["subcontractors"]]]);
+  const { readAppointmentCatalog } = await import("../appointments/planning.js");
+  const presets = (await readAppointmentCatalog(ctx)).catalog.presets.map((preset: any) => preset.id);
+  for (const id of ["sales", "roof_installation", "roof_repair", "gutter_installation", "siding_installation"]) assert.ok(presets.includes(id), `${id} is an appointment type`);
+  assert.deepEqual((await resolveOrganizationStructure(org)).catalog.departments.filter((row: any) => row.status !== "archived").map((row: any) => row.label).sort(), ["Production", "Sales"], "the setup adds no department");
+
   // ---- Running again changes nothing and returns the same ids.
   const again = await demoCompany(ctx, {});
   assert.deepEqual(again, company);
@@ -162,6 +175,7 @@ test("trades turned off leave out their subcontractors, price book items and pro
   const company = await demoCompany(ctx, { trades: { gutters: false, siding: false } });
   assert.deepEqual(company.subs, { gutters: [], siding: [] });
   assert.deepEqual(company.productionBoards, { roofing: "demo_roofing" });
+  assert.deepEqual((await (await import("../appointments/setup.js")).readAppointmentSetup(ctx.orgId)).kinds.map((kind: any) => kind.id), ["sales", "roof_installation", "roof_repair"], "only the roofing appointments");
   assert.deepEqual(company.pricebook.gutters, {});
   assert.deepEqual(Object.keys(company.templates.proposal), ["roofing"]);
   assert.equal(company.crews.length, 3);

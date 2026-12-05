@@ -17,6 +17,7 @@ import * as calls from "../calls/service.js";
 import { giphyMessageSchema } from "./schemas.js";
 import {
   attachToMessage,
+  detachFromMessage,
   createAttachmentRecord,
   createChannelRecord,
   createMessageRecord,
@@ -1563,6 +1564,10 @@ export async function editMessage(ctx: PlatformAuthContext, messageId: string, i
   audience_refs?:NoteAudienceRef[];
   tags?: string[];
   mention_users?: JsonObject[];
+  /** The message's whole attachment list after the edit: missing ones are taken off, new uploads of the author's put on. */
+  attachment_ids?: string[];
+  /** Metadata keys the edit sets; a null value removes the key. */
+  metadata_changes?: JsonObject;
 }) {
   const message = (await readMessageRecord(ctx.orgId, messageId));
   if (!message) throw notFound("message_not_found", "This message does not exist.");
@@ -1587,10 +1592,11 @@ export async function editMessage(ctx: PlatformAuthContext, messageId: string, i
     language_confidence: detectedLanguage.confidence,
     audience: channel.type === "project" ? input.audience : undefined,
     tags: input.tags,
-    metadata:{...message.metadata,...departmentVisibility,...(mentionBroadcasts !== undefined ? {mention_broadcasts:mentionBroadcasts} : {})},
+    metadata:editedMetadata({...message.metadata,...departmentVisibility,...(mentionBroadcasts !== undefined ? {mention_broadcasts:mentionBroadcasts} : {})},input.metadata_changes),
     mention_users: input.mention_users,
     edited_by: ctx.userId
   }));
+  if (input.attachment_ids !== undefined) await replaceMessageAttachments(ctx, channel.id, message.id, input.attachment_ids);
 
   const [hydrated] = await hydrateMessages(ctx, channel, [updated]);
   (await publishMessageEvent("channels.message.updated", channel, updated, hydrated));
@@ -1598,6 +1604,30 @@ export async function editMessage(ctx: PlatformAuthContext, messageId: string, i
   await notifyMentions(ctx, channel, updated, previousMentions);
   if (!(updated.metadata.project_note === true && await separateProjectNotes(ctx)) && channel.type === "project" && channelTags.length) await postChannelTagNotices(ctx, channelTags, "project_note", {project_id:channel.project_id,note_id:message.id}, {id:message.id});
   return hydrated;
+}
+
+function editedMetadata(metadata: JsonObject, changes: JsonObject = {}) {
+  const next = { ...metadata };
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) delete next[key];
+    else if (value !== undefined) next[key] = value;
+  }
+  return next;
+}
+
+async function replaceMessageAttachments(ctx: PlatformAuthContext, channelId: string, messageId: string, attachmentIds: string[]) {
+  const keep = new Set(attachmentIds.map(cleanText).filter(Boolean));
+  const current = (await listAttachmentsForMessages([messageId])).get(messageId) ?? [];
+  await detachFromMessage(ctx.orgId, messageId, current.filter((attachment) => !keep.has(attachment.id)));
+  const added = await attachToMessage(ctx.orgId, [...keep].filter((id) => !current.some((attachment) => attachment.id === id)), messageId, channelId, ctx.userId);
+  for (const attachment of added) {
+    await collaboration.createResourceRefRecord(ctx.orgId, channelId, ctx.userId, {
+      resource_type: "media",
+      resource_id: attachment.media_id,
+      source_message_id: messageId,
+      relationship: "attachment"
+    });
+  }
 }
 
 /** Change note visibility without rewriting text or creating a text revision. */

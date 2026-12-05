@@ -29,17 +29,23 @@ import {
 } from "../payments/storage.js";
 import { projectLifecycleFacts } from "../work/service.js";
 import { getWorkDatabase, planFromRow } from "../work/storage.js";
+import { addressParts, refreshOrganizationRecords } from "./records.js";
 import {
   bumpDataVersion,
+  countProjectEvents,
+  countProjectFacts,
   deleteProjectFacts,
   ensureSyncState,
   insertStatsEvents,
   listActiveStatsOrgIds,
   listFactProjectIds,
   readSyncState,
+  readRecordState,
   stalestProjectFacts,
   updateSyncState,
-  upsertProjectFact
+  upsertProjectFact,
+  warehouseCoverage,
+  writeRecordState
 } from "./storage.js";
 
 const EVENT_BATCH = 2_000;
@@ -48,6 +54,19 @@ const RECONCILE_CHUNK = 100;
 const RECONCILE_INTERVAL_MS = 5 * 60_000;
 const INCREMENTAL_MIN_INTERVAL_MS = 5_000;
 const SCHEDULER_INTERVAL_MS = 15_000;
+// Record kinds (GP-538) are rebuilt from their stores this often, sooner while the event tail shows activity.
+const RECORDS_INTERVAL_MS = 2 * 60_000;
+const RECORDS_ACTIVE_INTERVAL_MS = 20_000;
+const RECORDS_IDLE_INTERVAL_MS = 60 * 60_000;
+const RECORDS_REFRESH_KEY = "@refresh";
+// When someone last read this organization's stats: only those read in the last day are kept minutes-fresh.
+const READ_KEY = "@read";
+const READ_MARK_INTERVAL_MS = 5 * 60_000;
+const RECENT_READ_MS = 24 * 60 * 60_000;
+// Raise when a project row gains a column: every organization's rows are rebuilt once on its next records refresh.
+const FACT_SHAPE_KEY = "@fact_shape";
+const FACT_SHAPE = "gp-538b";
+const DISCOVER_BATCH = 2_000;
 
 const syncing = new Set<string>();
 
@@ -285,6 +304,7 @@ export async function refreshProjectFacts(orgId: string, projectIds: string[], o
   const stagesByProject = (await loadStagesByProject(orgId, ids));
   const assignedByProject = (await loadAssignedByProject(orgId, ids));
   const templateTitles = (await loadTemplateTitles(orgId));
+  const eventCounts = await countProjectEvents(orgId, ids);
 
   let changed = 0;
   const missing: string[] = [];
@@ -335,6 +355,14 @@ export async function refreshProjectFacts(orgId: string, projectIds: string[], o
         canceled_at: cleanText(lifecycle.canceled_at),
         updated_at: cleanText(asObject(doc).updated_at || data.updated_at),
         attrs: projectAttrs(data),
+        ...addressParts(data),
+        contact_id: cleanText(data.contact_id || asArray(data.contact_ids)[0]),
+        contact_name: cleanText(data.customer_name || data.contact_name),
+        // The CRM source catalog's attribution (crm/sources.ts), which marketing spend is entered against.
+        lead_source_id: cleanText(asObject(data.lead_source).source_id),
+        lead_source_label: cleanText(asObject(data.lead_source).source_path || asObject(data.lead_source).label),
+        event_count: eventCounts.get(projectId) || 0,
+        schedule_count: asArray(data.events).length,
         ...projectMoneyFacts(projectId, moneyGroups)
       })));
       changed += 1;
@@ -368,6 +396,7 @@ export type StatsSyncResult = {
   backfilled: boolean;
   events_processed: number;
   projects_refreshed: number;
+  records_changed?: number;
 };
 
 export async function syncOrganizationStats(orgId: string, options: { force?: boolean } = {}): Promise<StatsSyncResult> {
@@ -418,6 +447,7 @@ async function syncClaimedOrganizationStats(orgId: string, options: { force?: bo
         changed += refreshed;
       }
     }
+    changed += await refreshRecordsWhenDue(orgId, result, Boolean(options.force), assertLease);
     // Rolling reconcile: rebuild the stalest rows so money drift and missed
     // deletions heal within hours even with no event traffic.
     const lastReconcile = Date.parse(cleanText(state.last_reconcile_at)) || 0;
@@ -447,14 +477,7 @@ async function runBackfill(orgId: string, result: StatsSyncResult, assertLease: 
   // Capture the event cursor BEFORE reading documents so nothing written
   // during the backfill is skipped by the first incremental pass.
   const cursor = (await maxWorkEventRowid(orgId));
-  const documents = await listDocuments(orgId, "projects").catch(() => []);
-  const projectIds = documents.map((doc) => cleanText(asObject(doc).id)).filter(Boolean);
-  const moneyGroups = await loadMoneyGroups(orgId);
-  for (const ids of chunk(projectIds, FACT_BATCH)) {
-    await assertLease();
-    result.projects_refreshed += await refreshProjectFacts(orgId, ids, { moneyGroups, assertLease });
-  }
-  // Mirror the historical event log (chunked by rowid).
+  // Mirror the historical event log first (chunked by rowid): project rows count their activity from it.
   let eventCursor = 0;
   for (;;) {
     await assertLease();
@@ -465,6 +488,14 @@ async function runBackfill(orgId: string, result: StatsSyncResult, assertLease: 
     result.events_processed += tail.length;
     if (eventCursor >= cursor && tail.length < EVENT_BATCH) break;
   }
+  const documents = await listDocuments(orgId, "projects").catch(() => []);
+  const projectIds = documents.map((doc) => cleanText(asObject(doc).id)).filter(Boolean);
+  const moneyGroups = await loadMoneyGroups(orgId);
+  for (const ids of chunk(projectIds, FACT_BATCH)) {
+    await assertLease();
+    result.projects_refreshed += await refreshProjectFacts(orgId, ids, { moneyGroups, assertLease });
+  }
+  await refreshRecordsWhenDue(orgId, result, true, assertLease);
   await assertLease();
   (await withPlatformTaskLease(() => updateSyncState(orgId, {
     last_event_rowid: Math.max(cursor, eventCursor),
@@ -481,6 +512,7 @@ async function runBackfill(orgId: string, result: StatsSyncResult, assertLease: 
 // near-real-time without ever blocking a request on a full rebuild.
 export async function ensureStatsFreshness(orgId: string, options: { wait?: boolean } = {}) {
   const state = (await ensureSyncState(orgId));
+  await markStatsRead(orgId).catch(() => null);
   if (!Number(state.backfill_done)) {
     const promise = syncOrganizationStats(orgId, { force: true }).catch(() => null);
     if (options.wait) await promise;
@@ -493,13 +525,49 @@ export async function ensureStatsFreshness(orgId: string, options: { wait?: bool
   return (await readSyncState(orgId));
 }
 
+/**
+ * Rebuilds the record kinds (records.ts) when they are due, and adds any project the warehouse has no row for: a
+ * project written without a work event (imports, demo data) is otherwise never seen by the event tail. Returns how
+ * many kinds or projects changed.
+ */
+async function refreshRecordsWhenDue(orgId: string, result: StatsSyncResult, force: boolean, assertLease: () => Promise<void>) {
+  const state = await readRecordState(orgId);
+  const last = Date.parse(cleanText(state.get(RECORDS_REFRESH_KEY)?.refreshed_at)) || 0;
+  const read = Date.parse(cleanText(state.get(READ_KEY)?.refreshed_at)) || 0;
+  const interval = Date.now() - read > RECENT_READ_MS ? RECORDS_IDLE_INTERVAL_MS : result.events_processed ? RECORDS_ACTIVE_INTERVAL_MS : RECORDS_INTERVAL_MS;
+  if (!force && Date.now() - last < interval) return 0;
+  const records = await refreshOrganizationRecords(orgId, { assertLease });
+  let changed = records.changed;
+  const known = new Set(await listFactProjectIds(orgId));
+  const reshape = cleanText(state.get(FACT_SHAPE_KEY)?.digest) !== FACT_SHAPE;
+  const missing = (reshape ? records.projectIds : records.projectIds.filter((id) => !known.has(id))).slice(0, DISCOVER_BATCH);
+  if (missing.length) {
+    const refreshed = await refreshProjectFacts(orgId, missing, { assertLease });
+    result.projects_refreshed += refreshed;
+    changed += refreshed;
+  }
+  if (reshape) (await withPlatformTaskLease(() => writeRecordState(orgId, FACT_SHAPE_KEY, { digest: FACT_SHAPE, row_count: missing.length })));
+  await assertLease();
+  (await withPlatformTaskLease(() => writeRecordState(orgId, RECORDS_REFRESH_KEY, { digest: "", row_count: Object.values(records.kinds).reduce((sum, kind) => sum + kind.rows, 0), error: Object.entries(records.kinds).filter(([, kind]) => kind.error).map(([kind, entry]) => `${kind}: ${entry.error}`).join("; ") })));
+  result.records_changed = (result.records_changed || 0) + records.changed;
+  return changed;
+}
+
+/** Notes that someone reads this organization's stats (at most every few minutes), so its records stay fresh. */
+async function markStatsRead(orgId: string) {
+  const read = Date.parse(cleanText((await readRecordState(orgId)).get(READ_KEY)?.refreshed_at)) || 0;
+  if (Date.now() - read < READ_MARK_INTERVAL_MS) return;
+  await writeRecordState(orgId, READ_KEY, { digest: "", row_count: 0 });
+}
+
 export async function statsSyncStatus(orgId: string) {
   const state = (await ensureSyncState(orgId));
   return {
     backfill_done: Boolean(Number(state.backfill_done)),
     syncing: (await platformTaskStatus(`stats:${orgId}`)).running,
     data_version: Number(state.data_version || 1),
-    project_count: Number(state.project_count || 0),
+    // The warehouse's own count: the state's project_count is only what the first backfill saw (GP-538).
+    project_count: await countProjectFacts(orgId),
     last_sync_at: cleanText(state.last_sync_at),
     last_reconcile_at: cleanText(state.last_reconcile_at)
   };

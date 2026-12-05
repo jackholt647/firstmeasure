@@ -1344,6 +1344,17 @@ export async function attachToMessage(orgId: string, attachmentIds: string[], me
   return attached;
 }
 
+// GP-543: an edit that drops an attachment takes it off the message and out of the channel's attachment resources.
+export async function detachFromMessage(orgId: string, messageId: string, attachments: AttachmentRow[]) {
+  const db = getChannelsDatabase();
+  for (const attachment of attachments) {
+    await db.prepare("UPDATE message_attachments SET message_id = NULL WHERE organization_id = ? AND id = ? AND message_id = ?")
+      .run(orgId, attachment.id, messageId);
+    await db.prepare("DELETE FROM channel_resource_refs WHERE organization_id = ? AND source_message_id = ? AND resource_type = 'media' AND resource_id = ? AND relationship = 'attachment'")
+      .run(orgId, messageId, attachment.media_id);
+  }
+}
+
 // Read the full channel history, including replies, without relying on the
 // resource index (older messages may predate that index).
 export async function listChannelAttachmentResources(orgId: string, channelId: string) {

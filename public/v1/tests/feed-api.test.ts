@@ -167,7 +167,7 @@ test('manual company and department posts obey membership and posts settings', a
 test('feed threads use shared messages/reactions, stay hidden, and reauthorize artifacts', async () => {
   const {client,orgId,userId}=await registerOwner();
   const {upsertDocument,readDocument}=await import('../platform/storage.js');
-  const {listChannelRecords,readMessageRecord,findChannelByDmKey,listMessageRecords}=await import('../channels/storage.js');
+  const {listChannelRecords,readMessageRecord,findChannelByDmKey,listMessageRecords,createAttachmentRecord}=await import('../channels/storage.js');
   const base=`/v1/channels/organizations/${orgId}`;
   const projectId='project_feed';
   await upsertDocument(orgId,'projects',{id:projectId,data:{title:'Feed test',branch_id:'default',photos:[{id:'photo_1',src:'/photo-1.jpg',uploaded_at:'2026-09-29T12:00:00Z',uploaded_by_user_id:userId},{id:'photo_2',src:'/photo-2.jpg',uploaded_at:'2026-09-29T12:01:00Z',uploaded_by_user_id:userId}],documents:[{id:'contract_1',type:'contract',title:'Signed contract',total_cents:250000}]}});
@@ -212,6 +212,19 @@ test('feed threads use shared messages/reactions, stay hidden, and reauthorize a
   await client.request('PATCH',`${base}/feed/messages/${comment.message.id}`,{text:'Looks excellent'});
   const edited=await client.request('GET',`${base}/feed/posts/${post.root.id}`);
   assert.equal(edited.replies[0].text,'Looks excellent');
+  // GP-543: an edit can add, keep and remove what a comment holds: a GIF, an audio note, attachments.
+  const commentUrl=`${base}/feed/messages/${comment.message.id}`,gif={id:'birthday123',url:'https://media1.giphy.com/media/birthday123/giphy.gif',title:'Birthday GIF',width:200,height:150};
+  const gifOnly=await client.request('PATCH',commentUrl,{text:'',metadata:{giphy:gif}});
+  assert.equal(gifOnly.message.text,'');assert.equal(gifOnly.message.metadata.giphy.id,'birthday123');
+  assert.equal((await client.request('PATCH',commentUrl,{text:'Looks excellent'})).message.metadata.giphy.id,'birthday123','an edit that names no GIF keeps it');
+  const file=await createAttachmentRecord({organization_id:orgId,channel_id:root!.channel_id,media_id:'media_gp543',file_name:'plan.pdf',content_type:'application/pdf',size_bytes:10,uploaded_by:userId});
+  const stranger=await createAttachmentRecord({organization_id:orgId,channel_id:root!.channel_id,media_id:'media_other',file_name:'other.pdf',content_type:'application/pdf',size_bytes:10,uploaded_by:'someone_else'});
+  const withFile=await client.request('PATCH',commentUrl,{text:'Looks excellent',attachment_ids:[file.id,stranger.id]});
+  assert.deepEqual(withFile.message.attachments.map((item:any)=>item.id),[file.id],'only the author\'s own unattached upload is added');
+  const emptied=await client.raw('PATCH',commentUrl,{text:' ',attachment_ids:[],metadata:{giphy:null}});
+  assert.equal(emptied.statusCode,400,'an edit cannot leave the comment empty');
+  const plain=await client.request('PATCH',commentUrl,{text:'Looks excellent',attachment_ids:[],metadata:{giphy:null,ignored:true}});
+  assert.equal(plain.message.attachments.length,0);assert.equal(plain.message.metadata.giphy,undefined);assert.equal(plain.message.metadata.ignored,undefined);
   const reply=await client.request('POST',`${base}/feed/posts/${post.root.id}/comments`,{text:'Thanks!',parent_id:comment.message.id});
   assert.equal(reply.message.parent_id,post.root.id,'nested comments retain the Channels thread root');
   assert.equal(reply.message.metadata.feed_reply_to.id,comment.message.id);

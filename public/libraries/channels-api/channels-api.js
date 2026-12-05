@@ -378,7 +378,7 @@
     thread: (orgId, id) => request(orgPath(orgId, `/feed/posts/${enc(id)}`)),
     comment: (orgId, id, body) => request(orgPath(orgId, `/feed/posts/${enc(id)}/comments`), {method:'POST',body}),
     react: (orgId, id, emoji, on) => request(orgPath(orgId, `/feed/messages/${enc(id)}/reactions`), {method:'POST',body:{emoji,on}}),
-    edit: (orgId, id, text) => request(orgPath(orgId, `/feed/messages/${enc(id)}`), {method:'PATCH',body:{text}}),
+    edit: (orgId, id, body) => request(orgPath(orgId, `/feed/messages/${enc(id)}`), {method:'PATCH',body:typeof body==='string'?{text:body}:body}),
     remove: (orgId, id) => request(orgPath(orgId, `/feed/messages/${enc(id)}`), {method:'DELETE'}),
     restore: (orgId,id) => request(orgPath(orgId, `/feed/messages/${enc(id)}/restore`),{method:'POST'}),
     share: (orgId, id, channel_id, text='') => request(orgPath(orgId, `/feed/messages/${enc(id)}/share`), {method:'POST',body:{channel_id,text}})

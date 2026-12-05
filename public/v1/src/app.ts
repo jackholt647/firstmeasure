@@ -115,6 +115,31 @@ export function legacyProxyReplyOptions(
   return { ...options, contentType: undefined, body: request.body };
 }
 
+/**
+ * What a web node answers for `/v1/internal` and `/v1/communications` when the compatibility host does not
+ * (docs/scaling/compatibility-host.md). The proxy's own answer was a 500 whose message was the socket error, private
+ * address included ("connect ECONNREFUSED 10.x.x.x:80"). Only these routes fail: the rest of the node keeps serving,
+ * and readiness never depended on that host (src/runtime_health.ts).
+ */
+export function legacyProxyUnavailable(error: { statusCode?: number; code?: string } | null | undefined) {
+  // The host answered too slowly: the request may still have been carried out there, so callers must not assume it failed.
+  // A connect timeout also carries 504, but nothing was sent: that is the host being unreachable.
+  const timedOut = error?.statusCode === 504 && error?.code !== "UND_ERR_CONNECT_TIMEOUT";
+  return {
+    statusCode: timedOut ? 504 : 503,
+    retryAfterSeconds: 15,
+    body: timedOut
+      ? { ok: false, success: false, error: "compatibility_service_timeout", message: "This part of FirstMate took too long to answer. Check whether the change was saved before trying again." }
+      : { ok: false, success: false, error: "compatibility_service_unavailable", message: "This part of FirstMate is temporarily unavailable. Try again in a minute." }
+  };
+}
+
+export function legacyProxyOnError(reply: FastifyReply, failure: { error: Error & { statusCode?: number; code?: string } }) {
+  const answer = legacyProxyUnavailable(failure.error);
+  reply.request.log.warn({ err: failure.error, upstream: "compatibility" }, "The compatibility host did not answer a proxied request.");
+  void reply.code(answer.statusCode).header("retry-after", String(answer.retryAfterSeconds)).header("cache-control", "no-store").send(answer.body);
+}
+
 export async function buildApp() {
   const app = Fastify({
     // 16 MB unless a route says otherwise; upload routes keep 128 MB (src/body_limits.ts).
@@ -220,6 +245,7 @@ export async function buildApp() {
         options: FastifyReplyFromHooks
       ) => reply.from(destination, legacyProxyReplyOptions(request, options)),
       replyOptions: {
+        onError: legacyProxyOnError,
         rewriteRequestHeaders: (_request: unknown, headers: IncomingHttpHeaders) => ({
           ...headers,
           "x-firstmeasure-legacy-proxy": env.legacyProxySecret

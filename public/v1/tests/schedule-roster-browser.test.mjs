@@ -68,7 +68,7 @@ test('each event shows its people as faces with a count and one warning badge wh
   const browser = await launch();
   try {
     const { page } = await open(browser);
-    for (const mode of ['week', 'month']) {
+    for (const mode of ['week']) {
       await page.evaluate(({ events, mode }) => {
         document.querySelector('#app').innerHTML = '<div id="cal" style="height:680px"></div>';
         window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode, date: '2026-10-20T12:00:00.000Z', events, allowCreate: false, allowEdit: true });
@@ -93,17 +93,31 @@ test('each event shows its people as faces with a count and one warning badge wh
       await page.screenshot({ path: shot(`range-${mode}.png`) });
       // The title stays readable: a timed chip puts the faces on their own line; a one-line chip shows the count and the badge icon only.
       const titleWidth = await roof.locator('.prs-title-text').evaluate((node) => node.getBoundingClientRect().width);
-      assert.ok(titleWidth > (mode === 'week' ? 60 : 24), `title keeps room in ${mode} (${titleWidth}px)`);
-      assert.equal(await roof.locator('.prs-roster-face').first().isVisible(), mode === 'week');
+      assert.ok(titleWidth > 60, `title keeps room in ${mode} (${titleWidth}px)`);
+      assert.equal(await roof.locator('.prs-roster-face').first().isVisible(), true);
     }
+    // Hover shows the tooltip text through the platform's tooltip (native title here).
+    await page.locator('.prs-work-chip[data-prs-event-id="roof"] .prs-roster-warning').first().hover();
+    // GP-549: a month cell is too small for more than the name. Its chips
+    // carry the title alone; faces, warnings, the assignee pill and the days
+    // pill are in the popover and the tooltip.
+    await page.evaluate(({ events }) => {
+      document.querySelector('#app').innerHTML = '<div id="cal" style="height:680px"></div>';
+      window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode: 'month', date: '2026-10-20T12:00:00.000Z', events, allowCreate: false, allowEdit: true });
+    }, { events: EVENTS });
+    const monthRoof = page.locator('.prs-month-bar .prs-work-chip[data-prs-event-id="roof"]').first();
+    await monthRoof.waitFor();
+    assert.ok(await monthRoof.evaluate((chip) => chip.classList.contains('title-only')));
+    assert.equal(await monthRoof.locator('.prs-roster,.prs-assignee,.prs-days-pill,.prs-chip-bottom,.prs-requirement-warning,.prs-lock-badge').count(), 0, 'only the name on a month chip');
+    assert.equal((await monthRoof.locator('.prs-title').innerText()).trim(), 'Roof replacement');
+    assert.match(await monthRoof.getAttribute('title'), /Roof replacement/, 'the rest is in the tooltip');
+    await page.screenshot({ path: shot('range-month.png') });
     const reads = await page.evaluate(() => window.reads);
     assert.ok(reads.length >= 1);
     assert.deepEqual(reads[0].source.provider + '.' + reads[0].source.export, 'schedule-roster.events');
     assert.deepEqual(reads[0].source.args.events.map((entry) => `${entry.project_id}:${entry.event_id}`).sort(), ['elm:gutters', 'oak:roof'], 'one read for the events on screen, each by its project');
     // Nothing derived lands on the events the host holds.
     assert.equal(EVENTS.some((event) => 'roster' in event || 'warnings' in event), false);
-    // Hover shows the tooltip text through the platform's tooltip (native title here).
-    await page.locator('.prs-work-chip[data-prs-event-id="roof"] .prs-roster-warning').first().hover();
   } finally { await browser.close(); }
 });
 
@@ -186,5 +200,43 @@ test('faces and badge fit a phone-width calendar', async () => {
     await roof.locator('.prs-roster-faces').waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll');
     await page.screenshot({ path: shot('phone-day.png') });
+  } finally { await browser.close(); }
+});
+
+test('a tall timed item keeps its header in view while the grid scrolls past its top, and its faces line up with its title', async () => {
+  const browser = await launch();
+  try {
+    const { page } = await open(browser, 1100, 520);
+    await page.evaluate(({ events }) => {
+      document.querySelector('#app').innerHTML = '<div id="cal" style="height:480px"></div>';
+      window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode: 'week', date: '2026-10-20T12:00:00.000Z', events, allowCreate: false, allowEdit: true });
+    }, { events: EVENTS });
+    const roof = page.locator('.prs-time-body .prs-work-chip[data-prs-event-id="roof"]').first();
+    await roof.locator('.prs-roster-faces').waitFor();
+    // GP-548: the first face starts where the title does, not on the chip's edge.
+    const [faceLeft, titleLeft] = await roof.evaluate((chip) => [chip.querySelector('.prs-roster-face').getBoundingClientRect().left, chip.querySelector('.prs-title').getBoundingClientRect().left]);
+    assert.ok(Math.abs(faceLeft - titleLeft) <= 1, `first face (${faceLeft}) lines up with the title (${titleLeft})`);
+    // Scroll the item's top under the day header and all-day band: its header follows, just below them.
+    const placed = await page.evaluate(() => {
+      const surface = document.querySelector('.prs-surface');
+      const chip = document.querySelector('.prs-time-body .prs-work-chip[data-prs-event-id="roof"]');
+      const bands = document.querySelector('.prs-all-day-grid').getBoundingClientRect().bottom;
+      surface.scrollTop += chip.getBoundingClientRect().top - bands + 120;
+      const head = chip.querySelector('.prs-chip-head').getBoundingClientRect();
+      return { bands: document.querySelector('.prs-all-day-grid').getBoundingClientRect().bottom, chipTop: chip.getBoundingClientRect().top, chipBottom: chip.getBoundingClientRect().bottom, headTop: head.top, headBottom: head.bottom };
+    });
+    assert.ok(placed.chipTop < placed.bands - 100, 'the item\'s top is scrolled out of view');
+    assert.ok(placed.headTop >= placed.bands && placed.headTop <= placed.bands + 8, `header sits just under the bands (${placed.headTop} vs ${placed.bands})`);
+    await page.screenshot({ path: shot('sticky-header-week.png') });
+    // Near the item's end it stops at the bottom instead of overflowing it.
+    const end = await page.evaluate(() => {
+      const surface = document.querySelector('.prs-surface');
+      const chip = document.querySelector('.prs-time-body .prs-work-chip[data-prs-event-id="roof"]');
+      const bands = document.querySelector('.prs-all-day-grid').getBoundingClientRect().bottom;
+      surface.scrollTop += chip.getBoundingClientRect().bottom - bands - 20;
+      const head = chip.querySelector('.prs-chip-head').getBoundingClientRect();
+      return { chipBottom: chip.getBoundingClientRect().bottom, headBottom: head.bottom };
+    });
+    assert.ok(end.headBottom <= end.chipBottom, `header stays inside the item (${end.headBottom} <= ${end.chipBottom})`);
   } finally { await browser.close(); }
 });

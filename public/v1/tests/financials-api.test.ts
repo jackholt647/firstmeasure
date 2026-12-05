@@ -127,6 +127,45 @@ test("financial read API aggregates the full population before paginating detail
   assert.equal(cash.series.length, 31);
   assert.ok(cash.totals.expected_in_cents > 0);
 
+  // GP-551: cash is actual to the end of the person's today and projected after it, and the figures are as of today,
+  // not the period's last day. The three payments cleared on July 10; the $600 still owed is due July 20 (+48 h).
+  const midMonth = await client.request("GET", `/v1/financials/organizations/${orgId}/cash-flow?from=2026-07-01&through=2026-08-01&clearing_hours=48&payroll=exclude&today=2026-07-15`);
+  assert.equal(midMonth.totals.today, "2026-07-15");
+  assert.equal(midMonth.totals.period_phase, "current");
+  assert.equal(midMonth.totals.as_of_date, "2026-07-15");
+  assert.equal(midMonth.totals.available_cents, 6_000, "cash today is what cleared");
+  assert.equal(midMonth.totals.actual_in_cents, 6_000);
+  assert.equal(midMonth.totals.projected_in_cents, 60_000);
+  assert.equal(midMonth.totals.overdue_in_cents, 0);
+  assert.equal(midMonth.totals.expected_cents, 66_000, "the projection runs to the period's end");
+  const day = (key: string) => midMonth.series.find((item: any) => item.date === key);
+  assert.equal(day("2026-07-14").phase, "actual");
+  assert.equal(day("2026-07-15").phase, "today");
+  assert.equal(day("2026-07-16").phase, "projected");
+  assert.equal(day("2026-07-10").expected_cents, day("2026-07-10").available_cents, "before today the projection is the actual line");
+  assert.equal(day("2026-07-21").expected_cents, 6_000);
+  assert.equal(day("2026-07-22").expected_cents, 66_000);
+  assert.equal(day("2026-07-31").available_cents, 6_000, "cash in the bank does not move after today");
+  const owed = midMonth.transactions.items.find((item: any) => item.source === "payment_obligation");
+  assert.equal(owed.actual, false);
+  assert.equal(owed.basis, "payment_schedule");
+  assert.equal(owed.cash_at.slice(0, 10), "2026-07-22");
+  assert.ok(midMonth.transactions.items.some((item: any) => item.source === "payment" && item.actual && item.basis === "cleared"));
+  // After the due date the unpaid balance is overdue: still projected, counted today instead of on a day gone by.
+  const late = await client.request("GET", `/v1/financials/organizations/${orgId}/cash-flow?from=2026-07-01&through=2026-08-01&clearing_hours=48&payroll=exclude&today=2026-07-25`);
+  assert.equal(late.totals.overdue_in_cents, 60_000);
+  assert.equal(late.series.find((item: any) => item.date === "2026-07-22").expected_cents, 6_000);
+  assert.equal(late.series.find((item: any) => item.date === "2026-07-25").expected_cents, 66_000);
+  assert.ok(late.transactions.items.filter((item: any) => item.source === "payment_obligation").every((item: any) => item.overdue && item.cash_at.startsWith("2026-07-25")));
+  // A period that is over is all actual; one not started yet is all projected.
+  const past = await client.request("GET", `/v1/financials/organizations/${orgId}/cash-flow?from=2026-07-01&through=2026-08-01&payroll=exclude&today=2026-09-01`);
+  assert.equal(past.totals.period_phase, "past");
+  assert.ok(past.series.every((item: any) => item.phase === "actual"));
+  const future = await client.request("GET", `/v1/financials/organizations/${orgId}/cash-flow?from=2026-07-01&through=2026-08-01&payroll=exclude&today=2026-06-01`);
+  assert.equal(future.totals.period_phase, "future");
+  assert.equal(future.totals.available_cents, 0);
+  assert.ok(future.series.every((item: any) => item.phase === "projected"));
+
   // GP-113: the header filters narrow the list and the figures it adds up.
   await upsertDocument(orgId, "projects", {
     id: "financial_project_closed",

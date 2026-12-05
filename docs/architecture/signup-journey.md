@@ -238,6 +238,30 @@ by hand until the website sends it (a tracking token later).
     10 minutes, up to 5 times at the same point (`autoResumeDue`); one that
     never gets further is `failed` and so removed and rebuilt. A person's Stop
     is never resumed by itself.
+  - *Copies come first.* While a copy runs, demo histories (master builds
+    included) pause between projects, and nothing resumes a history or starts
+    a master build (`signup-suite/copies.ts`): a launch is a person waiting.
+  - *Copies survive restarts.* A copy is a resumable job (see
+    [Copying an organization](#copying-an-organization)). The process working
+    on it holds a PostgreSQL session advisory lock on a direct connection of
+    its own (`signup-suite/copies.ts`); the database drops it the moment that
+    process goes. Whether a copy is alive is asked of the database, never of a
+    heartbeat the copy writes (on dev a busy copy's heartbeat saves did not
+    land). Every process looks 3 s after it starts and every 30 s
+    (`resumeStoppedCopies`) for a `running` copy whose lock is free and
+    resumes it from its checkpoints (`resumeCopy`), so a launch survives any
+    number of releases with no one doing anything. Nothing written is removed
+    except on Delete, or when the copy cannot finish (a refusal, or the same
+    unit failing three times), and then the launch says which table and why.
+    Stop (`POST /instances/:id/copy/stop`) stops it between chunks; Resume
+    (`/copy/resume`) continues it; the sweep never resumes a stopped copy.
+    Delete stops a running copy first. The launch's logo and colors wait in
+    `signup_suite_launch_<instance>` until the copy is done.
+  - *Progress.* `/instances/:id/demo-history` carries the copy's progress
+    (`setup.progress`: rows written of the rows planned, the table it is on,
+    then its files). The Suite and the building tab show it as a bar with
+    "Copying projects 1,234 / 5,600", the elapsed time, a moving bar while it
+    plans, and the stopped or failed state as soon as it happens.
   - *Visibility.* A master is nobody's launch: it is left out of Instances
     and recent launches, and `/open` refuses it. The Launch rail's "Master
     companies" card shows each target's master (when built, whether by the
@@ -285,17 +309,30 @@ Signup Suite's master company is its first user.
   registered collection without a rule, and for a skip without a why. Object
   storage prefixes the copy brings along are `OBJECT_PREFIXES` (media and call
   recordings). Add a rule with every new store.
-- **The copy** reads in one `REPEATABLE READ` transaction, so the source is
-  read as of one moment, and writes on three more connections at once
-  (`ParallelWriter`; one while a master builds, so the build is not slowed
-  much; fewer when the pool is small). Each batch is its own transaction,
-  tried again on a deadlock. A table is written only once every table it
-  references is written, and a table that references itself is written in
-  order. A failure removes everything written (`deleteOrganizationData`). A
-  dry run, or a pool with no room for writers, writes on the reading
-  connection in its one transaction. The schema is read from the catalog,
-  tables are copied in foreign-key order in batches of 4,000 rows
-  (`INSERT ... SELECT FROM unnest(...)`), and every
+- **The copy** is a resumable job (`runCopyJob`). It is planned once
+  (`org_copy_jobs`): each table's rows are cut into chunks by key, at most
+  2,000 rows or about 4 MB as stored each, by its primary key; a tree (rows
+  naming a parent row of the same table by one column) by depth from its roots
+  and then key, so every parent is in an earlier chunk than its children; any
+  other self-referencing table by heap order; revision chains by whole
+  subjects. Then every chunk is read, rewritten,
+  inserted (`INSERT ... SELECT FROM unnest(...)`) and marked done
+  (`org_copy_done`) in one transaction, on three connections at once (fewer
+  when the pool is small), each table after every table it references, a
+  self-referencing table in order. So a chunk is written exactly once whatever
+  stops the copy, and a resumed copy writes only the units not marked: chunks,
+  then the signing ledger (appended and marked in one transaction), each file
+  unit (an organization prefix, or one order's files; copying one again
+  overwrites it), then the lookup rows. Each chunk is read on its own rather
+  than in one long transaction: the source is a master, never written after
+  its build. The mapping is derived from the source and the new organization
+  id alone, so each run builds it again and gets the same one; nothing of it
+  is stored. A unit that fails is tried again on the next run; the third
+  failure, a key the source repeats, or a refusal marks the job failed with the
+  table and the reason (`CopyFailed`). Progress is the units marked done
+  (`copyProgress`); Stop is `setCopyJobStatus`. A dry run (`checkCopy`) writes
+  the whole copy in one transaction, each batch under a savepoint, and rolls it
+  back. The schema is read from the catalog, and every
   value passes one rewriter: the organization id becomes the new one, each
   person's login (identity id, email) becomes theirs, and ids that are keyed
   globally (a table's primary key without the organization, public uuids)

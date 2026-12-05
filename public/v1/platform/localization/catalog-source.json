@@ -1661,7 +1661,9 @@
     "m_9824f64351cbb2": {
       "message": "Show {v1} too",
       "format": "icu"
-    }
+    },
+    "m_6d3d932a0459b4": "To Do",
+    "m_3fe33cd11f8a29": "History"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -4103,7 +4105,90 @@
     "m_bb1cabbe06f3b9": "Search projects, addresses or customers",
     "m_a7a980ff5c5a8f": "Find a project",
     "m_6b5da0442fb68b": "Invoices are unavailable right now.",
-    "m_74b68c454b06a0": "Invoices"
+    "m_74b68c454b06a0": "Invoices",
+    "m_cda60f7c71e465": "Overdue",
+    "m_522561490ff576": "Clearing",
+    "m_6abe57e6a307d5": "Scheduled",
+    "m_849879a8ce169d": "Estimated",
+    "m_e21200f09cc203": "No date",
+    "m_c4044e4474acfc": "Cash in the bank",
+    "m_7da2636dbe9c82": "Projected cash",
+    "m_27e08b28b87d3f": "Received, available after the clearing time",
+    "m_e53a1db5fdac97": "Due date on the payment schedule, plus the clearing time",
+    "m_21a558b2368b04": "Project start on the calendar (no due date set), plus the clearing time",
+    "m_cc04ce364710f1": "Project end on the calendar (no due date set), plus the clearing time",
+    "m_07e61ea4487965": "Project dates (nothing on the calendar yet), plus the clearing time",
+    "m_8712af8a9902c3": "Material delivery on the calendar",
+    "m_c454cfe49ad148": "Material orders already paid",
+    "m_1a6f84c8e7d264": "Due date on the bill",
+    "m_6a5e827287c8c5": "Pay date on the payroll schedule",
+    "m_8075e240b169cf": "Payroll run",
+    "m_6fa7ebd5799d7c": "No date yet, so it is held back in safe to spend",
+    "m_4f1aaddfa74159": "Today: projected from here",
+    "m_929d3bd2149645": "Projected",
+    "m_d4edd023a8486f": "What cleared, in date order, then what is still to come. Overdue items are counted today; items with no date come last.",
+    "m_41410c7d102e74": "The blue line is cash in the bank up to today. After today the dashed line projects it forward and the green line holds back everything still to pay. Hover a point or a transaction to trace it.",
+    "m_3aac7866ccd9a9": "Actual up to today. After today it is projected: customer payments on their payment schedule due dates (or the project calendar where none is set), materials on their delivery dates, bills on their due dates and payroll on its pay dates. Anything overdue is counted today.",
+    "m_e6cf02208aa265": "Actual up to today. After today it is projected: customer payments on their payment schedule due dates (or the project calendar where none is set), materials on their delivery dates and bills on their due dates. Payroll is left out by the filter. Anything overdue is counted today.",
+    "m_a92fe9cb1a33e8": {
+      "message": "Customer payments are counted {v0} h after they are due or received (the clearing time in Financials settings).",
+      "format": "icu"
+    },
+    "m_7da6a47dc61016": "Customer payments are counted the day they are due or received.",
+    "m_f89feeb4b693d9": "Actual",
+    "m_01c6702ebc2125": "Cash today",
+    "m_cf77cbd52d79e6": "Your opening balance plus everything that cleared in this period, up to today.",
+    "m_9499012b8470ae": "Cash at period end",
+    "m_0a74d173c448cf": "Your opening balance plus everything that cleared in this period.",
+    "m_d8d813c08010cc": "Starting cash",
+    "m_5a64102770a906": "Your opening balance. This period has not started, so nothing in it has cleared yet.",
+    "m_d149b0bf7d3a6f": "Net change",
+    "m_f62cd2666ace13": "Money that cleared in this period, in less out.",
+    "m_5c2a9d54e57056": {
+      "message": "Projected by {v0}",
+      "format": "icu"
+    },
+    "m_44589dbad5afdc": "Cash today plus everything still to come in, less everything still to pay out, up to the end of this period. See the note under the chart for the dates it uses.",
+    "m_16df82d3ce8782": {
+      "message": "{v0} in, {v1} out cleared",
+      "format": "icu"
+    },
+    "m_9692596fed73ab": "From a $0 opening balance",
+    "m_8a8b0729219c12": {
+      "message": "+{v0} to come in, −{v1} to pay",
+      "format": "icu"
+    },
+    "m_821daf17e21313": {
+      "message": "Holds back {v0} still to pay",
+      "format": "icu"
+    },
+    "m_aaa7c0ef5c69d1": {
+      "message": "{v0} cleared, {v1} to come",
+      "format": "icu"
+    },
+    "m_283ecf0da9660a": {
+      "message": "{v0} paid, {v1} to pay",
+      "format": "icu"
+    },
+    "m_121a58863cea7e": {
+      "message": "{v0} overdue, counted today",
+      "format": "icu"
+    },
+    "m_79c5e8cc1a1932": {
+      "message": "{v0} received, still clearing",
+      "format": "icu"
+    },
+    "m_e9884b466acf62": {
+      "message": "{v0} more has no date yet",
+      "format": "icu"
+    },
+    "m_fae695248b9194": "Cash less every bill, material order and payroll still to pay after today, dated or not. Money still to come in is not counted, so this is what you could spend if none of it arrived.",
+    "m_3b0e14cfe10435": "Money in",
+    "m_911c2c4d04c5b9": "Customer payments in this period: what cleared, and what is still to come on the payment schedule due dates (or the project calendar where no due date is set) plus the clearing time.",
+    "m_0521b08dbbdbae": "Money out",
+    "m_da1f869d4dcc48": "Bills, material orders and payroll in this period: what was paid, and what is still to pay on its due date, delivery date or pay date.",
+    "m_d15ad9c2396f7c": "Was due",
+    "m_46cb9f97edfd48": "Expected"
   },
   "firstmate-apps-manifest": {
     "m_1a8d3340c06415": "My Projects",
@@ -15156,7 +15241,72 @@
     "m_fec172c2f71d24": "Recent",
     "m_85984126c4b1a2": "3 months",
     "m_6fdfbc2f933786": "6 months",
-    "m_3a0338940710cb": "12 months"
+    "m_3a0338940710cb": "12 months",
+    "m_d839f18e9f1037": {
+      "message": "vs {v0} ({v1})",
+      "format": "icu"
+    },
+    "m_ceff09e934673c": {
+      "message": "{v1} {v2}% vs {v3}",
+      "format": "icu"
+    },
+    "m_8331da3651a75c": {
+      "message": "{v1}% of {v2}",
+      "format": "icu"
+    },
+    "m_30ba130d2fab2a": "Tomorrow",
+    "m_d9cb8275dfb52b": "Next week",
+    "m_5f5bc76acbb8de": "Next month",
+    "m_040a3b1e8a6a40": "Next quarter",
+    "m_517a7e8bb14802": "Next year",
+    "m_44d6043b8f65be": "Week to date",
+    "m_d1d4b195a0d51c": "Month to date",
+    "m_d6dd8c295ecb8a": "Quarter to date",
+    "m_2f73a30d45c74a": "Year to date",
+    "m_3ed81cfcaa1c4c": {
+      "message": "Next {v0} days",
+      "format": "icu"
+    },
+    "m_56b5bcafdedbfc": {
+      "message": "Next {v0} weeks",
+      "format": "icu"
+    },
+    "m_724a3e77a5ef55": {
+      "message": "Next {v0} months",
+      "format": "icu"
+    },
+    "m_dc068e6076210b": {
+      "message": "Next {v0} quarters",
+      "format": "icu"
+    },
+    "m_c7e039fc867656": {
+      "message": "Next {v0} years",
+      "format": "icu"
+    },
+    "m_c3713163b695f1": {
+      "message": "Last {v0} days",
+      "format": "icu"
+    },
+    "m_b66a8e78517267": {
+      "message": "Last {v0} weeks",
+      "format": "icu"
+    },
+    "m_448a324456e9cf": {
+      "message": "Last {v0} months",
+      "format": "icu"
+    },
+    "m_02e4b2a0ae2ab3": {
+      "message": "Last {v0} quarters",
+      "format": "icu"
+    },
+    "m_b40d46322d71c7": {
+      "message": "Last {v0} years",
+      "format": "icu"
+    },
+    "m_4bee18156863bc": {
+      "message": "Goal: {v4}",
+      "format": "icu"
+    }
   },
   "tab-promos": {
     "m_5c4fb8df281140": "FirstMate",
@@ -17287,7 +17437,8 @@
     "m_f2b1764fc05842": "Headline",
     "m_a16cfd85cfd122": "Message",
     "m_607eea667fd938": "Button",
-    "m_def279b4381c15": "Text message"
+    "m_def279b4381c15": "Text message",
+    "m_bbd061106b8573": "Set up customer feedback"
   },
   "audio-notes": {
     "m_94f900bf5e2ad6": "Recording",
@@ -20770,7 +20921,7 @@
     "admin_login_required": "Experimental admin login required.",
     "login_throttled": "Too many attempts. Try again in ten minutes.",
     "stats_view_not_found": "This stats view was not found.",
-    "stats_time_invalid": "Custom time ranges need from and through as YYYY-MM-DD with through after from.",
+    "stats_time_invalid": "Custom time ranges need from and through as YYYY-MM-DD with through after from (through is exclusive).",
     "stats_filter_values_required": "Filter op 'between' needs two values.",
     "stats_result_too_large": "This query returns too many rows; use a coarser time bucket or add filters.",
     "stats_view_invalid": "The view definition is invalid.",
@@ -22106,7 +22257,13 @@
     "list_action_flow_unknown": "That flow does not exist.",
     "list_action_limit": "An organization has at most 200 actions of its own.",
     "list_action_not_found": "That is not one of this organization's actions.",
-    "storage_grace_used": "You have used the extra storage too. Get more storage or remove files to keep adding."
+    "storage_grace_used": "You have used the extra storage too. Get more storage or remove files to keep adding.",
+    "contact_notes_denied": "This contact's notes are not available to you.",
+    "inbox_cursor_invalid": "This inbox page link is no longer valid.",
+    "feedback_user": "A signed-in user is required to work with Feedback.",
+    "suite_copy": "The launch was removed while it was being copied.",
+    "stats_offset_invalid": "previous_period needs a period (not all_time).",
+    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100."
   },
   "notifications": {
     "document_greeting": {

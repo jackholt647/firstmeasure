@@ -86,18 +86,27 @@ test('event creation supports production, multi-equipment assignments, and advan
   assert.match(projectScheduleSource, /id="rScheduleAdvanced"[\s\S]{0,180}fa-sliders/);
   assert.match(projectScheduleSource, /resource_refs:resourceRefs/);
   assert.match(projectScheduleSource, /resource_requirements:resourceRequirements/);
-  assert.match(schedulingSource, /data-event-advanced[\s\S]{0,220}fa-sliders/);
   assert.match(schedulingSource, /data-event-equipment-require-type/);
-  assert.match(schedulingSource, /delivery && !eventAdvancedOpen/);
   assert.match(platformSchedulingSource, /resource_refs: arrayValue\(fields\.resourceRefs \|\| fields\.resource_refs\)/);
   assert.match(platformApiSource, /function normalizeEventResourceRequirements/);
   assert.match(platformApiSource, /resource_requirements: normalizeEventResourceRequirements/);
 });
 
-test('the advanced event fields toggle is drawn only when it reveals something (FM-507)', () => {
-  // On a plain appointment it redrew the same form, so it looked broken.
-  assert.match(schedulingSource, /function eventHasAdvancedFields\(ctx, draft, project\)\{[\s\S]{0,420}sections\(true\) !== sections\(false\)/);
-  assert.match(schedulingSource, /\$\{eventHasAdvancedFields\(ctx, draft, project\) \? `<button type="button" class="dash-event-advanced-toggle/);
+test('the event editor has no footer "advanced" button; Equipment has its own dropdown (GP-546)', () => {
+  // A footer button that only revealed Equipment fields was a stray control:
+  // the equipment details open from the Equipment row itself, and deliveries
+  // show Assigned and Equipment like every other item.
+  assert.doesNotMatch(schedulingSource, /data-event-advanced\b|dash-event-advanced-toggle|eventHasAdvancedFields|eventAdvancedOpen/);
+  assert.doesNotMatch(schedulingSource, /delivery && !eventEquipmentDetailsOpen/);
+  assert.match(schedulingSource, /data-event-equipment-details aria-expanded="\$\{eventEquipmentDetailsOpen \? 'true' : 'false'\}"/);
+  assert.match(schedulingSource, /\$\{eventEquipmentHeadHtml\(chips, detailsToggleHtml\)\}/);
+  assert.match(schedulingSource, /pop\.querySelector\('\[data-event-equipment-details\]'\)\?\.addEventListener\('click', \(\) => \{\s*eventEquipmentDetailsOpen = !eventEquipmentDetailsOpen;/);
+  // Description and Share with customer come before Assigned and Equipment,
+  // and the type pill is on the project name's line.
+  const body = schedulingSource.slice(schedulingSource.indexOf('<textarea class="dash-event-desc"'), schedulingSource.indexOf('<div class="dash-event-pop-actions">'));
+  const order = ['data-event-description', 'dash-event-customer-panel', '${String(assigneeSectionHtml)}', 'eventEquipmentSectionHtml(ctx, draft, project)'].map((needle) => body.indexOf(needle));
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `section order ${order}`);
+  assert.match(schedulingSource, /const projectNameRowHtml = clearableProjectNameHtml \|\| canClearProject \|\| salesBadgeHtml \|\| typePillsHtml\s*\? `<div class="dash-event-pop-project-name-row">\$\{clearableProjectNameHtml\}\$\{salesBadgeHtml\}\$\{typePillsRowHtml\}/);
 });
 
 test('customer portal schedule renders all shared event categories as a customer-facing timeline', () => {
@@ -1629,8 +1638,23 @@ test('GP-354: the layout follows the app width and the empty waiting rail folds'
   assert.match(schedulingSource, /const railAside = railFolded \? '' : `<aside class="dash-right">\$\{railHtml\}<\/aside>`;/);
   assert.match(schedulingSource, /\.dash-body\.rail-folded,\.dash-body\.schedule-mode\.rail-folded\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(schedulingSource, /column:viewMode !== 'gantt' \? \{ open:!schedulingRailFolded\(\), count:schedulingRailCount\(\), attrs:'data-rail-toggle' \} : null/);
-  assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => \{\n\s*railChoice = schedulingRailFolded\(\);/);
+  assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => toggleSchedulingRail\(\)\);/);
+  assert.match(schedulingSource, /const opening = schedulingRailFolded\(\);\n\s*const commit = \(\) => \{\n\s*railClosing = false;\n\s*railChoice = opening;/);
   assert.doesNotMatch(schedulingSource, /data-rail-reopen|dash-rail-reopen/);
+});
+
+test('GP-539: the waiting column slides in and out (transform and opacity), never snaps, and keeps reduced motion still', () => {
+  assert.match(schedulingSource, /\.dash-right\.is-entering\{animation:dash-rail-in /);
+  assert.match(schedulingSource, /\.dash-right\.is-leaving\{animation:dash-rail-out [^}]*pointer-events:none\}/);
+  assert.match(schedulingSource, /@keyframes dash-rail-in\{from\{transform:translateX\(100%\);opacity:0\}to\{transform:none;opacity:1\}\}/);
+  assert.match(schedulingSource, /@keyframes dash-rail-out\{from\{transform:none;opacity:1\}to\{transform:translateX\(100%\);opacity:0\}\}/);
+  assert.match(schedulingSource, /@media \(prefers-reduced-motion:reduce\)\{\.dash-right\.is-entering,\.dash-right\.is-leaving\{animation:none\}\}/);
+  // Folding keeps the column drawn until it has slid out; a background patch waits for it.
+  assert.match(schedulingSource, /rail\.classList\.add\('is-leaving'\);/);
+  assert.match(schedulingSource, /\|\| mobileTrayClosing \|\| railClosing \|\|/);
+  // Opening marks the freshly drawn column, not the markup (a background patch would strip it mid-slide).
+  assert.match(schedulingSource, /entered\.classList\.add\('is-entering'\);/);
+  assert.doesNotMatch(schedulingSource, /<aside class="dash-right is-entering/);
 });
 
 test('GP-494: view, Show chips and the waiting column are remembered per person, in their account', () => {
@@ -1689,6 +1713,24 @@ test('GP-496: what waits to be placed is a yellow badge on the toggle\'s corner,
   assert.match(projectScheduleSource, /const waiting = families\.filter\(\(\{ event, children \}\) => \[event, \.\.\.children\]\.some\(\(item\) => !materialEventIsScheduled\(item\)\)\);/);
   assert.match(projectScheduleSource, /data-schedule-waiting-section="placed"><span>Already placed<\/span>/);
   assert.match(projectScheduleSource, /\$\{waiting\.length \? waiting\.map\(family\)\.join\(''\) : [\s\S]{0,120}\}\$\{placedHead\}\$\{placed\.map\(family\)\.join\(''\)\}/);
+});
+
+test('GP-547: a placed item in the "to place" column shows its first day in the person\'s order, its label the range', () => {
+  assert.match(projectScheduleSource, /const when = placed \? scheduleWaitingDateLabel\(event\) : '', whenLong = when \? scheduleWaitingDateLabel\(event, days, true\) : ''/);
+  assert.match(projectScheduleSource, /\$\{when \? `<small class="r-schedule-waiting-date" aria-hidden="true">\$\{escapeHtml\(when\)\}<\/small>` : ''\}<\/button>/);
+  assert.match(projectScheduleSource, /`\$\{title\} is on the schedule: \$\{whenLong\}`/);
+  const dateLabel = projectScheduleSource.match(/function scheduleWaitingDateLabel\([\s\S]*?\n  \}\n/)[0];
+  const addDays = projectScheduleSource.match(/function scheduleAddDays\([\s\S]*?\n  \}\n/)[0];
+  const labelOf = (locale, event, days, long) => vm.runInNewContext(`${dateLabel}${addDays}scheduleWaitingDateLabel(event, days, long)`, {
+    Intl, Date, Number, event, days, long,
+    materialEventIsScheduled:(item) => !!item.start_at,
+    globalThis:{ PlatformLanguage:{ formatLocale:() => locale } },
+    window:{ PlatformScheduling:{ eventStart:(item) => new Date(item.start_at) } }
+  });
+  assert.equal(labelOf('en-US', { start_at:'2026-12-24T00:00:00' }, 1), '12/24');
+  assert.equal(labelOf('en-GB', { start_at:'2026-12-24T00:00:00' }, 1), '24/12');
+  assert.match(labelOf('en-US', { start_at:'2026-12-24T00:00:00' }, 3), /^12\/24\s*–\s*12\/26$/);
+  assert.equal(labelOf('en-US', {}, 1), '');
 });
 
 test('GP-516: the Scheduling rail places and stretches like the project window\'s "to place" column', () => {

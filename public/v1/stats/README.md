@@ -18,6 +18,17 @@ module maintains:
   (`attrs_json`). Heavily indexed per org.
 - `stats_events` — a slim mirror of `work_events` for activity metrics,
   joinable to project dimensions.
+- `stats_records` (GP-538) — every other store the stats read, one row per
+  record in generic columns: schedule events, assignments (each crew, person,
+  outside company and piece of equipment on each event, to-do and work order;
+  a crew's members credited too), payments, invoices, expenses, documents,
+  labor, materials, time clock, payroll, to-dos, pipeline stages, calls,
+  messages, photos, contacts, reviews and checklist items. `record-kinds.ts`
+  says what each column holds per kind (that catalog is the DSL's whitelist for
+  the kind's `source`); `records.ts` has one adapter per kind, reading the
+  kind's own store. Adding a kind is a catalog entry plus an adapter, never a
+  new table or query path. Every record source also has every project field as
+  `project_<key>`.
 
 Freshness (see `sync.ts`):
 1. **Backfill** once per org on first use (chunked).
@@ -27,6 +38,11 @@ Freshness (see `sync.ts`):
 3. **Rolling reconcile**: rebuild the stalest rows every ~5 minutes to heal
    drift the event tail can't see (e.g. payment edits) and remove deleted
    projects.
+4. **Records** (GP-538): every record kind is rebuilt every 2 minutes (20 s
+   while the event tail moves) and written only when its digest changed; the
+   same pass adds projects that have no row (written without a work event:
+   imports, demo data). See docs/optimization-backlog.md, "Stats record kinds
+   are rebuilt from whole stores".
 
 Every successful sync bumps the org's `data_version`. Query-cache keys embed
 that version plus concretely-resolved time ranges, so cache entries
@@ -48,7 +64,28 @@ parameterized SQL. No caller-supplied SQL ever runs.
 }
 ```
 
-- Aggregations: `count`, `count_distinct`, `sum`, `avg`, `min`, `max`.
+- Sources: `projects`, `events` and every record kind (`schedule`,
+  `assignments`, `payments`, `invoices`, `expenses`, `documents`, `labor`,
+  `materials`, `time_entries`, `payroll`, `tasks`, `stages`, `calls`,
+  `messages`, `photos`, `contacts`, `reviews`, `checklist_items`).
+- Aggregations: `count`, `count_distinct`, `sum`, `avg`, `min`, `max`,
+  `median`, `percentile` (with `percentile: 90`).
+- Breakdowns: `group_by` a dimension or a date part (`created_at:day_of_week`,
+  `:hour_of_day` in the company's time zone, `:month_of_year`, ...), and a
+  second one, `split_by`. `having` keeps the groups whose value passes.
+- Periods: any `last_N_days|weeks|months|quarters|years`, `next_N_...`,
+  `*_to_date`, `next_week`..., or `from`/`through`; `time.offset`
+  (`previous_period`, `previous_year`, `-17d`) shifts the period and, with a
+  bucket, draws the shifted series on the period's own buckets.
+- Transforms over the rows: `cumulative`, `rolling` (+ `rolling_agg`),
+  `share`; `rollup` (the groups as one number per bucket); `order_by`
+  (groups ordered by a field, with `limit`).
+- Filters on a date part (`created_at:day_of_week` in [6, 7]); formulas take
+  `max`, `min`, `abs`, `round`, `floor`, `ceil`.
+- Project milestones read from the project's records (`metrics.ts`,
+  `projectMilestoneFields`): first contact, first appointment, proposal sent,
+  signed, work started, paid in full, the cycle times between them, and
+  per-project counts of calls, messages, photos, documents, visits and touches.
 - Custom project fields: `attr:<name>` (from `data.custom_fields`).
 - Formula metrics: `{ "formula": "sold / leads * 100", "inputs": { ... } }` —
   inputs must share `group_by`/`bucket`; combined per group+bucket with a
@@ -82,12 +119,17 @@ need `manage_projects|manage_company_settings`. Org gate: capability
 
 - `public/libraries/stats-api/stats-api.js` — `window.StatsAPI`.
 - `public/libraries/apps/stats/app.js` — the portal tab (`portal.stats`):
-  view pills, widget grid (hand-rolled SVG: kpi/line/bar/donut/table/
-  leaderboard/funnel), view editor modal, and the assistant chat drawer that
-  renders the agent's inline widgets with the same renderer.
+  view pills, widget grid (hand-rolled SVG: kpi/line/area/bar/stacked_bar/
+  donut/table/leaderboard/funnel/heatmap/progress; tables pivot on
+  `split_by`, a kpi with `compare` shows the change, `goal` a progress bar),
+  view editor modal, and the assistant chat drawer that renders the agent's
+  inline widgets with the same renderer.
 
 ## Tests
 
+`tests/platform-stats-dsl.test.ts` covers the GP-538 DSL (record sources,
+rolling windows, offsets, date parts, pivots, medians, transforms) on SQLite and,
+with `TEST_POSTGRES_URL`, PostgreSQL.
 `npm run test:stats` (see `tests/stats-api.test.ts`; the agent turn is tested
 with a scripted OpenAI mock). `npm run test:stats:frontend` syntax-checks the
 browser bundles.

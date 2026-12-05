@@ -60,7 +60,38 @@
       case 'last_12_months': return (globalThis.PlatformLanguage?.text("stats","m_8d1d4d426e3c63","Last 12 months") ?? "Last 12 months");
       case 'all_time': return (globalThis.PlatformLanguage?.text("stats","m_b74dcf2a6778d9","All time") ?? "All time");
       case 'custom': return (globalThis.PlatformLanguage?.text("stats","m_63015710e25101","Custom range") ?? "Custom range");
-      default: return clean(key).replace(/_/g, ' ');
+      case 'tomorrow': return (globalThis.PlatformLanguage?.text("stats","m_30ba130d2fab2a","Tomorrow") ?? "Tomorrow");
+      case 'next_week': return (globalThis.PlatformLanguage?.text("stats","m_d9cb8275dfb52b","Next week") ?? "Next week");
+      case 'next_month': return (globalThis.PlatformLanguage?.text("stats","m_5f5bc76acbb8de","Next month") ?? "Next month");
+      case 'next_quarter': return (globalThis.PlatformLanguage?.text("stats","m_040a3b1e8a6a40","Next quarter") ?? "Next quarter");
+      case 'next_year': return (globalThis.PlatformLanguage?.text("stats","m_517a7e8bb14802","Next year") ?? "Next year");
+      case 'week_to_date': return (globalThis.PlatformLanguage?.text("stats","m_44d6043b8f65be","Week to date") ?? "Week to date");
+      case 'month_to_date': return (globalThis.PlatformLanguage?.text("stats","m_d1d4b195a0d51c","Month to date") ?? "Month to date");
+      case 'quarter_to_date': return (globalThis.PlatformLanguage?.text("stats","m_d6dd8c295ecb8a","Quarter to date") ?? "Quarter to date");
+      case 'year_to_date': return (globalThis.PlatformLanguage?.text("stats","m_2f73a30d45c74a","Year to date") ?? "Year to date");
+      default: return rollingLabel(clean(key)) || clean(key).replace(/_/g, ' ');
+    }
+  }
+  // Any rolling window the server takes (GP-538): last_17_days, next_4_weeks, ...
+  function rollingLabel(key){
+    const match = key.match(/^(last|next)_(\d+)_(days|weeks|months|quarters|years)$/);
+    if (!match) return '';
+    const count = match[2];
+    if (match[1] === 'next') {
+      switch (match[3]) {
+        case 'days': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_3ed81cfcaa1c4c",`Next ${v0} days`,{v0}) ?? `Next ${v0} days`)(count);
+        case 'weeks': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_56b5bcafdedbfc",`Next ${v0} weeks`,{v0}) ?? `Next ${v0} weeks`)(count);
+        case 'months': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_724a3e77a5ef55",`Next ${v0} months`,{v0}) ?? `Next ${v0} months`)(count);
+        case 'quarters': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_dc068e6076210b",`Next ${v0} quarters`,{v0}) ?? `Next ${v0} quarters`)(count);
+        default: return ((v0) => globalThis.PlatformLanguage?.text("stats","m_c7e039fc867656",`Next ${v0} years`,{v0}) ?? `Next ${v0} years`)(count);
+      }
+    }
+    switch (match[3]) {
+      case 'days': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_c3713163b695f1",`Last ${v0} days`,{v0}) ?? `Last ${v0} days`)(count);
+      case 'weeks': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_b66a8e78517267",`Last ${v0} weeks`,{v0}) ?? `Last ${v0} weeks`)(count);
+      case 'months': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_448a324456e9cf",`Last ${v0} months`,{v0}) ?? `Last ${v0} months`)(count);
+      case 'quarters': return ((v0) => globalThis.PlatformLanguage?.text("stats","m_02e4b2a0ae2ab3",`Last ${v0} quarters`,{v0}) ?? `Last ${v0} quarters`)(count);
+      default: return ((v0) => globalThis.PlatformLanguage?.text("stats","m_b40d46322d71c7",`Last ${v0} years`,{v0}) ?? `Last ${v0} years`)(count);
     }
   }
   // 'Last 12 months' was last_365_days until GP-487: a period remembered from then is the calendar one now.
@@ -84,6 +115,8 @@
     if (format === 'money') return formatMoney(num);
     if (format === 'percent') return `${num.toFixed(Math.abs(num) >= 100 ? 0 : 1)}%`;
     if (format === 'days') return `${num.toFixed(Math.abs(num) >= 100 ? 0 : 1)}d`;
+    if (format === 'hours') return `${num.toFixed(Math.abs(num) >= 100 ? 0 : 1)}h`;
+    if (format === 'decimal') return num.toLocaleString(undefined, { maximumFractionDigits: 2 });
     if (Math.abs(num) >= 10_000) return num.toLocaleString(undefined, { maximumFractionDigits: 0 });
     return Number.isInteger(num) ? String(num) : num.toFixed(1);
   }
@@ -195,9 +228,12 @@
       .st-line{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
       .st-node{stroke:#fff;stroke-width:1.5;cursor:pointer;}
       .st-grid-line{stroke:#eaecf0;stroke-width:1;}
-      .st-axis{fill:#98a2b3;font-size:11px;}
+      .st-axis{fill:#667085;font-size:var(--st-fs-sm,11px);}
       .st-bar{rx:3;}
-      .st-bar-label{fill:#475467;font-size:11px;}
+      .st-bar-label{fill:#475467;font-size:var(--st-fs,11px);}
+      .st-tip{position:fixed;z-index:2147483000;pointer-events:none;background:#101828;color:#fff;border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 24px rgba(16,24,40,.22);max-width:280px;white-space:pre-line;opacity:0;transition:opacity .08s ease;}
+      .st-tip.on{opacity:1;}
+      .st-tip b{display:block;font-weight:700;margin-bottom:2px;}
       .st-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#475467;}
       .st-legend span{display:inline-flex;align-items:center;gap:5px;}
       .st-dot{width:9px;height:9px;border-radius:3px;display:inline-block;}
@@ -209,6 +245,8 @@
       .st-lb-name{flex:0 0 34%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:#344054;}
       .st-lb-bar{flex:1;height:9px;border-radius:5px;background:#f0f2f5;overflow:hidden;}
       .st-lb-bar span{display:block;height:100%;border-radius:5px;}
+      .st-lb-extra{flex:0 0 auto;color:#667085;font-size:12px;min-width:48px;text-align:right;}
+      .st-goal{stroke:#f04438;stroke-width:1.5;stroke-dasharray:6 5;}
       .st-lb-value{flex:0 0 auto;font-weight:700;color:#101828;font-size:12.5px;min-width:52px;text-align:right;}
       .st-funnel-row{display:flex;align-items:center;gap:10px;padding:4px 0;}
       .st-funnel-name{flex:0 0 30%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:#344054;font-size:12.5px;}
@@ -217,6 +255,20 @@
       .st-funnel-value{font-weight:700;font-size:12.5px;color:#101828;}
       .st-funnel-pct{color:#98a2b3;font-size:11.5px;}
       .st-empty{color:#98a2b3;text-align:center;padding:18px 8px;font-weight:600;}
+      .st-table th{padding:6px 4px;border-bottom:1px solid #e4e7ec;color:#667085;font-size:11.5px;font-weight:700;text-align:right;white-space:nowrap;}
+      .st-table th:first-child{text-align:left;}
+      .st-table.st-multi td{text-align:right;font-weight:600;}
+      .st-table.st-multi td:first-child{text-align:left;font-weight:500;}
+      .st-table-wrap{overflow:auto;max-height:420px;}
+      .st-heat td{text-align:center !important;font-weight:600;font-size:12px;border:2px solid #fff;border-radius:4px;}
+      .st-heat td:first-child{text-align:left !important;background:none !important;color:#344054;}
+      .st-kpi-unit{font-size:.42em;font-weight:600;color:#667085;margin-left:6px;letter-spacing:0;}
+      .st-kpi-delta{font-size:12.5px;font-weight:700;margin-top:4px;}
+      .st-kpi-delta.up{color:#067647;}
+      .st-kpi-delta.down{color:#b42318;}
+      .st-progress{height:10px;border-radius:6px;background:#f0f2f5;overflow:hidden;margin-top:10px;}
+      .st-progress span{display:block;height:100%;border-radius:6px;background:#12b76a;}
+      .st-area{opacity:.12;}
       .st-empty-view{background:#fff;border:1px dashed #d0d5dd;border-radius:14px;padding:44px 20px;text-align:center;color:#667085;}
       .st-empty-view h3{margin:0 0 6px;color:#344054;}
       /* The assistant: the core assistant in its standard workspace, conversation left, dashboard right (GP-311). */
@@ -324,11 +376,49 @@
     return raw;
   }
 
+  function splitLabelFor(row){
+    return clean(row.split_label) || clean(row.split) || '—';
+  }
+
+  // Metrics with role 'detail' are shown on hover only, never drawn: the math behind a ratio (GP-538).
+  const drawnSeries = (series) => { const shown = series.filter((s) => !s.detail); return shown.length ? shown : series; };
+  // Chart text is sized in drawing units so it reads at about `px` on screen at any card width (GP-538: it was ~6px).
+  function textUnits(widthPx, px = 12){
+    const width = Number(widthPx) > 0 ? Number(widthPx) : 540;
+    return Math.round(px * 1080 / width * 10) / 10;
+  }
+  const chartStyle = (widthPx) => `--st-fs:${textUnits(widthPx)}px;--st-fs-sm:${textUnits(widthPx, 11)}px`;
+  // The styled hover card: its first line is the heading, then one line per metric.
+  const tipAttr = (lines) => ` data-tip="${esc(lines.filter(Boolean).join('\n'))}"`;
+  function seriesTip(name, series, valueOf, widget){
+    const format = clean(widget.format) || 'number';
+    return [name, ...series.map((s) => { const value = valueOf(s); return value === undefined ? '' : `${s.key}: ${formatValue(value, s.format || format)}`; })];
+  }
+
+  // One metric broken down twice (a second dimension, or groups over time) draws as one series per breakdown value.
+  function expandedSeries(widget, data, labels){
+    const series = drawnSeries(seriesOf(widget, data));
+    if (series.length !== 1) return series;
+    const only = series[0];
+    const split = only.rows.some((row) => row.split !== undefined);
+    const groupedOverTime = !split && only.rows.some((row) => row.bucket !== undefined) && only.rows.some((row) => row.group !== undefined);
+    if (!split && !groupedOverTime) return series;
+    const nameOf = (row) => split ? splitLabelFor(row) : labelForRow(row, only.spec, labels);
+    const names = [...new Set(only.rows.map(nameOf))].slice(0, 8);
+    return names.map((name) => ({
+      key: name,
+      spec: only.spec,
+      rows: only.rows.filter((row) => nameOf(row) === name).map((row) => split && row.bucket === undefined ? { ...row, bucket: undefined, split: undefined } : row)
+    }));
+  }
+
   function seriesOf(widget, data){
     const metrics = array(widget.metrics);
     if (metrics.length) {
       return metrics.map((entry, index) => ({
         key: clean(object(entry).key) || `Series ${index + 1}`,
+        format: clean(object(entry).format),
+        detail: clean(object(entry).role) === 'detail',
         spec: object(object(entry).spec),
         rows: array(object(data)[clean(object(entry).key) || `Series ${index + 1}`])
       }));
@@ -346,13 +436,18 @@
     return width > 0 ? Math.round(Math.min(360, Math.max(170, (1080 * CHART_HEIGHT) / width))) : 300;
   }
 
-  function svgLineChart(widget, data, labels, chartWidth){
-    const series = seriesOf(widget, data);
-    const format = clean(widget.format) || 'number';
+  function svgLineChart(widget, data, labels, chartWidth, area = false){
+    const series = expandedSeries(widget, data, labels);
+    const all = seriesOf(widget, data);
+    const expanded = !series.every((s) => all.includes(s));
+    const format = drawnSeries(all)[0]?.format || clean(widget.format) || 'number';
     const buckets = [...new Set(series.flatMap((s) => s.rows.map((row) => clean(row.bucket))))].filter(Boolean).sort();
     if (!buckets.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
-    const width = 1080, height = chartHeight(chartWidth), padX = 46, padY = 26;
+    const fs = textUnits(chartWidth);
+    const width = 1080, height = chartHeight(chartWidth), padX = Math.max(46, Math.round(fs * 4.6)), padY = Math.max(26, Math.round(fs * 1.9));
     const values = series.flatMap((s) => s.rows.map((row) => Number(row.value) || 0));
+    const goal = Number(widget.goal);
+    if (Number.isFinite(goal) && widget.goal !== undefined && widget.goal !== null && widget.goal !== '') values.push(goal);
     const max = Math.max(...values, 1);
     const min = Math.min(...values, 0);
     const x = (index) => buckets.length === 1 ? width / 2 : padX + (index * (width - padX * 2)) / (buckets.length - 1);
@@ -362,13 +457,13 @@
     const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
       const value = min + frac * (max - min);
       const label = formatValue(value, format);
-      const text = label === lastLabel ? '' : `<text class="st-axis" x="${padX - 6}" y="${y(value) + 4}" text-anchor="end">${esc(label)}</text>`;
+      const text = label === lastLabel ? '' : `<text class="st-axis" x="${padX - 6}" y="${(y(value) + fs * 0.35).toFixed(1)}" text-anchor="end">${esc(label)}</text>`;
       lastLabel = label;
       return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y(value)}" y2="${y(value)}"></line>${text}`;
     }).join('');
-    const step = Math.max(1, Math.ceil(buckets.length / 10));
+    const step = Math.max(1, Math.ceil(buckets.length / Math.max(2, Math.floor((width - padX * 2) / (fs * 5.5)))));
     const xLabels = buckets.map((bucket, index) => index % step ? '' :
-      `<text class="st-axis" x="${x(index)}" y="${height - 6}" text-anchor="middle">${esc(formatBucket(bucket))}</text>`).join('');
+      `<text class="st-axis" x="${x(index)}" y="${(height - fs * 0.45).toFixed(1)}" text-anchor="middle">${esc(formatBucket(bucket))}</text>`).join('');
     const lines = series.map((s, si) => {
       const color = SERIES_COLORS[si % SERIES_COLORS.length];
       const byBucket = new Map(s.rows.map((row) => [clean(row.bucket), row]));
@@ -377,42 +472,64 @@
         return { index, value: row && row.value !== null ? Number(row.value) : 0, present: Boolean(row) };
       });
       const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.index).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' ');
+      const tip = (p) => expanded
+        ? [formatBucket(buckets[p.index]), `${s.key}: ${formatValue(p.value, s.format || format)}`]
+        : seriesTip(formatBucket(buckets[p.index]), all, (entry) => { const row = entry.rows.find((r) => clean(r.bucket) === buckets[p.index]); return row ? row.value : undefined; }, widget);
       const nodes = points.map((p) =>
-        `<circle class="st-node" cx="${x(p.index).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3.4" fill="${color}">`
-        + `<title>${esc(s.key)} — ${esc(formatBucket(buckets[p.index]))}: ${esc(formatValue(p.value, format))}</title></circle>`).join('');
-      return `<path class="st-line" stroke="${color}" d="${path}"></path>${nodes}`;
+        `<circle class="st-node" cx="${x(p.index).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="${Math.max(3.4, fs * 0.3).toFixed(1)}" fill="${color}"${tipAttr(tip(p))}></circle>`).join('');
+      const fill = area && points.length ? `<path class="st-area" fill="${color}" d="${path} L${x(points[points.length - 1].index).toFixed(1)} ${y(Math.max(min, 0)).toFixed(1)} L${x(points[0].index).toFixed(1)} ${y(Math.max(min, 0)).toFixed(1)} Z"></path>` : '';
+      return `${fill}<path class="st-line" stroke="${color}" d="${path}"></path>${nodes}`;
     }).join('');
     const legend = series.length > 1
       ? `<div class="st-legend">${series.map((s, si) => `<span><i class="st-dot" style="background:${SERIES_COLORS[si % SERIES_COLORS.length]}"></i>${esc(s.key)}</span>`).join('')}</div>`
       : '';
-    return `<svg class="st-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img">${gridLines}${xLabels}${lines}</svg>${legend}`;
+    const goalLine = Number.isFinite(goal) && widget.goal !== undefined && widget.goal !== null && widget.goal !== ''
+      ? `<line class="st-goal" x1="${padX}" x2="${width - padX}" y1="${y(goal).toFixed(1)}" y2="${y(goal).toFixed(1)}"${tipAttr([((v4) => globalThis.PlatformLanguage?.text("stats","m_4bee18156863bc",`Goal: ${v4}`,{v4}) ?? `Goal: ${v4}`)(formatValue(goal, format))])}></line>` : '';
+    return `<svg class="st-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" style="${chartStyle(chartWidth)}">${gridLines}${xLabels}${lines}${goalLine}</svg>${legend}`;
   }
 
+  // Bars per group or bucket; several drawn metrics sit side by side in each band. Hover shows every metric,
+  // hover-only ('detail') ones included (GP-538).
   function svgBarChart(widget, data, labels, chartWidth){
-    const series = seriesOf(widget, data);
-    const format = clean(widget.format) || 'number';
-    const rows = series[0].rows.filter((row) => row.group !== undefined || row.bucket !== undefined);
-    if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
-    const width = 1080, height = chartHeight(chartWidth), padX = 46, padY = 34;
-    const max = Math.max(...rows.map((row) => Number(row.value) || 0), 1);
-    const band = (width - padX * 2) / rows.length;
-    const barWidth = Math.min(64, band * 0.62);
-    const bars = rows.map((row, index) => {
-      const value = Number(row.value) || 0;
-      const barHeight = Math.max(1, (value / max) * (height - padY * 2));
+    const all = seriesOf(widget, data);
+    const series = drawnSeries(all);
+    const format = series[0].format || clean(widget.format) || 'number';
+    const nameOf = (row, s) => row.bucket !== undefined && row.group === undefined ? formatBucket(row.bucket) : labelForRow(row, s.spec, labels);
+    const categories = [...new Set(series.flatMap((s) => s.rows.filter((row) => row.group !== undefined || row.bucket !== undefined).map((row) => nameOf(row, s))))];
+    if (!categories.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
+    const valueOf = (s, name) => { const row = s.rows.find((entry) => nameOf(entry, s) === name); return row ? row.value : undefined; };
+    const fs = textUnits(chartWidth);
+    const width = 1080, height = chartHeight(chartWidth), padX = Math.max(46, Math.round(fs * 4.6)), padY = Math.max(34, Math.round(fs * 2.4));
+    const goal = widget.goal !== undefined && widget.goal !== null && widget.goal !== '' && Number.isFinite(Number(widget.goal)) ? Number(widget.goal) : null;
+    const max = Math.max(...series.flatMap((s) => categories.map((name) => Number(valueOf(s, name)) || 0)), goal || 0, 1);
+    const band = (width - padX * 2) / categories.length;
+    const groupWidth = Math.min(64 * series.length, band * 0.7);
+    const barWidth = groupWidth / series.length;
+    const maxChars = Math.max(4, Math.floor(band / (fs * 0.62)));
+    const bars = categories.map((name, index) => {
       const cx = padX + band * index + band / 2;
-      const name = row.bucket !== undefined ? formatBucket(row.bucket) : labelForRow(row, series[0].spec, labels);
-      const shortName = name.length > 13 ? `${name.slice(0, 12)}…` : name;
-      return `<rect class="st-bar" x="${(cx - barWidth / 2).toFixed(1)}" y="${(height - padY - barHeight).toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" fill="${SERIES_COLORS[0]}">`
-        + `<title>${esc(name)}: ${esc(formatValue(value, format))}</title></rect>`
-        + `<text class="st-bar-label" x="${cx.toFixed(1)}" y="${height - 8}" text-anchor="middle">${esc(shortName)}</text>`;
+      const tip = tipAttr(seriesTip(name, all, (s) => valueOf(s, name), widget));
+      const rects = series.map((s, si) => {
+        const value = Number(valueOf(s, name)) || 0;
+        const barHeight = Math.max(1, (value / max) * (height - padY * 2));
+        return `<rect class="st-bar" x="${(cx - groupWidth / 2 + si * barWidth).toFixed(1)}" y="${(height - padY - barHeight).toFixed(1)}" width="${(barWidth - (series.length > 1 ? 2 : 0)).toFixed(1)}" height="${barHeight.toFixed(1)}" fill="${SERIES_COLORS[si % SERIES_COLORS.length]}"${tip}></rect>`;
+      }).join('');
+      const shortName = name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
+      // The whole band answers hover, not only the bar (a short bar is hard to hit).
+      return `<rect x="${(padX + band * index).toFixed(1)}" y="0" width="${band.toFixed(1)}" height="${height - padY}" fill="transparent"${tip}></rect>${rects}`
+        + `<text class="st-bar-label" x="${cx.toFixed(1)}" y="${(height - fs * 0.6).toFixed(1)}" text-anchor="middle"${tip}>${esc(shortName)}</text>`;
     }).join('');
     const gridLines = [0.5, 1].map((frac) => {
       const y = height - padY - frac * (height - padY * 2);
       return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y}" y2="${y}"></line>`
-        + `<text class="st-axis" x="${padX - 6}" y="${y + 4}" text-anchor="end">${esc(formatValue(max * frac, format))}</text>`;
+        + `<text class="st-axis" x="${padX - 6}" y="${(y + fs * 0.35).toFixed(1)}" text-anchor="end">${esc(formatValue(max * frac, format))}</text>`;
     }).join('');
-    return `<svg class="st-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img">${gridLines}${bars}</svg>`;
+    const goalY = goal === null ? 0 : height - padY - (goal / max) * (height - padY * 2);
+    const goalLine = goal === null ? '' : `<line class="st-goal" x1="${padX}" x2="${width - padX}" y1="${goalY.toFixed(1)}" y2="${goalY.toFixed(1)}"${tipAttr([((v4) => globalThis.PlatformLanguage?.text("stats","m_4bee18156863bc",`Goal: ${v4}`,{v4}) ?? `Goal: ${v4}`)(formatValue(goal, format))])}></line>`;
+    const legend = series.length > 1
+      ? `<div class="st-legend">${series.map((s, si) => `<span><i class="st-dot" style="background:${SERIES_COLORS[si % SERIES_COLORS.length]}"></i>${esc(s.key)}</span>`).join('')}</div>`
+      : '';
+    return `<svg class="st-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" style="${chartStyle(chartWidth)}">${gridLines}${bars}${goalLine}</svg>${legend}`;
   }
 
   function svgDonut(widget, data, labels){
@@ -430,8 +547,7 @@
       offset += frac;
       const name = labelForRow(row, series[0].spec, labels);
       return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${SERIES_COLORS[index % SERIES_COLORS.length]}" stroke-width="${strokeW}"`
-        + ` stroke-dasharray="${dash}" transform="rotate(${rotate} ${cx} ${cy})">`
-        + `<title>${esc(name)}: ${esc(formatValue(row.value, format))} (${(frac * 100).toFixed(1)}%)</title></circle>`;
+        + ` stroke-dasharray="${dash}" transform="rotate(${rotate} ${cx} ${cy})"${tipAttr([name, `${formatValue(row.value, format)} (${(frac * 100).toFixed(1)}%)`])}></circle>`;
     }).join('');
     const legend = rows.map((row, index) =>
       `<span><i class="st-dot" style="background:${SERIES_COLORS[index % SERIES_COLORS.length]}"></i>${esc(labelForRow(row, series[0].spec, labels))} · ${esc(formatValue(row.value, format))}</span>`).join('');
@@ -440,35 +556,122 @@
       + `<div class="st-legend" style="flex-direction:column;align-items:flex-start;gap:6px;margin-top:0;">${legend}</div></div>`;
   }
 
-  function tableWidget(widget, data, labels){
+  // Rows by group (or bucket); one value column per metric, or per split_by value: a pivot table (GP-538).
+  function pivotOf(widget, data, labels){
     const series = seriesOf(widget, data);
+    const first = series[0].rows;
+    const split = first.some((row) => row.split !== undefined);
+    const nameOf = (row, spec) => row.group === undefined && row.bucket !== undefined ? formatBucket(row.bucket) : labelForRow(row, spec, labels);
+    if (split) {
+      const columns = [...new Set(first.map(splitLabelFor))].slice(0, 12);
+      const names = [...new Set(first.map((row) => nameOf(row, series[0].spec)))];
+      const cell = new Map(first.map((row) => [`${nameOf(row, series[0].spec)}\u0000${splitLabelFor(row)}`, row.value]));
+      return { columns, formats: columns.map(() => ''), rows: names.map((name) => ({ name, values: columns.map((column) => cell.has(`${name}\u0000${column}`) ? cell.get(`${name}\u0000${column}`) : null) })) };
+    }
+    const names = [...new Set(series.flatMap((s) => s.rows.map((row) => nameOf(row, s.spec))))];
+    return {
+      columns: series.map((s) => s.key),
+      formats: series.map((s) => s.format || ''),
+      rows: names.map((name) => ({ name, values: series.map((s) => { const row = s.rows.find((entry) => nameOf(entry, s.spec) === name); return row ? row.value : null; }) }))
+    };
+  }
+
+  function tableWidget(widget, data, labels){
     const format = clean(widget.format) || 'number';
-    const rows = series[0].rows.slice(0, 15);
+    const pivot = pivotOf(widget, data, labels);
+    const rows = pivot.rows.slice(0, 50);
     if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
-    return `<table class="st-table">${rows.map((row) =>
-      `<tr><td>${esc(row.bucket !== undefined ? formatBucket(row.bucket) : labelForRow(row, series[0].spec, labels))}</td>`
-      + `<td>${esc(formatValue(row.value, format))}</td></tr>`).join('')}</table>`;
+    if (pivot.columns.length === 1) {
+      return `<div class="st-table-wrap"><table class="st-table">${rows.map((row) =>
+        `<tr><td>${esc(row.name)}</td><td>${esc(formatValue(row.values[0], pivot.formats[0] || format))}</td></tr>`).join('')}</table></div>`;
+    }
+    return `<div class="st-table-wrap"><table class="st-table st-multi"><tr><th></th>${pivot.columns.map((column) => `<th>${esc(column)}</th>`).join('')}</tr>${rows.map((row) =>
+      `<tr><td>${esc(row.name)}</td>${row.values.map((value, index) => `<td>${value === null ? '' : esc(formatValue(value, pivot.formats[index] || format))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  }
+
+  // group_by rows x split_by columns, each cell shaded by its value (busiest hours of the week, crew x month).
+  function heatmapWidget(widget, data, labels){
+    const format = clean(widget.format) || 'number';
+    const pivot = pivotOf(widget, data, labels);
+    const rows = pivot.rows.slice(0, 40);
+    if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
+    const max = Math.max(...rows.flatMap((row) => row.values.map((value) => Number(value) || 0)), 1);
+    return `<div class="st-table-wrap"><table class="st-table st-heat"><tr><th></th>${pivot.columns.map((column) => `<th>${esc(column)}</th>`).join('')}</tr>${rows.map((row) =>
+      `<tr><td>${esc(row.name)}</td>${row.values.map((value, index) => {
+        const share = Math.max(0, Number(value) || 0) / max;
+        return `<td style="background:rgba(46,144,250,${(0.06 + share * 0.8).toFixed(2)});color:${share > 0.55 ? '#fff' : '#344054'}"${tipAttr([`${row.name} · ${pivot.columns[index]}`, formatValue(value, format)])}>${value === null ? '' : esc(formatValue(value, format))}</td>`;
+      }).join('')}</tr>`).join('')}</table></div>`;
+  }
+
+  // Bars per bucket (or group), stacked by split_by, by group over time, or by metric.
+  function svgStackedBar(widget, data, labels, chartWidth){
+    const series = expandedSeries(widget, data, labels);
+    const format = clean(widget.format) || 'number';
+    const bucketed = series.some((s) => s.rows.some((row) => row.bucket !== undefined));
+    const categoryOf = (row, spec) => bucketed ? clean(row.bucket) : labelForRow(row, spec, labels);
+    const categories = [...new Set(series.flatMap((s) => s.rows.map((row) => categoryOf(row, s.spec))))];
+    if (bucketed) categories.sort();
+    if (!categories.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
+    const fs = textUnits(chartWidth);
+    const width = 1080, height = chartHeight(chartWidth), padX = Math.max(46, Math.round(fs * 4.6)), padY = Math.max(34, Math.round(fs * 2.4));
+    const value = (s, category) => s.rows.filter((row) => categoryOf(row, s.spec) === category).reduce((sum, row) => sum + (Number(row.value) || 0), 0);
+    const totals = categories.map((category) => series.reduce((sum, s) => sum + Math.max(0, value(s, category)), 0));
+    const max = Math.max(...totals, 1);
+    const band = (width - padX * 2) / categories.length;
+    const barWidth = Math.min(64, band * 0.62);
+    const bars = categories.map((category, index) => {
+      const cx = padX + band * index + band / 2;
+      let top = height - padY;
+      const name = bucketed ? formatBucket(category) : category;
+      const stack = series.map((s, si) => {
+        const amount = Math.max(0, value(s, category));
+        const barHeight = (amount / max) * (height - padY * 2);
+        top -= barHeight;
+        return amount ? `<rect class="st-bar" x="${(cx - barWidth / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" fill="${SERIES_COLORS[si % SERIES_COLORS.length]}"${tipAttr(seriesTip(name, series, (entry) => entry === s ? amount : undefined, widget))}></rect>` : '';
+      }).join('');
+      const maxChars = Math.max(4, Math.floor(band / (fs * 0.62)));
+      const shortName = name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
+      return `${stack}<text class="st-bar-label" x="${cx.toFixed(1)}" y="${(height - fs * 0.6).toFixed(1)}" text-anchor="middle"${tipAttr(seriesTip(name, series, (s) => value(s, category), widget))}>${esc(shortName)}</text>`;
+    }).join('');
+    const gridLines = [0.5, 1].map((frac) => {
+      const y = height - padY - frac * (height - padY * 2);
+      return `<line class="st-grid-line" x1="${padX}" x2="${width - padX}" y1="${y}" y2="${y}"></line>`
+        + `<text class="st-axis" x="${padX - 6}" y="${(y + fs * 0.35).toFixed(1)}" text-anchor="end">${esc(formatValue(max * frac, format))}</text>`;
+    }).join('');
+    const legend = series.length > 1
+      ? `<div class="st-legend">${series.map((s, si) => `<span><i class="st-dot" style="background:${SERIES_COLORS[si % SERIES_COLORS.length]}"></i>${esc(s.key)}</span>`).join('')}</div>`
+      : '';
+    return `<svg class="st-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" style="${chartStyle(chartWidth)}">${gridLines}${bars}</svg>${legend}`;
   }
 
   function leaderboardWidget(widget, data, labels){
     const series = seriesOf(widget, data);
-    const format = clean(widget.format) || 'number';
+    const format = series[0].format || clean(widget.format) || 'number';
     const rows = series[0].rows.filter((row) => row.value !== null).slice(0, 15);
     if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
     const max = Math.max(...rows.map((row) => Number(row.value) || 0), 1);
+    // The first metric ranks; any others show beside it for the same row (GP-538).
+    const extras = series.slice(1, 3);
     return rows.map((row, index) => {
       const pct = Math.max(2, (Number(row.value || 0) / max) * 100);
+      const name = labelForRow(row, series[0].spec, labels);
+      const extra = extras.map((s) => {
+        const match = s.rows.find((entry) => labelForRow(entry, s.spec, labels) === name);
+        return match ? `<span class="st-lb-extra"${tipAttr([name, s.key])}>${esc(formatValue(match.value, s.format || clean(widget.format) || 'number'))}</span>` : '';
+      }).join('');
       return `<div class="st-lb-row"><span class="st-lb-rank">${index + 1}</span>`
-        + `<span class="st-lb-name">${esc(labelForRow(row, series[0].spec, labels))}</span>`
+        + `<span class="st-lb-name">${esc(name)}</span>`
         + `<span class="st-lb-bar"><span style="width:${pct.toFixed(1)}%;background:${SERIES_COLORS[index < 3 ? 1 : 0]}"></span></span>`
-        + `<span class="st-lb-value">${esc(formatValue(row.value, format))}</span></div>`;
+        + `<span class="st-lb-value">${esc(formatValue(row.value, format))}</span>${extra}</div>`;
     }).join('');
   }
 
   function funnelWidget(widget, data, labels){
     const series = seriesOf(widget, data);
     const format = clean(widget.format) || 'number';
-    const rows = series[0].rows.filter((row) => row.value !== null).slice(0, 10);
+    // Several metrics: each is a step, named by its key (GP-538).
+    const steps = series.length > 1 ? series.map((s) => ({ group: s.key, group_label: s.key, value: s.rows.reduce((sum, row) => sum + (Number(row.value) || 0), 0) })) : null;
+    const rows = (steps || series[0].rows).filter((row) => row.value !== null).slice(0, 10);
     if (!rows.length) return `<div class="st-empty">${(globalThis.PlatformLanguage?.htmlText("stats","m_660a3c1af32a63","No data for this period") ?? "No data for this period")}</div>`;
     const first = Number(rows[0].value) || 1;
     return rows.map((row, index) => {
@@ -485,11 +688,27 @@
   function kpiWidget(widget, data){
     const series = seriesOf(widget, data);
     const format = clean(widget.format) || 'number';
+    const total = (rows) => rows.length > 1 ? rows.reduce((sum, row) => sum + (Number(row.value) || 0), 0) : rows.length ? rows[0].value : null;
     const rows = series[0].rows;
-    const value = rows.length ? rows[0].value : null;
-    const count = rows.length && rows[0].row_count !== undefined ? Number(rows[0].row_count) : null;
-    return `<div class="st-kpi-value">${esc(formatValue(value, format))}</div>`
-      + (count !== null && format !== 'number' ? `<div class="st-kpi-sub">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("stats","m_8dca106357a148",`${v0} project${v1}`,{v0,v1}) ?? `${v0} project${v1}`)(count.toLocaleString(globalThis.PlatformLanguage?.formatLocale?.()),count === 1 ? '' : 's')}</div>` : '');
+    const value = total(rows);
+    const count = rows.length === 1 && rows[0].row_count !== undefined ? Number(rows[0].row_count) : null;
+    const projects = !clean(series[0].spec.source) || clean(series[0].spec.source) === 'projects';
+    // compare: the second metric is the period (or anything) the first is compared with (GP-538).
+    let delta = '';
+    if (widget.compare === true && series.length > 1) {
+      const before = Number(total(series[1].rows)) || 0;
+      const change = before ? ((Number(value) || 0) - before) / Math.abs(before) * 100 : null;
+      delta = change === null
+        ? `<div class="st-kpi-delta">${((v0,v1) => globalThis.PlatformLanguage?.text("stats","m_d839f18e9f1037",`vs ${v0} (${v1})`,{v0,v1}) ?? `vs ${v0} (${v1})`)(esc(formatValue(before, format)),esc(series[1].key))}</div>`
+        : `<div class="st-kpi-delta ${change >= 0 ? 'up' : 'down'}">${((v1,v2,v3) => globalThis.PlatformLanguage?.text("stats","m_ceff09e934673c",`${v1} ${v2}% vs ${v3}`,{v1,v2,v3}) ?? `${v1} ${v2}% vs ${v3}`)(change >= 0 ? '▲' : '▼',Math.abs(change).toFixed(1),esc(series[1].key))}</div>`;
+    }
+    const goal = Number(widget.goal);
+    const progress = Number.isFinite(goal) && goal > 0
+      ? `<div class="st-progress"><span style="width:${Math.min(100, Math.max(0, (Number(value) || 0) / goal * 100)).toFixed(1)}%"></span></div><div class="st-kpi-sub">${((v1,v2) => globalThis.PlatformLanguage?.text("stats","m_8331da3651a75c",`${v1}% of ${v2}`,{v1,v2}) ?? `${v1}% of ${v2}`)((Math.max(0, (Number(value) || 0) / goal * 100)).toFixed(0),esc(formatValue(goal, format)))}</div>`
+      : '';
+    const unit = clean(widget.unit);
+    return `<div class="st-kpi-value">${esc(formatValue(value, format))}${unit ? `<span class="st-kpi-unit">${esc(unit)}</span>` : ''}</div>` + delta + progress
+      + (!progress && count !== null && format !== 'number' && projects ? `<div class="st-kpi-sub">${((v0,v1) => globalThis.PlatformLanguage?.htmlText("stats","m_8dca106357a148",`${v0} project${v1}`,{v0,v1}) ?? `${v0} project${v1}`)(count.toLocaleString(globalThis.PlatformLanguage?.formatLocale?.()),count === 1 ? '' : 's')}</div>` : '');
   }
 
   function renderWidgetBody(widget, data, labels, chartWidth){
@@ -497,6 +716,10 @@
       switch (clean(widget.type)) {
         case 'kpi': return kpiWidget(widget, data);
         case 'line': return svgLineChart(widget, data, labels, chartWidth);
+        case 'area': return svgLineChart(widget, data, labels, chartWidth, true);
+        case 'stacked_bar': return svgStackedBar(widget, data, labels, chartWidth);
+        case 'heatmap': return heatmapWidget(widget, data, labels);
+        case 'progress': return kpiWidget(widget, data);
         case 'bar': return svgBarChart(widget, data, labels, chartWidth);
         case 'donut': return svgDonut(widget, data, labels);
         case 'table': return tableWidget(widget, data, labels);
@@ -1058,7 +1281,7 @@
         const period = clean(widget.id) ? widgetPeriod(widget, currentRange()) : null;
         if (!period) return '';
         const label = periodLabel(period.key);
-        const tip = period.own ? label : `${(globalThis.PlatformLanguage?.htmlText("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard")} · ${esc(periodLabel(period.key))}`;
+        const tip = period.own ? label : `${(globalThis.PlatformLanguage?.text("stats","m_8212469476b4d3","Same as dashboard") ?? "Same as dashboard")} · ${esc(periodLabel(period.key))}`;
         return `<button type="button" class="st-period${period.own ? ' own' : ''}" data-st-period="${esc(widget.id)}" aria-haspopup="menu" aria-expanded="false" title="${esc(tip)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("stats","m_7bae24f08527ba","Time period") ?? "Time period")}: ${esc(label)}">`
           + (period.own ? `<span>${esc(label)}</span>` : '<i class="fas fa-calendar-days" aria-hidden="true"></i>')
           + '<i class="fas fa-chevron-down st-period-caret" aria-hidden="true"></i></button>';
@@ -1330,6 +1553,33 @@
     };
     refreshEvents.forEach((name) => window.addEventListener(name, onExternalRefresh));
 
+    // The styled hover card for chart marks and table cells ([data-tip], GP-538): one per app, at the pointer.
+    const tip = document.createElement('div');
+    tip.className = 'st-tip';
+    tip.setAttribute('role', 'tooltip');
+    document.body.appendChild(tip);
+    let tipTarget = null;
+    const hideTip = () => { if (!tipTarget) return; tipTarget = null; tip.classList.remove('on'); };
+    const onTipMove = (event) => {
+      const el = event.target?.closest?.('[data-tip]');
+      if (!el || !root.contains(el)) { hideTip(); return; }
+      if (el !== tipTarget) {
+        tipTarget = el;
+        const [head = '', ...rest] = String(el.getAttribute('data-tip') || '').split('\n');
+        tip.innerHTML = `<b>${esc(head)}</b>${rest.map(esc).join('\n')}`;
+        tip.classList.add('on');
+      }
+      const box = tip.getBoundingClientRect();
+      let left = event.clientX + 14, top = event.clientY + 14;
+      if (left + box.width > window.innerWidth - 8) left = event.clientX - box.width - 14;
+      if (top + box.height > window.innerHeight - 8) top = event.clientY - box.height - 14;
+      tip.style.left = `${Math.max(8, left)}px`;
+      tip.style.top = `${Math.max(8, top)}px`;
+    };
+    root.addEventListener('pointermove', onTipMove);
+    root.addEventListener('pointerdown', onTipMove);
+    root.addEventListener('pointerleave', hideTip);
+    root.addEventListener('scroll', hideTip, true);
     const onDocumentClick = (event) => {
       // The path as dispatched: the picker redraws on its own click, which detaches the target.
       const path = event.composedPath();
@@ -1370,6 +1620,7 @@
     return {
       destroy(){
         state.destroyed = true;
+        tip.remove();
         if (state.syncPollTimer) clearTimeout(state.syncPollTimer);
         if (refreshTimer) clearTimeout(refreshTimer);
         clearTimeout(widthTimer);

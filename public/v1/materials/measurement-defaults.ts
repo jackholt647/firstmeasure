@@ -8,6 +8,7 @@ import { listMeasurementDefinitions, measurementAmounts, measurementSchema } fro
 import { listWorkSchemas, workItem, workRequirements } from "../platform/publication/work-items.js";
 import { readOrganizationPricebook } from "../pricebook/storage.js";
 import { legacyMeasurements } from "../labor/pay-sheet-publication.js";
+import { industryLaborQuantities, laborQuantitiesSchema } from "../labor/quantities.js";
 import { materialsCommand, publishDefaultsMaterialArtifact, readMaterialsLedger } from "./calculus.js";
 import { checkScope, resolveScopeAnswers, scopeConditionsFor, scopeGroupApplies, scopeGroupSchema, scopeWorkflowSchema } from "./scope-variants.js";
 
@@ -144,7 +145,12 @@ export const measurementDefaultsSchema = z.object({
   version: z.literal(1).default(1),
   materials: z.object({ enabled: z.boolean(), waste: wasteSchema, rules: z.array(ruleSchema).max(60) }).strict(),
   /** `group`: the category a labor item is in, so a scope-of-work variant can turn it on or off (GP-298); none is every job. */
-  labor: z.object({ enabled: z.boolean(), items: z.array(laborItemSchema).max(60) }).strict(),
+  /**
+   * `quantities`: how every work order reads the measurements (labor/quantities.ts): the waste added to roof squares
+   * (the roof's own, from the report, by default) and how a measured piece-rate quantity rounds (up to a whole square by
+   * default). A pay sheet may override either for one input or entry.
+   */
+  labor: z.object({ enabled: z.boolean(), items: z.array(laborItemSchema).max(60), quantities: laborQuantitiesSchema.default(industryLaborQuantities()) }).strict(),
   equipment: equipmentSchema.default({ enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } }),
   /**
    * Scope-of-work variants (GP-298, materials/scope-variants.ts), both optional and absent by default: `groups` tag the
@@ -331,7 +337,7 @@ export function industryMeasurementDefaults(): MeasurementDefaults {
         gutter("gutter_end_caps", "Gutter end caps", 0, { unit: "ea", coverage: 20 })
       ]
     },
-    labor: { enabled: true, items: roofingWork().map((entry) => ({ item: entry.item, enabled: true })) },
+    labor: { enabled: true, items: roofingWork().map((entry) => ({ item: entry.item, enabled: true })), quantities: industryLaborQuantities() },
     equipment: { enabled: true, dumpster: { label: "Dumpster", sizes: [10, 15, 20, 30, 40] } }
   };
 }
@@ -653,12 +659,37 @@ async function projectMeasures(orgId: string, projectId: string, rules: Measurin
  * The waste percent the FirstMeasure report a dataset was read from prints (GP-423), from its saved PDF state; null for
  * a dataset from anything else (an instant estimate, measurements typed in) or a report that saved none.
  */
-async function datasetReportWaste(value: unknown) {
+export async function datasetReportWaste(value: unknown) {
   const artifacts = Array.isArray(record(value).artifacts) ? record(value).artifacts as unknown[] : [];
   const reportId = String(record(artifacts.find((entry) => record(entry).kind === "firstmeasure.report")).id || "");
   if (!reportId) return null;
   const [{ readPdfState }, { reportWastePercent }] = await Promise.all([import("../firstmeasure/storage.js"), import("../platform/publication/firstmeasure-datasets.js")]);
   return reportWastePercent(await readPdfState(reportId).catch(() => null));
+}
+
+/**
+ * The organization's roof waste for a roof (its `materials.waste`): a base, more for every foot of hip and valley cut per
+ * square, more for steep squares, kept within its bounds, to the half percent. The same figure the defaults' calculation
+ * works out in the sandbox (SOURCE); null when the roof has no squares measured.
+ */
+export function organizationRoofWaste(waste: MeasurementDefaults["materials"]["waste"], value: unknown) {
+  const total = (id: string) => measurementAmounts(value, id).total || 0;
+  const squares = total("roof.squares");
+  if (!(squares > 0)) return null;
+  const cut = total("roof.hip_length") + total("roof.valley_length"), steep = total("roof.squares_9_to_12") + total("roof.squares_13_plus");
+  const raw = waste.base_percent + waste.per_cut_foot_percent * cut / squares + waste.steep_percent * steep / squares;
+  return Math.min(waste.max_percent, Math.max(waste.min_percent, Math.round(raw * 2) / 2));
+}
+/**
+ * A roof's waste as the materials take it: the measurement report's own when it prints one (GP-423), else the
+ * organization's roof waste. `value` is the measurement dataset value, `dataset` whether it is a selected dataset (only
+ * a dataset can name its report). Null when neither can be worked out.
+ */
+export async function roofWaste(settings: MeasurementDefaults, value: unknown, dataset: boolean): Promise<{ percent: number; source: "report" | "organization" } | null> {
+  const reported = dataset ? await datasetReportWaste(value).catch(() => null) : null;
+  if (typeof reported === "number" && Number.isFinite(reported) && reported >= 0) return { percent: reported, source: "report" };
+  const own = organizationRoofWaste(settings.materials.waste, value);
+  return own === null ? null : { percent: own, source: "organization" };
 }
 
 /**
@@ -880,6 +911,13 @@ export function describeEquipment(equipment: MeasurementDefaults["equipment"]) {
     items: (equipment.items || []).map((entry) => ({ key: entry.key, label: entry.label, enabled: entry.enabled, unit: entry.unit, ...describeFormula(entry, entry.label, plural(packageWord(entry.unit), 2)) }))
   };
 }
+/** How work orders read roof squares, in plain English: "Roof squares with the roof's waste, rounded up to a whole square". */
+export function describeLaborQuantities(quantities: MeasurementDefaults["labor"]["quantities"]) {
+  const waste = quantities.waste === "roof" ? "with the roof's waste (the measurement report's when it has one)" : quantities.waste > 0 ? `with ${number(quantities.waste)}% waste` : "with no waste";
+  const step = quantities.rounding === "none" ? "" : quantities.rounding.increment === 1 ? "a whole square" : `the nearest ${number(quantities.rounding.increment)}`;
+  const rounding = quantities.rounding === "none" ? "kept exact" : quantities.rounding.direction === "up" ? `rounded up to ${step}` : quantities.rounding.direction === "down" ? `rounded down to ${step}` : `rounded to ${step}`;
+  return `Work orders pay roof squares ${waste}, ${rounding}.`;
+}
 /** The default work order's labor (every roofing work item, listed or not) and equipment, described. */
 export function describeWorkOrderDefaults(settings: MeasurementDefaults) {
   const listed = new Map(settings.labor.items.map((entry) => [entry.item, entry]));
@@ -889,7 +927,7 @@ export function describeWorkOrderDefaults(settings: MeasurementDefaults) {
       ...roofingWork().map((row) => { const own = listed.get(row.item); return describeLaborItem({ ...(own || {}), item: row.item, enabled: own?.enabled === true }); }),
       // Work outside the roofing schema the organization lists by its own formula.
       ...settings.labor.items.filter((entry) => !schema.has(entry.item)).map((entry) => describeLaborItem(entry))
-    ] },
+    ], quantities: { ...settings.labor.quantities, summary: describeLaborQuantities(settings.labor.quantities) } },
     equipment: describeEquipment(settings.equipment)
   };
 }

@@ -27,6 +27,10 @@ export type FinancialReadOptions = {
   clearingHours?: number;
   openingBalance?: number;
   includePayroll?: boolean;
+  // GP-551: the person's own date (YYYY-MM-DD). Cash flow is actual up to the end of it and projected after; tests
+  // also pass `now`.
+  today?: string;
+  now?: Date;
   // GP-113: the Financials header filters. Status "" is the default: open projects in the list and its projections,
   // every project for cash that cleared; "open", "closed" or "all" applies to everything.
   search?: string;
@@ -50,6 +54,12 @@ type CashTransaction = {
   cleared_at: string;
   confidence: string;
   source: string;
+  // GP-551: what the date is read from (payment_schedule, calendar_start, bill_due, payroll_schedule, ...), the day the
+  // cash-flow chart counts it on, and whether it is in the bank by today (actual) or projected, and late.
+  basis: string;
+  cash_at: string;
+  actual: boolean;
+  overdue: boolean;
   metadata: JsonObject;
 };
 
@@ -357,6 +367,10 @@ function cashTransaction(input: JsonObject): CashTransaction {
     cleared_at: iso(clearedAt),
     confidence: cleanText(input.confidence || (clearedAt ? "actual" : expectedClearAt ? "scheduled" : "undated")),
     source: cleanText(input.source),
+    basis: cleanText(input.basis) || (expectedClearAt ? "" : "no_date"),
+    cash_at: "",
+    actual: false,
+    overdue: false,
     metadata: asObject(input.metadata)
   };
 }
@@ -368,7 +382,8 @@ function projectTransactions(row: JsonObject, clearingHours: number) {
   const window = {
     start: date(rawWindow.start),
     end: date(rawWindow.end),
-    deliveries: asArray(rawWindow.deliveries).map(date).filter((item): item is Date => !!item)
+    deliveries: asArray(rawWindow.deliveries).map(date).filter((item): item is Date => !!item),
+    scheduled: rawWindow.scheduled === true
   };
   const projectId = cleanText(project.id);
   const projectTitle = titleForProject(project);
@@ -382,11 +397,14 @@ function projectTransactions(row: JsonObject, clearingHours: number) {
     const remaining = Math.max(0, cents(item.amount_cents) - cents(item.allocated_cents));
     if (!remaining) return;
     const due = dueDate(item, window);
+    const explicitDue = date(item.due_at || item.due_date || item.scheduled_at || item.expected_at);
+    const fromStart = !explicitDue && /deposit|initial|start/i.test(cleanText(item.label || item.title || item.kind));
     add({
       id: transactionId("obligation", projectId, item.id || index), amount: remaining, kind: "customer",
       label: cleanText(item.label || item.title || "Customer payment"), known_at: item.created_at || project.created_at || iso(due),
       accrued_at: iso(due), expected_clear_at: due ? new Date(due.getTime() + Math.max(0, clearingHours) * 3_600_000).toISOString() : "",
-      confidence: date(item.due_at || item.due_date || item.scheduled_at || item.expected_at) ? "scheduled" : due ? "estimated" : "undated",
+      confidence: explicitDue ? "scheduled" : due ? "estimated" : "undated",
+      basis: explicitDue ? "payment_schedule" : !due ? "no_date" : !window.scheduled ? "project_dates" : fromStart ? "calendar_start" : "calendar_end",
       source: "payment_obligation"
     });
   });
@@ -404,7 +422,8 @@ function projectTransactions(row: JsonObject, clearingHours: number) {
       label: cleanText(item.label || item.description || item.kind || (outbound ? "Payment out" : "Customer payment")),
       known_at: iso(initiated || cleared.at), initiated_at: iso(initiated),
       cleared_at: cleared.confidence === "actual" ? iso(cleared.at) : "", expected_clear_at: iso(cleared.at),
-      confidence: cleared.confidence, source: "payment"
+      confidence: cleared.confidence, basis: cleared.at ? (date(item.cleared_at || item.available_at || item.settled_at || item.paid_at) ? "cleared" : "received_clearing") : "no_date",
+      source: "payment"
     });
   });
 
@@ -413,13 +432,14 @@ function projectTransactions(row: JsonObject, clearingHours: number) {
   if (materialProjected > 0) {
     const deliveries = window.deliveries.length ? window.deliveries : [window.start].filter((item): item is Date => !!item);
     if (!deliveries.length) {
-      add({ id: transactionId("materials", projectId, "undated"), amount: -materialProjected, kind: "material", label: "Materials commitment", known_at: project.created_at, confidence: "undated", source: "material_projection" });
+      add({ id: transactionId("materials", projectId, "undated"), amount: -materialProjected, kind: "material", label: "Materials commitment", known_at: project.created_at, confidence: "undated", basis: "no_date", source: "material_projection" });
     } else {
       const base = Math.floor(materialProjected / deliveries.length);
       deliveries.forEach((delivery, index) => add({
         id: transactionId("materials", projectId, index), amount: -(index === deliveries.length - 1 ? materialProjected - base * index : base),
         kind: "material", label: "Material payment", known_at: project.created_at || iso(window.start) || iso(delivery), accrued_at: iso(delivery),
-        expected_clear_at: iso(delivery), confidence: window.deliveries.length ? "scheduled" : "estimated", source: "material_projection"
+        expected_clear_at: iso(delivery), confidence: window.deliveries.length ? "scheduled" : "estimated",
+        basis: window.deliveries.length ? "material_delivery" : window.scheduled ? "calendar_start" : "project_dates", source: "material_projection"
       }));
     }
   }
@@ -427,7 +447,7 @@ function projectTransactions(row: JsonObject, clearingHours: number) {
   const hasMaterialPayment = asArray(summary.payments).map(asObject).some((item) => /material/.test(cleanText(item.kind || item.label || item.description).toLowerCase()));
   if (materialPaid && !hasMaterialPayment) {
     const paidAt = window.deliveries[0] || window.start;
-    add({ id: transactionId("materials-paid", projectId), amount: -materialPaid, kind: "material", label: "Material payment cleared", known_at: project.created_at || iso(paidAt), cleared_at: iso(paidAt), confidence: paidAt ? "estimated" : "undated", source: "material_paid_total" });
+    add({ id: transactionId("materials-paid", projectId), amount: -materialPaid, kind: "material", label: "Material payment cleared", known_at: project.created_at || iso(paidAt), cleared_at: iso(paidAt), confidence: paidAt ? "estimated" : "undated", basis: paidAt ? "material_paid" : "no_date", source: "material_paid_total" });
   }
 
   asArray(summary.payables).map(asObject).forEach((item, index) => {
@@ -441,7 +461,7 @@ function projectTransactions(row: JsonObject, clearingHours: number) {
       kind: /crew|labor|payroll|commission/.test(kind) ? "payroll" : "expense",
       label: cleanText(item.notes || asObject(item.payee_ref).name || asObject(item.vendor_ref).name || item.kind || "Project expense"),
       known_at: item.created_at || project.created_at || iso(window.start), accrued_at: item.created_at || iso(window.start),
-      expected_clear_at: iso(due), confidence: due ? "scheduled" : "undated", source: "payable", metadata: { payable_kind: kind }
+      expected_clear_at: iso(due), confidence: due ? "scheduled" : "undated", basis: due ? "bill_due" : "no_date", source: "payable", metadata: { payable_kind: kind }
     });
   });
   return transactions;
@@ -460,7 +480,7 @@ async function payrollTransactions(orgId: string, from: string, through: string)
       id: transactionId("payroll-history", batch.id || index), amount: -Math.abs(cents(batch.total_cents)), kind: "payroll",
       label: "Payroll paid", known_at: batch.created_at || batch.period_start || batch.paid_at || batch.pay_date,
       accrued_at: batch.period_end, initiated_at: batch.run_at, cleared_at: batch.paid_at || batch.pay_date,
-      confidence: batch.paid_at ? "actual" : "estimated", source: "payroll_batch"
+      confidence: batch.paid_at ? "actual" : "estimated", basis: "payroll_paid", source: "payroll_batch"
     }));
   }
   for (const [index, occurrence] of asArray(forecast.upcoming).map(asObject).entries()) {
@@ -473,7 +493,7 @@ async function payrollTransactions(orgId: string, from: string, through: string)
       id: transactionId("payroll-upcoming", occurrence.schedule_id || asObject(occurrence.schedule).id, occurrence.pay_date || index),
       amount: -Math.abs(amount), kind: "payroll", label: `${cleanText(asObject(occurrence.schedule).name) || "Payroll"} expected`,
       known_at: occurrence.period_start || occurrence.cutoff_at, accrued_at: occurrence.cutoff_at || occurrence.period_end,
-      expected_clear_at: occurrence.pay_date, confidence: "scheduled", source: "payroll_forecast"
+      expected_clear_at: occurrence.pay_date, confidence: "scheduled", basis: "payroll_schedule", source: "payroll_forecast"
     }));
   }
   // Earnings still owed that no run or forecast above stands for. The database applies the dates, leaves out void and
@@ -489,7 +509,7 @@ async function payrollTransactions(orgId: string, from: string, through: string)
       id: transactionId("payroll-undated", entry.id || index), amount: -cents(entry.remaining_cents ?? entry.amount_cents), kind: "payroll",
       label: cleanText(entry.description || entry.kind || "Labor accrued"), project_id: entry.project_id, project_title: entry.project_title,
       known_at: entry.eligible_at || entry.created_at, accrued_at: entry.eligible_at || entry.completed_at || entry.worked_at,
-      confidence: "undated", source: "payroll_ledger"
+      confidence: "undated", basis: "no_date", source: "payroll_ledger"
     }));
   }
   return transactions.filter((item) => item.amount);
@@ -500,10 +520,6 @@ function removeDuplicatedPayables(project: CashTransaction[], payroll: CashTrans
   const payrollProjects = new Set(payroll.filter((item) => item.project_id).map((item) => item.project_id));
   if (!hasForwardPayroll && !payrollProjects.size) return project;
   return project.filter((item) => item.source !== "payable" || item.kind !== "payroll" || (!hasForwardPayroll && !payrollProjects.has(item.project_id)));
-}
-
-function transactionAt(item: CashTransaction) {
-  return date(item.cleared_at || item.expected_clear_at || item.initiated_at || item.accrued_at || item.known_at);
 }
 
 function actualCashEvents(transactions: CashTransaction[]) {
@@ -521,7 +537,7 @@ function projectPoint(row: JsonObject, transactions: CashTransaction[], end: Dat
   const project = asObject(row.project);
   const summary = asObject(row.summary);
   const windowValue = asObject(row.window);
-  const window = { start: date(windowValue.start), end: date(windowValue.end), deliveries: [] as Date[] };
+  const window = { start: date(windowValue.start), end: date(windowValue.end), deliveries: [] as Date[], scheduled: windowValue.scheduled === true };
   const actual = actualCashEvents(transactions).filter((event) => event.at < end && event.project_id === cleanText(project.id));
   const actualRevenue = sumTransactions(actual.filter((item) => item.amount > 0));
   const actualOut = Math.abs(sumTransactions(actual.filter((item) => item.amount < 0)));
@@ -551,7 +567,7 @@ function snapshotId(orgId: string, scope: string) {
 }
 
 function snapshotScope(options: FinancialReadOptions, kind: string) {
-  return JSON.stringify({ kind, branchId: cleanText(options.branchId), from: options.from, through: options.through, clearingHours: options.clearingHours || 0, openingBalance: options.openingBalance || 0, includePayroll: options.includePayroll !== false, search: cleanText(options.search).toLowerCase(), status: cleanText(options.status), schedule: cleanText(options.schedule), result: cleanText(options.result) });
+  return JSON.stringify({ kind, today: cleanText(options.today), branchId: cleanText(options.branchId), from: options.from, through: options.through, clearingHours: options.clearingHours || 0, openingBalance: options.openingBalance || 0, includePayroll: options.includePayroll !== false, search: cleanText(options.search).toLowerCase(), status: cleanText(options.status), schedule: cleanText(options.schedule), result: cleanText(options.result) });
 }
 
 type FinancialRow = { project: JsonObject; summary: JsonObject; window: ReturnType<typeof publicWindow> };
@@ -729,34 +745,39 @@ export async function projectFinancials(orgId: string, options: FinancialReadOpt
   return projectSnapshotPage(id, snapshot, cursor.offset, limit);
 }
 
-function dailySeries(transactions: CashTransaction[], from: Date, through: Date, openingBalance: number) {
+// GP-551: places every movement on the day the chart counts it. Cash that cleared by the end of the person's today (and
+// not after now) is actual; everything else dated is projected on its own date, and anything projected for a day that
+// has already gone (an unpaid bill or a late customer payment) is counted today, marked overdue. Undated movement has
+// no day: safe to spend reserves it.
+function placeOnTimeline(transactions: CashTransaction[], todayStart: Date, now: Date) {
+  const cutoff = new Date(Math.min(now.getTime(), todayStart.getTime() + DAY_MS - 1));
+  return transactions.map((item) => {
+    const cleared = date(item.cleared_at);
+    if (cleared && cleared <= cutoff) return { ...item, cash_at: iso(cleared), actual: true, overdue: false };
+    const dated = cleared || date(item.expected_clear_at);
+    if (!dated) return { ...item, cash_at: "", actual: false, overdue: false };
+    const overdue = !cleared && dated < todayStart;
+    return { ...item, cash_at: iso(overdue ? todayStart : dated), actual: false, overdue };
+  });
+}
+
+function dailySeries(transactions: CashTransaction[], from: Date, through: Date, openingBalance: number, todayStart: Date) {
   const days: JsonObject[] = [];
+  const placed = transactions.map((item) => ({ item, at: date(item.cash_at), known: date(item.known_at), initiated: date(item.initiated_at) }));
   for (let cursor = new Date(from); cursor < through; cursor = addDays(cursor, 1)) {
     const end = addDays(cursor, 1);
-    const availableEvents = transactions.filter((item) => {
-      const at = date(item.cleared_at);
-      return at && at >= cursor && at < end;
-    });
-    const expectedEvents = transactions.filter((item) => {
-      const at = date(item.cleared_at || item.expected_clear_at);
-      return at && at >= cursor && at < end;
-    });
-    const pendingIncoming = transactions.filter((item) => {
-      const initiated = date(item.initiated_at);
-      const cleared = date(item.cleared_at);
-      return item.amount > 0 && initiated && initiated < end && (!cleared || cleared >= end);
-    });
-    const datedExposure = transactions.filter((item) => {
-      const clearAt = date(item.cleared_at || item.expected_clear_at);
-      const knownAt = date(item.known_at);
-      return item.amount < 0 && (!knownAt || knownAt < end) && clearAt && clearAt >= end;
-    });
-    const undatedExposure = transactions.filter((item) => {
-      const knownAt = date(item.known_at);
-      return item.amount < 0 && (!knownAt || knownAt < end) && !item.cleared_at && !item.expected_clear_at;
-    });
+    const onDay = placed.filter(({ at }) => at && at >= cursor && at < end);
+    const availableEvents = onDay.filter(({ item }) => item.actual).map(({ item }) => item);
+    const expectedEvents = onDay.map(({ item }) => item);
+    // Money received and still clearing at the end of the day.
+    const pendingIncoming = placed.filter(({ item, at, initiated }) => item.amount > 0 && initiated && initiated < end && !(at && at < end)).map(({ item }) => item);
+    // Money owed that is known by the end of the day and goes out after it, with or without a date.
+    const owed = placed.filter(({ item, at, known }) => item.amount < 0 && (!known || known < end) && !(at && at < end));
+    const datedExposure = owed.filter(({ at }) => at).map(({ item }) => item);
+    const undatedExposure = owed.filter(({ at }) => !at).map(({ item }) => item);
     days.push({
       date: dateKey(cursor),
+      phase: end <= todayStart ? "actual" : cursor > todayStart ? "projected" : "today",
       available_events: availableEvents.slice(0, 6),
       available_transaction_ids: availableEvents.map((item) => item.id),
       expected_events: expectedEvents.slice(0, 6),
@@ -769,6 +790,8 @@ function dailySeries(transactions: CashTransaction[], from: Date, through: Date,
       exposure_transaction_ids: [...datedExposure, ...undatedExposure].map((item) => item.id)
     });
   }
+  // Available is cash in the bank: it stops moving at today. Expected is the same line carried on with what is
+  // projected, so before today the two are one.
   let available = openingBalance;
   let expected = openingBalance;
   let previousSafe: number | null = null;
@@ -804,36 +827,60 @@ export async function cashFlowFinancials(orgId: string, options: FinancialReadOp
   const payrollFrom = `${from.getUTCFullYear() - 1}-01-01`;
   const payrollThrough = `${through.getUTCFullYear() + 1}-12-31`;
   const payrollCash = options.includePayroll === false ? [] : (await payrollTransactions(orgId, payrollFrom, payrollThrough));
-  const transactions = [...removeDuplicatedPayables(projectCash, payrollCash), ...payrollCash].sort((left, right) => {
-    const a = transactionAt(left);
-    const b = transactionAt(right);
+  const now = options.now || new Date();
+  const todayStart = dayStart(options.today || now);
+  const transactions = placeOnTimeline([...removeDuplicatedPayables(projectCash, payrollCash), ...payrollCash], todayStart, now).sort((left, right) => {
+    const a = date(left.cash_at);
+    const b = date(right.cash_at);
     // Ties end on the id so every worker builds the same order.
     if (!a && !b) return left.label.localeCompare(right.label) || left.id.localeCompare(right.id);
     if (!a) return 1;
     if (!b) return -1;
     return a.getTime() - b.getTime() || left.id.localeCompare(right.id);
   });
-  const series = dailySeries(transactions, from, through, openingBalance);
+  const series = dailySeries(transactions, from, through, openingBalance, todayStart);
+  // GP-551: the figures are as of today when the period holds it, its last day when it is over, and its first day
+  // when it has not started; the projection is to the period's end. They used to be read off the last day, so a
+  // mostly future period showed nothing pending and nothing owed.
+  const periodPhase = todayStart >= through ? "past" : todayStart < from ? "future" : "current";
+  const asOfIndex = periodPhase === "past" ? series.length - 1 : periodPhase === "future" ? 0 : Math.round((todayStart.getTime() - from.getTime()) / DAY_MS);
+  const asOf = asObject(series[asOfIndex]);
   const end = asObject(series.at(-1));
-  const periodClearing = transactions.filter((item) => {
-    const at = date(item.cleared_at || item.expected_clear_at);
+  const inPeriod = transactions.filter((item) => {
+    const at = date(item.cash_at);
     return at && at >= from && at < through;
   });
+  const sumIn = (items: CashTransaction[]) => sumTransactions(items.filter((item) => item.amount > 0));
+  const sumOut = (items: CashTransaction[]) => Math.abs(sumTransactions(items.filter((item) => item.amount < 0)));
+  const actualInPeriod = inPeriod.filter((item) => item.actual);
+  const projectedInPeriod = inPeriod.filter((item) => !item.actual);
+  const overdue = projectedInPeriod.filter((item) => item.overdue);
   const visible = transactions.filter((item) => {
-    const at = transactionAt(item);
+    const at = date(item.cash_at);
     const knownAt = date(item.known_at);
     const inRange = at && at >= from && at < through;
-    const affectsExposure = item.amount < 0 && (!at || at >= from) && (!knownAt || knownAt < through);
+    const affectsExposure = item.amount < 0 && !item.actual && (!at || at >= from) && (!knownAt || knownAt < through);
     return inRange || affectsExposure;
   });
   const totals = {
-    available_cents: cents(end.available_cents ?? openingBalance),
+    today: dateKey(todayStart),
+    period_phase: periodPhase,
+    as_of_date: cleanText(asOf.date),
+    opening_balance_cents: openingBalance,
+    available_cents: periodPhase === "future" ? openingBalance : cents(asOf.available_cents ?? openingBalance),
     expected_cents: cents(end.expected_cents ?? openingBalance),
-    safe_cents: cents(end.safe_cents ?? openingBalance),
-    pending_incoming_cents: cents(end.pending_incoming_cents),
-    undated_exposure_cents: cents(end.undated_exposure_cents),
-    expected_in_cents: sumTransactions(periodClearing.filter((item) => item.amount > 0)),
-    expected_out_cents: Math.abs(sumTransactions(periodClearing.filter((item) => item.amount < 0)))
+    safe_cents: cents(asOf.safe_cents ?? openingBalance),
+    pending_incoming_cents: cents(asOf.pending_incoming_cents),
+    dated_exposure_cents: cents(asOf.dated_exposure_cents),
+    undated_exposure_cents: cents(asOf.undated_exposure_cents),
+    actual_in_cents: sumIn(actualInPeriod),
+    actual_out_cents: sumOut(actualInPeriod),
+    projected_in_cents: sumIn(projectedInPeriod),
+    projected_out_cents: sumOut(projectedInPeriod),
+    overdue_in_cents: sumIn(overdue),
+    overdue_out_cents: sumOut(overdue),
+    expected_in_cents: sumIn(inPeriod),
+    expected_out_cents: sumOut(inPeriod)
   };
   const id = snapshotId(orgId, scope);
   const snapshot: CashSnapshot = {

@@ -325,9 +325,9 @@ class HistoryRun {
     // 5. Production: hand-off, materials, checklist, schedule, portal, completion.
     await phase('production', async () => {
       if (!plan.handed_at) return;
-      await this.step('materials', () => this.past(plan.materials_at!, () => this.materials(plan, projectId)));
       // The signed proposal's materials, generated as the office would with Generate materials, and the work order
-      // priced on each assignee's pay sheet: what the job costs, so its margin is real.
+      // priced on each assignee's pay sheet: what the job costs, so its margin is real. Every list comes from the
+      // formulas (the document's recipe, the pay sheets); the history types no list of its own.
       // Only a roof replacement: every proposal template's recipe is the roofing one, which builds a material list
       // from the shingles on the proposal; a repair's or a gutter or siding job's has none to build from.
       if (documentId && plan.kind !== 'repair' && plan.trades.includes('roofing')) await this.step('materials.generate', () => this.past(plan.materials_at!, () => this.generateMaterials(projectId)));
@@ -659,17 +659,6 @@ Thank you. Your signed proposal is attached for your records.`, rep);
     await ensureReceivablesForSignedDocument(this.org, documentId, text(object(signed.delivery).current_snapshot_id), { signed_at: plan.signed_at });
   }
 
-  async materials(plan: ProjectPlan, projectId: string) {
-    const { listProjectMaterialLists, createMaterialList } = await import('../../materials/storage.js');
-    const existing = await listProjectMaterialLists(this.org, projectId).catch(() => [] as JsonObject[]);
-    if ((existing as unknown[]).length) return;
-    // Signing publishes the template's material recipes; a template without one gets a list from the scope.
-    // Priced at what the company pays (projected_unit_price), so the job's cost forecast includes its materials.
-    const items = plan.lines.flatMap((l, i) => MATERIALS[l.trade]?.(l.quantity, plan.kind).map(({ cost, ...m }, j) => ({ id: `${l.trade}_${i}_${j}`, ...m, projected_unit_price: cost })) || []);
-    if (!items.length) return;
-    await createMaterialList(this.org, projectId, { id: demoId(this.org, `${plan.key}:materials`), title: plan.kind === 'repair' ? 'Repair materials' : 'Material order', items, metadata: { demo_history: true } }, await this.persona(this.company.productionManager));
-  }
-
   /**
    * An email to the customer on the project's Communications, as a document send records it (one thread per email),
    * written as already sent: nothing is delivered. The history sends documents with no link or PDF, which emails no one
@@ -731,32 +720,41 @@ Thank you. Your signed proposal is attached for your records.`, rep);
 
   /**
    * A work order line the pay sheet could not price because the measurement report does not have its figure (a roof
-   * report has no wall area for a siding job) gets the job's own quantity from the estimate, at the sheet's rate, as the
-   * office would type it. It is a person's line, not a generated one, so generating again keeps it.
+   * report has no wall area for a siding job) is priced on the same sheet from the job's own quantity on the estimate,
+   * as the office would enter it: the sheet's evaluation with that measurement, so the organization's waste and
+   * rounding apply as on any generated line. It is a person's line, not a generated one, so generating again keeps it.
    */
   async typeUnpriced(listId: string, quantities: Record<string, number | undefined>, by: PlatformAuthContext) {
     const { readMaterialList, createMaterialVersion } = await import('../../materials/storage.js');
-    const { readPaySheet } = await import('../../labor/pay-sheets.js');
+    const { readPaySheet, evaluatePaySheet } = await import('../../labor/pay-sheets.js');
+    const { listMeasurementDefinitions } = await import('../../platform/publication/measurement-schemas.js');
+    const { readMeasurementDefaults } = await import('../../materials/measurement-defaults.js');
     const list = await readMaterialList(this.org, listId);
     const items = (Array.isArray(list.current_items) ? list.current_items : []).map(object);
     if (!items.some(item => object(item.metadata).unresolved === true)) return;
     const sheetId = text(object(object(list.metadata).labor_generation).pay_sheet_id);
     const sheet = sheetId ? await readPaySheet(this.org, sheetId).catch(() => null) : null;
     if (!sheet) return;
+    // The estimate's quantities as measurements, in the dictionary's own keys and units (siding is sold per ft²).
+    const definitions = new Map(listMeasurementDefinitions().map(d => [d.id, d]));
+    const measured: Record<string, { value: number; unit: string }> = {};
+    for (const [id, value] of Object.entries(quantities)) {
+      const definition = definitions.get(id);
+      if (definition?.key && value) measured[definition.key] = { value, unit: definition.unit };
+    }
+    const { settings } = await readMeasurementDefaults(this.org);
+    const evaluation = evaluatePaySheet(sheet, { measurements: { measurements: measured }, quantities: { ...settings.labor.quantities, roof_waste_percent: null } });
     let changed = false;
     const next = items.map(item => {
       const meta = object(item.metadata);
       if (meta.unresolved !== true) return item;
-      const index = sheet.entries.findIndex((e, i) => (e.id || `entry_${i + 1}`) === text(meta.pay_entry_id));
-      const entry = sheet.entries[index];
-      const source = entry && sheet.inputs.find(input => input.name === entry.input)?.source;
-      const value = source?.kind === 'measurement' ? quantities[source.definition] : undefined;
-      if (!entry || !value) return item;
-      const quantity = Math.round(value * (entry.multiplier ?? 1) * 100) / 100;
-      const total = Math.max(Math.round(quantity * entry.rate_cents), entry.minimum_cents || 0) / 100;
+      const line = evaluation.lines.find(l => l.entry_id === text(meta.pay_entry_id) && l.kind !== 'minimum');
+      if (!line || !line.quantity) return item;
+      // The entry's minimum, when it has one, is part of what the line costs.
+      const total = evaluation.lines.filter(l => l.entry_id === line.entry_id).reduce((sum, l) => sum + (l.total_cents || 0), 0) / 100;
       changed = true;
-      return { id: text(item.id).replace('ps_unresolved_', 'ps_typed_'), section: 'labor', name: entry.label, quantity, unit: entry.unit || 'ea', projected_unit_price: Math.round(total / quantity * 100) / 100, projected_total: total,
-        metadata: { pay_sheet_id: sheet.id, pay_entry_id: text(meta.pay_entry_id), compensation_kind: 'piece_rate', quantity_label: 'From the estimate', demo_history: true } };
+      return { id: text(item.id).replace('ps_unresolved_', 'ps_typed_'), section: 'labor', name: line.label, quantity: line.quantity, unit: line.unit || 'ea', projected_unit_price: Math.round(total / line.quantity * 100) / 100, projected_total: total,
+        metadata: { pay_sheet_id: sheet.id, pay_entry_id: line.entry_id, compensation_kind: 'piece_rate', quantity_label: 'From the estimate', ...(line.exact_quantity !== undefined ? { exact_quantity: line.exact_quantity } : {}), demo_history: true } };
     });
     if (changed) await createMaterialVersion(this.org, listId, { expected_revision: Number(list.revision), reason: 'revision', notes: 'Quantities from the estimate', items: next }, by);
   }
@@ -1078,14 +1076,3 @@ const PUNCH: Partial<Record<Trade | 'any', string[]>> = {
   any: ['Pick up nails in the side yard', 'Sweep the driveway for nails again', 'Re-seed the strip of lawn the dumpster flattened', 'Reattach the hose reel on the side of the house', 'Straighten the bent flower bed edging', 'Clean the smudges off the front gutter']
 };
 
-/**
- * What a job's materials are and what the company pays for each (`cost`, dollars, at 2026 supplier prices). With each
- * assignee's pay sheet on the work order, a replacement forecasts the gross margin a residential company runs: about 45%
- * on a roof or siding, nearer 40% on gutters.
- */
-const MATERIALS: Partial<Record<Trade, (qty: number, kind: string) => (JsonObject & { cost: number })[]>> = {
-  roofing: (sq, kind) => kind === 'repair' ? [{ name: 'Architectural shingles (bundle)', quantity: 2, unit: 'bundle', cost: 44 }, { name: 'Pipe boot', quantity: 1, unit: 'ea', cost: 18 }, { name: 'Roofing sealant', quantity: 2, unit: 'tube', cost: 9 }]
-    : [{ name: 'Architectural shingles', quantity: Math.ceil(sq * 1.1 * 3), unit: 'bundle', cost: 44 }, { name: 'Synthetic underlayment', quantity: Math.ceil(sq / 10), unit: 'roll', cost: 95 }, { name: 'Ice and water shield', quantity: Math.ceil(sq / 8), unit: 'roll', cost: 120 }, { name: 'Starter strip', quantity: Math.ceil(sq / 6), unit: 'bundle', cost: 55 }, { name: 'Hip and ridge cap', quantity: Math.ceil(sq / 9), unit: 'bundle', cost: 70 }, { name: 'Drip edge', quantity: Math.ceil(sq * 1.4), unit: 'pc', cost: 9 }, { name: 'Coil nails', quantity: Math.ceil(sq / 15), unit: 'box', cost: 45 }, { name: 'Plywood decking (replace as found)', quantity: Math.ceil(sq / 5), unit: 'sheet', cost: 38 }, { name: 'Pipe boots and box vents', quantity: 1, unit: 'set', cost: 85 }, { name: 'Landfill disposal', quantity: 1, unit: 'load', cost: 325 }],
-  gutters: lf => [{ name: '6" seamless gutter coil', quantity: Math.ceil(lf * 1.05), unit: 'lf', cost: 2.1 }, { name: '3x4 downspout', quantity: Math.ceil(lf / 35) * 10, unit: 'lf', cost: 2.4 }, { name: 'Hidden hangers', quantity: Math.ceil(lf / 2), unit: 'ea', cost: 1.8 }, { name: 'Outlets, end caps and elbows', quantity: Math.ceil(lf / 40), unit: 'set', cost: 28 }],
-  siding: sqft => [{ name: 'Vinyl siding', quantity: Math.ceil(sqft * 1.1 / 100), unit: 'sq', cost: 185 }, { name: 'House wrap', quantity: Math.ceil(sqft / 900), unit: 'roll', cost: 160 }, { name: 'J-channel', quantity: Math.ceil(sqft / 40), unit: 'pc', cost: 7 }, { name: 'Starter strip', quantity: Math.ceil(sqft / 80), unit: 'pc', cost: 9 }, { name: 'Outside corners', quantity: Math.ceil(sqft / 250), unit: 'pc', cost: 32 }, { name: 'Trim coil', quantity: Math.ceil(sqft / 400), unit: 'roll', cost: 85 }, { name: 'Landfill disposal', quantity: 1, unit: 'load', cost: 325 }]
-};

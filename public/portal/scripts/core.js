@@ -5082,6 +5082,39 @@
     timer = setTimeout(() => observer?.disconnect(), PORTAL_ENTRANCE.firstOpenWaitMs);
   }
 
+  // An app's files load when its tab is first opened (docs/architecture/lazy-apps.md). Resting on a tab starts
+  // loading its app, and once the page is quiet the files of the person's tabs are fetched (not run), so a first
+  // open does not wait for the network.
+  function tabAppToPrepare(id){
+    const tab = TabRegistry.tabs.get(id || '');
+    return tab && tab.appId && !tab.entitlement?.offered && !TabRegistry.mounted.has(tab.id) ? tab.appId : '';
+  }
+  let tabPrepareTimer = 0, tabPrepareId = '';
+  function tabPrepareSoon(event){
+    const id = event.target?.closest?.('.fm-link[data-tab]')?.dataset?.tab || '';
+    if (id === tabPrepareId) return;
+    clearTimeout(tabPrepareTimer);
+    tabPrepareId = id;
+    if (!id || !tabAppToPrepare(id)) return;
+    tabPrepareTimer = setTimeout(() => {
+      const appId = tabAppToPrepare(id);
+      if (appId) Promise.resolve(window.FirstMateEmbeddableApps?.prepare?.(appId)).catch(() => null);
+    }, 120);
+  }
+  if (!window.Portal.projectContentOnly) {
+    document.addEventListener('pointerover', tabPrepareSoon, { passive: true });
+    document.addEventListener('focusin', tabPrepareSoon);
+    const fetchTabFilesAhead = () => {
+      // The service worker already keeps every file on the device; a data saver asks for nothing it may not use.
+      if (navigator.serviceWorker?.controller || navigator.connection?.saveData) return;
+      const appIds = [...TabRegistry.tabs.values()].filter((tab) => tab.placement !== 'hidden').map((tab) => tabAppToPrepare(tab.id)).filter(Boolean);
+      window.FirstMateEmbeddableApps?.fetchAhead?.(appIds);
+    };
+    const fetchWhenQuiet = () => (window.requestIdleCallback ? window.requestIdleCallback(fetchTabFilesAhead, { timeout: 10000 }) : setTimeout(fetchTabFilesAhead, 4000));
+    if (document.readyState === 'complete') fetchWhenQuiet();
+    else window.addEventListener('load', () => setTimeout(fetchWhenQuiet, 2000), { once: true });
+  }
+
   function activateTab(id, isInitial=false, options = {}){
     if (window.Portal.projectContentOnly) return;
     if (!TabRegistry.tabs.has(id)) return;

@@ -1007,6 +1007,13 @@
       .prs-work-chip.timed .prs-title{padding-right:0}
       .prs-work-chip.timed .prs-time,.prs-work-chip.timed .prs-project-title,.prs-work-chip.timed .prs-address{padding-right:0}
       .prs-work-chip.timed .prs-assignee{display:flex;justify-self:stretch;width:max-content;max-width:calc(100% - 24px);margin-top:3px;padding-left:0}
+      /* A tall item's title, time and who is on it follow the grid while its
+       * top is scrolled under the sticky day header and all-day band, and stop
+       * at the item's bottom (GP-548). Clip, not hidden: a hidden chip is a
+       * scroll container and its header would stick to the chip. */
+      .prs-work-chip.timed.sticky-head:not(.has-confirm){overflow:hidden;overflow:clip}
+      .prs-chip-head{display:block;position:sticky;top:calc(var(--prs-timed-sticky-top,0px) + 4px);min-width:0}
+      .prs-work-chip.timed.prs-short .prs-chip-head{display:contents}
       .prs-chip-view{position:absolute;right:19px;bottom:4px;width:22px;height:18px;color:#475467;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;z-index:24;line-height:1;border-radius:6px}
       .prs-chip-view:hover{background:rgba(255,255,255,.70);color:#101828}
       .prs-event-lock{position:static;z-index:26;width:14px;height:14px;border:0;border-radius:3px;background:transparent;color:#667085;display:flex;align-items:center;justify-content:center;justify-self:end;padding:0;cursor:pointer;font-size:8px;line-height:1;box-shadow:none}
@@ -1302,7 +1309,7 @@
       .prs-roster-line:has(>.prs-roster:empty){display:none}
       .prs-roster-faces{display:inline-flex;align-items:center;flex:none;cursor:help}
       .prs-roster-face{display:inline-grid;place-items:center;box-sizing:border-box;width:15px;height:15px;margin-left:-5px;border-radius:50%;background:hsl(var(--prs-face-hue,210) 55% 46%);box-shadow:0 0 0 1.5px #fff;color:#fff;font-size:7px;font-weight:800;line-height:1;letter-spacing:-.02em;font-style:normal}
-      .prs-roster-face:first-child{margin-left:0}
+      .prs-roster-face:first-of-type{margin-left:0}
       .prs-roster-face.party{border-radius:4px;background:#64748b}
       .prs-roster-count{margin-left:3px;color:currentColor;opacity:.78;font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
       .prs-roster-warning{display:inline-flex;align-items:center;gap:2px;flex:none;padding:0 3px;height:14px;border-radius:7px;background:#fef3c7;color:#b45309;font-size:9px;font-weight:850;cursor:help}
@@ -2502,7 +2509,32 @@
     onChange(listener){ if (typeof listener === 'function') rosterListeners.add(listener); return () => rosterListeners.delete(listener); }
   };
 
-  function workChipHtml(item, range, { draft = false, suspended = false, preview = false, dragPreview = false, confirmable = false, mode = 'month', day = '', showDetails = true, continuation = false, tabbable = true, showTime = true, showSecondary = true, showAssignee = true, showStartHandle = true, showEndHandle = true, chipStyle = '', chipClass = '', assigneeReadOnly = false, daysEditable = false } = {}){
+  // The period that replaced another slides in from the side it comes from
+  // (direction 1: from the right) while fading up. The hour gutter stays put.
+  // translate and opacity only, so it runs off the main thread on a phone.
+  const PERIOD_SLIDE_MS = 260;
+  const PERIOD_SLIDE_PX = 36;
+  function slideInPeriod(surface, mode, direction){
+    if (typeof surface?.animate !== 'function') return;
+    if (root.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    const dx = `${direction * PERIOD_SLIDE_PX}px`;
+    const timing = { duration:PERIOD_SLIDE_MS, easing:'cubic-bezier(.2,.75,.25,1)' };
+    const moving = mode === 'month'
+      ? surface.querySelectorAll(':scope > .prs-month > :not(.prs-month-head-row)')
+      : surface.querySelectorAll('.prs-time-header-grid,.prs-time-body,.prs-all-day-grid > :not(.prs-all-day-label-cell)');
+    moving.forEach((node) => node.animate([{ translate:`${dx} 0`, opacity:.35 }, { translate:'0 0', opacity:1 }], timing));
+    if (mode !== 'month') {
+      surface.querySelectorAll('.prs-time-head,.prs-time-label').forEach((node) => node.animate([{ translate:`calc(-1 * ${dx}) 0` }, { translate:'0 0' }], timing));
+    }
+  }
+  function workChipHtml(item, range, { draft = false, suspended = false, preview = false, dragPreview = false, confirmable = false, mode = 'month', day = '', showDetails = true, continuation = false, tabbable = true, showTime = true, showSecondary = true, showAssignee = true, showStartHandle = true, showEndHandle = true, chipStyle = '', chipClass = '', assigneeReadOnly = false, daysEditable = false, stickyHead = false, titleOnly = false } = {}){
+    // A month cell is too small for more than the name (GP-549): titleOnly
+    // draws just the title; who, how long and every warning are in the
+    // event's popover and the chip's tooltip.
+    if (titleOnly) {
+      showSecondary = false;
+      showAssignee = false;
+    }
     // A drag preview draws like the item it previews (drag-preview), while a
     // placement preview keeps the dashed PREVIEW treatment.
     if (dragPreview) {
@@ -2547,7 +2579,7 @@
     const title = esc(titleWithoutProject(item) || (materialDelivery ? materialDeliveryTitle(item) : 'New Event'));
     // How many days it runs, as a pill beside the title ("2 days"): a menu
     // to change it where this calendar may resize the item.
-    const dayCount = !materialDelivery && !timed && showDetails && !continuation && !(preview && !draft) ? itemDayCount(item, range) : 0;
+    const dayCount = !titleOnly && !materialDelivery && !timed && showDetails && !continuation && !(preview && !draft) ? itemDayCount(item, range) : 0;
     const daysPill = dayCount
       ? (daysEditable
         ? `<button type="button" class="prs-days-pill" data-prs-days="${dayCount}" tabindex="-1" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(((v1) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_ff5b026d658a09",`Runs ${v1}. Change how many days`,{v1}) ?? `Runs ${v1}. Change how many days`)(dayCountLabel(dayCount)))}">${esc(dayCountLabel(dayCount))}</button>`
@@ -2583,7 +2615,7 @@
       ? `confirmation-${confirmation.status} ${confirmation.awaiting ? 'unconfirmed' : ''} ${confirmation.declined ? 'confirmation-declined' : ''}`
       : '';
     const confirmationLabel = clean(confirmation?.label) || (confirmation?.declined ? 'Customer asked to reschedule' : 'Waiting for customer confirmation');
-    const confirmationMarker = confirmation && !preview && showDetails && !continuation && (confirmation.awaiting || confirmation.declined)
+    const confirmationMarker = confirmation && !titleOnly && !preview && showDetails && !continuation && (confirmation.awaiting || confirmation.declined)
       ? `<span class="prs-confirm-marker ${confirmation.declined ? 'bad' : 'warn'}" title="${esc(confirmationLabel)}" aria-label="${esc(confirmationLabel)}"><i class="fas ${esc(confirmation.icon)}" aria-hidden="true"></i></span>`
       : '';
     const requirementWarnings = Array.isArray(item.requirement_warnings)
@@ -2591,21 +2623,21 @@
       : (root.PlatformScheduling?.eventRequirementWarnings?.(item, { includeEquipment:false }) || []);
     const requirementLabel = requirementWarnings.map((warning) => clean(warning?.label || warning)).filter(Boolean).join('; ');
     // Inline in the title row so it never covers the first letters.
-    const requirementMarker = requirementLabel && !preview && showDetails && !continuation
+    const requirementMarker = requirementLabel && !titleOnly && !preview && showDetails && !continuation
       ? `<span class="prs-requirement-warning" title="${esc(requirementLabel)}" aria-label="${esc(requirementLabel)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></span>`
       : '';
-    const showLockControl = !draft && !preview && materialDelivery && item.lock_toggle_visible !== false;
-    const lockBadge = locked && !showLockControl && !preview && showDetails
+    const showLockControl = !titleOnly && !draft && !preview && materialDelivery && item.lock_toggle_visible !== false;
+    const lockBadge = locked && !titleOnly && !showLockControl && !preview && showDetails
       ? `<i class="fas fa-lock prs-lock-badge" aria-label="Locked" title="Locked"></i>`
       : '';
-    const continuationMark = continuation ? '<span class="prs-continuation-mark" aria-hidden="true">&lsaquo;</span>' : '';
+    const continuationMark = continuation && !titleOnly ? '<span class="prs-continuation-mark" aria-hidden="true">&lsaquo;</span>' : '';
     // Who is on it and its warnings (faces, badge); details are in their tooltips.
     // The badge sits before the title like the other markers; the faces follow
     // the title on a one-line chip and take a line of their own on a timed one.
     // An item from elsewhere shown only for context (another project's work
     // on a project's calendar) is faded and has no roster read of its own.
     const background = item.__background === true;
-    const showRoster = !preview && showDetails && !continuation && !materialDelivery && !background;
+    const showRoster = !titleOnly && !preview && showDetails && !continuation && !materialDelivery && !background;
     const rosterBadge = showRoster ? rosterSlotHtml(item, { draft, range, part:'badge' }) : '';
     const rosterFaces = showRoster ? rosterSlotHtml(item, { draft, range, part:'faces' }) : '';
     const tooltip = preview ? '' : chipTooltipText(item, range, allDay, { locked, continuation, assignees:assignees.length > 1 ? assignees : [] });
@@ -2615,11 +2647,12 @@
       : '';
     const renderStartHandle = showStartHandle && !locked;
     const renderEndHandle = showEndHandle && !locked;
-    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew ? 'awaiting-crew' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${daysPill ? 'has-days' : ''} ${background ? 'is-background' : ''} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
-      <span class="prs-chip-top"><span class="prs-title">${showDetails ? `${continuationMark}${lockBadge}${requirementMarker}${rosterBadge}${materialMarker}${confirmationMarker}<span class="prs-title-text">${title}</span>${daysPill}${timed ? '' : rosterFaces}` : '&nbsp;'}</span>${timed ? '' : assigneeHtml}</span>
+    const headWrap = timed && stickyHead;
+    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${headWrap ? 'sticky-head' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew ? 'awaiting-crew' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${titleOnly ? 'title-only' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${daysPill ? 'has-days' : ''} ${background ? 'is-background' : ''} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
+      ${headWrap ? '<span class="prs-chip-head">' : ''}<span class="prs-chip-top"><span class="prs-title">${showDetails ? `${continuationMark}${lockBadge}${requirementMarker}${rosterBadge}${titleOnly ? '' : materialMarker}${confirmationMarker}<span class="prs-title-text">${title}</span>${daysPill}${timed ? '' : rosterFaces}` : '&nbsp;'}</span>${timed ? '' : assigneeHtml}</span>
       ${showDetails && bottomLabel ? `<span class="prs-chip-bottom"><span class="${projectTitle ? 'prs-project-title' : 'prs-time'}">${esc(bottomLabel)}</span>${lockControl}</span>` : ''}
       ${timed ? assigneeHtml : ''}
-      ${timed && rosterFaces ? `<span class="prs-roster-line">${rosterFaces}</span>` : ''}
+      ${timed && rosterFaces ? `<span class="prs-roster-line">${rosterFaces}</span>` : ''}${headWrap ? '</span>' : ''}
       ${!bottomLabel && lockControl ? `<span class="prs-chip-lock-only">${lockControl}</span>` : ''}
       ${draft && confirmable ? `<button type="button" class="prs-confirm" data-prs-confirm aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bab4540ec11ac4","Confirm New Event") ?? "Confirm New Event")}"><i class="fas fa-check"></i></button>` : ''}
     </div>`;
@@ -3047,6 +3080,7 @@
                 day: dateKey(segmentStart),
                 chipClass: timedMonth ? 'timed-month' : '',
                 showDetails: true,
+                titleOnly: true,
                 continuation: !beginsHere,
                 tabbable: laneIndex < MONTH_VISIBLE_ITEM_COUNT,
                 showTime: false,
@@ -3070,11 +3104,11 @@
             day:dateKey(weekDays[dayIndex]),
             chipClass:`prs-month-day-peek-chip ${timedMonth ? 'timed-month' : ''} ${continuesBefore ? 'continues-from-previous-day' : ''} ${continuesAfter ? 'continues-into-next-day' : ''}`,
             showDetails:true,
+            titleOnly:true,
             continuation:!beginsHere,
             tabbable:false,
             showTime:false,
             showSecondary:false,
-            showAssignee:true,
             showStartHandle:false,
             showEndHandle:false,
           })}</div>`;
@@ -3250,6 +3284,7 @@
                 chipStyle: geometry.style,
                 showDetails: true,
                 continuation: !beginsHere,
+                stickyHead: true,
                 showStartHandle: !continuesBefore,
                 showEndHandle: !continuesAfter
               });
@@ -3318,6 +3353,29 @@
     }
     const surfaceNode = container.querySelector('.prs-surface');
     if (surfaceNode) surfaceNode.dataset.prsViewport = viewportSignature;
+    // A timed item's sticky header stops under the day header and all-day
+    // band (GP-548). Their heights come from the host's CSS and change when
+    // the band expands, so they are measured when they resize, not on scroll.
+    if (surfaceNode && !['list','month'].includes(mode) && typeof ResizeObserver === 'function') {
+      const bands = [...surfaceNode.querySelectorAll(':scope > .prs-time-header-grid, :scope > .prs-all-day-grid')];
+      const syncStickyTop = () => {
+        const top = `${Math.round(bands.reduce((sum, band) => sum + band.offsetHeight, 0))}px`;
+        // On the mount, not the surface: a patched redraw compares the surface's attributes with its markup.
+        if (container.style.getPropertyValue('--prs-timed-sticky-top') !== top) container.style.setProperty('--prs-timed-sticky-top', top);
+      };
+      const stickyObserver = new ResizeObserver(syncStickyTop);
+      bands.forEach((band) => stickyObserver.observe(band));
+      listenerSignal?.addEventListener('abort', () => stickyObserver.disconnect(), { once:true });
+    }
+    // Next, previous and Today slide the new period in from the side it
+    // comes from (GP-549). A swipe has already moved it; a redraw of the
+    // same period (new data) does not move.
+    const drawnPeriod = { mode, key:mode === 'month' ? `${anchor.getFullYear()}-${String(anchor.getMonth() + 1).padStart(2, '0')}` : dateKey(timedStartDay), days:timedDayCount };
+    const lastPeriod = container.__prsDrawnPeriod;
+    container.__prsDrawnPeriod = drawnPeriod;
+    if (!adoptSwipePeek && mode !== 'list' && surfaceNode && lastPeriod && lastPeriod.mode === mode && lastPeriod.days === drawnPeriod.days && lastPeriod.key !== drawnPeriod.key) {
+      slideInPeriod(surfaceNode, mode, drawnPeriod.key > lastPeriod.key ? 1 : -1);
+    }
     // Use the row height the host's CSS actually produced (phones: 48px), so
     // chips line up with their hours and the initial scroll lands on the
     // requested hour.
@@ -4592,6 +4650,7 @@
           day: dateKey(segmentStart),
           chipClass: timedMonth ? 'timed-month' : '',
           showDetails: true,
+          titleOnly: true,
           continuation: !beginsHere,
           showTime: false,
           showSecondary: false,
@@ -5014,6 +5073,7 @@
           day: dateKey(segmentStart),
           chipClass: allDay ? '' : `timed-month ${timedSpan ? 'timed-span' : ''}`,
           showDetails: true,
+          titleOnly: mode === 'month',
           continuation: !beginsHere,
           showTime: mode === 'month' ? false : !allDay,
           showSecondary: mode !== 'month' && !compactAllDayBand,

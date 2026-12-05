@@ -12,6 +12,12 @@ after(async () => { await closePlatformFixtureStores(); await rm(dir, { recursiv
 const ORG = "org_generate";
 const owner = { orgId: ORG, userId: "owner", role: "owner", permissions: {}, branchId: "default" } as any;
 
+/** These tests are about pricing, so the organization pays measured squares exactly (labor-quantities.test.ts covers waste and rounding). */
+async function exactWorkOrderQuantities(orgId: string) {
+  const d = await import("../materials/measurement-defaults.js"), settings = d.industryMeasurementDefaults();
+  await d.saveMeasurementDefaults(orgId, { settings: { ...settings, labor: { ...settings.labor, quantities: { waste: 0, rounding: "none" } } } });
+}
+
 test("a labor list is generated from its assignee's pay sheet, and reassigning it reprices the same job", async () => {
   const s = await import("../platform/storage.js"), lists = await import("../materials/storage.js"), d = await import("../platform/publication/datasets.js");
   const { systemPublicationContext } = await import("../platform/publication/context.js");
@@ -19,6 +25,7 @@ test("a labor list is generated from its assignee's pay sheet, and reassigning i
   await s.createOrganization({ id: ORG, name: "Generate" });
   await s.saveGlobal(ORG, { data: { app_flags: { platform: { expanded_access: true, materials: true } } } }, { replace: false });
   await enableExpandedPlatformFixture(ORG, { "platform.materials": true, "platform.pricebook": true });
+  await exactWorkOrderQuantities(ORG);
   await s.upsertDocument(ORG, "projects", { id: "project", data: { title: "12 Oak St" } });
   // The job: 32 squares, 6 of them steep, 180 ft of eaves, and the material lists a signed estimate would have produced.
   const writer = systemPublicationContext({ kind: "module", organizationId: ORG, projectId: "project", operations: ["datasets.save", "datasets.select", "datasets.value"], mode: "command" });

@@ -280,6 +280,7 @@
       .r-schedule-waiting-item.is-active{border:1px solid var(--primary,#2563eb);background:var(--primary,#2563eb);color:#fff}
       .r-schedule-waiting-item.is-along{border:1.5px dashed var(--primary,#2563eb);background:color-mix(in srgb,var(--primary,#2563eb) 8%,#fff);color:var(--primary-readable,var(--primary,#1d4ed8))}
       .r-schedule-waiting-item.is-placed{border:1px solid #079455;background:#079455;color:#fff}
+      .r-schedule-waiting-item>.r-schedule-waiting-date{flex:0 0 auto;color:inherit;margin-left:auto;padding-left:2px;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.86}
       .r-schedule-waiting-entry{flex:0 0 auto;display:inline-flex;align-items:stretch;min-width:0}
       .r-schedule-waiting-item.has-days{border-top-right-radius:0;border-bottom-right-radius:0;padding-right:7px}
       .r-schedule-waiting-days{flex:0 0 auto;display:inline-flex;align-items:center;height:26px;margin-left:-1px;padding:0 8px 0 7px;border:1px solid #d0d5dd;border-left-color:rgba(15,23,42,.14);border-radius:0 999px 999px 0;background:#f2f4f7;color:#475467;font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
@@ -1571,12 +1572,15 @@
       const placed = materialEventIsScheduled(event), active = placing === id, along = moving.has(id), span = scheduleEventIsSpan(event);
       const state = active ? 'is-active' : along ? 'is-along' : placed ? 'is-placed' : 'is-unplaced';
       const kind = span ? 'job' : isMaterialDeliveryEvent(event) ? 'delivery' : 'work';
-      const hint = active ? `Placing ${title}. Click it again or press Esc to stop.` : along ? `${title} is placed with it` : placed ? `${title} is on the schedule` : `Schedule ${title}`;
+      const days = scheduleItemDayCount(event);
+      // GP-547: a placed item shows its first day in the person's date order (the pill says how long);
+      // its label says first to last day.
+      const when = placed ? scheduleWaitingDateLabel(event) : '', whenLong = when ? scheduleWaitingDateLabel(event, days, true) : '';
+      const hint = active ? `Placing ${title}. Click it again or press Esc to stop.` : along ? `${title} is placed with it` : placed ? (whenLong ? `${title} is on the schedule: ${whenLong}` : `${title} is on the schedule`) : `Schedule ${title}`;
       const label = parent ? `${hint} (part of ${scheduleWaitingTitle(parent)})` : hint;
       const icon = placed && !active && !along ? 'fa-circle-check' : span ? 'fa-layer-group' : productionResourceIcon(event);
-      const days = scheduleItemDayCount(event);
       const daysPill = days ? `<button type="button" class="r-schedule-waiting-days ${state}" data-schedule-waiting-days="${escapeHtml(id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(((v1, v2) => globalThis.PlatformLanguage?.text("project-schedule","m_8b01958ce966ea",`${v1} runs ${v2}. Change how many days`,{v1, v2}) ?? `${v1} runs ${v2}. Change how many days`)(title, scheduleDayCountLabel(days)))}">${escapeHtml(scheduleDayCountLabel(days))}</button>` : '';
-      const button = `<button type="button" class="r-schedule-waiting-item ${state}${span ? ' is-job' : ''}${parent ? ' is-child' : ''}${daysPill ? ' has-days' : ''}" data-schedule-waiting="${escapeHtml(id)}" data-schedule-waiting-kind="${kind}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(title)}</span></button>`;
+      const button = `<button type="button" class="r-schedule-waiting-item ${state}${span ? ' is-job' : ''}${parent ? ' is-child' : ''}${daysPill ? ' has-days' : ''}" data-schedule-waiting="${escapeHtml(id)}" data-schedule-waiting-kind="${kind}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(title)}</span>${when ? `<small class="r-schedule-waiting-date" aria-hidden="true">${escapeHtml(when)}</small>` : ''}</button>`;
       return `${parent ? '<span class="r-schedule-waiting-branch" aria-hidden="true"></span>' : ''}${daysPill ? `<span class="r-schedule-waiting-entry">${button}${daysPill}</span>` : button}`;
     };
     const family = ({ event, children }) => children.length
@@ -1589,6 +1593,17 @@
     const none = window.PlatformScheduleHeader?.words?.nothingToPlace?.() || 'Nothing waiting to be placed';
     const placedHead = placed.length ? `<div class="r-schedule-waiting-section" role="heading" aria-level="3" data-schedule-waiting-section="placed"><span>Already placed</span><span class="r-schedule-waiting-section-count">${placed.length}</span></div>` : '';
     return `<div class="r-schedule-waiting" role="group" aria-label="This project's work">${waiting.length ? waiting.map(family).join('') : `<p class="r-schedule-waiting-none">${escapeHtml(none)}</p>`}${placedHead}${placed.map(family).join('')}${placing ? '<span class="r-schedule-placement-banner is-compact" hidden aria-hidden="true"></span>' : ''}</div>`;
+  }
+  /* GP-547: when a placed strip item is, numeric month and day in the person's
+   * order (12/24 or 24/12), first to last day when it runs several days. */
+  function scheduleWaitingDateLabel(event = {}, days = 0, long = false){
+    if (!materialEventIsScheduled(event)) return '';
+    const start = window.PlatformScheduling?.eventStart?.(event) || new Date(event.start_at || event.start);
+    if (!(start instanceof Date) || Number.isNaN(start.getTime())) return '';
+    const format = new Intl.DateTimeFormat(globalThis.PlatformLanguage?.formatLocale?.(), long ? { weekday:'short', month:'short', day:'numeric' } : { month:'numeric', day:'numeric' });
+    if (!(days > 1)) return format.format(start);
+    const end = scheduleAddDays(start, days - 1);
+    return typeof format.formatRange === 'function' ? format.formatRange(start, end) : `${format.format(start)} – ${format.format(end)}`;
   }
   /* How many days a strip item runs: its range once it is on the calendar,
    * its planned length before. 0 for an item placed at a time of day. */

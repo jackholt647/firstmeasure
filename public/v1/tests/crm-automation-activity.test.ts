@@ -118,7 +118,7 @@ const nodeOf = async (orgId: string, planId: string, templateNodeId: string) => 
 
 test("a lead's cadence: part-way, a step held by its conditions, what is next, then ended by its stage", async () => {
   const client = createSessionClient();
-  const { orgId } = await register(client);
+  const { orgId, userId } = await register(client);
   const projectId = "activity_part_way";
   await createProject(client, orgId, projectId);
   await client.request("POST", `/v1/work/organizations/${orgId}/projects/${projectId}/plans`, cadencePlan("plan_part_way", FOUR_STEPS));
@@ -174,7 +174,7 @@ test("a lead's cadence: part-way, a step held by its conditions, what is next, t
   const { backgroundAuthContext } = await import("../platform/auth.js");
   const { userPublicationContext } = await import("../platform/publication/context.js");
   const { readPublishedData } = await import("../platform/publication/providers.js");
-  const ctx = userPublicationContext(await backgroundAuthContext(orgId, "manager"), { executionKind: "agent", mode: "command" });
+  const ctx = userPublicationContext(await backgroundAuthContext(orgId, userId), { executionKind: "agent", mode: "command" });
   const published = await readPublishedData(ctx, { provider: "crm", export: "automation_activity", target: { scope: "project", organizationId: orgId, projectId } } as never);
   assert.equal(published.status, "ready");
   if (published.status === "ready") assert.equal((published.value as any).cadences[0].ended.reason, "stage_finished");

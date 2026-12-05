@@ -99,7 +99,7 @@ async function registerOwner(client: TestClient) {
     organization_id: `org_feedback_${suffix}`
   });
   await enableExpandedPlatformFixture(registered.organization.id);
-  return { orgId: String(registered.organization.id), suffix };
+  return { orgId: String(registered.organization.id), userId: String(registered.user?.id || ""), suffix };
 }
 
 async function createProject(orgId: string, projectId: string, name: string) {
@@ -366,4 +366,74 @@ test("feedback delivery timing: organization rules send once on the matching eve
   assert.equal(applied.answered.applied, true);
   assert.equal((await readFeedbackSetup(orgId)).timing, "project_completed");
   await assert.rejects(() => applyFeedbackSetup(orgId, "default", { timing: "sometime", channels: ["email"], reviews: "never" }, userId));
+});
+
+test("feedback schedule and the assistant's feedback tools (GP-517 agentic setup)", async () => {
+  const owner = createSessionClient();
+  const { orgId, userId } = await registerOwner(owner);
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "apps.feedback": true, "feedback.review_requests": true });
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const ctx = await backgroundAuthContext(orgId, userId);
+  const { feedbackTools } = await import("../feedback/assistant.js");
+  const tool = (name: string) => feedbackTools.find((entry) => entry.name === name)!;
+  const run = (subject = "main"): any => ({ agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: subject, input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  const { readAutomationRules } = await import("../work/rules.js");
+  const feedbackRules = async () => (await readAutomationRules(orgId)).rules.filter((rule) => /feedback/.test(String(rule.id))).map((rule) => [rule.id, rule.enabled]).sort();
+
+  // A timing none of the presets fit is a schedule: the organization's own cron rule, the presets off.
+  const inSetup = run("agentic-flow:feedback_setup");
+  const scheduled: any = await tool("feedback_timing_set").execute(inSetup, { timing: "schedule", schedule: { every: "month", day_of_month: 2, description: "on the 2nd of every month" } });
+  assert.equal(scheduled.ok, true, JSON.stringify(scheduled));
+  assert.equal(scheduled.schedule.description, "on the 2nd of every month");
+  assert.match(scheduled.schedule.cron, /^0 \d{1,2} 2 \* \*$/);
+  assert.deepEqual(await feedbackRules(), [
+    ["feedback_scheduled_requests", true],
+    ["platform_feedback_after_completion", false],
+    ["platform_feedback_after_crew_closeout", false],
+    ["platform_feedback_after_final_payment", false]
+  ]);
+  assert.ok(inSetup.renders.some((render: any) => render.widget === "feedback_summary" && render.open), "in the setup a change shows the summary");
+  const read: any = await tool("feedback_read").execute(run(), {});
+  assert.equal(read.when.timing, "schedule");
+  assert.equal(read.when.in_words, "on the 2nd of every month");
+
+  // The schedule's run asks every customer whose work finished in its window, once.
+  await createProject(orgId, "proj_feedback_schedule", "Casey Lee");
+  const { emitWorkEvent } = await import("../work/engine.js");
+  await emitWorkEvent({ organization_id: orgId, branch_id: "default", project_id: "proj_feedback_schedule", type: "work.plan.completed", idempotency_key: "work.plan.completed:schedule" }, { process: "inline" });
+  const { requestFeedbackForFinishedWork } = await import("../feedback/service.js");
+  const first: any = await requestFeedbackForFinishedWork(orgId, { after: "work_finished", min_days: 0, max_days: 31 });
+  assert.equal(first.asked, 1);
+  const again: any = await requestFeedbackForFinishedWork(orgId, { after: "work_finished", min_days: 0, max_days: 31 });
+  assert.equal(again.asked, 0, "a project is asked once");
+  const waiting: any = await requestFeedbackForFinishedWork(orgId, { after: "work_finished", min_days: 3, max_days: 10 });
+  assert.equal(waiting.asked, 0, "work that finished today is not in a window that starts three days ago");
+
+  // Choosing a preset again takes the schedule away.
+  await tool("feedback_timing_set").execute(run(), { timing: "final_payment" });
+  assert.deepEqual((await feedbackRules()).filter(([, on]) => on), [["platform_feedback_after_final_payment", true]]);
+
+  // Specifics the guided setup does not ask: the minimum rating, the scale, the wording.
+  const saved: any = await tool("feedback_settings_save").execute(run(), { survey: { scale: 10 }, reviews: { mode: "threshold", threshold: 8 }, channels: ["email"], messages: { sms_text: "How did we do? {{link}}" } });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.equal(saved.public_reviews.threshold, 8);
+  assert.deepEqual(saved.channels, ["email"]);
+  const noLink: any = await tool("feedback_settings_save").execute(run(), { messages: { sms_text: "How did we do?" } });
+  assert.equal(noLink.ok, false, "a text without the link is refused");
+  const tooHigh: any = await tool("feedback_settings_save").execute(run(), { reviews: { threshold: 11 } });
+  assert.notEqual(tooHigh.ok, true);
+
+  // A review page: the same site again replaces its link; public reviews come back on.
+  await tool("feedback_settings_save").execute(run(), { reviews: { mode: "never" } });
+  await tool("feedback_review_page_add").execute(run(), { url: "https://search.google.com/local/writereview?placeid=abc" });
+  const added: any = await tool("feedback_review_page_add").execute(run(), { url: "https://search.google.com/local/writereview?placeid=xyz" });
+  assert.equal(added.mode, "threshold");
+  assert.deepEqual(added.pages.map((page: any) => [page.label, page.url]), [["Google", "https://search.google.com/local/writereview?placeid=xyz"]]);
+
+  // Without the company's address, the search says what it needs and searches nothing.
+  const search: any = await tool("feedback_review_pages_find").execute(run(), {});
+  assert.equal(search.status, "needs_details");
+  const results: any = await tool("feedback_results").execute(run(), {});
+  assert.equal(results.sent, 1);
 });

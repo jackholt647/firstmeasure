@@ -281,6 +281,37 @@ export async function requestProjectFeedback(orgId: string, input: EnsureFeedbac
   return { request_id: ensured.document.id, created: ensured.created, ...sent };
 }
 
+/**
+ * A feedback schedule's run (feedback.requestFinished.v1, GP-517, feedback/setup.ts): asks every customer whose work
+ * finished (or final payment came in, or crew closed out) between `max_days` and `min_days` ago and who has no request
+ * yet. Each project gets the one request any timing gives it (`project:<id>`), so a project is never asked twice.
+ */
+export async function requestFeedbackForFinishedWork(orgId: string, input: JsonObject, source: JsonObject = {}) {
+  const after = cleanText(input.after) || "work_finished";
+  const type = after === "final_payment" ? "payment.received" : after === "crew_closeout" ? "crew.checklist.completed" : "work.plan.completed";
+  const minDays = Math.max(0, Number(input.min_days) || 0);
+  const maxDays = Math.max(minDays + 1, Number(input.max_days) || minDays + 31);
+  const now = Date.now();
+  const from = new Date(now - maxDays * 86_400_000).toISOString(), to = new Date(now - minDays * 86_400_000).toISOString();
+  const { listEventRecords } = await import("../work/storage.js");
+  // Newest first; the window's events are the ones whose created_at is between from and to.
+  const events = (await listEventRecords(orgId, { type, before: to, limit: 500 }))
+    .filter((event) => cleanText(event.created_at) >= from && cleanText(event.project_id))
+    .filter((event) => type !== "payment.received" || cleanText(asObject(event.payload).payment_kind).toLowerCase() === "final");
+  const projects = [...new Map(events.map((event) => [cleanText(event.project_id), cleanText(event.branch_id) || "default"])).entries()];
+  const asked: string[] = [], skipped: string[] = [];
+  for (const [projectId, branchId] of projects) {
+    try {
+      const result = await requestProjectFeedback(orgId, { project_id: projectId, branch_id: branchId, source_key: `project:${projectId}`, source: { type: "automation", automation_id: "feedback.requestFinished.v1", ...source } });
+      (result.created ? asked : skipped).push(projectId);
+    } catch (error) {
+      console.warn("[feedback] a scheduled request failed", projectId, error instanceof Error ? error.message : error);
+      skipped.push(projectId);
+    }
+  }
+  return { ok: true, after, window: { from, to }, asked: asked.length, already_asked_or_skipped: skipped.length, project_ids: asked.slice(0, 50) };
+}
+
 // ── Public rating page flows ────────────────────────────────────────────────
 
 function reviewOutcome(settings: JsonObject, rating: number) {

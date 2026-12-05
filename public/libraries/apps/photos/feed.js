@@ -456,20 +456,49 @@
     if (contentType) return /^(image|video)\//.test(contentType);
     return type.startsWith('media.');
   }
-  function feedActivityCategory(event = {}){
+  // GP-550: every card the Feed draws belongs to one or more kinds of activity in Shown and shows only while one of them
+  // is on, so turning every kind off empties the Feed. Something that is two things at once (an invoice is a document
+  // and a payment) shows while either is on. The first kind is the one the card opens to.
+  function feedActivityKinds(event = {}){
     const type = cleanText(event.type).toLowerCase();
-    if (feedEventIsPhotoOrVideo(event)) return 'media';
+    if (feedEventIsPhotoOrVideo(event)) return ['media'];
+    // The event's own kind wins over its notification group where the group is broader than Shown's boxes.
+    if (type.startsWith('call.')) return ['calls'];
+    if (type === 'portal.visited' || /^(proposal|document|contract)\.(viewed|opened|signed|declined)$/.test(type)) return ['engagement'];
+    if (/^invoice\./.test(type) || type === 'receipt.uploaded') return ['payments', 'documents'];
+    if (type === 'document.ingested') return ['documents', 'uploads'];
     const group = event.feed_presentation?.group;
-    const categories = {payments:'payments',expenses:'payments',payroll:'payments',signatures:'engagement',documents:'documents',files:'uploads',messages:'messages',feedback:'messages',scheduling:'scheduling',scopes:'project',tasks:'project',materials:'field',field_work:'field',measurements:'field'};
-    if (group && categories[group]) return categories[group];
-    if (/^(payment|invoice|expense|payroll)\./.test(type)) return 'payments';
-    if (/^(receipt\.uploaded|document\.ingested)/.test(type)) return 'uploads';
-    if (/^(proposal|document|contract)\./.test(type)) return /\.(viewed|opened|signed|completed|declined)$/.test(type) ? 'engagement' : 'documents';
-    if (type.startsWith('call.')) return 'calls';
-    if (/^(communication|sms|email|feedback)\./.test(type)) return 'messages';
-    if (type.startsWith('project.event') || type.startsWith('recurrence.')) return 'scheduling';
-    if (/^(material|crew|measurement)\./.test(type)) return 'field';
-    return 'project';
+    const categories = {payments:'payments',expenses:'payments',payroll:'payments',signatures:'engagement',portal:'engagement',documents:'documents',files:'uploads',messages:'messages',feedback:'messages',mentions:'messages',scheduling:'scheduling',scopes:'project',tasks:'project',projects:'project',leads:'project',notes:'project',organization:'project',materials:'field',field_work:'field',checklists:'field',measurements:'field'};
+    if (group && categories[group]) return [categories[group]];
+    if (/^(payment|expense|payroll)\./.test(type)) return ['payments'];
+    if (/^(proposal|document|contract)\./.test(type)) return /\.completed$/.test(type) ? ['engagement'] : ['documents'];
+    if (/^(communication|sms|email|feedback|chat)\./.test(type)) return ['messages'];
+    if (type.startsWith('project.event') || type.startsWith('recurrence.')) return ['scheduling'];
+    if (/^(material|crew|measurement|labor|punch_list)\./.test(type)) return ['field'];
+    return ['project'];
+  }
+  function feedActivityCategory(event = {}){
+    return feedActivityKinds(event)[0];
+  }
+  // Invoices and receipts are documents and also Payments & expenses; every other document is Documents.
+  function feedDocumentKinds(doc = {}){
+    return ['invoice', 'receipt'].includes(doc.category) ? ['documents', 'payments'] : ['documents'];
+  }
+  // A photo or video is Media; a document kept with the project's photos is Documents; any other file is Uploads.
+  function feedMediaKind(photo = {}){
+    if (cleanText(photo.resource_type) === 'document') return 'documents';
+    if (isVideoMedia(photo)) return 'media';
+    const meta = photo.metadata && typeof photo.metadata === 'object' ? photo.metadata : {};
+    const type = cleanText(photo.kind || photo.media_type || photo.mime_type || photo.content_type || meta.kind || meta.media_type || meta.mime_type || meta.content_type).toLowerCase();
+    return type && !/^(image|photo|video)/.test(type) ? 'uploads' : 'media';
+  }
+  function feedKindsShown(kinds = []){
+    return kinds.some((kind) => state.visibleActivity.has(kind));
+  }
+  // A media card: its kind is on, and a photo or video also passes the photo/video choice.
+  function feedMediaItemShown(item = {}){
+    const kind = feedMediaKind(item.photo);
+    return state.visibleActivity.has(kind) && (kind !== 'media' || state.visibleMedia.has(isVideoMedia(item.photo) ? 'video' : 'photo'));
   }
   function feedActivityIcon(event = {}){
     const type = cleanText(event.type);
@@ -1630,9 +1659,8 @@
   }
   function feedEntries(options = {}){
     const mediaEntries = state.items
-      .filter(() => feedMediaShown())
       .filter((item) => !isPhotoTrashed(item.photo))
-      .filter((item) => state.visibleMedia.has(isVideoMedia(item.photo) ? 'video' : 'photo'))
+      .filter(feedMediaItemShown)
       .filter((item) => !state.visibleTags.size || itemTags(item).some((tag) => state.visibleTags.has(normalizeMediaTags([tag])[0])))
       .map((item) => ({
         id:`media:${item.id}`,
@@ -1647,6 +1675,7 @@
       }));
     const documentEntries = state.documents
       .filter((doc) => state.visibleDocuments.has(doc.category))
+      .filter((doc) => feedKindsShown(feedDocumentKinds(doc)))
       .map((doc) => {
         const project = doc.project || projectForId(doc.project_id);
         const search = [doc.title, doc.type_label, projectTitle(project), projectAddress(project), documentTimestamp(doc)].join(' ').toLowerCase();
@@ -1667,7 +1696,7 @@
       .filter((event) => !(unassignedIds.size && unassignedIds.has(activityMediaId(event)) && !activityProjectId(event)))
       .filter((event) => !(cleanText(event.type) === 'note.created' && activityPayload(event).synthetic && !activityPayload(event).message_id))
       .filter((event) => !(cleanText(event.type) === 'document.signed' && activityPayload(event).synthetic && !firstText(activityPayload(event).document_id, activityPayload(event).id)))
-      .filter((event) => state.visibleActivity.has(feedActivityCategory(event)))
+      .filter((event) => feedKindsShown(feedActivityKinds(event)))
       .map((event) => ({
         id:`activity:${firstText(event.id, event.idempotency_key, event.type)}:${eventTimestamp(event)}`,
         kind:'activity',
@@ -1684,7 +1713,8 @@
         timestamp:note.created_at, dateKey:dateKey(note.created_at),
         search:[note.text,note.author?.name,projectTitle(project),projectAddress(project)].join(' ').toLowerCase() };
     }) : [];
-    const manualEntries = state.density === 'posts' ? state.manualPosts.map((manual)=>({
+    // People's own posts are Messages; project notes (above) are Projects.
+    const manualEntries = state.density === 'posts' && state.visibleActivity.has('messages') ? state.manualPosts.map((manual)=>({
       id:`manual:${manual.id}`,kind:'manual',manual,project:{},projectId:'',
       timestamp:manual.created_at,dateKey:dateKey(manual.created_at),
       search:[manual.text,manual.author?.name,...(manual.mention_users || []).map(person=>person.name)].join(' ').toLowerCase()
@@ -1774,7 +1804,7 @@
     const query = cleanText(state.query).toLowerCase();
     const modeItems = state.items
       .filter((item) => state.trashMode ? isPhotoTrashed(item.photo) : !isPhotoTrashed(item.photo))
-      .filter((item) => state.trashMode || (feedMediaShown() && state.visibleMedia.has(isVideoMedia(item.photo) ? 'video' : 'photo')))
+      .filter((item) => state.trashMode || feedMediaItemShown(item))
       .filter((item) => state.trashMode || !state.visibleTags.size || itemTags(item).some((tag) => state.visibleTags.has(normalizeMediaTags([tag])[0])));
     // Unpaired photos lead the list (their group is at the top), so selection and the viewer reach them too.
     const unassigned = visibleUnassigned();
@@ -2192,7 +2222,7 @@
       .pf-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:#1018288c}.fm-ch-modal-backdrop{z-index:10020!important}.fm-ch-popover{z-index:10021!important}.fm-picker-popover{z-index:10021!important}.pf-emoji-widget{position:fixed;z-index:10021;width:300px;max-width:calc(100vw - 16px);max-height:340px;overflow:auto;border:1px solid #d0d5dd;border-radius:10px;background:#fff;box-shadow:0 8px 28px #10182829}.pf-dialog{width:min(590px,100%);max-height:min(90vh,850px);overflow:auto;box-sizing:border-box;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-shadow:0 24px 70px #1018283d;padding:20px;display:grid;gap:16px;color:#344054}.pf-dialog header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #eaecf0;padding-bottom:14px}.pf-dialog header strong{display:block;font-size:20px;color:#182230}.pf-dialog header span{display:block;margin-top:4px;font-size:12px;color:#667085}.pf-dialog header button{border:0;background:none;font-size:26px;line-height:1;color:#667085;cursor:pointer}.pf-dialog-field{display:grid;gap:7px;font-size:12px;font-weight:750}.pf-dialog-field select,.pf-dialog-field textarea{width:100%;box-sizing:border-box;padding:11px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#182230;font:inherit;font-size:14px}.pf-dialog-field textarea{resize:vertical;line-height:1.5}.pf-dialog footer{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #eaecf0;padding-top:14px}.pf-dialog footer>button:not(.pf-action){border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:9px 14px;color:#344054;font-weight:700;cursor:pointer}.pf-tag-picker{min-width:0;border:1px solid #eaecf0;border-radius:10px;padding:10px}.pf-tag-picker legend{font-size:12px;font-weight:750}.pf-tag-picker>div{display:flex;flex-wrap:wrap;gap:7px;max-height:128px;overflow:auto}.pf-tag-picker label{display:flex;align-items:center;gap:5px;border-radius:20px;background:#f2f4f7;padding:5px 9px;font-size:12px;cursor:pointer}.pf-dialog-upload{display:inline-flex;align-items:center;gap:7px;justify-self:start;padding:9px 12px;border:1px solid #d0d5dd;border-radius:8px;font-size:12px;font-weight:750;cursor:pointer}.pf-dialog-files{display:flex;flex-wrap:wrap;gap:6px}.pf-dialog-files span,.pf-manual-mentions span{padding:5px 8px;border-radius:15px;background:#eef4ff;color:#2456a8;font-size:11px}.pf-settings-dialog{width:min(640px,100%)}.pf-settings-actions{display:flex;gap:8px}.pf-settings-actions button{border:0;background:none;color:#2456a8;font-size:12px;font-weight:750;cursor:pointer}.pf-settings-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:350px;overflow:auto}.pf-settings-types label{display:flex;align-items:center;gap:8px;padding:7px;border-radius:7px;font-size:12px}.pf-settings-types label:hover{background:#f2f4f7}
       .pf-manual-text{padding:12px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55;color:#344054}.pf-post>.pf-manual-text{padding:4px 18px 14px}.pf-manual-mentions{display:flex;flex-wrap:wrap;gap:5px;margin:0 18px 12px}.pf-manual-images{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0 18px 16px}.pf-manual-images a{display:block;aspect-ratio:1/1;overflow:hidden;border-radius:7px;background:#f2f4f7}.pf-manual-images img{width:100%;height:100%;object-fit:cover}.pf-manual-images:not(.expanded) [data-feed-extra-image]{display:none}.pf-manual-images button{grid-column:1/-1;justify-self:start;border:0;background:transparent;color:var(--primary-readable,var(--primary,#d93025));padding:5px 0;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.pf-manual-tile .pf-manual-text,.pf-manual-row .pf-manual-text{padding:5px 0}.pf-manual-tile .pf-manual-mentions,.pf-manual-row .pf-manual-mentions{margin:0 0 8px}.pf-manual-tile .pf-manual-images,.pf-manual-row .pf-manual-images{padding:0;grid-template-columns:repeat(3,minmax(0,90px))}.pf-post-scope{display:inline-flex;gap:5px;align-items:center}.pf-post-scope i{font-size:11px}
       .pf-comments{padding:16px 18px 18px;background:#f8fafc}.pf-comments-title{display:flex;align-items:center;gap:7px;margin:0 0 16px;color:#344054;font-size:13px}.pf-comments-title span{padding:2px 7px;border-radius:12px;background:#e9eef5;color:#667085;font-size:11px}.pf-comment{gap:10px;margin:0 0 18px}.pf-comment>.pf-post-avatar{width:34px;height:34px;flex-basis:34px}.pf-comment-head{align-items:baseline}.pf-comment-head strong{color:#182230}.pf-comment [data-comment-content]{display:inline-block;max-width:100%;box-sizing:border-box;padding:10px 13px;margin-top:6px;border-radius:5px 13px 13px 13px;background:#fff;border:1px solid #e4e7ec;line-height:1.5;color:#344054;box-shadow:0 1px 2px #10182808}.pf-comment-actions{gap:12px;margin-top:7px;padding-left:2px}.pf-comment-actions button{font-weight:700}.pf-comment-actions button:hover{text-decoration:underline;color:#2456a8}.pf-comment-compose{display:flex;align-items:flex-start;gap:10px;padding-top:14px;border-top:1px solid #e4e7ec}.pf-comment-compose>.pf-post-avatar{width:34px;height:34px;flex-basis:34px}.pf-comment-compose-body{flex:1;min-width:0}.pf-comment-label textarea{margin:0;min-height:70px;border-radius:11px;line-height:1.45;box-shadow:0 1px 2px #10182808}.pf-comment-label textarea:focus{outline:2px solid #bfd7ff;border-color:#5792e4}.pf-comment-tools{gap:12px}.pf-comment-tools details summary{list-style:none;cursor:pointer}.pf-comment-tools details summary:hover,.pf-comment-attach:hover{color:#2456a8}.pf-comment-attach{font-size:12px;font-weight:700;cursor:pointer}.pf-comment-reply-target{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;padding:6px 9px;border-radius:7px;background:#eaf1ff;color:#2456a8;font-size:11px;font-weight:700}.pf-comment-reply-target button{border:0;background:none;color:inherit;font-size:16px;cursor:pointer}.pf-post-actions .pf-post-react{flex:1;text-align:center}.pf-post-actions .pf-post-react summary{border-radius:7px;color:#667085;font-size:13px}.pf-post-actions .pf-post-react summary:hover{background:#f2f4f7}.pf-post-actions .pf-post-react summary span{margin-left:5px}.pf-post-stats button:hover{text-decoration:underline}.pf-post-stats [data-post-comments]{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}.pf-comment-people{display:inline-flex;gap:3px}.pf-comment-people .pf-post-avatar{width:24px;height:24px;min-width:24px;flex-basis:24px;border-radius:6px;font-size:10px}
-      .pf-post-react>div{visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s ease}.pf-post-react:hover>div,.pf-post-react:focus-within>div,.pf-post-react.open>div{visibility:visible;opacity:1;pointer-events:auto}.pf-reaction-count{display:inline-flex;margin-right:8px;padding:2px 5px;border-radius:99px;cursor:help}.pf-reaction-count:hover{background:#eef4ff}.pf-comment.pf-comment-reply{margin-left:30px}.pf-comment-edit{display:grid;gap:8px;margin-top:6px}.pf-comment-edit textarea{width:100%;min-height:68px;box-sizing:border-box;border:1px solid #b8c7da;border-radius:9px;padding:9px;font:inherit}.pf-comment-edit>div{display:flex;gap:7px}.pf-comment-edit button{border:1px solid #d0d5dd;border-radius:7px;background:#fff;padding:6px 10px;cursor:pointer}.pf-comment-edit button[type="submit"]{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}.pf-comment-head em{font-style:normal;color:#667085;font-size:11px;font-weight:500}
+      .pf-post-react>div{visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s ease}.pf-post-react:hover>div,.pf-post-react:focus-within>div,.pf-post-react.open>div{visibility:visible;opacity:1;pointer-events:auto}.pf-reaction-count{display:inline-flex;margin-right:8px;padding:2px 5px;border-radius:99px;cursor:help}.pf-reaction-count:hover{background:#eef4ff}.pf-comment.pf-comment-reply{margin-left:30px}.pf-comment [data-comment-content].pf-comment-editing{display:block;padding:0;border:0;background:transparent;box-shadow:none;overflow-wrap:normal}.pf-comment-edit-actions button{white-space:nowrap}.pf-comment-edit-actions{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto}.pf-comment-input .pf-comment-edit-actions button{height:26px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#344054;padding:0 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.pf-comment-input .pf-comment-edit-actions button[type="submit"]{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}.pf-comment-input .pf-comment-edit-actions button:disabled{opacity:.5;cursor:default}.pf-comment-attachment{display:inline-flex;align-items:center;gap:2px;max-width:180px;margin-right:4px;padding:1px 2px 1px 8px;border-radius:99px;background:#f2f4f7;color:#344054;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}.pf-comment-attachment button{flex:none;width:18px;height:18px;border:0;border-radius:99px;background:transparent;color:#667085;cursor:pointer;padding:0;line-height:1}.pf-comment-attachment button:hover{background:#e4e7ec}.pf-comment-head em{font-style:normal;color:#667085;font-size:11px;font-weight:500}
       .pf-post-react>button{width:100%;border:0;background:none;border-radius:7px;color:#667085;font-size:13px;padding:10px;cursor:pointer}.pf-post-react>button:hover{background:#f2f4f7}.pf-post-react>button span{margin-left:5px}
       .pf-comment-tools>button:not([type="submit"]){border:0;background:none;color:#475467;font-size:12px;font-weight:700;cursor:pointer;padding:5px}.pf-comment-tools>button:not([type="submit"]):hover{color:var(--primary,#d93025)}[data-comment-emoji-picker]:not([hidden]){display:block;max-height:230px;overflow:auto;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:8px;box-shadow:0 8px 30px #1018281a}[data-comment-emoji-picker] input{width:100%;box-sizing:border-box;padding:7px;border:1px solid #d0d5dd;border-radius:6px}[data-comment-emoji-picker] .pf-emoji-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:2px}[data-comment-emoji-picker] button{border:0;background:none;font-size:21px;cursor:pointer;padding:4px}.pf-gif-dialog{width:min(580px,92vw)}.pf-gif-grid{height:280px;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pf-gif-grid button{border:2px solid transparent;background:#f2f4f7;border-radius:8px;overflow:hidden;padding:0;cursor:pointer}.pf-gif-grid button.selected{border-color:var(--primary,#d93025)}.pf-gif-grid img{display:block;width:100%;height:125px;object-fit:cover}.pf-gif-dialog footer{align-items:center}.pf-gif-dialog footer a{margin-right:auto;font-size:11px;color:#667085}
       .pf-compose-audience{display:flex;align-items:center;gap:4px;font-size:13px;color:#475467}.pf-compose-audience select{appearance:none;border:0;background:transparent;color:#182230;font:inherit;font-weight:750;max-width:260px;cursor:pointer}.pf-compose-audience i{font-size:10px;pointer-events:none}.pf-compose-message{position:relative}.pf-compose-message textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;min-height:150px;padding:12px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;font-size:14px}.pf-mention-menu{position:absolute;left:0;right:0;top:100%;z-index:8;max-height:190px;overflow:auto;border:1px solid #d0d5dd;border-radius:8px;background:#fff;box-shadow:0 12px 30px #1018281f}.pf-mention-menu[hidden]{display:none}.pf-mention-menu button{display:block;width:100%;padding:9px 12px;border:0;background:#fff;text-align:left;cursor:pointer}.pf-mention-menu button:hover{background:#f2f4f7}.pf-dialog-files{gap:10px}.pf-image-preview{position:relative;width:84px;height:84px}.pf-image-preview>button:first-child{width:100%;height:100%;padding:0;border:0;border-radius:8px;overflow:hidden;cursor:zoom-in}.pf-image-preview img{width:100%;height:100%;object-fit:cover}.pf-image-preview>button:last-child{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border:0;border-radius:50%;background:#344054;color:#fff;cursor:pointer}.pf-image-lightbox{position:fixed;inset:0;z-index:10010;display:grid;place-items:center;background:#101828e6;padding:30px}.pf-image-lightbox img{max-width:90vw;max-height:85vh;object-fit:contain}.pf-image-lightbox button{position:absolute;right:25px;top:18px;border:0;background:transparent;color:#fff;font-size:30px;cursor:pointer}
@@ -2209,8 +2239,7 @@
       .pf-comment-input .pf-comment-tools{padding:0;margin-top:4px;gap:3px;min-height:26px}.pf-comment-input .pf-comment-tools .pf-compose-tool,.pf-comment-input .pf-comment-send,.pf-comment-input .fm-ch-more-actions{width:26px;height:26px;padding:3px}
       .pf-comment-input .pf-comment-tools>[hidden],.pf-post-compose-tools>[hidden]{display:none!important}
       .pf-comment-input .fm-ch-more-actions,.pf-post-compose-tools .fm-ch-more-actions{border:0;background:transparent;color:#667085;cursor:pointer}
-      .pf-comment-edit .fm-ch-rich-editor{min-height:44px;line-height:20px;padding:2px 0}.pf-comment-edit .fm-ch-formatbar{border-bottom:0;flex-wrap:nowrap}.pf-comment-edit>div:last-child{margin-top:4px}
-      .pf-comment-input>.fm-ch-formatbar,.pf-comment-edit>.fm-ch-formatbar{font-size:13px;line-height:1.45;color:#667085}.pf-comment-input>.fm-ch-formatbar button,.pf-comment-edit>.fm-ch-formatbar button{border:0;background:transparent;box-shadow:none;color:#667085}.pf-compose-message .pf-post-formatbar{flex-wrap:nowrap;padding:6px 0;margin:0 9px;border-bottom:1px solid #eaecf0}.pf-compose-message .pf-post-formatbar>button{min-width:28px;height:28px;font:inherit;font-size:13px;border:0;border-radius:6px;background:transparent;color:#667085}
+      .pf-comment-input>.fm-ch-formatbar{font-size:13px;line-height:1.45;color:#667085}.pf-comment-input>.fm-ch-formatbar button{border:0;background:transparent;box-shadow:none;color:#667085}.pf-compose-message .pf-post-formatbar{flex-wrap:nowrap;padding:6px 0;margin:0 9px;border-bottom:1px solid #eaecf0}.pf-compose-message .pf-post-formatbar>button{min-width:28px;height:28px;font:inherit;font-size:13px;border:0;border-radius:6px;background:transparent;color:#667085}
 
       .pf-post-list-line{padding-left:15px}.pf-manual-text blockquote{display:inline-block;margin:2px 0;padding:1px 0 1px 10px;border-left:3px solid #cbd5e1;color:#667085}.pf-manual-text a{color:#2456a8;text-decoration:underline}
       .pf-list-controls{flex-wrap:nowrap;color:#667085;font-size:12px}.pf-list-segment{display:flex;align-items:center;padding:3px;border:1px solid #d0d5dd;border-radius:10px;background:#fff}.pf-list-segment button{border:0;border-radius:7px;background:transparent;color:#344054;padding:7px 12px;font:inherit;font-size:12px;cursor:pointer}.pf-list-segment button.active{background:#eaecf0;color:#101828;font-weight:850}[data-feed-open-photo],[data-feed-open-entry]{cursor:pointer}.pf-wrap[data-density="list"] .pf-feed-list-row:is([data-feed-open-photo],[data-feed-open-entry]):hover{background:#f9fafb}
@@ -3483,6 +3512,77 @@
     const voiceIcon=mode=>`<span class="fm-voice-icon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;flex:none;vertical-align:-.125em;background:currentColor;mask:url(/libraries/voice-icons/${mode}.svg) center/contain no-repeat;-webkit-mask:url(/libraries/voice-icons/${mode}.svg) center/contain no-repeat"></span>`;
     return `<button type="button" class="fm-ch-icon-btn pf-compose-tool" data-${prefix}-emoji-open title="Insert emoji" aria-label="Insert emoji"><i class="fas fa-face-smile" aria-hidden="true"></i></button><button type="button" class="fm-ch-icon-btn pf-compose-tool" data-${prefix}-gif title="Send a GIF" aria-label="Send a GIF"><span class="pf-gif-icon">GIF</span></button><label class="fm-ch-icon-btn pf-compose-tool" title="Attach a file" aria-label="Attach a file"><i class="fas fa-paperclip" aria-hidden="true"></i><input type="file" data-${prefix==='comment'?'comment-file':'feed-compose-files'} hidden multiple></label><button type="button" class="fm-ch-icon-btn pf-compose-tool" data-${prefix}-audio title="Record an audio note" aria-label="Record an audio note">${voiceIcon('record')}</button><button type="button" class="fm-ch-icon-btn pf-compose-tool" data-${prefix}-dictate title="Dictate message" aria-label="Dictate message">${voiceIcon('dictation')}</button>`;
   }
+  // GP-543: a new comment and an edited one use the same box (format bar, emoji, GIF, files, audio, dictation, mentions,
+  // polish); only the button on the right differs.
+  function feedCommentInputHtml(label,draft,submitHtml){
+    return `<div class="pf-comment-input"><label class="pf-comment-label"><span class="sr-only">${escapeHtml(label)}</span><textarea rows="3" maxlength="250000" aria-label="${escapeHtml(label)}" placeholder="${escapeHtml(label)}…">${escapeHtml(draft)}</textarea></label><div class="pf-comment-tools">${feedComposerToolsHtml('comment')}<span data-comment-attachments></span>${submitHtml}</div></div><div class="pf-emoji-picker" data-comment-emoji-picker hidden></div><div data-comment-dictation-mount></div><div data-comment-audio-mount></div>`;
+  }
+  // Binds one comment box. `draft` holds what it is writing: draft (text), attachments, audioNote, audioAttachmentId, gif.
+  function bindFeedCommentComposer(form,draft,options){
+    const {post,current,error}=options;
+    const widgets=window.FirstMateChannels?.composerWidgets,tools=form.querySelector('.pf-comment-tools');
+    let input=form.querySelector('textarea');
+    if(input && widgets?.createEditor){const editor=widgets.createEditor(input.placeholder);editor.setAttribute('aria-label',input.getAttribute('aria-label'));editor.dataset.commentEditor='';editor.value=draft.draft || '';input.replaceWith(editor);input=editor;form.querySelector('.pf-comment-label').before(widgets.formatBar(editor));}
+    widgets?.moreActions?.(tools,[form.querySelector('[data-comment-audio]')]);
+    let mentionApi=null;
+    if(input && window.FirstMateTags?.attachMentionTextarea){
+      const department=post.manual?.metadata?.feed_department_id || '';
+      const memberIds=()=>state.users.filter(user=>Object.prototype.hasOwnProperty.call(state.userDepartments,user.id) && (!department || (state.userDepartments[user.id] || []).includes(department))).map(user=>user.id);
+      mentionApi=window.FirstMateTags.attachMentionTextarea(input,{orgId:orgId(),source:'feed',memberIds});
+      input._mentionApi=mentionApi;
+      const mentionButton=widgets?.mentionButton?.(input,form,{mount:tools,onSelect:()=>{draft.draft=input.value;},onError:error});
+      if(mentionButton){mentionButton.classList.add('fm-ch-icon-btn','pf-compose-tool');form.querySelector('[data-comment-attachments]')?.before(mentionButton);}
+    }
+    input?.addEventListener('input',()=>{draft.draft=input.value;});
+    const polish=input && window.ChannelsAPI?.feed?.polish && widgets?.polishButton?.(input,tools,{
+      lockRoot:form,identity:options.identity,isCurrent:options.isCurrent,
+      isBusy:()=>current.busy || input.dataset.voiceCapturing==='true',onError:error,
+      closeMenus:()=>feedEmojiClose?.(),
+      request:(text,requestOptions)=>window.ChannelsAPI.feed.polish(orgId(),{...text,kind:'comment',...(current.root?.id || post.manual?.id ? {post_id:current.root?.id || post.manual.id} : {refs:post.entries.slice(0,200).map(entryRef)}),...(options.replyTo ? {reply_to:options.replyTo} : {})},requestOptions)
+    });polish?.button.classList.add('pf-compose-tool');
+    form.querySelector('[data-comment-emoji-open]')?.addEventListener('click',event=>openFeedEmojiWidget(event.currentTarget,emoji=>{const start=input.selectionStart,end=input.selectionEnd;input.setRangeText(emoji,start,end,'end');draft.draft=input.value;input.focus();}));
+    const gifPreview=document.createElement('div');
+    tools?.before(gifPreview);
+    const paintGif=()=>{
+      const preview=window.FirstMateGifWidgets?.renderDraft(gifPreview,draft.gif,()=>{if(current.busy)return;draft.gif=null;paintGif();});preview?.classList.add('pf-composer-gif');
+    };
+    paintGif();
+    form.querySelector('[data-comment-gif]')?.addEventListener('click',event=>window.FirstMateChannels?.createGifPickerButton({anchor:event.currentTarget,orgId:orgId(),dialogTitle:'Choose a GIF',onSelect:selected=>{
+      if(current.busy)throw new Error('Please wait for the current comment to finish.');
+      draft.gif=selected;paintGif();
+    },onError:error}).click());
+    const removeAudio=()=>{if(draft.audioNote){draft.attachments=(draft.attachments || []).filter(attachment=>attachment.id!==draft.audioAttachmentId);draft.audioNote=null;draft.audioAttachmentId='';}const button=form.querySelector('[data-comment-audio]');if(button)button.disabled=false;};
+    mountFeedPreparedAudio(form.querySelector('[data-comment-audio-mount]'),draft.attachments?.find(attachment=>attachment.id===draft.audioAttachmentId),draft.audioNote,removeAudio);
+    bindFeedVoiceControls(form,'comment',{
+      beforeStart:()=>fetchPost(post,true),
+      upload:file=>window.ChannelsAPI.feed.upload(orgId(),current.root.id,file).then(result=>result.attachment),
+      onRemove:removeAudio,
+      hasPendingAudio:()=>!!draft.audioNote,
+      onPrepared:(mode,prepared)=>{
+        if(mode==='dictate'){draft.draft=[draft.draft,prepared.text].filter(Boolean).join(' ');input.value=draft.draft;input.focus();}
+        else{draft.attachments ||= [];draft.attachments.push(prepared.attachment);draft.audioAttachmentId=prepared.attachment.id;draft.audioNote=prepared.metadata;}
+      },
+      onError:error
+    });
+    // Each file is a chip with its own remove button, so an edit can take one off.
+    const attachments=form.querySelector('[data-comment-attachments]');
+    const paintAttachments=()=>{
+      if(!attachments)return;
+      attachments.replaceChildren(...(draft.attachments || []).filter(attachment=>attachment.id!==draft.audioAttachmentId).map(attachment=>{
+        const chip=document.createElement('span');chip.className='pf-comment-attachment';const name=attachment.file_name || 'Attachment';chip.textContent=name;
+        const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label',`Remove ${name}`);remove.title=remove.getAttribute('aria-label');
+        remove.onclick=()=>{if(current.busy)return;draft.attachments=(draft.attachments || []).filter(item=>item!==attachment);paintAttachments();};
+        chip.append(remove);return chip;
+      }));
+    };
+    paintAttachments();
+    form.querySelector('[data-comment-file]')?.addEventListener('change',event=>options.act(async()=>{
+      await fetchPost(post,true);
+      for(const file of event.target.files || []){const result=await window.ChannelsAPI.feed.upload(orgId(),current.root.id,file);(draft.attachments ||= []).push(result.attachment);}
+    }));
+    form.addEventListener('submit',event=>{event.preventDefault();if(!input?._polishApi?.polishing && (String(draft.draft || '').trim() || draft.attachments?.length || draft.gif))options.act(options.submit);});
+    return {input,mentionApi};
+  }
   function bindFeedVoiceControls(rootEl,prefix,options){
     const buttons={audio:rootEl.querySelector(`[data-${prefix}-audio]`),dictate:rootEl.querySelector(`[data-${prefix}-dictate]`)};
     if(buttons.audio)buttons.audio.disabled=!!options.hasPendingAudio?.();
@@ -3561,7 +3661,7 @@
       ${body}
       <div class="pf-post-stats"><span>${reactions.length ? reactions.map(r=>`<span class="pf-reaction-count" title="${escapeHtml((r.users || []).map(user=>user.name).join(', ') || 'Someone')} reacted with ${escapeHtml(r.emoji)}">${escapeHtml(r.emoji)} ${r.count}</span>`).join('') : 'Be the first to react'}</span><button type="button" data-post-comments aria-expanded="${current.open}">${current.root?.reply_count > 0 ? commentParticipantsHtml(current.root) : ''}<span>${current.root?.reply_count || 0} ${current.root?.reply_count===1?'comment':'comments'}</span></button></div>
       <div class="pf-post-actions">${state.canReact?`<button type="button" data-post-like aria-pressed="${liked?.reacted || false}" ${current.busy?'disabled':''}><i class="${liked?.reacted?'fas':'far'} fa-thumbs-up"></i> Like</button><div class="pf-post-react"><button type="button" aria-label="More reactions"><i class="far fa-face-smile"></i><span>React</span></button><div>${['❤️','😂','🎉','😮','😢'].map(emoji=>`<button type="button" data-post-emoji="${emoji}" aria-label="React ${emoji}">${emoji}</button>`).join('')}</div></div>`:''}<button type="button" data-post-comments aria-expanded="${current.open}"><i class="far fa-comment"></i> Comments</button></div>
-      ${current.open?`<section class="pf-comments" aria-label="Comments"><div class="pf-comments-title"><strong>Comments</strong><span>${current.root?.reply_count || 0}</span></div><div data-comment-list></div>${state.canComment?`<form data-comment-form><div class="pf-comment-compose">${avatarHtml({name:firstText(state.users.find(user=>user.id===APP.userId)?.name,'You'),avatar:state.users.find(user=>user.id===APP.userId)?.profile_photo_url})}<div class="pf-comment-compose-body">${current.replyToName?`<div class="pf-comment-reply-target">Replying to ${escapeHtml(current.replyToName)} <button type="button" data-comment-cancel-reply aria-label="Cancel reply">×</button></div>`:''}<div class="pf-comment-input"><label class="pf-comment-label"><span class="sr-only">Write a comment</span><textarea rows="3" maxlength="250000" placeholder="Write a comment…">${escapeHtml(current.draft)}</textarea></label><div class="pf-comment-tools">${feedComposerToolsHtml('comment')}<span data-comment-attachments></span><button class="pf-comment-send" type="submit" aria-label="Post comment" title="Post comment" ${current.busy?'disabled':''}><i class="fas fa-paper-plane" aria-hidden="true"></i></button></div></div><div class="pf-emoji-picker" data-comment-emoji-picker hidden></div><div data-comment-dictation-mount></div><div data-comment-audio-mount></div></div></div></form>`:''}</section>`:''}</article>`;
+      ${current.open?`<section class="pf-comments" aria-label="Comments"><div class="pf-comments-title"><strong>Comments</strong><span>${current.root?.reply_count || 0}</span></div><div data-comment-list></div>${state.canComment?`<form data-comment-form><div class="pf-comment-compose">${avatarHtml({name:firstText(state.users.find(user=>user.id===APP.userId)?.name,'You'),avatar:state.users.find(user=>user.id===APP.userId)?.profile_photo_url})}<div class="pf-comment-compose-body">${current.replyToName?`<div class="pf-comment-reply-target">Replying to ${escapeHtml(current.replyToName)} <button type="button" data-comment-cancel-reply aria-label="Cancel reply">×</button></div>`:''}${feedCommentInputHtml('Write a comment',current.draft,`<button class="pf-comment-send" type="submit" aria-label="Post comment" title="Post comment" ${current.busy?'disabled':''}><i class="fas fa-paper-plane" aria-hidden="true"></i></button>`)}</div></div></form>`:''}</section>`:''}</article>`;
   }
   async function fetchPost(post,create=false){
     const current=postState(post.id);
@@ -3616,7 +3716,7 @@
       const current=postState(post.id);
       current.mentionApi?.destroy?.();current.mentionApi=null;
       const error=e=>showToast?.('Feed',e?.message || 'Unable to update this post.',false);
-      const rerender=()=>{if(!state.root?.contains(card))return;const replacement=document.createElement('div');replacement.innerHTML=feedPostHtml(post);const next=replacement.firstElementChild;card.replaceWith(next);bindFeedPosts(state.root,next);if(current.editingId)next.querySelector('.pf-comment-edit [contenteditable],.pf-comment-edit textarea')?.focus();else if(current.replyTo)next.querySelector('[data-comment-form] [data-comment-editor],[data-comment-form] textarea')?.focus();};
+      const rerender=()=>{if(!state.root?.contains(card))return;const replacement=document.createElement('div');replacement.innerHTML=feedPostHtml(post);const next=replacement.firstElementChild;card.replaceWith(next);bindFeedPosts(state.root,next);if(current.editing)next.querySelector('.pf-comment-edit [data-comment-editor],.pf-comment-edit textarea')?.focus();else if(current.replyTo)next.querySelector('[data-comment-form] [data-comment-editor],[data-comment-form] textarea')?.focus();};
       const act=async callback=>{if(current.busy)return;current.busy=true;try{await callback();}catch(e){error(e);}finally{current.busy=false;rerender();}};
       if(!current.loaded && !current.checking){
         current.checking=true;
@@ -3635,11 +3735,18 @@
         const row=document.createElement('article');row.className=`pf-comment${message.metadata?.feed_reply_to?' pf-comment-reply':''}`;
         row.innerHTML=`${avatarHtml(message.author || {name:'Someone'})}<div class="pf-comment-body"><div class="pf-comment-head"><strong>${escapeHtml(message.author?.name || 'Someone')}</strong>${message.edited_at?'<em>(edited)</em>':''}<time>${escapeHtml(activityTime(message.created_at))}</time></div><div data-comment-content></div><div class="pf-comment-actions"></div></div>`;
         const content=row.querySelector('[data-comment-content]');
-        if(current.editingId===message.id){
-          const edit=document.createElement('form');edit.className='pf-comment-edit';edit.innerHTML=`<textarea aria-label="Edit comment" maxlength="250000">${escapeHtml(current.editDraft ?? message.text)}</textarea><div><button type="submit">Save edit</button><button type="button">Cancel</button></div>`;
-          let editInput=edit.querySelector('textarea');const editWidgets=window.FirstMateChannels?.composerWidgets;if(editWidgets?.createEditor){const editor=editWidgets.createEditor('Edit comment');editor.value=current.editDraft ?? message.text;editInput.replaceWith(editor);editInput=editor;editor.before(editWidgets.formatBar(editor));}editInput.addEventListener('input',event=>{current.editDraft=event.target.value;});
-          edit.addEventListener('submit',event=>{event.preventDefault();const text=cleanText(current.editDraft).trim();if(text)act(async()=>{await window.ChannelsAPI.feed.edit(orgId(),message.id,text);current.editingId='';current.editDraft='';await fetchPost(post);});});
-          edit.querySelector('button[type="button"]').onclick=()=>{current.editingId='';current.editDraft='';rerender();};content.append(edit);
+        if(current.editing?.id===message.id){
+          const editing=current.editing,edit=document.createElement('form');edit.className='pf-comment-edit';
+          edit.innerHTML=feedCommentInputHtml('Edit comment',editing.draft,`<span class="pf-comment-edit-actions"><button type="button" data-comment-edit-cancel>Cancel</button><button type="submit" data-comment-edit-save ${current.busy?'disabled':''}>Save edit</button></span>`);
+          content.classList.add('pf-comment-editing');content.append(edit);
+          current.editMentionApi?.destroy?.();
+          current.editMentionApi=bindFeedCommentComposer(edit,editing,{post,current,error,act,identity:()=>post.id+':edit:'+message.id,isCurrent:()=>!!state.root?.contains(card) && current.editing===editing,
+            submit:async()=>{
+              const added=current.editMentionApi?.selectedMentions?.() || [],mentions=[...(message.mention_users || []),...added].filter((user,index,list)=>list.findIndex(other=>cleanText(other.id || other.user_id)===cleanText(user.id || user.user_id))===index);
+              await window.ChannelsAPI.feed.edit(orgId(),message.id,{text:String(editing.draft || '').trim(),...(added.length?{mention_users:mentions}:{}),attachment_ids:(editing.attachments || []).map(attachment=>attachment.id),metadata:{giphy:editing.gif || null,audio_note:editing.audioNote || null}});
+              if(current.editing===editing)current.editing=null;await fetchPost(post);
+            }}).mentionApi;
+          edit.querySelector('[data-comment-edit-cancel]').addEventListener('click',()=>{current.editing=null;rerender();});
         }else renderFeedCommentContent(message,content);
         const actions=row.querySelector('.pf-comment-actions');
         const button=(label,action)=>{const btn=document.createElement('button');btn.type='button';btn.textContent=label;btn.onclick=()=>act(action);actions.append(btn);};
@@ -3665,7 +3772,11 @@
         }
         if(state.canComment&&!message.deleted_at)button('Reply',async()=>{current.replyTo=message.id;current.replyToName=message.author?.name || 'Someone';});
         if(message.can_restore && (state.canComment || state.canManageFeed))button('Restore',async()=>{await window.ChannelsAPI.feed.restore(orgId(),message.id);await fetchPost(post);});
-        if(message.can_edit && state.canComment && current.editingId!==message.id)button('Edit',async()=>{current.editingId=message.id;current.editDraft=message.text;});
+        if(message.can_edit && state.canComment && current.editing?.id!==message.id)button('Edit',async()=>{
+          // The edit starts from everything the comment holds: its GIF, audio note and files (GP-543).
+          const attachments=[...(message.attachments || [])],audio=message.metadata?.audio_note ? attachments.find(attachment=>cleanText(attachment.content_type).startsWith('audio/')) : null;
+          current.editing={id:message.id,draft:message.text || '',attachments,gif:message.metadata?.giphy || null,audioNote:audio?message.metadata.audio_note:null,audioAttachmentId:audio?.id || ''};
+        });
         if(message.can_delete && (state.canComment || state.canManageFeed))button('Delete',async()=>{await window.ChannelsAPI.feed.remove(orgId(),message.id);await fetchPost(post);});
         return row;
       };
@@ -3673,7 +3784,7 @@
         if(!comments)return;
         const commentThreads=new Map();
         for(const message of current.replies){
-          const key=JSON.stringify([feedReplyKey(message),current.editingId===message.id]);
+          const key=JSON.stringify([feedReplyKey(message),current.editing?.id===message.id]);
           let cached=commentRows.get(message.id);
           if(!cached){const thread=document.createElement('div');thread.className='pf-comment-thread';cached={thread,row:null,key:''};commentRows.set(message.id,cached);}
           if(cached.key!==key){const row=commentRow(message);if(cached.row)cached.row.replaceWith(row);else cached.thread.prepend(row);cached.row=row;cached.key=key;}
@@ -3705,59 +3816,11 @@
         if(!current.replies.length&&current.checking)comments.textContent='Loading comments…';
       };
       paintComments();feedCardPainters.set(card,paintComments);current.drawnKey=postDrawnKey(current);
-      const form=card.querySelector('[data-comment-form]');let input=form?.querySelector('textarea');
-      const commentWidgets=window.FirstMateChannels?.composerWidgets;
-      if(input && commentWidgets?.createEditor){const editor=commentWidgets.createEditor('Write a comment…');editor.setAttribute('aria-label','Write a comment');editor.dataset.commentEditor='';editor.value=current.draft;input.replaceWith(editor);input=editor;const bar=commentWidgets.formatBar(editor);form.querySelector('.pf-comment-label').before(bar);}
-      commentWidgets?.moreActions?.(form?.querySelector('.pf-comment-tools'),[form?.querySelector('[data-comment-audio]')]);
-      if(input && window.FirstMateTags?.attachMentionTextarea){
-        const department=post.manual?.metadata?.feed_department_id || '';
-        const memberIds=()=>state.users.filter(user=>Object.prototype.hasOwnProperty.call(state.userDepartments,user.id) && (!department || (state.userDepartments[user.id] || []).includes(department))).map(user=>user.id);
-        current.mentionApi=window.FirstMateTags.attachMentionTextarea(input,{orgId:orgId(),source:'feed',memberIds});
-        input._mentionApi=current.mentionApi;
-        const mentionButton=window.FirstMateChannels?.composerWidgets?.mentionButton?.(input,form,{mount:form.querySelector('.pf-comment-tools'),onSelect:()=>{current.draft=input.value;},onError:error});
-        if(mentionButton){mentionButton.classList.add('fm-ch-icon-btn','pf-compose-tool');form.querySelector('[data-comment-attachments]')?.before(mentionButton);}
-      }
-      input?.addEventListener('input',()=>{current.draft=input.value;});
-      const polish=window.ChannelsAPI?.feed?.polish && commentWidgets?.polishButton?.(input,form?.querySelector('.pf-comment-tools'),{
-        lockRoot:form,identity:()=>post.id+':'+current.replyTo,isCurrent:()=>!!state.root?.contains(card) && current.open,
-        isBusy:()=>current.busy || input.dataset.voiceCapturing==='true',onError:error,
-        closeMenus:()=>feedEmojiClose?.(),
-        request:(draft,options)=>window.ChannelsAPI.feed.polish(orgId(),{...draft,kind:'comment',...(current.root?.id || post.manual?.id ? {post_id:current.root?.id || post.manual.id} : {refs:post.entries.slice(0,200).map(entryRef)}),...(current.replyTo ? {reply_to:current.replyTo} : {})},options)
-      });polish?.button.classList.add('pf-compose-tool');
-
+      const form=card.querySelector('[data-comment-form]');
       card.querySelector('[data-comment-cancel-reply]')?.addEventListener('click',()=>{current.replyTo='';current.replyToName='';rerender();});
-      card.querySelector('[data-comment-emoji-open]')?.addEventListener('click',event=>openFeedEmojiWidget(event.currentTarget,emoji=>{const start=input.selectionStart,end=input.selectionEnd;input.setRangeText(emoji,start,end,'end');current.draft=input.value;input.focus();}));
       const send=async(metadata={},text=current.draft,clientId)=>{const mentions=current.mentionApi?.selectedMentions?.() || [];await fetchPost(post,true);await window.ChannelsAPI.feed.comment(orgId(),current.root.id,{text,mention_users:mentions,parent_id:current.replyTo || undefined,client_msg_id:clientId || current.operationId || (current.operationId=globalThis.crypto?.randomUUID?.() || `feed_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`),attachment_ids:(current.attachments || []).map(a=>a.id),metadata:{...(current.audioNote?{audio_note:current.audioNote}:{}),...(current.gif?{giphy:current.gif}:{}),...metadata}});current.draft='';current.attachments=[];current.audioNote=null;current.gif=null;current.operationId='';current.replyTo='';current.replyToName='';await fetchPost(post);};
-      form?.addEventListener('submit',event=>{event.preventDefault();if(!input?._polishApi?.polishing && (current.draft.trim() || current.attachments?.length || current.gif))act(()=>send());});
-      const gifPreview=document.createElement('div');
-      form?.querySelector('.pf-comment-tools')?.before(gifPreview);
-      const paintGif=()=>{
-        const preview=window.FirstMateGifWidgets?.renderDraft(gifPreview,current.gif,()=>{if(current.busy)return;current.gif=null;paintGif();});preview?.classList.add('pf-composer-gif');
-      };
-      paintGif();
-      card.querySelector('[data-comment-gif]')?.addEventListener('click',event=>window.FirstMateChannels?.createGifPickerButton({anchor:event.currentTarget,orgId:orgId(),dialogTitle:'Choose a GIF',onSelect:selected=>{
-        if(current.busy)throw new Error('Please wait for the current comment to finish.');
-        current.gif=selected;paintGif();
-      },onError:error}).click());
-      const removeCommentAudio=()=>{if(current.audioNote){current.attachments=(current.attachments || []).filter(attachment=>attachment.id!==current.audioAttachmentId);current.audioNote=null;current.audioAttachmentId='';}const button=card.querySelector('[data-comment-audio]');if(button)button.disabled=false;};
-      mountFeedPreparedAudio(card.querySelector('[data-comment-audio-mount]'),current.attachments?.find(attachment=>attachment.id===current.audioAttachmentId),current.audioNote,removeCommentAudio);
-      bindFeedVoiceControls(card,'comment',{
-        beforeStart:()=>fetchPost(post,true),
-        upload:file=>window.ChannelsAPI.feed.upload(orgId(),current.root.id,file).then(result=>result.attachment),
-        onRemove:removeCommentAudio,
-        hasPendingAudio:()=>!!current.audioNote,
-        onPrepared:(mode,prepared)=>{
-          if(mode==='dictate'){current.draft=[current.draft,prepared.text].filter(Boolean).join(' ');input.value=current.draft;input.focus();}
-          else{current.attachments ||= [];current.attachments.push(prepared.attachment);current.audioAttachmentId=prepared.attachment.id;current.audioNote=prepared.metadata;}
-        },
-        onError:error
-      });
-      const attachments=card.querySelector('[data-comment-attachments]');
-      if(attachments)attachments.textContent=(current.attachments || []).filter(a=>a.id!==current.audioAttachmentId).map(a=>a.file_name).join(', ');
-      card.querySelector('[data-comment-file]')?.addEventListener('change',event=>act(async()=>{
-        await fetchPost(post,true);
-        for(const file of event.target.files || []){const result=await window.ChannelsAPI.feed.upload(orgId(),current.root.id,file);(current.attachments ||= []).push(result.attachment);}
-      }));
+      if(form)current.mentionApi=bindFeedCommentComposer(form,current,{post,current,error,act,replyTo:current.replyTo,submit:()=>send(),
+        identity:()=>post.id+':'+current.replyTo,isCurrent:()=>!!state.root?.contains(card) && current.open}).mentionApi;
     });
   }
   function dynamicHtml(options = {}){
@@ -4124,9 +4187,10 @@
       .sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
   }
   function visibleUnassigned(){
-    if (state.trashMode || !feedMediaShown() || !Array.isArray(state.unassigned)) return [];
+    if (state.trashMode || !Array.isArray(state.unassigned)) return [];
     const query = cleanText(state.query).toLowerCase();
     return state.unassigned
+      .filter(feedMediaItemShown)
       .filter((item) => feedEntryInScope({ kind:'media', media:item.departmentIds.length ? { ...item.photo, department_ids:item.departmentIds } : item.photo }))
       .filter((item) => !query || item.search.includes(query));
   }

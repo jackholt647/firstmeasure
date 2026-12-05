@@ -142,6 +142,60 @@ a stage with no children. This is how a cadence sits on a stage: its own work it
 ends the cadence and not the stage, and leaving the stage ends the cadence. It is a
 rule of roll-up in `recalculateWorkPlan`, not sequencing.
 
+### A stage set by hand
+
+Moving a project to a stage by hand (a card dragged on a board, the `move_stage` list
+action, the assistant) is `setManualPlanStage`. The stage then starts through the
+engine's own transitions (`moveWorkflowToStage` in `work/service.ts`), exactly as it
+does when the pipeline reaches it: its ready and start bindings run and its sequence
+timers count from the start. There is no second path and the move itself fires nothing.
+
+**The wait.** A move is shown at once (the plan's `manual_stage_override`) and the stage
+starts only if the project is still there after `stage_moves.settle_seconds` (default
+60). The pending start is one value on the plan, `manual_stage_override.start_due_at`:
+the next move replaces it and a move back to where the pipeline is drops it. So in, out
+and back in inside the wait starts the stage once, and a move undone in time starts
+nothing, the first step of a sequence included. The scheduler turns a due start into
+one event, `work.plan.manual_stage_due`, keyed by the move
+(`<plan>:manual_stage_due:<stage>:<set_at>`), and the engine starts the stage while it
+holds that event's claim (`startSettledManualStage`), so two schedulers or two people
+moving the same project start it once. With a wait of 0 the same event is handled at
+once. Starts run on the scheduler's tick (5 seconds), so the real wait is up to a tick
+longer.
+
+**What starting does.**
+
+- **Forward.** Every stage before the target that is not finished is skipped with its
+  open work (reason `manual_stage_move`), and recalculation opens the target. The stage
+  left stops: its work items are finished, so their timers are no longer candidates, and
+  its cadences end (`parent_finished`). Its completion bindings do not run; it was
+  skipped, not completed. A stage passed over was never ready or started, so none of its
+  automations run.
+- **Back.** The stages after the target wait again (blocked) and the target reopens, as
+  the engine's reopen does, with the work that was closed when it was left (skipped by a
+  move, or a cadence closed with its stage).
+- **Shown only.** A stage whose own work is all finished cannot be held open (roll-up
+  would finish it again), and the canceled column or a column kept from an older
+  template has no work item in the plan. Those moves keep the earlier behaviour: the
+  override shows the project there and nothing runs, until the workflow catches up
+  (`releaseCaughtUpManualStage`).
+
+**No repeat.** Work that had run before and comes back is marked `metadata.rerun_at`.
+Its timers count again from the new start, under a new key
+(`<node>:timer:<id>:<rerun_at>`; an unmarked work item's timers stay one shot). When a
+marked work item becomes ready, starts or reaches a timer, a binding or organization
+rule that already succeeded for that work item within `stage_moves.no_repeat_hours`
+(default 24) is not run again; one that never ran, or ran longer ago, runs. So a stage
+re-entered soon repeats nothing it sent, and after the window it sends again. This is
+the engine's once-only rule kept across a re-entry (`nodeBindingRanSince`), not
+sequencing.
+
+Moving to the stage the project is already in does nothing. `stage_moves` is in the
+work configuration (per branch, saved through the work configuration route):
+`start_automations` (default on; off, every move is shown only), `settle_seconds` and
+`no_repeat_hours`. Each move is recorded in project history (`scope`, `stage_moved`,
+with when it starts) and emits `work.plan.stage_manually_set`.
+
 ## Organization rules run several actions
 
 A rule keeps one trigger (`event` or `schedule.cron`) and conditions, and may

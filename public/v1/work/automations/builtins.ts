@@ -7,6 +7,7 @@ import { readDocument, upsertDocument, type JsonObject } from "../../platform/st
 import { updateProjectData } from "../../platform/project_document_mutation.js";
 import { registerWorkAutomation, type WorkAutomationContext } from "../registry.js";
 import { registerScopeCodeAutomation } from "./code.js";
+import { actionCatalogEntry } from "./catalog.js";
 import { listNodeRecords } from "../storage.js";
 
 let registered = false;
@@ -978,6 +979,16 @@ async function requestCustomerFeedback(context: WorkAutomationContext, input: Js
   });
 }
 
+async function requestFinishedFeedback(context: WorkAutomationContext, input: JsonObject) {
+  const resolved = asObject(await resolveValue(input, context));
+  const orgId = cleanText(context.event.organization_id);
+  if (!orgId) return { skipped: true, reason: "missing_organization" };
+  const { isCapabilityEnabled } = await import("../../platform/capabilities.js");
+  if (!(await isCapabilityEnabled(orgId, "feedback.review_requests").catch(() => false))) return { skipped: true, reason: "app_flag_disabled" };
+  const { requestFeedbackForFinishedWork } = await import("../../feedback/service.js");
+  return await requestFeedbackForFinishedWork(orgId, resolved, { trigger_event_id: cleanText(context.event.id) });
+}
+
 export function registerBuiltinWorkAutomations() {
   if (registered) return;
   registered = true;
@@ -1115,6 +1126,11 @@ export function registerBuiltinWorkAutomations() {
   registerWorkAutomation("completion.request.v1", requestCompletionSignoff, {
     description: "Issues the optional customer completion sign-off as a document, workflow, or hybrid portal experience.",
     input: { mode: "document | workflow | hybrid", deliver: "portal | email | none", params: "Completion date, work summary, warranty summary, and final payment.", tab: "Optional data-driven customer portal tab descriptor." }
+  });
+  registerWorkAutomation("feedback.requestFinished.v1", requestFinishedFeedback, {
+    inputSchema: actionCatalogEntry("feedback.requestFinished.v1")?.input_schema,
+    description: "Asks every customer whose work finished (or final payment came in, or crew closed out) within a window of days, and who has not been asked, for feedback. For a scheduled rule (a feedback schedule, GP-517).",
+    input: { after: "work_finished | final_payment | crew_closeout.", min_days: "Finished at least this many days ago.", max_days: "Finished at most this many days ago." }
   });
   registerWorkAutomation("feedback.requestReview.v1", requestCustomerFeedback, {
     description: "Creates and delivers the project's customer feedback invitation from any workflow or scope-set trigger. One request per project by default.",

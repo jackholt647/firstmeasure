@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 6, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 7, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -288,6 +288,16 @@ async function initializeSchema(db: SqlStore) {
   // Company-scoped event reads (listEventRecords, the stats cursor): the newest
   // events of a company, of one plan or of one node come off an index in
   // created_at order instead of reading and sorting all the company's events.
+  // The fair queue claim (claimEvents) on PostgreSQL. `work_events_turn_idx` holds only events that can still be
+  // claimed, by organization and then in the order they are processed: finding the next organization with work
+  // and that organization's next event are each one index probe, whatever any organization's backlog or history.
+  // Its predicate is the claim's own text (EVENTS_OPEN there). `work_events_inflight_idx` answers "is an event of
+  // this organization being processed" without reading its backlog.
+  if (db.isPostgres) {
+    (await db.exec(`CREATE INDEX IF NOT EXISTS work_events_turn_idx ON work_events(organization_id, created_at, event_sequence)
+      WHERE (status = 'pending' OR status = 'failed' OR status = 'processing') AND attempts < 5`));
+    (await db.exec("CREATE INDEX IF NOT EXISTS work_events_inflight_idx ON work_events(organization_id) WHERE status = 'processing'"));
+  }
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_org_created_idx ON work_events(organization_id, created_at DESC)"));
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_plan_idx ON work_events(organization_id, plan_id, created_at DESC) WHERE plan_id IS NOT NULL"));
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_node_idx ON work_events(organization_id, node_id, created_at DESC) WHERE node_id IS NOT NULL"));
@@ -714,26 +724,141 @@ export async function saveCronState(orgId: string, branchId: string, ruleId: str
   }, orgId));
 }
 
+/** Advisory lock class ("WKEV") for one organization's turn in the event queue; see claimEvents. */
+const EVENT_TURN_LOCK = 1464550742;
+/** Where this process is in the round of organizations; each call carries on from where the last one stopped. */
+let eventTurnCursor = "";
+
+/** The PostgreSQL statements of claimEvents (exported so a test can check their plans). */
+export function eventClaimStatements(maxAttempts = 5, typeCount?: number) {
+  // EVENTS_OPEN is the predicate of work_events_turn_idx word for word (the attempts limit is a literal so the
+  // planner can prove it; a limit above 5 still returns the right events, without the index).
+  const EVENTS_OPEN = `(status = 'pending' OR status = 'failed' OR status = 'processing') AND attempts < ${Math.max(0, Math.floor(Number(maxAttempts) || 0))}`;
+  const typeClause = typeCount === undefined ? "" : `AND w.type IN (${Array.from({ length: typeCount }, () => "?").join(",")})`;
+  return {
+    /** Is anything open at all? */
+    open: `SELECT 1 AS open FROM work_events WHERE ${EVENTS_OPEN} LIMIT 1`,
+    /**
+     * The next organizations with open events after the cursor, each one index probe further (a loose index
+     * scan), and this transaction's try-lock on each one's turn. Values: cursor, [bound, bound,] how many.
+     */
+    turns: (bounded: boolean) => `WITH RECURSIVE turn(org) AS (
+      (SELECT organization_id FROM work_events WHERE ${EVENTS_OPEN} AND organization_id > ? ${bounded ? "AND organization_id <= ?" : ""}
+        ORDER BY organization_id LIMIT 1)
+      UNION ALL
+      SELECT (SELECT organization_id FROM work_events WHERE ${EVENTS_OPEN} AND organization_id > turn.org ${bounded ? "AND organization_id <= ?" : ""}
+        ORDER BY organization_id LIMIT 1) FROM turn WHERE turn.org IS NOT NULL
+    )
+    SELECT org, pg_try_advisory_xact_lock(${EVENT_TURN_LOCK}, hashtext(org)) AS mine FROM turn WHERE org IS NOT NULL LIMIT ?`,
+    /**
+     * Each locked organization's oldest claimable event, unless one of its events is being processed. A separate
+     * statement from the locks on purpose: it must see what the previous holder of each lock committed.
+     * Values: lease owner, lease end, now, organizations (JSON array), now, now, [types,] now, how many.
+     */
+    claim: `UPDATE work_events SET status='processing', attempts=attempts+1, lease_owner=?, lease_until=?, updated_at=?
+    WHERE id IN (
+      SELECT head.id FROM json_array_elements_text(?::json) WITH ORDINALITY AS turn(org, ord)
+      CROSS JOIN LATERAL (
+        SELECT w.id FROM work_events w WHERE w.organization_id = turn.org AND ${EVENTS_OPEN} AND w.available_at <= ?
+          AND (w.status <> 'processing' OR w.lease_until < ?) ${typeClause}
+        ORDER BY w.created_at, w.event_sequence LIMIT 1) head
+      WHERE NOT EXISTS (SELECT 1 FROM work_events p WHERE p.organization_id = turn.org AND p.status = 'processing' AND p.lease_until >= ?)
+      ORDER BY turn.ord LIMIT ?)
+    RETURNING *`
+  };
+}
+
 export async function claimNextEvent(workerId: string, maxAttempts = 5, eventTypes?: readonly string[]) {
-  if(eventTypes && !eventTypes.length)return null;
+  return (await claimEvents(workerId, 1, maxAttempts, eventTypes))[0] ?? null;
+}
+
+/**
+ * Claims up to `limit` events for processing, under a 90 second lease the worker renews.
+ *
+ * What the engine is promised, and all it is promised: the events of one organization are handed out one at a
+ * time, oldest first (created_at, then insertion order). A second event of an organization is never handed out
+ * while one of its events is being processed. A failed event waiting to be retried, an event not yet available
+ * and an event out of attempts do not hold back the organization's later events, as before. A plan and a node
+ * belong to one organization, so their order follows.
+ *
+ * PostgreSQL: any number of workers, in any number of processes, claim at once. Nothing is shared between them
+ * but a try-lock per organization, held only while that organization's next event is chosen: a worker that
+ * finds an organization's lock taken skips it, as FOR UPDATE SKIP LOCKED would skip a row (the lock is on the
+ * organization and not the row because the row behind a locked one must not be taken). Organizations take
+ * turns: a call walks the organizations that have claimable events from where this process's last call stopped,
+ * one event each, so an organization with a hundred thousand events waiting gets one turn per round like any
+ * other. The walk and each organization's next event are index probes (work_events_turn_idx), so a claim costs
+ * the same with thirty organizations or thirty thousand, and with any backlog.
+ *
+ * A worker that dies leaves its event `processing` with a lease that lapses; the event is then the
+ * organization's oldest claimable one and is handed out again, counting another attempt, as before.
+ *
+ * SQLite (one process): the next event in arrival order, one per call.
+ */
+export async function claimEvents(workerId: string, limit: number, maxAttempts = 5, eventTypes?: readonly string[]): Promise<JsonObject[]> {
+  if (eventTypes && !eventTypes.length) return [];
   const db = getWorkDatabase();
   const now = nowIso();
   const leaseUntil = new Date(Date.now() + 90_000).toISOString();
   const token = `${workerId}:${randomUUID()}`;
+  const typeClause = eventTypes ? `AND type IN (${eventTypes.map(() => "?").join(",")})` : "";
+  if (!db.isPostgres) {
+    const claimed = await db.transaction(async () => {
+      const row = (await db.prepare(`SELECT * FROM work_events WHERE attempts < ? AND available_at <= ? AND
+        (status = 'pending' OR status = 'failed' OR (status = 'processing' AND lease_until < ?))
+        ${typeClause}
+        ORDER BY created_at ASC LIMIT 1`).get(maxAttempts, now, now, ...(eventTypes || [])));
+      if (!row) return null;
+      const event = eventFromRow(row);
+      (await db.prepare("UPDATE work_events SET status='processing', attempts=attempts+1, lease_owner=?, lease_until=?, updated_at=? WHERE id=?")
+        .run(token, leaseUntil, now, cleanText(event.id)));
+      return (await readEventRecord(cleanText(event.organization_id), cleanText(event.id)));
+    }, "@claim");
+    return claimed ? [claimed] : [];
+  }
+  const wanted = Math.max(1, Math.min(500, Math.floor(Number(limit) || 1)));
+  const { open, turns, claim } = eventClaimStatements(maxAttempts, eventTypes?.length);
+  // Nothing open at all (the usual case): one probe and no transaction.
+  if (!(await db.prepare(open).get())) return [];
+  const chunk = Math.max(16, Math.min(64, wanted * 2));
+  // A call stops after this many organizations had nothing to give (all waiting on a retry, or busy); the next
+  // call carries on from there.
+  const examineAtMost = Math.max(256, wanted * 8);
   return await db.transaction(async () => {
-    const row = (await db.prepare(`SELECT * FROM work_events WHERE attempts < ? AND available_at <= ? AND
-      (status = 'pending' OR status = 'failed' OR (status = 'processing' AND lease_until < ?))
-      ${eventTypes ? `AND type IN (${eventTypes.map(()=>'?').join(',')})` : ''}
-      ORDER BY created_at ASC LIMIT 1`).get(maxAttempts, now, now,...(eventTypes||[])));
-    if (!row) {
-      return null;
+    const claimed: JsonObject[] = [];
+    const start = eventTurnCursor;
+    let cursor = start;
+    let wrapped = false;
+    let examined = 0;
+    while (claimed.length < wanted && examined < examineAtMost) {
+      const rows = wrapped
+        ? await db.prepare(turns(true)).all(cursor, start, start, chunk)
+        : await db.prepare(turns(false)).all(cursor, chunk);
+      const orgs = rows.map((row) => String(row.org));
+      const mine = rows.filter((row) => row.mine === true).map((row) => String(row.org));
+      examined += orgs.length;
+      if (orgs.length) cursor = orgs[orgs.length - 1]!;
+      if (mine.length) {
+        const events = (await db.prepare(claim).all(token, leaseUntil, now, JSON.stringify(mine), now, now, ...(eventTypes || []), now, wanted - claimed.length))
+          .map(eventFromRow)
+          .sort((a, b) => mine.indexOf(cleanText(a.organization_id)) - mine.indexOf(cleanText(b.organization_id)));
+        claimed.push(...events);
+        if (claimed.length >= wanted) {
+          // A full hand: the organizations after the last one served have not had their turn; resume there.
+          if (events.length) cursor = cleanText(events[events.length - 1]!.organization_id);
+          break;
+        }
+      }
+      if (orgs.length < chunk) {
+        // The end of the organizations: go round to the start once, up to where this call began.
+        if (wrapped || start === "") break;
+        wrapped = true;
+        cursor = "";
+      }
     }
-    const event = eventFromRow(row);
-    (await db.prepare("UPDATE work_events SET status='processing', attempts=attempts+1, lease_owner=?, lease_until=?, updated_at=? WHERE id=?")
-      .run(token, leaseUntil, now, cleanText(event.id)));
-    return (await readEventRecord(cleanText(event.organization_id), cleanText(event.id)));
-  
-  }, "@claim");
+    eventTurnCursor = cursor;
+    return claimed;
+  }, `@claim:${token}`);
 }
 
 export async function renewEventLease(eventId: string, leaseOwner: string) {
@@ -830,6 +955,17 @@ export async function listAutomationRuns(orgId: string, options: JsonObject = {}
       const value = asObject(row);
       return slim ? value : { ...value, input: parseJson(value.input_json), output: parseJson(value.output_json) };
     });
+}
+
+// Active plans whose manual stage move has not started its stage yet (metadata.manual_stage_override.start_due_at).
+export async function plansAwaitingManualStageStart() {
+  return (await getWorkDatabase().prepare(`SELECT * FROM work_plans WHERE status = 'active' AND metadata_json LIKE '%"start_due_at"%'`).all()).map(planFromRow);
+}
+
+// Whether a binding already ran for a work item since a time: the no-repeat check for work that was re-entered.
+export async function nodeBindingRanSince(orgId: string, nodeId: string, bindingId: string, since: string) {
+  return !!(await getWorkDatabase().prepare(`SELECT 1 AS found FROM work_automation_executions x JOIN work_events e ON e.id = x.event_id
+    WHERE x.organization_id = ? AND e.node_id = ? AND x.binding_id = ? AND x.status = 'succeeded' AND x.created_at >= ? LIMIT 1`).get(orgId, nodeId, bindingId, since));
 }
 
 export async function dueNodeRecords(now = nowIso()) {

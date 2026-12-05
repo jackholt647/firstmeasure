@@ -207,7 +207,7 @@
     async function query(options = {}){
       const draft = state.draft; if (!draft) return;
       const ticket = ++state.sequence;
-      state.loading = true; renderLoading();
+      state.loading = true; state.quietLoading = !!options.quiet; if (!options.quiet) renderLoading();
       const definition = normalizedDefinition(draft.definition);
       const layout = definition.layout;
       try {
@@ -399,10 +399,13 @@
         content.innerHTML = `<div class="crm-empty"><h3>${esc(filtered ? L('nothing_matches', 'Nothing matches') : L('nothing_here', 'Nothing here yet'))}</h3><p>${esc(filtered ? L('nothing_matches_hint', 'Try removing a filter or clearing the search.') : L('nothing_here_hint', 'New records show up here as they arrive.'))}</p></div>`;
         renderBulkbar(); return;
       }
-      if (def.layout === 'board') content.innerHTML = boardHtml(result, def);
+      // A board already shown is patched (GP-528): cards keep their nodes, columns their scroll, a moved card flies.
+      const patch = window.PlatformUI?.patchChildren;
+      if (def.layout === 'board' && patch && content.querySelector(':scope > .crm-board')) patch(content, boardHtml(result, def), { key: (node) => node.dataset?.row ?? node.dataset?.col ?? null });
+      else if (def.layout === 'board') content.innerHTML = boardHtml(result, def);
       else if (def.layout === 'calendar') content.innerHTML = agendaHtml(result);
       else content.innerHTML = listHtml(result, def);
-      if (state.loading) renderLoading();
+      if (state.loading && !state.quietLoading) renderLoading();
       renderBulkbar();
       if (def.layout === 'board') { bindBoard(content); listActions()?.board(content); }
     }
@@ -464,7 +467,8 @@
       return `<table class="crm-table"><thead>${head}</thead><tbody>${body}</tbody></table>${more}`;
     }
 
-    // Board cards and columns are drawn like My Projects' stages board (GP-521, crm.css "Board").
+    // Board cards and columns are the shared stage board (GP-528, libraries/stage-board/stage-board.js, .fm-stage-*), the
+    // same look and the same drag and drop as My Projects' Stages; crm.css "Board" keeps only what is the CRM's own.
     function cardHtml(r, collection){
       const draggable = collection === 'opportunities';
       const title = collection === 'contacts' ? r.name : collection === 'follow_ups' || collection === 'appointments' ? (r.contact_name || r.title) : (r.contact_name || r.title);
@@ -483,7 +487,7 @@
         const days = inStage ? r.days_in_stage : r.age_days;
         if (days != null) foot = `<span class="crm-card-days" title="${esc(inStage ? L('days_in_stage_tip', 'In this stage since {date}', { date: fullDate(r.stage_entered_at) }) : L('age', 'Age'))}"><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(inStage ? L('days_in_stage', '{n}d in stage', { n: days }) : L('days_old', '{n}d old', { n: days }))}</span>`;
       }
-      return `<div class="crm-card" data-row="${esc(r.id)}" ${draggable ? 'draggable="true"' : ''} tabindex="0"><div class="crm-card-top"><div class="crm-card-title">${esc(title || L('untitled', 'Untitled'))}</div>${draggable ? `<span class="crm-card-handle" title="${esc(L('drag_to_move', 'Drag to another column'))}" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>` : ''}</div>${sub ? `<div class="crm-card-sub">${esc(sub)}</div>` : ''}${meta.length ? `<div class="crm-card-meta">${meta.join('')}</div>` : ''}${foot ? `<div class="crm-card-foot">${foot}<span>${esc(L('open', 'Open'))} <i class="fas fa-chevron-right" aria-hidden="true"></i></span></div>` : ''}</div>`;
+      return `<div class="crm-card fm-stage-card" data-row="${esc(r.id)}" ${draggable ? 'draggable="true"' : ''} tabindex="0"><div class="crm-card-top fm-stage-card-top"><div class="crm-card-title fm-stage-card-name">${esc(title || L('untitled', 'Untitled'))}</div>${draggable ? `<span class="crm-card-handle fm-stage-handle" title="${esc(L('drag_to_move', 'Drag to another column'))}" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>` : ''}</div>${sub ? `<div class="crm-card-sub">${esc(sub)}</div>` : ''}${meta.length ? `<div class="crm-card-meta">${meta.join('')}</div>` : ''}${foot ? `<div class="crm-card-foot fm-stage-card-foot">${foot}<span>${esc(L('open', 'Open'))} <i class="fas fa-chevron-right" aria-hidden="true"></i></span></div>` : ''}</div>`;
     }
     function boardHtml(result, def){
       const groupKey = def.group_by || defaultGroup(state.draft.collection);
@@ -501,7 +505,7 @@
         const rows = result.rows.filter((r) => value(r) === g.value);
         const label = g.value ? g.label : emptyGroupLabel(groupKey);
         const color = /^#[0-9a-f]{3,8}$/i.test(text(g.color)) ? g.color : '#667085';
-        return `<section class="crm-col" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(color)}"><header class="crm-col-head" ${movable ? `data-drop-label="${esc(L('drop_here', 'Drop to move here'))}"` : ''}><div class="crm-col-title-row"><div class="crm-col-title"><span class="crm-col-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span>${esc(label)}</span></div><span class="crm-col-count">${rows.length}</span></div>${g.value_cents ? `<div class="crm-col-sum"><b>${esc(money(g.value_cents))}</b></div>` : ''}</header><div class="crm-col-body">${rows.length ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') : `<div class="crm-col-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
+        return `<section class="crm-col fm-stage-col" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(color)}"><header class="crm-col-head fm-stage-head" ${movable ? `data-drop-label="${esc(L('drop_here', 'Drop to move here'))}"` : ''}><div class="crm-col-title-row fm-stage-title-row"><div class="crm-col-title fm-stage-title"><span class="crm-col-icon fm-stage-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span>${esc(label)}</span></div><span class="crm-col-count fm-stage-count">${rows.length}</span></div>${g.value_cents ? `<div class="crm-col-sum"><b>${esc(money(g.value_cents))}</b></div>` : ''}</header><div class="crm-col-body fm-stage-list">${rows.length ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') : `<div class="crm-col-empty fm-stage-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
       }).join('');
       return `<div class="crm-board">${cols}</div>`;
     }
@@ -515,37 +519,65 @@
     }
 
     // ---- Board drag and drop -------------------------------------------------------
+    // The shared stage board (libraries/stage-board/stage-board.js) drags the cards and takes the drops; binding again
+    // after a redraw only refreshes its options.
     function bindBoard(content){
-      let dragId = '';
-      content.querySelectorAll('.crm-card[draggable="true"]').forEach((card) => {
-        card.addEventListener('dragstart', (e) => { dragId = card.dataset.row; card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); });
-        card.addEventListener('dragend', () => { card.classList.remove('dragging'); content.querySelectorAll('.drop-target').forEach((c) => c.classList.remove('drop-target')); });
-      });
-      content.querySelectorAll('.crm-col').forEach((col) => {
-        col.addEventListener('dragover', (e) => { if (!dragId) return; e.preventDefault(); col.classList.add('drop-target'); });
-        col.addEventListener('dragleave', (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop-target'); });
-        col.addEventListener('drop', (e) => { e.preventDefault(); col.classList.remove('drop-target'); const id = dragId; dragId = ''; if (id) void moveCard(id, col.dataset.col); });
-      });
+      const board = window.FirstMateStageBoard; if (!board) return;
+      content.querySelectorAll('.crm-card[draggable="true"]').forEach((card) => board.bindCard(card, { payload: () => card.dataset.row, canStart: () => !state.moving }));
+      content.querySelectorAll('.crm-col').forEach((col) => board.bindColumn(col, {
+        accepts: (rowId) => !!rowId && state.draft?.collection === 'opportunities',
+        onDrop: (rowId) => { void moveCard(rowId, col.dataset.col); }
+      }));
     }
+    // A drop moves the card at once (the row changes here, the board is patched and the card flies into place), the
+    // server is told in the background, and only a refusal moves it back with a toast. Success says nothing.
     async function moveCard(rowId, groupValue){
       const row = arr(state.result?.rows).find((r) => r.id === rowId); if (!row) return;
       const def = normalizedDefinition(state.draft.definition), key = def.group_by || defaultGroup(state.draft.collection);
       if (text(row[key]) === text(groupValue)) return;
-      try {
-        if (key === 'stage_id') {
-          const [templateId, stageId] = text(groupValue).split(':');
-          if (!templateId) throw new Error(L('cannot_unscope', 'A lead cannot be moved back to having no scope.'));
-          if (!row.plan_id || row.scope_template_id !== templateId) {
-            const started = await window.PlatformAPI.scopes.startOnProject(orgId, row.project_id, templateId);
-            const planId = text(started?.plan?.id);
-            if (planId && stageId) await window.PlatformAPI.work.setManualStage(orgId, planId, stageId).catch(() => null);
-          } else await window.PlatformAPI.work.setManualStage(orgId, row.plan_id, stageId);
-        } else if (key.startsWith('cf.') && fieldByKey(key)?.type === 'user') {
-          await writeProjectField(row.project_id, key.slice(3), groupValue ? { subject_type:'organization_user', subject_id: groupValue } : null);
-        } else throw new Error(L('cannot_move', 'Cards on this board cannot be moved.'));
-        toast(L('moved', 'Moved'));
-      } catch (error) { toast(error?.message || L('move_failed', 'That card could not be moved.'), false); }
-      query();
+      const [templateId, stageId] = text(groupValue).split(':');
+      let refusal = '';
+      if (key === 'stage_id') { if (!templateId) refusal = L('cannot_unscope', 'A lead cannot be moved back to having no scope.'); }
+      else if (!(key.startsWith('cf.') && fieldByKey(key)?.type === 'user')) refusal = L('cannot_move', 'Cards on this board cannot be moved.');
+      if (refusal) { toast(refusal, false); return; }
+      const content = host.querySelector('.crm-content');
+      state.moving = true;
+      const moved = await window.FirstMateStageBoard?.move({
+        root: content, selector: '.crm-card[data-row]', idOf: (node) => node.dataset.row, id: rowId,
+        apply: () => moveRowLocally(row, key, groupValue),
+        render: () => renderView(),
+        commit: async () => {
+          if (key === 'stage_id') {
+            if (!row.plan_id || row.scope_template_id !== templateId) {
+              const started = await window.PlatformAPI.scopes.startOnProject(orgId, row.project_id, templateId);
+              const planId = text(started?.plan?.id);
+              if (planId && stageId) await window.PlatformAPI.work.setManualStage(orgId, planId, stageId).catch(() => null);
+            } else await window.PlatformAPI.work.setManualStage(orgId, row.plan_id, stageId);
+          } else await writeProjectField(row.project_id, key.slice(3), groupValue ? { subject_type:'organization_user', subject_id: groupValue } : null);
+        },
+        onError: (error) => toast(error?.message || L('move_failed', 'That card could not be moved.'), false)
+      });
+      state.moving = false;
+      // What the server now says (time in stage, sums, a filter the card no longer matches) is patched in, never redrawn.
+      if (moved) query({ quiet: true });
+    }
+    /** Moves a row to another group in the result shown, with the group sums; returns the undo. */
+    function moveRowLocally(row, key, groupValue){
+      const before = { value: row[key], scope: row.scope_template_id, days: row.days_in_stage, entered: row.stage_entered_at };
+      const groups = arr(state.result?.groups);
+      const groupOf = (value) => groups.find((g) => text(g.value) === text(value));
+      const from = groupOf(Array.isArray(row[key]) ? row[key][0] : row[key]), to = groupOf(groupValue);
+      const cents = Number(row.value_cents) || 0;
+      row[key] = groupValue;
+      if (key === 'stage_id') { row.scope_template_id = text(groupValue).split(':')[0]; row.days_in_stage = 0; row.stage_entered_at = new Date().toISOString(); }
+      if (cents && from) from.value_cents = (Number(from.value_cents) || 0) - cents;
+      if (cents && to) to.value_cents = (Number(to.value_cents) || 0) + cents;
+      return () => {
+        row[key] = before.value;
+        if (key === 'stage_id') { row.scope_template_id = before.scope; row.days_in_stage = before.days; row.stage_entered_at = before.entered; }
+        if (cents && from) from.value_cents = (Number(from.value_cents) || 0) + cents;
+        if (cents && to) to.value_cents = (Number(to.value_cents) || 0) - cents;
+      };
     }
     async function writeProjectField(projectId, path, value){
       const target = { scope:'project', organizationId: orgId, projectId };
@@ -1489,7 +1521,8 @@
     }
     let automationTarget = null;
     window.FirstMateCrmAutomations = Object.assign(window.FirstMateCrmAutomations || {}, {
-      open(target = {}){ automationTarget = { template_id: text(target.template_id), stage_id: text(target.stage_id) }; state.settingsTab = 'automations'; openPanel('settings'); }
+      // A stage may be named as the CRM rows name it ("<template id>:<stage id>") or by its own id.
+      open(target = {}){ const template = text(target.template_id), stage = text(target.stage_id); automationTarget = { template_id: template, stage_id: template && stage.startsWith(`${template}:`) ? stage.slice(template.length + 1) : stage }; state.settingsTab = 'automations'; openPanel('settings'); }
     });
     async function renderAutomations(body){
       try { await automationLibrary(); } catch (error) { body.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3></div>`; return; }
@@ -1502,7 +1535,7 @@
     }
     function mountAutomationActivity(record){
       const slot = host.querySelector('.crm-drawer [data-automation-slot]'); if (!slot || !record.project) return;
-      automationLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true }); }, () => {});
+      automationLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true, templateId: text(record.row?.scope_template_id), stageId: text(record.row?.stage_id) }); }, () => {});
     }
 
     /**

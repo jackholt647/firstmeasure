@@ -985,7 +985,9 @@ development tools audience gets a **flow selector** instead; everyone else launc
   visit or first New appointment) for the appointments setup, whose platform default is the agentic
   `flow:appointments_setup` (config `flow_launch_default/appointments.setup`; with no opener registered it opens over
   the page, style param `container: modal`), and `leads.setup` (GP-334: the CRM's first visit, or Automations') for
-  the new leads setup, whose platform default is the agentic `flow:leads_setup` (config `flow_launch_default/leads.setup`).
+  the new leads setup, whose platform default is the agentic `flow:leads_setup` (config `flow_launch_default/leads.setup`),
+  and `feedback.setup` (GP-517: adding the Feedback app, or its first visit) for the feedback setup, whose platform
+  default is the agentic `flow:feedback_setup` ([guided experiences](guided-experiences.md#feedback-setup)).
 - **Opening the pick**: `FirstMateFlowLaunch.registerOpener(pointId, (candidate, context) => boolean | Promise)` (returns
   an unregister; a page that may run before `launch.js` loads queues `(window.__fmFlowLaunchOpeners ||= []).push([pointId,
   fn])`) lets the app that owns a point open a pick its own way (true: opened; resolve once open, not when closed).

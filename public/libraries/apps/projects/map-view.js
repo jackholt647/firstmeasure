@@ -101,6 +101,13 @@
     .pm-camera{display:none}
     .pm-open{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:900 12px/1 inherit;cursor:pointer;white-space:nowrap;transition:transform .16s ease,box-shadow .16s ease}
     .pm-open:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(var(--primary-rgb,217,48,37),.28)}
+    /* GP-535: hovering a pin shows its name and address in a small tip; a click opens the full preview. */
+    .pm-tip{position:absolute;left:0;bottom:46px;max-width:240px;box-sizing:border-box;padding:6px 10px 7px;border-radius:9px;background:#fff;box-shadow:0 8px 22px rgba(15,23,42,.2),0 0 0 1px rgba(15,23,42,.06);transform:translateX(-50%);pointer-events:none;white-space:nowrap;animation:pm-tip-in .14s ease both}
+    .pm-tip::after{content:'';position:absolute;left:50%;bottom:-4px;width:8px;height:8px;margin-left:-4px;background:#fff;transform:rotate(45deg)}
+    .pm-tip-title{color:#18222d;font-size:12px;font-weight:1000;line-height:1.25;overflow:hidden;text-overflow:ellipsis}
+    .pm-tip-addr{margin-top:1px;color:#768293;font-size:11px;font-weight:850;line-height:1.25;overflow:hidden;text-overflow:ellipsis}
+    .pm-marker.is-selected .pm-tip,.pm-marker.is-clustered .pm-tip,.pm-marker.is-leaving .pm-tip{display:none}
+    @keyframes pm-tip-in{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translateX(-50%)}}
     @keyframes pm-pop{from{opacity:0;transform:translateY(8px) scale(.92)}to{opacity:1;transform:none}}
 
     .pm-controls{position:absolute;right:calc(12px + var(--fma-dock-inset-right,0px));transition:right .34s cubic-bezier(.22,1,.36,1);top:calc(var(--pm-top,0px) + 12px);z-index:3;display:flex;flex-direction:column;gap:8px}
@@ -229,6 +236,7 @@
     markers: new Map(),
     clusters: new Map(),
     previewEl: null,
+    tipEl: null,
     fitSignature: '',
     userMovedSinceFit: false,
     programmaticMove: 0,
@@ -328,8 +336,8 @@
     state.layer.setMap(state.map);
     state.map.addListener('click', () => select('', { pan:false }));
     const markMoved = () => { if (!state.programmaticMove && !state.cameraAnimating) state.userMovedSinceFit = true; };
-    state.map.addListener('dragstart', () => { cancelCamera(); markMoved(); });
-    state.map.addListener('zoom_changed', markMoved);
+    state.map.addListener('dragstart', () => { cancelCamera(); markMoved(); hideTip(); });
+    state.map.addListener('zoom_changed', () => { markMoved(); hideTip(); });
     syncMapTypeButton();
   }
 
@@ -840,10 +848,10 @@
       el.dataset.id = item.id;
       el.innerHTML = `<span class="pm-pulse" aria-hidden="true"></span><button type="button" class="pm-pin"></button>`;
       const pin = el.querySelector('.pm-pin');
-      pin.addEventListener('mouseenter', () => setHot(item.id, 'pin'));
-      pin.addEventListener('mouseleave', () => setHot('', 'pin'));
-      pin.addEventListener('focus', () => setHot(item.id, 'pin'));
-      pin.addEventListener('blur', () => setHot('', 'pin'));
+      pin.addEventListener('mouseenter', () => { setHot(item.id, 'pin'); showTip(item.id); });
+      pin.addEventListener('mouseleave', () => { setHot('', 'pin'); hideTip(); });
+      pin.addEventListener('focus', () => { setHot(item.id, 'pin'); if (pin.matches(':focus-visible')) showTip(item.id); });
+      pin.addEventListener('blur', () => { setHot('', 'pin'); hideTip(); });
       pin.addEventListener('click', (event) => { event.stopPropagation(); select(item.id, { pan:true, from:'pin' }); });
       entry = { el, item };
       state.markers.set(item.id, entry);
@@ -963,8 +971,21 @@
       state.root?.querySelector(`.pm-row[data-id="${CSS.escape(target)}"]`)?.classList.toggle('is-hot', target === id);
     }
     for (const cluster of state.clusters.values()) cluster.el.classList.toggle('is-hot', cluster.ids.includes(id) || cluster.ids.includes(state.selectedId));
-    if (id && from === 'pin') revealRow(id);
   }
+  // GP-535: hovering a pin no longer scrolls the list; it shows a tip with the name and address inside the marker,
+  // so it moves with it. Mouse only: a phone's tap opens the preview. One tip element, moved to the hovered pin.
+  function showTip(id){
+    const entry = state.markers.get(id);
+    if (!entry || id === state.selectedId || isSheet() || !window.matchMedia?.('(hover: hover)').matches) { hideTip(); return; }
+    const shown = displayLines(entry.item);
+    if (!shown.title && !shown.lines.length) { hideTip(); return; }
+    const tip = state.tipEl || (state.tipEl = document.createElement('div'));
+    tip.className = 'pm-tip';
+    tip.setAttribute('aria-hidden', 'true');
+    tip.innerHTML = `${shown.title ? `<div class="pm-tip-title">${escapeHtml(shown.title)}</div>` : ''}${shown.lines[0] ? `<div class="pm-tip-addr">${escapeHtml(shown.lines[0])}</div>` : ''}`;
+    if (tip.parentNode !== entry.el) entry.el.appendChild(tip);
+  }
+  function hideTip(){ state.tipEl?.remove(); }
   function revealRow(id){
     if (!state.trayOpen) return;
     const row = state.root?.querySelector(`.pm-row[data-id="${CSS.escape(id)}"]`);
@@ -992,6 +1013,7 @@
       state.markers.get(target)?.el.classList.toggle('is-selected', target === id);
       state.root?.querySelector(`.pm-row[data-id="${CSS.escape(target)}"]`)?.classList.toggle('is-selected', target === id);
     }
+    if (id) hideTip();
     renderPreview();
     if (!id) { layoutMarkers(); return; }
     const item = state.items.get(id);

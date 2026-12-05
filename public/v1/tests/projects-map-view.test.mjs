@@ -254,6 +254,13 @@ test('the map fills the content area under a floating header and frames pins bel
   assert.match(mapView, /@media \(max-width: 820px\)\{\s*\.pm-preview-foot \.pm-open\{width:34px;[^}]*\}\s*\.pm-open-label\{display:none\}/);
 });
 
+test('stages reach nearly to the bottom of the page: no empty pagination row, little padding (GP-537)', () => {
+  assert.match(viewer, /\.v-pagination:empty\{display:none\}/);
+  assert.match(viewer, /\.v-stages-board\{[^}]*padding:2px 2px 4px;/);
+  assert.match(viewer, /@media \(min-width: 821px\)\{\.main-panels:has\(>\.fm-tabpanel\.active\.v-stages-fit\)\{padding-bottom:8px\}\}/);
+  assert.match(viewer, /panelEl\.classList\.toggle\('v-stages-fit', viewMode === 'stages'\)/);
+});
+
 test('on a phone the content has no second title; the camera never shows on a desktop', () => {
   assert.match(viewer, /\.v-camera\{display:none\}/);
   const phone = viewer.slice(viewer.indexOf('PHONE CONTROL ROW'), viewer.indexOf('MAP, FULL-BLEED'));
