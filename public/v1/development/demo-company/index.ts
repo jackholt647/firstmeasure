@@ -7,7 +7,7 @@
  *
  * Everything is written through the domains' own writers, as the launching owner: the people generator
  * (roofing-people.ts), scope templates and intake routing, the equipment registry, the price book setup and catalog,
- * pay sheets, the appointment types (the appointment setup, answered), the document setup, the proposal delivery defaults, payment settings, default checklists and stats
+ * pay sheets, the appointment types (the appointment setup, answered), every app setup marked finished, the document setup, the proposal delivery defaults, payment settings, default checklists and stats
  * views, and the organization's time zone. It never turns on an app, capability or offer: what the organization has is the
  * launch's configuration (a test checks it). Texts and calls are set up only where the configuration has them. The merchant account and payments readiness are the payments demo's (demoPayments.ensureReady). Nothing is sent and nobody is invited.
  *
@@ -25,8 +25,9 @@ import { installDemoPaySheets } from './pay.js';
 import { DEMO_DEPARTMENT_IDS, DEMO_GROUPS, DEMO_SUBS, demoPeopleCompany } from './people.js';
 import { installDemoPricebook } from './pricebook.js';
 import { demoProfile, demoProfileTimezone, demoTrades, type DemoProfileId, type DemoTrade, type DemoTrades } from './profile.js';
-import { installDemoAppointments, installDemoChecklists, installDemoMoney, installDemoProfile, installDemoTimezone } from './settings.js';
+import { installDemoAppSetups, installDemoAppointments, installDemoChecklists, installDemoMoney, installDemoProfile, installDemoTimezone } from './settings.js';
 
+export { DEMO_APP_SETUPS, installDemoAppSetups } from './settings.js';
 export { DEMO_STAGES, DEMO_BOARD_ID, DEMO_LOST_COLUMN, DEMO_PRODUCTION_BOARDS, type DemoStageKey } from './board.js';
 export { DEMO_PROFILES, DEMO_TRADES, DEFAULT_DEMO_PROFILE, demoProfileTimezone, demoTrades, type DemoTrade, type DemoTrades, type DemoProfileId } from './profile.js';
 
@@ -84,6 +85,7 @@ export async function demoCompany(ctx: PlatformAuthContext, input: DemoCompanyIn
   await installDemoMoney(ctx);
   await installDemoChecklists(ctx, Object.values(board.productionBoards));
   await installDemoAppointments(ctx, trades);
+  await installDemoAppSetups(ctx.orgId, ctx.userId);
   const dashboards = await installDemoDashboards(ctx.orgId, ctx.userId);
   return {
     profile, trades, timeZone, ownerId: ctx.userId,

@@ -529,6 +529,8 @@ export async function resumeCopy(instanceId: string, options: { resumed?: boolea
     const organization = await readLaunchBranding(instanceId) || (Object.keys(saved).length ? launchOrganization({ name: String(record.org_name), colors: saved.colors,
       logo: logo.data_base64 ? { filename: logo.filename, content_type: logo.content_type, data_base64: logo.data_base64 } : null }) : null);
     const branding = organization ? await applyBranding(orgId, organization) : {};
+    // A copy of a master made before every app setup was finished: finished now, so nobody in it sees a Setup pill.
+    await (await import("../development/demo-company/index.js")).installDemoAppSetups(orgId, "signup_suite_copy").catch((error) => console.warn("Signup Suite copy: app setups not marked finished", instanceId, error));
     const latest = await sandboxStore.readTestOrg(instanceId);
     // Deleted while it ran: what it wrote belongs to nobody.
     if (!latest) { await deleteOrganizationData(orgId).catch(() => null); await forgetLaunchBranding(instanceId); return "failed"; }

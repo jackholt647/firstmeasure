@@ -52,6 +52,36 @@ export async function installDemoAppointments(ctx: PlatformAuthContext, trades: 
   }) });
 }
 
+/**
+ * The app setups an organization finishes once (public/libraries/app-setup-workflows, kept in the branch module
+ * `app_setup_workflows`): while one an app is under is not complete, every person with that app sees a "Setup" pill on
+ * it, the crew's Today, Receipts and Schedule under the Crew field app among them. These are the required ones that
+ * keep their own record (Messaging, Money and Feedback are read from their real state instead); a test checks the list
+ * against the browser's inventory.
+ */
+export const DEMO_APP_SETUPS = ['apps.crew', 'apps.payroll', 'apps.sales', 'calls.app', 'platform.lead_import', 'settings.live_chat'] as const;
+const APP_SETUP_MODULE = 'app_setup_workflows';
+
+/**
+ * Marks each of those setups complete, as if the owner had finished it with its defaults, for every app whether or not
+ * it is on today, so nobody in a launched company has anything left to set up. Only the record is written: what the
+ * company has is its configuration's. A record already complete is left as it is. Run by the demo company and again
+ * when a Signup Suite copy finishes (a copy of a master made before this). Returns the setups it completed.
+ */
+export async function installDemoAppSetups(orgId: string, userId: string, branchId = 'default') {
+  const { readBranchModule, saveBranchModule } = await import('../../platform/storage.js');
+  const current = await readBranchModule(orgId, branchId, APP_SETUP_MODULE).catch(() => null);
+  const data = object(current?.data), workflows = object(data.workflows);
+  const at = new Date().toISOString();
+  const completed = DEMO_APP_SETUPS.filter((key) => text(object(workflows[key]).status) !== 'complete');
+  if (!completed.length) return [];
+  const next = { ...workflows };
+  for (const key of completed) next[key] = { ...object(workflows[key]), status: 'complete', values: object(object(workflows[key]).values), visited_steps: [], active_step: '',
+    started_at: text(object(workflows[key]).started_at) || at, updated_at: at, completed_at: at, completed_by: userId, source: 'demo_company' };
+  await saveBranchModule(orgId, branchId, APP_SETUP_MODULE, { data: { ...data, schema_version: 1, workflows: next }, expected_revision: Number(current?.revision || 0) }, { replace: true });
+  return completed;
+}
+
 /** Invoices due in 10 days. Residential re-roofing is not taxed to the customer here (the contractor pays tax on materials), so sales tax is off with the state rate ready. */
 export const DEMO_PAYMENT_SETTINGS = { sales_tax_enabled: false, default_sales_tax_percent: 6.25, default_due_days: 10, surcharge_enabled: false };
 

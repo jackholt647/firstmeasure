@@ -95,6 +95,11 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     assert.equal(launched.setup, "complete");
     assert.equal(launched.org_name, "Copy Roofing");
     const copyOrg = String(launched.testOrg.org_id);
+    // A copy of a master made before the demo company finished every app setup has them finished when it is made.
+    const { readBranchModule } = await import("../platform/storage.js");
+    const { DEMO_APP_SETUPS } = await import("../development/demo-company/index.js");
+    const workflows = (await readBranchModule(copyOrg, "default", "app_setup_workflows")).data.workflows as Record<string, { status: string }>;
+    for (const key of DEMO_APP_SETUPS) assert.equal(workflows[key]?.status, "complete", `${key} is set up in the copy`);
     assert.notEqual(copyOrg, builtOrg);
     assert.equal(launched.authContext?.orgId, copyOrg, "the owner signs in to the copy");
     assert.equal((await storage.readOrganization(copyOrg) as Record<string, unknown>).name, "Copy Roofing");
