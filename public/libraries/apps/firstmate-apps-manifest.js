@@ -72,7 +72,7 @@
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261019-people-gaps-v1'),
-    versionedBundle('crew/app.js', '20261205-gp564')
+    versionedBundle('crew/app.js', '20261205-gp569')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -729,6 +729,8 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_overview',
+      // Fills the app area: no grey portal inset; the crew shell's own padding is all the space (GP-569).
+      fullBleed: true,
       order: 10,
       defaultHome: true,
       params: { mode: 'crew', assignedOnly: true },
@@ -756,6 +758,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_receipts',
+      fullBleed: true,
       order: 30,
       params: { mode: 'crew' },
       bundles: crewBundles
