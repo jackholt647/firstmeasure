@@ -73,8 +73,8 @@ definition must be the same, and each tab must open and show the same thing.
 
 stats-api, doc-agent, training-api, doc-editor, visual-editor, the presentation editor (2 files), the workflow
 editor, `apps/documents/project.js` and `studio.js`, and the apps invoices, stats, training, training studio,
-equipment and web editor, and the Timesheets journey map (`apps/payroll/journey-map.js`, loaded with the Payroll
-bundle; it adds itself to Timesheets through the extension hook). Eight manifest entries got plain initial values
+equipment and web editor, and the Timesheets journey map (`apps/payroll/journey-map.js`, loaded with the Payroll or
+Timesheets bundle; it adds itself to Timesheets through the extension hook). Eight manifest entries got plain initial values
 (`visible`, `fullBleed`, `order`, `tabId`, the Documents project tab's `panelHtml`) so their tabs list before
 their code loads.
 

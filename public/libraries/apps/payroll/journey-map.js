@@ -1415,4 +1415,6 @@
   }
   extendTimesheets();
   if (!extended) document.addEventListener('DOMContentLoaded', extendTimesheets, { once:true });
+  // The switch is read from the organization's capabilities, which load after the page: redraw an open Timesheets.
+  window.addEventListener('fm:capabilities:updated', () => { try { window.FirstMatePayrollTimesheets?.refresh?.(); } catch (_) {} });
 })();

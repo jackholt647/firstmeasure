@@ -133,3 +133,67 @@ export async function rejectPayrollTimesheet(orgId: string, shiftId: string, inp
     manager_note: cleanText(input.manager_note)
   }, actorUserId));
 }
+
+const HOURLY = "hourly";
+const inDays = (value: unknown, from: string, through: string) => {
+  const day = cleanText(value).slice(0, 10);
+  return !!day && (!from || day >= from) && (!through || day <= through);
+};
+
+/**
+ * What people's hours are worth, for the Timesheets screen (docs/architecture/timesheets.md). It works nothing out:
+ * the amounts are the hourly earnings each person's pay rules posted to the ledger at the last earnings refresh
+ * (`hourly_time_clock` adds up approved shifts by the week), and whatever a rule could not work out is listed as
+ * unresolved, never as zero.
+ *
+ * Per person:
+ * - `earned_cents`: hourly earnings for days in `from`..`through` (a weekly rule's earning is dated the week's last day);
+ * - `owed_cents`: hourly earnings not paid yet, whenever earned: open in the ledger, or in a pay run not paid;
+ * - `paid_cents` and `last_paid_on`: what was paid for hours, by pay runs or recorded as paid outside one;
+ * - `unresolved`: hourly rules that could not be worked out for them, with the reason ("Set this payee's hourly rate.");
+ * - `worked_out`: whether any hourly rule has been worked out for them at all. False means nothing prices their hours
+ *   (no hourly pay set up, or no refresh since), which the screen says rather than showing $0.
+ */
+export async function timesheetPay(orgId: string, options: { from?: string; through?: string; user_ids: string[] }) {
+  const from = cleanText(options.from), through = cleanText(options.through);
+  const userIds = [...new Set(options.user_ids.map(cleanText).filter(Boolean))].slice(0, 100);
+  if (!userIds.length) return { people: [], count: 0, from, through };
+  const { payrollEarnings } = await import("./earnings.js");
+  const { listPayRules } = await import("./pay-rules.js");
+  const { listPayUnits, listUnresolvedPay } = await import("./pay-refresh.js");
+  const rules = await listPayRules(orgId).catch(() => []);
+  const hourlyRules = new Set(rules.filter((rule) => rule.versions.some((version) => cleanText(asObject(version.definition).kind) === HOURLY)).map((rule) => rule.id));
+  const ruleNames = new Map(rules.map((rule) => [rule.id, rule.name]));
+  const payees = userIds.map((id) => ({ type: "organization_user" as const, id }));
+  const report = await payrollEarnings(orgId, payees, { include_projected: false, entry_limit: 5000, payment_limit: 500 });
+  const unresolved = (await listUnresolvedPay(orgId).catch(() => [])).filter((item) => item.payee.type === "organization_user" && hourlyRules.has(item.rule_id));
+  const people = await Promise.all(payees.map(async (payee) => {
+    const earnings = asObject(report.earnings.find((row) => cleanText(asObject(row.subject).id) === payee.id));
+    const entries = (Array.isArray(earnings.entries) ? earnings.entries : []).map(asObject).filter((entry) => cleanText(entry.kind) === HOURLY && cleanText(entry.state) === "accrued");
+    const earned = entries.filter((entry) => !asObject(entry.off_cycle_payment).paid_on && inDays(entry.worked_at, from, through));
+    const open = entries.reduce((sum, entry) => sum + Number(entry.remaining_cents || 0), 0);
+    let inPayRuns = 0, paidByRuns = 0, lastPaid = "";
+    for (const payment of (Array.isArray(earnings.payments) ? earnings.payments : []).map(asObject)) {
+      const hourly = (Array.isArray(payment.allocations) ? payment.allocations : []).map(asObject).filter((allocation) => cleanText(allocation.kind) === HOURLY).reduce((sum, allocation) => sum + Number(allocation.amount_cents || 0), 0);
+      if (!hourly) continue;
+      if (cleanText(payment.status) === "paid") { paidByRuns += hourly; lastPaid = [lastPaid, cleanText(payment.pay_date)].sort().pop() || ""; }
+      else inPayRuns += hourly;
+    }
+    const outside = entries.filter((entry) => asObject(entry.off_cycle_payment).paid_on);
+    for (const entry of outside) lastPaid = [lastPaid, cleanText(asObject(entry.off_cycle_payment).paid_on)].sort().pop() || "";
+    const units = await listPayUnits(orgId, payee).catch(() => []);
+    const mine = unresolved.filter((item) => item.payee.id === payee.id);
+    return {
+      user_id: payee.id,
+      currency: cleanText(earnings.currency || "USD"),
+      earned_cents: earned.reduce((sum, entry) => sum + Number(entry.amount_cents || 0), 0),
+      owed_cents: Math.max(0, open + inPayRuns),
+      in_pay_runs_cents: inPayRuns,
+      paid_cents: paidByRuns + outside.reduce((sum, entry) => sum - Number(entry.amount_cents || 0), 0),
+      last_paid_on: lastPaid,
+      worked_out: units.some((unit) => hourlyRules.has(unit.rule_id)),
+      unresolved: mine.map((item) => ({ rule_id: item.rule_id, rule_name: cleanText(ruleNames.get(item.rule_id)) || item.rule_id, reason: item.reason, earned_at: item.earned_at }))
+    };
+  }));
+  return { people, count: people.length, from, through };
+}

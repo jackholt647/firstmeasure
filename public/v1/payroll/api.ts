@@ -5,6 +5,7 @@ import { appOptionEnabled, requirePlatformAuth } from "../platform/auth.js";
 import { badRequest, forbidden, PlatformError } from "../platform/errors.js";
 import { hydratedWorkforceUser } from "../workforce/service.js";
 import { registerPayrollAutomations } from "./automations.js";
+import { PAY_CAPABILITY, TIMESHEETS_CAPABILITY } from "./capability-gates.js";
 import {
   payrollBatchActionSchema,
   payrollBatchCreateSchema,
@@ -98,6 +99,15 @@ async function requirePayrollMutation(request: FastifyRequest, orgId: string) {
   return await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_payroll|manage_company_settings", capability: "apps.payroll" });
 }
 
+/** Timesheets and pay have switches of their own besides Payroll's (capability-gates.ts). */
+async function requireManagerRead(request: FastifyRequest, orgId: string, capability: string) {
+  return await requirePlatformAuth(request, { orgId, permission: "manage_payroll|manage_company_settings", capability });
+}
+
+async function requireManagerMutation(request: FastifyRequest, orgId: string, capability: string) {
+  return await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_payroll|manage_company_settings", capability });
+}
+
 function expectedRevision(request: FastifyRequest) {
   const revision = Number(asObject(request.query).expected_revision || 0);
   if (!Number.isInteger(revision) || revision <= 0) throw badRequest("expected_revision_required", "A positive expected_revision query parameter is required.");
@@ -173,7 +183,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/timesheets", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const context = await requirePayrollRead(request, orgId);
+    const context = await requireManagerRead(request, orgId, TIMESHEETS_CAPABILITY);
     const query = queryObject(request), scope = payeeScope(context, query);
     const result = await listPayrollTimesheets(orgId, query);
     const timesheets = result.timesheets.filter((row) => scope.visible({ type: "organization_user", id: row.user_id }));
@@ -206,7 +216,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
   // Payments made outside a pay run; the next run that pays the payee takes them off (off-cycle.ts).
   app.get("/organizations/:orgId/off-cycle-payments", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const context = await requirePayrollRead(request, orgId);
+    const context = await requireManagerRead(request, orgId, PAY_CAPABILITY);
     const query = queryObject(request), scope = payeeScope(context, query);
     const payments = (await listOffCyclePayments(orgId, { payee_type: cleanText(query.payee_type), payee_id: cleanText(query.payee_id) })).filter((row) => scope.visible(row.payee));
     return { ok: true, payments };
@@ -214,7 +224,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/off-cycle-payments", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const context = await requirePayrollMutation(request, orgId);
+    const context = await requireManagerMutation(request, orgId, PAY_CAPABILITY);
     const input = offCyclePaymentInputSchema.parse(request.body ?? {});
     assertPayeeManageable(payeeScope(context), input.payee);
     const payment = await recordOffCyclePayment(orgId, input, { userId: context.userId, name: cleanText(asObject(context.user).name || asObject(context.user).email) });
@@ -224,7 +234,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.delete("/organizations/:orgId/off-cycle-payments/:entryId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const context = await requirePayrollMutation(request, orgId);
+    const context = await requireManagerMutation(request, orgId, PAY_CAPABILITY);
     const entryId = getParam(request.params, "entryId");
     assertPayeeManageable(payeeScope(context), (await readOffCyclePayment(orgId, entryId)).payee);
     return { ok: true, payment: await removeOffCyclePayment(orgId, entryId, { userId: context.userId, name: cleanText(asObject(context.user).name || asObject(context.user).email) }) };
@@ -232,7 +242,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.patch("/organizations/:orgId/timesheets/:shiftId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const context = await requirePayrollMutation(request, orgId);
+    const context = await requireManagerMutation(request, orgId, TIMESHEETS_CAPABILITY);
     await assertShiftManageable(context, getParam(request.params, "shiftId"));
     const timesheet = await correctPayrollTimesheet(
       orgId,
@@ -245,7 +255,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/timesheets/:shiftId/approve", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const context = await requirePayrollMutation(request, orgId);
+    const context = await requireManagerMutation(request, orgId, TIMESHEETS_CAPABILITY);
     await assertShiftManageable(context, getParam(request.params, "shiftId"));
     const timesheet = await approvePayrollTimesheet(
       orgId,
@@ -258,7 +268,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/timesheets/:shiftId/reject", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const context = await requirePayrollMutation(request, orgId);
+    const context = await requireManagerMutation(request, orgId, TIMESHEETS_CAPABILITY);
     await assertShiftManageable(context, getParam(request.params, "shiftId"));
     const timesheet = await rejectPayrollTimesheet(
       orgId,
@@ -271,7 +281,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/earnings/payees/:payeeType/:payeeId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollRead(request, orgId);
+    await requireManagerRead(request, orgId, PAY_CAPABILITY);
     const payee = payrollPayeeRefSchema.parse({
       type: getParam(request.params, "payeeType"),
       id: getParam(request.params, "payeeId")
@@ -282,7 +292,7 @@ export const registerPayrollApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/earnings", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePayrollRead(request, orgId);
+    await requireManagerRead(request, orgId, PAY_CAPABILITY);
     const query = queryObject(request);
     const payees = earningsPayeesFromQuery(query);
     if (!payees.length) throw badRequest("payroll_payee_required", "Provide at least one payee or payee_id query parameter.");

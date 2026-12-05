@@ -87,6 +87,8 @@
     legacy_access:() => !flag('platform', 'expanded_access'),
     groups_app:() => flag('apps', 'crew'),
     payroll_app:() => flag('apps', 'payroll'),
+    // Pay rules and compensation are Payroll's, or Timesheets' Pay for hours (v1/payroll/capability-gates.ts).
+    pay_engine:() => flag('apps', 'payroll') || flag('timesheets', 'hours_pay'),
     custom_fields:() => flag('platform', 'custom_fields'),
     /* Pay sheets (pay-sheets-editor.js): the Materials switch the /v1/materials pay sheet routes check, and project access for trying one on a project. */
     materials_app:() => flag('platform', 'materials'),
@@ -143,7 +145,7 @@
     'users.departments':{ all:WORKFORCE, any:['manage_company_settings', 'manage_company_users'], server:'PATCH /v1/workforce/organizations/:org/departments/assignments' },
     'roles.view':{ all:WORKFORCE, any:ADMIN, server:'GET /v1/workforce/organizations/:org/access/catalog' },
     'roles.edit':{ all:WORKFORCE, any:ADMIN, server:'POST|PATCH|DELETE /v1/workforce/organizations/:org/access/roles' },
-    'compensation':{ all:['expanded_access', 'payroll_app'], any:['manage_payroll', 'manage_company_settings'], server:'/v1/payroll pay setups and defaults (PayrollAPI.pay)' },
+    'compensation':{ all:['expanded_access', 'pay_engine'], any:['manage_payroll', 'manage_company_settings'], server:'/v1/payroll pay setups and defaults (PayrollAPI.pay)' },
     /* Pay sheets: compensation records, read and written with company settings access (docs/architecture/pay-sheets.md). */
     'pay_sheets':{ all:['materials_app', 'manage_company_settings'], server:'GET /v1/materials/organizations/:org/pay-sheets, .../pay-sheets/kinds-of-work, .../pay-sheets/overview' },
     'pay_sheets.edit':{ all:['materials_app', 'manage_company_settings'], server:'POST|PATCH|DELETE /v1/materials/organizations/:org/pay-sheets (pay-sheets.sheet.save, pay-sheets.sheet.archive)' },

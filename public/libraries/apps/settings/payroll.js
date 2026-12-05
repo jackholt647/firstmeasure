@@ -5,6 +5,9 @@
   // their labels) and filled in when the vocabulary loads. Until then only the catch-all is offered.
   let EARNING_KINDS = [['*', 'All earnings']];
   let PAY_RULE_KINDS = [];
+  // What every kind is called, offered or not: a kind switched off (commission, piece rate) is no longer offered, but a
+  // rule or schedule choice that already uses it is still shown by its name and kept as it is.
+  let EARNING_KIND_LABELS = {};
   let PAY_PERIODS = [];
   let PARAMETER_TYPES = [];
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -34,6 +37,7 @@
     if (!vocabulary || typeof vocabulary !== 'object') return;
     const labels = vocabulary.labels && typeof vocabulary.labels === 'object' ? vocabulary.labels : {};
     const named = (ids, group) => (Array.isArray(ids) ? ids : []).map((id) => [String(id), String(labels[group]?.[id] || humanized(id))]);
+    if (labels.earning_kinds && typeof labels.earning_kinds === 'object') EARNING_KIND_LABELS = { ...labels.earning_kinds };
     if (Array.isArray(vocabulary.schedule_earning_kinds)) EARNING_KINDS = named(vocabulary.schedule_earning_kinds, 'earning_kinds');
     if (Array.isArray(vocabulary.earning_kinds)) PAY_RULE_KINDS = named(vocabulary.earning_kinds, 'earning_kinds');
     if (Array.isArray(vocabulary.periods)) PAY_PERIODS = named(vocabulary.periods, 'periods');
@@ -114,7 +118,9 @@
       vocabulary:() => call((api) => typeof api.pay.vocabulary === 'function' ? api.pay.vocabulary(orgId) : null).catch(() => null),
       // Whether pay runs need approval (payroll.configuration settings, payroll.settings.save).
       settings:() => call((api) => api.published.read(orgId, 'configuration').then((value) => value?.settings || null)).catch(() => null),
-      saveSettings:(payload) => call((api) => api.published.invoke(orgId, 'payroll.settings.save', payload))
+      saveSettings:(payload) => call((api) => api.published.invoke(orgId, 'payroll.settings.save', payload)),
+      // Commission and piece-rate pay are organization switches (payroll.payKinds.set, run as the person).
+      setPayKinds:(payload) => call((api) => api.published.invoke(orgId, 'payroll.payKinds.set', payload))
     };
   }
 
@@ -127,7 +133,7 @@
       .pycfg{max-width:1380px;margin:0 auto}.pycfg-head{padding:2px 0 16px;border-bottom:1px solid #eaecf0;margin-bottom:16px;align-items:center}.pycfg-head h3{font-size:20px}.pycfg-head p{max-width:640px}.pycfg-schedule-bar{display:grid;gap:9px;margin-bottom:14px}.pycfg-schedule-bar-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.pycfg-schedule-bar-head strong{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#475467}.pycfg-schedule-scroll{display:flex;gap:8px;overflow-x:auto;padding:1px 1px 4px;scrollbar-width:thin}.pycfg-schedule-choice{appearance:none;display:grid;grid-template-columns:32px minmax(130px,1fr) auto;align-items:center;gap:9px;min-width:225px;max-width:310px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:9px 10px;color:#344054;text-align:left;cursor:pointer}.pycfg-schedule-choice:hover{border-color:#b9c0cc;background:#fcfcfd}.pycfg-schedule-choice.active{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.08)}.pycfg-schedule-choice.archived{opacity:.68}.pycfg-schedule-choice>i{width:32px;height:32px;border-radius:8px;background:#f2f4f7;display:grid;place-items:center}.pycfg-schedule-choice.active>i{background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025))}.pycfg-schedule-choice span{min-width:0}.pycfg-schedule-choice strong,.pycfg-schedule-choice small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pycfg-schedule-choice strong{font-size:11px}.pycfg-schedule-choice small{font-size:9px;color:#667085;margin-top:3px}.pycfg-add-schedule{flex:0 0 auto;min-width:120px}.pycfg-workspace{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(380px,.92fr);gap:14px;align-items:start}.pycfg-panel{border:1px solid #e4e7ec;border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 2px 7px rgba(16,24,40,.025)}.pycfg-panel.new{border-color:#b2ddff;box-shadow:0 0 0 3px #eff8ff}.pycfg-panel-head{min-height:58px;padding:11px 13px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fcfcfd}.pycfg-panel-head>span:first-child{min-width:0}.pycfg-panel-head small,.pycfg-panel-head strong{display:block}.pycfg-panel-head small{font-size:8.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.055em;color:#667085;margin-bottom:3px}.pycfg-panel-head strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pycfg-panel-head-actions{display:flex;align-items:center;gap:7px}.pycfg-panel-body{padding:14px}.pycfg-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.pycfg-icon-btn{appearance:none;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}.pycfg-icon-btn:hover{background:#f2f4f7}.pycfg-icon-btn.danger:hover{background:#fef3f2;color:#b42318}.pycfg-percent{position:relative}.pycfg-percent .pycfg-input{padding-right:25px}.pycfg-percent>span{position:absolute;right:9px;top:12px;color:#667085;font-size:10px;font-weight:900}.pycfg-notice{margin-bottom:12px}
       .pycfg-advanced{border:1px solid #e4e7ec;border-radius:10px;margin-top:12px;background:#fcfcfd;overflow:hidden}.pycfg-advanced>summary{list-style:none;min-height:43px;padding:9px 11px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;color:#475467}.pycfg-advanced>summary::-webkit-details-marker{display:none}.pycfg-advanced>summary>span{display:grid;grid-template-columns:22px auto;grid-template-rows:auto auto;align-items:center}.pycfg-advanced>summary>span>i{grid-row:1/3}.pycfg-advanced>summary strong{font-size:10.5px}.pycfg-advanced>summary small{font-size:9px;color:#667085;margin-top:2px}.pycfg-advanced>summary>i{font-size:9px;transition:transform .16s}.pycfg-advanced[open]>summary>i{transform:rotate(180deg)}.pycfg-advanced-grid{border-top:1px solid #eaecf0;padding:11px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:#fff}
       .pycfg-cadence{grid-column:1/-1;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:11px;display:grid;gap:11px;min-width:0}.pycfg-cadence-group{display:grid;gap:6px;min-width:0}.pycfg-cadence-group>span:first-child,.pycfg-cadence-preview>span{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em}.pycfg-chips{display:flex;flex-wrap:wrap;gap:5px}.pycfg-chip{appearance:none;min-height:30px;min-width:34px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#475467;padding:6px 9px;font:900 10.5px/1 inherit;cursor:pointer}.pycfg-chip:hover:not(:disabled){background:#f9fafb}.pycfg-chip.active{border-color:#84adff;background:#eff4ff;color:#3538cd}.pycfg-chip:disabled{opacity:.55;cursor:default}.pycfg-chips.days .pycfg-chip{width:34px;padding:6px 0}.pycfg-chips.days .pycfg-chip.text{width:auto;padding:6px 9px}.pycfg-cadence-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#344054;font-size:11px;font-weight:850}.pycfg-cadence-row .pycfg-input,.pycfg-cadence-row .pycfg-select{width:auto;min-width:0}.pycfg-cadence-row .pycfg-input[type=number]{width:72px}.pycfg-cadence-summary{border:1px solid #b2ddff;border-radius:9px;background:#f5faff;color:#175cd3;padding:9px 11px;font-size:11.5px;font-weight:900;line-height:1.45}.pycfg-cadence-summary.bad{border-color:#fecdca;background:#fef3f2;color:#b42318}.pycfg-cadence-preview{display:grid;gap:6px}.pycfg-cadence-preview ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px}.pycfg-cadence-preview li{border:1px solid #e4e7ec;border-radius:999px;background:#f9fafb;color:#344054;padding:5px 9px;font-size:10px;font-weight:900}
-      .pycfg-approval{display:flex;align-items:center;gap:9px;margin:0 0 14px;padding:11px 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}.pycfg-approval input{width:16px;height:16px;margin:0;accent-color:var(--primary,#d93025)}.pycfg-stack{display:grid;gap:12px}.pycfg-section{display:grid;gap:10px;margin-bottom:22px}.pycfg-textarea{width:100%;min-height:64px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;padding:8px 9px;font:800 11.5px/1.45 inherit;outline:none;resize:vertical}.pycfg-textarea:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.07)}.pycfg-textarea.code{min-height:230px;font:500 12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}.pycfg-textarea.json{min-height:90px;font:500 11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}.pycfg-pre{margin:0;border:1px solid #1d2939;border-radius:9px;background:#101828;color:#f2f4f7;padding:11px;font:500 11px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;max-height:340px;white-space:pre;tab-size:2}.pycfg-dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;margin:0;font-size:11px}.pycfg-dl dt{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em;padding-top:2px}.pycfg-dl dd{margin:0;color:#182230;font-weight:750;line-height:1.5;min-width:0;overflow-wrap:anywhere}.pycfg-dl dd>div+div{margin-top:5px}.pycfg-dl code,.pycfg-help code{font:600 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f2f4f7;border-radius:4px;padding:1px 4px;color:#344054}.pycfg-block{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:11px;display:grid;gap:10px;min-width:0}.pycfg-block.nested{background:#fcfcfd}.pycfg-block-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.pycfg-block-head strong{font-size:11.5px}.pycfg-block-head small{display:block;color:#667085;font-size:9.5px;font-weight:750;margin-top:2px}.pycfg-rowgrid{display:grid;gap:7px;align-items:end}.pycfg-rowgrid.cond{grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.2fr) 30px}.pycfg-rowgrid.kv{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}.pycfg-rowgrid.param{grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) 110px minmax(0,.8fr) 30px}.pycfg-rowgrid .pycfg-icon-btn{align-self:end;height:38px}.pycfg-warn{color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:9px;padding:9px 11px;font-size:10.5px;font-weight:800;line-height:1.5}.pycfg-plan-rule{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:10px;display:grid;gap:10px}.pycfg-plan-rule.on{border-color:#b2ddff;background:#f5faff}.pycfg-check{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:11px;font-weight:850;color:#344054}.pycfg-check input{margin:2px 0 0}.pycfg-check strong{display:block;font-size:11.5px;color:#182230}.pycfg-check small{display:block;color:#667085;font-size:10px;font-weight:750;margin-top:2px}.pycfg-card-detail{display:grid;gap:12px}.pycfg-card-detail .pycfg-actions{margin-top:0}.pycfg-advanced>summary{cursor:pointer;font-size:11.5px;font-weight:900;color:#344054;list-style:revert}.pycfg-advanced>summary small{display:block;color:#667085;font-size:9.5px;font-weight:750;margin-top:2px}.pycfg-advanced[open]>summary{margin-bottom:8px}
+      .pycfg-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px}.pycfg-kinds .pycfg-approval span{display:flex;flex-direction:column;gap:2px}.pycfg-kinds-warn{color:#b54708;font-size:11.5px;line-height:1.35}.pycfg-approval{display:flex;align-items:center;gap:9px;margin:0 0 14px;padding:11px 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px}.pycfg-approval input{width:16px;height:16px;margin:0;accent-color:var(--primary,#d93025)}.pycfg-stack{display:grid;gap:12px}.pycfg-section{display:grid;gap:10px;margin-bottom:22px}.pycfg-textarea{width:100%;min-height:64px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;padding:8px 9px;font:800 11.5px/1.45 inherit;outline:none;resize:vertical}.pycfg-textarea:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.07)}.pycfg-textarea.code{min-height:230px;font:500 12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}.pycfg-textarea.json{min-height:90px;font:500 11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}.pycfg-pre{margin:0;border:1px solid #1d2939;border-radius:9px;background:#101828;color:#f2f4f7;padding:11px;font:500 11px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;max-height:340px;white-space:pre;tab-size:2}.pycfg-dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;margin:0;font-size:11px}.pycfg-dl dt{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em;padding-top:2px}.pycfg-dl dd{margin:0;color:#182230;font-weight:750;line-height:1.5;min-width:0;overflow-wrap:anywhere}.pycfg-dl dd>div+div{margin-top:5px}.pycfg-dl code,.pycfg-help code{font:600 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f2f4f7;border-radius:4px;padding:1px 4px;color:#344054}.pycfg-block{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:11px;display:grid;gap:10px;min-width:0}.pycfg-block.nested{background:#fcfcfd}.pycfg-block-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.pycfg-block-head strong{font-size:11.5px}.pycfg-block-head small{display:block;color:#667085;font-size:9.5px;font-weight:750;margin-top:2px}.pycfg-rowgrid{display:grid;gap:7px;align-items:end}.pycfg-rowgrid.cond{grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.2fr) 30px}.pycfg-rowgrid.kv{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}.pycfg-rowgrid.param{grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) 110px minmax(0,.8fr) 30px}.pycfg-rowgrid .pycfg-icon-btn{align-self:end;height:38px}.pycfg-warn{color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:9px;padding:9px 11px;font-size:10.5px;font-weight:800;line-height:1.5}.pycfg-plan-rule{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:10px;display:grid;gap:10px}.pycfg-plan-rule.on{border-color:#b2ddff;background:#f5faff}.pycfg-check{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:11px;font-weight:850;color:#344054}.pycfg-check input{margin:2px 0 0}.pycfg-check strong{display:block;font-size:11.5px;color:#182230}.pycfg-check small{display:block;color:#667085;font-size:10px;font-weight:750;margin-top:2px}.pycfg-card-detail{display:grid;gap:12px}.pycfg-card-detail .pycfg-actions{margin-top:0}.pycfg-advanced>summary{cursor:pointer;font-size:11.5px;font-weight:900;color:#344054;list-style:revert}.pycfg-advanced>summary small{display:block;color:#667085;font-size:9.5px;font-weight:750;margin-top:2px}.pycfg-advanced[open]>summary{margin-bottom:8px}
       .pycfg-when-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,250px);gap:12px;align-items:center;padding:10px 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;cursor:default}.pycfg-when-row.main{border-color:#b2ddff;background:#f5faff;padding:13px 12px}.pycfg-when-copy{min-width:0}.pycfg-when-copy strong{display:block;font-size:12px;color:#182230}.pycfg-when-row.main .pycfg-when-copy strong{font-size:13px}.pycfg-when-copy small{display:block;color:#667085;font-size:10px;font-weight:750;line-height:1.45;margin-top:3px}.pycfg-when-group{display:grid;gap:6px}.pycfg-when-group>span{color:#475467;font-size:9.5px;font-weight:1000;text-transform:uppercase;letter-spacing:.035em;margin-top:2px}.pycfg-preview{display:grid;gap:9px}.pycfg-preview-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-top:1px solid #eaecf0;padding-top:8px;font-size:11px}.pycfg-preview-row strong{display:block;font-size:11.5px}.pycfg-preview-row small{display:block;color:#667085;font-size:10px;font-weight:750;line-height:1.5;margin-top:2px}.pycfg-preview-row b{white-space:nowrap;font-size:11.5px}.pycfg-source-help{grid-column:1/-1}
       @media(max-width:660px){.pycfg-when-row{grid-template-columns:1fr}}
       @media(max-width:660px){.pycfg-grid>[style*="span 2"]{grid-column:auto!important}.pycfg-rowgrid.cond,.pycfg-rowgrid.kv,.pycfg-rowgrid.param{grid-template-columns:1fr}.pycfg-dl{grid-template-columns:1fr}.pycfg-card>summary{grid-template-columns:38px minmax(0,1fr)}.pycfg-card-meta{grid-column:1/-1;justify-content:flex-start}}
@@ -335,8 +341,14 @@
     return parts.length ? `${parts.join(' + ')} delay` : 'No delay';
   }
 
+  // The kinds a rule can be: those offered, and the rule's own saved kind if it has since been switched off.
+  function ruleKindChoices(draft){
+    const kind = text(draft?.saved_kind);
+    return !kind || PAY_RULE_KINDS.some(([id]) => id === kind) ? PAY_RULE_KINDS : [...PAY_RULE_KINDS, [kind, EARNING_KIND_LABELS[kind] || humanized(kind)]];
+  }
+
   function earningKindLabel(value){
-    return EARNING_KINDS.find(([id]) => id === text(value, '*'))?.[1] || text(value).replace(/_/g, ' ');
+    return EARNING_KINDS.find(([id]) => id === text(value, '*'))?.[1] || EARNING_KIND_LABELS[text(value, '*')] || text(value).replace(/_/g, ' ');
   }
 
   function cadenceOutcomeMarkup(cadence){
@@ -727,7 +739,8 @@
       week_starts:Math.round(clampNumber(definition.week_starts ?? 1, 0, 6, 1)),
       always:definition.always === true,
       timezone:text(definition.timezone),
-      kind:text(definition.kind, 'commission'),
+      kind:text(definition.kind, fresh ? (PAY_RULE_KINDS[0]?.[0] || 'commission') : 'commission'),
+      saved_kind:fresh ? '' : text(definition.kind, 'commission'),
       earned_at:text(definition.earned_at),
       project:text(definition.project),
       inputs:fresh ? [blankRuleInput(true)] : Object.entries(object(definition.inputs)).map(([name, input]) => ruleInputDraft(name, input)),
@@ -834,7 +847,7 @@
       else if (!Object.values(inputs).some((input) => input.date)) throw new Error('A rule that pays by period needs an input with a date field, or to pay every period.');
     }
     if (text(draft.timezone)) definition.timezone = text(draft.timezone);
-    definition.kind = PAY_RULE_KINDS.some(([id]) => id === draft.kind) ? draft.kind : 'commission';
+    definition.kind = PAY_RULE_KINDS.some(([id]) => id === draft.kind) || (draft.kind && draft.kind === draft.saved_kind) ? draft.kind : (PAY_RULE_KINDS[0]?.[0] || 'commission');
     definition.inputs = inputs;
     definition.parameters = parameters;
     definition.code = String(draft.code);
@@ -1250,7 +1263,7 @@
     const parameterRows = parameterRowsMarkup(draft);
     return `<section class="pycfg-panel ${isNew ? 'new' : ''}"><header class="pycfg-panel-head"><span><small>${isNew ? 'New pay rule' : 'Pay rule'}</small><strong>${esc(text(draft.name, 'New pay rule'))}</strong></span><div class="pycfg-panel-head-actions"><button class="pycfg-btn" type="button" data-pay-close><i class="fas fa-arrow-left"></i> Plans and rules</button></div></header>
       <form class="pycfg-panel-body pycfg-stack" data-pay-form="rule">
-        <div class="pycfg-grid"><label class="pycfg-field" style="grid-column:span 2"><span>Rule name</span><input class="pycfg-input" data-rule="name" value="${esc(draft.name)}" placeholder="Estimator commission when sold" maxlength="200" required></label><label class="pycfg-field"><span>Earning type</span><select class="pycfg-select" data-rule="kind">${optionsMarkup(PAY_RULE_KINDS, draft.kind)}</select></label><label class="pycfg-field"><span>Pays</span><select class="pycfg-select" data-rule="grain" data-pay-rerender>${optionsMarkup([['record', 'Once per record'], ['period', 'Once per period']], record ? 'record' : 'period')}</select></label>
+        <div class="pycfg-grid"><label class="pycfg-field" style="grid-column:span 2"><span>Rule name</span><input class="pycfg-input" data-rule="name" value="${esc(draft.name)}" placeholder="Estimator commission when sold" maxlength="200" required></label><label class="pycfg-field"><span>Earning type</span><select class="pycfg-select" data-rule="kind">${optionsMarkup(ruleKindChoices(draft), draft.kind)}</select></label><label class="pycfg-field"><span>Pays</span><select class="pycfg-select" data-rule="grain" data-pay-rerender>${optionsMarkup([['record', 'Once per record'], ['period', 'Once per period']], record ? 'record' : 'period')}</select></label>
           <label class="pycfg-field wide"><span>Description</span><input class="pycfg-input" data-rule="description" value="${esc(draft.description)}" placeholder="What this pays, for whom, and when it is earned" maxlength="2000"></label>
           ${record
             ? `<label class="pycfg-field" style="grid-column:span 2"><span>Earned-date field</span><input class="pycfg-input" data-rule="earned_at" value="${esc(draft.earned_at)}" placeholder="sold_at" spellcheck="false"><small class="pycfg-help">The field of the one-per-row input holding the day the earning was earned. A row without it has not been earned yet.</small></label><label class="pycfg-field" style="grid-column:span 2"><span>Project field</span><input class="pycfg-input" data-rule="project" value="${esc(draft.project)}" placeholder="Optional, such as project_id" spellcheck="false"><small class="pycfg-help">Carries the row's project onto the earning.</small></label>`
@@ -1397,12 +1410,27 @@
     function scheduleUseMarkup(scheduleId){
       const today = localToday();
       const stored = array(state.orgDefault?.schedules);
-      const kinds = EARNING_KINDS.filter(([kind]) => choiceOn(stored, kind, today)?.schedule_id === scheduleId);
+      const known = [...EARNING_KINDS, ...Object.entries(EARNING_KIND_LABELS).filter(([kind]) => !EARNING_KINDS.some(([id]) => id === kind))];
+      const kinds = known.filter(([kind]) => choiceOn(stored, kind, today)?.schedule_id === scheduleId);
       if (kinds.some(([kind]) => kind === '*')) return '<span class="pycfg-pill" data-schedule-use title="The company pays on this schedule">Default</span>';
       return kinds.length ? `<span class="pycfg-pill" data-schedule-use title="The company pays these on this schedule">${esc(kinds.map(([, label]) => label).join(', '))}</span>` : '<span></span>';
     }
 
     // Whether a pay run needs named approvers before it is marked entered or paid. A small company turns it off.
+    // Kinds of pay the company offers. Off hides the kind everywhere pay is set up; it never stops a rule that already
+    // pays it, and those rules are named so nobody is surprised (docs/architecture/pay-rules.md, Kinds of pay offered).
+    function payKindsMarkup(){
+      const switches = array(state.payKinds);
+      if (!switches.length) return '';
+      const names = { commission:['Commission pay', 'Pay rules, schedules and reports can pay commission.'], piece_rate:['Piece-rate pay', 'Pay rules, schedules and reports can pay per unit of work.'] };
+      return `<div class="pycfg-kinds" data-pay-kinds>${switches.map((item) => {
+        const [label, tip] = names[item.kind] || [humanized(item.kind), ''];
+        const paying = array(item.rules_paying);
+        const warn = !item.enabled && paying.length ? `<small class="pycfg-kinds-warn" data-pay-kind-warn><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Still paid by ${esc(paying.map((rule) => text(rule.name, rule.id)).join(', '))}. Turning it off only stops offering it.</small>` : '';
+        return `<label class="pycfg-approval" title="${esc(tip)}"><input type="checkbox" data-pay-kind="${esc(item.kind)}" ${item.enabled ? 'checked' : ''} ${state.savingPayKinds ? 'disabled' : ''}><span><strong>${esc(label)}</strong>${warn}</span></label>`;
+      }).join('')}</div>`;
+    }
+
     function approvalMarkup(){
       if (!state.payrollSettings) return '';
       const on = state.payrollSettings.approval_required !== false;
@@ -1441,7 +1469,9 @@
         ].filter(Boolean).join(', ');
         return `<label class="pycfg-when-row ${kind === '*' ? 'main' : ''}" data-when-kind="${esc(kind)}"><span class="pycfg-when-copy"><strong>${esc(label)}</strong><small>${esc(notes || (kind === '*' ? 'Every kind of earning, unless one below has its own schedule.' : 'Paid with everything else.'))}</small></span><select class="pycfg-select" data-when-schedule aria-label="Pay schedule for ${esc(label.toLowerCase())}" ${state.orgDefault ? '' : 'disabled'}>${optionsMarkup(options, picked)}</select></label>`;
       };
-      const kinds = EARNING_KINDS.filter(([kind]) => kind !== '*').map(([kind, label]) => row(kind, label, 'Same as everything else')).join('');
+      // A kind no longer offered keeps its row while the company still has a choice for it, so nothing is dropped unseen.
+      const chosenOff = Object.entries(EARNING_KIND_LABELS).filter(([kind]) => kind !== '*' && !EARNING_KINDS.some(([id]) => id === kind) && array(state.orgDefault?.schedules).some((choice) => text(choice?.earning_kind) === kind));
+      const kinds = [...EARNING_KINDS.filter(([kind]) => kind !== '*'), ...chosenOff].map(([kind, label]) => row(kind, label, 'Same as everything else')).join('');
       const backdated = from < localToday();
       return `<section class="pycfg-panel pycfg-when-panel" data-when-panel><header class="pycfg-panel-head"><span><small>When people are paid</small><strong>The company's pay schedule</strong></span></header>
         <form class="pycfg-panel-body pycfg-stack" data-when-form>
@@ -1488,7 +1518,7 @@
       }
       ensureSelectedSchedule();
       const notice = state.notice ? `<div class="pycfg-notice ${state.noticeTone === 'bad' ? 'bad' : ''}">${esc(state.notice)}</div>` : '';
-      host.innerHTML = `<div class="pycfg">${headerMarkup()}${sectionNavMarkup()}${state.section === 'pay' ? `${notice}<main>${paySectionMarkup()}</main>` : `${scheduleBarMarkup()}${approvalMarkup()}${notice}<main>${workspaceMarkup()}</main>`}</div>`;
+      host.innerHTML = `<div class="pycfg">${headerMarkup()}${sectionNavMarkup()}${state.section === 'pay' ? `${notice}<main>${paySectionMarkup()}</main>` : `${scheduleBarMarkup()}${approvalMarkup()}${payKindsMarkup()}${notice}<main>${workspaceMarkup()}</main>`}</div>`;
       bind();
       if (state.section === 'pay') bindPay();
     }
@@ -1511,9 +1541,17 @@
       const editor = state.payEditor;
       if (editor && editor.kind === 'split') return splitEditorMarkup(editor.draft, payItem('split', editor.draft.id), editor.preview);
       if (editor) return editor.kind === 'plan' ? planEditorMarkup(editor.draft, payItem('plan', editor.draft.id), state.pay.rules, editor.preview) : ruleEditorMarkup(editor.draft, payItem('rule', editor.draft.id), editor.preview);
-      const plans = sortedPayItems(state.pay.plans);
-      const rules = sortedPayItems(state.pay.rules);
-      return `${state.pay.error ? `<div class="pycfg-notice bad">${esc(state.pay.error)}</div>` : ''}
+      // A rule of a kind the company has switched off (commission, piece rate) is not offered: it is left out of the
+      // list unless it still pays someone, and a plan made only of such rules goes with it. Nothing is deleted.
+      const offKinds = new Set(array(state.payKinds).filter((item) => !item.enabled).map((item) => text(item.kind)));
+      const stillPaying = new Set(array(state.payKinds).flatMap((item) => array(item.rules_paying).map((rule) => text(rule.id))));
+      const hiddenRule = (rule) => !stillPaying.has(rule.id) && array(rule.versions).length > 0 && array(rule.versions).every((version) => offKinds.has(text(object(version?.definition).kind, 'commission')));
+      const hiddenRules = new Set(state.pay.rules.filter(hiddenRule).map((rule) => rule.id));
+      const hiddenPlan = (plan) => { const ids = array(plan.versions).flatMap((version) => array(version?.rules).map((reference) => text(reference?.rule_id))); return ids.length > 0 && ids.every((id) => hiddenRules.has(id)); };
+      const plans = sortedPayItems(state.pay.plans.filter((plan) => !hiddenPlan(plan)));
+      const rules = sortedPayItems(state.pay.rules.filter((rule) => !hiddenRules.has(rule.id)));
+      const hiddenNote = hiddenRules.size ? `<div class="pycfg-notice" data-pay-kinds-hidden>${esc(`${hiddenRules.size} ${hiddenRules.size === 1 ? 'rule' : 'rules'} of a kind of pay that is off ${hiddenRules.size === 1 ? 'is' : 'are'} not shown. Turn on Commission pay or Piece-rate pay under Pay schedules to see ${hiddenRules.size === 1 ? 'it' : 'them'}.`)}</div>` : '';
+      return `${state.pay.error ? `<div class="pycfg-notice bad">${esc(state.pay.error)}</div>` : ''}${hiddenNote}
         <section class="pycfg-section" data-pay-list="plans"><div class="pycfg-toolbar"><div class="pycfg-toolbar-copy"><strong>Pay plans</strong><span>A plan is a named group of pay rules with the rates it sets, so the same pay can be given to many people. Who is on which plan is set up separately.</span></div><button class="pycfg-btn primary" type="button" data-pay-new="plan"><i class="fas fa-plus"></i> New plan</button></div>
           <div class="pycfg-list">${plans.map((plan) => planCardMarkup(plan, state.pay.rules, state.payOpen.has(`plan:${plan.id}`))).join('') || '<div class="pycfg-empty"><i class="fas fa-layer-group"></i>No pay plans yet. Group pay rules into a plan to pay the same way for many people.</div>'}</div></section>
         <section class="pycfg-section" data-pay-list="rules"><div class="pycfg-toolbar"><div class="pycfg-toolbar-copy"><strong>Pay rules</strong><span>A rule is one formula over published data. It says what was earned and on which day. Earnings are worked out from the rules at each refresh.</span></div><button class="pycfg-btn primary" type="button" data-pay-new="rule"><i class="fas fa-plus"></i> New rule</button></div>
@@ -1554,6 +1592,7 @@
         const optional = (read) => typeof read === 'function' ? Promise.resolve().then(() => read(orgId)).catch(() => null) : Promise.resolve(null);
         const [rules, plans, sources, vocabulary, splits] = await Promise.all([pay.rules(orgId), pay.plans(orgId), optional(pay.ruleSources), optional(pay.vocabulary), optional(pay.splitRules)]);
         PAY_SOURCES = array(sources).map((source) => ({ ...object(source), id:text(source?.id, `${text(source?.provider)}.${text(source?.export)}`) })).filter((source) => source.provider && source.export);
+        if (vocabulary && Array.isArray(vocabulary.pay_kinds)) state.payKinds = vocabulary.pay_kinds;
         applyVocabulary(vocabulary);
         state.pay.rules = rows(rules, 'rules', 'pay_rules').map((item) => ({ ...object(item) })).filter((item) => item.id);
         state.pay.plans = rows(plans, 'plans', 'pay_plans').map((item) => ({ ...object(item) })).filter((item) => item.id);
@@ -1858,6 +1897,24 @@
         form.addEventListener('submit', (event) => { event.preventDefault(); saveSchedule(form, scheduleId); });
         form.querySelector('[data-archive-schedule]')?.addEventListener('click', () => archiveSchedule(form, scheduleId));
       });
+      host.querySelectorAll('[data-pay-kind]').forEach((input) => input.addEventListener('change', async (event) => {
+        const kind = text(event.target.dataset.payKind);
+        const on = event.target.checked;
+        state.savingPayKinds = true;
+        render();
+        try {
+          await client.setPayKinds({ [kind]:on });
+          const vocabulary = await client.vocabulary();
+          state.payKinds = array(vocabulary?.pay_kinds);
+          applyVocabulary(vocabulary);
+          const label = kind === 'piece_rate' ? 'Piece-rate pay' : 'Commission pay';
+          setNotice(on ? `${label} is on.` : `${label} is off: it is no longer offered.`);
+        } catch (error) {
+          setNotice(error?.message || 'The setting could not be saved.', 'bad');
+        }
+        state.savingPayKinds = false;
+        render();
+      }));
       host.querySelector('[data-approval-required]')?.addEventListener('change', async (event) => {
         const approval_required = event.target.checked;
         state.savingSettings = true;
@@ -1908,6 +1965,7 @@
           client.settings()
         ]);
         state.payrollSettings = payrollSettings;
+        state.payKinds = array(vocabulary?.pay_kinds);
         applyVocabulary(vocabulary);
         if (destroyed) return;
         state.schedules = rows(scheduleResult, 'schedules').map((item) => ({ ...object(item) }));
