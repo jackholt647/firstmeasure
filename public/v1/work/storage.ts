@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 5, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 6, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
