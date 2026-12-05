@@ -1001,7 +1001,8 @@
       let message = '';
       const structuredError = container.querySelector(`[data-fm-cf-input="${CSS.escape(definition.key)}"] [data-node-invalid]`);
       if (structuredError) message = structuredError.dataset.nodeInvalid;
-      if (!message && ['object', 'array', 'json'].includes(definition.type)) message = schemaError({ ...definition.schema, ...(definition.type !== 'json' ? {type:definition.type} : {}) }, value);
+      // An unset field is checked by `required` below, not by its shape (GP-567: an empty optional list blocked every save).
+      if (!message && ['object', 'array', 'json'].includes(definition.type) && value != null && value !== '') message = schemaError({ ...definition.schema, ...(definition.type !== 'json' ? {type:definition.type} : {}) }, value);
       if (!message && definition.required && (value == null || value === '' || Array.isArray(value) && !value.length)) message = `${definition.label} is required.`;
       else if (definition.type === 'json' && container.querySelector(`[data-fm-cf-input="${CSS.escape(definition.key)}"]`)?.dataset.jsonInvalid === 'true') message = `${definition.label} must be valid JSON.`;
       else if (definition.data_type === 'number' && value !== '') {
