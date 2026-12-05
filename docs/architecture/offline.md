@@ -294,6 +294,12 @@ and a person presses it.
 
 ## Saved reads
 
+A combined read (`GET /v1/platform/reads`, [shared reads](shared-reads.md)) is
+never saved as itself: the worker treats it as the reads it carries. Each part
+is saved under its own URL, shown with the queued changes that affect it, and
+answered from its own saved copy when the server cannot be reached
+(`combinedRead` in `offline-core.js`). So everything below holds per part.
+
 Every same-origin `GET` under `/v1/` that answers JSON is saved, unless a
 contract's deny list names it (`FMOffline.contracts.deny`: auth, the realtime
 stream and poll, payments checkout and processor data, session replay,

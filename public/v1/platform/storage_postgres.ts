@@ -2,10 +2,10 @@ import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient, QueryResultRow } from "pg";
 
 import { env } from "../src/config/env.js";
-import { bootstrapPostgresApplicationUser, queryPostgres, withPostgresClient, withPostgresTransaction, withPlatformPostgresClient } from "../src/database/postgres.js";
+import { bootstrapPostgresApplicationUser, queryPostgres, withPostgresDirectClient, withPostgresTransaction, withPlatformPostgresClient } from "../src/database/postgres.js";
 import { getSharedObject, putSharedObject } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
-import { mediaQuality, mediaVariantEntry } from "./media_variants.js";
+import { mediaQuality, mediaVariantEntry, uploadThumbnailSettings } from "./media_variants.js";
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DATA_FIELDS, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 import { formatIdentityPhone, identifierLooksLikeEmail, normalizeIdentityPhone } from "./identity_phone.js";
 
@@ -82,7 +82,7 @@ function postgresErrorCode(error: unknown) { return String((error as { code?: st
 export async function ensurePostgresPlatformStorage() {
   schemaPromise ??= (async () => {
     await bootstrapPostgresApplicationUser();
-    await withPostgresClient(async (client) => {
+    await withPostgresDirectClient(async (client) => {
       await client.query("SELECT pg_advisory_lock(hashtext($1))", ["firstmeasure-platform-schema-v1"]);
       try {
         await client.query(`
@@ -839,7 +839,7 @@ export async function storeMediaUpload(orgId: string, input: MediaUploadOptions)
   const variants: Record<string, MediaVariant> = { original: originalVariant };
   const pendingWrites: {key:string;bytes:Buffer;contentType:string}[]=[{key:objectKey(organizationId,mediaId,originalVariant.path),bytes:input.bytes,contentType}];
   const warnings: string[] = []; let width: number|null = null; let height: number|null = null;
-  const thumbInput = input.thumbnails === false ? { enabled:false } : asObject(input.thumbnails); const compressionInput = input.compression === false ? {enabled:false} : asObject(input.compression);
+  const thumbnails = uploadThumbnailSettings(ownerType, slot, input.thumbnails); const thumbInput = thumbnails === false ? { enabled:false } : asObject(thumbnails); const compressionInput = input.compression === false ? {enabled:false} : asObject(input.compression);
   const sizes = [...new Set((Array.isArray(thumbInput.sizes) ? thumbInput.sizes : [160,320,640]).map((v)=>numberInRange(v,0,32,2400)).filter(Boolean))].sort((a,b)=>a-b);
   const settings = { thumbnails:{ enabled:thumbInput.enabled!==false, sizes:sizes.length?sizes:[160,320,640], quality:mediaQuality(thumbInput.quality,78,35,95), format:formatChoice(thumbInput.format,"webp"), largeOnly:thumbInput.large_only!==false&&thumbInput.largeOnly!==false, largeThreshold:numberInRange(thumbInput.large_threshold??thumbInput.largeThreshold,1024,128,8000)}, compression:{ enabled:compressionInput.enabled!==false, maxWidth:numberInRange(compressionInput.max_width??compressionInput.maxWidth,2400,320,12000), quality:mediaQuality(compressionInput.quality,82,35,98), format:formatChoice(compressionInput.format,"webp"), variant:String(compressionInput.variant||"").trim()?sanitizeId(compressionInput.variant,"variant"):"" } };
   if (mediaKind(contentType)==="image" && !["image/svg+xml","image/gif"].includes(contentType)) try {

@@ -11,7 +11,7 @@ import {
   PAYMENT_SCHEDULE_COLLECTION,
   PAYMENT_TRANSACTION_COLLECTION
 } from "../payments/storage.js";
-import { listPayrollBatches, listPayrollLedgerEntries } from "../payroll/storage.js";
+import { listAllPayrollLedgerEntries, listPayrollBatches, listPayrollProjectAccruals } from "../payroll/storage.js";
 import { upcomingPayroll } from "../payroll/service.js";
 import { listDocuments, type JsonObject } from "../platform/storage.js";
 
@@ -80,6 +80,12 @@ const SNAPSHOT_TTL_MS = 2 * 60_000;
 const MAX_SNAPSHOTS = 24;
 const projectSnapshots = new Map<string, ProjectSnapshot>();
 const cashSnapshots = new Map<string, CashSnapshot>();
+
+/** Tests only: forget this process's snapshots, as a second web worker that never built them would. */
+export function clearFinancialSnapshotsForTests() {
+  projectSnapshots.clear();
+  cashSnapshots.clear();
+}
 
 function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -443,8 +449,8 @@ function projectTransactions(row: JsonObject, clearingHours: number) {
 
 async function payrollTransactions(orgId: string, from: string, through: string) {
   const forecast = (await upcomingPayroll(orgId, { from, through, include_projected: true }));
-  const history = (await listPayrollBatches(orgId, { from, through, limit: 500 }));
-  const ledger = (await listPayrollLedgerEntries(orgId, { eligible_from: `${from}T00:00:00.000Z`, eligible_through: `${through}T23:59:59.999Z`, limit: 5000 }));
+  // Only the runs' totals and dates are read here, so their items and entries are not loaded.
+  const history = (await listPayrollBatches(orgId, { from, through, limit: 500, headers_only: true }));
   const transactions: CashTransaction[] = [];
   const coveredScheduleIds = new Set<string>();
   for (const [index, batch] of history.entries()) {
@@ -470,6 +476,11 @@ async function payrollTransactions(orgId: string, from: string, through: string)
       expected_clear_at: occurrence.pay_date, confidence: "scheduled", source: "payroll_forecast"
     }));
   }
+  // Earnings still owed that no run or forecast above stands for. The database applies the dates, leaves out void and
+  // fully paid entries and the covered schedules, and the read has no row cap, so a long ledger is not understated.
+  const ledger = (await listAllPayrollLedgerEntries(orgId, {
+    eligible_from: `${from}T00:00:00.000Z`, eligible_through: `${through}T23:59:59.999Z`, open_only: true, exclude_schedule_ids: [...coveredScheduleIds]
+  }));
   for (const [index, entry] of ledger.entries()) {
     if (cleanText(entry.state) === "void") continue;
     const scheduleId = cleanText(entry.schedule_id);
@@ -585,6 +596,9 @@ function publicProject(project: JsonObject) {
   };
 }
 
+// The snapshots are a per-process cache, not the source of a page. A "next page" request that lands on a web worker
+// without the snapshot rebuilds the same deterministic list and continues from the cursor's offset, so pages follow
+// on from each other whichever worker answers.
 function projectSnapshotPage(snapshotIdValue: string, snapshot: ProjectSnapshot, offset: number, limit: number) {
   const page = snapshot.items.slice(offset, offset + limit);
   return {
@@ -613,7 +627,8 @@ async function loadRows(orgId: string, options: FinancialReadOptions) {
     listDocuments(orgId, "material_orders"),
     loadExpenseSummarySources(orgId)
   ]);
-  expenseSources.payrollLedgerEntries = (await listPayrollLedgerEntries(orgId, { limit: 5000 }));
+  // Accrued commissions and labor per project, summed in the database: complete however long the ledger is.
+  expenseSources.payrollLedgerEntries = (await listPayrollProjectAccruals(orgId));
   const projects = projectDocs.map(documentView).filter((project) => !options.branchId || cleanText(project.branch_id || "default") === options.branchId);
   const schedules = groupByProject(scheduleDocs.map(documentView).filter((item) => !["superseded", "void", "archived"].includes(cleanText(item.status))));
   const obligations = groupByProject(obligationDocs.map(documentView));
@@ -711,7 +726,7 @@ export async function projectFinancials(orgId: string, options: FinancialReadOpt
     items
   };
   storeSnapshot(projectSnapshots, id, snapshot);
-  return projectSnapshotPage(id, snapshot, 0, limit);
+  return projectSnapshotPage(id, snapshot, cursor.offset, limit);
 }
 
 function dailySeries(transactions: CashTransaction[], from: Date, through: Date, openingBalance: number) {
@@ -792,10 +807,11 @@ export async function cashFlowFinancials(orgId: string, options: FinancialReadOp
   const transactions = [...removeDuplicatedPayables(projectCash, payrollCash), ...payrollCash].sort((left, right) => {
     const a = transactionAt(left);
     const b = transactionAt(right);
-    if (!a && !b) return left.label.localeCompare(right.label);
+    // Ties end on the id so every worker builds the same order.
+    if (!a && !b) return left.label.localeCompare(right.label) || left.id.localeCompare(right.id);
     if (!a) return 1;
     if (!b) return -1;
-    return a.getTime() - b.getTime();
+    return a.getTime() - b.getTime() || left.id.localeCompare(right.id);
   });
   const series = dailySeries(transactions, from, through, openingBalance);
   const end = asObject(series.at(-1));
@@ -832,7 +848,7 @@ export async function cashFlowFinancials(orgId: string, options: FinancialReadOp
     items: visible
   };
   storeSnapshot(cashSnapshots, id, snapshot);
-  const page = visible.slice(0, limit);
+  const page = visible.slice(cursor.offset, cursor.offset + limit);
   return {
     as_of: snapshot.asOf,
     snapshot_id: id,
@@ -844,8 +860,8 @@ export async function cashFlowFinancials(orgId: string, options: FinancialReadOp
       items: page,
       count: visible.length,
       limit,
-      has_more: page.length < visible.length,
-      next_cursor: page.length < visible.length ? encodeCursor(page.length, id) : ""
+      has_more: cursor.offset + page.length < visible.length,
+      next_cursor: cursor.offset + page.length < visible.length ? encodeCursor(cursor.offset + page.length, id) : ""
     }
   };
 }

@@ -102,7 +102,7 @@
     const headers = { Accept:'application/json' };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET') { const token = csrf(); if (token) headers['X-Platform-CSRF'] = token; }
-    const response = await fetch(`${baseUrl()}${path}`, { method, headers, credentials:'include', cache:'no-store', body: options.body === undefined ? undefined : JSON.stringify(options.body) });
+    const response = await (globalThis.PlatformAPI?.fetch || fetch)(`${baseUrl()}${path}`, { method, headers, credentials:'include', cache:'no-store', body: options.body === undefined ? undefined : JSON.stringify(options.body) });
     const text = await response.text();
     let data = null; try { data = text ? JSON.parse(text) : null; } catch (_) {}
     if (!response.ok || data?.ok === false) { const error = new Error(clean(data?.message || data?.error) || `Guided experiences request failed (${response.status})`); error.status = response.status; error.code = clean(data?.error); throw error; }

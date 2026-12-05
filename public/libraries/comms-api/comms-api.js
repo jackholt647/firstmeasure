@@ -68,7 +68,7 @@
     const { apiBase, ...fetchOptions } = options;
     let response;
     try {
-      response = await fetch(`${apiBase || baseUrl()}/${clean(path).replace(/^\/+/, '')}`, {
+      response = await (globalThis.PlatformAPI?.fetch || fetch)(`${apiBase || baseUrl()}/${clean(path).replace(/^\/+/, '')}`, {
         ...fetchOptions,
         method,
         body,

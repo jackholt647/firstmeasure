@@ -447,7 +447,7 @@
     return `<div class="pn-media-grid">${media.map((item) => {
       const url = api.mediaFileUrl(orgId(), item.media_id);
       const contentType = String(item.content_type || '').toLowerCase();
-      if (contentType.startsWith('image/')) return `<a class="pn-media-item" href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(url)}" alt="${escapeHtml(item.file_name || 'Note image')}"></a>`;
+      if (contentType.startsWith('image/')) return `<a class="pn-media-item" href="${escapeHtml(url)}" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="${escapeHtml(api.mediaFileUrl(orgId(), item.media_id, 'thumb_640'))}" alt="${escapeHtml(item.file_name || 'Note image')}"></a>`;
       if (contentType.startsWith('video/')) return `<div class="pn-media-item"><video src="${escapeHtml(url)}" controls preload="metadata"></video></div>`;
       return `<a class="pn-file-item" href="${escapeHtml(url)}" target="_blank" rel="noopener"><i class="fas fa-paperclip"></i><span>${escapeHtml(item.file_name || 'Attachment')}</span></a>`;
     }).join('')}</div>`;

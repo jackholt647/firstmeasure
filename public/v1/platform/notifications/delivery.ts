@@ -1,3 +1,4 @@
+import { publishNotificationsChanged } from '../shell_events.js';
 import { matchesDepartmentNotificationTarget } from "./department-targets.js";
 import { resolveOrganizationStructure, departmentIdsForUser } from "../../workforce/organization-structure.js";
 import { observePersonalNotification, effectiveRules, preferencesForNote, fullLockForNote } from './configuration.js';
@@ -228,11 +229,13 @@ export async function drainNotifications(limit=20){
    if(!row)break;
    let result:Json;try{result=await sendDelivery(row);}catch(error){result={status:'failed',reason:String(error)};}
    await db.prepare("UPDATE notification_deliveries SET state=?,result_json=?,due_at=? WHERE id=? AND token=? AND state='sending'").run(result.status==='deferred'?'pending':String(result.status),JSON.stringify(result),String(result.until||row.due_at),String(row.id),String(row.token));
+   // The bell, sound, toast and celebration are what the page reads: its list just changed.
+   if(result.status==='available'&&['in_app','audio','toast','celebration'].includes(String(row.method)))await publishNotificationsChanged(String(row.organization_id),[String(row.user_id)]);
   }
  }finally{draining=false;}
 }
 export async function recipientDeliveries(org:string,user:string,reads:RecipientReads=recipientReads(org,user)){const rows=await notificationStore().prepare('SELECT r.notification_id,r.note_json,r.event_json,r.state AS recipient_state,r.audit_json,d.method,d.state,d.id,d.due_at FROM notification_recipients r LEFT JOIN notification_deliveries d ON d.recipient_id=r.id WHERE r.organization_id=? AND r.user_id=?').all(org,user);const result=new Map<string,Json>(),allowed=new Map<string,Promise<boolean>>();for(const row of rows){const key=`${row.note_json}\u0000${row.event_json}`;if(!allowed.has(key))allowed.set(key,authorizedEvent(org,user,JSON.parse(String(row.event_json)),JSON.parse(String(row.note_json)),reads).catch(()=>false));if(!await allowed.get(key))continue;const value=result.get(String(row.notification_id))||{state:row.recipient_state,methods:{},groups:JSON.parse(String(row.audit_json)).filter((a:Json)=>a.group)};if(row.method)(value.methods as Json)[String(row.method)]={id:row.id,state:row.state,due_at:row.due_at};result.set(String(row.notification_id),value);}return result;}
-export async function acknowledgeDelivery(org:string,user:string,id:string){const result=await notificationStore().prepare("UPDATE notification_deliveries SET state='presented' WHERE id=? AND state='available' AND recipient_id IN (SELECT id FROM notification_recipients WHERE organization_id=? AND user_id=?)").run(id,org,user);return result.changes===1;}
+export async function acknowledgeDelivery(org:string,user:string,id:string){const result=await notificationStore().prepare("UPDATE notification_deliveries SET state='presented' WHERE id=? AND state='available' AND recipient_id IN (SELECT id FROM notification_recipients WHERE organization_id=? AND user_id=?)").run(id,org,user);if(result.changes===1)await publishNotificationsChanged(org,[user]);return result.changes===1;}
 
 /** Called only after resolving an owner portal token; never included in guest projections. */
 export async function portalNotifications(org:string,portalId:string){

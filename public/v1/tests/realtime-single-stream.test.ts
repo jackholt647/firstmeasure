@@ -39,7 +39,9 @@ test("no browser code opens a long-lived connection of its own", async () => {
 });
 
 test("the server streams to browsers from the hub and its two legacy wrappers only", async () => {
-  const allowed = new Set(["v1/platform/realtime.ts", "v1/platform/presence.ts", "v1/documents/collab/service.ts"]);
+  const allowed = new Set(["v1/platform/realtime.ts", "v1/platform/presence.ts", "v1/documents/collab/service.ts",
+    // These only recognize a stream request by its header (to leave it out of counts and drains); none serves one.
+    "v1/src/request_context.ts", "v1/src/server.ts", "v1/scripts/measure-page-start.ts"]);
   const offenders: string[] = [];
   for (const file of await files(path.join(publicRoot, "v1"), f => f.endsWith(".ts") && !f.endsWith(".d.ts"), d => /node_modules|[\\/](dist|tests|cloudflare-email-worker)$/.test(d))) {
     const name = relative(file);

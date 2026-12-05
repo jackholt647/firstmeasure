@@ -82,7 +82,7 @@
   // The tab pill styles (.pv-tab-badge) are used by every project tab strip, promo or not.
   window.Portal?.util?.injectCSS?.('project-tab-promos',css);
   /** Reads the library's promos once and registers each. A promo that fails to load is simply not offered. */
-  const ready = (typeof window.fetch === 'function' ? window.fetch(`${libraryBase()}/read/tab_promo`, { credentials:'same-origin' }) : Promise.reject(new Error('no fetch')))
+  const ready = (typeof window.fetch === 'function' ? (window.PlatformAPI?.fetch || window.fetch)(`${libraryBase()}/read/tab_promo`, { credentials:'same-origin' }) : Promise.reject(new Error('no fetch')))
     .then(response => response.ok ? response.json() : { entries: [] })
     .then(result => {
       for (const entry of Array.isArray(result?.entries) ? result.entries : []) {

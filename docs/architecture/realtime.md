@@ -71,6 +71,45 @@ collaboration client (`DocumentsAPI.collab.connect`) are built on it.
   channels they are allowed (their own online presence); they are sent no
   platform events.
 
+## Between API processes: wake-ups, not polling
+
+With several API processes on PostgreSQL, an event published in one must reach
+pages held by the others. Nothing polls for that on a short timer.
+
+- `platform/postgres_notify.ts` holds **one** dedicated connection per process
+  that `LISTEN`s, and only while the process has something to wait for (a page
+  that receives events, a watched roster). It reconnects with backoff, and tells
+  its consumers when it is back so they read once. `LISTEN` needs a session:
+  this connection must reach PostgreSQL directly, never through a
+  transaction-mode pooler. `NOTIFY` is an ordinary statement and may.
+- **Events.** `appendRealtimeEvent` sends `NOTIFY platform_realtime, '<org>'`
+  in the publishing transaction. A process holding a page of that company reads
+  its new events (`syncReplicaRealtime`). A jittered read every 5 to 10 s
+  (1 s while the listener is reconnecting) is the safety net: a lost
+  notification delays an event, it is never lost.
+- **Presence.** A roster is read when it can have changed: a join, a leave or
+  reported activity (`NOTIFY platform_presence` from the process that wrote it)
+  and when a session is due to expire. "Active" turning to "away" is computed
+  from the last read. All of a process's viewers of one roster share one read.
+  Sessions are refreshed every 30 s in one statement per process and expire 75 s
+  after their last refresh (`PRESENCE_REFRESH_MS`, `PRESENCE_TTL_MS`).
+- Without PostgreSQL (one host, SQLite) events stay in-process and presence
+  reads its roster every 750 ms per watched roster, as before.
+
+An idle page and an idle process therefore make no database queries between
+those heartbeats. `tests/realtime-push-postgres.test.ts` holds that at zero.
+
+## Lists the page shell shows
+
+The notification bell and the attention banners reload when the server says
+they changed, not every ten seconds: `notifications.changed` (to the person)
+and `attention.changed`, published from `platform/shell_events.ts` by the
+writers. Both lists also depend on things no writer knows about (an expiry
+time, a preference, a payment provider's status read on demand), so each keeps
+a slow read: every 60 to 90 s, a different moment in each tab, only while the
+page is seen. A new poll on a timer needs the same shape: an event from the
+writer first, a slow jittered read as the fallback.
+
 ## Adding something that pushes to the page
 
 1. If it is a fact that happened, publish a platform event. Stop here.
@@ -110,5 +149,5 @@ else calls them.
 `tests/realtime-single-stream.test.ts` (one connection end to end, and the two
 guards), `tests/view-presence-client.test.mjs` and
 `tests/platform-realtime-client.test.mjs` (the browser client),
-`tests/view-presence*.test.ts`, `tests/documents-collab.test.ts`,
+`tests/view-presence*.test.ts`, `tests/realtime-push-postgres.test.ts` (wake-ups between processes), `tests/documents-collab.test.ts`,
 `tests/channels-sse.test.ts`.

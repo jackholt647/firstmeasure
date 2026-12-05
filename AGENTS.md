@@ -761,6 +761,19 @@ redraw from a background refresh is not accepted in review. Run
 `tests/platform-ui-patch-browser.test.mjs` (with `CHROME_PATH`) for changes
 to the helper.
 
+## Shared reads: fewer requests for the same answers
+
+Read [shared reads](docs/architecture/shared-reads.md) before changing how browser code asks the server for data
+at page start, `PlatformAPI.request`, or `/v1/platform/reads`. Identical GETs in flight at once are one request and
+each caller gets its own copy; nothing is cached afterwards. A library that sends its own requests calls
+`(globalThis.PlatformAPI?.fetch || fetch)(...)`, never a wrapped global `fetch`. Reads a page makes many of at once
+(start-up facts, one card per row) go out together with `PlatformAPI.readTogether(paths)` and are then read the
+ordinary way; the server answers each part by calling that path's own route as the caller, so add a route to
+`READ_ROUTES` only when it is a plain JSON GET, never a stream, file, large list or `/auth/` route. Every caller
+must get exactly the answer its own request would have got. Measure a page start with
+`public/v1/scripts/measure-page-start.ts` before and after. Run `tests/platform-api-shared-reads.test.mjs` and
+`tests/platform-reads.test.ts` in `public/v1`, and `tests/offline-core.test.mjs`, for changes here.
+
 ## Realtime: one stream per page
 
 Read [realtime](docs/architecture/realtime.md) before adding anything that
@@ -857,6 +870,17 @@ writer gets a new `ARCHIVE_FORMAT`), and keep customer text out of the platform
 vocabulary. Run `tests/session-replay-browser.test.mjs`,
 `tests/session-replay.test.ts` and `tests/session-replay-archive.test.ts` for
 changes here.
+
+## Images read straight from storage
+
+Read [images read straight from storage](docs/architecture/media-direct.md) before changing how a page gets a
+picture's address, the media file routes' redirects, `direct_urls` on media records, profile photo thumbnails or
+resizing a photo before upload. A signed bucket URL is minted only with a record its route has just authorized, in
+that organization (`platform/media_direct.ts`), only for raster images, and is never stored. Draw an `<img>` in a
+grid with `PlatformAPI.media.imageUrl`; anything that reads the bytes (fetch, canvas, download, video) uses
+`fileUrl`, because the bucket answers no CORS headers. Show a thumbnail variant, never the original, in a list or a
+message. `media.upload`'s `resize` is for photos only and never for a file that is the record. Run
+`tests/media-direct.test.ts` and `tests/route-access.test.ts` for changes here.
 
 ## Photo search by content
 

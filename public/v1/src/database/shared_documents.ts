@@ -1,6 +1,6 @@
 import type { PoolClient, QueryResultRow } from "pg";
 
-import { bootstrapPostgresApplicationUser, queryPostgres, withPostgresClient, withPostgresTransaction } from "./postgres.js";
+import { bootstrapPostgresApplicationUser, queryPostgres, withPostgresDirectClient, withPostgresTransaction } from "./postgres.js";
 
 export type SharedDocumentKey = {
   namespace: string;
@@ -20,7 +20,7 @@ let readyPromise: Promise<void> | null = null;
 export async function ensureSharedDocumentsReady() {
   readyPromise ??= (async () => {
     await bootstrapPostgresApplicationUser();
-    await withPostgresClient(async (client) => {
+    await withPostgresDirectClient(async (client) => {
     await client.query("SELECT pg_advisory_lock(hashtext($1))", ["firstmeasure-shared-documents-v1"]);
     try {
       await client.query(`

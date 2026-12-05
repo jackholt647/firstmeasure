@@ -195,6 +195,214 @@
     try { root.PlatformUI?.storageLimit?.({ code, message: error.message })?.catch?.(() => {}); } catch (_) {}
   }
 
+  // ---------------------------------------------------------------------------------------------------------
+  // Shared reads (docs/architecture/shared-reads.md)
+  //
+  // Identical GETs that are in the air at the same time are one request: same URL, same headers, same cache and
+  // credentials mode. Each caller gets the answer as its own copy (the text is parsed once per caller). Nothing is
+  // kept after the answer arrives: a read that starts later asks the server again. A read never shares a request
+  // that was sent before a change this page made (any non-GET through this client), so a caller that saves and
+  // then reads always gets the server's answer from after its save.
+  //
+  // A page start asks for many small facts at once, and a list asks for one card per row. `readTogether(paths)` asks
+  // for them in one request; while it is in the air a read of one of those paths waits for it and takes its part,
+  // and a part nobody waited for answers the next read of that path, once. A part that is missing or late, or a
+  // read after a change, is simply read the ordinary way.
+  // ---------------------------------------------------------------------------------------------------------
+  const READ_INIT_KEYS = new Set(['method', 'headers', 'credentials', 'cache']);
+  const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
+  const PRIMED_MS = 15000;          // a part nobody waited for is good for one read within this long
+  const READS_WAIT_MS = 8000;       // readers stop waiting for a combined answer after this long
+  const READS_MAX_PATHS = 40;
+  const reads = { flying: new Map(), primed: new Map(), waves: new Set(), epoch: 0 };
+  const readStats = { sent: 0, shared: 0, primed: 0, together: 0, parts: 0, unused: [] };
+
+  function headerPairs(headers){
+    const pairs = [];
+    if (!headers) return pairs;
+    if (typeof Headers !== 'undefined' && headers instanceof Headers) headers.forEach((value, name) => pairs.push([String(name).toLowerCase(), String(value)]));
+    else if (Array.isArray(headers)) headers.forEach((pair) => pairs.push([String(pair[0]).toLowerCase(), String(pair[1])]));
+    else Object.keys(headers).forEach((name) => pairs.push([name.toLowerCase(), String(headers[name])]));
+    return pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  }
+
+  function pageBase(){
+    return cleanText(location.href) || cleanText(location.origin);
+  }
+
+  /** How to share a read, or null when this request is sent as it is (anything but a plain same-origin GET of /v1/). */
+  function readPlan(input, init){
+    if (typeof input !== 'string' && !(typeof URL !== 'undefined' && input instanceof URL)) return null;
+    const options = init || {};
+    for (const name of Object.keys(options)) if (!READ_INIT_KEYS.has(name) && options[name] !== undefined) return null;
+    if (cleanText(options.method || 'GET').toUpperCase() !== 'GET') return null;
+    if (options.credentials && options.credentials !== 'include' && options.credentials !== 'same-origin') return null;
+    let target;
+    try { target = new URL(String(input), pageBase()); } catch (_) { return null; }
+    if (target.origin !== cleanText(location.origin) || !target.pathname.startsWith('/v1/')) return null;
+    const pairs = headerPairs(options.headers);
+    if (pairs.some(([name, value]) => name === 'range' || (name === 'accept' && /event-stream/i.test(value)))) return null;
+    return {
+      href: target.href,
+      key: `${options.credentials || ''}|${options.cache || ''}|${target.href}|${JSON.stringify(pairs)}`,
+      // A start-up part answers only a read that asks the way the start-up request did: no header but Accept.
+      plain: pairs.every(([name, value]) => name === 'accept' && /json|\*\/\*/i.test(value))
+    };
+  }
+
+  function takePrimed(href){
+    const entry = reads.primed.get(href);
+    if (!entry) return null;
+    reads.primed.delete(href);
+    readStats.unused = readStats.unused.filter((item) => item !== href);
+    if (entry.epoch !== reads.epoch || Date.now() > entry.until) return null;
+    readStats.primed++;
+    return entry.answer;
+  }
+
+  function fly(input, init, plan){
+    const flying = reads.flying.get(plan.key);
+    if (flying && flying.epoch === reads.epoch) { readStats.shared++; return flying.promise; }
+    const entry = { epoch: reads.epoch, promise: null };
+    readStats.sent++;
+    entry.promise = fetch(input, init).then(async (res) => {
+      const headers = [];
+      try { res.headers?.forEach?.((value, name) => headers.push([name, value])); } catch (_) {}
+      return { status: res.status, statusText: res.statusText || '', headers, text: await res.text() };
+    });
+    const done = () => { if (reads.flying.get(plan.key) === entry) reads.flying.delete(plan.key); };
+    entry.promise.then(done, done);
+    reads.flying.set(plan.key, entry);
+    return entry.promise;
+  }
+
+  /** Resolves { status, statusText, headers, text } for a read `readPlan` accepted. */
+  function sharedRead(input, init, plan){
+    if (plan.plain) {
+      const ready = takePrimed(plan.href);
+      if (ready) return Promise.resolve(ready);
+      const wave = reads.waves.size ? [...reads.waves].find((item) => item.epoch === reads.epoch && item.hrefs.has(plan.href)) : null;
+      if (wave) {
+        wave.waited.add(plan.href);
+        return wave.promise.then(() => {
+          const part = wave.parts.get(plan.href);
+          if (part) { readStats.primed++; return part; }
+          return fly(input, init, plan);
+        });
+      }
+    }
+    return fly(input, init, plan);
+  }
+
+  /** A change is being sent, or has just been answered: reads from here on never share an earlier request. */
+  function noteWrite(){
+    reads.epoch++;
+  }
+
+  /**
+   * Asks for the answers to `paths` ('/v1/...' with their query, exactly as the page is about to ask for them) in
+   * one request. Call it, then read the paths the ordinary way: each read takes its part. Resolves how many parts
+   * arrived; never rejects. At most 40 paths; the server answers only the read routes it lists (platform/reads.ts).
+   */
+  function readTogether(paths){
+    const endpoint = url('/reads');
+    const list = [...new Set((Array.isArray(paths) ? paths : []).map((path) => cleanText(path)).filter((path) => path.startsWith('/v1/')))].slice(0, READS_MAX_PATHS);
+    if (!endpoint || !list.length || typeof fetch !== 'function') return Promise.resolve(0);
+    let origin;
+    try { origin = new URL(endpoint, pageBase()); } catch (_) { return Promise.resolve(0); }
+    if (origin.origin !== cleanText(location.origin)) return Promise.resolve(0);
+    const hrefOf = (path) => { try { return new URL(path, origin).href; } catch (_) { return ''; } };
+    const wave = { epoch: reads.epoch, hrefs: new Set(list.map(hrefOf).filter(Boolean)), parts: new Map(), waited: new Set(), promise: null };
+    readStats.together++;
+    const asked = fetch(`${endpoint}?paths=${encodeURIComponent(JSON.stringify(list))}`, { cache: 'no-store', credentials: 'include', headers: requestHeaders({}, null) })
+      .then(async (res) => (res.ok ? JSON.parse(await res.text()) : null))
+      .catch(() => null);
+    let timer = null;
+    const waited = new Promise((resolve) => { timer = setTimeout(() => resolve(null), READS_WAIT_MS); });
+    wave.promise = Promise.race([asked, waited]).then((data) => {
+      clearTimeout(timer);
+      reads.waves.delete(wave);
+      if (!data || data.ok !== true || !Array.isArray(data.parts)) return 0;
+      const until = Date.now() + PRIMED_MS;
+      for (const part of data.parts) {
+        const href = hrefOf(cleanText(part?.path));
+        const status = Number(part?.status || 0);
+        if (!href || !wave.hrefs.has(href) || !status || wave.parts.has(href)) continue;
+        const answer = {
+          status, statusText: '',
+          headers: [['content-type', cleanText(part.type) || 'application/json; charset=utf-8'], ...Object.entries(part.headers && typeof part.headers === 'object' ? part.headers : {}).map(([name, value]) => [name, String(value)])],
+          text: typeof part.text === 'string' ? part.text : (part.body === undefined ? '' : JSON.stringify(part.body))
+        };
+        wave.parts.set(href, answer);
+        readStats.parts++;
+        // Nobody is waiting for this one: it answers the next read of the path, once, unless a change comes first.
+        if (!wave.waited.has(href) && wave.epoch === reads.epoch) { reads.primed.set(href, { answer, epoch: wave.epoch, until }); readStats.unused.push(href); }
+      }
+      return wave.parts.size;
+    });
+    reads.waves.add(wave);
+    return wave.promise;
+  }
+
+
+  function isWrite(method){
+    return !['GET', 'HEAD', 'OPTIONS'].includes(cleanText(method || 'GET').toUpperCase());
+  }
+
+  /**
+   * `fetch` for the platform's own API: a library that sends its requests itself calls this in place of `fetch`, so
+   * its reads are shared and primed like this client's and its changes are seen by `noteWrite`. Anything `readPlan`
+   * does not accept goes to `fetch` untouched.
+   */
+  function sharedFetch(input, init){
+    const plan = readPlan(input, init);
+    if (!plan) {
+      const method = init?.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET');
+      if (!isWrite(method)) return fetch(input, init);
+      noteWrite();
+      const sent = fetch(input, init);
+      sent.then(noteWrite, noteWrite);
+      return sent;
+    }
+    return sharedRead(input, init, plan).then((answer) => new Response(NULL_BODY_STATUS.has(answer.status) ? null : answer.text, {
+      status: answer.status, statusText: answer.statusText, headers: answer.headers
+    }));
+  }
+
+  const bootstrap = {
+    /** The portal page's start-up facts in one request. */
+    start(paths){ return readTogether(paths); },
+
+    /** What every portal document asks for when it starts (measured with public/v1/scripts/measure-page-start.ts). */
+    portalPaths(orgId, branchId){
+      const org = enc(orgId);
+      if (!org) return [];
+      const branch = enc(branchId || 'default');
+      const platform = `/v1/platform/organizations/${org}`;
+      return [
+        '/v1/platform/me',
+        '/v1/platform/me/localization',
+        '/v1/platform/me/preferences',
+        '/v1/platform/statsig/bootstrap',
+        `${platform}/capabilities`,
+        `${platform}/app-flags`,
+        `${platform}/app-groups`,
+        `${platform}/slots`,
+        `${platform}/credits`,
+        `${platform}/attention`,
+        `${platform}/branch/${branch}`,
+        `${platform}/branch/${branch}/modules`,
+        `${platform}/branch/${branch}/terminology`,
+        '/v1/config-library/read/tab_promo',
+        `/v1/forms/organizations/${org}/staff-forms`,
+        `/v1/flows/organizations/${org}/flows/new-menu`
+      ];
+    },
+
+    /** Counts for this document: requests sent, reads that shared one, reads answered by a start-up part. */
+    stats(){ return { ...readStats, unused: readStats.unused.slice() }; }
+  };
+
   async function request(path, options = {}){
     const requestUrl = url(path);
     if (!requestUrl) {
@@ -204,25 +412,40 @@
       throw error;
     }
     const body = jsonBody(options.body);
-    const res = await fetch(requestUrl, {
+    const init = {
       ...options,
       body,
       cache: options.cache || 'no-store',
       credentials: options.credentials || 'include',
       headers: requestHeaders(options, body)
-    });
-    if (typeof options.onResponse === 'function') { try { options.onResponse(res); } catch (_) {} }
-    const text = await res.text();
+    };
+    // The same request as ever, described without the keys a caller left out, so `readPlan` can tell a plain read.
+    const plan = body == null && typeof options.onResponse !== 'function'
+      ? readPlan(requestUrl, Object.fromEntries(Object.entries(init).filter(([name, value]) => name !== 'body' && value !== undefined)))
+      : null;
+    let answer;
+    if (plan) {
+      answer = await sharedRead(requestUrl, init, plan);
+    } else {
+      const write = isWrite(options.method);
+      if (write) noteWrite();
+      let res;
+      try { res = await fetch(requestUrl, init); } finally { if (write) noteWrite(); }
+      if (typeof options.onResponse === 'function') { try { options.onResponse(res); } catch (_) {} }
+      answer = { status: res.status, text: await res.text() };
+    }
+    const text = answer.text;
+    const ok = answer.status >= 200 && answer.status <= 299;
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch(e) {}
-    if (!res.ok || data?.ok === false) {
+    if (!ok || data?.ok === false) {
       // The service worker's answer for a change it cannot queue (docs/architecture/offline.md): plain words, not a code.
-      const refusedOffline = res.status === 503 && data?.error === 'offline_unavailable';
+      const refusedOffline = answer.status === 503 && data?.error === 'offline_unavailable';
       const fallback = refusedOffline
         ? (window.PlatformLanguage?.text?.('shared', 'offline_change_needs_connection', 'This needs a connection. Nothing was saved.') ?? 'This needs a connection. Nothing was saved.')
-        : cleanText(data?.message || data?.error) || `Platform API request failed (${res.status})`;
+        : cleanText(data?.message || data?.error) || `Platform API request failed (${answer.status})`;
       const error = new Error(window.PlatformLanguage?.error?.(data?.code || data?.error, fallback) || fallback);
-      error.status = res.status;
+      error.status = answer.status;
       error.data = data;
       error.responseText = text;
       if (STORAGE_LIMIT_CODES.has(cleanText(data?.error || data?.code))) storageLimitReached(error, cleanText(data?.error || data?.code));
@@ -1509,6 +1732,21 @@
     const time = given != null && given !== '' ? new Date(given).getTime() : Number(file?.lastModified);
     return new Date(Number.isFinite(time) && time > 0 && time <= now + 86400000 ? time : now).toISOString();
   }
+  // Signed picture URLs this page was given (media.noteDirect), and the file route each one stands in for.
+  const directMedia = new Map();
+  const directRoutes = new Map();
+  // A direct URL that fails (it ran out while the page sat open, or the file is only on the route) is traded once
+  // for its file route, before the app's own error handling sees a failure that is not one.
+  if (root.document?.addEventListener) root.document.addEventListener('error', (event) => {
+    const image = event.target;
+    if (!image || image.tagName !== 'IMG') return;
+    const known = directRoutes.get(image.getAttribute('src') || '');
+    if (!known) return;
+    directMedia.delete(known.key);
+    directRoutes.delete(image.getAttribute('src'));
+    event.stopImmediatePropagation();
+    image.src = known.route;
+  }, true);
   const OFFLINE_THUMBNAIL_EDGE = 640;
   const OFFLINE_THUMBNAIL_VARIANTS = ['thumb_320', 'thumb_640'];
   const SERVER_THUMBNAIL_MIN_EDGE = 1024;
@@ -1541,6 +1779,58 @@
       return blob ? { blob, width, height } : null;
     } catch (_) {
       return null;
+    } finally {
+      release();
+    }
+  }
+  // Photos made smaller before upload (media.upload's `resize`; docs/architecture/media-direct.md#before-upload).
+  const UPLOAD_RESIZE_DEFAULT = { enabled: true, maxEdge: 2560, quality: 0.85 };
+  // The setting for one upload, or null when it is sent as it is. `option` is the caller's `resize`.
+  function uploadResizeSetting(option){
+    if (!option) return null;
+    const page = APP.mediaUpload && typeof APP.mediaUpload === 'object' ? APP.mediaUpload : {};
+    const own = typeof option === 'object' ? option : {};
+    const pick = (...values) => values.find((value) => value !== undefined && value !== null && value !== '');
+    if (pick(own.enabled, page.resize_photos, page.enabled, UPLOAD_RESIZE_DEFAULT.enabled) === false) return null;
+    const edge = Number(pick(own.maxEdge, own.max_edge, page.max_edge, page.maxEdge, UPLOAD_RESIZE_DEFAULT.maxEdge));
+    const quality = Number(pick(own.quality, page.quality, UPLOAD_RESIZE_DEFAULT.quality));
+    return {
+      maxEdge: Math.max(640, Math.min(8000, Math.round(Number.isFinite(edge) ? edge : UPLOAD_RESIZE_DEFAULT.maxEdge))),
+      quality: Math.max(0.5, Math.min(1, Number.isFinite(quality) ? quality : UPLOAD_RESIZE_DEFAULT.quality))
+    };
+  }
+  // The photo to send: the file itself unless it is a JPEG, PNG or WebP longer than `maxEdge` on a side, then a
+  // copy scaled down to it, drawn upright (EXIF orientation applied; the copy carries no EXIF data) and encoded in
+  // the same format. Anything else (a GIF, an SVG, a HEIC, a video, a document), a picture this browser cannot
+  // decode and a copy that came out no smaller are sent as they are. Never rejects.
+  async function resizedPhoto(file, setting){
+    const type = cleanText(file?.type).toLowerCase();
+    if (!setting || !/^image\/(jpeg|png|webp)$/.test(type) || typeof document === 'undefined') return file;
+    let source = null, release = () => {};
+    try {
+      if (typeof root.createImageBitmap === 'function') {
+        try { source = await root.createImageBitmap(file, { imageOrientation: 'from-image' }); release = () => source.close?.(); } catch (_) { source = null; }
+      }
+      if (!source) {
+        const objectUrl = URL.createObjectURL(file);
+        release = () => URL.revokeObjectURL(objectUrl);
+        source = await new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error('undecodable')); image.src = objectUrl; });
+      }
+      const width = source.naturalWidth || source.width, height = source.naturalHeight || source.height;
+      if (!width || !height || Math.max(width, height) <= setting.maxEdge) return file;
+      const scale = setting.maxEdge / Math.max(width, height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const context = canvas.getContext('2d');
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, setting.quality));
+      // A browser that cannot encode the format answers with a PNG: keep the file rather than change its type.
+      if (!blob || blob.type !== type || blob.size >= file.size) return file;
+      return new File([blob], file.name || 'photo', { type, lastModified: file.lastModified || Date.now() });
+    } catch (_) {
+      return file;
     } finally {
       release();
     }
@@ -1596,9 +1886,9 @@
       if (tags) params.set('tags', tags);
       if (options.tagMode || options.tag_mode) params.set('tag_mode', options.tagMode || options.tag_mode);
       const query = params.toString();
-      return request(orgPath(orgId, `/media${query ? `?${query}` : ''}`));
+      return request(orgPath(orgId, `/media${query ? `?${query}` : ''}`)).then((result) => media.noteDirect(orgId, result));
     },
-    get(orgId, mediaId){ return request(orgPath(orgId, `/media/${enc(mediaId)}`)); },
+    get(orgId, mediaId){ return request(orgPath(orgId, `/media/${enc(mediaId)}`)).then((result) => media.noteDirect(orgId, result)); },
     updateTags(orgId, mediaId, tags){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ tags:Array.isArray(tags) ? tags : [] } });
     },
@@ -1609,9 +1899,24 @@
     rename(orgId, mediaId, name){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ name: cleanText(name) } });
     },
+    /*
+     * `options.resize`: make a photo smaller on the device before it is sent (resizedPhoto above). Off unless the
+     * caller asks: `true` uses the setting (media.uploadResize, 2560 px and quality 0.85 unless the page's
+     * `__APP.mediaUpload` says otherwise), an object overrides it for this upload. Only for photos people take or
+     * pick to show. Never for an upload whose file is the record (a document, a signed file, a measurement
+     * artifact, a logo, something the photo editor saved): those send the file as it is.
+     */
     upload(orgId, file, options = {}){
+      const setting = uploadResizeSetting(options.resize);
+      if (!setting) return media.sendUpload(orgId, file, file, options);
+      return resizedPhoto(file, setting).then((sent) => media.sendUpload(orgId, file, sent, options));
+    },
+    get uploadResize(){ return uploadResizeSetting(true); },
+    resizedPhoto(file, options = true){ const setting = uploadResizeSetting(options); return setting ? resizedPhoto(file, setting) : Promise.resolve(file); },
+    // `file` is what the person chose (it names the upload, so a retry is the same record); `sent` is what leaves.
+    sendUpload(orgId, file, sent, options = {}){
       const fd = new FormData();
-      fd.append(options.fileField || 'file', file);
+      fd.append(options.fileField || 'file', sent);
       const appendText = (key, value) => {
         if (value === undefined || value === null || value === '') return;
         fd.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
@@ -1704,6 +2009,40 @@
         credentials: options.credentials || 'include',
         headers: { Accept: '*/*', ...(options.headers || {}) }
       });
+    },
+    /*
+     * Pictures read straight from storage (docs/architecture/media-direct.md).
+     *
+     * A media record the server has just allowed this person to read may carry `direct_urls`: short-lived signed
+     * URLs for its image variants (`thumb_160`, `thumb_320`, `thumb_640`, `display`, `original`). noteDirect()
+     * remembers them for this page; imageUrl() gives the direct URL while it is still good, and the file route
+     * otherwise. Only for an <img src> or a CSS image: the bucket answers no CORS headers, so anything that
+     * reads the bytes (fetch, a canvas, <img crossorigin>, a download) uses fileUrl(). Never store what
+     * imageUrl() returns: it stops working within hours.
+     */
+    noteDirect(orgId, records){
+      const list = Array.isArray(records) ? records : (Array.isArray(records?.media) ? records.media : [records?.media || records]);
+      list.forEach((record) => {
+        const id = cleanText(record?.id || record?.media_id);
+        const urls = record?.direct_urls;
+        if (!id || !urls || typeof urls !== 'object') return;
+        // A picture keeps the address this page already has while it is good for ten more minutes: a later read
+        // (a background refresh after the signing window turned) must not change what is on screen.
+        const key = `${cleanText(orgId)}|${id}`;
+        const held = directMedia.get(key);
+        if (held && held.until * 1000 - Date.now() > 600000) return;
+        directMedia.set(key, { urls, until: Number(record.direct_urls_until) || 0 });
+      });
+      return records;
+    },
+    imageUrl(orgId, mediaId, variant = 'thumb_320'){
+      const route = media.fileUrl(orgId, mediaId, variant);
+      const entry = directMedia.get(`${cleanText(orgId)}|${cleanText(mediaId)}`);
+      if (!entry || entry.until * 1000 - Date.now() < 60000 || root.navigator?.onLine === false || root.navigator?.serviceWorker?.controller) return route;
+      const direct = cleanText(entry.urls[/^display_\d+$/.test(variant) ? 'display' : variant]);
+      if (!direct) return route;
+      directRoutes.set(direct, { route, key: `${cleanText(orgId)}|${cleanText(mediaId)}` });
+      return direct;
     },
     originalUrl(orgId, mediaId){ return media.fileUrl(orgId, mediaId, 'original'); },
     variantUrl(orgId, mediaId, variant){ return media.fileUrl(orgId, mediaId, variant); },
@@ -2950,6 +3289,8 @@
         scope: 'projects',
         replaceSlot: false,
         thumbnails: options.thumbnails ?? true,
+        // A project photo is made smaller on the device first (media.upload's `resize`); pass resize:false to keep the file.
+        resize: options.resize ?? true,
         compression: type === 'video' ? undefined : options.compression,
         markup: options.markup,
         metadata: {
@@ -3641,6 +3982,9 @@
     baseUrl,
     url,
     request,
+    fetch: sharedFetch,
+    readTogether,
+    bootstrap,
     auth,
     identities,
     preferences,
@@ -3782,4 +4126,6 @@
 
   configure({ baseUrl: APP.platformApiBase || '' });
   root.PlatformAPI = api;
+  // The portal page asks for its start-up facts in one request (docs/architecture/shared-reads.md).
+  if (APP.portalBootstrap === true) { try { bootstrap.start(bootstrap.portalPaths(APP.userOrgId || APP.orgId, APP.userBranchId)); } catch (_) {} }
 })();

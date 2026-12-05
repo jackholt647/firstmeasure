@@ -43,7 +43,7 @@ export function getAgentsDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeAgentsDatabase();
-  database = openSqlStore({ id: "agents", schemaVersion: 7, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "agents", schemaVersion: 8, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -210,6 +210,9 @@ async function initializeSchema(db: SqlStore) {
     ["agent_schedules", "last_run_at", "TEXT NOT NULL DEFAULT ''"],
     ["agent_schedules", "last_run_status", "TEXT NOT NULL DEFAULT ''"],
     ["agent_schedules", "last_result", "TEXT NOT NULL DEFAULT ''"],
+    // Recurring schedules: the next minute the cron matches, so the minute tick selects only what is due
+    // instead of reading every schedule of every organization. '' means not worked out yet (due at once).
+    ["agent_schedules", "next_fire_at", "TEXT NOT NULL DEFAULT ''"],
     ["agent_threads", "run_token", "TEXT NOT NULL DEFAULT ''"],
     ["agent_threads", "run_lease_until", "TEXT NOT NULL DEFAULT ''"]
   ];
@@ -220,6 +223,7 @@ async function initializeSchema(db: SqlStore) {
       if (!existing.some(row => row.name === column)) await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration}`);
     }
   }
+  await db.exec("CREATE INDEX IF NOT EXISTS agent_schedules_next_fire_idx ON agent_schedules(status, kind, next_fire_at, id)");
 }
 
 // ── Threads ────────────────────────────────────────────────────────────────
@@ -435,10 +439,12 @@ export async function updateAgentSchedule(scheduleId: string, patch: JsonObject)
   await db.prepare(`UPDATE agent_schedules SET status=COALESCE(?,status), instructions=COALESCE(?,instructions),
     fire_at=COALESCE(?,fire_at), cron=COALESCE(?,cron), kind=COALESCE(?,kind), title=COALESCE(?,title), summary=COALESCE(?,summary),
     last_fired_at=COALESCE(?,last_fired_at), last_run_at=COALESCE(?,last_run_at), last_run_status=COALESCE(?,last_run_status),
-    last_result=COALESCE(?,last_result), updated_at=? WHERE id=?`)
+    last_result=COALESCE(?,last_result), next_fire_at=CASE WHEN ?=1 THEN '' ELSE next_fire_at END, updated_at=? WHERE id=?`)
     .run(patch.status == null ? null : cleanText(patch.status) || "active", patch.instructions == null ? null : String(patch.instructions),
       text("fire_at"), text("cron"), patch.kind == null ? null : (cleanText(patch.kind) === "recurring" ? "recurring" : "once"),
       text("title"), text("summary"), text("last_fired_at"), text("last_run_at"), text("last_run_status"), text("last_result"),
+      // A changed cron, kind or status makes the stored next fire time stale: the next tick works it out again.
+      patch.cron != null || patch.kind != null || patch.status != null ? 1 : 0,
       nowIso(), cleanText(scheduleId));
   return readAgentSchedule(scheduleId);
 }
@@ -480,6 +486,28 @@ export async function listDueOnceAgentSchedules(now = nowIso(), limit = 20, surf
     .all(now, ...(surface === undefined ? [] : [surface]), Math.max(1, Math.floor(limit)))).map((row) => asObject(row));
 }
 
+/**
+ * Recurring schedules whose stored next fire time has come, soonest first, across all organizations. Read page by
+ * page with `after` (the last row of the previous page) until a page comes back short, so none is left out
+ * however many schedules exist. A schedule with no next fire time yet ('') is always due.
+ */
+export async function listDueRecurringAgentSchedules(now = nowIso(), limit = 200, surface?: string, after?: { next_fire_at: string; id: string }) {
+  const where = ["status='active'", "kind='recurring'", "next_fire_at <= ?"];
+  const params: SQLInputValue[] = [now];
+  if (surface !== undefined) { where.push("surface = ?"); params.push(surface); }
+  if (after) { where.push("(next_fire_at > ? OR (next_fire_at = ? AND id > ?))"); params.push(after.next_fire_at, after.next_fire_at, after.id); }
+  params.push(Math.max(1, Math.floor(limit)));
+  return (await getAgentsDatabase()
+    .prepare(`SELECT * FROM agent_schedules WHERE ${where.join(" AND ")} ORDER BY next_fire_at ASC, id ASC LIMIT ?`)
+    .all(...params)).map((row) => asObject(row));
+}
+
+/** Stores when a recurring schedule next comes due, without touching anything else about it. */
+export async function setAgentScheduleNextFire(scheduleId: string, nextFireAt: string) {
+  await getAgentsDatabase().prepare("UPDATE agent_schedules SET next_fire_at=? WHERE id=? AND kind='recurring'").run(cleanText(nextFireAt), cleanText(scheduleId));
+}
+
+/** The oldest active recurring schedules. Not for the scheduler: it has a row limit; use listDueRecurringAgentSchedules. */
 export async function listActiveRecurringAgentSchedules(limit = 200, surface?: string) {
   const filter = surface === undefined ? "" : " AND surface = ?";
   return (await getAgentsDatabase()
@@ -504,10 +532,10 @@ export async function claimDueOnceAgentSchedule(scheduleId: string, firedAt: str
   }, `@schedule:${scheduleId}`));
 }
 
-export async function claimRecurringAgentScheduleFire(scheduleId: string, previousLastFiredAt: string, firedAt: string) {
+export async function claimRecurringAgentScheduleFire(scheduleId: string, previousLastFiredAt: string, firedAt: string, nextFireAt = "") {
   return (await getAgentsDatabase().transaction(async db => {
-    const result = await db.prepare("UPDATE agent_schedules SET last_fired_at=?,fire_count=fire_count+1,updated_at=? WHERE id=? AND status='active' AND kind='recurring' AND last_fired_at=?")
-      .run(firedAt, nowIso(), scheduleId, previousLastFiredAt);
+    const result = await db.prepare("UPDATE agent_schedules SET last_fired_at=?,next_fire_at=?,fire_count=fire_count+1,updated_at=? WHERE id=? AND status='active' AND kind='recurring' AND last_fired_at=?")
+      .run(firedAt, cleanText(nextFireAt), nowIso(), scheduleId, previousLastFiredAt);
     if (!result.changes) return false;
     const schedule = (await readAgentSchedule(scheduleId))!;
     await enqueueAgentWakeup(`schedule:${scheduleId}:${firedAt}`, wakeupKindForSchedule(schedule), schedule, { recurring: true, firedAt });

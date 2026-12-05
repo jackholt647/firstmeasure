@@ -1,12 +1,12 @@
 /** Explicit preparation only; concurrent indexes must not run in web startup transactions. */
 import { pathToFileURL } from "node:url";
-import { closePostgresPools, isFirstMeasurePostgresEnabled, withPostgresClient } from "../src/database/postgres.js";
+import { closePostgresPools, isFirstMeasurePostgresEnabled, withPostgresDirectClient } from "../src/database/postgres.js";
 import { ensurePostgresPlatformStorage } from "../platform/storage_postgres.js";
 
 export async function preparePlatformIndexes() {
   if (!isFirstMeasurePostgresEnabled()) throw new Error("Platform index preparation requires PostgreSQL.");
   await ensurePostgresPlatformStorage();
-  return withPostgresClient(async client => {
+  return withPostgresDirectClient(async client => {
     // Serialize this explicit maintenance operation across release operators.
     await client.query("SELECT pg_advisory_lock(hashtext('platform-index-preparation'))");
     try {

@@ -9,6 +9,7 @@ import { notePostgresCheckout } from "../request_context.js";
 const { Pool: PgPool } = pg;
 
 let applicationPool: Pool | null = null;
+let directPool: Pool | null = null;
 let poolMetrics = { acquisitions: 0, acquisition_failures: 0, wait_ms: 0, max_wait_ms: 0 };
 // When work on an application-pool connection last finished without an error. Readiness reads this instead of
 // running its own query in front of the load balancer (src/runtime_health.ts).
@@ -70,7 +71,37 @@ export function postgresSessionOptions(applicationPoolSettings: boolean, setting
   return options.join(" ");
 }
 
+/**
+ * Whether the application pool goes through a transaction-mode pooler (`DATABASE_POOL_URL`,
+ * docs/scaling/connection-pooler.md). Behind one, a "connection" is a different server session for every
+ * transaction, so nothing on the application pool may rely on session state: session advisory locks, `SET`,
+ * `LISTEN`, temporary tables, named prepared statements. Work that needs a session uses `withPostgresDirectClient`
+ * or `createPostgresDedicatedClient`, which connect to `DATABASE_URL`, the database itself.
+ */
+export function isPostgresPooled() {
+  return Boolean(env.databasePoolUrl.trim());
+}
+
+export type PostgresConnectionKind = "application" | "direct";
+/**
+ * The `options` startup parameter for a connection, or none.
+ * - Application pool, no pooler: statement, lock and idle-in-transaction timeouts, as before.
+ * - Application pool behind a pooler: nothing. PgBouncer refuses (or, where told to, silently drops) `options`, so
+ *   the three timeouts are the application role's defaults instead (`ALTER ROLE ... SET`, in the runbook), which
+ *   the database applies to every server connection the pooler opens. `checkPooledTimeouts` reports whether they are there.
+ * - Direct connections (dedicated clients, session work, the administrator pool): the statement timeout only, as
+ *   before. Behind a pooler they also turn the role's lock and idle-in-transaction defaults back off, because a
+ *   startup option outranks a role default and these connections never had those two timeouts.
+ */
+export function postgresConnectionOptions(kind: PostgresConnectionKind, pooled = isPostgresPooled()) {
+  if (kind === "application") return pooled ? undefined : postgresSessionOptions(true);
+  return pooled
+    ? `${postgresSessionOptions(false)} -c lock_timeout=0 -c idle_in_transaction_session_timeout=0`
+    : postgresSessionOptions(false);
+}
+
 function poolConfig(connectionString: string, max: number, applicationPoolSettings = false): PoolConfig {
+  const options = postgresConnectionOptions(applicationPoolSettings ? "application" : "direct");
   const config: PoolConfig = {
     // pg parses connectionString after the surrounding config and lets URL SSL
     // parameters overwrite config.ssl. Remove them when a pinned CA is supplied.
@@ -79,7 +110,7 @@ function poolConfig(connectionString: string, max: number, applicationPoolSettin
     connectionTimeoutMillis: env.postgresConnectionTimeoutMs,
     idleTimeoutMillis: env.postgresIdleTimeoutMs,
     application_name: `firstmeasure-v1-${process.pid}`,
-    options: postgresSessionOptions(applicationPoolSettings)
+    ...(options === undefined ? {} : { options })
   };
   if (env.databaseCaCertPath.trim()) {
     const certificatePath = path.resolve(process.cwd(), env.databaseCaCertPath);
@@ -99,7 +130,8 @@ export function getPostgresPool(): Pool {
     throw new Error("FIRSTMEASURE_DATABASE_MODE=postgres requires DATABASE_URL.");
   }
   if (!applicationPool) {
-    applicationPool = new PgPool(poolConfig(env.databaseUrl, env.postgresPoolMax, true));
+    applicationPool = new PgPool(poolConfig(isPostgresPooled() ? env.databasePoolUrl : env.databaseUrl, env.postgresPoolMax, true));
+    if (isPostgresPooled()) void checkPooledTimeouts().catch(() => undefined);
     setInterval(() => {
       if (!applicationPool) return;
       console.info(JSON.stringify({ event: 'firstmeasure_database_pool', pid: process.pid, window_seconds: 60,
@@ -111,6 +143,80 @@ export function getPostgresPool(): Pool {
     });
   }
   return applicationPool;
+}
+
+/**
+ * Behind a pooler the timeouts are the application role's defaults. This reads what a pooled connection actually
+ * has and logs it once per process, so a role that was never altered shows up at start rather than as a stuck pool.
+ */
+export type PooledTimeoutCheck = { ok: boolean; statement_timeout_ms: number; lock_timeout_ms: number; idle_in_transaction_session_timeout_ms: number; missing: string[] };
+let pooledTimeouts: PooledTimeoutCheck | null = null;
+export function postgresPooledTimeouts() {
+  return pooledTimeouts;
+}
+export function evaluatePooledTimeouts(settings: Record<string, number>, wanted = {
+  statement_timeout: env.postgresStatementTimeoutMs,
+  lock_timeout: env.postgresLockTimeoutMs,
+  idle_in_transaction_session_timeout: env.postgresIdleInTransactionTimeoutMs
+}): PooledTimeoutCheck {
+  // A wanted timeout is satisfied by any value that is set (not 0) and no longer than the one configured;
+  // one configured as 0 (off) asks for nothing.
+  const missing = Object.entries(wanted)
+    .filter(([name, limit]) => limit > 0 && !(Number(settings[name]) > 0 && Number(settings[name]) <= limit))
+    .map(([name]) => name);
+  return {
+    ok: missing.length === 0,
+    statement_timeout_ms: Number(settings.statement_timeout ?? 0),
+    lock_timeout_ms: Number(settings.lock_timeout ?? 0),
+    idle_in_transaction_session_timeout_ms: Number(settings.idle_in_transaction_session_timeout ?? 0),
+    missing
+  };
+}
+export async function checkPooledTimeouts() {
+  const result = await getPostgresPool().query<{ name: string; setting: string }>(
+    "SELECT name, setting FROM pg_settings WHERE name IN ('statement_timeout', 'lock_timeout', 'idle_in_transaction_session_timeout')"
+  );
+  pooledTimeouts = evaluatePooledTimeouts(Object.fromEntries(result.rows.map((row) => [row.name, Number(row.setting)])));
+  console[pooledTimeouts.ok ? "info" : "error"](JSON.stringify({ event: "firstmeasure_database_pooler_timeouts", pid: process.pid, ...pooledTimeouts,
+    ...(pooledTimeouts.ok ? {} : { fix: "ALTER ROLE <application role> SET <name> = <milliseconds>; see docs/scaling/connection-pooler.md" }) }));
+  return pooledTimeouts;
+}
+
+/**
+ * A connection with a real session, for work that keeps state between statements outside a transaction: a session
+ * advisory lock around schema setup or an import, `SET`, `CREATE INDEX CONCURRENTLY`.
+ *
+ * Without a pooler this is the application pool, exactly as these callers always used it. Behind a pooler it is a
+ * small pool of direct connections to `DATABASE_URL` (at most `POSTGRES_DIRECT_POOL_MAX` per process, closed after
+ * a few idle seconds), because on a pooled connection the lock would be taken on one server session and released,
+ * or never released, on another.
+ */
+export async function withPostgresDirectClient<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  if (!isPostgresPooled()) return withPostgresClient(fn);
+  if (!isFirstMeasurePostgresEnabled() || !env.databaseUrl.trim()) {
+    throw new Error("DATABASE_POOL_URL also requires DATABASE_URL, the direct address of the database.");
+  }
+  if (!directPool) {
+    directPool = new PgPool({
+      ...poolConfig(env.databaseUrl, env.postgresDirectPoolMax),
+      idleTimeoutMillis: 5_000,
+      application_name: `firstmeasure-v1-direct-${process.pid}`
+    });
+    directPool.on("error", (error) => {
+      console.error("Unexpected idle PostgreSQL direct connection error", error);
+    });
+  }
+  const client = await directPool.connect();
+  const onConnectionError = (error: Error) => {
+    console.error(JSON.stringify({ event: "firstmeasure_database_connection_lost", pid: process.pid, direct: true, message: String(error?.message ?? error).slice(0, 300) }));
+  };
+  client.on("error", onConnectionError);
+  try {
+    return await fn(client);
+  } finally {
+    client.removeListener("error", onConnectionError);
+    client.release();
+  }
 }
 
 export function getPostgresAdminPool(): Pool | null {
@@ -267,8 +373,10 @@ async function performPostgresApplicationUserBootstrap() {
 }
 
 export async function closePostgresPools() {
-  const pools = [applicationPool, adminPool].filter((pool): pool is Pool => Boolean(pool));
+  const pools = [applicationPool, adminPool, directPool].filter((pool): pool is Pool => Boolean(pool));
   applicationPool = null;
+  directPool = null;
+  pooledTimeouts = null;
   adminPool = null;
   bootstrapPromise = null;
   await Promise.all(pools.map((pool) => pool.end()));

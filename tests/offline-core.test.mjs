@@ -1478,3 +1478,100 @@ test('ctx.queued gives what an earlier change answered the page, so a change can
   eq(first.response, { ok: true, file: { id: 'file_aaaa1111', name: 'plan.pdf' } });
   eq((await t.entries())[1].after, [first.id], 'and the post, which names the file, is sent after it');
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Several reads in one request (docs/architecture/shared-reads.md)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A server that answers GET /v1/platform/reads the way public/v1/platform/reads.ts does, from `answers` by path. */
+function combinedServer(answers) {
+  const server = fakeServer();
+  server.on('GET /v1/platform/reads', (entry) => {
+    const paths = JSON.parse(new URLSearchParams(entry.query).get('paths'));
+    return { json: { ok: true, skipped: [], parts: paths.filter((path) => answers[path]).map((path) => ({ path, type: 'application/json', status: 200, ...answers[path]() })) } };
+  });
+  return server;
+}
+const combined = (paths) => '/v1/platform/reads?paths=' + encodeURIComponent(JSON.stringify(paths));
+
+test('a combined read is saved and answered as its parts, never as itself', async () => {
+  let title = 'Oak St';
+  const server = combinedServer({
+    '/v1/projects/p1': () => ({ body: { project: { id: 'p1', title } } }),
+    '/v1/boot': () => ({ body: { ok: true, me: 'user_1' } }),
+    '/v1/forbidden': () => ({ status: 403, body: { ok: false, error: 'forbidden' } })
+  });
+  const t = engine({ server });
+  const paths = ['/v1/projects/p1', '/v1/boot', '/v1/forbidden', '/v1/never-answered'];
+  const online = await t.json('GET', combined(paths));
+  assert.equal(online.response.headers.get('x-fm-offline'), null, 'online: the server\'s answer');
+  eq(online.data.parts.map((part) => [part.path, part.status]), [['/v1/projects/p1', 200], ['/v1/boot', 200], ['/v1/forbidden', 403]]);
+  const rows = await t.FM.db.list('responses');
+  eq(rows.map((row) => row.k[2]).sort(), ['GET /v1/boot', 'GET /v1/projects/p1'], 'each 200 part under its own key; the combined answer and the refusal are not saved');
+  eq(rows.map((row) => [row.k[2], row.keep]).sort(), [['GET /v1/boot', 1], ['GET /v1/projects/p1', 0]], 'a part a contract names as a start-up read is kept like one');
+  eq(JSON.parse(rows.find((row) => row.k[2] === 'GET /v1/projects/p1').body), { project: { id: 'p1', title: 'Oak St' } });
+
+  // A newer combined answer replaces the saved part, as the part's own request would.
+  title = 'Oak Street';
+  await t.json('GET', combined(['/v1/projects/p1']));
+
+  // No connection: the part's own request, and a combined read, are both answered from the saved parts.
+  t.server.down = true;
+  const single = await t.json('GET', '/v1/projects/p1');
+  assert.equal(single.response.headers.get('x-fm-offline'), 'saved');
+  assert.equal(single.data.project.title, 'Oak Street');
+  const offline = await t.json('GET', combined(paths));
+  assert.equal(offline.response.headers.get('x-fm-offline'), 'saved');
+  eq(offline.data.parts.map((part) => [part.path, part.status, part.headers['x-fm-offline']]), [['/v1/projects/p1', 200, 'saved'], ['/v1/boot', 200, 'saved']], 'parts the device does not have are left out');
+  eq(offline.data.parts[0].body, { project: { id: 'p1', title: 'Oak Street' } });
+  await assert.rejects(t.request('GET', combined(['/v1/never-answered'])), /Failed to fetch/, 'nothing saved for any part: the network failure');
+});
+
+test('a part of a combined read shows the changes waiting on the device', async () => {
+  const server = combinedServer({ '/v1/projects/p1/notes': () => ({ body: { notes: [{ id: 'n0', text: 'on the server' }] } }), '/v1/boot': () => ({ body: { ok: true } }) });
+  const t = engine({ server });
+  await t.json('GET', combined(['/v1/projects/p1/notes', '/v1/boot']));
+  server.on('POST /v1/projects/p1/notes', () => 'drop');
+  await t.json(...note('n1', 'Call the homeowner'));
+  const online = await t.json('GET', combined(['/v1/projects/p1/notes', '/v1/boot']));
+  eq(online.data.parts[0].body.notes.map((item) => item.id), ['n0', 'n1'], 'the waiting note is in the part, as it is in the part\'s own read');
+  eq(online.data.parts[1].body, { ok: true });
+  eq(JSON.parse((await t.FM.reads.row(ME, 'GET /v1/projects/p1/notes')).body).notes.map((item) => item.id), ['n0'], 'the saved copy stays the server\'s');
+  t.server.down = true;
+  const offline = await t.json('GET', combined(['/v1/projects/p1/notes']));
+  eq(offline.data.parts[0].body.notes.map((item) => item.id), ['n0', 'n1']);
+});
+
+test('a combined read never saves a part the worker leaves alone, and a slow one is answered from the device', async () => {
+  let delay = 0;
+  const server = fakeServer();
+  server.on('GET /v1/platform/reads', async () => {
+    await sleep(delay);
+    return { json: { ok: true, skipped: [], parts: [
+      { path: '/v1/platform/auth/session', status: 200, type: 'application/json', body: { authenticated: true } },
+      { path: '/v1/platform/reads?paths=%5B%5D', status: 200, type: 'application/json', body: { ok: true, parts: [] } },
+      { path: 'https://elsewhere.test/v1/a', status: 200, type: 'application/json', body: { a: 1 } },
+      { path: '/v1/a', status: 200, type: 'application/json', body: { a: 1 } }
+    ] } };
+  });
+  const t = engine({ server });
+  const paths = ['/v1/platform/auth/session', '/v1/a'];
+  const first = await t.json('GET', combined(paths));
+  assert.equal(first.data.parts.length, 4, 'the answer reaches the page as the server gave it');
+  eq((await t.FM.db.list('responses')).map((row) => row.k[2]), ['GET /v1/a']);
+  delay = 200;                                        // slower than the 80 ms the test allows
+  const started = Date.now();
+  const slow = await t.json('GET', combined(paths));
+  assert.ok(Date.now() - started < 190, 'answered before the network did');
+  eq(slow.data.parts.map((part) => part.path), ['/v1/a'], 'the session is never answered from the device');
+});
+
+test('a first load warms the parts of a combined read, each as its own read', async () => {
+  const t = engine();
+  t.server.on('GET /v1/boot', () => ({ json: { ok: true } }));
+  t.server.on('GET /v1/projects/p1', () => ({ json: { project: { id: 'p1' } } }));
+  const result = await t.FM.reads.warm(ME, [{ method: 'GET', url: combined(['/v1/boot', '/v1/projects/p1', '/v1/platform/auth/session']) }]);
+  eq(result, { asked: 2, saved: 2 });
+  eq((await t.FM.db.list('responses')).map((row) => row.k[2]).sort(), ['GET /v1/boot', 'GET /v1/projects/p1']);
+  assert.equal(t.server.sent('GET /v1/platform/reads').length, 0);
+});

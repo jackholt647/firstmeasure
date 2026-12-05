@@ -74,7 +74,7 @@
     const configuredBase = cleanText(w.__APP?.platformApiBase).replace(/\/+$/, '');
     const localBase = `${location.protocol}//${location.hostname || '127.0.0.1'}:3101/v1/platform`;
     const base = configuredBase || ((location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? localBase : `${location.origin}/v1/platform`);
-    const response = await fetch(`${base}/statsig/bootstrap`, {
+    const response = await (globalThis.PlatformAPI?.fetch || fetch)(`${base}/statsig/bootstrap`, {
       credentials: 'include',
       headers: { Accept: 'application/json' }
     });

@@ -17,7 +17,12 @@
   const root = window;
   const SESSION_DISMISS_KEY = 'fm_attention_session_dismissed_v1';
   const SURFACES = ['topbar', 'sidebar', 'notification'];
-  const POLL_MS = 10000; // same cadence as the notifications poll in topbar.js
+  // The server says when the feed changes (`attention.changed` on the page's one realtime stream), so the page
+  // reads then. The timer that is left is a slow read for what no event covers (a computed banner whose state
+  // changed at a provider): every 60 to 90 s, a different moment in every tab, only while the page is seen.
+  // Without the realtime client the old 10 s poll stays.
+  const PUSHED = typeof root.PlatformRealtime?.subscribe === 'function';
+  const POLL_MS = PUSHED ? 60000 + Math.floor(Math.random() * 30000) : 10000;
 
   const listeners = new Set();
   const clientSources = new Map();
@@ -504,6 +509,7 @@
   let polling = false, lastPollAt = 0;
   function poll(){
     const org = portalOrgId() || currentOrgId;
+    startPush();
     if (!org || polling || document.hidden) return;
     polling = true; lastPollAt = Date.now();
     load(org).catch(() => null).finally(() => { polling = false; });
@@ -519,11 +525,30 @@
     });
   }
 
+  // A change while the tab is hidden is read when it is shown, as the poll did.
+  let changedDue = 0, changedWhileHidden = false, pushedOrg = '', stopPush = null;
+  function attentionChanged(){
+    if (document.hidden) { changedWhileHidden = true; return; }
+    if (changedDue) return;
+    changedDue = setTimeout(() => { changedDue = 0; poll(); }, 250);
+  }
+  function startPush(){
+    const org = portalOrgId() || currentOrgId;
+    if (!PUSHED || !org || org === pushedOrg) return;
+    if (stopPush) stopPush();
+    pushedOrg = org;
+    stopPush = root.PlatformRealtime.subscribe(org, 'attention.', attentionChanged, { onResync: attentionChanged });
+  }
+
   function boot(){
     injectCss();
     const org = portalOrgId();
     if (org) load(org).catch(() => null);
     startPolling();
+    startPush();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && changedWhileHidden) { changedWhileHidden = false; attentionChanged(); }
+    });
   }
 
   root.PlatformBanners = {

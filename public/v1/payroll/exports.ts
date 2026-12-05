@@ -12,7 +12,7 @@ import {
   cleanText,
   createPayrollArtifact,
   listPayrollArtifacts,
-  listPayrollLedgerEntries,
+  listAllPayrollLedgerEntries,
   readPayrollBatch,
   readPayrollSchedule,
   type JsonObject
@@ -131,12 +131,11 @@ function batchDetailRows(batch: JsonObject) {
 }
 
 async function filteredLedger(orgId: string, input: JsonObject, kind = "") {
-  const rows = (await listPayrollLedgerEntries(orgId, { kind, limit: 5000 }));
-  const from = cleanText(input.from);
-  const through = cleanText(input.through);
-  return rows.filter((entry) => (!from || cleanText(entry.eligible_at).slice(0, 10) >= from)
-    && (!through || cleanText(entry.eligible_at).slice(0, 10) <= through)
-    && (input.include_projected === true || cleanText(entry.state) !== "projected"));
+  // Dates and the forecast switch are applied by the database and the read has no row cap.
+  return listAllPayrollLedgerEntries(orgId, {
+    kind, eligible_day_from: cleanText(input.from), eligible_day_through: cleanText(input.through),
+    ...(input.include_projected === true ? {} : { exclude_projected: true })
+  });
 }
 
 async function exportRows(orgId: string, input: JsonObject, scope?: PayeeScope) {

@@ -248,6 +248,11 @@ changes here.
   Customer artifacts are `private`, never `public`, in `Cache-Control`.
   Project artifacts answer a single `Range` with `206`, so a video can seek
   before it has downloaded.
+- **Pictures read from the bucket.** After its access checks, a media file
+  route may send a plain `<img>` to a short-lived signed bucket URL, and a
+  media record may carry such URLs for whoever was just allowed to read it:
+  raster images only, never across organizations, never receipts
+  ([images read straight from storage](media-direct.md)).
 - **Debug output** (`X-FirstMeasure-Debug`, `?debug=1`, traces, internal
   error messages, stack traces) is returned only to staff with debug access
   (full admins, or the `firstmeasure_debugger` permission).

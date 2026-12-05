@@ -40,6 +40,34 @@ export function mediaVariantEntry(metadataValue: unknown, variant: string): Json
   return {};
 }
 
+/** A person's picture: a user's avatar or profile photo, or a contact's profile photo. Shown small, almost everywhere. */
+export function isProfilePhoto(ownerType: unknown, slot: unknown) {
+  const type = String(ownerType ?? "").trim().toLowerCase();
+  const name = String(slot ?? "").trim().toLowerCase();
+  return (type === "user" && (name.includes("avatar") || name.includes("profile"))) || (type === "contact" && name === "profile");
+}
+
+/**
+ * The thumbnail settings an upload is stored with. A profile photo gets its small copies whatever its size (the
+ * usual rule only makes thumbnails for images of 1024 px or more, and most avatars are smaller), unless the caller
+ * turned thumbnails off.
+ */
+export function uploadThumbnailSettings(ownerType: unknown, slot: unknown, thumbnails: unknown) {
+  if (thumbnails === false || !isProfilePhoto(ownerType, slot)) return thumbnails;
+  return { sizes: [160, 320], large_only: false, ...asObject(thumbnails) };
+}
+
+/**
+ * The variant a file request without `?variant=` means. A profile photo in a plain <img> is its 320 px copy (the
+ * stored avatar address names no variant and is drawn at 32 to 160 px everywhere); anything else, and anything that
+ * reads the bytes, is the original.
+ */
+export function defaultFileVariant(metadataValue: unknown, plainImage: boolean) {
+  const metadata = asObject(metadataValue);
+  const owner = asObject(metadata.owner);
+  return plainImage && isProfilePhoto(owner.type, metadata.slot || owner.slot) ? "thumb_320" : "original";
+}
+
 /** GP-262: thumbnail sizes rendered from a video's poster (a still of its first frame). */
 export const VIDEO_POSTER_SIZES = [160, 320, 640];
 

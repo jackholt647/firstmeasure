@@ -9,7 +9,7 @@ import {
   bootstrapPostgresApplicationUser,
   getPostgresPool,
   queryPostgres,
-  withPostgresClient,
+  withPostgresDirectClient,
   withPostgresTransaction
 } from "../src/database/postgres.js";
 import { FIRSTMEASURE_FILE_NAMES } from "./constants.js";
@@ -102,7 +102,7 @@ async function initializePostgres() {
 }
 
 async function initializePostgresAsLeader() {
-  return withPostgresClient(async (client) => {
+  return withPostgresDirectClient(async (client) => {
     const lock = await client.query<{ acquired: boolean }>(
       "SELECT pg_try_advisory_lock(hashtext($1)) AS acquired",
       [MIGRATION_LOCK]
@@ -738,7 +738,7 @@ async function validateImport(client: PoolClient, runId: string, expected: numbe
 
 export async function rebuildPostgresProjectIndex(): Promise<RebuildProjectIndexResult> {
   await ensurePostgresProjectIndexReady();
-  return withPostgresClient(async (client) => {
+  return withPostgresDirectClient(async (client) => {
     await client.query("SELECT pg_advisory_lock(hashtext($1))", [`${MIGRATION_LOCK}-rebuild`]);
     try {
       const result = await runProjectImport(client, true, await projectImportSourceCheckpoint());

@@ -576,10 +576,19 @@
       const seen = new Set();
       const jobs = [];
       const fresh = async (key) => { if (seen.has(key)) return false; seen.add(key); return !(await reads.row(identity, key)); };
-      for (const item of [].concat(requests || []).slice(0, limits.warmLimit)) {
+      // A combined read stands for the reads it carried: each is asked for and saved as itself.
+      const asked = [].concat(requests || []).flatMap((item) => {
+        try {
+          const url = new URL(String(item && item.url), ORIGIN);
+          if (String((item && item.method) || 'GET').toUpperCase() === 'GET' && url.origin === ORIGIN && url.pathname === COMBINED_READS_PATH) return combinedPaths(url).map((path) => ({ method: 'GET', url: path }));
+        } catch (_) { /* not a URL: skipped below */ }
+        return [item];
+      });
+      for (const item of asked.slice(0, limits.warmLimit)) {
         let url;
         try { url = new URL(String(item && item.url), ORIGIN); } catch (_) { continue; }
         const method = String((item && item.method) || 'GET').toUpperCase();
+        if (url.pathname === COMBINED_READS_PATH) continue;
         if (url.origin !== ORIGIN || !url.pathname.startsWith('/v1/') || contracts.denied(method, url.pathname)) continue;
         if (method === 'GET') {
           if (media.match(url.pathname)) continue;                  // pictures are kept when they are shown
@@ -709,6 +718,81 @@
     if (saved) return saved;
     try { response = await network; } catch (error) { throw netError(error); }
     return reads.overlay(identity, info, response);
+  }
+
+  /**
+   * Several reads in one request (GET /v1/platform/reads?paths=[...], docs/architecture/shared-reads.md). Each part
+   * is one of the page's ordinary GETs, so each is treated as that read: saved under its own key, shown with the
+   * queue's effects, and answered from its own saved copy when the server cannot be reached. The combined answer
+   * itself is never saved. Parts the device has no copy of are left out; the page then asks for them one by one.
+   */
+  const COMBINED_READS_PATH = '/v1/platform/reads';
+
+  function combinedPaths(url) {
+    let paths;
+    try { paths = JSON.parse(url.searchParams.get('paths') || ''); } catch (_) { return []; }
+    return Array.isArray(paths) ? paths.filter((path) => typeof path === 'string') : [];
+  }
+
+  /** A part's own read, or null for a path the worker would leave alone as a request of its own. */
+  function combinedPart(path) {
+    let url;
+    try { url = new URL(path, ORIGIN); } catch (_) { return null; }
+    if (url.origin !== ORIGIN || !url.pathname.startsWith('/v1/') || url.pathname === COMBINED_READS_PATH) return null;
+    if (contracts.denied('GET', url.pathname) || media.match(url.pathname)) return null;
+    return readInfo('GET', url, readKey('GET', url));
+  }
+
+  async function combinedRead(request, url, identity, options) {
+    const waitUntil = (options && options.waitUntil) || (() => {});
+    const saved = async () => {
+      const parts = [];
+      for (const path of combinedPaths(url)) {
+        const info = combinedPart(path);
+        const answer = info ? await reads.respond(identity, info.key, info).catch(() => null) : null;
+        if (!answer) continue;
+        let body;
+        try { body = await answer.json(); } catch (_) { continue; }
+        parts.push({ path, status: answer.status, type: answer.headers.get('content-type') || 'application/json', body,
+          headers: { 'x-fm-offline': answer.headers.get('X-FM-Offline') || 'saved', 'x-fm-saved-at': answer.headers.get('X-FM-Saved-At') || '' } });
+      }
+      return parts.length ? jsonResponse(200, { ok: true, parts, skipped: [] }, { 'X-FM-Offline': 'saved' }) : null;
+    };
+    const network = config.fetch(request).then((response) => { net.ok(); return response; }, (error) => { if (!wasAborted(request, error)) net.fail(); throw error; });
+    network.catch(() => {});
+    let response;
+    try { response = await race(network, net.lastFailed ? limits.readTimeoutAfterFailureMs : limits.readTimeoutMs); } catch (error) {
+      if (wasAborted(request, error)) throw error;
+      const answer = await saved().catch(() => null);
+      if (answer) return answer;
+      throw netError(error);
+    }
+    if (!response) {
+      const answer = await saved().catch(() => null);
+      if (answer) return answer;
+      try { response = await network; } catch (error) { throw netError(error); }
+    }
+    if (response.status !== 200 || !isJson(response) || response.headers.get('x-fm-offline')) return response;
+    let json;
+    try { json = await response.clone().json(); } catch (_) { return response; }
+    if (!json || json.ok !== true || !Array.isArray(json.parts)) return response;
+    let changed = false;
+    const parts = [];
+    for (const part of json.parts) {
+      let shown = part;
+      const info = part && typeof part.path === 'string' && part.body !== undefined ? combinedPart(part.path) : null;
+      if (info) {
+        try {
+          const own = () => new Response(JSON.stringify(part.body), { status: Number(part.status) || 0, headers: { 'Content-Type': part.type || 'application/json' } });
+          if (Number(part.status) === 200) waitUntil(reads.store(identity, info.key, own(), info).catch(() => {}));
+          const first = own();
+          const overlaid = await reads.overlay(identity, info, first);
+          if (overlaid !== first) { shown = Object.assign({}, part, { status: overlaid.status, body: await overlaid.json() }); changed = true; }
+        } catch (_) { shown = part; }
+      }
+      parts.push(shown);
+    }
+    return changed ? jsonResponse(200, Object.assign({}, json, { parts })) : response;
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -1126,6 +1210,7 @@
         const file = media.match(url.pathname);
         if (file) return () => media.handle(request, url, identity, file, options);
         if (request.headers.has('range')) return null;
+        if (url.pathname === COMBINED_READS_PATH) return () => combinedRead(request, url, identity, options);
         const info = readInfo('GET', url, readKey('GET', url));
         return () => networkFirst(request, () => config.fetch(request), identity, info, options);
       }

@@ -1,5 +1,6 @@
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
-import { appendRealtimeEvent, readRealtimeStreams } from "./realtime_postgres.js";
+import { appendRealtimeEvent, readRealtimeStreams, REALTIME_NOTIFY_CHANNEL } from "./realtime_postgres.js";
+import { listenPostgres, postgresListenerUp } from "./postgres_notify.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 import { env } from "../src/config/env.js";
@@ -109,8 +110,24 @@ type OrgStream = {
 const streams = new Map<string, OrgStream>();
 let connectionCounter = 0;
 let heartbeatTimer: NodeJS.Timeout | null = null;
-let replicaPollTimer: NodeJS.Timeout | null = null;
-let replicaPollRunning = false;
+// Events other processes publish (PostgreSQL mode). A publish sends a NOTIFY
+// naming its company; this process listens while it holds a page that receives
+// events and reads that company's new events when woken. A slow jittered poll
+// is the safety net: a lost notification delays an event, never loses it.
+let stopReplicaListener: (() => void) | null = null;
+let replicaSafetyTimer: NodeJS.Timeout | null = null;
+let replicaSync: Promise<void> | null = null;
+let replicaSyncAll = false;
+const replicaSyncOrgs = new Set<string>();
+/** Companies with a connection between its catch-up read and its registration, and those woken meanwhile. */
+const attachingOrgs = new Map<string, number>();
+const wokenWhileAttaching = new Set<string>();
+/** How long an event may wait when its notification is lost; shorter while the listener is reconnecting. */
+function replicaSafetyDelay() {
+  const fixed = Number(process.env.PLATFORM_REALTIME_SAFETY_POLL_MS);
+  if (fixed > 0) return fixed;
+  return postgresListenerUp() ? 5_000 + Math.random() * 5_000 : 1_000;
+}
 
 function orgStream(orgId: string): OrgStream {
   let stream = streams.get(orgId);
@@ -199,8 +216,19 @@ export async function attachRealtimeConnection(
 ) {
   const { orgId, userId, after } = options;
   const events = options.events !== false;
+  // Listen before the catch-up read, so an event committed after its snapshot still wakes this process.
+  const replicated = events && isFirstMeasurePostgresEnabled();
+  if (replicated) { attachingOrgs.set(orgId, (attachingOrgs.get(orgId) || 0) + 1); ensureReplicaPoller(); }
+  const attached = () => {
+    if (!replicated) return;
+    const left = (attachingOrgs.get(orgId) || 1) - 1;
+    if (left > 0) attachingOrgs.set(orgId, left); else attachingOrgs.delete(orgId);
+    if (wokenWhileAttaching.delete(orgId)) wakeReplicaSync(orgId);
+  };
   // Fetch before sending headers so database failures remain normal API errors.
-  const catchUp = events ? await pollRealtimeEvents(orgId, userId, after) : { events: [] as RealtimeEvent[], next: orgStream(orgId).seq, resync: false };
+  let catchUp: Awaited<ReturnType<typeof pollRealtimeEvents>>;
+  try { catchUp = events ? await pollRealtimeEvents(orgId, userId, after) : { events: [] as RealtimeEvent[], next: orgStream(orgId).seq, resync: false }; }
+  catch (error) { attached(); throw error; }
   const stream = orgStream(orgId);
   if (events && ![...stream.connections.values()].some(connection => connection.events)) stream.seq = catchUp.next;
 
@@ -258,6 +286,7 @@ export async function attachRealtimeConnection(
   stream.connections.set(connection.id, connection);
   ensureHeartbeat();
   ensureReplicaPoller();
+  attached();
 
   if (after > 0) {
     if (catchUp.resync) {
@@ -301,8 +330,8 @@ export function resetRealtimeForTests() {
     for (const connection of stream.connections.values()) connection.close();
   }
   streams.clear();
-  if (replicaPollTimer) clearInterval(replicaPollTimer);
-  replicaPollTimer = null;
+  stopReplicaPoller();
+  attachingOrgs.clear(); wokenWhileAttaching.clear(); replicaSyncOrgs.clear(); replicaSyncAll = false;
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -310,35 +339,81 @@ export function resetRealtimeForTests() {
 }
 
 function ensureReplicaPoller() {
-  if (!isFirstMeasurePostgresEnabled() || replicaPollTimer) return;
-  replicaPollTimer = setInterval(() => { void syncReplicaRealtime().catch(() => undefined); }, 250);
-  replicaPollTimer.unref?.();
+  if (!isFirstMeasurePostgresEnabled()) return;
+  // `null` from the listener: it just (re)connected, so anything published before now was not heard.
+  stopReplicaListener ??= listenPostgres(REALTIME_NOTIFY_CHANNEL, orgId => wakeReplicaSync(orgId || null), () => wakeReplicaSync(null));
+  scheduleReplicaSafetyPoll();
+}
+function scheduleReplicaSafetyPoll() {
+  if (replicaSafetyTimer || !stopReplicaListener) return;
+  replicaSafetyTimer = setTimeout(() => {
+    replicaSafetyTimer = null;
+    wakeReplicaSync(null);
+    scheduleReplicaSafetyPoll();
+  }, replicaSafetyDelay());
+  replicaSafetyTimer.unref?.();
+}
+function stopReplicaPoller() {
+  if (replicaSafetyTimer) clearTimeout(replicaSafetyTimer);
+  replicaSafetyTimer = null;
+  stopReplicaListener?.();
+  stopReplicaListener = null;
+}
+/** Stops listening for other processes' events (process shutdown). A new connection starts it again. */
+export function closeRealtimeReplication() { stopReplicaPoller(); }
+/** For health and tests: whether this process is waiting on other processes' events. */
+export function realtimeReplicationState() { return { listening: !!stopReplicaListener, listener_up: postgresListenerUp(), safety_poll: !!replicaSafetyTimer }; }
+
+function receivesEvents(orgId: string) {
+  const stream = streams.get(orgId);
+  return !!stream && [...stream.connections.values()].some(connection => connection.events);
+}
+/** One company has new events (`null`: any company may have). Wake-ups that arrive during a read are read next. */
+function wakeReplicaSync(orgId: string | null) {
+  if (orgId === null) replicaSyncAll = true;
+  else if (receivesEvents(orgId)) replicaSyncOrgs.add(orgId);
+  else { if (attachingOrgs.has(orgId)) wokenWhileAttaching.add(orgId); return; }
+  void drainReplicaSync().catch(() => undefined);
+}
+function drainReplicaSync() {
+  return replicaSync ??= (async () => {
+    try {
+      while (replicaSyncAll || replicaSyncOrgs.size) {
+        const only = replicaSyncAll ? null : [...replicaSyncOrgs];
+        replicaSyncAll = false;
+        replicaSyncOrgs.clear();
+        await readReplicaEvents(only);
+      }
+    } finally { replicaSync = null; }
+  })();
 }
 
+/** Reads and delivers what other processes published for every company this process holds a page of. */
 export async function syncReplicaRealtime() {
-  if (replicaPollRunning) return;
-  const cursors = [...streams.entries()].filter(([, stream]) => [...stream.connections.values()].some(connection => connection.events))
+  replicaSyncAll = true;
+  await drainReplicaSync();
+}
+
+async function readReplicaEvents(only: string[] | null) {
+  const cursors = [...streams.entries()].filter(([organization_id, stream]) => (!only || only.includes(organization_id)) && [...stream.connections.values()].some(connection => connection.events))
     .map(([organization_id, stream]) => ({ organization_id, after: stream.seq }));
   if (!cursors.length) {
-    if (replicaPollTimer) clearInterval(replicaPollTimer);
-    replicaPollTimer = null;
+    // Nobody left to deliver to: an idle process holds no listener and runs no poll.
+    if (!only && !attachingOrgs.size) stopReplicaPoller();
     return;
   }
-  replicaPollRunning = true;
-  try {
-    for (const page of await readRealtimeStreams(cursors)) {
-      const stream = streams.get(page.organization_id);
-      if (!stream) continue;
-      if (page.resync) {
-        for (const connection of stream.connections.values()) if (connection.events) connection.write(`id: ${page.next}\nevent: platform\ndata: ${JSON.stringify({ topic: "sys.resync", payload: {}, ts: new Date().toISOString() })}\n\n`);
-      } else {
-        for (const event of page.events) {
-          if (event.seq <= stream.seq) continue;
-          for (const connection of stream.connections.values()) if (delivers(connection, event)) connection.write(encodeSse(event));
-        }
+  for (const page of await readRealtimeStreams(cursors)) {
+    const stream = streams.get(page.organization_id);
+    if (!stream) continue;
+    if (page.resync) {
+      for (const connection of stream.connections.values()) if (connection.events) connection.write(`id: ${page.next}\nevent: platform\ndata: ${JSON.stringify({ topic: "sys.resync", payload: {}, ts: new Date().toISOString() })}\n\n`);
+    } else {
+      for (const event of page.events) {
+        if (event.seq <= stream.seq) continue;
+        for (const connection of stream.connections.values()) if (delivers(connection, event)) connection.write(encodeSse(event));
       }
-      stream.seq = page.next;
-      stream.buffer = [...stream.buffer, ...page.events].slice(-RING_BUFFER_SIZE);
     }
-  } finally { replicaPollRunning = false; }
+    stream.seq = page.next;
+    stream.buffer = [...stream.buffer, ...page.events].slice(-RING_BUFFER_SIZE);
+  }
 }
