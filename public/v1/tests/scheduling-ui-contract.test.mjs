@@ -1629,8 +1629,23 @@ test('GP-354: the layout follows the app width and the empty waiting rail folds'
   assert.match(schedulingSource, /const railAside = railFolded \? '' : `<aside class="dash-right">\$\{railHtml\}<\/aside>`;/);
   assert.match(schedulingSource, /\.dash-body\.rail-folded,\.dash-body\.schedule-mode\.rail-folded\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(schedulingSource, /column:viewMode !== 'gantt' \? \{ open:!schedulingRailFolded\(\), count:schedulingRailCount\(\), attrs:'data-rail-toggle' \} : null/);
-  assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => \{\n\s*railChoice = schedulingRailFolded\(\);/);
+  assert.match(schedulingSource, /\[data-rail-toggle\]'\)\?\.addEventListener\('click', \(\) => toggleSchedulingRail\(\)\);/);
+  assert.match(schedulingSource, /const opening = schedulingRailFolded\(\);\n\s*const commit = \(\) => \{\n\s*railClosing = false;\n\s*railChoice = opening;/);
   assert.doesNotMatch(schedulingSource, /data-rail-reopen|dash-rail-reopen/);
+});
+
+test('GP-539: the waiting column slides in and out (transform and opacity), never snaps, and keeps reduced motion still', () => {
+  assert.match(schedulingSource, /\.dash-right\.is-entering\{animation:dash-rail-in /);
+  assert.match(schedulingSource, /\.dash-right\.is-leaving\{animation:dash-rail-out [^}]*pointer-events:none\}/);
+  assert.match(schedulingSource, /@keyframes dash-rail-in\{from\{transform:translateX\(100%\);opacity:0\}to\{transform:none;opacity:1\}\}/);
+  assert.match(schedulingSource, /@keyframes dash-rail-out\{from\{transform:none;opacity:1\}to\{transform:translateX\(100%\);opacity:0\}\}/);
+  assert.match(schedulingSource, /@media \(prefers-reduced-motion:reduce\)\{\.dash-right\.is-entering,\.dash-right\.is-leaving\{animation:none\}\}/);
+  // Folding keeps the column drawn until it has slid out; a background patch waits for it.
+  assert.match(schedulingSource, /rail\.classList\.add\('is-leaving'\);/);
+  assert.match(schedulingSource, /\|\| mobileTrayClosing \|\| railClosing \|\|/);
+  // Opening marks the freshly drawn column, not the markup (a background patch would strip it mid-slide).
+  assert.match(schedulingSource, /entered\.classList\.add\('is-entering'\);/);
+  assert.doesNotMatch(schedulingSource, /<aside class="dash-right is-entering/);
 });
 
 test('GP-494: view, Show chips and the waiting column are remembered per person, in their account', () => {
