@@ -42,6 +42,7 @@ import {
 } from "./expenses.js";
 import {
   applyReceiptAttribution,
+  associateReceiptWithProject,
   createReceiptFromUpload,
   patchReceipt,
   readReceiptFile,
@@ -152,6 +153,7 @@ import {
   quickInvoiceSchema,
   voidInvoiceSchema,
   patchReceiptSchema,
+  assignReceiptProjectSchema,
   patchSupplementalExpenseSchema,
   refundPaymentSchema,
   reallocatePaymentSchema,
@@ -454,6 +456,17 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
     const receipt = await patchReceipt(orgId, getParam(request.params, "receiptId"), patchReceiptSchema.parse(request.body ?? {}), ctx);
     await recordPaymentEvent(orgId, "receipt.review_updated", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), total_cents: Number(receipt.total_cents || 0) }, ctx);
+    return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
+  });
+
+  // GP-532: Financials › Receipts assigns a receipt uploaded without a project to one (one at a time; a batch is
+  // several calls). A receipt already on another project answers 409 receipt_project_conflict.
+  app.post("/organizations/:orgId/receipts/:receiptId/project", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const body = assignReceiptProjectSchema.parse(request.body ?? {});
+    const receipt = await associateReceiptWithProject(orgId, getParam(request.params, "receiptId"), body.project_id, ctx, { source: "financials_receipts" }, { from: "office" });
+    await recordPaymentEvent(orgId, "receipt.project_assigned", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), total_cents: Number(receipt.total_cents || 0) }, ctx);
     return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
   });
 
