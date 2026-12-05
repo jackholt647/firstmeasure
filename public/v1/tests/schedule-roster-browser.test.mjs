@@ -188,3 +188,41 @@ test('faces and badge fit a phone-width calendar', async () => {
     await page.screenshot({ path: shot('phone-day.png') });
   } finally { await browser.close(); }
 });
+
+test('a tall timed item keeps its header in view while the grid scrolls past its top, and its faces line up with its title', async () => {
+  const browser = await launch();
+  try {
+    const { page } = await open(browser, 1100, 520);
+    await page.evaluate(({ events }) => {
+      document.querySelector('#app').innerHTML = '<div id="cal" style="height:480px"></div>';
+      window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode: 'week', date: '2026-10-20T12:00:00.000Z', events, allowCreate: false, allowEdit: true });
+    }, { events: EVENTS });
+    const roof = page.locator('.prs-time-body .prs-work-chip[data-prs-event-id="roof"]').first();
+    await roof.locator('.prs-roster-faces').waitFor();
+    // GP-548: the first face starts where the title does, not on the chip's edge.
+    const [faceLeft, titleLeft] = await roof.evaluate((chip) => [chip.querySelector('.prs-roster-face').getBoundingClientRect().left, chip.querySelector('.prs-title').getBoundingClientRect().left]);
+    assert.ok(Math.abs(faceLeft - titleLeft) <= 1, `first face (${faceLeft}) lines up with the title (${titleLeft})`);
+    // Scroll the item's top under the day header and all-day band: its header follows, just below them.
+    const placed = await page.evaluate(() => {
+      const surface = document.querySelector('.prs-surface');
+      const chip = document.querySelector('.prs-time-body .prs-work-chip[data-prs-event-id="roof"]');
+      const bands = document.querySelector('.prs-all-day-grid').getBoundingClientRect().bottom;
+      surface.scrollTop += chip.getBoundingClientRect().top - bands + 120;
+      const head = chip.querySelector('.prs-chip-head').getBoundingClientRect();
+      return { bands: document.querySelector('.prs-all-day-grid').getBoundingClientRect().bottom, chipTop: chip.getBoundingClientRect().top, chipBottom: chip.getBoundingClientRect().bottom, headTop: head.top, headBottom: head.bottom };
+    });
+    assert.ok(placed.chipTop < placed.bands - 100, 'the item\'s top is scrolled out of view');
+    assert.ok(placed.headTop >= placed.bands && placed.headTop <= placed.bands + 8, `header sits just under the bands (${placed.headTop} vs ${placed.bands})`);
+    await page.screenshot({ path: shot('sticky-header-week.png') });
+    // Near the item's end it stops at the bottom instead of overflowing it.
+    const end = await page.evaluate(() => {
+      const surface = document.querySelector('.prs-surface');
+      const chip = document.querySelector('.prs-time-body .prs-work-chip[data-prs-event-id="roof"]');
+      const bands = document.querySelector('.prs-all-day-grid').getBoundingClientRect().bottom;
+      surface.scrollTop += chip.getBoundingClientRect().bottom - bands - 20;
+      const head = chip.querySelector('.prs-chip-head').getBoundingClientRect();
+      return { chipBottom: chip.getBoundingClientRect().bottom, headBottom: head.bottom };
+    });
+    assert.ok(end.headBottom <= end.chipBottom, `header stays inside the item (${end.headBottom} <= ${end.chipBottom})`);
+  } finally { await browser.close(); }
+});
