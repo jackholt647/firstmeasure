@@ -60,7 +60,7 @@
     const headers = { Accept: 'application/json', ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
     const csrf = csrfToken();
     if (csrf && !['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-Platform-CSRF'] = csrf;
-    const res = await fetch(`${baseUrl()}/${cleanText(path).replace(/^\/+/, '')}`, {
+    const res = await (globalThis.PlatformAPI?.fetch || fetch)(`${baseUrl()}/${cleanText(path).replace(/^\/+/, '')}`, {
       method,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: 'no-store',

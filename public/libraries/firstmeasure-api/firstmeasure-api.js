@@ -49,7 +49,7 @@
 
   async function request(path, options = {}){
     const body = jsonBody(options.body);
-    const res = await fetch(url(path), {
+    const res = await (globalThis.PlatformAPI?.fetch || fetch)(url(path), {
       ...options,
       body,
       cache: options.cache || 'no-store',
