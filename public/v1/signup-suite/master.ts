@@ -107,17 +107,22 @@ export async function masterTargets(): Promise<MasterTarget[]> {
 }
 
 let version = "";
-/** The demo generator's code (demo-company, demo-history, demo-payments, demo-reports, company profiles): a change rebuilds the master. */
+/** How a run is started, resumed, watched and stopped, and the report corpus tools: none of it shapes the data, so a
+ * change there does not rebuild the master. */
+const PLUMBING = new Set(["demo-history/index", "demo-history/status", "demo-history/worker", "demo-reports/cli", "demo-reports/build-corpus"]);
+/** The demo generator's code that shapes the data (demo-company, demo-history, demo-payments, demo-reports, company
+ * profiles; not PLUMBING): a change rebuilds the master. */
 export function generatorVersion() {
   if (version) return version;
   const here = path.dirname(fileURLToPath(import.meta.url));
   const hash = createHash("sha256");
+  const generator = path.join(here, "..", "development");
   const add = (target: string) => {
     let entries: string[] = [];
     try { entries = statSync(target).isDirectory() ? readdirSync(target).sort().map((name) => path.join(target, name)) : [target]; } catch { return; }
     for (const entry of entries) {
       if (statSync(entry).isDirectory()) add(entry);
-      else if (/\.(ts|js|json)$/.test(entry)) hash.update(path.basename(entry)).update(readFileSync(entry));
+      else if (/\.(ts|js|json)$/.test(entry) && !PLUMBING.has(path.relative(generator, entry).split(path.sep).join("/").replace(/\.(ts|js)$/, ""))) hash.update(path.basename(entry)).update(readFileSync(entry));
     }
   };
   for (const dir of ["demo-company", "demo-history", "demo-payments", "demo-reports"]) add(path.join(here, "..", "development", dir));
@@ -138,7 +143,8 @@ export function lastRebuildTime(now = Date.now()) {
 
 // ---- State -------------------------------------------------------------------------------------------------------------
 
-export type MasterState = "building" | "ready" | "failed" | "gone";
+/** `stopped`: a release stopped its build part-way and the sweep resumes it (autoResumeDue); one that cannot resume is `failed` and rebuilt. */
+export type MasterState = "building" | "stopped" | "ready" | "failed" | "gone";
 export type MasterView = { id: string; org_id: string; key: string; target: string; version: string; created_at: string; state: MasterState; done: number; total: number; started_at: string; finished_at: string; built_at: string; error?: string };
 
 async function masterView(id: string, entry: Entry): Promise<MasterView> {
@@ -152,13 +158,17 @@ async function masterView(id: string, entry: Entry): Promise<MasterView> {
     return { ...view, state: stale ? "failed" : "building", ...(stale ? { error: "Its setup stopped with the process that ran it." } : {}) };
   }
   if (setup.status === "failed") return { ...view, state: "failed", error: text(setup.error) || "Its setup failed." };
-  const { demoHistoryStatus, isStoppedRun } = await import("../development/demo-history/index.js");
+  const { demoHistoryStatus, isStoppedRun, autoResumeDue } = await import("../development/demo-history/index.js");
   const { readStatus } = await import("../development/demo-history/status.js");
   const history = await demoHistoryStatus(String(record.org_id));
   const progress = { ...view, done: history.done, total: history.total, started_at: history.started_at, finished_at: history.finished_at, built_at: history.started_at };
   if (history.status === "running") return { ...progress, state: "building" };
-  // A worker a restart stopped is resumed by the Suite's sweep: still building.
-  if (history.status === "failed") return isStoppedRun(await readStatus(String(record.org_id))) ? { ...progress, state: "building" } : { ...progress, state: "failed", error: history.error || "Its history failed." };
+  // A worker a release stopped is resumed by the sweep; one that keeps stopping without getting further is rebuilt.
+  if (history.status === "failed") {
+    const raw = await readStatus(String(record.org_id));
+    if (!isStoppedRun(raw)) return { ...progress, state: "failed", error: history.error || "Its history failed." };
+    return autoResumeDue(raw) === "never" ? { ...progress, state: "failed", error: `It stopped at ${history.done}/${history.total} and could not resume by itself.` } : { ...progress, state: "stopped" };
+  }
   if (history.status === "complete") return { ...progress, state: "ready" };
   return { ...progress, state: "failed", error: "It has no demo history." };
 }
@@ -191,10 +201,10 @@ export async function masterSummary() {
     targets: await Promise.all(targets.map(async (target) => {
       const mine = masters.filter((entry) => entry.key === target.key);
       const ready = pickReady(mine);
-      const building = mine.find((entry) => entry.state === "building") || null;
+      const building = mine.find((entry) => entry.state === "building" || entry.state === "stopped") || null;
       return { id: target.id, label: target.label, key: target.key,
         master: ready ? { id: ready.id, built_at: ready.built_at, finished_at: ready.finished_at, version: ready.version, current: ready.version === current, projects: ready.total } : null,
-        building: building ? { id: building.id, done: building.done, total: building.total, started_at: building.started_at || building.created_at } : null,
+        building: building ? { id: building.id, done: building.done, total: building.total, started_at: building.started_at || building.created_at, ...(building.state === "stopped" ? { stopped: true } : {}) } : null,
         failed: mine.filter((entry) => entry.state === "failed").map((entry) => ({ id: entry.id, error: entry.error || "" })) };
     }))
   };
@@ -228,7 +238,7 @@ async function anyBuildRunning() {
   return "";
 }
 
-export type SweepResult = { started?: string; building?: string; waiting?: string; removed: string[]; fresh?: boolean; busy?: boolean; disabled?: boolean; error?: string };
+export type SweepResult = { started?: string; building?: string; stopped?: string; resumed?: string[]; waiting?: string; removed: string[]; fresh?: boolean; busy?: boolean; disabled?: boolean; error?: string };
 
 async function removeMaster(id: string) {
   const record = await sandboxStore.readTestOrg(id).catch(() => null);
@@ -264,7 +274,7 @@ export async function ensureMasters(options: { force?: boolean; build?: (target:
     outcome = { ...result, error: String((error as Error).message || error).slice(0, 300) };
     return outcome;
   } finally {
-    const said = outcome.started ? `started ${outcome.started}` : outcome.building ? `building ${outcome.building}` : outcome.waiting ? `waiting for ${outcome.waiting} to finish` : outcome.fresh ? "current" : outcome.error ? `failed: ${outcome.error}` : "nothing to do";
+    const said = outcome.started ? `started ${outcome.started}` : outcome.resumed?.length ? `resumed ${outcome.resumed.join(", ")}` : outcome.stopped ? `${outcome.stopped} stopped; resumes by itself` : outcome.building ? `building ${outcome.building}` : outcome.waiting ? `waiting for ${outcome.waiting} to finish` : outcome.fresh ? "current" : outcome.error ? `failed: ${outcome.error}` : "nothing to do";
     await mutate((doc) => { if (doc.lease?.holder === holder) delete doc.lease; doc.last_sweep = { at: new Date().toISOString(), result: said }; }).catch(() => null);
   }
 }
@@ -273,7 +283,13 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
   const { masters } = await masterStatus();
   for (const entry of masters.filter((item) => item.state === "failed" || item.state === "gone")) { await removeMaster(entry.id); result.removed.push(entry.id); }
   const targets = await masterTargets();
-  const live = masters.filter((item) => item.state === "ready" || item.state === "building");
+  // A build a release stopped is resumed here too (the Suite's history sweep also does, for every launch).
+  const stopped = masters.filter((item) => item.state === "stopped");
+  if (stopped.length) {
+    const resumed = await (await import("./api.js")).resumeStoppedSuiteHistories(stopped.map((item) => item.org_id)).catch(() => [] as string[]);
+    if (resumed.length) result.resumed = stopped.filter((item) => resumed.includes(item.org_id)).map((item) => item.id);
+  }
+  const live = masters.filter((item) => item.state === "ready" || item.state === "building" || item.state === "stopped");
   // Retire masters a newer ready one replaced a while ago.
   for (const target of targets) {
     const ready = live.filter((item) => item.key === target.key && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at));
@@ -284,6 +300,8 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
   }
   const building = live.find((item) => item.state === "building");
   if (building) return { ...result, building: building.id };
+  const waiting = live.find((item) => item.state === "stopped");
+  if (waiting) return result.resumed?.includes(waiting.id) ? result : { ...result, stopped: waiting.id };
   const due = targets.find((target) => {
     const newest = live.filter((item) => item.key === target.key && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at))[0];
     return options.force || !newest || newest.version !== generatorVersion() || Date.parse(newest.built_at) < lastRebuildTime();

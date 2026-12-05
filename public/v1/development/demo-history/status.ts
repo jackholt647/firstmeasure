@@ -18,8 +18,10 @@ export interface DemoHistoryStatus {
   repairing?: boolean; repair_result?: unknown;
   /** The worker went away (a restart, a release), not the run's own failure: it is resumed by itself (`resumeStoppedDemoHistories`). */
   stopped?: boolean;
-  /** How far the run had got when it was last resumed by itself: one that made no progress since is left for a person. */
-  auto_resumed_at_done?: number;
+  /** How far the run had got when it was last resumed by itself, when, and how many times in a row at that point. A
+   * run that made no progress since is tried again after a wait (a release may have stopped the resumed worker before
+   * it finished another project), a few times, and then left for a person (`autoResumeDue`). */
+  auto_resumed_at_done?: number; auto_resumed_at?: string; auto_resumes?: number;
   /** `project`: demo projects have `project_` ids; missing on runs started before (they keep `demo_` ids). */
   id_scheme?: string;
 }

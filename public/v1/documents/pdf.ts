@@ -1,4 +1,5 @@
-import { access } from "node:fs/promises";
+import { access, readdir } from "node:fs/promises";
+import path from "node:path";
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { chromium } from "playwright-core";
@@ -13,6 +14,23 @@ function cleanText(value: unknown) {
 
 function pdfFileName(title: unknown, fallback = "document") {
   return `${cleanText(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || fallback}.pdf`;
+}
+
+/**
+ * Playwright's headless shells installed for the service (PLAYWRIGHT_BROWSERS_PATH; /opt/firstmeasure/browsers on our
+ * hosts), newest first. They come before the system browsers: /usr/bin/chromium-browser on Ubuntu is the snap
+ * wrapper, which a service account cannot start ("cannot run snap applications"). On 2026-12-04 that failed 142 demo
+ * signatures on dev services that had no FIRSTMEASURE_PDF_BROWSER.
+ */
+async function bundledHeadlessShells() {
+  const roots = new Set([process.env.PLAYWRIGHT_BROWSERS_PATH, "/opt/firstmeasure/browsers"].filter((root): root is string => !!root && root !== "0"));
+  const found: string[] = [];
+  for (const root of roots) {
+    const names = (await readdir(root).catch(() => [] as string[])).filter((name) => /^chromium_headless_shell-\d+$/.test(name));
+    names.sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
+    for (const name of names) found.push(path.join(root, name, "chrome-headless-shell-linux64", "chrome-headless-shell"));
+  }
+  return found;
 }
 
 /**
@@ -34,7 +52,7 @@ export async function resolveBrowserExecutablePath() {
       ]
     : process.platform === "darwin"
       ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
-      : ["/usr/bin/google-chrome", "/usr/bin/chromium-browser", "/usr/bin/chromium", "/snap/bin/chromium"];
+      : [...await bundledHeadlessShells(), "/usr/bin/google-chrome", "/usr/bin/chromium-browser", "/usr/bin/chromium", "/snap/bin/chromium"];
   for (const candidate of candidates) {
     try {
       await access(candidate);

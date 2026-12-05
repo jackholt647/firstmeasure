@@ -553,9 +553,12 @@ export async function deleteOrganizationData(orgId: string) {
   if (!isFirstMeasurePostgresEnabled()) return { rows: 0 };
   let removed = 0;
   let orders: string[] = [];
+  const slow: Record<string, number> = {};
   await withPostgresClient(async (client) => {
     await client.query("BEGIN");
     try {
+      // A demo company's largest tables take longer than the pool's statement timeout to clear, as they take to copy.
+      await client.query("SET LOCAL statement_timeout = 0");
       const tables = await readSchema(client);
       if (tables.has("projects")) orders = ((await client.query({ text: "SELECT id FROM projects WHERE organization_id = $1", values: [orgId], rowMode: "array" })).rows as Array<[string]>).map(([id]) => id.toLowerCase());
       const rollout = (await import("../capabilities.js")).platformRolloutConfigurationKey(orgId);
@@ -573,8 +576,10 @@ export async function deleteOrganizationData(orgId: string) {
         .sort((a, b) => Number(/\bSELECT\b/i.test(b.where)) - Number(/\bSELECT\b/i.test(a.where)));
       for (const plan of order) {
         if (plan.table.name === "document_signing_ledger") continue;
+        const started = Date.now();
         const result = await client.query(`DELETE FROM ${q(plan.table.name)} WHERE ${plan.where}`, plan.where.includes("$2") ? [orgId, rollout] : [orgId]);
         removed += result.rowCount || 0;
+        if (Date.now() - started >= 1000) slow[plan.table.name] = Date.now() - started;
       }
       const made = await client.query("SELECT id FROM platform_identities WHERE document->'metadata'->'org_copy'->>'organization_id' = $1", [orgId]);
       const ids = made.rows.map((row) => String(row.id));
@@ -596,5 +601,6 @@ export async function deleteOrganizationData(orgId: string) {
   for (const prefix of OBJECT_PREFIXES) await remove(prefix.key, prefix.local, orgId);
   // The organization's own orders' files (never another organization's: the ids come from its own rows).
   await inParallel(orders.filter(Boolean), 8, (id) => remove(ORDER_OBJECTS.key, ORDER_OBJECTS.local, id));
-  return { rows: removed };
+  if (Object.keys(slow).length) console.info("Organization data removed", orgId, { rows: removed, slow_tables_ms: slow });
+  return { rows: removed, slow };
 }

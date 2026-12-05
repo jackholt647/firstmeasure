@@ -221,7 +221,8 @@ by hand until the website sends it (a tracking token later).
     masters (deleting their organizations), and starts one build when a
     target has no ready master, its master was built by another generator
     version (`generatorVersion`, a hash of the demo-company, demo-history,
-    demo-payments and demo-reports code and the company profiles), or it was
+    demo-payments and demo-reports code and the company profiles, leaving out
+    how a run is started, resumed and watched, which shapes no data), or it was
     built before the last 03:00 America/New_York. It builds only when no
     other Suite demo build is running, through the ordinary Fully set up
     launch (`launch(input, { master })`, about an hour). The previous master
@@ -229,6 +230,14 @@ by hand until the website sends it (a tracking token later).
     Each sweep records what it did (`last_sweep`), so the Suite can say why
     nothing builds. A master is never opened and never written to after its
     build.
+  - *Stopped builds.* A dev release stops the build's worker part-way. The
+    master is then `stopped` (the card says "stopped at done/total by a
+    release, resumes by itself"), and the sweep resumes it from its
+    checkpoints itself, as the history sweep does for every launch. A run that
+    resumed and was stopped again before it got further is tried again after
+    10 minutes, up to 5 times at the same point (`autoResumeDue`); one that
+    never gets further is `failed` and so removed and rebuilt. A person's Stop
+    is never resumed by itself.
   - *Visibility.* A master is nobody's launch: it is left out of Instances
     and recent launches, and `/open` refuses it. The Launch rail's "Master
     companies" card shows each target's master (when built, whether by the
