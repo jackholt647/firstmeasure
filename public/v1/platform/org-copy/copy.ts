@@ -197,7 +197,9 @@ function sealedRow(value: string, map: Rewriter) {
   return JSON.stringify({ ...(JSON.parse(map.rewrite(JSON.stringify(rest))) as Json), ...sealed });
 }
 
-type Batch = { table: Table; columns: Column[]; rows: Array<Array<string | null>> };
+type Batch = { table: Table; columns: Column[]; rows: Array<Array<string | null>>; bytes?: number };
+/** Most text that waits for the writers at once. */
+const QUEUE_BYTES = 64 * 1024 * 1024;
 
 async function writeBatch(client: PoolClient, batch: Batch) {
   await insertRows(client, batch.table, batch.columns, batch.rows);
@@ -246,7 +248,8 @@ class ParallelWriter {
   }
 
   async submit(batch: Batch) {
-    while (!this.error && this.queue.length >= this.limit) await this.changed();
+    // Also bounded by bytes: a few batches of large rows are already a lot of memory.
+    while (!this.error && this.queue.length && (this.queue.length >= this.limit || this.queue.reduce((sum, queued) => sum + (queued.bytes || 0), 0) + (batch.bytes || 0) > QUEUE_BYTES)) await this.changed();
     if (this.error) throw this.error;
     this.queue.push(batch);
     this.pending.set(batch.table.name, (this.pending.get(batch.table.name) || 0) + 1);
@@ -329,14 +332,32 @@ async function insertRows(client: PoolClient, table: Table, columns: Column[], r
     SELECT ${casts.join(", ")} FROM unnest(${columns.map((_, index) => `$${index + 1}::text[]`).join(", ")}) AS u(${columns.map((_, index) => `c${index}`).join(", ")})`, arrays);
 }
 
+/** About how much text one batch holds. Rows run from a few bytes to a megabyte (a signing package), so a batch is sized by bytes. */
+const BATCH_BYTES = 16 * 1024 * 1024;
+
+const rowBytes = (rows: Array<Array<string | null>>) => {
+  let bytes = 0;
+  for (const row of rows) for (const value of row) bytes += value ? value.length : 0;
+  return bytes;
+};
+
+/**
+ * The rows in batches of about `BATCH_BYTES`: the first fetch is small, and each next one is sized from the rows seen
+ * so far. A fixed 4000 rows held gigabytes for signing packages and ran the web process out of memory (2026-12-05).
+ */
 async function* batches(client: PoolClient, sql: string, values: unknown[]) {
   const cursor = `org_copy_${randomBytes(4).toString("hex")}`;
   await client.query(`DECLARE ${cursor} NO SCROLL CURSOR FOR ${sql}`, values);
+  let size = 50, seenRows = 0, seenBytes = 0;
   try {
     for (;;) {
-      const result = await client.query({ text: `FETCH ${BATCH} FROM ${cursor}`, rowMode: "array" });
+      const result = await client.query({ text: `FETCH ${size} FROM ${cursor}`, rowMode: "array" });
       if (!result.rows.length) break;
-      yield result.rows as Array<Array<string | null>>;
+      const rows = result.rows as Array<Array<string | null>>;
+      seenRows += rows.length;
+      seenBytes += rowBytes(rows);
+      size = Math.max(1, Math.min(BATCH, Math.floor(BATCH_BYTES / Math.max(1, seenBytes / seenRows))));
+      yield rows;
     }
   } finally { await client.query(`CLOSE ${cursor}`).catch(() => undefined); }
 }
@@ -486,11 +507,12 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
             return next;
           });
           rewriteMs += Date.now() - rewriteStarted;
-          for (const row of out) for (const value of row) tableBytes += value ? value.length : 0;
+          const outBytes = rowBytes(out);
+          tableBytes += outBytes;
           if (writer) {
             const waited = Date.now();
             wrote = true;
-            await writer.submit({ table, columns, rows: out });
+            await writer.submit({ table, columns, rows: out, bytes: outBytes });
             waitMs += Date.now() - waited;
             fetchedAt = Date.now();
             count += out.length;
