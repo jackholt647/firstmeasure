@@ -903,60 +903,26 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
 
   async function loadSearchData(){
     if (searchData.loaded || !window.PlatformAPI || !orgId()) return searchData;
-    const customerPromise = window.PlatformAPI.customers?.list
-      ? window.PlatformAPI.customers.list(orgId()).catch(() => ({ documents: [] }))
-      : Promise.resolve({ documents: [] });
-    const [projectResult, customerResult] = await Promise.all([
+    // Contacts are the stored contacts by their own ids (GP-557, docs/architecture/contacts.md); a project's copy of
+    // its contacts or the old customers collection is not a contact the contact window can open.
+    const [projectResult, storedContacts] = await Promise.all([
       window.PlatformAPI.projects.list(orgId()).catch(() => ({ documents: [] })),
-      customerPromise,
+      window.PlatformAPI.contacts?.listAll ? window.PlatformAPI.contacts.listAll(orgId()).catch(() => []) : Promise.resolve([])
     ]);
     const projects = (projectResult.documents || []).map((doc) => {
       const data = doc?.data && typeof doc.data === 'object' ? doc.data : {};
       const id = firstText(data.platform_project_id, data.base_project_id, data.id, doc?.id);
       return { id, ...data, id, _type: 'project' };
     });
-    const customers = (customerResult.documents || []).map((doc) => ({ id: doc.id, ...(doc.data || {}), _type: 'customer' }));
-    const contacts = projects.flatMap((project) => {
-      const rows = Array.isArray(project.contacts) ? project.contacts : [];
-      const embedded = rows.map((contact, index) => ({
-        id: `${project.id || 'project'}:${index}`,
-        project_id: project.id,
-        project,
-        name: contact?.name || '',
-        email: contact?.email || '',
-        phone: contact?.phone || '',
-        address: contact?.address || contact?.default_address || project.contact_address || project.customer_address || project.primary_contact_address || '',
-        _type: 'contact'
-      })).filter((contact) => contact.name || contact.email || contact.phone);
-      const aliases = [{
-        id: `${project.id || 'project'}:primary`,
-        project_id: project.id,
-        project,
-        name: firstText(project.customer_name, project.customerName, project.primary_contact_name, project.resident_name, project.residentName, typeof project.resident === 'string' ? project.resident : ''),
-        email: firstText(project.customer_email, project.primary_contact_email, project.resident_email, project.residentEmail),
-        phone: firstText(project.customer_phone, project.primary_contact_phone, project.resident_phone, project.residentPhone),
-        address: firstText(project.contact_address, project.customer_address, project.primary_contact_address, project.workflow_state === 'contact_only' ? project.address : ''),
-        _type: 'contact'
-      }].filter((contact) => contact.name || contact.email || contact.phone);
-      return [...embedded, ...aliases];
-    });
-    const customerContacts = customers.map((customer) => ({
-      id: `customer:${customer.id}`,
-      customer,
-      project_id: firstText(customer.primary_project_id, customer.project_id, Array.isArray(customer.project_ids) ? customer.project_ids[0] : ''),
-      project_ids: Array.isArray(customer.project_ids) ? customer.project_ids : [],
-      name: customer.name || '',
-      email: customer.email || '',
-      phone: customer.phone || '',
-      address: customer.address || customer.default_address || '',
-      _type: 'customer'
-    })).filter((contact) => contact.name || contact.email || contact.phone);
-    searchData = {
-      loaded: true,
-      projects,
-      contacts: [...contacts, ...customerContacts],
-      customers,
-    };
+    const contacts = (Array.isArray(storedContacts) ? storedContacts : []).map((contact) => ({
+      id: cleanText(contact?.id),
+      name: contact?.name || '',
+      email: contact?.email || '',
+      phone: contact?.phone || '',
+      address: contact?.address || '',
+      _type: 'contact'
+    })).filter((contact) => contact.id && (contact.name || contact.email || contact.phone));
+    searchData = { loaded: true, projects, contacts, customers: [] };
     return searchData;
   }
 
@@ -968,9 +934,9 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
 
   async function openContact(contact = {}){
     if (window.Portal.modules?.contacts?.open) {
-      window.Portal.modules.contacts.open(contact, {
+      await window.Portal.modules.contacts.open(contact, {
         projects: contact.project?.id ? [contact.project] : []
-      });
+      }).catch((error) => window.PlatformUI?.showToast?.(error?.message || 'Could not open this contact.'));
       return;
     }
     if (contact.project?.id) {
@@ -1249,9 +1215,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
 
   async function openSearchResult(result = {}){
     if (result.type === 'contact') {
+      // The contact's own id: the window reads the stored record by it (GP-557).
       const contact = {
         ...(result.contact || {}),
-        id: result.id,
+        id: firstText(result.contact?.contact_id, result.contact?.id, result.id),
         project_id: result.project_id || result.contact?.project_id || '',
         project_ids: Array.isArray(result.contact?.project_ids) ? result.contact.project_ids : [],
         name: result.contact?.name || result.title || '',
