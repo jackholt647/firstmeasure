@@ -110,19 +110,25 @@ test("a Fully set up launch copies the ready master, takes the launch's name and
     assert.ok(listed.includes(String(launched.testOrg.id)));
     assert.equal(listed.includes(String(ready?.id)), false, "the master is not listed");
 
-    // A copy whose process went away (a release) never sits at "running": once its heartbeat is stale it is removed and
-    // marked failed; a fresh one is left alone.
+    // A copy whose process went away (a release) never sits at "running": a running copy holds a lock on its own
+    // connection, and one whose lock is free is removed and marked failed. A live one is left alone however long it
+    // takes and whatever it has managed to write, and so is one launched a moment ago.
     const copyRecord = (await sandboxStore.readTestOrg(String(launched.testOrg.id)))!;
-    const running = (heartbeat: string) => sandboxStore.saveTestOrg({ ...copyRecord, suite: { ...(copyRecord.suite as Record<string, unknown>), setup: { status: "running", started_at: heartbeat, heartbeat_at: heartbeat } } });
+    const running = (startedAt: string) => sandboxStore.saveTestOrg({ ...copyRecord, suite: { ...(copyRecord.suite as Record<string, unknown>), setup: { status: "running", started_at: startedAt } } });
+    const copies = await import("../signup-suite/copies.js");
+    const long = new Date(Date.now() - 10 * 60_000).toISOString();
     await running(new Date().toISOString());
+    assert.deepEqual(await suite.recoverStoppedCopies(), [], "a copy launched a moment ago is left alone");
+    await running(long);
+    const lock = await copies.holdCopyLock(String(launched.testOrg.id));
     assert.deepEqual(await suite.recoverStoppedCopies(), [], "a copy that is alive is left alone");
     // While it runs, demo histories wait between projects and nothing resumes (a launch is a person waiting).
-    const copies = await import("../signup-suite/copies.js");
     assert.deepEqual(await copies.runningCopies(), [String(launched.testOrg.id)]);
     assert.deepEqual(await (await import("../signup-suite/api.js")).resumeStoppedSuiteHistories(), [], "no resume while a copy runs");
     let clock = Date.now();
     assert.equal(await copies.waitWhileCopying({ pollMs: 1, now: () => (clock += 31 * 60_000) }), false, "a stuck record never holds a history for long");
-    await running(new Date(Date.now() - suite.COPY_STALE_MS - 1000).toISOString());
+    await lock.release();
+    assert.deepEqual(await copies.runningCopies(), [], "its connection gone, the copy is not running");
     assert.deepEqual(await suite.recoverStoppedCopies(), [String(launched.testOrg.id)]);
     const ended = (((await sandboxStore.readTestOrg(String(launched.testOrg.id)))!.suite as Record<string, any>).setup);
     assert.equal(ended.status, "failed");

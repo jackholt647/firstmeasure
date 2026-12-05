@@ -238,6 +238,18 @@ by hand until the website sends it (a tracking token later).
     10 minutes, up to 5 times at the same point (`autoResumeDue`); one that
     never gets further is `failed` and so removed and rebuilt. A person's Stop
     is never resumed by itself.
+  - *Copies come first.* While a copy runs, demo histories (master builds
+    included) pause between projects, and nothing resumes a history or starts
+    a master build (`signup-suite/copies.ts`): a launch is a person waiting.
+  - *Stopped copies.* A copy holds a PostgreSQL session advisory lock on a
+    direct connection of its own from before its record says `running` until
+    it ends. The restart sweep first ends every `running` copy whose lock is
+    free (its process went away, a release): it removes what the copy wrote and
+    marks the launch failed, so a launch never sits at `running`. Whether a
+    copy is alive is asked of the database, never of a heartbeat the copy
+    writes: on dev a busy copy's heartbeat saves did not land, and the sweep
+    ended a live copy. A copy that ends to find its record no longer running
+    (deleted or ended meanwhile) removes what it wrote.
   - *Visibility.* A master is nobody's launch: it is left out of Instances
     and recent launches, and `/open` refuses it. The Launch rail's "Master
     companies" card shows each target's master (when built, whether by the
