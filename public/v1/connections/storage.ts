@@ -3,6 +3,7 @@ import type { SQLInputValue } from "node:sqlite";
 import type { SqlStore } from "../platform/sql_store.js";
 
 import { badRequest, conflict, notFound } from "../platform/errors.js";
+import { companyCached } from "../platform/company-cache.js";
 import {
   assertCapabilityScopesExist,
   getWorkforceDatabase,
@@ -156,7 +157,11 @@ export async function readOrganizationConnection(orgIdValue: string, connectionI
   return (await connectionRowView(row));
 }
 
+/** Cached per organization while its company version holds (platform/company-cache.ts). */
 export async function listOrganizationConnections(orgIdValue: string, options: JsonObject = {}) {
+  return companyCached(orgIdValue, "organization_connections", JSON.stringify(options), () => listOrganizationConnectionsUncached(orgIdValue, options));
+}
+async function listOrganizationConnectionsUncached(orgIdValue: string, options: JsonObject = {}) {
   const orgId = cleanId(orgIdValue, "organization_id");
   const conditions = ["c.organization_id = ?"];
   const params: SQLInputValue[] = [orgId];

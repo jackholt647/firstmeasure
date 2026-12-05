@@ -1,4 +1,5 @@
 import { closeRequestGlobalScope, runWithRequestGlobalScope } from "../platform/storage.js";
+import { closeCompanyCacheScope, runWithCompanyCacheScope } from "../platform/company-cache.js";
 import { installCommerceContext } from "../commerce/profile.js";
 import { registerCollaborationApi } from "../collaboration/api.js";
 import { registerWorkforceApi } from "../workforce/api.js";
@@ -127,6 +128,9 @@ export async function buildApp() {
   // Each request reads an organization's global document once (platform/storage.ts runWithRequestGlobalScope).
   app.addHook("onRequest", (request, _reply, done) => runWithRequestGlobalScope(request, done));
   app.addHook("onResponse", (request, _reply, done) => { closeRequestGlobalScope(request); done(); });
+  // Company data is reused across requests while its version holds (docs/architecture/company-cache.md).
+  app.addHook("onRequest", (request, _reply, done) => runWithCompanyCacheScope(request, done));
+  app.addHook("onResponse", (request, _reply, done) => { closeCompanyCacheScope(request); done(); });
   // First, so every covered route registered below is checked (docs/architecture/request-security.md).
   installRouteAccess(app);
   // Every request's AI provider calls are attributed to it (docs/architecture/ai-usage.md).

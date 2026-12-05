@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { getWorkforceDatabase } from "./storage.js";
+import { companyCached } from "../platform/company-cache.js";
 import { resolveOrganizationStructure, type OrganizationStructure } from './organization-structure.js';
 import { resolveScopedAccessGrants, type ScopedAccessGrant } from './department-access.js';
 import { availableOfferedApps, effectiveCapabilities } from '../platform/capabilities.js';
@@ -680,9 +681,10 @@ export async function listAccessRoles(orgIdValue: string, options: boolean | { i
   const normalizedOptions = typeof options === "boolean" ? { include_archived: options } : options;
   const clauses = ["organization_id=?"];
   if (!normalizedOptions.include_archived) clauses.push("status='active'");
-  return (await getWorkforceDatabase().prepare(`SELECT * FROM workforce_access_roles
+  // Seeding (above) stays outside the cache; the read is cached while the organization's company version holds.
+  return companyCached(orgId, "access_roles", clauses.join(" AND "), async () => (await getWorkforceDatabase().prepare(`SELECT * FROM workforce_access_roles
     WHERE ${clauses.join(" AND ")} ORDER BY name ASC, id ASC`)
-    .all(orgId)).map(roleView);
+    .all(orgId)).map(roleView));
 }
 
 export async function readAccessRole(orgIdValue: string, roleIdValue: string) {
@@ -1057,7 +1059,7 @@ export async function resolveAccessProfile(
     .filter(department => member?.department_ids.includes(department.id))
     .map(department => ({ source: 'department_default', defaults: normalizeMembershipAppDefaults(department.app_defaults) }));
   if (member) {
-    const groups = await getWorkforceDatabase().prepare(`SELECT g.attributes_json FROM resource_groups g JOIN resource_group_memberships m ON m.organization_id = g.organization_id AND m.group_id = g.id WHERE g.organization_id = ? AND g.status = 'active' AND m.user_id = ? AND m.status = 'active' ORDER BY g.id`).all(orgId, member.id);
+    const groups = await companyCached(orgId, "member_group_attributes", member.id, () => getWorkforceDatabase().prepare(`SELECT g.attributes_json FROM resource_groups g JOIN resource_group_memberships m ON m.organization_id = g.organization_id AND m.group_id = g.id WHERE g.organization_id = ? AND g.status = 'active' AND m.user_id = ? AND m.status = 'active' ORDER BY g.id`).all(orgId, member.id));
     for (const row of groups) {
       try { membership.push({ source: 'group_default', defaults: normalizeMembershipAppDefaults(asObject(JSON.parse(String(asObject(row).attributes_json || '{}'))).app_defaults) }); } catch { /* Invalid historical metadata conveys no defaults. */ }
     }

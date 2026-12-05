@@ -3,6 +3,7 @@ import {readOrganizationDepartments} from './departments.js';
 import {listDocumentFields,listDocuments} from '../platform/storage.js';
 import {listAssignmentGroups} from './storage.js';
 import {listOrganizationConnections} from '../connections/storage.js';
+import {companyCached} from '../platform/company-cache.js';
 
 /**
  * The one resolver of the organization's structure for auth, scheduling and reporting:
@@ -88,7 +89,12 @@ export async function readStructureBranches(orgId:string):Promise<StructureBranc
 }
 // Auth resolves the structure on every request, so it reads only these user fields, not whole user documents.
 const STRUCTURE_USER_FIELDS=['status','branch_id','branch_ids','roles','access_role_ids'];
+// Cached per organization while its company version holds (platform/company-cache.ts): every read below is of a
+// table the company version triggers cover.
 export async function resolveOrganizationStructure(orgId:string):Promise<OrganizationStructure>{
+  return companyCached(orgId,'organization_structure','',()=>resolveOrganizationStructureUncached(orgId));
+}
+async function resolveOrganizationStructureUncached(orgId:string):Promise<OrganizationStructure>{
   const branches=await readStructureBranches(orgId);
   const [catalog,documents,groups,connections]=await Promise.all([readOrganizationDepartments(orgId,branches.map(b=>b.id)),listDocumentFields(orgId,'users',STRUCTURE_USER_FIELDS),listAssignmentGroups(orgId,true),listOrganizationConnections(orgId)]);
   const users=documents.map(d=>({id:d.id,status:String(d.data.status||'active'),branch_id:String(d.data.branch_id||DEFAULT_BRANCH_ID),branch_ids:Array.isArray(d.data.branch_ids)?d.data.branch_ids.map(String):[],role_ids:unique([...(Array.isArray(d.data.roles)?d.data.roles.map(String):[]),...(Array.isArray(d.data.access_role_ids)?d.data.access_role_ids.map(String):[])])}));

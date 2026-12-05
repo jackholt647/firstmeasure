@@ -5,6 +5,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import path from "node:path";
 
 import { env } from "../src/config/env.js";
+import { companyCached, companyVersionTriggerSql, PLATFORM_SCOPE } from "../platform/company-cache.js";
 import {
   bootstrapPostgresApplicationUser,
   isFirstMeasurePostgresEnabled,
@@ -369,6 +370,8 @@ async function initializePostgresUserIndex() {
         CREATE INDEX IF NOT EXISTS idx_internal_users_visible_team
           ON internal_users_index (account_type, status, training_complete, has_shift_schedule);
       `);
+      // A change to the pricing configuration bumps the platform cache version (platform/company-cache.ts).
+      await client.query(companyVersionTriggerSql(["internal_documents"]));
       const migrated = await client.query<{ migrated: boolean }>(
         "SELECT EXISTS(SELECT 1 FROM internal_storage_migrations WHERE key = 'users_json_import_v1') AS migrated"
       );
@@ -855,6 +858,13 @@ export async function listInternalDocuments(collection: string) {
 }
 
 export async function readInternalDocument(collection: string, documentId: string) {
+  // The pricing configuration is read on every priced request; its changes bump the platform cache version.
+  if (isFirstMeasurePostgresEnabled() && collection === "pricing_config") {
+    return companyCached(PLATFORM_SCOPE, "internal_document", `${collection}/${documentId}`, () => readInternalDocumentUncached(collection, documentId), { platform: true });
+  }
+  return readInternalDocumentUncached(collection, documentId);
+}
+async function readInternalDocumentUncached(collection: string, documentId: string) {
   if (isFirstMeasurePostgresEnabled()) {
     await ensurePostgresUserIndex();
     const result = await queryPostgres<{ document_json: JsonObject }>(`
