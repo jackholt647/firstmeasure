@@ -33,6 +33,9 @@ test('development copies require a developer, matching signed selection and comp
   assert.equal(await service.developmentReportsAllowed({...mobile,organization:{id:'dev-org',metadata:{sandbox_instance_id:'sbi_test'}}}),false);
   const {canManageSandboxOrgFlags}=await import('../platform/app_flags.js');
   assert.equal(canManageSandboxOrgFlags(mobile),false);
+  // GP-555: an organization opened from the Signup Suite manages its own flags and pins, like the admin jump.
+  assert.equal(canManageSandboxOrgFlags({...sandbox,session:{metadata:{source:'signup_suite_open',sandbox_instance_id:'sbi_test'}}}),true);
+  assert.equal(canManageSandboxOrgFlags({...sandbox,session:{metadata:{source:'signup_suite_open',sandbox_instance_id:'sbi_other'}}}),false);
 
   await assert.rejects(service.copyDevelopmentReport(ordinary,{}),/developer access/);
   assert.throws(()=>service.developmentCriteria({project_type:'invalid'}));
