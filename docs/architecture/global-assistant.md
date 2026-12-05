@@ -454,6 +454,42 @@ On a phone (the window manager's `data-window-mobile`, else a 760px top-window m
 
 Closing a project with an active call offers End voice agent or Transfer to global voice agent. Ending uses the normal microphone cleanup and hang-up cue. Transfer preserves the same thread and live connection, moves its renderer to the outer assistant window, and changes the owned thread subject from `project:<id>` to `transferred-project:<id>` through a CSRF- and ownership-checked endpoint. The transferred subject supplies global context with explicit provenance and no default project; later project opens get a new project-scoped conversation. Transfer is rejected while an agent action is working. The originating project iframe may then be removed without terminating the transferred call.
 
+## Moving a conversation (GP-559)
+
+The conversation goes where the person goes. The portal's assistant (the tray), a project window's Agent tray and a
+contact window's Agent can each hold any of the person's own conversations, in both directions: portal → project or
+contact, project or contact → portal, and project → another project. "Open Kevin's project and add a Malarkey
+shingle on Ops" continues the same thread in that project's Agent tray, where the agent keeps working.
+
+- **A thread keeps its home.** Its subject does not change when it moves: the main thread stays the main thread and a
+  side chat stays a side chat. Only a project's own conversation (`project:<id>`) changes when it leaves its project:
+  it becomes `transferred-project:<id>`, exactly as the voice transfer always did, so that project's window starts a
+  conversation of its own next time. Conversations tied to a workspace (CRM, Stats, flows, agentic flows, channels,
+  settings) and shared ones (no owner) do not move.
+- **Where it is open is read on every turn.** A project surface sends `ui_context.surface: 'project'` and
+  `projectId`, a contact window `surface: 'contact'` and `contactId`. `conversationPlaceContext`
+  (`assistant/project-context.ts`) adds that project's context ("this project", its data and scope) when the thread
+  is not that project's own, and the contact's ("this contact") in a contact window. The place is untrusted UI
+  metadata, so it grants nothing: the person's access to that project (`view_projects|manage_projects`) or contact
+  (`view_contacts` and its branches) is checked there, every turn, and a place they cannot open adds nothing. The
+  tools are the same on every surface; going somewhere never takes one away.
+- **Who moves it.** The agent, with `move_conversation` `{ to: 'project', project_id } | { to: 'contact', contact_id }
+  | { to: 'portal' }` (`assistant/thread-move.ts`), in the same reply as the `platform_navigate` route that takes the
+  person there, and then keeps doing what was asked; or the page, with
+  `POST /v1/assistant/organizations/:orgId/threads/:threadId/move` (`AssistantAPI.moveThread`). Both go through
+  `moveConversation`: the person's own conversation only, refused while a turn is working (the agent's own turn
+  excepted), and the target checked as above. `transfer-global` stays as the voice call's move to the portal.
+- **On the page.** The reply carries a `conversation_move` render. After its route has played (and only if it
+  arrived), the surface that answered calls `PlatformAssistant.carryConversation(threadId, place, from)`: a surface
+  already showing that place takes the thread (`hold`), otherwise the place is opened with its Agent (the navigator
+  opens the project's `agent` tray; a contact opens with `layout.tray: 'agent'`) and its Agent takes the thread as it
+  mounts. Only then does the surface it came from let go: the portal's tray closes, and a project tray goes back to
+  its own conversation (`release`). Back to the portal opens the tray docked beside the page, never full screen. A
+  call keeps its own way across (Transfer to global voice agent).
+
+Run `public/v1/tests/project-trays-api.test.ts` and `public/v1/tests/assistant-thread-move-browser.test.mjs` for
+changes here.
+
 ## Forms
 
 Website forms are built and edited with the assistant's `forms_*` tools from any

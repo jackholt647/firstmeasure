@@ -3124,6 +3124,11 @@
     // Nothing is stored for a draft project yet, so there is nothing to read.
     if (draftProject && !projectId) return {main_thread:null, threads:[], agents:[], dashboard:[]};
     if (!projectId) return window.AssistantAPI.context(orgId());
+    // A project window holding a conversation the person brought with them (GP-559) shows that one, not its own.
+    if (clean(surface.threadId)) {
+      const held = object(object(await window.AssistantAPI.thread(orgId(), clean(surface.threadId))).thread);
+      return {main_thread:held, threads:[held], agents:[], dashboard:[]};
+    }
     const result = await window.AssistantAPI.projectConversation(orgId(), projectId);
     if (!clean(result.thread?.id)) throw new Error('The project conversation could not be loaded.');
     return {main_thread:result.thread, threads:[result.thread], agents:[], dashboard:[]};
@@ -3150,7 +3155,7 @@
         applyContext(result);
         renderHistory();
         syncLayout();
-        const target = clean(state.mainThread?.id) || clean(state.threads[0]?.id);
+        const target = clean(surface.threadId) || clean(state.mainThread?.id) || clean(state.threads[0]?.id);
         if (target && !state.threadId && state.view !== 'agent') await openThread(target);
         else { state.booting = false; renderMessages(); }
         if (disposed) return;
@@ -3453,7 +3458,7 @@
       updateComposer();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'appointment_booking')) openAppointmentBooking();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'payment_setup')) openPaymentSetup();
-      if (clean(state.messages.at(-1)?.role) === 'assistant') void playNavigation(object(state.messages.at(-1)?.data).renders);
+      if (clean(state.messages.at(-1)?.role) === 'assistant') { const reply = state.messages.at(-1); void followConversation(reply, playNavigation(object(reply.data).renders)); }
       // The assistant started an agentic flow (GP-342, agentic_flow_start): its workspace opens over the page.
       if (clean(state.messages.at(-1)?.role) === 'assistant') { const started = array(object(state.messages.at(-1)?.data).renders).find(render => render?.type === 'agentic_flow_open' && render.flow); if (started) void openAgenticFlow(started); }
       // The assistant moved itself (platform_move_assistant, GP-338): slide across now.
@@ -3564,7 +3569,8 @@
   /** Opens the assistant at a thread (defaults to the main thread), e.g. from an agent notification. */
   async function openConversation(options = {}){
     const wide = !window.matchMedia?.('(max-width: 820px)')?.matches;
-    if (wide) openFull(); else open();
+    // docked: beside the page (a conversation carried back from a project window, GP-559), never over it.
+    if (wide && !options.docked) openFull(); else open();
     await boot();
     const threadId = clean(options.thread_id || options.threadId) || clean(state.mainThread?.id);
     if (clean(options.agent_id || options.agentId) && options.view === 'agent') { await openAgent(clean(options.agent_id || options.agentId)); return; }
@@ -3694,6 +3700,48 @@
     transferring=false;releaseTransfer();
     window.PlatformAssistant.adopt(instanceApi);
     await refresh(); syncLayout();
+  }
+  // ── The conversation goes where the person goes (GP-559) ───────────────
+  // Any surface can hold any of the person's conversations: the portal's tray, a project window's Agent tray, a contact
+  // window's Agent. Where it is open travels with every turn (ui_context) and the server checks it there.
+
+  /** Where this surface is, for handing a conversation to it: project:<id>, contact:<id>, or '' (the portal's tray). */
+  function placeKey(){
+    if (projectId) return `project:${projectId}`;
+    try { const here = object(surface.getContext?.()); if (clean(here.surface) === 'contact' && clean(here.contactId)) return `contact:${clean(here.contactId)}`; } catch (_) {}
+    return '';
+  }
+  /** Holds a conversation that came from elsewhere. */
+  async function hold(threadId){
+    const id = clean(threadId);
+    if (!id || disposed) return false;
+    surface.threadId = id;
+    await boot();
+    if (disposed) return false;
+    if (projectId) applyContext(await loadContext());
+    if (state.threadId !== id) await openThread(id);
+    return state.threadId === id;
+  }
+  /** The conversation here went on elsewhere: a project window goes back to its own (a new one if its own left). */
+  async function release(threadId){
+    if (disposed || clean(threadId) !== state.threadId) return;
+    surface.threadId = '';
+    if (!projectId) return;
+    state.threadId = ''; state.messages = []; renderMessages();
+    try { applyContext(await loadContext()); } catch (error) { console.warn('[assistant] project conversation failed', error); return; }
+    if (!disposed && clean(state.mainThread?.id)) await openThread(clean(state.mainThread.id));
+  }
+  /** The agent moved this conversation (move_conversation): once the reply's route has played, it goes there. */
+  async function followConversation(reply, navigated){
+    const move = array(object(reply?.data).renders).find(render => render?.type === 'conversation_move');
+    const threadId = state.threadId;
+    // A call keeps its own way across (Transfer to global voice agent).
+    if (!move || !threadId || voiceCall) return;
+    const outcome = await Promise.resolve(navigated).catch(() => []);
+    const results = Array.isArray(outcome) ? outcome : outcome ? [outcome] : [];
+    if (disposed || results.some(result => result && result.arrived === false)) return;
+    try { await window.PlatformAssistant.carryConversation(threadId, move, instanceApi); }
+    catch (error) { console.warn('[assistant] the conversation could not move', error); }
   }
   function callContext(text){voiceCall?.context?.(text);}
   let lastWorkspaceContext='';
@@ -3888,6 +3936,7 @@
     adoptProject,
     setDraft(text){if(els?.input){els.input.value=String(text);updateComposer();els.input.focus({preventScroll:embedded});}},
     transferToGlobal, isTransferred:()=>promoted, endVoice:()=>stopVoice(), hasVoice:()=>!!voiceCall, setWorkspaceContext,
+    placeKey, hold, release, threadId:()=>state.threadId,
     setCompact(value){els?.drawer.classList.toggle('fma-pinned',value);const button=els?.drawer.querySelector('[data-fma=pinSurface]');if(button){button.setAttribute('aria-label',value?'Expand assistant':'Pin assistant');button.title=value?'Expand assistant':'Pin assistant';button.innerHTML='<i class="fas '+(value?'fa-up-right-and-down-left-from-center':'fa-thumbtack')+'"></i>';}},
     moveTo(container){if(els && els.drawer.parentElement!==container)container.append(els.drawer);},
     destroy, boot, refresh, suspend(){stopVoice();stopRecording(true);},
@@ -3927,26 +3976,88 @@
   function portalPlace(){ try { return window.Portal?.assistantContext?.read?.() || { surface:'global' }; } catch (_) { return { surface:'global' }; } }
   const globalAssistant = createAssistant({ getContext:portalPlace });
   let adoptedAssistant=null;
+  // ── A conversation goes where the person goes (GP-559) ─────────────────
+  // The portal's tray, every project window's Agent tray and every contact window's Agent can hold any of the person's
+  // conversations. The server moves it first (the agent's move_conversation, or AssistantAPI.moveThread); this puts it
+  // on screen there: the surface already showing that place takes it, or the place is opened and its Agent takes it as
+  // it mounts. Only then does the surface it came from let go, so a place that cannot show its Agent loses nothing.
+  const holders = new Set();
+  const waiting = new Map();
+  const cleanText = (value) => String(value ?? '').trim();
+  function holderFor(key){ return [...holders].find((instance) => instance.placeKey() === key) || null; }
+  function takeWaiting(key){ const entry = key ? waiting.get(key) : null; if (entry) waiting.delete(key); return entry || null; }
+  async function showPlace(place){
+    if (place.to === 'project') {
+      const navigator = await ensureNavigator().catch(() => null);
+      if (!navigator?.go) { window.Portal?.ProjectModal?.open?.(place.project_id); return; }
+      const result = await navigator.go({ project_id:place.project_id, tray:'agent' });
+      if (!result?.arrived) await navigator.go({ project_id:place.project_id });
+      return;
+    }
+    const contacts = window.Portal?.modules?.contacts;
+    if (!contacts?.open) return;
+    const orgId = cleanText(window.__APP?.userOrgId || window.__APP?.orgId);
+    const contact = await Promise.resolve(window.PlatformAPI?.contacts?.get?.(orgId, place.contact_id)).then((result) => result?.contact).catch(() => null) || { id:place.contact_id };
+    try { await contacts.open(contact, { layout:{ tray:'agent' } }); }
+    catch (_) { await contacts.open(contact); }
+  }
+  async function carryConversation(threadId, rawPlace = {}, from = null){
+    const id = cleanText(threadId), to = cleanText(rawPlace.to);
+    const place = { to, project_id:cleanText(rawPlace.project_id), contact_id:cleanText(rawPlace.contact_id) };
+    if (!id) return false;
+    const portal = adoptedAssistant || globalAssistant;
+    const letGo = () => { if (from && from !== portal) void from.release?.(id); else if (from === portal && portal.isOpen()) portal.close(); };
+    if (to === 'portal' || to === 'global') { await portal.openConversation({ thread_id:id, docked:true }); letGo(); return true; }
+    const key = to === 'project' && place.project_id ? `project:${place.project_id}` : to === 'contact' && place.contact_id ? `contact:${place.contact_id}` : '';
+    if (!key) return false;
+    const holder = holderFor(key);
+    if (holder === from) return true;
+    if (holder) { await holder.hold(id); letGo(); await showPlace(place); return true; }
+    waiting.set(key, { threadId:id, letGo });
+    try { await showPlace(place); }
+    finally { setTimeout(() => { if (waiting.get(key)?.threadId === id) waiting.delete(key); }, 10000); }
+    return true;
+  }
+  /** A surface that holds the assistant registers as a place a conversation can be carried to. */
+  function holding(instance, options){
+    const entry = takeWaiting(instance.placeKey());
+    holders.add(instance);
+    if (entry) void instance.hold(entry.threadId).then((held) => { if (held) entry.letGo(); });
+    return () => holders.delete(instance);
+  }
+  /** Where a surface about to mount will be, so a waiting conversation can be its first. */
+  function waitingFor(options){
+    const project = cleanText(options.projectId);
+    if (project) return waiting.get(`project:${project}`)?.threadId || '';
+    try { const here = options.getContext?.() || {}; if (cleanText(here.surface) === 'contact' && cleanText(here.contactId)) return waiting.get(`contact:${cleanText(here.contactId)}`)?.threadId || ''; } catch (_) {}
+    return '';
+  }
+
   const publicApi={...globalAssistant,adopt(instance){globalAssistant.close();if(adoptedAssistant && adoptedAssistant!==instance){adoptedAssistant.close();adoptedAssistant.destroy();}adoptedAssistant=instance;},mountProject(container, options = {}) {
     if (!container || (!String(options.projectId || '').trim() && typeof options.ensureProject !== 'function')) throw new Error('A project is required.');
     // The outer portal owns the live connection, so removing the project iframe cannot end a transferred call.
     try { if (window.parent!==window && window.parent.PlatformAssistant?.mountProject) return window.parent.PlatformAssistant.mountProject(container,options); } catch (_) {}
-    const instance = createAssistant({...options, container});
+    const held = waitingFor(options);
+    const instance = createAssistant({...options, container, ...(held ? { threadId:held } : {})});
     instance.open();
+    const leave = holding(instance, options);
     const visibility = new MutationObserver(() => {
-      if (instance.isTransferred()) {visibility.disconnect();return;}
-      if (!container.isConnected) { visibility.disconnect(); instance.destroy(); }
+      if (instance.isTransferred()) {visibility.disconnect();leave();return;}
+      if (!container.isConnected) { visibility.disconnect(); leave(); instance.destroy(); }
     });
     visibility.observe(container.ownerDocument.body,{childList:true,subtree:true});
-    return {...instance,ready:instance.boot(),destroy(){visibility.disconnect();if(!instance.isTransferred())instance.destroy();}};
-  }};
+    return {...instance,ready:instance.boot(),destroy(){visibility.disconnect();leave();if(!instance.isTransferred())instance.destroy();}};
+  },carryConversation};
   for(const name of ['open','openFull','toggle','close','isOpen','isFull','dockIfFull','openConversation','mountSidebar','unmountSidebar','sendWithFiles'])publicApi[name]=(...args)=>(adoptedAssistant || globalAssistant)[name](...args);
   publicApi.mountSurface=(container,options={})=>{
     if(!container)throw new Error('A container is required.');
-    const instance=createAssistant({...options,container});instance.open();
-    const observer=new MutationObserver(()=>{if(!container.isConnected){observer.disconnect();instance.destroy();}});
+    const held=options.threadId?'':waitingFor(options);
+    const instance=createAssistant({...options,container,...(held?{threadId:held}:{})});instance.open();
+    // A contact window's Agent (surface 'contact') is a place a conversation can be carried to (GP-559).
+    const leave=instance.placeKey().startsWith('contact:')?holding(instance,options):()=>{};
+    const observer=new MutationObserver(()=>{if(!container.isConnected){observer.disconnect();leave();instance.destroy();}});
     observer.observe(container.ownerDocument.body,{childList:true,subtree:true});
-    return {...instance,ready:instance.boot(),destroy(){observer.disconnect();instance.destroy();}};
+    return {...instance,ready:instance.boot(),destroy(){observer.disconnect();leave();instance.destroy();}};
   };
   publicApi.workspace=createWorkspace;
   // The docked assistant (GP-338): the top bar button, the side, and what each app says about it.

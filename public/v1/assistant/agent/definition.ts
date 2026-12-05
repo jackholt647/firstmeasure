@@ -22,7 +22,8 @@ import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/age
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
-import { projectConversationContext } from '../project-context.js';
+import { conversationPlaceContext } from '../project-context.js';
+import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
@@ -207,6 +208,8 @@ const TOOLS: AgentTool[] = [
   // Stats everywhere (GP-312): the former stats agent's tools, under the same switches as run_stats_queries.
   ...statsTools({ gate: (run) => !dataScope(run).stats ? scopeDisabled("stats") : run.scratch.statsAgentAllowed === false ? "The stats assistant is turned off for this company (Stats › Stats Agent). You can still run stats queries." : true }),
   ...navigationTools,
+  // The conversation goes where the person goes (GP-559): portal, project window, contact window.
+  ...threadMoveTools,
   // The docked assistant moves itself left or right (GP-338).
   ...placementTools,
   ...tutorialTools,
@@ -759,7 +762,8 @@ registerAgent({
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.agenticFlowContext = await agenticFlowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.agenticEditorContext = await agenticEditorContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
-    run.scratch.projectContext = await projectConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    // Its home project, or the project or contact window it is open in now (GP-559), checked on every turn.
+    run.scratch.projectContext = await conversationPlaceContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId), run.input.ui_context);
     run.scratch.channelContext = await channelConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     // A guided setup open beside this conversation (docs/architecture/guided-experiences.md).
     run.scratch.guidedContext = await (await import("../../guided-experiences/service.js")).guidedConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId)).catch(() => "");
@@ -809,6 +813,7 @@ registerAgent({
 
 ${buildAssistantManifest()}
 ${navigationInstructions}
+${threadMoveInstructions}
 ${placement}
 
 ${tutorialInstructions}

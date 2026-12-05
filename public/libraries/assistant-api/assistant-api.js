@@ -112,6 +112,8 @@
       remove(orgId, itemId){ return request(orgPath(orgId, `/dashboard/${enc(itemId)}`), { method:'DELETE' }); }
     },
     transferProject(orgId, threadId){ return request(orgPath(orgId, `/threads/${enc(threadId)}/transfer-global`), {method:"POST", body:{}}); },
+    /** Moves one of the person's conversations (GP-559): place is {to:'portal'}, {to:'project', project_id} or {to:'contact', contact_id}. */
+    moveThread(orgId, threadId, place){ return request(orgPath(orgId, `/threads/${enc(threadId)}/move`), {method:"POST", body:object(place)}); },
     projectConversation(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/conversation`), {method:"POST", body:{}}); },
     threads(orgId){ return request(orgPath(orgId, '/threads')); },
     search(orgId, query){ return request(orgPath(orgId, `/search?q=${enc(query)}`)); },

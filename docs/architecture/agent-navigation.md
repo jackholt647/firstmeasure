@@ -169,6 +169,13 @@ directly ("give me a materials list" returns the list), show a widget (`platform
 seen or picked from, or drive the UI (`platform_navigate`) for "go to…", "in the tab", "show me where". It never
 navigates unasked. `suggest_navigation` buttons stay for things the person may want to open later.
 
+## The conversation follows (GP-559)
+
+Taking the person into a project or a contact to keep working there, the assistant also calls `move_conversation`;
+after the route plays, the same thread continues in that project's Agent tray or contact's Agent, and back to the
+portal the same way. Navigating still grants nothing: the place the thread is open in is checked on every turn. See
+[global assistant, "Moving a conversation"](global-assistant.md#moving-a-conversation-gp-559).
+
 ## Tests
 
 `public/v1/tests/assistant-navigation.test.ts` (the tool's checks and the snapshot bounds) and

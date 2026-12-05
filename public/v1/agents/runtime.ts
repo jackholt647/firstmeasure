@@ -355,7 +355,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     trace: [],
     renders: [],
     // The person's own words this turn: tools that act only on an explicit yes (test mode's publish) read them here.
-    scratch: { threadSubjectId: cleanText(thread.subject_id), userMessage: cleanText(turn.message) }
+    scratch: { threadId: cleanText(turn.threadId), threadSubjectId: cleanText(thread.subject_id), userMessage: cleanText(turn.message) }
   };
 
   const presetFirst = !!definition.presetReply && !!(await definition.presetFirst?.(run));

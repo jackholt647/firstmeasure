@@ -223,6 +223,7 @@ test("project notes keep working with the Channels app off, on project threads o
 
 test("project assistant uses the global agent with personal durable threads and fresh authorization", async () => {
   const {client,orgId,suffix} = await registerOwner();
+  await (await import('../platform/capabilities.js')).saveCapabilityValues(orgId,{'apps.assistant':true});
   const project = (await client.request('POST',`/v1/platform/organizations/${orgId}/projects`,{data:{title:'Scope focused project'}})).document;
   const base=`/v1/assistant/organizations/${orgId}`;
   const [first,second]=await Promise.all([client.request('POST',`${base}/projects/${project.id}/conversation`,{}),client.request('POST',`${base}/projects/${project.id}/conversation`,{})]);
@@ -255,6 +256,7 @@ test("project assistant uses the global agent with personal durable threads and 
 
 test("project agent transfer preserves thread, changes default scope and rejects other owners", async()=>{
  const {client,orgId,suffix}=await registerOwner();
+ await (await import('../platform/capabilities.js')).saveCapabilityValues(orgId,{'apps.assistant':true});
  const project=(await client.request('POST',`/v1/platform/organizations/${orgId}/projects`,{data:{title:'Transfer test'}})).document;
  const base=`/v1/assistant/organizations/${orgId}`;
  const {thread}=await client.request('POST',`${base}/projects/${project.id}/conversation`,{});
@@ -272,6 +274,56 @@ test("project agent transfer preserves thread, changes default scope and rejects
  assert.match(await projectConversationContext(null,transferred.thread.subject_id),/no default project/);
 });
 
+
+test("a conversation moves with the person: portal, project, another project and contact, both ways (GP-559)", async()=>{
+ const {client,orgId,suffix,userId}=await registerOwner();
+ await (await import('../platform/capabilities.js')).saveCapabilityValues(orgId,{'apps.assistant':true});
+ const base=`/v1/assistant/organizations/${orgId}`;
+ const projectA=(await client.request('POST',`/v1/platform/organizations/${orgId}/projects`,{data:{title:'Kevin Turner roof'}})).document;
+ const projectB=(await client.request('POST',`/v1/platform/organizations/${orgId}/projects`,{data:{title:'Second roof'}})).document;
+ const contact=(await client.request('POST',`/v1/platform/organizations/${orgId}/contacts`,{name:'Kevin Turner'})).contact;
+ const side=(await client.request('POST',`${base}/threads`,{})).thread;
+ const move=(id:string,body:Record<string,unknown>)=>client.request('POST',`${base}/threads/${id}/move`,body);
+ // A side chat goes into a project and keeps its home: the project window holds it, nothing is rehomed.
+ const intoA=await move(side.id,{to:'project',project_id:projectA.id});
+ assert.equal(intoA.thread.id,side.id); assert.equal(intoA.thread.subject_id,side.subject_id); assert.deepEqual(intoA.place,{to:'project',project_id:projectA.id});
+ assert.equal((await client.raw('POST',`${base}/threads/${side.id}/move`,{to:'project',project_id:'missing_project'})).statusCode,404);
+ assert.equal((await client.raw('POST',`${base}/threads/${side.id}/move`,{to:'somewhere'})).statusCode,400);
+ const other=await createOrgUser(client,orgId,suffix,'Other mover',{permissions:{view_projects:true,use_assistant:true}});
+ assert.equal((await other.client.raw('POST',`${base}/threads/${side.id}/move`,{to:'portal'})).statusCode,404);
+ assert.equal((await app.inject({method:'POST',url:`${base}/threads/${side.id}/move`,payload:{to:'portal'}})).statusCode,401);
+ // A project's own conversation leaving for another project becomes transferred; project A starts a new one.
+ const own=(await client.request('POST',`${base}/projects/${projectA.id}/conversation`,{})).thread;
+ assert.equal((await move(own.id,{to:'project',project_id:projectA.id})).thread.subject_id,`project:${projectA.id}`);
+ assert.equal((await move(own.id,{to:'project',project_id:projectB.id})).thread.subject_id,`transferred-project:${projectA.id}`);
+ assert.notEqual((await client.request('POST',`${base}/projects/${projectA.id}/conversation`,{})).thread.id,own.id);
+ // To a contact and back to the portal: same thread.
+ assert.equal((await move(own.id,{to:'contact',contact_id:contact.id})).thread.id,own.id);
+ assert.equal((await move(own.id,{to:'portal'})).thread.id,own.id);
+ // The main thread can go anywhere and stays the main thread.
+ const main=(await client.request('GET',`${base}/context`)).main_thread;
+ assert.equal((await move(main.id,{to:'project',project_id:projectB.id})).thread.subject_id,'main');
+ // Where it is open is read on every turn, with the person's access checked there.
+ const {backgroundAuthContext}=await import('../platform/auth.js');
+ const {conversationPlaceContext}=await import('../assistant/project-context.js');
+ const ctx=await backgroundAuthContext(orgId,userId);
+ assert.match(await conversationPlaceContext(ctx,'main',{surface:'project',projectId:projectB.id}),new RegExp(`now open in project ${projectB.id}'s window`));
+ assert.match(await conversationPlaceContext(ctx,`transferred-project:${projectA.id}`,{surface:'project',projectId:projectB.id}),/Second roof/);
+ assert.match(await conversationPlaceContext(ctx,`transferred-project:${projectA.id}`,{surface:'global'}),/no default project/);
+ assert.match(await conversationPlaceContext(ctx,'main',{surface:'contact',contactId:contact.id}),new RegExp(`contact window of contact ${contact.id}`));
+ assert.equal(await conversationPlaceContext(ctx,'main',{surface:'project',projectId:'missing_project'}),'');
+ assert.equal(await conversationPlaceContext(ctx,'',{surface:'global'}),'');
+ // The agent moves the conversation it is answering in, mid-turn, and the page is told where it goes.
+ const {requireAgentDefinition}=await import('../agents/registry.js');
+ const definition=requireAgentDefinition('assistant');
+ const run:any={ctx,orgId,userId,input:{},actions:[],renders:[],changeLog:[],scratch:{threadId:side.id}};
+ const tools=typeof definition.tools==='function'?definition.tools(run):definition.tools;
+ const tool=tools.find(entry=>entry.name==='move_conversation')!;
+ const moved=await tool.execute(run,{to:'project',project_id:projectB.id});
+ assert.equal(moved.ok,true); assert.deepEqual(run.renders,[{type:'conversation_move',to:'project',project_id:projectB.id}]);
+ assert.equal((await tool.execute(run,{to:'project',project_id:'missing_project'})).ok,false);
+ await tool.execute(run,{to:'portal'}); assert.deepEqual(run.renders,[{type:'conversation_move',to:'portal'}]);
+});
 
 test('assistant tray navigation is restricted to the current surface registry',async()=>{
  const {requireAgentDefinition}=await import('../agents/registry.js');
