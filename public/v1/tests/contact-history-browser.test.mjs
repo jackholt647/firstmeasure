@@ -29,7 +29,8 @@ test('a contact\'s History shows its own events, its projects\' activity and its
      {id:'e1',type:'contact.created',created_at:'2026-12-03T15:00:00Z',payload:{contact_id:'contact_jo'}}
     ]};}},
     userActivity:{list:async()=>({events:[
-     {id:'a1',type:'project.viewed',summary:'Viewed elsewhere',target:{project_id:'project_elsewhere'},created_at:'2026-12-04T16:00:00Z'}
+     {id:'a1',type:'project.viewed',summary:'Viewed elsewhere',target:{project_id:'project_elsewhere'},created_at:'2026-12-04T16:00:00Z'},
+     {id:'a2',type:'report.requested',summary:'Ordered a roof report',target:{project_id:'project_a'},created_at:'2026-12-04T14:00:00Z'}
     ]})},
     users:{list:async()=>({users:[{id:'me',name:'Adam Holt'}]})},
     projects:{get:async(o,id)=>{log('project',id);return {};}},
@@ -50,6 +51,7 @@ test('a contact\'s History shows its own events, its projects\' activity and its
   assert.equal(await page.locator('section.fm-activity-widget').getAttribute('aria-label'),'Contact history');
   assert.equal(await log.locator('article',{hasText:'Sent Roof proposal'}).locator('.fm-activity-project').textContent(),'12 Elm St','a project entry names its project');
   assert.equal(await log.locator('article',{hasText:'Added contact'}).locator('.fm-activity-project').count(),0);
+  assert.equal(await log.locator('article',{hasText:'Ordered a roof report'}).locator('.fm-activity-project').textContent(),'12 Elm St','an audit entry names its project too');
   assert.equal(await log.getByText('Viewed elsewhere').count(),0,'another project\'s audit entry stays out');
   const calls=await page.evaluate(()=>window.calls);
   assert.deepEqual(calls.find(call=>call[0]==='activity'),['activity','org','contact_jo','']);
