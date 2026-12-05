@@ -94,6 +94,12 @@
     if (!state?.definitions_by_key || !state?.effective_by_key) return true;
     return state.effective_by_key[key] === true;
   }
+  // A switch that is off until the organization turns it on: unknown (state not loaded, or not declared) is off.
+  function featureOn(key){
+    const state = (window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.();
+    return state?.effective_by_key?.[key] === true;
+  }
+  const JOURNEY_MAP_FILE = (() => { try { return new URL('journey-map.js', document.currentScript?.src || location.href).href; } catch (_) { return ''; } })();
   const approvalsSeen = new Map();
   function timeClockOption(){
     const entitlements = window.Portal?.currentUser?.appEntitlements;
@@ -109,7 +115,10 @@
     // The time clock is Today's App experience option, not a permission (docs/architecture/app-experience.md).
     time_clock:() => timeClockOption(),
     own_projection:(context) => perm('payroll.view_own_projected_earnings', context),
-    named_approver:() => num(approvalsSeen.get(orgOf())) > 0
+    named_approver:() => num(approvalsSeen.get(orgOf())) > 0,
+    // Where people on the clock went (docs: assignee location tracking): the organization switch, off by default, wherever
+    // Timesheets is (Payroll's sub-tab or the Timesheets app), so it needs one of those apps and not Payroll itself.
+    location_tracking:() => featureOn('crew.location_tracking') && (feature('apps.payroll') || feature('apps.timesheets'))
   };
   /* Every control, the capabilities it needs (all of `all`, one of `any`) and what it calls on the server. */
   const ACTIONS = Object.freeze({
@@ -145,6 +154,7 @@
     'timesheets.reject':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.reject' },
     'timesheets.correct':{ all:['payroll_app', 'manage_payroll'], server:'payroll.timesheet.correct' },
     'timesheets.mine':{ all:['time_clock_feature', 'time_clock'], server:'payroll.timesheets.me (Today time clock option)' },
+    'timesheets.map':{ all:['location_tracking', 'manage_payroll'], server:'payroll.tracking.day (manage_payroll | manage_company_settings; apps.payroll | apps.timesheets, as the Timesheets list)' },
     'reports.generate':{ all:['payroll_app', 'manage_payroll'], server:'payroll.artifact.generate' },
     'mine.projected':{ all:['self_service', 'own_projection'], server:'payroll.projectedEarnings.me (payroll.view_own_projected_earnings)' }
   });
@@ -396,7 +406,7 @@
       data:{}, errors:{}, loading:false, busy:false, destroyed:false, token:0,
       branch:clean(context.params?.branch_ids),
       structure:null, vocabulary:null, rules:null, directory:null, settings:null,
-      ts:{ from:clean(context.params?.from) || addDays(today, -14), through:clean(context.params?.through) || today, status:'pending', search:'' },
+      ts:{ from:clean(context.params?.from) || addDays(today, -14), through:clean(context.params?.through) || today, status:'pending', search:'', mode:'list', mapShift:'' },
       reports:{ from:addDays(today, -30), through:today },
       payeeSearch:'', projected:null,
       // A widget may ask for its own dates; the tab looks two months ahead.
@@ -1054,10 +1064,11 @@
         ${td(esc(clean(shift.project?.title) || '\u2014'), t('project', 'Project'))}
         ${td(where(shift), t('where', 'Where'))}
         ${td(statusPill(shift), t('status', 'Status'))}
-        ${all ? td(clean(shift.status) === 'closed' ? [statusOf(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOf(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : '', '', 'act') : ''}
+        ${all ? td(journeyButton(shift) + (clean(shift.status) === 'closed' ? [statusOf(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOf(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : ''), '', 'act') : ''}
       </tr>`);
       const workedTotal = shown.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0);
       return `<div class="fmp-bar">
+          ${journeyToggle()}
           <div class="pp-seg" role="group" aria-label="${esc(t('show', 'Show'))}">${segments.map(([id, label]) => `<button type="button" data-ts-status="${esc(id)}" aria-pressed="${state.ts.status === id}">${esc(label)}${id !== 'all' && counts[id] ? ` <span class="pp-seg-count">${counts[id]}</span>` : ''}</button>`).join('')}</div>
           <label class="fmp-date">${esc(t('from', 'From'))}<input class="pp-input" type="date" data-ts-from value="${esc(state.ts.from)}"></label>
           <label class="fmp-date">${esc(t('to', 'To'))}<input class="pp-input" type="date" data-ts-through value="${esc(state.ts.through)}"></label>
@@ -1067,6 +1078,31 @@
         ${card({ id:'timesheets', title:all ? t('timesheets', 'Timesheets') : t('your_timesheets', 'Your timesheets'), tooltip:all ? t('timesheets_tip', 'Approving, fixing or rejecting a shift changes the time clock; each person\u2019s pay rules price approved hours at the next earnings refresh. A change to a shift already paid comes out as a correction.') : t('your_timesheets_tip', 'Your clocked shifts and whether each was approved.'), count:`${shown.length} \u00b7 ${hours(workedTotal)}`,
           actions:all && pendingClosed.length && state.ts.status === 'pending' ? button('timesheets.approve', context, { label:t('approve_all_shown', 'Approve all {count} shown', { count:pendingClosed.length }), icon:'fa-check-double', attrs:'data-ts-approve-all' }) : '',
           body:table(columns, body, { empty:state.errors.timesheets || t('no_shifts', 'No shifts in these dates.'), label:t('timesheets', 'Timesheets') }) })}`;
+    }
+
+    // -- Timesheets › Map: where people on the clock went (apps/payroll/journey-map.js, loaded when first opened) --
+    let journeyHandle = null;
+    function journeyToggle(){
+      if (!can('timesheets.map')) return '';
+      const mode = state.ts.mode === 'map' ? 'map' : 'list';
+      return `<div class="pp-seg" role="group" aria-label="${esc(t('journey_show_as', 'Show as'))}"><button type="button" data-ts-mode="list" aria-pressed="${mode === 'list'}"><i class="fas fa-list"></i> ${esc(t('journey_list', 'List'))}</button><button type="button" data-ts-mode="map" aria-pressed="${mode === 'map'}"><i class="fas fa-route"></i> ${esc(t('journey_map', 'Map'))}</button></div>`;
+    }
+    function journeyButton(shift){
+      return button('timesheets.map', context, { label:'', icon:'fa-route', tone:'quiet', attrs:`data-ts-map="${esc(shift.id)}" aria-label="${esc(t('journey_route_of', 'Where they went'))}"`, tooltip:t('journey_route_tip', 'Map of where they went on this shift.') });
+    }
+    function journeyView(){
+      if (root.querySelector('[data-payroll-journey-host]')) return;
+      root.innerHTML = `<div class="pp fmp" data-payroll-view="timesheets"><div class="fmp-wrap"><div class="fmp-bar">${journeyToggle()}</div><div data-payroll-journey-host></div></div></div>`;
+      const host = root.querySelector('[data-payroll-journey-host]');
+      const shiftId = state.ts.mapShift;
+      state.ts.mapShift = '';
+      const start = () => {
+        if (state.destroyed || !host.isConnected) return;
+        if (!window.FirstMateJourneyMap?.mount) { host.innerHTML = `<div class="fmp-state"><strong>${esc(t('not_loaded', 'Payroll could not be loaded.'))}</strong></div>`; return; }
+        journeyHandle = window.FirstMateJourneyMap.mount(host, { orgId:state.orgId, shiftId, date:state.ts.through || dayKey(), canEditColors:can('timesheets.all'), canManage:can('timesheets.all') });
+      };
+      if (window.FirstMateJourneyMap?.mount || !runtime.ensureFiles || !JOURNEY_MAP_FILE) start();
+      else runtime.ensureFiles([JOURNEY_MAP_FILE]).then(start, start);
     }
 
     // -- Earnings (payees) --
@@ -1392,6 +1428,9 @@
         }
         return;
       }
+      const journey = view === 'timesheets' && state.ts.mode === 'map' && can('timesheets.map');
+      if (!journey && journeyHandle) { journeyHandle.destroy(); journeyHandle = null; }
+      if (journey) { journeyView(); return; }
       if (!kit() || state.unavailable) { root.innerHTML = `<div class="fmp-state"><strong>${esc(t('not_loaded', 'Payroll could not be loaded.'))}</strong></div>`; return; }
       const loaded = Object.keys(state.data).length > 0;
       const draw = { upcoming:upcomingView, review:reviewView, timesheets:timesheetsView, payees:payeesView, history:historyView, exports:reportsView, approvals:approvalsView }[view];
@@ -1431,6 +1470,10 @@
       if (values) { toast(t('recorded', 'Payment recorded'), t('recorded_note', 'The next pay run takes it off what they are paid.')); await load({ silent:true }); }
     }
     async function onClick(event){
+      const tsMode = event.target.closest('[data-ts-mode]');
+      if (tsMode) { if (tsMode.dataset.tsMode !== state.ts.mode) { state.ts.mode = tsMode.dataset.tsMode; render(); } return; }
+      const tsMap = event.target.closest('[data-ts-map]');
+      if (tsMap) { state.ts.mode = 'map'; state.ts.mapShift = tsMap.dataset.tsMap; journeyHandle?.destroy?.(); journeyHandle = null; root.querySelector('[data-payroll-journey-host]')?.remove(); render(); return; }
       const go = event.target.closest('[data-go]');
       if (go) { navigate(go.dataset.go); return; }
       const act = event.target.closest('[data-act]');
@@ -1613,6 +1656,7 @@
         state.destroyed = true; state.token++;
         window.removeEventListener('fm:payroll:updated', onUpdated);
         settingsHandle?.destroy?.();
+        journeyHandle?.destroy?.();
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKeydown);
         root.removeEventListener('input', onInput);

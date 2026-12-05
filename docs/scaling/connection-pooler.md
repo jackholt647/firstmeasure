@@ -1,9 +1,19 @@
 # Connection pooler (transaction-mode PgBouncer)
 
-Status: code ready, **nothing switched on** (2026-12-04, scaling phase 2). With only `DATABASE_URL` set every process
-behaves exactly as before. Setting `DATABASE_POOL_URL` on a process puts its application pool behind the pooler.
-Tests ran against PostgreSQL standing in for the pooler; **no test has run against a real PgBouncer yet**
-(see "Verify" for the one that does).
+Status: **on for dev since 2026-12-05**; production is unchanged (no pool exists there and no host sets
+`DATABASE_POOL_URL`). Dev: pool `fm-dev-app` on `firstmeasure-development-db` (transaction mode, size 50, the
+application user), reached on the cluster's private address at port 25061 with the pool name as the database. The
+application role has the three timeout defaults (30 s, 25 s, 5 min). Behind it: web and standby on both web nodes,
+the platform worker, the report worker and the compatibility service. Each host has
+`/etc/firstmeasure/development-pooler.env` (mode 600) loaded by a `pooler.conf` drop-in per service; node 1's
+standby has the two lines in `development-web-standby.env`. Web services run `POSTGRES_POOL_MAX=20` (set in the
+pooler file); standbys, workers and the compatibility service keep their earlier sizes. Measured after the switch:
+the database held 23 connections in all, 16 of them the pooler's, with no 5xx.
+
+Learned doing it: a pooler server connection opened before the `ALTER ROLE` keeps the old settings (a process then
+logs `ok:false`); terminate those backends or wait for the pooler to recycle them. A node built from the current
+pool image has no pooler file and connects directly. Scripts that source `development-runtime.env` stay direct,
+which is intended.
 
 Why: each Postgres connection is a server process, and connections today are nodes x workers x pool size
 (`output/scaling-audit-20261204/07-infrastructure.md`, finding 1). Behind a transaction-mode pooler a process's pool
@@ -72,7 +82,7 @@ double, briefly.
 
 ## Steps (dev)
 
-Nothing here has been done. Steps 1 and 3 are Jack's (console and database account); the rest is a release.
+All of these were done on dev on 2026-12-05 (see Status). They are kept as the procedure for another environment.
 
 1. **Create the pool.** DigitalOcean > Databases > the dev PostgreSQL cluster > **Connection Pools** > Create a
    connection pool. Name `fm-dev-app`; database: the one `DATABASE_URL` names; user: the **same** user `DATABASE_URL`
