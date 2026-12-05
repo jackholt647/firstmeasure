@@ -18,6 +18,7 @@
     "kind": "handler",
     "handler": "call_list"
   },
+  "automation": "crm.callLists.add.v1",
   "requires": {
     "capability": "crm.call_lists"
   },

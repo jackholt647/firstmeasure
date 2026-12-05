@@ -294,17 +294,20 @@
       const count = typeof options.count === 'function' ? options.count() : options.count;
       const main = resolved.main, more = resolved.more;
       const editor = catalog.can_edit && root.FirstMateListActionsEditor?.open;
+      // Links the surface adds under More (a stage's automations): { id, label, icon, run({ anchor, scope }) }.
+      const extras = arr(options.extras).filter((x) => text(x?.id) && typeof x.run === 'function');
       const empty = !main.length && !more.length;
       const html = `${Number.isFinite(count) && options.heading ? `<div class="fla-pop-head">${esc(options.heading)}</div>` : ''}
         ${groupsHtml(main, count)}
         ${empty ? `<p class="fla-empty">${esc(L('menu_empty', 'No actions here yet.'))}</p>` : ''}
-        ${more.length || editor ? `${main.length ? `<button type="button" class="fla-item fla-more" data-fla-more aria-expanded="${showMore}"><i class="fas fa-ellipsis" aria-hidden="true"></i><span class="fla-item-label">${esc(L('more', 'More'))}</span><i class="fas fa-chevron-${showMore ? 'up' : 'down'} fla-more-caret" aria-hidden="true"></i></button>` : ''}
-          <div class="fla-more-body" ${showMore || !main.length ? '' : 'hidden'}>${groupsHtml(more, count)}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}</div>` : ''}`;
+        ${more.length || editor || extras.length ? `${main.length ? `<button type="button" class="fla-item fla-more" data-fla-more aria-expanded="${showMore}"><i class="fas fa-ellipsis" aria-hidden="true"></i><span class="fla-item-label">${esc(L('more', 'More'))}</span><i class="fas fa-chevron-${showMore ? 'up' : 'down'} fla-more-caret" aria-hidden="true"></i></button>` : ''}
+          <div class="fla-more-body" ${showMore || !main.length ? '' : 'hidden'}>${groupsHtml(more, count)}${extras.map((x) => `<button type="button" class="fla-item fla-edit" role="menuitem" data-fla-extra="${esc(x.id)}"><i class="fas ${icon(x.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(labelText(x.label))}</span></button>`).join('')}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}</div>` : ''}`;
       if (pop?.anchor === anchor && pop.el.isConnected) { pop.el.innerHTML = html; pop.place(); return pop.el; }
       const el = popover(anchor, html, { width: 264, alignRight: options.alignRight !== false, role: 'menu', label: L('actions', 'Actions'), className: 'fla-menu', redraw: () => { void draw(); } });
       el.addEventListener('click', (event) => {
         const b = event.target.closest('button'); if (!b || !el.contains(b)) return;
         if (b.dataset.flaMore !== undefined) { showMore = !showMore; void draw(); return; }
+        if (b.dataset.flaExtra) { const extra = arr(options.extras).find((x) => x.id === b.dataset.flaExtra); closePopover(); extra?.run({ anchor, scope: obj(options.scope) }); return; }
         if (b.dataset.flaEdit !== undefined) { closePopover(); root.FirstMateListActionsEditor.open({ orgId, surface: options.surface, scope: obj(options.scope), anchor, subjectTypes: options.subjectTypes, onSaved: () => load(orgId, { force: true }) }); return; }
         if (b.dataset.flaRun) { const id = b.dataset.flaRun; closePopover(); void run(id, { orgId, subjects: options.subjects, scope: options.scope, anchor, context: options.context, onDone: options.onDone }); }
       });

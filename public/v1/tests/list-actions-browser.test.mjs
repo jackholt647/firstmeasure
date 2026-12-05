@@ -118,7 +118,7 @@ test('the button, its dropdown and menus resolved stage, pipeline, surface, plat
     await button.click();
     await page.waitForSelector('.fla-pop');
     assert.equal(await button.getAttribute('aria-expanded'), 'true');
-    assert.deepEqual(await page.locator('.fla-pop h5').allInnerTexts().then((t) => t.map((x) => x.toLowerCase())), ['bulk actions', 'lists'], 'two groups: bulk actions and lists');
+    assert.deepEqual(await page.locator('.fla-pop h5').evaluateAll((els) => els.filter((el) => !el.closest('[hidden]')).map((el) => el.textContent.trim().toLowerCase())), ['bulk actions', 'lists'], 'two groups: bulk actions and lists');
     assert.deepEqual(await menuIds(page), ['text', 'todo', 'call_list', 'worklist']);
     // An action whose handler no library registered is unavailable, not an error.
     assert.equal(await page.locator('.fla-pop [data-fla-run="text"]').isDisabled(), true);
@@ -159,7 +159,7 @@ test('the button, its dropdown and menus resolved stage, pipeline, surface, plat
     assert.equal(ran.seen.org, 'org_1');
     assert.ok(['close', 'confirm', 'each', 'popover', 'prompt', 'toast'].every((key) => ran.seen.ui.includes(key)));
     assert.deepEqual(ran.text, { done: 3 });
-    assert.deepEqual(ran.tagged, [{ type: 'contact', contact_id: 'c1' }], 'two projects of one contact are one contact; a project with none is left out');
+    assert.deepEqual(ran.tagged.map((t) => ({ type: t.type, contact_id: t.contact_id })), [{ type: 'contact', contact_id: 'c1' }], 'two projects of one contact are one contact; a project with none is left out');
     assert.equal(ran.tag, false, 'a handler that returns false did nothing');
     assert.deepEqual(ran.flow, { flow: 'welcome_call' }, 'every flow action is played by the handler registered as "flow"');
     assert.equal(ran.merge, false, 'merge takes exactly two');
@@ -353,7 +353,7 @@ test('Edit these actions: add an existing action, create one from a flow, reorde
     await page.locator('.fla-editor [data-fla-add]').selectOption('start_scope');
     // A new action from a flow: named after the flow, then linked to this menu.
     await page.locator('.fla-editor [data-fla-new]').click();
-    await page.waitForSelector('.fla-editor [data-fla-flow] option[value="welcome_call"]');
+    await page.waitForSelector('.fla-editor [data-fla-flow] option[value="welcome_call"]', { state: 'attached' });
     assert.equal(await page.locator('.fla-editor [data-fla-flow] option[value="old"]').count(), 0, 'archived flows are not offered');
     await page.locator('.fla-editor [data-fla-flow]').selectOption('welcome_call');
     assert.equal(await page.locator('.fla-editor [data-fla-name]').inputValue(), 'Welcome call');

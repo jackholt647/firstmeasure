@@ -18,6 +18,7 @@
     "kind": "handler",
     "handler": "todo"
   },
+  "automation": "work.createTodo.v1",
   "surfaces": {
     "crm.stage": {
       "priority": 30

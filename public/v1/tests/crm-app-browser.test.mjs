@@ -237,7 +237,7 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     const stageCards = await stageColumn.locator('.crm-card').count();
     await stageColumn.locator('[data-fla-button]').click();
     await page.waitForSelector('.fla-pop [data-fla-run="todo"]');
-    assert.deepEqual((await page.locator('.fla-pop h5').allInnerTexts()).map((t) => t.toLowerCase()), ['bulk actions', 'lists']);
+    assert.deepEqual(await page.locator('.fla-pop h5').evaluateAll((els) => els.filter((el) => !el.closest('[hidden]')).map((el) => el.textContent.trim().toLowerCase())), ['bulk actions', 'lists']);
     assert.equal(await page.locator('.fla-pop [data-fla-run="text"]').isDisabled(), true, 'an action whose handler another library owns shows as unavailable');
     assert.equal(await page.locator('.fla-pop [data-fla-run="worklist"]').isDisabled(), false);
     await shot(page, '02b-stage-actions');

@@ -89,7 +89,9 @@
           label: ctx.text('column_actions', 'Actions for {name}', { name: text(col.getAttribute('aria-label')) }),
           scope: stage.template_id ? { kind: 'stage', ...stage } : { kind: 'view', view: { id: text(draft?.id), name: text(draft?.name), collection: collection() }, group: { key, value } },
           subjects: async () => subjects((await allRows()).filter((r) => groupValue(r, key) === value)),
-          count, disabled: !count, subjectTypes: subjectTypes(), context: context(), onDone: done
+          count, disabled: !count, subjectTypes: subjectTypes(), context: context(), onDone: done,
+          // What automation does in this stage (the automations view, crm.md "Automations"), when that library is loaded.
+          extras: stage.template_id && root.FirstMateCrmAutomations?.open ? [{ id: 'automations', icon: 'fa-robot', label: ctx.text('stage_automations', 'Automations for this stage'), run: () => root.FirstMateCrmAutomations?.open?.(stage) }] : []
         }));
       });
     }
