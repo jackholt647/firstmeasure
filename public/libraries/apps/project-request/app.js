@@ -8833,7 +8833,8 @@ window.PlatformCommerce.onReady(async function(){
   }
 
   function projectOverviewTabLabel(){
-    return projectOverviewIsMapOnly()
+    // The Overview app (GP-503, project.overview) is the overview now; project.map is the project's map.
+    return projectOverviewIsMapOnly() || window.FirstMateEmbeddableApps?.getApp?.('project.overview')
       ? (window.Portal?.terminology?.get?.('projects.map_tab', 'Map') || 'Map')
       : (window.Portal?.terminology?.get?.('projects.overview_tab', 'Overview') || 'Overview');
   }

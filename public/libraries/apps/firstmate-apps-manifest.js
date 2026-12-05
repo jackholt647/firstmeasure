@@ -316,7 +316,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261201-gp449')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261205-gp503')]
     },
     {
       id: 'firstmeasure.order',
@@ -337,34 +337,17 @@
       requiresContext: ['project'],
       bundles: [versionedBundle('project-map/app.js', '20261201-gp440')]
     },
-    // GP-503: three competing Overview redesigns, side by side for Jack to choose one. Not tabs until a person pins
-    // one in Edit view; the original Overview (project.map, where a report order's pins are placed) is unchanged.
+    // The Overview (GP-503, docs/architecture/project-overview.md): where the project is at a glance, as tiles from a
+    // layout (data) the person or their agent can change. project.map stays: a report order places its pins on its map.
     {
-      id: 'project.overview_1',
-      package: 'project-overview-1',
-      title: 'Overview 1',
+      id: 'project.overview',
+      package: 'project-overview',
+      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_b69161f38dacdf","Overview") ?? "Overview"),
+      terminologyKey: 'projects.overview_tab',
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('project-overview-1/app.js', '20261204-gp503')]
-    },
-    {
-      id: 'project.overview_2',
-      package: 'project-overview-2',
-      title: 'Overview 2',
-      kind: 'project_modal_app',
-      surfaces: ['project_modal'],
-      requiresContext: ['project'],
-      bundles: [versionedBundle('project-overview-2/app.js', '20261204-gp503')]
-    },
-    {
-      id: 'project.overview_3',
-      package: 'project-overview-3',
-      title: 'Overview 3',
-      kind: 'project_modal_app',
-      surfaces: ['project_modal'],
-      requiresContext: ['project'],
-      bundles: [versionedBundle('project-overview-3/app.js', '20261204-gp503')]
+      bundles: [versionedBundle('project-overview/app.js', '20261205-gp503')]
     },
     {
       id: 'project.customer_portal',
@@ -1027,9 +1010,7 @@
     'portal.partners': { visible:true, icon:'fa-handshake', order:12 },
     'portal.feedback': { visible:true, fullBleed:true },
     'project.feedback': { visible:true },
-    'project.overview_1': { visible:true, icon:'fa-gauge-high', order:11 },
-    'project.overview_2': { visible:true, icon:'fa-gauge-high', order:12 },
-    'project.overview_3': { visible:true, icon:'fa-gauge-high', order:13 },
+    'project.overview': { visible:true, icon:'fa-gauge-high', order:10 },
     // Listed before its bundle loads; the bundle loads when the tab first opens.
     'portal.crm': { visible:true, fullBleed:true },
     'portal.app_studio': { visible:true, fullBleed:true },
@@ -1151,9 +1132,7 @@
     'project.materials': 'platform.materials',
     'project.money': 'platform.money',
     'project.map': 'apps.project_map',
-    'project.overview_1': 'apps.projects',
-    'project.overview_2': 'apps.projects',
-    'project.overview_3': 'apps.projects',
+    'project.overview': 'apps.project_map',
     'project.customer_portal': 'platform.customer_portal',
     'project.schedule': 'platform.scheduling',
     'project.comms': 'apps.comms',

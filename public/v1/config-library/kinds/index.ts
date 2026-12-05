@@ -36,6 +36,7 @@ import { smsPolicyPageKind } from "./sms_policy_page.js";
 import { slotDefaultsKind } from "./slot_defaults.js";
 import { slotOverlayKind } from "./slot_overlay.js";
 import { listActionKind } from "./list_action.js";
+import { projectOverviewLayoutKind } from "./project_overview_layout.js";
 import { aiModelPriceKind } from "./ai_model_price.js";
 
 /**
@@ -83,5 +84,6 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(slotDefaultsKind);
   registerLibraryKind(slotOverlayKind);
   registerLibraryKind(listActionKind);
+  registerLibraryKind(projectOverviewLayoutKind);
   registerLibraryKind(aiModelPriceKind);
 }

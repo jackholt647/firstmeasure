@@ -1,4 +1,6 @@
 import { publishAttentionChanged, publishNotificationsChanged } from "./shell_events.js";
+import { overviewLayoutSchema } from "./overview/layout.js";
+import { overviewLayoutProblems } from "./overview/checks.js";
 import { platformTimersRunOnWorker } from "./runtime.js";
 import {assertAppointmentDepartmentPermission,validateAppointmentDepartments,canViewAppointmentDepartment} from '../appointments/department-access.js';
 import { matchesDepartmentFilter as matchesWorkDepartmentFilter, relevantDepartmentContext as workDepartmentContext } from "../workforce/department-access.js";
@@ -376,6 +378,16 @@ function projectsMapCollapsed(current: unknown, patch?: unknown): JsonObject {
   }
   return Object.fromEntries(Object.entries(out).slice(-PROJECTS_MAP_ORG_LIMIT));
 }
+// The project Overview's own layout (GP-503, docs/architecture/project-overview.md): tiles, sizes and stages, over the
+// config library's default. Written here by the person or by overview.layout.save (their agent); null puts the default back.
+// Lazy: overview/layout.ts reaches this module again through Stats, so its schema is read when a patch is parsed.
+const overviewLayoutsSchema = z.object({ project: z.lazy(() => overviewLayoutSchema).nullable().optional() }).strict();
+/** A patch replaces the window kinds it names; a layout that does not check out is dropped, never stored. */
+function overviewLayouts(current: unknown, patch?: unknown): JsonObject {
+  const base = asObject(current), next = asObject(patch);
+  const value = "project" in next ? next.project : base.project;
+  return value && !overviewLayoutProblems(value).length ? { project: value as JsonObject } : {};
+}
 const userPreferencesSchema = z.object({
   interface_locale: localeSchema.nullable().optional(),
   language: z.union([z.enum(TRANSLATION_CODES), z.literal("en")]).nullable().optional(),
@@ -399,6 +411,7 @@ const userPreferencesSchema = z.object({
   seen_tabs: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   seen_tutorials: z.array(z.string().trim().toLowerCase().regex(SEEN_ID_PATTERN)).max(SEEN_ID_LIMIT).optional(),
   window_views: windowViewsSchema.optional(),
+  overview_layouts: overviewLayoutsSchema.optional(),
   assistant_open: z.record(z.string().trim().toLowerCase().regex(ASSISTANT_OPEN_ID_PATTERN), z.boolean())
     .refine((value) => Object.keys(value).length <= ASSISTANT_OPEN_LIMIT, "Too many apps.").optional(),
   feed_presets: z.record(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN), z.array(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN)).max(FEED_PRESET_ACTIVITY_LIMIT).nullable())
@@ -1174,6 +1187,7 @@ app.get("/auth/google/config", async () => ({
         seen_tabs: seenIds(preferences.seen_tabs),
         seen_tutorials: seenIds(preferences.seen_tutorials),
         window_views: windowViews(preferences.window_views),
+        overview_layouts: overviewLayouts(preferences.overview_layouts),
         assistant_open: assistantOpen(preferences.assistant_open),
         feed_presets: feedPresets(preferences.feed_presets),
         projects_map_collapsed: projectsMapCollapsed(preferences.projects_map_collapsed),
@@ -1186,6 +1200,8 @@ app.get("/auth/google/config", async () => ({
     const ctx = await requirePlatformAuth(request, { csrf: true });
     const patch = userPreferencesSchema.parse(request.body ?? {});
     const current = effectiveNavigationPreferences(ctx.organization, ctx.identity.preferences);
+    const layoutProblems = patch.overview_layouts?.project ? overviewLayoutProblems(patch.overview_layouts.project) : [];
+    if (layoutProblems.length) throw badRequest("overview_layout_invalid", layoutProblems.join(" "));
     if (patch.interface_locale !== undefined && patch.interface_locale !== (current.interface_locale ?? null) && !await isAppFlagEnabled(ctx.orgId, "firstmeasure", "report_localization")) throw forbidden("localization_disabled", "Language customization is not enabled for this organization.");
     const preferences = {
       ...current,
@@ -1209,6 +1225,7 @@ app.get("/auth/google/config", async () => ({
       seen_tabs: seenIds(patch.seen_tabs ?? current.seen_tabs),
       seen_tutorials: seenIds(patch.seen_tutorials ?? current.seen_tutorials),
       window_views: windowViews(current.window_views, patch.window_views),
+      overview_layouts: overviewLayouts(current.overview_layouts, patch.overview_layouts),
       assistant_open: assistantOpen(current.assistant_open, patch.assistant_open),
       feed_presets: feedPresets(current.feed_presets, patch.feed_presets),
       projects_map_collapsed: projectsMapCollapsed(current.projects_map_collapsed, patch.projects_map_collapsed),
