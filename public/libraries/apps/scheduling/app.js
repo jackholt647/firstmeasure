@@ -125,7 +125,8 @@
   let productionScheduleDraft = null;
   let productionScheduleBundleKey = '';
   let productionScheduleBundleDrafts = [];
-  const expandedProductionBundles = new Set();
+  // Jobs whose items the person folded in the rail (shown by default, GP-516).
+  const collapsedProductionBundles = new Set();
   const placementUndoStack = [];
   const placementRedoStack = [];
   let placementHistoryApplying = false;
@@ -503,9 +504,11 @@
     .dash-bundle-cancel{width:22px;height:22px;border:0;border-radius:7px;background:rgba(15,23,42,.06);color:#667085;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
     .dash-bundle-cancel:hover,.dash-bundle-child-cancel:hover{background:#fee4e2;color:#b42318}
     .dash-schedule-pile{position:relative}.dash-schedule-pile>.dash-bundle-cancel{position:absolute;top:10px;right:10px;z-index:1}.dash-bundle-cancel-slot{width:22px;height:22px;justify-self:end}
-    /* GP-516: the rail reads like the project window's "to place" column: plain section heads, a card per
-     * project with its items as chips, the days each runs as a menu beside it and the work under a job on
-     * branches. */
+    /* GP-516: the rail reads like the project window's "to place" column: plain section heads, each item a chip
+     * (the top one names its project on a second line, no card around it), the days it runs as a menu beside it
+     * and the work under a job on branches. States are the primary colour: waiting is light with a dashed edge,
+     * the item being placed is solid, and what is placed along with it is light with a solid edge. */
+    .dash-groups{--dash-wait-c:var(--primary,#d93025);--dash-wait-ink:var(--primary-readable,var(--primary,#d93025));--dash-wait-light:color-mix(in srgb,var(--dash-wait-c) 9%,#fff);--dash-wait-mid:color-mix(in srgb,var(--dash-wait-c) 16%,#fff);--dash-wait-edge:color-mix(in srgb,var(--dash-wait-c) 55%,#fff)}
     .dash-groups>.dash-group{background:transparent;border:0;border-radius:0;overflow:visible}
     .dash-groups>.dash-group>.dash-group-head{padding:6px 4px;background:transparent;border-top:1px solid rgba(15,23,42,.08)}
     .dash-groups>.dash-group:first-of-type>.dash-group-head{border-top:0}
@@ -513,39 +516,41 @@
     .dash-groups>.dash-group>.dash-group-head>span{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700}
     .dash-groups>.dash-group>.dash-group-body{padding:0 0 8px;gap:8px}
     .dash-groups>.dash-group.empty>.dash-group-body>.dash-empty{padding:2px 4px 10px!important;border:0;background:transparent;color:#667085;font-size:12px;font-weight:600;text-align:left}
-    .dash-wait-pile,.dash-wait-pile.selected{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:4px 0;margin:0;padding:6px;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff}
-    .dash-wait-pile.selected{border-color:color-mix(in srgb,var(--primary,#d93025) 45%,transparent)}
+    .dash-wait-pile,.dash-wait-pile.selected{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:4px 0;margin:0;padding:0;border:0;border-radius:0;background:transparent}
     .dash-wait-pile>*{grid-column:1/-1;min-width:0}
-    .dash-wait-pile>.dash-wait-branch{grid-column:1;width:8px;height:13px;margin:0 0 0 7px;border-left:2px solid #667085;border-bottom:2px solid #667085;border-bottom-left-radius:4px}
+    .dash-wait-pile>.dash-wait-branch{grid-column:1;width:8px;height:13px;margin:0 0 0 7px;border-left:2px solid var(--dash-wait-edge);border-bottom:2px solid var(--dash-wait-edge);border-bottom-left-radius:4px}
     .dash-wait-pile>.dash-wait-branch+.dash-wait-entry{grid-column:2}
-    .dash-wait-project{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 4px 2px;color:#667085;font-size:11px;font-weight:800}
-    .dash-wait-project>i{flex:0 0 auto;font-size:10px;opacity:.8}.dash-wait-project>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dash-wait-project>span:empty{display:none}
     .dash-wait-entry{display:flex;align-items:stretch;width:100%;min-width:0}
-    .dash-wait-item,.dash-wait-item.dash-bundle-item{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:30px;min-height:0;padding:0 9px;border:1px solid #d0d5dd;border-radius:9px;background:#f2f4f7;color:#475467;font:inherit;font-size:11.5px;font-weight:900;text-align:left;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+    .dash-wait-item,.dash-wait-item.dash-bundle-item{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:30px;min-height:0;padding:0 9px;border:1px dashed var(--dash-wait-edge);border-radius:9px;background:var(--dash-wait-light);color:var(--dash-wait-ink);font:inherit;font-size:11.5px;font-weight:900;text-align:left;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none}
     .dash-wait-item>span:not(.dash-wait-tag):not(.dash-bundle-item-pill):not(.dash-wait-text){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
     .dash-wait-item>i{flex:0 0 auto;width:13px;text-align:center}
-    .dash-wait-item:hover{border-color:var(--primary,#d93025);background:#fff;color:var(--primary-readable,var(--primary,#d93025))}
+    .dash-wait-item:hover,.dash-wait-item.dash-bundle-item:hover{border-style:solid;border-color:var(--dash-wait-c);background:var(--dash-wait-mid);color:var(--dash-wait-ink)}
+    .dash-wait-item:focus{outline:none}.dash-wait-item:focus-visible{outline:2px solid var(--dash-wait-c);outline-offset:1px}
+    .dash-wait-item.is-top{height:auto;min-height:40px;padding:5px 9px}
     .dash-wait-item.is-job{font-weight:950}
     .dash-wait-item.is-child,.dash-wait-item.is-child.dash-bundle-item{height:26px;padding:0 8px;gap:5px;background:#fff;font-size:10.5px;font-weight:850}
-    .dash-wait-item.is-active,.dash-wait-item.is-active:hover,.dash-wait-item.is-child.is-active{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+    .dash-wait-item.is-along,.dash-wait-item.is-along:hover,.dash-wait-item.is-child.is-along{border:1px solid var(--dash-wait-c);background:var(--dash-wait-mid);color:var(--dash-wait-ink)}
+    .dash-wait-item.is-active,.dash-wait-item.is-active:hover,.dash-wait-item.is-child.is-active{border:1px solid var(--dash-wait-c);background:var(--dash-wait-c);color:var(--on-primary,#fff)}
     .dash-wait-item.has-days{border-top-right-radius:0;border-bottom-right-radius:0}
-    .dash-wait-item.missing-address:not(.is-active){border-color:#eaaa35;background:#fff8e8}
-    .dash-wait-days{flex:0 0 auto;display:inline-flex;align-items:center;margin-left:-1px;padding:0 8px 0 7px;border:1px solid #d0d5dd;border-left-color:rgba(15,23,42,.14);border-radius:0 9px 9px 0;background:#f2f4f7;color:#475467;font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
-    .dash-wait-days.is-child{background:#fff}
-    .dash-wait-days:hover,.dash-wait-days[aria-expanded="true"]{filter:brightness(.94)}
-    .dash-wait-days:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:1px}
-    .dash-wait-days.is-active{border-color:var(--primary,#d93025);border-left-color:rgba(255,255,255,.45);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
-    .dash-wait-days.readonly{cursor:default}
-    .dash-wait-entry>:is(.dash-bundle-cancel,.dash-bundle-child-cancel){position:static;flex:0 0 22px;align-self:center;margin-left:5px}
-    .dash-wait-item .dash-wait-tag,.dash-wait-item .dash-bundle-item-pill{flex:0 0 auto;margin-left:auto;padding:2px 7px;border:1px dashed #98a2b3;border-radius:999px;background:#fff;color:#667085;font-size:10px;font-weight:800;font-style:normal}
-    .dash-wait-item .dash-wait-tag.ordered,.dash-wait-item .dash-bundle-item-pill.ordered{border:0;background:#dcfce7;color:#15803d}
-    .dash-wait-item.is-active :is(.dash-wait-tag,.dash-bundle-item-pill){border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.16);color:inherit}
-    .dash-wait-item.is-appointment{height:auto;min-height:40px;padding:5px 9px}
+    .dash-wait-item.missing-address.is-waiting{border-color:#eaaa35;background:#fff8e8}
     .dash-wait-text{flex:1 1 auto;display:grid;gap:1px;min-width:0}
     .dash-wait-text>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .dash-wait-item .dash-appt-sales{color:#667085;font-size:10.5px;font-weight:700}
-    .dash-wait-item.is-active .dash-appt-sales{color:inherit;opacity:.85}
-    .dash-wait-pile>.dash-bundle-summary{width:auto;height:24px;margin:0;padding:0 6px;justify-self:start}
+    .dash-wait-sub{color:#667085;font-size:10.5px;font-weight:700}
+    .dash-wait-item.is-active .dash-wait-sub{color:inherit;opacity:.85}
+    .dash-wait-days{flex:0 0 auto;display:inline-flex;align-items:center;margin-left:-1px;padding:0 8px 0 7px;border:1px dashed var(--dash-wait-edge);border-left-style:solid;border-radius:0 9px 9px 0;background:var(--dash-wait-light);color:var(--dash-wait-ink);font:inherit;font-size:10.5px;font-weight:850;white-space:nowrap;cursor:pointer}
+    .dash-wait-days.is-child{background:#fff}
+    .dash-wait-days:hover,.dash-wait-days[aria-expanded="true"]{border-style:solid;border-color:var(--dash-wait-c);background:var(--dash-wait-mid)}
+    .dash-wait-days:focus-visible{outline:2px solid var(--dash-wait-c);outline-offset:1px}
+    .dash-wait-days.is-along{border:1px solid var(--dash-wait-c);background:var(--dash-wait-mid)}
+    .dash-wait-days.is-active,.dash-wait-days.is-active:hover{border:1px solid var(--dash-wait-c);border-left-color:rgba(255,255,255,.45);background:var(--dash-wait-c);color:var(--on-primary,#fff)}
+    .dash-wait-days.readonly{cursor:default}
+    .dash-wait-fold{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;margin-left:4px;padding:0 5px;border:0;border-radius:8px;background:transparent;color:var(--dash-wait-ink);font:inherit;font-size:10px;font-weight:900;cursor:pointer}
+    .dash-wait-fold:hover{background:var(--dash-wait-light)}
+    .dash-wait-fold:focus-visible{outline:2px solid var(--dash-wait-c);outline-offset:1px}
+    .dash-wait-entry>:is(.dash-bundle-cancel,.dash-bundle-child-cancel){position:static;flex:0 0 22px;align-self:center;margin-left:5px}
+    .dash-wait-item .dash-wait-tag,.dash-wait-item .dash-bundle-item-pill{flex:0 0 auto;margin-left:auto;padding:2px 7px;border:1px dashed var(--dash-wait-edge);border-radius:999px;background:#fff;color:var(--dash-wait-ink);font-size:10px;font-weight:800;font-style:normal}
+    .dash-wait-item .dash-wait-tag.ordered,.dash-wait-item .dash-bundle-item-pill.ordered{border:0;background:#dcfce7;color:#15803d}
+    .dash-wait-item.is-active :is(.dash-wait-tag,.dash-bundle-item-pill){border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.16);color:inherit}
     .dash-rail-drag-ghost{position:fixed;left:0;top:0;z-index:2147483400;max-width:220px;padding:6px 12px;border-radius:12px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:12px;font-weight:900;box-shadow:0 10px 28px rgba(15,23,42,.28);pointer-events:none;white-space:nowrap}
     .dash-rail-drag-ghost>span{display:block;max-width:196px;overflow:hidden;text-overflow:ellipsis}
     html.dash-rail-dragging,html.dash-rail-dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
@@ -2853,7 +2858,7 @@
       down.preventDefault();
       const drag = { pointerId:down.pointerId, x:down.clientX, y:down.clientY, started:false, ghost:null };
       railDrag = drag;
-      const title = clean(button.querySelector(':scope > span')?.textContent || button.textContent);
+      const title = clean(button.querySelector('.dash-wait-title, :scope > span')?.textContent || button.textContent);
       const begin = () => {
         drag.started = true;
         drag.ghost = document.createElement('div');
@@ -2917,12 +2922,11 @@
       const title = projectTitle(project, item.event);
       const address = projectAddress(project, item.event);
       return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
-        <button type="button" class="dash-wait-item is-appointment ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(address && address !== title ? `${title} · ${address}` : title)}">
+        <button type="button" class="dash-wait-item is-top is-appointment ${selected ? 'is-active' : 'is-waiting'} ${missingAddress ? 'missing-address' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(address && address !== title ? `${title} · ${address}` : title)}">
           <i class="fas fa-handshake" aria-hidden="true"></i>
-          <span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span><span class="dash-appt-sales">${salesRailWhenHtml(item, selected)}</span></span>
+          <span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span><span class="dash-appt-sales dash-wait-sub">${salesRailWhenHtml(item, selected)}</span>${missingAddress ? `<span class="dash-wait-sub">${missingAddressLabel()}</span>` : ''}</span>
           <span class="dash-stage-pill dash-wait-tag">${escapeHtml(salesRailPillText(item, selected))}</span>
         </button>
-        ${missingAddress ? `<div class="dash-wait-project">${missingAddressLabel()}</div>` : ''}
       </div>`;
     };
     const group = (label, rows) => `<div class="dash-group ${rows.length ? '' : 'empty'}">
@@ -2953,26 +2957,34 @@
     // (deliveries show whether they are ordered), and the work under a job on
     // branches below it. A chip drags onto the calendar to place it there.
     const itemIcon = (event) => isMaterialEvent(event) ? 'fa-truck-ramp-box' : isProjectSection(event) ? 'fa-layer-group' : (clean(event.icon) || 'fa-hammer');
-    const daysPill = (event, active, child = false) => {
+    // States in the primary colour (GP-516): waiting is light with a dashed
+    // edge, the item being placed is solid, and what is placed along with it
+    // is light with a solid edge.
+    const daysPill = (event, state, child = false) => {
       const days = railItemDayCount(event);
       if (!days) return '';
       const title = railItemTitle(event);
       const label = railDayCountLabel(days);
       const aria = ((v1, v2) => globalThis.PlatformLanguage?.text("scheduling","m_8b01958ce966ea",`${v1} runs ${v2}. Change how many days`,{v1, v2}) ?? `${v1} runs ${v2}. Change how many days`)(title, label);
-      if (!canEditSchedule()) return `<span class="dash-wait-days readonly ${child ? 'is-child' : ''}">${escapeHtml(label)}</span>`;
-      return `<button type="button" class="dash-wait-days ${active ? 'is-active' : ''} ${child ? 'is-child' : ''}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(aria)}" title="${escapeHtml(aria)}">${escapeHtml(label)}</button>`;
+      if (!canEditSchedule()) return `<span class="dash-wait-days readonly ${state} ${child ? 'is-child' : ''}">${escapeHtml(label)}</span>`;
+      return `<button type="button" class="dash-wait-days ${state} ${child ? 'is-child' : ''}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(aria)}" title="${escapeHtml(aria)}">${escapeHtml(label)}</button>`;
     };
     // Children keep their real kind: work items place as production work and
     // deliveries as deliveries (a work child must never be saved as a delivery).
-    const childRow = (event, project) => {
+    const childRow = (event, project, along = false) => {
       const material = isMaterialEvent(event);
       const selected = bundleChildIsSelected(event);
+      const state = selected ? 'is-active' : along ? 'is-along' : 'is-waiting';
       const label = material
         ? (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"dash-appt-kind\">" + (globalThis.PlatformLanguage?.htmlText("scheduling","m_658f2deb4256b0"," &mdash; delivery") ?? " &mdash; delivery") + "</span>")
         : escapeHtml(railItemTitle(event, project) || (globalThis.PlatformLanguage?.text("scheduling","m_d0a9ffb325f8e6","Schedule item") ?? "Schedule item"));
-      const days = material ? '' : daysPill(event, selected, true);
-      return `<span class="dash-wait-branch" aria-hidden="true"></span><span class="dash-wait-entry dash-bundle-item-row"><button type="button" class="dash-wait-item is-child dash-bundle-item ${selected ? 'selected is-active' : ''} ${days ? 'has-days' : ''}" data-rail-drag data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${itemIcon(event)}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>`;
+      const days = material ? '' : daysPill(event, state, true);
+      return `<span class="dash-wait-branch" aria-hidden="true"></span><span class="dash-wait-entry dash-bundle-item-row"><button type="button" class="dash-wait-item is-child dash-bundle-item ${state} ${selected ? 'selected' : ''} ${days ? 'has-days' : ''}" data-rail-drag data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${itemIcon(event)}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>`;
     };
+    // The project names the top item on a second line (no card around it):
+    // the item, then what is under it on branches, shown unless folded with
+    // the chevron beside it.
+    const projectLine = (project, event, missingAddress) => `<span class="dash-wait-sub">${missingAddress ? missingAddressLabel() : escapeHtml(projectTitle(project, event))}</span>`;
     const eventPile = (group) => {
       const primary = group.primary;
       const project = group.project || eventProject(primary);
@@ -2982,26 +2994,28 @@
         || (primaryIsMaterial && String(primary.id || '') === String(materialScheduleEventId || ''));
       const missingAddress = !projectAddressValue(project, primary);
       const childSelected = group.dependents.some(bundleChildIsSelected);
-      const expanded = expandedProductionBundles.has(group.key) || childSelected;
+      const expanded = !collapsedProductionBundles.has(group.key) || childSelected;
       const deliveryCount = group.dependents.filter(isMaterialEvent).length;
       const dependentLabel = deliveryCount === group.dependents.length
         ? `${deliveryCount} ${deliveryCount === 1 ? 'delivery' : 'deliveries'}`
         : `${group.dependents.length} related item${group.dependents.length === 1 ? '' : 's'}`;
-      const days = primaryIsMaterial ? '' : daysPill(primary, selected);
+      const state = selected ? 'is-active' : 'is-waiting';
+      const days = primaryIsMaterial ? '' : daysPill(primary, state);
       const title = primaryIsMaterial ? materialDeliveryQueueTitle(primary) : escapeHtml(railItemTitle(primary, project) || projectTitle(project, primary));
+      const toggleLabel = `${expanded ? 'Hide' : 'Show'} ${dependentLabel}`;
+      const toggle = group.dependents.length
+        ? `<button type="button" class="dash-wait-fold" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-label="${escapeHtml(toggleLabel)}" title="${escapeHtml(toggleLabel)}"><i class="fas fa-chevron-${expanded ? 'up' : 'down'}" aria-hidden="true"></i>${expanded ? '' : `<span>${group.dependents.length}</span>`}</button>`
+        : '';
       return `<div class="dash-wait-pile dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}" role="group" aria-label="${escapeHtml(projectTitle(project, primary))}">
-        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${escapeHtml(projectTitle(project, primary))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
-        <span class="dash-wait-entry"><button type="button" class="dash-wait-item ${isProjectSection(primary) || group.dependents.length ? 'is-job' : ''} ${selected ? 'is-active' : ''} ${days ? 'has-days' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(clean(primary.title) || projectTitle(project, primary))}"><i class="fas ${itemIcon(primary)}" aria-hidden="true"></i><span>${title}</span>${primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill dash-wait-tag') : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>
-        ${group.dependents.length && expanded ? group.dependents.map((event) => childRow(event, project)).join('') : ''}
-        ${group.dependents.length ? `<button type="button" class="dash-bundle-summary" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${expanded ? 'true' : 'false'}"><i class="fas fa-chevron-${expanded ? 'up' : 'down'}"></i><span>${expanded ? 'Hide' : 'Show'} ${escapeHtml(dependentLabel)}</span></button>` : ''}
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-top ${state} ${isProjectSection(primary) || group.dependents.length ? 'is-job' : ''} ${days ? 'has-days' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(`${clean(primary.title) || projectTitle(project, primary)} · ${projectTitle(project, primary)}`)}"><i class="fas ${itemIcon(primary)}" aria-hidden="true"></i><span class="dash-wait-text"><span class="dash-wait-title">${title}</span>${projectLine(project, primary, missingAddress)}</span>${primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill dash-wait-tag') : ''}</button>${days}${toggle}${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>
+        ${group.dependents.length && expanded ? group.dependents.map((event) => childRow(event, project, selected && !primaryIsMaterial)).join('') : ''}
       </div>`;
     };
     const unscheduledTile = (project) => {
       const selected = String(project.id || '') === String(productionScheduleProjectId || '') && !productionScheduleEventId;
       const missingAddress = !projectAddressValue(project, {});
       return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
-        <div class="dash-wait-project"><i class="fas fa-folder-open" aria-hidden="true"></i><span>${String(missingAddress ? '' : escapeHtml(projectAddress(project, {})))}</span>${missingAddress ? missingAddressLabel() : ''}</div>
-        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-job ${selected ? 'is-active' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}"><i class="fas fa-hammer" aria-hidden="true"></i><span>${String(escapeHtml(projectTitle(project)))}</span><span class="dash-stage-pill dash-wait-tag">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</span></button></span>
+        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-top is-job ${selected ? 'is-active' : 'is-waiting'} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}"><i class="fas fa-hammer" aria-hidden="true"></i><span class="dash-wait-text"><span class="dash-wait-title">${String(escapeHtml(projectTitle(project)))}</span><span class="dash-wait-sub">${missingAddress ? missingAddressLabel() : escapeHtml(projectAddress(project, {}))}</span></span><span class="dash-stage-pill dash-wait-tag">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</span></button></span>
       </div>`;
     };
     // Decision (RAIL-27): the rail lists work that has no date yet. A
@@ -12112,8 +12126,8 @@
       event.stopPropagation();
       const key = String(node.dataset.productionBundleToggle || '');
       if (!key) return;
-      if (expandedProductionBundles.has(key)) expandedProductionBundles.delete(key);
-      else expandedProductionBundles.add(key);
+      if (collapsedProductionBundles.has(key)) collapsedProductionBundles.delete(key);
+      else collapsedProductionBundles.add(key);
       render();
       focusRailControl(railAttrSelector('data-production-bundle-toggle', key));
     }));
