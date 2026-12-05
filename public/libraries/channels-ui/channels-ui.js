@@ -4309,7 +4309,8 @@
             continue;
           }
           if (String(attachment.content_type || '').startsWith('image/')) {
-            wrap.appendChild(el('a', '', `<img class="fm-ch-attachment-img" src="${esc(fileUrl)}" alt="${esc(attachment.file_name)}">`)).href = fileUrl;
+            // The message shows a thumbnail; the link opens the file.
+            wrap.appendChild(el('a', '', `<img class="fm-ch-attachment-img" loading="lazy" decoding="async" src="${esc(api.mediaFileUrl(orgId, attachment.media_id, 'thumb_640'))}" alt="${esc(attachment.file_name)}">`)).href = fileUrl;
             wrap.lastChild.target = '_blank';
           } else if (String(attachment.content_type || '').startsWith('video/')) {
             const video = document.createElement('video');

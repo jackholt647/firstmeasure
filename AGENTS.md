@@ -839,6 +839,17 @@ vocabulary. Run `tests/session-replay-browser.test.mjs`,
 `tests/session-replay.test.ts` and `tests/session-replay-archive.test.ts` for
 changes here.
 
+## Images read straight from storage
+
+Read [images read straight from storage](docs/architecture/media-direct.md) before changing how a page gets a
+picture's address, the media file routes' redirects, `direct_urls` on media records, profile photo thumbnails or
+resizing a photo before upload. A signed bucket URL is minted only with a record its route has just authorized, in
+that organization (`platform/media_direct.ts`), only for raster images, and is never stored. Draw an `<img>` in a
+grid with `PlatformAPI.media.imageUrl`; anything that reads the bytes (fetch, canvas, download, video) uses
+`fileUrl`, because the bucket answers no CORS headers. Show a thumbnail variant, never the original, in a list or a
+message. `media.upload`'s `resize` is for photos only and never for a file that is the record. Run
+`tests/media-direct.test.ts` and `tests/route-access.test.ts` for changes here.
+
 ## Photo search by content
 
 Read [photo search](docs/architecture/media-search.md) before changing how photos are

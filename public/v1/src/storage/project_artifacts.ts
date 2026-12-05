@@ -12,6 +12,7 @@ import {
 import { createReadStream } from "node:fs";
 
 import { env } from "../config/env.js";
+import { presignGetUrl } from "./presign.js";
 
 export type ProjectArtifactEntry = {
   name: string;
@@ -177,6 +178,27 @@ export async function getSharedObject(keyValue: string) {
     }
     throw error;
   }
+}
+
+/**
+ * A presigned GET for one shared object: the browser reads it from the bucket itself. The caller has already decided
+ * that whoever receives the URL may read this object; nothing here checks that. The overlay's fallback prefix is not
+ * consulted, so an object that exists only there answers 404 at this URL (the caller keeps a route that reads it).
+ */
+export function presignSharedObjectGet(keyValue: string, options: { signedAt: Date; expiresSeconds: number; response?: Record<string, string> }) {
+  validateArtifactStorageConfiguration();
+  return presignGetUrl({
+    endpoint: env.spacesEndpoint,
+    region: env.spacesRegion,
+    bucket: env.spacesBucket,
+    key: safeSharedObjectKey(keyValue),
+    accessKeyId: env.spacesAccessKeyId,
+    secretAccessKey: env.spacesSecretAccessKey,
+    forcePathStyle: env.spacesForcePathStyle,
+    signedAt: options.signedAt,
+    expiresSeconds: options.expiresSeconds,
+    response: options.response
+  });
 }
 
 async function deleteSharedObjectRaw(keyValue: string) {

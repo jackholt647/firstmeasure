@@ -2,7 +2,7 @@
  * Staged request workflow with optional roof-report ordering.
  */
 (function(){
-  const contactsModuleUrl = new URL('../contacts/modal.js?v=20261201-gp440', document.currentScript.src);
+  const contactsModuleUrl = new URL('../contacts/modal.js?v=20261204-images', document.currentScript.src);
   const registryUrl = new URL('../../window-manager/project-windows.js?v=20261201-gp440', document.currentScript.src);
   const layoutUrl = new URL('../../window-manager/project-layout.js?v=20261119-gp19-order-pane', document.currentScript.src);
   const shellUrl = new URL('../../window-manager/window-shell.js?v=20261026-phone-tab-labels', document.currentScript.src);
