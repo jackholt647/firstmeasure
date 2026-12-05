@@ -34,6 +34,7 @@ import {
 import { ASSISTANT_AGENT_ID } from "./agent/definition.js";
 import { createAssistantVoiceSession, closeAssistantVoiceSession, voiceCloseToken, limitVoiceStarts, VOICE_TURN_NOTE } from "./voice.js";
 import { ensureProjectConversation, projectConversationContext } from "./project-context.js";
+import { conversationPlace, moveConversation } from "./thread-move.js";
 import { ensureChannelConversation, channelConversationRevision, channelConversationContext } from "./channel-context.js";
 import { readInternalUser } from "../internal/storage.js";
 import { forbidden, notFound } from "../platform/errors.js";
@@ -387,6 +388,14 @@ export const registerAssistantApi: FastifyPluginAsync = async (app) => {
     return { ok: true, ...(await readThreadForAgent(ASSISTANT_AGENT_ID, orgId, getParam(request.params, "threadId"), ctx.userId)) };
   });
 
+  // A conversation moves with the person (GP-559, assistant/thread-move.ts): portal, a project window, a contact window.
+  app.post("/organizations/:orgId/threads/:threadId/move", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, {orgId, csrf:true, permission:USE_PERMISSION, capability:"apps.assistant"});
+    return {ok:true, ...(await moveConversation(ctx, getParam(request.params, "threadId"), conversationPlace(request.body)))};
+  });
+
+  // The voice call's "Transfer to global voice agent": a project's own conversation moves to the portal.
   app.post("/organizations/:orgId/threads/:threadId/transfer-global", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, {orgId, csrf:true, permission:USE_PERMISSION, capability:"apps.assistant"});
@@ -395,9 +404,8 @@ export const registerAssistantApi: FastifyPluginAsync = async (app) => {
     const subject = cleanText(thread.subject_id);
     if (subject.startsWith("transferred-project:")) return {ok:true,thread};
     if (!subject.startsWith("project:")) throw badRequest("not_project_conversation", "Only project conversations can be transferred.");
-    if (thread.status === "working") throw badRequest("agent_busy", "Wait for the current agent action to finish before transferring.");
     await projectConversationContext(ctx, subject);
-    return {ok:true,thread:await updateAgentThread(ASSISTANT_AGENT_ID,orgId,threadId,{subject_id:`transferred-project:${subject.slice(8)}`})};
+    return {ok:true,thread:(await moveConversation(ctx, threadId, {to:"portal"})).thread};
   });
 
   app.post("/organizations/:orgId/threads/:threadId/attachments", async (request) => {
