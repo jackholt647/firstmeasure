@@ -256,6 +256,54 @@ test('spotlights a slot item without clicking it, and go() finds the slot\'s app
   assert.ok(followed.labelTop > followed.buttonBottom, JSON.stringify(followed));
 });
 
+// GP-558: a route walks at least one click per second so the person can watch, holds a step's wait, ends when the
+// person takes over, and a jump goes straight through.
+const route = (page, steps, opts) => page.evaluate(([list, options]) => window.PlatformNavigator.route(list, options), [steps, opts || {}]);
+const acts = (page) => page.evaluate(() => window.__presses.filter((entry) => entry.phase === 'act'));
+
+test('a walking route keeps at least a second between clicks and holds a step\'s wait', async (t) => {
+  const page = await open(t);
+  const results = await route(page, [{ target: { app: 'scheduling' }, wait_ms: 1600 }, { target: { app: 'contacts' } }, { target: { app: 'viewer' } }], { pace: 'walk' });
+  assert.deepEqual(results.map((result) => result.arrived), [true, true, true], JSON.stringify(results));
+  assert.equal(results[2].where.app, 'viewer');
+  const pressed = await acts(page);
+  assert.equal(pressed.length, 3);
+  const gaps = pressed.slice(1).map((entry, index) => entry.at - pressed[index].at);
+  assert.ok(gaps[0] >= 1600, `the wait on the first step held ${gaps[0]} ms`);
+  assert.ok(gaps[1] >= 1000, `walked to the next click after ${gaps[1]} ms`);
+  // The page tells the assistant which step the route ended on.
+  assert.deepEqual((await page.evaluate(() => window.PlatformNavigator.context().last)).route, { step: 3, of: 3 });
+});
+
+test('a route of several places walks by default; a jump has no gap; renders from before routes play as one walk', async (t) => {
+  const page = await open(t);
+  await route(page, [{ target: { app: 'scheduling' } }, { target: { app: 'contacts' } }], { pace: 'jump' });
+  let pressed = await acts(page);
+  assert.ok(pressed[1].at - pressed[0].at < 1000, `jumped after ${pressed[1].at - pressed[0].at} ms`);
+  await page.evaluate(() => { window.__presses.length = 0; });
+  const results = await page.evaluate(() => window.PlatformNavigator.playRenders([
+    { type: 'platform_navigate', target: { app: 'scheduling' } },
+    { type: 'platform_navigate', target: { app: 'viewer' } }
+  ]));
+  assert.equal(results.length, 2);
+  pressed = await acts(page);
+  assert.ok(pressed[1].at - pressed[0].at >= 1000, `old renders walked after ${pressed[1].at - pressed[0].at} ms`);
+});
+
+test('taking over during a route\'s wait ends the route there', async (t) => {
+  const page = await open(t);
+  const pending = route(page, [{ target: { app: 'scheduling' }, wait_ms: 4000 }, { target: { app: 'contacts' } }], { pace: 'walk' });
+  await page.waitForFunction(() => window.__presses.some((entry) => entry.phase === 'act'));
+  await page.waitForTimeout(400);
+  await page.mouse.click(900, 700);
+  const results = await pending;
+  assert.equal(results.length, 2);
+  assert.equal(results[0].arrived, true);
+  assert.equal(results[1].reason, 'interrupted');
+  assert.equal(results[1].where.app, 'scheduling');
+  assert.equal((await acts(page)).length, 1, 'nothing was pressed after the person took over');
+});
+
 test('with reduced motion the highlight only fades, and still plays before the action', async (t) => {
   const page = await open(t, { reducedMotion: 'reduce' });
   const pending = page.evaluate(() => window.PlatformNavigator.go({ app: 'contacts' }));

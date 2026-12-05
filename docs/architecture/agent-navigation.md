@@ -34,6 +34,10 @@ PlatformNavigator.where()
 PlatformNavigator.go({ app?, project_id?, tab?, tray?, focus?: { slot, item_id? } | { selector } }, { label? })
 // resolves { arrived, steps: [{ step, ... }], reason?, focus?, where }; never throws for "can't get there".
 
+PlatformNavigator.route([{ target, label?, wait_ms? }], { pace?: 'walk' | 'jump' })
+// plays the places in order (GP-558); resolves one go() result per step played, stopping at the first that does not
+// arrive or when the person takes over
+
 PlatformNavigator.press(element, { hint: 'covers' | 'inline', action? })   // highlight, then act
 PlatformNavigator.spotlight({ slot, item_id? } | { selector } | element, { label?, duration? })
 PlatformNavigator.context()   // the bounded snapshot sent as ui_context.navigation
@@ -44,8 +48,23 @@ id (`project.materials`) means that project tab. `tab` and `tray` without `proje
 `focus.slot` alone also takes the person to the slot's app (its declaration's `app` in
 `public/v1/platform/slots/registry.ts`): a `project.*` app is a tab of the open project.
 
-`go()` calls are queued and played one at a time. A trusted pointer press outside the assistant while one plays
-stops it (`reason: 'interrupted'`): the person took over.
+`go()` and `route()` calls are queued and played one at a time. A trusted pointer press outside the assistant while
+one plays (during a step or a route's wait) stops it (`reason: 'interrupted'`): the person took over.
+
+## Routes and pacing (GP-558)
+
+What the assistant plays is a **route**: an ordered list of places, each with an optional `wait_ms` (how long to stay
+there before the next step, at most 60 s). The pace is the assistant's choice:
+
+- **walk** (the person asked to be clicked through, or the route has several steps): at least `timing.walkGap`
+  (1 s) from one click to the next, every click of every step (a minimize, a left-column link, a tab), and before a
+  spotlight, so the person can watch. Reduced motion keeps the gap: it is time, not motion.
+- **jump** ("open Scheduling"; the default for one place): straight there, the click timings below and nothing more;
+  a step's own `wait_ms` still holds.
+
+A route stops at the first step that does not arrive; `last.route` (`{ step, of }`) says which step it ended on.
+There is no limit on how many apps or tabs a route visits (the server bounds a reply to 40 steps only against a
+runaway).
 
 Reasons: `no_target`, `app_unavailable`, `no_project_open`, `project_not_found`, `project_did_not_open`,
 `project_did_not_load`, `project_still_loading`, `tab_unavailable`, `tab_did_not_open`, `tray_unavailable`,
@@ -116,11 +135,16 @@ page's snapshot and the server:
 - a `tab` or `tray` of the open project must be one the window lists;
 - a `focus.slot` must be declared.
 
-It then adds a render `{ type: 'platform_navigate', target, label? }` (at most three per reply) and returns
-`status: 'will_play'` with a plan in words. The page plays the renders as the reply arrives (typed and voice turns,
-through the same assistant send; no stream). The reply also gets a "Go there" chip that plays it again. When a
+It takes one place (`target`) or a route (`steps: [{ target, label?, wait_ms? }]`, plus `pace`). Each step is
+checked from where the earlier ones leave the person (another app minimizes the open project, so a bare `tab` after
+it is `no_project_open`); a bad step adds nothing and says which step it was. A reply holds **one** render
+`{ type: 'platform_navigate', steps, pace, target (the last step's), label? }`: a second call in the same reply adds
+its steps to that route and makes it walk. The tool returns `status: 'will_play'` with a plan in words per step. The
+page plays the route as the reply arrives (typed and voice turns, through the same assistant send; no stream). The
+reply gets one "Go there" chip that plays the whole route again (replies from before routes, with several renders,
+replay them as one walking route). When a
 path cannot arrive, the page adds a short line under the reply saying why, and the next turn's
-`ui_context.navigation.last` carries `{ target, arrived, reason?, at }`, so the model learns the outcome on its
+`ui_context.navigation.last` carries `{ target, arrived, reason?, route?, at }`, so the model learns the outcome on its
 next turn; the tool itself can only say that the target is reachable.
 
 `ui_context.navigation` (schema in `assistant/api.ts`, bounded by `sanitizeNavigationContext`, which never fails a
@@ -151,4 +175,5 @@ navigates unasked. `suggest_navigation` buttons stay for things the person may w
 `tests/agent-navigation-browser.test.mjs` (headless Chrome over a portal fixture with the real window manager:
 an app from the left column, a project from its row, its tab and tray, a project tab to another app minimizing
 and keeping the project restorable, a second project minimizing the first, a slot spotlight, highlight-before-action
-ordering, reduced motion, and the phone drawer).
+ordering, reduced motion, the phone drawer, and a walking route: one press per second at least, a step's wait held, a take-over during a wait
+ending the route, a jump with no gap).

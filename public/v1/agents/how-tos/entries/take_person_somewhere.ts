@@ -6,7 +6,7 @@ export const takePersonSomewhere: HowToEntry = {
   id: "take_person_somewhere",
   title: "Take the person to a place in the app, or show them where a button is",
   use_when: "The user asks to go to an app, project, tab or tray (\"go to scheduling\", \"open the Smith job's photos\"), to do something \"in the tab\", or \"show me where\" a button is.",
-  keywords: ["navigate", "go to", "open", "take me", "show me where", "in the tab", "drive the screen", "spotlight", "minimize"],
+  keywords: ["navigate", "go to", "route", "click through", "walk me through", "wait", "open", "take me", "show me where", "in the tab", "drive the screen", "spotlight", "minimize"],
   steps: [
     {
       title: "Decide whether to drive the screen at all",
@@ -20,7 +20,7 @@ export const takePersonSomewhere: HowToEntry = {
     },
     {
       title: "Navigate",
-      detail: "Call platform_navigate with target { app } for an app, { project_id, tab?, tray? } for a project (tab alone means the open project), or { focus: { slot, item_id } } to point at a button, which also opens the slot's app. A refusal (app_unavailable, tab_unavailable, project_not_found) says why: tell the person, do not try another way in.",
+      detail: "Call platform_navigate with target { app } for an app, { project_id, tab?, tray? } for a project (tab alone means the open project), or { focus: { slot, item_id } } to point at a button, which also opens the slot's app. Several places in a row (\"go to Financials, then Stats, then back here\") are one call with steps [{ target, wait_ms? }] in order: one route, one 'Go there'. pace 'walk' (at least 1 s between clicks) when they asked to be clicked through or for several places; 'jump' when they only want to be there. \"Wait 3 seconds\" is wait_ms 3000 on that step. A refusal (app_unavailable, tab_unavailable, project_not_found, with the step it was on) says why: tell the person, do not try another way in.",
       refs: { tools: ["assistant.platform_navigate"] }
     },
     {

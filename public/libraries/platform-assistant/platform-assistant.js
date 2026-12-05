@@ -1494,7 +1494,7 @@
     const host = surface.container || document.querySelector('main.main') || document.querySelector('.main');
     if (!host || (!embedded && !window.FirstMateWindows)) return;
     host.appendChild(drawer);
-    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); if (event.target.closest('[data-appointment-booking]')) openAppointmentBooking(); const go=event.target.closest('[data-platform-navigate]'); if (go) { let target=null; try { target=JSON.parse(go.dataset.platformNavigate); } catch (_) {} if (target) void playNavigation([{type:'platform_navigate',target,label:go.dataset.platformNavigateLabel||''}], {silent:true}); } });
+    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); if (event.target.closest('[data-appointment-booking]')) openAppointmentBooking(); const go=event.target.closest('[data-platform-navigate]'); if (go) { let renders=null; try { renders=JSON.parse(go.dataset.platformNavigate); } catch (_) {} if (Array.isArray(renders)) void playNavigation(renders, {silent:true}); } });
     const tooltip = document.createElement('div');
     tooltip.className = 'fma-tooltip';
     tooltip.hidden = true;
@@ -1958,8 +1958,14 @@
     for (const render of array(data.renders).filter(r => r.type === 'connection_credentials')) html += `<div data-connection-credential="${esc(render.requestId)}"></div>`;
     // An agentic flow it started (GP-342) opened when the reply came; the chip opens it again.
     for (const render of array(data.renders).filter(r => r.type === 'agentic_flow_open' && r.flow)) html += `<button type="button" class="fma-action" data-agentic-flow-open="${esc(JSON.stringify({ flow:clean(render.flow), project_id:clean(render.project_id), contact_id:clean(render.contact_id) }))}"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> ${esc(clean(render.title) || 'Open')}</button>`;
-    // platform_navigate already played when the reply arrived; the chip goes there again (docs/architecture/agent-navigation.md).
-    for (const render of array(data.renders).filter(r => r.type === 'platform_navigate' && r.target)) html += `<button type="button" class="fma-action" data-platform-navigate="${esc(JSON.stringify(render.target))}" data-platform-navigate-label="${esc(clean(render.label))}"><i class="fas ${pointOnly(render.target) ? 'fa-hand-point-up' : 'fa-location-arrow'}" aria-hidden="true"></i> ${esc(clean(render.title) || (pointOnly(render.target) ? (globalThis.PlatformLanguage?.text("platform-assistant","point_again","Show me") ?? "Show me") : (globalThis.PlatformLanguage?.text("platform-assistant","navigate_again","Go there") ?? "Go there")))}</button>`;
+    // platform_navigate already played when the reply arrived; one chip plays the reply's whole route again
+    // (GP-558; docs/architecture/agent-navigation.md).
+    const route = navigationRenders(data.renders);
+    if (route.length) {
+      const point = routeSteps(route).every(step => pointOnly(step.target));
+      const title = clean(route.length === 1 ? route[0].title : '');
+      html += `<button type="button" class="fma-action" data-platform-navigate="${esc(JSON.stringify(route.map(render => ({ type:'platform_navigate', ...(render.target ? { target:render.target } : {}), ...(clean(render.label) ? { label:clean(render.label) } : {}), ...(Array.isArray(render.steps) ? { steps:render.steps } : {}), ...(clean(render.pace) ? { pace:clean(render.pace) } : {}) }))))}"><i class="fas ${point ? 'fa-hand-point-up' : 'fa-location-arrow'}" aria-hidden="true"></i> ${esc(title || (point ? (globalThis.PlatformLanguage?.text("platform-assistant","point_again","Show me") ?? "Show me") : (globalThis.PlatformLanguage?.text("platform-assistant","navigate_again","Go there") ?? "Go there")))}</button>`;
+    }
     html += widgetsHtml(data.renders);
     const panels = panelsOf(message);
     if (panels.length) {
@@ -2309,8 +2315,11 @@
    */
   /** A navigation that only points at something on screen (focus, nothing to open): its chip says Show me (GP-326). */
   function pointOnly(target){ const value = object(target); return !!value.focus && !value.app && !value.project_id && !value.tab && !value.tray; }
+  /** A reply's platform_navigate renders: a route's `steps` (GP-558), or one `target` from before routes. */
+  function navigationRenders(renders){ return array(renders).filter(render => render?.type === 'platform_navigate' && (render.target || array(render.steps).length)); }
+  function routeSteps(renders){ return renders.flatMap(render => array(render.steps).length ? array(render.steps) : [{ target:render.target }]); }
   async function playNavigation(renders, options = {}){
-    const list = array(renders).filter(render => render?.type === 'platform_navigate' && render.target);
+    const list = navigationRenders(renders);
     if (!list.length) return [];
     let results = [];
     // On a phone the assistant covers the page: it steps aside (the conversation is kept) so the person sees the way.

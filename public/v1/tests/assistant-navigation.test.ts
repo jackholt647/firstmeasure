@@ -176,6 +176,8 @@ test("the page's snapshot is bounded and never fails a turn", () => {
   assert.equal((big.apps as any[])[0].title.length, 60);
   assert.deepEqual((big.last as any).target, { app: "scheduling" });
   assert.equal((big.last as any).arrived, true);
+  assert.deepEqual(sanitizeNavigationContext({ last: { target: { app: "contacts" }, arrived: false, reason: "interrupted", route: { step: 2, of: 5, extra: 1 } } })!.last!.route, { step: 2, of: 5 });
+  assert.equal(sanitizeNavigationContext({ last: { target: {}, arrived: true, route: { step: 9, of: 2 } } })!.last!.route, undefined);
 });
 
 test("the shared instructions name the three ways to do a task", () => {

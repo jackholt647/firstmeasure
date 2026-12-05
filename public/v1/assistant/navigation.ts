@@ -28,7 +28,13 @@ export type NavigationSnapshot = {
   trays: string[];
   /** Labelled controls on screen the assistant may point at (GP-326): a selector that finds each, its name and icon. */
   points: { selector: string; label: string; icon?: string }[];
-  last?: { target: JsonObject; arrived: boolean; reason?: string; at?: string };
+  /** How the last route ended; `route` is the step it ended on when it had several (GP-558). */
+  last?: { target: JsonObject; arrived: boolean; reason?: string; route?: { step: number; of: number }; at?: string };
+};
+
+const routeAt = (value: unknown) => {
+  const route = asObject(value), step = Math.floor(Number(route.step)), of = Math.floor(Number(route.of));
+  return step > 0 && of >= step && of <= MAX_ROUTE_STEPS ? { step, of } : null;
 };
 
 /** Bounds the page's navigation snapshot. Never throws: a malformed snapshot becomes an empty one. */
@@ -57,7 +63,7 @@ export function sanitizeNavigationContext(value: unknown): NavigationSnapshot | 
     project_tabs: list(raw.project_tabs, 24).map((tab) => asObject(tab)).map((tab) => ({ id: text(tab.id, 80), title: text(tab.title, 60) })).filter((tab) => tab.id),
     trays: list(raw.trays, 16).map((tray) => text(tray, 80)).filter(Boolean),
     points: list(raw.points, 40).map((point) => asObject(point)).map((point) => ({ selector: text(point.selector, 200), label: text(point.label, 60), ...(text(point.icon, 40) ? { icon: text(point.icon, 40) } : {}) })).filter((point) => point.selector && point.label),
-    ...(last ? { last: { target: target(last.target), arrived: last.arrived === true, ...(text(last.reason, 60) ? { reason: text(last.reason, 60) } : {}), ...(text(last.at, 40) ? { at: text(last.at, 40) } : {}) } } : {})
+    ...(last ? { last: { target: target(last.target), arrived: last.arrived === true, ...(text(last.reason, 60) ? { reason: text(last.reason, 60) } : {}), ...(routeAt(last.route) ? { route: routeAt(last.route)! } : {}), ...(text(last.at, 40) ? { at: text(last.at, 40) } : {}) } } : {})
   };
 }
 
