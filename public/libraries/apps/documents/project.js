@@ -3843,17 +3843,19 @@
       function drawStepOne(){
         const query = picker.query.trim().toLowerCase();
         const matches = (tpl) => !query || [tpl.name, tpl.description, viewOf(tpl.standsFor || tpl).label].some((value) => cleanText(value).toLowerCase().includes(query));
-        const pinned = query ? [] : pins().map((id) => activeTemplates().find((tpl) => cleanText(tpl.id) === id)).filter(Boolean).filter(inDepartments);
+        // Asked for one type (picker.onlyType): only that type's templates, with no upload, scan or folder (GP-503).
+        const ofOnlyType = (tpl) => !picker.onlyType || cleanText(objectValue(tpl.standsFor || tpl).document_type) === picker.onlyType;
+        const pinned = query ? [] : pins().map((id) => activeTemplates().find((tpl) => cleanText(tpl.id) === id)).filter(Boolean).filter(inDepartments).filter(ofOnlyType);
         // One flat set of color-coded tiles, A to Z (GP-98): no rows per type. The library's proposals are not tiles of
         // their own: until the organization has a proposal of its own they are one Proposal, after it they are theirs.
         // Pinned templates are above, not here again.
-        const entry = proposalsUnused() && !pinned.some(isLibraryProposal) ? proposalEntry() : null;
-        const shown = activeTemplates().filter((tpl) => !isLibraryProposal(tpl) || pinned.includes(tpl));
+        const entry = !picker.onlyType && proposalsUnused() && !pinned.some(isLibraryProposal) ? proposalEntry() : null;
+        const shown = activeTemplates().filter((tpl) => !isLibraryProposal(tpl) || pinned.includes(tpl)).filter(ofOnlyType);
         const all = [...shown, ...(entry ? [entry] : [])].filter((tpl) => inDepartments(tpl.standsFor || tpl)).filter(matches);
         const library = all.filter((tpl) => query || !pinned.includes(tpl)).sort((a, b) => cleanText(a.name).localeCompare(cleanText(b.name)));
         // The pinned tiles are the way in: the rest of the library folds behind More until it is asked for. A search
         // always shows its results; with nothing pinned there is nothing to fold behind.
-        const foldable = !query && pinned.length > 0;
+        const foldable = !query && pinned.length > 0 && !picker.onlyType;
         const folded = foldable && !picker.libraryOpen;
         // While it searches the dialog stays at its full height, so the search box does not move as it types; otherwise
         // it is as tall as what it shows, the opened library too (GP-124).
@@ -3898,6 +3900,7 @@
             ${library.length
               ? `<div class="fmdx-tpl-scroll"><div class="fmdx-tpl-grid">${library.map((tpl) => tileHtml(tpl, false)).join('')}</div></div>`
               : `<p class="fmdx-data-hint">${query ? 'No template matches that search.' : 'No templates here yet. Upload a paper document to start one.'}</p>`}`}`;
+        if (picker.onlyType) { body.querySelector('.fmdx-create-top')?.remove(); body.querySelector('[data-manage-types]')?.remove(); }
         const search = body.querySelector('[data-tpl-search]');
         if (focused) { search.focus(); search.setSelectionRange(picker.query.length, picker.query.length); }
         search.addEventListener('input', (event) => { picker.query = event.target.value; renderStepOne(); });
@@ -4214,7 +4217,18 @@
       // template, in its workflow when it has one.
       if (wizard.type) {
         const ofType = activeTemplates().filter((tpl) => cleanText(tpl.document_type) === wizard.type && !isUploadTemplate(tpl));
-        wizard.template = ofType.find((tpl) => objectValue(tpl.metadata).default === true) || ofType[0] || null;
+        // A host that lets the person choose (`choose: true`, the project Overview's New proposal, GP-503) asks which
+        // template among this type's only, as the picker offers them (the library's proposals only when pinned); with
+        // one, it starts that one with no question.
+        const choices = prefill.choose === true ? ofType.filter(inDepartments).filter((tpl) => !isLibraryProposal(tpl) || pins().includes(cleanText(tpl.id))) : [];
+        if (choices.length > 1) {
+          picker.onlyType = wizard.type;
+          const heading = modal.el.querySelector('h2');
+          if (heading) heading.innerHTML = `<i class="fas fa-file-medical"></i> New ${esc(cleanText(typeMeta(wizard.type).label || wizard.type).toLowerCase())}`;
+          renderStepOne();
+          return;
+        }
+        wizard.template = choices[0] || ofType.find((tpl) => objectValue(tpl.metadata).default === true) || ofType[0] || null;
         // A proposal asked for by type (Ops' Create proposal, a doc-first New Proposal) goes through the same gate as the
         // picker's Proposal (GP-159): while the organization has none of its own, how they write proposals comes first.
         if (wizard.template && isLibraryProposal(wizard.template) && proposalsUnused() && startProposalSetup()) return;
