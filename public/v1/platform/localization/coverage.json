@@ -1105,9 +1105,9 @@
     {
       "file": "public/libraries/apps/stats/app.js",
       "namespace": "stats",
-      "references": 82,
+      "references": 106,
       "candidates": 0,
-      "edits": 4
+      "edits": 7
     },
     {
       "file": "public/libraries/apps/tab-promos/project.js",

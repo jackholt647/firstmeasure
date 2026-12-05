@@ -2,7 +2,7 @@
  * Development-only: the demo company's boards, one per part of the business. **Sales** (the MVP platform's one
  * pipeline, `generic_roofing` in scopes/flow-setup.ts, kept as the organization's entry scope) runs every lead from
  * the first call to signed or lost, whatever the trade. A won sale starts a production board for each trade the job
- * has: **Roofing** (the in-house roofing groups), **Gutters** and **Siding** (the subcontractors), each from materials
+ * has: **Roofing** (the in-house roofing groups), **Gutters** and **Siding** (the subcontractors), each from pre-production
  * through scheduled, in production, completed and closed out. A roof-and-gutters job is on both.
  *
  * What starts production is data, not code: the Sales board's Signed stage carries one `scopes.activateTemplate.v1`
@@ -26,7 +26,7 @@ export const DEMO_SALES_STAGES = {
 } as const;
 /** The same stages on every production board. */
 export const DEMO_PRODUCTION_STAGES = {
-  materials: ['demo_materials', 'Materials', '#7c3aed'],
+  materials: ['demo_materials', 'Pre-production', '#7c3aed'],
   scheduled: ['demo_scheduled', 'Scheduled', '#2563eb'],
   in_production: ['demo_in_production', 'In production', '#d97706'],
   completed: ['demo_completed', 'Completed', '#059669'],
@@ -36,9 +36,9 @@ export const DEMO_STAGES = { ...DEMO_SALES_STAGES, ...DEMO_PRODUCTION_STAGES } a
 export type DemoStageKey = keyof typeof DEMO_STAGES;
 /** Each trade's production board: id, name, colour, icon, the tag that starts it, and who does the work. */
 export const DEMO_PRODUCTION_BOARDS: Record<DemoTrade, { id: string; name: string; color: string; icon: string; tag: string; description: string }> = {
-  roofing: { id: 'demo_roofing', name: 'Roofing', color: '#dc2626', icon: 'fa-house-chimney', tag: 'Roofing', description: 'Signed roofing jobs, installed by our roofing groups: materials, schedule, install, completion and close-out.' },
-  gutters: { id: 'demo_gutters', name: 'Gutters', color: '#0891b2', icon: 'fa-water', tag: 'Gutters', description: 'Signed gutter jobs, installed by our gutter subcontractors: materials, schedule, install, completion and close-out.' },
-  siding: { id: 'demo_siding', name: 'Siding', color: '#65a30d', icon: 'fa-border-all', tag: 'Siding', description: 'Signed siding jobs, installed by our siding subcontractors: materials, schedule, install, completion and close-out.' }
+  roofing: { id: 'demo_roofing', name: 'Roofing', color: '#dc2626', icon: 'fa-house-chimney', tag: 'Roofing', description: 'Signed roofing jobs, installed by our roofing groups: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' },
+  gutters: { id: 'demo_gutters', name: 'Gutters', color: '#0891b2', icon: 'fa-water', tag: 'Gutters', description: 'Signed gutter jobs, installed by our gutter subcontractors: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' },
+  siding: { id: 'demo_siding', name: 'Siding', color: '#65a30d', icon: 'fa-border-all', tag: 'Siding', description: 'Signed siding jobs, installed by our siding subcontractors: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' }
 };
 /** The instance key the Signed stage's bindings start production with: one production plan per trade per project. */
 export const DEMO_PRODUCTION_INSTANCE = 'sold';
@@ -89,7 +89,7 @@ export function demoProductionBoardDefinition(trade: DemoTrade): JsonObject {
     id: board.id,
     name: board.name,
     description: board.description,
-    details: 'Materials, Scheduled, In production, Completed and Closed out (paid in full). Started by a signed sale on the Sales board.',
+    details: 'Pre-production, Scheduled, In production, Completed and Closed out (paid in full). Started by a signed sale on the Sales board.',
     color: board.color,
     icon: board.icon,
     status: 'active',

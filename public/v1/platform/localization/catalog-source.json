@@ -1661,7 +1661,9 @@
     "m_9824f64351cbb2": {
       "message": "Show {v1} too",
       "format": "icu"
-    }
+    },
+    "m_6d3d932a0459b4": "To Do",
+    "m_3fe33cd11f8a29": "History"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -15156,7 +15158,68 @@
     "m_fec172c2f71d24": "Recent",
     "m_85984126c4b1a2": "3 months",
     "m_6fdfbc2f933786": "6 months",
-    "m_3a0338940710cb": "12 months"
+    "m_3a0338940710cb": "12 months",
+    "m_d839f18e9f1037": {
+      "message": "vs {v0} ({v1})",
+      "format": "icu"
+    },
+    "m_ceff09e934673c": {
+      "message": "{v1} {v2}% vs {v3}",
+      "format": "icu"
+    },
+    "m_8331da3651a75c": {
+      "message": "{v1}% of {v2}",
+      "format": "icu"
+    },
+    "m_30ba130d2fab2a": "Tomorrow",
+    "m_d9cb8275dfb52b": "Next week",
+    "m_5f5bc76acbb8de": "Next month",
+    "m_040a3b1e8a6a40": "Next quarter",
+    "m_517a7e8bb14802": "Next year",
+    "m_44d6043b8f65be": "Week to date",
+    "m_d1d4b195a0d51c": "Month to date",
+    "m_d6dd8c295ecb8a": "Quarter to date",
+    "m_2f73a30d45c74a": "Year to date",
+    "m_3ed81cfcaa1c4c": {
+      "message": "Next {v0} days",
+      "format": "icu"
+    },
+    "m_56b5bcafdedbfc": {
+      "message": "Next {v0} weeks",
+      "format": "icu"
+    },
+    "m_724a3e77a5ef55": {
+      "message": "Next {v0} months",
+      "format": "icu"
+    },
+    "m_dc068e6076210b": {
+      "message": "Next {v0} quarters",
+      "format": "icu"
+    },
+    "m_c7e039fc867656": {
+      "message": "Next {v0} years",
+      "format": "icu"
+    },
+    "m_c3713163b695f1": {
+      "message": "Last {v0} days",
+      "format": "icu"
+    },
+    "m_b66a8e78517267": {
+      "message": "Last {v0} weeks",
+      "format": "icu"
+    },
+    "m_448a324456e9cf": {
+      "message": "Last {v0} months",
+      "format": "icu"
+    },
+    "m_02e4b2a0ae2ab3": {
+      "message": "Last {v0} quarters",
+      "format": "icu"
+    },
+    "m_b40d46322d71c7": {
+      "message": "Last {v0} years",
+      "format": "icu"
+    }
   },
   "tab-promos": {
     "m_5c4fb8df281140": "FirstMate",
@@ -17287,7 +17350,8 @@
     "m_f2b1764fc05842": "Headline",
     "m_a16cfd85cfd122": "Message",
     "m_607eea667fd938": "Button",
-    "m_def279b4381c15": "Text message"
+    "m_def279b4381c15": "Text message",
+    "m_bbd061106b8573": "Set up customer feedback"
   },
   "audio-notes": {
     "m_94f900bf5e2ad6": "Recording",
@@ -20770,7 +20834,7 @@
     "admin_login_required": "Experimental admin login required.",
     "login_throttled": "Too many attempts. Try again in ten minutes.",
     "stats_view_not_found": "This stats view was not found.",
-    "stats_time_invalid": "Custom time ranges need from and through as YYYY-MM-DD with through after from.",
+    "stats_time_invalid": "Custom time ranges need from and through as YYYY-MM-DD with through after from (through is exclusive).",
     "stats_filter_values_required": "Filter op 'between' needs two values.",
     "stats_result_too_large": "This query returns too many rows; use a coarser time bucket or add filters.",
     "stats_view_invalid": "The view definition is invalid.",
@@ -22106,7 +22170,13 @@
     "list_action_flow_unknown": "That flow does not exist.",
     "list_action_limit": "An organization has at most 200 actions of its own.",
     "list_action_not_found": "That is not one of this organization's actions.",
-    "storage_grace_used": "You have used the extra storage too. Get more storage or remove files to keep adding."
+    "storage_grace_used": "You have used the extra storage too. Get more storage or remove files to keep adding.",
+    "contact_notes_denied": "This contact's notes are not available to you.",
+    "inbox_cursor_invalid": "This inbox page link is no longer valid.",
+    "feedback_user": "A signed-in user is required to work with Feedback.",
+    "suite_copy": "The launch was removed while it was being copied.",
+    "stats_offset_invalid": "previous_period needs a period (not all_time).",
+    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100."
   },
   "notifications": {
     "document_greeting": {

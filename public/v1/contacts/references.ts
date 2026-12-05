@@ -22,7 +22,8 @@ export const CONTACT_TABLES_KEPT: Record<string, string> = {
   contact_branches: "The merge itself unions branches onto the survivor.",
   contact_links: "The merge itself moves links.",
   lead_contact_notes: "Legacy sales portal lead database, removed in contacts phase 5.",
-  lead_dial_events: "Legacy sales portal lead database, removed in contacts phase 5."
+  lead_dial_events: "Legacy sales portal lead database, removed in contacts phase 5.",
+  stats_records: "Stats are rebuilt from the records by sync."
 };
 export const PROJECT_TABLES_KEPT: Record<string, string> = {
   contact_links: "The merge itself unions the project's contacts.",
@@ -36,6 +37,7 @@ export const PROJECT_TABLES_KEPT: Record<string, string> = {
   payroll_ledger_entries: "Posted ledger entries are never edited.",
   stats_events: "Stats are rebuilt from the records by sync.",
   stats_projects: "Stats are rebuilt from the records by sync.",
+  stats_records: "Stats are rebuilt from the records by sync.",
   project_queue_events: "FirstMeasure measurement report history.",
   firstmeasure_import_projects: "FirstMeasure measurement report imports.",
   firstmeasure_artifact_catalog: "FirstMeasure report artifacts.",

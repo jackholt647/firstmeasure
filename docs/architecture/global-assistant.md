@@ -488,6 +488,13 @@ stats_widget: { widget, data } }] }`): a `kpi` becomes `metrics`, `line`/`bar`/`
 page all draw it. `stats_widget` is the dashboard widget and its rows, for the Stats page's own renderer and for
 adding the same widget to a view.
 
+What the stats can answer is whatever the warehouse holds (GP-538, `stats/README.md`): projects, the activity log
+and every record kind (schedule events and who was on them, crews and subcontractors included, payments, invoices,
+expenses, documents, labor, materials, time clock, payroll, to-dos, stages, calls, messages, photos, contacts, reviews),
+over any period (rolling windows, ranges, offsets for comparisons). The prompt tells the assistant to decline a stat
+only when no source holds the data, and gives it each source's row count and date range, so "nothing this period" is
+answered with the period that has data, never "the warehouse has no projects".
+
 The Stats tab's conversation is the person's private `stats:<viewId>` conversation (`stats` with no view open):
 `POST /v1/stats/organizations/:orgId/conversation { view_id }` gives `{ thread, subject }` (`view_stats`, and the
 Stats Agent `platform.stats_agent` or the assistant app), opened with a question asking which stat they want, with
