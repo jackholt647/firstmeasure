@@ -537,13 +537,15 @@
     .v-wrap .v-stages-summary{height:38px;min-width:190px;border:1px solid #d0d5dd;border-radius:10px;background:#fff}
     .v-wrap .v-board-trigger{padding:0 12px;color:#344054;font-size:12px;font-weight:900;border-radius:9px}
     .v-wrap .v-board-trigger-icon{width:18px;height:18px;border:0;background:transparent;color:#667085;box-shadow:none}
-    /* The department picker (GP-495): a native select drawn like the board button, as wide as the department it
-       shows (field-sizing; elsewhere its longest name), shrinking with an ellipsis before anything overflows. */
-    .v-dept-picker{appearance:none;-webkit-appearance:none;field-sizing:content;flex:0 1 auto;min-width:0;height:100%;box-sizing:border-box;margin:0;padding:0 28px 0 12px;border:0;border-radius:9px;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23667085' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center/10px 6px;color:#344054;font-family:inherit;max-width:240px;font-size:12px;font-weight:900;line-height:1;letter-spacing:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;cursor:pointer;outline:none}
-    .v-dept-picker:hover{background-color:#f4f6f8}.v-dept-picker:focus-visible{box-shadow:0 0 0 3px rgba(102,112,133,.18)}.v-dept-picker option{background:#fff;color:#344054}
-    .v-dept-picker:only-child{flex-grow:1}
-    .v-dept-picker+.v-board-trigger{flex:1 1 auto;width:auto;border-left:1px solid #eaecf0;border-radius:0 9px 9px 0}.v-dept-picker:not(:only-child){border-radius:9px 0 0 9px}
-    .v-dept-picker+.v-board-trigger .v-board-trigger-label{max-width:260px}
+    /* The department picker (GP-495, GP-560): the board picker's dropdown, as wide as the department it shows,
+       shrinking with an ellipsis before anything overflows; its menu lists departments without dots or counts. */
+    .v-dept-picker{flex:0 1 auto;width:auto;max-width:240px;min-width:0}
+    .v-dept-picker.v-dept-alone{flex-grow:1;max-width:none}
+    .v-dept-picker~.v-board-trigger{flex:1 1 auto;width:auto;border-left:1px solid #eaecf0;border-radius:0 9px 9px 0}.v-dept-picker:not(.v-dept-alone){border-radius:9px 0 0 9px}
+    .v-dept-picker~.v-board-trigger .v-board-trigger-label{max-width:260px}
+    .v-dept-option{grid-template-columns:minmax(0,1fr) 16px}
+    /* Open, a header menu is a popover in the top layer, placed under its button by wireHeaderMenu (GP-560). */
+    .v-board-menu:popover-open{position:fixed;inset:auto;right:auto;bottom:auto;margin:0;min-width:max(220px,var(--v-menu-anchor-width,0px));color:inherit;box-sizing:border-box}
     .v-stages-board{flex:1 1 auto; min-height:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(270px, 1fr); gap:12px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 4px; scroll-snap-type:x proximity; scrollbar-width:thin}
     /* GP-537: on a desktop the board reaches nearly to the bottom of the page: its scrollbar sits just under the
        columns and the portal keeps only a little padding below it. */
@@ -5901,6 +5903,52 @@
     for (const [stageId, column] of existing) if (!wantedStages.has(stageId)) column.remove();
     reconcileMobileStageSwitcher(board, columns);
   }
+  function workDepartmentPickerHtml(beforeBoards){
+    const departments = [{ id:'', label:'All available ' + (workDepartmentContext.departments_label || 'departments') }, ...(workDepartmentContext.departments || [])];
+    const selected = departments.find((department) => department.id === workDepartmentId) || departments[0];
+    const options = departments.map((department) => {
+      const active = department.id === selected.id;
+      return `<button type="button" class="v-board-option v-dept-option${active ? ' active' : ''}" role="option" aria-selected="${active}" data-department-id="${String(escapeHtml(department.id))}"><span>${String(escapeHtml(department.label))}</span>${active ? '<i class="fas fa-check" aria-hidden="true"></i>' : '<span></span>'}</button>`;
+    }).join('');
+    const label = String(escapeHtml(workDepartmentContext.department_label || 'Department'));
+    return `<button type="button" class="v-board-trigger v-dept-picker${beforeBoards ? '' : ' v-dept-alone'}" id="vWorkDepartmentTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="vWorkDepartmentMenu" aria-label="${label}"><span class="v-board-trigger-label">${String(escapeHtml(selected.label))}</span><span class="v-board-trigger-icon" aria-hidden="true"><i class="fas fa-chevron-down"></i></span></button><div class="v-board-menu v-dept-menu" id="vWorkDepartmentMenu" role="dialog" aria-label="${label}" hidden><div role="listbox" aria-label="${label}">${options}</div></div>`;
+  }
+  // One dropdown of the My Projects header (departments, boards): its button opens and closes its menu, the keys
+  // open it at the chosen option, and a pick closes it. Open, the menu is a popover in the top layer, placed under
+  // its button: inside the header (the Map header's glass is its own stacking context) it went behind the docked
+  // assistant (GP-560). Without the popover API it opens where it is.
+  function wireHeaderMenu(summary, trigger, menu, optionSelector, choose){
+    if (!trigger || !menu) return null;
+    const options = () => Array.from(menu.querySelectorAll(optionSelector)).filter((option) => !option.closest('[hidden]'));
+    const isOpen = () => !menu.hidden;
+    const close = () => {
+      if (menu.hidden) return;
+      try { if (menu.matches(':popover-open')) menu.hidePopover(); } catch (error) {}
+      menu.hidden = true; trigger.setAttribute('aria-expanded', 'false');
+    };
+    const open = () => {
+      summary.__closeBoardMenu?.();
+      menu.hidden = false; trigger.setAttribute('aria-expanded', 'true');
+      if (typeof menu.showPopover !== 'function') return;
+      menu.setAttribute('popover', 'manual');
+      try { menu.showPopover(); } catch (error) { menu.removeAttribute('popover'); return; }
+      const box = trigger.getBoundingClientRect();
+      const top = box.bottom + 7;
+      menu.style.setProperty('--v-menu-anchor-width', `${Math.round(box.width + 10)}px`);
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.maxHeight = `${Math.max(160, Math.min(520, window.innerHeight * 0.7, window.innerHeight - top - 12))}px`;
+      menu.style.left = `${Math.round(Math.max(8, Math.min(box.left - 5, window.innerWidth - menu.offsetWidth - 8)))}px`;
+    };
+    trigger.addEventListener('click', () => isOpen() ? close() : open());
+    trigger.addEventListener('keydown', (event) => {
+      if (!["ArrowDown", "Enter", ' '].includes(event.key)) return;
+      event.preventDefault();
+      open();
+      (options().find((option) => option.classList.contains('active')) || options()[0] || menu.querySelector('.v-board-unused-toggle'))?.focus();
+    });
+    menu.querySelectorAll(optionSelector).forEach((option) => option.addEventListener('click', () => { close(); choose(option); }));
+    return { trigger, isOpen, close, options };
+  }
   function renderWorkBoardSummary(selected, boardsByUsage){
       const summary = $('#vWorkBoardSummary', panelEl);
       if (summary && !workBoardSummaryOffered()) {
@@ -5918,42 +5966,30 @@
           summary.innerHTML = !offerBoards ? '' : `<button type="button" class="v-board-trigger" id="vWorkBoardTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="vWorkBoardMenu"><span class="v-board-trigger-label">${String(escapeHtml(activeWorkBoardId === 'all' ? (globalThis.PlatformLanguage?.text('projects','m_b66bef8d909043',"All boards") ?? "All boards") : (selected?.title || (globalThis.PlatformLanguage?.text("projects","m_48afb49c6f40c4","Board") ?? "Board"))))}</span><span class="v-board-trigger-icon" aria-hidden="true"><i class="fas fa-chevron-down"></i></span></button><div class="v-board-menu" id="vWorkBoardMenu" role="dialog" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_3588ddc91fd436","Switch work board") ?? "Switch work board")}" hidden>${String(workBoardMenuHtml(boardsByUsage, activeWorkBoardId))}</div>`;
           summary.__boardSignature = summarySignature;
           if (workDepartmentPickerOffered()) {
-            // GP-495: its own style, as wide as the department it shows, never the board button's full width.
-            const select = document.createElement('select'); select.className = 'v-dept-picker'; select.setAttribute('aria-label', workDepartmentContext.department_label || 'Department');
-            for (const department of [{ id:'', label:'All available ' + (workDepartmentContext.departments_label || 'departments') }, ...(workDepartmentContext.departments || [])]) {
-              const option = document.createElement('option'); option.value = department.id; option.textContent = department.label; option.selected = department.id === workDepartmentId; select.appendChild(option);
-            }
-            select.addEventListener('change', () => { workDepartmentId = select.value; loadWorkBoards({refresh:true}); });
-            summary.prepend(select);
+            // GP-495/GP-560: the same dropdown as the board picker, in its own width: as wide as the department it shows.
+            summary.insertAdjacentHTML('afterbegin', workDepartmentPickerHtml(offerBoards));
           }
-          const trigger = $('#vWorkBoardTrigger', panelEl);
-          const menu = $('#vWorkBoardMenu', panelEl);
+          const menus = [
+            wireHeaderMenu(summary, $('#vWorkDepartmentTrigger', panelEl), $('#vWorkDepartmentMenu', panelEl), '.v-dept-option', (option) => {
+              if (option.dataset.departmentId === workDepartmentId) return;
+              workDepartmentId = option.dataset.departmentId; loadWorkBoards({refresh:true});
+            }),
+            wireHeaderMenu(summary, $('#vWorkBoardTrigger', panelEl), $('#vWorkBoardMenu', panelEl), '.v-board-option', (option) => selectWorkBoard(option.dataset.boardId, { history:'push' })),
+          ].filter(Boolean);
           const unusedToggle = $('#vUnusedBoardsToggle', panelEl);
           const unusedList = $('#vUnusedBoardsList', panelEl);
-          const visibleOptions = () => Array.from(menu?.querySelectorAll('.v-board-option') || []).filter((option) => !option.closest('[hidden]'));
-          const closeMenu = () => { if (!menu) return; menu.hidden = true; trigger?.setAttribute('aria-expanded', 'false'); };
-          const openMenu = () => { if (!menu) return; menu.hidden = false; trigger?.setAttribute('aria-expanded', 'true'); };
-          trigger?.addEventListener('click', () => menu?.hidden ? openMenu() : closeMenu());
-          trigger?.addEventListener('keydown', (event) => {
-            if (!["ArrowDown", "Enter", ' '].includes(event.key)) return;
-            event.preventDefault();
-            openMenu();
-            (visibleOptions().find((option) => option.classList.contains('active')) || visibleOptions()[0] || unusedToggle)?.focus();
-          });
           unusedToggle?.addEventListener('click', () => {
             const expanded = unusedToggle.getAttribute('aria-expanded') !== 'true';
             unusedToggle.setAttribute('aria-expanded', String(expanded));
             if (unusedList) unusedList.hidden = !expanded;
           });
-          menu?.querySelectorAll('.v-board-option').forEach((option) => option.addEventListener('click', () => {
-            closeMenu();
-            selectWorkBoard(option.dataset.boardId, { history:'push' });
-          }));
-          summary.__closeBoardMenu = closeMenu;
+          summary.__closeBoardMenu = () => menus.forEach((menu) => menu.close());
           summary.onkeydown = (event) => {
-            if (event.key === "Escape") { closeMenu(); trigger?.focus(); return; }
-            if (!["ArrowDown", "ArrowUp"].includes(event.key) || menu?.hidden) return;
-            const options = visibleOptions();
+            const open = menus.find((menu) => menu.isOpen());
+            if (!open) return;
+            if (event.key === "Escape") { open.close(); open.trigger.focus(); return; }
+            if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+            const options = open.options();
             if (!options.length) return;
             const current = options.indexOf(document.activeElement);
             const next = event.key === "ArrowDown" ? (current + 1) % options.length : (current <= 0 ? options.length - 1 : current - 1);
@@ -5963,6 +5999,10 @@
           if (!summary.__boardOutsideHandler) {
             summary.__boardOutsideHandler = (event) => { if (!summary.contains(event.target)) summary.__closeBoardMenu?.(); };
             document.addEventListener('click', summary.__boardOutsideHandler, { passive:true });
+            // An open menu sits in the top layer at its button: anything that moves the button closes it.
+            const moved = (event) => { if (!event.target?.closest?.('.v-board-menu')) summary.__closeBoardMenu?.(); };
+            document.addEventListener('scroll', moved, { passive:true, capture:true });
+            window.addEventListener('resize', moved, { passive:true });
           }
           // New names in the pickers: the header fits again or not (GP-495).
           headerFullWidth = 0;
@@ -6485,6 +6525,7 @@
     else updateLegacyViewControls();
     const boardSummary = $('#vWorkBoardSummary', panelEl);
     if (boardSummary) boardSummary.classList.toggle('visible', projectBoardsEnabled() && (viewMode === 'stages' || viewMode === 'list' || viewMode === 'map') && workBoardsLoaded && workBoardSummaryOffered());
+    if (boardSummary && !boardSummary.classList.contains('visible')) boardSummary.__closeBoardMenu?.();
     syncMapBleed();
     renderManageViewPanel();
   }
