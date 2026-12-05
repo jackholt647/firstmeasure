@@ -131,6 +131,7 @@
     canComment:true,
     canReact:true,
     shownMenuOpen: false,
+    presetEditing: '',
     visibleMedia: new Set(DEFAULT_MEDIA_FILTERS),
     visibleTags: new Set(),
     visibleDocuments: new Set(DOCUMENT_FILTERS.map(d=>d.id)),
@@ -1536,6 +1537,75 @@
   }
   function writeFeedHidden(){ try { localStorage.setItem(feedAudienceKey(), JSON.stringify([...state.feedHidden])); } catch (error) {} }
   function feedFiltersNarrowed(){ return state.visibleActivity.size < DEFAULT_ACTIVITY_FILTERS.length || state.feedHidden.size > 0; }
+  // GP-519: presets along the top of the Shown menu (Everything, Photos & videos, Sales...): one tap shows only the kinds
+  // of activity a preset names. The presets are config library data (feed_view_preset); what each one shows is the
+  // person's own (Customize), kept in their preferences (feed_presets) over the library's default, on every device.
+  const feedLibraryBase = () => {
+    const platform = cleanText(window.__APP?.platformApiBase);
+    return platform ? platform.replace(/\/v1\/platform\/?$/i, '/v1/config-library').replace(/\/+$/, '') : '/v1/config-library';
+  };
+  let feedPresetDefaults = [];
+  const feedPresetsReady = (typeof window.fetch === 'function' ? window.fetch(`${feedLibraryBase()}/read/feed_view_preset`, { credentials:'same-origin' }) : Promise.reject(new Error('no fetch')))
+    .then((response) => response.ok ? response.json() : { entries:[] })
+    .then((result) => {
+      feedPresetDefaults = (Array.isArray(result?.entries) ? result.entries : [])
+        .map((entry) => ({ ...(entry.data || {}), id:cleanText(entry.id) }))
+        .filter((preset) => preset.id && Array.isArray(preset.activity))
+        .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      if (state.shownMenuOpen && state.root?.isConnected) render();
+    })
+    .catch(() => {});
+  function feedPresetOverrides(){
+    const saved = window.Portal?.currentUser?.identity?.preferences?.feed_presets;
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  }
+  // A preset's kinds of activity in the menu's order; one the Feed no longer has is left out.
+  function feedPresetActivity(ids){
+    const wanted = new Set((Array.isArray(ids) ? ids : []).map(cleanText));
+    return ACTIVITY_FILTERS.map((item) => item.id).filter((id) => wanted.has(id));
+  }
+  function feedPresets(){
+    const overrides = feedPresetOverrides();
+    return feedPresetDefaults.map((preset) => {
+      const custom = Array.isArray(overrides[preset.id]) ? feedPresetActivity(overrides[preset.id]) : null;
+      const label = preset.label && typeof preset.label === 'object' ? feedText(preset.label.key, preset.label.text) : cleanText(preset.label);
+      return { id:preset.id, label, icon:cleanText(preset.icon) || 'fa-filter', activity:custom && custom.length ? custom : feedPresetActivity(preset.activity), defaultActivity:feedPresetActivity(preset.activity), customized:!!(custom && custom.length) };
+    }).filter((preset) => preset.activity.length);
+  }
+  // The preset the Feed is showing: the one whose kinds of activity are exactly the ones turned on.
+  function feedActivePresetId(){
+    const on = feedPresetActivity([...state.visibleActivity]).join(',');
+    return feedPresets().find((preset) => preset.activity.join(',') === on)?.id || '';
+  }
+  let feedPresetSave = Promise.resolve();
+  // Saves what a preset shows (null: back to the library's default) in the person's preferences.
+  function saveFeedPreset(id, activity){
+    const identity = window.Portal?.currentUser?.identity;
+    const next = { ...feedPresetOverrides() };
+    if (activity) next[id] = activity; else delete next[id];
+    if (identity) identity.preferences = { ...(identity.preferences || {}), feed_presets:next };
+    const api = window.PlatformAPI?.preferences;
+    if (!api?.patch) return;
+    feedPresetSave = feedPresetSave.catch(() => {}).then(() => api.patch({ feed_presets:{ [id]:activity || null } })).catch((error) => {
+      console.warn('Could not save the Feed preset', error);
+      showToast?.(feedText('feed_preset_save_failed_title','Preset not saved'), feedText('feed_preset_save_failed','Your change shows here but was not saved. Try again.'), false);
+    });
+  }
+  function feedPresetsHtml(){
+    const presets = feedPresets();
+    if (!presets.length) return '';
+    const editing = presets.find((preset) => preset.id === state.presetEditing) || null;
+    const active = editing ? editing.id : feedActivePresetId();
+    const customize = feedText('feed_preset_customize','Customize');
+    return `
+      <section class="pf-presets${editing ? ' pf-presets-editing' : ''}" data-feed-presets>
+        ${editing ? '' : `<div class="pf-preset-head"><span>${escapeHtml(feedText('feed_presets_label','Presets'))}</span><button type="button" class="pf-preset-customize" data-feed-preset-customize data-fm-tooltip="${escapeHtml(feedText('feed_preset_customize_tip','Choose what each preset shows'))}"><i class="fas fa-pen" aria-hidden="true"></i><span>${escapeHtml(customize)}</span></button></div>`}
+        <div class="pf-preset-row" role="group" aria-label="${escapeHtml(feedText('feed_presets_label','Presets'))}">
+          ${presets.map((preset) => `<button type="button" class="pf-preset${preset.id === active ? ' active' : ''}" data-feed-preset="${escapeHtml(preset.id)}" aria-pressed="${preset.id === active}"><i class="fas ${escapeHtml(preset.icon)}" aria-hidden="true"></i><span>${escapeHtml(preset.label)}</span></button>`).join('')}
+        </div>
+        ${editing ? `<div class="pf-preset-edit"><span><i class="fas fa-pen" aria-hidden="true"></i>${escapeHtml(feedText('feed_preset_editing','Choose what {preset} shows', { preset:editing.label }))}</span><span class="pf-preset-edit-actions">${editing.customized ? `<button type="button" data-feed-preset-reset>${escapeHtml(feedText('feed_preset_reset','Reset'))}</button>` : ''}<button type="button" class="pf-preset-done" data-feed-preset-done>${escapeHtml(feedText('feed_filters_done','Done'))}</button></span></div>` : ''}
+      </section>`;
+  }
   const DEFAULT_POST_ACTIVITY_TYPES = new Set(['media.uploaded','note.created','project.created','project.event_scheduled','crew.checklist.completed','payment.received']);
   function automaticPostType(entry = {}){
     return entry.kind === 'activity' ? cleanText(entry.event?.type) : entry.kind === 'media' ? 'media.uploaded' : entry.kind === 'note' ? 'note.created' : entry.kind === 'document' ? firstText(entry.pairedEvent?.type,'document.ingested') : '';
@@ -2329,6 +2399,28 @@
       .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card:nth-child(3n+2)>.pf-thumb{aspect-ratio:4/3}
       .pf-wrap[data-density="mosaic"] .pf-feed-grid>.pf-feed-media-card:nth-child(5n+3)>.pf-thumb{aspect-ratio:1/1}
       @media(max-width:820px){.pf-wrap .pf-feed-grid>.pf-tile:hover{transform:none;box-shadow:0 1px 2px rgba(16,24,40,.04)}.pf-wrap .pf-tile-caption{padding:8px 9px 9px}.pf-wrap .pf-tile-customer{font-size:13px}.pf-wrap .pf-tile-head,.pf-wrap[data-density] .pf-tile-head{flex-direction:column;gap:8px;padding:10px 10px 2px}.pf-wrap .pf-tile-head>.pf-tile-what,.pf-wrap[data-density] .pf-tile-head>.pf-tile-what{padding-top:0;font-size:13px;-webkit-line-clamp:4}.pf-wrap[data-density] .pf-tile-icon{width:28px;height:28px;font-size:12px}}
+      /* GP-519: presets along the top of the Shown menu, then Customize; while customizing, a bar says which preset the boxes set. */
+      .pf-presets{display:grid;gap:8px;padding:0 10px 12px;margin:0 0 10px;border-bottom:1px solid #f2f4f7}
+      .pf-preset-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+      .pf-preset{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:1px solid #e4e7ec;border-radius:999px;background:#fff;color:#344054;font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer;transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+      .pf-preset i{font-size:12px;color:#98a2b3;transition:color .16s ease}
+      .pf-preset:hover{border-color:#d0d5dd;background:#f9fafb}
+      .pf-preset.active{border-color:rgba(var(--primary-rgb,217,48,37),.45);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}
+      .pf-preset.active i{color:inherit}
+      .pf-presets-editing .pf-preset.active{box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.14)}
+      .pf-preset-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;padding-left:2px;color:#667085;font-size:11.5px;font-weight:700}
+      .pf-preset-customize{display:inline-flex;align-items:center;gap:6px;height:28px;margin-right:-4px;padding:0 8px;border:0;border-radius:9px;background:transparent;color:#667085;font:inherit;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}
+      .pf-preset-customize i{font-size:10px}
+      .pf-preset-customize:hover{background:#f2f4f7;color:#344054}
+      .pf-preset-edit{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;padding:4px 4px 4px 12px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.07);color:#344054;font-size:12px;font-weight:650}
+      .pf-preset-edit>span:first-child{display:inline-flex;align-items:center;gap:7px;min-width:0}
+      .pf-preset-edit>span:first-child i{font-size:10px;color:var(--primary-readable,var(--primary,#d93025))}
+      .pf-preset-edit-actions{display:inline-flex;align-items:center;gap:4px;flex:none}
+      .pf-preset-edit-actions button{height:28px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#475467;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+      .pf-preset-edit-actions button:hover{background:rgba(255,255,255,.7)}
+      .pf-preset-edit-actions .pf-preset-done{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+      .pf-preset-edit-actions .pf-preset-done:hover{background:var(--primary,#d93025);filter:brightness(.95)}
+      @media(max-width:820px){.pf-presets{padding:0 4px 12px}.pf-preset-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:2px 4px}.pf-preset-row::-webkit-scrollbar{display:none}.pf-preset{height:38px;font-size:14px}.pf-preset-head{font-size:13px}.pf-preset-customize{height:34px;font-size:13px}.pf-preset-edit{font-size:13px}.pf-preset-edit-actions button{height:32px;font-size:13px}}
       .pf-actor-avatar.pf-actor-system{background:#eef2f6;color:#475467}
       @keyframes pfFeedSheetUp{from{opacity:0;transform:translateY(32px)}}
       @keyframes pfFeedComposeDown{from{clip-path:inset(0 0 calc(100% - 40px) 0 round 12px)}to{clip-path:inset(0 0 0 0 round 14px)}}@keyframes pfFeedComposeDim{from{background:transparent}}
@@ -3932,9 +4024,10 @@
       <div class="pf-shown-menu${enter ? ' pf-sheet-enter' : ''}" data-feed-shown-menu>
         <div class="pf-shown-head"><div><strong>${escapeHtml(feedText('feed_shown_title','Shown in the feed'))}</strong><span>${escapeHtml(feedText('feed_shown_hint','Checked items show; unchecked ones are hidden.'))}</span></div><button type="button" data-feed-shown-close aria-label="Close"><i class="fas fa-xmark"></i></button></div>
         ${state.density==='list'&&feedIsMobile()?`<div class="pf-shown-sort"><div class="pf-list-segment" role="group" aria-label="Sort feed by"><button type="button" data-feed-list-organize="time" aria-pressed="${state.listOrganize==='time'}" class="${state.listOrganize==='time'?'active':''}"><i class="fas fa-clock" aria-hidden="true"></i>Time</button><button type="button" data-feed-list-organize="project" aria-pressed="${state.listOrganize==='project'}" class="${state.listOrganize==='project'?'active':''}"><i class="fas fa-folder" aria-hidden="true"></i>Project</button></div></div>`:''}
+        ${feedPresetsHtml()}
         <div class="pf-shown-options pf-activity-options">${ACTIVITY_FILTERS.map(item=>`<button type="button" class="${state.visibleActivity.has(item.id)?'active':''}" data-feed-filter-group="activity" data-feed-filter-id="${escapeHtml(item.id)}" aria-pressed="${state.visibleActivity.has(item.id)}"><span class="pf-shown-check"><i class="fas fa-check"></i></span><i class="fas ${escapeHtml(item.icon)}"></i><span>${escapeHtml(feedFilterLabel(item,'activity'))}</span></button>`).join('')}</div>
         ${feedAudienceHtml()}
-        ${feedIsMobile()?`<div class="pf-shown-foot"><button type="button" class="pf-shown-reset" data-feed-shown-reset${!state.feedHidden.size&&state.visibleActivity.size===DEFAULT_ACTIVITY_FILTERS.length&&DEFAULT_ACTIVITY_FILTERS.every(id=>state.visibleActivity.has(id))?' disabled':''}>${escapeHtml(feedText('feed_filters_reset','Reset'))}</button><button type="button" class="pf-shown-done" data-feed-shown-done>${escapeHtml(feedText('feed_filters_done','Done'))}</button></div>`:''}
+        ${feedIsMobile()&&!state.presetEditing?`<div class="pf-shown-foot"><button type="button" class="pf-shown-reset" data-feed-shown-reset${!state.feedHidden.size&&state.visibleActivity.size===DEFAULT_ACTIVITY_FILTERS.length&&DEFAULT_ACTIVITY_FILTERS.every(id=>state.visibleActivity.has(id))?' disabled':''}>${escapeHtml(feedText('feed_filters_reset','Reset'))}</button><button type="button" class="pf-shown-done" data-feed-shown-done>${escapeHtml(feedText('feed_filters_done','Done'))}</button></div>`:''}
       </div>`;
   }
   // GP-233: "Activity from" is a list of boxes, all on by default: company-wide activity, then each department.
@@ -4681,6 +4774,7 @@
       document.addEventListener('pointerdown',event=>{
         if(state.shownMenuOpen && !state.root?.querySelector('.pf-shown-wrap')?.contains(event.target)){
           state.shownMenuOpen=false;
+          state.presetEditing='';
           state.root?.querySelector('[data-feed-shown-menu]')?.remove();
           syncFeedState();
           const trigger=state.root?.querySelector('[data-feed-shown]');
@@ -4691,7 +4785,7 @@
       document.addEventListener('keydown',event=>{
         if(event.key!=='Escape')return;
         if(state.composerPreviewIndex>=0){state.composerPreviewIndex=-1;render();return;}
-        if(state.shownMenuOpen){state.shownMenuOpen=false;state.root?.querySelector('[data-feed-shown-menu]')?.remove();syncFeedState();const trigger=state.root?.querySelector('[data-feed-shown]');trigger?.setAttribute('aria-expanded','false');trigger?.classList.toggle('active',feedFiltersNarrowed());}
+        if(state.shownMenuOpen){state.shownMenuOpen=false;state.presetEditing='';state.root?.querySelector('[data-feed-shown-menu]')?.remove();syncFeedState();const trigger=state.root?.querySelector('[data-feed-shown]');trigger?.setAttribute('aria-expanded','false');trigger?.classList.toggle('active',feedFiltersNarrowed());}
       });
     }
     const audienceChanged=()=>{state.visible=PAGE_SIZE;writeFeedHidden();render();};
@@ -4821,10 +4915,39 @@
     });
     rootEl.querySelectorAll('[data-feed-shown-close],[data-feed-shown-done]').forEach((button) => button.addEventListener('click', () => {
       state.shownMenuOpen = false;
+      state.presetEditing = '';
       render();
     }));
+    const showActivity = (ids) => {
+      state.visibleActivity = new Set(ids);
+      state.visible = PAGE_SIZE;
+      writeFeedPreferences();
+      render();
+    };
+    rootEl.querySelectorAll('[data-feed-preset]').forEach((button) => button.addEventListener('click', () => {
+      const preset = feedPresets().find((item) => item.id === button.dataset.feedPreset);
+      if (!preset) return;
+      if (state.presetEditing) state.presetEditing = preset.id;
+      showActivity(preset.activity);
+    }));
+    // Customize: the boxes below now set what the preset shows (the one showing, else the first), saved as they change.
+    rootEl.querySelector('[data-feed-preset-customize]')?.addEventListener('click', () => {
+      const presets = feedPresets();
+      const preset = presets.find((item) => item.id === feedActivePresetId()) || presets[0];
+      if (!preset) return;
+      state.presetEditing = preset.id;
+      showActivity(preset.activity);
+    });
+    rootEl.querySelector('[data-feed-preset-done]')?.addEventListener('click', () => { state.presetEditing = ''; render(); });
+    rootEl.querySelector('[data-feed-preset-reset]')?.addEventListener('click', () => {
+      const preset = feedPresets().find((item) => item.id === state.presetEditing);
+      if (!preset) return;
+      saveFeedPreset(preset.id, null);
+      showActivity(preset.defaultActivity);
+    });
     // Reset shows every kind of activity again (the default) and keeps the sheet open.
     rootEl.querySelector('[data-feed-shown-reset]')?.addEventListener('click', () => {
+      state.presetEditing = '';
       state.visibleActivity = new Set(DEFAULT_ACTIVITY_FILTERS);
       state.feedHidden = new Set();
       writeFeedHidden();
@@ -4836,8 +4959,16 @@
       const group = button.dataset.feedFilterGroup || '';
       const id = button.dataset.feedFilterId || '';
       const selected = group === 'media' ? state.visibleMedia : (group === 'activity' ? state.visibleActivity : (group === 'tags' ? state.visibleTags : state.visibleDocuments));
+      const editing = group === 'activity' && state.presetEditing;
+      // A preset shows at least one kind of activity.
+      if (editing && selected.has(id) && selected.size === 1) return;
       if (selected.has(id)) selected.delete(id);
       else selected.add(id);
+      if (editing) {
+        const activity = feedPresetActivity([...selected]);
+        const preset = feedPresets().find((item) => item.id === state.presetEditing);
+        saveFeedPreset(state.presetEditing, preset && activity.join(',') === preset.defaultActivity.join(',') ? null : activity);
+      }
       state.visible = PAGE_SIZE;
       writeFeedPreferences();
       if (group === 'documents' && selected.has(id) && !state.documentsLoaded) void loadFeedDocuments();
