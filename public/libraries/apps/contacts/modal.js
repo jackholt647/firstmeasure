@@ -1428,7 +1428,7 @@
         header:()=>[...(contactNotesOffered()?[{id:'notes',label:'Notes',icon:'fa-note-sticky',shown:contactNotesShown(),defaultShown:true}]:[]),
           ...(contactTodoOffered()?[{id:'todo',label:'To Do',icon:'fa-list-check',shown:contactTodoShown(),defaultShown:true}]:[]),
           ...(contactHistoryOffered()?[{id:'activity',label:'History',icon:'fa-clock-rotate-left',shown:contactHistoryShown(),defaultShown:true}]:[]),
-          ...(contactAgentOffered()?[{id:'agent',label:'Agent',icon:'fa-wand-magic-sparkles',shown:contactAgentShown(),defaultShown:false}]:[])],
+          ...(contactAgentOffered()?[{id:'agent',label:'Agent',icon:'fa-wand-magic-sparkles',shown:contactAgentShown(),defaultShown:true}]:[])],
         onOpenApp:(app)=>showContactTab(app.tabId),
         onChange:()=>{syncContactViews();contactTrays?.refresh();},
         onToggle:(open)=>{
@@ -1451,7 +1451,7 @@
   }
   window.addEventListener('fm:window-views:updated',()=>{if(state.open){syncContactViews();contactTrays?.refresh();}});
   const contactAgentOffered=()=>window.Portal?.can?.('apps.assistant')!==false&&typeof window.PlatformAssistant?.mountSurface==='function';
-  const contactAgentShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','agent',false)===true;
+  const contactAgentShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','agent',true)!==false;
   const contactAgentAvailable=()=>contactAgentOffered()&&contactAgentShown();
   const contactNotesOffered=()=>window.Portal?.can?.('channels.project_notes')!==false&&typeof window.Portal?.ProjectNotes?.mount==='function'&&!!window.ChannelsAPI;
   const contactNotesShown=()=>window.FirstMateWindowViewEditor?.headerShown?.('contact','notes',true)!==false;
