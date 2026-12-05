@@ -37,3 +37,21 @@ test('opening a contact or project restores its minimized window', () => {
   assert.match(windows, /const shouldFocus = [^;]*existing\.controller\?\.state\?\.mode === 'minimized';/);
   assert.match(windows, /if \(shouldFocus\) \{ existing\.controller\?\.restore\(\);/);
 });
+
+// GP-556: the profile photo editor is a cropper: the picture pans and zooms (slider, wheel, pinch) under a fixed round frame
+// with the outside dimmed, a new upload opens it first, Escape is caught before the modal stack closes the contact window,
+// and Apply uploads the framed square through the ordinary profile upload.
+test('the profile photo opens in a pan and zoom cropper before it uploads', () => {
+  const cropper = source.slice(source.indexOf('async function openPhotoCropper('), source.indexOf('function orgLabel()'));
+  assert.match(cropper, /addEventListener\('pointermove'/);
+  assert.match(cropper, /addEventListener\('wheel',[^\n]*\{passive:false\}\)/);
+  assert.match(cropper, /pointers\.size>1/, 'two pointers pinch');
+  assert.match(cropper, /ctx\.fill\('evenodd'\)/, 'the area outside the frame is dimmed');
+  assert.match(cropper, /window\.addEventListener\('keydown',onKey,true\)/);
+  assert.match(cropper, /event\.key!=='Escape'[^\n]*stopImmediatePropagation/);
+  assert.match(cropper, /uploadContactFiles\(\[new File\(\[photo\],'profile-photo\.jpg'[^\n]*\],true\)/);
+  assert.match(source, /\.fm-contact-crop-stage canvas\{[^}]*touch-action:none/);
+  const render = source.slice(source.indexOf('function renderProfile()'), source.indexOf('function markWaiting('));
+  assert.match(render, /#fmContactPhotoUpload'\)\?\.addEventListener\('change',[^\n]*openPhotoCropper\(file/);
+  assert.doesNotMatch(render, /uploadContactFiles\(event\.target\.files,true\)/);
+});
