@@ -1,0 +1,55 @@
+/* public/libraries/list-actions/list-actions.css
+ * The action button, its dropdown, the bulk bar's own pieces and the menu editor (docs/architecture/list-actions.md).
+ * The dropdown is drawn like the CRM's popovers. A surface that has its own button look passes `className`.
+ */
+.fla-btn{height:34px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer;font:inherit;font-weight:700;font-size:13px;color:#344054;white-space:nowrap}
+.fla-btn:hover{background:#f2f4f7}
+.fla-btn:disabled{opacity:.55;cursor:default}
+.fla-btn.fla-small{height:28px;padding:0 9px;font-size:12px}
+.fla-icon-only{padding:0 7px;gap:4px}
+.fla-caret{font-size:9px;opacity:.7}
+[data-fla-button][aria-busy="true"]{opacity:.6;pointer-events:none}
+
+.fla-pop{position:fixed;z-index:2147483400;box-sizing:border-box;max-width:calc(100vw - 16px);max-height:min(520px,calc(100vh - 16px));overflow:auto;background:#fff;border:1px solid #d0d5dd;border-radius:12px;box-shadow:0 16px 40px rgba(16,24,40,.18);padding:8px;font-size:13px;color:#344054;text-align:left}
+.fla-pop:focus{outline:none}
+.fla-pop h5{margin:6px 8px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#667085;font-weight:700}
+.fla-pop-head{margin:4px 8px 2px;font-weight:700;color:#101828}
+.fla-item{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 8px;border:0;border-radius:7px;background:none;text-align:left;cursor:pointer;color:#344054;font:inherit}
+.fla-item>i:first-child{width:16px;text-align:center;color:#667085;flex:none}
+.fla-item:hover:not(:disabled),.fla-item:focus-visible{background:#f2f4f7;outline:none}
+.fla-item:disabled{cursor:default;color:#98a2b3}
+.fla-item:disabled>i:first-child{color:#d0d5dd}
+.fla-item-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fla-item-note{flex:none;font-size:11px;color:#98a2b3}
+.fla-more,.fla-edit{color:#667085;font-size:12px}
+.fla-more{margin-top:4px;border-top:1px solid #eaecf0;border-radius:0 0 7px 7px;padding-top:7px}
+.fla-more-caret{font-size:9px;color:#98a2b3}
+.fla-more-body[hidden]{display:none}
+.fla-empty{margin:6px 8px;color:#667085}
+.fla-row{display:flex;gap:6px;align-items:center;padding:4px}
+.fla-row>label{flex:none;width:72px;color:#667085;font-size:12px}
+.fla-pop input[type=text],.fla-pop input[type=date],.fla-pop select,.fla-pop textarea{flex:1;min-width:0;width:100%;height:32px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:8px;padding:0 9px;font:inherit;background:#fff;color:#101828}
+.fla-pop textarea{height:auto;min-height:64px;padding:8px 9px;resize:vertical}
+.fla-foot{display:flex;justify-content:flex-end;gap:6px;padding:8px 4px 2px;border-top:1px solid #eaecf0;margin-top:6px}
+.fla-note{margin:2px 8px 6px;color:#667085;font-size:12px}
+.fla-primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:var(--on-primary,#fff)}
+.fla-primary:hover{background:var(--primary,#2563eb);filter:brightness(.95)}
+.fla-bar-count{font-weight:700;margin-right:4px;white-space:nowrap}
+.fla-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483401;background:#101828;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px}
+
+/* The menu editor: a list of the menu's actions that can be moved, sent behind More or hidden. */
+.fla-editor{container-type:inline-size}
+.fla-editor-scope{display:flex;gap:4px;padding:2px 4px 6px;flex-wrap:wrap}
+.fla-editor-scope button{height:26px;padding:0 9px;border:1px solid #d0d5dd;border-radius:99px;background:#fff;cursor:pointer;font:inherit;font-size:12px;color:#475467}
+.fla-editor-scope button[aria-pressed="true"]{background:#101828;border-color:#101828;color:#fff}
+.fla-editor-row{display:flex;align-items:center;gap:6px;min-height:34px;padding:2px 4px;border-radius:7px}
+.fla-editor-row:hover{background:#f9fafb}
+.fla-editor-row>i{width:16px;text-align:center;color:#667085;flex:none}
+.fla-editor-row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fla-editor-row.is-hidden>span,.fla-editor-row.is-hidden>i{color:#98a2b3;text-decoration:line-through}
+.fla-editor-row button{width:26px;height:26px;border:0;border-radius:6px;background:none;cursor:pointer;color:#667085;flex:none}
+.fla-editor-row button:hover:not(:disabled){background:#eaecf0;color:#101828}
+.fla-editor-row button:disabled{opacity:.35;cursor:default}
+.fla-editor-row button[aria-pressed="true"]{color:var(--primary,#2563eb)}
+.fla-editor-tag{flex:none !important;font-size:11px;color:#98a2b3}
+@container (max-width: 300px){.fla-editor-tag{display:none}}
