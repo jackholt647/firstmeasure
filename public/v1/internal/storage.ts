@@ -9,7 +9,7 @@ import {
   bootstrapPostgresApplicationUser,
   isFirstMeasurePostgresEnabled,
   queryPostgres,
-  withPostgresClient
+  withPostgresClient, withPostgresDirectClient
 } from "../src/database/postgres.js";
 
 export type JsonObject = Record<string, unknown>;
@@ -323,7 +323,7 @@ async function ensurePostgresUserIndex() {
 
 async function initializePostgresUserIndex() {
   await bootstrapPostgresApplicationUser();
-  await withPostgresClient(async (client) => {
+  await withPostgresDirectClient(async (client) => {
     await client.query("SELECT pg_advisory_lock(hashtext($1))", ["firstmeasure-internal-users-v1"]);
     try {
       await client.query(`
