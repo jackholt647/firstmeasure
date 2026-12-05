@@ -290,9 +290,20 @@ export async function listOrganizationInvoices(orgId: string, filters: JsonObjec
   ]);
   const obligationById = obligationViewsById(obligationDocuments);
   const projectFilter = cleanText(filters.project_id);
+  // Batch invoicing (docs/architecture/batch-invoicing.md): find invoices again by their batch, who made them and when.
+  // created_from / created_to are dates or times, inclusive; a date-only created_to covers the whole day (UTC).
+  const batchFilter = cleanText(filters.batch_id);
+  const createdByFilter = cleanText(filters.created_by);
+  const createdFrom = cleanText(filters.created_from);
+  const createdToValue = cleanText(filters.created_to);
+  const createdTo = /^\d{4}-\d{2}-\d{2}$/.test(createdToValue) ? `${createdToValue}T23:59:59.999Z` : createdToValue;
   const statusFilter = new Set(cleanText(filters.status).split(",").map((value) => value.trim()).filter(Boolean));
   const invoices = invoiceDocuments.map(documentView)
     .filter((invoice) => !projectFilter || cleanText(invoice.project_id) === projectFilter)
+    .filter((invoice) => !batchFilter || cleanText(asObject(invoice.batch).id) === batchFilter)
+    .filter((invoice) => !createdByFilter || cleanText(invoice.created_by_user_id) === createdByFilter)
+    .filter((invoice) => !createdFrom || cleanText(invoice.created_at) >= createdFrom)
+    .filter((invoice) => !createdTo || cleanText(invoice.created_at) <= createdTo)
     .map((invoice) => {
       const linked = asArray(invoice.obligation_ids).map(cleanText)
         .map((id) => obligationById.get(id))
@@ -344,6 +355,8 @@ export async function listUninvoicedObligations(orgId: string) {
       project_id: projectId,
       project_title: cleanText(project.title) || "Project",
       project_address: cleanText(project.address),
+      branch_id: cleanText(project.branch_id) || "default",
+      stage: cleanText(project.stage_label || project.stage),
       customer: customerFromProject(asObject(project)),
       obligations: [] as JsonObject[],
       uninvoiced_cents: 0,
@@ -387,7 +400,12 @@ export async function quickInvoiceCandidates(orgId: string, projectId: string) {
   return asArray(group?.obligations).map(asObject);
 }
 
-export async function createInvoice(orgId: string, projectId: string, input: JsonObject, ctx: PlatformAuthContext): Promise<JsonObject> {
+/**
+ * `options.id` fixes the invoice's id (batch invoicing, docs/architecture/batch-invoicing.md): the write is then
+ * create-only, so a second create under the same id fails with `document_exists` instead of billing twice.
+ * `options.batch` is kept on the invoice so its batch can be found again.
+ */
+export async function createInvoice(orgId: string, projectId: string, input: JsonObject, ctx: PlatformAuthContext, options: { id?: string; batch?: JsonObject } = {}): Promise<JsonObject> {
   const projectDocument = await readDocument(orgId, "projects", projectId).catch(() => null);
   if (!projectDocument) throw notFound("project_not_found", "Project was not found.");
   const project = asObject(asObject(projectDocument).data);
@@ -414,7 +432,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   const now = nowIso();
   const issueDate = isoDate(input.issue_date, now.slice(0, 10));
   const requestedDueDate = isoDate(input.due_date, "");
-  const id = generatedId();
+  const id = cleanText(options.id) || generatedId();
   const customer = customerFromProject(project);
   const obligationById = new Map(obligations.map((obligation) => [cleanText(obligation.id), obligation]));
   const paymentLine = (obligation: JsonObject) => {
@@ -493,6 +511,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
       : obligations.length > 0 && supplementalReceivableCents === 0 && obligations.every((obligation) => deriveObligationStatus(obligation) === "paid"),
     notes: cleanText(input.notes),
     email_deliveries: [],
+    ...(options.batch ? { batch: options.batch } : {}),
     created_by_user_id: ctx.userId,
     updated_by_user_id: ctx.userId,
     created_at: now,
@@ -502,7 +521,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
     id,
     data,
     metadata: { kind: "payment_invoice", project_id: projectId, status: "draft", invoice_number: data.invoice_number }
-  }, { replace: true });
+  }, { replace: true, ...(options.id ? { createOnly: true } : {}) });
   await recordPaymentEvent(orgId, "invoice.created", { project_id: projectId, invoice_id: id, amount_cents: totalCents }, ctx);
   await emitWorkEvent({
     organization_id: orgId,

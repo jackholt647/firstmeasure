@@ -1663,7 +1663,12 @@
       "format": "icu"
     },
     "m_6d3d932a0459b4": "To Do",
-    "m_3fe33cd11f8a29": "History"
+    "m_3fe33cd11f8a29": "History",
+    "m_fc289e92b6825b": "Drag to move · scroll or pinch to zoom",
+    "m_204b90c01248fc": "Photo crop area. Drag or use the arrow keys to move the photo, scroll or pinch to zoom.",
+    "m_acf282d479dddf": "Zoom out",
+    "m_a593d968057ce9": "Zoom in",
+    "m_f87546db2da642": "Crop profile photo"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -4193,7 +4198,14 @@
     "m_0521b08dbbdbae": "Money out",
     "m_da1f869d4dcc48": "Bills, material orders and payroll in this period: what was paid, and what is still to pay on its due date, delivery date or pay date.",
     "m_d15ad9c2396f7c": "Was due",
-    "m_46cb9f97edfd48": "Expected"
+    "m_46cb9f97edfd48": "Expected",
+    "m_27136d1254783a": "Open project",
+    "m_c5f8fe917b2dd4": {
+      "message": "Open {v17}",
+      "format": "icu"
+    },
+    "m_e17f9eaa3f43a2": "Current",
+    "m_99d8423a305b83": "Based on "
   },
   "firstmate-apps-manifest": {
     "m_1a8d3340c06415": "My Projects",
@@ -4842,7 +4854,44 @@
     "m_6c304f124c6ef5": "Record payment",
     "m_2440c46d7ac5f3": "PDF",
     "m_ce16922c5208b8": "Void",
-    "m_27136d1254783a": "Open project"
+    "m_27136d1254783a": "Open project",
+    "m_2616a8eb59be62": "Try again shortly.",
+    "m_e14b87f6628bd9": "Batch invoice",
+    "m_f3d6c80586fb77": "{min} – {max}",
+    "m_f19263dfa958cf": "{min} or more",
+    "m_ecaa247bc1da04": "Up to {max}",
+    "m_40b3ea34b6bca7": "Invoice {name}",
+    "m_d6a7bdb7210f91": "+{count}",
+    "m_73a6c184ac8cef": "Due {date}",
+    "m_e572982ff8aac3": "{count, plural, one {# day late} other {# days late}}",
+    "m_4d86c37b316a24": "{count, plural, one {# invoice} other {# invoices}}",
+    "m_4ed6b0f736971a": "{count} of {total} selected",
+    "m_0b9b4c9163fe0f": "{count, plural, one {# checked row is hidden by filters} other {# checked rows are hidden by filters}}",
+    "m_d4def22819afc4": "{count, plural, =0 {Review} one {Review # invoice} other {Review # invoices}}",
+    "m_f0cee77d806777": "{count, plural, one {Due # day after issue} other {Due # days after issue}}",
+    "m_dbb33abf086800": "{amount} invoiced",
+    "m_3540b065e956d7": "{count, plural, one {# needs attention} other {# need attention}}",
+    "m_83e229ea69f9ed": "{count, plural, one {Skip it} other {Skip these #}}",
+    "m_2dab6d5d5e5f84": "Already invoiced today ({number})",
+    "m_6ef3f50dd852e4": "Ready · {count}",
+    "m_fe26219b2292f8": "Emails {email}",
+    "m_7afd08f0480ba7": "{count, plural, one {Send # invoice · {amount}} other {Send # invoices · {amount}}}",
+    "m_29608519896974": "{count, plural, one {Create # invoice · {amount}} other {Create # invoices · {amount}}}",
+    "m_282a447c325317": "{count, plural, one {Fix or skip the row above to send} other {Fix or skip the # rows above to send}}",
+    "m_a50a8eecb4f126": "Sending {done} of {total}…",
+    "m_d069ee242ebaea": "{count, plural, one {# invoice sent} other {# invoices sent}}",
+    "m_12f3a4cfd35b38": "{count, plural, one {# invoice created} other {# invoices created}}",
+    "m_938634ab28a1c2": "{ok} done · {failed} didn’t go out",
+    "m_2db08f8bdaafbc": "{count, plural, one {The invoice didn’t go out} other {None of the # invoices went out}}",
+    "m_fbc96880ed66bc": "Stopped · {ok} done, {left} not sent",
+    "m_295a8a4b90a658": "Emailed to {email}",
+    "m_350f6af870535f": "Already emailed to {email}",
+    "m_f42eb5d32caa43": "{count, plural, one {Retry #} other {Retry #}}",
+    "m_6bc494c0873f31": "{count, plural, one {# invoice} other {# invoices}} · {amount}",
+    "m_b16bfc0460b797": "{count} emailed",
+    "m_0cf97b79fe93ff": "by {name}",
+    "m_482f64a1a3ed5e": "{count} projects are ready to bill · {amount}",
+    "m_b64c93956d43c8": "{count} invoices · {amount}"
   },
   "materials": {
     "m_c44abe253b114a": "Shingles",
@@ -7470,6 +7519,10 @@
     "slot_gallery_upload": "Upload",
     "m_b5dd71a2253a52": {
       "message": "Open project: {v3}",
+      "format": "icu"
+    },
+    "m_9d9046b4248149": {
+      "message": "Remove {v0}",
       "format": "icu"
     }
   },
@@ -21060,7 +21113,7 @@
     "department_requirement": "Staffing departments must also be selected for this appointment.",
     "appointment_booking_pending": "This booking is still being saved. Refresh the calendar before trying again.",
     "not_project_conversation": "Only project conversations can be transferred.",
-    "agent_busy": "Wait for the current agent action to finish before transferring.",
+    "agent_busy": "Wait for the current agent action to finish before moving the conversation.",
     "agent_disabled": "The assistant is turned off for this company.",
     "invalid_channel_recap": "Automatic recaps are only available in channel assistant conversations.",
     "channel_context_requires_user": "Open this channel conversation while signed in.",
@@ -22268,7 +22321,24 @@
     "feedback_user": "A signed-in user is required to work with Feedback.",
     "suite_copy": "The launch was removed while it was being copied.",
     "stats_offset_invalid": "previous_period needs a period (not all_time).",
-    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100."
+    "stats_percentile_invalid": "agg 'percentile' needs percentile between 0 and 100.",
+    "conversation_place_invalid": "Choose portal, a project (project_id) or a contact (contact_id).",
+    "conversation_not_yours": "Only your own conversations can move.",
+    "conversation_not_movable": "This conversation belongs to its workspace and stays there.",
+    "message_empty": "A comment needs text, a GIF or an attachment.",
+    "document_busy": "This document is being prepared. Try again in a moment.",
+    "document_lock_lost": "This document took too long to prepare and was released. Try again.",
+    "batch_invoice_mismatch": "This batch invoice belongs to another project.",
+    "batch_invoice_void": "This batch's invoice for the project was voided. Start a new batch to bill it again.",
+    "invalid_schedule_range": "from and until must be dates, with until after from.",
+    "project_card_copy": "This copy of the project is a list card and cannot be saved. Read the project and save that.",
+    "overview_layout_person": "An overview layout belongs to a person; ask as them.",
+    "collection_not_listed": "This collection has no paged list.",
+    "suite_not_copy": "This launch is not a copy of a master.",
+    "suite_copy_not_running": "This copy is not running.",
+    "suite_copy_not_stopped": "Only a stopped copy is resumed.",
+    "stats_order_by_invalid": "order_by orders groups: give group_by and no time bucket.",
+    "stats_rollup_invalid": "rollup is avg, sum, min, max, median or count."
   },
   "notifications": {
     "document_greeting": {
@@ -24371,5 +24441,254 @@
       "format": "icu"
     },
     "m_6e4c87d6b652fd": "Esc"
+  },
+  "invoices-batch": {
+    "title": "Batch invoice",
+    "step_choose": "Choose",
+    "step_review": "Review",
+    "step_send": "Send",
+    "close": "Close",
+    "past_batches": "Past batches",
+    "loading": "Finding what is ready to bill…",
+    "load_failed": "What is ready to bill could not load.",
+    "try_again": "Try again",
+    "empty_title": "Nothing to invoice",
+    "empty_body": "Every payment from a signed payment schedule already has an invoice.",
+    "search": "Search customers, projects, addresses",
+    "filter_all": "All",
+    "filter_due": "Due now",
+    "filter_overdue": "Overdue",
+    "filter_later": "Not due yet",
+    "filter_branch": "Branch",
+    "filter_branch_all": "All branches",
+    "filter_stage": "Stage",
+    "filter_stage_all": "All stages",
+    "filter_amount": "Amount",
+    "filter_amount_min": "At least",
+    "filter_amount_max": "At most",
+    "filter_amount_clear": "Clear",
+    "filter_amount_range": {
+      "message": "{min} – {max}",
+      "format": "icu"
+    },
+    "filter_amount_from": {
+      "message": "{min} or more",
+      "format": "icu"
+    },
+    "filter_amount_to": {
+      "message": "Up to {max}",
+      "format": "icu"
+    },
+    "filters_clear": "Clear filters",
+    "col_customer": "Customer · project",
+    "col_due": "What’s due",
+    "col_when": "Due",
+    "col_amount": "Amount",
+    "col_send": "Email",
+    "select_all": "Select every row shown",
+    "select_row": {
+      "message": "Invoice {name}",
+      "format": "icu"
+    },
+    "open_row": "Choose payments and sending",
+    "more_payments": {
+      "message": "+{count}",
+      "format": "icu"
+    },
+    "nothing_chosen": "No payments chosen",
+    "due_on": {
+      "message": "Due {date}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# day late} other {# days late}}",
+      "format": "icu"
+    },
+    "due_today": "Due today",
+    "not_due": "Later",
+    "no_date": "On a milestone",
+    "email_off": "Not emailed",
+    "no_email": "No email",
+    "invoiced_today": "Invoiced today",
+    "status_due": "Due",
+    "status_overdue": "Overdue",
+    "status_partially_paid": "Partly paid",
+    "status_scheduled": "Scheduled",
+    "detail_payments": "Payments to bill",
+    "detail_send": "Sending",
+    "detail_email": "Email this invoice",
+    "detail_to": "To",
+    "detail_portal": "Include the customer portal link to pay",
+    "detail_message": "Message",
+    "detail_message_same": "Same as the rest of the batch",
+    "detail_message_own": "Write one for this customer",
+    "detail_message_placeholder": "Only this customer gets this message.",
+    "no_rows_shown": "No rows match these filters.",
+    "selected": {
+      "message": "{count, plural, one {# invoice} other {# invoices}}",
+      "format": "icu"
+    },
+    "selected_of": {
+      "message": "{count} of {total} selected",
+      "format": "icu"
+    },
+    "hidden_selected": {
+      "message": "{count, plural, one {# checked row is hidden by filters} other {# checked rows are hidden by filters}}",
+      "format": "icu"
+    },
+    "review_button": {
+      "message": "{count, plural, =0 {Review} one {Review # invoice} other {Review # invoices}}",
+      "format": "icu"
+    },
+    "back": "Back",
+    "total_invoices": "Invoices",
+    "total_amount": "Total",
+    "total_emailed": "Emailed",
+    "total_attention": "Need attention",
+    "terms_receipt": "Due on receipt",
+    "terms_days": {
+      "message": "{count, plural, one {Due # day after issue} other {Due # days after issue}}",
+      "format": "icu"
+    },
+    "no_online_title": "Customers can’t pay online yet",
+    "no_online_body": "These invoices go out without a Pay button. Set up payments to add one.",
+    "set_up_payments": "Set up payments",
+    "message_label": "Message to every customer",
+    "message_hint": "Added to each invoice email, above the invoice. A customer with their own message gets that instead.",
+    "message_default": "Leave empty to say: Your invoice [number] for [amount] is attached.",
+    "sent_total": {
+      "message": "{amount} invoiced",
+      "format": "icu"
+    },
+    "retry_hint": "Retry sends only the rows that didn’t go out. Nothing is billed or emailed twice.",
+    "portal_all": "Include the customer portal link to pay",
+    "attention_title": {
+      "message": "{count, plural, one {# needs attention} other {# need attention}}",
+      "format": "icu"
+    },
+    "skip_all": {
+      "message": "{count, plural, one {Skip it} other {Skip these #}}",
+      "format": "icu"
+    },
+    "problem_no_email": "No email address",
+    "problem_bad_email": "That email address doesn’t look right",
+    "problem_nothing": "No payments chosen",
+    "problem_today": {
+      "message": "Already invoiced today ({number})",
+      "format": "icu"
+    },
+    "fix_email_placeholder": "customer@email.com",
+    "fix_email_save": "Use this address",
+    "fix_no_email": "Create without emailing",
+    "fix_choose": "Choose payments",
+    "fix_keep": "Invoice anyway",
+    "fix_skip": "Skip",
+    "ready_title": {
+      "message": "Ready · {count}",
+      "format": "icu"
+    },
+    "will_email": {
+      "message": "Emails {email}",
+      "format": "icu"
+    },
+    "will_create": "Created, not emailed",
+    "send_button": {
+      "message": "{count, plural, one {Send # invoice · {amount}} other {Send # invoices · {amount}}}",
+      "format": "icu"
+    },
+    "create_button": {
+      "message": "{count, plural, one {Create # invoice · {amount}} other {Create # invoices · {amount}}}",
+      "format": "icu"
+    },
+    "fix_first": {
+      "message": "{count, plural, one {Fix or skip the row above to send} other {Fix or skip the # rows above to send}}",
+      "format": "icu"
+    },
+    "nothing_to_send": "Nothing to send: every row was skipped.",
+    "sending": {
+      "message": "Sending {done} of {total}…",
+      "format": "icu"
+    },
+    "sent_all": {
+      "message": "{count, plural, one {# invoice sent} other {# invoices sent}}",
+      "format": "icu"
+    },
+    "sent_all_created": {
+      "message": "{count, plural, one {# invoice created} other {# invoices created}}",
+      "format": "icu"
+    },
+    "sent_some": {
+      "message": "{ok} done · {failed} didn’t go out",
+      "format": "icu"
+    },
+    "sent_none": {
+      "message": "{count, plural, one {The invoice didn’t go out} other {None of the # invoices went out}}",
+      "format": "icu"
+    },
+    "stopped": {
+      "message": "Stopped · {ok} done, {left} not sent",
+      "format": "icu"
+    },
+    "stopped_hint": "Rows not sent are still in Needs invoicing.",
+    "row_queued": "Waiting",
+    "row_working": "Sending…",
+    "row_sent": {
+      "message": "Emailed to {email}",
+      "format": "icu"
+    },
+    "row_already": {
+      "message": "Already emailed to {email}",
+      "format": "icu"
+    },
+    "row_created": "Created, not emailed",
+    "row_partial": "Invoice made, email didn’t go",
+    "row_failed": "Didn’t go out",
+    "retry": {
+      "message": "{count, plural, one {Retry #} other {Retry #}}",
+      "format": "icu"
+    },
+    "see_invoices": "See these invoices",
+    "done": "Done",
+    "stop_title": "Stop sending?",
+    "stop_body": "Invoices already started will finish. The rest won’t be sent and stay in Needs invoicing.",
+    "stop_keep": "Keep sending",
+    "stop_confirm": "Stop",
+    "leave_title": "Leave this batch?",
+    "leave_body": "Nothing has been sent. Your choices will be lost.",
+    "leave_keep": "Stay",
+    "leave_confirm": "Leave",
+    "past_title": "Past batches",
+    "past_empty": "No batches yet. Batches you send show up here.",
+    "past_row": {
+      "message": "{count, plural, one {# invoice} other {# invoices}} · {amount}",
+      "format": "icu"
+    },
+    "past_emailed": {
+      "message": "{count} emailed",
+      "format": "icu"
+    },
+    "past_by": {
+      "message": "by {name}",
+      "format": "icu"
+    },
+    "error_generic": "Something went wrong. Try again.",
+    "error_offline": "No connection. Try again when you are back online.",
+    "keys_hint": "↑↓ move · Space check · → open · Ctrl+Enter next",
+    "header_button": "Batch invoice",
+    "needs_title": {
+      "message": "{count} projects are ready to bill · {amount}",
+      "format": "icu"
+    },
+    "needs_body": "Check the ones to invoice, review, and send them in one go.",
+    "needs_button": "Invoice them together",
+    "list_batch": "Batch",
+    "list_batch_count": {
+      "message": "{count} invoices · {amount}",
+      "format": "icu"
+    },
+    "list_batch_clear": "Show all invoices"
+  },
+  "project-overview": {
+    "m_48e068bcfcdee1": "&nbsp;"
   }
 }

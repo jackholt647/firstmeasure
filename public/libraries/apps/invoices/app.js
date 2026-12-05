@@ -16,6 +16,25 @@
   // Generate Invoice's player (GP-531), loaded on first use.
   const AGENTIC_SRC = '../../flows/agentic.js?v=20261205-gp531';
   let agenticLoading = null;
+  // Batch invoicing (docs/architecture/batch-invoicing.md), loaded on first use.
+  const BATCH_SRC = './batch.js?v=20261204-batch1';
+  let batchLoading = null;
+  function ensureBatchLibrary(){
+    if (window.FirstMateInvoiceBatch?.open) return Promise.resolve(true);
+    batchLoading ||= new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = SCRIPT_URL ? new URL(BATCH_SRC, SCRIPT_URL).href : '/libraries/apps/invoices/batch.js?v=20261204-batch1';
+      script.onload = () => resolve(!!window.FirstMateInvoiceBatch?.open);
+      script.onerror = () => { batchLoading = null; resolve(false); };
+      document.head.appendChild(script);
+    });
+    return batchLoading;
+  }
+  // The batch words this file draws itself (the rest are in batch.js), namespace `invoices-batch`.
+  const BT = (key, fallback, values) => {
+    try { const text = globalThis.PlatformLanguage?.text?.('invoices-batch', key, fallback, values || {}); if (text != null) return String(text); } catch (_) { /* English */ }
+    return String(fallback).replace(/\{(\w+)\}/g, (_, name) => values?.[name] ?? '');
+  };
   function ensureViewerLibrary(){
     if (window.FMDocViewer?.open) return Promise.resolve(true);
     if (viewerLoading) return viewerLoading;
@@ -234,6 +253,22 @@
       .inv-pick em{flex:0 0 auto;color:#067647;font-size:12px;font-style:normal;font-weight:900}
       .inv-pick>i{flex:0 0 auto;color:#98a2b3;font-size:12px}
       .inv-pick-note{margin:0;color:#667085;font-size:12px;font-weight:700;text-align:center;padding:14px 0}
+      .inv-batchbar{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:12px 14px;border:1px solid rgba(var(--primary-rgb,217,48,37),.25);border-radius:13px;background:rgba(var(--primary-rgb,217,48,37),.05)}
+      .inv-batchbar>i{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:rgba(var(--primary-rgb,217,48,37),.12);color:var(--primary-readable,var(--primary,#d93025))}
+      .inv-batchbar div{flex:1;min-width:0}
+      .inv-batchbar strong{display:block;font-size:13.5px}
+      .inv-batchbar span{display:block;margin-top:2px;color:#475467;font-size:12px;font-weight:700}
+      .inv-batch-filter{flex:0 0 auto;display:flex;align-items:center;gap:10px;margin:14px 22px 0;padding:9px 10px 9px 14px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;font-size:12.5px;font-weight:800;color:#344054}
+      .inv-batch-filter>i{color:var(--primary-readable,var(--primary,#d93025))}
+      .inv-batch-filter span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .inv-batch-filter span small{color:#667085;font-size:inherit;font-weight:700}
+      @media(max-width:820px){
+        .inv-batchbar{flex-wrap:wrap}
+        .inv-batchbar .inv-btn{width:100%}
+        .inv-batch-filter{margin:10px 12px 0}
+        .inv-actions .inv-batch{width:40px;height:40px;padding:0;border-radius:12px;font-size:15px}
+        .inv-actions .inv-batch .btn-label{display:none}
+      }
     `);
   }
 
@@ -263,7 +298,10 @@
       active:false,
       paymentsReadiness:null,
       projects:null,
-      openInvoiceId:atHome(route) ? clean(route.invoice) : ''
+      openInvoiceId:atHome(route) ? clean(route.invoice) : '',
+      // The batch the list is filtered to (route invoicesBatch), and the batch sheet when it is open.
+      batchFilter:atHome(route) ? clean(route.invoicesBatch) : '',
+      batchSheet:null
     };
     let shade = null;
     // The invoice open in the document viewer (GP-69), with the id it shows.
@@ -271,11 +309,12 @@
     let viewerInvoiceId = '';
 
     const api = () => window.PaymentsAPI;
+    try { globalThis.PlatformLanguage?.ensure?.(['invoices-batch']); } catch (_) { /* English */ }
 
     function routePatch(patch, history = 'replace'){
       if (Portal.navigation?.applying) return;
       Portal.navigation?.[history === 'push' ? 'push' : 'replace']?.({ ...routeHome, ...patch }, {
-        source:'invoices-tab', ownedKeys:['invoicesView', 'invoicesStatus', 'invoice']
+        source:'invoices-tab', ownedKeys:['invoicesView', 'invoicesStatus', 'invoice', 'invoicesBatch']
       });
     }
 
@@ -471,6 +510,55 @@
       if (!window.matchMedia?.('(pointer: coarse)')?.matches) search.focus();
     }
 
+    /* ---------- batch invoicing (docs/architecture/batch-invoicing.md) ---------- */
+
+    // The sheet fills this app's panel and reads the server through PaymentsAPI; nothing here sends anything itself.
+    async function openBatch(options = {}){
+      if (!canCreateInvoices() || state.batchSheet?.isOpen?.()) return;
+      closeModal();
+      state.batchSheet = { isOpen:() => true, close(){} };
+      if (!(await ensureBatchLibrary()) || state.destroyed) {
+        state.batchSheet = null;
+        showToast((globalThis.PlatformLanguage?.text("invoices","m_a8f5c20e1ab081","That did not work") ?? "That did not work"), 'Try again shortly.', false);
+        return;
+      }
+      state.batchSheet = window.FirstMateInvoiceBatch.open({
+        orgId:state.orgId,
+        host:root,
+        view:options.view,
+        preselect:options.preselect,
+        api:{
+          candidates:(orgId) => api().invoices.batchCandidates(orgId),
+          sendItem:(orgId, batchId, body) => api().invoices.batchItem(orgId, batchId, body),
+          batches:(orgId) => api().invoices.batches(orgId)
+        },
+        canSetUpPayments:canSetUpPayments(),
+        startPaymentsSetup:() => startPaymentsSetup(),
+        onSent:() => { window.dispatchEvent(new CustomEvent('fm:money:updated', { detail:{ source:'invoice-batch' } })); },
+        onShowBatch:(batchId) => showBatch(batchId),
+        onClose:(result) => {
+          state.batchSheet = null;
+          if (result?.started && !state.destroyed) load({ silent:true });
+        }
+      });
+    }
+    function showBatch(batchId){
+      state.batchFilter = clean(batchId);
+      state.statusFilter = '';
+      if (state.view === 'needs_invoicing') state.view = 'outstanding';
+      routePatch({ invoicesView:state.view, invoicesStatus:null, invoicesBatch:state.batchFilter || null }, 'push');
+      load({ silent:true }).then(() => render());
+      render();
+    }
+    function batchFilterHtml(){
+      if (!state.batchFilter) return '';
+      const rows = state.invoices.filter((invoice) => clean(object(invoice.batch).id) === state.batchFilter);
+      const first = rows.map((invoice) => clean(invoice.created_at)).filter(Boolean).sort()[0];
+      const when = first ? new Date(first).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }) : '';
+      const total = rows.filter((invoice) => clean(invoice.status) !== 'void').reduce((sum, invoice) => sum + (Number(invoice.total_cents) || 0), 0);
+      return `<div class="inv-batch-filter" role="status" data-inv-batch-filter><i class="fas fa-layer-group" aria-hidden="true"></i><span>${esc(BT('list_batch', 'Batch'))}${when ? ` · ${esc(when)}` : ''} <small>· ${esc(BT('list_batch_count', '{count} invoices · {amount}', { count:rows.length, amount:money(total) }))}</small></span><button type="button" class="inv-btn subtle" data-inv-batches>${esc(BT('past_batches', 'Past batches'))}</button><button type="button" class="inv-btn" data-inv-batch-clear aria-label="${esc(BT('list_batch_clear', 'Show all invoices'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
+    }
+
     /* ---------- header + summary ---------- */
 
     function summaryCardsHtml(){
@@ -537,6 +625,8 @@
     }
 
     function visibleInvoices(){
+      // A batch shows all of its invoices, whatever their status.
+      if (state.batchFilter) return state.invoices.filter((invoice) => clean(object(invoice.batch).id) === state.batchFilter);
       if (state.view === 'history') {
         return state.invoices.filter((invoice) => ['paid', 'void'].includes(clean(invoice.status)));
       }
@@ -551,7 +641,11 @@
       if (!state.uninvoiced.length) {
         return `<div class="inv-empty"><i class="fas fa-circle-check"></i><strong>${(globalThis.PlatformLanguage?.htmlText("invoices","m_a3887b226f7a26","Everything is invoiced") ?? "Everything is invoiced")}</strong><div>${(globalThis.PlatformLanguage?.htmlText("invoices","m_aa808e0784bc06","Payments from signed proposal schedules that have not been invoiced yet will show up here.") ?? "Payments from signed proposal schedules that have not been invoiced yet will show up here.")}</div></div>`;
       }
-      return `<div class="inv-groups">${state.uninvoiced.map((group) => {
+      const readyGroups = state.uninvoiced.filter((group) => (Number(group.ready_cents) || 0) > 0);
+      const batchBar = canCreateInvoices() && readyGroups.length > 1
+        ? `<div class="inv-batchbar" data-inv-group="__batch"><i class="fas fa-layer-group" aria-hidden="true"></i><div><strong>${esc(BT('needs_title', '{count} projects are ready to bill · {amount}', { count:readyGroups.length, amount:money(readyCents()) }))}</strong><span>${esc(BT('needs_body', 'Check the ones to invoice, review, and send them in one go.'))}</span></div><button type="button" class="inv-btn primary" data-inv-batch><i class="fas fa-paper-plane" aria-hidden="true"></i>${esc(BT('needs_button', 'Invoice them together'))}</button></div>`
+        : '';
+      return `${batchBar}<div class="inv-groups">${state.uninvoiced.map((group) => {
         const customer = object(group.customer);
         const obligations = array(group.obligations);
         const ready = Number(group.ready_cents) || 0;
@@ -903,6 +997,11 @@
 
     function render(){
       if (state.destroyed) return;
+      // The batch sheet lives in this app's root over the list: a redraw keeps it.
+      const sheetEl = root.querySelector(':scope > .ib-sheet');
+      try { drawShell(); } finally { if (sheetEl && sheetEl.parentNode !== root) root.appendChild(sheetEl); }
+    }
+    function drawShell(){
       if (state.loading && !state.invoices.length) {
         root.innerHTML = `<div class="inv-shell"><div class="inv-state"><i class="fas fa-circle-notch fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("invoices","m_6a61f184648ac2"," Loading invoices...") ?? " Loading invoices...")}</div></div>`;
         return;
@@ -928,6 +1027,8 @@
     const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
     function refreshInPlace(){
       if (state.destroyed) return;
+      // Under the open batch sheet nothing is redrawn; closing it reads again.
+      if (state.batchSheet) return;
       const patch = window.PlatformUI?.patchChildren;
       if (!patch || state.error || !root.querySelector('.inv-shell > .inv-top')) { render(); return; }
       if (drawnKey() === state.drawnKey) return;
@@ -953,25 +1054,35 @@
             <div class="inv-switch" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("invoices","m_fae86dba7fee35","Invoice views") ?? "Invoice views")}">
               ${String(views.map(([key, icon, label, count]) => `<button type="button" role="tab" data-inv-view="${key}" class="${state.view === key ? 'active' : ''}" aria-selected="${String(state.view === key)}" aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span class="btn-label">${esc(label)}</span>${count === null ? '' : `<span class="inv-count"${count ? '' : ' data-zero'}>${String(count)}</span>`}</button>`).join(''))}
             </div>
+            ${String(canCreate ? `<button type="button" class="inv-btn inv-batch" data-inv-batch aria-label="${esc(BT('header_button', 'Batch invoice'))}" data-fm-tooltip="${esc(BT('header_button', 'Batch invoice'))}"><i class="fas fa-layer-group" aria-hidden="true"></i><span class="btn-label">${esc(BT('header_button', 'Batch invoice'))}</span></button>` : '')}
             ${String(canCreate ? `<button type="button" class="inv-btn primary inv-new" data-inv-new aria-label="${(globalThis.PlatformLanguage?.htmlText("invoices","m_037eec2bba8822","New invoice") ?? "New invoice")}"><i class="fas fa-plus" aria-hidden="true"></i><span class="btn-label">${(globalThis.PlatformLanguage?.htmlText("invoices","m_037eec2bba8822","New invoice") ?? "New invoice")}</span></button>` : '')}
           </div>
         </header>
         ${String(paymentsSetupHtml())}
         ${String(summaryCardsHtml())}
-        ${String(state.view === 'outstanding' ? `<div class="inv-filters-row">${agingChipsHtml()}</div>` : '')}
+        ${String(batchFilterHtml())}
+        ${String(state.view === 'outstanding' && !state.batchFilter ? `<div class="inv-filters-row">${agingChipsHtml()}</div>` : '')}
         <div class="inv-body">
-          ${String(state.view === 'needs_invoicing' ? needsInvoicingHtml() : invoiceRowsHtml(visibleInvoices()))}
+          ${String(state.view === 'needs_invoicing' && !state.batchFilter ? needsInvoicingHtml() : invoiceRowsHtml(visibleInvoices()))}
         </div>
       </div>`;
     }
 
     function bindShell(scope){
       scope.querySelector('[data-inv-new]')?.addEventListener('click', () => openNewInvoice());
+      scope.querySelectorAll('[data-inv-batch]').forEach((button) => button.addEventListener('click', () => openBatch()));
+      scope.querySelector('[data-inv-batches]')?.addEventListener('click', () => openBatch({ view:'past' }));
+      scope.querySelector('[data-inv-batch-clear]')?.addEventListener('click', () => {
+        state.batchFilter = '';
+        routePatch({ invoicesBatch:null }, 'replace');
+        render();
+      });
       scope.querySelector('[data-inv-setup]')?.addEventListener('click', () => startPaymentsSetup());
       scope.querySelectorAll('[data-inv-view]').forEach((button) => button.addEventListener('click', () => {
         if (state.view === button.dataset.invView) return;
         state.view = button.dataset.invView;
-        routePatch({ invoicesView:state.view, invoicesStatus:null }, 'push');
+        state.batchFilter = '';
+        routePatch({ invoicesView:state.view, invoicesStatus:null, invoicesBatch:null }, 'push');
         state.statusFilter = '';
         render();
       }));
@@ -995,9 +1106,11 @@
         const nextView = VIEWS.includes(clean(nextRoute.invoicesView)) ? clean(nextRoute.invoicesView) : 'outstanding';
         const nextFilter = clean(nextRoute.invoicesStatus);
         const nextInvoice = clean(nextRoute.invoice);
-        const changed = state.view !== nextView || state.statusFilter !== nextFilter;
+        const nextBatch = clean(nextRoute.invoicesBatch);
+        const changed = state.view !== nextView || state.statusFilter !== nextFilter || state.batchFilter !== nextBatch;
         state.view = nextView;
         state.statusFilter = nextFilter;
+        state.batchFilter = nextBatch;
         if (!nextInvoice && state.openInvoiceId) { state.openInvoiceId = ''; closeModal(); closeViewer(); }
         // Asked for before the list has loaded (a link, a search result): it opens once the list is there.
         if (nextInvoice && nextInvoice !== state.openInvoiceId) {
@@ -1020,6 +1133,7 @@
         state.loadToken++;
         closeModal();
         closeViewer();
+        state.batchSheet?.close?.();
         unregisterRoute?.();
         refreshEvents.forEach((name) => window.removeEventListener(name, scheduleRefresh));
         root.innerHTML = '';
