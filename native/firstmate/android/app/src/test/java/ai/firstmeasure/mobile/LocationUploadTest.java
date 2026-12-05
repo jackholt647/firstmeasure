@@ -92,7 +92,9 @@ public class LocationUploadTest {
         assertEquals(50, transport.sent.get(2).body.getJSONArray("points").length());
         String id = first.body.getString("batch_id");
         assertTrue(id, id.matches("lb_[0-9a-f]{16}_1"));
-        assertEquals(id, first.headers.get("Idempotency-Key"));
+        String key = first.headers.get("Idempotency-Key");
+        assertTrue(key, key.matches("fmo1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
+        assertNotEquals("each batch has its own key", key, transport.sent.get(1).headers.get("Idempotency-Key"));
         assertEquals("tok1", first.headers.get("X-Platform-CSRF"));
         assertEquals("u1", first.headers.get("X-FM-Offline-User"));
         assertEquals("org_1", first.headers.get("X-FM-Offline-Org"));
@@ -120,7 +122,11 @@ public class LocationUploadTest {
         assertFalse(runner.run(() -> false));
         assertEquals(3, transport.sent.size());
         String id = transport.sent.get(0).body.getString("batch_id");
-        for (Sent s : transport.sent) assertEquals("the same batch every time", id, s.body.getString("batch_id"));
+        String key = transport.sent.get(0).headers.get("Idempotency-Key");
+        for (Sent s : transport.sent) {
+            assertEquals("the same batch every time", id, s.body.getString("batch_id"));
+            assertEquals("the same key every time, after a restart too", key, s.headers.get("Idempotency-Key"));
+        }
         for (int i = 0; i < 20; i++) { transport.replies.add(reply(500, "{}")); points(1); now[0] += 3_600_000; runner.run(() -> false); }
         assertTrue("points are never given up after server errors", queue.queued() > 0);
     }

@@ -19,7 +19,9 @@ final class LocationQueue {
             return Owner(orgId: org, userId: user, uploadUrl: url, csrfCookie: csrf)
         }
     }
-    struct Batch { let id: String; let owner: Owner; let points: [[String: Any]]; let permission: Bool }
+    /// `id` is the body's `batch_id`; `idempotencyKey` (`fmo1-<uuid>`) is the header, the same on every retry.
+    struct Batch { let id: String; let idempotencyKey: String; let owner: Owner; let points: [[String: Any]]; let permission: Bool }
+    static func idempotencyKey() -> String { "fmo1-\(UUID().uuidString.lowercased())" }
 
     private let root: URL, stateFile: URL, pointsFile: URL, pendingFile: URL, failedDir: URL
     private let clock: () -> Int64
@@ -143,7 +145,13 @@ final class LocationQueue {
         let owners = state["owners"] as? [String: Any] ?? [:]
         if let pending = pending() {
             if let id = pending["id"] as? String, let key = pending["key"] as? String, let owner = Owner.parse(owners[key]) {
-                return Batch(id: id, owner: owner, points: pending["points"] as? [[String: Any]] ?? [], permission: pending["permission"] as? Bool ?? false)
+                var idempotencyKey = pending["idempotencyKey"] as? String ?? ""
+                if !idempotencyKey.hasPrefix("fmo1-") { // Saved before keys were stored: give it one now and keep it.
+                    idempotencyKey = Self.idempotencyKey()
+                    var updated = pending; updated["idempotencyKey"] = idempotencyKey
+                    if let data = try? JSONSerialization.data(withJSONObject: updated) { try? data.write(to: pendingFile, options: .atomic) }
+                }
+                return Batch(id: id, idempotencyKey: idempotencyKey, owner: owner, points: pending["points"] as? [[String: Any]] ?? [], permission: pending["permission"] as? Bool ?? false)
             }
             try? FileManager.default.removeItem(at: pendingFile)
         }
@@ -166,11 +174,12 @@ final class LocationQueue {
         let id = "lb_\(deviceId)_\(seq)"
         state["seq"] = seq
         let carries = dirty && owner?.key == key
-        let batch: [String: Any] = ["id": id, "key": key, "points": points, "permission": carries, "createdAt": clock()]
+        let idempotencyKey = Self.idempotencyKey()
+        let batch: [String: Any] = ["id": id, "idempotencyKey": idempotencyKey, "key": key, "points": points, "permission": carries, "createdAt": clock()]
         guard let data = try? JSONSerialization.data(withJSONObject: batch), (try? data.write(to: pendingFile, options: .atomic)) != nil else { return nil }
         save()
         rewrite(all.dropFirst(points.count))
-        return Batch(id: id, owner: batchOwner, points: points, permission: carries)
+        return Batch(id: id, idempotencyKey: idempotencyKey, owner: batchOwner, points: points, permission: carries)
     }
 
     /// The request body of a batch (the contract's `POST …/location-points`).

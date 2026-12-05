@@ -211,11 +211,12 @@
     if (!tracking?.enabled || !clean(tracking.upload_url)) return;
     const key = `${WEB_KEY}:${orgId()}:${clean(tracking.user_id)}`;
     try { if (root.sessionStorage?.getItem(key)) return; root.sessionStorage?.setItem(key, '1'); } catch {}
-    const id = (root.crypto?.randomUUID?.() || String(Math.random()).slice(2)).replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+    const uuid = root.crypto?.randomUUID?.() || `${Date.now().toString(16)}-${String(Math.random()).slice(2)}`;
+    const id = uuid.replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
     try {
       await request(new URL(tracking.upload_url, location.origin).href, {
         method: 'POST', credentials: 'include', cache: 'no-store',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Platform-CSRF': csrfToken(), 'Idempotency-Key': `lb_web_${id}` },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Platform-CSRF': csrfToken(), 'Idempotency-Key': `fmo1-${uuid}` },
         body: JSON.stringify({ batch_id: `lb_web_${id}`, device: { id: `web_${id}`, platform: 'web', app_version: null, os_version: null }, points: [] })
       });
     } catch {}

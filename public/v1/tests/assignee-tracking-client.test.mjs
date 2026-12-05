@@ -100,7 +100,8 @@ test('a browser never tracks and reports the web platform once per session after
   const payload = JSON.parse(sent.options.body);
   assert.equal(payload.device.platform, 'web');
   assert.deepEqual(payload.points, []);
-  assert.equal(payload.batch_id, sent.options.headers['Idempotency-Key']);
+  assert.equal(sent.options.headers['Idempotency-Key'], 'fmo1-12345678-aaaa-bbbb-cccc-1234567890ab');
+  assert.match(payload.batch_id, /^lb_web_/);
   assert.equal(f.calls.length, 0, 'the native tracker is never touched');
   await f.fire('fm:crew:time-updated', { tracking:{ ...TRACKING, enabled:false } });
   assert.equal(f.requests.length, 1);

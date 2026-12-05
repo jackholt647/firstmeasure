@@ -46,8 +46,18 @@ final class LocationQueue {
 
     /** A batch to send: its id, owner and points. The device and permission are added at send time. */
     static final class Batch {
-        final String id; final Owner owner; final JSONArray points; final boolean permission;
-        Batch(String id, Owner owner, JSONArray points, boolean permission) { this.id = id; this.owner = owner; this.points = points; this.permission = permission; }
+        /** {@code id} is the body's {@code batch_id}; {@code idempotencyKey} ({@code fmo1-<uuid>}) is the header, the same on every retry. */
+        final String id, idempotencyKey; final Owner owner; final JSONArray points; final boolean permission;
+        Batch(String id, String idempotencyKey, Owner owner, JSONArray points, boolean permission) { this.id = id; this.idempotencyKey = idempotencyKey; this.owner = owner; this.points = points; this.permission = permission; }
+    }
+    static String idempotencyKey() { return "fmo1-" + UUID.randomUUID(); }
+    private static String idempotencyKey(JSONObject pending, File file) throws Exception {
+        String key = pending.optString("idempotencyKey");
+        if (key.startsWith("fmo1-")) return key;
+        key = idempotencyKey(); // A batch saved before keys were stored: give it one now and keep it.
+        pending.put("idempotencyKey", key);
+        OfflineUploadStore.writeAtomically(file, pending.toString());
+        return key;
     }
 
     private final File root, stateFile, pointsFile, pendingFile, failedDir;
@@ -211,7 +221,7 @@ final class LocationQueue {
         try {
             if (pending != null) {
                 Owner owner = Owner.parse(s.optJSONObject("owners") == null ? null : s.optJSONObject("owners").optJSONObject(pending.optString("key")));
-                if (owner != null) return new Batch(pending.getString("id"), owner, pending.getJSONArray("points"), pending.optBoolean("permission"));
+                if (owner != null) return new Batch(pending.getString("id"), idempotencyKey(pending, pendingFile), owner, pending.getJSONArray("points"), pending.optBoolean("permission"));
                 pendingFile.delete(); // Its owner is unknown (state lost): the points cannot be sent to anyone.
             }
             List<JSONObject> lines = lines();
@@ -239,11 +249,12 @@ final class LocationQueue {
             // Only the current owner's batch reports the permission: it describes this phone now.
             Owner current = owner();
             boolean carries = permission && current != null && current.key.equals(key);
-            JSONObject batch = new JSONObject().put("id", id).put("key", key).put("points", points).put("permission", carries).put("createdAt", clock.getAsLong());
+            String idempotencyKey = idempotencyKey();
+            JSONObject batch = new JSONObject().put("id", id).put("idempotencyKey", idempotencyKey).put("key", key).put("points", points).put("permission", carries).put("createdAt", clock.getAsLong());
             OfflineUploadStore.writeAtomically(pendingFile, batch.toString());
             save();
             rewrite(lines.subList(taken, lines.size()));
-            return new Batch(id, owner, points, carries);
+            return new Batch(id, idempotencyKey, owner, points, carries);
         } catch (IOException e) { throw new IllegalStateException(e); }
         catch (Exception e) { pendingFile.delete(); return null; }
     }

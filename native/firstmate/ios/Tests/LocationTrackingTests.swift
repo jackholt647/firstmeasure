@@ -59,6 +59,8 @@ final class LocationTrackingTests: XCTestCase {
         let first = try XCTUnwrap(q.next())
         XCTAssertEqual(first.points.count, 200); XCTAssertEqual(first.owner.userId, "u1")
         XCTAssertEqual(queue().next()?.id, first.id, "a relaunch sends the same batch again")
+        XCTAssertEqual(queue().next()?.idempotencyKey, first.idempotencyKey, "with the same key")
+        XCTAssertTrue(first.idempotencyKey.hasPrefix("fmo1-"))
         q.retry(server: true, connected: true, error: "server_503")
         XCTAssertFalse(q.due)
         now += 30_000

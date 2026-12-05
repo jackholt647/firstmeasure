@@ -312,7 +312,7 @@ final class LocationTracker: NSObject, CLLocationManagerDelegate, URLSessionData
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
-        for (name, value) in ["Accept": "application/json", "Content-Type": "application/json", "Idempotency-Key": batch.id,
+        for (name, value) in ["Accept": "application/json", "Content-Type": "application/json", "Idempotency-Key": batch.idempotencyKey,
                               "X-FM-Offline-User": batch.owner.userId, "X-FM-Offline-Org": batch.owner.orgId,
                               "Cookie": cookie, "X-Platform-CSRF": csrf, "Origin": policy.origin.absoluteString] {
             request.setValue(value, forHTTPHeaderField: name)

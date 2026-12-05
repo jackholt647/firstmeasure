@@ -73,7 +73,7 @@ final class LocationUploadRunner {
         Map<String, String> out = new LinkedHashMap<>();
         out.put("Accept", "application/json");
         out.put("Content-Type", "application/json");
-        out.put("Idempotency-Key", batch.id);
+        out.put("Idempotency-Key", batch.idempotencyKey);
         out.put("X-FM-Offline-User", batch.owner.userId);
         out.put("X-FM-Offline-Org", batch.owner.orgId);
         out.put("Cookie", cookieHeader);
