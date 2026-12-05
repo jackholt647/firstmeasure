@@ -558,7 +558,8 @@
     async function undoImport(importId){
       const record = state.imports.find((entry) => text(entry.id) === importId);
       const created = Number(object(record?.counts).created || 0);
-      if (!window.confirm(((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_dece32d56f75bf",`Undo this import? Up to ${v0} contact${v1} created by it will be removed. Contacts that gained projects or events since are kept.`,{v0,v1}) ?? `Undo this import? Up to ${v0} contact${v1} created by it will be removed. Contacts that gained projects or events since are kept.`)(created,created === 1 ? '' : 's'))) return;
+      // The portal's confirm is an in-page dialog that answers with a promise (a plain browser answers at once).
+      if (!(await window.confirm(((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_dece32d56f75bf",`Undo this import? Up to ${v0} contact${v1} created by it will be removed. Contacts that gained projects or events since are kept.`,{v0,v1}) ?? `Undo this import? Up to ${v0} contact${v1} created by it will be removed. Contacts that gained projects or events since are kept.`)(created,created === 1 ? '' : 's')))) return;
       try {
         const result = await api.undo(orgId, importId);
         toast((globalThis.PlatformLanguage?.text("settings","m_ad137533e957ef","Import undone") ?? "Import undone"), ((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_b43558c1aef5bc",`${v0} contacts were removed${v1}.`,{v0,v1}) ?? `${v0} contacts were removed${v1}.`)(Number(result?.removed || 0),Number(result?.kept || 0) ? `; ${Number(result.kept)} were kept because they are in use` : ''), true);

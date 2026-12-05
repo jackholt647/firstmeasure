@@ -606,7 +606,23 @@
     "m_86ecafe542db8d": "Načítání projektů...",
     "m_3d87fe0f297c41": "K tomuto kontaktu zatím nejsou přiřazeny žádné projekty.",
     "m_27136d1254783a": "Otevřít projekt",
-    "m_9ed0a85dcdfd8e": "Nový kontakt"
+    "m_9ed0a85dcdfd8e": "Nový kontakt",
+    "contacts_sort_recent": "Nedávná aktivita",
+    "contacts_sort_a_z": "A až Z",
+    "contacts_sort_z_a": "Z až A",
+    "contacts_sort_newest": "Nejnovější první",
+    "contacts_sort_oldest": "Nejstarší první",
+    "contacts_sort_most": "Nejvíce první",
+    "contacts_sort_fewest": "Nejméně první",
+    "contacts_sort_summary": {
+      "message": "Řazení: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Řadit podle",
+    "contacts_sort_order": "Pořadí",
+    "contacts_sort_title": "Řadit kontakty",
+    "contacts_import_history_title": "Historie importů",
+    "contacts_settings_title": "Nastavení kontaktů"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Zkontrolovat",
@@ -7981,7 +7997,39 @@
     "pitch_notation_degrees": "Stupně (26,6°)",
     "rp_section_units": "Jednotky",
     "rp_section_units_sub": "Jak nové zprávy zapisují míry.",
-    "rp_tip_pitch_notation": "Převýšení na 12 (6/12), jak píší pokrývači v USA, nebo stupně (26,6°), jak je píší pokrývači jinde. Už objednané zprávy si ponechají svůj zápis."
+    "rp_tip_pitch_notation": "Převýšení na 12 (6/12), jak píší pokrývači v USA, nebo stupně (26,6°), jak je píší pokrývači jinde. Už objednané zprávy si ponechají svůj zápis.",
+    "contacts_tab_import": "Import",
+    "contacts_tab_history": "Historie",
+    "contacts_tab_settings": "Nastavení",
+    "contacts_reading_file": "Čtení souboru…",
+    "contacts_drop_file": "Přetáhněte sem soubor s kontakty nebo jej vyberte",
+    "contacts_remap": "Použít mapování",
+    "contacts_import_photos": "Importovat profilové fotky",
+    "contacts_import_photos_help": "Vložené fotky z vCard a namapované adresy HTTPS fotek se přidají do knihovny médií každého kontaktu. Chyby fotek se hlásí zvlášť.",
+    "contacts_history_empty": "Zatím žádné importy.",
+    "contacts_tags_heading": "Štítky",
+    "contacts_tags_help": {
+      "message": "Štítky, které lze dávat kontaktům. Odebráním štítku zde zůstane na kontaktech, které ho mají. Vestavěný štítek {v0} se řídí typem kontaktu; přejmenujete ho v Terminologii.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Přidat štítek",
+    "contacts_tag_name": "Název štítku",
+    "contacts_tag_available": "Dostupný",
+    "contacts_tag_remove": {
+      "message": "Odebrat štítek {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Odebrat",
+    "contacts_tags_none": "Zatím žádné štítky.",
+    "contacts_preferences_heading": "Předvolby",
+    "contacts_pref_time_zones": "Sledovat časové pásmo každého kontaktu",
+    "contacts_pref_time_zones_hint": "Přidá do editoru kontaktu pole časového pásma.",
+    "contacts_pref_auto_attach": "Znovu použít kontakty se stejným e-mailem nebo telefonem",
+    "contacts_pref_auto_attach_hint": "Nový lead nebo kontakt se známým e-mailem či telefonem použije tento kontakt místo vytvoření dalšího.",
+    "contacts_settings_save": "Uložit",
+    "contacts_settings_title": "Nastavení kontaktů",
+    "contacts_settings_saved": "Uloženo.",
+    "contacts_tag_new": "Nový štítek"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Přidat práci",

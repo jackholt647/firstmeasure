@@ -610,7 +610,23 @@
     "m_86ecafe542db8d": "Wczytywanie projektów...",
     "m_3d87fe0f297c41": "Do tego kontaktu nie przypisano jeszcze żadnych projektów.",
     "m_27136d1254783a": "Otwórz projekt",
-    "m_9ed0a85dcdfd8e": "Nowy kontakt"
+    "m_9ed0a85dcdfd8e": "Nowy kontakt",
+    "contacts_sort_recent": "Ostatnia aktywność",
+    "contacts_sort_a_z": "A–Z",
+    "contacts_sort_z_a": "Z–A",
+    "contacts_sort_newest": "Najnowsze najpierw",
+    "contacts_sort_oldest": "Najstarsze najpierw",
+    "contacts_sort_most": "Najwięcej najpierw",
+    "contacts_sort_fewest": "Najmniej najpierw",
+    "contacts_sort_summary": {
+      "message": "Sortowanie: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Sortuj według",
+    "contacts_sort_order": "Kolejność",
+    "contacts_sort_title": "Sortuj kontakty",
+    "contacts_import_history_title": "Historia importów",
+    "contacts_settings_title": "Ustawienia kontaktów"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Sprawdź",
@@ -8157,7 +8173,39 @@
     "pitch_notation_degrees": "Stopnie (26,6°)",
     "rp_section_units": "Jednostki",
     "rp_section_units_sub": "Jak nowe raporty zapisują wymiary.",
-    "rp_tip_pitch_notation": "Wzniesienie na 12 (6/12), jak zapisują je dekarze w USA, lub stopnie (26,6°), jak gdzie indziej. Raporty już zamówione zachowują swój zapis."
+    "rp_tip_pitch_notation": "Wzniesienie na 12 (6/12), jak zapisują je dekarze w USA, lub stopnie (26,6°), jak gdzie indziej. Raporty już zamówione zachowują swój zapis.",
+    "contacts_tab_import": "Import",
+    "contacts_tab_history": "Historia",
+    "contacts_tab_settings": "Ustawienia",
+    "contacts_reading_file": "Odczytywanie pliku…",
+    "contacts_drop_file": "Upuść tutaj plik z kontaktami lub wybierz go",
+    "contacts_remap": "Zastosuj mapowanie",
+    "contacts_import_photos": "Importuj zdjęcia profilowe",
+    "contacts_import_photos_help": "Osadzone zdjęcia vCard i zmapowane adresy HTTPS zdjęć są dodawane do biblioteki multimediów każdego kontaktu. Błędy zdjęć są zgłaszane osobno.",
+    "contacts_history_empty": "Brak importów.",
+    "contacts_tags_heading": "Tagi",
+    "contacts_tags_help": {
+      "message": "Tagi, które można przypisać kontaktom. Usunięcie tagu tutaj zostawia go na kontaktach, które go mają. Wbudowany tag {v0} wynika z typu kontaktu; zmień jego nazwę w Terminologii.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Dodaj tag",
+    "contacts_tag_name": "Nazwa tagu",
+    "contacts_tag_available": "Dostępny",
+    "contacts_tag_remove": {
+      "message": "Usuń tag {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Usuń",
+    "contacts_tags_none": "Brak tagów.",
+    "contacts_preferences_heading": "Preferencje",
+    "contacts_pref_time_zones": "Zapisuj strefę czasową każdego kontaktu",
+    "contacts_pref_time_zones_hint": "Dodaje pole strefy czasowej w edytorze kontaktu.",
+    "contacts_pref_auto_attach": "Używaj ponownie kontaktów z tym samym e-mailem lub telefonem",
+    "contacts_pref_auto_attach_hint": "Nowy lead lub kontakt ze znanym e-mailem lub numerem telefonu używa tego kontaktu zamiast tworzyć kolejny.",
+    "contacts_settings_save": "Zapisz",
+    "contacts_settings_title": "Ustawienia kontaktów",
+    "contacts_settings_saved": "Zapisano.",
+    "contacts_tag_new": "Nowy tag"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Dodaj pracę",

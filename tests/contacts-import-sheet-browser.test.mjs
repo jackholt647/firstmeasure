@@ -1,6 +1,7 @@
 // FM-544: on a phone, importing contacts opens as a bottom sheet (window-manager mobileSheet) over the contact list,
-// with the Import / History / Tags / Preferences tabs as an icon bar at the bottom of the sheet. Desktop keeps the
-// inline workspace with the tabs on top. Runs the real contacts app, contacts settings and window manager in Chromium
+// with the Import / History / Settings tabs as an icon bar at the bottom of the sheet (GP-568: tags and preferences
+// are one Settings tab, and the sheet's title follows the tab). Desktop keeps the inline workspace, its tabs in the
+// workspace's one header row beside the way back, with no blurb. Runs the real contacts app, contacts settings and window manager in Chromium
 // against a stubbed portal, at the reporter's phone size (433×870) and on a desktop.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -75,15 +76,18 @@ test('phone: import opens as a bottom sheet over the list with icon tabs at the 
     assert.ok(open.listBehind && !open.inlineWorkspace, 'the contact list stays behind the sheet');
     assert.equal(open.tabsInPage, 0, 'no tab strip above the page');
     assert.deepEqual(open.tabs.map(tab => [tab.id, tab.icon]), [
-      ['import', 'fas fa-file-import'], ['history', 'fas fa-clock-rotate-left'], ['tags', 'fas fa-tags'], ['preferences', 'fas fa-sliders']
+      ['import', 'fas fa-file-import'], ['history', 'fas fa-clock-rotate-left'], ['settings', 'fas fa-gear']
     ]);
     assert.ok(open.tabs.every(tab => tab.iconShown), 'each tab shows its icon');
     assert.ok(open.tabs.every(tab => tab.bottom >= 870 - 2), 'the tabs sit at the bottom of the sheet');
     assert.equal(open.tabs.find(tab => tab.active)?.id, 'import');
 
     await page.click('.ct-import-sheet-tabs [data-cti-subtab=history]');
-    const history = await page.evaluate(() => ({ view: window.__route.contactsSettingsView, active: document.querySelector('.ct-import-sheet-tabs .cti-subtab.active')?.dataset.ctiSubtab, bars: document.querySelectorAll('.ct-import-sheet-tabs .cti-subtabs').length }));
-    assert.deepEqual(history, { view: 'history', active: 'history', bars: 1 });
+    const history = await page.evaluate(() => ({ view: window.__route.contactsSettingsView, active: document.querySelector('.ct-import-sheet-tabs .cti-subtab.active')?.dataset.ctiSubtab, bars: document.querySelectorAll('.ct-import-sheet-tabs .cti-subtabs').length, title: document.querySelector('.ct-import-sheet-title').textContent }));
+    assert.deepEqual(history, { view: 'history', active: 'history', bars: 1, title: 'Import history' });
+    await page.click('.ct-import-sheet-tabs [data-cti-subtab=settings]');
+    const settings = await page.evaluate(() => ({ view: window.__route.contactsSettingsView, title: document.querySelector('.ct-import-sheet-title').textContent, tags: !!document.querySelector('.ct-import-sheet [data-catalog-add]'), preferences: !!document.querySelector('.ct-import-sheet [data-cti-auto-attach]') }));
+    assert.deepEqual(settings, { view: 'settings', title: 'Contact settings', tags: true, preferences: true }, 'tags and preferences share the Settings tab');
 
     // Tapping the dimmed page above the sheet puts it away and leaves the route.
     await page.mouse.click(200, 20);
@@ -94,18 +98,29 @@ test('phone: import opens as a bottom sheet over the list with icon tabs at the 
   } finally { await browser.close(); }
 });
 
-test('desktop: import stays an inline workspace with the tabs on top and no icons', async () => {
+test('desktop: import stays an inline workspace with the tabs in its header, no icons and no blurb', async () => {
   const browser = await chromium.launch({ executablePath: CHROME });
   try {
     const { page, errors } = await openContacts(browser, { width: 1280, height: 860 });
     await page.click('[data-ct-open-import]');
-    await page.waitForSelector('.ct-workspace-body .cti-subtabs');
-    const desktop = await page.evaluate(() => ({
-      sheet: !!document.querySelector('.ct-import-sheet'),
-      tabs: document.querySelectorAll('.ct-workspace-body .cti-page > .cti-subtabs .cti-subtab').length,
-      iconsShown: [...document.querySelectorAll('.cti-subtab > i')].filter(icon => getComputedStyle(icon).display !== 'none').length
-    }));
-    assert.deepEqual(desktop, { sheet: false, tabs: 4, iconsShown: 0 });
+    await page.waitForSelector('.ct-workspace-head .cti-subtabs');
+    const desktop = await page.evaluate(() => {
+      const head = document.querySelector('.ct-workspace-head'), back = head.querySelector('[data-ct-workspace-back]').getBoundingClientRect();
+      const tabs = [...head.querySelectorAll('.cti-subtab')];
+      return {
+        sheet: !!document.querySelector('.ct-import-sheet'),
+        tabs: tabs.map(tab => tab.textContent.trim()),
+        inPage: document.querySelectorAll('.ct-workspace-body .cti-subtabs').length,
+        oneRow: tabs.every(tab => Math.abs(tab.getBoundingClientRect().top + tab.getBoundingClientRect().height / 2 - (back.top + back.height / 2)) < 4),
+        iconsShown: [...document.querySelectorAll('.cti-subtab > i')].filter(icon => getComputedStyle(icon).display !== 'none').length,
+        blurb: document.querySelectorAll('.ct-workspace p, .cti-kicker, .cti-head').length,
+        drop: !!document.querySelector('.ct-workspace-body [data-cti-drop]')
+      };
+    });
+    assert.deepEqual(desktop, { sheet: false, tabs: ['Import', 'History', 'Settings'], inPage: 0, oneRow: true, iconsShown: 0, blurb: 0, drop: true });
+    await page.click('.ct-workspace-head [data-cti-subtab=settings]');
+    await page.waitForSelector('.ct-workspace-body [data-cti-save-settings]');
+    assert.equal(await page.evaluate(() => window.__route.contactsSettingsView), 'settings');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

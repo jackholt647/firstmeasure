@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Įkeliami projektai...",
     "m_3d87fe0f297c41": "Su šiuo kontaktu dar nesusietas nė vienas projektas.",
     "m_27136d1254783a": "Atidaryti projektą",
-    "m_9ed0a85dcdfd8e": "Naujas kontaktas"
+    "m_9ed0a85dcdfd8e": "Naujas kontaktas",
+    "contacts_sort_recent": "Naujausia veikla",
+    "contacts_sort_a_z": "A–Ž",
+    "contacts_sort_z_a": "Ž–A",
+    "contacts_sort_newest": "Naujausi pirmi",
+    "contacts_sort_oldest": "Seniausi pirmi",
+    "contacts_sort_most": "Daugiausia pirmi",
+    "contacts_sort_fewest": "Mažiausia pirmi",
+    "contacts_sort_summary": {
+      "message": "Rikiavimas: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Rikiuoti pagal",
+    "contacts_sort_order": "Tvarka",
+    "contacts_sort_title": "Rikiuoti kontaktus",
+    "contacts_import_history_title": "Importavimo istorija",
+    "contacts_settings_title": "Kontaktų nustatymai"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Peržiūrėti",
@@ -8377,7 +8393,39 @@
     "pitch_notation_degrees": "Laipsniai (26,6°)",
     "rp_section_units": "Vienetai",
     "rp_section_units_sub": "Kaip naujos ataskaitos rašo matmenis.",
-    "rp_tip_pitch_notation": "Pakilimas per 12 (6/12), kaip rašo JAV stogdengiai, arba laipsniai (26,6°), kaip rašoma kitur. Jau užsakytos ataskaitos lieka tokios, kokios buvo."
+    "rp_tip_pitch_notation": "Pakilimas per 12 (6/12), kaip rašo JAV stogdengiai, arba laipsniai (26,6°), kaip rašoma kitur. Jau užsakytos ataskaitos lieka tokios, kokios buvo.",
+    "contacts_tab_import": "Importas",
+    "contacts_tab_history": "Istorija",
+    "contacts_tab_settings": "Nustatymai",
+    "contacts_reading_file": "Skaitomas failas…",
+    "contacts_drop_file": "Numeskite kontaktų failą čia arba pasirinkite",
+    "contacts_remap": "Taikyti susiejimą",
+    "contacts_import_photos": "Importuoti profilio nuotraukas",
+    "contacts_import_photos_help": "Įterptos vCard nuotraukos ir susieti HTTPS nuotraukų URL pridedami į kiekvieno kontakto medijos biblioteką. Nuotraukų klaidos pranešamos atskirai.",
+    "contacts_history_empty": "Importų dar nėra.",
+    "contacts_tags_heading": "Žymos",
+    "contacts_tags_help": {
+      "message": "Žymos, kurias galima priskirti kontaktams. Pašalinus žymą čia, ji lieka ją turinčiuose kontaktuose. Įtaisyta žyma {v0} atitinka kontakto tipą; pervadinkite ją skiltyje Terminologija.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Pridėti žymą",
+    "contacts_tag_name": "Žymos pavadinimas",
+    "contacts_tag_available": "Prieinama",
+    "contacts_tag_remove": {
+      "message": "Pašalinti žymą {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Pašalinti",
+    "contacts_tags_none": "Žymų dar nėra.",
+    "contacts_preferences_heading": "Nuostatos",
+    "contacts_pref_time_zones": "Sekti kiekvieno kontakto laiko juostą",
+    "contacts_pref_time_zones_hint": "Prideda laiko juostos lauką kontakto redaktoriuje.",
+    "contacts_pref_auto_attach": "Pakartotinai naudoti kontaktus su tuo pačiu el. paštu ar telefonu",
+    "contacts_pref_auto_attach_hint": "Naujas potencialus klientas ar kontaktas su žinomu el. paštu ar telefono numeriu naudoja tą kontaktą, užuot kūręs kitą.",
+    "contacts_settings_save": "Išsaugoti",
+    "contacts_settings_title": "Kontaktų nustatymai",
+    "contacts_settings_saved": "Išsaugota.",
+    "contacts_tag_new": "Nauja žyma"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Pridėti darbą",

@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Carregando projetos...",
     "m_3d87fe0f297c41": "Ainda não há projetos vinculados a este contato.",
     "m_27136d1254783a": "Abrir projeto",
-    "m_9ed0a85dcdfd8e": "Novo contato"
+    "m_9ed0a85dcdfd8e": "Novo contato",
+    "contacts_sort_recent": "Atividade recente",
+    "contacts_sort_a_z": "A a Z",
+    "contacts_sort_z_a": "Z a A",
+    "contacts_sort_newest": "Mais recentes primeiro",
+    "contacts_sort_oldest": "Mais antigos primeiro",
+    "contacts_sort_most": "Mais primeiro",
+    "contacts_sort_fewest": "Menos primeiro",
+    "contacts_sort_summary": {
+      "message": "Ordenação: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Ordenar por",
+    "contacts_sort_order": "Ordem",
+    "contacts_sort_title": "Ordenar contatos",
+    "contacts_import_history_title": "Histórico de importações",
+    "contacts_settings_title": "Configurações de contatos"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Revisar",
@@ -8393,7 +8409,39 @@
     "pitch_notation_degrees": "Graus (26,6°)",
     "rp_section_units": "Unidades",
     "rp_section_units_sub": "Como os novos relatórios escrevem as medidas.",
-    "rp_tip_pitch_notation": "Elevação sobre 12 (6/12), como os telhadistas dos EUA escrevem, ou graus (26,6°), como em outros lugares. Relatórios já pedidos mantêm a sua."
+    "rp_tip_pitch_notation": "Elevação sobre 12 (6/12), como os telhadistas dos EUA escrevem, ou graus (26,6°), como em outros lugares. Relatórios já pedidos mantêm a sua.",
+    "contacts_tab_import": "Importar",
+    "contacts_tab_history": "Histórico",
+    "contacts_tab_settings": "Configurações",
+    "contacts_reading_file": "Lendo arquivo…",
+    "contacts_drop_file": "Solte um arquivo de contatos aqui ou escolha um",
+    "contacts_remap": "Aplicar mapeamento",
+    "contacts_import_photos": "Importar fotos de perfil",
+    "contacts_import_photos_help": "Fotos incorporadas em vCard e URLs HTTPS de fotos mapeadas são adicionadas à biblioteca de mídia de cada contato. Falhas de fotos são informadas separadamente.",
+    "contacts_history_empty": "Nenhuma importação ainda.",
+    "contacts_tags_heading": "Tags",
+    "contacts_tags_help": {
+      "message": "Tags que podem ser colocadas nos contatos. Remover uma tag aqui a mantém nos contatos que a têm. A tag integrada {v0} segue o tipo de contato; renomeie-a em Terminologia.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Adicionar tag",
+    "contacts_tag_name": "Nome da tag",
+    "contacts_tag_available": "Disponível",
+    "contacts_tag_remove": {
+      "message": "Remover a tag {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Remover",
+    "contacts_tags_none": "Nenhuma tag ainda.",
+    "contacts_preferences_heading": "Preferências",
+    "contacts_pref_time_zones": "Registrar o fuso horário de cada contato",
+    "contacts_pref_time_zones_hint": "Adiciona um campo de fuso horário ao editor de contatos.",
+    "contacts_pref_auto_attach": "Reutilizar contatos com o mesmo e-mail ou telefone",
+    "contacts_pref_auto_attach_hint": "Um novo lead ou contato com e-mail ou telefone conhecido usa esse contato em vez de criar outro.",
+    "contacts_settings_save": "Salvar",
+    "contacts_settings_title": "Configurações de contatos",
+    "contacts_settings_saved": "Salvo.",
+    "contacts_tag_new": "Nova tag"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Adicionar trabalho",

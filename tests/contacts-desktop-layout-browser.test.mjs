@@ -96,3 +96,34 @@ test('desktop tiles: two columns at the reporter width, projects as a short list
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// GP-568: sorting is one icon (no "Manage view" words) that opens Sort by and Order side by side; a choice applies
+// at once, keeps the menu open, is remembered, and a click outside closes the menu.
+test('desktop sort menu: one icon, sort by and order side by side, applied at once', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const { page, errors } = await open(browser, 'list', 1400);
+    const names = () => page.evaluate(() => [...document.querySelectorAll('.ct-table-row .ct-list-contact strong')].map((node) => node.textContent.trim()));
+    const toggle = await page.evaluate(() => { const summary = document.querySelector('[data-ct-manage] > summary'); return { text: summary.innerText.trim(), label: summary.getAttribute('aria-label') }; });
+    assert.deepEqual(toggle, { text: '', label: 'Sort: Name, A to Z' });
+    await page.click('[data-ct-manage] > summary');
+    const columns = await page.evaluate(() => [...document.querySelectorAll('.ct-sort-col')].map((col) => ({ top: Math.round(col.getBoundingClientRect().top), options: [...col.querySelectorAll('.ct-sort-option')].map((o) => o.textContent.trim()) })));
+    assert.deepEqual(columns.map((col) => col.options), [['Name', 'Recent activity', 'Project count'], ['A to Z', 'Z to A']]);
+    assert.equal(columns[0].top, columns[1].top, 'the two columns sit side by side');
+
+    await page.click('[data-ct-sort=projects]');
+    assert.deepEqual(await names(), ['Cameron Price', 'Blair Pruitt', 'Avery Kelly', 'Alexis Holloway'], 'project count starts with the most');
+    assert.equal(await page.evaluate(() => document.querySelector('[data-ct-manage]').open), true, 'the menu stays open');
+    await page.click('[data-ct-sort-dir=asc]');
+    assert.deepEqual(await names(), ['Alexis Holloway', 'Avery Kelly', 'Blair Pruitt', 'Cameron Price']);
+    await page.click('[data-ct-sort=name]');
+    await page.click('[data-ct-sort-dir=desc]');
+    assert.deepEqual(await names(), ['Cameron Price', 'Blair Pruitt', 'Avery Kelly', 'Alexis Holloway']);
+    const stored = await page.evaluate(() => [localStorage.getItem('fm_contacts_sort_v1'), localStorage.getItem('fm_contacts_sort_dir_v1'), document.querySelector('[data-ct-manage] > summary').getAttribute('aria-label')]);
+    assert.deepEqual(stored, ['name', 'desc', 'Sort: Name, Z to A']);
+
+    await page.mouse.click(700, 600);
+    assert.equal(await page.evaluate(() => document.querySelector('[data-ct-manage]').open), false, 'a click outside closes it');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

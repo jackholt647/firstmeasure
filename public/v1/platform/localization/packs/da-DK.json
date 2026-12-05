@@ -618,7 +618,23 @@
     "m_86ecafe542db8d": "Indlæser projekter...",
     "m_3d87fe0f297c41": "Der er endnu ikke knyttet projekter til denne kontakt.",
     "m_27136d1254783a": "Åbn projekt",
-    "m_9ed0a85dcdfd8e": "Ny kontakt"
+    "m_9ed0a85dcdfd8e": "Ny kontakt",
+    "contacts_sort_recent": "Seneste aktivitet",
+    "contacts_sort_a_z": "A til Å",
+    "contacts_sort_z_a": "Å til A",
+    "contacts_sort_newest": "Nyeste først",
+    "contacts_sort_oldest": "Ældste først",
+    "contacts_sort_most": "Flest først",
+    "contacts_sort_fewest": "Færrest først",
+    "contacts_sort_summary": {
+      "message": "Sortering: {v0}, {v1}",
+      "format": "icu"
+    },
+    "contacts_sort_by": "Sortér efter",
+    "contacts_sort_order": "Rækkefølge",
+    "contacts_sort_title": "Sortér kontakter",
+    "contacts_import_history_title": "Importhistorik",
+    "contacts_settings_title": "Kontaktindstillinger"
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Gennemgå",
@@ -8377,7 +8393,39 @@
     "pitch_notation_degrees": "Grader (26,6°)",
     "rp_section_units": "Enheder",
     "rp_section_units_sub": "Hvordan nye rapporter skriver mål.",
-    "rp_tip_pitch_notation": "Stigning pr. 12 (6/12), som tagdækkere i USA skriver det, eller grader (26,6°), som tagdækkere andre steder gør. Rapporter, der allerede er bestilt, beholder deres."
+    "rp_tip_pitch_notation": "Stigning pr. 12 (6/12), som tagdækkere i USA skriver det, eller grader (26,6°), som tagdækkere andre steder gør. Rapporter, der allerede er bestilt, beholder deres.",
+    "contacts_tab_import": "Import",
+    "contacts_tab_history": "Historik",
+    "contacts_tab_settings": "Indstillinger",
+    "contacts_reading_file": "Læser fil…",
+    "contacts_drop_file": "Slip en kontaktfil her, eller vælg en",
+    "contacts_remap": "Anvend tilknytning",
+    "contacts_import_photos": "Importér profilbilleder",
+    "contacts_import_photos_help": "Indlejrede vCard-billeder og tilknyttede HTTPS-billed-URL’er føjes til hver kontakts mediebibliotek. Fejl med billeder rapporteres separat.",
+    "contacts_history_empty": "Ingen importer endnu.",
+    "contacts_tags_heading": "Tags",
+    "contacts_tags_help": {
+      "message": "Tags, som kan sættes på kontakter. Fjernes et tag her, bliver det på de kontakter, der har det. Det indbyggede {v0}-tag følger kontakttypen; omdøb det under Terminologi.",
+      "format": "icu"
+    },
+    "contacts_tag_add": "Tilføj tag",
+    "contacts_tag_name": "Tagnavn",
+    "contacts_tag_available": "Tilgængelig",
+    "contacts_tag_remove": {
+      "message": "Fjern tagget {v0}",
+      "format": "icu"
+    },
+    "contacts_tag_remove_short": "Fjern",
+    "contacts_tags_none": "Ingen tags endnu.",
+    "contacts_preferences_heading": "Præferencer",
+    "contacts_pref_time_zones": "Registrér hver kontakts tidszone",
+    "contacts_pref_time_zones_hint": "Tilføjer et tidszonefelt i kontakteditoren.",
+    "contacts_pref_auto_attach": "Genbrug kontakter med samme e-mail eller telefon",
+    "contacts_pref_auto_attach_hint": "Et nyt lead eller en ny kontakt med en kendt e-mail eller et kendt telefonnummer bruger den kontakt i stedet for at oprette en ny.",
+    "contacts_settings_save": "Gem",
+    "contacts_settings_title": "Kontaktindstillinger",
+    "contacts_settings_saved": "Gemt.",
+    "contacts_tag_new": "Nyt tag"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Tilføj arbejde",
