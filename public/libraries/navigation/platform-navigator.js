@@ -7,6 +7,8 @@
  *
  *   where()                 the current state: { app, project, minimized_projects, modals }
  *   go(target, opts)        plays a path; resolves { arrived, steps, reason? } and never throws for "can't get there"
+ *   route(steps, opts)      plays several places in order (GP-558): opts.pace 'walk' keeps at least 1 s between clicks,
+ *                           a step's wait_ms holds there before the next; resolves one result per step played
  *   press(element, opts)    the highlight, then the action (opts.hint 'covers' | 'inline')
  *   spotlight(target, opts) points at a place without clicking (a slot item, a selector or an element)
  *   context()               a bounded snapshot sent with assistant turns (ui_context.navigation), with the labelled
@@ -24,7 +26,7 @@
     if (root.top !== root && root.top.document) {
       const top = root.top;
       const forward = (name) => (...args) => top.PlatformNavigator ? top.PlatformNavigator[name](...args) : Promise.resolve({ arrived: false, steps: [], reason: 'navigation_failed' });
-      root.PlatformNavigator = Object.freeze(Object.fromEntries(['where', 'go', 'press', 'spotlight', 'clearSpotlight', 'context', 'playRenders', 'describe'].map((name) => [name, forward(name)])));
+      root.PlatformNavigator = Object.freeze(Object.fromEntries(['where', 'go', 'route', 'press', 'spotlight', 'clearSpotlight', 'context', 'playRenders', 'describe'].map((name) => [name, forward(name)])));
       return;
     }
   } catch (_) {}
@@ -43,8 +45,17 @@
   const TIMING = {
     appear: 190, press: 130, actCovers: 330, actInline: 150, fade: 240,
     reduced: { actCovers: 220, actInline: 0, fade: 120 },
-    settle: 90, spotlight: 6500
+    settle: 90, spotlight: 6500,
+    // A route that walks (GP-558): at least this long from one click to the next, so the person can watch. Not motion,
+    // so reduced motion keeps it. A step's own wait is capped like the server's.
+    walkGap: 1000, maxWait: 60000
   };
+
+  // While a walking route plays, every press and spotlight waits until walkGap has passed since the last one acted.
+  let paceGap = 0, lastActAt = 0;
+  async function paced(){
+    if (paceGap && lastActAt) await sleep(lastActAt + paceGap - performance.now());
+  }
 
   // ── Geometry across frames ────────────────────────────────────────────────
 
@@ -171,6 +182,7 @@
     const id = ++pressSequence;
     const reduce = reducedMotion();
     const hint = opts.hint === 'inline' ? 'inline' : 'covers';
+    await paced();
     await bringIntoView(element);
     const host = ensureLayer();
     host.style.setProperty('--fmnav-accent', accent());
@@ -205,6 +217,7 @@
       await sleep(hint === 'inline' ? TIMING.actInline : TIMING.actCovers);
     }
     const actedAt = performance.now();
+    lastActAt = actedAt;
     emit('press', { id, phase: 'act', element, hint, at: actedAt });
     let error = null;
     try {
@@ -292,6 +305,7 @@
     const found = resolveFocus(target);
     if (!found.element) return { shown: false, reason: found.reason };
     let element = found.element;
+    await paced();
     // The element now: a slot that redraws (a reload, a context change) puts a new button in the old one's place.
     const live = () => {
       if (element?.isConnected) return element;
@@ -359,6 +373,7 @@
     root.setTimeout(() => { if (activeSpot === spot) { doc.addEventListener('pointerdown', dismissOn, true); doc.addEventListener('keydown', dismissOn, true); } }, 50);
     const duration = opts.duration === 0 ? 0 : Number(opts.duration) || TIMING.spotlight;
     if (duration) timer = root.setTimeout(() => { if (activeSpot === spot) clearSpotlight(); }, duration);
+    lastActAt = performance.now();
     emit('spotlight', { phase: 'start', element, label: words, reducedMotion: reduce });
     return { shown: true, ...(found.inMore ? { in_more: true } : {}), ...(words ? { label: words } : {}) };
   }
@@ -687,8 +702,8 @@
   let queue = Promise.resolve();
   let interrupted = false;
   const assistantSurface = (node) => !!node?.closest?.('.fma-drawer, [data-fma], .fm-agent-bar, .fmnav-layer');
-  doc.addEventListener('pointerdown', (event) => { if (event.isTrusted && running && !assistantSurface(event.target)) interrupted = true; }, true);
-  let running = false;
+  doc.addEventListener('pointerdown', (event) => { if (event.isTrusted && (running || routing) && !assistantSurface(event.target)) interrupted = true; }, true);
+  let running = false, routing = false;
 
   /**
    * Plays the path from where the person is to `target` = { app?, project_id?, tab?, tray?, focus? }. Resolves
@@ -705,13 +720,15 @@
     const steps = [];
     const finish = (arrived, reason, extra = {}) => {
       const result = { arrived, steps, ...(reason ? { reason } : {}), ...extra, where: where() };
-      lastResult = { target: Object.fromEntries(Object.entries(target).filter(([, value]) => value)), arrived, ...(reason ? { reason } : {}), ...(extra.focus ? { focus: extra.focus } : {}), steps: steps.length, at: new Date().toISOString() };
+      lastResult = { target: Object.fromEntries(Object.entries(target).filter(([, value]) => value)), arrived, ...(reason ? { reason } : {}), ...(extra.focus ? { focus: extra.focus } : {}), steps: steps.length, ...(opts.route ? { route: opts.route } : {}), at: new Date().toISOString() };
       emit('done', result);
       return result;
     };
     if (!target.app && !target.project_id && !target.tab && !target.tray && !target.focus) return finish(false, 'no_target');
     clearSpotlight();
-    running = true; interrupted = false;
+    running = true;
+    // A route's later steps keep a take-over that happened between steps.
+    if (!opts.route || opts.route.step === 1) interrupted = false;
     const stopped = () => interrupted;
     // Tours and onboarding that the arrival would trigger wait (guided-experiences.md): they would cover the way and
     // what is pointed at. Released quietly on arrival, so the tab arrived on keeps quiet until the person moves on.
@@ -785,16 +802,63 @@
     }
   }
 
-  // ── The assistant's channel ───────────────────────────────────────────────
+  // ── route(): several places in order (GP-558) ────────────────────────────
 
-  /** Plays the `platform_navigate` renders of an assistant reply, in order; resolves their results. */
-  async function playRenders(renders = []){
+  /**
+   * Plays `steps` = [{ target, label?, wait_ms? }] in order, queued like go(). opts.pace: 'walk' keeps at least
+   * TIMING.walkGap between clicks; 'jump' (the default for one step) goes straight there. A step's wait_ms holds there
+   * before the next step. Stops at the first step that does not arrive, or when the person takes over (a press
+   * outside the assistant, during a step or a wait). Resolves one go() result per step played.
+   */
+  function route(steps = [], opts = {}){
+    const run = queue.then(() => playRoute(steps, opts));
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function playRoute(steps, opts){
+    const list = (Array.isArray(steps) ? steps : []).filter((step) => step && typeof step.target === 'object');
     const results = [];
-    for (const render of (Array.isArray(renders) ? renders : [])) {
-      if (render?.type !== 'platform_navigate' || !render.target) continue;
-      results.push(await go(render.target, { label: render.label }));
+    const walk = opts.pace === 'walk' || (opts.pace !== 'jump' && list.length > 1);
+    paceGap = walk ? TIMING.walkGap : 0; lastActAt = 0;
+    routing = true; interrupted = false;
+    try {
+      for (const [index, step] of list.entries()) {
+        const at = { step: index + 1, of: list.length };
+        if (index && interrupted) { results.push(stoppedBetween(step.target, at)); break; }
+        const result = await play(step.target, { label: step.label, route: at });
+        results.push(result);
+        if (!result.arrived || index === list.length - 1) break;
+        const hold = Math.min(Math.max(0, Number(step.wait_ms) || 0), TIMING.maxWait);
+        const until = performance.now() + hold;
+        while (!interrupted && performance.now() < until) await sleep(Math.min(100, until - performance.now()));
+      }
+    } finally {
+      routing = false; paceGap = 0;
     }
     return results;
+  }
+
+  /** The person took over between two steps: the route ends there, said like any stop. */
+  function stoppedBetween(target, at){
+    const result = { arrived: false, steps: [], reason: 'interrupted', where: where() };
+    lastResult = { target: Object.fromEntries(Object.entries(normalize(target)).filter(([, value]) => value)), arrived: false, reason: 'interrupted', steps: 0, route: at, at: new Date().toISOString() };
+    emit('done', result);
+    return result;
+  }
+
+  // ── The assistant's channel ───────────────────────────────────────────────
+
+  /**
+   * Plays the `platform_navigate` renders of an assistant reply as one route: a render's `steps` (GP-558), or its
+   * `target` (replies from before routes), in order, at the render's `pace`. Resolves one result per step played.
+   */
+  async function playRenders(renders = []){
+    const list = (Array.isArray(renders) ? renders : []).filter((render) => render?.type === 'platform_navigate');
+    const steps = list.flatMap((render) => Array.isArray(render.steps) && render.steps.length ? render.steps : (render.target ? [{ target: render.target, label: render.label }] : []));
+    if (!steps.length) return [];
+    const pace = list.find((render) => render.pace)?.pace;
+    return route(steps, { pace: list.length > 1 ? 'walk' : pace });
   }
 
   // Why a go() did not arrive, in the person's words (shown under the assistant's reply).
@@ -821,6 +885,6 @@
   };
   const describe = (reason) => REASONS[reason]?.() || (globalThis.PlatformLanguage?.text("navigation","reason_unknown","I could not get there.") ?? "I could not get there.");
 
-  root.PlatformNavigator = Object.freeze({ where, go, press, spotlight, clearSpotlight, context, playRenders, describe, timing: TIMING });
+  root.PlatformNavigator = Object.freeze({ where, go, route, press, spotlight, clearSpotlight, context, playRenders, describe, timing: TIMING });
   emit('ready', {});
 })(window);
