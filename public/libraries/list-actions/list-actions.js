@@ -128,14 +128,29 @@
     link.href = SCRIPT_SRC ? SCRIPT_SRC.replace(/list-actions\.js(\?.*)?$/, (m, q) => `list-actions.css${q || ''}`) : '../libraries/list-actions/list-actions.css';
     document.head.appendChild(link);
   }
-  /** A popover hung from `anchor` (fixed, kept on the page); one at a time. Returns its element. */
+  /**
+   * A popover hung from `anchor` (fixed, kept on the page); one at a time. Returns its body, the element a caller draws
+   * into. Every popover but a menu has a close X in its top-right corner (`close: false` leaves it out), outside the
+   * body so a redraw keeps it; it closes like Escape does, so `onClose` runs.
+   */
   function popover(anchor, html, options = {}){
     closePopover();
     ensureStyles();
     const el = document.createElement('div');
     el.className = `fla-pop ${text(options.className)}`.trim(); el.setAttribute('role', options.role || 'dialog');
     if (options.label) el.setAttribute('aria-label', options.label);
-    el.innerHTML = html;
+    const body = document.createElement('div');
+    body.className = 'fla-pop-body'; body.innerHTML = html;
+    el.appendChild(body);
+    if (options.close ?? el.getAttribute('role') !== 'menu') {
+      el.classList.add('fla-closable');
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'fla-pop-x'; x.setAttribute('data-fla-close', '');
+      x.title = L('close', 'Close'); x.setAttribute('aria-label', x.title);
+      x.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+      x.addEventListener('click', () => { if (pop?.el !== el) return; const anchor = pop.anchor; closePopover(); anchor?.focus?.({ preventScroll: true }); });
+      el.appendChild(x);
+    }
     document.body.appendChild(el);
     const width = Math.min(options.width || 280, root.innerWidth - 16);
     el.style.width = `${width}px`;
@@ -149,12 +164,12 @@
       el.style.top = `${below + tall <= root.innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, root.innerHeight - tall - 8)}px`;
     };
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
-    pop = { el, anchor, resize, place, rect: anchor?.getBoundingClientRect?.(), onClose: options.onClose, redraw: options.redraw };
+    pop = { el, body, anchor, resize, place, rect: anchor?.getBoundingClientRect?.(), onClose: options.onClose, redraw: options.redraw };
     place();
     resize?.observe(el);
     anchor?.setAttribute?.('aria-expanded', 'true');
-    setTimeout(() => { if (pop?.el === el) (el.querySelector('[autofocus], input, select, textarea, button:not(:disabled)') || el).focus?.({ preventScroll: true }); }, 0);
-    return el;
+    setTimeout(() => { if (pop?.el === el) (body.querySelector('[autofocus], input, select, textarea, button:not(:disabled)') || el).focus?.({ preventScroll: true }); }, 0);
+    return body;
   }
   function closePopover(){
     if (!pop) return false;
@@ -305,7 +320,7 @@
         ${empty ? `<p class="fla-empty">${esc(L('menu_empty', 'No actions here yet.'))}</p>` : ''}
         ${more.length || editor || extras.length ? `${main.length ? `<button type="button" class="fla-item fla-more" data-fla-more aria-expanded="${showMore}"><i class="fas fa-ellipsis" aria-hidden="true"></i><span class="fla-item-label">${esc(L('more', 'More'))}</span><i class="fas fa-chevron-${showMore ? 'up' : 'down'} fla-more-caret" aria-hidden="true"></i></button>` : ''}
           <div class="fla-more-body" ${showMore || !main.length ? '' : 'hidden'}>${groupsHtml(more, count, main)}${extras.map((x) => `<button type="button" class="fla-item fla-edit" role="menuitem" data-fla-extra="${esc(x.id)}"><i class="fas ${icon(x.icon)}" aria-hidden="true"></i><span class="fla-item-label">${esc(labelText(x.label))}</span></button>`).join('')}${editor ? `<button type="button" class="fla-item fla-edit" data-fla-edit><i class="fas fa-pen" aria-hidden="true"></i><span class="fla-item-label">${esc(L('edit_actions', 'Edit these actions'))}</span></button>` : ''}</div>` : ''}`;
-      if (pop?.anchor === anchor && pop.el.isConnected) { pop.el.innerHTML = html; pop.place(); return pop.el; }
+      if (pop?.anchor === anchor && pop.el.isConnected) { pop.body.innerHTML = html; pop.place(); return pop.body; }
       const el = popover(anchor, html, { width: 264, alignRight: options.alignRight !== false, role: 'menu', label: L('actions', 'Actions'), className: 'fla-menu', redraw: () => { void draw(); } });
       el.addEventListener('click', (event) => {
         const b = event.target.closest('button'); if (!b || !el.contains(b)) return;
