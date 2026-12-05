@@ -442,7 +442,8 @@ async function runChannelAgentTurn(
     actorName: author?.name || "",
     subjectId: channelId,
     turnNote,
-    extraTools: buildChannelTools({ agentId, orgId, branchId, originThreadId: threadId, originChannelId: channelId })
+    extraTools: buildChannelTools({ agentId, orgId, branchId, originThreadId: threadId, originChannelId: channelId }),
+    suggestedReplies: false
   });
 
   assertAgentWakeupLease();
@@ -506,7 +507,8 @@ async function runOriginFollowUp(
     actorName: cleanText(ctx.user.name),
     subjectId: originChannelId,
     turnNote,
-    extraTools: buildChannelTools({ agentId, orgId, branchId, originThreadId, originChannelId })
+    extraTools: buildChannelTools({ agentId, orgId, branchId, originThreadId, originChannelId }),
+    suggestedReplies: false
   });
 
   assertAgentWakeupLease();
@@ -560,7 +562,8 @@ async function runScheduledWakeup(schedule: JsonObject, event: { recurring: bool
     actorName: cleanText(ctx.user.name),
     subjectId: originChannelId,
     turnNote,
-    extraTools: buildChannelTools({ agentId, orgId, branchId, originThreadId, originChannelId })
+    extraTools: buildChannelTools({ agentId, orgId, branchId, originThreadId, originChannelId }),
+    suggestedReplies: false
   });
 
   assertAgentWakeupLease();

@@ -515,7 +515,9 @@ export async function runAssistantAgentJob(record: JsonObject, event: JsonObject
   const result = await runWhenIdle({
     orgId, branchId, threadId: agentThreadId, message, ctx,
     actorUserId: userId, actorName: cleanText(asObject(ctx.user).name),
-    input: { kind: "agent_run", agent_id: agent.id, manual }, turnNote
+    input: { kind: "agent_run", agent_id: agent.id, manual }, turnNote,
+    // A run on its own has nobody to tap a reply (GP-553).
+    suggestedReplies: false
   });
   assertAgentWakeupLease();
 

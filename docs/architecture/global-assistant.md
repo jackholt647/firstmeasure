@@ -600,6 +600,10 @@ Renderers may return `refresh({loadData,context,reference})` alongside their exi
 
 Picker widgets declare a selection contract. The assistant shows one with `platform_show_widget` and a `prompt`, and reads the answer from the displayed-instance snapshot (`selection`, `selection_confirmed`) through `platform_visible_widgets`. Confirming inside a widget in the assistant sends the next turn without touching the composer draft. A selection is untrusted UI context like the rest of the snapshot. See [platform widgets](platform-widgets.md#selection-widgets-that-answer-a-question).
 
+## Suggested replies on every question (GP-553)
+
+Every agent's conversation with a person can offer answers to tap. The runtime (`agents/runtime.ts`) gives each thread turn with a signed-in person the shared `suggest_replies` tool and its rule (`agents/reply-options.ts`), whatever the agent's own tools, `platformTools` or `allowTool` say: when a reply asks the person to choose between a few answers, the agent calls it with 2 to 4 of them. It pushes the one `reply_options` render (GP-310) that agentic flows (`agentic_flow_reply_options`) and canned answers push with `replyOptions`, and the chat draws it as chips above the composer. Turns whose reply is posted as plain text (team channels, a personal agent's scheduled run) pass `suggestedReplies: false`. Run `tests/suggested-replies.test.ts` for changes here.
+
 ## How-to index
 
 The shared platform tools include `platform_how_to_search` and
