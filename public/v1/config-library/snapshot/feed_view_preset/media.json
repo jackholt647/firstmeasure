@@ -1,0 +1,20 @@
+{
+  "kind": "feed_view_preset",
+  "id": "media",
+  "revision": 1,
+  "sha256": "589e8796dc7e8e4c8cff25d93a3c319526e351835193320f5d7ab351ca23c649",
+  "title": "Photos & videos",
+  "updated_at": "2026-12-05T01:24:48.707Z",
+  "updated_by": "generator",
+  "data": {
+    "label": {
+      "key": "feed_preset_media",
+      "text": "Photos & videos"
+    },
+    "icon": "fa-images",
+    "order": 20,
+    "activity": [
+      "media"
+    ]
+  }
+}

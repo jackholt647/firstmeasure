@@ -329,6 +329,19 @@ function assistantOpen(current: unknown, patch?: unknown): Record<string, boolea
   }
   return Object.fromEntries(Object.entries(out).slice(-ASSISTANT_OPEN_LIMIT));
 }
+// The Feed's Shown presets as this person changed them (GP-519, Customize): preset id -> the kinds of activity it
+// shows, over the library's feed_view_preset defaults. Ids only; null in a patch takes a preset back to its default.
+const FEED_PRESET_ID_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+const FEED_PRESET_LIMIT = 20;
+const FEED_PRESET_ACTIVITY_LIMIT = 30;
+function feedPresets(current: unknown, patch?: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries({ ...asObject(current), ...asObject(patch) })) {
+    if (!FEED_PRESET_ID_PATTERN.test(key) || !Array.isArray(value)) continue;
+    out[key] = [...new Set(value.map((id) => String(id ?? "").trim().toLowerCase()).filter((id) => FEED_PRESET_ID_PATTERN.test(id)))].slice(0, FEED_PRESET_ACTIVITY_LIMIT);
+  }
+  return Object.fromEntries(Object.entries(out).slice(-FEED_PRESET_LIMIT));
+}
 const userPreferencesSchema = z.object({
   interface_locale: localeSchema.nullable().optional(),
   language: z.union([z.enum(TRANSLATION_CODES), z.literal("en")]).nullable().optional(),
@@ -354,6 +367,8 @@ const userPreferencesSchema = z.object({
   window_views: windowViewsSchema.optional(),
   assistant_open: z.record(z.string().trim().toLowerCase().regex(ASSISTANT_OPEN_ID_PATTERN), z.boolean())
     .refine((value) => Object.keys(value).length <= ASSISTANT_OPEN_LIMIT, "Too many apps.").optional(),
+  feed_presets: z.record(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN), z.array(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN)).max(FEED_PRESET_ACTIVITY_LIMIT).nullable())
+    .refine((value) => Object.keys(value).length <= FEED_PRESET_LIMIT, "Too many presets.").optional(),
   resizable_left_column: z.boolean().optional()
 }).strict();
 const pricebookGenerationSchema = z.object({
@@ -1119,6 +1134,7 @@ app.get("/auth/google/config", async () => ({
         seen_tutorials: seenIds(preferences.seen_tutorials),
         window_views: windowViews(preferences.window_views),
         assistant_open: assistantOpen(preferences.assistant_open),
+        feed_presets: feedPresets(preferences.feed_presets),
         resizable_left_column: preferences.resizable_left_column !== false
       }
     };
@@ -1152,6 +1168,7 @@ app.get("/auth/google/config", async () => ({
       seen_tutorials: seenIds(patch.seen_tutorials ?? current.seen_tutorials),
       window_views: windowViews(current.window_views, patch.window_views),
       assistant_open: assistantOpen(current.assistant_open, patch.assistant_open),
+      feed_presets: feedPresets(current.feed_presets, patch.feed_presets),
       resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false)
     };
     await patchIdentity(ctx.identityId, { preferences });

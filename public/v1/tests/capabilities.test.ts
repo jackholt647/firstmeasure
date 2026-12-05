@@ -382,6 +382,18 @@ test("whether the assistant beside an app was open is a personal preference, kep
   assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { assistant_open: { "not an id": true } })).statusCode, 400);
 });
 
+test("what each Feed preset shows is a personal preference; null takes one back to its default (GP-519)", async () => {
+  const client = createSessionClient();
+  await register(client);
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.feed_presets, {});
+  await client.request("PATCH", "/v1/platform/me/preferences", { feed_presets: { media: ["media", "uploads"] } });
+  await client.request("PATCH", "/v1/platform/me/preferences", { feed_presets: { sales: ["calls"] } });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.feed_presets, { media: ["media", "uploads"], sales: ["calls"] }, "a patch keeps the other presets");
+  await client.request("PATCH", "/v1/platform/me/preferences", { feed_presets: { media: null } });
+  assert.deepEqual((await client.request("GET", "/v1/platform/me/preferences")).preferences.feed_presets, { sales: ["calls"] });
+  assert.equal((await client.raw("PATCH", "/v1/platform/me/preferences", { feed_presets: { sales: ["not an id"] } })).statusCode, 400);
+});
+
 test("left-column subview pins are personal preferences that survive a reload", async () => {
   const client = createSessionClient();
   await register(client);
