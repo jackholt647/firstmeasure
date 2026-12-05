@@ -144,6 +144,34 @@ stored record. Viewing a sent or signed revision shows its frozen snapshot,
 which for a signed document is the sealed content, not a re-render. A signed
 document cannot be restored over.
 
+## Long steps hold a lease, not a transaction
+
+Every document write still happens under the document's lock (`withSigningLock`,
+`documents/signing/store.ts`), which is a short database transaction. A step
+that renders a page, reads or writes object storage or sends a message (send,
+PDF, snapshot, the signing review and acceptance) takes `withDocumentWorkLock`
+instead: a lease row with an expiry, renewed while its holder lives, so no pool
+connection is held while Chromium or the network is busy. Inside it, the writes
+that must land together are one `withSigningLock` each:
+
+- a snapshot: the snapshot, the document's pointer to it and the event;
+- a send: the signing package and invitations, the sent status, the invoice's
+  receivable and the sent event. Email and text go out only after it commits;
+- a PDF: the stored file's reference on the snapshot and on the document;
+- a signature: the receipt, the ledger entries, the package and its queued
+  events.
+
+Other writers of the document wait for the lease to end, as they waited for
+the transaction before, and get `document_busy` (409) after
+`DOCUMENT_LOCK_WAIT_MS` (60 s). A holder that stops renewing for 30 s loses the
+lease and its next write is refused (`document_lock_lost`). Never put a render,
+a storage call or a message inside `withSigningLock`; `platform/external_work.ts`
+is how tests check it. A send that fails after its snapshot leaves that
+snapshot (unsent, with no package), as a snapshot made any other way. Run
+`tests/document-work-lock.test.ts` (also through
+`tests/run-embedded-postgres.mjs`) and `tests/shared-browser-pdf.test.ts` for
+changes here.
+
 ## Reading history
 
 `GET /v1/documents/organizations/:org/documents/:id/revisions` lists revisions

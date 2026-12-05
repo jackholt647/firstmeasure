@@ -850,6 +850,7 @@ export async function storeMediaUpload(orgId: string, input: MediaUploadOptions)
   } catch(error) { warnings.push(error instanceof Error?error.message:"Image processing failed."); }
   const { withStorageAllowance } = await import("../platform-billing/storage-allowance.js");
   return withStorageAllowance(orgId,mediaId,Object.values(variants).reduce((sum,v)=>sum+Number(v.size_bytes||0),0),async()=>{
+  (await import("./external_work.js")).noteExternalWork("media_object_put");
   for(const file of pendingWrites)await putSharedObject(file.key,file.bytes,file.contentType);
   const markup = await writeInitialMarkup(organizationId,mediaId,input.markup); const now=nowIso();
   const metadata: JsonObject = { schema_version:SCHEMA_VERSION,id:mediaId,organization_id:organizationId,scope:String(input.scope||input.collection||ownerType),collection:String(input.collection||""),owner:{type:ownerType,id:ownerId,slot},kind:mediaKind(contentType),content_type:contentType,file_name:fileName,size_bytes:input.bytes.length,width,height,variants,renditions:Object.entries(variants).filter(([key])=>key!=="original").map(([variant,value])=>({variant,...value})),markup,processing:{thumbnails:settings.thumbnails,compression:settings.compression,warnings},metadata:asObject(input.metadata),created_at:now,updated_at:now };

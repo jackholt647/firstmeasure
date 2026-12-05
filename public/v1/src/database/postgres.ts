@@ -29,6 +29,10 @@ const platformTransactionClient = new AsyncLocalStorage<PoolClient>();
 export function withPlatformPostgresClient<T>(client: PoolClient, operation: () => Promise<T>): Promise<T> {
   return platformTransactionClient.run(client, operation);
 }
+/** True while the caller is inside a platform SQL store transaction (and so holds a pool connection and its locks). */
+export function insidePlatformPostgresTransaction() {
+  return !!platformTransactionClient.getStore();
+}
 /** Runs outside any platform transaction: work that must not commit or roll back with the caller's. */
 export function outsidePlatformPostgresClient<T>(operation: () => T): T {
   return platformTransactionClient.exit(operation);

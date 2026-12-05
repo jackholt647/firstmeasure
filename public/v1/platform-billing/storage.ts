@@ -35,4 +35,7 @@ export async function put(org: string, kind: string, id: string, value: unknown)
   await billingStore().prepare(`INSERT INTO platform_billing_records(organization_id,kind,id,document) VALUES(?,?,?,?)
     ON CONFLICT(organization_id,kind,id) DO UPDATE SET document=excluded.document`).run(org,kind,id,JSON.stringify(value));
 }
+export async function remove(org: string, kind: string, id: string) {
+  await billingStore().prepare("DELETE FROM platform_billing_records WHERE organization_id=? AND kind=? AND id=?").run(org,kind,id);
+}
 export async function closeBillingStore() { await store?.close(); store = undefined; }
