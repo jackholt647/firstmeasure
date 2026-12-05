@@ -7,7 +7,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readDocument, type JsonObject } from "../platform/storage.js";
 import {
   beginExecutionRecord,
-  claimNextEvent,
+  claimEvents,
   createEventRecord,
   finishEventRecord,
   renewEventLease,
@@ -324,37 +324,100 @@ async function executeEvent(event: JsonObject) {
   }
 }
 
+/**
+ * How many events this process works on at once (WORK_EVENT_CONCURRENCY). Each is a different organization's:
+ * the claim never hands out two events of one organization together. The platform worker defaults to 4, or to
+ * half its database pool when that is less (its other lanes share the pool); any other process that drains (a
+ * single-node deployment's HTTP process, a test) stays at one at a time.
+ */
+export function workEventConcurrency() {
+  const configured = Number(process.env.WORK_EVENT_CONCURRENCY);
+  if (Number.isInteger(configured) && configured >= 1) return Math.min(configured, 64);
+  if (process.env.PLATFORM_PROCESS_ROLE !== "worker") return 1;
+  const pool = Number(process.env.POSTGRES_POOL_MAX);
+  return Number.isFinite(pool) && pool >= 1 ? Math.max(1, Math.min(4, Math.floor(pool / 2))) : 4;
+}
+
+/** Runs one claimed event under its lease and records how it ended. */
+async function processClaimedEvent(event: JsonObject) {
+  let leaseLost = false;
+  const heartbeat = setInterval(() => {
+    void renewEventLease(cleanText(event.id), cleanText(event.lease_owner)).then(owned => { if (!owned) leaseLost = true; }).catch(() => { leaseLost = true; });
+  }, 15000);
+  heartbeat.unref();
+  try {
+    try { await (await import("../channels/feed.js")).recordFeedEvent(event); } catch { console.warn("Unable to materialize Feed event", cleanText(event.id)); }
+    if (await isCapabilityEnabled(cleanText(event.organization_id), "platform.expanded_access")) await executeEvent(event);
+    if (!leaseLost) await finishEventRecord(cleanText(event.id), cleanText(event.lease_owner));
+  } catch (error) {
+    if (!leaseLost) await finishEventRecord(cleanText(event.id), cleanText(event.lease_owner), error);
+  } finally { clearInterval(heartbeat); }
+}
+
 let draining = false;
 // A drain requested while one runs (an event emitted after that pass last
 // looked at the queue) runs again right after it instead of waiting a tick.
 let drainRequested = false;
+/**
+ * Processes up to `limit` events. It claims only what it can start at once, so no claimed event waits here
+ * while its lease runs. As one finishes, the next claim takes that organization's following event or another
+ * organization's; the pass ends when nothing is claimable and nothing is running. Other processes drain the
+ * same queue at the same time (see claimEvents).
+ */
 export async function drainWorkEvents(limit = 100, eventTypes?: readonly string[]) {
   if (draining) { if(!eventTypes)drainRequested = true; return 0; }
   draining = true;
   let processed = 0;
+  const concurrency = workEventConcurrency();
+  const active = new Set<Promise<void>>();
   try {
-    while (processed < limit) {
-      const event = await claimNextEvent(workerId,5,eventTypes);
-      if (!event) break;
-      let leaseLost = false;
-      const heartbeat = setInterval(() => {
-        void renewEventLease(cleanText(event.id), cleanText(event.lease_owner)).then(owned => { if (!owned) leaseLost = true; }).catch(() => { leaseLost = true; });
-      }, 15000);
-      heartbeat.unref();
-      try {
-        try { await (await import("../channels/feed.js")).recordFeedEvent(event); } catch { console.warn("Unable to materialize Feed event", cleanText(event.id)); }
-        if (await isCapabilityEnabled(cleanText(event.organization_id), "platform.expanded_access")) await executeEvent(event);
-        if (!leaseLost) await finishEventRecord(cleanText(event.id), cleanText(event.lease_owner));
-      } catch (error) {
-        if (!leaseLost) await finishEventRecord(cleanText(event.id), cleanText(event.lease_owner), error);
-      } finally { clearInterval(heartbeat); }
-      processed++;
+    for (;;) {
+      const room = Math.min(concurrency - active.size, limit - processed - active.size);
+      if (room > 0) {
+        for (const event of await claimEvents(workerId, room, 5, eventTypes)) {
+          const running: Promise<void> = processClaimedEvent(event).then(() => { processed++; }).finally(() => { active.delete(running); });
+          active.add(running);
+        }
+      }
+      if (!active.size) break;
+      await Promise.race(active);
     }
     return processed;
   } finally {
+    // A claim or an event's bookkeeping failed: let the events already started end before the pass does.
+    await Promise.allSettled(active);
     draining = false;
     if (drainRequested) { drainRequested = false; scheduleWorkEventDrain(); }
   }
+}
+
+/*
+ * The platform worker's own drain loop. Draining used to be the last step of the scheduler tick, which one
+ * worker process runs at a time under the `work-scheduler` task lease: a second worker host could not help, and
+ * a tick that failed before its last step drained nothing. Claims are safe across processes, so every worker
+ * process polls the queue itself (WORK_EVENT_POLL_MS, default 2 seconds; an empty queue costs one index probe).
+ * WORK_EVENT_WORKER_DISABLED=1 keeps a worker process out of the queue.
+ */
+let eventWorkerTimer: ReturnType<typeof setInterval> | null = null;
+let eventWorkerPass: Promise<unknown> | null = null;
+export function startWorkEventWorker() {
+  if (eventWorkerTimer || process.env.WORK_EVENT_WORKER_DISABLED === "1") return;
+  const configured = Number(process.env.WORK_EVENT_POLL_MS);
+  const every = Number.isFinite(configured) && configured >= 250 ? configured : 2000;
+  eventWorkerTimer = setInterval(() => {
+    if (eventWorkerPass) return;
+    eventWorkerPass = drainWorkEvents()
+      .then((processed) => { if (processed >= 100) scheduleWorkEventDrain(); })
+      .catch((error) => console.warn("Work event drain failed", error))
+      .finally(() => { eventWorkerPass = null; });
+  }, every);
+  eventWorkerTimer.unref?.();
+}
+/** Stops polling and waits for the pass in progress, so a shutdown ends its events instead of abandoning them. */
+export async function stopWorkEventWorker() {
+  if (eventWorkerTimer) clearInterval(eventWorkerTimer);
+  eventWorkerTimer = null;
+  await eventWorkerPass;
 }
 
 /* R4-RAIL-2: the event record is durable once createEventRecord returns, so

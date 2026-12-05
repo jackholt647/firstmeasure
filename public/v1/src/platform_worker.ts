@@ -30,6 +30,10 @@ const [work, payroll, channels, agents, appointments, stats, sms, calls] = await
 await Promise.all([import("../assistant/agent/definition.js"), import("../stats/agent/definition.js"), import("../scopes/agent/definition.js"), import("../insights/definition.js")]);
 calls.startCallWorker(app);
 sms.startSmsDeliveryWorker();
+// Work events are claimed per event too (work/storage.ts claimEvents): every worker process drains the queue
+// itself, beside the single-owner `work-scheduler` task that emits what is due.
+const workEvents = await import("../work/engine.js");
+workEvents.startWorkEventWorker();
 
 const jobs: Array<{ name: string; interval: number; run: () => Promise<unknown> }> = [
   { name: 'integration-sync', interval: 5000, run: async () => (await import('../integrations/jobs.js')).integrationSyncTick() },
@@ -99,7 +103,7 @@ function stop() {
   const deadline = setTimeout(() => process.exit(1), 55000);
   deadline.unref();
   void (async () => {
-    await Promise.allSettled([...active.values(), sms.stopSmsDeliveryWorker(), app.close()]);
+    await Promise.allSettled([...active.values(), sms.stopSmsDeliveryWorker(), workEvents.stopWorkEventWorker(), app.close()]);
     await (await import("../platform/sql_store.js")).closeSqlStores();
     const { closePostgresPools } = await import("./database/postgres.js");
     await closePostgresPools();
