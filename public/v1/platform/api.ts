@@ -188,6 +188,7 @@ import {
   readAuthSession,
   readBranchModule,
   readDocument,
+  readDocuments,
   readGlobal,
   mutateGlobal,
   readMediaFile,
@@ -1620,7 +1621,10 @@ app.get("/auth/google/config", async () => ({
     if (!canManageTestAppFlags(ctx)) throw forbidden("app_flags_operator_only", "Only an authorized operator can change platform rollout targeting.");
     const body = z.object({ mode: z.enum(["all", "selected"]), user_ids: z.array(z.string().trim().min(1)).max(500) }).strict().parse(request.body);
     const userIds = [...new Set(body.user_ids)];
-    for (const id of userIds) await readDocument(orgId, "users", id);
+    // One read for all of them; the first missing id fails exactly as reading it alone does.
+    const users = await readDocuments(orgId, "users", userIds);
+    const missing = users.findIndex((user) => !user);
+    if (missing >= 0) await readDocument(orgId, "users", userIds[missing]!);
     const { mutatePlatformConfiguration } = await import("./storage.js");
     await mutatePlatformConfiguration(platformRolloutConfigurationKey(orgId), () => ({ mode: body.mode, user_ids: userIds,
       updated_by: ctx.identityId, updated_at: new Date().toISOString() }));

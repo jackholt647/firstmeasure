@@ -974,6 +974,11 @@ billing entitlements, rollout, access roles and the organization structure (bran
 connections) on every request: about 20 pool checkouts on an empty organization (`tests/postgres-request-usage.test.ts`
 locks the ceiling). Since 2026-12-04 a request builds it once (`authContextFromRequest` keeps it per request; it used
 to be built two or three times) and organization-scoped document reads no longer check the organization separately.
+Since phase 1 of the 2026-12-04 scaling audit: outside companies are listed in three queries however many there are
+(`connections/storage.ts`), each request reads an organization's global document once (`runWithRequestGlobalScope`
+in `platform/storage.ts`), the boot and polling reads in `commerce/price-free-routes.ts` skip the pricing and
+commercial-policy reads, and sign-in reads its memberships in one query. About 19 to 25 checkouts per request with
+12 outside companies (was 44 to 55).
 
 **Where the change goes.** Keep the organization's structure, roles and capability values per process with a revision
 the writers bump (or a `publishRealtimeEvent` invalidation), so a request reads only its session and user.
