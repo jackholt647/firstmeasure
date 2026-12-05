@@ -10,6 +10,8 @@ import { createHash } from "node:crypto";
 
 import { loadAssigneeDirectory } from "../assignees/directory.js";
 import { contactStore } from "../contacts/store.js";
+import { readSourceCatalog, withPaths } from "../crm/sources.js";
+import { crmViewStore } from "../crm/views.js";
 import { getCommunicationsDatabase } from "../messaging/communications_storage.js";
 import { deriveObligationStatus, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_PAYABLE_COLLECTION, PAYMENT_TRANSACTION_COLLECTION } from "../payments/storage.js";
 import { getPayrollDatabase } from "../payroll/storage.js";
@@ -443,6 +445,19 @@ async function checklistRecords(orgId: string): Promise<StatsRecord[]> {
   }));
 }
 
+async function spendRecords(orgId: string): Promise<StatsRecord[]> {
+  const catalog = withPaths((await readSourceCatalog(orgId).catch(() => ({ sources: [] }))).sources as never);
+  const sources = new Map(catalog.map((source) => [text(source.id), source]));
+  return (await crmViewStore().prepare("SELECT id, source_id, period_start, period_end, amount_cents, note FROM crm_source_spend WHERE organization_id = ?").all(orgId)).map(object).map((row) => {
+    const source = sources.get(text(row.source_id));
+    return {
+      record_id: text(row.id), subject_kind: "source", subject_id: text(row.source_id), subject_label: text(source?.path_label || source?.label || row.source_id),
+      label: text(row.note), amount_cents: cents(row.amount_cents), occurred_at: text(row.period_start), ended_at: text(row.period_end),
+      attrs: { channel: text(source?.channel) }
+    };
+  });
+}
+
 // ── Refresh ────────────────────────────────────────────────────────────────
 
 const docs = (orgId: string, collection: string) => listDocuments(orgId, collection).then((rows) => rows.map(view)).catch(() => [] as JsonObject[]);
@@ -477,7 +492,8 @@ export async function refreshOrganizationRecords(orgId: string, options: { asser
     media: () => mediaRecords(orgId),
     contact: () => contactRecords(orgId),
     review: async () => reviewRecords(await docs(orgId, "feedback_requests")),
-    checklist_item: () => checklistRecords(orgId)
+    checklist_item: () => checklistRecords(orgId),
+    spend: () => spendRecords(orgId)
   };
   // Order matters: assignments are built from the schedule, to-dos and labor read just before them.
   const order = ["schedule", "stage", "task", "labor", "assignment", ...RECORD_KINDS.map((kind) => kind.kind).filter((kind) => !["schedule", "stage", "task", "labor", "assignment"].includes(kind))];

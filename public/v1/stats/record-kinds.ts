@@ -307,6 +307,19 @@ export const RECORD_KINDS: RecordKind[] = [
     ]
   },
   {
+    kind: "spend", source: "marketing_spend", label: "Marketing spend",
+    description: "One row per amount of marketing spend entered for a CRM source and period. Cost per lead / per sale by source: formula spend / leads, both grouped by lead_source_id (projects have lead_source_id too).",
+    timeField: "period_start",
+    fields: [
+      { key: "lead_source_id", column: "subject_id", kind: "dimension", label: "CRM source (campaign)", description: "The CRM source, sub-source or campaign the money was spent on" },
+      { key: "channel", attr: "channel", kind: "dimension", label: "Channel", description: "web, phone, referral, canvass, event, aggregator, paid, email, walk_in, other" },
+      { key: "note", column: "label", kind: "dimension", label: "Note", description: "What the spend was" },
+      { key: "amount_cents", column: "amount_cents", kind: "measure", label: "Spend", description: "Amount spent in cents" },
+      { key: "period_start", column: "occurred_at", kind: "date", label: "Period start", description: "First day the spend covers" },
+      { key: "period_end", column: "ended_at", kind: "date", label: "Period end", description: "Last day the spend covers" }
+    ]
+  },
+  {
     kind: "checklist_item", source: "checklist_items", label: "Checklist items",
     description: "One row per field checklist item: done or not, who completed it, when.",
     timeField: "created_at",

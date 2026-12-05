@@ -85,6 +85,7 @@ function projectFields(prefix = ""): FieldDef[] {
     { key: "status", sql: c("status"), kind: "dimension", label: "Lifecycle status", description: "open, completed, canceled, or lost" },
     { key: "branch_id", sql: c("branch_id"), kind: "dimension", label: "Branch", description: "Branch the project belongs to" },
     { key: "source", sql: c("source"), kind: "dimension", label: "Lead source", description: "Where the project came from (website, referral, canvassing, ...)" },
+    { key: "lead_source_id", sql: c("lead_source_id"), kind: "dimension", label: "CRM source (campaign)", description: "The CRM source catalog's source, sub-source or campaign the lead was attributed to; marketing_spend is entered against the same ids (cost per lead by source)", labelSql: `MAX(${c("lead_source_label")})` },
     { key: "template_id", sql: c("template_id"), kind: "dimension", label: "Project type", description: "The scope/pipeline template (project type)", labelSql: `MAX(CASE WHEN ${c("template_id")} <> '' THEN ${c("template_title")} END)` },
     { key: "stage_title", sql: c("stage_title"), kind: "dimension", label: "Current stage", description: "The active pipeline stage title (open projects)" },
     { key: "primary_user_id", sql: c("primary_user_id"), kind: "dimension", label: "Owner / rep", description: "The user credited with the project (sales rep or owner)", ref: "user" },
