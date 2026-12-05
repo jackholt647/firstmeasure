@@ -30,6 +30,7 @@ const fixture = (slot: string): SlotDefaults => readJson(path.join(fixtures, `${
  */
 const SHIPPED: Record<string, Record<string, string>> = {
   "projects.header.end": { views: "segmented", manage_view: "button" },
+  "projects.selection.dock": { selection: "control", actions_separator: "control", actions: "control" },
   "project.operations.header.end": { new_category: "button", icon_toggles: "control", regenerate: "button", reserve_equipment: "button", order_materials: "button", download: "button", new_sublist: "button", edit_formulas: "button", schedule_job: "button", closeout: "button", settings: "button",
     // From the source materials.work_order_actions.
     work_order_generate: "button", work_order_open: "button", work_order_download: "button", work_order_update: "button" },

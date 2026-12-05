@@ -109,6 +109,39 @@ and actions as read-only entries.
 `timers` (`{id, anchor: created|ready|started|due, offset_minutes}`) are now part
 of the node schema rather than an unvalidated extra.
 
+### What a sequence leaves behind
+
+Nothing extra is written for a sequence; what the engine already records ties every
+step to what it did, and `crm/automation-activity.ts` reads it
+([CRM](crm.md#automation-on-a-lead)):
+
+- A later step fired when its `work.node.timer` event exists (idempotency key
+  `<node id>:timer:sequence:<step>`); the first step fires on the work item's
+  `work.node.ready` (or `.started`) event.
+- Each action is one row in `work_automation_executions`, keyed by that event and the
+  compiled binding id `sequence_<step>_<action>`, with the interpolated input and the
+  handler's result. A text or email's result is the message, and the message carries
+  `work_plan_id`, `work_node_id` and `source.trigger_event_id`.
+- A step whose conditions did not match leaves its event and no execution.
+- A step that never fired has no event: the work item ended first, and the last entry
+  of its `metadata.history` says why (`external_event:communication.received`,
+  `parent_finished`, a person, a lost sale).
+
+`listAutomationRuns` (`work/storage.ts`) is the read: executions joined to their
+events, by project or by period.
+
+### Background work items
+
+A work item with `metadata.background: true` runs beside its parent without being
+part of the parent's work: it becomes ready when the parent is open (active, or ready
+when the parent has no work of its own), it is not counted when the parent rolls up
+(`all_children`, `any_child`), and it is skipped with the reason `parent_finished`
+when the parent finishes. A stage whose only children are background items behaves as
+a stage with no children. This is how a cadence sits on a stage: its own work item, so
+"stop when the customer replies" (an external trigger on `communication.received`)
+ends the cadence and not the stage, and leaving the stage ends the cadence. It is a
+rule of roll-up in `recalculateWorkPlan`, not sequencing.
+
 ## Organization rules run several actions
 
 A rule keeps one trigger (`event` or `schedule.cron`) and conditions, and may
@@ -263,8 +296,14 @@ Removed work items are kept unless `removed_work` is `skip`, which skips open on
 and runs their skip automations. Finished and canceled instances are never
 changed. Each update is recorded on the plan (`metadata.template_updates`).
 
-How the product asks a customer whether an edit should reach existing leads is
-an open design question for the automations editor; the backend supports both.
+CRM settings › Automations asks on every save ([CRM](crm.md#automations)): the save
+says it applies to leads that enter the stage from now on, with a checkbox, off by
+default, to also apply it to leads already on the pipeline (`apply_to_instances:
+"open"`). The push carries every saved change to that pipeline since each lead's
+version, not only the one being saved, and the screen says so. For a cadence added by
+a push, waits count from the push; for a cadence already running, steps that have not
+fired take the new timing and a new step whose time has already passed fires on the
+next scheduler tick. Settings › Project Scopes still saves without pushing.
 
 ## Verification
 
@@ -272,4 +311,5 @@ Run `npm run check` and
 `node --experimental-sqlite --import tsx --test --test-force-exit tests/automation-contracts.test.ts`
 from `public/v1`, alongside `tests/automation-engine.test.ts`,
 `tests/scope-event-map.test.ts`, `tests/scope-artifacts.test.ts` and
-`tests/project-scopes-routing.test.ts`.
+`tests/project-scopes-routing.test.ts`. The contracts suite loads the CRM screen's own
+model (`public/libraries/apps/crm/automations.js`) to save what that screen saves.

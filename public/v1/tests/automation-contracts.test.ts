@@ -480,3 +480,116 @@ test("a proposal signed through Documents advances the sales pipeline like any s
   await client.request("POST", `/v1/work/organizations/${orgId}/events/emit`, { event: "document.signed", project_id: projectId, payload: { document_id: "doc_proposal", document_type: "automation_contract_test", document_tags: ["proposal"] } });
   assert.equal((await step())!.status, "completed");
 });
+
+// CRM settings › Automations (public/libraries/apps/crm/automations.js) writes through the template
+// route with the shapes its own model builds; this loads that model so the test saves what the screen saves.
+async function crmAutomationsModel() {
+  const scope = globalThis as any;
+  scope.window ||= scope;
+  scope.document ||= { currentScript: null };
+  await import("../../libraries/apps/crm/automations.js" as string);
+  return scope.window.FirstMateCrmAutomations.model;
+}
+
+test("an automation made in the CRM is a cadence beside its stage: saved through the template route, new leads only unless pushed", async () => {
+  const model = await crmAutomationsModel();
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const templateUrl = `/v1/scopes/organizations/${orgId}/branches/default/templates/contracts_crm_auto`;
+  const first = await client.request("PUT", templateUrl, pipelineDefinition("contracts_crm_auto", { contact: { external_triggers: [{ event: "test.contacted", transition: "completed" }] } }));
+  const { instantiateScopeTemplateWorkPlan } = await import("../scopes/service.js");
+  const { listNodeRecords } = await import("../work/storage.js");
+  const { runWorkSchedulerTick } = await import("../work/scheduler.js");
+  await createProject(client, orgId, "project_crm_auto_a");
+  await instantiateScopeTemplateWorkPlan(orgId, { project_id: "project_crm_auto_a", branch_id: "default", template: first.template });
+
+  // The cadence the editor builds: a to-do at once, another after a wait, stopped by a reply.
+  const form = {
+    id: "followup", title: "Lead follow-up", enabled: true, all_stages: false, stop_on_reply: true,
+    steps: [
+      { id: "", wait: { value: 0, unit: "days" }, conditions: null, actions: [{ type: "todo", title: "Say hello" }], saved: [] },
+      { id: "", wait: { value: 0.0001, unit: "minutes" }, conditions: null, actions: [{ type: "todo", title: "Check in" }], saved: [] },
+      { id: "", wait: { value: 3, unit: "days" }, conditions: null, actions: [{ type: "email", subject: "Still interested?", text: "Hello" }], saved: [] }
+    ]
+  };
+  const definition = model.withAutomation(first.template.definition, form, "lead_stage");
+  const stage = model.stagesOf(definition).find((node: any) => node.id === "lead_stage");
+  const node = stage.children.find((child: any) => model.isCrmAutomation(child));
+  assert.equal(node.id, "auto_lead_stage_followup");
+  assert.equal(node.metadata.background, true);
+  assert.equal(node.actionable, false);
+  assert.deepEqual(node.external_triggers, [{ id: "stop_on_reply", event: "communication.received", transition: "completed" }]);
+  assert.deepEqual(node.sequence.steps.map((step: any) => [step.id, step.wait, step.actions[0].automation]), [
+    ["s1", undefined, "work.createTodo.v1"], ["s2", { minutes: 0.0001 }, "work.createTodo.v1"], ["s3", { days: 3 }, "communications.sendEmail.v1"]
+  ]);
+  assert.equal(node.sequence.steps[2].actions[0].input.to, "{{project.contacts.0.email}}");
+  assert.deepEqual(model.readAutomation(node).steps.map((step: any) => step.actions[0].type), ["todo", "todo", "email"], "the saved work item reads back as the form");
+  assert.match(model.describeAutomation(model.readAutomation(node), "stage").join(" | "), /enters the stage: add the to-do “Say hello”.*then after 3 days: email the customer “Still interested\?”.*Stops when the customer replies/);
+
+  // A plain save: the lead already in the stage is untouched; a new one gets the cadence.
+  const second = await client.request("PUT", templateUrl, { ...definition, expected_version: first.template.version });
+  assert.equal(second.instances, undefined);
+  assert.equal(second.template.definition.work_plan.root_nodes[0].children[0].children.at(-1).sequence.steps.length, 3, "the template keeps the authored sequence");
+  assert.ok(!(await listNodeRecords(orgId, { project_id: "project_crm_auto_a" })).some((item) => item.template_node_id === node.id));
+  await createProject(client, orgId, "project_crm_auto_b");
+  await instantiateScopeTemplateWorkPlan(orgId, { project_id: "project_crm_auto_b", branch_id: "default", template: second.template });
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  await runWorkSchedulerTick();
+  const todosOf = async (projectId: string) => (await listNodeRecords(orgId, {})).filter((item) => (item.metadata as any)?.automation === "work.createTodo.v1" && item.project_id === projectId).map((item) => item.title).sort();
+  assert.deepEqual(await todosOf("project_crm_auto_b"), ["Check in", "Say hello"]);
+  assert.deepEqual(await todosOf("project_crm_auto_a"), []);
+  const nodeB = (await listNodeRecords(orgId, { project_id: "project_crm_auto_b" })).find((item) => item.template_node_id === node.id)!;
+  assert.equal(nodeB.status, "ready");
+
+  // The push is the person's choice on save: the lead already there starts the cadence now.
+  const renamed = model.withAutomation(second.template.definition, { ...model.readAutomation(node), title: "Lead follow-up cadence" }, "lead_stage");
+  const third = await client.request("PUT", templateUrl, { ...renamed, expected_version: second.template.version, apply_to_instances: "open" });
+  assert.ok(third.instances.updated >= 1);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  await runWorkSchedulerTick();
+  assert.deepEqual(await todosOf("project_crm_auto_a"), ["Check in", "Say hello"]);
+
+  // A reply ends the cadence and nothing else; finishing the stage's own work moves the lead on.
+  await client.request("POST", `/v1/work/organizations/${orgId}/events/emit`, { event: "communication.received", project_id: "project_crm_auto_a", payload: {} });
+  let nodes = Object.fromEntries((await listNodeRecords(orgId, { project_id: "project_crm_auto_a" })).map((item) => [item.template_node_id, item]));
+  assert.equal(nodes[node.id].status, "completed");
+  assert.equal(nodes.lead_stage.status, "active");
+  await client.request("POST", `/v1/work/organizations/${orgId}/events/emit`, { event: "test.contacted", project_id: "project_crm_auto_b", payload: {} });
+  nodes = Object.fromEntries((await listNodeRecords(orgId, { project_id: "project_crm_auto_b" })).map((item) => [item.template_node_id, item]));
+  assert.equal(nodes.lead_stage.status, "completed", "the cadence does not hold its stage open");
+  assert.equal(nodes[node.id].status, "skipped");
+  assert.equal((nodes[node.id].metadata as any).history.at(-1).reason, "parent_finished");
+  assert.equal(nodes.won_stage.status, "active");
+
+  // All stages: the same automation on every stage; deleting it removes every copy.
+  const everywhere = model.withAutomation(third.template.definition, { ...form, id: "nudge", title: "Nudge", all_stages: true, stop_on_reply: false, steps: [form.steps[0]] }, "");
+  const view = model.pipelineView(everywhere, null);
+  assert.deepEqual(view.all.map((entry: any) => [entry.form.id, entry.stage_ids, entry.missing]), [["nudge", ["lead_stage", "won_stage"], []]]);
+  assert.deepEqual(view.stages.map((entry: any) => entry.own.map((item: any) => item.id)), [["followup"], []]);
+  const fourth = await client.request("PUT", templateUrl, { ...everywhere, expected_version: third.template.version });
+  const removed = model.withoutAutomation(fourth.template.definition, "nudge");
+  assert.equal(model.pipelineView(removed, null).all.length, 0);
+  await client.request("PUT", templateUrl, { ...removed, expected_version: fourth.template.version });
+
+  // A stale version is refused, so two people cannot overwrite each other.
+  const stale = await client.raw("PUT", templateUrl, { ...removed, expected_version: first.template.version });
+  assert.equal(stale.statusCode, 409);
+
+  // New leads: an automation made here is an organization rule on lead.received, saved through the rules route.
+  const rulesUrl = `/v1/work/organizations/${orgId}/branches/default/automation-rules`;
+  const current = await client.request("GET", rulesUrl);
+  const rule = model.buildLeadRule({ id: "hello", title: "Greet new leads", enabled: true, steps: [{ conditions: null, actions: [{ type: "todo", title: "Greet {{project.title}}" }], saved: [] }] }, null);
+  assert.equal(rule.id, "crm_new_lead_hello");
+  assert.equal(rule.event, "lead.received");
+  const saved = await client.request("PUT", rulesUrl, { expected_revision: current.revision, rules: [...current.rules, rule] });
+  const listed = model.leadRules(saved.rules, null);
+  assert.ok(listed.some((entry: any) => entry.id === "crm_new_lead_hello" && entry.kind === "own" && /add the to-do/.test(entry.what)));
+  assert.ok(listed.some((entry: any) => entry.kind === "default"), "the platform's new-lead defaults are listed too");
+  assert.ok(saved.rules.filter((entry: any) => entry.library_default).every((entry: any) => current.rules.some((before: any) => before.id === entry.id)), "saving did not freeze or drop a default");
+  const { receiveLead } = await import("../leads/receive.js");
+  const { drainWorkEvents } = await import("../work/engine.js");
+  await receiveLead(orgId, { project_id: "project_crm_auto_lead", title: "Walk-in", source: { kind: "walk_in" }, contacts: [{ name: "Lee Park", phone: "555-070-2200" }] });
+  await drainWorkEvents();
+  const greeted = (await todosOf("project_crm_auto_lead")).filter((title) => String(title).startsWith("Greet "));
+  assert.equal(greeted.length, 1, "the new-lead automation ran once for the lead");
+});

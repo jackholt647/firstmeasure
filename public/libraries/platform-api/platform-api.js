@@ -811,6 +811,13 @@
   };
 
   /* The CRM app (docs/architecture/crm.md): views, the query, results, sources, spend, the funnel, rescission. */
+  /* List actions (docs/architecture/list-actions.md): the actions and menus of every surface, and their editing. */
+  const listActions = {
+    get(orgId){ return request(orgPath(orgId, '/list-actions')); },
+    saveMenu(orgId, body = {}){ return request(orgPath(orgId, '/list-actions/menu'), { method:'PUT', body }); },
+    saveAction(orgId, action = {}, expectedRevision = 0){ return request(orgPath(orgId, '/list-actions/actions'), { method:'PUT', body:{ action, expected_revision: expectedRevision } }); },
+    deleteAction(orgId, actionId, expectedRevision = 0){ return request(orgPath(orgId, `/list-actions/actions/${enc(actionId)}?expected_revision=${enc(expectedRevision)}`), { method:'DELETE' }); }
+  };
   const crm = {
     meta(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/meta`)); },
     views(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views`)); },
@@ -844,6 +851,19 @@
     presets(orgId, employees = 0){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/presets${employees ? `?employees=${enc(employees)}` : ''}`)); },
     applyPreset(orgId, input = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/presets/apply`), { method:'POST', body:input }); },
     cancelSale(orgId, projectId, reason = ''){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/projects/${enc(projectId)}/cancel-sale`), { method:'POST', body:{ reason } }); }
+  };
+
+  /* Lists (docs/architecture/list-actions.md, "Lists"): call lists, worklists and flow lists, worked one entry at a time. */
+  const lists = {
+    list(orgId, options = {}){ const p = new URLSearchParams(); if (options.kinds) p.set('kinds', [].concat(options.kinds).join(',')); if (options.mine) p.set('mine', '1'); return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists${p.toString() ? `?${p}` : ''}`)); },
+    create(orgId, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists`), { method:'POST', body }); },
+    get(orgId, listKey){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}`)); },
+    add(orgId, listKey, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/entries`), { method:'POST', body }); },
+    removeEntry(orgId, listKey, entryId){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/entries/${enc(entryId)}`), { method:'DELETE' }); },
+    next(orgId, listKey, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/next`), { method:'POST', body }); },
+    release(orgId, listKey){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/release`), { method:'POST', body:{} }); },
+    archive(orgId, listKey){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/lists/${enc(listKey)}/archive`), { method:'POST', body:{} }); },
+    setEntryState(orgId, entryId, body = {}){ return request(siblingPath('lists', `/organizations/${enc(orgId)}/list-entries/${enc(entryId)}/state`), { method:'POST', body }); }
   };
 
   const scopes = {
@@ -3620,9 +3640,11 @@
     notifications,
     attention,
     actionItems,
+    lists,
     work,
     scopes,
     crm,
+    listActions,
     workforce,
     connections,
     userActivity,

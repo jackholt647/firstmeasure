@@ -1010,3 +1010,32 @@ no longer grows with plans (35 on an empty organization, 18 on that one).
 full records of only the cards whose board has custom fields, in one query.
 
 **Why it can wait.** It is one indexed query; the per-plan queries that made the route take 5-40 s are gone.
+
+## Email runs read every recipient for a preview, a report and an audience add
+
+`comms/list-messaging.ts` keeps a run's recipients in chunks of up to 500 in the
+phone resource store. `previewEmailRun` checks every recipient in one request (a
+contact read and an opt-out read each), `emailRunReport` and `addEmailAudience` load
+every chunk, and `listEmailRuns` reads all of the organization's runs. Fine at
+hundreds; at the 10,000 cap a preview is tens of thousands of reads. Do later: a
+recipients table with state and address indexed (as `phone_broadcast_recipients`),
+a paginated preview like the broadcast's, and counts kept on the run. Results must
+not change. See [list actions](architecture/list-actions.md).
+
+
+## Automation totals and counts read plans and work items per request
+
+**Today.** `automationTotals` (`crm/automation-activity.ts`, the "n texts in the last 30 days" on CRM settings ›
+Automations and the `crm.automation_totals` export) reads up to 20,000 executions of the period joined to their
+events, every plan of the organization to name the pipeline, the work items of each plan that sent something to find
+its stage, and every project to apply the viewer's access. `leadAutomationActivity` reads one project's plans, work
+items and executions plus the events of each cadence's work item, on every open of a lead. The `opportunities` rows
+carry no automation counts for this reason: a count per row would join executions to events for every lead on every
+query.
+
+**Where the change goes.** Stamp `template_id` and the stage's `template_node_id` on the execution row when it is
+written (two columns and an index on `(organization_id, created_at)` exists already), so totals are one grouped query
+and a per-lead count is one grouped query the CRM collection can join once.
+
+**Why it can wait.** Totals are read when someone opens the Automations screen and the activity when someone opens a
+lead; both are bounded by the period or by one project.

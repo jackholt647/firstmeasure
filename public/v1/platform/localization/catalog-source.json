@@ -1630,7 +1630,38 @@
     "m_3742924668fb10": "Close",
     "m_6fe082da60f3b0": "Contacts",
     "m_8c8abe20a6e8d6": "Create and link",
-    "m_0dfe18de034061": "Back to search"
+    "m_0dfe18de034061": "Back to search",
+    "m_57420a03b49adf": "People",
+    "m_e107982554cfbb": "Businesses",
+    "m_ac71e536d05b5a": {
+      "message": "{v5} · Open profile",
+      "format": "icu"
+    },
+    "m_560af3752dff0d": {
+      "message": "Remove {v10}",
+      "format": "icu"
+    },
+    "m_6290719711de40": "Show",
+    "m_21c4838b727528": {
+      "message": "Search {v3}",
+      "format": "icu"
+    },
+    "m_274a2f00a8fc7d": {
+      "message": "Search {v4}",
+      "format": "icu"
+    },
+    "m_e6c399ed848463": {
+      "message": "Showing {v0}. Change",
+      "format": "icu"
+    },
+    "m_0df85790a80509": {
+      "message": "Search {v0}",
+      "format": "icu"
+    },
+    "m_9824f64351cbb2": {
+      "message": "Show {v1} too",
+      "format": "icu"
+    }
   },
   "crew": {
     "m_b0bb1e74e2a6d3": "Review",
@@ -7330,7 +7361,11 @@
     "slot_gallery_search": "Search",
     "slot_gallery_density": "Tile size",
     "slot_gallery_tags": "Tags",
-    "slot_gallery_upload": "Upload"
+    "slot_gallery_upload": "Upload",
+    "m_b5dd71a2253a52": {
+      "message": "Open project: {v3}",
+      "format": "icu"
+    }
   },
   "project-map": {
     "m_85092cc71d4661": "Shrink",
@@ -8530,7 +8565,11 @@
     "slot_ctx_stages_view": "Stages view is on",
     "slot_ctx_map_view": "Map view is on",
     "slot_ctx_boards": "Project boards are on",
-    "slot_ctx_view": "The view shown"
+    "slot_ctx_view": "The view shown",
+    "slot_selection_dock": "My Projects selection actions",
+    "slot_dock_selection": "Selection",
+    "slot_dock_actions_separator": "Separator",
+    "slot_dock_actions": "Actions"
   },
   "promo-inject": {
     "m_9f35fbe4f31045": {
@@ -20184,7 +20223,7 @@
     "call_list_key_required": "A call-list key is required.",
     "organization_id_required": "An organization id is required.",
     "call_list_source_required": "A stable source_key, work_node_id, or subject id is required.",
-    "call_list_entry_reference_required": "An entry_id, work_node_id, or source_key is required.",
+    "call_list_entry_reference_required": "An entry_id, work_node_id, source_key, project_id or contact_id is required.",
     "invalid_disposition": "A valid call disposition is required.",
     "call_list_entry_not_found": "The call-list entry was not found.",
     "missing_assignees": "Choose at least one assignee.",
@@ -22018,7 +22057,32 @@
     "shared_sandbox_not_processing": "Forward has processing off for the shared sandbox account.",
     "suite_logo_empty": "The logo file is empty.",
     "suite_logo_size": "A logo is at most 4 MB.",
-    "suite_master_gone": "The master company was removed while it was being copied; launch again."
+    "suite_master_gone": "The master company was removed while it was being copied; launch again.",
+    "list_flow_required": "A list that plays a flow names the flow.",
+    "list_kind_fixed": "This list already exists as another kind of list.",
+    "list_worker_required": "Working a list needs a signed-in person.",
+    "list_entry_claimed": "Someone else is working this entry.",
+    "list_waitlist_user_required": "Sign in to join the waitlist.",
+    "email_preferences_link_invalid": "This link is not valid.",
+    "email_address_invalid": "Enter an email address.",
+    "list_email_feature_disabled": "Email is switched off for this organization.",
+    "list_email_missing": "This email was not found.",
+    "list_email_locked": "This email was already sent. Start a new one to change it.",
+    "list_email_variable_invalid": "Use name, first_name, last_name or company_name placeholders.",
+    "list_email_footer_invalid": "The footer can only name the unsubscribe link.",
+    "list_email_schedule_past": "Choose a time in the future.",
+    "list_email_recipient_email": "This contact has no email address.",
+    "list_email_state_invalid": "This email cannot be changed now.",
+    "list_email_empty": "Nobody in this set has an email address.",
+    "list_not_found": "That list is not available.",
+    "list_archive_denied": "Only whoever made this list, or a manager, can put it away.",
+    "list_managed": "This list is kept by the system.",
+    "crm_project_denied": "You do not have access to that project.",
+    "feedback_setup_person": "The feedback setup is answered by a person.",
+    "list_actions_conflict": "Someone else changed this; load it again.",
+    "list_action_flow_unknown": "That flow does not exist.",
+    "list_action_limit": "An organization has at most 200 actions of its own.",
+    "list_action_not_found": "That is not one of this organization's actions."
   },
   "notifications": {
     "document_greeting": {
@@ -24126,5 +24190,12 @@
   "project-overview-3": {
     "m_557ae924c30050": "Overview 3 is being built.",
     "m_516e3fe940502b": "Overview 3"
+  },
+  "list-actions": {
+    "m_18fe2c88a815c6": {
+      "message": " {v7} &nbsp; ",
+      "format": "icu"
+    },
+    "m_6e4c87d6b652fd": "Esc"
   }
 }

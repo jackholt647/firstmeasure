@@ -1,0 +1,42 @@
+{
+  "id": "call_list",
+  "label": {
+    "key": "list-actions.action_call_list",
+    "fallback": "Call list"
+  },
+  "icon": "fa-phone-volume",
+  "description": {
+    "key": "list-actions.action_call_list_tip",
+    "fallback": "Call them one after another."
+  },
+  "group": "list",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "call_list"
+  },
+  "automation": "crm.callLists.add.v1",
+  "requires": {
+    "capability": "crm.call_lists"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 40
+    },
+    "crm.view": {
+      "priority": 40
+    },
+    "crm.selection": {
+      "priority": 120
+    },
+    "projects.stage": {
+      "priority": 40
+    },
+    "projects.selection": {
+      "priority": 60
+    }
+  }
+}

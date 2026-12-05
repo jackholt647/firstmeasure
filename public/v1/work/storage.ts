@@ -777,6 +777,30 @@ export async function listExecutionRecords(orgId: string, options: JsonObject = 
     });
 }
 
+// What automation ran, with the event that ran it: the execution log has no
+// plan, node or project of its own, so every read joins its event. Filter by
+// project (a lead's history) or by a period (totals); newest first.
+export async function listAutomationRuns(orgId: string, options: JsonObject = {}): Promise<JsonObject[]> {
+  const where = ["x.organization_id = ?"];
+  const params: SQLInputValue[] = [orgId];
+  if (cleanText(options.project_id)) { where.push("e.project_id = ?"); params.push(cleanText(options.project_id)); }
+  if (cleanText(options.from)) { where.push("x.created_at >= ?"); params.push(cleanText(options.from)); }
+  if (cleanText(options.to)) { where.push("x.created_at < ?"); params.push(cleanText(options.to)); }
+  if (cleanText(options.status)) { where.push("x.status = ?"); params.push(cleanText(options.status)); }
+  const automations = (Array.isArray(options.automations) ? options.automations : []).map(cleanText).filter(Boolean);
+  if (automations.length) { where.push(`x.automation IN (${automations.map(() => "?").join(",")})`); params.push(...automations); }
+  const slim = options.slim === true;
+  const limit = Math.min(20_000, Math.max(1, Number(options.limit || 500)));
+  params.push(limit);
+  return (await getWorkDatabase().prepare(`SELECT x.id, x.event_id, x.binding_id, x.automation, x.status, x.error, x.created_at, x.completed_at${slim ? "" : ", x.input_json, x.output_json"},
+      e.type AS event_type, e.project_id, e.plan_id, e.node_id, e.idempotency_key AS event_key
+    FROM work_automation_executions x JOIN work_events e ON e.id = x.event_id
+    WHERE ${where.join(" AND ")} ORDER BY x.created_at DESC LIMIT ?`).all(...params)).map((row) => {
+      const value = asObject(row);
+      return slim ? value : { ...value, input: parseJson(value.input_json), output: parseJson(value.output_json) };
+    });
+}
+
 export async function dueNodeRecords(now = nowIso()) {
   return (await getWorkDatabase().prepare(`SELECT * FROM work_nodes WHERE due_at IS NOT NULL AND due_at <> '' AND due_at <= ?
     AND status NOT IN ('completed','skipped','canceled') ORDER BY due_at ASC`).all(now)).map(nodeFromRow);

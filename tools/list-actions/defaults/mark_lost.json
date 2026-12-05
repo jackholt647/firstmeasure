@@ -1,0 +1,29 @@
+{
+  "id": "mark_lost",
+  "label": {
+    "key": "list-actions.action_mark_lost",
+    "fallback": "Mark lost"
+  },
+  "icon": "fa-circle-xmark",
+  "group": "bulk",
+  "subjects": [
+    "project"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "mark_lost"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 150,
+      "more": true
+    },
+    "crm.selection": {
+      "priority": 50
+    },
+    "projects.selection": {
+      "priority": 150,
+      "more": true
+    }
+  }
+}

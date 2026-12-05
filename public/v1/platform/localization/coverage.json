@@ -1,7 +1,7 @@
 {
-  "files": 370,
-  "namespaces": 129,
-  "messages": 18801,
+  "files": 413,
+  "namespaces": 135,
+  "messages": 19231,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -90,7 +90,7 @@
     {
       "file": "public/libraries/app-setup-workflows/app-setup-workflows.js",
       "namespace": "app-setup-workflows",
-      "references": 32,
+      "references": 17,
       "candidates": 0,
       "edits": 0
     },
@@ -102,11 +102,18 @@
       "edits": 5
     },
     {
+      "file": "public/libraries/appointment-booking/booking-blocks.js",
+      "namespace": "appointment-booking",
+      "references": 0,
+      "candidates": 17,
+      "edits": 15
+    },
+    {
       "file": "public/libraries/appointment-booking/booking.js",
       "namespace": "appointment-booking",
       "references": 0,
-      "candidates": 33,
-      "edits": 13
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/appointment-booking/configuration.js",
@@ -153,7 +160,7 @@
     {
       "file": "public/libraries/apps/billing/app.js",
       "namespace": "billing",
-      "references": 112,
+      "references": 116,
       "candidates": 0,
       "edits": 0
     },
@@ -188,9 +195,9 @@
     {
       "file": "public/libraries/apps/checklists/app.js",
       "namespace": "checklists",
-      "references": 220,
-      "candidates": 5,
-      "edits": 2
+      "references": 235,
+      "candidates": 2,
+      "edits": 1
     },
     {
       "file": "public/libraries/apps/comms/calling-runtime.js",
@@ -244,7 +251,7 @@
     {
       "file": "public/libraries/apps/contacts/app.js",
       "namespace": "contacts",
-      "references": 42,
+      "references": 45,
       "candidates": 12,
       "edits": 6
     },
@@ -259,8 +266,8 @@
       "file": "public/libraries/apps/contacts/modal.js",
       "namespace": "contacts",
       "references": 15,
-      "candidates": 65,
-      "edits": 19
+      "candidates": 77,
+      "edits": 27
     },
     {
       "file": "public/libraries/apps/crew/app.js",
@@ -270,11 +277,32 @@
       "edits": 1
     },
     {
+      "file": "public/libraries/apps/crm/actions.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/crm/app.js",
       "namespace": "crm",
       "references": 0,
-      "candidates": 4,
-      "edits": 3
+      "candidates": 2,
+      "edits": 2
+    },
+    {
+      "file": "public/libraries/apps/crm/automation-activity.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/crm/automations.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/customer-portal/project.js",
@@ -286,16 +314,16 @@
     {
       "file": "public/libraries/apps/docs/project.js",
       "namespace": "docs",
-      "references": 61,
+      "references": 62,
       "candidates": 0,
       "edits": 0
     },
     {
       "file": "public/libraries/apps/documents/company.js",
       "namespace": "documents",
-      "references": 14,
-      "candidates": 0,
-      "edits": 0
+      "references": 15,
+      "candidates": 2,
+      "edits": 2
     },
     {
       "file": "public/libraries/apps/documents/module-editor.js",
@@ -322,8 +350,8 @@
       "file": "public/libraries/apps/documents/project.js",
       "namespace": "documents",
       "references": 310,
-      "candidates": 86,
-      "edits": 51
+      "candidates": 93,
+      "edits": 58
     },
     {
       "file": "public/libraries/apps/documents/studio.js",
@@ -331,6 +359,13 @@
       "references": 352,
       "candidates": 19,
       "edits": 16
+    },
+    {
+      "file": "public/libraries/apps/documents/style-picker.js",
+      "namespace": "documents",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/documents/tag-manager.js",
@@ -363,9 +398,9 @@
     {
       "file": "public/libraries/apps/firstmate-apps-manifest.js",
       "namespace": "firstmate-apps-manifest",
-      "references": 66,
-      "candidates": 2,
-      "edits": 2
+      "references": 70,
+      "candidates": 5,
+      "edits": 5
     },
     {
       "file": "public/libraries/apps/firstmeasure/order/app.js",
@@ -384,7 +419,7 @@
     {
       "file": "public/libraries/apps/help/app.js",
       "namespace": "help",
-      "references": 5,
+      "references": 6,
       "candidates": 0,
       "edits": 0
     },
@@ -399,8 +434,8 @@
       "file": "public/libraries/apps/materials/calculations-editor.js",
       "namespace": "materials",
       "references": 0,
-      "candidates": 0,
-      "edits": 0
+      "candidates": 4,
+      "edits": 4
     },
     {
       "file": "public/libraries/apps/materials/calculations-workflow.js",
@@ -427,8 +462,8 @@
       "file": "public/libraries/apps/materials/closeout.js",
       "namespace": "materials",
       "references": 0,
-      "candidates": 44,
-      "edits": 37
+      "candidates": 45,
+      "edits": 38
     },
     {
       "file": "public/libraries/apps/materials/manual-measurements.js",
@@ -440,9 +475,9 @@
     {
       "file": "public/libraries/apps/materials/project.js",
       "namespace": "materials",
-      "references": 164,
-      "candidates": 201,
-      "edits": 146
+      "references": 167,
+      "candidates": 226,
+      "edits": 165
     },
     {
       "file": "public/libraries/apps/materials/rail-media.js",
@@ -459,11 +494,18 @@
       "edits": 14
     },
     {
+      "file": "public/libraries/apps/materials/send-sheet.js",
+      "namespace": "materials",
+      "references": 0,
+      "candidates": 39,
+      "edits": 19
+    },
+    {
       "file": "public/libraries/apps/materials/settings.js",
       "namespace": "materials",
       "references": 0,
-      "candidates": 5,
-      "edits": 5
+      "candidates": 6,
+      "edits": 6
     },
     {
       "file": "public/libraries/apps/measurements/holiday-lights.js",
@@ -475,7 +517,7 @@
     {
       "file": "public/libraries/apps/measurements/project.js",
       "namespace": "measurements",
-      "references": 332,
+      "references": 335,
       "candidates": 0,
       "edits": 0
     },
@@ -489,9 +531,9 @@
     {
       "file": "public/libraries/apps/money/project.js",
       "namespace": "money",
-      "references": 224,
-      "candidates": 1,
-      "edits": 1
+      "references": 230,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/onboarding/wizard.js",
@@ -713,14 +755,14 @@
     {
       "file": "public/libraries/apps/photos/feed.js",
       "namespace": "photos",
-      "references": 99,
+      "references": 98,
       "candidates": 91,
       "edits": 65
     },
     {
       "file": "public/libraries/apps/photos/project.js",
       "namespace": "photos",
-      "references": 43,
+      "references": 44,
       "candidates": 0,
       "edits": 0
     },
@@ -746,18 +788,39 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/project-overview-1/app.js",
+      "namespace": "project-overview-1",
+      "references": 0,
+      "candidates": 2,
+      "edits": 2
+    },
+    {
+      "file": "public/libraries/apps/project-overview-2/app.js",
+      "namespace": "project-overview-2",
+      "references": 1,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/project-overview-3/app.js",
+      "namespace": "project-overview-3",
+      "references": 185,
+      "candidates": 0,
+      "edits": 4
+    },
+    {
       "file": "public/libraries/apps/project-request/app.js",
       "namespace": "project-request",
-      "references": 409,
-      "candidates": 2,
-      "edits": 4
+      "references": 411,
+      "candidates": 0,
+      "edits": 1
     },
     {
       "file": "public/libraries/apps/project-schedule/panel.js",
       "namespace": "project-schedule",
-      "references": 191,
-      "candidates": 81,
-      "edits": 76
+      "references": 196,
+      "candidates": 82,
+      "edits": 77
     },
     {
       "file": "public/libraries/apps/projects/map-view.js",
@@ -767,9 +830,16 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/projects/selection.js",
+      "namespace": "projects",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/projects/viewer.js",
       "namespace": "projects",
-      "references": 363,
+      "references": 361,
       "candidates": 0,
       "edits": 0
     },
@@ -819,8 +889,8 @@
       "file": "public/libraries/apps/scheduling/app.js",
       "namespace": "scheduling",
       "references": 376,
-      "candidates": 119,
-      "edits": 110
+      "candidates": 115,
+      "edits": 107
     },
     {
       "file": "public/libraries/apps/settings/automations.js",
@@ -1035,9 +1105,9 @@
     {
       "file": "public/libraries/apps/stats/app.js",
       "namespace": "stats",
-      "references": 67,
-      "candidates": 3,
-      "edits": 1
+      "references": 82,
+      "candidates": 0,
+      "edits": 4
     },
     {
       "file": "public/libraries/apps/tab-promos/project.js",
@@ -1257,6 +1327,13 @@
       "edits": 2
     },
     {
+      "file": "public/libraries/demo-history-notice/demo-history-notice.js",
+      "namespace": "demo-history-notice",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/dev-console/dev-console.js",
       "namespace": "dev-console",
       "references": 0,
@@ -1272,6 +1349,20 @@
     },
     {
       "file": "public/libraries/dev-console/quick-tray.js",
+      "namespace": "dev-console",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/dev-console/sections/agentic-flows.js",
+      "namespace": "dev-console",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/dev-console/sections/assistant-dock.js",
       "namespace": "dev-console",
       "references": 0,
       "candidates": 0,
@@ -1411,11 +1502,25 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/doc-agent-live/doc-agent-live.js",
+      "namespace": "doc-agent-live",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/doc-editor/firstmate-doc-editor.js",
       "namespace": "doc-editor",
       "references": 430,
       "candidates": 7,
       "edits": 4
+    },
+    {
+      "file": "public/libraries/doc-inline-edit/doc-inline-edit.js",
+      "namespace": "doc-inline-edit",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/doc-markdown/firstmate-markdown.js",
@@ -1579,6 +1684,55 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/flows/agentic-document-widgets.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/agentic-flow-chat.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/agentic-flow-editor.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/flows/agentic-invoice-widgets.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/flows/agentic-order-widgets.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/agentic-widgets.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/agentic.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
       "file": "public/libraries/flows/blocks/actions.js",
       "namespace": "flows",
       "references": 0,
@@ -1600,6 +1754,20 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/flows/blocks/documents.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/blocks/module.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/flows/blocks/records.js",
       "namespace": "flows",
       "references": 0,
@@ -1612,6 +1780,20 @@
       "references": 0,
       "candidates": 0,
       "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/document-plan.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/flow-editor-kit.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 8,
+      "edits": 6
     },
     {
       "file": "public/libraries/flows/flow-editor.js",
@@ -1635,7 +1817,28 @@
       "edits": 3
     },
     {
+      "file": "public/libraries/flows/launch.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/flows/styles/booking-dialog.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 7,
+      "edits": 3
+    },
+    {
       "file": "public/libraries/flows/styles/call-script.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/styles/document-stepper.js",
       "namespace": "flows",
       "references": 0,
       "candidates": 0,
@@ -1654,6 +1857,20 @@
       "references": 0,
       "candidates": 0,
       "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/styles/rail.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/styles/setup-sheet.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/forms-api/forms-api.js",
@@ -1740,6 +1957,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/guided-experiences/feedback-setup.js",
+      "namespace": "guided-experiences",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/guided-experiences/guided-announcement.js",
       "namespace": "guided-experiences",
       "references": 0,
@@ -1757,8 +1981,8 @@
       "file": "public/libraries/guided-experiences/guided-setup.js",
       "namespace": "guided-experiences",
       "references": 0,
-      "candidates": 1,
-      "edits": 1
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/guided-experiences/operations-setup.js",
@@ -1840,7 +2064,49 @@
     {
       "file": "public/libraries/left-column-pins/left-column-pins.js",
       "namespace": "left-column-pins",
-      "references": 17,
+      "references": 21,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/list-actions/handlers-core.js",
+      "namespace": "list-actions",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/list-actions/list-actions-editor.js",
+      "namespace": "list-actions",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/list-actions/list-actions.js",
+      "namespace": "list-actions",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/list-actions/list-runner.js",
+      "namespace": "list-actions",
+      "references": 0,
+      "candidates": 2,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/list-actions/lists.js",
+      "namespace": "list-actions",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/list-actions/messaging.js",
+      "namespace": "list-actions",
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -1852,9 +2118,16 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/logo-colors/logo-colors.js",
+      "namespace": "logo-colors",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/markup/firstmate-markup.js",
       "namespace": "markup",
-      "references": 81,
+      "references": 82,
       "candidates": 11,
       "edits": 2
     },
@@ -1862,6 +2135,20 @@
       "file": "public/libraries/materials-api/materials-api.js",
       "namespace": "materials-api",
       "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/mic-access/mic-access.js",
+      "namespace": "mic-access",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/navigation/platform-navigator.js",
+      "namespace": "navigation",
+      "references": 21,
       "candidates": 0,
       "edits": 0
     },
@@ -1875,9 +2162,9 @@
     {
       "file": "public/libraries/payment-intake/payment-intake.js",
       "namespace": "payment-intake",
-      "references": 34,
-      "candidates": 6,
-      "edits": 5
+      "references": 64,
+      "candidates": 0,
+      "edits": 1
     },
     {
       "file": "public/libraries/payments-api/payments-api.js",
@@ -1891,7 +2178,7 @@
       "namespace": "payments-setup",
       "references": 0,
       "candidates": 21,
-      "edits": 3
+      "edits": 4
     },
     {
       "file": "public/libraries/payments-widgets/payments-widgets.js",
@@ -1945,7 +2232,7 @@
     {
       "file": "public/libraries/platform-action-items/platform-action-items.js",
       "namespace": "platform-action-items",
-      "references": 77,
+      "references": 92,
       "candidates": 0,
       "edits": 0
     },
@@ -1966,9 +2253,9 @@
     {
       "file": "public/libraries/platform-assistant/platform-assistant.js",
       "namespace": "platform-assistant",
-      "references": 76,
-      "candidates": 60,
-      "edits": 26
+      "references": 81,
+      "candidates": 63,
+      "edits": 29
     },
     {
       "file": "public/libraries/platform-banners/platform-banners.js",
@@ -2148,7 +2435,7 @@
     {
       "file": "public/libraries/platform-schedule-view/platform-schedule-view.js",
       "namespace": "platform-schedule-view",
-      "references": 69,
+      "references": 73,
       "candidates": 8,
       "edits": 6
     },
@@ -2233,8 +2520,8 @@
       "file": "public/libraries/platform-widgets/payroll-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
-      "candidates": 6,
-      "edits": 3
+      "candidates": 5,
+      "edits": 2
     },
     {
       "file": "public/libraries/platform-widgets/picker-widgets.js",
@@ -2310,7 +2597,7 @@
       "file": "public/libraries/project-notes/project-notes.js",
       "namespace": "project-notes",
       "references": 25,
-      "candidates": 46,
+      "candidates": 44,
       "edits": 25
     },
     {
@@ -2331,8 +2618,8 @@
       "file": "public/libraries/project-trays/project-trays.js",
       "namespace": "project-trays",
       "references": 0,
-      "candidates": 35,
-      "edits": 23
+      "candidates": 34,
+      "edits": 22
     },
     {
       "file": "public/libraries/proposals-api/proposals-api.js",
@@ -2540,20 +2827,27 @@
     {
       "file": "public/libraries/window-manager/project-windows.js",
       "namespace": "window-manager",
-      "references": 15,
-      "candidates": 1,
-      "edits": 1
+      "references": 16,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/window-manager/window-manager.js",
       "namespace": "window-manager",
-      "references": 44,
+      "references": 46,
       "candidates": 3,
       "edits": 3
     },
     {
       "file": "public/libraries/window-manager/window-shell.js",
       "namespace": "window-manager",
+      "references": 3,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/window-view-editor/window-view-editor.js",
+      "namespace": "window-view-editor",
       "references": 3,
       "candidates": 0,
       "edits": 0
@@ -2596,7 +2890,7 @@
     {
       "file": "public/customer_portal/customer_portal.js",
       "namespace": "customer-portal",
-      "references": 199,
+      "references": 200,
       "candidates": 17,
       "edits": 15
     }

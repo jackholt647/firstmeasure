@@ -1,0 +1,42 @@
+{
+  "id": "email",
+  "label": {
+    "key": "list-actions.action_email",
+    "fallback": "Email"
+  },
+  "icon": "fa-envelope",
+  "description": {
+    "key": "list-actions.action_email_tip",
+    "fallback": "Send one email to everyone on the list."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "email"
+  },
+  "automation": "communications.sendEmail.v1",
+  "requires": {
+    "capability": "comms.email"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 20
+    },
+    "crm.view": {
+      "priority": 20
+    },
+    "crm.selection": {
+      "priority": 90
+    },
+    "projects.stage": {
+      "priority": 20
+    },
+    "projects.selection": {
+      "priority": 20
+    }
+  }
+}

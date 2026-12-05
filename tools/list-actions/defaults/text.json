@@ -1,0 +1,42 @@
+{
+  "id": "text",
+  "label": {
+    "key": "list-actions.action_text",
+    "fallback": "Text"
+  },
+  "icon": "fa-comment-sms",
+  "description": {
+    "key": "list-actions.action_text_tip",
+    "fallback": "Send one text message to everyone on the list."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "text"
+  },
+  "automation": "communications.sendSms.v1",
+  "requires": {
+    "capability": "comms.sms"
+  },
+  "surfaces": {
+    "crm.stage": {
+      "priority": 10
+    },
+    "crm.view": {
+      "priority": 10
+    },
+    "crm.selection": {
+      "priority": 80
+    },
+    "projects.stage": {
+      "priority": 10
+    },
+    "projects.selection": {
+      "priority": 10
+    }
+  }
+}

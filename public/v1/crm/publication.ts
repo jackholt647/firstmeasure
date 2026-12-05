@@ -53,6 +53,70 @@ export function registerCrmPublication() {
       }
     };
   }
+  // Lists and their entries (docs/architecture/list-actions.md, "Lists"): what a program or an agent reads to see
+  // who is on a call list, a worklist or a flow list and how far it is. A person reads the lists they may work and
+  // the entries whose project they can see; a system caller reads all of the organization's.
+  const listsFor = async (ctx: PublicationContext) => {
+    const lists = await import("../comms/call-lists.js");
+    if (!ctx.auth) return lists.listLists(ctx.organizationId, { include_all: true });
+    return (await import("../comms/lists.js")).myLists(ctx.auth);
+  };
+  exports.lists = {
+    schema: { type: "array", items: row }, listItemSchema: row, schemaVersion: "1", argsSchema: { type: "object", additionalProperties: false },
+    access: { scopes: ["organization"], permissions: ["view_projects"], systemKinds: ["work", "module", "agent"] },
+    description: "Lists people work one entry at a time: key, title, list_kind (call, mixed or flow), flow_id, who works it and counts of pending, done and skipped entries.",
+    read: async (ctx: PublicationContext) => ({ value: JSON.parse(JSON.stringify((await listsFor(ctx)).map(list => ({ ...list, id: list.key })))) as JsonObject[] })
+  };
+  exports.list_entries = {
+    schema: { type: "array", items: row }, listItemSchema: row, schemaVersion: "1", argsSchema: { type: "object", additionalProperties: false },
+    access: { scopes: ["organization"], permissions: ["view_projects"], systemKinds: ["work", "module", "agent"] },
+    description: "Entries of those lists: list_key, state (pending, done or skipped), project_id, contact_id, title, due_at, result, flow_run_id and who worked it.",
+    read: async (ctx: PublicationContext) => {
+      const [{ listEntries }, { rowAccess }, { listDocuments }] = await Promise.all([import("../comms/call-lists.js"), import("./records.js"), import("../platform/storage.js")]);
+      const access = rowAccess(ctx.auth || null);
+      const projects = new Map((await listDocuments(ctx.organizationId, "projects")).map(document => [document.id, { id: document.id, ...(document.data as JsonObject) }]));
+      const out: JsonObject[] = [];
+      for (const list of await listsFor(ctx)) for (const entry of await listEntries(ctx.organizationId, list.key)) {
+        const project = entry.project_id ? projects.get(entry.project_id) : null;
+        if (entry.project_id && (!project || !access.project(project))) continue;
+        out.push({ id: entry.id, list_key: list.key, list_kind: list.list_kind, state: entry.state, subject_type: entry.subject_type, project_id: entry.project_id, contact_id: entry.contact_id,
+          title: entry.title, due_at: entry.due_at, priority: entry.priority, result: entry.result, flow_run_id: entry.flow_run_id, worked_by_user_id: entry.worked_by_user_id, completed_at: entry.completed_at, created_at: entry.created_at });
+      }
+      return { value: JSON.parse(JSON.stringify(out)) as JsonObject[] };
+    }
+  };
+  // What automation did and will do on one lead, and how much went out in a period
+  // (crm/automation-activity.ts). A project read needs the caller's access to that project.
+  exports.automation_activity = {
+    schema: { type: "object", additionalProperties: true }, schemaVersion: "1",
+    argsSchema: { type: "object", additionalProperties: false },
+    access: {
+      scopes: ["project"], permissions: ["view_projects"], systemKinds: ["work", "module", "agent"],
+      authorize: async (ctx: PublicationContext, target: { projectId?: string }) => {
+        const [{ rowAccess }, project] = await Promise.all([import("./records.js"), readDocument(ctx.organizationId, "projects", String(target.projectId || ""))]);
+        if (!rowAccess(ctx.auth || null).project({ ...(project.data as JsonObject), id: project.id })) throw forbidden("crm_project_denied", "You do not have access to that project.");
+      }
+    },
+    description: "Automation on one lead: the cadences running on it with each step's state (sent, held back by its conditions, scheduled and when, stopped), what ended a cadence (the customer replied, its stage finished, the lead was lost), and every automated text, email, call-list entry and to-do with when it ran.",
+    read: async (ctx: PublicationContext, ref: { target: { projectId?: string } }) => {
+      const { leadAutomationActivity } = await import("./automation-activity.js");
+      return { value: JSON.parse(JSON.stringify(await leadAutomationActivity(ctx.organizationId, String(ref.target.projectId || "")))) };
+    }
+  };
+  exports.automation_totals = {
+    schema: { type: "object", additionalProperties: true }, schemaVersion: "1",
+    argsSchema: { type: "object", additionalProperties: false, properties: { from: { type: "string" }, to: { type: "string" }, template_id: { type: "string" }, stage_id: { type: "string" } } },
+    access: { scopes: ["organization"], permissions: ["view_projects"], systemKinds: ["work", "module", "agent"] },
+    description: "How many automated texts, emails, call-list entries and to-dos went out in a period (from and to as ISO times; the last 30 days when left out), overall and by pipeline (template_id) and stage (stage_id), over the projects the caller may see.",
+    read: async (ctx: PublicationContext, ref: { args?: Record<string, unknown> }) => {
+      const [{ automationTotals }, { visibleProjects }] = await Promise.all([import("./automation-activity.js"), import("./api.js")]);
+      const args = ref.args || {};
+      return { value: JSON.parse(JSON.stringify(await automationTotals(ctx.organizationId, {
+        from: String(args.from || ""), to: String(args.to || ""), template_id: String(args.template_id || ""), stage_id: String(args.stage_id || ""),
+        visible: await visibleProjects(ctx.auth || null, ctx.organizationId)
+      }))) };
+    }
+  };
   registerDataProvider({ id: "crm", version: "1", apps: ["crm"], exports } as never);
 
   // Writing a lead's fields from a program that works across many leads (routing, a reassignment

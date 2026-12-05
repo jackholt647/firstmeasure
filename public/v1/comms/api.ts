@@ -8,6 +8,7 @@ import "./capabilities.js";
 import "./instructions.js";
 import "./definition.js";
 import { registerCustomerCallsApi } from "./calls/api.js";
+import { registerListMessagingApi } from "./list-messaging-api.js";
 import { projectContext as customerCallProjectContext, manageCalls } from "./calls/service.js";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { readMediaFile } from "../platform/storage.js";
@@ -148,6 +149,8 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     reply.code(500);
     return reply.send({ ok: false, error: "internal_error", message: "An unexpected comms error occurred." });
   });
+
+  registerListMessagingApi(app);
 
   app.get("/", async () => ({
     ok: true,

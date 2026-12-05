@@ -2440,8 +2440,14 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
   <script src="../libraries/conditions/conditions.js?v=<?= portalAssetVersion('../libraries/conditions/conditions.js') ?>"></script>
   <script src="../libraries/app-runtime/slot-resolve.js?v=<?= portalAssetVersion('../libraries/app-runtime/slot-resolve.js') ?>"></script>
   <script src="../libraries/app-runtime/app-slots.js?v=<?= portalAssetVersion('../libraries/app-runtime/app-slots.js') ?>"></script>
+  <script src="../libraries/list-actions/list-actions.js?v=<?= portalAssetVersion('../libraries/list-actions/list-actions.js') ?>"></script>
+  <script src="../libraries/list-actions/handlers-core.js?v=<?= portalAssetVersion('../libraries/list-actions/handlers-core.js') ?>"></script>
+  <script src="../libraries/list-actions/list-actions-editor.js?v=<?= portalAssetVersion('../libraries/list-actions/list-actions-editor.js') ?>"></script>
+  <script src="../libraries/list-actions/messaging.js?v=<?= portalAssetVersion('../libraries/list-actions/messaging.js') ?>"></script>
   <script src="../libraries/app-runtime/firstmate-app-context.js?v=<?= portalAssetVersion('../libraries/app-runtime/firstmate-app-context.js') ?>"></script>
   <script src="../libraries/navigation/portal-navigation.js?v=<?= portalAssetVersion('../libraries/navigation/portal-navigation.js') ?>"></script>
+  <script src="../libraries/list-actions/list-runner.js?v=<?= portalAssetVersion('../libraries/list-actions/list-runner.js') ?>"></script>
+  <script src="../libraries/list-actions/lists.js?v=<?= portalAssetVersion('../libraries/list-actions/lists.js') ?>"></script>
   <script src="../libraries/navigation/platform-navigator.js?v=<?= portalAssetVersion('../libraries/navigation/platform-navigator.js') ?>" defer></script>
   <script src="../libraries/setup-wizard/setup-wizard.js?v=<?= portalAssetVersion('../libraries/setup-wizard/setup-wizard.js') ?>"></script>
   <script src="landing/shared/signup-widget.js?v=<?= portalAssetVersion('landing/shared/signup-widget.js') ?>"></script>
@@ -2530,6 +2536,7 @@ if (portalProjectDocument()) ob_start('portalProjectDocumentFilter');
   <script src="../libraries/apps/firstmeasure/order/exteriors.js?v=<?= portalAssetVersion('../libraries/apps/firstmeasure/order/exteriors.js') ?>"></script>
   <script src="../libraries/apps/firstmeasure/order/app.js?v=<?= portalAssetVersion('../libraries/apps/firstmeasure/order/app.js') ?>"></script>
   <script src="../libraries/apps/projects/map-view.js?v=<?= portalAssetVersion('../libraries/apps/projects/map-view.js') ?>"></script>
+  <script src="../libraries/apps/projects/selection.js?v=<?= portalAssetVersion('../libraries/apps/projects/selection.js') ?>"></script>
   <script src="../libraries/apps/projects/viewer.js?v=<?= portalAssetVersion('../libraries/apps/projects/viewer.js') ?>"></script>
   <script src="../libraries/apps/photos/feed.js?v=<?= portalAssetVersion('../libraries/apps/photos/feed.js') ?>"></script>
   <script src="../libraries/camera-capture/camera-capture.js?v=<?= portalAssetVersion('../libraries/camera-capture/camera-capture.js') ?>"></script>

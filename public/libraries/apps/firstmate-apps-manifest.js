@@ -112,11 +112,11 @@
       fullBleed: true,
       // Its "Search ..." field searches the open view; on a phone the header search folds into an icon (topbar.js).
       presentation: { phoneSearch: 'icon' },
-      params: { crmView: { history:'push' }, crmPanel: { values:['reports','duplicates','sources','settings'], history:'push' }, crmSettings: { values:['general','flows'], history:'replace' } },
+      params: { crmView: { history:'push' }, crmPanel: { values:['reports','duplicates','sources','settings'], history:'push' }, crmSettings: { values:['general','automations','flows'], history:'replace' } },
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [bookingBundle, versionedBundle('crm/app.js', '20261204-gp508-view-pins')]
+      bundles: [bookingBundle, versionedBundle('crm/actions.js', '20261204-list-actions'), versionedBundle('crm/app.js', '20261204-list-actions-runner')]
     },
     {
       id: 'portal.contacts',

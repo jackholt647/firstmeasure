@@ -469,7 +469,7 @@ export async function sendProjectEmail(
   projectId: string,
   // Attachments are bytes: a server caller's own file (a purchase order's PDF) or the sender's uploads, read by the route (email-attachments.ts).
   // GP-27: a sent document's email says what it is (`purpose`, `tags`) like the company's other transactional mail.
-  input: { to?: string | string[]; cc?: string[]; bcc?: string[]; subject: string; text: string; html?: string; conversation_id?: string; source?: Json; metadata?: Json; idempotency_key?: string; purpose?: "customer_care" | "transactional"; tags?: string[]; attachments?: Array<{ name: string; content_type: string; content: Uint8Array | string }> },
+  input: { to?: string | string[]; cc?: string[]; bcc?: string[]; subject: string; text: string; html?: string; conversation_id?: string; source?: Json; metadata?: Json; idempotency_key?: string; purpose?: "customer_care" | "transactional" | "marketing"; tags?: string[]; attachments?: Array<{ name: string; content_type: string; content: Uint8Array | string }> },
   ctx?: Partial<PlatformAuthContext>
 ) {
   const contact = await projectPrimaryContact(orgId, projectId);

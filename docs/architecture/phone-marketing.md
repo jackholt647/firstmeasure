@@ -81,6 +81,14 @@ normalize and deduplicate phone numbers, and snapshot the selected contact field
 Add up to 500 contacts per request, with up to 50,000 unique recipients per campaign.
 Eligibility preview is paginated at a maximum of 500 recipients per request.
 
+A recipient may have no project: `broadcast.audience.add` takes
+`{ project_id: "", contact_id }` for a contact named from a contact view. Access to
+such a recipient is the contact's (`view_contacts` and its branches) wherever a
+project recipient's is the project's (`recipientAccess`); its messages carry the
+contact and no project. The CRM's `text` list action is a broadcast made this way
+([list actions](list-actions.md#messaging-actions-text-email-direct_mail)): a draft, the
+set's contacts as its audience, the preview, and a launch on the person's confirm.
+
 Launch, pause, resume and cancel require an explicit confirmed command and current
 revision. Launched content/audiences are immutable. The phone background lane
 prepares recipients separately from voice processing, reloads owner membership,

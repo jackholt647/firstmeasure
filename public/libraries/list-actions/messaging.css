@@ -1,0 +1,81 @@
+/* public/libraries/list-actions/messaging.css
+ * The compose sheet of the text and email list actions, their review and result steps, past sends and the
+ * coming-soon notice (docs/architecture/list-actions.md, "Messaging actions"). Layout follows the sheet's own
+ * width (container queries), never the screen's.
+ */
+.flm-overlay{position:fixed;inset:0;z-index:2147483400;background:rgba(16,24,40,.45);container-type:inline-size}
+.flm-place{height:100%;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.flm-sheet{container-type:inline-size;box-sizing:border-box;width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(16,24,40,.28);font-size:14px;color:#344054;text-align:left}
+.flm-head{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;border-bottom:1px solid #eaecf0}
+.flm-head h2{flex:1;min-width:0;margin:0;font-size:16px;font-weight:700;color:#101828;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flm-x{width:32px;height:32px;border:0;border-radius:8px;background:none;cursor:pointer;color:#667085;flex:none}
+.flm-x:hover{background:#f2f4f7;color:#101828}
+.flm-link{border:0;background:none;padding:4px 6px;cursor:pointer;font:inherit;font-size:13px;color:#475467;text-decoration:underline;flex:none}
+.flm-body{padding:14px 16px 16px;overflow:auto}
+.flm-form{display:flex;flex-direction:column;gap:12px}
+.flm-field{display:flex;flex-direction:column;gap:5px}
+.flm-field>span,.flm-when legend{font-size:12px;font-weight:700;color:#475467}
+.flm-sheet input[type=text],.flm-sheet input[type=datetime-local],.flm-sheet select,.flm-sheet textarea{width:100%;box-sizing:border-box;min-height:38px;border:1px solid #d0d5dd;border-radius:8px;padding:8px 10px;font:inherit;background:#fff;color:#101828}
+.flm-sheet textarea{resize:vertical;line-height:1.45}
+.flm-sheet :is(input,select,textarea,button):focus-visible{outline:2px solid var(--primary,#2563eb);outline-offset:1px}
+.flm-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:-4px}
+.flm-chip{height:26px;padding:0 10px;border:1px solid #d0d5dd;border-radius:99px;background:#f9fafb;cursor:pointer;font:inherit;font-size:12px;color:#475467}
+.flm-chip:hover{background:#eef2f6}
+.flm-when{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0;padding:0;border:0;min-width:0}
+.flm-when legend{padding:0;margin-bottom:5px}
+.flm-when label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.flm-when input[type=datetime-local]{flex:1 1 200px;width:auto}
+.flm-when input[hidden]{display:none}
+.flm-note{margin:0;color:#667085;font-size:12.5px;line-height:1.45}
+.flm-lead{margin:0 0 10px;color:#101828}
+.flm-lead[hidden]{display:none}
+.flm-loading{margin:8px 0;color:#667085}
+.flm-error{margin:0;padding:8px 10px;border-radius:8px;background:#fef3f2;color:#b42318;font-size:13px}
+.flm-error[hidden]{display:none}
+.flm-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.flm-btn{min-height:38px;padding:0 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer;font:inherit;font-weight:700;font-size:13px;color:#344054}
+.flm-btn:hover:not(:disabled){background:#f2f4f7}
+.flm-btn:disabled{opacity:.55;cursor:default}
+.flm-primary{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:var(--on-primary,#fff)}
+.flm-primary:hover:not(:disabled){background:var(--primary,#2563eb);filter:brightness(.95)}
+.flm-review{display:flex;flex-direction:column;gap:12px}
+.flm-count{margin:0;font-size:18px;color:#101828}
+.flm-review h3{margin:0 0 6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#667085;font-weight:700}
+.flm-skips ul,.flm-reasons,.flm-runs{list-style:none;margin:0;padding:0}
+.flm-skips li,.flm-reasons li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid #f2f4f7}
+.flm-skips li:first-child,.flm-reasons li:first-child{border-top:0}
+.flm-skips b,.flm-reasons b{font-variant-numeric:tabular-nums;color:#101828}
+.flm-sample{padding:10px 12px;border-radius:10px;background:#f9fafb;border:1px solid #eaecf0}
+.flm-sample p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#101828}
+.flm-sample .flm-sample-subject{font-weight:700;margin-bottom:6px}
+.flm-status{margin:0 0 8px;font-weight:700;color:#101828}
+.flm-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 8px}
+.flm-counts>div{padding:8px 10px;border:1px solid #eaecf0;border-radius:10px}
+.flm-counts dt{font-size:11px;color:#667085}
+.flm-counts dd{margin:2px 0 0;font-size:18px;font-weight:700;color:#101828;font-variant-numeric:tabular-nums}
+.flm-reasons{font-size:13px}
+.flm-runs>li{border-top:1px solid #eaecf0}
+.flm-runs>li:first-child{border-top:0}
+.flm-run{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 4px;border:0;background:none;cursor:pointer;font:inherit;color:#344054;text-align:left}
+.flm-run:hover{background:#f9fafb}
+.flm-run>i{width:16px;text-align:center;color:#667085;flex:none}
+.flm-run-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:#101828}
+.flm-run-meta{flex:none;font-size:12px;color:#667085}
+.flm-run-detail{padding:4px 4px 12px 30px}
+.flm-run-detail[hidden]{display:none}
+.flm-soon{padding:8px}
+.flm-soon h3{margin:2px 0 6px;font-size:15px;color:#101828}
+.flm-soon p{margin:0 0 10px;line-height:1.45}
+.flm-soon-tag{display:inline-block;margin:0 0 4px !important;padding:2px 8px;border-radius:99px;background:#eef4ff;color:#3538cd;font-size:11px;font-weight:700}
+.flm-soon-joined{color:#067647;font-weight:700}
+.flm-soon .flm-btn{width:100%}
+@container (max-width: 460px){
+  .flm-place{padding:0;align-items:flex-end}
+  .flm-sheet{border-radius:14px 14px 0 0}
+  .flm-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flm-run{flex-wrap:wrap}
+  .flm-run-meta{flex-basis:100%;padding-left:26px}
+  .flm-foot .flm-btn{flex:1}
+}
+@media (prefers-reduced-motion: no-preference){.flm-sheet{animation:flm-in .14s ease-out}}
+@keyframes flm-in{from{opacity:0}to{opacity:1}}

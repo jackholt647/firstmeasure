@@ -1,0 +1,39 @@
+{
+  "id": "todo",
+  "label": {
+    "key": "list-actions.action_todo",
+    "fallback": "Add a to-do"
+  },
+  "icon": "fa-square-check",
+  "description": {
+    "key": "list-actions.action_todo_tip",
+    "fallback": "Add a to-do about each one, for a person or a role."
+  },
+  "group": "bulk",
+  "subjects": [
+    "project",
+    "contact"
+  ],
+  "run": {
+    "kind": "handler",
+    "handler": "todo"
+  },
+  "automation": "work.createTodo.v1",
+  "surfaces": {
+    "crm.stage": {
+      "priority": 30
+    },
+    "crm.view": {
+      "priority": 30
+    },
+    "crm.selection": {
+      "priority": 100
+    },
+    "projects.stage": {
+      "priority": 30
+    },
+    "projects.selection": {
+      "priority": 30
+    }
+  }
+}
