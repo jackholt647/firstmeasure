@@ -181,8 +181,8 @@ export function registerBuiltinContextProviders() {
 
   // pricebook: the org's pricebooks with the default catalog loaded.
   registerWorkContextProvider("pricebook", async (scope) => {
-    const { listPricebookManifests, readCatalog } = await import("../pricebook/storage.js");
-    const manifests = (await listPricebookManifests().catch(() => []))
+    const { listOrganizationPricebookManifests, readCatalog } = await import("../pricebook/storage.js");
+    const manifests = (await listOrganizationPricebookManifests(scope.organization_id).catch(() => []))
       .filter((manifest) => cleanText(asObject(asObject(manifest).organization_ref).id) === scope.organization_id);
     const defaultManifest = asObject(manifests.find((manifest) => asObject(manifest).is_default === true) || manifests[0]);
     const catalog = cleanText(defaultManifest.id)

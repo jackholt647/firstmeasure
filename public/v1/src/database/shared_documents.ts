@@ -60,6 +60,16 @@ export async function readSharedDocument<T>(key: SharedDocumentKey): Promise<T |
   return result.rows[0] ? result.rows[0].document as T : null;
 }
 
+/** One top-level field of a document (a price book's manifest without its catalogue); null when either is missing. */
+export async function readSharedDocumentField<T>(key: SharedDocumentKey, field: string): Promise<T | null> {
+  await ensureSharedDocumentsReady();
+  const result = await queryPostgres<{ value: unknown }>(`
+    SELECT document->$5 AS value FROM app_shared_documents
+    WHERE namespace=$1 AND scope=$2 AND collection=$3 AND id=$4
+  `, [...values(key), field]);
+  return (result.rows[0]?.value ?? null) as T | null;
+}
+
 export async function listSharedDocuments<T>(input: Omit<SharedDocumentKey, "id"> & { limit?: number; allScopes?: boolean }): Promise<T[]> {
   await ensureSharedDocumentsReady();
   const limit = Math.max(1, Math.min(500_000, Math.floor(input.limit ?? 10_000)));

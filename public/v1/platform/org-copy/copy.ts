@@ -374,6 +374,9 @@ export async function copyOrganization(sourceOrgId: string, options: CopyOptions
   try { objects = await copyObjects(sourceOrgId, target, map, orders); }
   catch (error) { await deleteOrganizationData(target).catch(() => undefined); throw error; }
   lap("objects");
+  // The copy wrote its records as rows, not through the storage layer, so their lookup rows are written here.
+  await (await import("../lookups.js")).rebuildOrganizationLookups(target);
+  lap("lookups");
   return { org_id: target, ms: Date.now() - started, rows, objects, identities, timings };
 }
 
