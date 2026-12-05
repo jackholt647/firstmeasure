@@ -353,6 +353,14 @@ async function rowRewriter(plan: Plan, prepared: Prepared, source: string, targe
   const heads = plan.rule.then === "document_revision_heads" ? await headRewriter(columns, prepared.map) : null;
   const sealedAt = table.name === "document_signing_packages" ? columns.findIndex((column) => column.name === "value_json") : -1;
   const map = prepared.map;
+  // A row the source gained after the mapping was built (its worker still delivering events, say) has keys the mapping
+  // has never seen: they get their new ids here, the same ones `prepare` would give them, so they never repeat the
+  // source's own keys and a resumed copy agrees.
+  const freshAt = plan.fresh.map((name) => columns.findIndex((column) => column.name === name)).filter((index) => index >= 0);
+  const late = (value: string | null) => {
+    if (!value || value === source || map.tokens.has(value) || map.exact.has(value) || value.length < 10 || /^[a-z]+$/.test(value)) return;
+    map.add(value, freshId(value, target));
+  };
   // A row still open in the source arrives finished (the rule's `settle`). Written after the mapping, so the
   // note keeps the source's id.
   const settle = plan.rule.settle;
@@ -366,6 +374,7 @@ async function rowRewriter(plan: Plan, prepared: Prepared, source: string, targe
   return {
     columns,
     apply: (rows: Array<Array<string | null>>) => rows.map((row) => {
+      for (const index of freshAt) late(row[index]);
       const next = row.map((value, index) => value === null || !rewritten[index] ? value : index === sealedAt ? sealedRow(value, map) : map.rewrite(value));
       if (settled && settled.open.has(String(next[settled.column]))) {
         next[settled.column] = settled.to;
