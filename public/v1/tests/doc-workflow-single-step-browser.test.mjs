@@ -17,13 +17,14 @@ const ONE_STEP={schema_version:1,name:'Invoice',steps:[{id:'invoice',title:'Invo
   {kind:'boolean',writes:'params.render_paid_in_full',label:'Paid in full'}]}]}]};
 const TWO_STEPS={schema_version:1,steps:[{id:'one',title:'One',items:[{kind:'text',writes:'params.a',label:'A'}]},{id:'two',title:'Two',items:[{kind:'text',writes:'params.b',label:'B'}]}]};
 
-async function mount(page,{workflow=ONE_STEP,width=1200,params={},options={}}={}){
+async function mount(page,{workflow=ONE_STEP,width=1200,params={},options={},platformUI=false,hostStyle='height:700px;display:flex'}={}){
  await page.setViewportSize({width,height:800});
  await page.route('https://single.test/**',async route=>{const url=new URL(route.request().url());
   if(url.pathname.startsWith('/libraries/'))return route.fulfill({contentType:'application/javascript; charset=utf-8',body:await readFile(new URL(url.pathname.slice('/libraries/'.length),libraries))});
-  return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><div id="host" style="height:700px;display:flex"></div>'});
+  return route.fulfill({contentType:'text/html; charset=utf-8',body:`<meta charset="utf-8"><div id="host" style="${hostStyle}"></div>`});
  });
  await page.goto('https://single.test/');
+ if(platformUI)await page.addScriptTag({url:'/libraries/platform-ui/platform-ui.js'});
  await page.addScriptTag({url:'/libraries/doc-model/firstmate-doc-model.js'});
  await page.addScriptTag({url:'/libraries/doc-workflow/firstmate-doc-workflow.js'});
  await page.evaluate(({workflow,params,options})=>{
@@ -151,5 +152,36 @@ test('a host footer element: the bar\'s controls are drawn there and work',async
   await page.waitForFunction(()=>window.completed===1);
   await page.evaluate(()=>handle.destroy());
   assert.equal(await page.locator('#foot').innerHTML(),'','destroy empties the host footer');
+ }finally{await browser.close();}
+});
+
+// GP-561: on a page with PlatformUI (the portal, the agentic overlay) a hint's tooltip is the shared one, in the top
+// layer, so a scrolling pane cannot cut it off; the runtime's own CSS bubble is drawn only without PlatformUI.
+test('hint tooltips use the shared top-layer tooltip, not a bubble a scroller clips (GP-561)',async()=>{
+ const browser=await launch();
+ try{
+  const page=await browser.newPage();
+  await mount(page,{workflow:DENSE,options:{footer:false},platformUI:true,hostStyle:'height:700px;display:flex;overflow:auto;contain:paint'});
+  await page.addStyleTag({content:'.fmdw-item-tip i::before{content:"i"}'});// no icon font here
+  await page.waitForTimeout(600);// the step's entrance
+  const tip=page.locator('.fmdw-item-tip').nth(2);
+  assert.equal(await tip.getAttribute('data-fm-tooltip'),'The invoice reads paid in full.');
+  await tip.hover();
+  await page.waitForSelector('#fmTooltip.visible');
+  const shown=await page.evaluate(()=>{const el=document.getElementById('fmTooltip');const r=el.getBoundingClientRect();
+   return {text:el.textContent,top:el.matches(':popover-open'),right:r.right,left:r.left};});
+  assert.equal(shown.text,'The invoice reads paid in full.');
+  assert.equal(shown.top,true,'in the top layer');
+  assert.equal(await tip.evaluate((el)=>getComputedStyle(el,'::after').content),'none','no CSS bubble under it');
+  // A tap (no hover) shows it too.
+  await page.mouse.move(5,5);
+  await page.waitForFunction(()=>!document.querySelector('#fmTooltip.visible'));
+  await tip.evaluate((el)=>{el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));el.click();});
+  await page.waitForSelector('#fmTooltip.visible');
+  assert.equal(await page.evaluate(()=>writes.some(([path])=>path==='params.render_paid_in_full')),false,'the tap does not work the switch');
+
+  // Without PlatformUI the runtime keeps its own bubble.
+  const bare=await browser.newPage();await mount(bare,{workflow:DENSE,options:{footer:false}});
+  assert.equal(await bare.locator('.fmdw-item-tip').first().getAttribute('data-fm-tooltip'),null);
  }finally{await browser.close();}
 });

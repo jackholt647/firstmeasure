@@ -292,8 +292,10 @@
     tip.style.top = `${Math.round(top)}px`;
   }
 
+  // options.force: show it even right after a press on the target (a tap on an info icon asks for its tip).
   function showTooltip(target, options = {}){
-    if (!target || state.tooltipSuppressedTarget === target) return;
+    if (!target || (state.tooltipSuppressedTarget === target && !options.force)) return;
+    if (options.force && state.tooltipSuppressedTarget === target) state.tooltipSuppressedTarget = null;
     const content = options.html || options.text ? options : tooltipContentFromTarget(target);
     if (!content) return;
     const tip = ensureTooltip();
