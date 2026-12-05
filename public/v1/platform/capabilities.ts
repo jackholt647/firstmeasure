@@ -779,7 +779,12 @@ export async function effectiveCapabilities(orgId: string, userId?: string) {
 }
 
 /** Org-level gate: is this capability active for the organization? */
-export async function isCapabilityEnabled(orgId: string, key: string) {
+export async function isCapabilityEnabled(orgId: string, key: string): Promise<boolean> {
+  // "a|b": any one of them being on is enough (see can() in auth.ts).
+  if (key.includes("|")) {
+    for (const part of key.split("|").map((value) => value.trim()).filter(Boolean)) if (await isCapabilityEnabled(orgId, part)) return true;
+    return false;
+  }
   const node = capabilityDefinition(key);
   if (!node) return false;
   const resolution = await effectiveCapabilities(orgId);

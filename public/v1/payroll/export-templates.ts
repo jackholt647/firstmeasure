@@ -593,9 +593,20 @@ export async function archiveExportTemplate(orgId: string, id: string, expectedR
 
 /** What the screens offer: the templates, every source a column can use, and the formats. */
 export async function exportTemplateCatalog(orgId: string) {
+  // Commission and piece rate are offered only while their switches are on (payroll/pay-kinds.ts): their amount
+  // columns and the built-in Commission report are left out of what an editor offers, unless a template of the
+  // organization's own already uses them. Rendering is unchanged: a template that names a kind still runs.
+  const { offeredPayKinds, SWITCHED_PAY_KINDS } = await import("./pay-kinds.js");
+  const offered = new Set(await offeredPayKinds(orgId));
+  const off = Object.keys(SWITCHED_PAY_KINDS).filter((kind) => !offered.has(kind));
+  const all = await listExportTemplates(orgId);
+  const own = all.filter((template) => !isBuiltInTemplate(template.id));
+  const usedSources = new Set(own.flatMap((template) => (template.definition?.columns || []).map((column) => column.source)));
+  const offSource = (id: string) => off.some((kind) => id === `pay.${kind}`) && !usedSources.has(id);
+  const offTemplate = (template: (typeof all)[number]) => isBuiltInTemplate(template.id) && !!template.definition?.kinds?.length && template.definition.kinds.every((kind) => off.includes(kind) || (kind === "clawback" && off.includes("commission")));
   return {
-    templates: await listExportTemplates(orgId),
-    sources: EXPORT_SOURCES.map((source) => ({ ...source })),
+    templates: all.filter((template) => !offTemplate(template)),
+    sources: EXPORT_SOURCES.filter((source) => !offSource(source.id)).map((source) => ({ ...source })),
     date_formats: [...DATE_FORMATS],
     pay_item_labels: PAY_ITEM_LABELS,
     people: SECTION_ORDER.map((id) => ({ id, label: SECTION_LABELS[id] }))

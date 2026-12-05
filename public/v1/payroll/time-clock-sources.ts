@@ -4,6 +4,7 @@ import type { DataExport } from "../platform/publication/providers.js";
 import { contentHash } from "../platform/publication/validation.js";
 import { readDocument, type JsonObject } from "../platform/storage.js";
 import { listCrewTimeEventPage, listCrewTimeShiftPage } from "../workforce/crew_storage.js";
+import { TIMESHEETS_CAPABILITY } from "./capability-gates.js";
 
 /**
  * The time clock, published. A clock is data about when somebody worked, when
@@ -15,7 +16,7 @@ import { listCrewTimeEventPage, listCrewTimeShiftPage } from "../workforce/crew_
  * hash of the row's content, so it changes whenever anything in the row does,
  * including a distance that moved because the project's location was corrected.
  */
-const access: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: ["apps.payroll"] };
+const access: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: [TIMESHEETS_CAPABILITY] };
 const rows = { type: "array", items: { type: "object", required: ["id"], additionalProperties: true } };
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};

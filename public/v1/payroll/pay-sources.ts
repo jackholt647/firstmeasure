@@ -5,6 +5,7 @@ import type { AccessPolicy } from "../platform/publication/contracts.js";
 import type { DataExport } from "../platform/publication/providers.js";
 import { listDocuments, type JsonObject } from "../platform/storage.js";
 import { TIME_CLOCK_EXPORTS, timeClockExports } from "./time-clock-sources.js";
+import { PAY_CAPABILITY } from "./capability-gates.js";
 
 /**
  * Collections published for pay rules to select from. Every row has a stable
@@ -13,7 +14,7 @@ import { TIME_CLOCK_EXPORTS, timeClockExports } from "./time-clock-sources.js";
  * These are answered by reading the collection today; see
  * platform/publication/select.ts for how an index replaces that later.
  */
-const access: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: ["apps.payroll"] };
+const access: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: [PAY_CAPABILITY] };
 const rows = { type: "array", items: { type: "object", required: ["id"], additionalProperties: true } };
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};

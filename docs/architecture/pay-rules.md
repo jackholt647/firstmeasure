@@ -386,6 +386,38 @@ says who the schedule had on the earning's job that day, to the second.
 The two that read who was on the job divide earnings that carry a project (a
 record rule naming its `project` field).
 
+## Kinds of pay offered
+
+Commission and piece rate are organization switches, `payroll.commissions`
+("Commission Pay") and `payroll.piece_rate` ("Piece-rate Pay"), features of
+`apps.payroll` (`payroll/pay-kinds.ts`). Their defaults are config library data
+(`capability_defaults`), off; nothing in code holds them off.
+
+- **Who turns them.** Someone with `manage_payroll` or
+  `manage_company_settings`, in Payroll › Settings › Pay schedules, or the
+  assistant, through the published action `payroll.payKinds.set` run as the
+  person (the capabilities route is for operators only; this is the pattern of
+  Money's `payments.setup.start`).
+- **What off means.** The kind is not *offered*: `pay_rule_vocabulary` leaves
+  it out of `earning_kinds` and `schedule_earning_kinds` (clawbacks go with
+  commission), and every screen takes its choices from there: the pay rule
+  editor's earning type, pay schedule choices, a payment made outside a pay
+  run, and an export template's kinds. The export catalog leaves out the
+  kind's amount column and the built-in Commission report, unless a template
+  of the organization's own already uses them. Settings' pay rule and plan
+  lists leave out rules made only of that kind, and plans made only of those
+  rules, saying how many are hidden. My pay's commissions presentation falls
+  back to the ordinary page. Labels for every kind are still published, so
+  money already earned reads properly.
+- **Off never drops pay.** A rule of that kind keeps being evaluated and keeps
+  paying whoever it pays; a rule that pays anyone is still listed, the editor
+  keeps a rule's own kind, and Settings names those rules beside the switch
+  (`pay_kinds[].rules_paying` in the vocabulary). Turning a switch off is never
+  refused.
+- **Pay sheets are separate.** A labor pay sheet's `piece_rate` line prices a
+  labor list per unit (pay sheets); it is not a payroll earning kind and the
+  switch does not touch it.
+
 ## Pay schedules
 
 `payroll/schedule.ts`, `payrollRecurrenceSchema`. When a schedule pays is data:
@@ -798,7 +830,10 @@ clocked in on site selects
 way. Rates live in pay rule parameters.
 
 The payroll timesheet screens (`payroll.timesheets`, approve, correct, reject)
-manage this data; they are not a pay system.
+manage this data; they are not a pay system. The same screen is the Timesheets app when an
+organization has Timesheets without Payroll, or beside it
+([timesheets](timesheets.md)); there it reads what the hourly rules posted and
+never prices hours itself.
 
 ## Paid with payroll or through payables
 
@@ -1055,7 +1090,8 @@ would be divided, member by member;
     (`payroll.finalized_work`), and reimbursements waiting to be paid.
   - *Timesheets*: everyone's shifts for payroll managers (fix, approve, reject);
     your own for someone with only Today's time clock option
-    (`payroll.my_timesheets`).
+    (`payroll.my_timesheets`). Hidden when the organization has the separate
+    Timesheets app ([timesheets](timesheets.md)).
   - *Earnings*: each payee's amount owed and projected, and "Why" (rules and
     the layer each came from, schedules and who chose them, what each rule
     worked out, how pay was divided, ledger entries, projected earnings,

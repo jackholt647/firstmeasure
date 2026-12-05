@@ -779,7 +779,12 @@ export function hasPermission(ctx: PlatformAuthContext, permission?: string) {
  * user act on it" — new code should prefer this over pairing
  * isAppFlagEnabled() with hasPermission() by hand.
  */
-export async function can(ctx: PlatformAuthContext, capabilityKey: string) {
+export async function can(ctx: PlatformAuthContext, capabilityKey: string): Promise<boolean> {
+  // "a|b": any one of them is enough, as a permission's alternatives (Timesheets is Payroll's or its own app).
+  if (capabilityKey.includes("|")) {
+    for (const key of capabilityKey.split("|").map((part) => part.trim()).filter(Boolean)) if (await can(ctx, key)) return true;
+    return false;
+  }
   const node = capabilityDefinition(capabilityKey);
   if (!node) return false;
   if (!hasAppEntitlement(ctx, capabilityKey)) return false;
