@@ -148,7 +148,10 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
   const { widget, data } = render;
   const format = cleanText(widget.format);
   const unit = format === "money" ? "currency" : format === "percent" ? "percent" : "number";
-  const scale = (value: number) => format === "money" ? value / 100 : value;
+  // A series may have its own format (a money column beside a count column, GP-538).
+  const seriesFormats = new Map(asArray(widget.metrics).map((entry) => [cleanText(asObject(entry).key), cleanText(asObject(entry).format) || format]));
+  const scaleFor = (key: string) => (value: number) => (seriesFormats.get(key) || format) === "money" ? value / 100 : value;
+  let scale = (value: number) => format === "money" ? value / 100 : value;
   const title = cleanText(widget.title) || "Stat";
   const entries = Object.entries(data);
   const base = { title, unit, subtitle: cleanText(widget.subtitle || widget.description) };
@@ -168,7 +171,10 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
     }
     return normalizeVisualizationWidget({
       ...base, kind: "metrics",
-      metrics: entries.map(([key, rows]) => ({ label: entries.length > 1 ? key : title, value: scale(total(rows)), unit }))
+      metrics: entries.map(([key, rows]) => {
+        const own = seriesFormats.get(key) || format;
+        return { label: entries.length > 1 ? key : title, value: scaleFor(key)(total(rows)), unit: own === "money" ? "currency" : own === "percent" ? "percent" : "number" };
+      })
     });
   }
   const firstRows = entries[0]?.[1] || [];
@@ -185,13 +191,18 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
       return normalizeVisualizationWidget({ ...base, kind: "table", columns: ["", ...columns], rows });
     }
     const labels = [...new Set(entries.flatMap(([, rows]) => rows.map(rowLabel)))];
-    const rows = labels.map((label) => [label, ...entries.map(([, series]) => {
+    const rows = labels.map((label) => [label, ...entries.map(([key, series]) => {
       const row = series.find((entry) => rowLabel(entry) === label);
-      return row ? scale(rowNumber(row)) : "";
+      return row ? scaleFor(key)(rowNumber(row)) : "";
     })]);
     if (type === "leaderboard") rows.sort((a, b) => Number(b[1] || 0) - Number(a[1] || 0));
     return normalizeVisualizationWidget({ ...base, kind: "table", columns: ["", ...entries.map(([key]) => key)], rows });
   }
+  // A funnel of several metrics: each metric is a step.
+  if (type === "funnel" && entries.length > 1) {
+    return normalizeVisualizationWidget({ ...base, kind: "bar", labels: entries.map(([key]) => key), series: [{ name: title, values: entries.map(([key, rows]) => scaleFor(key)(total(rows))) }] });
+  }
+  if (entries.length === 1 && entries[0]) scale = scaleFor(entries[0][0]);
   // line, area, bar, stacked_bar, donut, funnel: labels are the time buckets (or groups); one series per metric, or
   // per group when a single bucketed metric is also grouped, or per split value.
   const bucketed = firstRows.some((row) => row.bucket !== undefined);
@@ -200,12 +211,12 @@ export function statsVisualization(render: StatsRender): JsonObject | string {
   const labels = [...new Set(entries.flatMap(([, rows]) => rows.map(labelOf)))];
   if (bucketed) labels.sort();
   const kind = type === "donut" ? "donut" : type === "line" || type === "area" ? "line" : "bar";
-  const valuesFor = (rows: JsonObject[]) => labels.map((label) => scale(rows.filter((row) => labelOf(row) === label).reduce((sum, row) => sum + rowNumber(row), 0)));
+  const valuesFor = (rows: JsonObject[], key = "") => labels.map((label) => (key ? scaleFor(key) : scale)(rows.filter((row) => labelOf(row) === label).reduce((sum, row) => sum + rowNumber(row), 0)));
   const series = entries.length === 1 && split && kind !== "donut"
     ? [...new Set(firstRows.map(splitLabel))].slice(0, 6).map((name) => ({ name, values: valuesFor(firstRows.filter((row) => splitLabel(row) === name)) }))
     : entries.length === 1 && bucketed && grouped && kind !== "donut"
       ? [...new Set(firstRows.map(rowLabel))].slice(0, 6).map((group) => ({ name: group, values: valuesFor(firstRows.filter((row) => rowLabel(row) === group)) }))
-      : entries.map(([key, rows]) => ({ name: key, values: valuesFor(rows) }));
+      : entries.map(([key, rows]) => ({ name: key, values: valuesFor(rows, key) }));
   return normalizeVisualizationWidget({ ...base, kind, labels: labels.length ? labels : [title], series: labels.length ? series : series.map((entry) => ({ ...entry, values: [0] })) });
 }
 

@@ -74,6 +74,15 @@ test("stats DSL answers out-of-distribution requests: crews, rolling windows, of
   assert.deepEqual((await run({ agg: "count", group_by: "source", having: { op: "gt", value: 1 }, time: { preset: "all_time" } })).map((row) => row.group), ["web"]);
   const ofTotal = await run({ formula: "part / whole * 100", inputs: { part: { agg: "count", group_by: "source", time: { preset: "all_time" } }, whole: { agg: "count", time: { preset: "all_time" } } } });
   assert.equal(ofTotal.find((row) => row.group === "referral")?.value, 25);
+  // Filters on a date part (weekends), custom text fields as breakdowns, formula functions, milestones across records.
+  assert.equal((await run({ agg: "count", filters: [{ field: "created_at:day_of_week", op: "in", values: [6, 7] }], time: { preset: "all_time" } }))[0]!.value, 0);
+  assert.equal((await run({ agg: "count", filters: [{ field: "created_at:hour_of_day", op: "gte", value: 14 }], time: { preset: "all_time" } }))[0]!.value, 1);
+  await store.upsertProjectFact({ organization_id: org, project_id: "p5", title: "Project p5", status: "open", created_at: "2026-12-03T09:00:00.000Z", attrs: { roof_color: "Charcoal" } });
+  assert.deepEqual((await run({ agg: "count", group_by: "attr:roof_color", filters: [{ field: "attr:roof_color", op: "is_set" }], time: { preset: "all_time" } })).map((row) => row.group), ["Charcoal"]);
+  assert.equal((await run({ formula: "max(hours - 10, 0)", inputs: { hours: { source: "assignments", agg: "sum", measure: "hours", group_by: "assignee_id", filters: [{ field: "assignee_id", op: "eq", value: "crew_alpha" }], time: { preset: "all_time" } } } }))[0]!.value, 6);
+  await store.replaceRecords(org, "call", [{ record_id: "c1", project_id: "p1", type: "outbound", occurred_at: "2026-11-30T10:03:00.000Z" }], "test");
+  assert.equal(Math.round((await run({ agg: "avg", measure: "minutes_to_first_contact", filters: [{ field: "project_id", op: "eq", value: "p1" }], time: { preset: "all_time" } }))[0]!.value!), 3);
+  assert.equal((await run({ source: "assignments", agg: "sum", measure: "project_call_count", filters: [{ field: "assignee_id", op: "eq", value: "user_mia" }], time: { preset: "all_time" } }))[0]!.value, 1);
   // New project columns.
   assert.equal((await run({ agg: "count", group_by: "city", time: { preset: "all_time" } }))[0]!.group, "Cincinnati");
   // A rebuilt kind replaces its rows; an unknown source or field is refused with what exists.
@@ -82,6 +91,6 @@ test("stats DSL answers out-of-distribution requests: crews, rolling windows, of
   await assert.rejects(run({ source: "weather", agg: "count" }), /Unknown source 'weather'/);
   await assert.rejects(run({ source: "assignments", agg: "sum", measure: "rainfall" }), /assignments fields: .*assignee_id/);
   const coverage = await store.warehouseCoverage(org);
-  assert.equal(coverage.projects.count, 4);
+  assert.equal(coverage.projects.count, 5);
   assert.equal(coverage.records.assignment?.count, 1);
 });
