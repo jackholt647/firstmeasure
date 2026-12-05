@@ -3,6 +3,15 @@
  */
 (function(){
   if (!window.Portal) return;
+  /* GP-564: one calendar, two tabs. The office Scheduling tab is the instance made at the end of this file; Crew's
+   * Schedule tab (portal.crew_schedule, crew/app.js) makes its own with { crew:true } through
+   * FirstMateScheduling.mountCrew: the same calendar, read-only, showing only the person's own assigned work as
+   * /crew/me/projects returns it (the server checks crew.schedule.view and keeps it to their assignments). Crew mode
+   * offers no creating, no waiting column or tray, no settings, no schedule filters and no Routing or Timeline.
+   * The body below keeps its original indentation. */
+  function createSchedulingApp(appOptions = {}){
+  const crewMode = appOptions.crew === true;
+  const SCHEDULE_TAB = crewMode ? 'crew_schedule' : 'scheduling';
 
   // The portal can load Scheduling directly, without the app-manifest bundles.
   const bookingScriptUrl = new URL('../../appointment-booking/booking.js?v=20261129-gp325', document.currentScript?.src || new URL('/libraries/apps/scheduling/app.js', location.href)).href;
@@ -955,7 +964,8 @@
    * surface in this app derives allowCreate/allowEdit/allowEventDrag and
    * read-only states from this one helper. */
   function canEditSchedule(){
-    return sessionHasPermission('manage_schedule');
+    // Crew's Schedule tab never changes the schedule, whatever the person may do in Scheduling.
+    return !crewMode && sessionHasPermission('manage_schedule');
   }
   /* GP-58: Scheduling's own setup (the guided experience appointments.setup). While it is not finished (the published
    * appointment-setup status has no applied_at), whoever can run it sees a Setup tag on the New appointment button,
@@ -964,7 +974,7 @@
   const APPOINTMENT_SETUP_GUIDE = 'appointments.setup';
   const appointmentSetupState = { org:'', pending:null, loading:null, endedAt:0 };
   function canRunAppointmentSetup(){
-    return window.Portal?.util?.hasPerm?.('manage_company_settings') === true && typeof window.FirstMateGuides?.play === 'function';
+    return !crewMode && window.Portal?.util?.hasPerm?.('manage_company_settings') === true && typeof window.FirstMateGuides?.play === 'function';
   }
   function appointmentSetupPending(){
     return appointmentSetupState.org === orgId() && appointmentSetupState.pending === true && canRunAppointmentSetup();
@@ -1144,6 +1154,8 @@
   }
   // The remembered Show chips; '' (never chosen) means all of them.
   function rememberedScheduleTypes(prefs = schedulePreferences()){
+    // Crew mode has no Show filters: an office choice never hides their own work.
+    if (crewMode) return null;
     return typeof prefs.types === 'string' ? scheduleTypesFromRoute(prefs.types) : null;
   }
   function applyUserSchedulePreferences(){
@@ -1201,10 +1213,12 @@
     }
   }
   function ganttViewEnabled(){
+    if (crewMode) return false;
     const has = window.Portal?.appFlags?.has;
     return typeof has === 'function' ? has('scheduling', 'gantt') !== false : true;
   }
   function routingViewEnabled(){
+    if (crewMode) return false;
     const has = window.Portal?.appFlags?.has;
     return typeof has === 'function' ? has('scheduling', 'routing') !== false : true;
   }
@@ -1354,12 +1368,20 @@
   function mobileYearChoices(){
     return Array.from({ length:25 }, (_, index) => mobilePickerYear + index - 12);
   }
+  // Crew's Schedule tab routes only its view, date and day (the crew package's route keys in the apps manifest).
+  const CREW_ROUTE_KEYS = ['scheduleView', 'date', 'day'];
   function syncScheduleRoute(patch = {}, options = {}){
     if (window.Portal?.navigation?.applying) return;
-    window.Portal?.navigation?.write?.({ tab:'scheduling', ...patch }, {
+    let ownedKeys = options.ownedKeys || Object.keys(patch);
+    if (crewMode) {
+      patch = Object.fromEntries(Object.entries(patch).filter(([key]) => CREW_ROUTE_KEYS.includes(key)));
+      ownedKeys = ownedKeys.filter((key) => CREW_ROUTE_KEYS.includes(key));
+      if (!ownedKeys.length) return;
+    }
+    window.Portal?.navigation?.write?.({ tab:SCHEDULE_TAB, ...patch }, {
       history:options.history || 'replace',
       source:options.source || 'scheduling',
-      ownedKeys:options.ownedKeys || Object.keys(patch)
+      ownedKeys
     });
   }
   function fmtTime(date){ const value = validDate(date); return value ? value.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }) : '' ; }
@@ -1534,11 +1556,12 @@
     syncScheduleRoute({ scheduleType:typesValue }, { history:'replace', source:'schedule-type', ownedKeys:['scheduleType'] });
   }
   function restoreHiddenDepartments(prefs){
-    if (!Array.isArray(prefs.hidden_departments)) return;
+    if (crewMode || !Array.isArray(prefs.hidden_departments)) return;
     hiddenAppointmentDepartments.clear();
     prefs.hidden_departments.map(clean).filter(Boolean).forEach((id) => hiddenAppointmentDepartments.add(id));
   }
-  function departmentFiltersOffered(){return schedulingDepartments().length>0;}
+  // Crew see only their own work: no schedule filters there.
+  function departmentFiltersOffered(){return !crewMode&&schedulingDepartments().length>0;}
   function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length));}
   function departmentVisible(id){if(!departmentFiltersOffered())return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
   function departmentFiltersHtml(){
@@ -3757,6 +3780,7 @@
   }
   // The column is folded when the person folded it, or (until they choose) when nothing waits.
   function schedulingRailFolded(){
+    if (crewMode) return true;
     if (!dataLoaded || viewMode === 'gantt' || isMobileScheduleLayout()) return false;
     return railChoice === null ? schedulingRailEmpty() : !railChoice;
   }
@@ -5131,7 +5155,7 @@
   /* GP-91: the gear beside the view switch opens Settings › Scheduling (appointment types first) here, in the same
    * embedded Settings the crew window uses; closing it reloads the appointment types the event editor offers. */
   function canOpenSchedulingSettings(){
-    return window.Portal?.util?.hasPerm?.('manage_company_settings') === true && typeof window.FirstMateEmbeddableApps?.mount === 'function';
+    return !crewMode && window.Portal?.util?.hasPerm?.('manage_company_settings') === true && typeof window.FirstMateEmbeddableApps?.mount === 'function';
   }
   function openSchedulingSettings(){
     const title = (globalThis.PlatformLanguage?.htmlText("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings");
@@ -8372,6 +8396,12 @@
   }
   function openPlacedCalendarEvent(event, meta = {}){
     if (!event?.id) return;
+    // Crew mode: an item opens its project in the crew's project window (crew/app.js passes how).
+    if (crewMode) {
+      const project = eventProject(event);
+      if (project?.id) appOptions.openProject?.(project);
+      return;
+    }
     // Opened from a day list: closing the editor goes back to that list.
     dayListReturn = meta.fromDayList ? { day:String(meta.fromDayList), eventId:String(event.id || '') } : null;
     // A narrow chip is mostly its assignee control; a click there opens the
@@ -11456,12 +11486,12 @@
     const settingsLabel = escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings");
     const settingsButton = canOpenSchedulingSettings() ? `<span class="dash-segmented dash-settings-group"><button type="button" class="has-icon" data-schedule-settings aria-label="${settingsLabel}" title="${settingsLabel}"><i class="fas fa-gear" aria-hidden="true"></i></button></span>` : '';
     // GP-479: the phone form of the shared header: the same controls after the phone toolbar, in the same order.
-    const mobileViewOnly = `${canEditSchedule() ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
+    const mobileViewOnly = `${canEditSchedule() || crewMode ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
     const mobileDepartments = `${departmentChips ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
     const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
       departmentsHtml:mobileDepartments,
       extraHtml:mobileViewOnly,
-      column:{ open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
+      column:crewMode ? null : { open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null
     }) || '';
@@ -11496,7 +11526,7 @@
     // View-only sessions (no manage_schedule) see why nothing can be moved.
     // A focusable button: keyboard and touch users get the explanation too
     // (click/tap shows it), not only a mouse hover tooltip.
-    const viewOnlyNote = canEditSchedule() ? '' : `<button type="button" class="dash-view-only-note" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_only","View only") ?? "View only")}</button>`;
+    const viewOnlyNote = canEditSchedule() || crewMode ? '' : `<button type="button" class="dash-view-only-note" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_only","View only") ?? "View only")}</button>`;
     const filterText = breakdownValue !== 'all' ? `${(FILTER_TYPES[breakdownMode]?.label || 'Filter')}: ${breakdownMode === 'user' ? (!dataLoaded || !users.length || users.some((user) => clean(user.id) === clean(breakdownValue)) ? userDisplayName(breakdownValue) : 'Unknown person') : breakdownValue}` : '';
     // A background refresh of data already on screen: a quiet hint (it only
     // fades in when the refresh takes a moment), never a loading state.
@@ -11531,7 +11561,7 @@
       surfaces,
       departments:departmentChips ? { key:'scheduling-departments', items:departmentFilterItems(), extraHtml:departmentGroupButtonsHtml() } : null,
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
-      column:viewMode !== 'gantt' ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
+      column:viewMode !== 'gantt' && !crewMode ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
     }) || '';
     return `${String(mobileToolbarMarkup)}${headerHtml}`;
@@ -12582,6 +12612,22 @@
   /* `background`: a refresh nobody asked for (focus, the timer, another
    * app's fm:* event). It shows no loading state and patches what changed
    * (applyBackgroundSchedule) instead of drawing the app again. */
+  /* Crew mode reads the person's own assigned work from /crew/me/projects (the server checks crew.schedule.view and
+   * returns only their, or their group's, work events) as projects the calendar draws like any other. */
+  async function crewAssignedProjects(id){
+    if (typeof window.CrewAPI?.me?.projects !== 'function') throw new Error('The crew schedule is unavailable.');
+    const result = await window.CrewAPI.me.projects(id, { limit:1000 });
+    if (!Array.isArray(result?.projects)) throw new Error('Your schedule could not be read.');
+    return result.projects.map((row) => {
+      const project = row.project && typeof row.project === 'object' ? row.project : {};
+      return window.PlatformScheduling.normalizeProject({
+        ...project,
+        id:clean(project.id || row.project_id || row.id),
+        contacts:Array.isArray(row.contacts) ? row.contacts : [],
+        events:Array.isArray(row.assigned_events) ? row.assigned_events : []
+      }, schedulingConfig);
+    }).filter((project) => project.id);
+  }
   async function loadData({ force = false, background = false } = {}){
     if (!rootEl) return;
     if (loading) {
@@ -12623,8 +12669,9 @@
       const scheduleDeadline = Date.now() + 45000;
       // Same failure contract as projects: a failed list rejects, it never
       // reads as "no company items".
+      // Crew mode: company calendar items are not anyone's assigned work.
       const floatingPromise = settleScheduleSource(
-        typeof Scheduling.listCalendarEvents === 'function'
+        crewMode ? Promise.resolve([]) : typeof Scheduling.listCalendarEvents === 'function'
           ? Promise.resolve().then(() => Scheduling.listCalendarEvents(id, { branch_id: branchId(), branchId: branchId() }))
           : (window.PlatformAPI?.calendarEvents?.list ? window.PlatformAPI.calendarEvents.list(id, { branch_id: branchId(), branchId: branchId() }) : Promise.resolve([])),
         'Dashboard floating events',
@@ -12632,20 +12679,21 @@
       );
       const [loadedSchedulingConfig, confirmationSettings, loadedDashboardConfig, loadedProjectConfig] = await Promise.all([
         settleValue(
-          Scheduling.loadBranchConfig(id, branchId(), { ensureDefaults: true }),
+          // Crew only read the configuration (seeding its defaults is the office's), without the workforce directory.
+          Scheduling.loadBranchConfig(id, branchId(), crewMode ? { departments:false } : { ensureDefaults: true }),
           schedulingConfig || {},
           'Dashboard scheduling config'
         ),
         // Confirmation settings drive both the visibility gate and the editor
         // defaults; a failure here just leaves the feature invisible.
-        window.PlatformAPI?.appointments?.settings && Scheduling.setConfirmationSettings
+        !crewMode && window.PlatformAPI?.appointments?.settings && Scheduling.setConfirmationSettings
           ? settleValue(
             Promise.resolve().then(() => window.PlatformAPI.appointments.settings(id, branchId())).then((result) => result?.settings || {}),
             Scheduling.confirmationSettings?.() || {},
             'Appointment confirmation settings'
           )
           : Promise.resolve(null),
-        settleValue(
+        crewMode ? Promise.resolve(dashboardConfig || Dashboard.normalizeConfig?.({}) || {}) : settleValue(
           Dashboard.loadConfig(id, branchId(), { ensureDefaults: true }),
           dashboardConfig || Dashboard.normalizeConfig?.({}) || {},
           'Dashboard config'
@@ -12659,23 +12707,25 @@
         )
       ]);
       schedulingConfig = loadedSchedulingConfig;
-      void loadAppointmentSetupStatus();
-      void loadAppointmentTypes();
-      void loadSalesTeam();
+      if (!crewMode) {
+        void loadAppointmentSetupStatus();
+        void loadAppointmentTypes();
+        void loadSalesTeam();
+      }
       if (confirmationSettings) Scheduling.setConfirmationSettings(confirmationSettings);
       dashboardConfig = loadedDashboardConfig;
       branchProjectConfig = normalizeProjectConfig(loadedProjectConfig?.data || loadedProjectConfig || {});
       // The org user directory is an admin list; sessions without user-admin
       // permission read people from the assignable-resources list below
       // instead of triggering a 403 on every load.
-      const canListUsers = sessionHasPermission('manage_company_users|manage_company_user_permissions|manage_users|manage_sales_users');
+      const canListUsers = !crewMode && sessionHasPermission('manage_company_users|manage_company_user_permissions|manage_users|manage_sales_users');
       const usersPromise = canListUsers ? settleValue(
         Scheduling.listUsers(id, schedulingConfig),
         users,
         'Dashboard users'
       ) : Promise.resolve([]);
       const projectsPromise = settleScheduleSource(
-        Promise.resolve().then(() => Scheduling.listProjects(id, schedulingConfig)).then(async (value) => {
+        Promise.resolve().then(() => crewMode ? crewAssignedProjects(id) : Scheduling.listProjects(id, schedulingConfig)).then(async (value) => {
           if (!Array.isArray(value)) throw new Error('Projects could not be read.');
           // The list helper rejects on failure (ScheduleSourceError). An older
           // helper turned a failure into "no projects": confirm an empty list
@@ -12692,16 +12742,17 @@
       );
       // Schedule editors may read equipment types and the conflict mode too,
       // so reserved/down units are flagged before saving instead of by a 409.
-      const canReadEquipment = sessionHasPermission('equipment.view|equipment.manage|equipment.service|manage_company_settings|manage_schedule');
+      const canReadEquipment = !crewMode && sessionHasPermission('equipment.view|equipment.manage|equipment.service|manage_company_settings|manage_schedule');
       const [loadedUsers, projectsResult, loadedWorkforce, loadedWorkforceConfiguration, loadedEquipmentTypes, equipmentSettings, floatingResult] = await Promise.all([
         usersPromise,
         projectsPromise,
-        settleValue(
+        // Crew mode has no workforce directory: names come from each item's own assignee refs.
+        crewMode ? Promise.resolve({ resources:workforceResources, equipment_units:equipmentUnits }) : settleValue(
           window.PlatformAPI?.workforce?.assignableResources ? window.PlatformAPI.workforce.assignableResources(id, branchId()) : Promise.resolve({ resources:[] }),
           { resources:workforceResources, equipment_units:equipmentUnits },
           'Dashboard work resources'
         ),
-        settleValue(
+        crewMode ? Promise.resolve({ configuration:{ terminology:workforceTerminology } }) : settleValue(
           window.PlatformAPI?.workforce?.configuration ? window.PlatformAPI.workforce.configuration(id, branchId()) : Promise.resolve({ configuration:{} }),
           { configuration:{ terminology:workforceTerminology } },
           'Dashboard workforce terminology'
@@ -12726,6 +12777,12 @@
             : { id:clean(entry?.id), name:clean(entry?.name), status:clean(entry?.status), role_ids:Array.isArray(entry?.role_ids) ? entry.role_ids : [] })
           .filter((user) => user.id)
           .map((user) => (Scheduling.normalizeUser ? Scheduling.normalizeUser(user, schedulingConfig) : user));
+      }
+      // Crew mode reads no people directory: the person's own name labels their own items.
+      if (crewMode && !users.length) {
+        const me = currentUserDoc();
+        const meId = clean(me?.id || me?.user_id);
+        if (meId) users = [{ ...me, id:meId, name:clean(me.name || me.display_name || window.__APP?.userName) }];
       }
       const scheduleSourceFailure = !projectsResult.ok ? projectsResult.error : (!floatingResult.ok ? floatingResult.error : null);
       if (scheduleSourceFailure && !dataLoaded) {
@@ -12931,7 +12988,7 @@
     if (!rootEl) return;
     setTimeout(() => {
       const route = window.Portal?.navigation?.read?.() || {};
-      if (route.tab !== 'scheduling' || clean(route.scheduleView)) return;
+      if (route.tab !== SCHEDULE_TAB || clean(route.scheduleView)) return;
       syncScheduleRoute({ scheduleView:viewMode, date:routeDate(), scheduleType:scheduleTypeRouteValue() }, { history:'replace', source:'schedule-restore', ownedKeys:['scheduleView','date','scheduleType'] });
     }, 0);
   }
@@ -12954,11 +13011,11 @@
       window.Portal.tabs.renderTabs?.();
     }
   }
-  window.Portal?.navigation?.registerHandler?.('scheduling-route', {
-    priority:400,
+  window.Portal?.navigation?.registerHandler?.(crewMode ? 'crew-schedule-route' : 'scheduling-route', {
+    priority:crewMode ? 410 : 400,
     immediate:true,
     apply:async (route, context = {}) => {
-      if (route.tab !== 'scheduling' || !rootEl) { rememberScheduleNavDepth(); return; }
+      if (route.tab !== SCHEDULE_TAB || !rootEl) { rememberScheduleNavDepth(); return; }
       const bareRoute = !['scheduleView', 'date', 'scheduleType', 'day', 'scheduleGroup', 'scheduleResource'].some((key) => clean(route[key]));
       if (bareRoute) {
         // Returning through the left nav (?tab=scheduling): keep what is on
@@ -13043,7 +13100,7 @@
   window.addEventListener('fm:calendar:refresh', () => backgroundScheduleLoad());
   window.addEventListener('fm:dashboard:refresh', () => backgroundScheduleLoad());
   window.addEventListener('fm:projects:refresh', () => backgroundScheduleLoad());
-  window.addEventListener('fm:project-created', (event) => { linkCreatedProject(event?.detail || {}).catch((error) => console.warn('The new project could not be linked to its event', error)); });
+  if (!crewMode) window.addEventListener('fm:project-created', (event) => { linkCreatedProject(event?.detail || {}).catch((error) => console.warn('The new project could not be linked to its event', error)); });
   window.addEventListener('fm:project-config:updated', (event) => {
     branchProjectConfig = normalizeProjectConfig(event?.detail || {});
     if (!dataLoaded || !appliedSchedule.html) return;
@@ -13051,20 +13108,22 @@
     applyBackgroundSchedule();
   });
   window.addEventListener('fm:workforce:updated', () => backgroundScheduleLoad());
-  window.FirstMateTeamsSetup = () => playTeamsSetup(null);
-  document.addEventListener('click', (event) => {
-    const button = event.target?.closest?.('[data-event-teams-setup]');
-    if (!button) return;
-    event.preventDefault(); event.stopPropagation();
-    playTeamsSetup(button);
-  });
-  document.addEventListener('click', (event) => {
-    const button = event.target?.closest?.('[data-event-sales-setup]');
-    if (!button) return;
-    event.preventDefault(); event.stopPropagation();
-    playSalesTeamSetup(button);
-  });
-  window.addEventListener('fm:guides:ended', (event) => { if (event.detail?.id === SALES_TEAM_SETUP_GUIDE) void loadSalesTeam(true); });
+  if (!crewMode) {
+    window.FirstMateTeamsSetup = () => playTeamsSetup(null);
+    document.addEventListener('click', (event) => {
+      const button = event.target?.closest?.('[data-event-teams-setup]');
+      if (!button) return;
+      event.preventDefault(); event.stopPropagation();
+      playTeamsSetup(button);
+    });
+    document.addEventListener('click', (event) => {
+      const button = event.target?.closest?.('[data-event-sales-setup]');
+      if (!button) return;
+      event.preventDefault(); event.stopPropagation();
+      playSalesTeamSetup(button);
+    });
+    window.addEventListener('fm:guides:ended', (event) => { if (event.detail?.id === SALES_TEAM_SETUP_GUIDE) void loadSalesTeam(true); });
+  }
   window.addEventListener('fm:organization-connections:updated', () => backgroundScheduleLoad());
   window.addEventListener('resize', () => onLayoutResize());
   function onLayoutResize(){
@@ -13093,6 +13152,13 @@
       }, 250);
     }
   }
+  if (crewMode) {
+    // The crew tab is registered by crew/app.js (portal.crew_schedule); this instance only draws into it.
+    return {
+      mount(el){ mount(el); return { destroy(){ if (rootEl === el) rootEl = null; el.innerHTML = ''; } }; },
+      onShow(){ restoreScheduleRouteIfBare(); loadData({ background:true }); }
+    };
+  }
   window.addEventListener('fm:scheduling:focus', (event) => {
     pendingScheduleFocus = event?.detail || storedScheduleFocus();
     if (allEvents.length && applyScheduleFocus(pendingScheduleFocus)) render();
@@ -13102,4 +13168,19 @@
   window.addEventListener('fm:capabilities:updated', () => syncSchedulingTab().catch(() => null));
   document.addEventListener('DOMContentLoaded', () => syncSchedulingTab().catch(() => null));
   syncSchedulingTab().catch(() => null);
+  return { mount };
+  }
+
+  createSchedulingApp();
+  // Crew's Schedule tab: one crew instance for the page, made when the tab is first opened.
+  let crewSchedulingApp = null;
+  let crewSchedulingOpenProject = (project) => window.Portal?.modules?.request?.openProject?.(project, { tab:'crew_overview' });
+  window.FirstMateScheduling = {
+    mountCrew(root, options = {}){
+      if (typeof options.openProject === 'function') crewSchedulingOpenProject = options.openProject;
+      crewSchedulingApp ||= createSchedulingApp({ crew:true, openProject:(project) => crewSchedulingOpenProject(project) });
+      return crewSchedulingApp.mount(root);
+    },
+    showCrew(){ crewSchedulingApp?.onShow?.(); }
+  };
 })();

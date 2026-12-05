@@ -97,7 +97,6 @@
     .crew-clock{position:sticky;bottom:max(10px,env(safe-area-inset-bottom));z-index:10;border:1px solid rgba(15,23,42,.11);border-radius:18px;background:rgba(255,255,255,.95);backdrop-filter:blur(16px);box-shadow:0 18px 48px rgba(15,23,42,.16);padding:11px 12px;display:flex;align-items:center;gap:12px}.crew-clock-main{min-width:0;flex:1;display:flex;align-items:center;gap:10px}.crew-clock-dot{width:11px;height:11px;border-radius:999px;background:#12b76a;box-shadow:0 0 0 5px #ecfdf3}.crew-clock-dot.break{background:#f79009;box-shadow:0 0 0 5px #fffaeb}.crew-clock-copy{min-width:0}.crew-clock-copy strong{display:block;font-size:12px;font-weight:1000}.crew-clock-copy span{display:block;margin-top:2px;color:var(--crew-muted);font-size:10px;font-weight:850}.crew-clock-time{font-size:17px;font-weight:1000;font-variant-numeric:tabular-nums}.crew-clock-actions{display:flex;align-items:center;gap:7px}
     .crew-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.crew-summary{border:1px solid var(--crew-line);border-radius:15px;background:#fff;padding:14px}.crew-summary span{display:block;color:var(--crew-muted);font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.05em}.crew-summary strong{display:block;margin-top:5px;font-size:20px;font-weight:1000}.crew-summary small{display:block;margin-top:3px;color:var(--crew-muted);font-size:10px;font-weight:800}[data-earnings],[data-project-earnings]{display:grid;align-content:start;gap:16px}
     .crew-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.crew-search{flex:1;min-width:210px;height:42px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;padding:0 13px;font:inherit;font-size:13px;font-weight:850;color:var(--crew-ink);outline:none}.crew-search:focus,.crew-field input:focus,.crew-field select:focus,.crew-field textarea:focus{border-color:var(--primary,#d93025);box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.08)}.crew-chips{display:flex;gap:6px;overflow-x:auto}.crew-chip{height:36px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#475467;padding:0 12px;font-size:11px;font-weight:1000;white-space:nowrap;cursor:pointer}.crew-chip.active{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025))}
-    .crew-schedule-shell{height:100%;min-height:0;overflow:hidden}.crew-schedule-page{width:100%;height:100%;min-height:0;margin:0;display:block}.crew-schedule-calendar{height:100%;min-height:0;overflow:hidden}.crew-schedule-calendar>.prs-wrap{height:100%;min-height:0}.crew-schedule-calendar .prs-wrap.list-mode .prs-list{padding:16px;box-sizing:border-box}
     .crew-row-list{display:grid;gap:8px}.crew-row{border:1px solid var(--crew-line);border-radius:14px;background:#fff;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}.crew-row-copy{min-width:0}.crew-row-copy strong{display:block;font-size:12px;font-weight:1000}.crew-row-copy span{display:block;margin-top:3px;color:var(--crew-muted);font-size:10px;font-weight:850}.crew-row-value{text-align:right;font-size:13px;font-weight:1000}.crew-row-value small{display:block;color:var(--crew-muted);font-size:9px;margin-top:3px}.crew-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}.crew-pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#f2f4f7;color:#475467;padding:4px 8px;font-size:9px;font-weight:1000;text-transform:uppercase}.crew-pill.good{background:#ecfdf3;color:#067647}.crew-pill.warn{background:#fffaeb;color:#b54708}.crew-pill.bad{background:#fef3f2;color:#b42318}
     .crew-form{display:grid;gap:11px}.crew-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.crew-field{display:grid;gap:5px;color:var(--crew-muted);font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.04em}.crew-field.wide{grid-column:1/-1}.crew-field input,.crew-field select,.crew-field textarea{width:100%;min-width:0;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:11px;background:#fff;color:var(--crew-ink);padding:10px 11px;font:inherit;font-size:12px;font-weight:850;text-transform:none;letter-spacing:0;outline:none}.crew-field textarea{min-height:82px;resize:vertical}.crew-form-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.crew-inline-form{display:none}.crew-inline-form.open{display:grid}
     .crew-project-app{height:100%;min-height:0;overflow:auto;background:#f5f7fa}.crew-project-page{min-height:100%;box-sizing:border-box;padding:clamp(14px,2.5vw,24px);display:grid;align-content:start;gap:14px}.crew-project-page>.crew-page{margin:0 auto}.crew-overview-card{display:grid;gap:14px}.crew-overview-top{display:flex;align-items:center;gap:12px}.crew-overview-top .crew-project-icon{width:46px;height:46px;border-radius:14px;font-size:18px;flex:none}.crew-overview-title{margin:2px 0 0;font-size:clamp(18px,3.4vw,23px);font-weight:1000;line-height:1.15}.crew-info-rows{display:grid;border:1px solid var(--crew-line);border-radius:14px;overflow:hidden}.crew-info-row{display:flex;align-items:center;gap:11px;padding:11px 12px;background:#fff;border-top:1px solid #eef0f3;color:inherit;text-decoration:none}.crew-info-row:first-child{border-top:0}.crew-info-row>i{width:30px;height:30px;border-radius:9px;background:#f2f4f7;color:#475467;display:grid;place-items:center;font-size:12px;flex:none}.crew-info-copy{min-width:0}.crew-info-copy span{display:block;color:var(--crew-muted);font-size:9px;font-weight:1000;text-transform:uppercase;letter-spacing:.05em}.crew-info-copy strong{display:block;margin-top:2px;font-size:12px;font-weight:950;overflow-wrap:anywhere}a.crew-info-row:hover{background:#f8fafc}.crew-info-action{margin-left:auto;color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:1000;white-space:nowrap}.crew-notes{white-space:pre-wrap;line-height:1.55;color:#344054;font-size:13px;font-weight:750}
@@ -122,7 +121,7 @@
     .crew-co-lines{display:grid;gap:7px}.crew-co-line{display:grid;grid-template-columns:minmax(0,1fr) 82px 108px 34px;gap:7px;align-items:end;border:1px solid var(--crew-line);border-radius:12px;padding:9px}.crew-co-line .crew-field{min-width:0}
     .crew-earnings-breakdown{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:5px}.crew-earnings-breakdown span{font-size:9px;font-weight:900;color:var(--crew-muted)}.crew-earnings-note{border:1px solid #b2ddff;border-radius:13px;background:#eff8ff;color:#175cd3;padding:10px 12px;font-size:10px;font-weight:850;line-height:1.45}.crew-earning-kind{text-transform:capitalize}
     .crew-receipt-batch{display:grid;gap:7px;margin-top:12px}.crew-receipt-batch-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid var(--crew-line);border-radius:11px;background:#f8fafc;padding:9px}.crew-receipt-batch-item>i{width:28px;height:28px;border-radius:8px;background:#fff;color:#667085;display:grid;place-items:center}.crew-receipt-batch-item.ready>i{background:#ecfdf3;color:#067647}.crew-receipt-batch-item.error>i{background:#fef3f2;color:#b42318}.crew-receipt-batch-copy{min-width:0}.crew-receipt-batch-copy strong,.crew-receipt-batch-copy span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crew-receipt-batch-copy strong{font-size:11px}.crew-receipt-batch-copy span{margin-top:2px;color:var(--crew-muted);font-size:9px;font-weight:850}.crew-receipt-batch-item .crew-btn{min-height:32px;padding:0 9px;font-size:10px}
-    @media(max-width:720px){.crew-shell{padding:12px 10px calc(18px + env(safe-area-inset-bottom))}.crew-page,.crew-dashboard{gap:12px}.crew-card{border-radius:15px;padding:13px}.crew-project-tile{grid-template-columns:auto minmax(0,1fr);padding:12px}.crew-project-meta{grid-column:2;grid-row:2;justify-items:start;display:flex;align-items:center;gap:6px}.crew-project-copy strong{font-size:13px}.crew-clock{align-items:stretch;flex-wrap:wrap}.crew-clock-main{min-width:180px}.crew-clock-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.crew-clock-actions .crew-btn:only-child{grid-column:1/-1}.crew-summary-grid{grid-template-columns:1fr 1fr}.crew-summary:first-child{grid-column:1/-1}.crew-form-grid{grid-template-columns:1fr}.crew-field.wide{grid-column:auto}.crew-row.has-actions{align-items:flex-start;flex-wrap:wrap}.crew-row.has-actions .crew-row-copy{flex:1 1 180px}.crew-row.has-actions .crew-row-actions{width:100%;justify-content:flex-start}.crew-row.has-actions .crew-row-actions .crew-row-value{margin-right:auto;text-align:left}.crew-project-page{padding:10px}.crew-modal-back{padding:0}.crew-modal{width:100%;height:100dvh;max-height:none;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.crew-co-line{grid-template-columns:minmax(0,1fr) 72px}.crew-co-line .crew-field:nth-child(3){grid-column:1/-1}.crew-co-line>.crew-icon-btn{grid-column:2;grid-row:2}.crew-receipt-line{grid-template-columns:auto minmax(0,1fr)}.crew-receipt-line input[type=number]{grid-column:2}.crew-schedule-shell{padding:6px 5px calc(6px + env(safe-area-inset-bottom))}.crew-schedule-calendar .prs-wrap.list-mode .prs-list{padding:12px}}
+    @media(max-width:720px){.crew-shell{padding:12px 10px calc(18px + env(safe-area-inset-bottom))}.crew-page,.crew-dashboard{gap:12px}.crew-card{border-radius:15px;padding:13px}.crew-project-tile{grid-template-columns:auto minmax(0,1fr);padding:12px}.crew-project-meta{grid-column:2;grid-row:2;justify-items:start;display:flex;align-items:center;gap:6px}.crew-project-copy strong{font-size:13px}.crew-clock{align-items:stretch;flex-wrap:wrap}.crew-clock-main{min-width:180px}.crew-clock-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.crew-clock-actions .crew-btn:only-child{grid-column:1/-1}.crew-summary-grid{grid-template-columns:1fr 1fr}.crew-summary:first-child{grid-column:1/-1}.crew-form-grid{grid-template-columns:1fr}.crew-field.wide{grid-column:auto}.crew-row.has-actions{align-items:flex-start;flex-wrap:wrap}.crew-row.has-actions .crew-row-copy{flex:1 1 180px}.crew-row.has-actions .crew-row-actions{width:100%;justify-content:flex-start}.crew-row.has-actions .crew-row-actions .crew-row-value{margin-right:auto;text-align:left}.crew-project-page{padding:10px}.crew-modal-back{padding:0}.crew-modal{width:100%;height:100dvh;max-height:none;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.crew-co-line{grid-template-columns:minmax(0,1fr) 72px}.crew-co-line .crew-field:nth-child(3){grid-column:1/-1}.crew-co-line>.crew-icon-btn{grid-column:2;grid-row:2}.crew-receipt-line{grid-template-columns:auto minmax(0,1fr)}.crew-receipt-line input[type=number]{grid-column:2}}
   `;
   Portal.util?.injectCSS?.('crew_apps', css);
 
@@ -524,149 +523,12 @@
     return mountMyPay(root, context, { title:(globalThis.PlatformLanguage?.text("crew","m_my_pay","My pay") ?? "My pay") });
   }
 
-  let activeCrewScheduleHandle = null;
-  const crewScheduleViews = ['list','day','4day','week','month'];
-
-  function crewScheduleRange(view, anchorValue){
-    const anchor = dateValue(anchorValue) || new Date();
-    if (view === 'list') return {};
-    if (view === 'month') {
-      const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-      monthStart.setDate(monthStart.getDate() - monthStart.getDay());
-      return { from:localDateKey(monthStart), to:addLocalDays(localDateKey(monthStart), 41) };
-    }
-    if (view === 'week') {
-      const weekStart = new Date(anchor);
-      weekStart.setDate(weekStart.getDate() - weekStart.getDay());
-      return { from:localDateKey(weekStart), to:addLocalDays(localDateKey(weekStart), 6) };
-    }
-    return { from:localDateKey(anchor), to:addLocalDays(localDateKey(anchor), view === '4day' ? 3 : 0) };
-  }
-
-  function crewScheduleEvents(projects){
-    return arr(projects).flatMap((project) => {
-      const row = projectFields(project);
-      return arr(project.assigned_events).map((eventValue, index) => {
-        const event = obj(eventValue);
-        const timed = event.all_day === false || clean(event.schedule_granularity).toLowerCase() === 'time';
-        const start = dateValue(first(event.start_at, event.start, event.start_date));
-        if (!start) return null;
-        const explicitEndDate = clean(event.end_date);
-        let endValue = dateValue(first(event.end_at, event.end, explicitEndDate));
-        if (!timed && explicitEndDate) endValue = dateValue(addLocalDays(explicitEndDate, 1));
-        else if (!timed && (!endValue || endValue <= start)) endValue = dateValue(addLocalDays(localDateKey(start), 1));
-        if (!endValue) endValue = new Date(start.getTime() + (timed ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000));
-        return {
-          ...event,
-          id:`crew:${row.id}:${clean(event.id || event.event_id || index)}`,
-          event_id:clean(event.id || event.event_id),
-          project_id:row.id,
-          project_title:row.title,
-          project_address:row.address,
-          customer_name:row.customer,
-          scope_color:row.scopeColor,
-          start_at:start.toISOString(),
-          end_at:endValue.toISOString(),
-          all_day:!timed,
-          schedule_granularity:timed ? 'time' : 'date',
-          __crewProject:project
-        };
-      }).filter(Boolean);
-    });
-  }
-
-  function mountCrewSchedule(root, context = {}){
-    let destroyed = false;
-    let projects = [];
-    let requestVersion = 0;
-    let loaded = false;
-    const initialRoute = Portal.navigation?.read?.() || {};
-    let view = crewScheduleViews.includes(initialRoute.crewScheduleView) ? initialRoute.crewScheduleView : 'week';
-    let anchor = dateValue(initialRoute.crewScheduleDate) || new Date();
-    root.innerHTML = `<div class="crew-shell crew-schedule-shell"><div class="crew-page crew-schedule-page"><div class="crew-schedule-calendar" data-schedule>${stateHtml('loading','Loading your schedule')}</div></div></div>`;
-    const mount = root.querySelector('[data-schedule]');
-    const isMobile = () => window.matchMedia?.('(max-width:720px)')?.matches === true;
-    const writeRoute = (method, patchValue, options) => {
-      if (Portal.navigation?.applying) return;
-      Portal.navigation?.[method]?.(patchValue, options);
-    };
-    const render = () => {
-      if (!window.PlatformScheduleView?.renderProjectRangeScheduler || !window.PlatformScheduling) {
-        mount.innerHTML = stateHtml('error','The shared schedule view is unavailable.');
-        return;
-      }
-      window.PlatformScheduleView.renderProjectRangeScheduler(mount, {
-        Scheduling:window.PlatformScheduling,
-        events:crewScheduleEvents(projects),
-        readOnly:true,
-        allowCreate:false,
-        allowEdit:false,
-        mode:view,
-        modes:crewScheduleViews,
-        modeLabels:{ '4day':isMobile() ? '3 Day' : '4 Day' },
-        date:anchor,
-        shortRangeDayCount:isMobile() ? 3 : 4,
-        mobileLayout:isMobile(),
-        touchSwipeNavigation:true,
-        initialScrollMinute:7 * 60,
-        showListLabel:false,
-        emptyMessage:(globalThis.PlatformLanguage?.text("crew","m_7c5d42d19a8cfd","No assigned work is scheduled in this view.") ?? "No assigned work is scheduled in this view."),
-        onModeChange(nextView){
-          if (!crewScheduleViews.includes(nextView)) return;
-          view = nextView;
-          writeRoute('push', { crewScheduleView:view }, { source:'crew-schedule-view', ownedKeys:['crewScheduleView'] });
-          void load();
-        },
-        onNavigate(nextDate){
-          anchor = dateValue(nextDate) || new Date();
-          writeRoute('replace', { crewScheduleDate:localDateKey(anchor) }, { source:'crew-schedule-date', ownedKeys:['crewScheduleDate'] });
-          void load();
-        },
-        onEventClick(item){
-          if (item?.__crewProject) openProject(item.__crewProject);
-        }
-      });
-    };
-    const load = async () => {
-      const version = ++requestVersion;
-      if (!loaded && mount) mount.innerHTML = stateHtml('loading','Loading your schedule');
-      try {
-        const result = await window.CrewAPI.me.projects(orgId(context), {
-          ...crewScheduleRange(view, anchor),
-          date:localDateKey(anchor),
-          limit:1000
-        });
-        if (destroyed || version !== requestVersion) return;
-        projects = responseRows(result, 'projects', 'assignments', 'items');
-        loaded = true;
-        render();
-      } catch (error) {
-        if (!destroyed && version === requestVersion && mount) mount.innerHTML = stateHtml('error',statusError(error,'Could not load your assigned schedule.'));
-      }
-    };
-    const handle = {
-      applyRoute(route = {}){
-        if (route.tab !== 'crew_schedule' || destroyed) return;
-        const nextView = crewScheduleViews.includes(route.crewScheduleView) ? route.crewScheduleView : 'week';
-        const nextAnchor = dateValue(route.crewScheduleDate) || anchor;
-        const changed = nextView !== view || localDateKey(nextAnchor) !== localDateKey(anchor);
-        view = nextView;
-        anchor = nextAnchor;
-        if (changed) void load();
-      },
-      destroy(){
-        destroyed = true;
-        requestVersion += 1;
-        window.removeEventListener('resize', onResize);
-        if (activeCrewScheduleHandle === handle) activeCrewScheduleHandle = null;
-        root.innerHTML = '';
-      }
-    };
-    const onResize = () => { if (!destroyed && loaded) render(); };
-    activeCrewScheduleHandle = handle;
-    window.addEventListener('resize', onResize);
-    void load();
-    return handle;
+  // ---- Schedule: the Scheduling app's own calendar in its crew mode (GP-564, scheduling/app.js): read-only, only the
+  // person's assigned work from /crew/me/projects (checked on the server), no creating, waiting column, settings or
+  // filters. The tab keeps its own name and id (portal.crew_schedule); an item opens its project here.
+  function mountCrewSchedule(root){
+    if (!window.FirstMateScheduling?.mountCrew) { root.innerHTML = stateHtml('error','The schedule could not be loaded.'); return { destroy(){ root.innerHTML = ''; } }; }
+    return window.FirstMateScheduling.mountCrew(root, { openProject:(project) => openProject(project) });
   }
 
   // Who sees these apps, and on which devices, is App experience (docs/architecture/app-experience.md).
@@ -676,12 +538,7 @@
   registerPortal({ id:'portal.crew_overview', tabId:'crew_overview', title:(globalThis.PlatformLanguage?.text("crew","m_23929ba4ba84dd","Today") ?? "Today"), icon:'fa-house', order:1, defaultHome:true, mount:mountCrewOverview });
   registerPortal({ id:'portal.crew_receipts', tabId:'crew_receipts', title:(globalThis.PlatformLanguage?.text("crew","m_fc54001a0cc000","Receipts") ?? "Receipts"), icon:'fa-receipt', order:12, mount:mountCrewReceipts });
   registerPortal({ id:'portal.crew_payouts', tabId:'crew_payouts', title:(globalThis.PlatformLanguage?.text("crew","m_685ff0ff145929","Earnings") ?? "Earnings"), icon:'fa-wallet', order:14, mount:mountCrewPayouts });
-  registerPortal({ id:'portal.crew_schedule', tabId:'crew_schedule', title:(globalThis.PlatformLanguage?.text("crew","m_fc05a804bd034c","Schedule") ?? "Schedule"), icon:'fa-calendar-days', order:18, fullBleed:true, params:{ mode:'crew', crewMode:true, assignedOnly:true }, mount:mountCrewSchedule });
-  Portal.navigation?.registerHandler?.('crew-schedule-route', {
-    priority:410,
-    immediate:true,
-    apply(route){ activeCrewScheduleHandle?.applyRoute?.(route); }
-  });
+  registerPortal({ id:'portal.crew_schedule', tabId:'crew_schedule', title:(globalThis.PlatformLanguage?.text("crew","m_fc05a804bd034c","Schedule") ?? "Schedule"), icon:'fa-calendar-days', order:18, fullBleed:true, params:{ mode:'crew', crewMode:true, assignedOnly:true }, mount:mountCrewSchedule, onShow:() => window.FirstMateScheduling?.showCrew?.() });
 
   const projectPresentation = { projectModal:{ mobileInfo:'none', mobileTabs:'icons', mobileFullscreenControl:false } };
   function projectPanel(kind){ return `<div class="crew-project-app" data-crew-project-app="${esc(kind)}"></div>`; }

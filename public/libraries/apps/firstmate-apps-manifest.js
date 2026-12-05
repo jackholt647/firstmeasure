@@ -25,6 +25,8 @@
     }
   };
   const bookingBundle = versionedBundle('../appointment-booking/booking.js', '20261124-gp181');
+  // Scheduling's calendar, also drawn by Crew's Schedule tab in its crew mode (GP-564).
+  const schedulingAppBundle = versionedBundle('scheduling/app.js', '20261205-gp564');
   const priorityFieldsBundle = versionedBundle('../priority-fields/priority-fields.js', '20261015-ready-event');
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
@@ -70,7 +72,7 @@
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261019-people-gaps-v1'),
-    versionedBundle('crew/app.js', '20261125-gp249-latest-write')
+    versionedBundle('crew/app.js', '20261205-gp564')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -429,7 +431,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'scheduling',
       settingsTabId: 'scheduling',
-      bundles: [bookingBundle, versionedBundle('scheduling/app.js', '20261205-gp549')]
+      bundles: [bookingBundle, schedulingAppBundle]
     },
     {
       id: 'portal.training',
@@ -760,7 +762,7 @@
       portalTabId: 'crew_schedule',
       order: 20,
       params: { mode: 'crew', crewMode: true, assignedOnly: true },
-      bundles: crewBundles
+      bundles: [...crewBundles, schedulingAppBundle]
     },
     {
       id: 'portal.crew_receipts',
@@ -1072,7 +1074,8 @@
     photos: { photo:{ history:'push' }, photoScope:{ history:'replace' }, mediaTags:{ history:'replace', apps:['portal.photos_feed'] }, feedDensity:{ default:'small', values:['list','small','large','mosaic','posts','loose','comfortable','compact'], history:'replace', apps:['portal.photos_feed'] }, feedListOrganize:{ default:'time', values:['time','project'], history:'replace', apps:['portal.photos_feed'] }, feedShown:{ history:'replace', apps:['portal.photos_feed'] }, user:{ history:'push', apps:['portal.photos_feed'] }, userTab:{ default:'photos', values:['photos','activity'], history:'push', apps:['portal.photos_feed'] } },
     proposals: { proposal:{ history:'push' }, proposalProject:{ history:'push', apps:['portal.proposals'] }, proposalMode:{ default:'list', values:['list','builder','edit','send'], history:'push' } },
     scheduling: { scheduleView:{ default:'week', values:['day','4day','week','month','appointment_schedule','gantt'], history:'push' }, date:{ history:'replace' }, day:{ history:'push' }, scheduleType:{ history:'push' }, scheduleGroup:{ history:'replace' }, scheduleResource:{ history:'replace' } },
-    crew: { crewScheduleView:{ default:'week', values:['list','day','4day','week','month'], history:'push', apps:['portal.crew_schedule'] }, crewScheduleDate:{ history:'replace', apps:['portal.crew_schedule'] } },
+    // GP-564: Crew's Schedule tab is the Scheduling calendar in its crew mode and routes like it (no Routing, Timeline or filters).
+    crew: { scheduleView:{ default:'week', values:['day','4day','week','month'], history:'push', apps:['portal.crew_schedule'] }, date:{ history:'replace', apps:['portal.crew_schedule'] }, day:{ history:'push', apps:['portal.crew_schedule'] } },
     sales: { salesScheduleView:{ default:'week', values:['list','day','4day','week','month'], history:'push', apps:['portal.sales_schedule'] }, salesScheduleDate:{ history:'replace', apps:['portal.sales_schedule'] } },
     training: { trainingTab:{ default:'home', values:['home','decks','quizzes'], history:'push', apps:['portal.training'] }, course:{ history:'push', apps:['portal.training'] }, lesson:{ history:'push', apps:['portal.training'] } },
     equipment: { equipmentView:{ default:'fleet', values:['fleet','timeline','maintenance','utilization','settings'], history:'push' }, equipmentItem:{ history:'push' }, equipmentType:{ history:'replace' }, equipmentCategory:{ history:'replace' }, equipmentStatus:{ history:'replace' } },
