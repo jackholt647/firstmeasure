@@ -68,7 +68,7 @@ test('each event shows its people as faces with a count and one warning badge wh
   const browser = await launch();
   try {
     const { page } = await open(browser);
-    for (const mode of ['week', 'month']) {
+    for (const mode of ['week']) {
       await page.evaluate(({ events, mode }) => {
         document.querySelector('#app').innerHTML = '<div id="cal" style="height:680px"></div>';
         window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode, date: '2026-10-20T12:00:00.000Z', events, allowCreate: false, allowEdit: true });
@@ -93,17 +93,31 @@ test('each event shows its people as faces with a count and one warning badge wh
       await page.screenshot({ path: shot(`range-${mode}.png`) });
       // The title stays readable: a timed chip puts the faces on their own line; a one-line chip shows the count and the badge icon only.
       const titleWidth = await roof.locator('.prs-title-text').evaluate((node) => node.getBoundingClientRect().width);
-      assert.ok(titleWidth > (mode === 'week' ? 60 : 24), `title keeps room in ${mode} (${titleWidth}px)`);
-      assert.equal(await roof.locator('.prs-roster-face').first().isVisible(), mode === 'week');
+      assert.ok(titleWidth > 60, `title keeps room in ${mode} (${titleWidth}px)`);
+      assert.equal(await roof.locator('.prs-roster-face').first().isVisible(), true);
     }
+    // Hover shows the tooltip text through the platform's tooltip (native title here).
+    await page.locator('.prs-work-chip[data-prs-event-id="roof"] .prs-roster-warning').first().hover();
+    // GP-549: a month cell is too small for more than the name. Its chips
+    // carry the title alone; faces, warnings, the assignee pill and the days
+    // pill are in the popover and the tooltip.
+    await page.evaluate(({ events }) => {
+      document.querySelector('#app').innerHTML = '<div id="cal" style="height:680px"></div>';
+      window.PlatformScheduleView.renderProjectRangeScheduler(document.querySelector('#cal'), { mode: 'month', date: '2026-10-20T12:00:00.000Z', events, allowCreate: false, allowEdit: true });
+    }, { events: EVENTS });
+    const monthRoof = page.locator('.prs-month-bar .prs-work-chip[data-prs-event-id="roof"]').first();
+    await monthRoof.waitFor();
+    assert.ok(await monthRoof.evaluate((chip) => chip.classList.contains('title-only')));
+    assert.equal(await monthRoof.locator('.prs-roster,.prs-assignee,.prs-days-pill,.prs-chip-bottom,.prs-requirement-warning,.prs-lock-badge').count(), 0, 'only the name on a month chip');
+    assert.equal((await monthRoof.locator('.prs-title').innerText()).trim(), 'Roof replacement');
+    assert.match(await monthRoof.getAttribute('title'), /Roof replacement/, 'the rest is in the tooltip');
+    await page.screenshot({ path: shot('range-month.png') });
     const reads = await page.evaluate(() => window.reads);
     assert.ok(reads.length >= 1);
     assert.deepEqual(reads[0].source.provider + '.' + reads[0].source.export, 'schedule-roster.events');
     assert.deepEqual(reads[0].source.args.events.map((entry) => `${entry.project_id}:${entry.event_id}`).sort(), ['elm:gutters', 'oak:roof'], 'one read for the events on screen, each by its project');
     // Nothing derived lands on the events the host holds.
     assert.equal(EVENTS.some((event) => 'roster' in event || 'warnings' in event), false);
-    // Hover shows the tooltip text through the platform's tooltip (native title here).
-    await page.locator('.prs-work-chip[data-prs-event-id="roof"] .prs-roster-warning').first().hover();
   } finally { await browser.close(); }
 });
 
