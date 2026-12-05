@@ -222,8 +222,14 @@ by hand until the website sends it (a tracking token later).
     target has no ready master, its master was built by another generator
     version (`generatorVersion`, a hash of the demo-company, demo-history,
     demo-payments and demo-reports code and the company profiles, leaving out
-    how a run is started, resumed and watched, which shapes no data), or it was
-    built before the last 03:00 America/New_York. It builds only when no
+    how a run is started, resumed and watched, which shapes no data), was
+    built from other configuration (`configVersion`, a hash of the
+    configuration library kinds a new company is made from: the signup
+    workflow and its switches, capability and switch defaults, Suite presets
+    and templates; `masterVersion` is the two together), or it was built
+    before the last 03:00 America/New_York. So a switch turned on in the MVP
+    configuration reaches Fully set up copies about an hour later, once the
+    rebuild is ready. It builds only when no
     other Suite demo build is running, through the ordinary Fully set up
     launch (`launch(input, { master })`, about an hour). The previous master
     is copied meanwhile and retired 30 minutes after the new one is ready.
