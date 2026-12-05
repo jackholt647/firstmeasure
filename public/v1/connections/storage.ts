@@ -91,11 +91,34 @@ async function connectionCapabilityIds(orgId: string, connectionId: string) {
     .map((row) => cleanText(asObject(row).scope_id));
 }
 
-async function connectionRowView(rowValue: unknown) {
+// Branch and capability ids for every connection of an organization, two
+// queries in all, so a list does not query twice per outside company.
+type ConnectionLinks = { branches: Map<string, string[]>; capabilities: Map<string, string[]> };
+async function organizationConnectionLinks(orgId: string): Promise<ConnectionLinks> {
+  const group = (rows: unknown[], column: string) => {
+    const byConnection = new Map<string, string[]>();
+    for (const value of rows) {
+      const row = asObject(value);
+      const connectionId = cleanText(row.connection_id);
+      const ids = byConnection.get(connectionId) || [];
+      ids.push(cleanText(row[column]));
+      byConnection.set(connectionId, ids);
+    }
+    return byConnection;
+  };
+  const db = getWorkforceDatabase();
+  const branches = await db.prepare(`SELECT connection_id, branch_id FROM organization_connection_branches
+    WHERE organization_id=? ORDER BY connection_id ASC, branch_id ASC`).all(orgId);
+  const capabilities = await db.prepare(`SELECT connection_id, scope_id FROM organization_connection_capabilities
+    WHERE organization_id=? ORDER BY connection_id ASC, scope_id ASC`).all(orgId);
+  return { branches: group(branches, "branch_id"), capabilities: group(capabilities, "scope_id") };
+}
+
+async function connectionRowView(rowValue: unknown, links?: ConnectionLinks) {
   const row = asObject(rowValue);
   const orgId = cleanText(row.organization_id);
   const id = cleanText(row.id);
-  const capabilityScopeIds = (await connectionCapabilityIds(orgId, id));
+  const capabilityScopeIds = links ? [...(links.capabilities.get(id) || [])] : (await connectionCapabilityIds(orgId, id));
   const paymentMetadata = asObject(parseJson(row.payment_metadata_json));
   return {
     id,
@@ -108,7 +131,7 @@ async function connectionRowView(rowValue: unknown) {
     address: asObject(parseJson(row.address_json)),
     payment_metadata: paymentMetadata,
     payment_terms: asObject(paymentMetadata.payment_terms),
-    branch_ids: (await connectionBranchIds(orgId, id)),
+    branch_ids: links ? [...(links.branches.get(id) || [])] : (await connectionBranchIds(orgId, id)),
     capability_scope_ids: capabilityScopeIds,
     linked_organization_id: cleanText(row.linked_organization_id) || null,
     link_status: cleanText(row.link_status || "unlinked"),
@@ -152,8 +175,10 @@ export async function listOrganizationConnections(orgIdValue: string, options: J
       WHERE cap.organization_id=c.organization_id AND cap.connection_id=c.id AND cap.scope_id=?)`);
     params.push(cleanId(scopeId, "scope_id"));
   }
-  const connections = (await Promise.all((await getWorkforceDatabase().prepare(`SELECT c.* FROM organization_connections c
-    WHERE ${conditions.join(" AND ")} ORDER BY c.name ASC`).all(...params)).map(connectionRowView)));
+  const rows = await getWorkforceDatabase().prepare(`SELECT c.* FROM organization_connections c
+    WHERE ${conditions.join(" AND ")} ORDER BY c.name ASC`).all(...params);
+  const links = rows.length ? await organizationConnectionLinks(orgId) : undefined;
+  const connections = await Promise.all(rows.map((row) => connectionRowView(row, links)));
   // Suppliers share this table but are managed with the price book. Workforce readers see a connection only
   // when it has some non-supplier relationship; `relationship_scope: "suppliers"` selects the supplier side.
   const supplierRoles = ["material_supplier", "equipment_rental"];

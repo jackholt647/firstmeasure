@@ -6,6 +6,7 @@ import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import {
   listDocuments,
   readDocument,
+  readDocuments,
   upsertDocument,
   type JsonObject
 } from "../platform/storage.js";
@@ -345,7 +346,7 @@ export async function ensureReceivablesFromSchedule(orgId: string, input: Ensure
     });
     return {
       schedule: existing,
-      obligations: await Promise.all(obligations.map((item) => readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, cleanText(item.id)).then(documentView))),
+      obligations: await readObligationViews(orgId, obligations),
       replayed_allocations: replayedAllocations,
       created: false
     };
@@ -431,10 +432,17 @@ export async function ensureReceivablesFromSchedule(orgId: string, input: Ensure
   await patchProjectFinancialRefs(orgId, projectId);
   return {
     schedule: documentView(scheduleDoc),
-    obligations: await Promise.all(obligations.map((item) => readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, cleanText(item.id)).then(documentView))),
+    obligations: await readObligationViews(orgId, obligations),
     replayed_allocations: replayedAllocations,
     created: true
   };
+}
+
+/** The listed obligations read again, in one round trip; a missing one fails exactly as reading it alone does. */
+async function readObligationViews(orgId: string, obligations: JsonObject[]) {
+  const ids = obligations.map((item) => cleanText(item.id));
+  const documents = await readDocuments(orgId, PAYMENT_OBLIGATION_COLLECTION, ids);
+  return Promise.all(documents.map((document, index) => document ? documentView(document) : readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, ids[index]!).then(documentView)));
 }
 
 export async function ensureReceivablesForSignedProposal(orgId: string, proposalId: string, snapshotId: string, options: JsonObject = {}) {

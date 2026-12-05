@@ -1,3 +1,4 @@
+import { closeRequestGlobalScope, runWithRequestGlobalScope } from "../platform/storage.js";
 import { installCommerceContext } from "../commerce/profile.js";
 import { registerCollaborationApi } from "../collaboration/api.js";
 import { registerWorkforceApi } from "../workforce/api.js";
@@ -123,6 +124,9 @@ export async function buildApp() {
   // Before every other hook, so each request's database use and organization are counted from its first hook on.
   installRequestContext(app);
   installBodyLimits(app);
+  // Each request reads an organization's global document once (platform/storage.ts runWithRequestGlobalScope).
+  app.addHook("onRequest", (request, _reply, done) => runWithRequestGlobalScope(request, done));
+  app.addHook("onResponse", (request, _reply, done) => { closeRequestGlobalScope(request); done(); });
   // First, so every covered route registered below is checked (docs/architecture/request-security.md).
   installRouteAccess(app);
   // Every request's AI provider calls are attributed to it (docs/architecture/ai-usage.md).

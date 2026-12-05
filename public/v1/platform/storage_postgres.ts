@@ -403,16 +403,26 @@ export async function patchIdentity(identityId: string, patch: JsonObject) {
 
 export async function listIdentityMemberships(identityId: string) {
   const identity = await readIdentity(identityId);
-  const memberships = [];
+  // Every membership's organization and user in one query, in membership order.
+  // A membership whose ids are malformed or whose organization or user is gone
+  // is left out, as before: stale memberships must not block login.
+  const organizationIds: string[] = [];
+  const userIds: string[] = [];
   for (const entry of Array.isArray(identity.memberships) ? identity.memberships : []) {
     const membership = asObject(entry);
     const orgId = String(membership.organization_id ?? "");
     const userId = String(membership.user_id ?? "");
     if (!orgId || !userId) continue;
-    try { memberships.push({ organization: await readOrganization(orgId), user: await readDocument(orgId, "users", userId) }); }
-    catch { /* stale memberships must not block login */ }
+    try { organizationIds.push(sanitizeId(orgId, "organization_id")); userIds.push(sanitizeId(userId, "document_id")); }
+    catch { organizationIds.length = userIds.length; }
   }
-  return memberships;
+  if (!organizationIds.length) return [];
+  const result = await queryPostgres<{ organization: JsonObject; user_document: JsonObject }>(`SELECT o.document AS organization, d.document AS user_document
+    FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS m(organization_id, user_id, position)
+    JOIN platform_organizations o ON o.id = m.organization_id
+    JOIN platform_documents d ON d.organization_id = o.id AND d.collection = 'users' AND d.id = m.user_id
+    ORDER BY m.position`, [organizationIds, userIds]);
+  return result.rows.map((row) => ({ organization: asObject(row.organization), user: asObject(row.user_document) }));
 }
 export async function addIdentityMembership(identityId: string, orgId: string, userId: string, role = "member") {
   await ensurePostgresPlatformStorage();
@@ -575,6 +585,15 @@ export async function readOrganization(orgId: string) {
   await ensurePostgresPlatformStorage();
   return documentByQuery({ query: queryPostgres } as DbExecutor, "SELECT document FROM platform_organizations WHERE id = $1", [sanitizeId(orgId, "organization_id")]);
 }
+/** One entry per id, in order; null where the id is malformed or there is no such organization. */
+export async function readOrganizations(orgIds: string[]) {
+  await ensurePostgresPlatformStorage();
+  const ids = orgIds.map((orgId) => { try { return sanitizeId(orgId, "organization_id"); } catch { return ""; } });
+  const wanted = [...new Set(ids.filter(Boolean))];
+  const result = wanted.length ? await queryPostgres<{ id: string; document: JsonObject }>("SELECT id, document FROM platform_organizations WHERE id = ANY($1::text[])", [wanted]) : { rows: [] };
+  const byId = new Map(result.rows.map((row) => [row.id, asObject(row.document)]));
+  return ids.map((id) => (id && byId.get(id)) || null);
+}
 export async function patchOrganization(orgId: string, patch: JsonObject) {
   await ensurePostgresPlatformStorage();
   const id = sanitizeId(orgId, "organization_id");
@@ -637,11 +656,28 @@ export async function listDocumentsAcrossOrganizations(collectionValue: string, 
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]) {
   await ensurePostgresPlatformStorage();
   const collection = assertCollection(collectionValue);
-  const id = await ensureOrg({ query: queryPostgres } as DbExecutor, orgId);
-  const result = await queryPostgres<DocumentRow>(`SELECT jsonb_build_object('id', document->'id', 'data',
-      COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(document->'data') WHERE key = ANY($3::text[])), '{}'::jsonb)) AS document
-    FROM platform_documents WHERE organization_id = $1 AND collection = $2 ORDER BY updated_at DESC`, [id, collection, fields]);
-  return result.rows.map((row) => asObject(row.document));
+  // The organization check and the read are one round trip, as in orgScopedDocuments.
+  const id = sanitizeId(orgId, "organization_id");
+  const result = await queryPostgres<{ document: JsonObject | null }>(`SELECT CASE WHEN d.document IS NULL THEN NULL ELSE jsonb_build_object('id', d.document->'id', 'data',
+      COALESCE((SELECT jsonb_object_agg(key, value) FROM jsonb_each(d.document->'data') WHERE key = ANY($3::text[])), '{}'::jsonb)) END AS document
+    FROM platform_organizations o LEFT JOIN platform_documents d ON d.organization_id = o.id AND d.collection = $2
+    WHERE o.id = $1 ORDER BY d.updated_at DESC`, [id, collection, fields]);
+  if (!result.rows.length) throw notFound("not_found", "The requested platform record was not found.");
+  return result.rows.filter((row) => row.document !== null).map((row) => asObject(row.document));
+}
+/**
+ * Several documents of one collection in one round trip: the answer has one
+ * entry per requested id, in order, null where there is no such document.
+ * Throws like readDocument when the organization does not exist or an id is
+ * malformed.
+ */
+export async function readDocuments(orgId: string, collectionValue: string, documentIds: string[]) {
+  await ensurePostgresPlatformStorage();
+  const collection = assertCollection(collectionValue);
+  const ids = documentIds.map((documentId) => sanitizeId(documentId, "document_id"));
+  const found = await orgScopedDocuments(orgId, "platform_documents", "d.collection = $2 AND d.id = ANY($3::text[])", [collection, ids]);
+  const byId = new Map(found.map((document) => [String(document.id), document]));
+  return ids.map((id) => byId.get(id) ?? null);
 }
 export async function readDocument(orgId: string, collectionValue: string, documentId: string) {
   await ensurePostgresPlatformStorage();
@@ -852,7 +888,7 @@ export async function saveMediaMarkupLayer(orgId:string,mediaId:string,layerId:s
     return {media:next,layer};
   });
 }
-export async function listMedia(orgId:string) { await ensurePostgresPlatformStorage(); const organizationId=await ensureOrg({query:queryPostgres} as DbExecutor,orgId); const result=await queryPostgres<DocumentRow>("SELECT document FROM platform_media WHERE organization_id=$1 ORDER BY updated_at DESC",[organizationId]); return result.rows.map((row)=>asObject(row.document)); }
+export async function listMedia(orgId:string) { await ensurePostgresPlatformStorage(); return orgScopedDocuments(orgId, "platform_media", "TRUE", [], "d.updated_at DESC"); }
 export async function mediaStorageUsage(orgId:string) { const media=await listMedia(orgId); const used=media.reduce<number>((total,item)=>{const values=Object.values(asObject(item.variants)); const variants=values.reduce<number>((sum,value)=>sum+Math.max(0,Number(asObject(value).size_bytes||0)),0); return total+(variants||Math.max(0,Number(item.size_bytes||0)));},0); return {organization_id:sanitizeId(orgId,"organization_id"),used_bytes:used,media_count:media.length,updated_at:nowIso()}; }
 /** Writes one file of a media record (a rendition added after upload, such as a video poster). */
 export async function writeMediaObject(orgId:string,mediaId:string,relativePath:string,bytes:Buffer,contentType:string) { await putSharedObject(objectKey(orgId,mediaId,relativePath),bytes,contentType); }

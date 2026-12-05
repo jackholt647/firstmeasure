@@ -1187,6 +1187,12 @@ export async function readOrganization(orgId: string) {
   return await readJsonFile<JsonObject>(orgManifestPath(orgId));
 }
 
+/** Several organizations, one entry per id in order, null where it cannot be read (one round trip on PostgreSQL). */
+export async function readOrganizations(orgIds: string[]): Promise<Array<JsonObject | null>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readOrganizations(orgIds);
+  return Promise.all(orgIds.map((orgId) => readOrganization(orgId).catch(() => null)));
+}
+
 export async function patchOrganization(orgId: string, patch: JsonObject) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).patchOrganization(orgId, patch);
   const current = await readOrganization(orgId);
@@ -1378,10 +1384,51 @@ async function snapshotRead<T>(key: string, read: () => Promise<T>): Promise<T> 
   if (!pending) { pending = read(); memo.set(key, pending); }
   return structuredClone(await pending);
 }
-function forgetSnapshotReads() { readSnapshot.getStore()?.clear(); }
+function forgetSnapshotReads() { readSnapshot.getStore()?.clear(); requestGlobals.getStore()?.reads.clear(); }
+
+/**
+ * One read of each organization's global document per request. The auth
+ * build, capability and flag checks, the commerce hook and the handler all read
+ * it (eight times for /app-flags). Inside a request scope a repeated readGlobal
+ * answers from the first successful read (a fresh copy each time); failures are
+ * not kept. Any global or document write in the request forgets what was read,
+ * and the scope closes when the response is sent, so work the request leaves
+ * running reads the database again.
+ */
+type RequestGlobalScope = { open: boolean; reads: Map<string, Promise<StoredDocument>> };
+const requestGlobals = new AsyncLocalStorage<RequestGlobalScope>();
+const requestGlobalScopes = new WeakMap<object, RequestGlobalScope>();
+/** For a Fastify onRequest hook: `(request, _reply, done) => runWithRequestGlobalScope(request, done)`. */
+export function runWithRequestGlobalScope(request: object, done: () => void) {
+  const scope: RequestGlobalScope = { open: true, reads: new Map() };
+  requestGlobalScopes.set(request, scope);
+  requestGlobals.run(scope, done);
+}
+export function closeRequestGlobalScope(request: object) {
+  const scope = requestGlobalScopes.get(request);
+  if (!scope) return;
+  scope.open = false;
+  scope.reads.clear();
+  requestGlobalScopes.delete(request);
+}
+function forgetRequestGlobals() { requestGlobals.getStore()?.reads.clear(); }
 
 export async function readDocument(orgId: string, collectionValue: string, documentId: string) {
   return snapshotRead(snapshotKey("document", orgId, collectionValue, documentId), () => readDocumentUncached(orgId, collectionValue, documentId));
+}
+/**
+ * Several documents of one collection: one entry per requested id, in order,
+ * null where there is no such document. One round trip on PostgreSQL. Throws
+ * like readDocument when the organization does not exist or an id is malformed.
+ */
+export async function readDocuments(orgId: string, collectionValue: string, documentIds: string[]): Promise<Array<StoredDocument | null>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readDocuments(orgId, collectionValue, documentIds) as Promise<Array<StoredDocument | null>>;
+  const collection = assertCollection(collectionValue);
+  await readOrganization(orgId);
+  return Promise.all(documentIds.map(async (documentId) => {
+    const file = documentPath(orgId, collection, documentId);
+    return (await pathExists(file)) ? readJsonFile<StoredDocument>(file) : null;
+  }));
 }
 async function readDocumentUncached(orgId: string, collectionValue: string, documentId: string) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readDocument(orgId, collectionValue, documentId) as Promise<StoredDocument>;
@@ -1539,7 +1586,19 @@ async function deleteFileDocument(orgId: string, collectionValue: string, docume
   return existing;
 }
 
-export async function readGlobal(orgId: string) {
+export async function readGlobal(orgId: string): Promise<StoredDocument> {
+  const scope = requestGlobals.getStore();
+  if (!scope?.open) return readGlobalUncached(orgId);
+  const key = String(orgId);
+  let pending = scope.reads.get(key);
+  if (!pending) {
+    pending = readGlobalUncached(orgId);
+    scope.reads.set(key, pending);
+    pending.catch(() => { if (scope.reads.get(key) === pending) scope.reads.delete(key); });
+  }
+  return structuredClone(await pending);
+}
+async function readGlobalUncached(orgId: string) {
   if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).readGlobal(orgId) as Promise<StoredDocument>;
   await readOrganization(orgId);
   if (!(await pathExists(globalPath(orgId)))) {
@@ -1575,7 +1634,9 @@ async function recordJourney(record: (journey: JourneyHooks) => Promise<unknown>
 export async function saveGlobal(orgId: string, input: JsonObject = {}, options: { replace?: boolean } = {}) {
   const watch = options.replace === true || touchesFlags(input.data);
   const before = watch ? await readGlobal(orgId).catch(() => null) : null;
-  const saved = await saveGlobalRecord(orgId, input, options);
+  forgetRequestGlobals();
+  let saved: StoredDocument;
+  try { saved = await saveGlobalRecord(orgId, input, options); } finally { forgetRequestGlobals(); }
   if (watch) await recordJourney((journey) => journey.recordFlagWrite(orgId, before?.data, saved.data));
   return saved;
 }
@@ -1604,12 +1665,16 @@ async function saveGlobalRecord(orgId: string, input: JsonObject = {}, options: 
 export async function mutateGlobal(orgId: string, mutation: (current: JsonObject) => JsonObject) {
   let before: unknown = null;
   let watch = false;
-  const saved = await mutateGlobalRecord(orgId, (current) => {
-    const patch = mutation(current);
-    watch = touchesFlags(asObject(patch).data);
-    before = asObject(current).data;
-    return patch;
-  });
+  forgetRequestGlobals();
+  let saved: StoredDocument;
+  try {
+    saved = await mutateGlobalRecord(orgId, (current) => {
+      const patch = mutation(current);
+      watch = touchesFlags(asObject(patch).data);
+      before = asObject(current).data;
+      return patch;
+    });
+  } finally { forgetRequestGlobals(); }
   if (watch) await recordJourney((journey) => journey.recordFlagWrite(orgId, before, saved.data));
   return saved;
 }

@@ -1,3 +1,4 @@
+import { isPriceFreeRoute } from "./price-free-routes.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
@@ -163,6 +164,7 @@ export function creditMinorAmount(credits:number,profile=currentProfile()) {
 export function installCommerceContext(app:FastifyInstance) {
   app.addHook("preHandler",(request,_reply,done)=>{
     if(!/^\/v1\/(platform(?:\/|$)|firstmeasure(?:\/|$)|public\/firstmeasure(?:\/|$))/.test(request.url)||request.url.includes("/auth/"))return done();
+    if(isPriceFreeRoute(request))return done();
     void (async()=>{
       let org="";
       const keys=request.url.startsWith("/v1/public/firstmeasure/")?await import("../public-firstmeasure/keys.js"):null;
