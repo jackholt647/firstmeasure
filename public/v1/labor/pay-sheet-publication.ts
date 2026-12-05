@@ -88,7 +88,12 @@ export async function projectPayContext(orgId: string, projectId: string, suppli
   const fields = await projectFieldNumbers(orgId, projectId);
   // A value the caller passes for a field stands even when the project's own fields could not be read.
   if (fields.error && !Object.keys(supplied.fields || {}).length) unavailable.field = fields.error;
-  return { measurements, materials, fields: { ...fields.numbers, ...(supplied.fields || {}) }, manual: supplied.manual || {}, unavailable, measurement_source: measurementSource };
+  // The organization's waste and rounding for work orders, and this roof's waste as its materials take it.
+  const { readMeasurementDefaults, roofWaste } = await import("../materials/measurement-defaults.js");
+  const { settings } = await readMeasurementDefaults(orgId);
+  const waste = measurementSource === "none" ? null : await roofWaste(settings, measurements, measurementSource === "dataset");
+  const quantities = { ...settings.labor.quantities, roof_waste_percent: waste?.percent ?? null, ...(waste ? { roof_waste_source: waste.source } : {}) };
+  return { measurements, materials, fields: { ...fields.numbers, ...(supplied.fields || {}) }, manual: supplied.manual || {}, unavailable, quantities, measurement_source: measurementSource };
 }
 /** Every pay sheet, or one, priced against the same project so assignees can be compared on the same job. */
 export async function evaluateProjectPaySheets(orgId: string, projectId: string, options: { sheet_id?: string; fields?: Record<string, number>; manual?: Record<string, number>; legacy_measurements?: unknown } = {}) {
