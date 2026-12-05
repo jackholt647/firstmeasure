@@ -119,8 +119,9 @@ test("a numbered page is the same slice, and a page carries whole documents unle
     assert.deepEqual(document, keys.projectListedDocument(whole, left), String(document.id));
     assert.equal(document.data.contacts, undefined);
     assert.equal(document.data.measurement_project?.raw?.work_history, undefined);
-    if (whole.data.measurement && document.data.measurement === undefined) same += 1;
-    if (whole.data.measurement && document.data.measurement !== undefined) { different += 1; assert.notDeepEqual(whole.data.measurement, whole.data.measurement_project); }
+    const noted = document.data.measurement?._same_as === "measurement_project";
+    if (whole.data.measurement && noted) same += 1;
+    if (whole.data.measurement && !noted) { different += 1; assert.notDeepEqual(whole.data.measurement, whole.data.measurement_project); }
   }
   assert.ok(same > 10 && different > 0, `${same} second copies left out, ${different} kept because they differ`);
   await assert.rejects(storage.queryDocuments(ORG, "projects", { after: "not-a-cursor" }), /list position/);

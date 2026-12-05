@@ -209,7 +209,7 @@ import {
   upsertDocument,
   queryDocuments
 } from "./storage.js";
-import { listPageSize, type DocumentListQuery } from "./list-keys.js";
+import { listPageSize, PROJECT_CARD_OMITTED, type DocumentListQuery } from "./list-keys.js";
 import { badRequest, conflict, forbidden, notFound } from "./errors.js";
 import { attachRealtimeConnection, pollRealtimeEvents, realtimeWatchList, registerRealtimeChannelKind, resolveRealtimeChannels } from "./realtime.js";
 import { registerLiveAssetsChannel } from "./live_assets.js";
@@ -3387,6 +3387,7 @@ app.get("/auth/google/config", async () => ({
     assertCanonicalPlatformCollection(collection);
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: collectionWritePermission(collection, "replace"),allowScopedPermission:collection==="calendar_events" });
     const parsedBody = objectBodySchema.parse(request.body ?? {});
+    assertNotProjectCardCopy(collection, parsedBody);
     const body = collection === "calendar_events"
       ? await prepareCalendarEventWrite(orgId, getParam(request.params, "documentId"), parsedBody, true)
       : parsedBody;
@@ -3453,6 +3454,7 @@ app.get("/auth/google/config", async () => ({
     const collection = getParam(request.params, "collection");
     assertCanonicalPlatformCollection(collection);
     const parsedBody = objectBodySchema.parse(request.body ?? {});
+    assertNotProjectCardCopy(collection, parsedBody);
     const documentId = getParam(request.params, "documentId");
     // Every member may save their own personal preferences (scheduling view
     // settings etc.) on their organization user record; nothing else on it.
@@ -5440,23 +5442,12 @@ function publicIdentity(identity: unknown) {
 }
 
 /**
- * What a project card leaves out (`view=card`), measured on dev as about six sevenths of a project document:
- * `measurement` where it is a second copy of `measurement_project` (the page puts it back from that copy), and inside
- * the order's raw record its own nested copies of the measurement and the histories no list reads. The project window
- * reads the whole record when it opens.
- */
-export const PROJECT_CARD_OMITTED = {
-  omitSame: [["measurement", "measurement_project"]] as Array<[string, string]>,
-  omitPaths: ["measurement", "measurement_project"].flatMap((holder) => ["measurement", "measurement_project", "work_history", "email_events", "email_state", "qa_history", "qa_threads"]
-    .map((field) => ["data", holder, "raw", field]))
-};
-/**
  * One page of the projects or users list, when the request has `limit`. Filtering, order and the cut are the
  * store's (queryDocuments); who may see a user is branch scope, passed as tags so it applies before the cut.
  * `page` (from 1) is a numbered pager's position, `after` the next position of a continued list, `count=1` adds the
  * number of documents the filters keep, `view=card` leaves out what a card does not use.
  */
-async function pagedCollectionList(ctx: PlatformAuthContext, orgId: string, collection: string, queryValue: unknown) {
+export async function pagedCollectionList(ctx: PlatformAuthContext, orgId: string, collection: string, queryValue: unknown) {
   const query = asObject(queryValue);
   if ((collection !== "projects" && collection !== "users") || query.limit === undefined || query.limit === "") return null;
   const limit = listPageSize(query.limit);
@@ -5474,9 +5465,46 @@ async function pagedCollectionList(ctx: PlatformAuthContext, orgId: string, coll
     return { ok: true, paged: true, ...result, documents: result.documents.map(userDocumentView) };
   }
   listQuery.includeHidden = !flag(query.hide_drafts);
+  const ids = String(query.ids ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+  if (query.ids !== undefined) listQuery.ids = ids.slice(0, 500);
   const card = String(query.view ?? "") === "card";
   if (card) Object.assign(listQuery, PROJECT_CARD_OMITTED);
-  return { ok: true, paged: true, ...(card ? { view: "card" } : {}), ...(await queryDocuments(orgId, collection, listQuery)) };
+  const result = await queryDocuments(orgId, collection, listQuery);
+  // `unfiltered`: how many rows the list has before the search and the drafts rule, which is what the portal calls
+  // the number of projects. The same count unless one of them is in force.
+  let unfiltered = result.total;
+  if (listQuery.count && (listQuery.search!.trim() || !listQuery.includeHidden || listQuery.ids)) {
+    unfiltered = (await queryDocuments(orgId, collection, { count: true, countOnly: true, includeHidden: true })).total;
+  }
+  return {
+    ok: true, paged: true, ...(card ? { view: "card" } : {}), ...result, ...(listQuery.count ? { unfiltered } : {}),
+    documents: card ? result.documents.map(markProjectCard) : result.documents
+  };
+}
+/**
+ * A card copy says so inside each measurement record it shortened, so that copy can never be saved over the whole
+ * one: the project write routes refuse it (assertNotProjectCardCopy) and the browser never sends it.
+ */
+const PROJECT_CARD_MARK = "_card_view";
+function markProjectCard(document: JsonObject): JsonObject {
+  const data = asObject(document.data);
+  const marked: JsonObject = {};
+  for (const holder of ["measurement", "measurement_project"]) {
+    const record = data[holder];
+    if (record && typeof record === "object" && !Array.isArray(record) && (record as JsonObject).raw && typeof (record as JsonObject).raw === "object" && !Array.isArray((record as JsonObject).raw)) {
+      marked[holder] = { ...(record as JsonObject), raw: { ...((record as JsonObject).raw as JsonObject), [PROJECT_CARD_MARK]: true } };
+    }
+  }
+  return Object.keys(marked).length ? { ...document, data: { ...data, ...marked } } : document;
+}
+function assertNotProjectCardCopy(collection: string, body: JsonObject) {
+  if (collection !== "projects") return;
+  const data = asObject(body.data);
+  for (const holder of ["measurement", "measurement_project"]) {
+    if (asObject(asObject(data[holder]).raw)[PROJECT_CARD_MARK] === true || "_same_as" in asObject(data[holder])) {
+      throw badRequest("project_card_copy", "This copy of the project is a list card and cannot be saved. Read the project and save that.");
+    }
+  }
 }
 
 function userDocumentView(document: JsonObject) {

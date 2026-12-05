@@ -1459,14 +1459,44 @@
    * another session's change never writes that change back. The first read
    * wins; saves advance only the fields they sent. */
   const projectBaselines = new Map();
+  /* Baselines that came from a list card (projects.listPage with `card`): the card's measurement records are
+   * shortened, so the first whole read of the project puts the whole records in their place. */
+  const projectCardBaselines = new Set();
+  const PROJECT_CARD_HOLDERS = ['measurement', 'measurement_project'];
+  const isProjectCardCopy = (value) => !!value && typeof value === 'object' && (value._same_as !== undefined || value.raw?._card_view === true);
 
-  function rememberProjectBaseline(document){
+  function rememberProjectBaseline(document, card = false){
     const id = cleanText(document?.id);
     const data = document?.data;
-    if (!id || projectBaselines.has(id) || !data || typeof data !== 'object' || Array.isArray(data)) return;
+    if (!id || !data || typeof data !== 'object' || Array.isArray(data)) return;
     try {
-      projectBaselines.set(id, { data: JSON.parse(JSON.stringify(data)), revision: Number(document.revision || 0) });
+      if (!projectBaselines.has(id)) {
+        projectBaselines.set(id, { data: JSON.parse(JSON.stringify(data)), revision: Number(document.revision || 0) });
+        if (card) projectCardBaselines.add(id);
+      } else if (!card && projectCardBaselines.has(id)) {
+        const entry = projectBaselines.get(id);
+        PROJECT_CARD_HOLDERS.forEach((key) => {
+          if (data[key] === undefined) delete entry.data[key];
+          else entry.data[key] = JSON.parse(JSON.stringify(data[key]));
+        });
+        projectCardBaselines.delete(id);
+      }
     } catch {}
+  }
+  /* A card names a measurement record that repeats the other instead of sending it twice. */
+  function restoreProjectCard(document){
+    const data = document?.data;
+    if (!data || typeof data !== 'object') return;
+    PROJECT_CARD_HOLDERS.forEach((key) => {
+      const other = data[key]?._same_as;
+      if (other && data[other] !== undefined && other !== key) data[key] = JSON.parse(JSON.stringify(data[other]));
+    });
+  }
+  /* A change never carries a card's shortened measurement record: it is not the project's. */
+  function withoutProjectCardCopies(data){
+    const rest = { ...(data || {}) };
+    PROJECT_CARD_HOLDERS.forEach((key) => { if (isProjectCardCopy(rest[key])) delete rest[key]; });
+    return rest;
   }
 
   /* A project's contacts are written through `contacts.setProjectContacts`, never with the
@@ -1482,7 +1512,35 @@
     const normalizedCollection = normalizeCollection(collection);
     const remember = normalizedCollection === 'projects' ? rememberProjectBaseline : () => {};
     const writable = normalizedCollection === 'projects' ? withoutProjectContacts : (data) => data || {};
+    const changed = normalizedCollection === 'projects' ? (data) => withoutProjectCardCopies(withoutProjectContacts(data)) : writable;
     return {
+      /* One page of the list (docs/architecture/paged-lists.md), filtered, ordered and cut by the server.
+       * options: limit, page (numbered) or after (the `next` of the page before), search, count, hideDrafts,
+       * card (projects: without what a card does not show), ids (only these). Answers
+       * { paged, documents, next, total?, unfiltered? }; a server without paged lists answers every document and
+       * no `paged`. */
+      listPage(orgId, options = {}){
+        const params = new URLSearchParams();
+        params.set('limit', String(Math.max(1, Math.floor(Number(options.limit) || 100))));
+        if (options.after) params.set('after', String(options.after));
+        else if (Number(options.page) > 1) params.set('page', String(Math.floor(Number(options.page))));
+        if (cleanText(options.search)) params.set('search', cleanText(options.search));
+        if (options.count) params.set('count', '1');
+        if (options.hideDrafts) params.set('hide_drafts', '1');
+        if (options.card) params.set('view', 'card');
+        if (Array.isArray(options.ids)) params.set('ids', options.ids.map(cleanText).filter(Boolean).join(','));
+        return request(`${collectionPath(orgId, normalizedCollection)}?${params.toString()}`).then((result) => {
+          const card = result?.view === 'card';
+          (Array.isArray(result?.documents) ? result.documents : []).forEach((document) => {
+            if (card && normalizedCollection === 'projects') restoreProjectCard(document);
+            remember(document, card);
+          });
+          return result;
+        }).catch((error) => {
+          if (isMissingRecord(error)) return emptyCollectionResult(normalizedCollection);
+          throw error;
+        });
+      },
       list(orgId){
         return request(collectionPath(orgId, normalizedCollection)).then((result) => {
           (Array.isArray(result?.documents) ? result.documents : []).forEach((document) => remember(document));
@@ -1550,7 +1608,7 @@
       patch(orgId, id, data, metadata = {}) {
         return request(collectionPath(orgId, normalizedCollection, id), {
           method: 'PATCH',
-          body: { data: writable(data), metadata: metadata || {} }
+          body: { data: changed(data), metadata: metadata || {} }
         }).catch((error) => {
           // R4-EQ-3: the server refuses to recreate a project deleted since it
           // was read; that is not a local-only record to fall back from.
@@ -4114,14 +4172,14 @@
     if (!entry || !fields || typeof fields !== 'object') return;
     try { Object.assign(entry.data, JSON.parse(JSON.stringify(fields))); } catch {}
   };
-  api.projects.forgetBaseline = (id) => { projectBaselines.delete(cleanText(id)); };
+  api.projects.forgetBaseline = (id) => { projectBaselines.delete(cleanText(id)); projectCardBaselines.delete(cleanText(id)); };
   // R4-EQ-1: the project window hydrates its form from a fresh server read;
   // that copy becomes the diff base, so values the form shows unchanged are
   // never sent as edits (even when an older read was remembered first).
   api.projects.rebaseline = (id, data, revision = 0) => {
     const key = cleanText(id);
     if (!key || !data || typeof data !== 'object' || Array.isArray(data)) return;
-    try { projectBaselines.set(key, { data: JSON.parse(JSON.stringify(data)), revision: Number(revision || 0) }); } catch {}
+    try { projectBaselines.set(key, { data: JSON.parse(JSON.stringify(data)), revision: Number(revision || 0) }); projectCardBaselines.delete(key); } catch {}
   };
 
   configure({ baseUrl: APP.platformApiBase || '' });

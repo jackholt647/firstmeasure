@@ -1581,6 +1581,85 @@
     return await projectPageFromCandidates(projects || [], fields);
   }
 
+  /* The project list, a page at a time (docs/architecture/paged-lists.md). The server filters (search, drafts),
+   * orders (newest first) and cuts by the same rules as paginateProjects below, and sends cards: a project without
+   * the parts of its measurement record that no list shows. A company whose projects fit in one page gets the
+   * same rows in the same order as when the whole list was read. */
+  const PROJECT_LIST_FIRST_PAGE = 200;
+  const PROJECT_LIST_NEXT_PAGE = 500;
+  const viewerProjectsFromDocuments = (documents) => dedupeProjectsByIdentity((Array.isArray(documents) ? documents : [])
+    .map(remoteProjectFromDocument).filter(Boolean)).map(platformProjectToViewerProject);
+  async function readPlatformProjectPage(fields, options = {}){
+    const orgId = cleanText(APP.userOrgId || APP.orgId);
+    if (!orgId) return null;
+    const projects = window.PlatformAPI.projects;
+    // A server from before paged lists answers every project, with no `paged`: the caller then works as it used to.
+    const result = typeof projects.listPage === 'function'
+      ? await projects.listPage(orgId, { ...options, search: fields.search || '', hideDrafts: truthyField(fields.hide_drafts), count: true, card: true })
+      : await projects.list(orgId);
+    if (!result?.paged) return { whole: true, projects: viewerProjectsFromDocuments(result?.documents) };
+    return {
+      projects: viewerProjectsFromDocuments(result.documents), next: result.next || '',
+      total: Number(result.total) || 0, unfiltered: Number(result.unfiltered ?? result.total) || 0
+    };
+  }
+  /**
+   * What `list_projects` answers from the platform: `{ candidates, client }` when this page still has to filter and
+   * cut them itself, else `{ candidates, pagination, unfiltered }` for rows the server already filtered and cut.
+   * fields.limit 0 asks for every project: all of them, read page after page, unless `progressive` (or `after`)
+   * asks for one page and the position of the next (`pagination.next`). fields.ids re-reads only those projects.
+   */
+  async function platformProjectListPage(fields = {}, everything = false){
+    const statusFilter = String(fields.status_filter || 'all').toLowerCase();
+    const requestedLimit = Number(fields.limit ?? 30);
+    const wantsAll = Number.isFinite(requestedLimit) && requestedLimit === 0;
+    if (everything || statusFilter !== 'all') {
+      // Merged with FirstMeasure's own list, or filtered by a status the server has no key for: every project.
+      const candidates = [];
+      for (let after = '';;) {
+        const page = await readPlatformProjectPage({}, { limit: PROJECT_LIST_NEXT_PAGE, after });
+        if (!page) return null;
+        candidates.push(...page.projects);
+        if (page.whole || !page.next) return { candidates, client: true };
+        after = page.next;
+      }
+    }
+    if (Array.isArray(fields.ids)) {
+      const page = await readPlatformProjectPage(fields, { limit: PROJECT_LIST_NEXT_PAGE, ids: fields.ids });
+      if (!page) return null;
+      if (page.whole) return { candidates: page.projects.filter((project) => fields.ids.includes(project.platform_project_id)), client: true };
+      return { candidates: page.projects, unfiltered: page.unfiltered, pagination: { current_page: 1, page: 1, limit: 0, total_count: page.projects.length, total_pages: 1 } };
+    }
+    if (!wantsAll) {
+      const limit = Math.max(1, Number(fields.limit || 30));
+      let number = Math.max(1, Number(fields.page || 1));
+      let page = await readPlatformProjectPage(fields, { limit, page: number });
+      if (!page) return null;
+      if (page.whole) return { candidates: page.projects, client: true };
+      const totalPages = Math.max(1, Math.ceil(page.total / limit));
+      if (number > totalPages) {
+        number = totalPages;
+        page = await readPlatformProjectPage(fields, { limit, page: number });
+        if (!page || page.whole) return page ? { candidates: page.projects, client: true } : null;
+      }
+      return { candidates: page.projects, unfiltered: page.unfiltered,
+        pagination: { current_page: number, page: number, limit, total_count: page.total, total_pages: totalPages } };
+    }
+    const onePage = truthyField(fields.progressive) || !!fields.after;
+    const candidates = [];
+    let after = cleanText(fields.after), total = 0, unfiltered = 0;
+    for (let first = true;; first = false) {
+      const page = await readPlatformProjectPage(fields, { limit: first && !after ? PROJECT_LIST_FIRST_PAGE : PROJECT_LIST_NEXT_PAGE, after });
+      if (!page) return null;
+      if (page.whole) return { candidates: page.projects, client: true };
+      candidates.push(...page.projects);
+      total = page.total; unfiltered = page.unfiltered; after = page.next;
+      if (!after || onePage) break;
+    }
+    return { candidates, unfiltered,
+      pagination: { current_page: 1, page: 1, limit: 0, total_count: total, total_pages: 1, ...(after ? { next: after } : {}) } };
+  }
+
   async function existingPlatformProjectsByMeasurementKey(){
     const orgId = cleanText(APP.userOrgId || APP.orgId);
     const byKey = new Map();
@@ -1913,13 +1992,22 @@
     if (!actor.email) return null;
 
     if (action === 'list_projects') {
-      const platformProjects = platformExpandedAccess() ? await listPlatformProjectCandidates().catch((error) => {
+      const includeFirstMeasure = truthyField(fields.include_firstmeasure) || truthyField(fields.duplicate_check);
+      const platformPage = platformExpandedAccess() ? await platformProjectListPage(fields, includeFirstMeasure).catch((error) => {
         console.warn('Platform project list failed; falling back to FirstMeasure', error);
         return null;
       }) : null;
-      const platformList = Array.isArray(platformProjects) ? platformProjects : [];
+      if (platformPage && !platformPage.client && platformPage.unfiltered > 0) {
+        // The server filtered, ordered and cut these; this page only fills in what FirstMeasure knows of each.
+        warmFirstMeasureProjectImport(fields);
+        const data = await projectPageFromCandidates(platformPage.candidates, { ...fields, page: 1, limit: 0, status_filter: 'all' });
+        return {
+          res: { ok: true, status: 200 },
+          data: { ok: true, source: 'platform', ...data, platform_total_count: platformPage.unfiltered, unfiltered_count: platformPage.unfiltered, pagination: platformPage.pagination }
+        };
+      }
+      const platformList = platformPage?.client && Array.isArray(platformPage.candidates) ? platformPage.candidates : [];
       if (platformList.length) {
-        const includeFirstMeasure = truthyField(fields.include_firstmeasure) || truthyField(fields.duplicate_check);
         let candidates = platformList;
         if (includeFirstMeasure) {
           const firstMeasureProjects = await withTimeout(

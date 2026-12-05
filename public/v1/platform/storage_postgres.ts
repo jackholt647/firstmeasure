@@ -9,7 +9,7 @@ import { mediaQuality, mediaVariantEntry, uploadThumbnailSettings } from "./medi
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DATA_FIELDS, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 import { formatIdentityPhone, identifierLooksLikeEmail, normalizeIdentityPhone } from "./identity_phone.js";
 import { companyVersionTriggerSql } from "./company-cache.js";
-import { decodeListCursor, documentListDeriver, DOCUMENT_LIST_DERIVERS, encodeListCursor, listPageSize, type DocumentListKeys, type DocumentListPage, type DocumentListQuery } from "./list-keys.js";
+import { LIST_SAME_AS, decodeListCursor, documentListDeriver, DOCUMENT_LIST_DERIVERS, encodeListCursor, listPageSize, type DocumentListKeys, type DocumentListPage, type DocumentListQuery } from "./list-keys.js";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -806,6 +806,7 @@ function listQuerySql(organizationId: string, collection: PlatformCollection, de
   const needle = String(query.search ?? "").trim().toLowerCase();
   if (needle) where.push(`strpos(d.list_search, ${bind(needle)}) > 0`);
   if (query.tags) where.push(`(d.list_tags && ${bind(query.tags)}::text[]${query.alwaysIds?.length ? ` OR d.id = ANY(${bind(query.alwaysIds)}::text[])` : ""})`);
+  if (query.ids) where.push(`d.id = ANY(${bind(query.ids)}::text[])`);
   const filtered = where.join(" AND ");
   const countValues = [...values];
   const cursor = decodeListCursor(query.after);
@@ -815,22 +816,31 @@ function listQuerySql(organizationId: string, collection: PlatformCollection, de
   const position = cursor ? ` AND (d.list_sort, d.updated_at, d.id COLLATE "C") ${compare} (${bind(cursor.sort)}, ${bind(cursor.at)}::timestamptz, ${bind(cursor.id)})` : "";
   const limit = listPageSize(query.limit);
   const offset = !cursor && query.offset ? Math.max(0, Math.floor(Number(query.offset) || 0)) : 0;
-  // What is left out of each returned document (projectListedDocument in list-keys.ts is the same rule). A path is
-  // removed only where its parent is an object, so an unusual document is returned whole and never fails the page.
-  let document = "d.document";
-  const without = (expression: string, path: string[]) => {
-    const parent = bind(path.slice(0, -1));
-    return `CASE WHEN jsonb_typeof((${expression}) #> ${parent}::text[]) = 'object' THEN (${expression}) #- ${bind(path)}::text[] ELSE (${expression}) END`;
+  // What is left out of each returned document (projectListedDocument in list-keys.ts is the same rule), applied to
+  // the rows of the page only, one step after another: each step reads the document the step before made, once.
+  // (Written as one nested expression the document would be repeated in it once per path, doubling each time.)
+  // OFFSET 0 keeps the planner from folding the steps back into that expression. A field that repeats another is
+  // replaced first, so the paths are then taken out of one copy, not two. A path is removed only where its parent
+  // is an object, so an unusual document is returned whole and never fails the page.
+  const steps: string[] = [];
+  const step = (expression: (doc: string) => string) => {
+    const from = steps.length ? `s${steps.length}.doc` : "p.doc";
+    steps.push(`CROSS JOIN LATERAL (SELECT ${expression(from)} AS doc OFFSET 0) s${steps.length + 1}`);
   };
-  for (const path of query.omitPaths ?? []) if (path.length) document = without(document, path);
   for (const [field, sameAs] of query.omitSame ?? []) {
-    document = `CASE WHEN (d.document->'data'->${bind(field)}) = (d.document->'data'->${bind(sameAs)}) THEN ${without(document, ["data", field])} ELSE ${document} END`;
+    step((doc) => `CASE WHEN (${doc}->'data'->${bind(field)}) = (${doc}->'data'->${bind(sameAs)})
+      THEN jsonb_set(${doc}, ${bind(["data", field])}::text[], jsonb_build_object('${LIST_SAME_AS}', ${bind(sameAs)}::text)) ELSE ${doc} END`);
+  }
+  for (const path of query.omitPaths ?? []) {
+    if (path.length) step((doc) => `CASE WHEN jsonb_typeof(${doc} #> ${bind(path.slice(0, -1))}::text[]) = 'object' THEN ${doc} #- ${bind(path)}::text[] ELSE ${doc} END`);
   }
   return {
-    limit, values, countValues,
-    page: `SELECT ${document} AS document, d.list_sort, ${LIST_AT_SQL} AS at, d.id
-    FROM platform_documents d WHERE ${filtered}${position}
-    ORDER BY d.list_sort ${direction}, d.updated_at ${direction}, d.id COLLATE "C" ${direction} LIMIT ${limit + 1} OFFSET ${offset}`,
+    limit, values, countValues, descending,
+    page: `SELECT ${steps.length ? `s${steps.length}.doc` : "p.doc"} AS document, p.list_sort, p.at, p.id FROM (
+      SELECT d.document AS doc, d.list_sort, ${LIST_AT_SQL} AS at, d.id
+      FROM platform_documents d WHERE ${filtered}${position}
+      ORDER BY d.list_sort ${direction}, d.updated_at ${direction}, d.id COLLATE "C" ${direction} LIMIT ${limit + 1} OFFSET ${offset}) p
+    ${steps.join("\n    ")}`,
     count: `SELECT count(*) AS total FROM platform_documents d WHERE ${filtered}`
   };
 }
@@ -845,7 +855,14 @@ export async function queryDocuments(orgId: string, collectionValue: string, que
   const { collection, deriver } = listCollection(collectionValue);
   await ensureDocumentListKeys(organizationId, collection, deriver.version);
   const sql = listQuerySql(organizationId, collection, deriver.descending, query);
+  if (query.count && query.countOnly) {
+    const counted = await queryPostgres<{ total: string }>(sql.count, sql.countValues);
+    return { documents: [], next: null, total: Number(counted.rows[0]?.total ?? 0) };
+  }
   const page = await queryPostgres<{ document: JsonObject; list_sort: string; at: string; id: string }>(sql.page, sql.values);
+  // The page is cut in order by the inner query; the steps after it keep that order in practice, and this makes it so.
+  const bytes = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+  page.rows.sort((a, b) => (bytes(a.list_sort, b.list_sort) || bytes(a.at, b.at) || bytes(a.id, b.id)) * (sql.descending ? -1 : 1));
   const rows = page.rows.slice(0, sql.limit);
   const last = rows[rows.length - 1];
   const result: DocumentListPage<JsonObject> = {

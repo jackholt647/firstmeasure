@@ -1484,6 +1484,16 @@
     return String(value);
   }
   let fetchProjectsSeq = 0;
+  // Paged project list (docs/architecture/paged-lists.md). A view that shows every project reads the first page,
+  // draws it and reads the rest behind it; a list longer than that page is kept current from the server's
+  // "projects.changed" events (the changed projects are read again, nothing else) instead of being read whole
+  // every two minutes.
+  const PROJECT_LIST_FIRST_PAGE = 200;
+  let projectListIsLarge = false;
+  let projectChangesStop = null;
+  let changedProjectIds = new Set();
+  let changedProjectsAll = false;
+  let changedProjectsTimer = null;
   let hydrateRefreshTimer = null;
   const PAGE_SIZE = 25;
   const STAGE_COLUMN_PAGE_SIZE = 15;
@@ -8678,8 +8688,14 @@
       const stagesMode = loadsEveryProject(viewMode);
       const payload = { page: stagesMode ? 1 : currentPage, limit: stagesMode ? 0 : PAGE_SIZE, status_filter:'all', include_instant_only: '1', view: 'card', hide_drafts: hideDrafts ? '1' : '0' };
       if (reportSearchQuery.trim()) payload.search = reportSearchQuery.trim();
-      const { data } = await postAction('list_projects', payload);
+      // A first load of every project draws its first page at once; a refresh of a list already drawn takes the
+      // whole list in one step, so the rows never shrink to a page and grow back.
+      const firstPageOnly = stagesMode && !allProjects.length;
+      const { data } = await postAction('list_projects', firstPageOnly ? { ...payload, progressive:'1' } : payload);
       if (requestSeq !== fetchProjectsSeq) return;
+      const nextProjectPage = firstPageOnly ? String(data?.pagination?.next || '') : '';
+      projectListIsLarge = stagesMode && Number(data?.pagination?.total_count || 0) > PROJECT_LIST_FIRST_PAGE;
+      if (nextProjectPage) setTimeout(() => loadRestOfProjects(payload, nextProjectPage, requestSeq), 0);
       if (data && data.error === (globalThis.PlatformLanguage?.text("projects","m_003f8544876608","Not logged in") ?? "Not logged in")){ window.location.href = 'login.php'; return; }
       let projects = Array.isArray(data?.projects) ? data.projects.map(normalizeProjectRecord) : [];
       projects = applyOptimisticProjectUpdates(projects);
@@ -8730,6 +8746,66 @@
       withBackgroundRender(!redraw && !optimisticConsumed, () => { applyQueryFilterSort(); renderPagination(); });
       hydrateProjectsForDisplay(allProjects);
     }catch(e){ if (redraw && !allProjects.length){ results.innerHTML = `<div style="text-align:center; color:var(--primary-readable, var(--primary,#d93025)); font-weight:1000; padding:40px 0;">${(globalThis.PlatformLanguage?.htmlText("projects","m_63d938b49a4ff4","Error loading projects.") ?? "Error loading projects.")}</div>`; } }
+  }
+
+  // The pages after the first, each added to the rows already drawn.
+  async function loadRestOfProjects(payload, next, requestSeq){
+    try {
+      while (next && requestSeq === fetchProjectsSeq && panelEl) {
+        const { data } = await postAction('list_projects', { ...payload, after: next });
+        if (requestSeq !== fetchProjectsSeq) return;
+        next = String(data?.pagination?.next || '');
+        const more = applyOptimisticProjectUpdates((Array.isArray(data?.projects) ? data.projects : []).map(normalizeProjectRecord));
+        if (!more.length) continue;
+        allProjects = dedupeProjects([...allProjects, ...more]);
+        lastProjectsById = indexProjectLookups(allProjects);
+        withBackgroundRender(true, () => { applyQueryFilterSort(); renderPagination(); });
+        hydrateProjectsForDisplay(more);
+      }
+    } catch (error) { console.warn('[Projects] The rest of the project list could not be read', error); }
+  }
+  // The server says which projects changed (at most once a second). A list that fits in one page reads itself
+  // again; a longer one reads only those projects and puts them in, or takes out the ones it no longer has.
+  function noteProjectsChanged(payload = {}){
+    if (payload.all || !Array.isArray(payload.ids)) changedProjectsAll = true;
+    else payload.ids.forEach((id) => changedProjectIds.add(String(id)));
+    if (changedProjectsTimer) return;
+    changedProjectsTimer = setTimeout(() => { changedProjectsTimer = null; applyChangedProjects(); }, 1500);
+  }
+  async function applyChangedProjects(){
+    if (window.Portal.projectContentOnly || !panelEl) return;
+    if (!changedProjectsAll && !changedProjectIds.size) return;
+    // Unseen, it waits: the next tick of the poll (which runs only while this document is seen) applies it.
+    if (document.hidden) return;
+    const ids = [...changedProjectIds], all = changedProjectsAll;
+    changedProjectIds = new Set(); changedProjectsAll = false;
+    if (all || ids.length > 100 || !(loadsEveryProject(viewMode) && projectListIsLarge) || sharingClientPagination) { fetchProjects(false); return; }
+    const requestSeq = fetchProjectsSeq;
+    try {
+      const payload = { page:1, limit:0, status_filter:'all', include_instant_only:'1', view:'card', hide_drafts: hideDrafts ? '1' : '0', ids };
+      if (reportSearchQuery.trim()) payload.search = reportSearchQuery.trim();
+      const { data } = await postAction('list_projects', payload);
+      // A whole read started meanwhile: it has these changes too.
+      if (requestSeq !== fetchProjectsSeq || !Array.isArray(data?.projects)) return;
+      const fresh = applyOptimisticProjectUpdates(data.projects.map(normalizeProjectRecord));
+      const idsOf = (project) => [String(project?.platform_project_id || ''), String(project?.id || '')].filter(Boolean);
+      const freshIds = new Set(fresh.flatMap(idsOf));
+      const gone = new Set(ids.filter((id) => !freshIds.has(id)));
+      const existingByKey = new Map(allProjects.map((project) => [projectStableKey(project), project]));
+      const merged = fresh.map((project) => mergeProjectForRefresh(existingByKey.get(projectStableKey(project)), project));
+      const mergedKeys = new Set(merged.map(projectStableKey));
+      const before = allProjects.length;
+      allProjects = dedupeProjects([...merged, ...allProjects.filter((project) => !mergedKeys.has(projectStableKey(project)) && !idsOf(project).some((id) => gone.has(id)))]);
+      totalCount = Math.max(0, totalCount + allProjects.length - before);
+      totalUnfilteredCount = Math.max(0, totalUnfilteredCount + allProjects.length - before);
+      lastProjectsById = indexProjectLookups(allProjects);
+      withBackgroundRender(true, () => { applyQueryFilterSort(); renderPagination(); });
+      updateOpenModalFromLatest(merged);
+      hydrateProjectsForDisplay(merged);
+    } catch (error) {
+      console.warn('[Projects] Changed projects could not be read', error);
+      ids.forEach((id) => changedProjectIds.add(id));
+    }
   }
 
   function mount(panel){
@@ -8951,9 +9027,20 @@
     fetchProjects(true);
     const pollProjects = ()=>{
       if (document.hidden) return;
-      fetchProjects(false);
+      // A list longer than one page is kept current by the server's change events, not by reading it whole.
+      if (loadsEveryProject(viewMode) && projectListIsLarge && !sharingClientPagination) applyChangedProjects();
+      else fetchProjects(false);
       if (viewMode === 'stages' || viewMode === 'list' || viewMode === 'map') loadWorkBoards({ refresh:true }).catch(() => null);
     };
+    try { projectChangesStop?.(); } catch (error) {}
+    projectChangesStop = null;
+    const changesOrgId = String(window.__APP?.userOrgId || '').trim();
+    if (changesOrgId && window.PlatformRealtime?.subscribe) {
+      projectChangesStop = window.PlatformRealtime.subscribe(changesOrgId, 'projects.changed', (event) => noteProjectsChanged(event?.payload || {}), {
+        // Events were missed: everything may have changed.
+        onResync: () => noteProjectsChanged({ all:true })
+      });
+    }
     // Paused while nobody sees this document (the portal under a project window, GP-441); seen again, it catches up.
     if (pollTimer?.stop) pollTimer.stop(); else clearInterval(pollTimer);
     pollTimer = window.PlatformAttention ? window.PlatformAttention.every(120000, pollProjects) : setInterval(pollProjects, 120000);

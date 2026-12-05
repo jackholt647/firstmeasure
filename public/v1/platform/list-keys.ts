@@ -420,8 +420,12 @@ export type DocumentListQuery = {
   tags?: string[];
   /** Always keep these ids, whatever their tags (a viewer always sees themselves). */
   alwaysIds?: string[];
+  /** Only these ids, where the list has a row for them: how a page re-reads the documents it was told changed. */
+  ids?: string[];
   /** Page size, 1 to 500. Default 100. */
   limit?: number;
+  /** With `count`: only the number, no documents. */
+  countOnly?: boolean;
   /** The `next` of the page before. */
   after?: string;
   /** Rows to skip from the start, for a numbered pager. Not with `after`. */
@@ -459,13 +463,18 @@ function jsonEqual(a: any, b: any): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && jsonEqual(a[key], b[key]));
 }
 /** The document a list page returns: without the fields the query leaves out. Never changes the document given. */
+/** `{ _same_as: "<field>" }` stands for a field of `data` that was equal to the named one (DocumentListQuery.omitSame). */
+export const LIST_SAME_AS = "_same_as";
 export function projectListedDocument<T extends Json>(document: T, query: Pick<DocumentListQuery, "omitSame" | "omitPaths">): T {
   const paths: string[][] = [...(query.omitPaths ?? [])];
+  let result: any = document;
+  // A field that repeats another is sent as a note saying which, after the paths are taken out of the one that stays.
+  const same: Array<[string, string]> = [];
   for (const [field, sameAs] of query.omitSame ?? []) {
     const data = document.data;
-    if (isObject(data) && data[field] !== undefined && data[sameAs] !== undefined && jsonEqual(data[field], data[sameAs])) paths.unshift(["data", field]);
+    if (isObject(data) && data[field] !== undefined && data[sameAs] !== undefined && jsonEqual(data[field], data[sameAs])) same.push([field, sameAs]);
   }
-  let result: any = document;
+  if (same.length) result = { ...result, data: { ...result.data, ...Object.fromEntries(same.map(([field, sameAs]) => [field, { [LIST_SAME_AS]: sameAs }])) } };
   for (const path of paths) {
     if (!path.length) continue;
     // Walk to the parent; every step must be an object, or the path is not there.
@@ -509,7 +518,9 @@ export function queryListedDocuments<T extends Json>(collection: string, documen
   rows = rows.filter((row) => !row.keys.group || winners.get(row.keys.group) === row);
   const needle = String(query.search ?? "").trim().toLowerCase();
   const always = new Set(query.alwaysIds ?? []);
+  const only = query.ids ? new Set(query.ids) : null;
   rows = rows.filter((row) => (query.includeHidden || !row.keys.hidden)
+    && (!only || only.has(row.id))
     && (!needle || row.keys.search.includes(needle))
     && (!query.tags || always.has(row.id) || row.keys.tags.some((tag) => query.tags!.includes(tag))));
   const total = rows.length;
@@ -518,6 +529,7 @@ export function queryListedDocuments<T extends Json>(collection: string, documen
     const edge = { keys: { sort: cursor.sort }, at: cursor.at, id: cursor.id } as Row;
     rows = rows.filter((row) => order(row, edge) > 0);
   } else if (query.offset) rows = rows.slice(Math.max(0, Math.floor(query.offset)));
+  if (query.count && query.countOnly) return { documents: [], next: null, total };
   const limit = listPageSize(query.limit);
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
@@ -527,3 +539,15 @@ export function queryListedDocuments<T extends Json>(collection: string, documen
     ...(query.count ? { total } : {})
   };
 }
+
+/**
+ * What a project card leaves out (`view=card`), measured on dev as about six sevenths of a project document:
+ * `measurement` where it is a second copy of `measurement_project` (the page puts it back from that copy), and inside
+ * the order's raw record its own nested copies of the measurement and the histories no list reads. The project window
+ * reads the whole record when it opens.
+ */
+export const PROJECT_CARD_OMITTED = {
+  omitSame: [["measurement", "measurement_project"]] as Array<[string, string]>,
+  omitPaths: ["measurement", "measurement_project"].flatMap((holder) => ["measurement", "measurement_project", "work_history", "email_events", "email_state", "qa_history", "qa_threads"]
+    .map((field) => ["data", holder, "raw", field]))
+};
