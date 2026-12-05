@@ -56,6 +56,7 @@ import { COMPANY_DOCUMENT_COLLECTIONS, companyCached, PLATFORM_SCOPE } from "./c
 import { isSpacesArtifactStorageEnabled } from "../src/storage/project_artifacts.js";
 import { badRequest, conflict, notFound } from "./errors.js";
 import { mediaNeedsVideoPoster, mediaQuality, mediaVariantEntry, uploadThumbnailSettings, VIDEO_POSTER_SIZES } from "./media_variants.js";
+import { queryListedDocuments, type DocumentListPage, type DocumentListQuery } from "./list-keys.js";
 import { branchModuleLookupCollection, branchModuleLookupKeys, documentLookupKeys, lookupChanges, LOOKUP_BRANCH_MODULES, LOOKUP_DOCUMENT_COLLECTIONS, type LookupKey, type LookupRow } from "./lookup_keys.js";
 
 export type JsonObject = Record<string, unknown>;
@@ -1447,6 +1448,16 @@ export async function readDocuments(orgId: string, collectionValue: string, docu
     const file = documentPath(orgId, collection, documentId);
     return (await pathExists(file)) ? readJsonFile<StoredDocument>(file) : null;
   }));
+}
+/**
+ * One page of a collection's list (docs/architecture/paged-lists.md): filtered, sorted and cut by the store, each
+ * document without the `data` fields the caller left out. Only collections with list keys (platform/list-keys.ts).
+ * Same organization check as listDocuments; who may see which rows is the caller's to pass as `tags`, so it is
+ * applied before the page is cut, never after.
+ */
+export async function queryDocuments(orgId: string, collectionValue: string, query: DocumentListQuery = {}): Promise<DocumentListPage<StoredDocument>> {
+  if (isFirstMeasurePostgresEnabled()) return (await postgresStorage()).queryDocuments(orgId, collectionValue, query) as Promise<DocumentListPage<StoredDocument>>;
+  return queryListedDocuments(assertCollection(collectionValue), await listDocuments(orgId, collectionValue), query);
 }
 async function readDocumentUncached(orgId: string, collectionValue: string, documentId: string) {
   if (isFirstMeasurePostgresEnabled()) {
