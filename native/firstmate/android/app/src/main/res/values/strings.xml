@@ -5,4 +5,14 @@
     <string name="offline_no_connection">No connection yet. Connect once to set this device up for offline use.</string>
     <string name="offline_unavailable">FirstMate is temporarily unavailable. Please try again.</string>
     <string name="offline_retry">Retry</string>
+    <!-- Location tracking while clocked in (README "Location tracking"). -->
+    <string name="location_channel">Location while clocked in</string>
+    <string name="location_channel_description">Shown while FirstMate shares your location during a shift.</string>
+    <string name="location_notification_title">Location is shared while you\'re clocked in</string>
+    <string name="location_notification_text">Clock out in FirstMate to stop. Tap to open.</string>
+    <string name="location_disclosure_title">Share your location while clocked in</string>
+    <string name="location_disclosure_message">FirstMate collects your location while you\'re clocked in, even when the app is closed or not in use, so your company can see your route and job visits for the shift in Timesheets. It stops when you clock out, and a notification shows the whole time it is on.</string>
+    <string name="location_disclosure_background">To keep sharing while the app is closed, choose \"Allow all the time\" on the next screen. Location is still only collected while you\'re clocked in.</string>
+    <string name="location_disclosure_continue">Continue</string>
+    <string name="location_disclosure_not_now">Not now</string>
 </resources>

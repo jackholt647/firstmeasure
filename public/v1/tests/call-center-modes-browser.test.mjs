@@ -34,7 +34,7 @@ async function fixture(browser,{manager=true,mount={standalone:'center'}}={}){
       return {};
     }};
   },{manager});
-  for(const file of ['communications-ui.js','workspace.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
+  for(const file of ['../../audio-player/audio-player.js','communications-ui.js','workspace.js'])await page.addScriptTag({content:await readFile(new URL('../../libraries/apps/comms/'+file,import.meta.url),'utf8')});
   await page.addStyleTag({content:await readFile(new URL('../../libraries/apps/comms/communications.css',import.meta.url),'utf8')});
   await page.evaluate(options=>window.handle=Portal.CommunicationsWorkspace.mount(document.querySelector('#app'),options),mount);
   await page.waitForFunction(()=>document.querySelector('[data-content]')?.getAttribute('aria-busy')==='false');

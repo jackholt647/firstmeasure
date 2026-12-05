@@ -37,7 +37,7 @@
   const HOMES = { access_role:'role', resource_group_kind:'group_type', organization_connection_type:'company_type', company_type:'company_type', department:'department' };
   const HOME_OF_OWNER = { user:'role', team:'group_type', company:'company_type' };
   const CONTACT_TYPES = ['contact', 'human_contact', 'org_contact'];
-  const MEDIA_TYPES = ['media', 'photo', 'video'];
+  const MEDIA_TYPES = ['media', 'photo', 'video', 'audio'];
   const arr = (value) => Array.isArray(value) ? value : [];
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const text = (...values) => { for (const value of values) { const clean = String(value ?? '').trim(); if (clean) return clean; } return ''; };

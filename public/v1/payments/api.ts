@@ -566,7 +566,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     await requirePlatformAuth(request, { orgId, permission: "view_projects" });
     const query = asObject(request.query);
     const [result, settings] = await Promise.all([
-      listOrganizationInvoices(orgId, { project_id: cleanText(query.project_id), status: cleanText(query.status) }),
+      listOrganizationInvoices(orgId, {
+        project_id: cleanText(query.project_id),
+        status: cleanText(query.status),
+        batch_id: cleanText(query.batch_id),
+        created_by: cleanText(query.created_by),
+        created_from: cleanText(query.created_from),
+        created_to: cleanText(query.created_to)
+      }),
       getInvoicePaymentSettings(orgId)
     ]);
     return { ok: true, invoices: result.invoices, summary: result.summary, settings, count: result.invoices.length };
@@ -577,6 +584,39 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     await requirePlatformAuth(request, { orgId, permission: "view_projects" });
     const projects = await listUninvoicedObligations(orgId);
     return { ok: true, projects, count: projects.length };
+  });
+
+  // Batch invoicing (docs/architecture/batch-invoicing.md). The rows a batch can bill, scoped to the person's branches.
+  app.get("/organizations/:orgId/invoice-batch/candidates", { config: { access: "customer_or_staff" } }, async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requireMoneyFeature(orgId, "invoices", "Invoicing");
+    const { invoiceBatchCandidates } = await import("./invoice-batches.js");
+    const result = await invoiceBatchCandidates(orgId, ctx);
+    return { ok: true, ...result, count: result.projects.length };
+  });
+
+  // The batches invoices were made in (when, by whom, how many), newest first.
+  app.get("/organizations/:orgId/invoice-batches", { config: { access: "customer_or_staff" } }, async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requireMoneyFeature(orgId, "invoices", "Invoicing");
+    const { listInvoiceBatches } = await import("./invoice-batches.js");
+    const batches = await listInvoiceBatches(orgId, ctx, { limit: Number(asObject(request.query).limit) || 50 });
+    return { ok: true, batches, count: batches.length };
+  });
+
+  // One row of a batch. Idempotent by (batch, project): a retry reuses the invoice the batch made and emails it only
+  // if it was not emailed. An email that fails after the invoice exists answers 200 with item.email_error.
+  app.post("/organizations/:orgId/invoice-batches/:batchId/items", { config: { access: "customer_or_staff" } }, async (request, reply) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    await requireMoneyFeature(orgId, "invoices", "Invoicing");
+    const { batchIdSchema, batchItemSchema, sendBatchItem } = await import("./invoice-batches.js");
+    const batchId = batchIdSchema.parse(getParam(request.params, "batchId"));
+    const item = await sendBatchItem(orgId, ctx, batchId, batchItemSchema.parse(request.body ?? {}), { publicBaseUrl: requestPublicBaseUrl(request) });
+    reply.code(item.created ? 201 : 200);
+    return { ok: true, item };
   });
 
   app.post("/organizations/:orgId/projects/:projectId/invoices/quick", async (request, reply) => {

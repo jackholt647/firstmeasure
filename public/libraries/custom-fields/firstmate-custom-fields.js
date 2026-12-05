@@ -128,14 +128,15 @@
     { value:'formula', label:(globalThis.PlatformLanguage?.text("custom-fields","m_e3bf3ce1400b44","Calculated number") ?? "Calculated number"), dataType:'number', icon:'fa-calculator', hint:'Calculate a value from other numeric fields' }
   ];
   const CONTACT_TYPES=['contact','human_contact','org_contact'];
-  const MEDIA_TYPES=['media','photo','video'];
+  const MEDIA_TYPES=['media','photo','video','audio'];
   TYPE_CATALOG.push(...[
     ['contact','Contact (human or org)','Choose any saved contact','fa-address-book'],
     ['human_contact','Human contact','Choose a saved human contact','fa-user'],
     ['org_contact','Org contact','Choose a saved non-human contact','fa-building'],
     ['media','Media','Choose media from the associated library','fa-photo-film'],
     ['photo','Photo','Choose an image from the associated library','fa-image'],
-    ['video','Video','Choose a video from the associated library','fa-video']
+    ['video','Video','Choose a video from the associated library','fa-video'],
+    ['audio','Audio','Choose an audio recording from the associated library; it plays in place','fa-file-audio']
   ].map(([value,label,hint,icon])=>({value,label,hint,icon,dataType:'reference'})));
   const PROJECT_DEFAULT_FIELDS=[{entity:'project',key:'cover_photo',path:'cover_photo',type:'photo',cardinality:'one',label:'Cover photo',order:-1,builtin:true}];
   const CONTACT_DEFAULT_FIELDS=[
@@ -725,7 +726,7 @@
       #rProjectCustomFields .r-group>label{display:block;font-size:10px;font-weight:1000;color:#667085;letter-spacing:.04em;text-transform:uppercase}
       #rProjectCustomFields .r-inp{min-height:30px;padding:5px 7px;font-size:12px}
       #rProjectCustomFields textarea.r-inp{min-height:58px;resize:vertical}
-      .fm-cf-media{display:grid;gap:5px;min-width:0}.fm-cf-media-tiles{display:flex;flex-wrap:wrap;gap:8px}.fm-cf-media-tile{position:relative;width:132px;max-width:100%}.fm-cf-media-face{box-sizing:border-box;width:100%;aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0;border:1px solid #d0d5dd;border-radius:8px;background:#f8fafc;color:#475467;overflow:hidden;font:inherit;font-size:11px;font-weight:800;text-align:center;cursor:pointer;position:relative}button.fm-cf-media-face:hover{border-color:rgba(var(--primary-rgb,217,48,37),.4)}.fm-cf-media-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.fm-cf-media-face img+span{position:absolute;left:0;right:0;bottom:0;padding:14px 7px 5px;background:linear-gradient(transparent,rgba(16,24,40,.72));color:#fff;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fm-cf-media-face>i{font-size:18px;color:#98a2b3}.fm-cf-media-face>span{max-width:100%;padding:0 6px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-cf-media-face small{font-size:10px;font-weight:800;color:var(--primary-readable,var(--primary,#d93025))}.fm-cf-media-tile.is-empty .fm-cf-media-face{border-style:dashed}.fm-cf-media-tile.is-missing .fm-cf-media-face{border-color:#fda29b;color:#b42318}.fm-cf-media-remove{position:absolute;top:5px;right:5px;width:22px;height:22px;display:grid;place-items:center;padding:0;border:0;border-radius:999px;background:rgba(16,24,40,.62);color:#fff;font-size:11px;cursor:pointer}.fm-cf-media-remove:hover{background:rgba(16,24,40,.85)}
+      .fm-cf-media{display:grid;gap:5px;min-width:0}.fm-cf-media-tiles{display:flex;flex-wrap:wrap;gap:8px}.fm-cf-media-tile{position:relative;width:132px;max-width:100%}.fm-cf-media-face{box-sizing:border-box;width:100%;aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0;border:1px solid #d0d5dd;border-radius:8px;background:#f8fafc;color:#475467;overflow:hidden;font:inherit;font-size:11px;font-weight:800;text-align:center;cursor:pointer;position:relative}button.fm-cf-media-face:hover{border-color:rgba(var(--primary-rgb,217,48,37),.4)}.fm-cf-media-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.fm-cf-media-face img+span{position:absolute;left:0;right:0;bottom:0;padding:14px 7px 5px;background:linear-gradient(transparent,rgba(16,24,40,.72));color:#fff;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fm-cf-media-face>i{font-size:18px;color:#98a2b3}.fm-cf-media-face>span{max-width:100%;padding:0 6px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-cf-media-face small{font-size:10px;font-weight:800;color:var(--primary-readable,var(--primary,#d93025))}.fm-cf-media-tile.is-empty .fm-cf-media-face{border-style:dashed}.fm-cf-media-tile.is-missing .fm-cf-media-face{border-color:#fda29b;color:#b42318}.fm-cf-media-remove{position:absolute;top:5px;right:5px;width:22px;height:22px;display:grid;place-items:center;padding:0;border:0;border-radius:999px;background:rgba(16,24,40,.62);color:#fff;font-size:11px;cursor:pointer}.fm-cf-media-remove:hover{background:rgba(16,24,40,.85)}.fm-cf-media-tile.is-audio{width:min(100%,320px)}.fm-cf-audio{box-sizing:border-box;display:grid;gap:4px;padding:8px 34px 8px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#f8fafc;min-width:0}.fm-cf-audio-label{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#475467;min-width:0}.fm-cf-audio-label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-cf-audio .fm-an-player{width:100%;min-width:0}.fm-cf-media-tile.is-audio .fm-cf-media-remove{top:8px}
       .fm-cf-group{border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.03)}.fm-cf-group:not(:last-child){margin-bottom:14px}.fm-cf-group>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:38px;box-sizing:border-box;padding:9px 11px;color:#344054;font-size:11px;font-weight:1000;outline:none;transition:background .15s ease,box-shadow .15s ease}.fm-cf-group>summary:hover{background:#f8fafc}.fm-cf-group>summary:focus-visible{box-shadow:inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.28)}.fm-cf-group>summary::-webkit-details-marker{display:none}.fm-cf-group[open]>summary{border-bottom:1px solid rgba(15,23,42,.07);background:#fbfcfd}.fm-cf-group-title{min-width:0;overflow:hidden;text-overflow:ellipsis}.fm-cf-group-chevron{margin-left:auto;color:#7b8797;font-size:9px!important;transition:transform .16s ease}.fm-cf-group[open]>summary .fm-cf-group-chevron{transform:rotate(180deg)}.fm-cf-group-fields{padding:12px;display:grid;gap:12px;background:#fff}.fm-cf-group-fields>.fm-cf-field,.fm-cf-group-fields>.r-group{gap:6px!important}.fm-cf-label{display:flex!important;align-items:center;gap:6px;margin:0!important}.fm-cf-help-tip{display:inline-grid;place-items:center;width:16px;height:16px;flex:0 0 auto;border-radius:999px;color:#7b8797;font-size:9px;cursor:help;outline:none}.fm-cf-help-tip:hover,.fm-cf-help-tip:focus-visible{background:#eef2f6;color:#344054}.fm-cf-source-tip{margin-left:1px}.fm-cf-select-wrap{position:relative;display:block}.fm-cf-select-wrap>select{appearance:none;padding-right:32px!important;cursor:pointer}.fm-cf-select-chevron{position:absolute;right:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:#667085;font-size:9px}.fm-cf-input[multiple]{min-height:88px;padding:4px}.fm-cf-input[multiple] option{padding:5px 6px;border-radius:5px}
       @media(max-width:700px){.fm-cf-grid{grid-template-columns:1fr}.fm-cf-field.wide,.fm-cf-field[data-layout="full"]{grid-column:auto}.fm-cf-kv-row{grid-template-columns:1fr 1fr 30px}}
     `;
@@ -746,11 +747,25 @@
   function mediaThumbUrl(orgId, mediaId){
     try { return cleanText(root.PlatformAPI?.media?.thumbnailUrl?.(orgId, mediaId, 320)); } catch (_) { return ''; }
   }
+  function mediaFileUrl(orgId, mediaId){
+    try { return cleanText(root.PlatformAPI?.media?.fileUrl?.(orgId, mediaId)) || `/v1/platform/organizations/${encodeURIComponent(orgId)}/media/${encodeURIComponent(mediaId)}/file`; } catch (_) { return ''; }
+  }
+  /** An audio reference plays in place through the shared player (libraries/audio-player) on our own media route
+   *  (byte ranges, the caller's session), never a third-party URL. */
+  function audioPlayerHtml(orgId, mediaId, label){
+    const src = orgId && mediaId ? mediaFileUrl(orgId, mediaId) : '';
+    const player = src && root.FirstMateAudioPlayer ? root.FirstMateAudioPlayer.html({ url:src, label:label || 'Recording' }) : '';
+    return `<div class="fm-cf-audio"><span class="fm-cf-audio-label"><i class="fas fa-file-audio" aria-hidden="true"></i><span>${escapeHtml(label || 'Recording')}</span></span>${player}</div>`;
+  }
   function mediaTilesHtml(wrap, refs, choices){
     const type = wrap.type, readOnly = wrap.readOnly, fallback = !wrap.many && !refs.length ? wrap.fallback : null;
-    const icon = type === 'video' ? 'fa-video' : type === 'photo' ? 'fa-image' : 'fa-photo-film';
+    const icon = type === 'video' ? 'fa-video' : type === 'photo' ? 'fa-image' : type === 'audio' ? 'fa-file-audio' : 'fa-photo-film';
     const tiles = refs.map((reference) => {
       const mediaId = cleanText(reference.media_id), found = choices.find((item) => item.media_id === mediaId);
+      if (type === 'audio' || cleanText(found?.content_type).startsWith('audio/')) {
+        const label = found?.label || 'Recording';
+        return `<div class="fm-cf-media-tile is-audio">${audioPlayerHtml(wrap.orgId, mediaId, label)}${readOnly ? '' : `<button type="button" class="fm-cf-media-remove" data-fm-cf-media-remove="${escapeHtml(mediaId)}" aria-label="${escapeHtml(`Remove ${label}`)}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}</div>`;
+      }
       const video = type === 'video' || cleanText(found?.content_type).startsWith('video/');
       const thumb = found && !video ? mediaThumbUrl(wrap.orgId, mediaId) : '';
       const label = found ? (found.label || 'Media') : 'Unavailable';
@@ -762,7 +777,7 @@
       const face = `<img src="${escapeHtml(fallback.src)}" alt="" loading="lazy"${backups.length ? ` data-fm-cf-fallbacks="${escapeHtml(JSON.stringify(backups))}"` : ''}>${fallback.label ? `<span>${escapeHtml(fallback.label)}</span>` : ''}`;
       tiles.push(`<div class="fm-cf-media-tile">${readOnly ? `<span class="fm-cf-media-face">${face}</span>` : `<button type="button" class="fm-cf-media-face" data-fm-cf-media-open aria-label="${escapeHtml(`Change ${fallback.label || 'photo'}`)}">${face}</button>`}</div>`);
     } else if (!refs.length || (wrap.many && !readOnly)) {
-      const empty = `<i class="fas ${refs.length ? 'fa-plus' : icon}" aria-hidden="true"></i><span>${readOnly ? 'None' : type === 'photo' ? 'Choose a photo' : type === 'video' ? 'Choose a video' : 'Choose media'}</span>`;
+      const empty = `<i class="fas ${refs.length ? 'fa-plus' : icon}" aria-hidden="true"></i><span>${readOnly ? 'None' : type === 'photo' ? 'Choose a photo' : type === 'video' ? 'Choose a video' : type === 'audio' ? 'Choose a recording' : 'Choose media'}</span>`;
       tiles.push(`<div class="fm-cf-media-tile is-empty">${readOnly ? `<span class="fm-cf-media-face">${empty}</span>` : `<button type="button" class="fm-cf-media-face" data-fm-cf-media-open>${empty}</button>`}</div>`);
     }
     return tiles.join('');
@@ -840,7 +855,7 @@
       selectedIds:readMediaInput(input).length ? readMediaInput(input).map((item) => cleanText(item.media_id)) : (state.fallback && !state.many ? [MEDIA_DEFAULT_ID] : []),
       multiple:state.many,
       imageOnly:state.type === 'photo',
-      accept:state.type === 'photo' ? 'image/*' : state.type === 'video' ? 'video/*' : 'image/*,video/*',
+      accept:state.type === 'photo' ? 'image/*' : state.type === 'video' ? 'video/*' : state.type === 'audio' ? 'audio/*' : 'image/*,video/*,audio/*',
       ...(typeof host.uploadMedia === 'function' ? { onUpload:async (files) => {
         const added = (await host.uploadMedia(files)) || [];
         return { photos:added, selectedIds:added.map((photo) => cleanText(photo?.media_id)).filter(Boolean) };
@@ -852,6 +867,7 @@
         // An upload still in progress has no library id yet; keep the picker open until it does.
         if (!picked.length) return false;
         if (state.type === 'photo' && picked.some((item) => item.content_type && !item.content_type.startsWith('image/'))) return false;
+        if (state.type === 'audio' && picked.some((item) => item.content_type && !item.content_type.startsWith('audio/'))) return false;
         commit(picked);
       }
     });
@@ -1495,6 +1511,7 @@
       .fm-cfv-more{--fm-chip:#98a2b3;cursor:default}
       .fm-cfv-chip-x{border:0;background:transparent;margin:0;padding:0 0 0 2px;cursor:pointer;color:#667085;font:inherit;line-height:1}
       .fm-cfv-chip-x:hover,.fm-cfv-chip-x:focus-visible{color:#101828}
+      .fm-cfv-audio{display:grid;gap:6px;width:min(100%,320px)}.fm-cfv-audio .fm-cf-audio{box-sizing:border-box;display:grid;gap:4px;padding:8px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#f8fafc;min-width:0}.fm-cfv-audio .fm-cf-audio-label{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#475467;min-width:0}.fm-cfv-audio .fm-cf-audio-label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-cfv-audio .fm-an-player{width:100%;min-width:0}
       .fm-cfv-bool{display:inline-flex;align-items:center;gap:5px}.fm-cfv-bool i{font-size:10px;color:#667085}.fm-cfv-bool[data-on="true"] i{color:#067647}
       .fm-cf-dept{display:grid;gap:6px;min-width:0}.fm-cf-dept-chips{display:flex;flex-wrap:wrap;gap:5px;min-width:0}.fm-cf-dept-chips:empty{display:none}
       .fm-cf-options:empty::before{content:"No choices";font-size:12px;color:#98a2b3}
@@ -1591,7 +1608,7 @@
     const refs = normalizeReferences(references);
     if (def.type === 'department') { if (refs.departments.length || !(def.department_choices || []).length) def.department_choices = refs.departments; }
     else if (CONTACT_TYPES.includes(def.type)) { if (refs.contacts.length) def.reference_choices = refs.contacts.filter((item) => def.type === 'contact' || !item.kind || item.kind === (def.type === 'human_contact' ? 'human' : 'org')); }
-    else if (MEDIA_TYPES.includes(def.type)) { if (refs.media.length) def.reference_choices = refs.media.filter((item) => def.type === 'media' || !item.content_type || cleanText(item.content_type).startsWith(def.type === 'photo' ? 'image/' : 'video/')); }
+    else if (MEDIA_TYPES.includes(def.type)) { if (refs.media.length) def.reference_choices = refs.media.filter((item) => def.type === 'media' || !item.content_type || cleanText(item.content_type).startsWith(def.type === 'photo' ? 'image/' : def.type === 'audio' ? 'audio/' : 'video/')); }
     else if (def.data_type === 'reference') {
       def.assignable_subjects = (def.type === 'assignable_subject' ? SUBJECT_TYPES : [def.type]).flatMap((kind) => refs[SUBJECT_LISTS[kind]].map((row) => ({ subject_type:kind, id:cleanText(row.id), name:cleanText(row.name || row.label || row.email || row.id) })));
     }
@@ -1605,7 +1622,7 @@
     const many = (Array.isArray(value) ? value : [value]).filter((item) => item != null && item !== '');
     if (def.type === 'department') return many.map((reference) => departmentChoice(def.department_choices, objectValue(reference).department_id));
     if (CONTACT_TYPES.includes(def.type) || MEDIA_TYPES.includes(def.type)) {
-      const icon = CONTACT_TYPES.includes(def.type) ? (def.type === 'org_contact' ? 'fa-building' : 'fa-address-book') : def.type === 'video' ? 'fa-video' : def.type === 'photo' ? 'fa-image' : 'fa-photo-film';
+      const icon = CONTACT_TYPES.includes(def.type) ? (def.type === 'org_contact' ? 'fa-building' : 'fa-address-book') : def.type === 'video' ? 'fa-video' : def.type === 'photo' ? 'fa-image' : def.type === 'audio' ? 'fa-file-audio' : 'fa-photo-film';
       return many.map((reference) => { const found = (def.reference_choices || []).find((item) => JSON.stringify(item.reference) === JSON.stringify(reference)); return { label:found?.label || 'Unavailable', icon, missing:!found, tooltip:found ? '' : 'This saved reference is unavailable' }; });
     }
     if (def.type === 'platform_phone') return null;
@@ -1633,6 +1650,12 @@
     const def = withReferences(definition, options.references);
     const wrap = (inner) => `<span class="fm-cfv" data-fm-cfv-type="${escapeHtml(def.type)}">${inner}</span>`;
     if (displayEmpty(value)) return wrap(EMPTY_HTML);
+    if (def.type === 'audio') {
+      const orgId = cleanText(options.orgId) || currentOrgId();
+      const refs = (Array.isArray(value) ? value : [value]).map(objectValue).filter((item) => cleanText(item.media_id));
+      if (!refs.length) return wrap(EMPTY_HTML);
+      return `<span class="fm-cfv fm-cfv-audio" data-fm-cfv-type="audio">${refs.map((reference) => audioPlayerHtml(orgId, cleanText(reference.media_id), (def.reference_choices || []).find((item) => JSON.stringify(item.reference) === JSON.stringify({ media_id:cleanText(reference.media_id) }))?.label || def.label)).join('')}</span>`;
+    }
     const chips = valueChips(def, value);
     if (chips) {
       if (!chips.length) return wrap(EMPTY_HTML);

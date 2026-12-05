@@ -301,10 +301,16 @@
       const params = new URLSearchParams();
       if (options.project_id || options.projectId) params.set('project_id', cleanText(options.project_id || options.projectId));
       if (options.status) params.set('status', cleanText(options.status));
+      for (const key of ['batch_id', 'created_by', 'created_from', 'created_to']) if (options[key]) params.set(key, cleanText(options[key]));
       const qs = params.toString();
       return request(orgPath(orgId, `/invoices${qs ? `?${qs}` : ''}`));
     },
     uninvoiced(orgId){ return request(orgPath(orgId, '/uninvoiced')); },
+    // Batch invoicing (docs/architecture/batch-invoicing.md): the rows a batch can bill, one row of a batch (idempotent
+    // per batch and project), and past batches.
+    batchCandidates(orgId){ return request(orgPath(orgId, '/invoice-batch/candidates')); },
+    batchItem(orgId, batchId, payload = {}){ return request(orgPath(orgId, `/invoice-batches/${enc(batchId)}/items`), { method:'POST', body:payload || {} }); },
+    batches(orgId){ return request(orgPath(orgId, '/invoice-batches')); },
     create(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices`), { method:'POST', body:payload || {} }); },
     quick(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices/quick`), { method:'POST', body:payload || {} }); },
     get(orgId, invoiceId){ return request(orgPath(orgId, `/invoices/${enc(invoiceId)}`)); },

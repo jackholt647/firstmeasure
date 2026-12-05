@@ -56,6 +56,7 @@ const COMMON_SOURCES: SourceSeed[] = [
   { id: "google_ads", label: "Google Ads", channel: "paid", parent_id: "website", rules: { match: "any", rules: [{ field: "lead_source.utm_source", operator: "contains", value: "google" }, { field: "lead_source.gclid", operator: "is_present" }] } },
   { id: "meta_ads", label: "Facebook and Instagram", channel: "paid", parent_id: "website", rules: { match: "any", rules: [{ field: "lead_source.utm_source", operator: "in", value: ["facebook", "fb", "instagram", "ig", "meta"] }, { field: "lead_source.fbclid", operator: "is_present" }] } },
   { id: "phone", label: "Phone call", channel: "phone", rules: rule("lead_source.kind", "in", ["missed_call", "call"]) },
+  { id: "google_lsa", label: "Google LSA", channel: "paid", rules: rule("lead_source.provider", "equals", "google_lsa") },
   { id: "referral", label: "Referral", channel: "referral", rules: rule("lead_source.kind", "in", ["referral", "partner_referral"]) },
   { id: "repeat_customer", label: "Repeat customer", channel: "referral" }
 ];

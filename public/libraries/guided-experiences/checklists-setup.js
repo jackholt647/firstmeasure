@@ -18,7 +18,8 @@ const plain = (value, max) => clean(value).replace(/[<>]/g, '').replace(/data:/g
 const MAX_ITEMS = 40;
 const SELECTIONS_LIMIT = 15500;
 const AUDIO_SCRIPTS = [
-  ['FirstMateAudioNotes', '/libraries/audio-notes/audio-notes.js?v=20260929-presence-controls-v3'],
+  ['FirstMateAudioPlayer', '/libraries/audio-player/audio-player.js?v=20261205-audio-player'],
+  ['FirstMateAudioNotes', '/libraries/audio-notes/audio-notes.js?v=20261205-audio-player'],
   ['FirstMateAudioStructure', '/libraries/audio-structure/audio-structure.js?v=20260725-checklist-voice-v1']
 ];
 const voiceIcon = '<span class="gxk-mic" aria-hidden="true"></span>';

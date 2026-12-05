@@ -29,6 +29,9 @@ for itself.
   everyone while all of its switches are off. It is then left out of the
   catalog, out of every entitlement, and out of the grid. Nobody is asked
   about an app the organization does not use.
+  One app's screen can live inside another's: Timesheets is its own tab
+  (`portal.timesheets`) or Payroll's sub-tab, decided by the organization's
+  switches, not by a second copy of the screen ([timesheets](timesheets.md)).
 - `default_visible`: what a person whose layers say nothing gets.
 - `options`: settings of the app that are not permissions, such as Today's
   time clock (`time_clock`, passed to the app as `time_clock_enabled`). Overview

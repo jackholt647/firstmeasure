@@ -8,7 +8,9 @@
  *   with every trade on; a launch matches when its whole plan is the same (`masterKey`), its name and logo aside.
  *   Other choices are built live, as before.
  * - A master is never handed out or opened. It is rebuilt by itself overnight (once it was built before the most recent
- *   03:00 in the company's time zone) and when the generator's code changes (`generatorVersion`); while a rebuild
+ *   03:00 in the company's time zone), when the generator's code changes (`generatorVersion`) and when the configuration
+ *   a new company is made from changes (`configVersion`: the signup workflow and its switches, capability defaults,
+ *   templates); while a rebuild
  *   runs, the previous master is still copied. Once the new one is ready, the old one is removed after half an hour
  *   (a copy in progress reads it). Dates are as built: a master is at most about a day old.
  * - One build at a time: a master build starts only while no other Suite demo build runs.
@@ -22,6 +24,7 @@ import { hostname } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env } from "../src/config/env.js";
+import { libraryEntries } from "../config-library/library.js";
 import { isFirstMeasurePostgresEnabled } from "../src/database/postgres.js";
 import { mutatePlatformConfiguration, readPlatformConfiguration } from "../platform/storage.js";
 import { sandboxStore, type JsonObject } from "../signup-sandbox/storage.js";
@@ -131,6 +134,27 @@ export function generatorVersion() {
   return version;
 }
 
+/**
+ * The configuration library kinds a new company is made from: the signup workflow (its switches and settings), the
+ * capability and switch defaults, the Suite presets and the templates a company is given. An edit to any of them
+ * rebuilds the master, so a switch turned on for the MVP is on in the next copy, not the day after. Kinds read live
+ * (guided experiences, terminology, measurement definitions, prices) are left out: a master copied before an edit to
+ * them already shows it.
+ */
+const SHAPING_KINDS = ["sandbox_configuration", "capability_defaults", "capability_preset", "capability_signup_preset", "app_flag_defaults",
+  "signup_suite_preset", "automation_rule_default", "document_template", "document_theme", "document_workflow", "scope_template",
+  "pricebook_setup", "pricebook_template", "material_library", "form_template", "flow_template", "flow_launch_default",
+  "project_overview_layout", "slot_defaults", "list_action", "feed_view_preset"];
+/** A fingerprint of the configuration in SHAPING_KINDS as it stands now. */
+export function configVersion() {
+  const hash = createHash("sha256");
+  for (const kind of SHAPING_KINDS) for (const entry of [...libraryEntries(kind)].sort((a, b) => a.id.localeCompare(b.id))) hash.update(`${kind}/${entry.id}:${entry.sha256}
+`);
+  return hash.digest("hex").slice(0, 8);
+}
+/** What a master was built from: the generator's code and the configuration. A master of another version is rebuilt. */
+export function masterVersion() { return `${generatorVersion()}.${configVersion()}`; }
+
 /** The most recent overnight rebuild time (03:00 in the company's zone) at or before now. */
 export function lastRebuildTime(now = Date.now()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: REBUILD_ZONE, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(now)).map((part) => [part.type, part.value]));
@@ -190,14 +214,15 @@ export async function readyMaster(plan: JsonObject, masters?: MasterView[]) {
 }
 
 function pickReady(masters: MasterView[]) {
+  const current = masterVersion();
   return masters.filter((entry) => entry.state === "ready")
-    .sort((a, b) => Number(b.version === generatorVersion()) - Number(a.version === generatorVersion()) || Date.parse(b.built_at) - Date.parse(a.built_at))[0] || null;
+    .sort((a, b) => Number(b.version === current) - Number(a.version === current) || Date.parse(b.built_at) - Date.parse(a.built_at))[0] || null;
 }
 
 /** The masters as the Suite shows them, per target: the one copied now, the one building, and why nothing builds. */
 export async function masterSummary() {
   const [{ doc, masters }, targets] = await Promise.all([masterStatus(), masterTargets().catch(() => [] as MasterTarget[])]);
-  const current = generatorVersion();
+  const current = masterVersion();
   return {
     enabled: !env.isProduction, copies: copySupported(), version: current, rebuild_after: new Date(lastRebuildTime()).toISOString(),
     last_sweep: doc.last_sweep || null,
@@ -310,7 +335,7 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
   if (waiting) return result.resumed?.includes(waiting.id) ? result : { ...result, stopped: waiting.id };
   const due = targets.find((target) => {
     const newest = live.filter((item) => item.key === target.key && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at))[0];
-    return options.force || !newest || newest.version !== generatorVersion() || Date.parse(newest.built_at) < lastRebuildTime();
+    return options.force || !newest || newest.version !== masterVersion() || Date.parse(newest.built_at) < lastRebuildTime();
   });
   if (!due) return { ...result, fresh: true };
   // The automatic sweep builds one at a time; Rebuild is a person choosing to build now, beside a launch that is building.
@@ -323,7 +348,7 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
     return String(launched.testOrg.id);
   });
   const id = await build(due);
-  await mutate((doc) => { doc.masters[id] = { key: due.key, target: due.id, version: generatorVersion(), created_at: new Date().toISOString() }; });
+  await mutate((doc) => { doc.masters[id] = { key: due.key, target: due.id, version: masterVersion(), created_at: new Date().toISOString() }; });
   return { ...result, started: id };
 }
 

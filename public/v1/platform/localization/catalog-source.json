@@ -1,4 +1,15 @@
 {
+  "assignee-tracking": {
+    "at_sharing": "Location is shared while you're clocked in",
+    "at_sharing_short": "Location shared",
+    "at_fix_short": "Location needs attention",
+    "at_fix_services": "Location services are off. Tap to turn them on.",
+    "at_fix_foreground": "FirstMate is not allowed to use your location. Tap to allow it.",
+    "at_fix_background": "Location stops when the app is closed. Tap and choose \"Allow all the time\".",
+    "at_fix_notifications": "Notifications are off, so the location notice cannot show. Tap to allow them.",
+    "at_fix_battery": "Battery saving may pause your location. Tap to let FirstMate run.",
+    "at_sign_in": "Sign in again so your location can be sent."
+  },
   "billing": {
     "m_1a12a0453685f9": "Add Credit",
     "m_3e58777454c792": " First report checkout",
@@ -4870,7 +4881,44 @@
     "m_6c304f124c6ef5": "Record payment",
     "m_2440c46d7ac5f3": "PDF",
     "m_ce16922c5208b8": "Void",
-    "m_27136d1254783a": "Open project"
+    "m_27136d1254783a": "Open project",
+    "m_2616a8eb59be62": "Try again shortly.",
+    "m_e14b87f6628bd9": "Batch invoice",
+    "m_f3d6c80586fb77": "{min} – {max}",
+    "m_f19263dfa958cf": "{min} or more",
+    "m_ecaa247bc1da04": "Up to {max}",
+    "m_40b3ea34b6bca7": "Invoice {name}",
+    "m_d6a7bdb7210f91": "+{count}",
+    "m_73a6c184ac8cef": "Due {date}",
+    "m_e572982ff8aac3": "{count, plural, one {# day late} other {# days late}}",
+    "m_4d86c37b316a24": "{count, plural, one {# invoice} other {# invoices}}",
+    "m_4ed6b0f736971a": "{count} of {total} selected",
+    "m_0b9b4c9163fe0f": "{count, plural, one {# checked row is hidden by filters} other {# checked rows are hidden by filters}}",
+    "m_d4def22819afc4": "{count, plural, =0 {Review} one {Review # invoice} other {Review # invoices}}",
+    "m_f0cee77d806777": "{count, plural, one {Due # day after issue} other {Due # days after issue}}",
+    "m_dbb33abf086800": "{amount} invoiced",
+    "m_3540b065e956d7": "{count, plural, one {# needs attention} other {# need attention}}",
+    "m_83e229ea69f9ed": "{count, plural, one {Skip it} other {Skip these #}}",
+    "m_2dab6d5d5e5f84": "Already invoiced today ({number})",
+    "m_6ef3f50dd852e4": "Ready · {count}",
+    "m_fe26219b2292f8": "Emails {email}",
+    "m_7afd08f0480ba7": "{count, plural, one {Send # invoice · {amount}} other {Send # invoices · {amount}}}",
+    "m_29608519896974": "{count, plural, one {Create # invoice · {amount}} other {Create # invoices · {amount}}}",
+    "m_282a447c325317": "{count, plural, one {Fix or skip the row above to send} other {Fix or skip the # rows above to send}}",
+    "m_a50a8eecb4f126": "Sending {done} of {total}…",
+    "m_d069ee242ebaea": "{count, plural, one {# invoice sent} other {# invoices sent}}",
+    "m_12f3a4cfd35b38": "{count, plural, one {# invoice created} other {# invoices created}}",
+    "m_938634ab28a1c2": "{ok} done · {failed} didn’t go out",
+    "m_2db08f8bdaafbc": "{count, plural, one {The invoice didn’t go out} other {None of the # invoices went out}}",
+    "m_fbc96880ed66bc": "Stopped · {ok} done, {left} not sent",
+    "m_295a8a4b90a658": "Emailed to {email}",
+    "m_350f6af870535f": "Already emailed to {email}",
+    "m_f42eb5d32caa43": "{count, plural, one {Retry #} other {Retry #}}",
+    "m_6bc494c0873f31": "{count, plural, one {# invoice} other {# invoices}} · {amount}",
+    "m_b16bfc0460b797": "{count} emailed",
+    "m_0cf97b79fe93ff": "by {name}",
+    "m_482f64a1a3ed5e": "{count} projects are ready to bill · {amount}",
+    "m_b64c93956d43c8": "{count} invoices · {amount}"
   },
   "materials": {
     "m_c44abe253b114a": "Shingles",
@@ -7153,7 +7201,305 @@
     "m_5edac2f8933450": "QuickBooks Payroll: employees",
     "m_f59ae134c0d8dd": "One row per employee and pay item.",
     "m_9ff2e21dcaf60e": "QuickBooks: contractor bills",
-    "m_3914b677cfab36": "Contractors as bills to vendors."
+    "m_3914b677cfab36": "Contractors as bills to vendors.",
+    "journey_perm_ok": "Tracking",
+    "journey_perm_ok_why": "Location is shared in the background while clocked in.",
+    "journey_perm_no_app": "No app",
+    "journey_perm_no_app_why": "They have not installed the FirstMate app on a phone, so there is no track. Clocking in from a browser or tablet records no location.",
+    "journey_perm_never": "Location never allowed",
+    "journey_perm_never_short": "Not allowed",
+    "journey_perm_never_why": "The app asked for their location and they have not allowed it, so nothing was recorded.",
+    "journey_perm_foreground": "Only while the app is open",
+    "journey_perm_foreground_short": "App open only",
+    "journey_perm_foreground_why": "Background location is denied, so the track stops whenever the app is closed or the phone is locked. Ask them to allow location \"All the time\".",
+    "journey_perm_denied": "Location turned off",
+    "journey_perm_denied_short": "Turned off",
+    "journey_perm_denied_why": "They turned off location for the app in their phone settings.",
+    "journey_perm_services": "Location services off",
+    "journey_perm_services_short": "Location off",
+    "journey_perm_services_why": "Location services were switched off on the phone, for every app.",
+    "journey_perm_tracking_off": "Tracking off",
+    "journey_perm_tracking_off_why": "Tracking was switched off on their phone, so nothing was recorded.",
+    "journey_perm_not_included": "Not included",
+    "journey_perm_not_included_why": "They are not included in location tracking.",
+    "journey_ev_clock_in": "Clocked in",
+    "journey_ev_clock_out": "Clocked out",
+    "journey_ev_break_start": "Started a break",
+    "journey_ev_break_end": "Ended a break",
+    "journey_ev_visit_start": "Arrived",
+    "journey_ev_visit_stop": "Left",
+    "journey_ev_note": "Note",
+    "journey_ev_photo": "Photos",
+    "journey_ev_checklist": "Checklist done",
+    "journey_ev_task": "Task done",
+    "journey_ev_receipt": "Receipt",
+    "journey_ev_payment": "Payment",
+    "journey_ev_permission": "Location permission changed",
+    "journey_located_device_acc": {
+      "message": "From the phone at that moment (within {m})",
+      "format": "icu"
+    },
+    "journey_located_device": "From the phone at that moment",
+    "journey_located_breadcrumb_acc": {
+      "message": "The nearest reading on their track (within {m})",
+      "format": "icu"
+    },
+    "journey_located_breadcrumb": "The nearest reading on their track",
+    "journey_located_project": "The project’s address: the phone gave no location",
+    "journey_located_none": "No location",
+    "journey_dur_min": {
+      "message": "{m} min",
+      "format": "icu"
+    },
+    "journey_dur_h_m": {
+      "message": "{h} h {m} m",
+      "format": "icu"
+    },
+    "journey_dur_h": {
+      "message": "{h} h",
+      "format": "icu"
+    },
+    "journey_dist_ft": {
+      "message": "{n} ft",
+      "format": "icu"
+    },
+    "journey_dist_mi": {
+      "message": "{n} mi",
+      "format": "icu"
+    },
+    "journey_dist_m": {
+      "message": "{n} m",
+      "format": "icu"
+    },
+    "journey_dist_km": {
+      "message": "{n} km",
+      "format": "icu"
+    },
+    "journey_tl_clock_in_at": {
+      "message": "Clocked in at {place}",
+      "format": "icu"
+    },
+    "journey_tl_clock_in": "Clocked in",
+    "journey_tl_break": "Break",
+    "journey_tl_clock_out_at": {
+      "message": "Clocked out at {place}",
+      "format": "icu"
+    },
+    "journey_tl_clock_out": "Clocked out",
+    "journey_tl_gap": {
+      "message": "No location for {d}",
+      "format": "icu"
+    },
+    "journey_tl_gap_why": "Phone off, no signal or the app was closed",
+    "journey_tl_walk_to": {
+      "message": "Walked {d} to {place}",
+      "format": "icu"
+    },
+    "journey_tl_walk": {
+      "message": "Walked {d}",
+      "format": "icu"
+    },
+    "journey_tl_drive_to": {
+      "message": "Drove {d} to {place}",
+      "format": "icu"
+    },
+    "journey_tl_drive": {
+      "message": "Drove {d}",
+      "format": "icu"
+    },
+    "journey_tl_straight": "Few readings: drawn as a straight line",
+    "journey_tl_on_site": {
+      "message": "On site at {place}",
+      "format": "icu"
+    },
+    "journey_tl_at_base": {
+      "message": "At {place}",
+      "format": "icu"
+    },
+    "journey_home_base": "the shop",
+    "journey_tl_stop_at": {
+      "message": "Stop at {place}",
+      "format": "icu"
+    },
+    "journey_tl_stop": "Stopped",
+    "journey_open_project": "Open project",
+    "journey_tl_receipt": {
+      "message": "Bought materials at {vendor}, {time}, {total}",
+      "format": "icu"
+    },
+    "journey_supplier": "a supplier",
+    "journey_open_receipt": "Receipt",
+    "journey_open": "Open",
+    "journey_timeline": "Timeline",
+    "journey_toggle_sheet": "Show or hide the timeline",
+    "journey_group": "Group",
+    "journey_groups": "Groups",
+    "journey_load_failed": "The day could not be loaded.",
+    "journey_prev_day": "Previous day",
+    "journey_day": "Day",
+    "journey_next_day": "Next day",
+    "journey_all_people": "Everyone",
+    "journey_all_groups": {
+      "message": "All {groups}",
+      "format": "icu"
+    },
+    "journey_all_branches": "All branches",
+    "journey_all_projects": "All projects",
+    "journey_clear": "Clear",
+    "journey_retry": "Try again",
+    "journey_loading": "Loading the day…",
+    "journey_disabled": "Location tracking is off",
+    "journey_disabled_text": "Your organization has not switched on location tracking for people on the clock. An administrator can turn it on in Settings.",
+    "journey_nobody": {
+      "message": "Nobody clocked in on {date}",
+      "format": "icu"
+    },
+    "journey_nobody_text": "Pick another day.",
+    "journey_no_match": "Nobody matches these filters",
+    "journey_no_tracks": {
+      "message": "No tracks on {date}",
+      "format": "icu"
+    },
+    "journey_no_tracks_text": "Nobody shown was tracked: the timeline says why for each person.",
+    "journey_map_failed": "The map could not be loaded.",
+    "journey_map_failed_text": "The timeline still shows the day.",
+    "journey_legend": "Legend",
+    "journey_change_color": {
+      "message": "Change the {group} color",
+      "format": "icu"
+    },
+    "journey_color_of": {
+      "message": "Color of {name}",
+      "format": "icu"
+    },
+    "journey_no_group": {
+      "message": "No {group}",
+      "format": "icu"
+    },
+    "journey_lines": "Lines",
+    "journey_line_solid_roads": "Route from the phone’s readings, along roads",
+    "journey_line_solid": "Route from the phone’s readings",
+    "journey_line_dashed": "Few readings: joined with a straight line",
+    "journey_line_dotted": "No location: phone off, no signal or permission",
+    "journey_people_one": "1 person",
+    "journey_people_count": {
+      "message": "{n} people",
+      "format": "icu"
+    },
+    "journey_now": "now",
+    "journey_moving": {
+      "message": "{d} moving",
+      "format": "icu"
+    },
+    "journey_no_shift": "No shift on this day.",
+    "journey_replay": "Replay the day",
+    "journey_whole_day": "Whole day",
+    "journey_pause": "Pause",
+    "journey_play": "Replay the day",
+    "journey_all_day": "All day",
+    "journey_stack_people": {
+      "message": "{n} people here",
+      "format": "icu"
+    },
+    "journey_stack_items": {
+      "message": "{n} here",
+      "format": "icu"
+    },
+    "journey_close": "Close",
+    "journey_stop": "Stop",
+    "journey_gap_label": {
+      "message": "No location {d}",
+      "format": "icu"
+    },
+    "journey_who_lost": {
+      "message": "{name}: last seen {time}",
+      "format": "icu"
+    },
+    "journey_not_seen": "Not seen here",
+    "journey_geofence": {
+      "message": "Arrival circle {m}",
+      "format": "icu"
+    },
+    "journey_happened_here": "Here today",
+    "journey_who_still": {
+      "message": "Stopped since {time}",
+      "format": "icu"
+    },
+    "journey_who_moving": {
+      "message": "Moving at {time}",
+      "format": "icu"
+    },
+    "journey_method_straight": "Few readings here, so this is a straight line between them, not the road taken.",
+    "journey_method_roads": "Readings matched to the roads.",
+    "journey_method_smoothed": "Readings smoothed into a path.",
+    "journey_walked": "Walked",
+    "journey_drove": "Drove",
+    "journey_color_failed": "The color was not saved",
+    "journey_show_as": "Show as",
+    "journey_list": "List",
+    "journey_map": "Map",
+    "journey_route_of": "Where they went",
+    "journey_route_tip": "Map of where they went on this shift.",
+    "journey_located_offset": {
+      "message": "{d} from that moment",
+      "format": "icu"
+    },
+    "journey_receipt_time_uploaded": "Time it was uploaded: no time printed on the receipt",
+    "journey_receipt_time_printed": "Time printed on the receipt",
+    "journey_settings": "Tracking settings",
+    "journey_roads_on": "Lines of closed shifts follow the roads.",
+    "journey_roads_later": "Lines follow the roads once a shift is closed.",
+    "journey_roads_off": "Lines are not matched to roads: road matching is unavailable.",
+    "journey_dropped_accuracy": {
+      "message": "{n} too inaccurate",
+      "format": "icu"
+    },
+    "journey_dropped_speed": {
+      "message": "{n} impossible jumps",
+      "format": "icu"
+    },
+    "journey_dropped": {
+      "message": "Readings left out: {list}",
+      "format": "icu"
+    },
+    "journey_unit_ft": "feet",
+    "journey_unit_m": "meters",
+    "journey_settings_failed": "The settings could not be loaded.",
+    "journey_loading_settings": "Loading…",
+    "journey_set_retention": "Keep location history (days)",
+    "journey_set_retention_hint": "Older readings are deleted every night.",
+    "journey_set_geofence": {
+      "message": "Arrival circle around a project ({unit})",
+      "format": "icu"
+    },
+    "journey_set_geofence_hint": "Inside it, someone counts as at the project.",
+    "journey_set_breaks": "Record location during breaks",
+    "journey_set_excluded": "Never record",
+    "journey_set_excluded_more": {
+      "message": "And {n} more not on this day.",
+      "format": "icu"
+    },
+    "journey_set_excluded_hint": "Their phone records nothing, even while they are clocked in.",
+    "journey_set_phone": "How often the phone reads its location",
+    "journey_set_moving": "Moving: every (seconds)",
+    "journey_set_still": "Still: every (seconds)",
+    "journey_set_distance": {
+      "message": "Or after moving ({unit})",
+      "format": "icu"
+    },
+    "journey_set_accuracy": {
+      "message": "Ignore readings worse than ({unit})",
+      "format": "icu"
+    },
+    "journey_set_phone_hint": "More often is more exact and uses more battery.",
+    "journey_cancel": "Cancel",
+    "journey_saving": "Saving…",
+    "journey_save": "Save",
+    "journey_set_invalid": {
+      "message": "{field}: enter a number from {min} to {max}.",
+      "format": "icu"
+    },
+    "journey_settings_save_failed": "The settings were not saved."
   },
   "photos": {
     "m_fc54001a0cc000": "Receipts",
@@ -22347,7 +22693,12 @@
     "suite_copy_not_running": "This copy is not running.",
     "suite_copy_not_stopped": "Only a stopped copy is resumed.",
     "stats_order_by_invalid": "order_by orders groups: give group_by and no time bucket.",
-    "stats_rollup_invalid": "rollup is avg, sum, min, max, median or count."
+    "stats_rollup_invalid": "rollup is avg, sum, min, max, median or count.",
+    "batch_invoice_mismatch": "This batch invoice belongs to another project.",
+    "batch_invoice_void": "This batch's invoice for the project was voided. Start a new batch to bill it again.",
+    "tracking_access": "Payroll management access is required.",
+    "color_invalid": "Choose a colour as #rrggbb.",
+    "tracking_app_unavailable": "Timesheets is not on for this organization."
   },
   "notifications": {
     "document_greeting": {
@@ -24450,6 +24801,252 @@
       "format": "icu"
     },
     "m_6e4c87d6b652fd": "Esc"
+  },
+  "invoices-batch": {
+    "title": "Batch invoice",
+    "step_choose": "Choose",
+    "step_review": "Review",
+    "step_send": "Send",
+    "close": "Close",
+    "past_batches": "Past batches",
+    "loading": "Finding what is ready to bill…",
+    "load_failed": "What is ready to bill could not load.",
+    "try_again": "Try again",
+    "empty_title": "Nothing to invoice",
+    "empty_body": "Every payment from a signed payment schedule already has an invoice.",
+    "search": "Search customers, projects, addresses",
+    "filter_all": "All",
+    "filter_due": "Due now",
+    "filter_overdue": "Overdue",
+    "filter_later": "Not due yet",
+    "filter_branch": "Branch",
+    "filter_branch_all": "All branches",
+    "filter_stage": "Stage",
+    "filter_stage_all": "All stages",
+    "filter_amount": "Amount",
+    "filter_amount_min": "At least",
+    "filter_amount_max": "At most",
+    "filter_amount_clear": "Clear",
+    "filter_amount_range": {
+      "message": "{min} – {max}",
+      "format": "icu"
+    },
+    "filter_amount_from": {
+      "message": "{min} or more",
+      "format": "icu"
+    },
+    "filter_amount_to": {
+      "message": "Up to {max}",
+      "format": "icu"
+    },
+    "filters_clear": "Clear filters",
+    "col_customer": "Customer · project",
+    "col_due": "What’s due",
+    "col_when": "Due",
+    "col_amount": "Amount",
+    "col_send": "Email",
+    "select_all": "Select every row shown",
+    "select_row": {
+      "message": "Invoice {name}",
+      "format": "icu"
+    },
+    "open_row": "Choose payments and sending",
+    "more_payments": {
+      "message": "+{count}",
+      "format": "icu"
+    },
+    "nothing_chosen": "No payments chosen",
+    "due_on": {
+      "message": "Due {date}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# day late} other {# days late}}",
+      "format": "icu"
+    },
+    "due_today": "Due today",
+    "not_due": "Later",
+    "no_date": "On a milestone",
+    "email_off": "Not emailed",
+    "no_email": "No email",
+    "invoiced_today": "Invoiced today",
+    "status_due": "Due",
+    "status_overdue": "Overdue",
+    "status_partially_paid": "Partly paid",
+    "status_scheduled": "Scheduled",
+    "detail_payments": "Payments to bill",
+    "detail_send": "Sending",
+    "detail_email": "Email this invoice",
+    "detail_to": "To",
+    "detail_portal": "Include the customer portal link to pay",
+    "detail_message": "Message",
+    "detail_message_same": "Same as the rest of the batch",
+    "detail_message_own": "Write one for this customer",
+    "detail_message_placeholder": "Only this customer gets this message.",
+    "no_rows_shown": "No rows match these filters.",
+    "selected": {
+      "message": "{count, plural, one {# invoice} other {# invoices}}",
+      "format": "icu"
+    },
+    "selected_of": {
+      "message": "{count} of {total} selected",
+      "format": "icu"
+    },
+    "hidden_selected": {
+      "message": "{count, plural, one {# checked row is hidden by filters} other {# checked rows are hidden by filters}}",
+      "format": "icu"
+    },
+    "review_button": {
+      "message": "{count, plural, =0 {Review} one {Review # invoice} other {Review # invoices}}",
+      "format": "icu"
+    },
+    "back": "Back",
+    "total_invoices": "Invoices",
+    "total_amount": "Total",
+    "total_emailed": "Emailed",
+    "total_attention": "Need attention",
+    "terms_receipt": "Due on receipt",
+    "terms_days": {
+      "message": "{count, plural, one {Due # day after issue} other {Due # days after issue}}",
+      "format": "icu"
+    },
+    "no_online_title": "Customers can’t pay online yet",
+    "no_online_body": "These invoices go out without a Pay button. Set up payments to add one.",
+    "set_up_payments": "Set up payments",
+    "message_label": "Message to every customer",
+    "message_hint": "Added to each invoice email, above the invoice. A customer with their own message gets that instead.",
+    "message_default": "Leave empty to say: Your invoice [number] for [amount] is attached.",
+    "sent_total": {
+      "message": "{amount} invoiced",
+      "format": "icu"
+    },
+    "retry_hint": "Retry sends only the rows that didn’t go out. Nothing is billed or emailed twice.",
+    "portal_all": "Include the customer portal link to pay",
+    "attention_title": {
+      "message": "{count, plural, one {# needs attention} other {# need attention}}",
+      "format": "icu"
+    },
+    "skip_all": {
+      "message": "{count, plural, one {Skip it} other {Skip these #}}",
+      "format": "icu"
+    },
+    "problem_no_email": "No email address",
+    "problem_bad_email": "That email address doesn’t look right",
+    "problem_nothing": "No payments chosen",
+    "problem_today": {
+      "message": "Already invoiced today ({number})",
+      "format": "icu"
+    },
+    "fix_email_placeholder": "customer@email.com",
+    "fix_email_save": "Use this address",
+    "fix_no_email": "Create without emailing",
+    "fix_choose": "Choose payments",
+    "fix_keep": "Invoice anyway",
+    "fix_skip": "Skip",
+    "ready_title": {
+      "message": "Ready · {count}",
+      "format": "icu"
+    },
+    "will_email": {
+      "message": "Emails {email}",
+      "format": "icu"
+    },
+    "will_create": "Created, not emailed",
+    "send_button": {
+      "message": "{count, plural, one {Send # invoice · {amount}} other {Send # invoices · {amount}}}",
+      "format": "icu"
+    },
+    "create_button": {
+      "message": "{count, plural, one {Create # invoice · {amount}} other {Create # invoices · {amount}}}",
+      "format": "icu"
+    },
+    "fix_first": {
+      "message": "{count, plural, one {Fix or skip the row above to send} other {Fix or skip the # rows above to send}}",
+      "format": "icu"
+    },
+    "nothing_to_send": "Nothing to send: every row was skipped.",
+    "sending": {
+      "message": "Sending {done} of {total}…",
+      "format": "icu"
+    },
+    "sent_all": {
+      "message": "{count, plural, one {# invoice sent} other {# invoices sent}}",
+      "format": "icu"
+    },
+    "sent_all_created": {
+      "message": "{count, plural, one {# invoice created} other {# invoices created}}",
+      "format": "icu"
+    },
+    "sent_some": {
+      "message": "{ok} done · {failed} didn’t go out",
+      "format": "icu"
+    },
+    "sent_none": {
+      "message": "{count, plural, one {The invoice didn’t go out} other {None of the # invoices went out}}",
+      "format": "icu"
+    },
+    "stopped": {
+      "message": "Stopped · {ok} done, {left} not sent",
+      "format": "icu"
+    },
+    "stopped_hint": "Rows not sent are still in Needs invoicing.",
+    "row_queued": "Waiting",
+    "row_working": "Sending…",
+    "row_sent": {
+      "message": "Emailed to {email}",
+      "format": "icu"
+    },
+    "row_already": {
+      "message": "Already emailed to {email}",
+      "format": "icu"
+    },
+    "row_created": "Created, not emailed",
+    "row_partial": "Invoice made, email didn’t go",
+    "row_failed": "Didn’t go out",
+    "retry": {
+      "message": "{count, plural, one {Retry #} other {Retry #}}",
+      "format": "icu"
+    },
+    "see_invoices": "See these invoices",
+    "done": "Done",
+    "stop_title": "Stop sending?",
+    "stop_body": "Invoices already started will finish. The rest won’t be sent and stay in Needs invoicing.",
+    "stop_keep": "Keep sending",
+    "stop_confirm": "Stop",
+    "leave_title": "Leave this batch?",
+    "leave_body": "Nothing has been sent. Your choices will be lost.",
+    "leave_keep": "Stay",
+    "leave_confirm": "Leave",
+    "past_title": "Past batches",
+    "past_empty": "No batches yet. Batches you send show up here.",
+    "past_row": {
+      "message": "{count, plural, one {# invoice} other {# invoices}} · {amount}",
+      "format": "icu"
+    },
+    "past_emailed": {
+      "message": "{count} emailed",
+      "format": "icu"
+    },
+    "past_by": {
+      "message": "by {name}",
+      "format": "icu"
+    },
+    "error_generic": "Something went wrong. Try again.",
+    "error_offline": "No connection. Try again when you are back online.",
+    "keys_hint": "↑↓ move · Space check · → open · Ctrl+Enter next",
+    "header_button": "Batch invoice",
+    "needs_title": {
+      "message": "{count} projects are ready to bill · {amount}",
+      "format": "icu"
+    },
+    "needs_body": "Check the ones to invoice, review, and send them in one go.",
+    "needs_button": "Invoice them together",
+    "list_batch": "Batch",
+    "list_batch_count": {
+      "message": "{count} invoices · {amount}",
+      "format": "icu"
+    },
+    "list_batch_clear": "Show all invoices"
   },
   "project-overview": {
     "m_48e068bcfcdee1": "&nbsp;"

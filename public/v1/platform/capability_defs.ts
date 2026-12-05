@@ -598,6 +598,26 @@ const definitions: CapabilityDefinition[] = [
     runtime_app_id: "payroll"
   },
   {
+    // docs/architecture/timesheets.md: the time clock's shifts, their approval and, with Pay for hours, what approved
+    // hours are worth. Inside Payroll its Timesheets view is the same screen; with this on too, Timesheets is its own app.
+    key: "apps.timesheets",
+    kind: "app",
+    icon: "fa-business-time",
+    category: "Field & Workforce",
+    label: "Timesheets",
+    description: "Hours clocked from Today: see them, fix them and approve them.",
+    catalog_stub: "Approve clocked hours.",
+    requires: ["crew.time_clock"],
+    runtime_app_id: "timesheets"
+  },
+  {
+    key: "timesheets.hours_pay",
+    kind: "feature",
+    parent: "apps.timesheets",
+    label: "Pay for Hours",
+    description: "What each person's approved hours are worth from their pay rules, and marking it paid. Payroll's pay runs pay it instead when Payroll is on."
+  },
+  {
     key: "apps.crew",
     kind: "app",
     icon: "fa-helmet-safety",
@@ -873,11 +893,33 @@ const definitions: CapabilityDefinition[] = [
     description: "Crew members can view their own payout history.",
   },
   {
+    key: "payroll.commissions",
+    kind: "feature",
+    parent: "apps.payroll",
+    label: "Commission Pay",
+    description: "Commission is a kind of pay Payroll offers: in pay rules, schedules, exports and payments made outside a pay run. Off hides the choice; rules already paying commission keep paying."
+  },
+  {
+    key: "payroll.piece_rate",
+    kind: "feature",
+    parent: "apps.payroll",
+    label: "Piece-rate Pay",
+    description: "Piece rate is a kind of pay Payroll offers: in pay rules, schedules, exports and payments made outside a pay run. Off hides the choice; rules already paying piece rate keep paying."
+  },
+  {
     key: "crew.time_clock",
     kind: "feature",
     parent: "apps.crew",
     label: "Time Clock",
     description: "Field clock in/out, for everyone given the time clock permission.",
+  },
+  {
+    key: "crew.location_tracking",
+    kind: "feature",
+    parent: "apps.crew",
+    requires: ["crew.time_clock"],
+    label: "Location Tracking",
+    description: "While someone is clocked in, the FirstMate phone app records where they go; Timesheets shows each day as a journey on a map.",
   },
   {
     key: "crew.receipts",
