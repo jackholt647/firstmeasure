@@ -75,7 +75,8 @@ test("the demo time clock is written through the clock writers at its own times,
   const { authContext: ctx } = await signup.createTestInstance("swf_instant_full_org");
   const ORG = ctx.orgId;
   try {
-    await saveCapabilityValues(ORG, { "apps.crew": true, "crew.time_clock": true, "apps.payroll": true });
+    // Timesheets without Payroll, as the demo company runs: the clock, the Timesheets app and its pay for hours.
+    await saveCapabilityValues(ORG, { "apps.crew": true, "crew.time_clock": true, "apps.payroll": false, "apps.timesheets": true, "timesheets.hours_pay": true });
     for (const [id] of [["u_morgan"], ...PEOPLE]) await core.upsertDocument(ORG, "users", { id, data: { name: id, status: "active", worker_classification: "employee" } });
     const plans = planDemoHistory({ now: NOW, addresses });
     // The jobs the groups worked on over the last month, as the history writes them (with their map point).
@@ -108,7 +109,8 @@ test("the demo time clock is written through the clock writers at its own times,
     const rejected = shifts.find((s) => s.approval_status === "rejected");
     assert.equal(rejected.rejected_by_user_id, "u_morgan");
     assert.match(rejected.manager_note, /clock-out/i);
-    assert.ok(shifts.filter((s) => s.status === "closed").every((s) => s.break_seconds >= 20 * 60 && s.worked_seconds > 6 * 3600), "a lunch break, and a working day");
+    // A planned 20-minute lunch can read 1,199 s: the writers keep punches a millisecond apart.
+    assert.ok(shifts.filter((s) => s.status === "closed").every((s) => s.break_seconds >= 20 * 60 - 1 && s.worked_seconds > 6 * 3600), "a lunch break, and a working day");
 
     // The published time clock flags the far clock-in.
     const { timeClockExports } = await import("../payroll/time-clock-sources.js");
