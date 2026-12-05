@@ -118,7 +118,8 @@ The map viewer is `public/libraries/apps/payroll/journey-map.js`; `journey-map-t
 each shift for managers while the switch is on (the view's `available`; it calls the hook's `refresh()` when capabilities
 load). A shift's button opens the Map on that shift (`showView('map', { shiftId })`). That file loads at start (Payroll
 draws Timesheets from a start file, so no bundle is loaded when it opens); the viewer waits and is loaded with
-`FirstMateEmbeddableApps.need('FirstMateJourneyMap')` when a map opens ([lazy apps](lazy-apps.md)).
+`FirstMateEmbeddableApps.need('FirstMateJourneyMap')` when a map opens ([lazy apps](lazy-apps.md)). A day with nothing to draw opens on the
+day's `area`, the median of the organization's located projects (`workArea`), not the whole map.
 
 The same day is published as data `assignee-tracking.day` (`publication.ts`), so pay rules, stats and agents can read
 time on site or miles between projects.

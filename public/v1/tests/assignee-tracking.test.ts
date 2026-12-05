@@ -363,3 +363,11 @@ test("the seeded day shows two coloured groups, a peel-off with a receipt stop, 
   const { writeFileSync } = await import("node:fs");
   if (process.env.TRACKING_FIXTURE_OUT) writeFileSync(process.env.TRACKING_FIXTURE_OUT, JSON.stringify(day, null, 2));
 });
+
+test("an empty day opens on where the organization works: the middle of its located projects", async () => {
+  const { workArea } = await import("../assignee-tracking/service.js");
+  assert.equal(workArea([]), null);
+  assert.equal(workArea([{ lat: null, lng: null }, { lat: 0, lng: 0 }]), null, "no location, or the 0,0 placeholder");
+  // Three jobs around Cincinnati and one in Florida: the map stays in Cincinnati.
+  assert.deepEqual(workArea([{ lat: 39.1, lng: -84.5 }, { lat: 39.2, lng: -84.6 }, { lat: 39.15, lng: -84.4 }, { lat: 27.9, lng: -82.4 }, { lat: null, lng: null }]), { lat: 39.125, lng: -84.45 });
+});
