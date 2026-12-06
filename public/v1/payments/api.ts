@@ -391,8 +391,9 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       owner: asObject(result.receipt.owner),
       media_id: cleanText(asObject(result.receipt.file).media_id)
     }, ctx);
+    const details = await reimbursementWithUpload(orgId, result.receipt as JsonObject, upload.reimbursement, ctx);
     reply.code(result.created ? 201 : 200);
-    return { ok: true, ...result };
+    return { ok: true, ...result, ...details };
   });
 
   app.get("/organizations/:orgId/reimbursements", async (request) => {
@@ -1827,6 +1828,30 @@ function dataUrlBytes(value: unknown) {
   return bytes;
 }
 
+/**
+ * The details a receipt was sent with (the crew Receipts tab when it cannot wait for a connection: queued offline,
+ * docs/architecture/offline.md "Receipt photos"): how it was paid, its project and note become its reimbursement
+ * request once the receipt is read. Only when it has none yet, so the same upload sent again (a replay, a retry)
+ * asks once. A request the receipt cannot take (a personal receipt whose total could not be read) does not undo the
+ * upload: the answer says why and the office settles it.
+ */
+async function reimbursementWithUpload(orgId: string, receipt: JsonObject, value: unknown, ctx: PlatformAuthContext): Promise<JsonObject> {
+  const details = asObject(value);
+  const fundingSource = cleanText(details.funding_source);
+  if (!fundingSource || !cleanText(receipt.id) || cleanText(asObject(receipt.reimbursement_request).id)) return {};
+  try {
+    const submitted = await submitReimbursementRequest(orgId, cleanText(receipt.id), {
+      funding_source: fundingSource,
+      project_id: cleanText(details.project_id),
+      note: cleanText(details.note)
+    }, ctx);
+    return { receipt: submitted.receipt, reimbursement_request: submitted.reimbursement_request };
+  } catch (error) {
+    if (!(error instanceof PlatformError)) throw error;
+    return { reimbursement_error: { code: error.code, message: error.message } };
+  }
+}
+
 async function parseReceiptUploadRequest(requestValue: unknown): Promise<ReceiptUploadInput> {
   const request = requestValue as {
     headers?: Record<string, unknown>;
@@ -1884,7 +1909,8 @@ async function parseReceiptUploadRequest(requestValue: unknown): Promise<Receipt
         id: cleanText(fields.owner_id || asObject(tryParseJson(fields.owner, {})).id)
       },
       associations: Array.isArray(tryParseJson(fields.associations, [])) ? tryParseJson(fields.associations, []) as JsonObject[] : [],
-      metadata
+      metadata,
+      reimbursement: fields.reimbursement === undefined ? null : asObject(tryParseJson(fields.reimbursement, {}))
     };
   }
   const body = jsonReceiptUploadSchema.parse(request.body ?? {});

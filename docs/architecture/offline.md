@@ -302,8 +302,9 @@ answered from its own saved copy when the server cannot be reached
 
 Every same-origin `GET` under `/v1/` that answers JSON is saved, unless a
 contract's deny list names it (`FMOffline.contracts.deny`: auth, the realtime
-stream and poll, payments checkout and processor data, session replay,
-assistant streams). A read made with `POST` is saved only when a contract
+stream and poll, everything under `/v1/payments`, session replay, assistant
+streams). The one exception to a deny is a crew member's receipt upload, a
+write (see [Receipt photos](#receipt-photos)); no payments read is saved. A read made with `POST` is saved only when a contract
 declares it (`reads`: `portal-action` read actions, the FirstMeasure order
 list, publication `data/read`, `data/list`, `widgets/resolve`, assignable
 subjects, feed sources, a project's requirements, a document's resolve),
@@ -431,6 +432,7 @@ A contract file registers what an app can do offline:
 FMOffline.contracts.add({
   id: 'project.notes',
   deny: [],                                   // routes the worker never saves, answers or queues
+  allow: [],                                  // exceptions to a deny: one method and one route each (core.js only)
   boot: [],                                   // GET patterns of boot reads, never evicted
   reads: [ /* POST reads: { id, match, when(ctx), key(ctx) } */ ],
   prefetch: [ /* (ctx:{org,project,user}) => urls, or { url, each(json, ctx) => urls } */ ],
@@ -544,7 +546,11 @@ async; they run in the worker, and in the top-level page when it replays.
 
 - **Patterns** are `[METHOD ]/path`: `:name` and `*` match one segment, `**`
   any number. A `deny` pattern without a method covers every method;
-  `FMOffline.contracts.deny(...patterns)` adds some outside a contract.
+  `FMOffline.contracts.deny(...patterns)` adds some outside a contract. An
+  `allow` pattern lifts a deny for exactly one method and route (no `*` or
+  `**`, a method required: `contracts.add` refuses anything wider). The only
+  one is the crew receipt upload in `contracts/core.js`, and
+  `tests/offline-contracts.test.ts` fails on any other.
 - The first write whose route and `when(ctx)` match is used, then the first
   read. An effect's `when(m, read)` gets the read's route parameters and
   `read = { method, path, url, query, body, key }`.
@@ -747,17 +753,47 @@ project Photos tab (`apps/photos/project.js`), the Feed (`apps/photos/feed.js`) 
     picture under one id, so a replay hours later would put the old picture over one chosen since, and there is
     no revision to tell which is newer. A contact's picture is not such a slot: each upload makes its own
     record and the contact names the one it shows, so it is queued;
-  - **receipts** (`/v1/payments/.../receipts`). Every route under `/v1/payments` is on the worker's deny list:
-    payments data is never kept on a device, so the lists that show a receipt (the money summary, the receipt
-    lists) are not saved either and a waiting receipt would have nowhere to be shown after a reload. The route
-    also reads the receipt on the server (its total, the expense summary it answers) and tells a retry by the
-    page's own `Idempotency-Key`, which is the one header the queue uses for its key. `payments-api.js` says
+  - **receipts other than the crew Receipts tab's** (a project's receipts, the office's Financials uploads, a
+    crew receipt sent without its details). Every route under `/v1/payments` is on the worker's deny list, and
+    only the crew tab's upload is an exception ([Receipt photos](#receipt-photos)). `payments-api.js` says
     "Payments and money figures need a connection. They are not kept on this device.";
   - **voice notes and audio evidence that is transcribed** (the server transcribes while it stores), **replies**,
     and a note's file on a project made on this device (its channel does not exist yet);
   - **the uploads of apps without a contract**: message attachments in Channels, feed posts, equipment, document
     templates and the document media library, training, the web editor, SMS pictures, FirstMeasure order
     reference photos.
+
+### Receipt photos
+
+The one payments write a device keeps (Jack, 2026-12-05: "Yes, queue them."). A crew member photographs a receipt
+at the supply counter or on a roof, often with no signal; if the photo could not be kept it would be lost, and
+with it the record of what they spent. So the crew Receipts tab's upload is queued, and nothing else of payments:
+
+- **What is kept.** Only `POST /v1/payments/organizations/:org/receipts`, the `allow` in `contracts/core.js`, and
+  only when the crew contract's `crew.receipt.upload` matches it: one file, owned by the signed-in person
+  (`owner` is them), from the crew Receipts tab (`metadata.source` `crew_receipts_app`), carrying its details
+  (`reimbursement`: how it was paid, the project, the note). The queue keeps that request and its photo, as any
+  upload. No payments read is saved (the receipts list, a receipt, its file, reimbursements), and no card, bank
+  or processor data is ever on the device: the form has none. Every other payments route, and any other upload to
+  this one, is still refused offline with `offline_unavailable`.
+- **One request, with its details.** Online the tab starts the upload while the person answers how it was paid,
+  then sends the details to `/receipts/:id/reimbursement-request`. That second write needs the receipt id the
+  server makes, so it cannot wait on a device. Offline (or when the connection goes before the upload is sent)
+  the tab waits for the answers and sends them with the file in the `reimbursement` field; the upload route makes
+  the reimbursement request itself once the receipt is read (`reimbursementWithUpload` in `payments/api.ts`), and
+  only when the receipt has none yet. A request the receipt cannot take (own money whose total could not be read)
+  leaves the receipt and answers `reimbursement_error`; the office settles it, as online.
+- **Once.** The queue sends it with its `fmo1-` key. The receipts route makes the receipt id from that key and
+  answers a repeat with the receipt it made (`createReceiptFromUpload`), and the idempotency receipts answer a
+  repeat before the route runs, so a send whose answer was lost makes one receipt with one request.
+- **Read when it lands.** The route reads the receipt (its total, vendor, lines) as part of the upload, so a
+  queued receipt is read when the connection returns, not before.
+- **What the person sees.** The tray lists it as "Receipt photo" with the file name, in its own scope (one the
+  server refuses holds nothing else; 403 says receipts are no longer on for them). Recent shows it as "New
+  receipt · Waiting to upload" with the offline mark (`waitingBadge`) until its `synced` event, when that row
+  becomes the server's receipt. After a reload a waiting receipt is drawn from `PlatformOffline.pending()` with
+  the file's icon: the photo stays with the queued upload and is not answered as a file. Recent itself needs a
+  connection, as every payments read does.
 
 ### Renaming and tagging
 
@@ -1078,7 +1114,9 @@ routes in `files`, and a declared file is kept like a picture:
   not continue with a UUID answers `400 idempotency_key_invalid`. Any other
   `Idempotency-Key` is passed through untouched, so routes that read the
   header themselves (payment receipts, the public FirstMeasure API) work as
-  before. The worker must not replace a key the page set.
+  before. The worker sends the queue's own `fmo1-` key on a route a contract
+  queues (the crew receipt upload included, whose route then makes its receipt
+  from it) and must not replace a key the page set on any other.
 - **Whose receipts.** A receipt belongs to the session's user and
   organization; the same key from another person is another change. Without
   a session nothing is claimed or replayed and the handler answers as always
@@ -1375,7 +1413,7 @@ they were never clicked.
 | Checklists (project tab and the assignee's checklist tab) | every checklist of the project with its items, also for a project that was only pinned | an item; a checklist, blank or with items; a photo or file on an item | check, uncheck, rate, note and rename an item (merged per field under the item's revision); the sign-off of a finished checklist | renaming or deleting a checklist, its settings and assignment; deleting an item; sending, voice explanations, the document. See "Checklists" below |
 | Activity, Feed | what was last shown | | | comments and reactions (no contract yet) |
 | Photos | see [Photos and files](#photos-and-files) | photos and videos | name and tags, also of a photo still waiting to upload | markup, comments |
-| Crew app (Today, Schedule, a crew project's Visit, Materials and To-dos, My timesheets) | downloaded at start for anyone today's Today answers for (`contracts/crew.js`; the start-up runs before any page has read anything, so it asks rather than looks): the time clock, my to-dos, My timesheets' shifts (the published `payroll.timesheets.me` read, the only payroll action kept), today's and tomorrow's day, the crew project list, and each project with a visit from yesterday to a week ahead (25 at most) with its visit, materials, to-dos and checklists; the nearest five, and today's and tomorrow's, also with what their project window reads when it opens (`FMOffline.projectWindowReads` from `projects.js`, no pictures), so the job opens without a connection; a pinned project gets the same | clock in | clock out and breaks; completing or reopening a crew to-do | visit step actions and adding materials (the server runs the workflow and prices them); receipts (payments data is never kept on a device) |
+| Crew app (Today, Schedule, a crew project's Visit, Materials and To-dos, My timesheets) | downloaded at start for anyone today's Today answers for (`contracts/crew.js`; the start-up runs before any page has read anything, so it asks rather than looks): the time clock, my to-dos, My timesheets' shifts (the published `payroll.timesheets.me` read, the only payroll action kept), today's and tomorrow's day, the crew project list, and each project with a visit from yesterday to a week ahead (25 at most) with its visit, materials, to-dos and checklists; the nearest five, and today's and tomorrow's, also with what their project window reads when it opens (`FMOffline.projectWindowReads` from `projects.js`, no pictures), so the job opens without a connection; a pinned project gets the same | clock in | clock out and breaks; completing or reopening a crew to-do; a receipt photo with how it was paid, its project and note ([Receipt photos](#receipt-photos)) | visit step actions and adding materials (the server runs the workflow and prices them); the receipts list (no payments read is kept on a device) |
 
 How each kind of change is sent:
 

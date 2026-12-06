@@ -284,7 +284,8 @@ async function crewMember(boss: Awaited<ReturnType<typeof owner>>) {
 /** The engine with the real app as its network, and a switch that drops every request. */
 function device(me: Awaited<ReturnType<typeof owner>>) {
   const FM = loaded.FM;
-  const net = { down: false, sent: [] as string[] };
+  // `lose`: that many requests reach the server, which runs them, and then the answer never arrives.
+  const net = { down: false, sent: [] as string[], lose: 0 };
   const identity = { user: me.userId, org: me.orgId };
   FM.configure({
     identity: async () => identity,
@@ -300,6 +301,7 @@ function device(me: Awaited<ReturnType<typeof owner>>) {
       const payload = ["GET", "HEAD"].includes(request.method) ? undefined : Buffer.from(await request.arrayBuffer());
       net.sent.push(`${request.method} ${url.pathname}`);
       const response = await me.raw(request.method, url.pathname + url.search, payload && payload.length ? payload : undefined, headers);
+      if (net.lose > 0) { net.lose--; throw new TypeError("Failed to fetch"); }
       return new Response(response.statusCode === 204 ? null : response.body, { status: response.statusCode, headers: { "content-type": String(response.headers["content-type"] || "application/json") } });
     }
   });
@@ -927,6 +929,103 @@ test("crew: time clock taps without a connection answer as the route would, arri
   const refused = (await d.FM.queue.list(d.identity))[0];
   assert.equal(refused.error.label.key, "fail_crew_clock_active");
   assert.equal((await real("GET", `${crew}/time-clock`)).json.time_clock.active, true, "the held clock-out did not end the other shift");
+});
+
+test("crew: a receipt photo waits on the device with its details, is uploaded and read once, and nothing else of payments is kept", async () => {
+  const me = await owner();
+  const { enableExpandedPlatformFixture } = await import("./helpers/platform-fixture.js");
+  await enableExpandedPlatformFixture(me.orgId, { "apps.crew": true, "platform.money": true, "crew.receipts": true, "crew.reimbursements": true });
+  const d = device(me);
+  const receipts = `/v1/payments/organizations/${me.orgId}/receipts`;
+  const real = async (method: string, target: string, payload?: unknown) => { const response = await me.raw(method, target, payload); return { status: response.statusCode, json: response.json() as Json }; };
+  const mine = async () => ((await real("GET", `${receipts}?association_kind=organization_user&association_id=${me.userId}`)).json.receipts || []) as Json[];
+  /** The form the crew Receipts tab sends (payments-api.js receiptForm). */
+  const crewForm = (name: string, fields: Record<string, unknown> = {}) => {
+    const body = new FormData();
+    body.append("file", new File([`not-really-a-jpeg ${name}`], name, { type: "image/jpeg" }));
+    body.append("owner", JSON.stringify({ kind: "organization_user", id: me.userId }));
+    body.append("associations", JSON.stringify([{ kind: "organization_user", id: me.userId }]));
+    for (const [key, value] of Object.entries(fields)) body.append(key, typeof value === "string" ? value : JSON.stringify(value));
+    if (!("metadata" in fields)) body.append("metadata", JSON.stringify({ source: "crew_receipts_app" }));
+    return body;
+  };
+  const askForm = async (body: FormData, headers: Record<string, string> = {}) => {
+    const waits: Promise<unknown>[] = [];
+    const plan = d.FM.api.plan(new Request(ORIGIN + receipts, { method: "POST", body, headers }), d.identity, { waitUntil: (promise: Promise<unknown>) => waits.push(promise) });
+    assert.ok(plan, "the receipt upload is answered by the worker");
+    const response: Response = await plan();
+    const data = await response.json().catch(() => null);
+    while (waits.length) await waits.shift();
+    return { status: response.status, queued: response.headers.get("x-fm-offline-queued"), data: data as Json };
+  };
+  const card = { funding_source: "company_card", project_id: "", note: "Shingles and nails" };
+
+  // ---- the exception is this one write: no payments read, no other payments write ----
+  const { denied } = d.FM.contracts;
+  assert.equal(denied("POST", receipts), false, "the receipt upload may be queued");
+  for (const [method, target] of [["GET", receipts], ["GET", `${receipts}/receipt_x`], ["GET", `${receipts}/receipt_x/file`], ["POST", `${receipts}/receipt_x/reimbursement-request`], ["PATCH", `${receipts}/receipt_x`], ["DELETE", `${receipts}/receipt_x`], ["POST", `/v1/payments/organizations/${me.orgId}/projects/p/receipts`], ["GET", `/v1/payments/organizations/${me.orgId}/reimbursements`], ["POST", `/v1/payments/organizations/${me.orgId}/checkout`]]) {
+    assert.equal(denied(method, target), true, `${method} ${target} stays denied`);
+  }
+  const allowed = loaded.raw.flatMap((contract) => each(contract.allow as string | string[]).map((pattern) => `${contract.id}: ${pattern}`));
+  assert.deepEqual(allowed, ["core: POST /v1/payments/organizations/:org/receipts"], "the receipt upload is the only exception to a deny");
+  assert.throws(() => d.FM.contracts.add({ id: "too-wide", allow: ["/v1/payments/**"] }), /one method and one route/);
+
+  // ---- with a connection: sent at once, read, and its details become its reimbursement request ----
+  const online = await askForm(crewForm("Online.jpg", { reimbursement: card }));
+  assert.deepEqual([online.status, online.queued], [201, null], JSON.stringify(online.data));
+  assert.equal(online.data.receipt.reimbursement_request.funding_source, "company_card", JSON.stringify(online.data.reimbursement_error));
+  assert.equal(online.data.receipt.reimbursement_request.note, "Shingles and nails");
+  assert.notEqual(online.data.receipt.status, "processing", "it was read when it landed");
+
+  // ---- without a connection ----
+  d.net.down = true;
+  d.net.sent.length = 0;
+  const before = (await mine()).length;
+  const offline = await askForm(crewForm("Supply run.jpg", { reimbursement: card }));
+  assert.equal(offline.status, 200);
+  assert.ok(offline.queued, "the receipt waits on the device");
+  const waiting = offline.data.receipt as Json;
+  assert.deepEqual([waiting.offline_waiting, waiting.id, waiting.file.file_name, waiting.reimbursement_request.funding_source], [true, loaded.FM.crew.waitingReceiptId({ id: offline.queued }), "Supply run.jpg", "company_card"]);
+  const [entry] = await d.FM.queue.list(d.identity);
+  assert.deepEqual([entry.contract, entry.write, entry.kind, entry.scope, entry.label.key, entry.label.detail, [...entry.records]], ["crew", "crew.receipt.upload", "upload", `receipt:${entry.id}`, "sync_crew_receipt", "Supply run.jpg", [waiting.id]]);
+  // Only a crew receipt with its details from the person's own tab waits; anything else fails as before.
+  assert.equal((await askForm(crewForm("No details.jpg"))).data.error, "offline_unavailable", "an upload without its details is not kept");
+  assert.equal((await askForm(crewForm("Office.jpg", { reimbursement: card, metadata: { source: "financials" } }))).data.error, "offline_unavailable", "an office upload is not kept");
+  const forSomeoneElse = crewForm("Theirs.jpg", { reimbursement: card });
+  forSomeoneElse.set("owner", JSON.stringify({ kind: "organization_user", id: "user_someone_else" }));
+  assert.equal((await askForm(forSomeoneElse)).data.error, "offline_unavailable", "someone else's receipt is not kept");
+  assert.equal(d.FM.api.plan(new Request(`${ORIGIN}${receipts}?association_kind=organization_user&association_id=${me.userId}`), d.identity, {}), null, "the receipts list is never answered from the device");
+  assert.deepEqual(await d.entries(), ["waiting crew/crew.receipt.upload"]);
+  assert.deepEqual(d.net.sent, [], "nothing reached the server");
+
+  // ---- the connection returns, the server makes the receipt and the answer is lost; sent again, it is one ----
+  d.net.down = false;
+  d.net.lose = 1;
+  await d.FM.replay.run({ force: true });
+  assert.deepEqual(await d.entries(), ["waiting crew/crew.receipt.upload"], "no answer: it waits");
+  assert.equal((await mine()).length, before + 1, "the server made it");
+  await d.FM.replay.run({ force: true });
+  assert.deepEqual(await d.entries(), [], "sent");
+  assert.equal((d.net.sent as string[]).filter((line) => line === `POST ${receipts}`).length, 2, "the first answer was lost, so it went twice");
+  const made = (await mine()).filter((receipt) => receipt.file?.file_name === "Supply run.jpg");
+  assert.equal(made.length, 1, "one receipt for the two sends");
+  assert.notEqual(made[0]!.status, "processing", "read when it landed");
+  assert.deepEqual([made[0]!.reimbursement_request.funding_source, made[0]!.reimbursement_request.note, made[0]!.reimbursement_request.attempt], ["company_card", "Shingles and nails", 1], "its details, asked once");
+
+  // ---- the route itself: the same key again is the same receipt, and its details are not asked twice ----
+  const direct = async (name: string, key: string, details: Json) => {
+    const request = new Request(ORIGIN + receipts, { method: "POST", body: crewForm(name, { reimbursement: details }) });
+    const response = await me.raw("POST", receipts, Buffer.from(await request.arrayBuffer()), { "content-type": String(request.headers.get("content-type")), "idempotency-key": key });
+    return { status: response.statusCode, json: response.json() as Json };
+  };
+  const once = await direct("Twice.jpg", "crew-test-twice-0", card);
+  const twice = await direct("Twice.jpg", "crew-test-twice-0", card);
+  assert.deepEqual([once.status, twice.status, twice.json.created, twice.json.receipt.id], [201, 200, false, once.json.receipt.id]);
+  assert.equal(((await mine()).find((receipt) => receipt.id === once.json.receipt.id) as Json).reimbursement_request.attempt, 1);
+  // Own money whose total could not be read: the receipt stays, the answer says why, the office settles it.
+  const unread = await direct("Unread.jpg", "crew-test-unread-0", { funding_source: "personal", project_id: "", note: "" });
+  assert.equal(unread.status, 201, JSON.stringify(unread.json));
+  assert.equal(unread.json.reimbursement_error.code, "reimbursement_amount_required");
 });
 
 test("crew: the server records a waiting tap at the device's time only within what can be true", async () => {

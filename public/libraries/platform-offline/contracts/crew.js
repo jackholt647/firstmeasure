@@ -19,9 +19,12 @@
  *     scope (`timeclock:<user>`), in order. A clock-in is a `create`, so one the server refuses (already clocked in
  *     elsewhere) holds the break and clock-out taps behind it until the person looks at it.
  *   - completing or reopening a crew to-do (`/crew/me/todos/:node/complete`, `/crew/projects/:p/todos/:node/complete`).
+ *   - a receipt photo from the Receipts tab with how it was paid, its project and note (`POST /v1/payments/.../receipts`
+ *     with `reimbursement`), each in its own scope. The only payments route kept (contracts/core.js `allow`): the
+ *     upload and its file wait on the device, and the server makes one receipt per key and reads it when it lands.
  *
  * Not queued, and why: visit step actions (they send texts and run the visit workflow on the server), materials
- * (the server prices them), change orders and payments, receipts (/v1/payments is never kept on a device).
+ * (the server prices them), change orders and payments. No payments read is saved: Recent needs a connection.
  */
 (function () {
   'use strict';
@@ -320,6 +323,60 @@
     ];
   }
 
+  // -------------------------------------------------------------------------------------------------------------
+  // Receipt photos (the one write under /v1/payments a device keeps: contracts/core.js `allow`)
+  // -------------------------------------------------------------------------------------------------------------
+
+  const RECEIPTS = '/v1/payments/organizations/:org/receipts';
+  const parsedField = (value) => { if (isObject(value)) return value; try { return obj(JSON.parse(String(value || ''))); } catch (_) { return {}; } };
+
+  /**
+   * A receipt the crew Receipts tab uploads with its details (receipts.js sends `reimbursement` with the file when
+   * the upload cannot wait for a connection): one file, the person's own, from that tab. Anything else is not
+   * queued and fails offline as before.
+   */
+  function receiptUpload(ctx) {
+    const body = obj(ctx.body);
+    const file = body.file;
+    if (!isObject(file) || !file.blob || Array.isArray(body.file)) return null;
+    if (text(parsedField(body.metadata).source) !== 'crew_receipts_app' || !('reimbursement' in body)) return null;
+    const owner = parsedField(body.owner);
+    if (text(owner.kind) !== 'organization_user' || text(owner.id) !== text(ctx.user)) return null;
+    return { file, owner, details: parsedField(body.reimbursement) };
+  }
+  /** The id the page knows a waiting receipt by until the server's answer names the real one. */
+  const waitingReceiptId = (ctx) => 'receipt_offline_' + text(ctx.id).replace(/^fmo1-/, '');
+
+  const receiptWrite = {
+    id: 'crew.receipt.upload',
+    match: 'POST ' + RECEIPTS,
+    when: (ctx) => !!receiptUpload(ctx),
+    kind: 'upload',
+    // Each receipt on its own: one the server refuses holds nothing else.
+    scope: (ctx) => 'receipt:' + ctx.id,
+    records: (ctx) => [waitingReceiptId(ctx)],
+    // The photo is kept only with the queued upload; it is not answered as a media file.
+    media: () => [],
+    label: (ctx) => FMOffline.label('sync_crew_receipt', 'Receipt photo', text(receiptUpload(ctx).file.name)),
+    explain: (ctx, answer) => (answer.status === 403
+      ? FMOffline.label('fail_crew_receipt_forbidden', 'Not uploaded: receipts are no longer on for you. Ask your office.', '')
+      : null),
+    respond: (ctx) => {
+      const upload = receiptUpload(ctx);
+      const at = iso(ctx.now);
+      const details = upload.details;
+      return {
+        ok: true, created: true, queued: true,
+        receipt: {
+          id: waitingReceiptId(ctx), status: 'waiting_upload', offline_waiting: true, organization_id: ctx.org, owner: upload.owner,
+          file: { file_name: text(upload.file.name) || 'receipt', content_type: text(upload.file.type), size_bytes: Number(upload.file.size) || 0 },
+          uploaded_at: at, created_at: at,
+          reimbursement_request: text(details.funding_source) ? { funding_source: text(details.funding_source), project_id: text(details.project_id), note: text(details.note), status: '' } : {}
+        }
+      };
+    }
+  };
+
   FMOffline.contracts.add({
     id: 'crew',
     startup: [
@@ -345,10 +402,11 @@
       clockWrite('crew.clock.in', 'create', (action) => action === 'clock_in'),
       clockWrite('crew.clock', 'action', (action) => action !== 'clock_in'),
       todoWrite('crew.todo.mine', 'POST ' + MY_TODOS + '/:node/complete'),
-      todoWrite('crew.todo.project', 'POST ' + PROJECT + '/todos/:node/complete')
+      todoWrite('crew.todo.project', 'POST ' + PROJECT + '/todos/:node/complete'),
+      receiptWrite
     ]
   });
 
   // For tests: the pure parts.
-  FMOffline.crew = { projectsAhead, projectReads, clockAnswer, localDate, timesheetReads };
+  FMOffline.crew = { projectsAhead, projectReads, clockAnswer, localDate, timesheetReads, waitingReceiptId };
 })();
