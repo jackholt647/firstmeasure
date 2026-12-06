@@ -635,7 +635,8 @@
     if (!context.orgId) return;
     const [messaging, money, feedback] = await Promise.all([
       window.Portal?.capabilities?.value?.('apps.messaging', false) === true ? messagingSetupStatus(context.orgId).catch(() => 'not_started') : 'not_started',
-      window.Portal?.capabilities?.value?.('platform.money', false) === true ? moneySetupStatus(context.orgId).catch(() => 'not_started') : 'not_started',
+      // The merchant account is read with manage_projects (payments/api.ts); without it there is nothing to ask.
+      window.Portal?.capabilities?.value?.('platform.money', false) === true && window.Portal?.util?.hasPerm?.('manage_projects') === true ? moneySetupStatus(context.orgId).catch(() => 'not_started') : 'not_started',
       // Unread (the app is off, or the read failed): the workflow record it had before GP-517 still answers.
       window.Portal?.capabilities?.value?.('apps.feedback', false) === true ? feedbackSetupStatus(context.orgId).catch(() => '') : ''
     ]);
@@ -730,6 +731,13 @@
   };
   register();
   window.addEventListener('fm:capabilities:updated', () => { refreshExternalStatuses().catch(() => null); });
+  // Permissions arrive after the first read: ask again only when they now allow the merchant account read.
+  let moneyReadAllowed = false;
+  window.addEventListener('fm:perms:updated', () => {
+    const allowed = window.Portal?.util?.hasPerm?.('manage_projects') === true;
+    if (allowed && !moneyReadAllowed) refreshExternalStatuses().catch(() => null);
+    moneyReadAllowed = allowed;
+  });
   window.addEventListener('fm:platform-session:updated', () => { load().catch(() => null); });
   load().catch(() => null);
 })();

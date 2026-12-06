@@ -26,27 +26,8 @@ import {
 import { assigneeCapacities } from "../scheduling/occupancy.js";
 import { resolveOrganizationTimezone, zonedInstant, zonedParts } from "../platform/timezone.js";
 import { eventAssignees, eventEquipment, eventIsSpan, eventPrimaryAssignee, type ResourceRef } from "../scheduling/event-model.js";
-import { haversineKm, optimizeRoutes, type RoutingStop } from "./optimizer.js";
-
-type TravelConfig = {
-  average_speed_kmh: number;
-  road_factor: number;
-  min_travel_minutes: number;
-  default_travel_minutes: number;
-  /* Extra feasibility margin per leg: estimates are optimistic, and live
-   * Distance Matrix numbers often come in above them. */
-  travel_slack_minutes: number;
-  fixed_buffer_minutes: number;
-};
-
-const DEFAULT_TRAVEL_CONFIG: TravelConfig = {
-  average_speed_kmh: 40,
-  road_factor: 1.35,
-  min_travel_minutes: 5,
-  default_travel_minutes: 20,
-  travel_slack_minutes: 5,
-  fixed_buffer_minutes: 0
-};
+import { optimizeRoutes, type RoutingStop } from "./optimizer.js";
+import { addProjectTravelTimes, travelConfigFromScheduling, travelLegMinutes, type TravelConfig } from "./travel_legs.js";
 
 function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -59,16 +40,6 @@ function asObject(value: unknown): JsonObject {
 function finiteNumber(value: unknown): number | null {
   const num = Number(value);
   return Number.isFinite(num) && num !== 0 ? num : null;
-}
-
-/* Mirrors the frontend addressKey()/travelKey() normalization so cached
- * google_distance_matrix entries on project.travel_times are reusable here. */
-function addressKey(value: unknown) {
-  return cleanText(value).toLowerCase().replace(/\s+/g, " ").replace(/[^\w\s#-]/g, "").trim();
-}
-
-function travelCacheKey(origin: unknown, destination: unknown) {
-  return `${addressKey(origin)}=>${addressKey(destination)}`;
 }
 
 function routableAddress(event: JsonObject, project: JsonObject) {
@@ -189,18 +160,8 @@ export async function optimizeDayRouting(orgId: string, input: OptimizeDayInput)
   const eventType = asObject(asObject(schedulingData.event_types)[eventTypeId]);
   const policy = assignmentPolicyForEventType(eventType, eventTypeId);
   const productionMode = isProductionEventType(eventTypeId, eventType);
-  const routingConfig = asObject(schedulingData.routing);
-  const sharedTravel = availabilitySettings.travel;
-  const travelConfig: TravelConfig = {
-    average_speed_kmh: sharedTravel.enabled ? sharedTravel.average_speed_mph * 1.609344 : (Number(routingConfig.average_speed_kmh) > 0 ? Number(routingConfig.average_speed_kmh) : DEFAULT_TRAVEL_CONFIG.average_speed_kmh),
-    road_factor: sharedTravel.enabled ? sharedTravel.multiplier : (Number(routingConfig.road_factor) > 0 ? Number(routingConfig.road_factor) : DEFAULT_TRAVEL_CONFIG.road_factor),
-    min_travel_minutes: sharedTravel.enabled ? sharedTravel.minimum_minutes : (Number(routingConfig.min_travel_minutes) > 0 ? Number(routingConfig.min_travel_minutes) : DEFAULT_TRAVEL_CONFIG.min_travel_minutes),
-    default_travel_minutes: sharedTravel.enabled ? sharedTravel.default_minutes : (Number(routingConfig.default_travel_minutes) > 0 ? Number(routingConfig.default_travel_minutes) : DEFAULT_TRAVEL_CONFIG.default_travel_minutes),
-    travel_slack_minutes: sharedTravel.enabled ? sharedTravel.slack_minutes : (Number(routingConfig.travel_slack_minutes) >= 0 && routingConfig.travel_slack_minutes !== undefined
-      ? Number(routingConfig.travel_slack_minutes)
-      : DEFAULT_TRAVEL_CONFIG.travel_slack_minutes),
-    fixed_buffer_minutes: sharedTravel.enabled ? sharedTravel.fixed_buffer_minutes : 0
-  };
+  const travelConfig: TravelConfig = travelConfigFromScheduling(schedulingData);
+
 
   /* Per-day unavailability lives in the scheduling module as
    * unavailability: { "<subject_id>": ["YYYY-MM-DD", ...] } — subject-type
@@ -240,11 +201,7 @@ export async function optimizeDayRouting(orgId: string, input: OptimizeDayInput)
 
   for (const document of projects) {
     const data = asObject(asObject(document).data);
-    for (const [key, valueRaw] of Object.entries(asObject(data.travel_times))) {
-      const value = asObject(valueRaw);
-      const minutes = Number(value.minutes ?? valueRaw);
-      if (key && Number.isFinite(minutes) && minutes > 0) cachedTravel.set(key, minutes);
-    }
+    addProjectTravelTimes(cachedTravel, data);
     const events = Array.isArray(data.events) ? data.events : [];
     for (const eventRaw of events) {
       const event = asObject(eventRaw);
@@ -370,19 +327,9 @@ export async function optimizeDayRouting(orgId: string, input: OptimizeDayInput)
     if (memoized !== undefined) return memoized;
     const from = stopContexts.get(fromId);
     const to = stopContexts.get(toId);
-    let minutes: number;
-    const cached = from && to ? cachedTravel.get(travelCacheKey(from.address, to.address)) : undefined;
-    if (cached !== undefined) {
-      minutes = cached + travelConfig.fixed_buffer_minutes;
-      travelSources.cached += 1;
-    } else if (from?.lat != null && from?.lng != null && to?.lat != null && to?.lng != null) {
-      const km = haversineKm(from.lat, from.lng, to.lat, to.lng) * travelConfig.road_factor;
-      minutes = Math.ceil(Math.max(travelConfig.min_travel_minutes, (km / travelConfig.average_speed_kmh) * 60) + travelConfig.fixed_buffer_minutes);
-      travelSources.estimated += 1;
-    } else {
-      minutes = travelConfig.default_travel_minutes + travelConfig.fixed_buffer_minutes;
-      travelSources.fallback += 1;
-    }
+    const leg = travelLegMinutes(from, to, travelConfig, cachedTravel);
+    const minutes = leg.minutes;
+    travelSources[leg.source] += 1;
     travelMemo.set(memoKey, minutes);
     return minutes;
   };

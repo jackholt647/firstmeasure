@@ -1,0 +1,137 @@
+/* public/portal/theme.css
+ *
+ * Colour scheme tokens for the portal shell and every app drawn in it (docs/architecture/color-scheme.md).
+ * A person picks System, Light or Dark (libraries/color-scheme); the page carries the result as
+ * <html data-fm-theme="light|dark">. Light values are the colours the shell has always drawn, so a light page is
+ * unchanged. Apps use these variables instead of literal greys and whites, and get dark mode for free.
+ *
+ * The organization's brand stays as it is set (--primary, --on-primary). Text or icons drawn IN the brand colour on a
+ * page surface use --primary-readable, which follows the scheme: darkened until readable on white in light, lightened
+ * until readable on the dark surfaces in dark (index.php applyTheme sets --primary-readable-on-dark).
+ */
+:root{
+  color-scheme:light;
+  /* Surfaces, back to front */
+  --fm-bg:#f0f2f5;              /* the page behind everything */
+  --fm-surface:#ffffff;         /* cards, panels, sheets, menus, inputs */
+  --fm-surface-2:#f8fafc;       /* a soft band inside a surface (table heads, rows on hover, quiet panels) */
+  --fm-surface-3:#f2f4f7;       /* chips, pressed and selected greys */
+  --fm-elevated:#ffffff;        /* floating things above a surface (popovers, toasts) */
+  /* Text */
+  --fm-text:#101828;            /* primary text */
+  --fm-text-2:#344054;          /* secondary text, labels */
+  --fm-text-3:#667085;          /* muted text, captions, placeholder icons */
+  --fm-text-4:#98a2b3;          /* faint text, disabled */
+  /* Lines */
+  --fm-border:#e4e7ec;          /* dividers and card edges */
+  --fm-border-strong:#d0d5dd;   /* inputs and buttons */
+  /* Interaction */
+  --fm-hover:rgba(16,24,40,.05);
+  --fm-pressed:rgba(16,24,40,.08);
+  --fm-scrim:rgba(15,23,42,.42);
+  --fm-shadow-sm:0 1px 2px rgba(16,24,40,.06);
+  --fm-shadow:0 10px 30px rgba(0,0,0,.08);
+  --fm-shadow-lg:0 18px 50px rgba(16,24,40,.18);
+  /* Status: strong is text/icon colour, soft is its tint behind it, line its border */
+  --fm-success:#067647;  --fm-success-soft:#ecfdf3; --fm-success-line:#abefc6;
+  --fm-warning:#b54708;  --fm-warning-soft:#fffaeb; --fm-warning-line:#fedf89;
+  --fm-danger:#b42318;   --fm-danger-soft:#fef3f2;  --fm-danger-line:#fecdca;
+  --fm-info:#175cd3;     --fm-info-soft:#eff8ff;    --fm-info-line:#b2ddff;
+  /* Brand on a page surface (see above); --primary and --on-primary are the org's own */
+  --fm-brand-soft:rgba(var(--primary-rgb,217,48,37),.10);
+}
+
+html[data-fm-theme="dark"]{
+  color-scheme:dark;
+  --fm-bg:#0f131a;
+  --fm-surface:#171c25;
+  --fm-surface-2:#1d2330;
+  --fm-surface-3:#252c3a;
+  --fm-elevated:#1f2633;
+  --fm-text:#e9edf3;
+  --fm-text-2:#c3cad5;
+  --fm-text-3:#949eae;
+  --fm-text-4:#6b7586;
+  --fm-border:#2a3240;
+  --fm-border-strong:#3a4354;
+  --fm-hover:rgba(255,255,255,.06);
+  --fm-pressed:rgba(255,255,255,.10);
+  --fm-scrim:rgba(0,0,0,.6);
+  --fm-shadow-sm:0 1px 2px rgba(0,0,0,.4);
+  --fm-shadow:0 10px 30px rgba(0,0,0,.45);
+  --fm-shadow-lg:0 18px 50px rgba(0,0,0,.6);
+  --fm-success:#75e0a7;  --fm-success-soft:rgba(23,178,106,.16); --fm-success-line:rgba(117,224,167,.32);
+  --fm-warning:#fdb022;  --fm-warning-soft:rgba(247,144,9,.16);  --fm-warning-line:rgba(253,176,34,.32);
+  --fm-danger:#fda29b;   --fm-danger-soft:rgba(240,68,56,.16);   --fm-danger-line:rgba(253,162,155,.32);
+  --fm-info:#84caff;     --fm-info-soft:rgba(46,144,250,.16);    --fm-info-line:rgba(132,202,255,.32);
+  --fm-brand-soft:rgba(var(--primary-rgb,217,48,37),.18);
+  /* The brand as text on dark surfaces; index.php sets the light value inline, so this one must win. */
+  --primary-readable:var(--primary-readable-on-dark,#ff8a80)!important;
+  /* The shell's older names follow the tokens. */
+  --bg:var(--fm-bg);
+  --panel:var(--fm-surface);
+  --text:var(--fm-text);
+  --muted:var(--fm-text-3);
+  --border:var(--fm-border);
+  --shadow:var(--fm-shadow);
+  --fm-scrollbar-thumb:rgba(200,210,225,.32);
+  --fm-scrollbar-thumb-hover:rgba(200,210,225,.5);
+}
+
+/* ---- The shell in dark ------------------------------------------------------------------------------------------
+   The shell's own rules (index.php, topbar.js, account-switcher.js) still name some literal colours; these put them
+   on the tokens. Apps do not add rules here: they use the tokens in their own CSS. */
+html[data-fm-theme="dark"] body{background:var(--fm-bg);color:var(--fm-text)}
+html[data-fm-theme="dark"] :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=range]){background-color:var(--fm-surface);color:var(--fm-text);border-color:var(--fm-border-strong)}
+html[data-fm-theme="dark"] ::placeholder{color:var(--fm-text-4)}
+
+/* Left column */
+html[data-fm-theme="dark"] .sidebar{background:var(--fm-surface);border-color:var(--fm-border)}
+html[data-fm-theme="dark"] .sidebar-compact-toggle{background:var(--fm-surface);color:var(--fm-text-3)}
+html[data-fm-theme="dark"] .sidebar :is(a,button){color:var(--fm-text-2)}
+html[data-fm-theme="dark"] .sidebar :is(a,button):hover{background-color:var(--fm-hover)}
+html[data-fm-theme="dark"] .fm-account-switcher-trigger{color:var(--fm-text-3)}
+html[data-fm-theme="dark"] .fm-account-switcher-trigger :is(strong,.who){color:var(--fm-text)}
+html[data-fm-theme="dark"] .sidebar-backdrop{background:var(--fm-scrim)}
+
+/* Desktop top bar */
+html[data-fm-theme="dark"] .platform-topbar{background:var(--fm-surface);border-color:var(--fm-border)}
+html[data-fm-theme="dark"] .platform-search input{background:var(--fm-surface-2);color:var(--fm-text);border-color:var(--fm-border)}
+html[data-fm-theme="dark"] .platform-search > i{color:var(--fm-text-3)}
+html[data-fm-theme="dark"] .ptb-bell{background:var(--fm-surface);border-color:var(--fm-border-strong);color:var(--fm-text-2)}
+html[data-fm-theme="dark"] .ptb-count.has-unread{box-shadow:0 0 0 2px var(--fm-surface),0 0 0 5px rgba(var(--primary-rgb),.22)}
+html[data-fm-theme="dark"] :is(.ptb-menu,.ptb-search-results){background:var(--fm-elevated);color:var(--fm-text);border-color:var(--fm-border);box-shadow:var(--fm-shadow-lg)}
+html[data-fm-theme="dark"] .ptb-menu-head{color:var(--fm-text);border-color:var(--fm-border)}
+html[data-fm-theme="dark"] :is(.ptb-empty,.ptb-note){color:var(--fm-text-3)}
+html[data-fm-theme="dark"] :is(.ptb-msg-row,.ptb-search-item):hover{background:var(--fm-hover)}
+html[data-fm-theme="dark"] .ptb-search-item small{color:var(--fm-text-3)}
+html[data-fm-theme="dark"] .ptb-search-item small b{color:var(--fm-text-2)}
+
+/* Phone top bar and its sheets */
+html[data-fm-theme="dark"] .mobile-topbar{background:var(--fm-surface);border-color:var(--fm-border);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+html[data-fm-theme="dark"] .mobile-topbar :is(.mob-hamburger,.mob-search-toggle,.ptb-bell,.ptb-bell:hover){color:var(--fm-text-2);background-color:transparent}
+html[data-fm-theme="dark"] .mobile-topbar .mob-tab-title{color:var(--fm-text)}
+html[data-fm-theme="dark"] .mobile-topbar .mob-tab-actions :is(button,a){color:var(--fm-text-2)}
+html[data-fm-theme="dark"] .mobile-topbar :is(#mobilePlatformMoreBtn[aria-expanded="true"],.mob-search-toggle[aria-expanded="true"],.ptb-more-inline-btn:active){background-color:var(--fm-pressed)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet{background:var(--fm-surface-2);color:var(--fm-text)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-menu--panel .ptb-sheet{background:var(--fm-surface)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-scrim{background:var(--fm-scrim)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-grip{background:var(--fm-border-strong)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-head{border-color:var(--fm-border)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-close{background:var(--fm-surface-3);color:var(--fm-text-2)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-group{background:var(--fm-surface)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item{background:var(--fm-surface);color:var(--fm-text)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item:active{background:var(--fm-surface-3)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item:not([hidden]) ~ .ptb-more-item:not([hidden])::before{background:var(--fm-border)}
+html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item::after{color:var(--fm-text-4)}
+
+/* Account menu */
+html[data-fm-theme="dark"] :is(.fm-account-switcher-menu,.fm-account-row-actions,.fm-account-login-card,.fm-account-changed-card){background:var(--fm-elevated);color:var(--fm-text);border-color:var(--fm-border)}
+html[data-fm-theme="dark"] .fm-account-switcher-menu :is(button,small,span){color:inherit}
+html[data-fm-theme="dark"] .fm-account-switcher-menu small{color:var(--fm-text-3)}
+html[data-fm-theme="dark"] .fm-account-switcher-menu :is(.fm-account-row,.fm-account-row-actions button,.fm-account-switcher-actions button){background:transparent}
+html[data-fm-theme="dark"] .fm-account-switcher-menu :is(.fm-account-row.is-active,button:hover){background:var(--fm-hover)}
+html[data-fm-theme="dark"] .fm-account-switcher-menu :is(.fm-account-switcher-head,.fm-account-switcher-actions,.fm-color-scheme-row){border-color:var(--fm-border)}
+
+/* Shared windows (project and contact windows: window-manager.js) */
+html[data-fm-theme="dark"] :is(.fm-window,.fm-window-shell){background:var(--fm-surface);color:var(--fm-text);border-color:var(--fm-border)}

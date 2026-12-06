@@ -3215,6 +3215,29 @@
     topbar.classList.toggle('has-tab-title', !!text);
     // Also on <body>, for apps' rules about the top bar (no body:has(.mobile-topbar.has-tab-title): GP-440).
     document.body.classList.toggle('fm-mobile-tab-title', !!text);
+    if (tab?.id) declarePhonePageTitle(tab.id);
+  }
+
+  // One page title on a phone (docs/architecture/app-experience.md, "The mobile top bar"). The bar shows the open
+  // app's title, so the app's own heading is hidden there: an app marks it `data-fm-page-title` (index.php hides it),
+  // or its manifest entry names it with `presentation.phonePageTitle` (a selector inside the tab), for markup the
+  // app cannot mark. Desktop keeps every heading.
+  const phonePageTitleRules = new Map();
+  function phonePageTitleSelector(tabId){
+    const runtime = window.FirstMateEmbeddableApps;
+    const app = runtime?.getApp?.(`portal.${tabId}`)
+      || runtime?.listApps?.({ surface:'portal_tab' })?.find?.((meta) => meta?.app?.portalTabId === tabId)?.app;
+    const value = app?.presentation?.phonePageTitle;
+    const list = (Array.isArray(value) ? value : [value]).map((item) => cleanText(item)).filter(Boolean);
+    return list.filter((selector) => { try { document.createDocumentFragment().querySelector(selector); return true; } catch (_) { return false; } }).join(',');
+  }
+  function declarePhonePageTitle(tabId){
+    if (phonePageTitleRules.has(tabId)) return;
+    const selector = phonePageTitleSelector(tabId);
+    if (!selector) return;
+    const id = window.CSS?.escape ? CSS.escape(`tab_${tabId}`) : `tab_${tabId}`;
+    phonePageTitleRules.set(tabId, `body.fm-mobile-tab-title #${id} :is(${selector}){display:none!important}`);
+    injectCSS('phone_page_titles', `@media (max-width:820px){${[...phonePageTitleRules.values()].join('')}}`);
   }
 
   function updateMobileTabTitle(tab){
@@ -5346,11 +5369,22 @@
   }
   // The balance and the session its permissions come from. Boot starts these
   // beside its other reads and applies them once billing settings are set.
+  // The balance is read only by someone the server lets read it (order_reports or
+  // manage_billing, checked as auth.ts hasPermission does), so an assignee's page
+  // load makes no request that answers 403.
+  function sessionPermissionsOf(session){
+    return session?.membership?.permissions || session?.membership?.org_permissions?.items || session?.user?.permissions || session?.user?.org_permissions?.items || null;
+  }
+  function permissionsAllow(permissions, keys){
+    return keys.some((name) => permissions[name] === true || (permissions[name] !== false && permissions['*'] === true));
+  }
   function readCredits(orgId){
-    return Promise.all([
-      window.PlatformAPI.credits.get(orgId).catch(() => null),
-      window.PlatformAPI.auth?.me ? window.PlatformAPI.auth.me().catch(() => null) : Promise.resolve(null)
-    ]);
+    const sessionRead = window.PlatformAPI.auth?.me ? window.PlatformAPI.auth.me().catch(() => null) : Promise.resolve(null);
+    return sessionRead.then((session) => {
+      const permissions = sessionPermissionsOf(session);
+      const allowed = !permissions || typeof permissions !== 'object' || permissionsAllow(permissions, ['order_reports', 'manage_billing']);
+      return Promise.all([allowed ? window.PlatformAPI.credits.get(orgId).catch(() => null) : null, session]);
+    });
   }
   async function refreshCredits(options = {}){
     if (creditsRefreshPromise) return creditsRefreshPromise;

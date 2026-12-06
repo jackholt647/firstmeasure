@@ -22,6 +22,12 @@ test("company and personal language endpoints enforce rollout and preserve indep
     const registered=await request("POST","/v1/platform/auth/register",{phone:"+12025550881",email:"localization@example.test",password:"language-test-password",name:"Language Test",company:"Language Test Company"});
     assert.equal(registered.status,201,JSON.stringify(registered.data));
     const org=registered.data.organization.id;
+    // The colour scheme is a person preference: System until chosen, then kept (docs/architecture/color-scheme.md).
+    assert.equal((await request("GET","/v1/platform/me/preferences")).data.preferences.color_scheme,"system");
+    assert.equal((await request("PATCH","/v1/platform/me/preferences",{color_scheme:"dark"})).data.preferences.color_scheme,"dark");
+    assert.equal((await request("GET","/v1/platform/me/preferences")).data.preferences.color_scheme,"dark");
+    assert.equal((await request("PATCH","/v1/platform/me/preferences",{color_scheme:"sepia"})).status,400);
+    assert.equal((await request("PATCH","/v1/platform/me/preferences",{color_scheme:"system"})).data.preferences.color_scheme,"system");
     const {getWorkforceDatabase,saveWorkforceConfiguration,readWorkforceConfiguration}=await import('../workforce/storage.js');
     const db=getWorkforceDatabase();
     const rowCount=async()=>Number((await db.prepare('SELECT COUNT(*) AS count FROM workforce_configuration WHERE organization_id = ?').get(org) as any).count);

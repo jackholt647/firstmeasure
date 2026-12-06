@@ -97,7 +97,7 @@
     else document.body.append(menu);
   }
   document.addEventListener('pointerdown', event => {
-    if (!event.target.closest('#platformNotificationMenu,#mobilePlatformNotificationMenu,#platformBell,#mobilePlatformBell,#mobilePlatformMoreNotifications')) closeNotificationMenus();
+    if (!event.target.closest('#platformNotificationMenu,#mobilePlatformNotificationMenu,#platformBell,#mobilePlatformBell,#mobilePlatformMoreNotifications,.ptb-more-inline')) closeNotificationMenus();
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') { closeNotificationMenus(); closeMessagesMenus(); closeMoreMenu(); closePhoneSheets(); closePhoneAgent(); } });
 
@@ -288,6 +288,12 @@
     new MutationObserver((records) => {
       if (records.some((record) => record.type === 'childList')) fileMoreItems();
     }).observe(menu, { childList:true });
+    // Items other scripts add, show or hide (To Do, development tools, app trays) decide icons or More.
+    let inlineFrame = 0;
+    new MutationObserver(() => {
+      if (inlineFrame) return;
+      inlineFrame = requestAnimationFrame(() => { inlineFrame = 0; syncMoreInline(); });
+    }).observe(menu, { childList:true, subtree:true, attributes:true, attributeFilter:['hidden'] });
     // Item visibility follows the desktop controls whenever they change.
     const mirrored = ['#mobilePlatformAssistantSlot', '#mobilePlatformMessagesSlot', '#platformPhoneSlot'].map($).filter(Boolean);
     const mirror = new MutationObserver(() => syncMoreMenu());
@@ -559,6 +565,79 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
       totalBadge.classList.toggle('visible', total > 0);
       totalBadge.closest('.ptb-bell')?.classList.toggle('has-unread', total > 0);
     }
+    syncMoreInline();
+  }
+
+  // --- Few header actions: icon buttons instead of More --------------------------
+  // When the More sheet would hold MORE_INLINE_MAX items or fewer (an assignee's
+  // assistant and notifications), the phone header shows them as icon buttons,
+  // each with its unread badge, and no More button. Which items is whatever the
+  // sheet holds and shows (data, never a role): a third item brings More back.
+  // A button taps its item, so it does exactly what the sheet's entry does.
+  const MORE_INLINE_MAX = 2;
+  let moreInlineKey = '';
+
+  function visibleMoreItems(menu){
+    return [...menu.querySelectorAll('.ptb-more-item')].filter((item) => !item.hidden && !item.parentElement?.closest('[hidden]'));
+  }
+
+  function syncMoreInline(){
+    const menu = $('#mobilePlatformMoreMenu');
+    const slot = $('#mobilePlatformMoreSlot');
+    const button = $('#mobilePlatformMoreBtn');
+    const topbar = $('.mobile-topbar');
+    if (!menu || !slot || !button || !topbar) return;
+    const items = visibleMoreItems(menu);
+    const inline = items.length > 0 && items.length <= MORE_INLINE_MAX;
+    let row = $('#mobilePlatformMoreInline');
+    if (!row) {
+      row = document.createElement('span');
+      row.id = 'mobilePlatformMoreInline';
+      row.className = 'ptb-more-inline';
+      row.hidden = true;
+      button.before(row);
+    }
+    if (inline && moreMenuOpen()) closeMoreMenu();
+    row.hidden = !inline;
+    button.hidden = inline;
+    topbar.classList.toggle('more-inline', inline);
+    topbar.style.setProperty('--mob-more-w', `${inline ? items.length * 40 + (items.length - 1) * 2 : 40}px`);
+    if (!inline) { if (moreInlineKey) { row.replaceChildren(); moreInlineKey = ''; } return; }
+    const views = items.map((item) => {
+      const label = cleanText(item.querySelector(':scope > span')?.textContent) || cleanText(item.getAttribute('aria-label'));
+      const icon = cleanText(item.querySelector(':scope > i')?.className) || 'fas fa-circle';
+      const badge = item.querySelector('.ptb-more-count');
+      const count = badge && !badge.hidden ? cleanText(badge.textContent) : '';
+      return { item, label, icon, count };
+    });
+    const key = views.map((view) => `${view.item.id}|${view.label}|${view.icon}`).join('/');
+    if (key !== moreInlineKey) {
+      row.replaceChildren(...views.map((view) => {
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.className = 'ptb-bell ptb-more-inline-btn';
+        control.dataset.moreItem = view.item.id;
+        control.innerHTML = '<i aria-hidden="true"></i><span class="ptb-count"></span>';
+        control.querySelector('i').className = view.icon;
+        control.setAttribute('aria-label', view.label);
+        control.dataset.fmTooltip = view.label;
+        control.addEventListener('click', (event) => {
+          event.stopPropagation();
+          document.getElementById(control.dataset.moreItem)?.click();
+        });
+        return control;
+      }));
+      moreInlineKey = key;
+    }
+    views.forEach((view, index) => {
+      const control = row.children[index];
+      const badge = control?.querySelector('.ptb-count');
+      if (!badge) return;
+      badge.textContent = view.count;
+      badge.classList.toggle('visible', !!view.count);
+      control.classList.toggle('has-unread', !!view.count);
+      control.setAttribute('aria-label', view.count ? `${view.label} (${view.count})` : view.label);
+    });
   }
 
   function setTopbarVisible(visible){

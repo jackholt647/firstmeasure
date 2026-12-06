@@ -17,7 +17,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { appOptionEnabled, hasPermission, requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError, badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { updateProjectData } from "../platform/project_document_mutation.js";
-import { listDocuments, readDocument, readMediaMetadata, storeMediaUpload, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { listDocuments, readBranchModule, readDocument, readMediaMetadata, storeMediaUpload, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { sendProjectSms } from "../comms/service.js";
 import { projectExpenseSummary, readReceipt } from "../payments/expenses.js";
 import { associateReceiptWithProject, receiptView } from "../payments/receipts.js";
@@ -37,6 +37,8 @@ import {
 import { proposalScopeTotalCents } from "../proposals/scope.js";
 import { instantiateScopeTemplateWorkPlan } from "../scopes/service.js";
 import { listScopeTemplates, readScopeTemplate } from "../scopes/storage.js";
+import { isSalesTemplate } from "../scopes/categories.js";
+import { addProjectTravelTimes, travelConfigFromScheduling, travelLegMinutes, type TravelStop } from "../routing/travel_legs.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { createFollowUpTodo } from "../work/followups.js";
 import { listWorkTodos, transitionWorkNode } from "../work/service.js";
@@ -649,29 +651,48 @@ function projectNotes(project: JsonObject) {
   return cleanText(project.notes || project.project_notes || project.description || project.summary);
 }
 
-function scopeTemplateId(project: JsonObject, event: JsonObject) {
-  const direct = cleanText(event.scope_template_id || event.scope_id);
-  if (direct) return direct;
-  const plans = asArray(asObject(project.work_projection).plans).map(asObject);
-  return cleanText(plans.find((plan) => !["sales", "project_sales"].includes(cleanText(plan.template_id || plan.source_type)))?.template_id);
+/* The boards (scope templates) a tile can take its icon and colour from: the event's own, then the project's plans.
+ * Legacy plans marked sales by id or source are left out here; real Sales boards are skipped by category in scopeView. */
+function scopeTemplateCandidates(project: JsonObject, event: JsonObject) {
+  const ids = [cleanText(event.scope_template_id || event.scope_id)];
+  for (const plan of asArray(asObject(project.work_projection).plans).map(asObject)) {
+    if (["sales", "project_sales"].includes(cleanText(plan.template_id)) || ["sales", "project_sales"].includes(cleanText(plan.source_type))) continue;
+    ids.push(cleanText(plan.template_id));
+  }
+  return [...new Set(ids.filter(Boolean))];
 }
 
-async function scopeView(orgId: string, project: JsonObject, event: JsonObject) {
-  const id = scopeTemplateId(project, event);
-  if (!id) return { id: "", name: "", icon: "fa-helmet-safety", color: "#16a34a" };
-  try {
-    const template = asObject((await readScopeTemplate(orgId, cleanText(project.branch_id || "default") || "default", id)));
-    const definition = asObject(template.definition);
-    return {
-      id,
-      version: Number(template.version || 0),
-      name: cleanText(definition.name || template.name || id.replace(/[_-]+/g, " ")),
-      icon: cleanText(definition.icon || template.icon || "fa-helmet-safety"),
-      color: cleanText(definition.color || template.color || "#16a34a")
-    };
-  } catch {
-    return { id, name: id.replace(/[_-]+/g, " "), icon: "fa-helmet-safety", color: "#16a34a" };
-  }
+type ScopeTemplateCache = Map<string, Promise<JsonObject | null>>;
+
+function cachedScopeTemplate(orgId: string, branchId: string, id: string, cache?: ScopeTemplateCache) {
+  const key = `${branchId}:${id}`;
+  const hit = cache?.get(key);
+  if (hit) return hit;
+  const read = readScopeTemplate(orgId, branchId, id).then((template) => asObject(template)).catch(() => null);
+  cache?.set(key, read);
+  return read;
+}
+
+/* Icon and colour come from the job's board (its scope template), so a roofing job shows the roofing board's icon
+ * and a gutter job the gutter board's, per contractor. A production board wins over a Sales board: the crew is
+ * there to do the work, not to sell it. No board, no invented trade: icon and colour stay empty. */
+async function scopeView(orgId: string, project: JsonObject, event: JsonObject, cache?: ScopeTemplateCache) {
+  const ids = scopeTemplateCandidates(project, event);
+  if (!ids.length) return { id: "", name: "", icon: "", color: "" };
+  const branchId = cleanText(project.branch_id || "default") || "default";
+  const templates = await Promise.all(ids.map((id) => cachedScopeTemplate(orgId, branchId, id, cache)));
+  const index = Math.max(0, templates.findIndex((template) => template && !isSalesTemplate(template.definition)));
+  const id = ids[index]!;
+  const template = templates[index];
+  if (!template) return { id, name: id.replace(/[_-]+/g, " "), icon: "", color: "" };
+  const definition = asObject(template.definition);
+  return {
+    id,
+    version: Number(template.version || 0),
+    name: cleanText(definition.name || template.name || id.replace(/[_-]+/g, " ")),
+    icon: cleanText(definition.icon || template.icon),
+    color: cleanText(definition.color || template.color)
+  };
 }
 
 function scheduleView(event: JsonObject, targetDate: string) {
@@ -698,7 +719,7 @@ function scheduleView(event: JsonObject, targetDate: string) {
   };
 }
 
-async function projectTile(orgId: string, project: JsonObject, event: JsonObject, targetDate: string) {
+async function projectTile(orgId: string, project: JsonObject, event: JsonObject, targetDate: string, scopeCache?: ScopeTemplateCache) {
   const contact = projectPrimaryContact(project);
   const schedule = scheduleView(event, targetDate);
   const completed = projectCompleted(project);
@@ -716,7 +737,7 @@ async function projectTile(orgId: string, project: JsonObject, event: JsonObject
     completed,
     overdue,
     schedule,
-    scope: (await scopeView(orgId, project, event)),
+    scope: (await scopeView(orgId, project, event, scopeCache)),
     assignee: eventPrimaryAssignee(event),
     signature_requirements: asObject(project.signature_requirements),
     event
@@ -1602,18 +1623,98 @@ function visitMessage(template: unknown, project: JsonObject, actor: CrewActor, 
     .replaceAll("{{arrival.eta}}", cleanText(values.arrival_eta || "about 20 minutes"));
 }
 
+/* Today's Upcoming and Past lists: how far each looks, and how many tiles each carries. */
+const CREW_UPCOMING_DAYS = 60;
+const CREW_PAST_DAYS = 30;
+const CREW_LIST_LIMIT = 50;
+
+function shiftDate(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+function finiteCoordinate(value: unknown) {
+  const number = Number(value);
+  return Number.isFinite(number) && number !== 0 ? number : null;
+}
+
+function nextEventAfter(events: JsonObject[], targetDate: string, until: string) {
+  return events
+    .filter((event) => {
+      const range = eventDateRange(event);
+      return !!range.start && range.start > targetDate && range.start <= until && !["cancelled", "canceled", "unscheduled"].includes(cleanText(event.status).toLowerCase());
+    })
+    .sort((left, right) => (cleanText(left.start_at) || eventDateRange(left).start).localeCompare(cleanText(right.start_at) || eventDateRange(right).start))[0] || null;
+}
+
+function tileStartKey(tile: JsonObject) {
+  const schedule = asObject(tile.schedule);
+  return cleanText(schedule.start_at) || cleanText(schedule.start_date);
+}
+
+/* Drive time into each of today's timed stops from the one before it, with the scheduler's own leg calculation
+ * (routing/travel_legs.ts): a stored Google drive time first, else a map-point estimate. A leg with neither has
+ * no honest number, so it carries none. */
+async function addTodayTravel(orgId: string, today: JsonObject[], stops: Map<string, TravelStop>, cache: Map<string, number>) {
+  const timed = today
+    .filter((tile) => asObject(tile.schedule).specific_time === true && cleanText(asObject(tile.schedule).start_at))
+    .sort((left, right) => cleanText(asObject(left.schedule).start_at).localeCompare(cleanText(asObject(right.schedule).start_at)));
+  if (timed.length < 2) return;
+  const schedulingModule = await readBranchModule(orgId, "default", "scheduling").catch(() => null);
+  const config = travelConfigFromScheduling(asObject(asObject(schedulingModule).data));
+  for (let index = 1; index < timed.length; index += 1) {
+    const previous = timed[index - 1]!;
+    const tile = timed[index]!;
+    const from = stops.get(cleanText(previous.id));
+    const to = stops.get(cleanText(tile.id));
+    if (!from?.address || !to?.address || cleanText(previous.id) === cleanText(tile.id)) continue;
+    const leg = travelLegMinutes(from, to, config, cache);
+    if (leg.source === "fallback") continue;
+    tile.travel = {
+      from_project_id: cleanText(previous.id),
+      from_title: cleanText(previous.title),
+      minutes: leg.minutes,
+      source: leg.source
+    };
+  }
+}
+
 export const registerCrewApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/crew/me/dashboard", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireCrewActor(request, orgId, "crew.dashboard.view");
     const targetDate = validDate(requestQuery(request).date, todayDate());
     const entries = await allAssignedProjects(orgId, actor);
+    const scopeCache: ScopeTemplateCache = new Map();
+    const travelCache = new Map<string, number>();
+    const stops = new Map<string, TravelStop>();
+    const upcomingUntil = shiftDate(targetDate, CREW_UPCOMING_DAYS);
+    const pastFrom = shiftDate(targetDate, -CREW_PAST_DAYS);
+    const upcoming: JsonObject[] = [];
+    const past: JsonObject[] = [];
     const tiles = (await Promise.all(entries.map(async ({ project, events, shared }) => {
+      addProjectTravelTimes(travelCache, project);
+      stops.set(cleanText(project.id), { address: projectAddress(project), lat: finiteCoordinate(asObject(project).lat), lng: finiteCoordinate(asObject(project).lng) });
+      const completed = projectCompleted(project);
       const event = bestEventForDate(events, targetDate);
+      const onTarget = !!event && eventDateRange(event).start <= targetDate && eventDateRange(event).end >= targetDate;
+      // Work still to come: the next visit that starts after today. A project with one comes up next rather than
+      // counting as overdue for a visit already behind it.
+      const next = onTarget ? null : nextEventAfter(events, targetDate, upcomingUntil);
+      if (!onTarget && next && !completed) {
+        upcoming.push(await projectTile(orgId, project, next, targetDate, scopeCache));
+        return null;
+      }
+      // Done work from the last few weeks, newest first.
+      if (!onTarget && completed && event && eventDateRange(event).end >= pastFrom) {
+        past.push(await projectTile(orgId, project, event, targetDate, scopeCache));
+        return null;
+      }
       // A project shared by a checklist sent to the crew app shows until the project is done, scheduled or not.
-      if (!event && shared && !projectCompleted(project)) return { ...(await projectTile(orgId, project, {}, targetDate)), shared_by_checklist: true };
-      if (!event || projectCompleted(project) && eventDateRange(event).end < targetDate) return null;
-      const tile: JsonObject = { ...(await projectTile(orgId, project, event, targetDate)) };
+      if (!event && shared && !completed) return { ...(await projectTile(orgId, project, {}, targetDate, scopeCache)), shared_by_checklist: true };
+      if (!event || completed && eventDateRange(event).end < targetDate) return null;
+      const tile: JsonObject = { ...(await projectTile(orgId, project, event, targetDate, scopeCache)) };
       // Equipment riding along on today's event ("my equipment today").
       const equipmentRefs = eventEquipment(event)
         .filter((ref) => ref.kind === "equipment_unit")
@@ -1625,13 +1726,19 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
         : null;
     }))).filter((tile) => tile !== null) as JsonObject[];
     tiles.sort(tileSort);
+    upcoming.sort((left, right) => tileStartKey(left).localeCompare(tileStartKey(right)) || projectTitle(left).localeCompare(projectTitle(right)));
+    past.sort((left, right) => cleanText(asObject(right.schedule).end_date).localeCompare(cleanText(asObject(left.schedule).end_date)));
+    const today = tiles.filter((tile) => tile.overdue !== true);
+    await addTodayTravel(orgId, today, stops, travelCache);
     const clock = (await readCrewTimeClock(orgId, actor.ctx.userId));
     return {
       ok: true,
       date: targetDate,
       projects: tiles,
-      today: tiles.filter((tile) => tile.overdue !== true),
+      today,
       overdue: tiles.filter((tile) => tile.overdue === true),
+      upcoming: upcoming.slice(0, CREW_LIST_LIMIT),
+      past: past.slice(0, CREW_LIST_LIMIT),
       count: tiles.length,
       time_clock: clock
     };

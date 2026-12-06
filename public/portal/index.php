@@ -143,8 +143,20 @@ ob_start('portalDocumentFilter');
   })();
   </script>
 
+  <script>
+  /* The person's colour scheme (libraries/color-scheme) before the first paint: System unless this browser kept
+     Light or Dark. The stored preference arrives later and corrects it. */
+  (function(){
+    try {
+      var pref = localStorage.getItem('fm-color-scheme');
+      if (pref !== 'light' && pref !== 'dark') pref = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-fm-theme', pref);
+    } catch(e){}
+  })();
+  </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
   <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="theme.css?v=<?= portalAssetVersion('theme.css') ?>">
 
   <style>
     :root{
@@ -914,7 +926,7 @@ ob_start('portalDocumentFilter');
       padding:0 5px;
       border-radius:999px;
       background:var(--primary,#d93025);
-      color:#fff;
+      color:var(--on-primary,#fff);
       font-size:10px;
       font-weight:1000;
       align-items:center;
@@ -1133,6 +1145,9 @@ ob_start('portalDocumentFilter');
       .mobile-topbar .mob-tab-actions :is(button,a){display:grid;place-items:center;min-width:36px;height:36px;padding:0 8px;border:0;border-radius:10px;background:transparent;color:#344054;font:inherit;font-size:16px;cursor:pointer}
       .mobile-topbar .mob-tab-actions :is(button,a):active{background:rgba(0,0,0,.06)}
       @media (prefers-reduced-motion: reduce){.mobile-topbar .mob-tab-heading.is-changing{animation:none}}
+      /* One page title on a phone: an app marks its own heading (title, eyebrow) data-fm-page-title and it is
+         hidden while the bar shows the title (core.js also hides what a manifest's presentation.phonePageTitle names). */
+      body.fm-mobile-tab-title [data-fm-page-title]{display:none!important}
       /* Branding belongs in the opened mobile menu; the fixed bar owns the page title. */
       .mobile-topbar .mob-logo.default-firstmeasure-logo::before{display:none!important}
       /* Someone who works only with their assigned projects starts nothing new; their time clock still shows (GP-565). */
@@ -1171,6 +1186,15 @@ ob_start('portalDocumentFilter');
       .mobile-topbar .platform-messages .ptb-bell,
       .mobile-topbar .platform-notifications .ptb-bell{display:none}
       .mobile-topbar .mob-notifications.platform-more{position:relative}
+      /* Two or fewer header actions show as icon buttons instead of More (topbar.js syncMoreInline);
+         the left column matches the right so the title stays centred. */
+      .mobile-topbar .ptb-more-inline{display:flex;align-items:center;gap:2px}
+      .mobile-topbar .ptb-more-inline[hidden],.mobile-topbar #mobilePlatformMoreBtn[hidden]{display:none}
+      .mobile-topbar .ptb-more-inline-btn{display:grid;place-items:center;position:relative;border-radius:12px;-webkit-tap-highlight-color:transparent}
+      .mobile-topbar .ptb-more-inline-btn:active{background:var(--fm-hover,rgba(0,0,0,.06))}
+      .mobile-topbar .ptb-more-inline-btn .ptb-count{top:2px;right:0}
+      .mobile-topbar.topbar-enabled.more-inline{grid-template-columns:var(--mob-more-w,40px) minmax(0,1fr) var(--mob-more-w,40px)}
+      .mobile-topbar.topbar-enabled.search-icon.more-inline{grid-template-columns:40px minmax(0,1fr) 40px var(--mob-more-w,40px)}
       .mobile-topbar #mobilePlatformMoreBtn{display:grid;place-items:center;border-radius:12px;position:relative;transition:background-color .16s ease}
       .mobile-topbar #mobilePlatformMoreBtn[aria-expanded="true"]{background:rgba(0,0,0,.06)}
       /* Phone sheets: the More sheet and what it opens (messages, notifications, To Do, development tools),
@@ -1520,6 +1544,22 @@ ob_start('portalDocumentFilter');
           return '#' + toHex(dr) + toHex(dg) + toHex(db);
         }
 
+        /**
+         * The brand as text or icons on the dark scheme's surfaces (portal/theme.css): mixed toward white until it reads
+         * at 4.5:1 on the darkest surface. The brand itself (--primary behind --on-primary) never changes.
+         */
+        function readableOnDark(hex){
+          const {r,g,b} = hexToRgb(hex);
+          const bgLum = relativeLuminance(0x17,0x1c,0x25);
+          let mix = 0, dr = r, dg = g, db = b;
+          while (mix < 1 && (relativeLuminance(dr,dg,db) + 0.05) / (bgLum + 0.05) < 4.5) {
+            mix = Math.min(1, mix + 0.08);
+            dr = Math.round(r + (255 - r) * mix); dg = Math.round(g + (255 - g) * mix); db = Math.round(b + (255 - b) * mix);
+          }
+          const toHex = n => n.toString(16).padStart(2,'0').toUpperCase();
+          return '#' + toHex(dr) + toHex(dg) + toHex(db);
+        }
+
       function darken(hex, amt){
         try{
           let h = String(hex||'').trim().toUpperCase();
@@ -1723,6 +1763,7 @@ ob_start('portalDocumentFilter');
         document.documentElement.style.setProperty('--on-primary', onPrimary);
         document.documentElement.style.setProperty('--on-primary-rgb', onPrimaryRgb);
         document.documentElement.style.setProperty('--primary-readable', readable);
+        document.documentElement.style.setProperty('--primary-readable-on-dark', readableOnDark(p));
 
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', p);
@@ -2479,6 +2520,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/navigation/platform-navigator.js?v=<?= portalAssetVersion('../libraries/navigation/platform-navigator.js') ?>" defer></script>
   <script src="../libraries/setup-wizard/setup-wizard.js?v=<?= portalAssetVersion('../libraries/setup-wizard/setup-wizard.js') ?>"></script>
   <script src="landing/shared/signup-widget.js?v=<?= portalAssetVersion('landing/shared/signup-widget.js') ?>"></script>
+  <script src="../libraries/color-scheme/color-scheme.js?v=<?= portalAssetVersion('../libraries/color-scheme/color-scheme.js') ?>"></script>
   <script src="../libraries/account-switcher/account-switcher.js?v=<?= portalAssetVersion('../libraries/account-switcher/account-switcher.js') ?>"></script>
   <script src="../libraries/custom-fields/firstmate-custom-fields.js?v=<?= portalAssetVersion('../libraries/custom-fields/firstmate-custom-fields.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
@@ -2600,6 +2642,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/payroll/app.js?v=<?= portalAssetVersion('../libraries/apps/payroll/app.js') ?>"></script>
   <script src="../libraries/apps/payroll/journey-map.js?v=<?= portalAssetVersion('../libraries/apps/payroll/journey-map.js') ?>"></script>
   <script src="../libraries/apps/payroll/journey-map-timesheets.js?v=<?= portalAssetVersion('../libraries/apps/payroll/journey-map-timesheets.js') ?>"></script>
+  <script src="../libraries/apps/crew/today.js?v=<?= portalAssetVersion('../libraries/apps/crew/today.js') ?>"></script>
   <script src="../libraries/apps/crew/app.js?v=<?= portalAssetVersion('../libraries/apps/crew/app.js') ?>"></script>
   <script src="../libraries/apps/sales/app.js?v=<?= portalAssetVersion('../libraries/apps/sales/app.js') ?>"></script>
   <script src="../libraries/apps/signatures/project.js?v=<?= portalAssetVersion('../libraries/apps/signatures/project.js') ?>"></script>

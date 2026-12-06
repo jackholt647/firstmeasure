@@ -223,7 +223,7 @@ function projectEvent(id: string, assignment: Json, schedule: Json) {
   };
 }
 
-async function seedProject(orgId: string, id: string, title: string, event: Json) {
+async function seedProject(orgId: string, id: string, title: string, event: Json, extra: Json = {}) {
   const { upsertProjectWithContacts } = await import("./helpers/project-contacts.js");
   await upsertProjectWithContacts(orgId, {
     id,
@@ -234,7 +234,8 @@ async function seedProject(orgId: string, id: string, title: string, event: Json
       stage: "production",
       notes: `${title} crew notes`,
       contacts: [{ id: `${id}_customer`, name: `${title} Customer`, phone: "555-0100", primary: true }],
-      events: [event]
+      events: [event],
+      ...extra
     },
     metadata: { kind: "platform_project", branch_id: "default", source: "crew_api_test" }
   }, { replace: true });
@@ -465,13 +466,13 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     end_at: `${targetDate}T09:00:00.000Z`,
     all_day: false,
     schedule_granularity: "time"
-  }));
+  }), { lat: 39.1031, lng: -84.512 });
   await seedProject(orgId, "crew_late", "Late Timed", projectEvent("event_late", groupAssignment, {
     start_at: `${targetDate}T13:00:00.000Z`,
     end_at: `${targetDate}T15:00:00.000Z`,
     all_day: false,
     schedule_granularity: "time"
-  }));
+  }), { lat: 39.2, lng: -84.4 });
   await seedProject(orgId, "crew_all_day", "All Day", projectEvent("event_all_day", groupAssignment, {
     start_date: "2030-01-02",
     end_date: targetDate,
@@ -593,6 +594,17 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     assert.equal(dashboard.projects[2].schedule.day_indicator, "2/2");
     assert.equal(dashboard.projects[3].schedule.overdue_day, true);
     assert.equal(dashboard.projects[3].overdue, true);
+    // Upcoming carries work that starts after the day; Past carries finished work (none here).
+    assert.deepEqual(dashboard.upcoming.map((project: Json) => project.id), ["member_direct"]);
+    assert.deepEqual(dashboard.past, []);
+    // Travel into the second timed stop uses the scheduler's leg calculation (map points here, no stored drive time).
+    assert.equal(dashboard.today[0].travel, undefined);
+    assert.equal(dashboard.today[1].travel.from_project_id, "crew_early");
+    assert.equal(dashboard.today[1].travel.source, "estimated");
+    assert.ok(dashboard.today[1].travel.minutes > 5);
+    assert.equal(dashboard.today[2].travel, undefined);
+    const foremanDashboard = await foreman.client.request("GET", `${crewBase}/me/dashboard?date=${targetDate}`);
+    assert.deepEqual(foremanDashboard.upcoming, []);
 
     const memberProjects = await member.client.request("GET", `${crewBase}/me/projects`);
     assert.deepEqual(new Set(memberProjects.projects.map((project: Json) => project.id)), new Set([

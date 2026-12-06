@@ -78,6 +78,10 @@
     return devState.editor && key ? `<span class="gx-copy" data-gx-copy="${esc(key)}">${value}</span>` : value;
   };
   const devState = { editor: false };
+  // Settled once the first list answers (or fails): whether this person is in the development tools audience, so the
+  // dev console asks its own endpoint only for them and an assignee's page load makes no request that answers 403.
+  let devKnown = null;
+  const devAccess = new Promise((resolve) => { devKnown = resolve; });
   const reducedMotion = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
   // ── API ────────────────────────────────────────────────────────────────
@@ -178,6 +182,7 @@
       warmLaunch();
       state.devExperiences = array(result.dev?.experiences);
       if (result.dev?.editor && !devState.editor) { devState.editor = true; installDev(document); }
+      devKnown({ editor: devState.editor });
       const reveals = array(result.reveals);
       if (JSON.stringify(reveals) !== JSON.stringify(state.reveals)) {
         const first = state.reveals === null;
@@ -190,7 +195,7 @@
       state.loaded = key;
       root.dispatchEvent?.(new CustomEvent('fm:guides:updated', { detail: { tab: here.tab } }));
       return state;
-    }).catch((error) => { console.warn('Guided experiences could not load.', error); return null; }).finally(() => { state.loading = null; });
+    }).catch((error) => { console.warn('Guided experiences could not load.', error); devKnown({ editor: devState.editor, failed: true }); return null; }).finally(() => { state.loading = null; });
     return state.loading;
   }
 
@@ -2239,6 +2244,8 @@
     /** Development: re-reads the editing switch (the dev console on the page above calls it on project frames). */
     syncDevEditing: () => devDocs.forEach(syncEditing),
     copyHtml: H, copyText: (copy) => L(copy), installDev, isDevEditor: () => devState.editor,
+    /** Resolves `{ editor, failed? }` once the first list has answered whether this person is a development editor. */
+    devAccess: () => devAccess,
     /** Development: draws the guided experiences tools into a dev console section (development editors only). */
     devPanel: (container) => devState.editor ? devPanel(container) : null,
     filterProjectTabs, projectFacts,

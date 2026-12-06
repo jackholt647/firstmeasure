@@ -1,7 +1,7 @@
 {
-  "files": 413,
+  "files": 421,
   "namespaces": 135,
-  "messages": 19252,
+  "messages": 19800,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -91,8 +91,8 @@
       "file": "public/libraries/app-setup-workflows/app-setup-workflows.js",
       "namespace": "app-setup-workflows",
       "references": 17,
-      "candidates": 0,
-      "edits": 0
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/appointment-booking/availability.js",
@@ -210,7 +210,7 @@
       "file": "public/libraries/apps/comms/communications-ui.js",
       "namespace": "comms",
       "references": 6,
-      "candidates": 28,
+      "candidates": 27,
       "edits": 19
     },
     {
@@ -251,9 +251,9 @@
     {
       "file": "public/libraries/apps/contacts/app.js",
       "namespace": "contacts",
-      "references": 45,
-      "candidates": 12,
-      "edits": 6
+      "references": 43,
+      "candidates": 7,
+      "edits": 4
     },
     {
       "file": "public/libraries/apps/contacts/contact-types.js",
@@ -266,15 +266,22 @@
       "file": "public/libraries/apps/contacts/modal.js",
       "namespace": "contacts",
       "references": 15,
-      "candidates": 77,
-      "edits": 27
+      "candidates": 88,
+      "edits": 35
     },
     {
       "file": "public/libraries/apps/crew/app.js",
       "namespace": "crew",
-      "references": 199,
+      "references": 182,
       "candidates": 0,
-      "edits": 1
+      "edits": 2
+    },
+    {
+      "file": "public/libraries/apps/crew/today.js",
+      "namespace": "crew",
+      "references": 12,
+      "candidates": 2,
+      "edits": 4
     },
     {
       "file": "public/libraries/apps/crm/actions.js",
@@ -391,16 +398,16 @@
     {
       "file": "public/libraries/apps/financials/app.js",
       "namespace": "financials",
-      "references": 73,
-      "candidates": 133,
-      "edits": 109
+      "references": 206,
+      "candidates": 11,
+      "edits": 34
     },
     {
       "file": "public/libraries/apps/firstmate-apps-manifest.js",
       "namespace": "firstmate-apps-manifest",
-      "references": 68,
-      "candidates": 5,
-      "edits": 5
+      "references": 71,
+      "candidates": 2,
+      "edits": 2
     },
     {
       "file": "public/libraries/apps/firstmeasure/order/app.js",
@@ -426,9 +433,16 @@
     {
       "file": "public/libraries/apps/invoices/app.js",
       "namespace": "invoices",
-      "references": 109,
-      "candidates": 0,
-      "edits": 0
+      "references": 110,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/invoices/batch.js",
+      "namespace": "invoices",
+      "references": 0,
+      "candidates": 36,
+      "edits": 36
     },
     {
       "file": "public/libraries/apps/materials/calculations-editor.js",
@@ -576,6 +590,20 @@
       "references": 10,
       "candidates": 1,
       "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/payroll/journey-map-timesheets.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/payroll/journey-map.js",
+      "namespace": "payroll",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/payroll/my-pay.js",
@@ -756,7 +784,7 @@
       "file": "public/libraries/apps/photos/feed.js",
       "namespace": "photos",
       "references": 98,
-      "candidates": 91,
+      "candidates": 90,
       "edits": 65
     },
     {
@@ -788,25 +816,11 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/apps/project-overview-1/app.js",
-      "namespace": "project-overview-1",
-      "references": 0,
-      "candidates": 2,
-      "edits": 2
-    },
-    {
-      "file": "public/libraries/apps/project-overview-2/app.js",
-      "namespace": "project-overview-2",
+      "file": "public/libraries/apps/project-overview/app.js",
+      "namespace": "project-overview",
       "references": 1,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/apps/project-overview-3/app.js",
-      "namespace": "project-overview-3",
-      "references": 185,
-      "candidates": 0,
-      "edits": 4
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/apps/project-request/app.js",
@@ -839,7 +853,7 @@
     {
       "file": "public/libraries/apps/projects/viewer.js",
       "namespace": "projects",
-      "references": 361,
+      "references": 362,
       "candidates": 0,
       "edits": 0
     },
@@ -888,7 +902,7 @@
     {
       "file": "public/libraries/apps/scheduling/app.js",
       "namespace": "scheduling",
-      "references": 376,
+      "references": 375,
       "candidates": 115,
       "edits": 107
     },
@@ -924,15 +938,15 @@
       "file": "public/libraries/apps/settings/connections.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 84,
-      "edits": 33
+      "candidates": 94,
+      "edits": 39
     },
     {
       "file": "public/libraries/apps/settings/contacts.js",
       "namespace": "settings",
-      "references": 63,
-      "candidates": 23,
-      "edits": 9
+      "references": 42,
+      "candidates": 3,
+      "edits": 3
     },
     {
       "file": "public/libraries/apps/settings/crm.js",
@@ -1022,8 +1036,8 @@
       "file": "public/libraries/apps/settings/phone.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 110,
-      "edits": 49
+      "candidates": 111,
+      "edits": 50
     },
     {
       "file": "public/libraries/apps/settings/platform-billing.js",
@@ -1105,8 +1119,8 @@
     {
       "file": "public/libraries/apps/stats/app.js",
       "namespace": "stats",
-      "references": 106,
-      "candidates": 2,
+      "references": 108,
+      "candidates": 0,
       "edits": 9
     },
     {
@@ -1145,6 +1159,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/assignee-tracking/tracking-client.js",
+      "namespace": "assignee-tracking",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/assistant-api/assistant-api.js",
       "namespace": "assistant-api",
       "references": 0,
@@ -1154,9 +1175,16 @@
     {
       "file": "public/libraries/audio-notes/audio-notes.js",
       "namespace": "audio-notes",
-      "references": 18,
+      "references": 16,
       "candidates": 2,
       "edits": 2
+    },
+    {
+      "file": "public/libraries/audio-player/audio-player.js",
+      "namespace": "audio-player",
+      "references": 1,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/audio-structure/audio-structure.js",
@@ -1276,6 +1304,13 @@
       "references": 0,
       "candidates": 15,
       "edits": 4
+    },
+    {
+      "file": "public/libraries/color-scheme/color-scheme.js",
+      "namespace": "color-scheme",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/comms-api/comms-api.js",
@@ -1685,6 +1720,13 @@
     },
     {
       "file": "public/libraries/flows/agentic-document-widgets.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/agentic-feedback-widgets.js",
       "namespace": "flows",
       "references": 0,
       "candidates": 0,
@@ -2254,8 +2296,8 @@
       "file": "public/libraries/platform-assistant/platform-assistant.js",
       "namespace": "platform-assistant",
       "references": 81,
-      "candidates": 63,
-      "edits": 29
+      "candidates": 64,
+      "edits": 30
     },
     {
       "file": "public/libraries/platform-banners/platform-banners.js",
@@ -2470,7 +2512,7 @@
     {
       "file": "public/libraries/platform-ui/platform-ui.js",
       "namespace": "platform-ui",
-      "references": 1,
+      "references": 8,
       "candidates": 0,
       "edits": 0
     },
@@ -2618,8 +2660,8 @@
       "file": "public/libraries/project-trays/project-trays.js",
       "namespace": "project-trays",
       "references": 0,
-      "candidates": 34,
-      "edits": 22
+      "candidates": 33,
+      "edits": 21
     },
     {
       "file": "public/libraries/proposals-api/proposals-api.js",
@@ -2762,6 +2804,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/stage-board/stage-board.js",
+      "namespace": "stage-board",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/stats-api/stats-api.js",
       "namespace": "stats-api",
       "references": 0,
@@ -2778,6 +2827,13 @@
     {
       "file": "public/libraries/tab-guides/tab-guides.js",
       "namespace": "tab-guides",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/time-clock-button/time-clock-button.js",
+      "namespace": "time-clock-button",
       "references": 0,
       "candidates": 0,
       "edits": 0

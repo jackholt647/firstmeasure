@@ -64,6 +64,9 @@
     versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261205-gp561'),
     versionedBundle('signatures/project.js', '20261019-forward-cert')
   ];
+  // The phone bar shows the tab's title, so the crew pages' own eyebrow and title are hidden there (the date or
+  // description under them stays). Remove once the page marks its heading data-fm-page-title itself.
+  const crewPhonePresentation = { phonePageTitle: ['.crew-head .crew-eyebrow', '.crew-head .crew-title', '.mp-title'] };
   const crewBundles = [
     ...channelsLibBundles,
     ...fieldApprovalBundles,
@@ -71,15 +74,16 @@
     versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'),
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
-    versionedBundle('payroll/my-pay.js', '20261205-crew-timesheets'),
-    versionedBundle('crew/app.js', '20261205-crew-avatar')
+    versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
+    versionedBundle('crew/today.js', '20261205-crew-today'),
+    versionedBundle('crew/app.js', '20261205-crew-polish')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
     ...fieldApprovalBundles,
     versionedBundle('../sales-api/sales-api.js', '20260801-field-flows-v4'),
     versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'),
-    versionedBundle('payroll/my-pay.js', '20261205-crew-timesheets'),
+    versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
     versionedBundle('sales/app.js', '20261118-fm546-call-default')
   ];
 
@@ -582,7 +586,7 @@
       portalTabId: 'payroll',
       settingsTabId: 'payroll',
       order: 55,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-timesheets'), versionedBundle('payroll/app.js', '20261205-crew-timesheets'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261205-crew-timesheets'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       // docs/architecture/timesheets.md: Payroll's Timesheets view as an app of its own (payroll/app.js registers both).
@@ -594,7 +598,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'timesheets',
       order: 54,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-timesheets'), versionedBundle('payroll/app.js', '20261205-crew-timesheets'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261205-crew-timesheets'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       id: 'portal.chat',
@@ -741,6 +745,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_overview',
+      presentation: crewPhonePresentation,
       // Fills the app area: no grey portal inset; the crew shell's own padding is all the space (GP-569).
       fullBleed: true,
       order: 10,
@@ -770,6 +775,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_receipts',
+      presentation: crewPhonePresentation,
       fullBleed: true,
       order: 30,
       params: { mode: 'crew' },
@@ -784,6 +790,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_timesheets',
+      presentation: crewPhonePresentation,
       order: 35,
       params: { mode: 'crew', assignedOnly: true },
       bundles: crewBundles
@@ -797,6 +804,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_payouts',
+      presentation: crewPhonePresentation,
       order: 40,
       params: { mode: 'crew', assignedOnly: true },
       bundles: crewBundles
