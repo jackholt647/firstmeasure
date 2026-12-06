@@ -488,6 +488,31 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     all_day: true,
     schedule_granularity: "date"
   }));
+  // Work the crew finished: the visit is completed while the job still waits open on its board (Completed until it is
+  // paid in full). Nothing is outstanding for the crew, so it is Past, not overdue.
+  await seedProject(orgId, "crew_done", "Done Visit", projectEvent("event_done", groupAssignment, {
+    start_date: "2029-12-30",
+    end_date: "2029-12-31",
+    all_day: true,
+    schedule_granularity: "date",
+    status: "completed",
+    completed_at: "2029-12-31T22:00:00.000Z"
+  }), { lifecycle: { status: "open" } });
+  // One visit done, a later one missed: the missed visit is what is still outstanding.
+  await seedProject(orgId, "crew_part_done", "Part Done", projectEvent("event_part_done_first", groupAssignment, {
+    start_date: "2029-12-20",
+    end_date: "2029-12-20",
+    all_day: true,
+    schedule_granularity: "date",
+    status: "completed",
+    completed_at: "2029-12-20T22:00:00.000Z"
+  }), {
+    events: [
+      projectEvent("event_part_done_first", groupAssignment, { start_date: "2029-12-20", end_date: "2029-12-20", all_day: true, schedule_granularity: "date", status: "completed", completed_at: "2029-12-20T22:00:00.000Z" }),
+      projectEvent("event_part_done_missed", groupAssignment, { start_date: "2029-12-22", end_date: "2029-12-22", all_day: true, schedule_granularity: "date" }),
+      projectEvent("event_part_done_last", groupAssignment, { start_date: "2029-12-28", end_date: "2029-12-28", all_day: true, schedule_granularity: "date", status: "completed", completed_at: "2029-12-28T22:00:00.000Z" })
+    ]
+  });
   await seedProject(orgId, "member_direct", "Member Direct", projectEvent("event_member", {
     assigned_user_ids: [member.userId]
   }, {
@@ -589,17 +614,21 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
       "crew_early",
       "crew_late",
       "crew_all_day",
+      "crew_part_done",
       "crew_overdue"
     ]);
     assert.deepEqual(dashboard.today.map((project: Json) => project.id), ["crew_early", "crew_late", "crew_all_day"]);
-    assert.deepEqual(dashboard.overdue.map((project: Json) => project.id), ["crew_overdue"]);
+    assert.deepEqual(dashboard.overdue.map((project: Json) => project.id), ["crew_part_done", "crew_overdue"]);
+    assert.equal(dashboard.overdue[0].schedule.event_id, "event_part_done_missed", "the missed visit, not a done one, is what is overdue");
     assert.equal(dashboard.projects[0].schedule.specific_time, true);
     assert.equal(dashboard.projects[2].schedule.day_indicator, "2/2");
-    assert.equal(dashboard.projects[3].schedule.overdue_day, true);
-    assert.equal(dashboard.projects[3].overdue, true);
-    // Upcoming carries work that starts after the day; Past carries finished work (none here).
+    assert.equal(dashboard.projects[4].schedule.overdue_day, true);
+    assert.equal(dashboard.projects[4].overdue, true);
+    // Upcoming carries work that starts after the day; Past carries finished work: a completed visit, whatever stage
+    // the job waits in on its board.
     assert.deepEqual(dashboard.upcoming.map((project: Json) => project.id), ["member_direct"]);
-    assert.deepEqual(dashboard.past, []);
+    assert.deepEqual(dashboard.past.map((project: Json) => project.id), ["crew_done"]);
+    assert.equal(dashboard.past[0].overdue, false);
     // Travel into the second timed stop uses the scheduler's leg calculation (map points here, no stored drive time).
     assert.equal(dashboard.today[0].travel, undefined);
     assert.equal(dashboard.today[1].schedule.start_date, targetDate, "an 8 PM New York visit is that day, not the next UTC day");
@@ -612,11 +641,11 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
 
     const memberProjects = await member.client.request("GET", `${crewBase}/me/projects`);
     assert.deepEqual(new Set(memberProjects.projects.map((project: Json) => project.id)), new Set([
-      "crew_early", "crew_late", "crew_all_day", "crew_overdue", "member_direct"
+      "crew_early", "crew_late", "crew_all_day", "crew_overdue", "crew_done", "crew_part_done", "member_direct"
     ]));
     const foremanProjects = await foreman.client.request("GET", `${crewBase}/me/projects`);
     assert.deepEqual(new Set(foremanProjects.projects.map((project: Json) => project.id)), new Set([
-      "crew_early", "crew_late", "crew_all_day", "crew_overdue"
+      "crew_early", "crew_late", "crew_all_day", "crew_overdue", "crew_done", "crew_part_done"
     ]));
     const assignedSearch = await member.client.request("GET", `${crewBase}/me/projects?search=Early%20Timed`);
     assert.deepEqual(assignedSearch.projects.map((project: Json) => project.id), ["crew_early"]);
@@ -1038,7 +1067,7 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
   await t.test("production scope lets supervisors see all scheduled work while crews stay assignment-bound", async () => {
     const supervisorDashboard = await supervisor.client.request("GET", `${crewBase}/me/dashboard?date=${targetDate}`);
     assert.deepEqual(new Set(supervisorDashboard.projects.map((project: Json) => project.id)), new Set([
-      "crew_early", "crew_late", "crew_all_day", "crew_overdue", "other_crew"
+      "crew_early", "crew_late", "crew_all_day", "crew_overdue", "crew_part_done", "other_crew"
     ]));
     const supervisorProjects = await supervisor.client.request("GET", `${crewBase}/me/projects`);
     assert.ok(supervisorProjects.projects.some((project: Json) => project.id === "other_crew"));
