@@ -75,7 +75,7 @@
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
-    versionedBundle('crew/today.js', '20261205-crew-today'),
+    versionedBundle('crew/today.js', '20261205-crew-today-width'),
     versionedBundle('crew/job-layout.js', '20261206-crew-checklist-min-slide'),
     versionedBundle('crew/receipts.js', '20261206-crew-receipts-offline'),
     versionedBundle('crew/app.js', '20261206-crew-checklist-stack-width')

@@ -59,7 +59,7 @@
   const css = `
     .ct-shell{--ct-bg:var(--fm-bg,#f0f2f5);--ct-surface:var(--fm-surface,#fff);--ct-soft:var(--fm-surface-2,#f8fafc);--ct-chip:var(--fm-surface-3,#f2f4f7);--ct-text:var(--fm-text,#101828);--ct-text-2:var(--fm-text-2,#344054);--ct-muted:var(--fm-text-3,#667085);--ct-faint:var(--fm-text-4,#98a2b3);--ct-line:var(--fm-border,#e4e7ec);--ct-danger:var(--fm-danger,#b42318);--ct-danger-soft:var(--fm-danger-soft,#fef3f2);--ct-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06));
       height:100%;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;background:var(--ct-bg);color:var(--ct-text);font-family:inherit;padding:10px 14px calc(18px + env(safe-area-inset-bottom))}
-    .ct-page{width:min(720px,100%);margin:0 auto;display:grid;gap:12px}
+    .ct-page{width:min(720px,100%);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
     .ct-date{margin:2px 2px 0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;color:var(--ct-muted);font-size:13px;font-weight:700;line-height:1.3}.ct-date strong{color:var(--ct-text-2);font-weight:800}
     .ct-sec{border:1px solid var(--ct-line);border-radius:16px;background:var(--ct-surface);box-shadow:var(--ct-shadow);overflow:hidden}
     .ct-sec-head{width:100%;min-height:52px;border:0;background:transparent;color:inherit;display:flex;align-items:center;gap:10px;padding:0 14px;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -216,7 +216,7 @@
 
     root.innerHTML = `<div class="ct-shell"><div class="ct-page">
       <p class="ct-date" data-today-date></p>
-      <div data-dashboard style="display:grid;gap:12px">${crew.stateHtml('loading', tx('m_efa049112bce9f', 'Loading your day'))}</div>
+      <div data-dashboard style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px">${crew.stateHtml('loading', tx('m_efa049112bce9f', 'Loading your day'))}</div>
       <div data-my-todos></div>
       <div data-clock></div>
     </div></div>`;

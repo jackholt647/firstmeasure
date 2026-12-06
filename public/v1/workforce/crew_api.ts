@@ -647,6 +647,24 @@ function eventIsSpecificTime(event: JsonObject) {
   return event.all_day === false || cleanText(event.schedule_granularity).toLowerCase() === "time";
 }
 
+/* A visit's own state: done once it is completed (closed by the crew, or saved as already done), and set aside when
+ * it is canceled. Neither leaves anything outstanding on it. */
+function eventDone(event: JsonObject) {
+  const status = cleanText(event.status).toLowerCase();
+  return ["completed", "complete", "done", "finished"].includes(status) || !!cleanText(event.completed_at);
+}
+
+function eventCanceled(event: JsonObject) {
+  return ["cancelled", "canceled", "unscheduled"].includes(cleanText(event.status).toLowerCase());
+}
+
+/* Nothing is left for this person when every one of their visits is done (or canceled, with at least one done). A
+ * job can stay open on its board (waiting in Completed until it is paid in full) after the work itself is finished. */
+function visitsFinished(events: JsonObject[]) {
+  const live = events.filter((event) => !eventCanceled(event));
+  return live.length > 0 && live.every(eventDone);
+}
+
 function projectCompleted(project: JsonObject) {
   if (asObject(project.work_projection).completed === true) return true;
   const lifecycle = cleanText(asObject(project.lifecycle).status).toLowerCase();
@@ -748,11 +766,22 @@ function scheduleView(event: JsonObject, targetDate: string) {
   };
 }
 
+/**
+ * How a crew member knows a job, for words outside the crew app (workforce/crew_notifications.ts): the kind of work
+ * (the board the job's tile takes its icon from), the customer and the address, as the job's tile shows them.
+ */
+export async function crewJobNames(orgId: string, project: JsonObject, event: JsonObject) {
+  const scope = await scopeView(orgId, project, event).catch(() => ({ id: "", name: "" }));
+  // The plan every project starts with when nothing chose one ("manual") names no kind of work.
+  const work = scope.id === "manual" ? "" : cleanText(scope.name);
+  return { work, customer: projectPrimaryContact(project).name, address: projectAddress(project), title: projectTitle(project) };
+}
+
 async function projectTile(orgId: string, project: JsonObject, event: JsonObject, targetDate: string, scopeCache?: ScopeTemplateCache) {
   const contact = projectPrimaryContact(project);
   const schedule = scheduleView(event, targetDate);
   const completed = projectCompleted(project);
-  const overdue = !completed && !!schedule.end_date && schedule.end_date < targetDate;
+  const overdue = !completed && !eventDone(event) && !eventCanceled(event) && !!schedule.end_date && schedule.end_date < targetDate;
   return {
     id: cleanText(project.id),
     project_id: cleanText(project.id),
@@ -812,7 +841,8 @@ async function allAssignedProjects(orgId: string, actor: CrewActor) {
   }).filter((entry) => entry.events.length > 0 || entry.shared);
 }
 
-function bestEventForDate(events: JsonObject[], targetDate: string, includeAny = false) {
+function bestEventForDate(allEvents: JsonObject[], targetDate: string, includeAny = false) {
+  const events = allEvents.filter((event) => !eventCanceled(event));
   const containing = events.filter((event) => {
     const range = eventDateRange(event);
     return !!range.start && range.start <= targetDate && range.end >= targetDate;
@@ -821,10 +851,11 @@ function bestEventForDate(events: JsonObject[], targetDate: string, includeAny =
   const overdue = events.filter((event) => {
     const range = eventDateRange(event);
     return !!range.end && range.end < targetDate;
-  }).sort((a, b) => eventDateRange(b).end.localeCompare(eventDateRange(a).end));
+  // A visit still open comes before ones already done, then the latest.
+  }).sort((a, b) => Number(eventDone(a)) - Number(eventDone(b)) || eventDateRange(b).end.localeCompare(eventDateRange(a).end));
   if (overdue.length) return overdue[0];
   if (!includeAny) return null;
-  return [...events].sort((a, b) => eventDateRange(a).start.localeCompare(eventDateRange(b).start))[0] || null;
+  return [...(events.length ? events : allEvents)].sort((a, b) => eventDateRange(a).start.localeCompare(eventDateRange(b).start))[0] || null;
 }
 
 async function publicProjectDetail(orgId: string, project: JsonObject, events: JsonObject[], targetDate = todayDate()) {
@@ -1815,7 +1846,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const tiles = (await Promise.all(entries.map(async ({ project, events, shared }) => {
       addProjectTravelTimes(travelCache, project);
       stops.set(cleanText(project.id), { address: projectAddress(project), lat: finiteCoordinate(asObject(project).lat), lng: finiteCoordinate(asObject(project).lng) });
-      const completed = projectCompleted(project);
+      const completed = projectCompleted(project) || visitsFinished(events);
       const event = bestEventForDate(events, targetDate);
       const onTarget = !!event && eventDateRange(event).start <= targetDate && eventDateRange(event).end >= targetDate;
       // Work still to come: the next visit that starts after today. A project with one comes up next rather than
