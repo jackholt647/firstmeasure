@@ -19,7 +19,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2';
+  const VERSION = '3';
   const DB_NAME = 'fm-offline-v1';
   const MEDIA_CACHE = 'fm-media-v1';
   const MB = 1024 * 1024;
@@ -1467,7 +1467,7 @@
     /** Downloads everything the contracts' `prefetch` entries name for the project. */
     prefetch(identity, project) { return whileRunning(identity, project, () => pins.download(identity, project)); },
     async download(identity, project) {
-      const ctx = { org: identity.org, project: String(project), user: identity.user };
+      const ctx = downloadCtx(identity, String(project));
       const named = ((await pins.load(identity))[project] || {}).files || [];       // what a page named (pins.files)
       const { readKeys, mediaKeys, failed } = await download(identity, ctx, contracts.prefetch().map(({ item }) => item), named, true);
       const all = Object.assign({}, await pins.load(identity));
@@ -1497,6 +1497,19 @@
       }
     }
   };
+
+  /**
+   * What a `prefetch` or `startup` entry gets: who, which project ('' at start-up), the time, and the saved reads
+   * as the person sees them (`saved(url)`, `find(pattern)`, as for a change), so an entry can ask only for what
+   * this person uses (the crew app's reads, for someone who opened it here).
+   */
+  function downloadCtx(identity, project) {
+    return {
+      org: identity.org, project, user: identity.user, now: config.now(),
+      saved: (target) => reads.peek(identity, target, Infinity),
+      find: (pattern) => reads.find(identity, pattern, Infinity)
+    };
+  }
 
   /**
    * Fetches and saves what a list of `prefetch` or `startup` entries names. An entry is a function (ctx) => urls,
@@ -1592,7 +1605,7 @@
       const last = await meta.get(key, 0);
       if (!(options && options.force) && last && config.now() - last < limits.startupEveryMs) return { skipped: true, reads: 0, failed: 0 };
       await meta.set(key, config.now());
-      const { readKeys, failed } = await download(identity, { org: identity.org, project: '', user: identity.user }, items, [], false);
+      const { readKeys, failed } = await download(identity, downloadCtx(identity, ''), items, [], false);
       if (!readKeys.size && failed) await meta.set(key, last);          // no connection: the next page load tries again
       return { skipped: false, reads: readKeys.size, failed };
     }

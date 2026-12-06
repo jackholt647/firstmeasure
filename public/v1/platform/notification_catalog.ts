@@ -12,6 +12,12 @@ const obj = (v: unknown): Json => v && typeof v === "object" && !Array.isArray(v
 const rows = (v: unknown): Json[] => Array.isArray(v) ? v.map(obj) : [];
 export type NotificationDefinition = { key:string; label:string; description:string; category:string; defaults:{in_app:boolean;push:boolean}; event?:string; permission?:string; tab?:string; group_id?:string; group_label?:string; source_id?:string; source_label?:string; rule_id?:string; rule_revision?:number; methods?:string[]; personal?:boolean; personal_removed?:boolean; lock_mode?:'unlocked'|'removal'|'full'; editable?:boolean; removable?:boolean };
 export type NotificationGroup = { id:string; label:string; kind:"app"|"workflow"|"custom"; definitions:NotificationDefinition[]; disabled?:boolean };
+/** Notifications about a person's own field work (workforce/crew_notifications.ts), shown while the crew app is on. */
+export const crewNotificationDefinitions: NotificationDefinition[] = [
+ {key:"crew.schedule",label:"My schedule",description:"You are put on a visit or taken off one, or a visit of yours moves or is canceled.",category:"scheduling",defaults:{in_app:true,push:true}},
+ {key:"crew.timesheet",label:"My timesheets",description:"A shift of yours is approved or sent back.",category:"tasks",defaults:{in_app:true,push:true}},
+ {key:"crew.clock_reminder",label:"Still clocked in",description:"A reminder when you are still on the clock long after a day's work.",category:"tasks",defaults:{in_app:true,push:true}}
+];
 export const channelReplyNotification: NotificationDefinition = {key:"channel_replies",label:"Replies to your messages",description:"Replies to threads you started or participate in, subject to channel access and mute settings.",category:"messages",defaults:{in_app:true,push:true}};
 export function notificationMetadata(event:string) {
  const meta=workEventNotification(event);
@@ -65,7 +71,8 @@ export async function notificationSourceCatalog(orgId:string,branch='default',au
  if(await isAppFlagEnabled(orgId,'platform','sms_settings') && (!auth || hasPermission(auth,'manage_company_settings')))groups.push({id:'sms_registration',label:'SMS registration',kind:'app',definitions:[{
   key:'sms_registration.approved',label:'SMS registration approved',description:'Carrier approval of your business SMS campaign.',category:'system',tab:'general',permission:'manage_company_settings',defaults:{in_app:true,push:false},methods:['in_app','email']
  }]});
- if(await isAppFlagEnabled(orgId,'apps','channels'))groups.push({id:'channels.replies',label:'Channels',kind:'app',definitions:[channelReplyNotification]});
+  if(await isAppFlagEnabled(orgId,'apps','channels'))groups.push({id:'channels.replies',label:'Channels',kind:'app',definitions:[channelReplyNotification]});
+ if(await isAppFlagEnabled(orgId,'apps','crew'))groups.push({id:'crew',label:'Field work',kind:'app',definitions:crewNotificationDefinitions});
  if(await isAppFlagEnabled(orgId,'apps','firstmeasure'))groups.push({id:'measurements',label:'Measurements',kind:'app',definitions:[
   ['report_delivered','Report delivered','Your report is ready to view and download.'],['report_revised','Corrected report delivered','A corrected report is ready.'],['report_canceled','Order canceled','An order was canceled.'],['report_rejected','Order rejected','An order could not be accepted.'],['report_status','Order progress','An order moved to the next stage.']
  ].map(([id,label,description])=>({key:`measurements.${id}`,label:label!,description:description!,category:'measurements',defaults:{in_app:true,push:id!=='report_status'}}))});

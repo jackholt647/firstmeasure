@@ -117,21 +117,25 @@ export async function approvePayrollTimesheet(orgId: string, shiftId: string, in
   if (cleanText(current.approval_status) === "approved") return current;
   assertExpectedRevision(current, input);
   if (Math.round(Number(current.worked_seconds || 0)) <= 0) throw badRequest("timesheet_amount_zero", "This shift does not contain payable worked time.");
-  return (await setCrewTimeShiftApproval(orgId, shiftId, {
+  const approved = (await setCrewTimeShiftApproval(orgId, shiftId, {
     status: "approved",
     expected_revision: Number(input.expected_revision || current.revision || 0),
     manager_note: cleanText(input.manager_note)
   }, actorUserId));
+  await (await import("../workforce/crew_notifications.js")).notifyTimesheetReviewed(orgId, approved, actorUserId);
+  return approved;
 }
 
 export async function rejectPayrollTimesheet(orgId: string, shiftId: string, input: JsonObject, actorUserId: string) {
   const current = (await readCrewTimeShift(orgId, shiftId));
   assertExpectedRevision(current, input);
-  return (await setCrewTimeShiftApproval(orgId, shiftId, {
+  const rejected = (await setCrewTimeShiftApproval(orgId, shiftId, {
     status: "rejected",
     expected_revision: Number(input.expected_revision || current.revision || 0),
     manager_note: cleanText(input.manager_note)
   }, actorUserId));
+  await (await import("../workforce/crew_notifications.js")).notifyTimesheetReviewed(orgId, rejected, actorUserId);
+  return rejected;
 }
 
 const HOURLY = "hourly";

@@ -308,11 +308,32 @@ async function insertTimeEvent(
   return timeEventView((await getWorkforceDatabase().prepare("SELECT * FROM crew_time_events WHERE id=?").get(eventId)));
 }
 
+/** How far back a time clock tap made without a connection may be recorded at the device's time. */
+export const DEVICE_CLOCK_MAX_AGE_MS = 14 * 24 * 3600 * 1000;
+
+/**
+ * When a time clock action happened (docs/architecture/offline.md, "Time clock"). Online, the server's time. A tap
+ * that waited on the device (`deviceAt`, the device's time at the tap) is recorded at that time, kept within what
+ * can be true: never after the server's time, never before the previous punch of the person, and never more than
+ * DEVICE_CLOCK_MAX_AGE_MS old. Returns the time and how it was chosen, which the event keeps for the office.
+ */
+export function deviceClockTime(deviceAt: unknown, serverNow: string, notBefore: unknown) {
+  const device = Date.parse(cleanText(deviceAt));
+  const now = Date.parse(serverNow);
+  if (!cleanText(deviceAt) || !Number.isFinite(device)) return { at: serverNow, source: "server" as const };
+  if (device >= now) return { at: serverNow, source: "server" as const, device_at: new Date(device).toISOString(), adjusted: "future" };
+  if (now - device > DEVICE_CLOCK_MAX_AGE_MS) return { at: serverNow, source: "server" as const, device_at: new Date(device).toISOString(), adjusted: "too_old" };
+  const floor = Date.parse(cleanText(notBefore));
+  if (Number.isFinite(floor) && device < floor) return { at: new Date(Math.min(floor, now)).toISOString(), source: "device" as const, device_at: new Date(device).toISOString(), adjusted: "before_previous_punch" };
+  return { at: new Date(device).toISOString(), source: "device" as const, device_at: new Date(device).toISOString() };
+}
+
 export async function performCrewTimeClockAction(
   orgId: string,
   userId: string,
   actionValue: unknown,
-  metadataValue: unknown = {}
+  metadataValue: unknown = {},
+  options: { deviceOccurredAt?: string } = {}
 ) {
   return (await getWorkforceDatabase().transaction(async () => {
   ensureCrewSchema();
@@ -320,10 +341,20 @@ export async function performCrewTimeClockAction(
   if (!["clock_in", "break_start", "break_end", "clock_out"].includes(action)) {
     throw badRequest("time_clock_action_invalid", "Choose clock_in, break_start, break_end, or clock_out.");
   }
-  const metadata = asObject(metadataValue);
+  let metadata = asObject(metadataValue);
   return (await withWorkforceTransaction(async () => {
-    const now = nowIso();
+    const serverNow = nowIso();
+    let now = serverNow;
     let current = (await activeShiftRow(orgId, userId));
+    if (cleanText(options.deviceOccurredAt)) {
+      // The previous punch: the open shift's last event, or the end of the last shift for a clock-in.
+      const previous = current
+        ? asObject(await getWorkforceDatabase().prepare(`SELECT MAX(occurred_at) AS at FROM crew_time_events WHERE organization_id=? AND shift_id=?`).get(orgId, cleanText(current.id))).at
+        : asObject(await latestShiftRow(orgId, userId)).clocked_out_at;
+      const chosen = deviceClockTime(options.deviceOccurredAt, now, previous);
+      metadata = { ...metadata, time_source: chosen.source, received_at: now, ...(chosen.device_at ? { device_occurred_at: chosen.device_at } : {}), ...(chosen.adjusted ? { time_adjusted: chosen.adjusted } : {}) };
+      now = chosen.at;
+    }
     let event: JsonObject | null = null;
     let autoBreakEvent: JsonObject | null = null;
 
@@ -378,8 +409,8 @@ export async function performCrewTimeClockAction(
       event,
       automatic_break_event: autoBreakEvent,
       active: !!current,
-      current_shift: shiftView(current, now),
-      shift: shiftView(latest, now),
+      current_shift: shiftView(current, serverNow),
+      shift: shiftView(latest, serverNow),
       clocked_out: action === "clock_out"
     };
   }, orgId));

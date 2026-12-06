@@ -1764,7 +1764,11 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     // Who may clock is Today's time clock option and nothing else. Whether the hours are paid is
     // up to the person's pay rules, which read the published time clock like any other data.
     const body = requestBody(request);
-    const result = (await performCrewTimeClockAction(orgId, actor.ctx.userId, body.action, clockActionMetadata(request, body.metadata)));
+    // A tap that waited on the device without a connection is sent by the offline queue (X-FM-Offline-Replay) and
+    // recorded at the time it was tapped there (crew_storage.ts deviceClockTime, docs/architecture/offline.md).
+    const replayed = cleanText(request.headers["x-fm-offline-replay"]) === "1";
+    const deviceOccurredAt = replayed ? cleanText(asObject(body.metadata).device_occurred_at) : "";
+    const result = (await performCrewTimeClockAction(orgId, actor.ctx.userId, body.action, clockActionMetadata(request, body.metadata), { deviceOccurredAt }));
     await emitTimeClockWorkEvent(orgId, actor.ctx.userId, cleanText(result.action), result);
     // What the phone's location tracker should do now (docs/architecture/assignee-tracking.md).
     const tracking = await trackingStateFor(orgId, actor.ctx.userId).catch(() => null);

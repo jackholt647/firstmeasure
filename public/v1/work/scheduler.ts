@@ -194,6 +194,8 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
     // Cron rules only need minute resolution — sweep every 12th tick (~60s).
     if (options.cron === true || tickCount % 12 === 0) {
       emitted += await emitDueCronRules();
+      // A person still on the clock long after a day's work gets one reminder per shift (workforce/crew_notifications.ts).
+      await (await import("../workforce/crew_notifications.js")).remindLongShifts().catch((error) => console.error("crew clock reminders failed", error));
     }
     await drainWorkEvents();
     return emitted;
