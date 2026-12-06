@@ -25,7 +25,9 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
    window.Portal={apps:{registerPortalApp:def=>apps[def.id]=def},currentUser:{appEntitlements:[{ id:'portal.crew_overview', allowed:true, option_values:{ time_clock:true } }]},util:{injectCSS:()=>{},hasPerm:key=>perms[key]===true},navigation:{registerHandler:()=>{}}};
    const day=offset=>{const d=new Date(Date.now()+offset*864e5);return d.toISOString().slice(0,10);};
    const earning=(id,project,title,cents,on,extra={})=>({id,projected:true,rule_id:'committed_labor',kind:'piece_rate',amount_cents:cents,description:'Committed labor',expected_on:on,project_id:project,project_title:title,record_title:'Labor '+id,...extra});
-   window.projection={total_cents:170000,earnings:[earning('c_open','p1','Maple St',90000,day(9)),earning('c_team','p1','Maple St',30000,day(14),{share_of:{payee_name:'Install team'}}),earning('list_new','p2','Oak Ave',50000,'')],
+   // Hours pay has no job: its title is the period ("Week ending 2026-12-13"), shown with a short date.
+   window.periodEnd=day(8);
+   window.projection={total_cents:234000,earnings:[earning('c_open','p1','Maple St',90000,day(9)),earning('week','','',64000,periodEnd,{project_id:'',record_title:'Week ending '+periodEnd,description:'40h at $16.00/h',projected_from:'period_rule'}),earning('c_team','p1','Maple St',30000,day(14),{share_of:{payee_name:'Install team'}}),earning('list_new','p2','Oak Ave',50000,'')],
     unresolved:[{rule_id:'committed_labor',reason:'This commitment has 1 line(s) with no rate.',expected_on:day(20),project_id:'p1',project_title:'Maple St'}]};
    const entry=(id,kind,cents,extra={})=>({id,kind,subgroup:kind,state:'accrued',amount_cents:cents,applied_cents:0,remaining_cents:cents,currency:'USD',eligible_at:day(-3)+'T12:00:00.000Z',project_id:'p1',project_title:'Maple St',description:'',...extra});
    window.report=project=>({subject:{type:'organization_user',id:'ana'},currency:'USD',
@@ -34,7 +36,7 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
     entries:[entry('e1','commission',42000,{description:'Estimator commission: Maple St'}),entry('e2','clawback',-6000,{description:'Canceled: Elm Ave',project_title:'Elm Ave',project_id:'p9'}),entry('e3','piece_rate',54500,{description:'Committed labor',project_id:'p3',project_title:'Birch Ln'}),entry('e4','commission',-8000,{state:'projected',description:'Correction: Maple St'}),entry('e5','reimbursement',4500,{description:'Expense reimbursement: dump fee',applied_cents:4500,remaining_cents:0})].filter(row=>!project||row.project_id===project),
     payments:[{id:'pay1',batch_id:'r1',status:'paid',pay_date:day(-5),net_cents:124200,amount_cents:60000,currency:'USD',schedule:{name:'Weekly'}},{id:'pay2',batch_id:'r2',status:'run',pay_date:day(2),net_cents:98000,amount_cents:0,currency:'USD',schedule:{name:'Weekly'}}],
     off_cycle_payments:[{id:'oc1',kind:'hourly',amount_cents:20000,currency:'USD',paid_on:day(-8),reference:'Check 1042'}]});
-   window.PlatformAPI={publication:{invoke:async(org,action,target,input)=>{calls.push({action,input});
+   window.PlatformAPI={appFlags:{has:(app,flag)=>app==='payroll'&&flag==='commissions'},publication:{invoke:async(org,action,target,input)=>{calls.push({action,input});
     if(action==='payroll.earnings.me')return {receipt:{status:'succeeded'},value:{earnings:[report(input.project_id)],next_payment:{pay_date:day(2),schedule_name:'Weekly'},unresolved:input.project_id?[]:[{rule_name:'Hourly from the time clock',reason:'Your hourly rate is not set yet.',earned_at:day(-6)+'T23:00:00.000Z'}]}};
     if(action==='payroll.projectedEarnings.me'){if(deny)throw Object.assign(new Error('This operation is not permitted for this user.'),{status:403,code:'publication_permission_denied'});return {receipt:{status:'succeeded'},value:structuredClone(projection)};}
     if(action==='payroll.timesheets.me')return {receipt:{status:'succeeded'},value:{timesheets:[{id:'s1',user_id:'ana',project_id:'p1',project:{title:'Maple St'},status:'closed',approval_status:'approved',clocked_in_at:day(-1)+'T13:00:00.000Z',clocked_out_at:day(-1)+'T21:30:00.000Z',worked_seconds:28800},{id:'s2',user_id:'ana',project_id:'p3',project:{title:'Birch Ln'},status:'closed',approval_status:'pending',clocked_in_at:day(-2)+'T13:00:00.000Z',clocked_out_at:day(-2)+'T20:00:00.000Z',worked_seconds:23400}]}};
@@ -50,11 +52,21 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
   await mountPortal('portal.crew_payouts',{mode:'crew',subject_scope:'mine',projected_enabled:true});
   await portal.locator('[data-section="timesheets"]').waitFor();
   const stats=await portal.locator('.mp-stats').innerText();
-  for(const expected of ['Earned, not paid yet','$965.00','Next pay date','Weekly','Paid','$4,180.00','Projected','$1,700.00','Held for review','−$80.00'])assert.ok(stats.includes(expected),`stats show ${expected}`);
+  for(const expected of ['Earned, not paid yet','$965.00','Next pay date','Weekly','Paid','$4,180.00','Projected','$2,340.00','Held for review','−$80.00'])assert.ok(stats.includes(expected),`stats show ${expected}`);
   assert.equal((stats.match(/Projected/g)||[]).length,1,'one Projected, the rule forecast');
   assert.match(await portal.locator('[data-section="attention"]').innerText(),/Hourly from the time clock[\s\S]*Your hourly rate is not set yet/);
   const projected=await portal.locator('[data-section="projected"]').innerText();
-  for(const expected of ['Maple St','Oak Ave','Not scheduled','$900.00','Not worked out','Your share of what Install team earns'])assert.ok(projected.includes(expected),`projected shows ${expected}`);
+  for(const expected of ['Maple St','Oak Ave','Not scheduled','$900.00','Not worked out','Your share of what Install team earns','Week ending','40h at $16.00/h','$640.00'])assert.ok(projected.includes(expected),`projected shows ${expected}`);
+  assert.doesNotMatch(projected,/\d{4}-\d{2}-\d{2}/,'dates read short, never 2026-12-13');
+  assert.doesNotMatch(projected,/\bJob\b/,'no Job column heading over a pay period');
+  // One title: on a phone the portal header names the tab, so the page's own title is hidden.
+  assert.equal(await portal.locator('.mp-title').isVisible(),suffix!=='phone');
+  if(suffix==='phone'){
+   const weekRow=portal.locator('[data-section="projected"] .mp-row',{hasText:'Week ending'});
+   const [label,amount]=await Promise.all([weekRow.locator('strong').boundingBox(),weekRow.locator('b').boundingBox()]);
+   assert.ok(Math.abs(label.y-amount.y)<6&&label.height<24,'the period and its amount sit on one line');
+   assert.equal(await portal.locator('.mp-stat small').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1)),true,'stat captions are never cut off');
+  }
   assert.match(await portal.locator('[data-section="held"]').innerText(),/Correction: Maple St/);
   assert.match(await portal.locator('[data-section="outside"]').innerText(),/Check 1042|\$200\.00/);
   assert.match(await portal.locator('[data-section="timesheets"]').innerText(),/Maple St[\s\S]*Approved/);

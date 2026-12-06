@@ -1698,6 +1698,7 @@
     "m_f87546db2da642": "Crop profile photo"
   },
   "crew": {
+    "cts_none_yet": "No shifts yet.",
     "m_b0bb1e74e2a6d3": "Review",
     "m_3b067069408773": {
       "message": "/{v2} days",
