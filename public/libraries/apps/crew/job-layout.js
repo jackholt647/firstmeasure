@@ -124,7 +124,7 @@
 .cjl-bar span{display:block;height:100%;background:var(--primary,#1769aa);border-radius:inherit}
 /* Checklists: one slide per checklist, swiped sideways (native scroll snap); each slide's items scroll inside the tile,
    which takes the screen's spare height and never makes the page scroll. */
-.cjl-tile[data-cjl-kind="checklists"]:not([data-cjl-folded]):not(:empty){flex:1 1 auto;min-height:160px;display:flex;flex-direction:column}
+.cjl-tile[data-cjl-kind="checklists"]:not([data-cjl-folded]):not(:empty){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .cjl-cl{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:6px}
 .cjl-cl .cjl-card-head{margin-bottom:4px}
 .cjl-cl-dots{display:flex;align-items:center;gap:2px}
@@ -165,6 +165,8 @@ button.cjl-todo-text{cursor:pointer}
 .cjl-pin:first-child{border-top:0;padding-top:0}
 .cjl-pin-text{margin:0;font-size:14px;line-height:1.4;color:var(--fm-text,#101828);white-space:pre-wrap;overflow-wrap:anywhere}
 .cjl-pin:not(.open) .cjl-pin-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cjl-pin[data-cjl-lines="2"]:not(.open) .cjl-pin-text{-webkit-line-clamp:2}
+.cjl-pin[data-cjl-lines="1"]:not(.open) .cjl-pin-text{-webkit-line-clamp:1}
 .cjl-pin-meta{display:flex;align-items:center;gap:8px;margin-top:2px;color:var(--fm-text-3,#667085);font-size:12px;font-weight:700}
 .cjl-pin-meta i{color:var(--primary-readable,var(--primary,#1769aa));font-size:11px}
 .cjl-pin-meta span{min-width:0;flex:1}
@@ -409,6 +411,12 @@ button.cjl-todo-text{cursor:pointer}
       }
       host.querySelectorAll('[data-cjl-cl-dot]').forEach((dot) => { const on = dot.dataset.cjlClDot === clView.list ? 'true' : 'false'; if (dot.getAttribute('aria-current') !== on) dot.setAttribute('aria-current', on); });
     }
+    // "Show all" only where the lines shown cut the note: read every height, then write.
+    function syncPinToggles(host){
+      const pins = [...host.querySelectorAll('.cjl-pin:not(.open)')];
+      const cut = pins.map((pin) => { const text = pin.querySelector('.cjl-pin-text'); return !!text && text.scrollHeight - text.clientHeight > 1; });
+      pins.forEach((pin, index) => { const button = pin.querySelector('[data-cjl-pin-toggle]'); if (button && button.hidden !== !cut[index]) button.hidden = !cut[index]; });
+    }
     const slideOffsets = (slides) => slides.map((slide) => slide.offsetLeft - (slides[0]?.offsetLeft || 0));
     function bindChecklists(host){
       const track = host.querySelector('[data-cjl-cl-track]');
@@ -560,17 +568,30 @@ button.cjl-todo-text{cursor:pointer}
     // the action bar and the to-dos never fold. Read every height once, decide, then write; a second pass corrects
     // the estimate (a two-column tablet grid does not shrink row for row).
     const KEEP = new Set(['job_header', 'actions', 'todos']);
+    // The checklists tile takes the height the other tiles leave and scrolls its items inside it. Its smallest is a
+    // slide's name and its first two rows; below that it folds.
     const FLEX = new Set(['checklists']);
     let fitFrame = 0;
     function scheduleFit(){
       if (fitFrame || destroyed) return;
       fitFrame = requestAnimationFrame(() => { fitFrame = 0; fit(); });
     }
+    // How much taller a flex tile must be to show its smallest: the first two rows of the slide shown, whole.
+    function flexDeficit(tile){
+      const slides = [...tile.querySelectorAll('[data-cjl-cl-slide]')];
+      const slide = slides.find((one) => one.dataset.cjlClSlide === clView.list) || slides[0];
+      const box = slide?.querySelector('[data-cjl-cl-items]');
+      if (!box) return 0;
+      const rows = [...box.children].slice(0, 2).reduce((sum, row) => sum + row.offsetHeight, 0);
+      return rows - box.clientHeight;
+    }
     function fit(){
       if (destroyed || !active) return;
       const grid = shell.querySelector('.cjl-grid');
       if (!grid) return;
       for (const node of grid.querySelectorAll('[data-cjl-folded]')) node.removeAttribute('data-cjl-folded');
+      for (const node of grid.querySelectorAll('[data-cjl-lines]')) node.removeAttribute('data-cjl-lines');
+      const extraRows = (tile) => [...tile.querySelectorAll('[data-cjl-fold]:not([data-cjl-folded])')].slice(1);
       for (let pass = 0; pass < 3; pass += 1) {
         let over = shell.scrollHeight - shell.clientHeight;
         if (over <= 1) break;
@@ -578,39 +599,65 @@ button.cjl-todo-text{cursor:pointer}
         const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
         const plan = [];
         // From the least relevant tile up: a tile whose extra rows would not free enough goes whole (the header, the
-        // action bar and the to-dos never do); otherwise its last rows fold, keeping one. The checklists tile has no
-        // rows to fold (its items scroll inside it, already at its smallest): it stays when the extra rows of the tiles
-        // above it free enough, folded from the least relevant of them up.
-        const extraRows = (tile) => [...tile.querySelectorAll('[data-cjl-fold]:not([data-cjl-folded])')].slice(1);
-        for (const [index, tile] of tiles.entries()) {
+        // action bar and the to-dos never do); otherwise its last rows fold, keeping one. The flex tile is passed: it
+        // gives its own height up first, and whether it stays is decided below.
+        for (const tile of tiles) {
           if (over <= 1) break;
+          if (FLEX.has(tile.dataset.cjlKind)) continue;
           const rows = extraRows(tile);
           const spare = rows.reduce((sum, node) => sum + node.offsetHeight, 0);
-          if (over > spare && FLEX.has(tile.dataset.cjlKind)) {
-            const above = tiles.slice(index + 1).filter((other) => !plan.includes(other)).flatMap((other) => extraRows(other).reverse());
-            if (above.reduce((sum, node) => sum + node.offsetHeight, 0) >= over) {
-              for (const node of above) { if (over <= 1) break; plan.push(node); over -= node.offsetHeight; }
-              continue;
-            }
-          }
           if (over > spare && !KEEP.has(tile.dataset.cjlKind)) { plan.push(tile); over -= tile.offsetHeight + gap; continue; }
           for (const node of rows.reverse()) { if (over <= 1) break; plan.push(node); over -= node.offsetHeight; }
         }
         if (!plan.length) break;
         for (const node of plan) node.setAttribute('data-cjl-folded', '');
       }
-      // Space left over: bring folded tiles back in order of relevance, cut to their first row, while they fit. The
-      // first that does not fit ends it, so a less relevant tile never shows in place of a more relevant one.
+      // A flex tile below its smallest takes room, one step at a time and measured after each: from the less relevant
+      // tiles after it (their extra rows, then the whole tile), then the extra rows of the tiles before it (least
+      // relevant first), then pinned notes cut to two lines and then one. If a slide's name and two rows still do not
+      // fit, it folds and everything it took comes back.
+      const column = getComputedStyle(grid).display === 'flex';
+      for (const flex of column ? grid.querySelectorAll('.cjl-tile:not([data-cjl-folded])') : []) {
+        if (!FLEX.has(flex.dataset.cjlKind) || !flex.childElementCount) continue;
+        if (flexDeficit(flex) <= 1) continue;
+        const all = [...grid.querySelectorAll('.cjl-tile')];
+        const at = all.indexOf(flex);
+        const shown = (tile) => tile.childElementCount && !tile.hasAttribute('data-cjl-folded');
+        const steps = [];
+        for (const tile of all.slice(at + 1).reverse().filter(shown)) {
+          for (const node of extraRows(tile).reverse()) steps.push(() => node.setAttribute('data-cjl-folded', ''));
+          if (!KEEP.has(tile.dataset.cjlKind)) steps.push(() => tile.setAttribute('data-cjl-folded', ''));
+        }
+        for (const tile of all.slice(0, at).reverse().filter(shown)) {
+          for (const node of extraRows(tile).reverse()) steps.push(() => node.setAttribute('data-cjl-folded', ''));
+        }
+        for (const lines of ['2', '1']) {
+          for (const pin of grid.querySelectorAll('.cjl-tile:not([data-cjl-folded]) .cjl-pin:not(.open):not([data-cjl-folded])')) steps.push(() => pin.setAttribute('data-cjl-lines', lines));
+        }
+        const undo = [...grid.querySelectorAll('[data-cjl-folded]')];
+        let fits = false;
+        for (const step of steps) { step(); if (flexDeficit(flex) <= 1) { fits = true; break; } }
+        if (fits) continue;
+        for (const node of grid.querySelectorAll('[data-cjl-folded]')) if (!undo.includes(node)) node.removeAttribute('data-cjl-folded');
+        for (const node of grid.querySelectorAll('[data-cjl-lines]')) node.removeAttribute('data-cjl-lines');
+        flex.setAttribute('data-cjl-folded', '');
+      }
+      // A shown flex tile below its smallest (a tile brought back takes its height, never the page's).
+      const squeezed = () => column && [...grid.querySelectorAll('.cjl-tile:not([data-cjl-folded])')].some((tile) => FLEX.has(tile.dataset.cjlKind) && tile.childElementCount && flexDeficit(tile) > 1);
+      // Space left over: bring folded tiles back in order of relevance, cut to their first row, while they fit (a flex
+      // tile only at its smallest). The first that does not fit ends it, so a less relevant tile never shows in place
+      // of a more relevant one.
       for (const tile of grid.querySelectorAll('.cjl-tile[data-cjl-folded]')) {
         const rows = [...tile.querySelectorAll('[data-cjl-fold]')].slice(1);
         tile.removeAttribute('data-cjl-folded');
         for (const node of rows) node.setAttribute('data-cjl-folded', '');
-        if (shell.scrollHeight - shell.clientHeight > 1) {
+        if (shell.scrollHeight - shell.clientHeight > 1 || squeezed()) {
           tile.setAttribute('data-cjl-folded', '');
           for (const node of rows) node.removeAttribute('data-cjl-folded');
           break;
         }
       }
+      syncPinToggles(grid);
       // The checklist tile's height came out of this pass: its scroll cues follow.
       grid.querySelectorAll('.cjl-tile[data-cjl-kind="checklists"]').forEach(syncChecklists);
       for (const tile of grid.querySelectorAll('.cjl-tile')) {
@@ -647,11 +694,7 @@ button.cjl-todo-text{cursor:pointer}
         scheduleFit();
       }));
       if (tile.tile === 'checklists') bindChecklists(host);
-      if (host.querySelector('[data-cjl-pin-toggle]')) requestAnimationFrame(() => {
-        // "Show all" only where three lines cut the note: read every height, then write.
-        const cut = [...host.querySelectorAll('.cjl-pin:not(.open) .cjl-pin-text')].map((text) => text.scrollHeight - text.clientHeight > 1);
-        host.querySelectorAll('.cjl-pin:not(.open) [data-cjl-pin-toggle]').forEach((button, index) => { if (button.hidden !== !cut[index]) button.hidden = !cut[index]; });
-      });
+      if (host.querySelector('[data-cjl-pin-toggle]')) requestAnimationFrame(() => syncPinToggles(host));
       host.querySelectorAll('[data-cjl-step]').forEach((button) => button.addEventListener('click', async () => {
         button.disabled = true;
         try {
