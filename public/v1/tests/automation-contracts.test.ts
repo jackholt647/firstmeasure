@@ -440,6 +440,52 @@ test("template edits reach running instances only when pushed, and a push keeps 
   assert.ok(third.instances.updated >= 1);
 });
 
+test("a push reaches a copied organization's instances, whose work rows carry new ids, without rewriting their dependencies", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const templateUrl = `/v1/scopes/organizations/${orgId}/branches/default/templates/contracts_copied`;
+  const first = await client.request("PUT", templateUrl, pipelineDefinition("contracts_copied"));
+  const { instantiateScopeTemplateWorkPlan } = await import("../scopes/service.js");
+  const { listNodeRecords, listDependenciesForNode, getWorkDatabase } = await import("../work/storage.js");
+  const projectId = "project_copied_push";
+  await createProject(client, orgId, projectId);
+  const plan = await instantiateScopeTemplateWorkPlan(orgId, { project_id: projectId, branch_id: "default", template: first.template }) as any;
+  // An organization copy gives every plan and work row a new id (platform/org-copy), so a row's id is no longer the
+  // one computed from its plan and template node. Moving the rows to a plan with another id does the same here.
+  const db = getWorkDatabase();
+  const oldPlanId = String(plan.id || plan.plan?.id);
+  const row = await db.prepare("SELECT * FROM work_plans WHERE organization_id = ? AND id = ?").get(orgId, oldPlanId) as Record<string, string | number | null>;
+  const copiedPlanId = `${oldPlanId}_copied`;
+  const columns = Object.keys(row);
+  await db.prepare(`INSERT INTO work_plans (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
+    .run(...columns.map((column) => column === "id" ? copiedPlanId : column === "source_key" ? `${row.source_key}:copied` : row[column] ?? null));
+  await db.prepare("UPDATE work_nodes SET plan_id = ? WHERE plan_id = ?").run(copiedPlanId, oldPlanId);
+  await db.prepare("DELETE FROM work_plans WHERE id = ?").run(oldPlanId);
+  await db.prepare("UPDATE work_plans SET source_key = ? WHERE id = ?").run(row.source_key ?? null, copiedPlanId);
+  const before = Object.fromEntries((await listNodeRecords(orgId, { plan_id: copiedPlanId })).map((node) => [node.template_node_id, node])) as Record<string, any>;
+  const dependencyIds = async (nodeId: string) => (await listDependenciesForNode(nodeId)).map((dependency: any) => dependency.depends_on_node_id);
+  assert.deepEqual(await dependencyIds(before.won_stage.id), [before.lead_stage.id]);
+
+  // Version 2: the same stages, one more task in the first and a third stage after Won.
+  const definition = pipelineDefinition("contracts_copied", { extraTasks: [{ id: "qualify", title: "Qualify", terminology_key: "work.task", actionable: true }] }) as any;
+  definition.work_plan.root_nodes[0].children.push({ id: "install_stage", title: "Install", terminology_key: "work.stage", completion_mode: "all_children", depends_on: ["won_stage"],
+    children: [{ id: "install", title: "Install", terminology_key: "work.task", actionable: true }] });
+  await client.request("PUT", templateUrl, { ...definition, expected_version: first.template.version });
+  const preview = await client.request("GET", `${templateUrl}/instances`);
+  const changes = preview.instances.find((instance: any) => instance.project_id === projectId).changes;
+  assert.deepEqual(changes.updated.filter((node: any) => node.changed.includes("dependencies")), [], "unchanged dependencies are not a change");
+  assert.deepEqual(changes.added.map((node: any) => node.id).sort(), ["install", "install_stage", "qualify"]);
+
+  const applied = await client.request("POST", `${templateUrl}/instances/update`, {});
+  assert.equal(applied.updated, 1);
+  const after = Object.fromEntries((await listNodeRecords(orgId, { plan_id: copiedPlanId })).map((node) => [node.template_node_id, node])) as Record<string, any>;
+  assert.equal(after.won_stage.id, before.won_stage.id);
+  assert.deepEqual(await dependencyIds(after.won_stage.id), [before.lead_stage.id], "existing dependencies are left as they were");
+  assert.deepEqual(await dependencyIds(after.install_stage.id), [before.won_stage.id], "a new stage depends on the row that exists");
+  assert.equal(after.qualify.parent_id, before.lead_stage.id, "a new task sits under its stage's row");
+  assert.equal(after.install.parent_id, after.install_stage.id);
+});
+
 test("action inputs resolve list positions in templates", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
