@@ -134,6 +134,16 @@
 button.cjl-todo-text{cursor:pointer}
 .cjl-todo .fa-chevron-right{color:var(--fm-text-3,#667085);font-size:12px;flex:none}
 .cjl-flag{color:var(--fm-warning,#b54708);font-size:11px;margin-right:6px}
+.cjl-pins{display:grid}
+.cjl-pin{border-top:1px solid var(--fm-border,#e4e7ec);padding:6px 0}
+.cjl-pin:first-child{border-top:0;padding-top:0}
+.cjl-pin-text{margin:0;font-size:14px;line-height:1.4;color:var(--fm-text,#101828);white-space:pre-wrap;overflow-wrap:anywhere}
+.cjl-pin:not(.open) .cjl-pin-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cjl-pin-meta{display:flex;align-items:center;gap:8px;margin-top:2px;color:var(--fm-text-3,#667085);font-size:12px;font-weight:700}
+.cjl-pin-meta i{color:var(--primary-readable,var(--primary,#1769aa));font-size:11px}
+.cjl-pin-meta span{min-width:0;flex:1}
+.cjl-pin-toggle{border:0;background:none;padding:0;font:inherit;font-size:12px;font-weight:850;color:var(--primary-readable,var(--primary,#1769aa));cursor:pointer;flex:none}
+.cjl-pin-toggle[hidden]{display:none}
 .cjl-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .cjl-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;background:var(--fm-surface-3,#f2f4f7)}
 .cjl-photo-add{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;width:100%;border:1px dashed var(--fm-border-strong,#d0d5dd);border-radius:10px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
@@ -153,7 +163,7 @@ button.cjl-todo-text{cursor:pointer}
     let layoutAnswer = null;
     let visit = null;
     let project = { ...obj(context.project) };
-    const facts = { todos: null, checklists: null, materials: null, photos: null };
+    const facts = { todos: null, pinned: null, checklists: null, materials: null, photos: null };
     const loading = new Set();
     let visitHandle = null;
     let stopRealtime = null;
@@ -312,6 +322,20 @@ button.cjl-todo-text{cursor:pointer}
       return `<section class="cjl-card" data-cjl-todos><div class="cjl-card-head"><h3>${H('cjl_your_todos', 'Your to-dos here')}</h3><small>${H('cjl_open_count', '{count} open', { count: open.length })}</small></div><div>${rows}</div></section>`;
     }
 
+    /** Notes the office pinned for the crew on this job (project notes, pinned with manage_projects): the text, who wrote it
+     * and when. A long note is cut to three lines with "Show all", never left with its end missing; the rest of the notes
+     * stay in the Notes tray. */
+    function pinnedTile(){
+      const pins = arr(facts.pinned);
+      if (!pins.length) return '';
+      const rows = pins.map((pin) => {
+        const when = dayText(pin.at);
+        const who = first(pin.author, T('cjl_someone', 'Someone'));
+        return `<article class="cjl-pin" data-cjl-fold data-cjl-pin="${esc(pin.id)}"><p class="cjl-pin-text">${esc(pin.text)}</p><div class="cjl-pin-meta"><i class="fa-solid fa-thumbtack"></i><span>${esc(when ? T('cjl_pinned_who_when', '{who} · {when}', { who, when }) : who)}</span><button type="button" class="cjl-pin-toggle" data-cjl-pin-toggle hidden>${H('cjl_show_all', 'Show all')}</button></div></article>`;
+      }).join('');
+      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_pinned', 'Pinned')}</h3><button type="button" class="cjl-more" data-cjl-tray="notes">${H('cjl_all_notes', 'All notes')}</button></div><div class="cjl-pins">${rows}</div></section>`;
+    }
+
     // A plain tick can be checked here; anything that needs a rating, a photo or a note opens the Checklists tab.
     const plainItem = (item) => !clean(item.item_type) || clean(item.item_type) === 'checkbox' ? !arr(item.evidence_requirements || item.requirements).length && item.requires_photo !== true : false;
     function checklistsTile(){
@@ -349,8 +373,8 @@ button.cjl-todo-text{cursor:pointer}
       return `<section class="cjl-card cjl-widget"><fm-platform-widget reference="${esc(JSON.stringify(reference))}" surface="project"></fm-platform-widget></section>`;
     }
 
-    const RENDER = { job_header: headerTile, actions: actionsTile, arrival: arrivalTile, todos: todosTile, checklists: checklistsTile, materials: materialsTile, photos: photosTile, widget: widgetTile };
-    const NEEDS = { todos: 'todos', checklists: 'checklists', materials: 'materials', photos: 'photos' };
+    const RENDER = { job_header: headerTile, actions: actionsTile, arrival: arrivalTile, todos: todosTile, pinned: pinnedTile, checklists: checklistsTile, materials: materialsTile, photos: photosTile, widget: widgetTile };
+    const NEEDS = { todos: 'todos', pinned: 'pinned', checklists: 'checklists', materials: 'materials', photos: 'photos' };
 
     // ---- data
 
@@ -360,6 +384,15 @@ button.cjl-todo-text{cursor:pointer}
       try {
         await Promise.resolve();
         if (name === 'todos') facts.todos = window.FirstMateCrew?.crewTodos?.(await api().todos(oid, pid)) || [];
+        else if (name === 'pinned') {
+          // Read only: the project's channel as this person already sees it (nothing is created or joined), then its pinned notes.
+          const channels = window.ChannelsAPI;
+          const channel = channels?.channels?.project ? obj(await channels.channels.project(oid, pid).catch(() => null)).channel : null;
+          const listed = channel?.id ? await channels.pins.list(oid, channel.id, { view: 'notes' }) : null;
+          facts.pinned = arr(listed?.messages).filter((message) => !message.deleted_at && clean(message.text))
+            .map((message) => ({ id: clean(message.id), text: clean(message.text), author: clean(obj(message.author).name), at: first(message.created_at, message.pinned_at) }))
+            .sort((a, b) => clean(b.at).localeCompare(clean(a.at)));
+        }
         else if (name === 'checklists') facts.checklists = arr(obj(await api().checklists(oid, pid)).checklists);
         else if (name === 'materials') facts.materials = await api().materials(oid, pid);
         else if (name === 'photos') {
@@ -489,6 +522,19 @@ button.cjl-todo-text{cursor:pointer}
 
     function bindTile(tile, host){
       host.querySelectorAll('[data-cjl-tab]').forEach((button) => button.addEventListener('click', () => openTab(button.dataset.cjlTab)));
+      host.querySelectorAll('[data-cjl-tray]').forEach((button) => button.addEventListener('click', () => window.dispatchEvent(new CustomEvent('fm:project-trays:select', { detail: { key: button.dataset.cjlTray } }))));
+      host.querySelectorAll('[data-cjl-pin-toggle]').forEach((button) => button.addEventListener('click', () => {
+        const pin = button.closest('.cjl-pin');
+        const open = !pin.classList.contains('open');
+        pin.classList.toggle('open', open);
+        button.textContent = open ? T('cjl_show_less', 'Show less') : T('cjl_show_all', 'Show all');
+        scheduleFit();
+      }));
+      if (host.querySelector('[data-cjl-pin-toggle]')) requestAnimationFrame(() => {
+        // "Show all" only where three lines cut the note: read every height, then write.
+        const cut = [...host.querySelectorAll('.cjl-pin:not(.open) .cjl-pin-text')].map((text) => text.scrollHeight - text.clientHeight > 1);
+        host.querySelectorAll('.cjl-pin:not(.open) [data-cjl-pin-toggle]').forEach((button, index) => { if (button.hidden !== !cut[index]) button.hidden = !cut[index]; });
+      });
       host.querySelectorAll('[data-cjl-step]').forEach((button) => button.addEventListener('click', async () => {
         button.disabled = true;
         try {
@@ -592,7 +638,7 @@ button.cjl-todo-text{cursor:pointer}
       deactivate(){ active = false; context.setHeaderIdentity?.(null); },
       activate(next = {}){ Object.assign(context, next); active = true; applyHeaderIdentity(); scheduleFit(); },
       setActive(value, next = {}){ Object.assign(context, next); active = !!value; if (value) applyHeaderIdentity(); else context.setHeaderIdentity?.(null); },
-      reload: () => { facts.todos = facts.checklists = facts.materials = facts.photos = null; return load(); }
+      reload: () => { facts.todos = facts.pinned = facts.checklists = facts.materials = facts.photos = null; return load(); }
     };
   }
 

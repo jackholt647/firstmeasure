@@ -185,6 +185,8 @@
       unarchive: (orgId, channelId) => request(orgPath(orgId, `/channels/${enc(channelId)}/unarchive`), { method: 'POST' }),
       ensurePhoto: (orgId, mediaId) => request(orgPath(orgId, `/channels/photo/${enc(mediaId)}`), { method: 'POST' }),
       ensureDocument: (orgId, input) => request(orgPath(orgId, '/channels/document'), { method: 'POST', body: input }),
+      // The project's thread as the caller already sees it, without making or joining it (404 when there is none).
+      project: (orgId, projectId) => request(orgPath(orgId, `/channels/project/${enc(projectId)}`)),
       ensureProject: (orgId, projectId) => request(orgPath(orgId, `/channels/project/${enc(projectId)}`), { method: 'POST' })
         .catch((error) => projectChannelOnDevice(orgId, projectId, error)),
       // A contact's own notes thread (GP-523): found or made, with the contact's access.

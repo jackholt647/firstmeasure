@@ -1,10 +1,10 @@
 {
   "kind": "crew_job_layout",
   "id": "default",
-  "revision": 3,
-  "sha256": "32bda6a7699bcdd7b4725d875a907aab6d9af6e6d36001dd8f0933f303cd1156",
+  "revision": 4,
+  "sha256": "998bc5da3ac78eeac7f78ae96e60c756ae231c8b02301b3e818787a1ceb715c2",
   "title": "Default crew job",
-  "updated_at": "2026-12-06T04:31:05.647Z",
+  "updated_at": "2026-12-06T04:35:06.043Z",
   "updated_by": "crew-job-layout",
   "data": {
     "version": 1,
@@ -17,6 +17,11 @@
       {
         "key": "todos",
         "tile": "todos",
+        "w": 2
+      },
+      {
+        "key": "pinned",
+        "tile": "pinned",
         "w": 2
       },
       {

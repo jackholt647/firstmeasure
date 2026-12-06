@@ -119,3 +119,14 @@ test('author filters include complete authorized history, exclude private author
  const own=await domain.listProjectNoteAuthors(advancedCtx('crew'),channel.id);assert.ok(own.authors.some(a=>a.id==='crew' && a.count>0));
  const filtered=await domain.listMessages(advancedCtx('crew'),channel.id,{view:'notes',author_ids:['crew'],limit:1});assert.equal(filtered.messages.length,1);assert.equal(filtered.messages[0]!.id,result.message!.id);
 });
+test('pinning a project note for the crew needs manage_projects; the crew reads the pins',async()=>{
+ const office=ctx('office');(office.permissions as Record<string,boolean>).manage_projects=true;
+ const posted=await domain.postMessage(ctx('owner'),channel.id,{text:'Here is what you need to do: tear off to the deck.',project_note:true,department_ids:[]});const id=String(posted.message!.id);
+ assert.equal((await domain.listMessages(ctx('crew'),channel.id,{view:'notes'})).messages.find(m=>m.id===id)?.can_pin,false,'a field role is not offered the pin');
+ await assert.rejects(()=>domain.setPinned(ctx('crew'),id,true),/manage projects/);
+ await assert.rejects(()=>domain.postMessage(ctx('crew'),channel.id,{text:'Pinned by crew',project_note:true,pin:true}),/manage projects/);
+ const pinned=await domain.setPinned(office,id,true);assert.ok(pinned?.pinned_at);assert.equal(pinned?.can_pin,true);
+ const pins=await domain.pinnedMessages(ctx('crew'),channel.id,'notes');assert.ok(pins.some(m=>m.id===id),'the crew sees what was pinned for them');
+ await assert.rejects(()=>domain.setPinned(ctx('crew'),id,false),/manage projects/);
+ const added=await domain.postMessage(office,channel.id,{text:'Pinned straight away',project_note:true,pin:true});assert.ok(added.message?.pinned_at);
+});
