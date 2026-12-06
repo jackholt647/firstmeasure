@@ -2626,6 +2626,7 @@ window.PlatformCommerce.onReady(async function(){
       .r-mobile-project-tab-title i{font-size:14px;color:#667085;flex:0 0 auto}
       .r-overlay.visit-identity-header:not(.mobile-order) .r-mobile-project-title{height:62px;min-height:62px;padding-top:7px;padding-bottom:7px}
       .r-overlay.visit-identity-header .r-mobile-project-tab-title{flex:1 1 auto;max-width:100%;color:#101828}
+      .r-overlay.window-mobile.visit-identity-plain .r-modal-header .r-project-identity-secondary{display:none}
       .r-mobile-visit-identity-copy{display:flex;min-width:0;flex-direction:column;gap:2px;line-height:1.15}
       .r-mobile-visit-identity-copy strong,.r-mobile-visit-identity-copy small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .r-mobile-visit-identity-copy strong{font-size:17px;color:#101828}.r-mobile-visit-identity-copy small{font-size:11px;font-weight:750;color:#667085}
@@ -8790,6 +8791,8 @@ window.PlatformCommerce.onReady(async function(){
     const infoToggle = $('#rMobileProjectInfoToggle');
     const identity = projectModalHeaderIdentity?.ownerTab === activePreviewTab ? projectModalHeaderIdentity : null;
     overlay?.classList.toggle('visit-identity-header', !!identity);
+    // A tab that names the job without a subtitle (the job view, whose home shows the street) keeps the address out of a phone's header.
+    overlay?.classList.toggle('visit-identity-plain', !!identity && !identity.subtitle);
     if (infoToggle) infoToggle.hidden = !!identity;
     if (identity && mobileTabTitle) {
       const copy = document.createElement('span');
