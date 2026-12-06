@@ -76,7 +76,7 @@
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
     versionedBundle('crew/today.js', '20261205-crew-today'),
-    versionedBundle('crew/receipts.js', '20261205-crew-receipts'),
+    versionedBundle('crew/receipts.js', '20261206-crew-receipts-dark'),
     versionedBundle('crew/app.js', '20261205-crew-polish2')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];

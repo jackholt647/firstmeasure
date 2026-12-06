@@ -88,8 +88,10 @@ html[data-fm-theme="dark"] ::placeholder{color:var(--fm-text-4)}
 /* Left column */
 html[data-fm-theme="dark"] .sidebar{background:var(--fm-surface);border-color:var(--fm-border)}
 html[data-fm-theme="dark"] .sidebar-compact-toggle{background:var(--fm-surface);color:var(--fm-text-3)}
-html[data-fm-theme="dark"] .sidebar :is(a,button){color:var(--fm-text-2)}
-html[data-fm-theme="dark"] .sidebar :is(a,button):hover{background-color:var(--fm-hover)}
+html[data-fm-theme="dark"] .sidebar :is(a,button):not(.btn-primary){color:var(--fm-text-2)}
+html[data-fm-theme="dark"] .sidebar :is(a,button):not(.btn-primary):hover{background-color:var(--fm-hover)}
+html[data-fm-theme="dark"] .fm-link:not(.active):not(:hover),html[data-fm-theme="dark"] #sidebarBottomLinks>.fm-link.active{color:var(--fm-text-2)}
+html[data-fm-theme="dark"] .fm-link:not(.active):not(:hover) .ic,html[data-fm-theme="dark"] #sidebarBottomLinks>.fm-link.active .ic{color:var(--fm-text-3)}
 html[data-fm-theme="dark"] .fm-account-switcher-trigger{color:var(--fm-text-3)}
 html[data-fm-theme="dark"] .fm-account-switcher-trigger :is(strong,.who){color:var(--fm-text)}
 html[data-fm-theme="dark"] .sidebar-backdrop{background:var(--fm-scrim)}
@@ -127,7 +129,7 @@ html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item::after{color:var(--fm-t
 
 /* Account menu */
 html[data-fm-theme="dark"] :is(.fm-account-switcher-menu,.fm-account-row-actions,.fm-account-login-card,.fm-account-changed-card){background:var(--fm-elevated);color:var(--fm-text);border-color:var(--fm-border)}
-html[data-fm-theme="dark"] .fm-account-switcher-menu :is(button,small,span){color:inherit}
+html[data-fm-theme="dark"] .fm-account-switcher-menu :is(button,small,span):not(.fm-account-avatar){color:inherit}
 html[data-fm-theme="dark"] .fm-account-switcher-menu small{color:var(--fm-text-3)}
 html[data-fm-theme="dark"] .fm-account-switcher-menu :is(.fm-account-row,.fm-account-row-actions button,.fm-account-switcher-actions button){background:transparent}
 html[data-fm-theme="dark"] .fm-account-switcher-menu :is(.fm-account-row.is-active,button:hover){background:var(--fm-hover)}
