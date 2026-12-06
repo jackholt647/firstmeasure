@@ -7,7 +7,7 @@ import type { JsonSchema, PublicationContext } from "../publication/contracts.js
 import { badRequest, forbidden, PlatformError } from "../errors.js";
 import { hasPermission } from "../auth.js";
 import { libraryData, libraryEntries } from "../../config-library/library.js";
-import { patchIdentity, readBranchModule, readIdentity, saveBranchModule, type JsonObject } from "../storage.js";
+import { readBranchModule, saveBranchModule, type JsonObject } from "../storage.js";
 import { publishRealtimeEvent } from "../realtime.js";
 import {
   CREW_JOB_COLUMNS, CREW_JOB_DEFAULT_KEY, CREW_JOB_KEY_PATTERN, CREW_JOB_LAYOUT_KIND, CREW_JOB_STAGES, crewJobLayoutSchema, crewJobTileCatalog,
@@ -26,9 +26,9 @@ import { overviewLayoutProblems } from "./checks.js";
  * roof job shows the organization's roof layout before anyone's general one.
  *
  * - The organization's layouts: branch module `crew_job_layouts` on the default branch, `{ layouts: { key: layout } }`.
- *   Changed by `job-view.layout.save` / `.reset`, which need `manage_company_settings`.
- * - The person's own: `overview_layouts.crew_job.<key>` in their preferences, beside the Overview's
- *   `overview_layouts.project`. Changed by `job-view.layout.save_own` / `.reset_own`, which need no permission.
+ * - A layout for one person: the same module, `{ people: { userId: { key: layout } } }`. Only an administrator sets
+ *   one (an assignee never changes what they see); there is none unless one was set.
+ * - Both are changed by `job-view.layout.save` / `.reset` (`person` names someone), which need `manage_company_settings`.
  * - The platform's: config library entries (`default`, and one per library board that has its own, e.g. roofing).
  *
  * Every save goes through the Overview's checks (checks.ts, surface `crew_job`) and tells open job views on the realtime
@@ -81,15 +81,24 @@ export function resolveCrewJobLayout(keys: readonly string[], sources: {
   return { layout: EMPTY, source: "empty", key: CREW_JOB_DEFAULT_KEY };
 }
 
-export async function organizationCrewJobLayouts(orgId: string): Promise<Record<string, CrewJobLayout>> {
-  try { return validLayouts(asObject(asObject((await readBranchModule(orgId, "default", CREW_JOB_LAYOUTS_MODULE)).data).layouts)); }
+async function storedLayouts(orgId: string): Promise<JsonObject> {
+  try { return asObject((await readBranchModule(orgId, "default", CREW_JOB_LAYOUTS_MODULE)).data); }
   catch (error) { if (error instanceof PlatformError && error.statusCode === 404) return {}; throw error; }
 }
 
-export async function personCrewJobLayouts(identityId: string): Promise<Record<string, CrewJobLayout>> {
-  if (!identityId) return {};
-  const identity = asObject(await readIdentity(identityId).catch(() => null));
-  return validLayouts(asObject(asObject(asObject(identity.preferences).overview_layouts).crew_job));
+export async function organizationCrewJobLayouts(orgId: string): Promise<Record<string, CrewJobLayout>> {
+  return validLayouts(asObject((await storedLayouts(orgId)).layouts));
+}
+
+/** The layouts an administrator set for one person, by key. */
+export async function personCrewJobLayouts(orgId: string, userId: string): Promise<Record<string, CrewJobLayout>> {
+  if (!userId) return {};
+  return validLayouts(asObject(asObject((await storedLayouts(orgId)).people)[userId]));
+}
+
+/** Everyone who has a layout of their own, with the keys they have one for. */
+async function peopleWithLayouts(orgId: string): Promise<Record<string, string[]>> {
+  return Object.fromEntries(Object.entries(asObject((await storedLayouts(orgId)).people)).map(([userId, layouts]) => [userId, Object.keys(validLayouts(layouts))] as const).filter(([, keys]) => keys.length > 0));
 }
 
 /** A scope template's board key and the library board it was copied from, read from its definition. */
@@ -122,31 +131,23 @@ export async function crewJobKeys(orgId: string, branchId: string, projectId: st
 }
 
 /** The layout a person sees on a job, with where it came from and the keys it was looked up by. */
-export async function crewJobLayoutFor(orgId: string, identityId: string, keys: string[]) {
-  const [person, organization] = await Promise.all([personCrewJobLayouts(identityId), organizationCrewJobLayouts(orgId)]);
+export async function crewJobLayoutFor(orgId: string, userId: string, keys: string[]) {
+  const [person, organization] = await Promise.all([personCrewJobLayouts(orgId, userId), organizationCrewJobLayouts(orgId)]);
   return { ...resolveCrewJobLayout(keys, { person, organization, platform: platformCrewJobLayout }), keys: [...new Set([...keys, CREW_JOB_DEFAULT_KEY])] };
 }
 
-async function writeOrganizationLayout(ctx: PublicationContext, key: string, layout: CrewJobLayout | null) {
-  if (!ctx.auth || !hasPermission(ctx.auth, CREW_JOB_EDIT_PERMISSION)) throw forbidden("crew_job_layout_permission", "Changing the organization's job view layout needs permission to manage company settings.");
-  const layouts = await organizationCrewJobLayouts(ctx.organizationId);
-  if (layout) layouts[key] = layout; else delete layouts[key];
-  await saveBranchModule(ctx.organizationId, "default", CREW_JOB_LAYOUTS_MODULE, { data: { layouts } }, { replace: true });
-  await publishRealtimeEvent({ organization_id: ctx.organizationId, topic: "overview.layout", payload: { surface: "crew_job", scope: "organization", key } });
-  return { ok: true, scope: "organization", key, layout: layout || null };
-}
-
-async function writeOwnLayout(ctx: PublicationContext, key: string, layout: CrewJobLayout | null) {
-  if (!ctx.auth?.identityId) throw forbidden("crew_job_layout_person", "A person's own job view layout belongs to a person; ask as them.");
-  const identity = asObject(await readIdentity(ctx.auth.identityId));
-  const preferences = asObject(identity.preferences);
-  const overview = { ...asObject(preferences.overview_layouts) };
-  const own = { ...asObject(overview.crew_job) };
-  if (layout) own[key] = layout; else delete own[key];
-  if (Object.keys(own).length) overview.crew_job = own; else delete overview.crew_job;
-  await patchIdentity(ctx.auth.identityId, { preferences: { ...preferences, overview_layouts: overview } });
-  await publishRealtimeEvent({ organization_id: ctx.organizationId, topic: "overview.layout", user_ids: [ctx.auth.userId], payload: { surface: "crew_job", scope: "person", key } });
-  return { ok: true, scope: "person", key, layout: layout || null };
+/** Saves or drops the organization's layout for a key, or, with `person`, that person's. Administrators only. */
+async function writeLayout(ctx: PublicationContext, key: string, layout: CrewJobLayout | null, person = "") {
+  if (!ctx.auth || !hasPermission(ctx.auth, CREW_JOB_EDIT_PERMISSION)) throw forbidden("crew_job_layout_permission", "Changing what the job view shows needs permission to manage company settings.");
+  const stored = await storedLayouts(ctx.organizationId);
+  const layouts = validLayouts(stored.layouts);
+  const people: Record<string, Record<string, CrewJobLayout>> = Object.fromEntries(Object.entries(asObject(stored.people)).map(([userId, value]) => [userId, validLayouts(value)]));
+  const target = person ? (people[person] ||= {}) : layouts;
+  if (layout) target[key] = layout; else delete target[key];
+  for (const [userId, value] of Object.entries(people)) if (!Object.keys(value).length) delete people[userId];
+  await saveBranchModule(ctx.organizationId, "default", CREW_JOB_LAYOUTS_MODULE, { data: { layouts, people } }, { replace: true });
+  await publishRealtimeEvent({ organization_id: ctx.organizationId, topic: "overview.layout", ...(person ? { user_ids: [person] } : {}), payload: { surface: "crew_job", scope: person ? "person" : "organization", key, ...(person ? { person } : {}) } });
+  return { ok: true, scope: person ? "person" : "organization", key, ...(person ? { person } : {}), layout: layout || null };
 }
 
 async function boards(orgId: string) {
@@ -161,8 +162,9 @@ async function boards(orgId: string) {
 
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
 const keySchema = z.string().regex(CREW_JOB_KEY_PATTERN).describe("The board (scope template id) the layout is for, or \"default\" for any job.");
-const saveInput = z.object({ key: keySchema, layout: crewJobLayoutSchema }).strict();
-const resetInput = z.object({ key: keySchema }).strict();
+const personSchema = z.string().trim().min(1).max(200).optional().describe("A user id: the layout is for this one person only, instead of the organization. Leave out for everyone.");
+const saveInput = z.object({ key: keySchema, layout: crewJobLayoutSchema, person: personSchema }).strict();
+const resetInput = z.object({ key: keySchema, person: personSchema }).strict();
 const checkSave = (value: unknown) => {
   const input = saveInput.safeParse(value);
   if (!input.success) throw badRequest("crew_job_layout_invalid", input.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join(" "));
@@ -177,17 +179,17 @@ export function registerCrewJobLayoutPublication() {
   registered = true;
   registerDataProvider({ id: "job-view", version: "1", apps: ["crew", "projects"], exports: {
     layout: {
-      description: `The job view: what an assignee sees when they open a job on their phone (the Visit tab), as tiles stacked top to bottom: ${layoutShape}. Layouts are keyed by board (scope template id) or "default"; for a job, each key from the most specific (keys) is tried with the person's own, then the organization's, then the platform's layout. With a project target, also the layout this person sees on that job (layout, source, key). Also the organization's layouts by key, the platform's, the boards (id, name, the library board it was copied from), the tile kinds (tiles) and whether this person may change the organization's (can_edit_organization).`,
+      description: `The job view: what an assignee sees when they open a job on their phone (the Visit tab), as tiles stacked top to bottom on one phone screen: ${layoutShape}. Layouts are keyed by board (scope template id) or "default"; for a job, each key from the most specific (keys) is tried with a layout an administrator set for that person, then the organization's, then the platform's. With a project target, also the layout this person sees on that job (layout, source, key). Also the organization's layouts by key, people who have their own (people: user id to keys), the platform's, the boards (id, name, the library board it was copied from), the tile kinds (tiles) and whether this person may change them (can_edit_organization). An assignee cannot change their own.`,
       schema: { type: "object", additionalProperties: true } as JsonSchema, schemaVersion: "1",
       access: { scopes: ["organization", "project"], permissions: [] },
       read: async (ctx) => {
-        const identityId = text(ctx.auth?.identityId);
-        const [organization, person, boardList] = await Promise.all([organizationCrewJobLayouts(ctx.organizationId), personCrewJobLayouts(identityId), boards(ctx.organizationId)]);
+        const userId = text(ctx.auth?.userId);
+        const [organization, person, people, boardList] = await Promise.all([organizationCrewJobLayouts(ctx.organizationId), personCrewJobLayouts(ctx.organizationId, userId), peopleWithLayouts(ctx.organizationId), boards(ctx.organizationId)]);
         const keys = ctx.projectId ? await crewJobKeys(ctx.organizationId, text(ctx.branchId) || "default", ctx.projectId) : [];
         const resolved = resolveCrewJobLayout(keys, { person, organization, platform: platformCrewJobLayout });
         return { value: {
           ...(ctx.projectId ? { project_id: ctx.projectId, layout: resolved.layout, source: resolved.source, key: resolved.key, keys: [...new Set([...keys, CREW_JOB_DEFAULT_KEY])] } : {}),
-          organization_layouts: organization, own_layouts: person, platform_layouts: platformCrewJobLayouts(),
+          organization_layouts: organization, own_layouts: person, people, platform_layouts: platformCrewJobLayouts(),
           boards: boardList, columns: CREW_JOB_COLUMNS, stages: [...CREW_JOB_STAGES], tiles: crewJobTileCatalog(),
           can_edit_organization: !!ctx.auth && hasPermission(ctx.auth, CREW_JOB_EDIT_PERMISSION)
         } };
@@ -196,28 +198,16 @@ export function registerCrewJobLayoutPublication() {
   } });
   const common = { domain: "workforce", implementation: backendImplementationDigest(), outputSchema: { type: "object", additionalProperties: true }, effect: "write" as const, idempotency: "required" as const, executionKinds: ["api", "agent"] as ExecutionKinds };
   registerAction({ ...common, id: "job-view.layout.save", version: "1",
-    description: `Replace the organization's job view layout for one board (key: a scope template id from job-view.layout boards) or for any job (key "default"), for everyone in the organization who has no layout of their own for it: { key, layout: ${layoutShape} }. Read job-view.layout first and change it. Tiles stack in order. Open job views redraw at once. Needs permission to manage company settings.`,
+    description: `Replace the job view layout for one board (key: a scope template id from job-view.layout boards) or for any job (key "default"): { key, layout: ${layoutShape}, person? }. Without person it is the organization's, for everyone with no layout of their own; with person (a user id) it is for that one person only. Read job-view.layout first and change it. Tiles stack in order and should fit one phone screen; put what matters most on the job first. Open job views redraw at once. Needs permission to manage company settings.`,
     inputSchema: json(saveInput) as Record<string, unknown>,
     policy: { scopes: ["organization", "project"], permissions: [CREW_JOB_EDIT_PERMISSION] },
     validateInput: checkSave,
-    execute: async (ctx, _target, value) => { const input = saveInput.parse(value); return writeOrganizationLayout(ctx, input.key, input.layout); } });
+    execute: async (ctx, _target, value) => { const input = saveInput.parse(value); return writeLayout(ctx, input.key, input.layout, input.person || ""); } });
   registerAction({ ...common, id: "job-view.layout.reset", version: "1",
-    description: "Drop the organization's job view layout for one board (key), so that board falls back to the organization's or the platform's more general one. Needs permission to manage company settings.",
+    description: "Drop the job view layout for one board (key): the organization's, or with person, that person's own, so the more general one shows. Needs permission to manage company settings.",
     inputSchema: json(resetInput) as Record<string, unknown>,
     policy: { scopes: ["organization", "project"], permissions: [CREW_JOB_EDIT_PERMISSION] },
     validateInput: (value) => { resetInput.parse(value); },
-    execute: async (ctx, _target, value) => writeOrganizationLayout(ctx, resetInput.parse(value).key, null) });
-  registerAction({ ...common, id: "job-view.layout.save_own", version: "1",
-    description: `Replace this person's own job view layout for one board (key) or any job ("default"): { key, layout: ${layoutShape} }. Changes only their own job view; it wins over the organization's for that board.`,
-    inputSchema: json(saveInput) as Record<string, unknown>,
-    policy: { scopes: ["organization", "project"], permissions: [] },
-    validateInput: checkSave,
-    execute: async (ctx, _target, value) => { const input = saveInput.parse(value); return writeOwnLayout(ctx, input.key, input.layout); } });
-  registerAction({ ...common, id: "job-view.layout.reset_own", version: "1",
-    description: "Drop this person's own job view layout for one board (key); they see the organization's again.",
-    inputSchema: json(resetInput) as Record<string, unknown>,
-    policy: { scopes: ["organization", "project"], permissions: [] },
-    validateInput: (value) => { resetInput.parse(value); },
-    execute: async (ctx, _target, value) => writeOwnLayout(ctx, resetInput.parse(value).key, null) });
+    execute: async (ctx, _target, value) => { const input = resetInput.parse(value); return writeLayout(ctx, input.key, null, input.person || ""); } });
 }
 type ExecutionKinds = ("api" | "agent")[];

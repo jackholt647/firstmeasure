@@ -5,7 +5,7 @@ import { overviewLayoutProblems } from "../../platform/overview/checks.js";
 /**
  * The platform's crew job layouts (docs/architecture/project-overview.md "The crew job view"): the tiles a crew member
  * sees on a job, by library board (the scope library's id, e.g. `roof_replacement`, `gutters`) and `default` for any
- * job. An organization's own layouts (crew-job.layout.save) and a person's (crew-job.layout.save_own) replace these.
+ * job. An organization's own layouts, and one an administrator sets for a person (job-view.layout.save), replace these.
  * Pages read them directly, so `browser: true`.
  */
 export const crewJobLayoutKind: LibraryKind<CrewJobLayout> = {

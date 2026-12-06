@@ -254,6 +254,21 @@ async function requireTimeClockActor(request: FastifyRequest, orgId: string, csr
   return actor;
 }
 
+/**
+ * I've arrived also clocks the person in (Today's `clock_in_on_arrival` option, with its time clock on) when they
+ * are not already: the time clock's own writer and work event, as a tap on Clock in would. Returns the shift, or null.
+ * The arrival itself is recorded by the visit (visit_state, this person's timer) whether or not this clocks in.
+ */
+async function clockInOnArrival(orgId: string, actor: CrewActor, request: FastifyRequest, projectId: string, eventId: string) {
+  if (!appOptionEnabled(actor.ctx, "portal.crew_overview", "time_clock") || !appOptionEnabled(actor.ctx, "portal.crew_overview", "clock_in_on_arrival")) return null;
+  if ((await readCrewTimeClock(orgId, actor.ctx.userId)).active) return null;
+  const metadata = clockActionMetadata(request, { ...asObject(asObject(requestBody(request)).metadata), project_id: projectId, event_id: eventId, reason: "arrived" });
+  const result = await performCrewTimeClockAction(orgId, actor.ctx.userId, "clock_in", metadata);
+  await emitTimeClockWorkEvent(orgId, actor.ctx.userId, cleanText(result.action), result);
+  const shift = asObject(result.shift || result.current_shift);
+  return { shift_id: cleanText(shift.id), clocked_in_at: cleanText(shift.clocked_in_at) };
+}
+
 async function requireCrewActor(
   request: FastifyRequest,
   orgId: string,
@@ -1721,24 +1736,59 @@ async function addTodayTravel(orgId: string, today: JsonObject[], stops: Map<str
 
 /* The drive time into this job from the person's stop before it today (routing/travel_legs.ts, as Today shows it):
  * only for a timed visit today with a timed stop before it, and only with an honest number (no fallback default). */
-async function jobTravel(orgId: string, actor: CrewActor, projectId: string) {
-  const { entries, timezone } = await assignedProjectsOnLocalDays(orgId, actor);
-  const today = localDateKey(new Date().toISOString(), timezone) || todayDate();
-  const cache = new Map<string, number>();
-  const stops = entries.map(({ project, events }) => {
-    addProjectTravelTimes(cache, project);
-    const event = bestEventForDate(events, today);
-    const start = event && eventIsSpecificTime(event) && eventDateRange(event).start <= today && eventDateRange(event).end >= today ? cleanText(event.start_at) : "";
-    return { id: cleanText(project.id), title: projectTitle(project), start, stop: { address: projectAddress(project), lat: finiteCoordinate(asObject(project).lat), lng: finiteCoordinate(asObject(project).lng) } as TravelStop };
-  }).filter((entry) => entry.start).sort((left, right) => left.start.localeCompare(right.start));
-  const index = stops.findIndex((entry) => entry.id === projectId);
-  if (index < 1) return null;
-  const previous = stops[index - 1]!;
-  const here = stops[index]!;
-  if (!previous.stop.address || !here.stop.address || previous.id === here.id) return null;
+/** How recent a tracked point must be to count as where the person is now. */
+const LIVE_POINT_MAX_AGE_MS = 20 * 60_000;
+
+/**
+ * When the person should arrive and when they are likely to (docs/architecture/project-overview.md "The crew job
+ * view"). The window is the event's arrival window, else its start. The drive is the scheduler's own leg calculation
+ * (routing/travel_legs.ts) from where the person is: their latest tracked point when location tracking is on for them
+ * (assignee tracking keeps points only inside a shift), else today's previous timed stop, leaving when it ends. A leg
+ * with neither has no honest number, so none is given. `status` compares the estimate with the window.
+ */
+async function jobArrival(orgId: string, actor: CrewActor, projectId: string, project: JsonObject, event: JsonObject, nowMs = Date.now()) {
+  const specific = eventIsSpecificTime(event);
+  const windowStart = cleanText(event.arrival_window_start_at) || (specific ? cleanText(event.start_at) : "");
+  const windowEnd = cleanText(event.arrival_window_end_at) || windowStart;
+  const here: TravelStop = { address: projectAddress(project), lat: finiteCoordinate(asObject(project).lat), lng: finiteCoordinate(asObject(project).lng) };
+  const visit = asObject(event.visit_state);
+  const arrivedAt = cleanText(asObject(asObject(visit.timers)[actor.ctx.userId]).arrived_at) || cleanText(visit.arrived_at);
+  const base = { window_start_at: windowStart, window_end_at: windowEnd, ...(arrivedAt ? { arrived_at: arrivedAt } : {}) };
+  if (arrivedAt || cleanText(visit.completed_at)) return base;
   const schedulingModule = await readBranchModule(orgId, "default", "scheduling").catch(() => null);
-  const leg = travelLegMinutes(previous.stop, here.stop, travelConfigFromScheduling(asObject(asObject(schedulingModule).data)), cache);
-  return leg.source === "fallback" ? null : { minutes: leg.minutes, source: leg.source, from_project_id: previous.id, from_title: previous.title };
+  const config = travelConfigFromScheduling(asObject(asObject(schedulingModule).data));
+  const cache = addProjectTravelTimes(new Map<string, number>(), project);
+  let origin: { stop: TravelStop; source: "live" | "previous_stop"; leaves_ms: number; from_project_id?: string; from_title?: string; located_at?: string } | null = null;
+  const tracking = await trackingStateFor(orgId, actor.ctx.userId).catch(() => null);
+  if (tracking?.enabled) {
+    const { readPoints } = await import("../assignee-tracking/store.js");
+    const points = (await readPoints(orgId, [actor.ctx.userId], nowMs - LIVE_POINT_MAX_AGE_MS, nowMs).catch(() => new Map())).get(actor.ctx.userId) || [];
+    const latest = points[points.length - 1];
+    if (latest) origin = { stop: { address: "", lat: latest.lat, lng: latest.lng }, source: "live", leaves_ms: nowMs, located_at: new Date(latest.t).toISOString() };
+  }
+  if (!origin) {
+    const { entries, timezone } = await assignedProjectsOnLocalDays(orgId, actor);
+    const today = localDateKey(new Date(nowMs).toISOString(), timezone) || todayDate();
+    const stops = entries.map(({ project: other, events }) => {
+      addProjectTravelTimes(cache, other);
+      const stopEvent = bestEventForDate(events, today);
+      const timed = stopEvent && eventIsSpecificTime(stopEvent) && eventDateRange(stopEvent).start <= today && eventDateRange(stopEvent).end >= today;
+      return { id: cleanText(other.id), title: projectTitle(other), start: timed ? cleanText(stopEvent!.start_at) : "", end: timed ? cleanText(stopEvent!.end_at) : "", stop: { address: projectAddress(other), lat: finiteCoordinate(asObject(other).lat), lng: finiteCoordinate(asObject(other).lng) } as TravelStop };
+    }).filter((entry) => entry.start).sort((left, right) => left.start.localeCompare(right.start));
+    const index = stops.findIndex((entry) => entry.id === projectId);
+    const previous = index > 0 ? stops[index - 1]! : null;
+    if (previous && previous.id !== projectId && (previous.stop.address || previous.stop.lat != null)) {
+      origin = { stop: previous.stop, source: "previous_stop", leaves_ms: Math.max(nowMs, Date.parse(previous.end) || nowMs), from_project_id: previous.id, from_title: previous.title };
+    }
+  }
+  if (!origin) return base;
+  const leg = travelLegMinutes(origin.stop, here, config, cache);
+  if (leg.source === "fallback") return base;
+  const etaMs = origin.leaves_ms + leg.minutes * 60_000;
+  const startMs = Date.parse(windowStart), endMs = Date.parse(windowEnd);
+  const status = !Number.isFinite(endMs) ? "" : etaMs > endMs ? "late" : Number.isFinite(startMs) && etaMs < startMs ? "early" : "on_time";
+  const { stop: _stop, leaves_ms: _leaves, ...from } = origin;
+  return { ...base, ...from, minutes: leg.minutes, leg_source: leg.source, eta_at: new Date(etaMs).toISOString(), ...(status ? { status, minutes_off: status === "late" ? Math.round((etaMs - endMs) / 60_000) : status === "early" ? Math.round((startMs - etaMs) / 60_000) : 0 } : {}) };
 }
 
 export const registerCrewApi: FastifyPluginAsync = async (app) => {
@@ -1966,14 +2016,14 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const event = asObject(assigned.events.find((entry) => cleanText(asObject(entry).id) === eventId) || bestEventForDate(assigned.events, todayDate(), true) || assigned.events[0]);
     const branchId = cleanText(asObject(assigned.project).branch_id || "default") || "default";
     const keys = await crewJobKeys(orgId, branchId, projectId, event);
-    const [resolved, travel] = await Promise.all([
-      crewJobLayoutFor(orgId, cleanText(actor.ctx.identityId), keys),
-      jobTravel(orgId, actor, projectId).catch(() => null)
+    const [resolved, arrival] = await Promise.all([
+      crewJobLayoutFor(orgId, cleanText(actor.ctx.userId), keys),
+      jobArrival(orgId, actor, projectId, assigned.project, event).catch(() => null)
     ]);
     return {
       ok: true, ...resolved, columns: CREW_JOB_COLUMNS, stages: [...CREW_JOB_STAGES],
       tile_stages: Object.fromEntries(Object.entries(CREW_JOB_TILE_KINDS).map(([id, kind]) => [id, [...kind.stages]])),
-      event_id: cleanText(event.id), ...(travel ? { travel } : {})
+      event_id: cleanText(event.id), ...(arrival ? { arrival } : {})
     };
   });
 
@@ -2137,8 +2187,9 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
         context: { actor_user_id: actor.ctx.userId }
       });
     }
+    const clockedIn = transition === "arrived" ? await clockInOnArrival(orgId, actor, request, projectId, cleanText(event.id)) : null;
     const refreshed = await assignedProject(orgId, projectId, actor);
-    return { ok: true, notification, ...await crewVisitView(orgId, projectId, refreshed, cleanText(event.id)) };
+    return { ok: true, notification, ...(clockedIn ? { clocked_in: clockedIn } : {}), ...await crewVisitView(orgId, projectId, refreshed, cleanText(event.id)) };
   });
 
   app.get("/organizations/:orgId/crew/projects/:projectId/workflows", async (request) => {

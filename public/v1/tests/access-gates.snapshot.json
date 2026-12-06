@@ -45,9 +45,9 @@
       }
     },
     "actions": {
-      "total": 386,
+      "total": 384,
       "by_kind": {
-        "any:membership_only": 29,
+        "any:membership_only": 27,
         "any:permission": 357
       }
     },
@@ -2683,9 +2683,7 @@
     "firstmeasure.exteriors.quote@1": {"app":"any","permissions":["order_reports"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
     "firstmeasure.measurements.import@1": {"app":"any","permissions":["manage_project_data"],"scopes":["project"],"system_kinds":["work","module"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","work","module"]},
     "job-view.layout.reset@1": {"app":"any","permissions":["manage_company_settings"],"scopes":["organization","project"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
-    "job-view.layout.reset_own@1": {"app":"any","permissions":[],"scopes":["organization","project"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","agent"]},
     "job-view.layout.save@1": {"app":"any","permissions":["manage_company_settings"],"scopes":["organization","project"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
-    "job-view.layout.save_own@1": {"app":"any","permissions":[],"scopes":["organization","project"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","agent"]},
     "labor-completion.settings.save@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.materials"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "labor.commitment.confirm-delivery@1": {"app":"any","permissions":["manage_projects"],"capabilities":["platform.materials"],"scopes":["organization","project"],"system_kinds":["work","module"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "labor.commitment.deliver@1": {"app":"any","permissions":["manage_projects"],"capabilities":["platform.materials"],"scopes":["organization","project"],"system_kinds":["work","module"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
@@ -2949,7 +2947,7 @@
     "portal.chat": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.comms"]},
     "portal.company_settings": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":[]},
     "portal.contacts": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["platform.contacts"]},
-    "portal.crew_overview": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["apps.crew"],"options":["time_clock"]},
+    "portal.crew_overview": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["apps.crew"],"options":["time_clock","clock_in_on_arrival"]},
     "portal.crew_payouts": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["payroll.self_service_earnings"]},
     "portal.crew_receipts": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["crew.receipts"]},
     "portal.crew_schedule": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":false,"capabilities":["apps.crew"]},

@@ -1041,8 +1041,8 @@ through `overview.layout.save`. Add a tile kind in `platform/overview/layout.ts`
 never put markup or script in a layout. Brand colour only, no scrolling on a desktop. `project-map` keeps the report
 order's map. Run `tests/project-overview-layout.test.ts` for changes here.
 The field app's job view (crew Visit tab, `apps/crew/job-layout.js`) is the same layout on the `crew_job` surface,
-keyed by board, with organization layouts behind `manage_company_settings` (`job-view.layout.*`, section "The crew job
-view"); run `tests/crew-job-layout.test.ts` too.
+keyed by board; the organization's layouts and any one person's are set only by someone with `manage_company_settings`
+(`job-view.layout.*`, section "The crew job view"), never by the assignee. Run `tests/crew-job-layout.test.ts` too.
 
 ## Project window content ownership
 

@@ -1,7 +1,7 @@
 /**
  * The crew job view's layout (docs/architecture/project-overview.md "The crew job view"): the platform's layouts are
  * valid data, the checks refuse what the crew view could not draw, a job's layout is chosen board by board (the
- * person's own, then the organization's, then the platform's), the browser draws every tile kind the server accepts,
+ * one an administrator set for the person, then the organization's, then the platform's), the browser draws every tile kind the server accepts,
  * and the published actions change the organization's layout only with permission to manage company settings.
  */
 import assert from "node:assert/strict";
@@ -28,7 +28,7 @@ after(async () => {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const snapshot = (id: string) => JSON.parse(readFileSync(path.resolve(here, `../config-library/snapshot/${CREW_JOB_LAYOUT_KIND}/${id}.json`), "utf8"));
 const browser = readFileSync(path.resolve(here, "../../libraries/apps/crew/job-layout.js"), "utf8");
-const layout = (...tiles: string[]) => ({ version: 1, tiles: tiles.map((tile) => ({ key: tile, tile, w: 2 })) });
+const layout = (...tiles: string[]) => ({ version: 1 as const, tiles: tiles.map((tile) => ({ key: tile, tile, w: 2 })) });
 
 test("the platform's crew job layouts are in the snapshot and check out, one per board that has its own", () => {
   for (const id of ["default", "roof_replacement", "gutters"]) {
@@ -65,7 +65,7 @@ test("the crew view draws every tile kind the server accepts", () => {
   }
 });
 
-test("a job's layout is chosen board by board: the person's own, then the organization's, then the platform's", () => {
+test("a job's layout is chosen board by board: one set for the person, then the organization's, then the platform's", () => {
   const mine = layout("checklists");
   const org = layout("job_header", "notes");
   const orgDefault = layout("photos");
@@ -84,7 +84,7 @@ test("a job's layout is chosen board by board: the person's own, then the organi
   assert.deepEqual(boardKeys({ id: "work_storm_insurance", definition: { metadata: { library_template_id: "roof_replacement" } } }), ["work_storm_insurance", "roof_replacement"]);
 });
 
-test("the organization's layout needs permission to manage company settings; a person's own needs none", async () => {
+test("only someone who manages company settings changes a job view, the organization's or one person's; nobody changes their own", async () => {
   const storage = await import("../platform/storage.js");
   const { initializePublication } = await import("../platform/publication/bootstrap.js");
   const { listActions, invokeAction } = await import("../platform/publication/actions.js");
@@ -94,8 +94,7 @@ test("the organization's layout needs permission to manage company settings; a p
   assert.ok(listDataProviders().find((entry) => entry.id === "job-view")?.exports.layout, "job-view.layout is published");
   const permissions = Object.fromEntries(listActions().filter((entry) => entry.id.startsWith("job-view.layout.")).map((entry) => [entry.id, [...entry.policy.permissions]]));
   assert.deepEqual(permissions, {
-    "job-view.layout.save": ["manage_company_settings"], "job-view.layout.reset": ["manage_company_settings"],
-    "job-view.layout.save_own": [], "job-view.layout.reset_own": []
+    "job-view.layout.save": ["manage_company_settings"], "job-view.layout.reset": ["manage_company_settings"]
   });
   for (const id of Object.keys(permissions)) assert.ok(listActions().find((entry) => entry.id === id)!.executionKinds.includes("agent"), `${id} is open to agents`);
 
@@ -115,17 +114,20 @@ test("the organization's layout needs permission to manage company settings; a p
   await invokeAction(command(owner), { action: "job-view.layout.save", target }, { key: "roof_replacement", layout: roof }, { idempotencyKey: "owner-1" });
   assert.deepEqual(await organizationCrewJobLayouts(ORG), { roof_replacement: roof });
 
-  const chrisRoof = await crewJobLayoutFor(ORG, crewIdentity.id, ["work_storm_insurance", "roof_replacement"]);
+  const chrisRoof = await crewJobLayoutFor(ORG, "chris", ["work_storm_insurance", "roof_replacement"]);
   assert.deepEqual([chrisRoof.source, chrisRoof.key, chrisRoof.layout.tiles[0]!.tile], ["organization", "roof_replacement", "checklists"], "Chris's roof job shows the owner's change");
-  assert.equal((await crewJobLayoutFor(ORG, crewIdentity.id, ["gutters"])).key, "gutters", "a gutters job keeps the platform's gutters layout");
+  assert.equal((await crewJobLayoutFor(ORG, "chris", ["gutters"])).key, "gutters", "a gutters job keeps the platform's gutters layout");
 
-  const mine = { version: 1, tiles: [{ key: "photos", tile: "photos", w: 2 }] };
-  await invokeAction(command(chris), { action: "job-view.layout.save_own", target }, { key: "roof_replacement", layout: mine }, { idempotencyKey: "chris-own" });
-  assert.deepEqual(await personCrewJobLayouts(crewIdentity.id), { roof_replacement: mine });
-  assert.equal((await crewJobLayoutFor(ORG, crewIdentity.id, ["roof_replacement"])).source, "person");
-  assert.equal((await crewJobLayoutFor(ORG, ownerIdentity.id, ["roof_replacement"])).source, "organization", "Chris's own layout changes nobody else's");
-  await invokeAction(command(chris), { action: "job-view.layout.reset_own", target }, { key: "roof_replacement" }, { idempotencyKey: "chris-reset" });
-  assert.equal((await crewJobLayoutFor(ORG, crewIdentity.id, ["roof_replacement"])).source, "organization");
+  const his = { version: 1, tiles: [{ key: "todos", tile: "todos", w: 2 }, { key: "photos", tile: "photos", w: 2 }] };
+  await assert.rejects(() => invokeAction(command(chris), { action: "job-view.layout.save", target }, { key: "roof_replacement", layout: his, person: "chris" }, { idempotencyKey: "chris-own" }), (error: any) => error?.statusCode === 403, "Chris cannot change his own job view");
+  assert.ok(!listActions().some((entry) => /save_own|reset_own/.test(entry.id)), "there is no self-service action");
+  await invokeAction(command(owner), { action: "job-view.layout.save", target }, { key: "roof_replacement", layout: his, person: "chris" }, { idempotencyKey: "owner-chris" });
+  assert.deepEqual(await personCrewJobLayouts(ORG, "chris"), { roof_replacement: his });
+  assert.equal((await crewJobLayoutFor(ORG, "chris", ["roof_replacement"])).source, "person", "the owner set Chris's");
+  assert.equal((await crewJobLayoutFor(ORG, "owner", ["roof_replacement"])).source, "organization", "Chris's layout changes nobody else's");
+  assert.deepEqual(await organizationCrewJobLayouts(ORG), { roof_replacement: roof }, "the organization's is untouched");
+  await invokeAction(command(owner), { action: "job-view.layout.reset", target }, { key: "roof_replacement", person: "chris" }, { idempotencyKey: "owner-chris-reset" });
+  assert.equal((await crewJobLayoutFor(ORG, "chris", ["roof_replacement"])).source, "organization");
 
   const read = await readPublishedData(userPublicationContext(owner), { provider: "job-view", export: "layout", target } as any);
   assert.equal(read.status, "ready");
@@ -138,7 +140,7 @@ test("the organization's layout needs permission to manage company settings; a p
   }
   await invokeAction(command(owner), { action: "job-view.layout.reset", target }, { key: "roof_replacement" }, { idempotencyKey: "owner-reset" });
   assert.deepEqual(await organizationCrewJobLayouts(ORG), {});
-  assert.equal((await crewJobLayoutFor(ORG, crewIdentity.id, ["roof_replacement"])).source, "platform");
+  assert.equal((await crewJobLayoutFor(ORG, "chris", ["roof_replacement"])).source, "platform");
 });
 
 test("a scope template's on-the-job to-dos go to whoever is on the scheduled job", async () => {

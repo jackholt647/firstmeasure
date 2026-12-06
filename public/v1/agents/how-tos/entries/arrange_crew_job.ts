@@ -15,13 +15,13 @@ export const arrangeCrewJob: HowToEntry = {
     },
     {
       title: "Change it and save the whole layout",
-      detail: "Start from the layout that job shows (or the platform's for that key) and change only what the user asked: tiles stack top to bottom in order, w is 1 or 2 (a phone shows one column), stages (scheduled, en_route, on_site, completed) limit when a tile shows. A platform widget is a widget tile (config { id, version, config }, from platform_widgets with surface project); the action bar's config.buttons picks and orders its buttons. For everyone in the company: platform_invoke job-view.layout.save { key, layout } (needs permission to manage company settings; if can_edit_organization is false, say so and offer the person's own instead). For only the person: job-view.layout.save_own { key, layout }. A problem comes back as a list to fix. Open job views redraw at once.",
-      refs: { actions: ["job-view.layout.save", "job-view.layout.save_own"], tools: ["platform_invoke", "platform_widgets"] }
+      detail: "Start from the layout that job shows (or the platform's for that key) and change only what the user asked: tiles stack top to bottom in order, w is 1 or 2 (a phone shows one column), stages (scheduled, en_route, on_site, completed) limit when a tile shows. A platform widget is a widget tile (config { id, version, config }, from platform_widgets with surface project); the action bar's config.buttons picks and orders its buttons. For everyone in the company: platform_invoke job-view.layout.save { key, layout }; for one person only add person (their user id). Both need permission to manage company settings; if can_edit_organization is false, say so: nobody changes their own job view. Keep it to one phone screen, what matters most on the job first. A problem comes back as a list to fix. Open job views redraw at once.",
+      refs: { actions: ["job-view.layout.save"], tools: ["platform_invoke", "platform_widgets"] }
     },
     {
       title: "Or put the more general layout back",
-      detail: "job-view.layout.reset { key } drops the organization's layout for that key; job-view.layout.reset_own { key } drops the person's own.",
-      refs: { actions: ["job-view.layout.reset", "job-view.layout.reset_own"], tools: ["platform_invoke"] }
+      detail: "job-view.layout.reset { key } drops the organization's layout for that key; with person, that person's own.",
+      refs: { actions: ["job-view.layout.reset"], tools: ["platform_invoke"] }
     }
   ],
   notes: [

@@ -155,7 +155,10 @@ const APP_SOURCE: AppSource[] = [
   tab("portal.crew_overview", "Today", "fa-house", 10, {
     terminology_key: "crew.today_portal_tab", description: "Today's assigned work, overdue work, and shift controls.", capabilities: ["apps.crew"], default_visible: false, default_home: true,
     default_params: { mode: "crew", variant: "crew" },
-    options: [{ key: "time_clock", label: "Time clock", description: "Clock in and out from Today. For people paid by the hour.", default: false, param: "time_clock_enabled" }],
+    options: [
+      { key: "time_clock", label: "Time clock", description: "Clock in and out from Today. For people paid by the hour.", default: false, param: "time_clock_enabled" },
+      { key: "clock_in_on_arrival", label: "Clock in on arrival", description: "I've arrived on a job also clocks the person in when they are not clocked in. Needs the time clock.", default: true, param: "clock_in_on_arrival" }
+    ],
     layout: PORTAL_LAYOUT
   }),
   tab("portal.crew_schedule", "Schedule", "fa-calendar-days", 20, { terminology_key: "scheduling.crew_portal_tab", description: "Past and upcoming work assigned to you.", capabilities: ["apps.crew"], default_visible: false, default_params: { mode: "crew", variant: "mobile_crew", assignment_scope: "mine" }, layout: PORTAL_LAYOUT }),
