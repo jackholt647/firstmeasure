@@ -38,6 +38,7 @@ import { proposalScopeTotalCents } from "../proposals/scope.js";
 import { instantiateScopeTemplateWorkPlan } from "../scopes/service.js";
 import { listScopeTemplates, readScopeTemplate } from "../scopes/storage.js";
 import { isSalesTemplate } from "../scopes/categories.js";
+import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js";
 import { addProjectTravelTimes, travelConfigFromScheduling, travelLegMinutes, type TravelStop } from "../routing/travel_legs.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { createFollowUpTodo } from "../work/followups.js";
@@ -1648,6 +1649,31 @@ function nextEventAfter(events: JsonObject[], targetDate: string, until: string)
     .sort((left, right) => (cleanText(left.start_at) || eventDateRange(left).start).localeCompare(cleanText(right.start_at) || eventDateRange(right).start))[0] || null;
 }
 
+/* A timed visit is stored as a UTC instant (start_at/end_at), so its calendar day is the day in the organization's
+ * timezone: a 9 PM visit in Cincinnati is 02:00 UTC the next morning, and must still count as today. Timed events
+ * without their own start_date get one here, read in the org's zone; all-day events keep their dates. */
+function localDateKey(value: unknown, timezone: string, endExclusive = false) {
+  const time = Date.parse(cleanText(value));
+  if (!Number.isFinite(time)) return "";
+  const parts = zonedParts(new Date(endExclusive ? time - 1 : time), timezone);
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+function eventsOnLocalDays(events: JsonObject[], timezone: string) {
+  return events.map((event) => {
+    if (!eventIsSpecificTime(event) || cleanText(event.start_date)) return event;
+    const start = localDateKey(event.start_at || event.start, timezone);
+    if (!start) return event;
+    const end = localDateKey(event.end_at || event.end, timezone, true);
+    return { ...event, start_date: start, end_date: end && end >= start ? end : start };
+  });
+}
+
+async function assignedProjectsOnLocalDays(orgId: string, actor: CrewActor) {
+  const [entries, timezone] = await Promise.all([allAssignedProjects(orgId, actor), resolveOrganizationTimezone(orgId, "default")]);
+  return { timezone, entries: entries.map((entry) => ({ ...entry, events: eventsOnLocalDays(entry.events, timezone) })) };
+}
+
 function tileStartKey(tile: JsonObject) {
   const schedule = asObject(tile.schedule);
   return cleanText(schedule.start_at) || cleanText(schedule.start_date);
@@ -1684,8 +1710,8 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/crew/me/dashboard", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireCrewActor(request, orgId, "crew.dashboard.view");
-    const targetDate = validDate(requestQuery(request).date, todayDate());
-    const entries = await allAssignedProjects(orgId, actor);
+    const { entries, timezone } = await assignedProjectsOnLocalDays(orgId, actor);
+    const targetDate = validDate(requestQuery(request).date, localDateKey(new Date().toISOString(), timezone) || todayDate());
     const scopeCache: ScopeTemplateCache = new Map();
     const travelCache = new Map<string, number>();
     const stops = new Map<string, TravelStop>();
@@ -1751,8 +1777,8 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const search = cleanText(query.search || query.q).toLowerCase();
     const from = validDate(query.start || query.from || query.date_from);
     const to = validDate(query.end || query.to || query.date_to);
-    const targetDate = validDate(query.date, todayDate());
-    const entries = await allAssignedProjects(orgId, actor);
+    const { entries, timezone } = await assignedProjectsOnLocalDays(orgId, actor);
+    const targetDate = validDate(query.date, localDateKey(new Date().toISOString(), timezone) || todayDate());
     const projects = (await Promise.all(entries.map(async ({ project, events, shared }) => {
       const rangeEvents = events.filter((event) => {
         const range = eventDateRange(event);
