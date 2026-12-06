@@ -1857,6 +1857,14 @@ export async function pinnedMessages(ctx: PlatformAuthContext, channelId: string
   return hydrateMessages(ctx, channel, pinned.filter(message => separate ? (message.metadata.project_note === true) === (view === "notes") : view !== "notes" || message.metadata.project_note === true));
 }
 
+/** The notes pinned on a project (the crew job view's Pinned tile), read without making or joining its thread: project
+ * threads are open to anyone with project channel access, so only finding one by project needs no membership here. */
+export async function projectPinnedNotes(ctx: PlatformAuthContext, projectId: string) {
+  if (!canAccessProjectChannels(ctx)) throw forbidden("permission_denied", "You do not have access to projects.");
+  const channel = await findChannelByProject(ctx.orgId, projectId);
+  return channel ? pinnedMessages(ctx, channel.id, "notes") : [];
+}
+
 export async function savedMessages(ctx: PlatformAuthContext) {
   const groups = viewerAudienceGroups(ctx);
   const saved = (await listSavedMessages(ctx.orgId, ctx.userId)).filter((message) => messageVisibleTo(message, ctx, groups));

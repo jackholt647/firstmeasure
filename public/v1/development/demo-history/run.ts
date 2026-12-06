@@ -356,6 +356,8 @@ class HistoryRun {
           ...this.assignee(work.assignee)
         }, work.end_at < new Date(this.now).toISOString())));
       }
+      // What the crew must know about the job: a note the office pins for them, on the job's home in the field app.
+      await this.step('crew_note', () => this.past(plan.scheduled_at!, () => this.crewNote(plan, projectId)));
       await stage('materials', plan.materials_at!, this.company.productionManager || rep);
       await stage('scheduled', plan.scheduled_at!, this.company.productionManager || rep);
       if (plan.portal_at) await this.step('portal', () => this.past(plan.portal_at!, () => this.portal(plan, projectId, name)));
@@ -611,6 +613,17 @@ class HistoryRun {
     const channel = await ensureProjectChannelRecord(this.org, projectId, '', this.ctx.userId);
     await channels.upsertChannelMember({ organization_id: this.org, channel_id: channel.id, user_id: userId, role: 'member' });
     await postMessage(await this.persona(userId), channel.id, { text: body, project_note: true, client_msg_id: demoId(this.org, `${projectId}:note:${body}`) });
+  }
+
+  /** A note pinned for the crew (a project note pinned by the production manager, who manages projects). */
+  async crewNote(plan: ProjectPlan, projectId: string) {
+    const channels = await import('../../channels/storage.js');
+    const { ensureProjectChannelRecord, postMessage } = await import('../../channels/service.js');
+    const userId = this.company.productionManager || this.company.officeManagerId || this.company.ownerId;
+    const channel = await ensureProjectChannelRecord(this.org, projectId, '', this.ctx.userId);
+    await channels.upsertChannelMember({ organization_id: this.org, channel_id: channel.id, user_id: userId, role: 'member' });
+    const body = crewNoteText(plan);
+    await postMessage(await this.persona(userId), channel.id, { text: body, project_note: true, pin: true, client_msg_id: demoId(this.org, `${projectId}:crew-note`) });
   }
 
   async todo(plan: ProjectPlan, projectId: string, touch: PlanTouch) {
@@ -1145,3 +1158,28 @@ const PUNCH: Partial<Record<Trade | 'any', string[]>> = {
   any: ['Pick up nails in the side yard', 'Sweep the driveway for nails again', 'Re-seed the strip of lawn the dumpster flattened', 'Reattach the hose reel on the side of the house', 'Straighten the bent flower bed edging', 'Clean the smudges off the front gutter']
 };
 
+
+/** What the office tells the crew about a job, by trade: believable instructions, picked by the job's index. */
+const CREW_NOTES: Record<'repair' | Trade, string[]> = {
+  roofing: [
+    "Here's what you need to do: full tear-off to the deck. Photo any soft decking before you replace it, it's a change order. Ice and water shield in both valleys and 6 ft up from the eaves. Keep the magnet sweep going along the driveway, {first} has two kids.",
+    "Here's what you need to do: tear off one layer, new drip edge all around, and swap every pipe boot. The back slope is steep, harnesses on. Dumpster goes on the left side of the driveway, not the lawn. {first} works from home, so knock before you start.",
+    "Here's what you need to do: architectural shingles to match the sample {first} picked (in the proposal). Ridge vent the full length, close up the old box vents. Watch the skylight flashing on the front slope, we re-flash it, we don't replace it."
+  ],
+  gutters: [
+    "Here's what you need to do: take down the old gutters and haul them away. 6 in seamless with 3x4 downspouts, the front left downspout goes into the drain tile, not onto the walk. Check the fascia behind the gutters and photo anything rotten before you hang.",
+    "Here's what you need to do: new gutters on all four sides with guards on the back, under the oaks. Pitch toward the corners, {first} had water over the front door. Downspout extensions on the patio side."
+  ],
+  siding: [
+    "Here's what you need to do: strip the old siding on the back and the garage side, house wrap with taped seams, then the new lap siding in the color {first} chose. Every window gets new J-channel. Protect the flower beds on the front, tarps down before you start.",
+    "Here's what you need to do: replace the siding on the two hail-damaged walls only and match the existing profile. The meter box stays where it is, work around it. Photo every wall before and after for the insurance file."
+  ],
+  repair: [
+    "Here's what you need to do: find the leak over the back bedroom (stain on the ceiling by the window). Check the step flashing at the chimney first, then the pipe boot. Photo what you find before you fix it, and tell {first} what it was before you leave.",
+    "Here's what you need to do: replace the missing shingles on the front slope from the storm, match the color from the bundle in the garage. Seal the exposed nails along the ridge. {first} will be home, ring the bell when you arrive."
+  ]
+};
+function crewNoteText(plan: ProjectPlan) {
+  const notes = plan.kind === 'repair' ? CREW_NOTES.repair : CREW_NOTES[plan.trades[0] || 'roofing'];
+  return notes[plan.index % notes.length]!.replaceAll('{first}', plan.customer.first);
+}

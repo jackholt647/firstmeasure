@@ -410,6 +410,12 @@ export const registerChannelsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, message };
   });
 
+  // The notes pinned on a project, for the crew job view: nothing is created or joined.
+  app.get("/organizations/:orgId/projects/:projectId/pinned-notes", async (request) => {
+    const ctx = await noteAuth(request, getParam(request.params, "orgId"));
+    return { ok: true, messages: await service.projectPinnedNotes(ctx, getParam(request.params, "projectId")) };
+  });
+
   app.get("/organizations/:orgId/channels/:channelId/pins", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await noteAuth(request, orgId);

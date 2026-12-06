@@ -127,6 +127,8 @@ test('pinning a project note for the crew needs manage_projects; the crew reads 
  await assert.rejects(()=>domain.postMessage(ctx('crew'),channel.id,{text:'Pinned by crew',project_note:true,pin:true}),/manage projects/);
  const pinned=await domain.setPinned(office,id,true);assert.ok(pinned?.pinned_at);assert.equal(pinned?.can_pin,true);
  const pins=await domain.pinnedMessages(ctx('crew'),channel.id,'notes');assert.ok(pins.some(m=>m.id===id),'the crew sees what was pinned for them');
+ const byProject=await domain.projectPinnedNotes(ctx('crew'),'project');assert.ok(byProject.some(m=>m.id===id),'read by project, by someone who never joined the thread');
+ assert.equal(await (await import('../channels/storage.js')).readChannelMember(channel.id,'crew'),null,'reading the pins joins nobody');assert.deepEqual(await domain.projectPinnedNotes(ctx('crew'),'no-such-project'),[]);
  await assert.rejects(()=>domain.setPinned(ctx('crew'),id,false),/manage projects/);
  const added=await domain.postMessage(office,channel.id,{text:'Pinned straight away',project_note:true,pin:true});assert.ok(added.message?.pinned_at);
 });
