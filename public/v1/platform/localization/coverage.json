@@ -1,7 +1,7 @@
 {
-  "files": 421,
+  "files": 423,
   "namespaces": 135,
-  "messages": 19800,
+  "messages": 19871,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -272,9 +272,16 @@
     {
       "file": "public/libraries/apps/crew/app.js",
       "namespace": "crew",
-      "references": 182,
+      "references": 165,
       "candidates": 0,
       "edits": 2
+    },
+    {
+      "file": "public/libraries/apps/crew/receipts.js",
+      "namespace": "crew",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/crew/today.js",
@@ -2357,6 +2364,13 @@
     },
     {
       "file": "public/libraries/platform-offline/contracts/core.js",
+      "namespace": "platform-offline",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-offline/contracts/crew.js",
       "namespace": "platform-offline",
       "references": 0,
       "candidates": 0,

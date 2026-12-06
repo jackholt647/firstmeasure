@@ -325,3 +325,18 @@ discussed in a document discussion (`channels/document-comments.ts`, GP-68) with
 project's notes access; its mentions open the project's Docs tab at that document
 (`open_project_document`). Per-entry
 authorization reads are tracked in the [optimization backlog](../optimization-backlog.md).
+
+## Crew (December 5, 2026)
+
+`workforce/crew_notifications.ts` tells the people doing the work about their own work, which branch-wide
+event subscriptions do not: `crew.schedule` (put on a project's visit, taken off it, or their visit moved;
+from `saveProjectScheduleEvent`, never to the person who made the change), `crew.timesheet` (a shift
+approved or sent back, with the manager's note), and `crew.clock_reminder` (still clocked in after the
+organization's `crew.clock_reminder_hours`; one per shift, from the work scheduler's minute tick; unset or 0
+is off, and its default is library data in `capability_defaults/platform`). Each is a platform notification
+with `push: true`, its own preference key (the "Field work" group, shown when the Crew app is on), and an id
+that is stable per change, so a retried save or a second sweep makes nothing twice. A notifier failure is
+logged and never fails the save. A tap opens the project, or the crew tab named by an `open_portal_tab`
+action (only crew tabs are allowed). `PlatformPush.status()` says whether this phone can and does receive
+push, so a page can offer to turn it on.
+

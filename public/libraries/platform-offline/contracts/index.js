@@ -14,6 +14,7 @@ self.FM_OFFLINE_CONTRACTS = [
   'contacts.js',
   'schedule.js',
   'checklists.js',
+  'crew.js',
   'documents.js',
   'media.js',
   'reports.js'

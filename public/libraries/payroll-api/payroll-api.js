@@ -93,7 +93,14 @@
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (_) {}
     if (!response.ok || data?.ok === false) {
-      const error = new Error(clean(data?.message || data?.error) || `Payroll API request failed (${response.status})`);
+      // The service worker's answer for what it cannot do without a connection (docs/architecture/offline.md).
+      const offline = response.status === 503 && data?.error === 'offline_unavailable';
+      const read = ['GET', 'HEAD'].includes(clean(options.method || 'GET').toUpperCase());
+      const words = !offline ? '' : read
+        ? (root.PlatformLanguage?.text?.('shared', 'offline_not_on_device', 'This is not saved on this device. Connect to the internet to see it.') ?? 'This is not saved on this device. Connect to the internet to see it.')
+        : (root.PlatformLanguage?.text?.('shared', 'offline_change_needs_connection', 'This needs a connection. Nothing was saved.') ?? 'This needs a connection. Nothing was saved.');
+      const error = new Error(words || clean(data?.message || data?.error) || `Payroll API request failed (${response.status})`);
+      if (offline) error.offline = true;
       error.status = response.status;
       error.code = clean(data?.error);
       error.data = data;
