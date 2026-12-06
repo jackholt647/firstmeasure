@@ -230,6 +230,16 @@ test("a board's own binding on a scheduled crew visit gives whoever is on it the
   assert.deepEqual(list.map((node) => node.metadata.event_id).sort(), ["evt_1", "evt_2"], "another crew visit gets its own");
   assert.ok((await listPlanRecords(ORG, { project_id: "proj_board" })).length >= 4);
 
+  // A visit that got the to-do from the old schedule step (keyed by that step's completion, not the visit) keeps it
+  // when it moves after the board takes the binding.
+  await createWorkPlan({ organization_id: ORG, branch_id: "default", project_id: "proj_board", source_type: "automation_todo",
+    source_key: "automation_todo:work_node_step:completed:2026-12-06T04:11:49.675Z:job_todo_call_customer", title: "Call the customer before you arrive",
+    root_nodes: [{ id: "task", title: "Call the customer before you arrive", terminology_key: "work.task", actionable: true, show_in_todo_list: true, metadata: { event_id: "evt_old" } }],
+    start_immediately: true } as never);
+  await schedule(visit("evt_old"));
+  list = await todos();
+  assert.equal(list.filter((node) => node.metadata.event_id === "evt_old").length, 1, "moving a visit the old step gave the to-do does not give it again");
+
   for (const id of ["roof_replacement", "gutters", "siding_replacement", "repairs", "maintenance"]) {
     const plan = JSON.parse(readFileSync(path.resolve(here, `../config-library/snapshot/scope_template/${id}.json`), "utf8")).data.work_plan;
     const onVisit = plan.automation_bindings?.["project.event_scheduled"] || [];

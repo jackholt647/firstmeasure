@@ -8,7 +8,7 @@ import { updateProjectData } from "../../platform/project_document_mutation.js";
 import { registerWorkAutomation, type WorkAutomationContext } from "../registry.js";
 import { registerScopeCodeAutomation } from "./code.js";
 import { actionCatalogEntry } from "./catalog.js";
-import { listNodeRecords } from "../storage.js";
+import { listNodeRecords, listPlanRecords } from "../storage.js";
 
 let registered = false;
 
@@ -238,6 +238,23 @@ async function scheduledEventAssignees(context: WorkAutomationContext, projectId
   return { event_id: eventId, ...(await eventAssigneeIds(event)) };
 }
 
+/**
+ * A keyed to-do for a visit that this binding already gave under another key: one made before the binding had a key
+ * (a pipeline step's to-do, keyed by that step's completion). Its source key ends with the same binding id and its
+ * task names the same visit, so moving that visit does not give the crew the to-do a second time.
+ */
+async function eventTodoAlreadyGiven(organizationId: string, projectId: string, eventId: string, idempotencyKey: string) {
+  const bindingId = cleanText(idempotencyKey).split(":").pop() || "";
+  if (!bindingId) return "";
+  const plans = (await listPlanRecords(organizationId, { project_id: projectId, source_type: "automation_todo" }))
+    .filter((plan) => cleanText(plan.source_key).endsWith(`:${bindingId}`));
+  for (const plan of plans) {
+    const nodes = await listNodeRecords(organizationId, { plan_id: cleanText(plan.id) });
+    if (nodes.some((node) => cleanText(asObject(node.metadata).event_id) === eventId)) return cleanText(plan.id);
+  }
+  return "";
+}
+
 async function createTodo(context: WorkAutomationContext, input: JsonObject) {
   const resolved = asObject(await resolveValue(input, context));
   const organizationId = cleanText(context.event.organization_id);
@@ -252,6 +269,10 @@ async function createTodo(context: WorkAutomationContext, input: JsonObject) {
   // project.event_scheduled has it in its payload), else the project's copy of that event.
   const onJob = resolved.assign_to_event_assignees === true ? await scheduledEventAssignees(context, projectId) : null;
   if (onJob?.event_id) { metadata.event_id = onJob.event_id; metadata.event_assignees = { user_ids: onJob.user_ids, group_ids: onJob.group_ids }; }
+  if (cleanText(resolved.key) && onJob?.event_id && projectId) {
+    const given = await eventTodoAlreadyGiven(organizationId, projectId, onJob.event_id, context.idempotencyKey);
+    if (given) return { skipped: true, reason: "already_given", plan_id: given };
+  }
   const { createWorkPlan } = await import("../service.js");
   return await createWorkPlan({
     organization_id: organizationId,
