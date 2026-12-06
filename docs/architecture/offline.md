@@ -389,7 +389,10 @@ and `auth_status` are not declared.
   `pinProject(org, project, { auto: true })` when a project is opened (once
   its window has loaded, so the downloads never compete with it), and
   the oldest automatic pins beyond ten are let go. A pin the person made is
-  never dropped for them. A read that cannot be fetched during a refresh
+  never dropped for them. A read ahead the server refuses (403: the person
+  may not make it) is remembered for the person in the organization, by route
+  with the project as a placeholder, and not asked for again on any project
+  for a day (`limits.refusedForMs`). A read that cannot be fetched during a refresh
   stays pinned from the last time.
 - **Budgets** are the device settings `readsBudgetMb` and `mediaBudgetMb`.
 
