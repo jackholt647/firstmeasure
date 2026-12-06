@@ -1,11 +1,11 @@
 {
   "kind": "crew_job_layout",
   "id": "roof_replacement",
-  "revision": 1,
-  "sha256": "7233dad657f45aba96fc2338af6d267ed21bdc2056e69b4f37026a31e1f8093c",
+  "revision": 2,
+  "sha256": "bdbce2addbe3959a95315bd9ef110a68342f6c916a3d25452f2e25e2e301c411",
   "title": "Crew job: roof_replacement",
-  "updated_at": "2026-12-06T03:04:06.745Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-06T03:42:38.930Z",
+  "updated_by": "crew-job-layout",
   "data": {
     "version": 1,
     "tiles": [
@@ -15,23 +15,13 @@
         "w": 2
       },
       {
-        "key": "actions",
-        "tile": "actions",
+        "key": "todos",
+        "tile": "todos",
         "w": 2
       },
       {
         "key": "arrival",
         "tile": "arrival",
-        "w": 2
-      },
-      {
-        "key": "visit",
-        "tile": "visit",
-        "w": 2
-      },
-      {
-        "key": "notes",
-        "tile": "notes",
         "w": 2
       },
       {
@@ -50,8 +40,13 @@
         "w": 1
       },
       {
-        "key": "todos",
-        "tile": "todos",
+        "key": "notes",
+        "tile": "notes",
+        "w": 2
+      },
+      {
+        "key": "actions",
+        "tile": "actions",
         "w": 2
       }
     ]

@@ -2058,24 +2058,12 @@
     "cjl_stage_completed": "Completed",
     "cjl_loading": "Loading this job",
     "cjl_today": "Today",
-    "cjl_job": "Job",
     "cjl_directions": "Directions",
     "cjl_call": "Call",
     "cjl_text": "Text",
-    "cjl_start": "Start",
     "cjl_complete": "Complete visit",
-    "cjl_drive_from": {
-      "message": "Drive from {place}",
-      "format": "icu"
-    },
-    "cjl_drive": "Drive time",
-    "cjl_scheduled_arrival": "Scheduled arrival",
-    "cjl_told_customer": "Told the customer",
     "cjl_arrival": "Arrival",
     "cjl_instructions": "Instructions",
-    "cjl_for_visit": "For this visit",
-    "cjl_project_notes": "Project notes",
-    "cjl_todos": "To-dos",
     "cjl_open_count": {
       "message": "{count} open",
       "format": "icu"
@@ -2086,20 +2074,63 @@
       "format": "icu"
     },
     "cjl_item": "Item",
-    "cjl_open_checklists": "Open checklists",
     "cjl_materials": "Materials",
     "cjl_items": {
       "message": "{count} items",
       "format": "icu"
     },
-    "cjl_open_materials": "Open materials",
     "cjl_photos": "Photos",
-    "cjl_no_photos": "No photos of this job yet.",
-    "cjl_open_photos": "Open photos",
     "cjl_add_photos": "Add photos",
     "cjl_update_failed": "Could not update the visit.",
     "cjl_check_failed": "Could not update the checklist.",
-    "cjl_load_failed": "Could not load this job."
+    "cjl_load_failed": "Could not load this job.",
+    "cjl_map": "Map",
+    "cjl_arrived_button": "I've arrived",
+    "cjl_from_here": "from where you are",
+    "cjl_from_place": {
+      "message": "from {place}",
+      "format": "icu"
+    },
+    "cjl_eta_late": {
+      "message": "{m} min past the window",
+      "format": "icu"
+    },
+    "cjl_eta_early": {
+      "message": "{m} min before the window",
+      "format": "icu"
+    },
+    "cjl_eta_on_time": "In the window",
+    "cjl_eta": "Estimated arrival",
+    "cjl_drive_minutes": {
+      "message": "{m} min drive",
+      "format": "icu"
+    },
+    "cjl_window": {
+      "message": "Window {time}",
+      "format": "icu"
+    },
+    "cjl_due_at": {
+      "message": "Due {time}",
+      "format": "icu"
+    },
+    "cjl_todo": "To-do",
+    "cjl_complete_todo": "Complete to-do",
+    "cjl_your_todos": "Your to-dos here",
+    "cjl_all": "All",
+    "cjl_all_count": {
+      "message": "All {count}",
+      "format": "icu"
+    },
+    "cjl_more": {
+      "message": "+{count} more",
+      "format": "icu"
+    },
+    "cjl_arrived_clocked_in": {
+      "message": "Arrived. Clocked in at {time}.",
+      "format": "icu"
+    },
+    "cjl_arrived_done": "Arrival recorded.",
+    "cjl_todo_failed": "Could not complete the to-do."
   },
   "customer-portal": {
     "m_fc865c9558abcb": "Preview unavailable",
@@ -22884,7 +22915,7 @@
     "oauth_code": "Google did not return an authorization code.",
     "oauth_scope": "Google Ads access was not granted. Start again and allow access to Google Ads.",
     "google_lsa_lead": "Unknown Google lead.",
-    "crew_job_layout_permission": "Changing the organization's crew job layout needs permission to manage company settings.",
+    "crew_job_layout_permission": "Changing what the job view shows needs permission to manage company settings.",
     "crew_job_layout_person": "A person's own crew job layout belongs to a person; ask as them."
   },
   "notifications": {

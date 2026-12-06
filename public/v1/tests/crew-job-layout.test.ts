@@ -36,7 +36,9 @@ test("the platform's crew job layouts are in the snapshot and check out, one per
     assert.equal(entry.kind, CREW_JOB_LAYOUT_KIND);
     assert.deepEqual(overviewLayoutProblems(entry.data, "crew_job"), [], `${id} checks out`);
     const kinds = entry.data.tiles.map((tile: { tile: string }) => tile.tile);
-    for (const kind of ["job_header", "actions", "visit"]) assert.ok(kinds.includes(kind), `${id} shows ${kind}`);
+    for (const kind of ["job_header", "actions", "todos", "arrival"]) assert.ok(kinds.includes(kind), `${id} shows ${kind}`);
+    assert.equal(kinds.indexOf("todos"), 1, `${id}: the assignee's to-dos come first, under the address and phone`);
+    assert.equal(kinds[kinds.length - 1], "actions", `${id}: the action bar sits at the bottom`);
   }
   assert.notDeepEqual(snapshot("gutters").data.tiles.map((t: { tile: string }) => t.tile), snapshot("roof_replacement").data.tiles.map((t: { tile: string }) => t.tile), "a gutters job and a roof job differ");
 });

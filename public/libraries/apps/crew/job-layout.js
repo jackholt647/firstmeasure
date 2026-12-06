@@ -1,12 +1,14 @@
 /* public/libraries/apps/crew/job-layout.js
  * The crew job view (docs/architecture/project-overview.md "The crew job view"): the crew Visit tab, drawn from a
- * layout of tiles the server resolves for this job (GET /crew/projects/:id/job-layout; the person's own, else the
- * organization's, else the platform's, by board). The layout is data an agent changes (job-view.layout.save); an open
- * job view hears the change on the realtime topic `overview.layout` (surface crew_job) and redraws at once.
+ * layout of tiles the server resolves for this job (GET /crew/projects/:id/job-layout; one an administrator set for the
+ * person, else the organization's, else the platform's, by board). The layout is data an administrator's agent changes
+ * (job-view.layout.save); an open job view hears the change on the realtime topic `overview.layout` (surface crew_job)
+ * and redraws at once. The person never changes it.
  *
- * Tile kinds are the ones platform/overview/layout.ts names for the crew_job surface; each is drawn here. The visit
- * workflow (FMFieldVisit) is one tile, mounted embedded. Every tile hides when it has nothing to show, and a tile shows
- * only at the visit stages it lists (scheduled, en_route, on_site, completed).
+ * The home fits one phone screen with no scrolling: tiles are small, listed in order of relevance, and the fit pass
+ * folds the last rows of the least relevant tiles (then whole tiles) until it fits; what is folded is one tap away on
+ * its tab. Tile kinds are the ones platform/overview/layout.ts names for the crew_job surface. Every tile hides when it
+ * has nothing to show, and a tile shows only at the visit stages it lists (scheduled, en_route, on_site, completed).
  * Exposes window.FirstMateCrewJob.mount(root, context) -> { destroy, activate, deactivate, setActive, reload }.
  */
 (function(){
@@ -69,55 +71,77 @@
     const style = document.createElement('style');
     style.id = 'crew_job_layout_css';
     style.textContent = `
-.cjl{height:100%;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--fm-bg,#f4f7fb);color:var(--fm-text,#101828);container-type:inline-size}
+.cjl{height:100%;min-height:0;overflow:hidden auto;-webkit-overflow-scrolling:touch;background:var(--fm-bg,#f4f7fb);color:var(--fm-text,#101828);container-type:inline-size}
 .cjl *{box-sizing:border-box}
-.cjl-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:min(860px,100%);margin:0 auto;padding:12px 12px calc(20px + env(safe-area-inset-bottom))}
-@container (min-width:640px){.cjl-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:16px}.cjl-tile.w2{grid-column:1/-1}}
-.cjl-tile{min-width:0}.cjl-tile:empty{display:none}
-.cjl-card{border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;background:var(--fm-surface,#fff);padding:14px;min-width:0}
-.cjl-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
-.cjl-card-head h3{margin:0;font-size:14px;font-weight:850;color:var(--fm-text,#101828)}
+.cjl-grid{display:flex;flex-direction:column;gap:8px;width:min(860px,100%);min-height:100%;margin:0 auto;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+.cjl-tile{min-width:0;flex:none}.cjl-tile:empty,.cjl-tile[data-cjl-folded],.cjl [data-cjl-fold][data-cjl-folded]{display:none}
+.cjl-tile.cjl-bottom{margin-top:auto}
+@container (min-width:640px){.cjl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;padding:14px}.cjl-tile.w2{grid-column:1/-1}.cjl-tile.cjl-bottom{margin-top:0}}
+.cjl-card{border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);padding:10px 12px;min-width:0}
+.cjl-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.cjl-card-head h3{margin:0;font-size:13px;font-weight:850;color:var(--fm-text,#101828)}
 .cjl-card-head small{color:var(--fm-text-3,#667085);font-size:12px;font-weight:750}
-.cjl-link{border:0;background:none;color:var(--primary-readable,var(--primary,#1769aa));font:inherit;font-size:13px;font-weight:850;padding:4px 0;cursor:pointer;text-decoration:none;white-space:nowrap}
-.cjl-muted{color:var(--fm-text-3,#667085);font-size:13px;line-height:1.45;margin:0}
-.cjl-head{padding:2px 2px 0}
-.cjl-head h2{margin:0;font-size:20px;line-height:1.15;font-weight:850;overflow-wrap:anywhere}
-.cjl-head-addr{margin-top:4px;color:var(--fm-text-2,#344054);font-size:14px;font-weight:650;overflow-wrap:anywhere}
-.cjl-head-addr span{color:var(--fm-text-3,#667085);font-weight:600}
-.cjl-head-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
-.cjl-pill{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 10px;border-radius:999px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054);font-size:12px;font-weight:800;white-space:nowrap}
+.cjl-more{border:0;background:none;color:var(--primary-readable,var(--primary,#1769aa));font:inherit;font-size:12px;font-weight:850;padding:2px 0;cursor:pointer;white-space:nowrap}
+.cjl-more[hidden]{display:none}
+.cjl-muted{color:var(--fm-text-3,#667085);font-size:13px;line-height:1.4;margin:0}
+.cjl-head{display:grid;gap:6px}
+.cjl-addr{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);text-decoration:none}
+.cjl-addr i{color:var(--primary-readable,var(--primary,#1769aa));font-size:17px;flex:none}
+.cjl-addr span{display:grid;min-width:0;flex:1}
+.cjl-addr strong{font-size:15px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cjl-addr small{color:var(--fm-text-3,#667085);font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cjl-addr em{font-style:normal;color:var(--primary-readable,var(--primary,#1769aa));font-size:12px;font-weight:850;flex:none}
+.cjl-contact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.cjl-phone,.cjl-sms{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);text-decoration:none;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+.cjl-phone i,.cjl-sms i{color:var(--primary-readable,var(--primary,#1769aa));font-size:16px}
+.cjl-sms{font-size:13px}
+.cjl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cjl-pill{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0 9px;border-radius:999px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054);font-size:12px;font-weight:800;white-space:nowrap}
 .cjl-pill.on_site,.cjl-pill.en_route{background:var(--fm-info-soft,#eff8ff);color:var(--fm-info,#175cd3)}
-.cjl-pill.completed{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}
+.cjl-pill.completed,.cjl-pill.on_time{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}
+.cjl-pill.late{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
+.cjl-pill.early{background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708)}
 .cjl-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
-.cjl-act{min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:12px;font-weight:800;text-decoration:none;padding:8px 4px;cursor:pointer;text-align:center}
-.cjl-act i{font-size:17px;color:var(--primary-readable,var(--primary,#1769aa))}
-.cjl-act.primary{background:var(--primary,#1769aa);border-color:var(--primary,#1769aa);color:var(--on-primary,#fff)}
+.cjl-act{min-height:52px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;font-weight:850;text-decoration:none;padding:8px;cursor:pointer;text-align:center}
+.cjl-act i{font-size:16px;color:var(--primary-readable,var(--primary,#1769aa))}
+.cjl-act.primary{background:var(--primary,#1769aa);border-color:var(--primary,#1769aa);color:var(--on-primary,#fff);font-size:16px}
 .cjl-act.primary i{color:var(--on-primary,#fff)}
-.cjl-act.primary{grid-column:1/-1;flex-direction:row;min-height:50px;font-size:15px;gap:8px}
 .cjl-act:disabled{opacity:.55}
 .cjl-act b{font-variant-numeric:tabular-nums}
-.cjl-rows{display:grid;gap:8px}
-.cjl-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:12px;background:var(--fm-surface-2,#f8fafc)}
-.cjl-row span{color:var(--fm-text-3,#667085);font-size:12px;font-weight:750}
-.cjl-row strong{font-size:15px;font-variant-numeric:tabular-nums;text-align:right}
-.cjl-notes{white-space:pre-wrap;line-height:1.5;font-size:14px;color:var(--fm-text-2,#344054);overflow-wrap:anywhere}
-.cjl-notes+.cjl-notes{margin-top:10px;padding-top:10px;border-top:1px solid var(--fm-border,#e4e7ec)}
-.cjl-label{display:block;margin-bottom:4px;color:var(--fm-text-3,#667085);font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.02em}
-.cjl-bar{height:6px;border-radius:99px;background:var(--fm-surface-3,#eaecf0);overflow:hidden;margin:6px 0 10px}
+.cjl-rows{display:grid;gap:4px}
+.cjl-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;padding:4px 0;border-top:1px solid var(--fm-border,#e4e7ec)}
+.cjl-row:first-child{border-top:0}
+.cjl-row span{color:var(--fm-text-3,#667085);font-size:12px;font-weight:750;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cjl-row strong{font-size:14px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.cjl-eta{display:grid;gap:2px;margin-top:4px;padding:8px 10px;border-radius:10px;background:var(--fm-surface-2,#f8fafc)}
+.cjl-eta-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cjl-eta small{font-size:12px;font-weight:650;opacity:.85}
+.cjl-eta.late{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
+.cjl-eta.early{background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708)}
+.cjl-eta-top>span:first-child{font-size:12px;font-weight:800}
+.cjl-eta strong{font-size:16px;margin-left:4px;font-variant-numeric:tabular-nums}
+.cjl-notes{line-height:1.4;font-size:13px;color:var(--fm-text-2,#344054);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cjl-bar{height:5px;border-radius:99px;background:var(--fm-surface-3,#eaecf0);overflow:hidden;margin:2px 0 4px}
 .cjl-bar span{display:block;height:100%;background:var(--primary,#1769aa);border-radius:inherit}
-.cjl-check{width:100%;display:flex;align-items:center;gap:10px;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;color:var(--fm-text,#101828);font:inherit;font-size:14px;text-align:left;padding:10px 0;cursor:pointer}
-.cjl-check:first-of-type{border-top:0}
-.cjl-check i{width:24px;height:24px;flex:none;display:grid;place-items:center;border:2px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;color:transparent;font-size:12px}
-.cjl-check.done{color:var(--fm-text-3,#667085)}.cjl-check.done i{border-color:var(--fm-success,#12b76a);background:var(--fm-success,#12b76a);color:#fff}
-.cjl-check:disabled{opacity:.6}
-.cjl-photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.cjl-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--fm-surface-3,#f2f4f7)}
-.cjl-btn{min-height:42px;width:100%;margin-top:10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:12px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;font-weight:850;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
-.cjl-btn i{color:var(--primary-readable,var(--primary,#1769aa))}
-.cjl-visit{border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;overflow:hidden;background:var(--fm-surface,#fff)}
-.cjl-widget fm-platform-widget{display:block;min-height:160px}
+.cjl-check,.cjl-todo{width:100%;display:flex;align-items:center;gap:10px;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;color:var(--fm-text,#101828);font:inherit;font-size:14px;text-align:left;padding:6px 0;min-height:40px;cursor:pointer}
+.cjl-check:first-child,.cjl-todo:first-child{border-top:0}
+.cjl-check i,.cjl-tick i{width:24px;height:24px;flex:none;display:grid;place-items:center;border:2px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;color:transparent;font-size:12px}
+.cjl-check:disabled,.cjl-tick:disabled{opacity:.6}
+.cjl-check span,.cjl-todo-text{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cjl-todo{cursor:default}
+.cjl-tick{border:0;background:none;padding:0;cursor:pointer;flex:none;min-width:32px;min-height:32px;display:grid;place-items:center}
+.cjl-todo-text{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;font-weight:700}
+.cjl-todo-text small{display:block;color:var(--fm-text-3,#667085);font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+button.cjl-todo-text{cursor:pointer}
+.cjl-todo .fa-chevron-right{color:var(--fm-text-3,#667085);font-size:12px;flex:none}
+.cjl-flag{color:var(--fm-warning,#b54708);font-size:11px;margin-right:6px}
+.cjl-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.cjl-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;background:var(--fm-surface-3,#f2f4f7)}
+.cjl-photo-add{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;width:100%;border:1px dashed var(--fm-border-strong,#d0d5dd);border-radius:10px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.cjl-photo-add i{color:var(--primary-readable,var(--primary,#1769aa))}
+.cjl-visit{border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;overflow:hidden;background:var(--fm-surface,#fff)}
+.cjl-widget fm-platform-widget{display:block;min-height:140px}
 .cjl-state{display:grid;place-items:center;min-height:50vh;color:var(--fm-text-3,#667085);text-align:center;padding:24px}
-.cjl .crew-todo-item{background:transparent}
 `;
     document.head.appendChild(style);
   }
@@ -133,7 +157,7 @@
     const loading = new Set();
     let visitHandle = null;
     let stopRealtime = null;
-    let ticker = 0;
+    let ticker = null;
     const api = () => window.CrewAPI?.projects;
     const oid = orgId(context);
     const pid = projectId(context);
@@ -157,7 +181,9 @@
     }
 
     function openTab(tab){
-      if (typeof window.setActivePreviewTab === 'function') window.setActivePreviewTab(tab, { history: 'push', source: 'project-tab' });
+      const host = context.projectWorkspace || context.host;
+      if (typeof host?.setActivePreviewTab === 'function') host.setActivePreviewTab(tab);
+      else if (typeof window.setActivePreviewTab === 'function') window.setActivePreviewTab(tab, { history: 'push', source: 'project-tab' });
       else window.Portal?.modules?.request?.openProject?.({ ...project, id: pid }, { tab });
     }
 
@@ -166,17 +192,24 @@
     const tileStages = (tile) => arr(tile.stages).length ? arr(tile.stages) : arr(obj(layoutAnswer?.tile_stages)[tile.tile]);
     const shows = (tile) => { const stages = tileStages(tile); return !stages.length || stages.includes(stage()); };
 
-    function headerTile(){
-      const name = customerName();
-      const where = address();
+    const when = () => {
       const ev = event();
-      const start = clean(ev.start_at);
-      const end = clean(ev.end_at);
-      const when = start
-        ? `${isToday(start) ? T('cjl_today', 'Today') : dayText(start)} · ${timeText(start)}${end ? `–${timeText(end)}` : ''}`
-        : first(ev.start_date && dayText(`${ev.start_date}T12:00:00`), '');
+      const start = clean(ev.arrival_window_start_at || ev.start_at);
+      const end = clean(ev.arrival_window_end_at || ev.end_at);
+      if (!start) return first(ev.start_date && dayText(`${ev.start_date}T12:00:00`), '');
+      return `${isToday(start) ? T('cjl_today', 'Today') : dayText(start)} · ${timeText(start)}${end && end !== start ? `–${timeText(end)}` : ''}`;
+    };
+    /** Where and who: the street (opens the phone's maps app) and the customer's phone (call through FirstMate, or text). The name is in the window's title. */
+    function headerTile(){
+      const where = address();
+      const phone = customerPhone();
+      const name = customerName();
       const current = stage();
-      return `<div class="cjl-head"><h2>${esc(name || shortAddress(where) || T('cjl_job', 'Job'))}</h2>${where ? `<div class="cjl-head-addr">${esc(shortAddress(where))}${cityLine(where) ? ` <span>${esc(cityLine(where))}</span>` : ''}</div>` : ''}<div class="cjl-head-meta">${when ? `<span class="cjl-pill"><i class="fa-regular fa-clock"></i>${esc(when)}</span>` : ''}${visit?.event ? `<span class="cjl-pill ${esc(current)}">${esc(STAGE_LABEL[current]())}</span>` : ''}</div></div>`;
+      const at = when();
+      const addr = where ? `<a class="cjl-addr" href="${esc(directionsUrl(where, visit?.project?.lat ?? project.lat, visit?.project?.lng ?? project.lng))}" target="_blank" rel="noopener" data-cjl-directions><i class="fa-solid fa-location-dot"></i><span><strong>${esc(shortAddress(where))}</strong>${cityLine(where) ? `<small>${esc(cityLine(where))}</small>` : ''}</span><em>${H('cjl_map', 'Map')}</em></a>` : '';
+      const contact = phone ? `<div class="cjl-contact"><a class="cjl-phone" href="tel:${esc(dial(phone))}" data-fm-customer-call="${esc(phone)}" data-project-id="${esc(pid)}" data-customer-name="${esc(name)}"><i class="fa-solid fa-phone"></i>${esc(phone)}</a><a class="cjl-sms" href="sms:${esc(dial(phone))}" aria-label="${H('cjl_text', 'Text')}"><i class="fa-solid fa-comment-sms"></i>${H('cjl_text', 'Text')}</a></div>` : '';
+      const meta = at || visit?.event ? `<div class="cjl-meta">${at ? `<span class="cjl-pill"><i class="fa-regular fa-clock"></i>${esc(at)}</span>` : ''}${visit?.event ? `<span class="cjl-pill ${esc(current)}">${esc(STAGE_LABEL[current]())}</span>` : ''}</div>` : '';
+      return addr || contact || meta ? `<div class="cjl-head">${addr}${contact}${meta}</div>` : '';
     }
 
     /** This person's time on the job: the visit timer an "I've arrived" press (or their location) started. */
@@ -187,73 +220,75 @@
     const stepFor = (predicate) => steps().find(predicate);
     const arriveStep = () => stepFor((step) => clean(step.action?.transition) === 'arrived');
     const completeStep = () => stepFor((step) => clean(step.kind) === 'complete' || clean(step.action?.transition) === 'completed');
+    const arrivedAt = () => first(myTimer().arrived_at, visit?.state?.arrived_at);
 
+    /** The visit's buttons: I've arrived (records the arrival and can clock the person in), then time on the job and Complete. */
     function actionsTile(tile){
       const wanted = arr(obj(tile.config).buttons);
-      const order = wanted.length ? wanted : ['directions', 'call', 'text', 'time', 'complete'];
+      const order = wanted.length ? wanted : ['time', 'complete'];
       const phone = customerPhone();
       const where = address();
       const name = customerName();
       const current = stage();
-      // The visit tile, when it shows, already carries the arrive and complete buttons: the bar does not repeat them.
       const visitShown = !!visit?.configured && arr(layoutAnswer?.layout?.tiles).some((entry) => entry.tile === 'visit' && shows(entry));
       const buttons = order.map((kind) => {
-        if (kind === 'directions' && where) {
-          return `<a class="cjl-act" href="${esc(directionsUrl(where, visit?.project?.lat ?? project.lat, visit?.project?.lng ?? project.lng))}" target="_blank" rel="noopener" data-cjl-directions><i class="fa-solid fa-diamond-turn-right"></i>${H('cjl_directions', 'Directions')}</a>`;
-        }
-        if (kind === 'call' && phone) {
-          return `<a class="cjl-act" href="tel:${esc(dial(phone))}" data-fm-customer-call="${esc(phone)}" data-project-id="${esc(pid)}" data-customer-name="${esc(name)}"><i class="fa-solid fa-phone"></i>${H('cjl_call', 'Call')}</a>`;
-        }
-        if (kind === 'text' && phone) {
-          return `<a class="cjl-act" href="sms:${esc(dial(phone))}"><i class="fa-solid fa-comment-sms"></i>${H('cjl_text', 'Text')}</a>`;
-        }
+        if (kind === 'directions' && where) return `<a class="cjl-act" href="${esc(directionsUrl(where, visit?.project?.lat ?? project.lat, visit?.project?.lng ?? project.lng))}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right"></i>${H('cjl_directions', 'Directions')}</a>`;
+        if (kind === 'call' && phone) return `<a class="cjl-act" href="tel:${esc(dial(phone))}" data-fm-customer-call="${esc(phone)}" data-project-id="${esc(pid)}" data-customer-name="${esc(name)}"><i class="fa-solid fa-phone"></i>${H('cjl_call', 'Call')}</a>`;
+        if (kind === 'text' && phone) return `<a class="cjl-act" href="sms:${esc(dial(phone))}"><i class="fa-solid fa-comment-sms"></i>${H('cjl_text', 'Text')}</a>`;
         if (kind === 'time' && visit?.configured && current !== 'completed') {
           const timer = myTimer();
-          if (clean(timer.arrived_at) && !clean(timer.left_at)) {
-            return `<div class="cjl-act" role="timer" aria-live="off"><i class="fa-solid fa-stopwatch"></i><b data-cjl-elapsed="${esc(timer.arrived_at)}">${esc(duration(Date.now() - Date.parse(timer.arrived_at)))}</b></div>`;
-          }
+          if (clean(timer.arrived_at) && !clean(timer.left_at)) return `<div class="cjl-act" role="timer" aria-live="off"><i class="fa-solid fa-stopwatch"></i><b data-cjl-elapsed="${esc(timer.arrived_at)}">${esc(duration(Date.now() - Date.parse(timer.arrived_at)))}</b></div>`;
           const arrive = arriveStep();
-          if (arrive && !arrive.completed && !visitShown) return `<button type="button" class="cjl-act" data-cjl-step="${esc(arrive.id)}"><i class="fa-solid fa-play"></i>${esc(first(arrive.action?.label, T('cjl_start', 'Start')))}</button>`;
+          if (arrive && !arrive.completed && !arrivedAt() && !visitShown) return `<button type="button" class="cjl-act primary" data-cjl-step="${esc(arrive.id)}" data-cjl-arrive><i class="fa-solid fa-location-crosshairs"></i>${H('cjl_arrived_button', "I've arrived")}</button>`;
           return '';
         }
         if (kind === 'complete' && visit?.configured && current === 'on_site' && !visitShown) {
           const done = completeStep();
-          if (done && !done.completed && clean(visit?.state?.current_step_id) === clean(done.id)) {
-            return `<button type="button" class="cjl-act primary" data-cjl-step="${esc(done.id)}"><i class="fa-solid fa-flag-checkered"></i>${esc(first(done.action?.label, T('cjl_complete', 'Complete visit')))}</button>`;
-          }
+          if (done && !done.completed) return `<button type="button" class="cjl-act primary" data-cjl-step="${esc(done.id)}"><i class="fa-solid fa-flag-checkered"></i>${esc(first(done.action?.label, T('cjl_complete', 'Complete visit')))}</button>`;
         }
         return '';
       }).filter(Boolean);
       return buttons.length ? `<div class="cjl-actions">${buttons.join('')}</div>` : '';
     }
 
+    /** When they should get there and when they will: the window, and the drive from where they are now (or their last stop). */
     function arrivalTile(){
-      const travel = obj(layoutAnswer?.travel);
-      const ev = event();
-      const enRoute = obj(obj(obj(visit?.state?.step_results).en_route).notification);
-      const sentAt = Date.parse(clean(enRoute.sent_at || visit?.state?.en_route_at));
-      const told = Number.isFinite(sentAt) && Number(enRoute.eta_minutes) > 0 ? new Date(sentAt + Number(enRoute.eta_minutes) * 60000).toISOString() : '';
-      const rows = [
-        Number(travel.minutes) > 0 ? `<div class="cjl-row"><span>${esc(clean(travel.from_title) ? T('cjl_drive_from', 'Drive from {place}', { place: shortAddress(travel.from_title) }) : T('cjl_drive', 'Drive time'))}</span><strong>${esc(duration(Number(travel.minutes) * 60000))}</strong></div>` : '',
-        clean(ev.start_at) ? `<div class="cjl-row"><span>${H('cjl_scheduled_arrival', 'Scheduled arrival')}</span><strong>${esc(timeText(ev.start_at))}</strong></div>` : '',
-        told ? `<div class="cjl-row"><span>${H('cjl_told_customer', 'Told the customer')}</span><strong>${esc(timeText(told))}</strong></div>` : ''
-      ].filter(Boolean);
-      return rows.length ? `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_arrival', 'Arrival')}</h3></div><div class="cjl-rows">${rows.join('')}</div></section>` : '';
+      const arrival = obj(layoutAnswer?.arrival);
+      if (clean(arrival.arrived_at) || arrivedAt()) return '';
+      const windowStart = clean(arrival.window_start_at);
+      const windowEnd = clean(arrival.window_end_at);
+      const windowText = windowStart ? (windowEnd && windowEnd !== windowStart ? `${timeText(windowStart)}–${timeText(windowEnd)}` : timeText(windowStart)) : '';
+      const status = clean(arrival.status);
+      const off = Number(arrival.minutes_off) || 0;
+      const from = clean(arrival.source) === 'live' ? T('cjl_from_here', 'from where you are') : clean(arrival.from_title) ? T('cjl_from_place', 'from {place}', { place: shortAddress(arrival.from_title) }) : '';
+      const verdict = status === 'late' ? T('cjl_eta_late', '{m} min past the window', { m: off }) : status === 'early' ? T('cjl_eta_early', '{m} min before the window', { m: off }) : status === 'on_time' ? T('cjl_eta_on_time', 'In the window') : '';
+      const eta = clean(arrival.eta_at) ? `<div class="cjl-eta ${esc(status)}" data-cjl-eta="${esc(status)}"><div class="cjl-eta-top"><span>${H('cjl_eta', 'Estimated arrival')} <strong>${esc(timeText(arrival.eta_at))}</strong></span>${verdict ? `<span class="cjl-pill ${esc(status)}">${status === 'late' ? '<i class="fa-solid fa-triangle-exclamation"></i>' : ''}${esc(verdict)}</span>` : ''}</div><small>${esc(T('cjl_drive_minutes', '{m} min drive', { m: Number(arrival.minutes) || 0 }))}${from ? ` ${esc(from)}` : ''}</small></div>` : '';
+      if (!windowText && !eta) return '';
+      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_arrival', 'Arrival')}</h3>${windowText ? `<small>${esc(windowStart !== windowEnd && windowEnd ? T('cjl_window', 'Window {time}', { time: windowText }) : T('cjl_due_at', 'Due {time}', { time: windowText }))}</small>` : ''}</div>${eta}</section>`;
     }
 
     function notesTile(){
       const ev = event();
-      const instructions = first(ev.instructions, ev.notes, ev.description);
-      const notes = row().notes;
-      if (!instructions && !notes) return '';
-      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_instructions', 'Instructions')}</h3></div>${instructions ? `<div class="cjl-notes"><span class="cjl-label">${H('cjl_for_visit', 'For this visit')}</span>${esc(instructions)}</div>` : ''}${notes && notes !== instructions ? `<div class="cjl-notes"><span class="cjl-label">${H('cjl_project_notes', 'Project notes')}</span>${esc(notes)}</div>` : ''}</section>`;
+      const text = [first(ev.instructions, ev.notes, ev.description), row().notes].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index).join('\n');
+      if (!text) return '';
+      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_instructions', 'Instructions')}</h3></div><div class="cjl-notes">${esc(text)}</div></section>`;
     }
 
+    /** A list tile's rows fold from the bottom when the screen is full; "+N more" opens its tab. */
+    const moreButton = (tab) => `<button type="button" class="cjl-more" data-cjl-tab="${esc(tab)}" data-cjl-more hidden></button>`;
+
+    /** This person's open to-dos on this job, first: what the job asks of them (a scope template's on-the-job to-dos among them). */
     function todosTile(){
-      const todos = arr(facts.todos);
-      const open = todos.filter((todo) => clean(todo.status) !== 'completed');
-      if (!open.length || !window.FirstMateCrew?.todoRowHtml) return '';
-      return `<section class="cjl-card" data-cjl-todos><div class="cjl-card-head"><h3>${H('cjl_todos', 'To-dos')}</h3><small>${H('cjl_open_count', '{count} open', { count: open.length })}</small></div><div class="crew-todo-list">${open.map((todo) => window.FirstMateCrew.todoRowHtml(todo)).join('')}</div></section>`;
+      const open = arr(facts.todos).filter((todo) => !['completed', 'skipped'].includes(clean(todo.status)));
+      if (!open.length) return '';
+      const rows = open.map((todo) => {
+        const action = obj(obj(todo.metadata).frontend_action);
+        const checklist = clean(action.kind) === 'open_checklist';
+        const detail = clean(todo.description || todo.body);
+        const text = `${Number(todo.priority) > 0 ? '<i class="fa-solid fa-flag cjl-flag"></i>' : ''}${esc(first(todo.title, T('cjl_todo', 'To-do')))}${detail ? `<small>${esc(detail)}</small>` : ''}`;
+        return `<div class="cjl-todo"><button type="button" class="cjl-tick" data-cjl-todo="${esc(todo.id)}" aria-label="${H('cjl_complete_todo', 'Complete to-do')}"><i class="fa-solid fa-check"></i></button>${checklist ? `<button type="button" class="cjl-todo-text" data-cjl-tab="crew_checklists">${text}</button><i class="fa-solid fa-chevron-right"></i>` : `<span class="cjl-todo-text">${text}</span>`}</div>`;
+      }).join('');
+      return `<section class="cjl-card" data-cjl-todos><div class="cjl-card-head"><h3>${H('cjl_your_todos', 'Your to-dos here')}</h3><small>${H('cjl_open_count', '{count} open', { count: open.length })}</small></div><div>${rows}</div></section>`;
     }
 
     // A plain tick can be checked here; anything that needs a rating, a photo or a note opens the Checklists tab.
@@ -263,26 +298,26 @@
       if (!lists.length) return '';
       const items = lists.flatMap((list) => arr(list.items));
       const done = items.filter((item) => item.completed).length;
-      const open = lists.flatMap((list) => arr(list.items).filter((item) => !item.completed).map((item) => ({ list, item }))).slice(0, 6);
-      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_checklists', 'Checklists')}</h3><small>${H('cjl_done_of', '{done} of {total} done', { done, total: items.length })}</small></div><div class="cjl-bar"><span style="width:${Math.round(done / Math.max(1, items.length) * 100)}%"></span></div>${open.map(({ list, item }) => `<button type="button" class="cjl-check" data-cjl-check="${esc(list.id)}::${esc(item.id)}" data-cjl-plain="${plainItem(item) ? '1' : ''}"><i class="fa-solid fa-check"></i><span>${esc(first(item.title, item.label, item.description, T('cjl_item', 'Item')))}</span></button>`).join('')}<button type="button" class="cjl-btn" data-cjl-tab="crew_checklists"><i class="fa-solid fa-list-check"></i>${H('cjl_open_checklists', 'Open checklists')}</button></section>`;
+      const open = lists.flatMap((list) => arr(list.items).filter((item) => !item.completed).map((item) => ({ list, item }))).slice(0, 8);
+      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_checklists', 'Checklists')}</h3><small>${H('cjl_done_of', '{done} of {total} done', { done, total: items.length })}</small>${moreButton('crew_checklists')}</div><div class="cjl-bar"><span style="width:${Math.round(done / Math.max(1, items.length) * 100)}%"></span></div><div>${open.map(({ list, item }) => `<button type="button" class="cjl-check" data-cjl-fold data-cjl-check="${esc(list.id)}::${esc(item.id)}" data-cjl-plain="${plainItem(item) ? '1' : ''}"><i class="fa-solid fa-check"></i><span>${esc(first(item.title, item.label, item.description, T('cjl_item', 'Item')))}</span></button>`).join('')}</div></section>`;
     }
 
     function materialsTile(){
       const lists = arr(obj(facts.materials).material_lists || obj(facts.materials).lists || facts.materials);
       if (!lists.length) return '';
-      const rows = lists.slice(0, 4).map((list) => {
+      const rows = lists.slice(0, 6).map((list) => {
         const items = arr(list.current_items || list.items || list.line_items);
         const order = obj(arr(list.orders)[0]);
         const status = clean(order.delivery_status || list.delivery_status).replace(/_/g, ' ');
-        return `<div class="cjl-row"><span>${esc(first(list.title, list.name, T('cjl_materials', 'Materials')))}</span><strong>${esc(status ? `${T('cjl_items', '{count} items', { count: items.length })} · ${status}` : T('cjl_items', '{count} items', { count: items.length }))}</strong></div>`;
+        return `<div class="cjl-row" data-cjl-fold><span>${esc(first(list.title, list.name, T('cjl_materials', 'Materials')))}</span><strong>${esc(status ? `${T('cjl_items', '{count} items', { count: items.length })} · ${status}` : T('cjl_items', '{count} items', { count: items.length }))}</strong></div>`;
       }).join('');
-      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_materials', 'Materials')}</h3></div><div class="cjl-rows">${rows}</div><button type="button" class="cjl-btn" data-cjl-tab="crew_materials"><i class="fa-solid fa-boxes-stacked"></i>${H('cjl_open_materials', 'Open materials')}</button></section>`;
+      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_materials', 'Materials')}</h3><button type="button" class="cjl-more" data-cjl-tab="crew_materials">${H('cjl_all', 'All')}</button></div><div class="cjl-rows">${rows}</div></section>`;
     }
 
     function photosTile(){
       const photos = arr(facts.photos);
-      const shown = photos.slice(0, 6);
-      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_photos', 'Photos')}</h3>${photos.length ? `<small>${esc(String(photos.length))}</small>` : ''}</div>${shown.length ? `<div class="cjl-photos">${shown.map((photo) => `<img src="${esc(photo.thumb)}" alt="" loading="lazy" decoding="async">`).join('')}</div>` : `<p class="cjl-muted">${H('cjl_no_photos', 'No photos of this job yet.')}</p>`}<button type="button" class="cjl-btn" data-cjl-tab="photos"><i class="fa-solid fa-camera"></i>${photos.length ? H('cjl_open_photos', 'Open photos') : H('cjl_add_photos', 'Add photos')}</button></section>`;
+      const shown = photos.slice(0, 4);
+      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_photos', 'Photos')}</h3>${photos.length ? `<button type="button" class="cjl-more" data-cjl-tab="photos">${H('cjl_all_count', 'All {count}', { count: photos.length })}</button>` : ''}</div>${shown.length ? `<div class="cjl-photos" data-cjl-tab-area="photos">${shown.map((photo) => `<img src="${esc(photo.thumb)}" alt="" loading="lazy" decoding="async">`).join('')}</div>` : `<button type="button" class="cjl-photo-add" data-cjl-tab="photos"><i class="fa-solid fa-camera"></i>${H('cjl_add_photos', 'Add photos')}</button>`}</section>`;
     }
 
     function widgetTile(tile){
@@ -339,7 +374,8 @@
       if (shell.dataset.keys === keys && shell.querySelector('.cjl-grid')) return;
       visitHandle?.destroy?.(); visitHandle = null;
       shell.dataset.keys = keys;
-      shell.innerHTML = `<div class="cjl-grid">${tiles.map((tile) => `<div class="cjl-tile ${Number(tile.w) >= 2 ? 'w2' : ''}" data-cjl-tile="${esc(tile.key)}" data-cjl-kind="${esc(tile.tile)}"></div>`).join('')}</div>`;
+      // The action bar, when it is the last tile, sits at the bottom of the screen, under the thumb.
+      shell.innerHTML = `<div class="cjl-grid">${tiles.map((tile, index) => `<div class="cjl-tile ${Number(tile.w) >= 2 ? 'w2' : ''} ${tile.tile === 'actions' && index === tiles.length - 1 ? 'cjl-bottom' : ''}" data-cjl-tile="${esc(tile.key)}" data-cjl-kind="${esc(tile.tile)}"></div>`).join('')}</div>`;
     }
 
     function renderTiles(filter = () => true){
@@ -358,7 +394,66 @@
       }
       applyHeaderIdentity();
       tick();
+      scheduleFit();
     }
+
+    // ---- one screen
+    // The home never scrolls: when the tiles are taller than the screen, the last rows of the least relevant tiles
+    // (the last in the layout) fold first, keeping at least one row each, then whole tiles from the end. The header,
+    // the action bar and the to-dos never fold. Read every height once, decide, then write; a second pass corrects
+    // the estimate (a two-column tablet grid does not shrink row for row).
+    const KEEP = new Set(['job_header', 'actions', 'todos']);
+    let fitFrame = 0;
+    function scheduleFit(){
+      if (fitFrame || destroyed) return;
+      fitFrame = requestAnimationFrame(() => { fitFrame = 0; fit(); });
+    }
+    function fit(){
+      if (destroyed || !active) return;
+      const grid = shell.querySelector('.cjl-grid');
+      if (!grid) return;
+      for (const node of grid.querySelectorAll('[data-cjl-folded]')) node.removeAttribute('data-cjl-folded');
+      for (let pass = 0; pass < 3; pass += 1) {
+        let over = shell.scrollHeight - shell.clientHeight;
+        if (over <= 1) break;
+        const tiles = [...grid.querySelectorAll('.cjl-tile')].filter((tile) => tile.childElementCount && !tile.hasAttribute('data-cjl-folded')).reverse();
+        const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+        const plan = [];
+        // From the least relevant tile up: a tile whose extra rows would not free enough goes whole (the header, the
+        // action bar and the to-dos never do); otherwise its last rows fold, keeping one.
+        for (const tile of tiles) {
+          if (over <= 1) break;
+          const rows = [...tile.querySelectorAll('[data-cjl-fold]:not([data-cjl-folded])')].slice(1);
+          const spare = rows.reduce((sum, node) => sum + node.offsetHeight, 0);
+          if (over > spare && !KEEP.has(tile.dataset.cjlKind)) { plan.push(tile); over -= tile.offsetHeight + gap; continue; }
+          for (const node of rows.reverse()) { if (over <= 1) break; plan.push(node); over -= node.offsetHeight; }
+        }
+        if (!plan.length) break;
+        for (const node of plan) node.setAttribute('data-cjl-folded', '');
+      }
+      // Space left over: bring folded tiles back in order of relevance, cut to their first row, while they fit. The
+      // first that does not fit ends it, so a less relevant tile never shows in place of a more relevant one.
+      for (const tile of grid.querySelectorAll('.cjl-tile[data-cjl-folded]')) {
+        const rows = [...tile.querySelectorAll('[data-cjl-fold]')].slice(1);
+        tile.removeAttribute('data-cjl-folded');
+        for (const node of rows) node.setAttribute('data-cjl-folded', '');
+        if (shell.scrollHeight - shell.clientHeight > 1) {
+          tile.setAttribute('data-cjl-folded', '');
+          for (const node of rows) node.removeAttribute('data-cjl-folded');
+          break;
+        }
+      }
+      for (const tile of grid.querySelectorAll('.cjl-tile')) {
+        const more = tile.querySelector('[data-cjl-more]');
+        if (!more) continue;
+        const folded = tile.querySelectorAll('[data-cjl-fold][data-cjl-folded]').length;
+        const label = folded ? T('cjl_more', '+{count} more', { count: folded }) : '';
+        if (more.textContent !== label) more.textContent = label;
+        if (more.hidden !== !folded) more.hidden = !folded;
+      }
+    }
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => scheduleFit()) : null;
+    resize?.observe(shell);
 
     function renderVisit(tile, host){
       if (!shows(tile) || !visit?.configured || !window.FMFieldVisit?.mount) { visitHandle?.destroy?.(); visitHandle = null; host.innerHTML = ''; return; }
@@ -376,14 +471,33 @@
       host.querySelectorAll('[data-cjl-step]').forEach((button) => button.addEventListener('click', async () => {
         button.disabled = true;
         try {
-          visit = await api().visitAction(oid, pid, button.dataset.cjlStep, { event_id: clean(visit?.event?.id) });
+          const answer = await api().visitAction(oid, pid, button.dataset.cjlStep, { event_id: clean(visit?.event?.id) });
+          visit = answer;
+          if (visit?.project) project = { ...project, ...obj(visit.project) };
+          // I've arrived recorded the arrival (and, when the organization has it on, clocked the person in).
+          if (button.hasAttribute('data-cjl-arrive')) {
+            const clockedIn = clean(obj(answer?.clocked_in).clocked_in_at);
+            window.PortalToast?.success?.(clockedIn ? T('cjl_arrived_clocked_in', 'Arrived. Clocked in at {time}.', { time: timeText(clockedIn) }) : T('cjl_arrived_done', 'Arrival recorded.'));
+            window.dispatchEvent(new CustomEvent('fm:crew:time-clock', { detail: { source: 'arrived' } }));
+            await loadLayout().catch(() => null);
+          }
           renderTiles();
         } catch (error) {
           button.disabled = false;
           window.PortalToast?.error?.(error?.message || T('cjl_update_failed', 'Could not update the visit.'));
         }
       }));
-      if (tile.tile === 'todos') window.FirstMateCrew?.bindTodoRows?.(host, arr(facts.todos), context, async () => { facts.todos = null; await loadFact('todos'); });
+      host.querySelectorAll('[data-cjl-todo]').forEach((button) => button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await api().completeTodo(oid, pid, button.dataset.cjlTodo, { completed: true });
+          facts.todos = null;
+          await loadFact('todos');
+        } catch (error) {
+          button.disabled = false;
+          window.PortalToast?.error?.(error?.message || T('cjl_todo_failed', 'Could not complete the to-do.'));
+        }
+      }));
       host.querySelectorAll('[data-cjl-check]').forEach((button) => button.addEventListener('click', async () => {
         if (!button.dataset.cjlPlain) { openTab('crew_checklists'); return; }
         const [listId, itemId] = String(button.dataset.cjlCheck).split('::');
@@ -399,13 +513,19 @@
       }));
     }
 
+    // Time on the job ticks, and the arrival estimate is read again while the person is still on the way; both only
+    // while the page is seen (PlatformAttention, docs/architecture/frontend-performance.md).
+    const every = (ms, fn) => window.PlatformAttention?.every ? window.PlatformAttention.every(ms, fn) : (() => { const id = setInterval(fn, ms); return { stop: () => clearInterval(id) }; })();
     function tick(){
-      clearInterval(ticker);
-      if (!shell.querySelector('[data-cjl-elapsed]')) return;
-      ticker = setInterval(() => {
-        if (destroyed) return clearInterval(ticker);
-        shell.querySelectorAll('[data-cjl-elapsed]').forEach((node) => { node.textContent = duration(Date.now() - Date.parse(node.dataset.cjlElapsed)); });
-      }, 30000);
+      ticker?.stop?.(); ticker = null;
+      const timing = !!shell.querySelector('[data-cjl-elapsed]');
+      const coming = !!shell.querySelector('[data-cjl-eta]');
+      if (!timing && !coming) return;
+      ticker = every(timing ? 30000 : 120000, async () => {
+        if (destroyed) return ticker?.stop?.();
+        shell.querySelectorAll('[data-cjl-elapsed]').forEach((node) => { const next = duration(Date.now() - Date.parse(node.dataset.cjlElapsed)); if (node.textContent !== next) node.textContent = next; });
+        if (!timing) { const before = JSON.stringify(layoutAnswer?.arrival || null); await loadLayout().catch(() => null); if (JSON.stringify(layoutAnswer?.arrival || null) !== before) renderTiles((entry) => entry.tile === 'arrival'); }
+      });
     }
 
     async function load(){
@@ -431,9 +551,9 @@
 
     void load();
     return {
-      destroy(){ destroyed = true; clearInterval(ticker); try { stopRealtime?.(); } catch (_) {} visitHandle?.destroy?.(); context.setHeaderIdentity?.(null); root.innerHTML = ''; },
+      destroy(){ destroyed = true; ticker?.stop?.(); resize?.disconnect(); cancelAnimationFrame(fitFrame); try { stopRealtime?.(); } catch (_) {} visitHandle?.destroy?.(); context.setHeaderIdentity?.(null); root.innerHTML = ''; },
       deactivate(){ active = false; context.setHeaderIdentity?.(null); },
-      activate(next = {}){ Object.assign(context, next); active = true; applyHeaderIdentity(); },
+      activate(next = {}){ Object.assign(context, next); active = true; applyHeaderIdentity(); scheduleFit(); },
       setActive(value, next = {}){ Object.assign(context, next); active = !!value; if (value) applyHeaderIdentity(); else context.setHeaderIdentity?.(null); },
       reload: () => { facts.todos = facts.checklists = facts.materials = facts.photos = null; return load(); }
     };

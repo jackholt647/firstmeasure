@@ -1,11 +1,11 @@
 {
   "kind": "crew_job_layout",
   "id": "default",
-  "revision": 1,
-  "sha256": "b7a61c98d0d0c2ebf7488a24bda78cda9d8bd2f96cfdd0a34acbd1358b1fd9d6",
+  "revision": 2,
+  "sha256": "47deebdf7313bba10e4bb4087b0b8b2c1c8d4637d08f88808d9a66787f10dbf2",
   "title": "Default crew job",
-  "updated_at": "2026-12-06T03:04:06.745Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-06T03:42:38.930Z",
+  "updated_by": "crew-job-layout",
   "data": {
     "version": 1,
     "tiles": [
@@ -15,8 +15,8 @@
         "w": 2
       },
       {
-        "key": "actions",
-        "tile": "actions",
+        "key": "todos",
+        "tile": "todos",
         "w": 2
       },
       {
@@ -25,8 +25,8 @@
         "w": 2
       },
       {
-        "key": "visit",
-        "tile": "visit",
+        "key": "checklists",
+        "tile": "checklists",
         "w": 2
       },
       {
@@ -35,23 +35,18 @@
         "w": 2
       },
       {
-        "key": "todos",
-        "tile": "todos",
-        "w": 2
-      },
-      {
-        "key": "checklists",
-        "tile": "checklists",
-        "w": 2
+        "key": "materials",
+        "tile": "materials",
+        "w": 1
       },
       {
         "key": "photos",
         "tile": "photos",
-        "w": 2
+        "w": 1
       },
       {
-        "key": "materials",
-        "tile": "materials",
+        "key": "actions",
+        "tile": "actions",
         "w": 2
       }
     ]

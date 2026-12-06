@@ -78,12 +78,12 @@ type CrewTileKind = { title: string; description: string; stages: readonly CrewJ
 const ALL_CREW_STAGES = CREW_JOB_STAGES;
 /** The kinds of tile the crew job view can draw. Their renderers live in apps/crew/job-layout.js. */
 export const CREW_JOB_TILE_KINDS: Record<string, CrewTileKind> = {
-  job_header: { title: "Job header", stages: ALL_CREW_STAGES, description: "The customer, the short address, the visit's time window and its status." },
-  actions: { title: "Action bar", stages: ALL_CREW_STAGES, description: `Buttons for the job, each only when it applies: directions in the phone's maps app, call and text the customer, time on this job (arrive / finish), complete the visit. config: { buttons (which, in order; any of ${CREW_JOB_ACTION_BUTTONS.join(", ")}; left out, all) }.` },
-  arrival: { title: "Arrival", stages: ["scheduled", "en_route"], description: "The drive time to the job from the stop before it, and the arrival time the customer was told." },
-  visit: { title: "Visit steps", stages: ALL_CREW_STAGES, description: "The board's visit workflow: on my way, arrived, the work, payment, sign-off and outcomes, one step at a time." },
+  job_header: { title: "Job header", stages: ALL_CREW_STAGES, description: "The street (a tap opens the phone's maps app), the customer's phone (call or text), the visit's time or window and its status. The customer's name is in the window title." },
+  actions: { title: "Action bar", stages: ALL_CREW_STAGES, description: `Buttons for the job, each only when it applies: time (I've arrived, which records the arrival and can clock the person in; then time on this job), complete the visit, and optionally directions, call and text. config: { buttons (which, in order; any of ${CREW_JOB_ACTION_BUTTONS.join(", ")}; left out, time and complete) }. Last in a layout, it sits at the bottom of the screen.` },
+  arrival: { title: "Arrival", stages: ["scheduled", "en_route"], description: "The arrival window (or time) and the estimated arrival: the drive from where the person is (live location when tracking is on, else the stop before), flagged when it falls outside the window." },
+  visit: { title: "Visit steps", stages: ALL_CREW_STAGES, description: "The board's visit workflow: on my way, arrived, the work, payment, sign-off and outcomes, one step at a time. Large: it does not fit one phone screen with much else." },
   notes: { title: "Instructions", stages: ALL_CREW_STAGES, description: "The visit's instructions and the project notes." },
-  todos: { title: "To-dos", stages: ALL_CREW_STAGES, description: "The person's open to-dos on this job." },
+  todos: { title: "To-dos", stages: ALL_CREW_STAGES, description: "The person's open to-dos on this job, such as a board's on-the-job to-dos; the most relevant tile, so first." },
   checklists: { title: "Checklists", stages: ALL_CREW_STAGES, description: "The job's checklist items, checked off in place." },
   materials: { title: "Materials", stages: ALL_CREW_STAGES, description: "The job's material lists and their delivery status." },
   photos: { title: "Photos", stages: ALL_CREW_STAGES, description: "The job's newest photos and a button to add more." },
