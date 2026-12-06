@@ -1,11 +1,11 @@
 {
   "kind": "scope_template",
   "id": "gutters",
-  "revision": 1,
-  "sha256": "20a9ca46e99f0d6342f200c84fa1594072f9472adf701458256d5989ba2c04c7",
+  "revision": 2,
+  "sha256": "26a647aa1d0bc9dd232250ad0460ebfacd1c661c78cce232703ef67d5521deb1",
   "title": "Gutters",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-06T03:27:10.869Z",
+  "updated_by": "crew-job-layout",
   "data": {
     "schema_version": 1,
     "id": "gutters",
@@ -478,7 +478,70 @@
                         "payload.event_kind": "project_work"
                       }
                     }
-                  ]
+                  ],
+                  "automation_bindings": {
+                    "onCompleted": [
+                      {
+                        "id": "job_todo_call_customer",
+                        "automation": "work.createTodo.v1",
+                        "input": {
+                          "title": "Call the customer before you arrive",
+                          "message": "Let them know when you will be there.",
+                          "priority": 2,
+                          "assign_to_event_assignees": true,
+                          "metadata": {
+                            "kind": "job_todo",
+                            "type_tags": [
+                              "on_the_job"
+                            ]
+                          }
+                        },
+                        "explainer": "Whoever is scheduled on the job gets this to-do; it follows the job's roster if that changes."
+                      },
+                      {
+                        "id": "job_todo_safety_checklist",
+                        "automation": "work.createTodo.v1",
+                        "input": {
+                          "title": "Complete the safety checklist",
+                          "message": "Before starting work on site.",
+                          "priority": 1,
+                          "assign_to_event_assignees": true,
+                          "metadata": {
+                            "kind": "job_todo",
+                            "type_tags": [
+                              "on_the_job"
+                            ],
+                            "frontend_action": {
+                              "kind": "open_checklist",
+                              "checklist_key": "safety"
+                            }
+                          }
+                        },
+                        "explainer": "Whoever is scheduled on the job gets this to-do; it follows the job's roster if that changes."
+                      },
+                      {
+                        "id": "job_todo_work_checklist",
+                        "automation": "work.createTodo.v1",
+                        "input": {
+                          "title": "Complete the project checklist",
+                          "message": "Work through it as the job goes.",
+                          "priority": 0,
+                          "assign_to_event_assignees": true,
+                          "metadata": {
+                            "kind": "job_todo",
+                            "type_tags": [
+                              "on_the_job"
+                            ],
+                            "frontend_action": {
+                              "kind": "open_checklist",
+                              "checklist_key": "work"
+                            }
+                          }
+                        },
+                        "explainer": "Whoever is scheduled on the job gets this to-do; it follows the job's roster if that changes."
+                      }
+                    ]
+                  }
                 },
                 {
                   "id": "schedule_disposal_equipment",

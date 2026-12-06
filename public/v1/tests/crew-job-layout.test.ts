@@ -140,3 +140,26 @@ test("the organization's layout needs permission to manage company settings; a p
   assert.deepEqual(await organizationCrewJobLayouts(ORG), {});
   assert.equal((await crewJobLayoutFor(ORG, crewIdentity.id, ["roof_replacement"])).source, "platform");
 });
+
+test("a scope template's on-the-job to-dos go to whoever is on the scheduled job", async () => {
+  (await import("../work/automations/builtins.js")).registerBuiltinWorkAutomations();
+  const { workAutomation } = await import("../work/registry.js");
+  const handler = workAutomation("work.createTodo.v1");
+  assert.ok(handler, "the to-do automation is registered");
+  const scheduled = { id: "evt_roof_1", kind: "project_work", resource_refs: [{ kind: "resource_group", id: "grp_alpha" }, { kind: "organization_user", id: "user_chris" }, { kind: "equipment_unit", id: "eq_1" }] };
+  const result = await handler!({
+    event: { organization_id: "org_crew_job_layout", branch_id: "default", type: "work.node.completed", idempotency_key: "k1", payload: { event_id: scheduled.id, event: scheduled } },
+    plan: { id: "plan_1", project_id: "proj_1" }, node: { id: "node_1" }, project: { id: "proj_1" }, scope: {}, proposal: {}, now: new Date().toISOString(), idempotencyKey: "k1:job_todo_safety",
+    data: { resolve: async () => undefined }, services: {}
+  } as never, { title: "Complete the safety checklist", assign_to_event_assignees: true, metadata: { frontend_action: { kind: "open_checklist", checklist_key: "safety" } } }) as { tree: { root_nodes: Array<Record<string, unknown>> } };
+  const todo = result.tree.root_nodes[0]!;
+  assert.deepEqual(todo.assigned_user_ids, ["user_chris"]);
+  assert.deepEqual(todo.assigned_resource_group_ids, ["grp_alpha"]);
+  assert.equal((todo.metadata as Record<string, unknown>).event_id, "evt_roof_1", "tied to the job, so it follows the roster");
+  for (const id of ["roof_replacement", "gutters", "siding_replacement"]) {
+    const template = JSON.parse(readFileSync(path.resolve(here, `../config-library/snapshot/scope_template/${id}.json`), "utf8")).data;
+    const bindings = JSON.stringify(template.work_plan);
+    assert.ok(bindings.includes("\"assign_to_event_assignees\":true"), `${id} hands its on-the-job to-dos to the assignees`);
+    assert.ok(bindings.includes("\"checklist_key\":\"safety\""), `${id} links the safety checklist`);
+  }
+});

@@ -390,8 +390,19 @@ async function assertChecklistAssignmentsAllowed(orgId: string, checklistValue: 
   }
 }
 
-function todoVisibleToActor(node: JsonObject, actor: CrewActor) {
+/** The ids of the events on this project the person is on now, for to-dos tied to an event. */
+function actorEventIds(project: JsonObject, actor: CrewActor) {
+  return new Set(assignedProjectWorkEvents(project, { userId:actor.ctx.userId, groupIds:actor.groupIds, management:false }).map((event) => cleanText(asObject(event).id)).filter(Boolean));
+}
+
+/**
+ * Whether the person sees a to-do. A to-do tied to a scheduled event (`metadata.event_id`, made by a scope template's
+ * `assign_to_event_assignees`) also belongs to whoever is on that event now, so it follows the roster.
+ */
+function todoVisibleToActor(node: JsonObject, actor: CrewActor, onEvents: Set<string> = new Set()) {
   if (!matchesDepartmentFilter(actor.ctx, node)) return false;
+  const eventId = cleanText(asObject(node.metadata).event_id);
+  if (eventId && onEvents.has(eventId)) return true;
   const users = asArray(node.assigned_user_ids).map(cleanText).filter(Boolean);
   const roles = asArray(node.assigned_role_ids).map(cleanText).filter(Boolean);
   const resourceGroups = asArray(node.assigned_resource_group_ids).map(cleanText).filter(Boolean);
@@ -1875,15 +1886,12 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireCrewActor(request, orgId, "crew.projects.view");
     const projectId = getParam(request.params, "projectId");
-    await assignedProject(orgId, projectId, actor);
+    const { project } = await assignedProject(orgId, projectId, actor);
+    const onEvents = actorEventIds(project, actor);
     const todos = (await listWorkTodos(orgId, {
       project_id: projectId,
-      user_id: actor.ctx.userId,
-      role_ids: actorRoleTokens(actor),
-      resource_group_ids: [...actor.groupIds],
-      include_unassigned: actor.management,
       include_completed: true
-    })).filter((todo) => todoVisibleToActor(todo, actor) && ["ready", "active", "completed"].includes(cleanText((todo as JsonObject).status)));
+    })).filter((todo) => todoVisibleToActor(todo, actor, onEvents) && ["ready", "active", "completed"].includes(cleanText((todo as JsonObject).status)));
     return { ok: true, todos, count: todos.length };
   });
 
@@ -1891,12 +1899,12 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireCrewActor(request, orgId, "crew.projects.view", true);
     const projectId = getParam(request.params, "projectId");
-    await assignedProject(orgId, projectId, actor);
+    const { project } = await assignedProject(orgId, projectId, actor);
     const node = (await readNodeRecord(orgId, getParam(request.params, "nodeId")));
     if (!node || cleanText(node.project_id) !== projectId || node.show_in_todo_list !== true) {
       throw notFound("todo_not_found", "To-do item was not found on this project.");
     }
-    if (!todoVisibleToActor(node, actor)) {
+    if (!todoVisibleToActor(node, actor, actorEventIds(project, actor))) {
       throw forbidden("todo_forbidden", "This to-do is not assigned to this user or their role.");
     }
     const body = requestBody(request);
