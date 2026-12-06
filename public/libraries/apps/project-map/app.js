@@ -653,7 +653,8 @@
     const pid = projectId();
     const oid = orgId();
     const key = `${oid}:${pid}`;
-    if (!pid || !oid || !window.MaterialsAPI?.projects?.list) {
+    // Material lists need view_projects (a field role reads its job's materials from the crew app instead).
+    if (!pid || !oid || !window.MaterialsAPI?.projects?.list || window.Portal?.util?.mayUse?.('view_projects') === false) {
       if (state.materialSummary.loadedFor !== key) state.materialSummary = { loadedFor: key, loading: false, lists: [], orders: [], error: '' };
       return;
     }

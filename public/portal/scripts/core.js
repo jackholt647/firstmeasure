@@ -2276,6 +2276,26 @@
     return !!p[key];
   }
 
+  /**
+   * Whether the server would let this person use a route that needs `permission` ("a|b": any of them), as
+   * `requirePlatformAuth` checks it with scoped grants allowed: granted organization-wide or by a branch or department
+   * grant, never where an administrator denied it, and always for an owner or administrator the server does not check
+   * grants for (no access profile). Null until the session is read, so a caller that runs at start can wait for
+   * `fm:platform-session:updated`. Only for not sending a request that would be refused: it never decides anything
+   * the server does not, and a caller that is unsure asks the server.
+   */
+  function mayUse(permission) {
+    const profile = window.Portal?.currentUser?.accessProfile;
+    if (profile === undefined || profile === null) return null;
+    if (!Object.keys(profile).length) return true;
+    const names = String(permission || '').split('|').map((name) => name.trim()).filter(Boolean);
+    if (!names.length) return true;
+    const permissions = profile.effective_permissions || window.Portal.currentUser.permissions || {};
+    const grants = Array.isArray(profile.scoped_access_grants) ? profile.scoped_access_grants : [];
+    return names.some((name) => permissions[name] !== false
+      && (permissions[name] === true || permissions['*'] === true || grants.some((grant) => grant?.permissions?.[name] === true)));
+  }
+
   function frontendFallbackPermissions(){
     if (!String(APP.userOrgId || '').trim()) return {};
     return {
@@ -5898,7 +5918,7 @@
 
   // Export
   window.Portal.cfg = APP;
-  window.Portal.util = { $, escapeHtml, injectCSS, formatDate, postAction, enableSafeBackdropClose, hasPerm, fmUrl, fmJson, fmPost, platformUrl, platformJson, currentActor, googleMapsApiKey };
+  window.Portal.util = { $, escapeHtml, injectCSS, formatDate, postAction, enableSafeBackdropClose, hasPerm, mayUse, fmUrl, fmJson, fmPost, platformUrl, platformJson, currentActor, googleMapsApiKey };
   window.Portal.commerce = window.PlatformCommerce;
   window.Portal.pricing = { projectTypePrice, gutterReportAddon, weatherReportAddon, instantReportAddon, orderAmount, orderAmountWithWeather, activeReferralDiscount, standardBaseAmountForOrder, referralDiscountPreview, moneyAmount, formatMoney };
   window.Portal.ui = {
