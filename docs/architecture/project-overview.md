@@ -92,8 +92,11 @@ arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, 
   each with its name, its progress and Open, which opens the Checklists tab at that list (`fm:crew:checklist-focus`,
   which `crew/app.js` scrolls to). A plain item is ticked in place and only that row, count and bar change; one that
   needs a photo, a rating or a note opens the tab at its list. On a phone the tile takes the height the other tiles
-  leave (at least 160 px) and its items scroll inside it with a fade at the cut edge, so the page never scrolls. The
-  one-screen pass folds the extra rows of the tiles above it before it gives the tile up.
+  leave and its items scroll inside it with a fade at the cut edge, so the page never scrolls. Its smallest is a
+  slide's name and its first two rows: below that the one-screen pass takes room for it, measuring after each step,
+  from the tiles after it (their extra rows, then the whole tile), then the extra rows of the tiles before it, then
+  pinned notes cut to two lines and then one (Show all still opens them). Only when a slide's name and two rows still
+  do not fit does the tile fold, and everything it took comes back.
 - **Arrival.** `arrival` has the window (`arrival_window_start_at`/`_end_at`, else the start), and, until the person
   arrives, the drive (`routing/travel_legs.ts`) from their latest tracked point when location tracking is on for them
   (`source: "live"`), else from today's previous timed stop when it ends; `eta_at` and `status` (`early`, `on_time`,
