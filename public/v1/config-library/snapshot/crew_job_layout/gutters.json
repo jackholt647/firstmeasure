@@ -1,10 +1,10 @@
 {
   "kind": "crew_job_layout",
   "id": "gutters",
-  "revision": 2,
-  "sha256": "202ff708cf1ead899f12751a80fee218ac33e460f2d6b2bd6b08d4756baa4096",
+  "revision": 3,
+  "sha256": "603c71fe88407098b0b1ade8df76f4eb8b5293e49ef8467e3c3d6a68052528dc",
   "title": "Crew job: gutters",
-  "updated_at": "2026-12-06T03:42:38.930Z",
+  "updated_at": "2026-12-06T04:31:05.648Z",
   "updated_by": "crew-job-layout",
   "data": {
     "version": 1,
@@ -32,11 +32,6 @@
       {
         "key": "checklists",
         "tile": "checklists",
-        "w": 1
-      },
-      {
-        "key": "notes",
-        "tile": "notes",
         "w": 1
       },
       {

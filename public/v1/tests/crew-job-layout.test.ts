@@ -47,10 +47,10 @@ test("a crew job layout the phone could not draw is refused, and the two surface
   assert.deepEqual(overviewLayoutProblems(layout("job_header", "actions", "checklists"), "crew_job"), []);
   assert.ok(overviewLayoutProblems(layout("money"), "crew_job").length, "a project Overview tile is not a crew tile");
   assert.ok(overviewLayoutProblems(layout("job_header"), "project").length, "and a crew tile is not an Overview tile");
-  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "notes", w: 3 }] }, "crew_job").length, "wider than two columns");
-  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "notes", w: 1, stages: ["lead"] }] }, "crew_job").length, "an Overview stage");
-  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "notes", w: 1 }, { key: "a", tile: "photos", w: 1 }] }, "crew_job").some((p) => /same key/.test(p)));
-  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "notes", w: 1, config: { html: "<b>" } }] }, "crew_job").some((p) => /takes no config/.test(p)));
+  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "todos", w: 3 }] }, "crew_job").length, "wider than two columns");
+  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "todos", w: 1, stages: ["lead"] }] }, "crew_job").length, "an Overview stage");
+  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "todos", w: 1 }, { key: "a", tile: "photos", w: 1 }] }, "crew_job").some((p) => /same key/.test(p)));
+  assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "todos", w: 1, config: { html: "<b>" } }] }, "crew_job").some((p) => /takes no config/.test(p)));
   assert.deepEqual(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "actions", w: 2, config: { buttons: ["call", "directions"] } }] }, "crew_job"), []);
   assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "actions", w: 2, config: { buttons: ["teleport"] } }] }, "crew_job").length, "an unknown button");
   assert.ok(overviewLayoutProblems({ version: 1, tiles: [{ key: "a", tile: "actions", w: 2, config: { buttons: ["call", "call"] } }] }, "crew_job").some((p) => /twice/.test(p)));
@@ -69,7 +69,7 @@ test("the crew view draws every tile kind the server accepts", () => {
 
 test("a job's layout is chosen board by board: one set for the person, then the organization's, then the platform's", () => {
   const mine = layout("checklists");
-  const org = layout("job_header", "notes");
+  const org = layout("job_header", "materials");
   const orgDefault = layout("photos");
   const platform = (key: string) => key === "roof_replacement" ? layout("visit") : key === "default" ? layout("todos") : null;
   // A roof job copied from the library board: its own board, then the library's, then default.
@@ -239,4 +239,13 @@ test("a board's own binding on a scheduled crew visit gives whoever is on it the
     const onVisit = (demoProductionBoardDefinition(trade) as any).work_plan.automation_bindings?.["project.event_scheduled"] || [];
     assert.equal(onVisit.length, 3, `the demo ${trade} board carries the library board's crew to-dos`);
   }
+});
+
+test("a stored layout that still names the retired Instructions tile draws its other tiles", () => {
+  const stored = { version: 1, tiles: [{ key: "header", tile: "job_header", w: 2 }, { key: "notes", tile: "notes", w: 2 }, { key: "photos", tile: "photos", w: 1 }] };
+  assert.ok(overviewLayoutProblems(stored, "crew_job").length, "a new save naming it is refused");
+  const resolved = resolveCrewJobLayout(["default"], { organization: { default: stored as never }, platform: () => null });
+  assert.equal(resolved.source, "organization");
+  assert.deepEqual(resolved.layout.tiles.map((tile) => tile.tile), ["job_header", "photos"]);
+  assert.ok(!("notes" in CREW_JOB_TILE_KINDS));
 });

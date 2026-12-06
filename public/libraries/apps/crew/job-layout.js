@@ -120,7 +120,6 @@
 .cjl-eta.early{background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708)}
 .cjl-eta-top>span:first-child{font-size:12px;font-weight:800}
 .cjl-eta strong{font-size:16px;margin-left:4px;font-variant-numeric:tabular-nums}
-.cjl-notes{line-height:1.4;font-size:13px;color:var(--fm-text-2,#344054);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .cjl-bar{height:5px;border-radius:99px;background:var(--fm-surface-3,#eaecf0);overflow:hidden;margin:2px 0 4px}
 .cjl-bar span{display:block;height:100%;background:var(--primary,#1769aa);border-radius:inherit}
 .cjl-check,.cjl-todo{width:100%;display:flex;align-items:center;gap:10px;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;color:var(--fm-text,#101828);font:inherit;font-size:14px;text-align:left;padding:6px 0;min-height:40px;cursor:pointer}
@@ -296,13 +295,6 @@ button.cjl-todo-text{cursor:pointer}
       return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_arrival', 'Arrival')}</h3>${windowText ? `<small>${esc(windowStart !== windowEnd && windowEnd ? T('cjl_window', 'Window {time}', { time: windowText }) : T('cjl_due_at', 'Due {time}', { time: windowText }))}</small>` : ''}</div>${eta}</section>`;
     }
 
-    function notesTile(){
-      const ev = event();
-      const text = [first(ev.instructions, ev.notes, ev.description), row().notes].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index).join('\n');
-      if (!text) return '';
-      return `<section class="cjl-card"><div class="cjl-card-head"><h3>${H('cjl_instructions', 'Instructions')}</h3></div><div class="cjl-notes">${esc(text)}</div></section>`;
-    }
-
     /** A list tile's rows fold from the bottom when the screen is full; "+N more" opens its tab. */
     const moreButton = (tab) => `<button type="button" class="cjl-more" data-cjl-tab="${esc(tab)}" data-cjl-more hidden></button>`;
 
@@ -357,7 +349,7 @@ button.cjl-todo-text{cursor:pointer}
       return `<section class="cjl-card cjl-widget"><fm-platform-widget reference="${esc(JSON.stringify(reference))}" surface="project"></fm-platform-widget></section>`;
     }
 
-    const RENDER = { job_header: headerTile, actions: actionsTile, arrival: arrivalTile, notes: notesTile, todos: todosTile, checklists: checklistsTile, materials: materialsTile, photos: photosTile, widget: widgetTile };
+    const RENDER = { job_header: headerTile, actions: actionsTile, arrival: arrivalTile, todos: todosTile, checklists: checklistsTile, materials: materialsTile, photos: photosTile, widget: widgetTile };
     const NEEDS = { todos: 'todos', checklists: 'checklists', materials: 'materials', photos: 'photos' };
 
     // ---- data

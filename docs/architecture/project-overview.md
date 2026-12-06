@@ -48,7 +48,7 @@ phone's maps app, Call through the FirstMate phone `data-fm-customer-call`, Text
 with the arrive step as its start, Complete visit through the visit action writer; each only when it applies;
 `config.buttons` picks and orders them), `arrival` (drive time from `routing/travel_legs.ts`, scheduled and promised
 arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, one fetch shared with the other tiles),
-`notes`, `todos`, `checklists`, `materials`, `photos`, `widget` (any platform widget with the `project` surface).
+`todos`, `checklists`, `materials`, `photos`, `widget` (any platform widget with the `project` surface). The old `notes` (Instructions) kind is retired (`RETIRED_CREW_JOB_TILES`): a stored layout that still names it draws its other tiles.
 
 - **Keyed by board.** A layout is for a scope template id or `default`. A visit's keys, most specific first: its
   event's board, the project's boards (production before sales, newest first), the library boards they were copied from
