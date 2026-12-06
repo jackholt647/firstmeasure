@@ -835,20 +835,30 @@ test("crew: time clock taps without a connection answer as the route would, arri
   const realOut = await real("POST", `${crew}/time-clock/actions`, { action: "clock_out" });
   assert.equal(realOut.status, 200, JSON.stringify(realOut.json));
   const today = loaded.FM.crew.localDate(Date.now(), 0);
-  for (const target of ["/v1/platform/me", `${crew}/time-clock`, `${crew}/dashboard?date=${today}`]) assert.equal((await d.ask("GET", target)).status, 200, target);
 
-  // ---- start-up downloads Today for today and tomorrow, the clock, the to-dos and the schedule, for someone who uses the crew app ----
+  // ---- start-up on a device where no page has read anything yet (it runs as the first page says who it is):
+  //      Today for today and tomorrow, the clock, the to-dos, the schedule and My timesheets ----
   d.net.sent.length = 0;
   await d.FM.startup.run(d.identity, { force: true });
   const tomorrow = loaded.FM.crew.localDate(Date.now(), 1);
-  for (const target of [`GET ${crew}/time-clock`, `GET ${crew}/todos`, `GET ${crew}/dashboard`, `GET ${crew}/projects`]) assert.ok(d.net.sent.includes(target), `${target} is downloaded ahead`);
+  for (const target of [`GET ${crew}/time-clock`, `GET ${crew}/todos`, `GET ${crew}/dashboard`, `GET ${crew}/projects`, `POST /v1/publication/organizations/${me.orgId}/actions/invoke`]) assert.ok(d.net.sent.includes(target), `${target} is downloaded ahead`);
   assert.ok((await d.FM.reads.find(d.identity, `GET /v1/workforce/organizations/:org/crew/me/dashboard`, Infinity)).some((found: Json) => found.query.date === tomorrow), "tomorrow's Today is on the device");
+  for (const target of ["/v1/platform/me", `${crew}/time-clock`, `${crew}/dashboard?date=${today}`]) assert.equal((await d.ask("GET", target)).status, 200, target);
 
   // ---- no connection: a whole shift, each tap stamped on the device ----
   await pause(30);
   const start = Date.now() - 20;
   d.net.down = true;
   d.net.sent.length = 0;
+  // My timesheets is on the device (its published read, as the page asks it); other payroll reads are not kept.
+  const invoke = `/v1/publication/organizations/${me.orgId}/actions/invoke`;
+  const mine = (await loaded.FM.crew.timesheetReads(me.orgId, Date.now()))[0].body;
+  const shiftsOffline = await d.ask("POST", invoke, mine);
+  assert.equal(shiftsOffline.status, 200, JSON.stringify(shiftsOffline.data));
+  const shiftsOnline = await real("POST", invoke, mine);
+  assert.deepEqual(shiftsOffline.data.value.timesheets.map((row: Json) => row.id), shiftsOnline.json.value.timesheets.map((row: Json) => row.id), "the shifts as the server lists them, without a connection");
+  const earningsOffline = await d.ask("POST", invoke, { action: "payroll.earnings.me", target: mine.target, input: {} });
+  assert.equal(earningsOffline.status, 503, "earnings are never kept on a device");
   const clockedIn = await d.ask("POST", `${crew}/time-clock/actions`, tap("clock_in", start));
   assert.ok(clockedIn.queued, "clocking in is queued");
   assert.deepEqual(keyDifference(clockedIn.data, realIn.json), NONE, "the clock-in as the route answers it");
