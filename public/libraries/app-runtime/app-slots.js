@@ -999,7 +999,8 @@
       pendingContexts.set(key, context || {});
       tools = `<app-slot class="app-header-tools" data-slot-mount="${escT(end)}" data-slot-context="${key}">${tabs}${actions}</app-slot>`;
     }
-    return `<header data-app-header="shared"><div class="app-heading"><i class="fas ${escT(icon)}" aria-hidden="true"></i><div><h1>${escT(title)}</h1>${subtitle ? `<p class="app-subtitle">${escT(subtitle)}</p>` : ''}</div></div>${strip ? `<div class="app-header-strip">${strip}</div>` : ''}${tools}</header>${row ? `<div data-app-tab-row>${row}</div>` : ''}`;
+    // The heading is the page title the phone bar already shows (data-fm-page-title, app-experience.md); tools stay.
+    return `<header data-app-header="shared"><div class="app-heading" data-fm-page-title><i class="fas ${escT(icon)}" aria-hidden="true"></i><div><h1>${escT(title)}</h1>${subtitle ? `<p class="app-subtitle">${escT(subtitle)}</p>` : ''}</div></div>${strip ? `<div class="app-header-strip">${strip}</div>` : ''}${tools}</header>${row ? `<div data-app-tab-row>${row}</div>` : ''}`;
   }
   function tabStripHtml({ label = '', attribute = 'data-tab', selected = '', items = [] } = {}){
     return `<app-tab-strip class="app-tabstrip" role="navigation" aria-label="${escT(label)}">${items.map((item) => {
