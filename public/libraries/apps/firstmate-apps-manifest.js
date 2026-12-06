@@ -36,7 +36,7 @@
     latestWriteBundle,
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
     versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-    versionedBundle('../channels-api/channels-api.js', '20261205-gp543'),
+    versionedBundle('../channels-api/channels-api.js', '20261206-crew-pinned-notes'),
     versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('../audio-notes/audio-notes.js', '20261205-audio-player'),
     versionedBundle('../audio-structure/audio-structure.js', '20260725-checklist-voice-v1'),
     versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
@@ -47,7 +47,7 @@
     versionedBundle('photos/feed.js', '20261205-lsa-gp572'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
-    versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
+    versionedBundle('../project-notes/project-notes.js', '20261206-crew-pins'),
     versionedBundle('../project-trays/activity-presenter.js', '20261205-gp533-contact'),
     versionedBundle('../project-trays/project-trays.js', '20261205-gp533-contact')
   ];
@@ -76,9 +76,9 @@
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
     versionedBundle('crew/today.js', '20261205-crew-today'),
-    versionedBundle('crew/job-layout.js', '20261206-crew-job-fast'),
+    versionedBundle('crew/job-layout.js', '20261206-crew-checklist-carousel'),
     versionedBundle('crew/receipts.js', '20261206-crew-receipts-offline'),
-    versionedBundle('crew/app.js', '20261206-crew-job-layout')
+    versionedBundle('crew/app.js', '20261206-crew-checklist-focus')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -635,7 +635,7 @@
       order: 44,
       bundles: [
         versionedBundle('../platform-realtime/platform-realtime.js', '20261204-reconnect-jitter'),
-        versionedBundle('../channels-api/channels-api.js', '20261205-gp543'),
+        versionedBundle('../channels-api/channels-api.js', '20261206-crew-pinned-notes'),
         versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('../audio-notes/audio-notes.js', '20261205-audio-player'),
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
@@ -644,7 +644,7 @@
         versionedBundle('photos/feed.js', '20261205-lsa-gp572'),
     versionedBundle('../markup/firstmate-markup.js', '20261201-gp440'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
-    versionedBundle('../project-notes/project-notes.js', '20261201-gp440'),
+    versionedBundle('../project-notes/project-notes.js', '20261206-crew-pins'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')
       ]

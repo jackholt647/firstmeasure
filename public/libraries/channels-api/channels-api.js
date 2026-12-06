@@ -227,7 +227,9 @@
     },
 
     pins: {
-      list: (orgId, channelId, params = {}) => request(orgPath(orgId, `/channels/${enc(channelId)}/pins${queryString(params)}`))
+      list: (orgId, channelId, params = {}) => request(orgPath(orgId, `/channels/${enc(channelId)}/pins${queryString(params)}`)),
+      // The notes pinned on a project, without making or joining its thread (the crew job view).
+      project: (orgId, projectId) => request(orgPath(orgId, `/projects/${enc(projectId)}/pinned-notes`))
     },
 
     saved: {

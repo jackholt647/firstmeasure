@@ -3,7 +3,7 @@ import { platformBackgroundAllowed } from "../platform/runtime.js";
 import type { FastifyPluginAsync } from "fastify";
 import { z, ZodError } from "zod";
 
-import { can, requireCapability, requirePlatformAuth } from "../platform/auth.js";
+import { can, hasPermission, requireCapability, requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError, badRequest, conflict } from "../platform/errors.js";
 import { readDocument, readMediaMetadata, storeMediaUpload, upsertDocument } from "../platform/storage.js";
 import {
@@ -113,7 +113,7 @@ export const registerChannelsApi: FastifyPluginAsync = async (app) => {
     const effectiveByKey=ctx.capabilities?.effectiveByKey || (await (await import('../platform/capabilities.js')).effectiveCapabilities(orgId)).effectiveByKey;
     const options=audiences.noteAudienceOptions({viewerId:ctx.userId,groupsEnabled:audiences.noteGroupAudiencesEnabled(effectiveByKey),selection,departments:structure.catalog.departments,groups:structure.groups,groupKinds,members:structure.users,users});
     // note_crew_visibility stays false: the retired "Application access" audience is never offered again.
-    return { ok: true, users, count: users.length,note_advanced_visibility:true,note_audience_sections:options.sections,note_audience_groups:options.groups,note_audience_users:options.users,note_audience_group_kinds:options.group_kinds,note_audience_kind_department_ids:selection.department_ids,note_audience_organization_wide:selection.organization_wide,departments:options.departments,selectable_department_ids:options.selectable_department_ids,note_department_visibility:true,note_crew_visibility:false,note_department_label:structure.catalog.terminology.department.plural };
+    return { ok: true, users, count: users.length,note_advanced_visibility:true,note_audience_sections:options.sections,note_audience_groups:options.groups,note_audience_users:options.users,note_audience_group_kinds:options.group_kinds,note_audience_kind_department_ids:selection.department_ids,note_audience_organization_wide:selection.organization_wide,departments:options.departments,selectable_department_ids:options.selectable_department_ids,note_department_visibility:true,note_crew_visibility:false,can_pin_notes:hasPermission(ctx,service.PIN_PROJECT_NOTE_PERMISSION),note_department_label:structure.catalog.terminology.department.plural };
   });
 
   app.get("/organizations/:orgId/channels", async (request) => {
@@ -408,6 +408,12 @@ export const registerChannelsApi: FastifyPluginAsync = async (app) => {
     const ctx = await noteAuth(request, orgId, { csrf: true });
     const message = await service.setPinned(ctx, getParam(request.params, "messageId"), false);
     return { ok: true, message };
+  });
+
+  // The notes pinned on a project, for the crew job view: nothing is created or joined.
+  app.get("/organizations/:orgId/projects/:projectId/pinned-notes", async (request) => {
+    const ctx = await noteAuth(request, getParam(request.params, "orgId"));
+    return { ok: true, messages: await service.projectPinnedNotes(ctx, getParam(request.params, "projectId")) };
   });
 
   app.get("/organizations/:orgId/channels/:channelId/pins", async (request) => {

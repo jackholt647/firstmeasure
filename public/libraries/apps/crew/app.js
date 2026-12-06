@@ -925,8 +925,14 @@
 
   const RATING_ICONS = { good:'fa-check', neutral:'fa-minus', bad:'fa-xmark' };
   const RATING_WORDS = { good:'Good', neutral:'Okay', bad:'Needs work' };
+  let pendingChecklistFocus={id:'',at:0};
+  window.addEventListener('fm:crew:checklist-focus',(event)=>{pendingChecklistFocus={id:clean(event.detail?.checklist_id),at:Date.now()};});
   function mountProjectChecklist(context={}){
     const root=projectMountRoot(context,'checklists');
+    // The job view's checklist tile opens this tab at one checklist (fm:crew:checklist-focus): scroll to it once it is drawn.
+    const focusPending=()=>{const id=pendingChecklistFocus.id;if(!id||Date.now()-pendingChecklistFocus.at>15000)return;const node=root?.querySelector?.('[data-cl-list="'+CSS.escape(id)+'"]');if(!node)return;pendingChecklistFocus={id:'',at:0};node.scrollIntoView({block:'start'});node.style.boxShadow='0 0 0 3px var(--primary,#1769aa)';setTimeout(()=>{node.style.boxShadow='';},1600);};
+    const onFocus=()=>requestAnimationFrame(focusPending);
+    window.addEventListener('fm:crew:checklist-focus',onFocus);
     let destroyed=false;
     let data=null;
     // Evidence kept on this device until it uploads carries the offline UI's mark (docs/architecture/offline.md).
@@ -1121,6 +1127,7 @@
       const lists=checklists();
       root.innerHTML=`<div class="crew-project-page"><div class="crew-page narrow"><div class="crew-cl-stack">${lists.length?lists.map(checklistHtml).join(''):stateHtml('empty','No checklists are available for this project.')}</div></div></div>`;
       bind();
+      requestAnimationFrame(focusPending);
       const focused=Object.entries(noteState).find(([,value])=>value.focus);
       if(focused){
         const node=root.querySelector(`[data-cl-item$="::${focused[0]}"] [data-cl-note]`);
@@ -1272,7 +1279,7 @@
       }
     };
     root.innerHTML=`<div class="crew-project-page">${stateHtml()}</div>`;load();
-    return{destroy(){destroyed=true;root.innerHTML='';}};
+    return{destroy(){destroyed=true;window.removeEventListener('fm:crew:checklist-focus',onFocus);root.innerHTML='';}};
   }
 
   function registerProject({id,title,icon,kind,mount,terminologyKey}){

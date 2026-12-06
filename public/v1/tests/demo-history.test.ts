@@ -121,6 +121,9 @@ test('a sample of the demo history is written through the writers with backdated
     assert.ok(d.created_at < '2025-12-01' && d.lead_source?.received_at === d.created_at, 'the lead arrived when the plan says');
     assert.ok(d.lead_source?.kind);
   }
+  // Every job that went to production has a note pinned for the crew, by someone who manages projects.
+  const pins = await (await import('../channels/storage.js')).getChannelsDatabase().prepare("SELECT text, pinned_by, metadata_json FROM messages WHERE organization_id = ? AND pinned_at IS NOT NULL").all(ctx.orgId) as any[];
+  assert.ok(pins.some(m => String(m.text).startsWith("Here's what you need to do") && JSON.parse(m.metadata_json || '{}').project_note === true && m.pinned_by), JSON.stringify(pins.slice(0, 2)));
   const documents = (await storage.listDocuments(ctx.orgId, 'documents')).map(d => d.data as any).filter(d => d.document_type === 'proposal');
   assert.ok(documents.some(d => d.status === 'completed' || d.status === 'signed'), 'signed through the acceptance path');
   assert.ok(documents.every(d => String(d.delivery?.sent_at) < '2026-01-01'));
