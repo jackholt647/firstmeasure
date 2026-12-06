@@ -76,7 +76,7 @@
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
     versionedBundle('crew/today.js', '20261205-crew-today'),
-    versionedBundle('crew/job-layout.js', '20261205-crew-job-home'),
+    versionedBundle('crew/job-layout.js', '20261206-crew-job-fast'),
     versionedBundle('crew/receipts.js', '20261206-crew-receipts-offline'),
     versionedBundle('crew/app.js', '20261206-crew-job-layout')
   ];
