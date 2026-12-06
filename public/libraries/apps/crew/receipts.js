@@ -6,6 +6,10 @@
  * Server behaviour is the receipts API's (payments-api.js): every file is uploaded and read on its own, and with
  * can_request_reimbursement each receipt gets a reimbursement request saying how it was paid, its project and a note.
  *
+ * Without a connection a receipt waits on the device (docs/architecture/offline.md, "Receipt photos"): the upload
+ * then waits for the details and carries them, the crew offline contract queues it, and Recent shows it as Waiting
+ * to upload with the offline mark until the server's receipt replaces it. Recent itself needs a connection.
+ *
  * Colours come from the crew theme tokens (--crew-ink, --crew-muted, --crew-line, --crew-soft, --crew-surface) so the
  * portal's dark mode applies; the brand colour is --primary.
  */
@@ -83,6 +87,8 @@
     .crr-status.warn{color:color-mix(in srgb,var(--crr-warn) 80%,var(--crr-ink))}
     .crr-status.bad{color:color-mix(in srgb,var(--crr-bad) 82%,var(--crr-ink))}
     .crr-status.busy::before{animation:crr-pulse 1s ease-in-out infinite}
+    .crr-status.wait::before{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+    .crr-side [data-offline-record]{display:contents}
     @keyframes crr-pulse{50%{opacity:.25}}
     .crr-skel{pointer-events:none}.crr-skel .crr-thumb,.crr-skel i{background:var(--crr-soft);border-radius:8px;display:block;animation:crr-pulse 1.4s ease-in-out infinite}
     .crr-skel i{height:12px}.crr-skel .crr-main i:first-child{width:62%;height:14px}.crr-skel .crr-main i:last-child{width:38%}.crr-skel .crr-side i{width:54px;height:14px}
@@ -150,6 +156,7 @@
     const status = clean(receipt.status);
     const reimbursement = clean(obj(receipt.reimbursement_request).status);
     if (receipt.local_error) return { tone:'bad', label:t('crr_status_attention', 'Needs attention') };
+    if (receipt.offline_waiting) return { tone:'wait', label:t('crr_status_waiting_upload', 'Waiting to upload') };
     if (['processing', 'reading'].includes(status) || !status) return { tone:'busy', label:t('crr_status_reading', 'Reading…') };
     if (status === 'void') return { tone:'', label:t('crr_status_void', 'Voided') };
     if (['needs_clarification', 'rejected'].includes(reimbursement) || status === 'needs_review') return { tone:'warn', label:t('crr_status_attention', 'Needs attention') };
@@ -213,18 +220,22 @@
     const total = receiptTotal(receipt);
     const reading = status.tone === 'busy';
     const meta = receipt.local_error
-      ? t('crr_upload_failed', 'Upload failed · tap to retry')
+      ? (receipt.queue_id ? t('crr_waiting_failed', 'Not uploaded · tap to see why') : t('crr_upload_failed', 'Upload failed · tap to retry'))
+      : receipt.offline_waiting
+        ? t('crr_waiting_meta', 'Saved on this phone · uploads when you’re back online')
       : reading
         ? t('crr_reading_meta', 'Reading the total')
         : [dayText(receiptDate(receipt)), paybackText(receipt)].filter(Boolean).join(' · ');
-    return `<button type="button" class="crr-row" data-crr-open="${esc(receipt.id || receipt.local_id)}">${thumbHtml(context, receipt)}<span class="crr-main"><strong>${esc(receipt.local_id ? t('crr_new_receipt', 'New receipt') : receiptTitle(receipt))}</strong><span>${esc(meta)}</span></span><span class="crr-side"><b>${esc(total ? currency(total) : (reading ? '' : '—'))}</b><span class="crr-status ${esc(status.tone)}">${esc(status.label)}</span></span></button>`;
+    return `<button type="button" class="crr-row" data-crr-open="${esc(receipt.id || receipt.local_id)}">${thumbHtml(context, receipt)}<span class="crr-main"><strong>${esc(receipt.local_id ? t('crr_new_receipt', 'New receipt') : receiptTitle(receipt))}</strong><span>${esc(meta)}</span></span><span class="crr-side"><b>${esc(total ? currency(total) : (reading ? '' : '—'))}</b><span class="crr-status ${esc(status.tone)}">${esc(status.label)}</span>${receipt.offline_waiting ? `<span data-offline-record="${esc(receipt.local_id)}"></span>` : ''}</span></button>`;
   }
   const skeletonHtml = () => `<div class="crr-list" aria-busy="true" aria-label="${h('crr_loading', 'Loading receipts')}">${Array.from({ length:3 }, () => `<div class="crr-row crr-skel"><span class="crr-thumb"></span><span class="crr-main"><i></i><i></i></span><span class="crr-side"><i></i></span></div>`).join('')}</div>`;
 
   function mount(root, context = {}){
     let destroyed = false;
     let receipts = [];
-    let pending = []; // uploads in flight or failed: { local_id, file, file_name, local_url, local_type, status, local_error, batch }
+    // Uploads in flight, failed or waiting on the device: { local_id, file, file_name, local_url, local_type, status,
+    // local_error, batch }; one waiting on the device also has offline_waiting and, once known, queue_id.
+    let pending = [];
     let projects = []; // { id, title, today }
     let loadState = 'loading';
     let loadError = '';
@@ -240,6 +251,13 @@
     const projectName = (id) => projects.find((project) => project.id === clean(id))?.title || '';
     const all = () => [...pending, ...receipts];
     const findAny = (id) => all().find((receipt) => clean(receipt.id || receipt.local_id) === clean(id));
+    // A receipt kept on the device carries the offline UI's mark (docs/architecture/offline.md).
+    const markWaiting = (scope) => scope.querySelectorAll('[data-offline-record]:not([data-offline-marked])').forEach((node) => {
+      node.setAttribute('data-offline-marked', '');
+      let badge = null;
+      try { badge = window.PlatformOfflineUI?.waitingBadge?.({ record:node.dataset.offlineRecord, compact:true }) || null; } catch (_) { badge = null; }
+      if (badge) node.append(badge);
+    });
     const wireImages = (scope) => scope.querySelectorAll('img[data-crr-img]').forEach((img) => img.addEventListener('error', () => {
       img.parentElement.innerHTML = `<i class="fas ${esc(img.dataset.icon || 'fa-receipt')}"></i>`;
     }, { once:true }));
@@ -259,6 +277,20 @@
       }
       listRoot.innerHTML = `<div class="crr-list">${rows.map((receipt) => rowHtml(context, receipt)).join('')}</div>`;
       wireImages(listRoot);
+      markWaiting(listRoot);
+    };
+    // One row changed in the background (a waiting receipt sent or refused): that row only, never the whole list.
+    const patchRow = (oldId, receipt) => {
+      if (destroyed) return;
+      const row = Array.from(listRoot.querySelectorAll('[data-crr-open]')).find((node) => node.dataset.crrOpen === clean(oldId));
+      if (!row || !receipt) { render(); return; }
+      const holder = document.createElement('div');
+      holder.innerHTML = rowHtml(context, receipt);
+      const next = holder.firstElementChild;
+      row.replaceWith(next);
+      wireImages(next);
+      markWaiting(next);
+      countRoot.textContent = String(all().length || '');
     };
 
     const loadProjects = async () => {
@@ -347,6 +379,7 @@
     const openDetail = (id) => {
       const receipt = findAny(id);
       if (!receipt) return;
+      if (receipt.offline_waiting || receipt.queue_id) { window.PlatformOfflineUI?.open?.(); return; }
       if (receipt.local_error) { void retry(receipt); return; }
       const status = receiptStatus(receipt);
       const total = receiptTotal(receipt);
@@ -379,11 +412,23 @@
       }
     };
 
-    const runUpload = async (batch, items) => {
+    // No connection now: the upload then waits for the details and carries them, so the device can keep it whole.
+    const offlineNow = () => window.PlatformOffline?.state?.()?.online === false || navigator.onLine === false;
+    const detailsBody = (details) => (canRequest && clean(details?.funding_source)
+      ? { funding_source:details.funding_source, project_id:clean(details.project_id), note:clean(details.note) }
+      : {});
+
+    const runUpload = async (batch, items, options = {}) => {
       const files = items.map((item) => item.file);
       items.forEach((item) => { item.status = 'reading'; item.local_error = ''; });
       render();
       batch.renderStrip?.();
+      // Online the upload starts while the person answers; offline (or sent again after the connection went) it
+      // waits for the answers and carries them.
+      const carry = options.carry === true || offlineNow();
+      const sent = carry ? await batch.details : null;
+      if (destroyed) return;
+      const offlineAgain = [];
       let result = null;
       try {
         result = await window.PaymentsAPI.receipts.uploadBatchFor(orgId(context), files, {
@@ -392,9 +437,12 @@
           associations:[{ kind:'organization_user', id:userId(context) }],
           idempotency_key:`crew-${userId(context)}-${Date.now()}`,
           metadata:{ source:'crew_receipts_app' },
+          ...(carry ? { reimbursement:detailsBody(sent) } : {}),
           onUpdate:(update) => {
             const item = items[update.index];
             if (!item || update.status !== 'error') return;
+            // The connection went before it was sent: sent again with its details, which the device keeps.
+            if (update.offline && !carry) { offlineAgain.push(item); return; }
             item.status = 'error';
             item.local_error = clean(update.error) || t('crr_upload_failed_short', 'Upload failed');
             render();
@@ -406,20 +454,75 @@
         render();
         return;
       }
-      const details = await batch.details;
+      const details = carry ? sent : await batch.details;
       for (const entry of result.items || []) {
         const item = items[entry.index];
         if (!item || entry.status !== 'ready' || !entry.receipt) continue;
-        await submitDetails(entry.receipt, details);
+        if (entry.receipt.offline_waiting) {
+          // Kept on the device: Recent shows it waiting until the server's receipt replaces it.
+          Object.assign(item, { status:'waiting', offline_waiting:true, local_id:clean(entry.receipt.id), uploaded_at:entry.receipt.uploaded_at, reimbursement_request:entry.receipt.reimbursement_request });
+          continue;
+        }
+        if (carry) {
+          const answer = obj(entry.result);
+          if (answer.reimbursement_error) {
+            entry.receipt.reimbursement_error = clean(answer.reimbursement_error.message);
+            if (clean(details?.funding_source) === 'personal' && !entry.receipt.reimbursement_request?.status) entry.receipt.status = 'needs_review';
+          }
+        } else await submitDetails(entry.receipt, details);
         pending = pending.filter((other) => other !== item);
         receipts = [entry.receipt, ...receipts.filter((other) => other.id !== entry.receipt.id)];
         if (item.local_url) { URL.revokeObjectURL(item.local_url); objectUrls.delete(item.local_url); }
       }
       if (destroyed) return;
       render();
+      if (offlineAgain.length) { await runUpload(batch, offlineAgain, { carry:true }); return; }
       const failed = items.filter((item) => item.status === 'error').length;
       if (failed) Portal.ui?.showToast?.(t('crr_toast_failed_title', 'Some receipts didn’t upload'), t('crr_toast_failed_body', 'Tap a receipt marked Needs attention to try again.'), false);
     };
+
+    // ---- Receipts waiting on the device ----
+    const isReceiptChange = (entry) => entry?.contract === 'crew' && entry?.write === 'crew.receipt.upload';
+    const waitingFor = (entry) => pending.find((item) => (item.queue_id && item.queue_id === entry.id) || (item.offline_waiting && arr(entry.records).map(String).includes(clean(item.local_id))));
+    // Waiting from before this page (the photo stays with the queued upload, so these show the file's icon).
+    const loadWaiting = async () => {
+      const entries = await window.PlatformOffline?.pending?.().catch(() => null);
+      if (destroyed || !Array.isArray(entries)) return;
+      let added = false;
+      for (const entry of entries.filter(isReceiptChange)) {
+        const known = waitingFor(entry);
+        if (known) { known.queue_id = entry.id; continue; }
+        const failed = ['failed', 'parked', 'conflict'].includes(entry.state);
+        pending.push({ local_id:clean(arr(entry.records)[0]) || entry.id, queue_id:entry.id, offline_waiting:!failed, status:'waiting', file_name:clean(entry.label?.detail), uploaded_at:new Date(entry.createdAt || Date.now()).toISOString(), local_error:failed ? t('crr_status_attention', 'Needs attention') : '' });
+        added = true;
+      }
+      if (added) render();
+    };
+    const offlineEvents = [];
+    const onQueueChange = (type) => (entry) => {
+      if (destroyed || !isReceiptChange(entry)) return;
+      const item = waitingFor(entry);
+      if (!item) return;
+      const oldId = clean(item.local_id);
+      item.queue_id = entry.id;
+      if (type === 'synced') {
+        const receipt = obj(obj(entry.response).receipt);
+        pending = pending.filter((other) => other !== item);
+        if (item.local_url) { URL.revokeObjectURL(item.local_url); objectUrls.delete(item.local_url); }
+        if (receipt.id) { receipts = [receipt, ...receipts.filter((other) => other.id !== receipt.id)]; patchRow(oldId, receipt); }
+        else patchRow(oldId, null);
+      } else if (type === 'discarded') {
+        pending = pending.filter((other) => other !== item);
+        patchRow(oldId, null);
+      } else {
+        Object.assign(item, { offline_waiting:false, local_error:t('crr_status_attention', 'Needs attention') });
+        patchRow(oldId, item);
+      }
+    };
+    for (const type of ['synced', 'failed', 'conflict', 'discarded']) {
+      const stop = window.PlatformOffline?.on?.(type, onQueueChange(type));
+      if (typeof stop === 'function') offlineEvents.push(stop);
+    }
 
     const handleFiles = (filesValue) => {
       const files = Array.from(filesValue || []).filter(Boolean);
@@ -438,8 +541,8 @@
     };
 
     const retry = async (item) => {
-      if (item.status === 'reading') return;
-      await runUpload(item.batch, [item]);
+      if (item.status === 'reading' || !item.file) return;
+      await runUpload(item.batch, [item], { carry:offlineNow() });
     };
 
     // ---- Events ----
@@ -461,9 +564,11 @@
 
     void load();
     void loadProjects();
+    void loadWaiting();
     return {
       destroy(){
         destroyed = true;
+        offlineEvents.forEach((stop) => stop());
         closeSheet();
         root.removeEventListener('click', onClick);
         objectUrls.forEach((url) => URL.revokeObjectURL(url));

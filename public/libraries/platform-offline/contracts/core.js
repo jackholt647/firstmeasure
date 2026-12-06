@@ -13,7 +13,7 @@ FMOffline.contracts.add({
     '/v1/**/events/poll',
     '/v1/**/stream',
     '/v1/**/collab/**',
-    // Payments: checkout, saved cards and processor data are never kept on the device.
+    // Payments: checkout, saved cards and processor data are never kept on the device. The one exception is below.
     '/v1/payments/**',
     '/v1/platform-billing/**',
     // Session replay: recorder chunks and the administrators' viewer.
@@ -27,5 +27,12 @@ FMOffline.contracts.add({
     // Development tooling. (The config library's public reads, /v1/config-library/read/..., are saved: the app
     // reads its terminology and tab defaults from them at start.)
     '/v1/development/**'
+  ],
+  // The only exception to the payments deny (docs/architecture/offline.md, "Receipt photos"): a crew member's receipt
+  // upload may be queued with its photo, because the photo is taken where there is no signal and is lost if it
+  // cannot be kept. Only this POST: no payments read is saved, and no card, bank or processor data is kept. Which
+  // uploads are queued is the crew contract's `crew.receipt.upload`; every other upload here passes through.
+  allow: [
+    'POST /v1/payments/organizations/:org/receipts'
   ]
 });

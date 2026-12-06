@@ -46,6 +46,8 @@ export type ReceiptUploadInput = {
   associations?: JsonObject[];
   owner?: JsonObject;
   idempotencyKey?: string;
+  /** How it was paid, its project and note, sent with the file (the crew Receipts tab): see the upload route. */
+  reimbursement?: JsonObject | null;
 };
 
 function cleanText(value: unknown) {

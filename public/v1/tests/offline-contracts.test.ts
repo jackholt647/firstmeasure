@@ -46,7 +46,9 @@ const READ_ONLY_POST_ROUTES: Record<string, string> = {
   // platform/api.ts handlePortalAction: only the actions in PORTAL_READ_ACTIONS (checked below).
   "POST /v1/platform/portal-action": "platform/api.ts",
   // documents/api.ts resolve: bindings and widget data for display; nothing is saved.
-  "POST /v1/documents/organizations/:p/documents/:p/resolve": "documents/api.ts"
+  "POST /v1/documents/organizations/:p/documents/:p/resolve": "documents/api.ts",
+  // platform/publication/api.ts invoke: only a read action a `when` names (crew.js: payroll.timesheets.me, checked below).
+  "POST /v1/publication/organizations/:p/actions/invoke": "platform/publication/api.ts"
 };
 
 /**
@@ -181,12 +183,25 @@ test("a read made with POST only names a route that changes nothing", () => {
         const route = routeOf(pattern);
         if (route.method === "GET") continue;
         assert.ok(READ_ONLY_POST_ROUTES[route.key], `${contract.id}/${read.id}: ${pattern} is not on the list of POST routes checked to change nothing`);
-        if (route.key === "POST /v1/platform/portal-action") {
+        if (route.key === "POST /v1/platform/portal-action" || route.key === "POST /v1/publication/organizations/:p/actions/invoke") {
           assert.equal(typeof read.when, "function", `${contract.id}/${read.id}: a route that carries several actions needs when(ctx)`);
         }
       }
     }
   }
+});
+
+test("a published action kept as a read is one its module serves as a read", () => {
+  // payroll/publication.ts answers its read actions from readActions, which run no writer.
+  const source = readFileSync(path.resolve(here, "../payroll/publication.ts"), "utf8");
+  const readActions = source.slice(source.indexOf("const readActions"), source.indexOf("};", source.indexOf("const readActions")));
+  const invokeReads = loaded.raw.flatMap((contract) => (contract.reads || []).filter((read: Json) => each<string>(read.match).some((pattern) => routeOf(pattern).key === "POST /v1/publication/organizations/:p/actions/invoke")));
+  assert.deepEqual(invokeReads.map((read: Json) => read.id), ["crew.timesheets.me"]);
+  const body = (action: string, extra: Json = {}) => ({ body: { action, target: { scope: "organization", organizationId: "org_x" }, input: {}, ...extra } });
+  assert.equal(invokeReads[0].when(body("payroll.timesheets.me")), true);
+  assert.ok(readActions.includes("'payroll.timesheets.me':"), "payroll.timesheets.me is a read action");
+  for (const other of ["payroll.earnings.me", "payroll.timesheet.approve", "work.todos.transition"]) assert.equal(invokeReads[0].when(body(other)), false, other);
+  assert.equal(invokeReads[0].when(body("payroll.timesheets.me", { idempotencyKey: "k" })), false, "never a change sent with a key");
 });
 
 test("portal actions declared as reads are only the ones that read", async () => {
@@ -269,7 +284,8 @@ async function crewMember(boss: Awaited<ReturnType<typeof owner>>) {
 /** The engine with the real app as its network, and a switch that drops every request. */
 function device(me: Awaited<ReturnType<typeof owner>>) {
   const FM = loaded.FM;
-  const net = { down: false, sent: [] as string[] };
+  // `lose`: that many requests reach the server, which runs them, and then the answer never arrives.
+  const net = { down: false, sent: [] as string[], lose: 0 };
   const identity = { user: me.userId, org: me.orgId };
   FM.configure({
     identity: async () => identity,
@@ -285,6 +301,7 @@ function device(me: Awaited<ReturnType<typeof owner>>) {
       const payload = ["GET", "HEAD"].includes(request.method) ? undefined : Buffer.from(await request.arrayBuffer());
       net.sent.push(`${request.method} ${url.pathname}`);
       const response = await me.raw(request.method, url.pathname + url.search, payload && payload.length ? payload : undefined, headers);
+      if (net.lose > 0) { net.lose--; throw new TypeError("Failed to fetch"); }
       return new Response(response.statusCode === 204 ? null : response.body, { status: response.statusCode, headers: { "content-type": String(response.headers["content-type"] || "application/json") } });
     }
   });
@@ -835,20 +852,30 @@ test("crew: time clock taps without a connection answer as the route would, arri
   const realOut = await real("POST", `${crew}/time-clock/actions`, { action: "clock_out" });
   assert.equal(realOut.status, 200, JSON.stringify(realOut.json));
   const today = loaded.FM.crew.localDate(Date.now(), 0);
-  for (const target of ["/v1/platform/me", `${crew}/time-clock`, `${crew}/dashboard?date=${today}`]) assert.equal((await d.ask("GET", target)).status, 200, target);
 
-  // ---- start-up downloads Today for today and tomorrow, the clock, the to-dos and the schedule, for someone who uses the crew app ----
+  // ---- start-up on a device where no page has read anything yet (it runs as the first page says who it is):
+  //      Today for today and tomorrow, the clock, the to-dos, the schedule and My timesheets ----
   d.net.sent.length = 0;
   await d.FM.startup.run(d.identity, { force: true });
   const tomorrow = loaded.FM.crew.localDate(Date.now(), 1);
-  for (const target of [`GET ${crew}/time-clock`, `GET ${crew}/todos`, `GET ${crew}/dashboard`, `GET ${crew}/projects`]) assert.ok(d.net.sent.includes(target), `${target} is downloaded ahead`);
+  for (const target of [`GET ${crew}/time-clock`, `GET ${crew}/todos`, `GET ${crew}/dashboard`, `GET ${crew}/projects`, `POST /v1/publication/organizations/${me.orgId}/actions/invoke`]) assert.ok(d.net.sent.includes(target), `${target} is downloaded ahead`);
   assert.ok((await d.FM.reads.find(d.identity, `GET /v1/workforce/organizations/:org/crew/me/dashboard`, Infinity)).some((found: Json) => found.query.date === tomorrow), "tomorrow's Today is on the device");
+  for (const target of ["/v1/platform/me", `${crew}/time-clock`, `${crew}/dashboard?date=${today}`]) assert.equal((await d.ask("GET", target)).status, 200, target);
 
   // ---- no connection: a whole shift, each tap stamped on the device ----
   await pause(30);
   const start = Date.now() - 20;
   d.net.down = true;
   d.net.sent.length = 0;
+  // My timesheets is on the device (its published read, as the page asks it); other payroll reads are not kept.
+  const invoke = `/v1/publication/organizations/${me.orgId}/actions/invoke`;
+  const mine = (await loaded.FM.crew.timesheetReads(me.orgId, Date.now()))[0].body;
+  const shiftsOffline = await d.ask("POST", invoke, mine);
+  assert.equal(shiftsOffline.status, 200, JSON.stringify(shiftsOffline.data));
+  const shiftsOnline = await real("POST", invoke, mine);
+  assert.deepEqual(shiftsOffline.data.value.timesheets.map((row: Json) => row.id), shiftsOnline.json.value.timesheets.map((row: Json) => row.id), "the shifts as the server lists them, without a connection");
+  const earningsOffline = await d.ask("POST", invoke, { action: "payroll.earnings.me", target: mine.target, input: {} });
+  assert.equal(earningsOffline.status, 503, "earnings are never kept on a device");
   const clockedIn = await d.ask("POST", `${crew}/time-clock/actions`, tap("clock_in", start));
   assert.ok(clockedIn.queued, "clocking in is queued");
   assert.deepEqual(keyDifference(clockedIn.data, realIn.json), NONE, "the clock-in as the route answers it");
@@ -902,6 +929,103 @@ test("crew: time clock taps without a connection answer as the route would, arri
   const refused = (await d.FM.queue.list(d.identity))[0];
   assert.equal(refused.error.label.key, "fail_crew_clock_active");
   assert.equal((await real("GET", `${crew}/time-clock`)).json.time_clock.active, true, "the held clock-out did not end the other shift");
+});
+
+test("crew: a receipt photo waits on the device with its details, is uploaded and read once, and nothing else of payments is kept", async () => {
+  const me = await owner();
+  const { enableExpandedPlatformFixture } = await import("./helpers/platform-fixture.js");
+  await enableExpandedPlatformFixture(me.orgId, { "apps.crew": true, "platform.money": true, "crew.receipts": true, "crew.reimbursements": true });
+  const d = device(me);
+  const receipts = `/v1/payments/organizations/${me.orgId}/receipts`;
+  const real = async (method: string, target: string, payload?: unknown) => { const response = await me.raw(method, target, payload); return { status: response.statusCode, json: response.json() as Json }; };
+  const mine = async () => ((await real("GET", `${receipts}?association_kind=organization_user&association_id=${me.userId}`)).json.receipts || []) as Json[];
+  /** The form the crew Receipts tab sends (payments-api.js receiptForm). */
+  const crewForm = (name: string, fields: Record<string, unknown> = {}) => {
+    const body = new FormData();
+    body.append("file", new File([`not-really-a-jpeg ${name}`], name, { type: "image/jpeg" }));
+    body.append("owner", JSON.stringify({ kind: "organization_user", id: me.userId }));
+    body.append("associations", JSON.stringify([{ kind: "organization_user", id: me.userId }]));
+    for (const [key, value] of Object.entries(fields)) body.append(key, typeof value === "string" ? value : JSON.stringify(value));
+    if (!("metadata" in fields)) body.append("metadata", JSON.stringify({ source: "crew_receipts_app" }));
+    return body;
+  };
+  const askForm = async (body: FormData, headers: Record<string, string> = {}) => {
+    const waits: Promise<unknown>[] = [];
+    const plan = d.FM.api.plan(new Request(ORIGIN + receipts, { method: "POST", body, headers }), d.identity, { waitUntil: (promise: Promise<unknown>) => waits.push(promise) });
+    assert.ok(plan, "the receipt upload is answered by the worker");
+    const response: Response = await plan();
+    const data = await response.json().catch(() => null);
+    while (waits.length) await waits.shift();
+    return { status: response.status, queued: response.headers.get("x-fm-offline-queued"), data: data as Json };
+  };
+  const card = { funding_source: "company_card", project_id: "", note: "Shingles and nails" };
+
+  // ---- the exception is this one write: no payments read, no other payments write ----
+  const { denied } = d.FM.contracts;
+  assert.equal(denied("POST", receipts), false, "the receipt upload may be queued");
+  for (const [method, target] of [["GET", receipts], ["GET", `${receipts}/receipt_x`], ["GET", `${receipts}/receipt_x/file`], ["POST", `${receipts}/receipt_x/reimbursement-request`], ["PATCH", `${receipts}/receipt_x`], ["DELETE", `${receipts}/receipt_x`], ["POST", `/v1/payments/organizations/${me.orgId}/projects/p/receipts`], ["GET", `/v1/payments/organizations/${me.orgId}/reimbursements`], ["POST", `/v1/payments/organizations/${me.orgId}/checkout`]]) {
+    assert.equal(denied(method, target), true, `${method} ${target} stays denied`);
+  }
+  const allowed = loaded.raw.flatMap((contract) => each(contract.allow as string | string[]).map((pattern) => `${contract.id}: ${pattern}`));
+  assert.deepEqual(allowed, ["core: POST /v1/payments/organizations/:org/receipts"], "the receipt upload is the only exception to a deny");
+  assert.throws(() => d.FM.contracts.add({ id: "too-wide", allow: ["/v1/payments/**"] }), /one method and one route/);
+
+  // ---- with a connection: sent at once, read, and its details become its reimbursement request ----
+  const online = await askForm(crewForm("Online.jpg", { reimbursement: card }));
+  assert.deepEqual([online.status, online.queued], [201, null], JSON.stringify(online.data));
+  assert.equal(online.data.receipt.reimbursement_request.funding_source, "company_card", JSON.stringify(online.data.reimbursement_error));
+  assert.equal(online.data.receipt.reimbursement_request.note, "Shingles and nails");
+  assert.notEqual(online.data.receipt.status, "processing", "it was read when it landed");
+
+  // ---- without a connection ----
+  d.net.down = true;
+  d.net.sent.length = 0;
+  const before = (await mine()).length;
+  const offline = await askForm(crewForm("Supply run.jpg", { reimbursement: card }));
+  assert.equal(offline.status, 200);
+  assert.ok(offline.queued, "the receipt waits on the device");
+  const waiting = offline.data.receipt as Json;
+  assert.deepEqual([waiting.offline_waiting, waiting.id, waiting.file.file_name, waiting.reimbursement_request.funding_source], [true, loaded.FM.crew.waitingReceiptId({ id: offline.queued }), "Supply run.jpg", "company_card"]);
+  const [entry] = await d.FM.queue.list(d.identity);
+  assert.deepEqual([entry.contract, entry.write, entry.kind, entry.scope, entry.label.key, entry.label.detail, [...entry.records]], ["crew", "crew.receipt.upload", "upload", `receipt:${entry.id}`, "sync_crew_receipt", "Supply run.jpg", [waiting.id]]);
+  // Only a crew receipt with its details from the person's own tab waits; anything else fails as before.
+  assert.equal((await askForm(crewForm("No details.jpg"))).data.error, "offline_unavailable", "an upload without its details is not kept");
+  assert.equal((await askForm(crewForm("Office.jpg", { reimbursement: card, metadata: { source: "financials" } }))).data.error, "offline_unavailable", "an office upload is not kept");
+  const forSomeoneElse = crewForm("Theirs.jpg", { reimbursement: card });
+  forSomeoneElse.set("owner", JSON.stringify({ kind: "organization_user", id: "user_someone_else" }));
+  assert.equal((await askForm(forSomeoneElse)).data.error, "offline_unavailable", "someone else's receipt is not kept");
+  assert.equal(d.FM.api.plan(new Request(`${ORIGIN}${receipts}?association_kind=organization_user&association_id=${me.userId}`), d.identity, {}), null, "the receipts list is never answered from the device");
+  assert.deepEqual(await d.entries(), ["waiting crew/crew.receipt.upload"]);
+  assert.deepEqual(d.net.sent, [], "nothing reached the server");
+
+  // ---- the connection returns, the server makes the receipt and the answer is lost; sent again, it is one ----
+  d.net.down = false;
+  d.net.lose = 1;
+  await d.FM.replay.run({ force: true });
+  assert.deepEqual(await d.entries(), ["waiting crew/crew.receipt.upload"], "no answer: it waits");
+  assert.equal((await mine()).length, before + 1, "the server made it");
+  await d.FM.replay.run({ force: true });
+  assert.deepEqual(await d.entries(), [], "sent");
+  assert.equal((d.net.sent as string[]).filter((line) => line === `POST ${receipts}`).length, 2, "the first answer was lost, so it went twice");
+  const made = (await mine()).filter((receipt) => receipt.file?.file_name === "Supply run.jpg");
+  assert.equal(made.length, 1, "one receipt for the two sends");
+  assert.notEqual(made[0]!.status, "processing", "read when it landed");
+  assert.deepEqual([made[0]!.reimbursement_request.funding_source, made[0]!.reimbursement_request.note, made[0]!.reimbursement_request.attempt], ["company_card", "Shingles and nails", 1], "its details, asked once");
+
+  // ---- the route itself: the same key again is the same receipt, and its details are not asked twice ----
+  const direct = async (name: string, key: string, details: Json) => {
+    const request = new Request(ORIGIN + receipts, { method: "POST", body: crewForm(name, { reimbursement: details }) });
+    const response = await me.raw("POST", receipts, Buffer.from(await request.arrayBuffer()), { "content-type": String(request.headers.get("content-type")), "idempotency-key": key });
+    return { status: response.statusCode, json: response.json() as Json };
+  };
+  const once = await direct("Twice.jpg", "crew-test-twice-0", card);
+  const twice = await direct("Twice.jpg", "crew-test-twice-0", card);
+  assert.deepEqual([once.status, twice.status, twice.json.created, twice.json.receipt.id], [201, 200, false, once.json.receipt.id]);
+  assert.equal(((await mine()).find((receipt) => receipt.id === once.json.receipt.id) as Json).reimbursement_request.attempt, 1);
+  // Own money whose total could not be read: the receipt stays, the answer says why, the office settles it.
+  const unread = await direct("Unread.jpg", "crew-test-unread-0", { funding_source: "personal", project_id: "", note: "" });
+  assert.equal(unread.status, 201, JSON.stringify(unread.json));
+  assert.equal(unread.json.reimbursement_error.code, "reimbursement_amount_required");
 });
 
 test("crew: the server records a waiting tap at the device's time only within what can be true", async () => {
@@ -985,7 +1109,8 @@ test("messages: a kept project and a start download what the apps read, and it a
   assert.ok(pin && pin.reads > 0, "the project is kept");
   const started = await d.FM.startup.run(d.identity, { force: true });
   assert.ok(started.reads >= 4, JSON.stringify(started));
-  assert.deepEqual(d.net.sent.filter((line) => !line.startsWith("GET ") && !/\/(data\/read|data\/list|widgets\/resolve|requirements|resolve|portal-action)$/.test(line)), [], "downloading ahead only reads");
+  // actions/invoke: the one published action downloaded ahead is a read declared in crew.js (payroll.timesheets.me).
+  assert.deepEqual(d.net.sent.filter((line) => !line.startsWith("GET ") && !/\/(data\/read|data\/list|widgets\/resolve|requirements|resolve|portal-action|actions\/invoke)$/.test(line)), [], "downloading ahead only reads");
   assert.deepEqual(d.net.sent.filter((line) => /\/payments\/|\/artifacts|\/media\/[^/]+\/file/.test(line)), [], "no payments data, recording or attachment is downloaded ahead");
 
   // ---- no connection ----

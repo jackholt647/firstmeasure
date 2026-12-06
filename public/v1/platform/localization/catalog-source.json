@@ -1761,6 +1761,9 @@
     "crr_try_again": "Try again",
     "crr_upload_failed": "Upload failed · tap to retry",
     "crr_upload_failed_short": "Upload failed",
+    "crr_status_waiting_upload": "Waiting to upload",
+    "crr_waiting_meta": "Saved on this phone · uploads when you’re back online",
+    "crr_waiting_failed": "Not uploaded · tap to see why",
     "crr_yesterday": "Yesterday",
     "m_b0bb1e74e2a6d3": "Review",
     "m_3b067069408773": {
@@ -24406,6 +24409,8 @@
     "fail_crew_break_active": "Not recorded: a break was already running when this was sent.",
     "fail_crew_break_not_active": "Not recorded: no break was running when this was sent.",
     "fail_crew_clock_forbidden": "Not recorded: the time clock is no longer on for you. Ask your office to add this time.",
+    "sync_crew_receipt": "Receipt photo",
+    "fail_crew_receipt_forbidden": "Not uploaded: receipts are no longer on for you. Ask your office.",
     "fail_crew_todo_gone": "Not saved: this to-do was removed or is no longer assigned to you.",
     "sync_photo_new": "Photo",
     "sync_video_new": "Video",
