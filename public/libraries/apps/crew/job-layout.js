@@ -142,6 +142,7 @@ button.cjl-todo-text{cursor:pointer}
 .cjl-visit{border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;overflow:hidden;background:var(--fm-surface,#fff)}
 .cjl-widget fm-platform-widget{display:block;min-height:140px}
 .cjl-state{display:grid;place-items:center;min-height:50vh;color:var(--fm-text-3,#667085);text-align:center;padding:24px}
+.cjl-state.cjl-state-inline{min-height:0;padding:28px 0}
 `;
     document.head.appendChild(style);
   }
@@ -177,7 +178,7 @@ button.cjl-todo-text{cursor:pointer}
     function applyHeaderIdentity(){
       if (!active || destroyed) return;
       const name = customerName();
-      if (name || address()) context.setHeaderIdentity?.({ ownerTab: clean(context.activeTab || 'crew_overview'), title: name || shortAddress(address()), subtitle: name ? shortAddress(address()) : cityLine(address()) });
+      if (name || address()) context.setHeaderIdentity?.({ ownerTab: clean(context.activeTab || 'crew_overview'), title: name || shortAddress(address()), subtitle: name ? '' : cityLine(address()) });
     }
 
     function openTab(tab){
@@ -192,12 +193,40 @@ button.cjl-todo-text{cursor:pointer}
     const tileStages = (tile) => arr(tile.stages).length ? arr(tile.stages) : arr(obj(layoutAnswer?.tile_stages)[tile.tile]);
     const shows = (tile) => { const stages = tileStages(tile); return !stages.length || stages.includes(stage()); };
 
+    /** A visit has a time of day only when it was scheduled at one (the server's rule); an all-day visit is a date. */
+    const specificTime = (ev) => ev.all_day === false || clean(ev.schedule_granularity).toLowerCase() === 'time';
+    const localDay = (value) => { const date = new Date(clean(value)); return Number.isFinite(date.getTime()) ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` : ''; };
+    /** The visit's first and last calendar day, YYYY-MM-DD in this device's zone. An all-day visit keeps its stored dates. */
+    function visitDays(){
+      const ev = event();
+      const startDate = clean(ev.start_date).slice(0, 10);
+      if (startDate) return [startDate, clean(ev.end_date).slice(0, 10) || startDate];
+      const start = clean(ev.start_at);
+      if (!start) return ['', ''];
+      if (!specificTime(ev)) { const day = start.slice(0, 10); const end = clean(ev.end_at).slice(0, 10); return [day, end && end >= day ? end : day]; }
+      const end = clean(ev.end_at) ? localDay(new Date(Date.parse(ev.end_at) - 1).toISOString()) : '';
+      return [localDay(start), end && end >= localDay(start) ? end : localDay(start)];
+    }
+    /** "I've arrived" belongs to the visit's day (or a visit already under way), not to a job two days out. */
+    function onVisitDay(){
+      if (['en_route', 'on_site'].includes(stage())) return true;
+      const [startDay, endDay] = visitDays();
+      if (!startDay) return true;
+      const today = localDay(new Date().toISOString());
+      return startDay <= today && today <= endDay;
+    }
+    const dayLabel = (day) => day === localDay(new Date().toISOString()) ? T('cjl_today', 'Today') : dayText(`${day}T12:00:00`);
     const when = () => {
       const ev = event();
-      const start = clean(ev.arrival_window_start_at || ev.start_at);
-      const end = clean(ev.arrival_window_end_at || ev.end_at);
-      if (!start) return first(ev.start_date && dayText(`${ev.start_date}T12:00:00`), '');
-      return `${isToday(start) ? T('cjl_today', 'Today') : dayText(start)} · ${timeText(start)}${end && end !== start ? `–${timeText(end)}` : ''}`;
+      const windowStart = clean(ev.arrival_window_start_at);
+      const windowEnd = clean(ev.arrival_window_end_at);
+      const range = (start, end) => `${timeText(start)}${end && end !== start ? `–${timeText(end)}` : ''}`;
+      if (windowStart) return `${dayLabel(localDay(windowStart))} · ${range(windowStart, windowEnd)}`;
+      const [startDay, endDay] = visitDays();
+      if (!startDay) return '';
+      if (specificTime(ev) && clean(ev.start_at)) return `${dayLabel(startDay)} · ${range(clean(ev.start_at), clean(ev.end_at))}`;
+      const days = endDay && endDay !== startDay ? `${dayLabel(startDay)}–${dayLabel(endDay)}` : dayLabel(startDay);
+      return `${days} · ${T('cjl_all_day', 'All day')}`;
     };
     /** Where and who: the street (opens the phone's maps app) and the customer's phone (call through FirstMate, or text). The name is in the window's title. */
     function headerTile(){
@@ -239,7 +268,7 @@ button.cjl-todo-text{cursor:pointer}
           const timer = myTimer();
           if (clean(timer.arrived_at) && !clean(timer.left_at)) return `<div class="cjl-act" role="timer" aria-live="off"><i class="fa-solid fa-stopwatch"></i><b data-cjl-elapsed="${esc(timer.arrived_at)}">${esc(duration(Date.now() - Date.parse(timer.arrived_at)))}</b></div>`;
           const arrive = arriveStep();
-          if (arrive && !arrive.completed && !arrivedAt() && !visitShown) return `<button type="button" class="cjl-act primary" data-cjl-step="${esc(arrive.id)}" data-cjl-arrive><i class="fa-solid fa-location-crosshairs"></i>${H('cjl_arrived_button', "I've arrived")}</button>`;
+          if (arrive && !arrive.completed && !arrivedAt() && !visitShown && onVisitDay()) return `<button type="button" class="cjl-act primary" data-cjl-step="${esc(arrive.id)}" data-cjl-arrive><i class="fa-solid fa-location-crosshairs"></i>${H('cjl_arrived_button', "I've arrived")}</button>`;
           return '';
         }
         if (kind === 'complete' && visit?.configured && current === 'on_site' && !visitShown) {
@@ -528,9 +557,25 @@ button.cjl-todo-text{cursor:pointer}
       });
     }
 
+    /** The street and phone from the project the window already has, while the layout and the visit load. */
+    function drawEarlyHeader(){
+      if (shell.querySelector('.cjl-grid')) return;
+      const head = headerTile();
+      if (!head) return;
+      shell.innerHTML = `<div class="cjl-grid"><div class="cjl-tile w2" data-cjl-early>${head}</div></div><div class="cjl-state cjl-state-inline"><div class="fm-visit-spinner"></div></div>`;
+      applyHeaderIdentity();
+    }
+    /** Starts the data the layout's tiles need as soon as the layout is known, without waiting for the visit. */
+    function prefetchFacts(){
+      for (const tile of arr(layoutAnswer?.layout?.tiles)) { const need = NEEDS[tile.tile]; if (need && shows(tile)) void loadFact(need); }
+    }
+
     async function load(){
       try {
-        await Promise.all([loadLayout(), loadVisit()]);
+        drawEarlyHeader();
+        // To-dos come first on every job: ask for them alongside the layout rather than after it.
+        if (facts.todos === null) void loadFact('todos');
+        await Promise.all([loadLayout().then(prefetchFacts), loadVisit()]);
         if (destroyed) return;
         if (!arr(layoutAnswer?.layout?.tiles).length) throw new Error('empty layout');
         frame();

@@ -117,11 +117,9 @@ export async function crewJobKeys(orgId: string, branchId: string, projectId: st
   ]);
   const planIds = projectId ? (await listPlanRecords(orgId, { project_id: projectId }).catch(() => [])).map((plan) => text(asObject(plan).template_id)).reverse() : [];
   const candidates = [...new Set([text(event.scope_template_id || event.scope_id), ...planIds].filter(Boolean))];
-  const templates: JsonObject[] = [];
-  for (const id of candidates) {
-    try { templates.push(await readScopeTemplate(orgId, branchId || "default", id) as unknown as JsonObject); }
-    catch { /* a deleted board keeps no layout */ }
-  }
+  // A deleted board keeps no layout. Read together: this sits on the job view's first paint.
+  const templates = (await Promise.all(candidates.map((id) => readScopeTemplate(orgId, branchId || "default", id).then((template) => template as unknown as JsonObject, () => null))))
+    .filter((template): template is JsonObject => !!template);
   const eventBoard = text(event.scope_template_id || event.scope_id);
   const rank = (template: JsonObject) => text(template.id) === eventBoard ? 0 : isSalesTemplate(template.definition) ? 2 : 1;
   const ordered = templates.map((template, index) => ({ template, index })).sort((a, b) => rank(a.template) - rank(b.template) || a.index - b.index).map((entry) => entry.template);
@@ -132,7 +130,9 @@ export async function crewJobKeys(orgId: string, branchId: string, projectId: st
 
 /** The layout a person sees on a job, with where it came from and the keys it was looked up by. */
 export async function crewJobLayoutFor(orgId: string, userId: string, keys: string[]) {
-  const [person, organization] = await Promise.all([personCrewJobLayouts(orgId, userId), organizationCrewJobLayouts(orgId)]);
+  const stored = await storedLayouts(orgId);
+  const organization = validLayouts(asObject(stored.layouts));
+  const person = userId ? validLayouts(asObject(asObject(stored.people)[userId])) : {};
   return { ...resolveCrewJobLayout(keys, { person, organization, platform: platformCrewJobLayout }), keys: [...new Set([...keys, CREW_JOB_DEFAULT_KEY])] };
 }
 

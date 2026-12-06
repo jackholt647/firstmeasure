@@ -1755,6 +1755,11 @@ async function jobArrival(orgId: string, actor: CrewActor, projectId: string, pr
   const arrivedAt = cleanText(asObject(asObject(visit.timers)[actor.ctx.userId]).arrived_at) || cleanText(visit.arrived_at);
   const base = { window_start_at: windowStart, window_end_at: windowEnd, ...(arrivedAt ? { arrived_at: arrivedAt } : {}) };
   if (arrivedAt || cleanText(visit.completed_at)) return base;
+  // An ETA is for today's visits; a job days out has only its window, and none of the reads below.
+  const timezone = await resolveOrganizationTimezone(orgId, "default");
+  const today = localDateKey(new Date(nowMs).toISOString(), timezone) || todayDate();
+  const days = eventDateRange(eventsOnLocalDays([event], timezone)[0] || event);
+  if (!days.start || days.start > today || (days.end || days.start) < today) return base;
   const schedulingModule = await readBranchModule(orgId, "default", "scheduling").catch(() => null);
   const config = travelConfigFromScheduling(asObject(asObject(schedulingModule).data));
   const cache = addProjectTravelTimes(new Map<string, number>(), project);
@@ -1767,8 +1772,7 @@ async function jobArrival(orgId: string, actor: CrewActor, projectId: string, pr
     if (latest) origin = { stop: { address: "", lat: latest.lat, lng: latest.lng }, source: "live", leaves_ms: nowMs, located_at: new Date(latest.t).toISOString() };
   }
   if (!origin) {
-    const { entries, timezone } = await assignedProjectsOnLocalDays(orgId, actor);
-    const today = localDateKey(new Date(nowMs).toISOString(), timezone) || todayDate();
+    const { entries } = await assignedProjectsOnLocalDays(orgId, actor);
     const stops = entries.map(({ project: other, events }) => {
       addProjectTravelTimes(cache, other);
       const stopEvent = bestEventForDate(events, today);
@@ -2015,9 +2019,8 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const eventId = cleanText(requestQuery(request).event_id);
     const event = asObject(assigned.events.find((entry) => cleanText(asObject(entry).id) === eventId) || bestEventForDate(assigned.events, todayDate(), true) || assigned.events[0]);
     const branchId = cleanText(asObject(assigned.project).branch_id || "default") || "default";
-    const keys = await crewJobKeys(orgId, branchId, projectId, event);
     const [resolved, arrival] = await Promise.all([
-      crewJobLayoutFor(orgId, cleanText(actor.ctx.userId), keys),
+      crewJobKeys(orgId, branchId, projectId, event).then((keys) => crewJobLayoutFor(orgId, cleanText(actor.ctx.userId), keys)),
       jobArrival(orgId, actor, projectId, assigned.project, event).catch(() => null)
     ]);
     return {
