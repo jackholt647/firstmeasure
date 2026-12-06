@@ -141,6 +141,9 @@
     if (options.upload_location) fd.append('upload_location', JSON.stringify(options.upload_location));
     if (options.associations) fd.append('associations', JSON.stringify(options.associations));
     if (options.owner) fd.append('owner', JSON.stringify(options.owner));
+    // How it was paid, its project and note, sent with the file: the server makes the reimbursement request once the
+    // receipt is read (the crew Receipts tab, also when the upload waits on the device offline).
+    if (options.reimbursement) fd.append('reimbursement', JSON.stringify(options.reimbursement));
     fd.append('metadata', JSON.stringify(options.metadata || {}));
     return fd;
   }
@@ -194,6 +197,8 @@
           item.status = 'ready';
         } catch (error) {
           item.error = cleanText(error?.message || error) || 'Upload failed.';
+          // No connection (and the device did not keep it): the caller may send it again in a form the device keeps.
+          item.offline = !!error?.offline || cleanText(error?.data?.error) === 'offline_unavailable';
           item.status = 'error';
         }
         notify(item);
