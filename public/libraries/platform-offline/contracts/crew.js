@@ -3,11 +3,13 @@
  * The crew app offline (docs/architecture/offline.md, "Crew app"): what an assignee needs in the field without a
  * connection, after the app was opened once online on the device.
  *
- * Reads, downloaded ahead (`startup`, only for a person who has used the crew app on this device):
+ * Reads, downloaded ahead (`startup`, for a person today's Today answers for; nothing more for anyone else):
  *   - Today for today and tomorrow (`/crew/me/dashboard?date=`), the time clock and their to-dos;
  *   - the schedule's list of assigned work (`/crew/me/projects?limit=1000`, what Scheduling's crew mode asks);
  *   - for each project with assigned work from yesterday to a week ahead (at most PROJECTS_AHEAD): the project,
- *     its visit (with the event the tile names), materials, to-dos and checklists, as the crew tabs ask for them.
+ *     its visit (with the event the tile names), materials, to-dos and checklists, as the crew tabs ask for them;
+ *     the nearest WINDOWS_AHEAD and today's and tomorrow's also what their project window reads when it opens;
+ *   - My timesheets' shifts (the published `payroll.timesheets.me` read, hours and approvals only, no pay).
  *   A kept project (`prefetch`) adds the same crew reads.
  *
  * Queued here:
@@ -32,6 +34,9 @@
   const PROJECT = WORKFORCE + '/crew/projects/:project';
   const ACTIONS = ['clock_in', 'break_start', 'break_end', 'clock_out'];
   const PROJECTS_AHEAD = 25;
+  // The nearest of them also get what the project window reads when it opens (projects.js), so the job opens
+  // without a connection. Kept small: start-up runs every ten minutes for every crew member.
+  const WINDOWS_AHEAD = 5;
   const DAY = 24 * 3600 * 1000;
 
   const enc = encodeURIComponent;
@@ -87,11 +92,14 @@
     return rows.sort((a, b) => (a.nearest < b.nearest ? -1 : a.nearest > b.nearest ? 1 : 0)).slice(0, PROJECTS_AHEAD).map((row) => row.id);
   }
 
-  /** Today's tiles: every project the person works that day, with the event the visit tab opens. */
+  /** What the project window reads when it opens (projects.js); [] where that contract is not loaded. */
+  const windowReads = (org, project) => (typeof FMOffline.projectWindowReads === 'function' ? FMOffline.projectWindowReads(org, project) : []);
+
+  /** Today's tiles: every project the person works that day, with the event the visit tab opens, and its window. */
   function dashboardReads(org) {
     return (json) => list(obj(json).projects).flatMap((tile) => {
       const id = text(tile && (tile.project_id || tile.id));
-      return id ? projectReads(org, id, text(obj(tile.event).id || obj(tile.schedule).event_id)) : [];
+      return id ? [...projectReads(org, id, text(obj(tile.event).id || obj(tile.schedule).event_id)), ...windowReads(org, id)] : [];
     });
   }
 
@@ -274,25 +282,64 @@
       };
   }
 
+  /** The Monday `weeks` weeks before the week of `ms`, on the device's calendar (crew/app.js mondayKey). */
+  const mondayBefore = (ms, weeks) => {
+    const date = new Date(ms);
+    date.setDate(date.getDate() - ((date.getDay() + 6) % 7) - 7 * weeks);
+    return localDate(date.getTime(), 0);
+  };
+  const TIMESHEETS_ME = 'payroll.timesheets.me';
+  const invokePath = (org) => '/v1/publication/organizations/' + enc(org) + '/actions/invoke';
+  /**
+   * My timesheets' two reads (crew/app.js mountCrewTimesheets, through payroll-api.js's published request): the
+   * shifts of the last three weeks and this one, and the newest shift before them. Same bodies, so the same keys.
+   */
+  function timesheetReads(org, now) {
+    const target = { scope: 'organization', organizationId: org };
+    const from = mondayBefore(now, 3);
+    const dayBefore = (() => { const parts = from.split('-').map(Number); return localDate(new Date(parts[0], parts[1] - 1, parts[2]).getTime(), -1); })();
+    return [
+      { url: invokePath(org), body: { action: TIMESHEETS_ME, target, input: { from, through: localDate(now, 0), limit: 500 } } },
+      { url: invokePath(org), body: { action: TIMESHEETS_ME, target, input: { through: dayBefore, limit: 1 } } }
+    ];
+  }
+
+  /**
+   * Everything else follows from today's Today (`each`): a person the crew app does not answer for downloads nothing
+   * more. Asked at start-up, before any page of this device has read anything, so it cannot wait for a saved read.
+   */
+  function crewDay(org, now) {
+    return [
+      base(org) + '/crew/me/time-clock',
+      base(org) + '/crew/me/todos',
+      // Tomorrow, for an early start without a connection, with each tile's project.
+      { url: base(org) + '/crew/me/dashboard?date=' + localDate(now, 1), each: (json) => dashboardReads(org)(json) },
+      // The schedule's list (Scheduling's crew mode asks exactly this), with the projects of the week ahead.
+      { url: base(org) + '/crew/me/projects?limit=1000', each: (json) => projectsAhead(json, now).flatMap((project, index) => [...projectReads(org, project, ''), ...(index < WINDOWS_AHEAD ? windowReads(org, project) : [])]) },
+      ...timesheetReads(org, now)
+    ];
+  }
+
   FMOffline.contracts.add({
     id: 'crew',
     startup: [
-      async (ctx) => (await usesCrew(ctx) ? [
-        base(ctx.org) + '/crew/me/time-clock',
-        base(ctx.org) + '/crew/me/todos'
-      ] : []),
-      // Today, and tomorrow for an early start without a connection; each tile's project with it.
       {
-        url: async (ctx) => (await usesCrew(ctx) ? [0, 1].map((days) => base(ctx.org) + '/crew/me/dashboard?date=' + localDate(ctx.now || Date.now(), days)) : []),
-        each: (json, ctx) => dashboardReads(ctx.org)(json)
-      },
-      {
-        url: async (ctx) => (await usesCrew(ctx) ? [base(ctx.org) + '/crew/me/projects?limit=1000'] : []),
-        each: (json, ctx) => projectsAhead(json, ctx.now || Date.now()).flatMap((project) => projectReads(ctx.org, project, ''))
+        url: (ctx) => [base(ctx.org) + '/crew/me/dashboard?date=' + localDate(ctx.now || Date.now(), 0)],
+        each: (json, ctx) => [...dashboardReads(ctx.org)(json), ...crewDay(ctx.org, ctx.now || Date.now())]
       }
     ],
     prefetch: [
       async (ctx) => (await usesCrew(ctx) ? projectReads(ctx.org, ctx.project, '') : [])
+    ],
+    reads: [
+      {
+        // My timesheets reads the person's own shifts through a published read (payroll.timesheets.me): hours,
+        // breaks and approvals, no pay. Only this action is kept; every other payroll action stays online-only.
+        id: 'crew.timesheets.me',
+        match: 'POST /v1/publication/organizations/:org/actions/invoke',
+        when: (ctx) => isObject(ctx.body) && text(ctx.body.action) === TIMESHEETS_ME && !text(ctx.body.idempotencyKey),
+        key: (ctx) => ({ action: TIMESHEETS_ME, input: obj(ctx.body.input) })
+      }
     ],
     writes: [
       clockWrite('crew.clock.in', 'create', (action) => action === 'clock_in'),
@@ -303,5 +350,5 @@
   });
 
   // For tests: the pure parts.
-  FMOffline.crew = { projectsAhead, projectReads, clockAnswer, localDate };
+  FMOffline.crew = { projectsAhead, projectReads, clockAnswer, localDate, timesheetReads };
 })();

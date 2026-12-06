@@ -138,7 +138,16 @@
     }else if(p[0]==='exports'){action='payroll.exports.catalog';input={};wrap=value=>({ok:true,exports:value});}
     else if(p[0]==='artifacts'){action=method==='POST'?'payroll.artifact.generate':'payroll.artifacts.list';if(method==='GET')input=query;wrap=value=>({ok:true,[method==='POST'?'artifact':'artifacts']:value});}
     if(!action)throw Error('This payroll operation is unavailable.');
-    const result=await root.PlatformAPI.publication.invoke(orgId,action,target,input,{...(method!=='GET'?{idempotencyKey:'payroll-'+root.crypto.randomUUID()}:{})});
+    let result;
+    try{result=await root.PlatformAPI.publication.invoke(orgId,action,target,input,{...(method!=='GET'?{idempotencyKey:'payroll-'+root.crypto.randomUUID()}:{})});}
+    catch(failure){
+      // A read the device does not have, without a connection: say so as a read, not as a change that was lost.
+      const refused=failure?.status===503&&failure?.data?.error==='offline_unavailable';
+      if(method!=='GET'||!(refused||failure instanceof TypeError))throw failure;
+      const error=new Error(root.PlatformLanguage?.text?.('shared','offline_not_on_device','This is not saved on this device. Connect to the internet to see it.')??'This is not saved on this device. Connect to the internet to see it.');
+      error.offline=true;error.status=503;error.data=failure?.data||{error:'offline_unavailable'};error.cause=failure;
+      throw error;
+    }
     if(result.receipt&&result.receipt.status!=='succeeded')throw Error(result.message||'The payroll operation did not complete.');
     if(method!=='GET')root.dispatchEvent(new Event('fm:payroll:updated'));
     return wrap(result.value);
