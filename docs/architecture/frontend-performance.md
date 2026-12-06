@@ -98,6 +98,12 @@ Phone viewport, CPU throttled 4x, measured with `tools/frontend-perf/` (below):
 15. **No blur behind what covers the screen.** `backdrop-filter` is a GPU pass over everything behind it, every
     frame: none behind something that covers the viewport, none at phone widths, none on large animated areas
     (GP-438: full-screen windows and phones dim).
+16. **Do not ask for what will be refused.** A read the person's permissions do not allow is a wasted round trip
+    on a phone. Check `Portal.util.mayUse(permission)` (the route's own permission, with branch and department
+    grants as the server counts them; `null` until the session is read, so code that runs at start waits for
+    `fm:platform-session:updated`) and skip the request only when it says `false`. It never decides anything: the
+    server still checks every request. Reads ahead for offline remember a 403 for a day instead
+    ([offline](offline.md)). (A field role's project window sent nine refused reads; `tests/portal-may-use.test.mjs`.)
 
 ## Measuring
 

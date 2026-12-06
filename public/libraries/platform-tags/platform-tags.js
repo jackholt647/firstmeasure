@@ -4,6 +4,11 @@
 (function(){
   const root = window;
   const cache = new Map();
+  // What the server asks of the routes this file reads (platform/api.ts collectionReadPermission('users'), agents/api.ts).
+  const USERS_PERMISSION = 'manage_company_users|manage_company_user_permissions|manage_users|manage_sales_users';
+  const AGENTS_PERMISSION = 'view_projects|manage_projects|manage_company_settings';
+  /** False only when the page knows the server would refuse this person (Portal.util.mayUse); unsure is yes. */
+  const mayUse = (permission) => root.Portal?.util?.mayUse?.(permission) !== false;
   const channelMentionRanges = new Map();
 
   function cleanText(value){ return String(value ?? '').trim(); }
@@ -33,7 +38,9 @@
     const oid = cleanText(selectedOrgId);
     if (!oid || (!root.PlatformAPI?.users?.list && !root.ChannelsAPI?.directory?.list)) return [];
     if (cache.has(oid) && !options.refresh) return cache.get(oid);
-    const result = await (root.PlatformAPI?.users?.list ? root.PlatformAPI.users.list(oid) : root.ChannelsAPI.directory.list(oid)).catch(() => ({ users: [], documents: [] }));
+    // The people list needs a user-management permission; anyone else gets the messaging directory, never a refusal.
+    const people = root.PlatformAPI?.users?.list && (mayUse(USERS_PERMISSION) || !root.ChannelsAPI?.directory?.list);
+    const result = await (people ? root.PlatformAPI.users.list(oid) : root.ChannelsAPI.directory.list(oid)).catch(() => ({ users: [], documents: [] }));
     const users = (Array.isArray(result?.users) ? result.users : (Array.isArray(result?.documents) ? result.documents : []))
       .map(normalizeUser)
       .filter((user) => user.id && user.raw?.status !== 'disabled' && user.raw?.deleted !== true);
@@ -44,7 +51,7 @@
   const agentCache = new Map();
   function listAgentParticipants(selectedOrgId = orgId()){
     const oid = cleanText(selectedOrgId);
-    if (!oid || !root.AgentsAPI?.participants) return Promise.resolve([]);
+    if (!oid || !root.AgentsAPI?.participants || !mayUse(AGENTS_PERMISSION)) return Promise.resolve([]);
     if (agentCache.has(oid)) return agentCache.get(oid);
     const promise = root.AgentsAPI.participants(oid)
       .then((result) => (Array.isArray(result?.participants) ? result.participants : [])
@@ -333,7 +340,7 @@
     const ready = Promise.all([
       listUsers(oid).catch(() => []),
       includeAgents ? listAgentParticipants(oid) : Promise.resolve([]),
-      options.source === 'channels' ? Promise.resolve({}) : (root.ChannelsAPI?.channels?.list ? root.ChannelsAPI.channels.list(oid) : fetch(`/v1/channels/organizations/${encodeURIComponent(oid)}/channels`,{credentials:'include'}).then(res=>res.ok?res.json():{})).catch(()=>({}))
+      options.source === 'channels' || root.Portal?.can?.('apps.channels') === false ? Promise.resolve({}) : (root.ChannelsAPI?.channels?.list ? root.ChannelsAPI.channels.list(oid) : fetch(`/v1/channels/organizations/${encodeURIComponent(oid)}/channels`,{credentials:'include'}).then(res=>res.ok?res.json():{})).catch(()=>({}))
     ]).then(async ([list, agents, channels]) => {
       const directory=await fetch(`/v1/channels/organizations/${encodeURIComponent(oid)}/directory`,{credentials:'include'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
       const departments=(directory.departments||[]).map(d=>normalizeUser({id:`department:${d.id}`,name:d.label,email:'Members with access to this conversation'}));

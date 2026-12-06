@@ -324,7 +324,7 @@ window.PlatformCommerce.onReady(async function(){
     if(order)order.onclick=()=>{ requestedWorkflow='report'; reportSelection='roof'; locationConfirmed=false; setActivePreviewTab('map'); renderWorkflowState(); queueAutosaveNotice(); };
     const check=$('#rInstantDevelopmentCheck');
     if(check)check.onchange=()=>{renderWorkflowState();};
-    developmentCapabilityLoad ||= postAction('development_report_capability',{}).then(({data})=>{developmentReportsEnabled=data?.enabled===true;}).catch(()=>{});
+    developmentCapabilityLoad ||= window.Portal?.util?.mayUse?.('order_reports') === false ? Promise.resolve() : postAction('development_report_capability',{}).then(({data})=>{developmentReportsEnabled=data?.enabled===true;}).catch(()=>{});
     developmentCapabilityLoad.then(syncDevelopmentReportControls);
   }
 
@@ -4683,10 +4683,12 @@ window.PlatformCommerce.onReady(async function(){
     return projectTagBoards.find((board) => /sales/i.test(String(board?.title || board?.name || board?.id || ''))) || null;
   }
 
+  /** Boards and work plans need view_projects (scoped grants count): a field role's window does not ask for them. */
+  function mayReadProjectWork(){ return window.Portal?.util?.mayUse?.('view_projects') !== false; }
   function loadProjectTagBoards(){
     if (!expandedPlatformEnabled()) return Promise.resolve([]);
     const orgId = projectOrgId();
-    if (projectTagBoardsLoaded || !orgId || !window.PlatformAPI?.work?.boards) return Promise.resolve(projectTagBoards);
+    if (projectTagBoardsLoaded || !orgId || !window.PlatformAPI?.work?.boards || !mayReadProjectWork()) return Promise.resolve(projectTagBoards);
     if (projectTagBoardsPromise) return projectTagBoardsPromise;
     projectTagBoardsPromise = window.PlatformAPI.work.boards(orgId, { includeCompleted:true }).then((result) => {
       projectTagBoards = Array.isArray(result?.boards) ? result.boards : [];
@@ -5521,7 +5523,7 @@ window.PlatformCommerce.onReady(async function(){
     if (!expandedPlatformEnabled()) return [];
     const projectId = String(activeBaseProject?.id || activeBaseProject?.project_id || '').trim();
     const orgId = projectOrgId();
-    if (!projectId || !orgId || !window.PlatformAPI?.work?.plans) return [];
+    if (!projectId || !orgId || !window.PlatformAPI?.work?.plans || !mayReadProjectWork()) return [];
     if (projectWorkPlanState.projectId === projectId && projectWorkPlanState.loaded && !options.refresh) return projectWorkPlanState.plans;
     if (projectWorkPlanPromise && !options.refresh) return projectWorkPlanPromise;
     projectWorkPlanPromise = window.PlatformAPI.work.plans(orgId, projectId, { includeTree: true }).then((result) => {
