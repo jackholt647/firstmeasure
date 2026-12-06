@@ -2043,7 +2043,63 @@
     "m_f4747958711f0b": {
       "message": "About {minutes} min drive",
       "format": "icu"
-    }
+    },
+    "cjl_hours_minutes": {
+      "message": "{h}h {m}m",
+      "format": "icu"
+    },
+    "cjl_minutes": {
+      "message": "{m} min",
+      "format": "icu"
+    },
+    "cjl_stage_scheduled": "Scheduled",
+    "cjl_stage_en_route": "On the way",
+    "cjl_stage_on_site": "On site",
+    "cjl_stage_completed": "Completed",
+    "cjl_loading": "Loading this job",
+    "cjl_today": "Today",
+    "cjl_job": "Job",
+    "cjl_directions": "Directions",
+    "cjl_call": "Call",
+    "cjl_text": "Text",
+    "cjl_start": "Start",
+    "cjl_complete": "Complete visit",
+    "cjl_drive_from": {
+      "message": "Drive from {place}",
+      "format": "icu"
+    },
+    "cjl_drive": "Drive time",
+    "cjl_scheduled_arrival": "Scheduled arrival",
+    "cjl_told_customer": "Told the customer",
+    "cjl_arrival": "Arrival",
+    "cjl_instructions": "Instructions",
+    "cjl_for_visit": "For this visit",
+    "cjl_project_notes": "Project notes",
+    "cjl_todos": "To-dos",
+    "cjl_open_count": {
+      "message": "{count} open",
+      "format": "icu"
+    },
+    "cjl_checklists": "Checklists",
+    "cjl_done_of": {
+      "message": "{done} of {total} done",
+      "format": "icu"
+    },
+    "cjl_item": "Item",
+    "cjl_open_checklists": "Open checklists",
+    "cjl_materials": "Materials",
+    "cjl_items": {
+      "message": "{count} items",
+      "format": "icu"
+    },
+    "cjl_open_materials": "Open materials",
+    "cjl_photos": "Photos",
+    "cjl_no_photos": "No photos of this job yet.",
+    "cjl_open_photos": "Open photos",
+    "cjl_add_photos": "Add photos",
+    "cjl_update_failed": "Could not update the visit.",
+    "cjl_check_failed": "Could not update the checklist.",
+    "cjl_load_failed": "Could not load this job."
   },
   "customer-portal": {
     "m_fc865c9558abcb": "Preview unavailable",
@@ -22827,7 +22883,9 @@
     "google_lsa_sample": "Sample accounts do not sign in to Google.",
     "oauth_code": "Google did not return an authorization code.",
     "oauth_scope": "Google Ads access was not granted. Start again and allow access to Google Ads.",
-    "google_lsa_lead": "Unknown Google lead."
+    "google_lsa_lead": "Unknown Google lead.",
+    "crew_job_layout_permission": "Changing the organization's crew job layout needs permission to manage company settings.",
+    "crew_job_layout_person": "A person's own crew job layout belongs to a person; ask as them."
   },
   "notifications": {
     "document_greeting": {

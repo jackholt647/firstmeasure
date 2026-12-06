@@ -40,6 +40,8 @@ import { listScopeTemplates, readScopeTemplate } from "../scopes/storage.js";
 import { isSalesTemplate } from "../scopes/categories.js";
 import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js";
 import { addProjectTravelTimes, travelConfigFromScheduling, travelLegMinutes, type TravelStop } from "../routing/travel_legs.js";
+import { crewJobKeys, crewJobLayoutFor } from "../platform/overview/crew-job.js";
+import { CREW_JOB_COLUMNS, CREW_JOB_STAGES, CREW_JOB_TILE_KINDS } from "../platform/overview/layout.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { createFollowUpTodo } from "../work/followups.js";
 import { listWorkTodos, transitionWorkNode } from "../work/service.js";
@@ -1706,6 +1708,28 @@ async function addTodayTravel(orgId: string, today: JsonObject[], stops: Map<str
   }
 }
 
+/* The drive time into this job from the person's stop before it today (routing/travel_legs.ts, as Today shows it):
+ * only for a timed visit today with a timed stop before it, and only with an honest number (no fallback default). */
+async function jobTravel(orgId: string, actor: CrewActor, projectId: string) {
+  const { entries, timezone } = await assignedProjectsOnLocalDays(orgId, actor);
+  const today = localDateKey(new Date().toISOString(), timezone) || todayDate();
+  const cache = new Map<string, number>();
+  const stops = entries.map(({ project, events }) => {
+    addProjectTravelTimes(cache, project);
+    const event = bestEventForDate(events, today);
+    const start = event && eventIsSpecificTime(event) && eventDateRange(event).start <= today && eventDateRange(event).end >= today ? cleanText(event.start_at) : "";
+    return { id: cleanText(project.id), title: projectTitle(project), start, stop: { address: projectAddress(project), lat: finiteCoordinate(asObject(project).lat), lng: finiteCoordinate(asObject(project).lng) } as TravelStop };
+  }).filter((entry) => entry.start).sort((left, right) => left.start.localeCompare(right.start));
+  const index = stops.findIndex((entry) => entry.id === projectId);
+  if (index < 1) return null;
+  const previous = stops[index - 1]!;
+  const here = stops[index]!;
+  if (!previous.stop.address || !here.stop.address || previous.id === here.id) return null;
+  const schedulingModule = await readBranchModule(orgId, "default", "scheduling").catch(() => null);
+  const leg = travelLegMinutes(previous.stop, here.stop, travelConfigFromScheduling(asObject(asObject(schedulingModule).data)), cache);
+  return leg.source === "fallback" ? null : { minutes: leg.minutes, source: leg.source, from_project_id: previous.id, from_title: previous.title };
+}
+
 export const registerCrewApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/crew/me/dashboard", async (request) => {
     const orgId = getParam(request.params, "orgId");
@@ -1921,6 +1945,28 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const projectId = getParam(request.params, "projectId");
     const assigned = await assignedProject(orgId, projectId, actor);
     return { ok: true, ...await crewVisitView(orgId, projectId, assigned, cleanText(requestQuery(request).event_id)) };
+  });
+
+  /* The crew job view's layout for this job (platform/overview/crew-job.ts): the tiles this person sees, chosen by the
+   * visit's board, with where it came from, and the drive time the arrival tile shows. */
+  app.get("/organizations/:orgId/crew/projects/:projectId/job-layout", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const actor = await requireCrewActor(request, orgId, "crew.projects.view");
+    const projectId = getParam(request.params, "projectId");
+    const assigned = await assignedProject(orgId, projectId, actor);
+    const eventId = cleanText(requestQuery(request).event_id);
+    const event = asObject(assigned.events.find((entry) => cleanText(asObject(entry).id) === eventId) || bestEventForDate(assigned.events, todayDate(), true) || assigned.events[0]);
+    const branchId = cleanText(asObject(assigned.project).branch_id || "default") || "default";
+    const keys = await crewJobKeys(orgId, branchId, projectId, event);
+    const [resolved, travel] = await Promise.all([
+      crewJobLayoutFor(orgId, cleanText(actor.ctx.identityId), keys),
+      jobTravel(orgId, actor, projectId).catch(() => null)
+    ]);
+    return {
+      ok: true, ...resolved, columns: CREW_JOB_COLUMNS, stages: [...CREW_JOB_STAGES],
+      tile_stages: Object.fromEntries(Object.entries(CREW_JOB_TILE_KINDS).map(([id, kind]) => [id, [...kind.stages]])),
+      event_id: cleanText(event.id), ...(travel ? { travel } : {})
+    };
   });
 
   app.post("/organizations/:orgId/crew/projects/:projectId/visit/steps/:stepId/actions", async (request) => {

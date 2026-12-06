@@ -536,7 +536,8 @@
   registerPortal({ id:'portal.crew_payouts', tabId:'crew_payouts', title:(globalThis.PlatformLanguage?.text("crew","m_685ff0ff145929","Earnings") ?? "Earnings"), icon:'fa-wallet', order:14, mount:mountCrewPayouts });
   registerPortal({ id:'portal.crew_schedule', tabId:'crew_schedule', title:(globalThis.PlatformLanguage?.text("crew","m_fc05a804bd034c","Schedule") ?? "Schedule"), icon:'fa-calendar-days', order:18, fullBleed:true, params:{ mode:'crew', crewMode:true, assignedOnly:true }, mount:mountCrewSchedule, onShow:() => window.FirstMateScheduling?.showCrew?.() });
 
-  const projectPresentation = { projectModal:{ mobileInfo:'none', mobileTabs:'icons', mobileFullscreenControl:false } };
+  // Labelled tabs on a phone: a crew member reads Visit, Materials, Checklists, never guesses an icon.
+  const projectPresentation = { projectModal:{ mobileInfo:'none', mobileTabs:'labels', mobileFullscreenControl:false } };
   function projectPanel(kind){ return `<div class="crew-project-app" data-crew-project-app="${esc(kind)}"></div>`; }
   function projectMountRoot(context, kind){
     const outer = context.roots?.main || context.mainRoot || context.root;
@@ -587,10 +588,26 @@
     return { destroy(){ destroyed = true; root.innerHTML = ''; } };
   }
 
-  function mountProjectOverview(context = {}){
+  // The Visit tab is the crew job view (crew/job-layout.js): tiles from the job's layout, the visit workflow one of them.
+  // Without it (or without a layout from the server) the visit page as it was, then the plain project page.
+  function mountProjectVisitPage(context = {}){
     const root = projectMountRoot(context, 'overview');
     if (!window.FMFieldVisit?.mount) return mountProjectOverviewLegacy(context);
     return window.FMFieldVisit.mount(root, context, { onUnavailable:() => mountProjectOverviewLegacy(context) });
+  }
+  function mountProjectOverview(context = {}){
+    const root = projectMountRoot(context, 'overview');
+    if (!window.FirstMateCrewJob?.mount || !window.CrewAPI?.projects?.jobLayout) return mountProjectVisitPage(context);
+    let fallback = null;
+    const handle = window.FirstMateCrewJob.mount(root, context, { onUnavailable:() => { fallback = mountProjectVisitPage(context); } });
+    const target = () => fallback || handle;
+    return {
+      destroy(){ handle.destroy?.(); fallback?.destroy?.(); },
+      deactivate(){ target().deactivate?.(); },
+      activate(next){ target().activate?.(next); },
+      setActive(value, next){ target().setActive?.(value, next); },
+      reload(){ return target().reload?.(); }
+    };
   }
 
   function materialLists(result = {}){

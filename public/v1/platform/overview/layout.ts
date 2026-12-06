@@ -57,3 +57,59 @@ export type OverviewLayout = z.infer<typeof overviewLayoutSchema>;
 export function overviewTileCatalog() {
   return Object.entries(OVERVIEW_TILE_KINDS).map(([id, kind]) => ({ id, title: kind.title, description: kind.description, default_stages: [...kind.stages] }));
 }
+
+/**
+ * The crew job view (docs/architecture/project-overview.md "The crew job view"): the same layout shape on a second
+ * surface, the job window a crew member opens on their phone (the crew Visit tab). Tiles stack in one column on a phone
+ * and two on a wider screen, so `w` is 1 or 2 and the height is the tile's own (`h`, if given, is ignored). Stages are
+ * the visit's: scheduled, on the way, on site, completed. A crew job layout is keyed by board (scope template id), with
+ * `default` for any job; see crew-job.ts for who may change which and how one is chosen.
+ */
+export const OVERVIEW_SURFACES = ["project", "crew_job"] as const;
+export type OverviewSurface = typeof OVERVIEW_SURFACES[number];
+export const CREW_JOB_LAYOUT_KIND = "crew_job_layout";
+export const CREW_JOB_DEFAULT_KEY = "default";
+export const CREW_JOB_STAGES = ["scheduled", "en_route", "on_site", "completed"] as const;
+export type CrewJobStage = typeof CREW_JOB_STAGES[number];
+export const CREW_JOB_COLUMNS = 2;
+export const CREW_JOB_ACTION_BUTTONS = ["directions", "call", "text", "time", "complete"] as const;
+
+type CrewTileKind = { title: string; description: string; stages: readonly CrewJobStage[] };
+const ALL_CREW_STAGES = CREW_JOB_STAGES;
+/** The kinds of tile the crew job view can draw. Their renderers live in apps/crew/job-layout.js. */
+export const CREW_JOB_TILE_KINDS: Record<string, CrewTileKind> = {
+  job_header: { title: "Job header", stages: ALL_CREW_STAGES, description: "The customer, the short address, the visit's time window and its status." },
+  actions: { title: "Action bar", stages: ALL_CREW_STAGES, description: `Buttons for the job, each only when it applies: directions in the phone's maps app, call and text the customer, time on this job (arrive / finish), complete the visit. config: { buttons (which, in order; any of ${CREW_JOB_ACTION_BUTTONS.join(", ")}; left out, all) }.` },
+  arrival: { title: "Arrival", stages: ["scheduled", "en_route"], description: "The drive time to the job from the stop before it, and the arrival time the customer was told." },
+  visit: { title: "Visit steps", stages: ALL_CREW_STAGES, description: "The board's visit workflow: on my way, arrived, the work, payment, sign-off and outcomes, one step at a time." },
+  notes: { title: "Instructions", stages: ALL_CREW_STAGES, description: "The visit's instructions and the project notes." },
+  todos: { title: "To-dos", stages: ALL_CREW_STAGES, description: "The person's open to-dos on this job." },
+  checklists: { title: "Checklists", stages: ALL_CREW_STAGES, description: "The job's checklist items, checked off in place." },
+  materials: { title: "Materials", stages: ALL_CREW_STAGES, description: "The job's material lists and their delivery status." },
+  photos: { title: "Photos", stages: ALL_CREW_STAGES, description: "The job's newest photos and a button to add more." },
+  widget: { title: "Widget", stages: ALL_CREW_STAGES, description: "A platform widget that can show on a project (platform_widgets lists them, surface \"project\"), such as the 3D roof, measurements or a material list. config: { id, version, config (the widget's own configuration) }." }
+};
+export const CREW_JOB_TILE_IDS = Object.keys(CREW_JOB_TILE_KINDS) as [string, ...string[]];
+export const CREW_JOB_TILE_LIMIT = 16;
+
+export const crewJobTileSchema = z.object({
+  key: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/),
+  tile: z.enum(CREW_JOB_TILE_IDS),
+  /** Columns it spans (of 2; a phone shows one column, so every tile is full width there). */
+  w: z.number().int().min(1).max(CREW_JOB_COLUMNS),
+  h: z.number().int().min(1).max(4).optional(),
+  stages: z.array(z.enum(CREW_JOB_STAGES)).min(1).max(CREW_JOB_STAGES.length).optional(),
+  config: z.record(z.unknown()).optional()
+}).strict();
+export const crewJobLayoutSchema = z.object({
+  version: z.literal(1),
+  tiles: z.array(crewJobTileSchema).max(CREW_JOB_TILE_LIMIT)
+}).strict();
+export type CrewJobTile = z.infer<typeof crewJobTileSchema>;
+export type CrewJobLayout = z.infer<typeof crewJobLayoutSchema>;
+/** A board's key: a scope template id, or `default` for any job. */
+export const CREW_JOB_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,79}$/;
+
+export function crewJobTileCatalog() {
+  return Object.entries(CREW_JOB_TILE_KINDS).map(([id, kind]) => ({ id, title: kind.title, description: kind.description, default_stages: [...kind.stages] }));
+}
