@@ -1578,12 +1578,16 @@ async function crewVisitView(orgId: string, projectId: string, assigned: Awaited
   const branchId = cleanText(project.branch_id || "default") || "default";
   const workflow = (await resolveVisitWorkflow(orgId, branchId, projectId, event));
   if (!workflow) return { configured: false, event, project: (await publicProjectDetail(orgId, project, assigned.events)).project };
-  const [paymentSummary, workflows] = await Promise.all([
+  // Everything below reads independently: one round of reads, not six in a row (the job view's first paint waits on it).
+  const [paymentSummary, workflows, checklistItems, nodes, plans, detail] = await Promise.all([
     crewProjectPaymentSummary(orgId, projectId, project),
-    fieldWorkflowTimeline(orgId, projectId)
+    fieldWorkflowTimeline(orgId, projectId),
+    listCrewChecklistItems(orgId, projectId),
+    listNodeRecords(orgId, { project_id: projectId }),
+    listPlanRecords(orgId, { project_id: projectId }),
+    publicProjectDetail(orgId, project, assigned.events)
   ]);
-  const checklistItems = (await listCrewChecklistItems(orgId, projectId));
-  const followUps = (await listNodeRecords(orgId, { project_id: projectId }))
+  const followUps = nodes
     .filter((node) => cleanText(asObject(node.metadata).kind) === "follow_up")
     .map((node) => ({ id:cleanText(node.id), title:cleanText(node.title || "Customer follow-up"), status:cleanText(node.status), due_at:cleanText(node.due_at) }));
   const contact = projectPrimaryContact(project);
@@ -1604,7 +1608,7 @@ async function crewVisitView(orgId: string, projectId: string, assigned: Awaited
   };
   const state = visitEventState(event);
   const configuredSteps = asArray(workflow.steps).map(asObject);
-  const addedWorkSteps = (await listPlanRecords(orgId, { project_id: projectId }))
+  const addedWorkSteps = plans
     .filter((plan) => cleanText(plan.source_type) === "field_added_work")
     .map((plan) => ({
       id: `added_work_${cleanText(plan.id)}`,
@@ -1632,7 +1636,7 @@ async function crewVisitView(orgId: string, projectId: string, assigned: Awaited
   const currentIndex = storedIndex >= 0 ? storedIndex : firstIncompleteIndex;
   return {
     configured: true,
-    project: (await publicProjectDetail(orgId, project, assigned.events)).project,
+    project: detail.project,
     event,
     workflow: { ...workflow, steps },
     state: { ...state, current_step_id: cleanText(steps[currentIndex]?.id) },
