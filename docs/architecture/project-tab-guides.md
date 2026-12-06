@@ -17,8 +17,10 @@ it is not writable through `/global`.
   "pills": { "project.photos": "new", "project.docs": "coming_soon" } }
 ```
 
-- `order`: project tab app ids. Listed tabs come first, in that order; every
-  other tab keeps its default order after them. This orders tabs within their
+- `order`: project tab app ids. Listed tabs keep that order; a tab the list does
+  not name (one a role adds, like the field app's tabs) keeps its default place
+  among them: right after the listed tab it follows by default, or first when
+  none comes before it. This orders tabs within their
   use: tabs in use come first, then tabs with "Setup required", then tabs not
   started yet ("New"), then "Coming soon" (a pill here or a tab-promos
   `promoBadge`), on desktop and phone alike (FM-502; the left column does the

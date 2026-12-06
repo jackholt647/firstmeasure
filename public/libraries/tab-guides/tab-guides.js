@@ -168,8 +168,9 @@
   }
 
   // Tabs in use first, then tabs waiting on setup ("Setup"), then tabs not started yet ("New"), then "Coming
-  // soon" (FM-502, as the left column does since FM-479). Within each, listed tabs first, in the listed order; the rest
-  // keep their order after them.
+  // soon" (FM-502, as the left column does since FM-479). Within each, listed tabs in the listed order; a tab the list
+  // does not name (one a role adds, like the field app's tabs) keeps its default place among them: right after the
+  // listed tab it follows by default, or first when none comes before it.
   function useRank(item, id){
     const kind = pill(id)?.kind || (item?.app?.promoBadge ? 'coming_soon' : '');
     return kind === 'coming_soon' ? 3 : kind === 'new' ? 2 : kind === 'setup' ? 1 : 0;
@@ -177,13 +178,22 @@
   function order(items = [], idOf = (item) => item?.appId || item?.id){
     const listed = settings().order;
     const rank = new Map(listed.map((id, index) => [id, index]));
-    return items
-      .map((item, index) => {
-        const id = lower(idOf(item));
-        return { item, index, use: useRank(item, id), rank: rank.has(id) ? rank.get(id) : listed.length };
-      })
-      .sort((a, b) => (a.use - b.use) || (a.rank - b.rank) || (a.index - b.index))
-      .map((entry) => entry.item);
+    const groups = [[], [], [], []];
+    for (const item of items) { const id = lower(idOf(item)); groups[useRank(item, id)].push({ item, rank: rank.has(id) ? rank.get(id) : -1 }); }
+    // The result is built from `items` itself, so it is an array of the caller's own kind.
+    const ordered = groups.flatMap((group) => {
+      const inList = group.filter((entry) => entry.rank >= 0).sort((a, b) => a.rank - b.rank);
+      const after = new Map(), leading = [];
+      let anchor = null;
+      for (const entry of group) {
+        if (entry.rank >= 0) { anchor = entry; continue; }
+        if (!anchor) leading.push(entry);
+        else { if (!after.has(anchor)) after.set(anchor, []); after.get(anchor).push(entry); }
+      }
+      return [...leading, ...inList.flatMap((entry) => [entry, ...(after.get(entry) || [])])].map((entry) => entry.item);
+    });
+    const position = new Map(ordered.map((item, index) => [item, index]));
+    return items.slice().sort((a, b) => position.get(a) - position.get(b));
   }
 
   function normalizeTutorial(definition = {}, fallbackTab = ''){
