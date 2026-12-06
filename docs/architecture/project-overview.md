@@ -74,7 +74,8 @@ arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, 
   conditions `payload.event_kind` = `project_work` and no `payload.parent_event_id`) runs `work.createTodo.v1` with
   `assign_to_event_assignees` and a `key`: each crew visit gets the to-do once, however many boards on the job carry
   it or how often the visit is moved, with no pipeline step needed (the library boards and the demo company's boards
-  all do it this way). It goes to the people and groups on that scheduled event
+  all do it this way). A to-do a visit already got from an older schedule step (same binding id, same visit)
+  counts, so pushing the binding to a job and then moving that visit gives nothing twice. It goes to the people and groups on that scheduled event
   and is tied to it (`metadata.event_id`, and `metadata.event_assignees`: who it got from the event). When the event's
   people change, the schedule writer calls `syncEventTodoAssignees` (`work/event-todos.ts`): each open to-do tied to it
   swaps the assignees it got from the event for the new ones and keeps anyone given it otherwise; a done to-do is left
