@@ -120,6 +120,10 @@ async function insertVersion(orgId: string, branchId: string, definitionValue: S
  * only by their CRM pack, but an untouched copy of one follows the library the same way.
  */
 export async function ensureDefaultScopeTemplates(orgId: string, branchId = "default") {
+  // Every template read comes through here, and the work below holds the organization's lock on the work store, so
+  // reads would queue behind each other (the crew job view's first paint, the crew Today list). Look first, without
+  // the lock: only an organization that lacks a default or has an untouched copy behind the library takes it.
+  if (updatingDefaultTemplates.has(orgId) || !(await defaultScopeTemplatesNeedWork(orgId, branchId))) return;
   return (await getWorkDatabase().transaction(async () => {
   if (updatingDefaultTemplates.has(orgId)) return;
   const db = getWorkDatabase();
@@ -171,6 +175,14 @@ export async function ensureDefaultScopeTemplates(orgId: string, branchId = "def
   }
 
   }, orgId));
+}
+
+/** Whether ensureDefaultScopeTemplates has anything to do: no templates yet, a default missing, or an untouched copy behind. */
+async function defaultScopeTemplatesNeedWork(orgId: string, branchId: string) {
+  const rows = new Map((await getWorkDatabase().prepare("SELECT id, metadata_json FROM scope_templates WHERE organization_id = ? AND branch_id = ?").all(orgId, branchId))
+    .map((row) => [cleanText(asObject(row).id), parseJson(asObject(row).metadata_json)] as const));
+  if (!rows.size) return true;
+  return scopeLibraryEntries().some((entry) => rows.has(entry.id) ? scopeCopyState(entry, rows.get(entry.id)) === "behind" : !isIndustryScopeEntry(entry));
 }
 
 function librarySortOrder(definition: unknown, fallback: number) {
