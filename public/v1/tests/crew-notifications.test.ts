@@ -83,26 +83,38 @@ test("crew members hear about their own visits, shifts and a long day on the clo
 
   // ---- the schedule ----
   const project = `project_notify_${suffix}`;
-  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${project}`, { data: { id: project, title: "Haddad roof", address: "5066 Bluemeadow Ln" }, metadata: { kind: "platform_project" }, create_only: true });
+  const { upsertProjectWithContacts } = await import("./helpers/project-contacts.js");
+  await upsertProjectWithContacts(orgId, { id: project, data: { id: project, title: "Haddad — Roof repair", branch_id: "default", address: "5066 Bluemeadow Ln, Cincinnati, OH 45227", contacts: [{ id: `contact_${project}`, name: "Mona Haddad", primary: true }] } });
   const events = `/v1/platform/organizations/${orgId}/projects/${project}/events`;
-  const visit = (start: string, people: string[], extra: Json = {}) => ({ event: { id: "evt_notify_1", title: "Tear-off", kind: "project_work", event_type_default_id: "project_work", start_at: start, end_at: start.replace("T13", "T21"), resource_refs: people.map((id) => ({ kind: "organization_user", id, name: id, role: "crew" })), ...extra } });
+  // An internal labor-list name on the visit, which the person must never see; an arrival window from 8 to 10.
+  const visit = (start: string, people: string[], extra: Json = {}) => ({ event: { id: "evt_notify_1", title: "Roofing Labor — Haddad", kind: "project_work", event_type_default_id: "project_work", start_at: start, end_at: start.replace("T13", "T21"), arrival_window_start_at: start, arrival_window_end_at: start.replace("T13", "T15"), resource_refs: people.map((id) => ({ kind: "organization_user", id, name: id, role: "crew" })), ...extra } });
+  const { visitWhen, placeOfForTests } = await import("../workforce/crew_notifications.js");
+  const place = await placeOfForTests(orgId);
+  const job = "Roof repair · Mona Haddad, 5066 Bluemeadow Ln";
   let saved = await owner.request("POST", events, visit("2026-12-08T13:00:00.000Z", [memberId]));
   let mine = await notes(memberId);
-  assert.deepEqual(mine.map((note) => [note.title, note.preference_key, note.category, note.push]), [["You're on Tear-off at Haddad roof", "crew.schedule", "scheduling", true]]);
-  assert.match(String(mine[0]!.body), /Dec/);
-  assert.deepEqual(mine[0]!.frontend_action, { kind: "open_project", project_id: project });
+  assert.deepEqual(mine.map((note) => [note.title, note.body, note.preference_key, note.category, note.push]), [["New job scheduled", `${job} · ${visitWhen(place, saved.event)}`, "crew.schedule", "scheduling", true]]);
+  assert.match(String(mine[0]!.body), /^Roof repair · Mona Haddad, 5066 Bluemeadow Ln · \w{3}, Dec \d+, \d+(:\d+)?(–\d+(:\d+)?)? ?[AP]M.* arrival$/);
+  for (const hidden of ["Roofing Labor", "Haddad —", "Haddad roof"]) assert.ok(!String(mine[0]!.title + mine[0]!.body).includes(hidden), `no ${hidden}`);
+  assert.equal(String(mine[0]!.body).split("Haddad").length - 1, 1, "the customer once");
+  assert.deepEqual(mine[0]!.frontend_action, { kind: "open_project", project_id: project, project_tab: "crew_overview" }, "a tap opens the job as the crew app does");
   assert.deepEqual(await notes(ownerId), [], "the office that made the change is not told");
 
   // Moved: the member hears once; the other person added now hears they are on it.
   saved = await owner.request("POST", events, { ...visit("2026-12-09T13:00:00.000Z", [memberId, otherId]), expected_event_revision: saved.event.revision });
   mine = await notes(memberId);
-  assert.deepEqual(mine.map((note) => note.title), ["You're on Tear-off at Haddad roof", "Schedule changed"]);
-  assert.match(String(mine[1]!.body), /moved to/);
-  assert.deepEqual((await notes(otherId)).map((note) => note.title), ["You're on Tear-off at Haddad roof"]);
+  assert.deepEqual(mine.map((note) => note.title), ["New job scheduled", "Job rescheduled"]);
+  assert.equal(mine[1]!.body, `${job} · Now ${visitWhen(place, saved.event)}`);
+  assert.deepEqual(mine[1]!.frontend_action, { kind: "open_project", project_id: project, project_tab: "crew_overview" });
+  assert.deepEqual((await notes(otherId)).map((note) => note.title), ["New job scheduled"]);
 
   // Taken off.
+  const before = saved.event;
   await owner.request("POST", events, { ...visit("2026-12-09T13:00:00.000Z", [otherId]), expected_event_revision: saved.event.revision });
-  assert.deepEqual((await notes(memberId)).map((note) => note.title), ["You're on Tear-off at Haddad roof", "Schedule changed", "Removed from Tear-off at Haddad roof"]);
+  mine = await notes(memberId);
+  assert.deepEqual(mine.map((note) => note.title), ["New job scheduled", "Job rescheduled", "Job taken off your schedule"]);
+  assert.equal(mine[2]!.body, `${job} · Was ${visitWhen(place, before)}`);
+  assert.deepEqual(mine[2]!.frontend_action, { kind: "open_portal_tab", tab: "crew_schedule" }, "a job they are off opens their schedule");
   assert.equal((await notes(otherId)).length, 1, "nothing changed for the person still on it");
 
   // ---- a shift approved and one sent back ----
@@ -118,10 +130,13 @@ test("crew members hear about their own visits, shifts and a long day on the clo
   await timesheets.approvePayrollTimesheet(orgId, shiftId, {}, ownerId);                       // approving again tells nobody again
   await timesheets.rejectPayrollTimesheet(orgId, shiftId, { expected_revision: Number(approved.revision), manager_note: "Lunch was an hour, not 30 minutes." }, ownerId);
   const shiftNotes = (await notes(memberId)).filter((note) => note.preference_key === "crew.timesheet");
+  const { dayText, rangeText } = await import("../workforce/crew_notifications.js");
+  const which = `${dayText(place, String(approved.clocked_in_at))} · ${rangeText(place, String(approved.clocked_in_at), String(approved.clocked_out_at))}`;
   assert.deepEqual(shiftNotes.map((note) => [note.title, note.body]), [
-    ["Shift approved", `Your shift on ${String(approved.clocked_in_at).slice(0, 10)} was approved.`],
-    ["Shift sent back", "Lunch was an hour, not 30 minutes."]
+    ["Shift approved", which],
+    ["Shift sent back", `${which} · Note: Lunch was an hour, not 30 minutes.`]
   ]);
+  assert.match(which, /^\w{3}, \w{3} \d+ · \d+(:\d+)? ?([AP]M)?–\d+(:\d+)? [AP]M$/);
   assert.deepEqual(shiftNotes[0]!.frontend_action, { kind: "open_portal_tab", tab: "crew_timesheets" });
 
   // ---- still clocked in long after a day's work ----
@@ -154,4 +169,21 @@ test("crew members hear about their own visits, shifts and a long day on the clo
     assert.ok(keys.includes(key), `${key} is listed`);
     assert.equal(prefs.preferences.push[key], true, `${key} pushes unless turned off`);
   }
+});
+
+test("crew notification words: a job and when, in the organization's zone, as a crew member reads them", async () => {
+  const { jobText, visitWhen, rangeText } = await import("../workforce/crew_notifications.js");
+  const words = { text: (_n: string, _k: string, english: string, params: Record<string, unknown> = {}) => english.replace(/\{(\w+)\}/g, (_: string, name: string) => String(params[name] ?? "")) };
+  const place = { locale: "en-US", zone: "America/New_York", words };
+  // The demo job Jack saw: the board names the work, the customer once, the street.
+  assert.equal(jobText({ work: "Roof Replacement", customer: "Grace Okafor", address: "3420 Erie Ave, Cincinnati, OH 45208, USA", title: "Okafor — Roof replacement" }), "Roof Replacement · Grace Okafor, 3420 Erie Ave");
+  // No board: the project's title without the customer's name.
+  assert.equal(jobText({ customer: "Grace Okafor", address: "3420 Erie Ave, Cincinnati", title: "Okafor — Roof replacement" }), "Roof replacement · Grace Okafor, 3420 Erie Ave");
+  assert.equal(jobText({ title: "3420 Erie Ave", address: "3420 Erie Ave, Cincinnati" }), "3420 Erie Ave", "a title that is the address is said once");
+  const event = { start_at: "2026-12-06T13:00:00.000Z", end_at: "2026-12-06T21:00:00.000Z", arrival_window_start_at: "2026-12-06T13:00:00.000Z", arrival_window_end_at: "2026-12-06T15:00:00.000Z" };
+  assert.equal(visitWhen(place, event), "Sun, Dec 6, 8–10 AM arrival");
+  assert.equal(visitWhen(place, { start_at: "2026-12-06T12:30:00.000Z", end_at: "2026-12-06T20:00:00.000Z" }), "Sun, Dec 6, 7:30 AM");
+  assert.equal(visitWhen(place, { start_at: "2026-12-06T05:00:00.000Z", all_day: true }), "Sun, Dec 6");
+  assert.equal(rangeText(place, "2026-12-06T16:00:00.000Z", "2026-12-06T18:00:00.000Z"), "11 AM–1 PM");
+  assert.equal(rangeText(place, "2026-12-05T12:02:00.000Z", "2026-12-05T20:30:00.000Z"), "7:02 AM–3:30 PM");
 });

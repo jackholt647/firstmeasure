@@ -766,6 +766,17 @@ function scheduleView(event: JsonObject, targetDate: string) {
   };
 }
 
+/**
+ * How a crew member knows a job, for words outside the crew app (workforce/crew_notifications.ts): the kind of work
+ * (the board the job's tile takes its icon from), the customer and the address, as the job's tile shows them.
+ */
+export async function crewJobNames(orgId: string, project: JsonObject, event: JsonObject) {
+  const scope = await scopeView(orgId, project, event).catch(() => ({ id: "", name: "" }));
+  // The plan every project starts with when nothing chose one ("manual") names no kind of work.
+  const work = scope.id === "manual" ? "" : cleanText(scope.name);
+  return { work, customer: projectPrimaryContact(project).name, address: projectAddress(project), title: projectTitle(project) };
+}
+
 async function projectTile(orgId: string, project: JsonObject, event: JsonObject, targetDate: string, scopeCache?: ScopeTemplateCache) {
   const contact = projectPrimaryContact(project);
   const schedule = scheduleView(event, targetDate);

@@ -1702,6 +1702,32 @@
     "crr_attention_total": "FirstMate couldn’t read the total. The office will check it.",
     "crr_choose_files": "Upload files",
     "crr_upload_short": "Upload",
+    "cnt_job_new_title": "New job scheduled",
+    "cnt_job_moved_title": "Job rescheduled",
+    "cnt_job_removed_title": "Job taken off your schedule",
+    "cnt_job_moved_when": {
+      "message": "Now {when}",
+      "format": "icu"
+    },
+    "cnt_job_removed_when": {
+      "message": "Was {when}",
+      "format": "icu"
+    },
+    "cnt_when_arrival": {
+      "message": "{day}, {window} arrival",
+      "format": "icu"
+    },
+    "cnt_when_start": {
+      "message": "{day}, {time}",
+      "format": "icu"
+    },
+    "cnt_shift_approved_title": "Shift approved",
+    "cnt_shift_sent_back_title": "Shift sent back",
+    "cnt_shift_sent_back_note": {
+      "message": "Note: {note}",
+      "format": "icu"
+    },
+    "cnt_shift_sent_back_fix": "Tap to fix it in My timesheets",
     "crr_close": "Close",
     "crr_company_card": "Company card",
     "crr_company_card_hint": "Nothing to pay back",
