@@ -2140,7 +2140,10 @@
     "cjl_show_all": "Show all",
     "cjl_pinned": "Pinned",
     "cjl_all_notes": "All notes",
-    "cjl_show_less": "Show less"
+    "cjl_show_less": "Show less",
+    "cjl_checklist": "Checklist",
+    "cjl_open": "Open",
+    "cjl_scroll_more": "Scroll for more"
   },
   "customer-portal": {
     "m_fc865c9558abcb": "Preview unavailable",

@@ -81,13 +81,19 @@ arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, 
   as it is. The field app also shows such a to-do to whoever is on the event now.
   `metadata.frontend_action { kind: "open_checklist", checklist_key }` links a checklist.
 - **Pinned for the crew.** What the crew must know about a job is a project note the office pinned: pinning is how a
-  note reaches the job home. `pinned` reads the project's thread without creating or joining it
-  (`GET /channels/project/:id`, then `/channels/:id/pins?view=notes`), so it shows only the pinned notes this person may
+  note reaches the job home. `pinned` reads them without creating or joining the project's thread
+  (`GET /channels/organizations/:org/projects/:id/pinned-notes`, `projectPinnedNotes`), so it shows only the pinned notes this person may
   read, with the text, who wrote it and when; a note longer than three lines has Show all, and All notes opens the Notes
   tray. Pinning a project note (`setPinned`, or `pin` when posting) needs `manage_projects`
   (`PIN_PROJECT_NOTE_PERMISSION` in `channels/service.ts`), which office and supervisor roles hold and field roles do
   not; each note carries `can_pin` and the directory `can_pin_notes`, and the Notes tray offers "Pin for the crew" only
   then. The note's own audience still decides who reads it.
+- **Checklists.** `checklists` is a carousel: one slide per checklist (native scroll snap, dots that name each list),
+  each with its name, its progress and Open, which opens the Checklists tab at that list (`fm:crew:checklist-focus`,
+  which `crew/app.js` scrolls to). A plain item is ticked in place and only that row, count and bar change; one that
+  needs a photo, a rating or a note opens the tab at its list. On a phone the tile takes the height the other tiles
+  leave (at least 160 px) and its items scroll inside it with a fade at the cut edge, so the page never scrolls. The
+  one-screen pass folds the extra rows of the tiles above it before it gives the tile up.
 - **Arrival.** `arrival` has the window (`arrival_window_start_at`/`_end_at`, else the start), and, until the person
   arrives, the drive (`routing/travel_legs.ts`) from their latest tracked point when location tracking is on for them
   (`source: "live"`), else from today's previous timed stop when it ends; `eta_at` and `status` (`early`, `on_time`,
