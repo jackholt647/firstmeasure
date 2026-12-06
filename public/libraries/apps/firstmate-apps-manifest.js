@@ -135,7 +135,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261205-gp556'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261205-gp572')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261206-view-editor-order'), versionedBundle('settings/crm.js', '20261019-payroll-closeout-v1'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261125-gp233-contact-types'), versionedBundle('contacts/app.js', '20261205-gp572')]
     },
     {
       id: 'portal.photos_feed',
@@ -322,7 +322,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261205-crew-job-title')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261206-view-editor-order')]
     },
     {
       id: 'firstmeasure.order',

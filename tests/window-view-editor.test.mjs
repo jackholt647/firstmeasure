@@ -91,7 +91,7 @@ test('a failed save puts the view back', async () => {
   assert.equal(toasts.length, 1);
 });
 
-test('the tab order is the one the window first showed, then the person\'s; new apps join at the end', async () => {
+test('the tab order is the one the window first showed, then the person\'s; an app it does not list takes its default place', async () => {
   const { api, patches } = editor();
   const apps = ['project.photos', 'project.docs', 'project.comms'].map((appId) => ({ appId }));
   assert.deepEqual([...api.sortByOrder('project', apps).map((app) => app.appId)], ['project.photos', 'project.docs', 'project.comms'], 'no order: as given');
@@ -100,9 +100,18 @@ test('the tab order is the one the window first showed, then the person\'s; new 
   await api.ensureOrder('project', ['project.comms', 'project.photos', 'project.docs']);
   assert.equal(patches.length, 1, 'frozen once: a later default order does not replace it');
   const later = [{ appId: 'project.money' }, { appId: 'project.comms' }, { appId: 'project.photos' }, { appId: 'project.docs' }];
-  assert.deepEqual([...api.sortByOrder('project', later).map((app) => app.appId)], ['project.photos', 'project.docs', 'project.comms', 'project.money']);
+  assert.deepEqual([...api.sortByOrder('project', later).map((app) => app.appId)], ['project.money', 'project.photos', 'project.docs', 'project.comms'], 'a new app first by default stays first');
   await api.setOrder('project', ['project.comms', 'project.photos']);
-  assert.deepEqual([...api.sortByOrder('project', later).map((app) => app.appId)], ['project.comms', 'project.photos', 'project.money', 'project.docs']);
+  assert.deepEqual([...api.sortByOrder('project', later).map((app) => app.appId)], ['project.money', 'project.comms', 'project.photos', 'project.docs'], 'an unlisted app follows the listed app before it by default');
+});
+
+test('apps a role adds after the order was saved take their default places, not the end', async () => {
+  const { api } = editor();
+  // The office tabs were saved first; a crew role then adds Visit (first by default) and Earnings (after Photos).
+  await api.setOrder('project', ['project.map', 'project.overview', 'project.photos', 'project.docs', 'project.materials', 'project.schedule', 'project.checklists']);
+  const crew = ['project.crew_overview', 'project.materials', 'project.photos', 'project.crew_earnings', 'project.checklists'].map((appId) => ({ appId }));
+  assert.deepEqual([...api.sortByOrder('project', crew).map((app) => app.appId)],
+    ['project.crew_overview', 'project.photos', 'project.crew_earnings', 'project.materials', 'project.checklists'], 'Visit first; saved apps keep the order the person saved');
 });
 
 test('on a phone the editor fits without scrolling and the tab pins have room (GP-368)', () => {

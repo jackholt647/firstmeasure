@@ -36,8 +36,9 @@ which apps and buttons it has. It is never an access decision: a window lists on
 
 The order is the person's. The first time a window is drawn for someone with no order, the order it showed (the
 organization's, tabs in use before "New" ones, [project tab guides](project-tab-guides.md)) becomes theirs, so an app
-started later keeps its place instead of moving up when it stops being "New"; apps added later join at the end. Only
-the person changes it, by dragging a tile in the editor or a tab while the editor is open.
+started later keeps its place instead of moving up when it stops being "New". An app the order does not list (new,
+or new to this person, as when a role adds the crew tabs) takes its default place among the apps around it: right after
+the listed app it follows by default, or first when none comes before it (`sortByOrder`). Only the person changes it, by dragging a tile in the editor or a tab while the editor is open.
 
 ## Where the choices live
 
