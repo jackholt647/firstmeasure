@@ -219,31 +219,10 @@
     };
   }
 
-  function projectTile(rowValue, options = {}){
-    const row = projectFields(rowValue);
-    const dayIndex = row.dayIndex || 1;
-    const dayTotal = row.dayTotal || 1;
-    const meta = row.hasTime && row.startAt
-      ? `<span class="crew-project-time">${esc(timeText(row.startAt))}</span>`
-      : `<span class="crew-day-count"><span class="${String(row.overdue || dayIndex > dayTotal ? 'late' : '')}">${String(esc(dayIndex))}</span>${((v2) => globalThis.PlatformLanguage?.htmlText("crew","m_3b067069408773",`/${v2} days`,{v2}) ?? `/${v2} days`)(esc(dayTotal))}</span>`;
-    return `<button type="button" class="crew-project-tile ${row.overdue ? 'overdue' : ''}" data-crew-project="${esc(row.id)}" style="--scope-color:${esc(row.scopeColor)}">
-      <span class="crew-project-icon"><i class="fas ${esc(row.scopeIcon)}"></i></span>
-      <span class="crew-project-copy"><strong>${esc(row.title)}</strong><span>${esc(row.address || row.scopeName)}</span></span>
-      <span class="crew-project-meta">${meta}${row.overdue ? `<span class="crew-overdue-label">${(globalThis.PlatformLanguage?.htmlText("crew","m_cda60f7c71e465","Overdue") ?? "Overdue")}</span>` : ''}${options.showPayout && row.payoutCents ? `<span class="crew-pill good">${esc(currency(row.payoutCents))}</span>` : ''}</span>
-    </button>`;
-  }
-
   function openProject(rowValue, tab = 'crew_overview'){
     const row = projectFields(rowValue);
     const project = { ...row.raw, id:row.id, title:row.title, address:row.address, customer_name:row.customer, customer_phone:row.phone, notes:row.notes };
     Portal.modules?.request?.openProject?.(project, { tab });
-  }
-
-  function bindProjectTiles(root, rows, tab = 'crew_overview'){
-    root.querySelectorAll('[data-crew-project]').forEach((button) => button.addEventListener('click', () => {
-      const row = rows.find((item) => projectFields(item).id === button.dataset.crewProject);
-      if (row) openProject(row, tab);
-    }));
   }
 
   function modal(content, onClose){
@@ -341,130 +320,16 @@
     });
   }
 
+  // Today (portal.crew_overview) is drawn by crew/today.js; these are the helpers it shares with the other Crew tabs.
+  window.FirstMateCrew = {
+    orgId, userId, stateHtml, statusError, responseRows, showToast, durationText,
+    projectFields, openProject, activeShiftSeconds, clockState, shiftSummaryModal,
+    crewTodos, todoRowHtml, bindTodoRows
+  };
   function mountCrewOverview(root, context = {}){
-    let destroyed = false;
-    let dashboard = null;
-    let clock = {};
-    let timer = null;
-    const timeClockEnabled = context.params?.time_clock_enabled === true;
-    const supervisorVariant = clean(context.params?.variant) === 'supervisor';
-    root.innerHTML = `<div class="crew-shell"><div class="crew-page"><div class="crew-head"><div><div class="crew-eyebrow">${String(supervisorVariant ? 'Supervisor overview' : 'Crew overview')}</div><h1 class="crew-title">${(globalThis.PlatformLanguage?.htmlText("crew","m_23929ba4ba84dd","Today") ?? "Today")}</h1><p class="crew-sub">${String(esc(new Date().toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' })))}</p></div></div><div class="crew-dashboard" data-dashboard>${String(stateHtml('loading','Loading your projects'))}</div><div data-my-todos></div><div data-clock></div></div></div>`;
-    const dashboardRoot = root.querySelector('[data-dashboard]');
-    const clockRoot = root.querySelector('[data-clock]');
-    const todosRoot = root.querySelector('[data-my-todos]');
-    let myTodos = [];
-    const renderMyTodos = () => {
-      if (!todosRoot) return;
-      if (!myTodos.length) { todosRoot.innerHTML = ''; return; }
-      todosRoot.innerHTML = `<section class="crew-card"><div class="crew-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("crew","m_99f046ad5a9f1f","Your to-dos") ?? "Your to-dos")}</h3><small>${String(myTodos.length)}</small></div><div class="crew-todo-list">${String(myTodos.map((todo) => todoRowHtml(todo, { showProject:true })).join(''))}</div></section>`;
-      bindTodoRows(todosRoot, myTodos, context, loadMyTodos);
-    };
-    const loadMyTodos = async () => {
-      if (!todosRoot || typeof window.CrewAPI?.me?.todos !== 'function') return;
-      try {
-        const result = await window.CrewAPI.me.todos(orgId(context));
-        if (destroyed) return;
-        myTodos = crewTodos(result);
-        renderMyTodos();
-      } catch (_) { /* the to-do feed is additive; the dashboard still works */ }
-    };
-    const rows = () => responseRows(dashboard, 'projects', 'assignments', 'items');
-    const renderClock = () => {
-      if (!clockRoot) return;
-      const status = clean(clock.status || (clock.clock_in_at || clock.started_at ? 'active' : 'clocked_out')).toLowerCase();
-      const active = ['active','clocked_in','working','on_break','break'].includes(status);
-      const onBreak = ['on_break','break'].includes(status) || clock.on_break === true || !!clock.active_break || !!clock.active_break_started_at;
-      const clockProjects = rows().filter((item) => !projectFields(item).overdue);
-      const selectedProjectId = clean(obj(clock.metadata).project_id || (clockProjects.length === 1 ? projectFields(clockProjects[0]).id : ''));
-      const projectPicker = !active && clockProjects.length > 1 ? `<select class="crew-btn" data-clock-project aria-label="${(globalThis.PlatformLanguage?.htmlText("crew","m_c31bee40ee256a","Project for this shift") ?? "Project for this shift")}"><option value="">${(globalThis.PlatformLanguage?.htmlText("crew","m_18844f001f61f9","General labor") ?? "General labor")}</option>${String(clockProjects.map((item) => { const fields = projectFields(item); return `<option value="${esc(fields.id)}" ${fields.id === selectedProjectId ? 'selected' : ''}>${esc(fields.title)}</option>`; }).join(''))}</select>` : '';
-      clockRoot.innerHTML = `<div class="crew-clock"><div class="crew-clock-main">${active ? `<span class="crew-clock-dot ${onBreak ? 'break' : ''}"></span>` : '<span class="crew-project-icon" style="width:38px;height:38px"><i class="fas fa-clock"></i></span>'}<div class="crew-clock-copy"><strong>${active ? (onBreak ? 'On break' : 'Clocked in') : 'Ready to start?'}</strong><span>${active ? `Started ${esc(timeText(first(clock.clock_in_at, clock.clocked_in_at, clock.started_at)))}` : 'Your time will be added to today\'s shift.'}</span></div></div>${active ? `<div class="crew-clock-time" data-clock-elapsed>${esc(durationText(activeShiftSeconds(clock)))}</div>` : ''}<div class="crew-clock-actions">${projectPicker}${active ? `<button class="crew-btn" type="button" data-clock-action="${String(onBreak ? 'break_end' : 'break_start')}"><i class="fas ${String(onBreak ? 'fa-play' : 'fa-mug-hot')}"></i>${String(onBreak ? 'Resume' : 'Break')}</button><button class="crew-btn danger" type="button" data-clock-action="clock_out"><i class="fas fa-right-from-bracket"></i>${(globalThis.PlatformLanguage?.htmlText("crew","m_a955f5181dc29d","Clock out") ?? "Clock out")}</button>` : `<button class="crew-btn primary" type="button" data-clock-action="clock_in"><i class="fas fa-play"></i>${(globalThis.PlatformLanguage?.htmlText("crew","m_98d45878b887ff"," Clock in") ?? " Clock in")}</button>`}</div></div>`;
-      clockRoot.querySelectorAll('[data-clock-action]').forEach((button) => button.addEventListener('click', async () => {
-        const action = button.dataset.clockAction;
-        button.disabled = true;
-        try {
-          const projectIdForShift = clean(obj(clock.metadata).project_id || clockRoot.querySelector('[data-clock-project]')?.value || (clockProjects.length === 1 ? projectFields(clockProjects[0]).id : ''));
-          // Every view of the clock (this card, the New button's time clock) follows fm:crew:time-updated.
-          const result = await window.CrewAPI.me.clock(orgId(context), action, { projectId:projectIdForShift, source:'today' });
-          if (action === 'clock_out') shiftSummaryModal(result);
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("crew","m_dbf79908eea881","Time clock") ?? "Time clock"), statusError(error, 'Could not update your shift.'), false);
-          button.disabled = false;
-        }
-      }));
-    };
-    // "My equipment today": units riding on today's assigned events. Meter
-    // logging appears when the org runs meters with field entry enabled and
-    // the user can act (permission-checked server-side on save).
-    const fieldMeterEntryOn = () => window.PlatformAPI?.appFlags?.has?.('equipment', 'meters') === true;
-    const equipmentTodayHtml = (projects) => {
-      const seen = new Set();
-      const units = [];
-      projects.forEach((project) => {
-        (Array.isArray(project.equipment) ? project.equipment : []).forEach((unit) => {
-          const id = clean(unit?.id);
-          if (!id || seen.has(id)) return;
-          seen.add(id);
-          units.push({ id, name: clean(unit?.name) || id, project: projectFields(project).title });
-        });
-      });
-      if (!units.length) return '';
-      return `<section class="crew-card"><div class="crew-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("crew","m_df3b05b5b01d4b","My equipment today") ?? "My equipment today")}</h3><small>${String(units.length)}</small></div><div class="crew-row-list">${String(units.map((unit) => `
-        <div class="crew-row has-actions"><div class="crew-row-copy"><strong><i class="fas fa-truck-pickup" style="margin-right:7px;color:var(--primary,#d93025)"></i>${esc(unit.name)}</strong><span>${esc(unit.project || '')}</span></div>
-        ${fieldMeterEntryOn() && window.EquipmentAPI ? `<div class="crew-row-actions"><button class="crew-btn" type="button" data-equipment-meter="${esc(unit.id)}" data-equipment-meter-name="${esc(unit.name)}"><i class="fas fa-gauge-high"></i>${(globalThis.PlatformLanguage?.htmlText("crew","m_24724e052f3eaf"," Log hours") ?? " Log hours")}</button></div>` : ''}</div>`).join(''))}</div></section>`;
-    };
-    const bindEquipmentToday = (mount) => {
-      mount.querySelectorAll('[data-equipment-meter]').forEach((button) => button.addEventListener('click', async () => {
-        const value = Number(clean(window.prompt(((v0) => globalThis.PlatformLanguage?.text("crew","m_5052f31096e229",`Current meter hours for ${v0}:`,{v0}) ?? `Current meter hours for ${v0}:`)(clean(button.dataset.equipmentMeterName)))));
-        if (!Number.isFinite(value) || value <= 0) return;
-        try {
-          await window.EquipmentAPI.recordMeterEntry(orgId(context), clean(button.dataset.equipmentMeter), { kind:'hours', value, source:'assignment' });
-          showToast((globalThis.PlatformLanguage?.text("crew","m_2813f320a63b94","Equipment") ?? "Equipment"), (globalThis.PlatformLanguage?.text("crew","m_fd6df01df05391","Meter reading logged.") ?? "Meter reading logged."), true);
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("crew","m_2813f320a63b94","Equipment") ?? "Equipment"), statusError(error, 'The reading could not be saved.'), false);
-        }
-      }));
-    };
-    const renderDashboard = () => {
-      const projects = rows();
-      const emptyMessage = supervisorVariant ? 'No projects are being worked on today.' : 'You have no assigned projects today.';
-      if (!projects.length) dashboardRoot.innerHTML = stateHtml('empty', emptyMessage);
-      else {
-        const active = projects.filter((item) => !projectFields(item).overdue);
-        const overdue = projects.filter((item) => projectFields(item).overdue);
-        const heading = supervisorVariant ? 'Ongoing projects' : 'Assigned today';
-        dashboardRoot.innerHTML = `<section class="crew-card"><div class="crew-card-title"><h3>${String(heading)}</h3><small>${((v1,v2) => globalThis.PlatformLanguage?.htmlText("crew","m_46453ef0cafea3",`${v1} project${v2}`,{v1,v2}) ?? `${v1} project${v2}`)(active.length,active.length === 1 ? '' : 's')}</small></div><div class="crew-project-list">${String(active.map(projectTile).join('') || `<div class="crew-sub">${supervisorVariant ? 'No projects are running today.' : 'No projects scheduled for today.'}</div>`)}</div></section>${String(overdue.length ? `<section class="crew-card"><div class="crew-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("crew","m_7d9240ca995f28","Still needs attention") ?? "Still needs attention")}</h3><small>${((v0) => globalThis.PlatformLanguage?.htmlText("crew","m_4eb5305d6a5157",`${v0} overdue`,{v0}) ?? `${v0} overdue`)(overdue.length)}</small></div><div class="crew-project-list">${overdue.map(projectTile).join('')}</div></section>` : '')}${String(equipmentTodayHtml(projects))}`;
-        bindProjectTiles(dashboardRoot, projects);
-        bindEquipmentToday(dashboardRoot);
-      }
-      clock = clockState(dashboard);
-      if (timeClockEnabled) renderClock();
-      else if (clockRoot) clockRoot.innerHTML = '';
-    };
-    const load = async () => {
-      dashboardRoot.innerHTML = stateHtml('loading','Loading your projects');
-      try {
-        dashboard = await window.CrewAPI.me.dashboard(orgId(context), nowDate());
-        if (!destroyed) renderDashboard();
-      } catch (error) {
-        if (!destroyed) dashboardRoot.innerHTML = stateHtml('error', statusError(error, 'Could not load your day.'));
-      }
-      void loadMyTodos();
-    };
-    const tickClock = () => {
-      const node = root.querySelector('[data-clock-elapsed]');
-      const text = durationText(activeShiftSeconds(clock));
-      if (node && node.textContent !== text) node.textContent = text;
-    };
-    timer = timeClockEnabled ? (window.PlatformAttention?.every?.(1000, tickClock) || { stop:clearInterval.bind(null, setInterval(tickClock, 1000)) }) : null; // PlatformAttention fallback
-    // Clocking from here or from the New button's time clock (GP-565): the card shows the answer.
-    const onTimeUpdated = (event) => {
-      if (destroyed || !timeClockEnabled) return;
-      clock = clockState(event.detail);
-      renderClock();
-    };
-    window.addEventListener('fm:crew:time-updated', onTimeUpdated);
-    load();
-    return { destroy(){ destroyed = true; timer?.stop(); window.removeEventListener('fm:crew:time-updated', onTimeUpdated); root.innerHTML = ''; } };
+    if (window.FirstMateCrewToday?.mount) return window.FirstMateCrewToday.mount(root, context);
+    root.innerHTML = stateHtml('error', (globalThis.PlatformLanguage?.text("crew","m_ad14027daf6d4e","Could not load your day.") ?? "Could not load your day."));
+    return { destroy(){ root.innerHTML = ''; } };
   }
 
   function receiptCard(receiptValue = {}){

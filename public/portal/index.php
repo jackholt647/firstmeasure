@@ -2642,6 +2642,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/payroll/app.js?v=<?= portalAssetVersion('../libraries/apps/payroll/app.js') ?>"></script>
   <script src="../libraries/apps/payroll/journey-map.js?v=<?= portalAssetVersion('../libraries/apps/payroll/journey-map.js') ?>"></script>
   <script src="../libraries/apps/payroll/journey-map-timesheets.js?v=<?= portalAssetVersion('../libraries/apps/payroll/journey-map-timesheets.js') ?>"></script>
+  <script src="../libraries/apps/crew/today.js?v=<?= portalAssetVersion('../libraries/apps/crew/today.js') ?>"></script>
   <script src="../libraries/apps/crew/app.js?v=<?= portalAssetVersion('../libraries/apps/crew/app.js') ?>"></script>
   <script src="../libraries/apps/sales/app.js?v=<?= portalAssetVersion('../libraries/apps/sales/app.js') ?>"></script>
   <script src="../libraries/apps/signatures/project.js?v=<?= portalAssetVersion('../libraries/apps/signatures/project.js') ?>"></script>
