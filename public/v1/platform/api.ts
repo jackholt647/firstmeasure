@@ -14011,6 +14011,11 @@ export async function saveProjectScheduleEvent(orgId:string,projectId:string,act
     } catch (error) {
       console.error("crew schedule notification failed", error);
     }
+    // To-dos a scope template gave whoever is on this event follow its people (work/event-todos.ts).
+    if (saved.before) {
+      const { syncEventTodoAssignees } = await import("../work/event-todos.js");
+      await syncEventTodoAssignees(orgId, projectId, saved.before, event).catch((error) => console.error("event to-do reassignment failed", error));
+    }
     const materialList = eventListId(event)
       ? await syncMaterialListFromScheduleEvent(orgId, event)
       : null;

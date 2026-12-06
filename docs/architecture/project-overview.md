@@ -72,12 +72,18 @@ arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, 
   does not fit is one tap away (its tab).
 - **To-dos for whoever is on the job.** A scope template's `work.createTodo.v1` with `assign_to_event_assignees` (on
   the node that completes when the job is scheduled) gives the to-do to the people and groups on that scheduled event
-  and ties it to it (`metadata.event_id`); the field app shows such a to-do to whoever is on the event now, so it
-  follows the roster. `metadata.frontend_action { kind: "open_checklist", checklist_key }` links a checklist.
+  and ties it to it (`metadata.event_id`, and `metadata.event_assignees`: who it got from the event). When the event's
+  people change, the schedule writer calls `syncEventTodoAssignees` (`work/event-todos.ts`): each open to-do tied to it
+  swaps the assignees it got from the event for the new ones and keeps anyone given it otherwise; a done to-do is left
+  as it is. The field app also shows such a to-do to whoever is on the event now.
+  `metadata.frontend_action { kind: "open_checklist", checklist_key }` links a checklist.
 - **Arrival.** `arrival` has the window (`arrival_window_start_at`/`_end_at`, else the start), and, until the person
   arrives, the drive (`routing/travel_legs.ts`) from their latest tracked point when location tracking is on for them
   (`source: "live"`), else from today's previous timed stop when it ends; `eta_at` and `status` (`early`, `on_time`,
-  `late`, with `minutes_off`). No yard or branch start address exists yet, so a first job with no live point has none.
+  `late`, with `minutes_off`). **Known gap:** a day's first job with no live point has no estimate, because there is no
+  start address to drive from: branches carry no address (`workforce/branch-publication.ts`), and the organization's
+  business address (`company_address`) is not where work starts. When branches get an address (the yard), use the
+  person's branch address as the first stop's origin in `jobArrival` (`workforce/crew_api.ts`).
 - **I've arrived** is the visit's `arrived` action: it records the arrival on the visit and this person's visit timer
   (assignee tracking), and, with Today's `time_clock` and `clock_in_on_arrival` options on, clocks them in through the
   time clock's own writer when they are not clocked in.
