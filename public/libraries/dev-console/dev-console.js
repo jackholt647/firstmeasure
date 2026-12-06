@@ -14,7 +14,7 @@
  */
 import { dock, windowWidth } from './dock.js?v=20261112-tray3';
 
-const VERSION = '20261204-demo-history-repair';
+const VERSION = '20261205-shell-access';
 const NS = 'dev-console';
 const STORE = 'fm-dev-console';
 // The page keeps at least APP_MIN px beside the console.
@@ -93,6 +93,12 @@ const SECTIONS = [
  * development tools, the sandbox run and the guided experiences editor flag.
  */
 async function readAccess() {
+  // The guided experiences list already says whether this person is in the audience (guidedDevAccess, the same rule
+  // the console endpoint applies): nobody else asks, so an assignee's page makes no request that answers 403.
+  const known = window.FirstMateGuides?.devAccess
+    ? await Promise.race([window.FirstMateGuides.devAccess(), new Promise((r) => setTimeout(() => r(null), 20000))])
+    : null;
+  if (known && !known.editor && !known.failed) return null;
   try { return await api('/v1/signup-sandbox/development/console'); }
   catch (error) { if (error.status !== 404 || !/^Route /.test(String(error.body?.message || ''))) return null; }
   const ok = (promise) => promise.then(() => true, () => false);

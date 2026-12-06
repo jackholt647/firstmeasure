@@ -64,6 +64,9 @@
     versionedBundle('../doc-workflow/firstmate-doc-workflow.js', '20261205-gp561'),
     versionedBundle('signatures/project.js', '20261019-forward-cert')
   ];
+  // The phone bar shows the tab's title, so the crew pages' own eyebrow and title are hidden there (the date or
+  // description under them stays). Remove once the page marks its heading data-fm-page-title itself.
+  const crewPhonePresentation = { phonePageTitle: ['.crew-head .crew-eyebrow', '.crew-head .crew-title', '.mp-title'] };
   const crewBundles = [
     ...channelsLibBundles,
     ...fieldApprovalBundles,
@@ -72,7 +75,7 @@
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261205-crew-timesheets'),
-    versionedBundle('crew/app.js', '20261205-crew-avatar')
+    versionedBundle('crew/app.js', '20261205-crew-shell-dark')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -741,6 +744,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_overview',
+      presentation: crewPhonePresentation,
       // Fills the app area: no grey portal inset; the crew shell's own padding is all the space (GP-569).
       fullBleed: true,
       order: 10,
@@ -770,6 +774,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_receipts',
+      presentation: crewPhonePresentation,
       fullBleed: true,
       order: 30,
       params: { mode: 'crew' },
@@ -784,6 +789,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_timesheets',
+      presentation: crewPhonePresentation,
       order: 35,
       params: { mode: 'crew', assignedOnly: true },
       bundles: crewBundles
@@ -797,6 +803,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'crew_payouts',
+      presentation: crewPhonePresentation,
       order: 40,
       params: { mode: 'crew', assignedOnly: true },
       bundles: crewBundles

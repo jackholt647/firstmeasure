@@ -302,6 +302,24 @@ losing focus folds it away, and a field with a query stays open until the icon
 closes it (`topbar.js`, on `fm:portal-tab:activated`). It is presentation, not a
 setting or a permission; other apps and desktop keep the search bar.
 
+**One page title on a phone.** Because the bar shows the title, an app does not
+show its own page title (or the eyebrow above it) at the top of its content on a
+phone. The app marks that heading `data-fm-page-title`; the shell hides it while
+the bar shows a title (`body.fm-mobile-tab-title`, 820 px and narrower) and
+desktop keeps it. Mark only the title and eyebrow, not a subtitle with
+information (a date, a count) or a toolbar beside it. Where the markup cannot be
+marked yet, the manifest entry names it instead:
+`presentation: { phonePageTitle: ['.crew-head .crew-title', ...] }` (selectors
+inside the tab's panel; core.js `declarePhonePageTitle`). Prefer the attribute;
+the declaration is for markup another team owns.
+
+**Header actions on a phone.** The bar's right side is the More button, whose
+sheet holds the top bar's actions (assistant, To Do, messages, notifications,
+phone, development tools, app trays). When the sheet would hold two items or
+fewer, the bar shows them as icon buttons with their unread badges instead and
+there is no More button (`topbar.js` `syncMoreInline`); a third item brings More
+back. It follows what the sheet holds and shows, never a role.
+
 Opening another app populates it (GP-530): `activateTab`
 (`portal/scripts/core.js`) fades the panel in and its pieces (title, tools,
 cards, rows, columns) rise into place in a wave from the top left, so every

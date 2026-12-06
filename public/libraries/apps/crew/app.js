@@ -105,6 +105,66 @@
     @media(max-width:720px){.crew-shell{padding:20px 20px calc(20px + env(safe-area-inset-bottom))}.crew-page,.crew-dashboard{gap:12px}.crew-card{border-radius:15px;padding:13px}.crew-project-tile{grid-template-columns:auto minmax(0,1fr);padding:12px}.crew-project-meta{grid-column:2;grid-row:2;justify-items:start;display:flex;align-items:center;gap:6px}.crew-project-copy strong{font-size:13px}.crew-clock{align-items:stretch;flex-wrap:wrap}.crew-clock-main{min-width:180px}.crew-clock-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.crew-clock-actions .crew-btn:only-child{grid-column:1/-1}.crew-summary-grid{grid-template-columns:1fr 1fr}.crew-summary:first-child{grid-column:1/-1}.crew-form-grid{grid-template-columns:1fr}.crew-field.wide{grid-column:auto}.crew-row.has-actions{align-items:flex-start;flex-wrap:wrap}.crew-row.has-actions .crew-row-copy{flex:1 1 180px}.crew-row.has-actions .crew-row-actions{width:100%;justify-content:flex-start}.crew-row.has-actions .crew-row-actions .crew-row-value{margin-right:auto;text-align:left}.crew-project-page{padding:10px}.crew-modal-back{padding:0}.crew-modal{width:100%;height:100dvh;max-height:none;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.crew-co-line{grid-template-columns:minmax(0,1fr) 72px}.crew-co-line .crew-field:nth-child(3){grid-column:1/-1}.crew-co-line>.crew-icon-btn{grid-column:2;grid-row:2}.crew-receipt-line{grid-template-columns:auto minmax(0,1fr)}.crew-receipt-line input[type=number]{grid-column:2}}
   `;
   Portal.util?.injectCSS?.('crew_apps', css);
+  // Dark scheme (docs/architecture/color-scheme.md): the shared crew surfaces on the portal's tokens. Page CSS above
+  // should name the tokens itself (var(--fm-surface,#fff) ...); these rules cover what still names literal colours.
+  const D = 'html[data-fm-theme="dark"]';
+  Portal.util?.injectCSS?.('crew_apps_theme', `
+    ${D} .crew-shell{--crew-ink:var(--fm-text);--crew-muted:var(--fm-text-3);--crew-line:var(--fm-border);--crew-soft:var(--fm-surface-2);background:var(--fm-bg)}
+    ${D} .crew-project-app{background:var(--fm-bg)}
+    ${D} :is(.crew-project-app,.crew-modal){--crew-ink:var(--fm-text);--crew-muted:var(--fm-text-3);--crew-line:var(--fm-border);color:var(--fm-text)}
+    ${D} :is(.crew-card,.crew-summary,.crew-row,.crew-project-tile,.crew-todo-item,.crew-strip-chip,.crew-cl-item,.crew-info-row,.crew-material-item,.crew-receipt-line,.cts-shift,.cts-clock,.crew-icon-btn){background:var(--fm-surface);border-color:var(--fm-border);box-shadow:none}
+    ${D} :is(.crew-info-row,.crew-material-item){border-top-color:var(--fm-border)}
+    ${D} .crew-project-tile{border-left-color:var(--scope-color)}
+    ${D} .crew-project-tile.overdue{border-color:var(--fm-danger-line);border-left-color:#d92d20}
+    ${D} :is(.crew-overdue-label,.crew-day-count .late,.crew-todo-flag,.crew-todo-due.past){color:var(--fm-danger)}
+    ${D} .crew-clock-dot{box-shadow:0 0 0 5px var(--fm-success-soft)}
+    ${D} .crew-clock-dot.break{box-shadow:0 0 0 5px var(--fm-warning-soft)}
+    ${D} .crew-todo-item.priority{border-left-color:#d92d20}
+    ${D} .crew-clock{background:color-mix(in srgb,var(--fm-surface) 92%,transparent);border-color:var(--fm-border);box-shadow:var(--fm-shadow-lg)}
+    ${D} .crew-btn{background:var(--fm-surface);border-color:var(--fm-border-strong);color:var(--fm-text-2)}
+    ${D} .crew-btn.ghost{background:transparent}
+    ${D} .crew-btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);box-shadow:none}
+    ${D} .crew-btn.danger{background:var(--fm-danger-soft);border-color:var(--fm-danger-line);color:var(--fm-danger)}
+    ${D} :is(.crew-search,.crew-chip,.crew-field input,.crew-field select,.crew-field textarea,.crew-cl-add input,.crew-cl-add select,.crew-cl-drawer-inner textarea,.crew-cl-sign.ready input,.crew-receipt-line input){background:var(--fm-surface);border-color:var(--fm-border-strong);color:var(--fm-text)}
+    ${D} .crew-chip{color:var(--fm-text-2)}
+    ${D} .crew-chip.active{background:var(--fm-brand-soft);border-color:var(--primary);color:var(--primary-readable)}
+    ${D} :is(.crew-pill,.crew-day-count,.crew-cl-evidence-file){background:var(--fm-surface-3);color:var(--fm-text-2)}
+    ${D} :is(.crew-pill.good,.cts-pill.approved,.cts-pill.active){background:var(--fm-success-soft);color:var(--fm-success)}
+    ${D} :is(.crew-pill.warn,.cts-pill.pending){background:var(--fm-warning-soft);color:var(--fm-warning)}
+    ${D} :is(.crew-pill.bad,.cts-pill.rejected){background:var(--fm-danger-soft);color:var(--fm-danger)}
+    ${D} :is(.crew-info-row>i,.crew-strip-chip>i,.crew-modal-close){background:var(--fm-surface-3);color:var(--fm-text-2)}
+    ${D} :is(a.crew-info-row:hover,a.crew-strip-chip:hover){background:var(--fm-surface-2)}
+    ${D} :is(.crew-state strong,.crew-notes,.crew-cl-count,.crew-todo-due,.cts-breaks,.cts-note){color:var(--fm-text-2)}
+    ${D} .crew-state i{color:var(--fm-text-4)}
+    ${D} :is(.crew-state.error i,.crew-state.error strong,.crew-cl-drawer-hint,.crew-cl-evidence-hint,.cts-note.bad,.crew-icon-btn.danger){color:var(--fm-danger)}
+    ${D} .crew-spinner{border-color:var(--fm-border);border-top-color:var(--primary)}
+    ${D} .crew-project-icon{background:color-mix(in srgb,var(--scope-color) 20%,var(--fm-surface))}
+    ${D} :is(.crew-project-tile.overdue,.crew-todo-item.priority){background:linear-gradient(90deg,var(--fm-danger-soft),var(--fm-surface) 40%)}
+    ${D} :is(.crew-todo-item.done,.crew-cl-item.done){background:var(--fm-surface-2)}
+    ${D} .crew-cl-item.bad{border-color:var(--fm-danger-line)}
+    ${D} :is(.crew-cl-check){background:var(--fm-surface);border-color:var(--fm-border-strong)}
+    ${D} :is(.crew-cl-rate,.crew-cl-note-line,.crew-cl-requirement,.crew-cl-recording-process,.crew-receipt-batch-item,.cts-stat,.crew-cl-sign.ready){background:var(--fm-surface-2);border-color:var(--fm-border);color:var(--fm-text-2)}
+    ${D} .crew-cl-bar{background:var(--fm-surface-3)}
+    ${D} .crew-cl-item.bad .crew-cl-note-line{background:var(--fm-danger-soft);color:var(--fm-danger)}
+    ${D} .crew-cl-requirement.met{background:var(--fm-success-soft);border-color:var(--fm-success-line)}
+    ${D} .crew-cl-requirement.missing{background:var(--fm-surface);border-color:var(--fm-danger-line)}
+    ${D} :is(.crew-cl-requirement>i,.crew-receipt-batch-item>i,.crew-cl-upload){background:var(--fm-surface)}
+    ${D} .crew-receipt-batch-item.ready>i{background:var(--fm-success-soft);color:var(--fm-success)}
+    ${D} .crew-receipt-batch-item.error>i{background:var(--fm-danger-soft);color:var(--fm-danger)}
+    ${D} .crew-cl-sign{border-color:var(--fm-border-strong);color:var(--fm-text-2)}
+    ${D} .crew-cl-sign.signed{background:var(--fm-success-soft);border-color:var(--fm-success-line);color:var(--fm-success)}
+    ${D} .crew-cl-sign canvas{background:#fff}
+    ${D} .crew-modal{background:var(--fm-elevated);box-shadow:var(--fm-shadow-lg)}
+    ${D} .crew-modal-back{background:var(--fm-scrim)}
+    ${D} .crew-shift-hero i{background:var(--fm-success-soft);color:var(--fm-success)}
+    ${D} .crew-reminder{background:var(--fm-warning-soft);color:var(--fm-warning)}
+    ${D} .crew-earnings-note{background:var(--fm-info-soft);border-color:var(--fm-info-line);color:var(--fm-info)}
+    ${D} .crew-cl-icon.supervisor{background:var(--fm-info-soft);color:var(--fm-info)}
+    ${D} :is(.cts-stat.warn strong){color:var(--fm-warning)}
+    ${D} :is(.cts-stat.bad strong){color:var(--fm-danger)}
+    ${D} .cts-shift.rejected{background:var(--fm-danger-soft);border-color:var(--fm-danger-line)}
+    ${D} .cts-shift.active{border-color:var(--fm-success-line)}
+  `);
 
   function stateHtml(kind = 'loading', message = ''){
     if (kind === 'loading') return `<div class="crew-state"><div><span class="crew-spinner"></span><strong>${esc(message || 'Loading')}</strong></div></div>`;

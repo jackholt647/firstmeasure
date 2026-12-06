@@ -417,8 +417,11 @@ const userPreferencesSchema = z.object({
   feed_presets: z.record(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN), z.array(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN)).max(FEED_PRESET_ACTIVITY_LIMIT).nullable())
     .refine((value) => Object.keys(value).length <= FEED_PRESET_LIMIT, "Too many presets.").optional(),
   projects_map_collapsed: projectsMapCollapsedSchema.optional(),
-  resizable_left_column: z.boolean().optional()
+  resizable_left_column: z.boolean().optional(),
+  // System (follow the device), Light or Dark: libraries/color-scheme, docs/architecture/color-scheme.md.
+  color_scheme: z.enum(["system", "light", "dark"]).optional()
 }).strict();
+const colorSchemePreference = (value: unknown) => (value === "light" || value === "dark" ? value : "system");
 const pricebookGenerationSchema = z.object({
   samples: z.array(z.object({
     name: z.string().trim().min(1).max(240),
@@ -1191,7 +1194,8 @@ app.get("/auth/google/config", async () => ({
         assistant_open: assistantOpen(preferences.assistant_open),
         feed_presets: feedPresets(preferences.feed_presets),
         projects_map_collapsed: projectsMapCollapsed(preferences.projects_map_collapsed),
-        resizable_left_column: preferences.resizable_left_column !== false
+        resizable_left_column: preferences.resizable_left_column !== false,
+        color_scheme: colorSchemePreference(preferences.color_scheme)
       }
     };
   });
@@ -1229,7 +1233,8 @@ app.get("/auth/google/config", async () => ({
       assistant_open: assistantOpen(current.assistant_open, patch.assistant_open),
       feed_presets: feedPresets(current.feed_presets, patch.feed_presets),
       projects_map_collapsed: projectsMapCollapsed(current.projects_map_collapsed, patch.projects_map_collapsed),
-      resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false)
+      resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false),
+      color_scheme: colorSchemePreference(patch.color_scheme ?? current.color_scheme)
     };
     await patchIdentity(ctx.identityId, { preferences });
     return { ok: true, preferences: { ...preferences, ...(await messageTranslationPreferences(ctx.orgId, ctx.branchId, preferences)) } };

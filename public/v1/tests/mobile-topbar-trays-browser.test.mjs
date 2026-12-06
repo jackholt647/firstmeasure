@@ -401,3 +401,40 @@ test('phone: an app with its own search folds the header search into an icon lef
     await desktop.context.close();
   } finally { await browser.close(); }
 });
+
+test('phone: two header actions or fewer show as icon buttons instead of More, a third brings More back', async () => {
+  const browser = await launch();
+  try {
+    const { context, page, errors } = await openShell(browser, { width: 375, height: 812 });
+    // An assignee's bar: the assistant and notifications only.
+    await page.evaluate(() => { flags['topbar.todos'] = false; flags['topbar.messages'] = false; window.dispatchEvent(new Event('fm:capabilities:updated')); });
+    await page.waitForFunction(() => document.getElementById('mobilePlatformMoreBtn').hidden);
+    const inline = page.locator('#mobilePlatformMoreInline .ptb-more-inline-btn');
+    assert.equal(await inline.count(), 2);
+    assert.deepEqual(await inline.evaluateAll((items) => items.map((item) => item.dataset.moreItem)), ['mobilePlatformMoreAssistant', 'mobilePlatformMoreNotifications']);
+    await page.waitForFunction(() => document.querySelector('[data-more-item="mobilePlatformMoreNotifications"] .ptb-count')?.classList.contains('visible'));
+    assert.equal(await page.locator('[data-more-item="mobilePlatformMoreNotifications"] .ptb-count').textContent(), '1');
+    assert.equal(await page.locator('[data-more-item="mobilePlatformMoreNotifications"]').getAttribute('aria-label'), 'Notifications (1)');
+    // Both fit beside the title, which stays centred.
+    const [assistant, bell] = [await rect(page, '[data-more-item="mobilePlatformMoreAssistant"]'), await rect(page, '[data-more-item="mobilePlatformMoreNotifications"]')];
+    assert.ok(assistant.width >= 40 && bell.right <= 375 - 13 && assistant.right <= bell.left, JSON.stringify({ assistant, bell }));
+    const title = await rect(page, '.mobile-topbar .mob-logo');
+    assert.ok(Math.abs((title.left + title.right) / 2 - 375 / 2) < 2, JSON.stringify(title));
+    await shot(page, 'inline-actions-375');
+    // A button does what its sheet entry does: notifications slide up.
+    await page.locator('[data-more-item="mobilePlatformMoreNotifications"]').click();
+    await settledAtBottom(page, 'mobilePlatformNotificationMenu');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('mobilePlatformNotificationMenu').matches(':popover-open'));
+    // A third item: More again, holding all three.
+    await page.evaluate(() => { flags['topbar.messages'] = true; window.dispatchEvent(new Event('fm:capabilities:updated')); });
+    await page.waitForFunction(() => !document.getElementById('mobilePlatformMoreBtn').hidden);
+    assert.equal(await page.locator('#mobilePlatformMoreInline').evaluate((el) => el.hidden), true);
+    assert.equal(await page.locator('.mobile-topbar').evaluate((el) => el.classList.contains('more-inline')), false);
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.waitForFunction(() => document.getElementById('mobilePlatformMoreMenu').classList.contains('visible'));
+    assert.deepEqual(await page.locator('#mobilePlatformMoreMenu .ptb-more-item:visible span').allTextContents(), ['AI Assistant', 'Messages', 'Notifications']);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally { await browser.close(); }
+});

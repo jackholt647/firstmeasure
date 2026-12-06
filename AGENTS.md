@@ -350,6 +350,15 @@ clock) is an app option. A route that belongs to an app names it with
 `tests/app-experience-registry.test.ts` and `tests/access-gates.test.ts` for
 changes here.
 
+## Colour scheme
+
+Read [colour scheme](docs/architecture/color-scheme.md) before styling anything
+drawn in the portal. A person chooses System, Light or Dark; the page carries
+`<html data-fm-theme>` and `public/portal/theme.css` holds the tokens. App CSS
+uses the `--fm-*` tokens with the light colour as fallback
+(`var(--fm-surface,#fff)`), never new literal greys or whites; brand text and
+icons on a surface use `--primary-readable`, text on the brand `--on-primary`.
+
 ## Slots: buttons are data
 
 Settled decisions for flows, slots and edit mode are in

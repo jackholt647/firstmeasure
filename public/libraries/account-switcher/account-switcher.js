@@ -243,10 +243,14 @@
       </div>` : '';
       this.menu.innerHTML = `<div class="fm-account-switcher-head"><strong>${(globalThis.PlatformLanguage?.htmlText("account-switcher","m_b5e633539db02a","Choose an account") ?? "Choose an account")}</strong><button type="button" data-fm-account-close aria-label="${(globalThis.PlatformLanguage?.htmlText("account-switcher","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>
         <div class="fm-account-list">${String(accountRows || `<p class="fm-account-empty">${(globalThis.PlatformLanguage?.htmlText("account-switcher","m_dcf9d5e2347ad8","No saved accounts yet.") ?? "No saved accounts yet.")}</p>`)}</div>
+        <div data-fm-color-scheme-slot hidden></div>
         <div class="fm-account-switcher-actions">
           <button type="button" data-fm-account-add><i class="fas fa-user-plus"></i><span>${(globalThis.PlatformLanguage?.htmlText("account-switcher","m_95d01441b9f49d","Add another account") ?? "Add another account")}</span></button>
           <button type="button" data-fm-account-logout-all><i class="fas fa-right-from-bracket"></i><span>${(globalThis.PlatformLanguage?.htmlText("account-switcher","m_41632633478452","Sign out of all accounts") ?? "Sign out of all accounts")}</span></button>
         </div>${String(actionMenu)}`;
+      // System, Light or Dark (libraries/color-scheme): a person preference, so it lives with the person's account.
+      const schemeSlot = this.menu.querySelector('[data-fm-color-scheme-slot]');
+      if (schemeSlot && window.FirstMateColorScheme?.control) schemeSlot.replaceWith(window.FirstMateColorScheme.control());
       this.menu.querySelector('[data-fm-account-close]')?.addEventListener('click', () => this.close());
       this.menu.querySelector('[data-fm-account-add]')?.addEventListener('click', () => this.openLogin());
       this.menu.querySelector('[data-fm-account-logout-all]')?.addEventListener('click', () => this.logoutAll());
