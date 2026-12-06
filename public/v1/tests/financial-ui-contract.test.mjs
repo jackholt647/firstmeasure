@@ -6,6 +6,7 @@ const appUrl = new URL('../../libraries/apps/financials/app.js', import.meta.url
 const manifestUrl = new URL('../../libraries/apps/firstmate-apps-manifest.js', import.meta.url);
 const moneyUrl = new URL('../../libraries/apps/money/project.js', import.meta.url);
 const crewUrl = new URL('../../libraries/apps/crew/app.js', import.meta.url);
+const crewReceiptsUrl = new URL('../../libraries/apps/crew/receipts.js', import.meta.url);
 const receiptsUrl = new URL('../../libraries/apps/receipts/app.js', import.meta.url);
 const paymentsApiUrl = new URL('../../libraries/payments-api/payments-api.js', import.meta.url);
 const financialsApiUrl = new URL('../../libraries/financials-api/financials-api.js', import.meta.url);
@@ -138,9 +139,10 @@ test('field and sales earnings are the shared My pay view, a project tab showing
 });
 
 test('receipt intake supports mixed-file parallel batches across Money and Crew', async () => {
-  const [money, crew, paymentsApi] = await Promise.all([
+  const [money, crew, crewReceipts, paymentsApi] = await Promise.all([
     readFile(moneyUrl, 'utf8'),
     readFile(crewUrl, 'utf8'),
+    readFile(crewReceiptsUrl, 'utf8'),
     readFile(paymentsApiUrl, 'utf8')
   ]);
   assert.match(paymentsApi, /async function runReceiptBatch/);
@@ -151,9 +153,9 @@ test('receipt intake supports mixed-file parallel batches across Money and Crew'
   assert.match(money, /uploadBatch\(requestedOrgId, requestedProjectId, files/);
   assert.match(money, /Match uploaded receipts/);
   assert.match(money, /Suggested match:/);
-  assert.match(crew, /data-file-input/);
-  assert.match(crew, /multiple accept="\$\{RECEIPT_ACCEPT\}"/);
-  assert.match(crew, /uploadBatchFor\(orgId\(context\), files/);
+  assert.match(crewReceipts, /data-file-input/);
+  assert.match(crewReceipts, /multiple accept="\$\{RECEIPT_ACCEPT\}"/);
+  assert.match(crewReceipts, /uploadBatchFor\(orgId\(context\), files/);
   assert.match(crew, /receiptBatchHtml\(receiptBatchItems, \{ review:true \}\)/);
 });
 
@@ -168,12 +170,12 @@ test('receipt review offers the organization\'s expense categories beside the pr
 
 test('receipt intake exposes gated reimbursement choices and an office settlement queue', async () => {
   const [crew, receipts, paymentsApi] = await Promise.all([
-    readFile(crewUrl, 'utf8'),
+    readFile(crewReceiptsUrl, 'utf8'),
     readFile(receiptsUrl, 'utf8'),
     readFile(paymentsApiUrl, 'utf8')
   ]);
   assert.match(crew, /can_request_reimbursement/);
-  assert.match(crew, /data-funding-source/);
+  assert.match(crew, /data-crr-fund="company_card"[\s\S]*data-crr-fund="personal"/);
   assert.match(crew, /company_card/);
   assert.match(crew, /PaymentsAPI\.reimbursements\.submit/);
   assert.match(receipts, /Employee reimbursements/);
