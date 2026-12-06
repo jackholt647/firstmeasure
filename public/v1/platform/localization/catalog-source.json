@@ -1935,7 +1935,52 @@
     "m_c1ea95e8d876b1": "Take a break",
     "m_21b2fa6a20d074": "Back from break",
     "m_c2365f0f044b8c": "On break",
-    "m_b2d1aaf0147f7c": "Could not update your shift."
+    "m_b2d1aaf0147f7c": "Could not update your shift.",
+    "m_e5cbee17586e1d": "Arrive",
+    "m_42b02bf1587e27": "All day",
+    "m_1eaa36b1386d5f": {
+      "message": "Day {day} of {total}",
+      "format": "icu"
+    },
+    "m_86ccba4a40dabc": {
+      "message": "Leave by {time}",
+      "format": "icu"
+    },
+    "m_f6116c0d422111": {
+      "message": "Due {date}",
+      "format": "icu"
+    },
+    "m_a2067a6327d108": {
+      "message": "{days, plural, one {# day late} other {# days late}}",
+      "format": "icu"
+    },
+    "m_8cb6b086a0e69c": "Done",
+    "m_efa049112bce9f": "Loading your day",
+    "m_c34b27d2fd7146": {
+      "message": "{count, plural, one {# project running today} other {# projects running today}}",
+      "format": "icu"
+    },
+    "m_30204bc44c7f6f": {
+      "message": "{count, plural, one {# stop today} other {# stops today}}",
+      "format": "icu"
+    },
+    "m_776103b4737fc6": "No projects are being worked on today.",
+    "m_f5666f639e2e46": "Nothing assigned to you today.",
+    "m_1e40f85d8d71bd": "Ongoing projects",
+    "m_c78e980dcab202": "Assigned today",
+    "m_96f54b251f8d7d": "Upcoming",
+    "m_ca0bd2c922dcad": "Still needs doing",
+    "m_f5d82c21df6331": "Past",
+    "m_ad14027daf6d4e": "Could not load your day.",
+    "m_48e068bcfcdee1": "&nbsp;",
+    "m_fc1a99a677e60f": {
+      "message": "{minutes} min drive",
+      "format": "icu"
+    },
+    "m_f4747958711f0b": {
+      "message": "About {minutes} min drive",
+      "format": "icu"
+    }
   },
   "customer-portal": {
     "m_fc865c9558abcb": "Preview unavailable",
@@ -15430,7 +15475,17 @@
     "contacts_settings_save": "Save",
     "contacts_settings_title": "Contact settings",
     "contacts_settings_saved": "Saved.",
-    "contacts_tag_new": "New tag"
+    "contacts_tag_new": "New tag",
+    "m_b036e0d6113e52": " Tell Google when a lead is won or lost ",
+    "m_6bbb7fa896d95e": "Disconnect",
+    "m_4420c97d4949a2": "About lead feedback",
+    "m_a40710574210ae": "Google Local Services Ads ",
+    "m_4943c1db7f1ca3": "Connect Google Local Services Ads",
+    "m_2ee18b09e329df": "About Google Local Services Ads",
+    "m_8967ff0c473433": "Start importing",
+    "m_a977aff8b9b14b": "Disconnect this Google account? Leads already imported stay, with their recordings.",
+    "m_05757b152eec3a": "Disconnect Google LSA",
+    "m_bb1df9ddd39908": "Disconnect this Google account?"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -22698,7 +22753,18 @@
     "batch_invoice_void": "This batch's invoice for the project was voided. Start a new batch to bill it again.",
     "tracking_access": "Payroll management access is required.",
     "color_invalid": "Choose a colour as #rrggbb.",
-    "tracking_app_unavailable": "Timesheets is not on for this organization."
+    "tracking_app_unavailable": "Timesheets is not on for this organization.",
+    "audio_type": "That file is not audio.",
+    "audio_size": "The recording is empty or too large.",
+    "audio_url": "The recording could not be fetched.",
+    "audio_url_owner": "Only project and contact audio fields take a recording URL.",
+    "google_lsa_missing": "This Google Local Services connection no longer exists.",
+    "google_lsa_samples": "Sample Google LSA accounts are for development hosts.",
+    "google_lsa_unconfigured": "Google sign-in for Local Services Ads is not configured on this server yet.",
+    "google_lsa_sample": "Sample accounts do not sign in to Google.",
+    "oauth_code": "Google did not return an authorization code.",
+    "oauth_scope": "Google Ads access was not granted. Start again and allow access to Google Ads.",
+    "google_lsa_lead": "Unknown Google lead."
   },
   "notifications": {
     "document_greeting": {
