@@ -39,12 +39,19 @@ test('tabs not started yet sit after the tabs in use', () => {
   assert.deepEqual(ids(g.order(tabs)), ['map', 'schedule', 'money', 'photos', 'docs', 'notes', 'materials']);
 });
 
-test('the listed order applies within each group, and an opened New tab takes its listed place', () => {
+test('the listed order applies within each group, an unlisted tab keeps its default place, and an opened New tab takes its listed place', () => {
   const tabs = [tab('map'), tab('photos'), tab('docs'), tab('schedule'), tab('comms')];
   const order = ['project.map', 'project.photos', 'project.docs', 'project.comms'];
   const pills = { 'project.photos': 'new', 'project.docs': 'new' };
-  assert.deepEqual(ids(guides({ order, pills }).order(tabs)), ['map', 'comms', 'schedule', 'photos', 'docs']);
-  assert.deepEqual(ids(guides({ order, pills, seen: ['project.photos'] }).order(tabs)), ['map', 'photos', 'comms', 'schedule', 'docs']);
+  // Schedule is not listed: it stays after Map, the listed tab before it by default.
+  assert.deepEqual(ids(guides({ order, pills }).order(tabs)), ['map', 'schedule', 'comms', 'photos', 'docs']);
+  assert.deepEqual(ids(guides({ order, pills, seen: ['project.photos'] }).order(tabs)), ['map', 'photos', 'schedule', 'comms', 'docs']);
+});
+
+test('tabs a role adds that the organization never listed keep their default places (the field app Visit first)', () => {
+  const tabs = [tab('crew_overview'), tab('crew_materials'), tab('photos'), tab('crew_earnings'), tab('crew_checklists')];
+  const order = ['project.photos', 'project.docs', 'project.materials', 'project.checklists'];
+  assert.deepEqual(ids(guides({ order, seen: ['project.photos'] }).order(tabs)), ['crew_overview', 'crew_materials', 'photos', 'crew_earnings', 'crew_checklists']);
 });
 
 test('with no pills and no listed order the tabs keep their order', () => {
@@ -53,7 +60,7 @@ test('with no pills and no listed order the tabs keep their order', () => {
 });
 
 test('the project window builds its tab strip and first tab from order()', () => {
-  const app = fs.readFileSync(path.join(root, 'public/libraries/apps/project-request/app.js'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'public/libraries/apps/project-request/app.js'), 'utf8').replace(/\r\n/g, '\n');
   const body = (name) => app.slice(app.indexOf(`function ${name}(`), app.indexOf('\n  }\n', app.indexOf(`function ${name}(`)));
   assert.match(body('projectViewerTabs'), /FirstMateTabGuides\?\.order\?\.\(apps\)/);
   assert.match(body('projectDefaultPreviewTab'), /FirstMateTabGuides\?\.order\?\.\(apps\)/);
