@@ -530,12 +530,14 @@ export async function createDependencyRecord(nodeId: string, dependsOnNodeId: st
   }, `@node:${nodeId}`));
 }
 
+/** One transaction: a dependency that cannot be written (a missing node) leaves the node's old ones as they were. */
 export async function replaceDependencyRecords(nodeId: string, dependencies: Array<{ node_id: string; condition?: string }>) {
-  const db = getWorkDatabase();
-  (await db.prepare("DELETE FROM work_dependencies WHERE node_id = ?").run(nodeId));
-  for (const dependency of dependencies) {
-    (await createDependencyRecord(nodeId, cleanText(dependency.node_id), cleanText(dependency.condition || "completed") || "completed"));
-  }
+  return (await getWorkDatabase().transaction(async (db) => {
+    (await db.prepare("DELETE FROM work_dependencies WHERE node_id = ?").run(nodeId));
+    for (const dependency of dependencies) {
+      (await createDependencyRecord(nodeId, cleanText(dependency.node_id), cleanText(dependency.condition || "completed") || "completed"));
+    }
+  }, `@node:${nodeId}`));
 }
 
 export async function listDependenciesForNode(nodeId: string) {
