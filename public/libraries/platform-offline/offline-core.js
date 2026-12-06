@@ -19,7 +19,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '4';
+  const VERSION = '5';
   const DB_NAME = 'fm-offline-v1';
   const MEDIA_CACHE = 'fm-media-v1';
   const MB = 1024 * 1024;
@@ -312,12 +312,13 @@
   // Contracts
   // ---------------------------------------------------------------------------------------------------------
 
-  const registry = { contracts: new Map(), extraDeny: [], deny: [], writes: [], reads: [], boot: [], prefetch: [], startup: [], files: [] };
+  const registry = { contracts: new Map(), extraDeny: [], deny: [], allow: [], writes: [], reads: [], boot: [], prefetch: [], startup: [], files: [] };
 
   function rebuildRegistry() {
-    registry.deny = registry.extraDeny.slice(); registry.writes = []; registry.reads = []; registry.boot = []; registry.prefetch = []; registry.startup = [];
+    registry.deny = registry.extraDeny.slice(); registry.allow = []; registry.writes = []; registry.reads = []; registry.boot = []; registry.prefetch = []; registry.startup = [];
     for (const contract of registry.contracts.values()) {
       registry.deny.push(...compileAll(contract.deny));
+      registry.allow.push(...compileAll(contract.allow));
       registry.boot.push(...compileAll(contract.boot));
       registry.files.push(...compileAll(contract.files));
       for (const write of contract.writes || []) registry.writes.push({ contract, write, patterns: compileAll(write.match) });
@@ -336,6 +337,7 @@
         if (typeof write.respond !== 'function') throw new Error(`Offline contract ${contract.id}: ${write.id} needs respond(ctx)`);
       }
       for (const read of contract.reads || []) if (!read.id || !read.match) throw new Error(`Offline contract ${contract.id}: a read needs an id and a match`);
+      for (const pattern of [].concat(contract.allow || [])) if (!compile(pattern).method || /\*/.test(String(pattern))) throw new Error(`Offline contract ${contract.id}: an allow names one method and one route, without wildcards (${pattern})`);
       registry.contracts.set(contract.id, contract);
       rebuildRegistry();
       queue.invalidate();
@@ -343,7 +345,8 @@
     },
     /** Routes the worker never saves, answers or queues. A pattern without a method covers every method. */
     deny(...patterns) { registry.extraDeny.push(...compileAll(patterns.flat())); rebuildRegistry(); },
-    denied: (method, pathname) => !!matchAny(registry.deny, method, pathname),
+    /** Denied unless a contract's `allow` names this method and route: an exception to a deny, never a widening of it. */
+    denied: (method, pathname) => !!matchAny(registry.deny, method, pathname) && !matchAny(registry.allow, method, pathname),
     boot: (method, pathname) => !!matchAny(registry.boot, method, pathname),
     writes(method, pathname) {
       const found = [];
