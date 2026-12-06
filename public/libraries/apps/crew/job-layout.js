@@ -81,7 +81,7 @@
 .cjl-link{border:0;background:none;color:var(--primary-readable,var(--primary,#1769aa));font:inherit;font-size:13px;font-weight:850;padding:4px 0;cursor:pointer;text-decoration:none;white-space:nowrap}
 .cjl-muted{color:var(--fm-text-3,#667085);font-size:13px;line-height:1.45;margin:0}
 .cjl-head{padding:2px 2px 0}
-.cjl-head h2{margin:0;font-size:22px;line-height:1.15;font-weight:850;overflow-wrap:anywhere}
+.cjl-head h2{margin:0;font-size:20px;line-height:1.15;font-weight:850;overflow-wrap:anywhere}
 .cjl-head-addr{margin-top:4px;color:var(--fm-text-2,#344054);font-size:14px;font-weight:650;overflow-wrap:anywhere}
 .cjl-head-addr span{color:var(--fm-text-3,#667085);font-weight:600}
 .cjl-head-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
@@ -93,6 +93,7 @@
 .cjl-act i{font-size:17px;color:var(--primary-readable,var(--primary,#1769aa))}
 .cjl-act.primary{background:var(--primary,#1769aa);border-color:var(--primary,#1769aa);color:var(--on-primary,#fff)}
 .cjl-act.primary i{color:var(--on-primary,#fff)}
+.cjl-act.primary{grid-column:1/-1;flex-direction:row;min-height:50px;font-size:15px;gap:8px}
 .cjl-act:disabled{opacity:.55}
 .cjl-act b{font-variant-numeric:tabular-nums}
 .cjl-rows{display:grid;gap:8px}
@@ -194,6 +195,8 @@
       const where = address();
       const name = customerName();
       const current = stage();
+      // The visit tile, when it shows, already carries the arrive and complete buttons: the bar does not repeat them.
+      const visitShown = !!visit?.configured && arr(layoutAnswer?.layout?.tiles).some((entry) => entry.tile === 'visit' && shows(entry));
       const buttons = order.map((kind) => {
         if (kind === 'directions' && where) {
           return `<a class="cjl-act" href="${esc(directionsUrl(where, visit?.project?.lat ?? project.lat, visit?.project?.lng ?? project.lng))}" target="_blank" rel="noopener" data-cjl-directions><i class="fa-solid fa-diamond-turn-right"></i>${H('cjl_directions', 'Directions')}</a>`;
@@ -210,10 +213,10 @@
             return `<div class="cjl-act" role="timer" aria-live="off"><i class="fa-solid fa-stopwatch"></i><b data-cjl-elapsed="${esc(timer.arrived_at)}">${esc(duration(Date.now() - Date.parse(timer.arrived_at)))}</b></div>`;
           }
           const arrive = arriveStep();
-          if (arrive && !arrive.completed) return `<button type="button" class="cjl-act" data-cjl-step="${esc(arrive.id)}"><i class="fa-solid fa-play"></i>${esc(first(arrive.action?.label, T('cjl_start', 'Start')))}</button>`;
+          if (arrive && !arrive.completed && !visitShown) return `<button type="button" class="cjl-act" data-cjl-step="${esc(arrive.id)}"><i class="fa-solid fa-play"></i>${esc(first(arrive.action?.label, T('cjl_start', 'Start')))}</button>`;
           return '';
         }
-        if (kind === 'complete' && visit?.configured && current === 'on_site') {
+        if (kind === 'complete' && visit?.configured && current === 'on_site' && !visitShown) {
           const done = completeStep();
           if (done && !done.completed && clean(visit?.state?.current_step_id) === clean(done.id)) {
             return `<button type="button" class="cjl-act primary" data-cjl-step="${esc(done.id)}"><i class="fa-solid fa-flag-checkered"></i>${esc(first(done.action?.label, T('cjl_complete', 'Complete visit')))}</button>`;
@@ -299,6 +302,7 @@
       if (loading.has(name) || facts[name] !== null) return;
       loading.add(name);
       try {
+        await Promise.resolve();
         if (name === 'todos') facts.todos = window.FirstMateCrew?.crewTodos?.(await api().todos(oid, pid)) || [];
         else if (name === 'checklists') facts.checklists = arr(obj(await api().checklists(oid, pid)).checklists);
         else if (name === 'materials') facts.materials = await api().materials(oid, pid);
@@ -347,7 +351,7 @@
         if (tile.tile === 'visit') { renderVisit(tile, host); continue; }
         if (!shows(tile)) { host.innerHTML = ''; continue; }
         const need = NEEDS[tile.tile];
-        if (need && facts[need] === null) { void loadFact(need); host.innerHTML = ''; continue; }
+        if (need && facts[need] === null) { host.innerHTML = ''; void loadFact(need); continue; }
         const draw = RENDER[tile.tile];
         host.innerHTML = draw ? draw(tile) : '';
         bindTile(tile, host);
