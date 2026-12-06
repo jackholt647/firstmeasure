@@ -1583,7 +1583,7 @@
     if(window.FirstMateWindowViewEditor){create(window.FirstMateWindowViewEditor);return;}
     contactViewEditorLoading||=new Promise((resolve)=>{
       const script=document.createElement('script');
-      script.src=new URL('../libraries/window-view-editor/window-view-editor.js?v=20261205-gp563',location.href).href;
+      script.src=new URL('../libraries/window-view-editor/window-view-editor.js?v=20261206-unlisted-default-place',location.href).href;
       script.onload=()=>resolve(window.FirstMateWindowViewEditor||null);
       script.onerror=()=>{contactViewEditorLoading=null;resolve(null);};
       document.head.append(script);

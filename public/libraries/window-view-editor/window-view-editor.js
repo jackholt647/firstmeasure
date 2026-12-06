@@ -108,14 +108,26 @@
   const setPinned = (kind, appId, value, fallback = true) => choose(kind, { on:'pinned', off:'unpinned' }, appId, value, fallback);
   const setHeaderShown = (kind, id, value, fallback = true) => choose(kind, { on:'header_on', off:'header_off' }, id, value, fallback);
   // The person's tab order. Once a window has one it stays: an app started later keeps its place instead of moving
-  // up from "New", and new apps join at the end. Only the person changes it, by dragging in the editor.
+  // up from "New". An app the order does not list (new, or new to this person through a role) takes its default
+  // place among the apps around it. Only the person changes the order, by dragging in the editor.
   const setOrder = (kind, ids) => commit(kind, (lists) => { lists.order = [...new Set((ids || []).map(key).filter(Boolean))]; return ['order']; });
-  /** `items` in the person's order for `kind` (`idOf(item)` is its app id); items it does not list keep their order, last. */
+  /** `items` (in their default order) in the person's order for `kind` (`idOf(item)` is its app id). An item the order
+   *  does not list keeps its default place relative to the items around it: right after the listed item it follows
+   *  by default, or first when none comes before it. */
   function sortByOrder(kind, items, idOf = (item) => item?.appId){
     const saved = view(kind).order;
     if (!saved.length) return [...items];
-    const rank = (item) => { const index = saved.indexOf(key(idOf(item))); return index < 0 ? saved.length : index; };
-    return items.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index).map((entry) => entry.item);
+    const rank = (item) => saved.indexOf(key(idOf(item)));
+    const listed = items.filter((item) => rank(item) >= 0).sort((a, b) => rank(a) - rank(b));
+    const after = new Map(), leading = [];
+    let anchor = null;
+    for (const item of items) {
+      if (rank(item) >= 0) { anchor = item; continue; }
+      if (!anchor) { leading.push(item); continue; }
+      if (!after.has(anchor)) after.set(anchor, []);
+      after.get(anchor).push(item);
+    }
+    return [...leading, ...listed.flatMap((item) => [item, ...(after.get(item) || [])])];
   }
   /** The full order after the tabs in view were dragged into `shown`: each place a shown app held is taken by the
    *  next of `shown`, so apps that are not tabs (unpinned, offered) keep their places. */
