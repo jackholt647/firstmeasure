@@ -14007,7 +14007,7 @@ export async function saveProjectScheduleEvent(orgId:string,projectId:string,act
     try {
       const projectNow = asObject(asObject(document).data);
       const { notifyScheduleChange } = await import("../workforce/crew_notifications.js");
-      await notifyScheduleChange(orgId, { branchId, projectId, projectTitle: cleanText(projectNow.title || projectNow.customer_name || projectNow.address), before: saved.before, after: event, actorUserId: actor.userId });
+      await notifyScheduleChange(orgId, { branchId, projectId, projectTitle: cleanText(projectNow.title || projectNow.customer_name || projectNow.address), project: { id: projectId, ...projectNow }, before: saved.before, after: event, actorUserId: actor.userId });
     } catch (error) {
       console.error("crew schedule notification failed", error);
     }
