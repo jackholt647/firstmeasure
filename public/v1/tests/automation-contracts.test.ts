@@ -458,10 +458,10 @@ test("a push reaches a copied organization's instances, whose work rows carry ne
   const copiedPlanId = `${oldPlanId}_copied`;
   const columns = Object.keys(row);
   await db.prepare(`INSERT INTO work_plans (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
-    .run(...columns.map((column) => column === "id" ? copiedPlanId : column === "source_key" ? `${row.source_key}:copied` : row[column]));
+    .run(...columns.map((column) => column === "id" ? copiedPlanId : column === "source_key" ? `${row.source_key}:copied` : row[column] ?? null));
   await db.prepare("UPDATE work_nodes SET plan_id = ? WHERE plan_id = ?").run(copiedPlanId, oldPlanId);
   await db.prepare("DELETE FROM work_plans WHERE id = ?").run(oldPlanId);
-  await db.prepare("UPDATE work_plans SET source_key = ? WHERE id = ?").run(row.source_key, copiedPlanId);
+  await db.prepare("UPDATE work_plans SET source_key = ? WHERE id = ?").run(row.source_key ?? null, copiedPlanId);
   const before = Object.fromEntries((await listNodeRecords(orgId, { plan_id: copiedPlanId })).map((node) => [node.template_node_id, node])) as Record<string, any>;
   const dependencyIds = async (nodeId: string) => (await listDependenciesForNode(nodeId)).map((dependency: any) => dependency.depends_on_node_id);
   assert.deepEqual(await dependencyIds(before.won_stage.id), [before.lead_stage.id]);
