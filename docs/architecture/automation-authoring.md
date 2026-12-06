@@ -69,7 +69,11 @@ organization rules are saved.
   `onDue`, `onTimer` on a work item mean that item's own `work.node.*` event; on a
   scope, `onCreated`, `onStarted`, `onCompleted` mean its `work.plan.*` event.
 - A full event name (`payment.received`) matches that event when it explicitly
-  targets the work item or scope.
+  targets the work item or scope. A project event that names no scope or work item
+  (`project.event_scheduled`, `payment.received`) reaches the scope-level bindings of
+  every scope still running on its project, once per scope (`work/engine.ts`, step 4);
+  one that names a scope (`work_plan_id`) reaches only that one. Give an action that
+  must happen once per job, not once per board, a key (`work.createTodo.v1` `key`).
 
 A hook does not answer another domain's event that shares its suffix, and
 neither spelling hides the other: both lists run, hook entries first, deduplicated

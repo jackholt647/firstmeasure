@@ -190,3 +190,53 @@ test("a scope template's on-the-job to-dos go to whoever is on the scheduled job
     assert.ok(bindings.includes("\"checklist_key\":\"safety\""), `${id} links the safety checklist`);
   }
 });
+
+test("a board's own binding on a scheduled crew visit gives whoever is on it the to-dos once per visit, with no pipeline step", async () => {
+  const ORG = "org_crew_board_todos";
+  await (await import("../platform/storage.js")).createOrganization({ id: ORG, name: "Crew board to-dos" });
+  const { enableExpandedPlatformFixture } = await import("./helpers/platform-fixture.js");
+  await enableExpandedPlatformFixture(ORG);
+  const { createWorkPlan } = await import("../work/service.js");
+  const { listPlanRecords, listNodeRecords } = await import("../work/storage.js");
+  const { emitWorkEvent, drainWorkEvents } = await import("../work/engine.js");
+  const binding = { id: "job_todo_call_customer", automation: "work.createTodo.v1",
+    input: { title: "Call the customer before you arrive", assign_to_event_assignees: true, key: "call_customer" },
+    conditions: { match: "all", rules: [{ field: "payload.event_kind", operator: "equals", value: "project_work" }, { field: "payload.parent_event_id", operator: "is_missing" }] } };
+  // Two boards on one job (roof and gutters), each with the binding and only manual stages: no step completes on scheduling.
+  for (const board of ["demo_roofing", "demo_gutters"]) await createWorkPlan({ organization_id: ORG, branch_id: "default", project_id: "proj_board", source_type: "scope", source_key: `scope:${board}`, template_id: board, title: board,
+    automation_bindings: { "project.event_scheduled": [binding] }, root_nodes: [{ id: "scheduled", title: "Scheduled", terminology_key: "work.stage", completion_mode: "manual" }] } as never);
+  const visit = (id: string, extra: Record<string, unknown> = {}) => ({ id, type_id: "project_work", resource_refs: [{ kind: "organization_user", id: "user_chris" }, { kind: "resource_group", id: "grp_alpha" }], ...extra });
+  let n = 0;
+  const schedule = async (event: Record<string, unknown>, kind = "project_work") => {
+    await emitWorkEvent({ organization_id: ORG, branch_id: "default", project_id: "proj_board", type: "project.event_scheduled", idempotency_key: `scheduled:${event.id}:${++n}`,
+      payload: { event_id: event.id, event_kind: kind, parent_event_id: String(event.parent_event_id || ""), event } });
+    await drainWorkEvents();
+  };
+  const todos = async () => (await listNodeRecords(ORG, { project_id: "proj_board" }) as Array<Record<string, any>>).filter((node) => node.show_in_todo_list === true);
+
+  await schedule(visit("evt_1"));
+  let list = await todos();
+  assert.equal(list.length, 1, "both boards fire, the visit gets one to-do");
+  assert.deepEqual([list[0]!.assigned_user_ids, list[0]!.assigned_resource_group_ids, list[0]!.metadata.event_id], [["user_chris"], ["grp_alpha"], "evt_1"], "whoever is on the visit has it, tied to the visit");
+  await schedule(visit("evt_1"));
+  assert.equal((await todos()).length, 1, "a reschedule does not make another");
+  await schedule(visit("evt_1_child", { parent_event_id: "evt_1" }));
+  await schedule(visit("evt_sales"), "sales_appointment");
+  assert.equal((await todos()).length, 1, "a child event or a sales appointment gives none");
+  await schedule(visit("evt_2"));
+  list = await todos();
+  assert.deepEqual(list.map((node) => node.metadata.event_id).sort(), ["evt_1", "evt_2"], "another crew visit gets its own");
+  assert.ok((await listPlanRecords(ORG, { project_id: "proj_board" })).length >= 4);
+
+  for (const id of ["roof_replacement", "gutters", "siding_replacement", "repairs", "maintenance"]) {
+    const plan = JSON.parse(readFileSync(path.resolve(here, `../config-library/snapshot/scope_template/${id}.json`), "utf8")).data.work_plan;
+    const onVisit = plan.automation_bindings?.["project.event_scheduled"] || [];
+    assert.deepEqual(onVisit.map((entry: any) => entry.input.key), ["call_customer", "safety_checklist", "work_checklist"], `${id}: the board gives each crew visit its to-dos, once per visit`);
+    assert.ok(!JSON.stringify(plan.root_nodes).includes("job_todo_"), `${id}: one pattern, not also on the schedule step`);
+  }
+  const { demoProductionBoardDefinition } = await import("../development/demo-company/board.js");
+  for (const trade of ["roofing", "gutters", "siding"] as const) {
+    const onVisit = (demoProductionBoardDefinition(trade) as any).work_plan.automation_bindings?.["project.event_scheduled"] || [];
+    assert.equal(onVisit.length, 3, `the demo ${trade} board carries the library board's crew to-dos`);
+  }
+});

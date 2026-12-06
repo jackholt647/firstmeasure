@@ -70,9 +70,12 @@ arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, 
   which opens the phone's maps app, and the phone number, call or text; the customer's name is in the window title),
   then the assignee's open to-dos on this job, then the tiles the layout names, in order, each cut to what fits. What
   does not fit is one tap away (its tab).
-- **To-dos for whoever is on the job.** A scope template's `work.createTodo.v1` with `assign_to_event_assignees` (on
-  the node that completes when the job is scheduled) gives the to-do to the people and groups on that scheduled event
-  and ties it to it (`metadata.event_id`, and `metadata.event_assignees`: who it got from the event). When the event's
+- **To-dos for whoever is on the job.** A board's own binding on `project.event_scheduled` (`work_plan.automation_bindings`,
+  conditions `payload.event_kind` = `project_work` and no `payload.parent_event_id`) runs `work.createTodo.v1` with
+  `assign_to_event_assignees` and a `key`: each crew visit gets the to-do once, however many boards on the job carry
+  it or how often the visit is moved, with no pipeline step needed (the library boards and the demo company's boards
+  all do it this way). It goes to the people and groups on that scheduled event
+  and is tied to it (`metadata.event_id`, and `metadata.event_assignees`: who it got from the event). When the event's
   people change, the schedule writer calls `syncEventTodoAssignees` (`work/event-todos.ts`): each open to-do tied to it
   swaps the assignees it got from the event for the new ones and keeps anyone given it otherwise; a done to-do is left
   as it is. The field app also shows such a to-do to whoever is on the event now.

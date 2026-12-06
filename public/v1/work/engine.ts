@@ -15,6 +15,7 @@ import {
   listNodeRecords,
   readNodeRecord,
   readPlanRecord,
+  listPlanRecords,
   nodeBindingRanSince
 } from "./storage.js";
 import { workAutomation, type WorkAutomationContext } from "./registry.js";
@@ -83,11 +84,18 @@ export function matchesWorkEvent(subscription: string, event: JsonObject) {
     || asArray(payload.document_tags).map(cleanText).includes("proposal");
 }
 
+/** The scope a project event names (a delivery or payment for one scope), or "" when it is about the whole project. */
+function eventTargetPlanId(event: JsonObject) {
+  const payload = asObject(event.payload);
+  const entity = asObject(payload.event || payload.delivery || payload.payment);
+  return cleanText(payload.work_plan_id || entity.work_plan_id || asObject(entity.metadata).work_plan_id);
+}
+
 function eventTargetsNode(event: JsonObject, node: JsonObject) {
   const payload = asObject(event.payload);
   const entity = asObject(payload.event || payload.delivery || payload.payment);
   const metadata = asObject(entity.metadata);
-  const targetPlanId = cleanText(payload.work_plan_id || entity.work_plan_id || metadata.work_plan_id);
+  const targetPlanId = eventTargetPlanId(event);
   const targetScopePieceId = cleanText(payload.scope_piece_id || entity.scope_piece_id || metadata.scope_piece_id);
   if (targetPlanId && targetPlanId !== cleanText(node.plan_id)) return false;
   if (targetScopePieceId && targetScopePieceId !== cleanText(node.scope_piece_id)) return false;
@@ -352,6 +360,26 @@ async function executeEvent(event: JsonObject) {
     if (await ranRecently(bindingId)) continue;
     const result = await executeBinding(event, { binding, bindingId, plan, node }, project, bindingContact);
     if (result.executed && index < bindings.length - 1) project = await projectForEvent(event, plan);
+  }
+
+  // 4. A project event (a visit scheduled, a payment received) reaches the scopes running on its project: a board's
+  //    own bindings keyed by the event's full name run once for each of its running instances, unless the event
+  //    names another scope. This is how a board acts on its jobs without a pipeline step to hang the binding on.
+  if (!cleanText(event.plan_id) && !cleanText(event.node_id) && !type.startsWith("work.") && cleanText(event.project_id)) {
+    const target = eventTargetPlanId(event);
+    const scopes = (await listPlanRecords(orgId, { project_id: cleanText(event.project_id) }))
+      .filter((scope) => !["completed", "canceled"].includes(cleanText(scope.status)) && (!target || cleanText(scope.id) === target));
+    for (const scope of scopes) {
+      const scopeBindings = bindingsForEvent(scope.automation_bindings, type, "plan");
+      for (const [index, binding] of scopeBindings.entries()) {
+        if (binding.enabled === false) continue;
+        const bindingContact = await contactFor(binding.conditions, binding.input);
+        const conditionContext = { event, payload: asObject(event.payload), context: asObject(event.context), project, plan: scope, node: {}, contact: bindingContact };
+        if (!conditionMatches(asObject(binding.conditions), conditionContext)) continue;
+        const result = await executeBinding(event, { binding, bindingId: `scope:${cleanText(scope.id)}:${bindingExecutionId(binding, type, index)}`, plan: scope, node: {} }, project, bindingContact);
+        if (result.executed) project = await projectForEvent(event, scope);
+      }
+    }
   }
 }
 
