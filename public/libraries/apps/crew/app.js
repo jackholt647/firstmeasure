@@ -407,87 +407,11 @@
     return { destroy(){ destroyed = true; timer?.stop(); window.removeEventListener('fm:crew:time-updated', onTimeUpdated); root.innerHTML = ''; } };
   }
 
-  function receiptCard(receiptValue = {}){
-    const receipt = obj(receiptValue);
-    const extraction = obj(receipt.extraction);
-    const effective = obj(receipt.effective);
-    const total = Number(first(receipt.total_cents, effective.total_cents, extraction.total_cents)) || 0;
-    const status = clean(receipt.status || extraction.status || 'processing');
-    const reimbursement = obj(receipt.reimbursement_request);
-    const reimbursementStatus = clean(reimbursement.status);
-    const detail = reimbursementStatus ? `${reimbursement.funding_source === 'company_card' ? 'Company card' : 'Reimbursement'} · ${reimbursementStatus.replace(/_/g,' ')}` : shortDate(first(receipt.purchase_date, effective.purchase_date, receipt.uploaded_at), 'Uploaded recently');
-    return `<div class="crew-row"><div class="crew-row-copy"><strong>${esc(first(receipt.title, effective.title, extraction.vendor_name, extraction.vendor, obj(receipt.file).file_name, 'Receipt'))}</strong><span>${esc(detail)}${receipt.purchase_time && !reimbursementStatus ? ` at ${esc(receipt.purchase_time)}` : ''}</span></div><div class="crew-row-value">${esc(total ? currency(total) : 'Review')}<small><span class="crew-pill ${['paid','approved','not_required','applied','ready'].includes(reimbursementStatus || status) ? 'good' : ['submitted','needs_clarification','processing'].includes(reimbursementStatus || status) ? 'warn' : ''}">${esc((reimbursementStatus || status).replace(/_/g,' '))}</span></small></div></div>`;
-  }
-
+  // The Receipts tab lives in crew/receipts.js (window.FirstMateCrewReceipts), loaded with this bundle.
   function mountCrewReceipts(root, context = {}){
-    let destroyed = false;
-    let receipts = [];
-    let batchItems = [];
-    const canUpload = context.params?.can_upload === true;
-    const canRequest = context.params?.can_request_reimbursement === true;
-    root.innerHTML = `<div class="crew-shell"><div class="crew-page narrow"><div class="crew-head"><div><div class="crew-eyebrow">${(globalThis.PlatformLanguage?.htmlText("crew","m_0cda4b1788c220","Expense evidence") ?? "Expense evidence")}</div><h1 class="crew-title">${(globalThis.PlatformLanguage?.htmlText("crew","m_fc54001a0cc000","Receipts") ?? "Receipts")}</h1><p class="crew-sub">${(globalThis.PlatformLanguage?.htmlText("crew","m_fab0626eca778a","Photograph or upload receipts. FirstMate reads and categorizes every file independently.") ?? "Photograph or upload receipts. FirstMate reads and categorizes every file independently.")}</p></div></div>${String(canUpload ? `<section class="crew-card"><div class="crew-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("crew","m_ee019548f0f938","Upload receipts") ?? "Upload receipts")}</h3><small>${(globalThis.PlatformLanguage?.htmlText("crew","m_40206ff6752102","Mixed formats supported") ?? "Mixed formats supported")}</small></div>${canRequest ? `<div class="crew-form-grid"><label class="crew-field"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_4560726249d4c1","How was this paid?") ?? "How was this paid?")}</span><select data-funding-source><option value="company_card">${(globalThis.PlatformLanguage?.htmlText("crew","m_d20774f2762b5c","Company card — no reimbursement") ?? "Company card — no reimbursement")}</option><option value="personal">${(globalThis.PlatformLanguage?.htmlText("crew","m_d1c49c6ea46580","Personal funds — request reimbursement") ?? "Personal funds — request reimbursement")}</option></select></label><label class="crew-field"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_db332aed2a2790","Project (optional)") ?? "Project (optional)")}</span><select data-reimbursement-project><option value="">${(globalThis.PlatformLanguage?.htmlText("crew","m_ca5b642c8cc4c2","Office / unassigned") ?? "Office / unassigned")}</option></select></label><label class="crew-field wide"><span>${(globalThis.PlatformLanguage?.htmlText("crew","m_63b99552978591","Note (optional)") ?? "Note (optional)")}</span><input data-reimbursement-note placeholder="${(globalThis.PlatformLanguage?.htmlText("crew","m_3d7a838b7b1fce","What was purchased and why?") ?? "What was purchased and why?")}"></label></div>` : ''}<div class="crew-form-actions" style="justify-content:flex-start"><button class="crew-btn primary" type="button" data-camera><i class="fas fa-camera"></i>${(globalThis.PlatformLanguage?.htmlText("crew","m_cd5157f3b879c4"," Take photo") ?? " Take photo")}</button><button class="crew-btn" type="button" data-file><i class="fas fa-upload"></i>${(globalThis.PlatformLanguage?.htmlText("crew","m_b8cff41364db04"," Choose files") ?? " Choose files")}</button><input hidden type="file" accept="image/*" capture="environment" data-camera-input><input hidden type="file" multiple accept="${RECEIPT_ACCEPT}" data-file-input></div><div class="crew-sub" data-upload-status></div><div data-upload-batch></div></section>` : '')}<section class="crew-card"><div class="crew-card-title"><h3>${(globalThis.PlatformLanguage?.htmlText("crew","m_59338e296bcca9","Recent receipts") ?? "Recent receipts")}</h3><small data-receipt-count>${String(receipts.length)}</small></div><div data-receipts>${String(stateHtml())}</div></section></div></div>`;
-    const listRoot = root.querySelector('[data-receipts]');
-    const status = root.querySelector('[data-upload-status]');
-    const render = () => {
-      const count = root.querySelector('[data-receipt-count]');
-      if (count) count.textContent = String(receipts.length);
-      listRoot.innerHTML = receipts.length ? `<div class="crew-row-list">${receipts.map(receiptCard).join('')}</div>` : stateHtml('empty','No receipts uploaded yet.');
-    };
-    const load = async () => {
-      try {
-        const [result, projectsResult] = await Promise.all([
-          window.PaymentsAPI?.receipts?.listFor?.(orgId(context), { kind:'organization_user', id:userId(context) }),
-          canRequest ? window.CrewAPI?.me?.projects?.(orgId(context), { limit:1000 }).catch(() => ({ projects:[] })) : Promise.resolve({ projects:[] })
-        ]);
-        receipts = responseRows(result, 'receipts', 'items');
-        const projectSelect = root.querySelector('[data-reimbursement-project]');
-        if (projectSelect) responseRows(projectsResult, 'projects', 'assignments', 'items').forEach((project) => projectSelect.insertAdjacentHTML('beforeend', `<option value="${esc(first(project.id, project.project_id))}">${esc(first(project.title, project.name, project.project_title, 'Project'))}</option>`));
-        if (!destroyed) render();
-      } catch (error) {
-        if (!destroyed) listRoot.innerHTML = stateHtml('error', statusError(error, 'Could not load receipts.'));
-      }
-    };
-    const renderBatch = () => {
-      const mount = root.querySelector('[data-upload-batch]');
-      if (mount) mount.innerHTML = receiptBatchHtml(batchItems);
-    };
-    const upload = async (filesValue) => {
-      const files = Array.from(filesValue || []).filter(Boolean);
-      if (!files.length || !window.PaymentsAPI?.receipts?.uploadBatchFor) return;
-      if (status) status.textContent = ((v0,v1) => globalThis.PlatformLanguage?.text("crew","m_25017a22ce1314",`Processing ${v0} receipt${v1} in parallel...`,{v0,v1}) ?? `Processing ${v0} receipt${v1} in parallel...`)(files.length,files.length === 1 ? '' : 's');
-      try {
-        const result = await window.PaymentsAPI.receipts.uploadBatchFor(orgId(context), files, {
-          concurrency:4,
-          owner:{ kind:'organization_user', id:userId(context) },
-          associations:[{ kind:'organization_user', id:userId(context) }],
-          idempotency_key:`crew-${userId(context)}-${Date.now()}`,
-          metadata:{ source:'crew_receipts_app' },
-          onUpdate:(_item, items) => { if (!destroyed) { batchItems = items; renderBatch(); } }
-        });
-        if (canRequest && window.PaymentsAPI?.reimbursements?.submit) {
-          const fundingSource = clean(root.querySelector('[data-funding-source]')?.value || 'company_card');
-          const projectId = clean(root.querySelector('[data-reimbursement-project]')?.value);
-          const note = clean(root.querySelector('[data-reimbursement-note]')?.value);
-          for (const receipt of result.receipts || []) {
-            const response = await window.PaymentsAPI.reimbursements.submit(orgId(context), receipt.id, { funding_source:fundingSource, project_id:projectId, note, amount_cents:Number(receipt.total_cents || receipt.effective?.total_cents || 0) });
-            Object.assign(receipt, response?.receipt || {});
-          }
-        }
-        if (status) status.textContent = ((v0,v1) => globalThis.PlatformLanguage?.text("crew","m_053b929ef18104",`${v0} ready${v1}. Review them from a project to append line items.`,{v0,v1}) ?? `${v0} ready${v1}. Review them from a project to append line items.`)(result.succeeded,result.failed ? `, ${result.failed} failed` : '');
-        receipts.unshift(...result.receipts);
-        render();
-      } catch (error) {
-        if (status) status.textContent = statusError(error, 'Upload failed.');
-      }
-    };
-    const cameraInput = root.querySelector('[data-camera-input]');
-    const fileInput = root.querySelector('[data-file-input]');
-    root.querySelector('[data-camera]')?.addEventListener('click', () => cameraInput?.click());
-    root.querySelector('[data-file]')?.addEventListener('click', () => fileInput?.click());
-    cameraInput?.addEventListener('change', () => { const files = Array.from(cameraInput.files || []); cameraInput.value = ''; void upload(files); });
-    fileInput?.addEventListener('change', () => { const files = Array.from(fileInput.files || []); fileInput.value = ''; void upload(files); });
-    load();
-    return { destroy(){ destroyed = true; root.innerHTML = ''; } };
+    if (window.FirstMateCrewReceipts?.mount) return window.FirstMateCrewReceipts.mount(root, context);
+    root.innerHTML = stateHtml('error', 'Receipts could not be loaded.');
+    return { destroy(){ root.innerHTML = ''; } };
   }
 
   // ---- Earnings: the shared My pay view (libraries/apps/payroll/my-pay.js), the same in Payroll and sales. ----
