@@ -1,0 +1,54 @@
+{
+  "kind": "crew_job_layout",
+  "id": "roof_replacement",
+  "revision": 2,
+  "sha256": "bdbce2addbe3959a95315bd9ef110a68342f6c916a3d25452f2e25e2e301c411",
+  "title": "Crew job: roof_replacement",
+  "updated_at": "2026-12-06T03:42:38.930Z",
+  "updated_by": "crew-job-layout",
+  "data": {
+    "version": 1,
+    "tiles": [
+      {
+        "key": "header",
+        "tile": "job_header",
+        "w": 2
+      },
+      {
+        "key": "todos",
+        "tile": "todos",
+        "w": 2
+      },
+      {
+        "key": "arrival",
+        "tile": "arrival",
+        "w": 2
+      },
+      {
+        "key": "checklists",
+        "tile": "checklists",
+        "w": 2
+      },
+      {
+        "key": "materials",
+        "tile": "materials",
+        "w": 1
+      },
+      {
+        "key": "photos",
+        "tile": "photos",
+        "w": 1
+      },
+      {
+        "key": "notes",
+        "tile": "notes",
+        "w": 2
+      },
+      {
+        "key": "actions",
+        "tile": "actions",
+        "w": 2
+      }
+    ]
+  }
+}

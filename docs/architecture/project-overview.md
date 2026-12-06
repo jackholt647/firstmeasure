@@ -37,6 +37,58 @@ metric for this project only; the Overview adds the project filter itself) and `
 Checks (`platform/overview/checks.ts`) run on every save, in the config library and in `/me/preferences`: unique keys,
 known kinds and stages, a stat's metric through Stats' own validation, a widget that exists and shows on a project.
 
+## The crew job view
+
+The job an assignee opens in the field app (the crew Visit tab, `project.crew_overview`) is the same kind of layout on a
+second surface, `crew_job`: tiles stacked in one column on a phone, two on a wider panel (container query), `w` 1 or 2,
+no height share. Its stages are the visit's: `scheduled`, `en_route`, `on_site`, `completed` (from the event's
+`visit_state`). Tile kinds (`CREW_JOB_TILE_KINDS` in `platform/overview/layout.ts`, drawn by
+`apps/crew/job-layout.js`): `job_header` (customer, short address, time window, status), `actions` (Directions in the
+phone's maps app, Call through the FirstMate phone `data-fm-customer-call`, Text, time on this job from the visit timer
+with the arrive step as its start, Complete visit through the visit action writer; each only when it applies;
+`config.buttons` picks and orders them), `arrival` (drive time from `routing/travel_legs.ts`, scheduled and promised
+arrival), `visit` (the board's visit workflow: `FMFieldVisit` mounted embedded, one fetch shared with the other tiles),
+`notes`, `todos`, `checklists`, `materials`, `photos`, `widget` (any platform widget with the `project` surface).
+
+- **Keyed by board.** A layout is for a scope template id or `default`. A visit's keys, most specific first: its
+  event's board, the project's boards (production before sales, newest first), the library boards they were copied from
+  (`library_template_id`), then `default`. At each key: one set for that person, then the organization's, then the platform's
+  (`resolveCrewJobLayout` in `platform/overview/crew-job.ts`). So the organization's roof layout beats anyone's general
+  one, and a board copied from the roofing library board gets the roofing layout.
+- **Platform**: config library kind `crew_job_layout`, entries `default`, `roof_replacement`, `gutters`. Data, never code.
+- **Organization**: branch module `crew_job_layouts` on the default branch, `{ layouts: { key: layout } }`. Written by
+  `job-view.layout.save` / `.reset`, which need `manage_company_settings` (policy, permission bundle and a check in the
+  writer); app visibility never decides it.
+- **One person's**: the same module, `{ people: { userId: { key: layout } } }`, by `job-view.layout.save` / `.reset` with
+  `person`. Only an administrator sets one: an assignee never changes what they see, and nobody has one unless it was
+  set. Saves for one person tell only that person's open job views.
+- **Reading**: `job-view.layout` (organization or project target): the layout a job shows with its source and keys, the
+  organization's, this person's, who has their own (`people`), the platform's, the boards, the tile kinds,
+  `can_edit_organization`. The field app reads `GET /crew/projects/:id/job-layout` (resolved layout, stages, `arrival`).
+  How-to `arrange_crew_job`.
+- **One screen, to-dos first.** The home fits a phone screen without scrolling (375x812 and up): a short header (street,
+  which opens the phone's maps app, and the phone number, call or text; the customer's name is in the window title),
+  then the assignee's open to-dos on this job, then the tiles the layout names, in order, each cut to what fits. What
+  does not fit is one tap away (its tab).
+- **To-dos for whoever is on the job.** A scope template's `work.createTodo.v1` with `assign_to_event_assignees` (on
+  the node that completes when the job is scheduled) gives the to-do to the people and groups on that scheduled event
+  and ties it to it (`metadata.event_id`); the field app shows such a to-do to whoever is on the event now, so it
+  follows the roster. `metadata.frontend_action { kind: "open_checklist", checklist_key }` links a checklist.
+- **Arrival.** `arrival` has the window (`arrival_window_start_at`/`_end_at`, else the start), and, until the person
+  arrives, the drive (`routing/travel_legs.ts`) from their latest tracked point when location tracking is on for them
+  (`source: "live"`), else from today's previous timed stop when it ends; `eta_at` and `status` (`early`, `on_time`,
+  `late`, with `minutes_off`). No yard or branch start address exists yet, so a first job with no live point has none.
+- **I've arrived** is the visit's `arrived` action: it records the arrival on the visit and this person's visit timer
+  (assignee tracking), and, with Today's `time_clock` and `clock_in_on_arrival` options on, clocks them in through the
+  time clock's own writer when they are not clocked in.
+- Every save runs `overviewLayoutProblems(layout, "crew_job")` and publishes realtime topic `overview.layout` with
+  `payload.surface = "crew_job"` (organization-wide for an organization save); open job views redraw at once. Without a
+  layout from the server the Visit tab falls back to the visit page, then the plain project page.
+- The crew job window's tabs are labelled on phones (`mobileTabs: 'labels'`) and its title is the customer and the
+  street line of the address.
+
+Run `tests/crew-job-layout.test.ts` with the Overview tests for changes here.
+
 ## The old Overview
 
 `project.map` (`apps/project-map/app.js`) is no longer a tab unless someone pins it ("Project window tab" option off

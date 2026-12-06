@@ -1,0 +1,54 @@
+{
+  "kind": "crew_job_layout",
+  "id": "gutters",
+  "revision": 2,
+  "sha256": "202ff708cf1ead899f12751a80fee218ac33e460f2d6b2bd6b08d4756baa4096",
+  "title": "Crew job: gutters",
+  "updated_at": "2026-12-06T03:42:38.930Z",
+  "updated_by": "crew-job-layout",
+  "data": {
+    "version": 1,
+    "tiles": [
+      {
+        "key": "header",
+        "tile": "job_header",
+        "w": 2
+      },
+      {
+        "key": "todos",
+        "tile": "todos",
+        "w": 2
+      },
+      {
+        "key": "arrival",
+        "tile": "arrival",
+        "w": 2
+      },
+      {
+        "key": "materials",
+        "tile": "materials",
+        "w": 2
+      },
+      {
+        "key": "checklists",
+        "tile": "checklists",
+        "w": 1
+      },
+      {
+        "key": "notes",
+        "tile": "notes",
+        "w": 1
+      },
+      {
+        "key": "photos",
+        "tile": "photos",
+        "w": 2
+      },
+      {
+        "key": "actions",
+        "tile": "actions",
+        "w": 2
+      }
+    ]
+  }
+}

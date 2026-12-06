@@ -460,7 +460,7 @@ test("the server gives each person their apps and gates routes by them", async (
       assert.equal(listed.has(entry.id), on, `${entry.id} is listed exactly when the organization has it on`);
     }
     const today = (catalog.apps as Json[]).find((entry) => entry.id === "portal.crew_overview");
-    if (today) assert.deepEqual(today.options.map((option: Json) => option.key), ["time_clock"]);
+    if (today) assert.deepEqual(today.options.map((option: Json) => option.key), ["time_clock", "clock_in_on_arrival"]);
   });
 
   await t.test("a route that belongs to an app needs that app", async () => {

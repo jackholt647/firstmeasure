@@ -20,7 +20,7 @@
   const crewProjectPresentation = {
     projectModal: {
       mobileInfo: 'none',
-      mobileTabs: 'icons',
+      mobileTabs: 'labels',
       mobileFullscreenControl: false
     }
   };
@@ -52,8 +52,8 @@
     versionedBundle('../project-trays/project-trays.js', '20261205-gp533-contact')
   ];
   const fieldApprovalBundles = [
-    versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
-    versionedBundle('../field-visit/field-visit.js', '20261118-fm546-call-default'),
+    versionedBundle('../crew-api/crew-api.js', '20261205-crew-job-layout'),
+    versionedBundle('../field-visit/field-visit.js', '20261205-crew-job-layout'),
     versionedBundle('../doc-model/firstmate-doc-model.js', '20261022-as-sent-inputs'),
     versionedBundle('../payment-intake/payment-intake.js', '20261204-gp481'),
     // Same version string as crewBundles so the runtime's URL dedupe keeps a
@@ -76,8 +76,9 @@
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
     versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'),
     versionedBundle('crew/today.js', '20261205-crew-today'),
-    versionedBundle('crew/receipts.js', '20261206-crew-receipts-row'),
-    versionedBundle('crew/app.js', '20261205-crew-polish2')
+    versionedBundle('crew/job-layout.js', '20261205-crew-job-home'),
+    versionedBundle('crew/receipts.js', '20261206-crew-receipts-offline'),
+    versionedBundle('crew/app.js', '20261206-crew-job-layout')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -405,7 +406,7 @@
       surfaces: ['project_modal'],
       requiresContext: ['project'],
       bundles: [
-        versionedBundle('../crew-api/crew-api.js', '20261111-offline-uploads'),
+        versionedBundle('../crew-api/crew-api.js', '20261205-crew-job-layout'),
         latestWriteBundle,
         versionedBundle('checklists/app.js', '20261203-gp468')
       ]

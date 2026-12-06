@@ -274,7 +274,7 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     assert.equal(receipts.required_permissions, undefined, "a permission never decides whether someone has an app");
     assert.equal(receipts.parameter_permissions.can_upload, "crew.receipts.upload");
     const today = apps.get("portal.crew_overview") as Json;
-    assert.deepEqual(today.options.map((option: Json) => option.key), ["time_clock"]);
+    assert.deepEqual(today.options.map((option: Json) => option.key), ["time_clock", "clock_in_on_arrival"]);
     for (const id of ["project.crew_overview", "project.crew_materials", "project.crew_checklists"]) {
       assert.equal((apps.get(id) as Json).layout.left_column, "none", id);
     }
