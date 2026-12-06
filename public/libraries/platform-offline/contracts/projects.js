@@ -263,4 +263,8 @@
       }
     ]
   });
+
+  // What a project window reads when it opens, for a contract that downloads a project ahead without pinning it
+  // (crew.js: the crew's next jobs). Pictures and files stay a pin's.
+  FMOffline.projectWindowReads = (org, project) => projectReads({ org, project });
 })();
