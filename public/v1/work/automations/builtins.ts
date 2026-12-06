@@ -234,13 +234,8 @@ async function scheduledEventAssignees(context: WorkAutomationContext, projectId
     const events = asArray(project.events).length ? asArray(project.events) : asArray(asObject((await readDocument(cleanText(context.event.organization_id), "projects", projectId).catch(() => null))?.data).events);
     event = asObject(events.map(asObject).find((entry) => cleanText(entry.id) === eventId));
   }
-  const { eventAssignees, eventAssignedUserIds } = await import("../../scheduling/event-model.js");
-  const refs = eventAssignees(event);
-  return {
-    event_id: eventId,
-    user_ids: [...refs.filter((ref) => ref.kind === "organization_user").map((ref) => ref.id), ...eventAssignedUserIds(event)],
-    group_ids: refs.filter((ref) => ref.kind === "resource_group").map((ref) => ref.id)
-  };
+  const { eventAssigneeIds } = await import("../event-todos.js");
+  return { event_id: eventId, ...(await eventAssigneeIds(event)) };
 }
 
 async function createTodo(context: WorkAutomationContext, input: JsonObject) {
@@ -256,7 +251,7 @@ async function createTodo(context: WorkAutomationContext, input: JsonObject) {
   // Whoever is on the scheduled job takes the to-do: the event the trigger carried (a node completed by
   // project.event_scheduled has it in its payload), else the project's copy of that event.
   const onJob = resolved.assign_to_event_assignees === true ? await scheduledEventAssignees(context, projectId) : null;
-  if (onJob?.event_id) metadata.event_id = onJob.event_id;
+  if (onJob?.event_id) { metadata.event_id = onJob.event_id; metadata.event_assignees = { user_ids: onJob.user_ids, group_ids: onJob.group_ids }; }
   const { createWorkPlan } = await import("../service.js");
   return await createWorkPlan({
     organization_id: organizationId,
