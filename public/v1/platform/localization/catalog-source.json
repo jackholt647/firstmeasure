@@ -1705,7 +1705,10 @@
     "crr_company_card": "Company card",
     "crr_company_card_hint": "Nothing to pay back",
     "crr_details_title": "Receipt details",
-    "crr_details_title_many": {"message": "{count} receipts", "format": "icu"},
+    "crr_details_title_many": {
+      "message": "{count} receipts",
+      "format": "icu"
+    },
     "crr_done": "Done",
     "crr_empty_body": "Snap a photo after each supply run. FirstMate reads the total for you.",
     "crr_empty_body_view": "Receipts you upload show here.",
