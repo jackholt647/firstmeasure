@@ -44,6 +44,8 @@
     if (!Number.isFinite(date.getTime())) return raw;
     return new Intl.DateTimeFormat(locale(), { weekday:options.weekday ? 'short' : undefined, month:'short', day:'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year:'numeric' }) }).format(date);
   }
+  // A server title such as "Week ending 2026-12-13" reads "Week ending Dec 13".
+  const shortDates = (text) => clean(text).replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => dateLabel(day));
   const timeLabel = (value) => { const date = new Date(clean(value)); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(locale(), { hour:'numeric', minute:'2-digit' }).format(date) : ''; };
   const hours = (seconds) => { const total = Math.max(0, Math.round(num(seconds) / 60)); return `${Math.floor(total / 60)}h ${String(total % 60).padStart(2, '0')}m`; };
   const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -59,28 +61,31 @@
     const style = document.createElement('style');
     style.id = 'fm_my_pay_css';
     style.textContent = `
-      .mp{--mp-text:#101828;--mp-strong:#344054;--mp-muted:#667085;--mp-faint:#98a2b3;--mp-line:#e4e7ec;--mp-soft:#f8fafc;--mp-panel:#fff;--mp-ok:#067647;--mp-ok-bg:#ecfdf3;--mp-warn:#b54708;--mp-warn-bg:#fffaeb;--mp-danger:#b42318;
+      .mp{--mp-text:#101828;--mp-strong:#344054;--mp-muted:#667085;--mp-faint:#98a2b3;--mp-line:#e4e7ec;--mp-soft:#f8fafc;--mp-panel:#fff;--mp-ok:#067647;--mp-ok-bg:#ecfdf3;--mp-warn:#b54708;--mp-warn-bg:#fffaeb;--mp-danger:#b42318;--mp-danger-bg:#fef3f2;--mp-divider:#eef0f3;--mp-chip:#f2f4f7;--mp-attention:#fedf89;
         container-type:inline-size;color:var(--mp-text);font-size:13px;line-height:1.35;box-sizing:border-box}
       .mp *{box-sizing:border-box}
       .mp-wrap{display:grid;gap:14px;max-width:1100px;margin:0 auto;padding:18px 22px 40px;min-width:0}
       .mp-title{margin:0;font-size:22px;font-weight:700}
+      /* Only portal tabs pass a title, and the phone portal header (index.php, max-width 820px) already shows the tab's name. */
+      @media (max-width:820px){.mp-title{display:none}}
       .mp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
       .mp-stat{display:grid;gap:3px;min-width:0;padding:13px 14px;border:1px solid var(--mp-line);border-radius:12px;background:var(--mp-panel)}
       .mp-stat>span{color:var(--mp-muted);font-size:12px;font-weight:600}
       .mp-stat>b{font-size:20px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .mp-stat>small{color:var(--mp-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mp-stat>small{color:var(--mp-muted);font-size:12px;line-height:1.3}
+      .mp-stat>small:empty{display:none}
       .mp-stat.warn>b{color:var(--mp-warn)}
       .mp-card{min-width:0;border:1px solid var(--mp-line);border-radius:12px;background:var(--mp-panel);overflow:hidden}
-      .mp-card>header{display:flex;align-items:center;gap:8px;min-height:46px;padding:8px 16px;border-bottom:1px solid #eef0f3}
+      .mp-card>header{display:flex;align-items:center;gap:8px;min-height:46px;padding:8px 16px;border-bottom:1px solid var(--mp-divider)}
       .mp-card>header h2{margin:0;font-size:14px;font-weight:700}
       .mp-card>header .mp-count{color:var(--mp-muted);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
-      .mp-card.attention{border-color:#fedf89}
+      .mp-card.attention{border-color:var(--mp-attention)}
       .mp-card.attention>header{background:var(--mp-warn-bg)}
       .mp-empty{padding:16px;color:var(--mp-muted);font-size:12.5px}
-      .mp-note{padding:10px 16px;color:var(--mp-muted);font-size:12px;border-top:1px solid #eef0f3}
+      .mp-note{padding:10px 16px;color:var(--mp-muted);font-size:12px;border-top:1px solid var(--mp-divider)}
       .mp-table{width:100%;border-collapse:collapse;font-size:12.5px}
       .mp-table th{padding:8px 12px;border-bottom:1px solid var(--mp-line);color:var(--mp-muted);font-size:11.5px;font-weight:650;text-align:left;white-space:nowrap;background:var(--mp-soft)}
-      .mp-table td{padding:9px 12px;border-bottom:1px solid #eef0f3;color:var(--mp-strong);vertical-align:middle}
+      .mp-table td{padding:9px 12px;border-bottom:1px solid var(--mp-divider);color:var(--mp-strong);vertical-align:middle}
       .mp-table tbody tr:last-child td{border-bottom:0}
       .mp-table th:first-child,.mp-table td:first-child{padding-left:16px}
       .mp-table th:last-child,.mp-table td:last-child{padding-right:16px}
@@ -89,20 +94,32 @@
       .mp-name{display:grid;gap:1px;min-width:0}
       .mp-name>strong{font-weight:650;color:var(--mp-text)}
       .mp-name>small{color:var(--mp-muted);font-size:11.5px}
-      .mp-pill{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;background:#f2f4f7;color:var(--mp-muted);font-size:10.5px;font-weight:700;white-space:nowrap}
+      .mp-pill{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;background:var(--mp-chip);color:var(--mp-muted);font-size:10.5px;font-weight:700;white-space:nowrap}
       .mp-pill.ok{background:var(--mp-ok-bg);color:var(--mp-ok)}
       .mp-pill.warn{background:var(--mp-warn-bg);color:var(--mp-warn)}
-      .mp-pill.danger{background:#fef3f2;color:var(--mp-danger)}
+      .mp-pill.danger{background:var(--mp-danger-bg);color:var(--mp-danger)}
+      .mp-rows{display:grid}
+      .mp-row{display:flex;align-items:flex-start;gap:12px;padding:10px 16px;border-bottom:1px solid var(--mp-divider);min-width:0}
+      .mp-row:last-child{border-bottom:0}
+      .mp-row .mp-name{flex:1}
+      .mp-end{flex:none;display:grid;justify-items:end;gap:4px;max-width:50%}
+      .mp-end>b{font-weight:650;font-variant-numeric:tabular-nums;color:var(--mp-text);white-space:nowrap}
+      .mp-end.neg>b{color:var(--mp-danger)}
+      .mp-row.mp-col{flex-direction:column;gap:3px}
       .mp-reason{color:var(--mp-danger);font-size:12px}
       .mp-state{padding:40px 16px;text-align:center;color:var(--mp-muted)}
       @container (max-width:640px){
-        .mp-wrap{padding:12px 12px 32px}
-        .mp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+        .mp-wrap{gap:10px;padding:12px 12px 32px}
+        .mp-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+        .mp-stat{padding:10px 12px}
+        .mp-stat>span,.mp-stat>small{font-size:11.5px}
         .mp-stat>b{font-size:17px}
+        .mp-card>header{min-height:40px;padding:6px 14px}
+        .mp-row{padding:9px 14px}
         .mp-table .hide-sm{display:none}
         .mp-table.stack thead{display:none}
         .mp-table.stack,.mp-table.stack tbody{display:block;width:100%}
-        .mp-table.stack tr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 16px;padding:10px 14px;border-bottom:1px solid #eef0f3}
+        .mp-table.stack tr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 16px;padding:10px 14px;border-bottom:1px solid var(--mp-divider)}
         .mp-table.stack tbody tr:last-child{border-bottom:0}
         .mp-table.stack td{display:block;flex:1 1 26%;min-width:0;padding:0!important;border:0;text-align:left}
         .mp-table.stack td.num{text-align:left;white-space:normal}
@@ -122,6 +139,9 @@
     const stack = columns.filter((column) => !String(column.cls || '').includes('hide-sm')).length > 3;
     return `<table class="mp-table${stack ? ' stack' : ''}"><thead><tr>${columns.map((column) => `<th class="${esc(column.cls || '')}">${esc(column.label)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   }
+  // A list for phones and desktops alike: what, with a quiet second line, and the amount on the same row.
+  const rows = (items, empty) => items.length ? `<div class="mp-rows">${items.join('')}</div>` : `<div class="mp-empty">${esc(empty)}</div>`;
+  const row = (primary, secondary, amountHtml, statusHtml = '', negative = false) => `<div class="mp-row">${name(primary, secondary)}<span class="mp-end${negative ? ' neg' : ''}"><b>${amountHtml}</b>${statusHtml}</span></div>`;
   const td = (html, label = '', cls = '') => `<td class="${esc(cls)}"${label ? ` data-label="${esc(label)}"` : ''}>${html}</td>`;
   const name = (primary, secondary = '') => `<span class="mp-name"><strong>${esc(primary)}</strong>${secondary ? `<small>${esc(secondary)}</small>` : ''}</span>`;
   const pill = (label, tone = '') => `<span class="mp-pill ${esc(tone)}">${esc(label)}</span>`;
@@ -168,30 +188,33 @@
       const next = obj(result.next_payment);
       const unresolved = projectId ? [] : arr(result.unresolved);
       const stats = [
-        stat(t('earned_not_paid', 'Earned, not paid yet'), money(totals.owed_cents, currency), t('after_outside', 'After anything paid outside a pay run'), t('owed_tip', 'What you have earned that has not been paid yet.')),
+        stat(t('earned_not_paid', 'Earned, not paid yet'), money(totals.owed_cents, currency), '', t('owed_tip', 'What you have earned that has not been paid yet.')),
         stat(t('next_pay_date', 'Next pay date'), next.pay_date ? dateLabel(next.pay_date, { weekday:true }) : t('not_set', 'Not set'), clean(next.schedule_name), t('next_pay_date_tip', 'The next day your pay schedule pays.')),
         stat(t('paid', 'Paid'), money(totals.paid_cents, currency), projectId ? t('for_this_job', 'For this job') : t('so_far', 'So far')),
         ...(projection ? [stat(t('projected', 'Projected'), money(forecastTotal, currency), t('from_work_not_done', 'From work not done yet'), t('projected_tip', 'What your pay rules say you can expect from work assigned to you and not done yet. It is paid once the work is done.'))] : []),
         ...(held.length ? [stat(t('held_for_review', 'Held for review'), signed(held.reduce((sum, entry) => sum + num(entry.amount_cents), 0), currency), t('held_sub', 'Waiting for your manager'), t('held_tip', 'A change to something already paid that your manager is reviewing. It does not count until they accept it.'), 'warn')] : [])
       ].join('');
       const attention = unresolved.length ? card('attention', t('not_worked_out', 'Not worked out yet'), t('not_worked_out_tip', 'Something about your pay could not be worked out. It is not counted as zero: payroll is looking at it.'), unresolved.length,
-        table([{ label:t('what', 'What') }, { label:t('why', 'Why') }], unresolved.map((item) => `<tr>${td(name(clean(item.rule_name), item.whole_rule ? '' : dateLabel(item.earned_at)), t('what', 'What'), 'lead')}${td(`<span class="mp-reason">${esc(item.reason)}</span>`, t('why', 'Why'))}</tr>`), ''), 'attention') : '';
+        rows(unresolved.map((item) => `<div class="mp-row mp-col">${name(clean(item.rule_name), item.whole_rule ? '' : dateLabel(item.earned_at))}<span class="mp-reason">${esc(item.reason)}</span></div>`), ''), 'attention') : '';
       const commissionEntries = entries.filter((entry) => ['commission', 'clawback'].includes(clean(entry.kind)) && clean(entry.state) !== 'projected');
       const commissionCard = commissions ? card('commissions', t('commissions', 'Commissions'), t('commissions_tip', 'Every commission and clawback on your deals, newest first.'), commissionEntries.length,
         table([{ label:t('deal', 'Deal') }, { label:t('earned_on', 'Earned on') }, { label:t('status', 'Status') }, { label:t('amount', 'Amount'), cls:'num' }], commissionEntries.slice(0, 100).map((entry) => `<tr>${td(name(clean(entry.project_title) || clean(entry.description) || kindLabel(entry.kind), clean(entry.kind) === 'clawback' ? kindLabel('clawback') : clean(entry.description)), t('deal', 'Deal'), 'lead')}${td(esc(dateLabel(entry.eligible_at)), t('earned_on', 'Earned on'))}${td(entryState(entry), t('status', 'Status'))}${td(esc(signed(entry.amount_cents, entry.currency || currency)), t('amount', 'Amount'), `num${num(entry.amount_cents) < 0 ? ' neg' : ''}`)}</tr>`), t('no_commissions', 'No commissions yet.'))) : '';
       const owedProjects = arr(report.projects).filter((project) => num(obj(project.totals).owed_cents) > 0);
       const earnedCard = projectId
         ? card('on-this-job', t('on_this_job', 'Earned on this job'), t('on_this_job_tip', 'Everything you earned on this job and where each part stands.'), entries.filter((entry) => clean(entry.state) !== 'projected').length,
-          table([{ label:t('earning', 'Earning') }, { label:t('kind', 'Kind') }, { label:t('status', 'Status') }, { label:t('amount', 'Amount'), cls:'num' }], entries.filter((entry) => clean(entry.state) !== 'projected').slice(0, 100).map((entry) => `<tr>${td(name(clean(entry.description) || kindLabel(entry.kind), dateLabel(entry.eligible_at)), t('earning', 'Earning'), 'lead')}${td(esc(kindLabel(entry.kind)), t('kind', 'Kind'))}${td(entryState(entry), t('status', 'Status'))}${td(esc(signed(entry.amount_cents, entry.currency || currency)), t('amount', 'Amount'), `num${num(entry.amount_cents) < 0 ? ' neg' : ''}`)}</tr>`), t('nothing_on_job', 'You have not earned anything on this job yet.')))
+          rows(entries.filter((entry) => clean(entry.state) !== 'projected').slice(0, 100).map((entry) => row(clean(entry.description) || kindLabel(entry.kind), [kindLabel(entry.kind), dateLabel(entry.eligible_at)].filter(Boolean).join(' · '), esc(signed(entry.amount_cents, entry.currency || currency)), entryState(entry), num(entry.amount_cents) < 0)), t('nothing_on_job', 'You have not earned anything on this job yet.')))
         : card('owed', t('earned_not_paid', 'Earned, not paid yet'), t('owed_by_job_tip', 'By job: what you earned that is waiting for a pay run.'), owedProjects.length,
-          table([{ label:t('job', 'Job') }, { label:t('owed', 'Owed'), cls:'num' }], owedProjects.map((project) => `<tr>${td(esc(clean(project.title) || t('other_earnings', 'Other earnings')), t('job', 'Job'), 'lead')}${td(`<b>${esc(money(obj(project.totals).owed_cents, project.currency || currency))}</b>`, t('owed', 'Owed'), 'num')}</tr>`), t('nothing_owed', 'Nothing is waiting to be paid.')));
+          rows(owedProjects.map((project) => row(clean(project.title) || t('other_earnings', 'Other earnings'), '', esc(money(obj(project.totals).owed_cents, project.currency || currency)))), t('nothing_owed', 'Nothing is waiting to be paid.')));
+      // Period pay (hours, a salary) has no job: its title is the period, which already carries the day it is expected.
+      const forecastTitle = (earning) => clean(earning.project_title) || shortDates(earning.record_title) || t('work', 'Work');
+      const forecastWhen = (earning) => !earning.expected_on ? t('not_scheduled', 'Not scheduled') : (!clean(earning.project_title) && clean(earning.record_title).includes(clean(earning.expected_on)) ? '' : dateLabel(earning.expected_on));
       const forecastCard = projection ? card('projected', t('projected', 'Projected'), t('projected_tip', 'What your pay rules say you can expect from work assigned to you and not done yet. It is paid once the work is done.'), forecast.length,
-        table([{ label:t('job', 'Job') }, { label:t('expected', 'Expected') }, { label:t('amount', 'Amount'), cls:'num' }], [
-          ...forecast.map((earning) => `<tr>${td(name(clean(earning.project_title) || clean(earning.record_title) || t('work', 'Work'), clean(earning.share_of?.payee_name) ? t('share_of_group', 'Your share of what {name} earns', { name:earning.share_of.payee_name }) : clean(earning.description)), t('job', 'Job'), 'lead')}${td(esc(earning.expected_on ? dateLabel(earning.expected_on) : t('not_scheduled', 'Not scheduled')), t('expected', 'Expected'))}${td(esc(money(earning.amount_cents, currency)), t('amount', 'Amount'), 'num')}</tr>`),
-          ...forecastUnresolved.map((entry) => `<tr>${td(name(clean(entry.project_title) || t('work', 'Work'), clean(entry.reason)), t('job', 'Job'), 'lead')}${td(esc(entry.expected_on ? dateLabel(entry.expected_on) : t('not_scheduled', 'Not scheduled')), t('expected', 'Expected'))}${td(`<span class="mp-reason"${tip(t('not_zero', 'Not worked out, not zero'))}>${esc(t('not_worked_out_short', 'Not worked out'))}</span>`, t('amount', 'Amount'), 'num')}</tr>`)
+        rows([
+          ...forecast.map((earning) => row(forecastTitle(earning), [clean(earning.share_of?.payee_name) ? t('share_of_group', 'Your share of what {name} earns', { name:earning.share_of.payee_name }) : clean(earning.description), forecastWhen(earning)].filter(Boolean).join(' · '), esc(money(earning.amount_cents, currency)))),
+          ...forecastUnresolved.map((entry) => row(clean(entry.project_title) || t('work', 'Work'), [clean(entry.reason), entry.expected_on ? dateLabel(entry.expected_on) : ''].filter(Boolean).join(' · '), `<span class="mp-reason"${tip(t('not_zero', 'Not worked out, not zero'))}>${esc(t('not_worked_out_short', 'Not worked out'))}</span>`))
         ], t('nothing_projected', 'Nothing is projected for you.'))) : '';
       const heldCard = held.length ? card('held', t('held_for_review', 'Held for review'), t('held_tip', 'A change to something already paid that your manager is reviewing. It does not count until they accept it.'), held.length,
-        table([{ label:t('what', 'What') }, { label:t('amount', 'Amount'), cls:'num' }], held.map((entry) => `<tr>${td(name(clean(entry.description) || kindLabel(entry.kind), clean(entry.project_title)), t('what', 'What'), 'lead')}${td(esc(signed(entry.amount_cents, entry.currency || currency)), t('amount', 'Amount'), `num${num(entry.amount_cents) < 0 ? ' neg' : ''}`)}</tr>`), '')) : '';
+        rows(held.map((entry) => row(clean(entry.description) || kindLabel(entry.kind), clean(entry.project_title), esc(signed(entry.amount_cents, entry.currency || currency)), '', num(entry.amount_cents) < 0)), '')) : '';
       const statusLabel = { paid:[t('paid', 'Paid'), 'ok'], run:[t('being_paid', 'Being paid'), ''], draft:[t('in_a_pay_run', 'In a pay run'), ''] };
       // In a project, only the pay runs that paid something for this job.
       const payments = arr(report.payments).filter((payment) => !projectId || num(payment.amount_cents) !== 0);
@@ -199,11 +222,11 @@
         table([{ label:t('pay_date', 'Pay date') }, { label:t('schedule', 'Schedule'), cls:'hide-sm' }, { label:t('status', 'Status') }, { label:t('amount', 'Amount'), cls:'num' }], payments.map((payment) => `<tr>${td(esc(dateLabel(payment.pay_date)), t('pay_date', 'Pay date'), 'lead')}${td(esc(clean(payment.schedule?.name)), t('schedule', 'Schedule'), 'hide-sm')}${td(clean(payment.paid_through) === 'payables' && payment.status !== 'paid' ? pill(payment.due_date ? t('billed_due', 'Billed, due {date}', { date:dateLabel(payment.due_date) }) : t('billed', 'Billed'), '') : pill(...(statusLabel[payment.status] || [clean(payment.status)])), t('status', 'Status'))}${td(esc(money(projectId ? payment.amount_cents : payment.net_cents, payment.currency || currency)), t('amount', 'Amount'), 'num')}</tr>`), t('no_payments', 'No pay run has paid you yet.')));
       const outside = arr(report.off_cycle_payments);
       const outsideCard = projectId ? '' : card('outside', t('paid_outside', 'Paid outside a pay run'), t('paid_outside_tip', 'Payments made to you outside a pay run. Your next pay run takes each off, so nothing is paid twice.'), outside.length,
-        table([{ label:t('paid_on', 'Paid on') }, { label:t('kind', 'Kind'), cls:'hide-sm' }, { label:t('reference', 'Reference'), cls:'hide-sm' }, { label:t('amount', 'Amount'), cls:'num' }], outside.map((payment) => `<tr>${td(esc(dateLabel(payment.paid_on)), t('paid_on', 'Paid on'), 'lead')}${td(esc(kindLabel(payment.kind)), t('kind', 'Kind'), 'hide-sm')}${td(esc(clean(payment.reference) || '\u2014'), t('reference', 'Reference'), 'hide-sm')}${td(esc(money(payment.amount_cents, payment.currency || currency)), t('amount', 'Amount'), 'num')}</tr>`), t('none_outside', 'Nothing has been paid to you outside a pay run.')));
+        rows(outside.map((payment) => row(dateLabel(payment.paid_on), [kindLabel(payment.kind), clean(payment.reference)].filter(Boolean).join(' \u00b7 '), esc(money(payment.amount_cents, payment.currency || currency)))), t('none_outside', 'Nothing has been paid to you outside a pay run.')));
       const shifts = arr(data.timesheets?.timesheets).filter((shift) => !projectId || clean(shift.project_id) === projectId);
       const statusOf = (shift) => clean(shift.status) === 'active' ? pill(t('on_the_clock', 'On the clock')) : ({ approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[clean(shift.approval_status)] || pill(t('needs_approval', 'Needs approval'), 'warn');
       const timeCard = data.timesheets ? card('timesheets', t('my_timesheets', 'My timesheets'), t('my_timesheets_tip', 'Your clocked shifts in the last two weeks and whether each was approved.'), `${shifts.length} \u00b7 ${hours(shifts.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0))}`,
-        table([{ label:t('day', 'Day') }, { label:t('in_out', 'In \u2013 out') }, { label:t('worked', 'Worked'), cls:'num' }, { label:t('project', 'Project'), cls:projectId ? 'hide-sm' : '' }, { label:t('status', 'Status') }], shifts.map((shift) => `<tr>${td(esc(dateLabel(shift.clocked_in_at, { weekday:true })), t('day', 'Day'), 'lead')}${td(esc(`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`), t('in_out', 'In \u2013 out'))}${td(clean(shift.status) === 'closed' ? esc(hours(shift.worked_seconds)) : '\u2014', t('worked', 'Worked'), 'num')}${td(esc(clean(shift.project?.title) || '\u2014'), t('project', 'Project'), projectId ? 'hide-sm' : '')}${td(statusOf(shift), t('status', 'Status'))}</tr>`), t('no_shifts', 'No shifts in the last two weeks.'))) : '';
+        rows(shifts.map((shift) => row(dateLabel(shift.clocked_in_at, { weekday:true }), [`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`, projectId ? '' : clean(shift.project?.title)].filter(Boolean).join(' \u00b7 '), clean(shift.status) === 'closed' ? esc(hours(shift.worked_seconds)) : '\u2014', statusOf(shift))), t('no_shifts', 'No shifts in the last two weeks.'))) : '';
       root.innerHTML = `<div class="mp" data-my-pay${projectId ? ` data-project="${esc(projectId)}"` : ''}><div class="mp-wrap">${heading}<div class="mp-stats">${stats}</div>${attention}${commissionCard}${earnedCard}${forecastCard}${heldCard}${runsCard}${outsideCard}${timeCard}${result.truncated ? `<div class="mp-note">${esc(t('truncated', 'Showing your newest records.'))}</div>` : ''}</div></div>`;
     }
 
