@@ -467,9 +467,12 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     all_day: false,
     schedule_granularity: "time"
   }), { lat: 39.1031, lng: -84.512 });
+  // The organization works in New York time; its late visit runs 8-10 PM there, which is already the next day in UTC.
+  const { saveBranchModule } = await import("../platform/storage.js");
+  await saveBranchModule(orgId, "default", "scheduling", { data: { availability: { timezone: "America/New_York" } } }, { replace: false });
   await seedProject(orgId, "crew_late", "Late Timed", projectEvent("event_late", groupAssignment, {
-    start_at: `${targetDate}T13:00:00.000Z`,
-    end_at: `${targetDate}T15:00:00.000Z`,
+    start_at: "2030-01-04T01:00:00.000Z",
+    end_at: "2030-01-04T03:00:00.000Z",
     all_day: false,
     schedule_granularity: "time"
   }), { lat: 39.2, lng: -84.4 });
@@ -599,6 +602,7 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     assert.deepEqual(dashboard.past, []);
     // Travel into the second timed stop uses the scheduler's leg calculation (map points here, no stored drive time).
     assert.equal(dashboard.today[0].travel, undefined);
+    assert.equal(dashboard.today[1].schedule.start_date, targetDate, "an 8 PM New York visit is that day, not the next UTC day");
     assert.equal(dashboard.today[1].travel.from_project_id, "crew_early");
     assert.equal(dashboard.today[1].travel.source, "estimated");
     assert.ok(dashboard.today[1].travel.minutes > 5);
