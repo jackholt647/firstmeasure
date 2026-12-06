@@ -116,6 +116,10 @@
 
   function boot() {
     if (!root.PlatformBanners) { setTimeout(boot, 500); return; }
+    // The route answers only those who manage the company's settings: wait for the session, and ask only then.
+    const may = root.Portal?.util?.mayUse?.('manage_company_settings');
+    if (may === null) { root.addEventListener('fm:platform-session:updated', boot, { once: true }); return; }
+    if (may === false) return;
     tick();
   }
 

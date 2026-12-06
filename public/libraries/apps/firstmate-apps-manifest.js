@@ -322,7 +322,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261206-view-editor-order')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261206-no-refused-reads')]
     },
     {
       id: 'firstmeasure.order',
@@ -341,7 +341,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('project-map/app.js', '20261201-gp440')]
+      bundles: [versionedBundle('project-map/app.js', '20261206-no-refused-reads')]
     },
     // The Overview (GP-503, docs/architecture/project-overview.md): where the project is at a glance, as tiles from a
     // layout (data) the person or their agent can change. project.map stays: a report order places its pins on its map.

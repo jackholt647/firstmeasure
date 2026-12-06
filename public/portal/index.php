@@ -2864,6 +2864,9 @@ ob_start('portalDocumentFilter');
       };
       const loadDocTypes = () => {
         if (docTypes.length || docTypesLoading || !documentsEnabled() || !window.DocumentsAPI?.catalog?.get) return;
+        // The catalog needs view_projects; this runs again when the session arrives (setButtonMode).
+        const mayRead = window.Portal?.util?.mayUse?.('view_projects');
+        if (mayRead === null || mayRead === false) return;
         const orgId = String(window.__APP?.userOrgId || window.__APP?.orgId || '').trim();
         if (!orgId) return;
         docTypesLoading = true;
