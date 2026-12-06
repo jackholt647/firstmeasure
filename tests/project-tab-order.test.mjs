@@ -62,8 +62,10 @@ test('with no pills and no listed order the tabs keep their order', () => {
 test('the project window builds its tab strip and first tab from order()', () => {
   const app = fs.readFileSync(path.join(root, 'public/libraries/apps/project-request/app.js'), 'utf8').replace(/\r\n/g, '\n');
   const body = (name) => app.slice(app.indexOf(`function ${name}(`), app.indexOf('\n  }\n', app.indexOf(`function ${name}(`)));
-  assert.match(body('projectViewerTabs'), /FirstMateTabGuides\?\.order\?\.\(apps\)/);
-  assert.match(body('projectDefaultPreviewTab'), /FirstMateTabGuides\?\.order\?\.\(apps\)/);
+  // projectViewOrder is order() and then the person's own saved order.
+  assert.match(body('projectViewOrder'), /FirstMateTabGuides\?\.order\?\.\(apps\)[\s\S]*FirstMateWindowViewEditor\?\.sortByOrder\?\.\('project', base\)/);
+  assert.match(body('projectViewerTabs'), /projectViewOrder\(apps\)/);
+  assert.match(body('projectDefaultPreviewTab'), /projectViewOrder\(apps\)/);
 });
 
 test('a launched tab waiting on setup says just "Setup" (GP-67)', () => {
