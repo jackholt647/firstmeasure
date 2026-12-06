@@ -37,6 +37,12 @@
     const sameYear = date.getFullYear() === new Date().getFullYear();
     return date.toLocaleDateString([], sameYear ? { month:'short', day:'numeric' } : { month:'short', day:'numeric', year:'numeric' });
   };
+  // A receipt's purchase time is "HH:MM[:SS]" as printed; show it the way the person's locale writes times.
+  const timeText = (value) => {
+    const parts = clean(value).match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (!parts) return clean(value);
+    return new Date(2000, 0, 1, Number(parts[1]), Number(parts[2])).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+  };
   const statusError = (error, fallback) => clean(error?.data?.message || error?.message || fallback);
   const responseRows = (result, ...keys) => {
     for (const key of keys) {
@@ -49,12 +55,12 @@
   const PREVIEWABLE = /^image\/(jpe?g|png|webp|gif|avif|bmp)$/i;
 
   const css = `
-    .crr-shell,.crr-back{--crr-ink:var(--crew-ink,#101828);--crr-muted:var(--crew-muted,#667085);--crr-line:var(--crew-line,#e4e7ec);--crr-soft:var(--crew-soft,#f2f4f7);--crr-surface:var(--crew-surface,#fff);--crr-brand:var(--primary,#d93025);--crr-good:#12b76a;--crr-warn:#f79009;--crr-bad:#f04438}
+    .crr-shell,.crr-back{--crr-ink:var(--crew-ink,var(--fm-text,#101828));--crr-muted:var(--crew-muted,var(--fm-text-3,#667085));--crr-line:var(--crew-line,var(--fm-border,#e4e7ec));--crr-soft:var(--crew-soft,var(--fm-surface-2,#f2f4f7));--crr-surface:var(--crew-surface,var(--fm-surface,#fff));--crr-brand:var(--primary,#d93025);--crr-good:#12b76a;--crr-warn:#f79009;--crr-bad:#f04438}
     .crr-shell{padding:16px 16px calc(28px + env(safe-area-inset-bottom))}
     .crr{width:min(560px,100%);margin:0 auto;display:grid;gap:20px;color:var(--crr-ink)}
     .crr button,.crr-back button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
     .crr-capture{display:grid;gap:8px}
-    .crr-snap{width:100%;min-height:64px;border:0;border-radius:18px;background:var(--crr-brand);color:var(--on-primary,#fff)!important;display:flex;align-items:center;justify-content:center;gap:12px;font-size:17px!important;font-weight:900;letter-spacing:-.01em;cursor:pointer;box-shadow:0 10px 24px rgba(var(--primary-rgb,217,48,37),.22)}
+    .crr-snap{width:100%;min-height:64px;border:0;border-radius:18px;background:var(--crr-brand);color:var(--on-primary,#fff)!important;display:flex;align-items:center;justify-content:center;gap:12px;font-size:17px!important;font-weight:900;letter-spacing:-.01em;cursor:pointer;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-primary,#fff) 14%,transparent),0 10px 24px rgba(var(--primary-rgb,217,48,37),.22)}
     .crr-snap i{font-size:20px}.crr-snap:active{transform:scale(.985)}
     .crr-pick{justify-self:center;min-height:44px;border:0;background:none;padding:0 14px;color:var(--crr-muted)!important;font-size:14px!important;font-weight:800;display:inline-flex;align-items:center;gap:8px;cursor:pointer;border-radius:12px}
     .crr-pick:hover{color:var(--crr-ink)!important}
@@ -268,7 +274,7 @@
         return id ? { id, title:clean(first(source.title, source.project_title, source.project_name, source.customer_name, source.address, t('crr_project', 'Project'))), today } : null;
       };
       const seen = new Set();
-      const todayRows = responseRows(dashboard, 'projects', 'assignments', 'items').filter((row) => !(row?.overdue === true || clean(row?.bucket) === 'overdue'));
+      const todayRows = Array.isArray(dashboard?.today) ? dashboard.today : responseRows(dashboard, 'projects', 'assignments', 'items').filter((row) => !(row?.overdue === true || clean(row?.bucket) === 'overdue'));
       projects = [...todayRows.map((row) => toProject(row, true)), ...responseRows(mine, 'projects', 'assignments', 'items').map((row) => toProject(row, false))]
         .filter((project) => project && !seen.has(project.id) && seen.add(project.id));
       if (!destroyed) render();
@@ -350,7 +356,7 @@
       const fileHref = receipt.id ? window.PaymentsAPI?.receipts?.fileUrl?.(orgId(context), receipt.id, { inline:true }) : '';
       const facts = [
         [t('crr_fact_date', 'Date'), shortDate(receiptDate(receipt))],
-        [t('crr_fact_time', 'Time'), clean(first(receipt.purchase_time, extraction.purchase_time))],
+        [t('crr_fact_time', 'Time'), timeText(first(receipt.purchase_time, extraction.purchase_time))],
         [t('crr_fact_paid', 'Paid with'), request.funding_source === 'personal' ? t('crr_own_money', 'My own money') : (clean(request.status) ? t('crr_paid_company', 'Company card') : '')],
         [t('crr_fact_payback', 'Payback'), request.funding_source === 'personal' ? reimbursementText(receipt) : ''],
         [t('crr_project_label', 'Project'), projectName(request.project_id || receipt.project_id)]
