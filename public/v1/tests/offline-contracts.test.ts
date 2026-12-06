@@ -46,7 +46,9 @@ const READ_ONLY_POST_ROUTES: Record<string, string> = {
   // platform/api.ts handlePortalAction: only the actions in PORTAL_READ_ACTIONS (checked below).
   "POST /v1/platform/portal-action": "platform/api.ts",
   // documents/api.ts resolve: bindings and widget data for display; nothing is saved.
-  "POST /v1/documents/organizations/:p/documents/:p/resolve": "documents/api.ts"
+  "POST /v1/documents/organizations/:p/documents/:p/resolve": "documents/api.ts",
+  // platform/publication/api.ts invoke: only a read action a `when` names (crew.js: payroll.timesheets.me, checked below).
+  "POST /v1/publication/organizations/:p/actions/invoke": "platform/publication/api.ts"
 };
 
 /**
@@ -181,12 +183,25 @@ test("a read made with POST only names a route that changes nothing", () => {
         const route = routeOf(pattern);
         if (route.method === "GET") continue;
         assert.ok(READ_ONLY_POST_ROUTES[route.key], `${contract.id}/${read.id}: ${pattern} is not on the list of POST routes checked to change nothing`);
-        if (route.key === "POST /v1/platform/portal-action") {
+        if (route.key === "POST /v1/platform/portal-action" || route.key === "POST /v1/publication/organizations/:p/actions/invoke") {
           assert.equal(typeof read.when, "function", `${contract.id}/${read.id}: a route that carries several actions needs when(ctx)`);
         }
       }
     }
   }
+});
+
+test("a published action kept as a read is one its module serves as a read", () => {
+  // payroll/publication.ts answers its read actions from readActions, which run no writer.
+  const source = readFileSync(path.resolve(here, "../payroll/publication.ts"), "utf8");
+  const readActions = source.slice(source.indexOf("const readActions"), source.indexOf("};", source.indexOf("const readActions")));
+  const invokeReads = loaded.raw.flatMap((contract) => (contract.reads || []).filter((read: Json) => each<string>(read.match).some((pattern) => routeOf(pattern).key === "POST /v1/publication/organizations/:p/actions/invoke")));
+  assert.deepEqual(invokeReads.map((read: Json) => read.id), ["crew.timesheets.me"]);
+  const body = (action: string, extra: Json = {}) => ({ body: { action, target: { scope: "organization", organizationId: "org_x" }, input: {}, ...extra } });
+  assert.equal(invokeReads[0].when(body("payroll.timesheets.me")), true);
+  assert.ok(readActions.includes("'payroll.timesheets.me':"), "payroll.timesheets.me is a read action");
+  for (const other of ["payroll.earnings.me", "payroll.timesheet.approve", "work.todos.transition"]) assert.equal(invokeReads[0].when(body(other)), false, other);
+  assert.equal(invokeReads[0].when(body("payroll.timesheets.me", { idempotencyKey: "k" })), false, "never a change sent with a key");
 });
 
 test("portal actions declared as reads are only the ones that read", async () => {
@@ -995,7 +1010,8 @@ test("messages: a kept project and a start download what the apps read, and it a
   assert.ok(pin && pin.reads > 0, "the project is kept");
   const started = await d.FM.startup.run(d.identity, { force: true });
   assert.ok(started.reads >= 4, JSON.stringify(started));
-  assert.deepEqual(d.net.sent.filter((line) => !line.startsWith("GET ") && !/\/(data\/read|data\/list|widgets\/resolve|requirements|resolve|portal-action)$/.test(line)), [], "downloading ahead only reads");
+  // actions/invoke: the one published action downloaded ahead is a read declared in crew.js (payroll.timesheets.me).
+  assert.deepEqual(d.net.sent.filter((line) => !line.startsWith("GET ") && !/\/(data\/read|data\/list|widgets\/resolve|requirements|resolve|portal-action|actions\/invoke)$/.test(line)), [], "downloading ahead only reads");
   assert.deepEqual(d.net.sent.filter((line) => /\/payments\/|\/artifacts|\/media\/[^/]+\/file/.test(line)), [], "no payments data, recording or attachment is downloaded ahead");
 
   // ---- no connection ----
