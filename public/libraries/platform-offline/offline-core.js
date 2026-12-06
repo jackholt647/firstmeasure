@@ -46,6 +46,7 @@
     prefetchAtOnce: 4,
     prefetchDepth: 3,             // how far one prefetch entry may follow what it read ({ url, each } returned by each)
     startupEveryMs: 600000,       // the start-up reads (contracts' `startup`) are downloaded at most this often
+    refusedForMs: 86400000,       // a read ahead the server refused (403) is not asked for again this long
     warmLimit: 300,               // reads of one first page load that are asked for again (reads.warm)
     autoPins: 10,
     touchMs: 3600000,
@@ -1522,13 +1523,25 @@
    */
   async function download(identity, ctx, items, named, keep) {
     {
+      // Reads ahead this person may not make (a 403) are remembered for a day, by route with the project as a
+      // placeholder, so a phone asks once and not on every project it opens: each refusal is a wasted request.
+      const refusedKey = 'refused:' + ownerKey(identity);
+      const refused = Object.assign({}, await meta.get(refusedKey, {}));
+      let refusedChanged = false;
+      for (const shape of Object.keys(refused)) if (config.now() - refused[shape] > limits.refusedForMs) { delete refused[shape]; refusedChanged = true; }
+      const shapeOf = (method, url) => method + ' ' + (ctx.project ? url.pathname.split(encodeURIComponent(ctx.project)).join(':project') : url.pathname);
+      const refusedNow = (method, url, response) => {
+        if (response.status !== 403) return false;
+        refused[shapeOf(method, url)] = config.now(); refusedChanged = true;
+        return true;
+      };
       const urls = new Set();
       const readKeys = new Set();
       const mediaKeys = new Set();
       // A declared POST read ({ url, body }): sent only when a contract declares it as a read, saved under that read's key.
       const fetchPost = async (target) => {
         const url = new URL(target.url, ORIGIN);
-        if (url.origin !== ORIGIN || contracts.denied('POST', url.pathname)) return null;
+        if (url.origin !== ORIGIN || contracts.denied('POST', url.pathname) || refused[shapeOf('POST', url)]) return null;
         const text = JSON.stringify(target.body === undefined ? {} : target.body);
         const parsed = { type: 'json', text, value: JSON.parse(text) };
         for (const found of contracts.reads('POST', url.pathname)) {
@@ -1539,7 +1552,7 @@
           const token = await config.csrf();
           if (token) headers['x-platform-csrf'] = token;
           const response = await config.fetch(url.href, { method: 'POST', credentials: 'include', cache: 'no-store', headers, body: text });
-          if (!reads.savable(response)) return null;
+          if (refusedNow('POST', url, response) || !reads.savable(response)) return null;
           readKeys.add(key);
           const json = await readJson(response);
           await reads.store(identity, key, response, { boot: keep || contracts.boot('POST', url.pathname), req: { text, contentType: 'application/json', fields: null } });
@@ -1550,9 +1563,10 @@
       const fetchOne = async (target) => {
         if (target && typeof target === 'object') return fetchPost(target);
         const url = new URL(target, ORIGIN);
-        if (url.origin !== ORIGIN || contracts.denied('GET', url.pathname)) return null;
+        if (url.origin !== ORIGIN || contracts.denied('GET', url.pathname) || refused[shapeOf('GET', url)]) return null;
         if (!keep && media.match(url.pathname)) return null;            // pictures and files are only downloaded ahead for a kept project
         const response = await config.fetch(url.href, { credentials: 'include', headers: { accept: 'application/json', 'x-fm-offline-replay': '1' } });
+        if (refusedNow('GET', url, response)) return null;
         if (media.match(url.pathname)) {
           if (response.status === 200) { mediaKeys.add(media.urlKey(url)); await media.store(identity, url, response, { keep: true, limit: media.match(url.pathname).declared ? limits.maxFileBytes : limits.maxMediaBytes }); }
           return null;
@@ -1589,6 +1603,7 @@
         level = further;
       }
       await pool([...urls], limits.prefetchAtOnce, async (target) => { try { await fetchOne(target); } catch (_) { failed++; } });
+      if (refusedChanged) await meta.set(refusedKey, refused).catch(() => {});
       return { readKeys, mediaKeys, failed };
     }
   }

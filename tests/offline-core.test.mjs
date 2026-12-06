@@ -1010,6 +1010,18 @@ test('saved reads keep to their budget, least recently used first; boot reads an
   eq((await t.FM.db.list('responses')).map((row) => row.k[2]).sort(), ['GET /v1/boot', 'GET /v1/list/a']);
 });
 
+test('a read ahead the server refuses is not asked for again for a day, on any project', async () => {
+  const t = engine();
+  t.server.on('GET /v1/projects/', (request) => (request.path.endsWith('/notes') ? { status: 403, json: { ok: false, error: 'forbidden' } } : { json: { path: request.path } }));
+  await t.FM.pins.pin(ME, 'p1');
+  eq(t.server.sent('GET /v1/projects/p1/notes').length, 1, 'asked once');
+  await t.FM.pins.pin(ME, 'p2');
+  eq([t.server.sent('GET /v1/projects/p2/notes').length, t.server.sent('GET /v1/projects/p2').length], [0, 1], 'another project skips the refused read, and still reads the rest');
+  t.clock.now += 86400000 + 1;
+  await t.FM.pins.pin(ME, 'p3');
+  eq(t.server.sent('GET /v1/projects/p3/notes').length, 1, 'a day later it is asked again, since permissions may have changed');
+});
+
 test('the ten most recently opened projects stay pinned automatically; a pin the person made is never dropped for them', async () => {
   const t = engine();
   t.server.on('GET /v1/', () => ({ json: { notes: [] } }));
