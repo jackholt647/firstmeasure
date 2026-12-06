@@ -1,10 +1,10 @@
 {
   "kind": "scope_template",
   "id": "repairs",
-  "revision": 2,
-  "sha256": "96eb9cbd76d4b909f65388432f3d28733d5526ccc79df1bb537dcd318cd95088",
+  "revision": 3,
+  "sha256": "4c11c798b0a04eab903388885373d08742b8417198dabc5dab78012ed975d117",
   "title": "Repairs",
-  "updated_at": "2026-12-06T03:27:10.870Z",
+  "updated_at": "2026-12-06T04:18:01.585Z",
   "updated_by": "crew-job-layout",
   "data": {
     "schema_version": 1,
@@ -277,6 +277,114 @@
         "task": "To-do",
         "board": "Board"
       },
+      "automation_bindings": {
+        "project.event_scheduled": [
+          {
+            "id": "job_todo_call_customer",
+            "automation": "work.createTodo.v1",
+            "input": {
+              "title": "Call the customer before you arrive",
+              "message": "Let them know when you will be there.",
+              "priority": 2,
+              "assign_to_event_assignees": true,
+              "metadata": {
+                "kind": "job_todo",
+                "type_tags": [
+                  "on_the_job"
+                ]
+              },
+              "key": "call_customer"
+            },
+            "explainer": "Each crew visit scheduled on this job gives whoever is on it this to-do, once per visit; it follows the visit's people if they change.",
+            "conditions": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "payload.event_kind",
+                  "operator": "equals",
+                  "value": "project_work"
+                },
+                {
+                  "field": "payload.parent_event_id",
+                  "operator": "is_missing"
+                }
+              ]
+            }
+          },
+          {
+            "id": "job_todo_safety_checklist",
+            "automation": "work.createTodo.v1",
+            "input": {
+              "title": "Complete the safety checklist",
+              "message": "Before starting work on site.",
+              "priority": 1,
+              "assign_to_event_assignees": true,
+              "metadata": {
+                "kind": "job_todo",
+                "type_tags": [
+                  "on_the_job"
+                ],
+                "frontend_action": {
+                  "kind": "open_checklist",
+                  "checklist_key": "safety"
+                }
+              },
+              "key": "safety_checklist"
+            },
+            "explainer": "Each crew visit scheduled on this job gives whoever is on it this to-do, once per visit; it follows the visit's people if they change.",
+            "conditions": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "payload.event_kind",
+                  "operator": "equals",
+                  "value": "project_work"
+                },
+                {
+                  "field": "payload.parent_event_id",
+                  "operator": "is_missing"
+                }
+              ]
+            }
+          },
+          {
+            "id": "job_todo_work_checklist",
+            "automation": "work.createTodo.v1",
+            "input": {
+              "title": "Complete the project checklist",
+              "message": "Work through it as the job goes.",
+              "priority": 0,
+              "assign_to_event_assignees": true,
+              "metadata": {
+                "kind": "job_todo",
+                "type_tags": [
+                  "on_the_job"
+                ],
+                "frontend_action": {
+                  "kind": "open_checklist",
+                  "checklist_key": "work"
+                }
+              },
+              "key": "work_checklist"
+            },
+            "explainer": "Each crew visit scheduled on this job gives whoever is on it this to-do, once per visit; it follows the visit's people if they change.",
+            "conditions": {
+              "match": "all",
+              "rules": [
+                {
+                  "field": "payload.event_kind",
+                  "operator": "equals",
+                  "value": "project_work"
+                },
+                {
+                  "field": "payload.parent_event_id",
+                  "operator": "is_missing"
+                }
+              ]
+            }
+          }
+        ]
+      },
       "root_nodes": [
         {
           "id": "repairs_phase",
@@ -387,70 +495,7 @@
                         "payload.event_kind": "project_work"
                       }
                     }
-                  ],
-                  "automation_bindings": {
-                    "onCompleted": [
-                      {
-                        "id": "job_todo_call_customer",
-                        "automation": "work.createTodo.v1",
-                        "input": {
-                          "title": "Call the customer before you arrive",
-                          "message": "Let them know when you will be there.",
-                          "priority": 2,
-                          "assign_to_event_assignees": true,
-                          "metadata": {
-                            "kind": "job_todo",
-                            "type_tags": [
-                              "on_the_job"
-                            ]
-                          }
-                        },
-                        "explainer": "Whoever is scheduled on the job gets this to-do; it follows the job's roster if that changes."
-                      },
-                      {
-                        "id": "job_todo_safety_checklist",
-                        "automation": "work.createTodo.v1",
-                        "input": {
-                          "title": "Complete the safety checklist",
-                          "message": "Before starting work on site.",
-                          "priority": 1,
-                          "assign_to_event_assignees": true,
-                          "metadata": {
-                            "kind": "job_todo",
-                            "type_tags": [
-                              "on_the_job"
-                            ],
-                            "frontend_action": {
-                              "kind": "open_checklist",
-                              "checklist_key": "safety"
-                            }
-                          }
-                        },
-                        "explainer": "Whoever is scheduled on the job gets this to-do; it follows the job's roster if that changes."
-                      },
-                      {
-                        "id": "job_todo_work_checklist",
-                        "automation": "work.createTodo.v1",
-                        "input": {
-                          "title": "Complete the project checklist",
-                          "message": "Work through it as the job goes.",
-                          "priority": 0,
-                          "assign_to_event_assignees": true,
-                          "metadata": {
-                            "kind": "job_todo",
-                            "type_tags": [
-                              "on_the_job"
-                            ],
-                            "frontend_action": {
-                              "kind": "open_checklist",
-                              "checklist_key": "work"
-                            }
-                          }
-                        },
-                        "explainer": "Whoever is scheduled on the job gets this to-do; it follows the job's roster if that changes."
-                      }
-                    ]
-                  }
+                  ]
                 }
               ]
             },

@@ -89,6 +89,7 @@ export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
     title: template("Title", "What needs doing."),
     message: longText("Details", "Description shown on the to-do."),
     department_ids: { type:"array", items:{type:"string"}, description:"Responsible departments; omitted inherits the current work item." }, assigned_role_ids: roles, assigned_user_ids: users, assigned_resource_group_ids: groups,
+    key: { type: "string", title: "Once per job", description: "A short name that makes this to-do once per project, and once per scheduled visit when it is assigned to whoever is on the job, however many boards or reschedules fire it (e.g. call_customer).", maxLength: 80 },
     assign_to_event_assignees: { type: "boolean", title: "Assign to whoever is on the job", description: "Also assigns the to-do to the people and groups on the scheduled event this was triggered by (a project.event_scheduled completion), and ties it to that event.", default: false },
     priority: numeric("Priority", "0 (normal) to 9 (highest).", { minimum: 0, maximum: 9 }),
     due_offset_minutes: numeric("Due after (minutes)", "Minutes from creation until it is due.", { "x-control": "duration_minutes" }),

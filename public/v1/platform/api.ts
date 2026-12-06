@@ -13823,6 +13823,12 @@ async function recordScheduleEventChanges(orgId: string, projectId: string, acto
   for (const [index, child] of related.entries()) await record(asObject(relatedBefore[index]), child, placement);
 }
 
+/** What kind of work an event is, for automations (`payload.event_kind`): its kind, else its event type, however it was written. */
+function scheduledEventKind(event: unknown) {
+  const entry = asObject(event);
+  return cleanText(entry.kind) || cleanText(entry.event_type_default_id) || cleanText(entry.type_id) || cleanText(entry.event_type_id);
+}
+
 export async function saveProjectScheduleEvent(orgId:string,projectId:string,actor:import("./auth.js").PlatformAuthContext,body:JsonObject,warn?:(error:unknown)=>void){
     const branchId = String(body.branch_id || body.branchId || "default");
     const incoming = asObject(body.event || body.data || body);
@@ -14033,7 +14039,7 @@ export async function saveProjectScheduleEvent(orgId:string,projectId:string,act
         idempotency_key: `project.event_scheduled:${projectId}:${event.id}:${event.updated_at}`,
         payload: {
           event_id: event.id,
-          event_kind: asObject(event).kind || event.event_type_default_id,
+          event_kind: scheduledEventKind(event),
           event_type_default_id: event.event_type_default_id,
           parent_event_id: cleanText(event.parent_event_id),
           event
@@ -14051,7 +14057,7 @@ export async function saveProjectScheduleEvent(orgId:string,projectId:string,act
         idempotency_key: `project.event_scheduled:${projectId}:${child.id}:${child.updated_at}`,
         payload: {
           event_id: child.id,
-          event_kind: child.kind || child.event_type_default_id,
+          event_kind: scheduledEventKind(child),
           event_type_default_id: child.event_type_default_id,
           parent_event_id: cleanText(child.parent_event_id),
           event: child

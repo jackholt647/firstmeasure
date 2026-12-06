@@ -260,7 +260,9 @@ async function createTodo(context: WorkAutomationContext, input: JsonObject) {
     department_ids: resolved.department_ids ?? context.node?.department_ids ?? context.plan?.department_ids,
     source_type: "automation_todo",
     source_id: cleanText(context.event.id),
-    source_key: `automation_todo:${context.idempotencyKey}`,
+    // A key makes the to-do once per project (and per scheduled visit, for one tied to it), however many boards or
+    // reschedules fire the binding; otherwise it is once per event and binding.
+    source_key: cleanText(resolved.key) ? `automation_todo:${projectId}:${onJob?.event_id || ""}:${cleanText(resolved.key)}` : `automation_todo:${context.idempotencyKey}`,
     title,
     root_nodes: [{
       id: "task",

@@ -13,6 +13,7 @@
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
 import type { DemoTrade, DemoTrades } from './profile.js';
+import { libraryData } from '../../config-library/library.js';
 
 export const DEMO_BOARD_ID = 'generic_roofing';
 export const DEMO_BOARD_ROOT = 'roofing_phase';
@@ -40,6 +41,17 @@ export const DEMO_PRODUCTION_BOARDS: Record<DemoTrade, { id: string; name: strin
   gutters: { id: 'demo_gutters', name: 'Gutters', color: '#0891b2', icon: 'fa-water', tag: 'Gutters', description: 'Signed gutter jobs, installed by our gutter subcontractors: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' },
   siding: { id: 'demo_siding', name: 'Siding', color: '#65a30d', icon: 'fa-border-all', tag: 'Siding', description: 'Signed siding jobs, installed by our siding subcontractors: pre-production (permits, material order and delivery), schedule, install, completion and close-out.' }
 };
+
+/** The platform board each trade's crew work comes from: its board-level bindings (the to-dos a crew visit gives whoever is on it) are the demo board's too. */
+const LIBRARY_BOARDS: Record<DemoTrade, string> = { roofing: 'roof_replacement', gutters: 'gutters', siding: 'siding_replacement' };
+const CREW_VISIT_EVENT = 'project.event_scheduled';
+
+/** The library board's bindings on a scheduled visit, so the demo board needs no copy of their wording. */
+function crewVisitBindings(trade: DemoTrade): JsonObject[] {
+  const library = object(libraryData('scope_template', LIBRARY_BOARDS[trade]));
+  const bindings = object(object(library.work_plan).automation_bindings)[CREW_VISIT_EVENT];
+  return Array.isArray(bindings) ? JSON.parse(JSON.stringify(bindings)) as JsonObject[] : [];
+}
 /** The instance key the Signed stage's bindings start production with: one production plan per trade per project. */
 export const DEMO_PRODUCTION_INSTANCE = 'sold';
 
@@ -98,6 +110,7 @@ export function demoProductionBoardDefinition(trade: DemoTrade): JsonObject {
       title: board.name,
       terminology: { phase: 'Phase', stage: 'Stage', task: 'To-do', board: 'Board' },
       metadata: { board_color: board.color },
+      ...(crewVisitBindings(trade).length ? { automation_bindings: { [CREW_VISIT_EVENT]: crewVisitBindings(trade) } } : {}),
       root_nodes: [{ id: `${board.id}_phase`, title: board.name, terminology_key: 'work.phase', completion_mode: 'all_children', children: stageNodes(Object.values(DEMO_PRODUCTION_STAGES)) }]
     },
     metadata: { demo_company: true }
@@ -108,8 +121,8 @@ const text = (value: unknown) => String(value ?? '').trim();
 const object = (value: unknown): JsonObject => value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : {};
 const rootNode = (definition: unknown) => (object(object(definition).work_plan).root_nodes as JsonObject[] | undefined)?.[0];
 const stageIds = (definition: unknown) => ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => text(node.id));
-/** What the generator owns of a board: its stages and the Signed stage's production bindings. */
-const shape = (definition: unknown) => JSON.stringify([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => object(node.automation_bindings))]);
+/** What the generator owns of a board: its stages, the Signed stage's production bindings and the board's own bindings. */
+const shape = (definition: unknown) => JSON.stringify([stageIds(definition), text(object(definition).name), ((rootNode(definition)?.children as JsonObject[] | undefined) || []).map((node) => object(node.automation_bindings)), object(object(object(definition).work_plan).automation_bindings)]);
 
 /**
  * Saves the Sales board (replacing the MVP pipeline's stages) and a production board per trade the company has, turns
