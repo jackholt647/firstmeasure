@@ -145,7 +145,7 @@ test("only someone who manages company settings changes a job view, the organiza
   assert.equal((await crewJobLayoutFor(ORG, "chris", ["roof_replacement"])).source, "platform");
 });
 
-test("a scope template's on-the-job to-dos go to whoever is on the scheduled job", async () => {
+test("a scope template's on-the-job to-dos go to whoever is on the scheduled job, and follow when that changes", async () => {
   (await import("../work/automations/builtins.js")).registerBuiltinWorkAutomations();
   const { workAutomation } = await import("../work/registry.js");
   const handler = workAutomation("work.createTodo.v1");
@@ -160,6 +160,29 @@ test("a scope template's on-the-job to-dos go to whoever is on the scheduled job
   assert.deepEqual(todo.assigned_user_ids, ["user_chris"]);
   assert.deepEqual(todo.assigned_resource_group_ids, ["grp_alpha"]);
   assert.equal((todo.metadata as Record<string, unknown>).event_id, "evt_roof_1", "tied to the job, so it follows the roster");
+
+  // The job's people change: open to-dos tied to it follow, keeping anyone they were given otherwise; a done one stays.
+  const make = async (key: string, extra: Record<string, unknown> = {}) => ((await handler!({
+    event: { organization_id: "org_crew_job_layout", branch_id: "default", type: "work.node.completed", idempotency_key: key, payload: { event_id: scheduled.id, event: scheduled } },
+    plan: { id: "plan_1", project_id: "proj_1" }, node: { id: "node_1" }, project: { id: "proj_1" }, scope: {}, proposal: {}, now: new Date().toISOString(), idempotencyKey: key,
+    data: { resolve: async () => undefined }, services: {}
+  } as never, { title: key, assign_to_event_assignees: true, ...extra })) as { tree: { root_nodes: Array<Record<string, unknown>> } }).tree.root_nodes[0]!;
+  const withOffice = await make("k2", { assigned_user_ids: ["user_office"] });
+  const done = await make("k3");
+  const { transitionWorkNode } = await import("../work/service.js");
+  const { readNodeRecord } = await import("../work/storage.js");
+  await transitionWorkNode("org_crew_job_layout", String(done.id), "completed", { reason: "test" });
+  const { syncEventTodoAssignees } = await import("../work/event-todos.js");
+  const moved = { ...scheduled, resource_refs: [{ kind: "resource_group", id: "grp_beta" }, { kind: "organization_user", id: "user_dana" }] };
+  const changed = await syncEventTodoAssignees("org_crew_job_layout", "proj_1", scheduled, moved);
+  assert.ok(changed.includes(String(todo.id)) && changed.includes(String(withOffice.id)) && !changed.includes(String(done.id)));
+  const after = await readNodeRecord("org_crew_job_layout", String(todo.id)) as Record<string, unknown>;
+  assert.deepEqual([after.assigned_user_ids, after.assigned_resource_group_ids], [["user_dana"], ["grp_beta"]], "the new people have it, the old ones do not");
+  assert.deepEqual((await readNodeRecord("org_crew_job_layout", String(withOffice.id)) as Record<string, unknown>).assigned_user_ids, ["user_office", "user_dana"], "someone given it otherwise keeps it");
+  const doneAfter = await readNodeRecord("org_crew_job_layout", String(done.id)) as Record<string, unknown>;
+  assert.deepEqual([doneAfter.assigned_user_ids, doneAfter.assigned_resource_group_ids], [["user_chris"], ["grp_alpha"]], "a done to-do is left as it was");
+  assert.deepEqual(await syncEventTodoAssignees("org_crew_job_layout", "proj_1", moved, { ...moved, title: "renamed" }), [], "nothing changes when the people do not");
+
   for (const id of ["roof_replacement", "gutters", "siding_replacement"]) {
     const template = JSON.parse(readFileSync(path.resolve(here, `../config-library/snapshot/scope_template/${id}.json`), "utf8")).data;
     const bindings = JSON.stringify(template.work_plan);
