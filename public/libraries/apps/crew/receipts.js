@@ -59,10 +59,11 @@
     .crr-shell{padding:16px 16px calc(28px + env(safe-area-inset-bottom))}
     .crr{width:min(560px,100%);margin:0 auto;display:grid;gap:20px;color:var(--crr-ink)}
     .crr button,.crr-back button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
-    .crr-capture{display:grid;gap:8px}
+    .crr-capture{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:stretch}
     .crr-snap{width:100%;min-height:64px;border:0;border-radius:18px;background:var(--crr-brand);color:var(--on-primary,#fff)!important;display:flex;align-items:center;justify-content:center;gap:12px;font-size:17px!important;font-weight:900;letter-spacing:-.01em;cursor:pointer;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-primary,#fff) 14%,transparent),0 10px 24px rgba(var(--primary-rgb,217,48,37),.22)}
     .crr-snap i{font-size:20px}.crr-snap:active{transform:scale(.985)}
-    .crr-pick{justify-self:center;min-height:44px;border:0;background:none;padding:0 14px;color:var(--crr-muted)!important;font-size:14px!important;font-weight:800;display:inline-flex;align-items:center;gap:8px;cursor:pointer;border-radius:12px}
+    .crr-pick{min-height:64px;min-width:76px;border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);padding:6px 12px;color:var(--crr-muted)!important;font-size:12px!important;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;border-radius:18px}
+    .crr-pick i{font-size:17px}
     .crr-pick:hover{color:var(--crr-ink)!important}
     .crr-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 8px}
     .crr-head h2{margin:0;font-size:15px;font-weight:900;letter-spacing:-.01em}.crr-head span{color:var(--crr-muted);font-size:13px;font-weight:800}
@@ -232,7 +233,7 @@
     const canRequest = context.params?.can_request_reimbursement === true;
     const objectUrls = new Set();
 
-    root.innerHTML = `<div class="crew-shell crr-shell"><div class="crr">${canUpload ? `<div class="crr-capture"><button type="button" class="crr-snap" data-camera><i class="fas fa-camera"></i>${h('crr_take_photo', 'Take photo')}</button><button type="button" class="crr-pick" data-file><i class="fas fa-paperclip"></i>${h('crr_choose_files', 'Upload files')}</button><input hidden type="file" accept="image/*" capture="environment" data-camera-input><input hidden type="file" multiple accept="${RECEIPT_ACCEPT}" data-file-input></div>` : ''}<section><div class="crr-head"><h2>${h('crr_recent', 'Recent')}</h2><span data-crr-count></span></div><div data-crr-list>${skeletonHtml()}</div></section></div></div>`;
+    root.innerHTML = `<div class="crew-shell crr-shell"><div class="crr">${canUpload ? `<div class="crr-capture"><button type="button" class="crr-snap" data-camera><i class="fas fa-camera"></i>${h('crr_take_photo', 'Take photo')}</button><button type="button" class="crr-pick" data-file><i class="fas fa-paperclip"></i>${h('crr_upload_short', 'Upload')}</button><input hidden type="file" accept="image/*" capture="environment" data-camera-input><input hidden type="file" multiple accept="${RECEIPT_ACCEPT}" data-file-input></div>` : ''}<section><div class="crr-head"><h2>${h('crr_recent', 'Recent')}</h2><span data-crr-count></span></div><div data-crr-list>${skeletonHtml()}</div></section></div></div>`;
     const listRoot = root.querySelector('[data-crr-list]');
     const countRoot = root.querySelector('[data-crr-count]');
 
