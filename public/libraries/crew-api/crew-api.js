@@ -229,6 +229,8 @@
   const projects = {
       get(orgId, projectId){ return request(projectPath(orgId, projectId)); },
       visit(orgId, projectId, eventId = ''){ return request(projectPath(orgId, projectId, `/visit${queryString({ event_id:eventId })}`)); },
+      // The crew job view's layout for this job (platform/overview/crew-job.ts) and the drive time into it.
+      jobLayout(orgId, projectId, eventId = ''){ return request(projectPath(orgId, projectId, `/job-layout${queryString({ event_id:eventId })}`)); },
       visitAction(orgId, projectId, stepId, body = {}){
         return request(projectPath(orgId, projectId, `/visit/steps/${enc(stepId)}/actions`), { method:'POST', body });
       },

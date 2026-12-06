@@ -1,7 +1,7 @@
 {
-  "files": 423,
+  "files": 424,
   "namespaces": 135,
-  "messages": 19877,
+  "messages": 19924,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -275,6 +275,13 @@
       "references": 165,
       "candidates": 0,
       "edits": 2
+    },
+    {
+      "file": "public/libraries/apps/crew/job-layout.js",
+      "namespace": "crew",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/crew/receipts.js",
