@@ -1,5 +1,5 @@
 import { hasResourcePermission, matchesDepartmentFilter, relevantDepartmentContext } from "../workforce/department-access.js";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { ZodError, z } from "zod";
 
 import { requirePlatformAuth } from "../platform/auth.js";
@@ -39,11 +39,22 @@ function getParam(params: unknown, key: string) {
   return String(value ?? "").trim();
 }
 
+// A push that fails partway leaves the instances before it moved: say which template and version it was.
+async function pushToInstances(request: FastifyRequest, orgId: string, branchId: string, templateId: string, options: NonNullable<Parameters<typeof updateScopeInstances>[3]>) {
+  try {
+    return await updateScopeInstances(orgId, branchId, templateId, options);
+  } catch (error) {
+    if (!(error instanceof ZodError) && !(error instanceof PlatformError)) request.log.error({ err: error, organization_id: orgId, branch_id: branchId, template_id: templateId, removed_work: options.removed_work }, "Pushing a scope template to its running instances failed.");
+    throw error;
+  }
+}
+
 export const registerScopesApi: FastifyPluginAsync = async (app) => {
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ ok: false, error: "validation_error", issues: error.issues });
     if (error instanceof PlatformError) return reply.code(error.statusCode).send({ ok: false, error: error.code, message: error.message, details: error.details ?? null });
-    app.log.error(error);
+    // The request's own logger, so the line carries its request id beside "request completed".
+    request.log.error({ err: error, url: request.url, method: request.method }, "Scopes request failed.");
     return reply.code(500).send({ ok: false, error: "internal_error", message: "An unexpected error occurred." });
   });
 
@@ -165,7 +176,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const body = saveScopeTemplateSchema.parse({ ...definition, id: getParam(request.params, "templateId") });
     const template = await saveScopeTemplate(orgId, branchId, body, { publicationAuthorId: author.userId });
     if (push.apply_to_instances !== "open") return { ok: true, template };
-    const instances = await updateScopeInstances(orgId, branchId, body.id, { mode: "apply", removed_work: push.removed_work, actor_user_id: author.userId });
+    const instances = await pushToInstances(request, orgId, branchId, body.id, { mode: "apply", removed_work: push.removed_work, actor_user_id: author.userId });
     return { ok: true, template, instances };
   });
 
@@ -181,7 +192,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const author = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings" });
     const body = instanceUpdateSchema.parse(request.body ?? {});
-    return { ok: true, ...(await updateScopeInstances(orgId, getParam(request.params, "branchId") || "default", getParam(request.params, "templateId"), { ...body, mode: "apply", actor_user_id: author.userId })) };
+    return { ok: true, ...(await pushToInstances(request, orgId, getParam(request.params, "branchId") || "default", getParam(request.params, "templateId"), { ...body, mode: "apply", actor_user_id: author.userId })) };
   });
 
   // Authoring catalog: events, condition fields and operators, actions with

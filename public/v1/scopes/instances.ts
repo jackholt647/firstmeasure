@@ -106,6 +106,19 @@ export async function updateScopeInstances(orgId: string, branchIdValue: string,
     const targetNodes = flatten(target.root_nodes as unknown[]);
     const records = await listNodeRecords(orgId, { plan_id: planId });
     const byTemplateId = new Map(records.map((record) => [text(record.template_node_id), record]));
+    // A node's row id is computed from the plan and template node only when the plan was made here: a copied
+    // organization's rows carry new ids. Dependencies and parents name the rows that exist; only nodes this push
+    // adds get a computed id (one no row of this plan holds yet).
+    const takenIds = new Set(records.map((record) => text(record.id)));
+    const newIds = new Map<string, string>();
+    for (const [id] of targetNodes) {
+      if (byTemplateId.has(id)) continue;
+      let candidate = nodeRecordId(planId, id);
+      for (let attempt = 1; takenIds.has(candidate); attempt += 1) candidate = nodeRecordId(planId, `${id}#${attempt}`);
+      takenIds.add(candidate);
+      newIds.set(id, candidate);
+    }
+    const rowId = (templateNodeId: string) => text(byTemplateId.get(templateNodeId)?.id) || newIds.get(templateNodeId) || nodeRecordId(planId, templateNodeId);
 
     const updated: JsonObject[] = [];
     const added: JsonObject[] = [];
@@ -134,7 +147,7 @@ export async function updateScopeInstances(orgId: string, branchIdValue: string,
       if (text(record.title) === text(previous.title) && text(definition.title) && text(record.title) !== text(definition.title)) { patch.title = text(definition.title); fields.push("title"); }
       if (text(record.description) === text(previous.description) && text(record.description) !== text(definition.description)) { patch.description = text(definition.description); fields.push("description"); }
       const currentDependencies = (await listDependenciesForNode(text(record.id))).map((row) => text(asObject(row).depends_on_node_id)).sort();
-      const nextDependencies = asArray(definition.depends_on).map((dependency) => nodeRecordId(planId, text(dependency))).sort();
+      const nextDependencies = asArray(definition.depends_on).map((dependency) => rowId(text(dependency))).sort();
       const dependenciesChanged = !same(currentDependencies, nextDependencies);
       if (dependenciesChanged) fields.push("dependencies");
       if (!fields.length) continue;
@@ -164,8 +177,8 @@ export async function updateScopeInstances(orgId: string, branchIdValue: string,
       if (!addedIds.has(id)) continue;
       const definition = entry.definition;
       await createNodeRecord({
-        id: nodeRecordId(planId, id), organization_id: orgId, branch_id: plan.branch_id || "default", plan_id: planId, project_id: plan.project_id,
-        parent_id: entry.parent ? nodeRecordId(planId, entry.parent) : null, template_node_id: id, scope_piece_id: plan.scope_piece_id,
+        id: rowId(id), organization_id: orgId, branch_id: plan.branch_id || "default", plan_id: planId, project_id: plan.project_id,
+        parent_id: entry.parent ? rowId(entry.parent) : null, template_node_id: id, scope_piece_id: plan.scope_piece_id,
         department_ids: definition.department_ids || [],
         terminology_key: definition.terminology_key, title: definition.title, description: definition.description,
         sort_order: definition.sort_order ?? entry.index, depth: entry.depth, status: "pending", completion_mode: completionMode(definition),
@@ -178,8 +191,8 @@ export async function updateScopeInstances(orgId: string, branchIdValue: string,
       });
     }
     for (const id of addedIds) {
-      const dependencies = asArray(targetNodes.get(id)!.definition.depends_on).map((dependency) => ({ node_id: nodeRecordId(planId, text(dependency)) }));
-      if (dependencies.length) await replaceDependencyRecords(nodeRecordId(planId, id), dependencies);
+      const dependencies = asArray(targetNodes.get(id)!.definition.depends_on).map((dependency) => ({ node_id: rowId(text(dependency)) }));
+      if (dependencies.length) await replaceDependencyRecords(rowId(id), dependencies);
     }
     const history = asArray(asObject(plan.metadata).template_updates);
     await updatePlanRecord(orgId, planId, {
