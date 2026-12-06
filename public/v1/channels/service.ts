@@ -169,6 +169,14 @@ export function viewerAudienceGroups(ctx: PlatformAuthContext): string[] {
 
 import {matchesNoteAudienceRefs,validateNoteAudienceRefs,type NoteAudienceRef} from '../workforce/note-audiences.js';
 
+/** Pinning a project note puts it on the job home of whoever works the job (the crew job view's Pinned tile), so it is
+ * an office decision: it needs `manage_projects`, which office and supervisor roles hold and field roles do not.
+ * Other messages keep the channel's own rule (anyone who can write). */
+export const PIN_PROJECT_NOTE_PERMISSION = "manage_projects";
+function mayPin(ctx: PlatformAuthContext, message: Pick<MessageRow, "metadata">) {
+  return message.metadata.project_note !== true || hasPermission(ctx, PIN_PROJECT_NOTE_PERMISSION);
+}
+
 function messageVisibleTo(message: MessageRow, ctx: PlatformAuthContext, groups: string[]) {
   if(message.metadata.project_note === true && Array.isArray(message.metadata.note_audience_refs) && message.metadata.note_audience_refs.length)return matchesNoteAudienceRefs(ctx,message.metadata.note_audience_refs,message.metadata.note_audience_owner_id);
   const crewNote = message.metadata.project_note === true && message.metadata.note_audience_crew === true && hasPermission(ctx, "crew.projects.view");
@@ -796,6 +804,7 @@ function hydrateMessage(
     can_edit: !deleted && isAuthor,
     can_delete: !deleted && canModerate,
     can_restore: deleted && message.deleted_by === ctx.userId,
+    can_pin: !deleted && !message.parent_id && mayPin(ctx, message),
     is_saved: helpers.saved.has(message.id),
     language_code: message.language_code,
     language_confidence: message.language_confidence,
@@ -1325,6 +1334,7 @@ export async function postMessage(ctx: PlatformAuthContext, channelId: string, i
   delete metadata.note_shared;
   if (input.project_note && (channel.type !== "project" || parentId)) throw badRequest("invalid_project_note", "Notes must be added directly to a project channel.");
   if (input.project_note || parentNote) metadata.project_note = true;
+  if (input.pin && !mayPin(ctx, { metadata })) throw forbidden("permission_denied", "Pinning a project note needs permission to manage projects.");
   const hiddenNote = channel.type === "feed" || metadata.project_note === true && await separateProjectNotes(ctx);
   if (parentNote && input.reply_broadcast && hiddenNote) throw badRequest("note_reply_broadcast", "Share the note explicitly instead.");
   delete metadata.forwarded;
@@ -1793,6 +1803,7 @@ export async function setPinned(ctx: PlatformAuthContext, messageId: string, pin
   const { channel } = await requireChannelAccess(ctx, message.channel_id, { write: true });
   if (!messageVisibleTo(message, ctx, viewerAudienceGroups(ctx))) throw notFound("message_not_found", "This message is not available.");
   if (message.deleted_at) throw badRequest("message_deleted", "Removed messages cannot be pinned.");
+  if (!mayPin(ctx, message)) throw forbidden("permission_denied", "Pinning a project note needs permission to manage projects.");
   if (!!message.pinned_at === pinned) return (await hydrateMessages(ctx, channel, [message]))[0];
   if (!pinned && message.pinned_by && message.pinned_by !== ctx.userId && !(await channelAdminAllowed(ctx, channel))) {
     throw forbidden("permission_denied", "Only channel admins can unpin messages pinned by others.");
@@ -1844,6 +1855,14 @@ export async function pinnedMessages(ctx: PlatformAuthContext, channelId: string
   const pinned = (await listPinnedMessages(ctx.orgId, channelId)).filter((message) => messageVisibleTo(message, ctx, groups));
   const separate = channel.type === "project" && !itemDiscussion(channel);
   return hydrateMessages(ctx, channel, pinned.filter(message => separate ? (message.metadata.project_note === true) === (view === "notes") : view !== "notes" || message.metadata.project_note === true));
+}
+
+/** The notes pinned on a project (the crew job view's Pinned tile), read without making or joining its thread: project
+ * threads are open to anyone with project channel access, so only finding one by project needs no membership here. */
+export async function projectPinnedNotes(ctx: PlatformAuthContext, projectId: string) {
+  if (!canAccessProjectChannels(ctx)) throw forbidden("permission_denied", "You do not have access to projects.");
+  const channel = await findChannelByProject(ctx.orgId, projectId);
+  return channel ? pinnedMessages(ctx, channel.id, "notes") : [];
 }
 
 export async function savedMessages(ctx: PlatformAuthContext) {

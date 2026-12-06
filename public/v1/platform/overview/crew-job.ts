@@ -10,7 +10,7 @@ import { libraryData, libraryEntries } from "../../config-library/library.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../storage.js";
 import { publishRealtimeEvent } from "../realtime.js";
 import {
-  CREW_JOB_COLUMNS, CREW_JOB_DEFAULT_KEY, CREW_JOB_KEY_PATTERN, CREW_JOB_LAYOUT_KIND, CREW_JOB_STAGES, crewJobLayoutSchema, crewJobTileCatalog,
+  CREW_JOB_COLUMNS, CREW_JOB_DEFAULT_KEY, CREW_JOB_KEY_PATTERN, CREW_JOB_LAYOUT_KIND, CREW_JOB_STAGES, crewJobLayoutSchema, crewJobTileCatalog, RETIRED_CREW_JOB_TILES,
   type CrewJobLayout
 } from "./layout.js";
 import { overviewLayoutProblems } from "./checks.js";
@@ -44,10 +44,20 @@ const EMPTY: CrewJobLayout = { version: 1, tiles: [] };
 const valid = (value: unknown): value is CrewJobLayout => !!value && typeof value === "object" && Object.keys(value as object).length > 0 && !overviewLayoutProblems(value, "crew_job").length;
 const keyOk = (key: string) => CREW_JOB_KEY_PATTERN.test(key);
 
+/** A stored layout without the tiles of retired kinds (RETIRED_CREW_JOB_TILES): those draw nothing, the rest still does. */
+function withoutRetired(layout: unknown): unknown {
+  const tiles = asObject(layout).tiles;
+  if (!Array.isArray(tiles)) return layout;
+  return { ...asObject(layout), tiles: tiles.filter((tile) => !RETIRED_CREW_JOB_TILES.includes(String(asObject(tile).tile))) };
+}
+
 /** Layouts by key, keeping only those that still check out (a layout saved before a check tightened is skipped, not drawn). */
 function validLayouts(value: unknown): Record<string, CrewJobLayout> {
   const out: Record<string, CrewJobLayout> = {};
-  for (const [key, layout] of Object.entries(asObject(value))) if (keyOk(key) && valid(layout)) out[key] = layout;
+  for (const [key, stored] of Object.entries(asObject(value))) {
+    const layout = withoutRetired(stored);
+    if (keyOk(key) && valid(layout)) out[key] = layout;
+  }
   return out;
 }
 

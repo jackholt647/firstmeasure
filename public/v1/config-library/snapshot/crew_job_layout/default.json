@@ -1,10 +1,10 @@
 {
   "kind": "crew_job_layout",
   "id": "default",
-  "revision": 2,
-  "sha256": "47deebdf7313bba10e4bb4087b0b8b2c1c8d4637d08f88808d9a66787f10dbf2",
+  "revision": 4,
+  "sha256": "998bc5da3ac78eeac7f78ae96e60c756ae231c8b02301b3e818787a1ceb715c2",
   "title": "Default crew job",
-  "updated_at": "2026-12-06T03:42:38.930Z",
+  "updated_at": "2026-12-06T04:35:06.043Z",
   "updated_by": "crew-job-layout",
   "data": {
     "version": 1,
@@ -20,6 +20,11 @@
         "w": 2
       },
       {
+        "key": "pinned",
+        "tile": "pinned",
+        "w": 2
+      },
+      {
         "key": "arrival",
         "tile": "arrival",
         "w": 2
@@ -27,11 +32,6 @@
       {
         "key": "checklists",
         "tile": "checklists",
-        "w": 2
-      },
-      {
-        "key": "notes",
-        "tile": "notes",
         "w": 2
       },
       {

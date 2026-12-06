@@ -82,13 +82,15 @@ export const CREW_JOB_TILE_KINDS: Record<string, CrewTileKind> = {
   actions: { title: "Action bar", stages: ALL_CREW_STAGES, description: `Buttons for the job, each only when it applies: time (I've arrived, which records the arrival and can clock the person in; then time on this job), complete the visit, and optionally directions, call and text. config: { buttons (which, in order; any of ${CREW_JOB_ACTION_BUTTONS.join(", ")}; left out, time and complete) }. Last in a layout, it sits at the bottom of the screen.` },
   arrival: { title: "Arrival", stages: ["scheduled", "en_route"], description: "The arrival window (or time) and the estimated arrival: the drive from where the person is (live location when tracking is on, else the stop before), flagged when it falls outside the window." },
   visit: { title: "Visit steps", stages: ALL_CREW_STAGES, description: "The board's visit workflow: on my way, arrived, the work, payment, sign-off and outcomes, one step at a time. Large: it does not fit one phone screen with much else." },
-  notes: { title: "Instructions", stages: ALL_CREW_STAGES, description: "The visit's instructions and the project notes." },
+  pinned: { title: "Pinned", stages: ALL_CREW_STAGES, description: "Notes the office pinned for the crew on this project (project notes pinned by someone who manages projects): the text, who wrote it and when, a long one cut to three lines with Show all. The other notes stay in the Notes tray." },
   todos: { title: "To-dos", stages: ALL_CREW_STAGES, description: "The person's open to-dos on this job, such as a board's on-the-job to-dos; the most relevant tile, so first." },
-  checklists: { title: "Checklists", stages: ALL_CREW_STAGES, description: "The job's checklist items, checked off in place." },
+  checklists: { title: "Checklists", stages: ALL_CREW_STAGES, description: "The job's checklists, one per slide swiped sideways (name, progress, Open for the full Checklists tab at that list), plain items ticked in place. It takes the screen's spare height and its items scroll inside it, so it suits the middle of a layout." },
   materials: { title: "Materials", stages: ALL_CREW_STAGES, description: "The job's material lists and their delivery status." },
   photos: { title: "Photos", stages: ALL_CREW_STAGES, description: "The job's newest photos and a button to add more." },
   widget: { title: "Widget", stages: ALL_CREW_STAGES, description: "A platform widget that can show on a project (platform_widgets lists them, surface \"project\"), such as the 3D roof, measurements or a material list. config: { id, version, config (the widget's own configuration) }." }
 };
+/** Kinds that were taken out: a stored layout that still names one draws the rest of its tiles (crew-job.ts drops these when reading). */
+export const RETIRED_CREW_JOB_TILES: readonly string[] = ["notes"];
 export const CREW_JOB_TILE_IDS = Object.keys(CREW_JOB_TILE_KINDS) as [string, ...string[]];
 export const CREW_JOB_TILE_LIMIT = 16;
 
