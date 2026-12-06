@@ -914,6 +914,16 @@ const definitions: CapabilityDefinition[] = [
     description: "Field clock in/out, for everyone given the time clock permission.",
   },
   {
+    key: "crew.clock_reminder_hours",
+    kind: "setting",
+    parent: "crew.time_clock",
+    type: "number",
+    label: "Clock-Out Reminder Hours",
+    description: "Hours on the clock after which a person still clocked in gets one reminder to clock out; 0 turns it off.",
+    min: 0,
+    step: 0.5
+  },
+  {
     key: "crew.location_tracking",
     kind: "feature",
     parent: "apps.crew",

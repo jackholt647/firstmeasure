@@ -242,6 +242,30 @@ async function owner() {
   return { orgId, userId, raw, csrf: () => csrf };
 }
 
+/** A crew member of the owner's organization (the crew_member role: Today with its time clock), with their own session. */
+async function crewMember(boss: Awaited<ReturnType<typeof owner>>) {
+  const { randomUUID } = await import("node:crypto");
+  const email = `crew-${randomUUID().slice(0, 8)}@example.test`, password = "crew member password";
+  const created = await boss.raw("POST", `/v1/platform/organizations/${boss.orgId}/users`, { data: { email, password, name: "Casey Crew", status: "active", role: "viewer", send_invite: false } });
+  assert.equal(created.statusCode < 400, true, created.body);
+  const userId = String(created.json().document.id);
+  const role = await boss.raw("PATCH", `/v1/workforce/organizations/${boss.orgId}/users/${userId}/profile`, { access_role_ids: ["crew_member"] });
+  assert.equal(role.statusCode < 400, true, role.body);
+  let cookie = "", csrf = "";
+  const raw = async (method: string, url: string, payload?: unknown, headers: Record<string, string> = {}) => {
+    const response = await app.inject({ method, url, payload, headers: { ...headers, ...(cookie ? { cookie } : {}), ...(csrf && !["GET", "HEAD"].includes(method) ? { "x-platform-csrf": csrf } : {}) } });
+    const session = readCookie(response.headers["set-cookie"], "fm_platform_session"), token = readCookie(response.headers["set-cookie"], "fm_platform_session_csrf");
+    if (session || token) {
+      cookie = [session || cookie.split("; ").find((part) => part.startsWith("fm_platform_session=")) || "", token || cookie.split("; ").find((part) => part.startsWith("fm_platform_session_csrf=")) || ""].filter(Boolean).join("; ");
+      csrf = decodeURIComponent((token || "").split("=")[1] || csrf);
+    }
+    return response;
+  };
+  const login = await raw("POST", "/v1/platform/auth/login", { email, password, organization_id: boss.orgId });
+  assert.equal(login.statusCode < 400, true, login.body);
+  return { orgId: boss.orgId, userId, raw, csrf: () => csrf };
+}
+
 /** The engine with the real app as its network, and a switch that drops every request. */
 function device(me: Awaited<ReturnType<typeof owner>>) {
   const FM = loaded.FM;
@@ -786,6 +810,110 @@ test("checklists: items checked, noted and added, a checklist added and signed o
   await d.FM.replay.run({ force: true });
   assert.deepEqual(await d.entries(), []);
   assert.equal((await serverList(ref)).items.find((item: Json) => item.id === drip.id).note, "From the roof");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Crew app: the time clock without a connection, at the time it was tapped (contracts/crew.js)
+// ---------------------------------------------------------------------------------------------------------------
+
+test("crew: time clock taps without a connection answer as the route would, arrive in order at the device's time, and a refused clock-in holds the rest", async () => {
+  const boss = await owner();
+  const { enableExpandedPlatformFixture } = await import("./helpers/platform-fixture.js");
+  await enableExpandedPlatformFixture(boss.orgId, { "platform.scheduling": true, "apps.crew": true, "crew.time_clock": true });
+  const me = await crewMember(boss);
+  const d = device(me);
+  const crew = `/v1/workforce/organizations/${me.orgId}/crew/me`;
+  const real = async (method: string, target: string, payload?: unknown) => { const response = await me.raw(method, target, payload); return { status: response.statusCode, json: response.json() as Json }; };
+  const tap = (action: string, at: number) => ({ action, metadata: { device_occurred_at: new Date(at).toISOString(), location: { status: "denied", reason: "permission_denied", captured_at: new Date(at).toISOString() }, timezone: "America/New_York", client_path: "/portal/" } });
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // What the real route answers for each tap.
+  const realIn = await real("POST", `${crew}/time-clock/actions`, { action: "clock_in" });
+  assert.equal(realIn.status, 200, JSON.stringify(realIn.json));
+  const realBreak = await real("POST", `${crew}/time-clock/actions`, { action: "break_start" });
+  const realBack = await real("POST", `${crew}/time-clock/actions`, { action: "break_end" });
+  const realOut = await real("POST", `${crew}/time-clock/actions`, { action: "clock_out" });
+  assert.equal(realOut.status, 200, JSON.stringify(realOut.json));
+  const today = loaded.FM.crew.localDate(Date.now(), 0);
+  for (const target of ["/v1/platform/me", `${crew}/time-clock`, `${crew}/dashboard?date=${today}`]) assert.equal((await d.ask("GET", target)).status, 200, target);
+
+  // ---- start-up downloads Today for today and tomorrow, the clock, the to-dos and the schedule, for someone who uses the crew app ----
+  d.net.sent.length = 0;
+  await d.FM.startup.run(d.identity, { force: true });
+  const tomorrow = loaded.FM.crew.localDate(Date.now(), 1);
+  for (const target of [`GET ${crew}/time-clock`, `GET ${crew}/todos`, `GET ${crew}/dashboard`, `GET ${crew}/projects`]) assert.ok(d.net.sent.includes(target), `${target} is downloaded ahead`);
+  assert.ok((await d.FM.reads.find(d.identity, `GET /v1/workforce/organizations/:org/crew/me/dashboard`, Infinity)).some((found: Json) => found.query.date === tomorrow), "tomorrow's Today is on the device");
+
+  // ---- no connection: a whole shift, each tap stamped on the device ----
+  await pause(30);
+  const start = Date.now() - 20;
+  d.net.down = true;
+  d.net.sent.length = 0;
+  const clockedIn = await d.ask("POST", `${crew}/time-clock/actions`, tap("clock_in", start));
+  assert.ok(clockedIn.queued, "clocking in is queued");
+  assert.deepEqual(keyDifference(clockedIn.data, realIn.json), NONE, "the clock-in as the route answers it");
+  assert.deepEqual(keyDifference(clockedIn.data.current_shift, realIn.json.current_shift), NONE, "the shift as the route answers it");
+  assert.deepEqual(keyDifference(clockedIn.data.event, realIn.json.event), NONE, "the event as the route answers it");
+  assert.deepEqual([clockedIn.data.active, clockedIn.data.current_shift.clocked_in_at], [true, new Date(start).toISOString()]);
+  let shown = (await d.ask("GET", `${crew}/time-clock`)).data.time_clock;
+  assert.deepEqual([shown.active, shown.current_shift.clocked_in_at], [true, new Date(start).toISOString()], "the clock shows the shift after a reload");
+  assert.equal((await d.ask("GET", `${crew}/dashboard?date=${today}`)).data.time_clock.active, true, "so does Today");
+  const onBreak = await d.ask("POST", `${crew}/time-clock/actions`, tap("break_start", start + 5));
+  assert.deepEqual(keyDifference(onBreak.data, realBreak.json), NONE);
+  assert.deepEqual([onBreak.data.current_shift.on_break, onBreak.data.current_shift.active_break_started_at], [true, new Date(start + 5).toISOString()]);
+  const back = await d.ask("POST", `${crew}/time-clock/actions`, tap("break_end", start + 10));
+  assert.deepEqual(keyDifference(back.data, realBack.json), NONE);
+  assert.equal(back.data.current_shift.on_break, false);
+  const out = await d.ask("POST", `${crew}/time-clock/actions`, tap("clock_out", start + 15));
+  assert.deepEqual(keyDifference(out.data, realOut.json), NONE);
+  assert.deepEqual(keyDifference(out.data.shift, realOut.json.shift), NONE);
+  assert.deepEqual([out.data.active, out.data.clocked_out, out.data.shift.clocked_out_at], [false, true, new Date(start + 15).toISOString()]);
+  shown = (await d.ask("GET", `${crew}/time-clock`)).data.time_clock;
+  assert.deepEqual([shown.active, shown.latest_shift.status, shown.events.map((event: Json) => event.action)], [false, "closed", ["clock_in", "break_start", "break_end", "clock_out"]]);
+  for (const entry of await d.FM.queue.list(d.identity)) {
+    assert.equal(entry.scope, `timeclock:${me.userId}`);
+    assert.ok(entry.label && entry.label.key.startsWith("sync_crew_"), `${entry.write} has a label`);
+  }
+  assert.deepEqual(await d.entries(), ["waiting crew/crew.clock.in", "waiting crew/crew.clock", "waiting crew/crew.clock", "waiting crew/crew.clock"]);
+  assert.deepEqual(d.net.sent, [], "nothing reached the server");
+
+  // ---- the connection returns later: the shift is recorded when it was tapped, not when it arrived ----
+  await pause(1200);
+  d.net.down = false;
+  await d.FM.replay.run({ force: true });
+  assert.deepEqual(await d.entries(), [], "every tap was sent");
+  assert.equal((d.net.sent as string[]).filter((line) => line.startsWith("POST ")).length, 4, "each tap went once");
+  const latest = (await real("GET", `${crew}/time-clock`)).json.time_clock;
+  assert.deepEqual([latest.active, latest.latest_shift.clocked_in_at, latest.latest_shift.clocked_out_at], [false, new Date(start).toISOString(), new Date(start + 15).toISOString()]);
+  assert.deepEqual(latest.events.map((event: Json) => [event.action, event.occurred_at, event.data.time_source]), [
+    ["clock_in", new Date(start).toISOString(), "device"], ["break_start", new Date(start + 5).toISOString(), "device"],
+    ["break_end", new Date(start + 10).toISOString(), "device"], ["clock_out", new Date(start + 15).toISOString(), "device"]
+  ]);
+  assert.ok(Date.parse(latest.events[0].data.received_at) > start + 1000, "when it arrived is kept beside it");
+
+  // ---- a clock-in the server refuses (clocked in elsewhere meanwhile) holds the taps after it, with words ----
+  d.net.down = true;
+  await d.ask("POST", `${crew}/time-clock/actions`, tap("clock_in", Date.now()));
+  await d.ask("POST", `${crew}/time-clock/actions`, tap("clock_out", Date.now() + 1));
+  d.net.down = false;
+  assert.equal((await real("POST", `${crew}/time-clock/actions`, { action: "clock_in" })).status, 200, "clocked in on another device");
+  await d.FM.replay.run({ force: true });
+  assert.deepEqual(await d.entries(), ["failed crew/crew.clock.in 409 time_clock_already_active", "waiting crew/crew.clock"]);
+  const refused = (await d.FM.queue.list(d.identity))[0];
+  assert.equal(refused.error.label.key, "fail_crew_clock_active");
+  assert.equal((await real("GET", `${crew}/time-clock`)).json.time_clock.active, true, "the held clock-out did not end the other shift");
+});
+
+test("crew: the server records a waiting tap at the device's time only within what can be true", async () => {
+  const { deviceClockTime, DEVICE_CLOCK_MAX_AGE_MS } = await import("../workforce/crew_storage.js");
+  const now = "2026-12-05T15:00:00.000Z";
+  assert.deepEqual(deviceClockTime("", now, ""), { at: now, source: "server" });
+  assert.deepEqual(deviceClockTime("2026-12-05T13:00:00.000Z", now, "2026-12-05T12:00:00.000Z"), { at: "2026-12-05T13:00:00.000Z", source: "device", device_at: "2026-12-05T13:00:00.000Z" });
+  assert.equal(deviceClockTime("2026-12-05T16:00:00.000Z", now, "").adjusted, "future");
+  assert.equal(deviceClockTime("2026-12-05T16:00:00.000Z", now, "").at, now);
+  assert.equal(deviceClockTime(new Date(Date.parse(now) - DEVICE_CLOCK_MAX_AGE_MS - 1).toISOString(), now, "").at, now);
+  const early = deviceClockTime("2026-12-05T11:00:00.000Z", now, "2026-12-05T12:00:00.000Z");
+  assert.deepEqual([early.at, early.adjusted], ["2026-12-05T12:00:00.000Z", "before_previous_punch"]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

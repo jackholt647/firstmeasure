@@ -67,16 +67,26 @@
     const body = inputBody == null || inputBody instanceof FormData || typeof inputBody === 'string'
       ? inputBody
       : JSON.stringify(inputBody);
-    const response = await fetch(url(path), {
-      ...options,
-      body,
-      cache:options.cache || 'no-store',
-      credentials:options.credentials || 'include',
-      headers:requestHeaders(options, inputBody)
-    });
+    const method = clean(options.method || 'GET').toUpperCase();
+    let response;
+    try {
+      response = await fetch(url(path), {
+        ...options,
+        body,
+        cache:options.cache || 'no-store',
+        credentials:options.credentials || 'include',
+        headers:requestHeaders(options, inputBody)
+      });
+    } catch (cause) {
+      if (cause?.name === 'AbortError') throw cause;
+      throw offlineError(method, 0, null, cause);
+    }
     const text = await response.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (_) {}
+    // The service worker's answer for what it cannot do without a connection (docs/architecture/offline.md):
+    // a change it cannot queue, or a read that was never saved on this device. Plain words, not a code.
+    if (response.status === 503 && data?.error === 'offline_unavailable') throw offlineError(method, 503, data);
     if (!response.ok || data?.ok === false) {
       const error = new Error(clean(data?.message || data?.error) || `Crew API request failed (${response.status})`);
       error.status = response.status;
@@ -85,6 +95,20 @@
       throw error;
     }
     return data;
+  }
+
+  /** "Needs a connection" in the person's words: a change was not saved, or a read is not on this device. */
+  function offlineError(method, status, data, cause){
+    const read = method === 'GET' || method === 'HEAD';
+    const words = read
+      ? (root.PlatformLanguage?.text?.('shared', 'offline_not_on_device', 'This is not saved on this device. Connect to the internet to see it.') ?? 'This is not saved on this device. Connect to the internet to see it.')
+      : (root.PlatformLanguage?.text?.('shared', 'offline_change_needs_connection', 'This needs a connection. Nothing was saved.') ?? 'This needs a connection. Nothing was saved.');
+    const error = new Error(words);
+    error.status = status;
+    error.offline = true;
+    error.data = { ...(data || { ok:false, error:'offline_unavailable' }), message:words };
+    if (cause) error.cause = cause;
+    return error;
   }
 
   const evidenceIds = new WeakMap();
@@ -156,10 +180,15 @@
      * the answer so every view of the clock follows.
      */
     async clock(orgId, action, options = {}){
+      // When the button was pressed, on this device: a tap made without a connection waits in the offline queue and
+      // is recorded at this time when it is sent (docs/architecture/offline.md, "Time clock"). Taken before the
+      // location, which can take seconds.
+      const tappedAt = new Date().toISOString();
       const location = action === 'clock_in' || action === 'clock_out' ? await clockLocationEvidence() : null;
       const projectId = clean(options.projectId);
       const result = await me.timeAction(orgId, action, {
         metadata:{
+          device_occurred_at:tappedAt,
           ...(location ? { location } : {}),
           ...(projectId ? { project_id:projectId } : {}),
           timezone:Intl.DateTimeFormat(root.PlatformLanguage?.formatLocale?.()).resolvedOptions().timeZone,

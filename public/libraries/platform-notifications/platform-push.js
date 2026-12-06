@@ -69,7 +69,18 @@
     const result = await host.pushRegister();
     if (result?.token) await saveDevice(result.token, result.platform || window.PhoneFeatures.info()?.platform, result.environment);
   }
-  window.PlatformPush = { categories, initialize, enable, disable, release, available:() => !!window.PhoneFeatures?.info?.()?.capabilities?.includes?.('push'), registration:() => registration };
+  /**
+   * Where push stands on this phone, for an app that offers to turn it on where the person works (the crew app's
+   * Today): `available` (the FirstMate app can push), `granted` (the phone allows it), `registered` (this phone gets
+   * this person's notifications) and `declined` (they turned it off here). Outside the app: { available:false }.
+   */
+  async function status(){
+    const host = await firstMateHost().catch(() => null);
+    if (!host) return { available:false, granted:false, registered:false, declined:false };
+    const result = await host.pushStatus().catch(() => null);
+    return { available:true, granted:!!result?.granted, registered:!!registration, declined:localStorage.getItem(optOutKey) === '1' };
+  }
+  window.PlatformPush = { categories, initialize, enable, disable, release, status, available:() => !!window.PhoneFeatures?.info?.()?.capabilities?.includes?.('push'), registration:() => registration };
   document.addEventListener('click', async (event) => {
     const link = event.target?.closest?.('a[href$="logout.php"]');
     if (!link || !window.PhoneFeatures?.isNative?.()) return;

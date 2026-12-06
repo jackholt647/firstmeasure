@@ -1353,7 +1353,7 @@ fallback in the code.
 
 The contracts are in `contracts/`: `portal.js` (start-up and lists),
 `projects.js`, `notes.js`, `messages.js`, `todos.js`, `contacts.js`, `schedule.js`,
-`checklists.js`, `documents.js` (which also loads the document model into the worker). "Reads" means: shown as it was last seen, or as downloaded for
+`checklists.js`, `crew.js`, `documents.js` (which also loads the document model into the worker). "Reads" means: shown as it was last seen, or as downloaded for
 a pinned project. A project that is opened is pinned automatically
 (`project-windows.js`, `mobile.js`), so its tabs are on the device even if
 they were never clicked.
@@ -1375,6 +1375,7 @@ they were never clicked.
 | Checklists (project tab and the assignee's checklist tab) | every checklist of the project with its items, also for a project that was only pinned | an item; a checklist, blank or with items; a photo or file on an item | check, uncheck, rate, note and rename an item (merged per field under the item's revision); the sign-off of a finished checklist | renaming or deleting a checklist, its settings and assignment; deleting an item; sending, voice explanations, the document. See "Checklists" below |
 | Activity, Feed | what was last shown | | | comments and reactions (no contract yet) |
 | Photos | see [Photos and files](#photos-and-files) | photos and videos | name and tags, also of a photo still waiting to upload | markup, comments |
+| Crew app (Today, Schedule, a crew project's Visit, Materials and To-dos, My timesheets) | downloaded at start for anyone who uses it (`contracts/crew.js`): the time clock, my to-dos, today's and tomorrow's day, the crew project list, and each project with a visit from yesterday to a week ahead (25 at most) with its visit, materials, to-dos and checklists; a pinned project gets the same | clock in | clock out and breaks; completing or reopening a crew to-do | visit step actions and adding materials (the server runs the workflow and prices them); receipts (payments data is never kept on a device) |
 
 How each kind of change is sent:
 
@@ -1839,3 +1840,16 @@ stand-in for the app's host: the answer table, order, and closing the page
 between steps), `public/v1/tests/offline-photos.test.ts` (the device's id,
 `taken_at`, a repeat that replaces, the photo list and pairing repeated, a
 replayed list that names a photo which never arrived).
+
+## Crew time clock
+
+A tap on the time clock is stamped on the device when it is tapped (`metadata.device_occurred_at`, from
+`crew-api.js`, before the location is asked for), so a tap that waits in the queue is recorded at the time
+it was made. The server takes the device's time only for a replayed change (`X-FM-Offline-Replay: 1`) and
+only when it can be true (`deviceClockTime` in `workforce/crew_storage.ts`): not in the future, not before
+the shift's previous punch, not more than 14 days old; otherwise it records the time it received the tap
+and says why in the event's metadata (`time_source`, `received_at`, `device_occurred_at`, `time_adjusted`).
+Taps are one scope per person (`timeclock:<user>`) and are sent in order; clock-in is a `create`, so a
+refused clock-in (already clocked in on another phone) holds the taps after it for the person to settle in
+the tray. The page gets the answer the route would give, built from the saved time clock read.
+
