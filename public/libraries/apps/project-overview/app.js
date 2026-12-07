@@ -1206,7 +1206,7 @@
 .po2-step.is-now .po2-step-label{color:#101828;font-size:14px;font-weight:700;margin-top:-6px}
 .po2-step.is-done .po2-step-label{color:#344054}
 .po2-step-label small{font-size:11.5px;font-weight:500;color:#98a2b3}
-.po2-next{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
+.po2-next{container:po2next/inline-size;display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
 /* One row (GP-503): the journey on the left, the next step on its right, so the header stays short. */
 .po2-hero{display:flex;align-items:center;gap:22px;padding:16px 18px}
 .po2-hero>.po2-journey{flex:1.6 1 0;min-width:0;margin:0}
@@ -1220,6 +1220,7 @@
 .po2-primary{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:12px;background:var(--stage);color:#fff;font-weight:700;font-size:14px;white-space:nowrap;transition:filter .15s,transform .15s}
 .po2-primary:hover{filter:brightness(.94)}
 .po2-primary:active{transform:scale(.98)}
+@container po2next (max-width:480px){.po2-next-acts{flex-basis:100%}.po2-primary{flex:1;justify-content:center}.po2-next-text small{white-space:normal}}
 .po2-tile{--tc:var(--pt);--tb:color-mix(in srgb,var(--p) 7%,#fff);display:flex;flex-direction:column;gap:12px;min-width:0;min-height:132px;padding:14px 16px 16px;border-radius:18px;background:var(--tb);transition:transform .15s,box-shadow .15s}
 button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix(in srgb,var(--p) 18%,transparent)}
 .po2-tile-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--tc);text-transform:uppercase;letter-spacing:.05em}
