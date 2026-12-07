@@ -508,6 +508,8 @@ button.cjl-todo-text{cursor:pointer}
      * (the server runs it as the person). Everything here is the workflow's data (kinds/visit_workflow.ts).
      */
     const stepActions = (step) => arr(step.actions).length ? arr(step.actions) : step.action ? [step.action] : [];
+    /** The platform toast (platform-ui.js), present in the portal and in every project window frame. */
+    const toast = (ok, message) => window.PlatformUI?.showToast?.(message, '', ok);
     function stagesTile(){
       if (!visit?.configured) return '';
       const list = steps();
@@ -790,14 +792,14 @@ button.cjl-todo-text{cursor:pointer}
           if (visit?.project) project = { ...project, ...obj(visit.project) };
           if (clean(action.transition) === 'arrived') {
             const clockedIn = clean(obj(answer?.clocked_in).clocked_in_at);
-            window.PortalToast?.success?.(clockedIn ? T('cjl_arrived_clocked_in', 'Arrived. Clocked in at {time}.', { time: timeText(clockedIn) }) : T('cjl_arrived_done', 'Arrival recorded.'));
+            toast(true, clockedIn ? T('cjl_arrived_clocked_in', 'Arrived. Clocked in at {time}.', { time: timeText(clockedIn) }) : T('cjl_arrived_done', 'Arrival recorded.'));
             window.dispatchEvent(new CustomEvent('fm:crew:time-clock', { detail: { source: 'arrived' } }));
             await loadLayout().catch(() => null);
           }
           renderTiles();
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || T('cjl_update_failed', 'Could not update the visit.'));
+          toast(false, error?.message || T('cjl_update_failed', 'Could not update the visit.'));
         }
       };
       const todo = obj(action.do);
@@ -806,7 +808,7 @@ button.cjl-todo-text{cursor:pointer}
           await window.AppSlots?.performAction?.(todo, { context: { project: { id: pid } }, label: action.label,
             source: { kind: 'visit', project_id: pid, event_id: clean(visit?.event?.id), step_id: clean(step.id), action_id: clean(action.id) },
             onDone: (view) => { const runId = clean(view?.run?.id); if (runId && view?.run?.status === 'done') void send({ flow_run_id: runId }); } });
-        } catch (error) { window.PortalToast?.error?.(error?.message || T('cjl_update_failed', 'Could not update the visit.')); }
+        } catch (error) { toast(false, error?.message || T('cjl_update_failed', 'Could not update the visit.')); }
         return;
       }
       if (todo.type === 'action' && clean(todo.confirm) && !(await (window.PlatformUI?.confirm?.(clean(todo.confirm)) ?? Promise.resolve(window.confirm(clean(todo.confirm)))))) return;
@@ -834,14 +836,14 @@ button.cjl-todo-text{cursor:pointer}
           // I've arrived recorded the arrival (and, when the organization has it on, clocked the person in).
           if (button.hasAttribute('data-cjl-arrive')) {
             const clockedIn = clean(obj(answer?.clocked_in).clocked_in_at);
-            window.PortalToast?.success?.(clockedIn ? T('cjl_arrived_clocked_in', 'Arrived. Clocked in at {time}.', { time: timeText(clockedIn) }) : T('cjl_arrived_done', 'Arrival recorded.'));
+            toast(true, clockedIn ? T('cjl_arrived_clocked_in', 'Arrived. Clocked in at {time}.', { time: timeText(clockedIn) }) : T('cjl_arrived_done', 'Arrival recorded.'));
             window.dispatchEvent(new CustomEvent('fm:crew:time-clock', { detail: { source: 'arrived' } }));
             await loadLayout().catch(() => null);
           }
           renderTiles();
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || T('cjl_update_failed', 'Could not update the visit.'));
+          toast(false, error?.message || T('cjl_update_failed', 'Could not update the visit.'));
         }
       }));
       host.querySelectorAll('[data-cjl-stage]').forEach((button) => button.addEventListener('click', () => pressStage(button)));
@@ -855,7 +857,7 @@ button.cjl-todo-text{cursor:pointer}
           await loadFact('todos');
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || T('cjl_todo_failed', 'Could not complete the to-do.'));
+          toast(false, error?.message || T('cjl_todo_failed', 'Could not complete the to-do.'));
         }
       }));
       host.querySelectorAll('[data-cjl-check]').forEach((button) => button.addEventListener('click', async () => {
@@ -867,7 +869,7 @@ button.cjl-todo-text{cursor:pointer}
           markChecked(button, listId, itemId);
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || T('cjl_check_failed', 'Could not update the checklist.'));
+          toast(false, error?.message || T('cjl_check_failed', 'Could not update the checklist.'));
         }
       }));
     }
