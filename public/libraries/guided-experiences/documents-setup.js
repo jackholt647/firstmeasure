@@ -45,7 +45,7 @@ const css = `
 .gxd-icon{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025);font-size:16px}
 .gxd-tick{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #d0d5dd;display:grid;place-items:center;transition:background .15s,border-color .15s}
 .gxd-tick svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:3;opacity:0;transition:opacity .15s}
-[aria-checked=true]>.gxd-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
+[aria-checked=true]>.gxd-tick{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
 [aria-checked=true]>.gxd-tick svg{opacity:1}
 .gxd-group{display:flex;flex-direction:column;gap:10px}
 .gxd-tile.gxd-feature{align-items:center;gap:16px;min-height:112px;padding:20px 48px 20px 20px;border-width:1.5px}
@@ -53,7 +53,7 @@ const css = `
 .gxd-feature strong{font-size:19px}
 .gxd-feature small{font-size:13.5px}
 .gxd-feature .gxd-tick{top:14px;right:14px;width:24px;height:24px}
-.gxd-badge{align-self:flex-start;display:inline-flex;align-items:center;height:22px;padding:0 9px;margin-bottom:3px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:11px;font-style:normal;font-weight:700;letter-spacing:.02em}
+.gxd-badge{align-self:flex-start;display:inline-flex;align-items:center;height:22px;padding:0 9px;margin-bottom:3px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:11px;font-style:normal;font-weight:700;letter-spacing:.02em}
 .gxd-others{margin:6px 0 0!important;font-size:12px!important;font-weight:650;color:#667085!important;text-transform:uppercase;letter-spacing:.04em}
 .gxd-grid.gxd-small{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .gxd-small .gxd-tile{min-height:64px;padding:11px 36px 11px 12px;gap:10px}
@@ -122,7 +122,7 @@ const css = `
 .gxd-hint{font-size:11.5px;color:#667085}
 .gxd-editor-actions{display:flex;justify-content:flex-end;gap:10px;align-items:center}
 .gxd-link{border:0;background:none;padding:4px 2px;color:var(--primary,#d93025);font:inherit;font-size:13px;font-weight:650;cursor:pointer}
-.gxd-btn{height:36px;padding:0 16px;border:0;border-radius:10px;background:var(--primary,#d93025);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.gxd-btn{height:36px;padding:0 16px;border:0;border-radius:10px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
 .gxd.gxd-uploads{flex:1 1 auto;min-height:0;padding-bottom:0}
 .gxd-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:0;padding:0;list-style:none;flex:0 1 auto;min-height:0;overflow-y:auto}
 .gxd-files:empty{display:none}
