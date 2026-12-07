@@ -37,6 +37,8 @@ export const workTimerSchema = z.object({
   id: z.string().trim().min(1).max(180),
   anchor: z.enum(["created", "ready", "started", "due"]).optional(),
   offset_minutes: z.number().min(0).max(5_256_000).optional(),
+  title: z.string().trim().max(300).optional(),
+  description: z.string().trim().max(4_000).optional(),
   explainer: z.string().max(2_000).optional()
 }).passthrough();
 
@@ -50,6 +52,9 @@ const waitSchema = z.object({
 export const workSequenceSchema = z.object({
   start: z.enum(["ready", "started"]).optional(),
   enabled: z.boolean().optional(),
+  /** The sequence as one automation (docs/architecture/automations-app.md). */
+  title: z.string().trim().max(300).optional(),
+  description: z.string().trim().max(4_000).optional(),
   steps: z.array(z.object({
     id: z.string().trim().min(1).max(120).regex(/^[A-Za-z0-9_-]+$/, "Step ids use letters, numbers, underscores and hyphens."),
     title: z.string().trim().max(300).optional(),

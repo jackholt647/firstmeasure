@@ -91,8 +91,11 @@ export type FlowStep = z.infer<typeof stepSchema>;
 /** A call's wrap-up results (comms/calls wrap-up). A `call` flow's outcome names the one it means; see `callResultForOutcome`. */
 export const CALL_DISPOSITIONS = ["answered", "voicemail", "no_answer", "busy", "wrong_number", "callback", "do_not_call", "technical_failure"] as const;
 export const CALL_NEXT_ACTIONS = ["none", "complete", "follow_up", "scheduled"] as const;
-const automation = z.object({ automation: z.string().trim().min(1).max(120), input: z.record(z.unknown()).default({}), when: conditions.optional(), explainer: label(300) }).strict();
-export const outcomeSchema = z.object({ id, label: label(120), color: z.string().trim().max(20).default("#667085"), effects: z.array(automation).max(12).default([]),
+/** `title`, `description`: optional words for the people who run the business (docs/architecture/automations-app.md); `explainer` is the customer-facing words. */
+const automationWords = { title: z.string().trim().max(300).optional(), description: z.string().trim().max(4000).optional() };
+const automation = z.object({ automation: z.string().trim().min(1).max(120), input: z.record(z.unknown()).default({}), when: conditions.optional(), explainer: label(300), ...automationWords }).strict();
+/** An outcome with effects is one automation in the Automations app; its `title` and `description` name it there. */
+export const outcomeSchema = z.object({ id, label: label(120), color: z.string().trim().max(20).default("#667085"), effects: z.array(automation).max(12).default([]), ...automationWords,
   /** On the call surface: the wrap-up this outcome pre-fills. Unset falls back to the outcome id's usual meaning. */
   call: z.object({ disposition: z.enum(CALL_DISPOSITIONS).optional(), next_action: z.enum(["none", "complete"]).optional() }).strict().optional() }).strict();
 export type FlowOutcome = z.infer<typeof outcomeSchema>;

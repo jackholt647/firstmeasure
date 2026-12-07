@@ -1,0 +1,870 @@
+// The automations inventory (docs/architecture/automations-app.md): every automation an organization has, read from
+// the stores that hold them, as one list of entries in plain English. Nothing here is stored: an entry is a projection
+// of a declaration, its `ref` a hash of where the declaration lives, its `words` generated from the configuration.
+// `describeAutomation` writes only `title`, `description` and `explainer`, through the writer that owns the store.
+//
+// Sources (one reader each, below): scope template bindings, external triggers, timers and sequences; organization
+// rules (with contact automations, lead routing, new-lead automations and platform defaults); intake routing; flow
+// outcome effects; connection automations. A new place that stores automations must be read here.
+
+import { createHash } from "node:crypto";
+import { badRequest, conflict, notFound, PlatformError } from "../platform/errors.js";
+import { readBranchModule, type JsonObject } from "../platform/storage.js";
+import type { PlatformAuthContext } from "../platform/auth.js";
+import { actionCatalogEntry, type ActionCategory } from "../work/automations/catalog.js";
+import { CONDITION_OPERATORS, isConditionGroup } from "../work/conditions.js";
+import { workEventDefinition } from "../work/events.js";
+import { compileNodeSequence, describeSequence } from "../work/sequences.js";
+import { eventForBindingKey } from "../work/bindings.js";
+import { automationRulesAuthor, readAutomationRules, saveAutomationRules, LIBRARY_DEFAULT_MARKER } from "../work/rules.js";
+
+// ── Types ───────────────────────────────────────────────────────────────────
+
+export type AutomationSource = "scope_binding" | "scope_trigger" | "scope_timer" | "scope_sequence" | "org_rule" | "intake_routing" | "flow_effect" | "connection";
+export const AUTOMATION_SOURCES: readonly AutomationSource[] = ["scope_binding", "scope_trigger", "scope_timer", "scope_sequence", "org_rule", "intake_routing", "flow_effect", "connection"];
+export type GroupKind = "new_leads" | "pipeline" | "contacts" | "organization" | "flows" | "connections";
+export type Topic = "messages" | "tasks" | "pipeline" | "notifications" | "payments" | "documents" | "feedback" | "other";
+export type Origin = "platform_default" | "crm" | "automations_hub" | "setup" | "assistant" | "person" | "unknown";
+export type EditWhere = "crm_automation" | "project_scopes" | "contact_automations" | "lead_routing" | "flows" | "connections" | "rules";
+
+export type AutomationWords = { when: string; then: string[]; only_if: string; summary: string };
+export type AutomationEntry = {
+  ref: string;
+  source: AutomationSource;
+  source_key: string;
+  title: string;
+  description: string;
+  explainer: string;
+  missing: Array<"title" | "description">;
+  words: AutomationWords;
+  trigger: { kind: "hook" | "event" | "schedule" | "timer" | "sequence" | "outcome" | "routing"; event: string; label: string };
+  actions: Array<{ automation: string; title: string }>;
+  group: { id: string; kind: GroupKind; label: string; stage_id?: string; stage_title?: string };
+  topic: Topic;
+  origin: Origin;
+  enabled: boolean;
+  /** Which editor changes what it does, and what it needs to open there. */
+  edit: { where: EditWhere } & Record<string, string>;
+  /** The revision of the store it lives in; PATCH sends it back as `expected_revision`. */
+  revision: number;
+};
+export type AutomationDetail = AutomationEntry & {
+  raw: JsonObject;
+  catalog: { actions: JsonObject[]; event: JsonObject | null };
+  location: JsonObject;
+};
+export type DescribePatch = { title?: string; description?: string; explainer?: string; expected_revision?: number };
+
+/** One automation found, with what reading and writing it needs. Internal to this module. */
+type Found = {
+  entry: Omit<AutomationEntry, "ref">;
+  raw: JsonObject;
+  location: JsonObject;
+  /** Writes the text fields; `current` is the declaration as found. */
+  write: (patch: TextPatch, auth: PlatformAuthContext) => Promise<void>;
+};
+type TextPatch = { title?: string; description?: string; explainer?: string };
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+const text = (value: unknown) => String(value ?? "").trim();
+const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
+const array = (value: unknown): JsonObject[] => Array.isArray(value) ? value.map(object) : [];
+const clip = (value: string, max = 70) => value.length > max ? `${value.slice(0, max - 1)}…` : value;
+const quote = (value: unknown) => text(value) ? `“${clip(text(value))}”` : "";
+const lowerFirst = (value: string) => value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
+const upperFirst = (value: string) => value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+
+/** Writes a patch onto a declaration object in place: an empty string clears the field. */
+function applyText(target: JsonObject, patch: TextPatch) {
+  for (const field of ["title", "description", "explainer"] as const) {
+    if (patch[field] === undefined) continue;
+    const value = text(patch[field]);
+    if (value) target[field] = value; else delete target[field];
+  }
+}
+
+// ── Refs ────────────────────────────────────────────────────────────────────
+
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32(bytes: Buffer) {
+  let bits = 0, value = 0, out = "";
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) { out += BASE32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += BASE32[(value << (5 - bits)) & 31];
+  return out;
+}
+/** The full base32 sha256 of a source key; a ref is `A-` and its first characters. */
+export function refHash(sourceKey: string) {
+  return base32(createHash("sha256").update(sourceKey).digest());
+}
+/** Refs for a set of source keys: four characters, longer only where two keys would share a prefix. */
+export function assignRefs(sourceKeys: string[]) {
+  const hashes = sourceKeys.map(refHash);
+  return hashes.map((hash, index) => {
+    let length = 4;
+    while (length < hash.length && hashes.some((other, j) => j !== index && other.startsWith(hash.slice(0, length)))) length += 1;
+    return `A-${hash.slice(0, length)}`;
+  });
+}
+const normalizeRef = (ref: string) => text(ref).toUpperCase().replace(/^A-?/, "");
+
+// ── Words ───────────────────────────────────────────────────────────────────
+
+const HOOK_WORDS: Record<string, string> = { onCreated: "is created", onReady: "becomes ready", onStarted: "starts", onCompleted: "is completed", onSkipped: "is skipped",
+  onCanceled: "is canceled", onBlocked: "becomes blocked", onDue: "becomes due", onTimer: "reaches its timer" };
+const STAGE_HOOK_WORDS: Record<string, string> = { onReady: "enters", onStarted: "enters", onCompleted: "leaves", onSkipped: "skips" };
+
+/** Plain words for the events automations listen for most; anything else falls back to its registered description or its name. */
+const EVENT_WORDS: Record<string, string> = {
+  "lead.received": "When a new lead arrives",
+  "contact.created": "When a contact is added",
+  "contact.updated": "When a contact is changed",
+  "contact.tagged": "When a contact is tagged",
+  "contact.merged": "When two contacts are merged",
+  "contact.date": "On a date on the contact",
+  "communication.received": "When the customer replies",
+  "payment.received": "When a payment is received",
+  "proposal.signed": "When a proposal is signed",
+  "document.signed": "When a document is signed",
+  "project.event_scheduled": "When an appointment is scheduled",
+  "project.event.completed": "When an appointment is completed",
+  "opportunity.won": "When a sale is won",
+  "opportunity.lost": "When a sale is lost",
+  "crm.disposition.recorded": "When a call result is recorded",
+  "flow.run.completed": "When a flow is finished",
+  "time.cron": "On a schedule",
+  "work.node.timer": "When a timer goes off"
+};
+export const eventLabel = (event: string) => text(event).replace(/^work\.plan\./, "scope.").replace(/^work\.node\./, "work item.").replace(/\.v\d+$/, "")
+  .replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[._-]+/g, " ").replace(/^./, (letter) => letter.toUpperCase());
+function eventWhen(event: string) {
+  if (EVENT_WORDS[event]) return EVENT_WORDS[event]!;
+  return `When “${eventLabel(event)}” happens`;
+}
+
+const pad = (value: number) => String(value).padStart(2, "0");
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** A cron expression in words where it is a common shape; otherwise the expression itself. */
+export function cronWords(cron: string) {
+  const parts = text(cron).split(/\s+/);
+  if (parts.length !== 5) return `On the schedule “${text(cron)}”`;
+  const [minute, hour, day, month, weekday] = parts as [string, string, string, string, string];
+  const every = /^\*\/(\d+)$/;
+  if (every.test(minute) && hour === "*" && day === "*" && month === "*" && weekday === "*") return `Every ${minute.match(every)![1]} minutes`;
+  if (/^\d+$/.test(minute) && every.test(hour) && day === "*" && month === "*" && weekday === "*") return `Every ${hour.match(every)![1]} hours`;
+  if (/^\d+$/.test(minute) && hour === "*" && day === "*" && month === "*" && weekday === "*") return "Every hour";
+  if (/^\d+$/.test(minute) && /^\d+$/.test(hour) && month === "*") {
+    const at = `at ${pad(Number(hour))}:${pad(Number(minute))}`;
+    if (day === "*" && weekday === "*") return `Every day ${at}`;
+    if (day === "*" && /^\d$/.test(weekday)) return `Every ${WEEKDAYS[Number(weekday) % 7]} ${at}`;
+    if (day === "*" && weekday === "1-5") return `Every weekday ${at}`;
+    if (/^\d+$/.test(day) && weekday === "*") return `On day ${day} of every month ${at}`;
+  }
+  return `On the schedule “${text(cron)}”`;
+}
+
+function durationWords(minutes: number) {
+  const units: Array<[number, string]> = [[10_080, "week"], [1_440, "day"], [60, "hour"], [1, "minute"]];
+  for (const [size, unit] of units) if (minutes >= size && minutes % size === 0) { const n = minutes / size; return `${n} ${unit}${n === 1 ? "" : "s"}`; }
+  return `${minutes} minutes`;
+}
+
+/** The words a person would use for a condition field: `project.lead_source.kind` → "lead source kind". */
+const FIELD_WORDS: Record<string, string> = {
+  "lead_source.kind": "where the lead came from", "project.lead_source.kind": "where the lead came from", "project.tags": "the tags", "tags": "the tags",
+  "project.contacts.0.phone": "the customer's phone", "project.contacts.0.email": "the customer's email", "contact.phone": "the contact's phone", "contact.email": "the contact's email",
+  "payload.payment_kind": "the kind of payment", "payload.tag": "the tag", "payload.changed_fields": "the changed fields", "lead_source.received_local.hour": "the hour it arrives",
+  "lead_source.received_local.weekday": "the day it arrives"
+};
+const fieldWords = (field: string) => FIELD_WORDS[field] || `the ${text(field).replace(/^payload\./, "").replace(/^project\./, "project ").replace(/\.\d+\./g, " ").replace(/[._]+/g, " ").trim()}`;
+const OPERATOR_WORDS = new Map(CONDITION_OPERATORS.map((operator) => [operator.id, operator.label]));
+const valueWords = (value: unknown) => Array.isArray(value) ? value.map((item) => text(item).replace(/_/g, " ")).join(" or ") : text(value) === "" ? "empty" : text(value).replace(/_/g, " ");
+/** Fields the engine adds for its own scoping; not something a person set. */
+const IMPLICIT_FIELDS = new Set(["payload.rule_id", "payload.timer_id"]);
+
+/** Conditions in words, from the one condition contract (work/conditions.ts): both spellings, nested any/all. */
+export function conditionWords(conditions: unknown): string {
+  if (isConditionGroup(conditions)) {
+    const group = conditions as JsonObject;
+    const join = text(group.match).toLowerCase() === "any" ? " or " : " and ";
+    const parts = [...array(group.rules), ...array(group.conditions)].map((rule) => {
+      if (isConditionGroup(rule)) { const inner = conditionWords(rule); return inner ? `(${inner})` : ""; }
+      const field = text(rule.field || rule.path);
+      if (!field || IMPLICIT_FIELDS.has(field)) return "";
+      const operator = text(rule.operator) || "equals";
+      const label = OPERATOR_WORDS.get(operator) || operator.replace(/_/g, " ");
+      return ["is_present", "is_missing"].includes(operator) ? `${fieldWords(field)} ${label}` : `${fieldWords(field)} ${label} ${valueWords(rule.value)}`;
+    }).filter(Boolean);
+    return parts.join(join);
+  }
+  const map = object(conditions);
+  return Object.entries(map).filter(([field]) => !IMPLICIT_FIELDS.has(field)).map(([field, value]) => {
+    if (value && typeof value === "object" && !Array.isArray(value)) return conditionWords(value);
+    if (value === "") return `${fieldWords(field)} is empty`;
+    return `${fieldWords(field)} is ${Array.isArray(value) ? "any of " : ""}${valueWords(value)}`;
+  }).filter(Boolean).join(" and ");
+}
+
+const recipient = (to: unknown) => {
+  const value = text(to);
+  if (!value) return "the customer";
+  if (/contact\.(phone|email)/.test(value)) return "the contact";
+  if (/contacts\.0\.(phone|email)/.test(value)) return "the customer";
+  if (/^\{\{/.test(value)) return value.replace(/[{}]/g, "").replace(/[._]+/g, " ");
+  return value;
+};
+
+/** One action in words, from the catalog's title and the inputs that say what it does. */
+export function actionWords(automation: string, inputValue: unknown) {
+  const input = object(inputValue);
+  const title = actionCatalogEntry(automation)?.title || eventLabel(automation);
+  const tail = (value: unknown) => quote(value) ? ` ${quote(value)}` : "";
+  switch (automation) {
+    case "communications.sendSms.v1": return `Text ${recipient(input.to)}${tail(input.text)}`;
+    case "communications.sendEmail.v1": return `Email ${recipient(input.to)}${tail(input.subject)}`;
+    case "notification.create.v1": return `Notify the team${tail(input.title)}`;
+    case "work.createTodo.v1": return `Create the to-do${tail(input.title)}`;
+    case "crm.callLists.add.v1": case "lists.add.v1": return `Add to the list${tail(object(input.list).title || object(input.list).key)}`;
+    case "lists.remove.v1": return text(input.list_key) ? `Remove from the list ${quote(input.list_key)}` : "Remove from every list";
+    case "scopes.activateTemplate.v1": return `Start the scope ${quote(input.template_id)}`;
+    case "documents.issue.v1": return `Issue ${text(input.title) ? quote(input.title) : text(input.document_type) ? `a ${text(input.document_type).replace(/_/g, " ")}` : "a document"}`;
+    case "project.patch.v1": { const fields = Object.keys(object(input.values)); return fields.length ? `Set ${fields.map((field) => field.replace(/[._]+/g, " ")).join(", ")}` : title; }
+    case "scope.code.run.v1": return `Run custom code${text(input.id) ? ` (${text(input.id).replace(/_/g, " ")})` : ""}`;
+    default: return title;
+  }
+}
+
+function summaryOf(when: string, then: string[], onlyIf: string) {
+  const actions = then.length ? then.map(lowerFirst).join(", then ") : "nothing yet";
+  return `${when}${onlyIf ? `, if ${onlyIf}` : ""}: ${actions}.`;
+}
+function words(when: string, then: string[], conditions: unknown): AutomationWords {
+  const only_if = conditionWords(conditions);
+  return { when, then, only_if, summary: summaryOf(when, then, only_if) };
+}
+
+const CATEGORY_TOPIC: Record<ActionCategory, Topic> = { communication: "messages", tasks: "tasks", project: "other", scheduling: "tasks", documents: "documents", pipeline: "pipeline",
+  payments: "payments", payroll: "payments", code: "other", setup: "other" };
+function topicOf(automation: string): Topic {
+  if (!automation) return "other";
+  if (automation.startsWith("feedback.")) return "feedback";
+  if (automation === "notification.create.v1") return "notifications";
+  const entry = actionCatalogEntry(automation);
+  return entry ? CATEGORY_TOPIC[entry.category] : "other";
+}
+const actionsOf = (list: JsonObject[]) => list.filter((action) => text(action.automation))
+  .map((action) => ({ automation: text(action.automation), title: actionCatalogEntry(text(action.automation))?.title || eventLabel(text(action.automation)) }));
+
+/** Where an action's handler is registered, for the assistant to read. */
+export function handlerFile(automation: string) {
+  if (automation === "payroll.refreshEarnings.v1") return "public/v1/payroll/automations.ts";
+  if (automation === "scope.code.run.v1") return "public/v1/work/automations/code.ts";
+  return actionCatalogEntry(automation) ? "public/v1/work/automations/builtins.ts" : "";
+}
+
+function missingOf(title: string, description: string) {
+  return [...(title ? [] : ["title" as const]), ...(description ? [] : ["description" as const])];
+}
+/** The source-agnostic part of an entry. */
+function base(source: AutomationSource, sourceKey: string, declaration: JsonObject, extra: { title?: string; description?: string; explainer?: string } = {}) {
+  const title = text(extra.title ?? declaration.title);
+  const description = text(extra.description ?? declaration.description);
+  return { source, source_key: sourceKey, title, description, explainer: text(extra.explainer ?? declaration.explainer), missing: missingOf(title, description) };
+}
+
+// ── Scope templates ─────────────────────────────────────────────────────────
+
+const isStage = (node: JsonObject) => text(node.terminology_key).endsWith("stage");
+const crmMark = (node: JsonObject) => object(object(node.metadata).crm_automation);
+const compiled = (value: JsonObject) => value.compiled_from === "sequence";
+
+type ScopeTemplate = { id: string; name: string; version: number; enabled: boolean; definition: JsonObject; metadata: JsonObject; library: boolean };
+type NodeVisit = { node: JsonObject; nodeId: string; title: string; isPlan: boolean; stage: JsonObject | null };
+
+function walkTemplate(definition: JsonObject, visit: (entry: NodeVisit) => void) {
+  const plan = object(definition.work_plan);
+  visit({ node: plan, nodeId: "plan", title: text(plan.title || definition.name), isPlan: true, stage: null });
+  const walk = (nodes: unknown, stage: JsonObject | null) => {
+    for (const node of array(nodes)) {
+      const own = isStage(node) ? node : stage;
+      visit({ node, nodeId: text(node.id), title: text(node.title), isPlan: false, stage: own });
+      walk(node.children, own);
+    }
+  };
+  walk(plan.root_nodes, null);
+}
+
+/** Finds the node a visit refers to in a (cloned) definition, for writing. */
+function findNode(definition: JsonObject, nodeId: string): JsonObject | null {
+  if (nodeId === "plan") return object(definition.work_plan);
+  let found: JsonObject | null = null;
+  walkTemplate(definition, ({ node, nodeId: id, isPlan }) => { if (!isPlan && id === nodeId && !found) found = node; });
+  return found;
+}
+
+function scopeKey(branchId: string, templateId: string) {
+  return branchId && branchId !== "default" ? `scope:${branchId}:${templateId}` : `scope:${templateId}`;
+}
+
+async function writeTemplate(orgId: string, branchId: string, templateId: string, revision: number, change: (definition: JsonObject) => void) {
+  const { readScopeTemplate, saveScopeTemplate } = await import("../scopes/storage.js");
+  const template = await readScopeTemplate(orgId, branchId, templateId) as JsonObject;
+  if (Number(template.version || 0) !== revision) throw conflict("automation_changed", "This automation changed since it was read. Reload it.", { revision: Number(template.version || 0) });
+  const definition = structuredClone(object(template.definition));
+  change(definition);
+  // Only words changed: the code in this scope keeps running as whoever published it.
+  const author = text(object(definition.metadata).publication_author_id);
+  await saveScopeTemplate(orgId, branchId, { ...definition, expected_version: revision }, { publicationAuthorId: author });
+}
+
+function readScopeTemplateEntries(orgId: string, branchId: string, template: ScopeTemplate): Found[] {
+  const found: Found[] = [];
+  const prefix = scopeKey(branchId, template.id);
+  const group = (stage: JsonObject | null) => ({ id: `pipeline:${template.id}`, kind: "pipeline" as const, label: template.name || template.id,
+    ...(stage ? { stage_id: text(stage.id), stage_title: text(stage.title) } : {}) });
+  const originOf = (node: JsonObject): Origin => text(crmMark(node).id) ? "crm"
+    : template.library ? "platform_default" : text(object(template.metadata).origin) as Origin || "unknown";
+  const location = { template_id: template.id, template_name: template.name, template_revision: template.version, branch_id: branchId };
+  // CRM automations saved on every stage are one entry: the first node found speaks for all of them.
+  const crmAllStages = new Map<string, Found>();
+
+  walkTemplate(template.definition, ({ node, nodeId, title, isPlan, stage }) => {
+    const nodeLabel = isPlan ? `the ${template.name || "scope"}` : `“${title}”`;
+    const hookWhen = (hook: string) => {
+      if (!isPlan && isStage(node) && STAGE_HOOK_WORDS[hook]) return `When a lead ${STAGE_HOOK_WORDS[hook]} ${nodeLabel}`;
+      if (HOOK_WORDS[hook]) return `When ${nodeLabel} ${HOOK_WORDS[hook]}`;
+      return `${eventWhen(hook)} on ${nodeLabel}`;
+    };
+    const edit = { where: (text(crmMark(node).id) ? "crm_automation" : "project_scopes") as EditWhere, template_id: template.id, node_id: nodeId };
+
+    // Bindings: one entry each, leaving out what a sequence compiled to.
+    for (const [hook, list] of Object.entries(object(node.automation_bindings))) {
+      array(list).forEach((binding, index) => {
+        if (compiled(binding)) return;
+        const id = text(binding.id) || String(index);
+        const automation = text(binding.automation);
+        const event = eventForBindingKey(hook, isPlan ? "plan" : "node");
+        const when = hook.startsWith("on") ? hookWhen(hook) : eventWhen(hook);
+        found.push({
+          entry: {
+            ...base("scope_binding", `${prefix}:node:${nodeId}:binding:${hook}:${id}`, binding),
+            words: words(when, [actionWords(automation, binding.input)], binding.conditions),
+            trigger: { kind: hook.startsWith("on") ? "hook" : "event", event, label: when },
+            actions: actionsOf([binding]), group: group(stage), topic: topicOf(automation), origin: originOf(node),
+            enabled: template.enabled && binding.enabled !== false, edit, revision: template.version
+          },
+          raw: binding, location: { ...location, node_id: nodeId, node_title: title, hook, binding_id: id },
+          write: (patch) => writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
+            const list = array(object(findNode(definition, nodeId)?.automation_bindings)[hook]);
+            const match = list.find((value, i) => (text(value.id) || String(i)) === id);
+            if (!match) throw notFound("automation_not_found", "This automation is no longer there.");
+            applyText(match, patch);
+          })
+        });
+      });
+    }
+
+    if (isPlan) return;
+    const mark = crmMark(node);
+    const sequence = object(node.sequence);
+    const hasSequence = array(sequence.steps).length > 0;
+
+    // External triggers move a work item; a CRM automation's "stop when they reply" belongs to its sequence.
+    array(node.external_triggers).forEach((trigger, index) => {
+      if (hasSequence && text(mark.id)) return;
+      const id = text(trigger.id) || String(index);
+      const event = text(trigger.event);
+      const transition = text(trigger.transition || "completed");
+      const when = eventWhen(event);
+      found.push({
+        entry: {
+          ...base("scope_trigger", `${prefix}:node:${nodeId}:trigger:${id}`, trigger),
+          words: words(when, [`Mark ${nodeLabel} ${transition === "active" ? "started" : transition}`], trigger.conditions),
+          trigger: { kind: "event", event, label: when }, actions: [], group: group(stage), topic: "pipeline", origin: originOf(node),
+          enabled: template.enabled && trigger.enabled !== false, edit, revision: template.version
+        },
+        raw: trigger, location: { ...location, node_id: nodeId, node_title: title, trigger_id: id },
+        write: (patch) => writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
+          const match = array(findNode(definition, nodeId)?.external_triggers).find((value, i) => (text(value.id) || String(i)) === id);
+          if (!match) throw notFound("automation_not_found", "This automation is no longer there.");
+          applyText(match, patch);
+        })
+      });
+    });
+
+    array(node.timers).forEach((timer, index) => {
+      if (compiled(timer)) return;
+      const id = text(timer.id) || String(index);
+      const minutes = Math.max(0, Number(timer.offset_minutes) || 0);
+      const when = `${minutes ? `${upperFirst(durationWords(minutes))} after` : "When"} ${nodeLabel} ${HOOK_WORDS[`on${upperFirst(text(timer.anchor || "ready"))}`] || "becomes ready"}`;
+      // A timer's actions are the node's onTimer bindings for it.
+      const timerActions = array(object(node.automation_bindings).onTimer).filter((binding) => !compiled(binding));
+      found.push({
+        entry: {
+          ...base("scope_timer", `${prefix}:node:${nodeId}:timer:${id}`, timer),
+          words: words(when, timerActions.length ? timerActions.map((binding) => actionWords(text(binding.automation), binding.input)) : ["Set off this work item's timer actions"], {}),
+          trigger: { kind: "timer", event: "work.node.timer", label: when }, actions: actionsOf(timerActions), group: group(stage),
+          topic: topicOf(text(timerActions[0]?.automation)), origin: originOf(node), enabled: template.enabled && timer.enabled !== false, edit, revision: template.version
+        },
+        raw: timer, location: { ...location, node_id: nodeId, node_title: title, timer_id: id },
+        write: (patch) => writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
+          const match = array(findNode(definition, nodeId)?.timers).find((value, i) => (text(value.id) || String(i)) === id);
+          if (!match) throw notFound("automation_not_found", "This automation is no longer there.");
+          applyText(match, patch);
+        })
+      });
+    });
+
+    if (!hasSequence) return;
+    const allStages = mark.all_stages === true && text(mark.id);
+    if (allStages && crmAllStages.has(text(mark.id))) {
+      const existing = crmAllStages.get(text(mark.id))!;
+      (existing.location.stage_ids as string[]).push(text(stage?.id));
+      return;
+    }
+    const steps = describeSequence(node);
+    const startWhen = allStages ? "When a lead enters any stage"
+      : stage ? `When a lead enters “${text(stage.title)}”` : `When ${nodeLabel} ${text(sequence.start) === "started" ? "starts" : "becomes ready"}`;
+    const stepWords = array(sequence.steps).map((step, index) => {
+      const after = steps[index]?.after_minutes || 0;
+      const lead = index === 0 && !after ? "" : after ? `after ${durationWords(after)}, ` : "then ";
+      const acts = array(step.actions).map((action) => lowerFirst(actionWords(text(action.automation), action.input))).join(" and ");
+      const only = conditionWords(step.conditions);
+      return upperFirst(`${lead}${acts}${only ? ` (if ${only})` : ""}${step.enabled === false ? " (off)" : ""}`);
+    });
+    const stopsOnReply = array(node.external_triggers).some((trigger) => text(trigger.event) === "communication.received");
+    const sourceKey = allStages ? `${prefix}:crm_automation:${text(mark.id)}` : `${prefix}:node:${nodeId}:sequence`;
+    const sequenceActions = array(sequence.steps).flatMap((step) => array(step.actions));
+    const entryWords: AutomationWords = { when: startWhen, then: stepWords, only_if: "", summary: "" };
+    entryWords.summary = `${summaryOf(startWhen, stepWords, "").replace(/\.$/, "")}${stopsOnReply ? "; it stops when the customer replies" : ""}.`;
+    const nodeIds = [nodeId];
+    const item: Found = {
+      entry: {
+        // A CRM automation is named on its work item (the editor's Name); a sequence elsewhere names itself.
+        ...base("scope_sequence", sourceKey, sequence, { title: text(sequence.title) || (text(mark.id) ? title : ""), description: text(sequence.description), explainer: text(sequence.explainer) }),
+        words: entryWords,
+        trigger: { kind: "sequence", event: eventForBindingKey(text(sequence.start) === "started" ? "onStarted" : "onReady", "node"), label: startWhen },
+        actions: actionsOf(sequenceActions), group: allStages ? { ...group(null) } : group(stage), topic: topicOf(text(sequenceActions[0]?.automation)),
+        origin: originOf(node), enabled: template.enabled && sequence.enabled !== false, edit: { ...edit, ...(text(mark.id) ? { crm_automation_id: text(mark.id) } : {}) },
+        revision: template.version
+      },
+      // What the engine runs: the timers and bindings the sequence compiles to.
+      raw: { ...node, compiled: (() => { const out = compileNodeSequence(structuredClone(node)); return { timers: array(out.timers).filter(compiled), automation_bindings: Object.fromEntries(Object.entries(object(out.automation_bindings)).map(([hook, list]) => [hook, array(list).filter(compiled)]).filter(([, list]) => (list as JsonObject[]).length)) }; })() },
+      location: { ...location, node_id: nodeId, node_title: title, ...(allStages ? { stage_ids: [text(stage?.id)], node_ids: nodeIds } : {}) },
+      write: (patch) => writeTemplate(orgId, branchId, template.id, template.version, (definition) => {
+        let wrote = 0;
+        walkTemplate(definition, ({ node: candidate, nodeId: candidateId, isPlan: plan }) => {
+          if (plan) return;
+          const same = allStages ? text(crmMark(candidate).id) === text(mark.id) : candidateId === nodeId;
+          if (!same || !array(object(candidate.sequence).steps).length) return;
+          const target = object(candidate.sequence);
+          applyText(target, patch);
+          // The CRM editor names the automation by its work item's title: keep the two the same.
+          if (text(crmMark(candidate).id) && patch.title !== undefined && text(patch.title)) candidate.title = text(patch.title);
+          candidate.sequence = target;
+          wrote += 1;
+        });
+        if (!wrote) throw notFound("automation_not_found", "This automation is no longer there.");
+      })
+    };
+    if (allStages) crmAllStages.set(text(mark.id), item);
+    found.push(item);
+  });
+  return found;
+}
+
+async function readScopeEntries(orgId: string, branchId: string): Promise<Found[]> {
+  const { listScopeTemplates } = await import("../scopes/storage.js");
+  const templates = await listScopeTemplates(orgId, branchId, { include_disabled: true });
+  return templates.filter((template) => text(template.status) !== "archived").flatMap((value) => {
+    const definition = object(value.definition);
+    const metadata = object(definition.metadata);
+    return readScopeTemplateEntries(orgId, branchId, {
+      id: text(value.id), name: text(value.name), version: Number(value.version || 0), enabled: value.enabled !== false, definition, metadata,
+      library: metadata.preset === true || (!!text(metadata.library_template_id) && !text(metadata.publication_author_id))
+    });
+  });
+}
+
+// ── Organization rules ──────────────────────────────────────────────────────
+
+const CONTACT_RULE_PREFIX = "contact_rule_";
+const ROUTING_RULE_PREFIX = "crm_routing_";
+const NEW_LEAD_PREFIX = "crm_new_lead_";
+
+function ruleWhen(rule: JsonObject) {
+  const schedule = object(rule.schedule);
+  const date = object(schedule.contact_date);
+  if (text(date.field)) {
+    const days = Number(date.offset_days) || 0;
+    const field = text(date.field) === "birthday" ? "birthday" : `“${text(date.field).replace(/^cf\./, "").replace(/[._]+/g, " ")}” date`;
+    const when = days ? `${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} ${days < 0 ? "before" : "after"} each contact's ${field}` : `On each contact's ${field}`;
+    return { kind: "schedule" as const, event: "contact.date", label: `${upperFirst(when)}${date.yearly === false ? "" : ", every year"}` };
+  }
+  if (text(schedule.cron) && (!text(rule.event) || text(rule.event) === "time.cron")) return { kind: "schedule" as const, event: "time.cron", label: cronWords(text(schedule.cron)) };
+  return { kind: "event" as const, event: text(rule.event), label: eventWhen(text(rule.event)) };
+}
+
+function readRuleEntries(orgId: string, branchId: string, rules: JsonObject[], revision: number, contactRevision: number, routingRevision: number): Found[] {
+  return rules.map((rule) => {
+    const id = text(rule.id);
+    const trigger = ruleWhen(rule);
+    const ruleActions = [...(text(rule.automation) ? [{ automation: rule.automation, input: rule.input }] : []), ...array(rule.actions)];
+    const thenWords = ruleActions.map((action) => {
+      const only = conditionWords(object(action).conditions);
+      return `${actionWords(text(object(action).automation), object(action).input)}${only && ruleActions.length > 1 ? ` (if ${only})` : ""}`;
+    });
+    const isDefault = !!text(rule[LIBRARY_DEFAULT_MARKER]);
+    const contact = id.startsWith(CONTACT_RULE_PREFIX), routing = id.startsWith(ROUTING_RULE_PREFIX), newLead = id.startsWith(NEW_LEAD_PREFIX);
+    const event = text(rule.event);
+    const kind: GroupKind = newLead || routing || event === "lead.received" ? "new_leads" : contact || event.startsWith("contact.") ? "contacts" : "organization";
+    const label = kind === "new_leads" ? "New leads" : kind === "contacts" ? "Contacts" : "Organization";
+    const where: EditWhere = contact ? "contact_automations" : routing ? "lead_routing" : newLead ? "crm_automation" : "rules";
+    const origin: Origin = isDefault ? "platform_default" : contact || routing || newLead ? "crm" : (text(rule.origin) as Origin) || "unknown";
+    // Generated rules are written through the settings they are generated from, so a later save there keeps the words.
+    const storeRevision = contact ? contactRevision : routing ? routingRevision : revision;
+    const { [LIBRARY_DEFAULT_MARKER]: _marker, ...raw } = rule;
+    return {
+      entry: {
+        ...base("org_rule", `rule:${branchId}:${id}`, rule, { explainer: text(rule.explainer) && text(rule.explainer) !== text(rule.title) ? text(rule.explainer) : "" }),
+        words: words(trigger.label, thenWords, rule.conditions), trigger, actions: actionsOf(ruleActions.map(object)),
+        group: { id: kind === "organization" ? `organization:${branchId}` : kind, kind, label }, topic: topicOf(text(ruleActions[0] && object(ruleActions[0]).automation)),
+        origin, enabled: rule.enabled !== false, edit: { where, rule_id: id, branch_id: branchId }, revision: storeRevision
+      },
+      raw: raw as JsonObject,
+      location: { branch_id: branchId, rule_id: id, module: contact ? "crm_contact_rules" : routing ? "crm_routing" : "automation_rules", revision: storeRevision, platform_default: isDefault },
+      write: (patch, auth) => contact ? writeContactRule(orgId, id.slice(CONTACT_RULE_PREFIX.length), storeRevision, patch, auth)
+        : routing ? writeRoutingRule(orgId, id.slice(ROUTING_RULE_PREFIX.length), storeRevision, patch, auth)
+          : writeOrgRule(orgId, branchId, id, storeRevision, patch)
+    };
+  });
+}
+
+async function writeOrgRule(orgId: string, branchId: string, ruleId: string, revision: number, patch: TextPatch) {
+  const current = await readAutomationRules(orgId, branchId);
+  if (current.revision !== revision) throw conflict("automation_changed", "This automation changed since it was read. Reload it.", { revision: current.revision });
+  const rules = current.rules.map((rule) => ({ ...rule }));
+  const rule = rules.find((entry) => text(entry.id) === ruleId);
+  if (!rule) throw notFound("automation_not_found", "This automation is no longer there.");
+  applyText(rule, patch);
+  // Changed words make a platform default the organization's own rule (the default otherwise follows the library).
+  delete rule[LIBRARY_DEFAULT_MARKER];
+  // Code in the rules keeps running as whoever saved them last before this.
+  const author = await automationRulesAuthor(orgId, branchId);
+  await saveAutomationRules(orgId, branchId, { expected_revision: revision, rules }, author ? { authorUserId: author } : {});
+}
+
+async function moduleRevision(orgId: string, moduleId: string) {
+  try { return Number((await readBranchModule(orgId, "default", moduleId)).revision || 0); }
+  catch (error) { if (error instanceof PlatformError && error.statusCode === 404) return 0; throw error; }
+}
+
+async function writeContactRule(orgId: string, ruleId: string, revision: number, patch: TextPatch, auth: PlatformAuthContext) {
+  const { readContactRules, saveContactRules, CONTACT_RULES_MODULE } = await import("../crm/contact-rules.js");
+  if (await moduleRevision(orgId, CONTACT_RULES_MODULE) !== revision) throw conflict("automation_changed", "This automation changed since it was read. Reload it.");
+  if (patch.explainer !== undefined) throw badRequest("automation_explainer_generated", "A contact automation's customer-facing words are made from its title.");
+  if (patch.title !== undefined && !text(patch.title)) throw badRequest("automation_title_required", "A contact automation needs a title.");
+  const settings = await readContactRules(orgId);
+  const rule = settings.rules.find((entry) => entry.id === ruleId) as unknown as JsonObject | undefined;
+  if (!rule) throw notFound("automation_not_found", "This automation is no longer there.");
+  applyText(rule, patch);
+  const author = await automationRulesAuthor(orgId, "default");
+  await saveContactRules(orgId, settings, author || auth.userId, { expectedRevision: revision });
+}
+
+async function writeRoutingRule(orgId: string, key: string, revision: number, patch: TextPatch, auth: PlatformAuthContext) {
+  const { readRouting, saveRouting, ROUTING_MODULE } = await import("../crm/routing.js");
+  if (await moduleRevision(orgId, ROUTING_MODULE) !== revision) throw conflict("automation_changed", "This automation changed since it was read. Reload it.");
+  const settings = await readRouting(orgId);
+  const texts = { ...settings.texts };
+  const own = { ...(texts[key] || {}) } as JsonObject;
+  applyText(own, patch);
+  if (Object.keys(own).length) texts[key] = own as never; else delete texts[key];
+  const author = await automationRulesAuthor(orgId, "default");
+  await saveRouting(orgId, { ...settings, texts }, author || auth.userId, { expectedRevision: revision });
+}
+
+// ── Intake routing ──────────────────────────────────────────────────────────
+
+async function readIntakeEntries(orgId: string, branchId: string, templateNames: Map<string, string>): Promise<Found[]> {
+  const { readIntakeRouting, saveIntakeRouting } = await import("../scopes/router.js");
+  const routing = await readIntakeRouting(orgId, branchId) as unknown as JsonObject;
+  const revision = Number(routing.revision || 0);
+  const formula = text(routing.routing_mode) === "formula";
+  const destination = (entry: unknown, templateId: unknown) => text(entry) === "unscoped" || !text(templateId)
+    ? "Let it arrive as a new lead with no pipeline" : `Start the “${templateNames.get(text(templateId)) || text(templateId)}” pipeline`;
+  const group = { id: "new_leads", kind: "new_leads" as const, label: "New leads" };
+  const write = (change: (data: JsonObject) => void) => async () => {
+    const current = await readIntakeRouting(orgId, branchId) as unknown as JsonObject;
+    if (Number(current.revision || 0) !== revision) throw conflict("automation_changed", "This automation changed since it was read. Reload it.", { revision: Number(current.revision || 0) });
+    const { revision: _revision, updated_at: _updated, ...data } = current;
+    const next = structuredClone(data) as JsonObject;
+    change(next);
+    await saveIntakeRouting(orgId, branchId, { expected_revision: revision, data: next });
+  };
+  const when = "When a new lead arrives";
+  const entries: Found[] = array(routing.rules).map((rule) => {
+    const id = text(rule.id);
+    const conditions = array(object(rule.formula).conditions).length ? { match: object(rule.formula).match, rules: object(rule.formula).conditions } : rule.conditions;
+    return {
+      entry: {
+        ...base("intake_routing", `intake:${branchId}:rule:${id}`, rule),
+        words: words(when, [destination(rule.entry, rule.template_id)], conditions),
+        trigger: { kind: "routing", event: "lead.received", label: when }, actions: [], group, topic: "pipeline", origin: "unknown",
+        enabled: formula && rule.enabled !== false, edit: { where: "lead_routing", rule_id: id, branch_id: branchId }, revision
+      },
+      raw: rule, location: { branch_id: branchId, module: "intake_routing", revision, routing_mode: text(routing.routing_mode) },
+      write: (patch) => write((data) => {
+        const target = array(data.rules).find((value) => text(value.id) === id);
+        if (!target) throw notFound("automation_not_found", "This automation is no longer there.");
+        if (patch.explainer !== undefined) throw badRequest("automation_explainer_unsupported", "Lead routing has no customer-facing words.");
+        applyText(target, patch);
+      })()
+    };
+  });
+  const defaultWords = words(formula && array(routing.rules).length ? "When a new lead arrives and no routing rule matches" : when, [destination(routing.default_entry, routing.default_template_id)], {});
+  entries.push({
+    entry: {
+      ...base("intake_routing", `intake:${branchId}:default`, routing, { title: text(routing.default_title), description: text(routing.default_description), explainer: "" }),
+      words: defaultWords, trigger: { kind: "routing", event: "lead.received", label: defaultWords.when }, actions: [], group, topic: "pipeline", origin: "unknown",
+      enabled: true, edit: { where: "lead_routing", branch_id: branchId }, revision
+    },
+    raw: { default_entry: routing.default_entry, default_template_id: routing.default_template_id, default_title: routing.default_title ?? "", default_description: routing.default_description ?? "" },
+    location: { branch_id: branchId, module: "intake_routing", revision },
+    write: (patch) => write((data) => {
+      if (patch.explainer !== undefined) throw badRequest("automation_explainer_unsupported", "Lead routing has no customer-facing words.");
+      const own: JsonObject = { title: data.default_title, description: data.default_description };
+      applyText(own, patch);
+      data.default_title = text(own.title);
+      data.default_description = text(own.description);
+    })()
+  });
+  return entries;
+}
+
+// ── Flows ───────────────────────────────────────────────────────────────────
+
+async function readFlowEntries(orgId: string): Promise<Found[]> {
+  const storage = await import("../flows/storage.js");
+  const service = await import("../flows/service.js");
+  const { libraryEntries } = await import("../config-library/library.js");
+  const heads = (await storage.listHeads(orgId)).filter((head) => !head.archived);
+  const flows: Array<{ id: string; name: string; version: number; latest: number; definition: JsonObject; library: boolean }> = [];
+  for (const head of heads) {
+    // What runs is the published version; a flow with only drafts has nothing that runs yet.
+    if (!head.published_version) continue;
+    const version = await storage.readVersion(orgId, head.id, head.published_version);
+    if (!version) continue;
+    try { flows.push({ id: head.id, name: version.name, version: head.published_version, latest: head.latest_version, definition: service.parseFlow(version.definition) as unknown as JsonObject, library: false }); }
+    catch { /* An unreadable stored flow does not hide the others. */ }
+  }
+  // A platform flow template plays as it is until the organization copies it.
+  const own = new Set(heads.map((head) => head.id));
+  for (const entry of libraryEntries<JsonObject>(service.FLOW_TEMPLATE_KIND)) {
+    if (own.has(entry.id) || entry.data.plays !== true) continue;
+    const template = service.templateFlow(entry.id);
+    if (template) flows.push({ id: entry.id, name: template.name, version: 0, latest: 0, definition: template.definition as unknown as JsonObject, library: true });
+  }
+  return flows.flatMap((flow) => array(flow.definition.outcomes).filter((outcome) => array(outcome.effects).length).map((outcome): Found => {
+    const id = text(outcome.id);
+    const when = `When the flow “${flow.name}” ends with “${text(outcome.label) || id}”`;
+    const effects = array(outcome.effects);
+    const thenWords = effects.map((effect) => { const only = conditionWords(effect.when); return `${actionWords(text(effect.automation), effect.input)}${only ? ` (if ${only})` : ""}`; });
+    return {
+      entry: {
+        ...base("flow_effect", `flow:${flow.id}:outcome:${id}`, outcome, { explainer: effects.map((effect) => text(effect.explainer)).filter(Boolean).join(" ") }),
+        words: words(when, thenWords, {}), trigger: { kind: "outcome", event: "flow.run.completed", label: when }, actions: actionsOf(effects),
+        group: { id: `flow:${flow.id}`, kind: "flows", label: flow.name || flow.id }, topic: topicOf(text(effects[0]?.automation)),
+        origin: flow.library ? "platform_default" : "unknown", enabled: true, edit: { where: "flows", flow_id: flow.id, outcome_id: id }, revision: flow.latest
+      },
+      raw: outcome, location: { flow_id: flow.id, flow_name: flow.name, flow_version: flow.version, latest_version: flow.latest, platform_template: flow.library },
+      write: async (patch, auth) => {
+        // A new version of the flow with only these words changed; it plays at once if the flow had no newer draft.
+        const head = await storage.readHead(orgId, flow.id);
+        const latest = Number(head?.latest_version || 0);
+        if (latest !== flow.latest) throw conflict("automation_changed", "This flow changed since it was read. Reload it.", { revision: latest });
+        const current = flow.library && !head ? service.templateFlow(flow.id) : await service.readFlow(orgId, flow.id, { version: latest });
+        if (!current) throw notFound("automation_not_found", "This flow is no longer there.");
+        const definition = structuredClone(current.definition) as unknown as JsonObject;
+        const target = array(definition.outcomes).find((value) => text(value.id) === id);
+        if (!target) throw notFound("automation_not_found", "This outcome is no longer there.");
+        if (patch.explainer !== undefined) {
+          // The customer-facing words of an outcome are its effects' explainers: the first carries them.
+          const first = array(target.effects)[0];
+          if (first) { if (text(patch.explainer)) first.explainer = text(patch.explainer); else first.explainer = ""; }
+        }
+        applyText(target, { title: patch.title, description: patch.description });
+        await service.saveFlow(auth, { id: flow.id, definition, publish: !head || head.latest_version === head.published_version, expected_version: latest });
+      }
+    };
+  }));
+}
+
+// ── Connections ─────────────────────────────────────────────────────────────
+
+async function readConnectionEntries(orgId: string): Promise<Found[]> {
+  const storage = await import("../integrations/storage.js");
+  const automations = await storage.list(orgId, "automation");
+  return automations.map((automation): Found => {
+    const id = text(automation.id);
+    const events = Array.isArray(automation.events) ? automation.events.map(text).filter(Boolean) : [];
+    const interval = Number(automation.intervalSeconds || 0);
+    const when = events.length ? events.map(eventWhen).join(", or ") : interval ? `Every ${durationWords(Math.max(1, Math.round(interval / 60)))}` : "When it is run";
+    const connections = Array.isArray(automation.connections) ? automation.connections.map(text) : [];
+    const { revision: _revision, id: _id, ...raw } = automation as JsonObject;
+    return {
+      entry: {
+        ...base("connection", `connection:${id}`, automation),
+        words: words(when, [`Run the connection's code${text(automation.title) ? ` “${clip(text(automation.title))}”` : ""}`], automation.conditions),
+        trigger: { kind: events.length ? "event" : "schedule", event: events[0] || "", label: when },
+        actions: [{ automation: "connection.code", title: "Run connection code" }], group: { id: `connection:${connections[0] || "none"}`, kind: "connections", label: connections[0] || "Connections" },
+        topic: "other", origin: "assistant", enabled: automation.enabled === true, edit: { where: "connections", automation_id: id, connection_id: connections[0] || "" },
+        revision: Number(automation.revision || 0)
+      },
+      raw: raw as JsonObject, location: { automation_id: id, connections, revision: Number(automation.revision || 0) },
+      write: async (patch) => {
+        const current = await storage.read(orgId, "automation", id);
+        if (!current) throw notFound("automation_not_found", "This automation is no longer there.");
+        if (Number(current.revision || 0) !== Number(automation.revision || 0)) throw conflict("automation_changed", "This automation changed since it was read. Reload it.", { revision: Number(current.revision || 0) });
+        if (patch.title !== undefined && !text(patch.title)) throw badRequest("automation_title_required", "A connection automation needs a title.");
+        const { revision, id: _ignored, ...value } = current;
+        applyText(value, patch);
+        // The code's version hash covers source, bindings and settings only: words change nothing that runs.
+        await storage.save(orgId, "automation", id, { ...value, updatedAt: new Date().toISOString() }, Number(revision || 0));
+      }
+    };
+  });
+}
+
+// ── The inventory ───────────────────────────────────────────────────────────
+
+/** Every automation found for an organization and branch, refs assigned. Unreadable sources are reported, not fatal. */
+async function collect(orgId: string, branchId: string) {
+  const errors: Array<{ source: string; message: string }> = [];
+  const guard = async (source: string, read: () => Promise<Found[]>) => {
+    try { return await read(); }
+    catch (error) { errors.push({ source, message: String((error as Error)?.message || error) }); return [] as Found[]; }
+  };
+  const scope = await guard("scope", () => readScopeEntries(orgId, branchId));
+  const templateNames = new Map<string, string>();
+  for (const found of scope) templateNames.set(text(found.location.template_id), text(found.location.template_name));
+  const rules = await guard("org_rule", async () => {
+    const { rules: list, revision } = await readAutomationRules(orgId, branchId);
+    const { CONTACT_RULES_MODULE } = await import("../crm/contact-rules.js");
+    const { ROUTING_MODULE } = await import("../crm/routing.js");
+    return readRuleEntries(orgId, branchId, list, revision, await moduleRevision(orgId, CONTACT_RULES_MODULE), await moduleRevision(orgId, ROUTING_MODULE));
+  });
+  if (!templateNames.size) {
+    // Names for routing destinations even when no template has automations.
+    try { const { listScopeTemplates } = await import("../scopes/storage.js"); for (const t of await listScopeTemplates(orgId, branchId, { include_disabled: true })) templateNames.set(text(t.id), text(t.name)); } catch { /* names only */ }
+  }
+  const intake = await guard("intake_routing", () => readIntakeEntries(orgId, branchId, templateNames));
+  const flows = await guard("flow_effect", () => readFlowEntries(orgId));
+  const connections = await guard("connection", () => readConnectionEntries(orgId));
+  const found = [...scope, ...rules, ...intake, ...flows, ...connections];
+  const refs = assignRefs(found.map((item) => item.entry.source_key));
+  return { found: found.map((item, index) => ({ ...item, ref: refs[index]! })), errors };
+}
+
+const entryOf = (item: Found & { ref: string }): AutomationEntry => ({ ref: item.ref, ...item.entry });
+
+export type InventoryFilter = { group?: string; topic?: string; missing?: string; text?: string; source?: string; template_id?: string };
+
+export function filterEntries(entries: AutomationEntry[], filter: InventoryFilter = {}) {
+  const needle = text(filter.text).toLowerCase();
+  return entries.filter((entry) => (!filter.group || entry.group.id === filter.group || entry.group.kind === filter.group)
+    && (!filter.topic || entry.topic === filter.topic)
+    && (!filter.source || entry.source === filter.source)
+    && (!filter.template_id || entry.edit.template_id === filter.template_id)
+    && (!filter.missing || (filter.missing === "any" ? entry.missing.length > 0 : entry.missing.includes(filter.missing as "title" | "description")))
+    && (!needle || [entry.ref, entry.title, entry.description, entry.explainer, entry.words.summary, entry.group.label].some((value) => value.toLowerCase().includes(needle))));
+}
+
+/** `GET .../inventory`: every entry, with counts by source, group kind, topic and what is missing. */
+export async function readAutomationInventory(orgId: string, branchId = "default", filter: InventoryFilter = {}) {
+  const { found, errors } = await collect(orgId, branchId || "default");
+  const all = found.map(entryOf);
+  const entries = filterEntries(all, filter);
+  const tally = (key: (entry: AutomationEntry) => string) => entries.reduce<Record<string, number>>((out, entry) => { const k = key(entry); out[k] = (out[k] || 0) + 1; return out; }, {});
+  return {
+    entries,
+    counts: {
+      total: entries.length,
+      by_source: Object.fromEntries(AUTOMATION_SOURCES.map((source) => [source, entries.filter((entry) => entry.source === source).length])),
+      by_group: tally((entry) => entry.group.kind),
+      by_topic: tally((entry) => entry.topic),
+      missing_title: entries.filter((entry) => entry.missing.includes("title")).length,
+      missing_description: entries.filter((entry) => entry.missing.includes("description")).length,
+      enabled: entries.filter((entry) => entry.enabled).length
+    },
+    ...(errors.length ? { errors } : {}),
+    generated_at: new Date().toISOString()
+  };
+}
+
+function resolve(found: Array<Found & { ref: string }>, ref: string) {
+  const wanted = normalizeRef(ref);
+  if (!/^[A-Z2-7]{4,}$/.test(wanted)) throw badRequest("automation_ref_invalid", "An automation ref looks like A-7K3Q.");
+  const exact = found.find((item) => normalizeRef(item.ref) === wanted);
+  if (exact) return exact;
+  // A ref read before a collision made it longer still names its entry while it is the only one it fits.
+  const matches = found.filter((item) => refHash(item.entry.source_key).startsWith(wanted));
+  if (matches.length === 1) return matches[0]!;
+  if (matches.length > 1) throw conflict("automation_ref_ambiguous", `More than one automation starts with A-${wanted}; use the longer ref.`, { refs: matches.map((item) => item.ref) });
+  throw notFound("automation_not_found", `No automation is A-${wanted}.`);
+}
+
+/** `GET .../inventory/:ref`: the entry with its declaration, catalog entries, location and handler files. */
+export async function readAutomationDetail(orgId: string, branchId: string, ref: string): Promise<AutomationDetail> {
+  const { found } = await collect(orgId, branchId || "default");
+  const item = resolve(found, ref);
+  const entry = entryOf(item);
+  const event = entry.trigger.event ? workEventDefinition(entry.trigger.event) : null;
+  return {
+    ...entry,
+    raw: item.raw,
+    catalog: {
+      actions: entry.actions.map((action) => {
+        const catalogEntry = actionCatalogEntry(action.automation);
+        return { automation: action.automation, title: action.title, category: catalogEntry?.category || "", internal: catalogEntry?.internal === true,
+          input_schema: catalogEntry?.input_schema || null, handler_file: handlerFile(action.automation) };
+      }),
+      event: event ? { ...(event as unknown as JsonObject), label: EVENT_WORDS[event.name] || eventLabel(event.name) } : null
+    },
+    location: item.location
+  };
+}
+
+/**
+ * `PATCH .../inventory/:ref`: writes `title`, `description` and `explainer` (an empty string clears one) through the
+ * store's own writer, and nothing else. `expected_revision` is the entry's `revision`; another value is a 409.
+ */
+export async function describeAutomation(auth: PlatformAuthContext, branchId: string, ref: string, patchValue: unknown) {
+  const patch = object(patchValue);
+  const allowed = new Set(["title", "description", "explainer", "expected_revision"]);
+  const unknown = Object.keys(patch).filter((key) => !allowed.has(key));
+  if (unknown.length) throw badRequest("automation_patch_fields", `Only title, description and explainer can be changed here (not ${unknown.join(", ")}).`);
+  const texts: TextPatch = {};
+  for (const field of ["title", "description", "explainer"] as const) {
+    if (patch[field] === undefined || patch[field] === null) continue;
+    if (typeof patch[field] !== "string") throw badRequest("automation_patch_type", `${field} must be text.`);
+    const value = text(patch[field]);
+    if (value.length > (field === "title" ? 300 : field === "explainer" ? 2000 : 4000)) throw badRequest("automation_patch_length", `${field} is too long.`);
+    texts[field] = value;
+  }
+  if (!Object.keys(texts).length) throw badRequest("automation_patch_empty", "Send a title, description or explainer.");
+  const { found } = await collect(auth.orgId, branchId || "default");
+  const item = resolve(found, ref);
+  if (patch.expected_revision === undefined || patch.expected_revision === null || !Number.isFinite(Number(patch.expected_revision))) {
+    throw badRequest("automation_revision_required", "Send the revision you read as expected_revision.");
+  }
+  if (Number(patch.expected_revision) !== item.entry.revision) {
+    throw conflict("automation_changed", "This automation changed since it was read. Reload it.", { revision: item.entry.revision });
+  }
+  await item.write(texts, auth);
+  return readAutomationDetail(auth.orgId, branchId, item.ref);
+}

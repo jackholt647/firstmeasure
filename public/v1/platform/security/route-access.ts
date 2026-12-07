@@ -33,7 +33,8 @@ export const COVERED_PREFIXES = [
   "/v1/internal",
   "/v1/communications",
   "/v1/public/firstmeasure",
-  "/v1/edit-mode"
+  "/v1/edit-mode",
+  "/v1/automations"
 ] as const;
 
 const tables = new Map<string, RouteAccess>();

@@ -28,6 +28,7 @@ import { automationCatalog } from "../../work/catalog.js";
 import { dryRunAutomations } from "../dry-run.js";
 import { updateScopeInstances } from "../instances.js";
 import { templateCategoryIds } from "../categories.js";
+import { automationsInstructions, automationsTools } from "../../automations/assistant.js";
 
 function parseJsonArgument(value: unknown, name: string): { value?: unknown; error?: string } {
   if (typeof value !== "string") return { value };
@@ -583,7 +584,7 @@ ${inventorySummary || "(none visible yet)"}
 - Understand the request, read whatever you need (templates, data, activity), make the edits with the tools, and verify saves succeed.
 - If the customer has not supplied enough business detail to make a safe automation decision, ask one focused plain-language question instead of guessing. A no-change clarification turn is a successful result.
 - Boards can be enabled, disabled, moved to trash, and restored with manage_scope_template. Trash is reversible; never describe it as permanent deletion.
-- When you add or change an automation, ALWAYS give it a clear customer-facing explainer (and keep internal machinery hidden by leaving explainers off or setting customer_visible false).
+- When you add or change an automation (a binding, trigger, timer, sequence or organization rule), ALWAYS give it a short "title" and a plain-English "description" for the business owner (when it runs, what it does, why), and a clear customer-facing explainer (keep internal machinery hidden by leaving explainers off or setting customer_visible false).
 - Test before you save: run dry_run_automations with your draft definition (or draft rules) and the events that should set it off, and check the right actions would run with the right inputs. Re-run after fixing anything. Never tell the customer an automation works unless a dry run showed it.
 - A saved template change applies to projects that start it from now on. Projects already on the board keep the previous version unless you push the change with apply_scope_instance_update. If the customer has not said whether existing projects/leads should change too, ask them in plain language; use preview_scope_instance_update to see who would be affected.
 - Validation errors from save_scope_template tell you exactly what to fix — iterate until the save succeeds. If you cannot succeed after a few attempts, call report_result with status "failed" (your saves will be reverted) and explain simply.
@@ -591,9 +592,12 @@ ${inventorySummary || "(none visible yet)"}
 - Answer questions about how their automations and apps behave using the manifest and live data — you can read everything.
 - NEVER invent phone numbers, email addresses, or any contact details. Look them up (read_data users.list / users.by_id include phone and email); if the needed detail is missing from the data, ASK the customer for it instead of guessing or using a placeholder.
 - When a request applies beyond this board (an organization automation rule), say so plainly in your reply ("this applies to every board, not just this one") — and give every org rule you write a clear customer-facing "explainer" field so it appears in their automations list.
-- Text messages send through the company's SMS service; if their texting setup may not be live yet, mention the message will start delivering once texting is active.${customInstructions ? `\n\n## Company instructions\n${customInstructions}` : ""}`;
+- Text messages send through the company's SMS service; if their texting setup may not be live yet, mention the message will start delivering once texting is active.
+
+${automationsInstructions}${customInstructions ? `\n\n## Company instructions\n${customInstructions}` : ""}`;
   },
-  tools: TOOLS,
+  // The inventory tools (automations_list, automations_get, automations_describe) are the shared assistant's own.
+  tools: [...TOOLS, ...automationsTools],
   // Failed runs revert every saved template to its pre-run version (or trash
   // templates the run created). Returns the reverted template ids.
   async revert(run) {

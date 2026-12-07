@@ -101,10 +101,14 @@ function normalizeRouting(value: unknown) {
     routing_mode: Object.prototype.hasOwnProperty.call(input, "routing_mode")
       ? (cleanText(input.routing_mode) === "formula" ? "formula" : "default")
       : (asArray(input.rules).length ? "formula" : "default"),
+    // The default as an automation (docs/architecture/automations-app.md): its title and plain-English description.
+    ...(cleanText(input.default_title) ? { default_title: cleanText(input.default_title) } : {}),
+    ...(cleanText(input.default_description) ? { default_description: cleanText(input.default_description) } : {}),
     rules: asArray(input.rules).map(asObject).map((rule, index) => ({
       id: cleanText(rule.id) || `intake_rule_${index + 1}`,
       enabled: rule.enabled !== false,
       title: cleanText(rule.title),
+      ...(cleanText(rule.description) ? { description: cleanText(rule.description) } : {}),
       // Dot-path equality conditions evaluated against the project document,
       // e.g. { "lead_source.template": "roofing_instant_estimate" } or { "source": ["canvassing", "call"] }.
       conditions: asObject(rule.conditions),

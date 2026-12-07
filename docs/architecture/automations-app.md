@@ -7,7 +7,8 @@ CRM's pipelines). It replaces the per-pipeline list in `crm/automations.js` and
 the board-scoped assistant screen in `settings/automations.js` as the place to
 see automations; their editors stay and open from it.
 
-Status: contract (2026-12-07). Built by the automations-app program; see the
+Status: server built (2026-12-07): `public/v1/automations/` (inventory, routes at `/v1/automations`, a
+covered prefix with its own access table, agent tools). Built by the automations-app program; see the
 branch `claude/automations-app-20261207`.
 
 ## What counts as an automation
@@ -26,6 +27,32 @@ reading every store that holds one, never by a list kept by hand:
 | `intake_routing` | intake routing rules and default | rule, and the default |
 | `flow_effect` | a flow outcome's `effects` | outcome (its effects are its actions) |
 | `connection` | a connection's automations | automation |
+
+How each is read and written (`public/v1/automations/inventory.ts`, one reader per source):
+
+- Scope entries come from every template in the branch that is not in the trash, disabled ones included
+  (`enabled` is then false). A CRM automation (a work item with `metadata.crm_automation`) is a
+  `scope_sequence` entry named by its work item's title; its "stop when the customer replies" trigger is
+  part of it, not a `scope_trigger`. A timer's actions are its work item's `onTimer` bindings.
+- `org_rule` covers every rule `readAutomationRules` returns. Rules generated from other settings are
+  written through those settings so a later save there keeps the words: `contact_rule_*` through
+  `crm_contact_rules` (`saveContactRules`), `crm_routing_*` through `crm_routing`'s new `texts` map
+  (keyed by the rule id without the prefix, applied by `routingRules`). `crm_new_lead_*` rules (the CRM
+  editor's new-lead automations) and everything else are written with `saveAutomationRules`. Describing a
+  platform default stores it as the organization's own rule, as any change to a default does.
+- `intake_routing`: each rule, and the default (whose words are `default_title` and
+  `default_description` on the routing module). A rule is `enabled` only while routing uses its rules.
+  Routing has no customer-facing words: an `explainer` is refused.
+- `flow_effect`: outcomes with effects of each flow's published version, and platform flow templates the
+  organization has not copied. Describing writes a new version from the newest one, published when the
+  newest was the published one (a pending draft stays a draft); a template is copied. An outcome's
+  explainer is its first effect's `explainer`.
+- `connection`: integration objects of kind `automation`; written with the integration store's `save`,
+  revision checked. Their `title` is required there.
+
+Not read, on purpose: the plan bindings `defaultInstantiationBindings` adds when a scope starts (computed,
+not stored; platform machinery), and a flow step's `action` blocks (they run when a person finishes the
+step they are on, as part of playing the flow).
 
 A source the inventory cannot read yet is a bug in the inventory, not a reason
 for an automation to be missing. Compiled machinery (`compiled_from: "sequence"`)
@@ -50,7 +77,11 @@ stores the generated English as one.
 ## The entry
 
 `GET /v1/automations/organizations/:orgId/inventory?branch_id=` returns
-`{ entries, counts, generated_at }`, readable with `manage_company_settings`.
+`{ ok, entries, counts, generated_at }` (and `errors: [{ source, message }]` when a source could not be
+read; the others are still listed), readable with `manage_company_settings`. Query filters: `group` (a
+group id or kind), `topic`, `missing` (`title`, `description` or `any`), `source`, `template_id`, `text`.
+`counts` is `{ total, by_source, by_group, by_topic, missing_title, missing_description, enabled }` over the
+filtered entries.
 An entry:
 
 ```json
@@ -67,7 +98,8 @@ An entry:
   "topic": "messages|tasks|pipeline|notifications|payments|documents|feedback|other",
   "origin": "platform_default|crm|automations_hub|setup|assistant|person|unknown",
   "enabled": true,
-  "edit": { "where": "crm_automation|project_scopes|contact_automations|lead_routing|flows|connections|rules", "template_id": "tpl_sales", "node_id": "appointment" }
+  "edit": { "where": "crm_automation|project_scopes|contact_automations|lead_routing|flows|connections|rules", "template_id": "tpl_sales", "node_id": "appointment" },
+  "revision": 7
 }
 ```
 
@@ -80,19 +112,32 @@ An entry:
   deterministically, from the catalog's action titles, the event labels and the
   condition contract. It is always present, so an entry with no title or
   description is still readable.
+- **`revision`** is the revision of the store the declaration lives in (template version, rules module,
+  contact or routing module, intake routing module, the flow's newest version, the connection object). A
+  PATCH sends it back as `expected_revision`.
+- **`source_key`** spellings: `scope:<template>:node:<node|plan>:binding:<hook>:<id>`,
+  `…:trigger:<id>`, `…:timer:<id>`, `…:node:<node>:sequence`, `scope:<template>:crm_automation:<id>` (a
+  CRM automation on every stage), `rule:<branch>:<rule id>`, `intake:<branch>:rule:<id>`,
+  `intake:<branch>:default`, `flow:<flow>:outcome:<outcome>`, `connection:<automation id>`. A scope key
+  in a branch other than `default` is `scope:<branch>:<template>…`. A binding or trigger without an id
+  uses its index.
 - **`group`** is where it lives (the categories the app lists by); **`topic`**
   is what it does, from its first action's catalog category.
 
-`GET .../inventory/:ref` adds `raw` (the declaration as stored), `catalog` (each
-action's catalog entry and input schema, and the trigger event's definition),
-`location` (template name and revision, rule module revision, flow version) and
-the handler file of each action, so the assistant can explain exactly what it
-does.
+`GET .../inventory/:ref` returns `{ ok, entry }`, the entry with `raw` (the declaration as stored; a
+sequence's also carries `compiled`, the timers and bindings it compiles to), `catalog` (`actions`: each
+action's `automation`, `title`, `category`, `internal`, `input_schema` and `handler_file`; `event`: the
+trigger event's definition) and `location` (template id, name and revision, node; rule id and module; flow
+id, version and newest version; connection ids). The ref is matched case-insensitively, and a shorter ref
+read before a collision lengthened it still resolves while it fits one entry (otherwise 409
+`automation_ref_ambiguous`).
 
-`PATCH .../inventory/:ref` with `{ title?, description?, explainer? }` and the
-revision it read writes those fields through the owning writer (scope template
-save, `saveAutomationRules`, a new flow version, the connection store); nothing
-else changes. A conflict is a 409 the caller reloads from.
+`PATCH .../inventory/:ref` with `{ title?, description?, explainer?, expected_revision }` returns
+`{ ok, entry }` (the detail as above). It writes those fields through the owning writer (scope template
+save, `saveAutomationRules`, `saveContactRules`, `saveRouting`, `saveIntakeRouting`, a new flow version,
+the connection store); nothing else changes, and code in a scope or a rule keeps running as whoever
+published it. An empty string clears a field. Any other field is a 400; a missing `expected_revision` is a
+400; a different one is a 409 `automation_changed` the caller reloads from. CSRF is required.
 
 ## Agent tools
 
@@ -100,7 +145,11 @@ The shared assistant and the Automations agent have:
 
 - `automations_list({ group?, topic?, missing?, text? })`: entries without `raw`.
 - `automations_get({ ref })`: one entry with `raw`, `catalog` and `location`.
-- `automations_describe({ ref, title?, description?, explainer? })`: the PATCH.
+- `automations_describe({ ref, title?, description?, explainer?, revision })`: the PATCH. It needs a
+  signed-in person (a run with no person is refused).
+
+All three need `manage_company_settings` (`public/v1/automations/assistant.ts`); both agents' instructions
+say to give every automation they create or change a title and a description, and that refs name entries.
 
 Changing what an automation does still goes through the existing tools (scope
 template edits, rule saves). The app sends the refs a person selected as
