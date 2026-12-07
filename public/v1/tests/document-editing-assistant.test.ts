@@ -230,7 +230,12 @@ test("side_by_side puts a photo beside its text in one row, the photo filling it
   const { call, ctx, service, store, id } = await organization();
   const read = await call("document_read", {});
   const intro = nodeWithText(read.pages, /tear.off/)!;
-  const placed = await call("document_layout", { changes: [{ op: "insert_photos", before: intro.id, media_ids: ["media_front"], fit: "contain" }] });
+  // A square picture stored as the project's media (a satellite map's shape), so its height can follow its width.
+  const sharp = (await import("sharp")).default;
+  const bytes = await sharp({ create: { width: 640, height: 640, channels: 3, background: "#3a5f3a" } }).jpeg().toBuffer();
+  const { storeMediaUpload } = await import("../platform/storage.js");
+  await storeMediaUpload(ctx.orgId, { id: "media_square", ownerType: "project", ownerId: "project_editing", slot: "photos", collection: "projects", scope: "projects", fileName: "map.jpg", contentType: "image/jpeg", bytes, metadata: { field: "photos" } } as any);
+  const placed = await call("document_layout", { changes: [{ op: "insert_photos", before: intro.id, media_ids: ["media_square"], fit: "contain" }] });
   assert.equal(placed.ok, true, JSON.stringify(placed));
   assert.match(placed.look, /document_view/, "the answer asks for a look at the pages");
   const photo = placed.new_ids[0];
@@ -242,6 +247,8 @@ test("side_by_side puts a photo beside its text in one row, the photo filling it
   assert.deepEqual(frame.children.map((child: Line) => child.id), [photo, intro.id], "photo then text, in one row");
   const [image, text] = frame.children as [Line, Line];
   assert.equal(image.props.fit, "cover", "the photo fills its column");
+  // The intro sits in a column beside the total: half of that column, less the gap, and square.
+  assert.ok(image.frame.h >= 80 && image.frame.h < 200, `a square photo as tall as its half of the intro's column, not the page (${image.frame.h})`);
   assert.equal(image.frame.grow, 1);
   assert.equal(text.frame.grow, 1);
   assert.equal(text.frame.h, "auto");
