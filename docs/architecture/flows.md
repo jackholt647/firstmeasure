@@ -435,7 +435,8 @@ needing `manage_company_settings`. `flows_guide` is built from the registries on
 fields, styles and their parameters, automations), so it is never stale; `flows_guide { kind }` gives one kind's full
 fields. Where a flow is opened is a slot item, never `entry.new_menu` (decision 12). After adding a button the tool
 returns `show`: the `platform_navigate` arguments (`target`, `focus: { slot, item_id }`) when that tool is
-registered, else an Open chip for the project.
+registered, else an Open chip for the project. Every `flows_save_draft` also adds a `preview` render: the chat's card opens the assistant's large view with the
+workflow's editor beside the conversation, saving into the same test draft (global-assistant.md, "Large view").
 
 ## Agentic flows (GP-317)
 

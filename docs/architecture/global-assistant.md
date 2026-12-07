@@ -636,6 +636,31 @@ Renderers may return `refresh({loadData,context,reference})` alongside their exi
 
 Picker widgets declare a selection contract. The assistant shows one with `platform_show_widget` and a `prompt`, and reads the answer from the displayed-instance snapshot (`selection`, `selection_confirmed`) through `platform_visible_widgets`. Confirming inside a widget in the assistant sends the next turn without touching the composer draft. A selection is untrusted UI context like the rest of the snapshot. See [platform widgets](platform-widgets.md#selection-widgets-that-answer-a-question).
 
+## Large view (December 7)
+
+The assistant docked beside an app or in a window's tab (an embedded agent such as the Ops tab's) is narrow. Its **large
+view** is a modal over the page (`fma-large`, in the drawer's own document, so a project window's agent opens over that
+window): the same conversation on the left and what the assistant built on the right. The conversation is the drawer
+itself, moved in and moved back (`moveTo` while it is open only changes where it goes back to), so a draft, a turn in
+progress and a voice call carry on, and the conversation goes on docked afterwards. The header has the things the
+conversation has shown (up to six, newest last), Dock and X; Dock, X and Escape all put it back where it was.
+
+- **What opens in it.** A `preview` render (`{ type: "preview", kind: "flow", flow_id, version, title, test }`), which
+  `flows_save_draft` adds to its reply once per flow, draws a card in the chat ("I have a preview. Do you want to view
+  it?"); a tap opens the large view on that workflow in the flow editor, saving with `test_draft: true` on the flows API
+  (`saveFlowInTestDraft` in `flows/authoring.ts`: an unpublished version that the person's test draft then points at, so
+  editing never publishes; an editor without the `testDraft` flag opens read-only). Any panel (a form's preview, a
+  chart) has an expand button inline; in the large view panels are chips that show it on the right. A reply that
+  builds or changes something while it is open shows that, unless the editor has unsaved changes.
+- **Reaching it again.** Cards further up the chat reopen it on what they show. The **Full Screen** pill (primary
+  colour, `data-fma-large-open`) is always there in the docked view: at the end of the tab's suggested questions, beside
+  More, when they show, otherwise in its own row above the composer. It opens on the newest thing shown, or an empty
+  right side. It is not drawn in the large view, the full workspace, a workflow surface or a host's own workspace.
+- **Layout.** By the dialog's own width (container query `fma-large`): under 760px what was built is on top and the
+  conversation under it.
+
+Run `tests/assistant-large-view-browser.test.mjs` and `tests/flows-test-mode.test.ts` for changes here.
+
 ## Suggested replies on every question (GP-553)
 
 Every agent's conversation with a person can offer answers to tap. The runtime (`agents/runtime.ts`) gives each thread turn with a signed-in person the shared `suggest_replies` tool and its rule (`agents/reply-options.ts`), whatever the agent's own tools, `platformTools` or `allowTool` say: when a reply asks the person to choose between a few answers, the agent calls it with 2 to 4 of them. It pushes the one `reply_options` render (GP-310) that agentic flows (`agentic_flow_reply_options`) and canned answers push with `replyOptions`, and the chat draws it as chips above the composer. Turns whose reply is posted as plain text (team channels, a personal agent's scheduled run) pass `suggestedReplies: false`. Run `tests/suggested-replies.test.ts` for changes here.

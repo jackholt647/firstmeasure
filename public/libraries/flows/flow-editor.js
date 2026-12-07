@@ -5,7 +5,7 @@
  * branch, "then") to the step or outcome it leads to, and the outcomes at the end. Clicking a step opens it in place,
  * where its blocks are edited. Read-only is the same map with nothing to edit.
  *
- *   FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, onSave, onChange })  → { save, destroy, definition, dirty }
+ *   FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, testDraft, onSave, onChange })  → { save, destroy, definition, dirty }
  *   FirstMateFlowEditor.open(flowId, { readOnly, definition, onSave, onClose })          → { close }
  *
  * Saving sends the whole definition (`PUT /v1/flows/organizations/:orgId/flows/:id` with `expected_version`, or `POST`
@@ -938,7 +938,8 @@
       busy = true; issues = []; banner = ''; conflict = false; render();
       let result = null;
       try {
-        const body = { definition: flow, ...(flowId ? { expected_version: version } : {}) };
+        // testDraft: a workflow in the person's test draft (the assistant's large view) saves unpublished, into that draft.
+        const body = { definition: flow, ...(flowId ? { expected_version: version } : {}), ...(options.testDraft ? { test_draft: true } : {}) };
         const response = flowId ? await api(`/flows/${encodeURIComponent(flowId)}`, { method: 'PUT', body }) : await api('/flows', { method: 'POST', body });
         result = response.flow;
         flowId = result.id; version = Number(result.latest_version || result.version || version + 1);
@@ -1019,5 +1020,6 @@
   }
 
   // `blankFlow` is what New flow starts from (the CRM's button, edit mode): a workflow comes in the default presentation.
-  root.FirstMateFlowEditor = { mount, open, edit, scriptFits, blankFlow: newFlow, library, ensureKit };
+  // testDraft: mount({ testDraft: true }) saves into the person's test draft (the assistant's large view checks this).
+  root.FirstMateFlowEditor = { mount, open, edit, scriptFits, blankFlow: newFlow, library, ensureKit, testDraft: true };
 })();
