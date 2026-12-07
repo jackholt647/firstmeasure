@@ -3703,7 +3703,10 @@
     "docs_new_report": "Measurement report",
     "docs_new_change_order": "Change order",
     "docs_new_completion_certificate": "Completion certificate",
-    "m_637fd6fb8fdc32": "Documents app (New)"
+    "m_637fd6fb8fdc32": "Documents app (New)",
+    "m_aa07e4f39d2709": "Document viewer agent (server)",
+    "m_1ce082e0c6f1b0": "Document editing tools (server)",
+    "m_adafdad61a7070": "Fit height"
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -6141,7 +6144,10 @@
       "message": "New sublist in {v14}",
       "format": "icu"
     },
-    "m_ef73c6750891ff": "New category column"
+    "m_ef73c6750891ff": "New category column",
+    "m_dfee3e11e94a69": "Photo required",
+    "m_9f6ebb0a8f255f": " Require photos",
+    "m_f9d81dd2ac03d5": "Could not add the photo"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -23138,7 +23144,10 @@
     "clock_out_reject_note_required": "Say why the stop time is not accepted.",
     "clock_out_time_required": "Set the time the shift ended.",
     "clock_out_in_future": "The shift cannot end in the future.",
-    "time_shift_overlaps": "These times overlap another shift of the same person."
+    "time_shift_overlaps": "These times overlap another shift of the same person.",
+    "shopping_list_photo_missing": "Take or choose a photo.",
+    "shopping_list_photo_type": "Take or choose a photo.",
+    "shopping_list_photo_too_large": "This photo is too large. Try again with a smaller one."
   },
   "notifications": {
     "document_greeting": {

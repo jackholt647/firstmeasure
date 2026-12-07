@@ -1,7 +1,7 @@
 {
   "files": 427,
   "namespaces": 135,
-  "messages": 20049,
+  "messages": 20060,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -371,8 +371,8 @@
       "file": "public/libraries/apps/documents/project.js",
       "namespace": "documents",
       "references": 310,
-      "candidates": 93,
-      "edits": 58
+      "candidates": 98,
+      "edits": 61
     },
     {
       "file": "public/libraries/apps/documents/studio.js",
@@ -504,8 +504,8 @@
       "file": "public/libraries/apps/materials/project.js",
       "namespace": "materials",
       "references": 167,
-      "candidates": 225,
-      "edits": 165
+      "candidates": 228,
+      "edits": 168
     },
     {
       "file": "public/libraries/apps/materials/rail-media.js",
