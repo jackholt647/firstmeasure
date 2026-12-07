@@ -411,6 +411,11 @@
     .pb-switch-row{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 14px;background:#fff;cursor:pointer}
     .pb-switch-row+.pb-switch-row{border-top:1px solid #eaecf0}
     .pb-switch-row:hover{background:#fcfcfd}
+    .pb-switch-row.is-soon{cursor:default}
+    .pb-switch-row.is-soon:hover{background:#fff}
+    .pb-switch-row.is-soon .pb-switch-icon,.pb-switch-row.is-soon .pb-waste-pill{opacity:.5}
+    .pb-switch-copy strong{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .pb-soon-badge{padding:2px 7px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:10px;font-weight:600;letter-spacing:.02em}
     .pb-switch-row input{position:absolute;opacity:0;pointer-events:none}
     .pb-switch-row input:checked+.pb-waste-pill{background:var(--primary,#d93025)}
     .pb-switch-row input:checked+.pb-waste-pill::after{transform:translateX(16px)}
@@ -538,7 +543,8 @@
       color_variants: flag(raw, 'color_variants', defaults.color_variants),
       price_variants: flag(raw, 'price_variants', defaults.price_variants),
       custom_variants: flag(raw, 'custom_variants', defaults.custom_variants),
-      global_catalog: flag(raw, 'global_catalog', defaults.global_catalog),
+      // The FirstMate global catalog is not available yet ("Coming soon"): always off, whatever is stored.
+      global_catalog: false,
     };
   }
 
@@ -604,6 +610,11 @@
   }
 
   async function savePricebookSettings(patch){
+    if (patch && 'global_catalog' in patch) {
+      const { global_catalog: ignored, ...rest } = patch;
+      patch = rest;
+      if (!Object.keys(patch).length) return;
+    }
     const next = normalizePricebookSettings({
       ...pricebookSettings,
       ...patch,
@@ -2923,7 +2934,7 @@
         { path: ['color_variants'], icon: 'fa-palette', title: ['pb_setting_color_variants','Color variants'], body: ['pb_setting_color_variants_body','Offer an item in several colors.'] },
         { path: ['price_variants'], icon: 'fa-clock', title: ['pb_setting_price_variants','Price behaviors'], body: ['pb_setting_price_variants_body','Decide how long a quoted price holds, or let it follow cost.'] },
         { path: ['custom_variants'], icon: 'fa-layer-group', title: ['pb_setting_custom_variants','Custom variants'], body: ['pb_setting_custom_variants_body','Add your own options, such as size or thickness, each with its own price.'] },
-        { path: ['global_catalog'], icon: 'fa-globe', title: ['pb_setting_global_catalog','FirstMate global catalog'], body: ['pb_setting_global_catalog_body','Link items to the FirstMate market catalog and follow its updates.'] },
+        { path: ['global_catalog'], icon: 'fa-globe', title: ['pb_setting_global_catalog','FirstMate global catalog'], body: ['pb_setting_global_catalog_soon_body','Not available yet. Linking items to the FirstMate market catalog is on the way.'], comingSoon: true },
       ],
     },
   ];
@@ -2945,10 +2956,10 @@
             <div class="pb-section-head"><i class="fas ${section.icon}"></i><div><h3>${T(section.title)}</h3><p>${T(section.note)}</p></div></div>
             <div class="pb-switch-list">
               ${section.toggles.map((toggle) => `
-                <label class="pb-switch-row">
+                <label class="pb-switch-row${toggle.comingSoon ? ' is-soon' : ''}"${toggle.comingSoon ? ' aria-disabled="true"' : ''}>
                   <span class="pb-switch-icon"><i class="fas ${toggle.icon}"></i></span>
-                  <span class="pb-switch-copy"><strong>${T(toggle.title)}</strong><small>${T(toggle.body)}</small></span>
-                  <input type="checkbox" data-pb-setting="${toggle.path.join('.')}"${settingValue(toggle.path) ? ' checked' : ''}>
+                  <span class="pb-switch-copy"><strong>${T(toggle.title)}${toggle.comingSoon ? `<span class="pb-soon-badge">${T(['pb_setting_coming_soon','Coming soon'])}</span>` : ''}</strong><small>${T(toggle.body)}</small></span>
+                  <input type="checkbox"${toggle.comingSoon ? ' disabled' : ` data-pb-setting="${toggle.path.join('.')}"`}${!toggle.comingSoon && settingValue(toggle.path) ? ' checked' : ''}>
                   <span class="pb-waste-pill"></span>
                 </label>`).join('')}
             </div>
