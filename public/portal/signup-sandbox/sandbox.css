@@ -77,7 +77,7 @@ button { font-family: inherit; }
 .sbx-btn.sbx-btn-primary {
     background: var(--primary);
     border-color: var(--primary);
-    color: #fff;
+    color: var(--on-primary,#fff);
 }
 
 .sbx-btn.sbx-btn-primary:hover { filter: brightness(0.94); }
