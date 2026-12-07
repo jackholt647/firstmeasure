@@ -588,7 +588,7 @@
       portalTabId: 'payroll',
       settingsTabId: 'payroll',
       order: 55,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-payroll-tabs'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-payroll-claims-slot'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       // docs/architecture/timesheets.md: Payroll's Timesheets view as an app of its own (payroll/app.js registers both).
@@ -600,7 +600,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'timesheets',
       order: 54,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-payroll-tabs'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-payroll-claims-slot'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       id: 'portal.chat',
