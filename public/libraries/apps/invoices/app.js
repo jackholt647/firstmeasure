@@ -115,7 +115,7 @@
       .inv-modal .inv-setup{margin:0}
       .inv-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:7px 13px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font-size:12px;font-weight:900;cursor:pointer}
       .inv-btn:disabled{opacity:.55;cursor:default}
-      .inv-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+      .inv-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .inv-btn.subtle{border-color:transparent;background:transparent}
       .inv-cards{flex:0 0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;padding:14px 22px 0}
       .inv-card{border:1px solid #e4e7ec;border-radius:13px;background:#fff;padding:13px 15px}
