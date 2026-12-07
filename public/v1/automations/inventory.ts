@@ -8,6 +8,7 @@
 // rules (with contact automations, lead routing, new-lead automations and platform defaults); intake routing; flow
 // outcome effects; connection automations. A new place that stores automations must be read here.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { badRequest, conflict, notFound, PlatformError } from "../platform/errors.js";
 import { readBranchModule, type JsonObject } from "../platform/storage.js";
@@ -177,18 +178,114 @@ function durationWords(minutes: number) {
   return `${minutes} minutes`;
 }
 
-/** The words a person would use for a condition field: `project.lead_source.kind` → "lead source kind". */
-const FIELD_WORDS: Record<string, string> = {
-  "lead_source.kind": "where the lead came from", "project.lead_source.kind": "where the lead came from", "project.tags": "the tags", "tags": "the tags",
-  "project.contacts.0.phone": "the customer's phone", "project.contacts.0.email": "the customer's email", "contact.phone": "the contact's phone", "contact.email": "the contact's email",
-  "payload.payment_kind": "the kind of payment", "payload.tag": "the tag", "payload.changed_fields": "the changed fields", "lead_source.received_local.hour": "the hour it arrives",
-  "lead_source.received_local.weekday": "the day it arrives"
-};
-const fieldWords = (field: string) => FIELD_WORDS[field] || `the ${text(field).replace(/^payload\./, "").replace(/^project\./, "project ").replace(/\.\d+\./g, " ").replace(/[._]+/g, " ").trim()}`;
+// ── Names: ids people never typed, said by what they are called ──
+
+/** Ids the organization has names for (scope templates, document templates, flows), for the readers below. */
+type Names = Map<string, string>;
+const namesStore = new AsyncLocalStorage<Names>();
+const nameOf = (id: string) => namesStore.getStore()?.get(id) || "";
+/** Runs `read` with the organization's names available to the words functions. */
+export function withAutomationNames<T>(names: Names, read: () => T): T {
+  return namesStore.run(names, read);
+}
+
+// ── Template values and field paths in words ──
+
+/** How a path's owner reads: `event.payload.notice` → "the notice", `project.contacts.0` → "the customer". */
+const OWNER_WORDS: Record<string, string> = { contacts: "the customer", contact: "the contact", project: "the project", proposal: "the proposal", payment: "the payment",
+  lead_source: "the lead source", scope: "the scope", user: "the person", run: "the flow run", answers: "the answers", event: "the event" };
+/** Path segments that are plumbing, not meaning. */
+const PLUMBING = new Set(["event", "payload", "data", "input", "inputs", "value", "values"]);
+const FIELD_NAME_WORDS: Record<string, string> = { id: "", first_name: "first name", last_name: "last name", phone: "phone number", email: "email address",
+  amount_cents: "amount", total_cents: "total", target_role_ids: "roles to tell", source_kind: "source", kind: "kind", title: "title", body: "message" };
+const fieldName = (segment: string) => segment in FIELD_NAME_WORDS ? FIELD_NAME_WORDS[segment]! : segment.replace(/_ids?$/, (match) => match === "_ids" ? "s" : "").replace(/_cents$/, "").replace(/_/g, " ");
+const possessive = (owner: string) => owner.endsWith("s") ? `${owner}'` : `${owner}'s`;
+
+/** A dot path in words: `event.payload.notice.title` → "the notice's title", `project.contacts.0.first_name` → "the customer's first name". */
+export function pathWords(path: string) {
+  const segments = text(path).split(".").map(text).filter((segment) => segment && !/^\d+$/.test(segment));
+  const meaning = segments.filter((segment, index) => !(PLUMBING.has(segment) && index < segments.length - 1));
+  if (!meaning.length) return "it";
+  const field = meaning[meaning.length - 1]!;
+  const ownerKey = meaning.length > 1 ? meaning[meaning.length - 2]! : "";
+  const owner = ownerKey ? OWNER_WORDS[ownerKey] || `the ${ownerKey.replace(/_/g, " ")}` : "";
+  const name = fieldName(field);
+  if (!name) return owner || `the ${field.replace(/_/g, " ")}`;
+  return owner ? `${possessive(owner)} ${name}` : `the ${name}`;
+}
+
+const TEMPLATE = /\{\{\s*([^{}]+?)\s*\}\}/g;
+const isPureTemplate = (value: string) => /^\{\{\s*[^{}]+?\s*\}\}$/.test(value);
+/** Text with its {{placeholders}} said in words: “Hi [the contact's first name]”. */
+const fillWords = (value: string) => value.replace(TEMPLATE, (_match, path: string) => `[${pathWords(path)}]`);
+/**
+ * A value as the words shown after an action: a value that is only a placeholder is said ("with the notice's title"),
+ * text is quoted with its placeholders said, a known id is its name.
+ */
+function shown(value: unknown, joiner = " ") {
+  const raw = text(value);
+  if (!raw) return "";
+  if (isPureTemplate(raw)) return ` with ${pathWords(raw.replace(/[{}]/g, ""))}`;
+  const named = nameOf(raw);
+  if (named) return `${joiner}“${clip(named)}”`;
+  return `${joiner}“${clip(fillWords(raw))}”`;
+}
+
+// ── Conditions in words ──
+
 const OPERATOR_WORDS = new Map(CONDITION_OPERATORS.map((operator) => [operator.id, operator.label]));
-const valueWords = (value: unknown) => Array.isArray(value) ? value.map((item) => text(item).replace(/_/g, " ")).join(" or ") : text(value) === "" ? "empty" : text(value).replace(/_/g, " ");
 /** Fields the engine adds for its own scoping; not something a person set. */
 const IMPLICIT_FIELDS = new Set(["payload.rule_id", "payload.timer_id"]);
+const EVENT_KIND_WORDS: Record<string, string> = { project_work: "a work visit", sales_appointment: "a sales appointment", material_delivery: "a material delivery", inspection: "an inspection" };
+const valueWords = (value: unknown): string => {
+  if (Array.isArray(value)) return value.map(valueWords).join(" or ");
+  const raw = text(value);
+  if (raw === "") return "empty";
+  if (isPureTemplate(raw)) return pathWords(raw.replace(/[{}]/g, ""));
+  const named = nameOf(raw);
+  return named ? `“${named}”` : raw.replace(/_/g, " ");
+};
+
+type Clause = { field: string; operator: string; value: unknown };
+/** "a website form", "an inspection": an id as a kind of thing. */
+const aKind = (value: unknown) => { const words = text(value).replace(/_/g, " "); return words ? `${/^[aeiou]/i.test(words) ? "an" : "a"} ${words}` : "empty"; };
+const kinds = (value: unknown, say: (kind: string) => string = aKind) => [value].flat().map((kind) => say(text(kind))).join(" or ");
+const PAYMENT_KIND_WORDS: Record<string, string> = { deposit: "a deposit", final: "the final payment", progress: "a progress payment" };
+/**
+ * Conditions people meet often, as a person would say them. A phrase returns "" to say nothing (a condition that is
+ * only plumbing). Anything not listed is said from its path, operator and value.
+ */
+const PHRASES: Array<{ field: string | RegExp; say: (clause: Clause) => string | null }> = [
+  { field: "payload.notice.notify", say: ({ operator, value }) => operator === "not_equals" && text(value) === "false" ? "the lead source has not turned its notices off" : null },
+  { field: "payload.notice.target_role_ids", say: ({ operator }) => operator === "is_missing" ? "the lead source names no roles of its own to tell" : operator === "is_present" ? "the lead source names roles of its own to tell" : null },
+  { field: "payload.event_kind", say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `it is ${kinds(value, (kind) => EVENT_KIND_WORDS[kind] || aKind(kind))}` : null },
+  { field: "payload.parent_event_id", say: ({ operator }) => operator === "is_missing" ? "it is not part of another visit" : operator === "is_present" ? "it is part of another visit" : null },
+  { field: /^payload\.(document_)?template_id$/, say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `the document is ${valueWords(value)}` : null },
+  { field: "payload.payment_kind", say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `the payment is ${kinds(value, (kind) => PAYMENT_KIND_WORDS[kind] || aKind(kind))}` : null },
+  { field: /^payload\.event_type(_default)?_id$/, say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `it is ${kinds(value, (kind) => nameOf(kind) ? `“${nameOf(kind)}”` : aKind(kind))}` : null },
+  { field: "payload.document_source", say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `it is ${kinds(value, (kind) => aKind(kind.replace(/s$/, "")))}` : null },
+  { field: "payload.tag", say: ({ operator, value }) => operator === "equals" ? `the tag is ${valueWords(value)}` : null },
+  { field: "payload.changed_fields", say: ({ operator, value }) => operator === "contains" ? `${pathWords(text(value))} changed` : null },
+  { field: /^(project\.)?lead_source\.kind$/, say: ({ operator, value }) => ["equals", "in"].includes(operator) ? `the lead came from ${kinds(value)}` : null },
+  { field: /(^|\.)contacts\.0\.(phone|email)$|^contact\.(phone|email)$/, say: ({ field, operator }) => operator === "is_present" ? `${pathWords(field)} is known` : operator === "is_missing" ? `${pathWords(field)} is not known` : null },
+  { field: "lead_source.received_local.hour", say: ({ operator, value }) => `it arrives ${operator === "less_than" ? "before" : operator === "greater_or_equal" ? "from" : "at"} ${text(value)}:00` },
+  { field: "lead_source.received_local.weekday", say: ({ value }) => `it arrives on ${valueWords(value)}` }
+];
+const BOOLEAN_WORDS: Record<string, Record<string, string>> = { equals: { true: "is on", false: "is off" }, not_equals: { true: "is not on", false: "is not off" } };
+
+function clauseWords(clause: Clause) {
+  if (!clause.field || IMPLICIT_FIELDS.has(clause.field)) return "";
+  for (const phrase of PHRASES) {
+    if (typeof phrase.field === "string" ? phrase.field !== clause.field : !phrase.field.test(clause.field)) continue;
+    const said = phrase.say(clause);
+    if (said !== null) return said;
+  }
+  const subject = pathWords(clause.field);
+  const bool = BOOLEAN_WORDS[clause.operator]?.[text(clause.value)];
+  if (bool) return `${subject} ${bool}`;
+  const label = OPERATOR_WORDS.get(clause.operator) || clause.operator.replace(/_/g, " ");
+  return ["is_present", "is_missing"].includes(clause.operator) ? `${subject} ${label}` : `${subject} ${label} ${valueWords(clause.value)}`;
+}
 
 /** Conditions in words, from the one condition contract (work/conditions.ts): both spellings, nested any/all. */
 export function conditionWords(conditions: unknown): string {
@@ -197,19 +294,15 @@ export function conditionWords(conditions: unknown): string {
     const join = text(group.match).toLowerCase() === "any" ? " or " : " and ";
     const parts = [...array(group.rules), ...array(group.conditions)].map((rule) => {
       if (isConditionGroup(rule)) { const inner = conditionWords(rule); return inner ? `(${inner})` : ""; }
-      const field = text(rule.field || rule.path);
-      if (!field || IMPLICIT_FIELDS.has(field)) return "";
-      const operator = text(rule.operator) || "equals";
-      const label = OPERATOR_WORDS.get(operator) || operator.replace(/_/g, " ");
-      return ["is_present", "is_missing"].includes(operator) ? `${fieldWords(field)} ${label}` : `${fieldWords(field)} ${label} ${valueWords(rule.value)}`;
+      return clauseWords({ field: text(rule.field || rule.path), operator: text(rule.operator) || "equals", value: rule.value });
     }).filter(Boolean);
     return parts.join(join);
   }
   const map = object(conditions);
-  return Object.entries(map).filter(([field]) => !IMPLICIT_FIELDS.has(field)).map(([field, value]) => {
+  return Object.entries(map).map(([field, value]) => {
     if (value && typeof value === "object" && !Array.isArray(value)) return conditionWords(value);
-    if (value === "") return `${fieldWords(field)} is empty`;
-    return `${fieldWords(field)} is ${Array.isArray(value) ? "any of " : ""}${valueWords(value)}`;
+    if (value === "") return clauseWords({ field, operator: "is_missing", value: "" });
+    return clauseWords({ field, operator: Array.isArray(value) ? "in" : "equals", value });
   }).filter(Boolean).join(" and ");
 }
 
@@ -218,7 +311,7 @@ const recipient = (to: unknown) => {
   if (!value) return "the customer";
   if (/contact\.(phone|email)/.test(value)) return "the contact";
   if (/contacts\.0\.(phone|email)/.test(value)) return "the customer";
-  if (/^\{\{/.test(value)) return value.replace(/[{}]/g, "").replace(/[._]+/g, " ");
+  if (isPureTemplate(value)) return pathWords(value.replace(/[{}]/g, "")).replace(/'s (phone number|email address)$/, "");
   return value;
 };
 
@@ -226,17 +319,19 @@ const recipient = (to: unknown) => {
 export function actionWords(automation: string, inputValue: unknown) {
   const input = object(inputValue);
   const title = actionCatalogEntry(automation)?.title || eventLabel(automation);
-  const tail = (value: unknown) => quote(value) ? ` ${quote(value)}` : "";
   switch (automation) {
-    case "communications.sendSms.v1": return `Text ${recipient(input.to)}${tail(input.text)}`;
-    case "communications.sendEmail.v1": return `Email ${recipient(input.to)}${tail(input.subject)}`;
-    case "notification.create.v1": return `Notify the team${tail(input.title)}`;
-    case "work.createTodo.v1": return `Create the to-do${tail(input.title)}`;
-    case "crm.callLists.add.v1": case "lists.add.v1": return `Add to the list${tail(object(input.list).title || object(input.list).key)}`;
-    case "lists.remove.v1": return text(input.list_key) ? `Remove from the list ${quote(input.list_key)}` : "Remove from every list";
-    case "scopes.activateTemplate.v1": return `Start the scope ${quote(input.template_id)}`;
-    case "documents.issue.v1": return `Issue ${text(input.title) ? quote(input.title) : text(input.document_type) ? `a ${text(input.document_type).replace(/_/g, " ")}` : "a document"}`;
-    case "project.patch.v1": { const fields = Object.keys(object(input.values)); return fields.length ? `Set ${fields.map((field) => field.replace(/[._]+/g, " ")).join(", ")}` : title; }
+    case "communications.sendSms.v1": return `Text ${recipient(input.to)}${shown(input.text)}`;
+    case "communications.sendEmail.v1": return `Email ${recipient(input.to)}${shown(input.subject)}`;
+    case "notification.create.v1": return `Notify the team${shown(input.title)}`;
+    case "work.createTodo.v1": return `Create the to-do${shown(input.title)}`;
+    case "crm.callLists.add.v1": case "lists.add.v1": return `Add to the list${shown(object(input.list).title || object(input.list).key)}`;
+    case "lists.remove.v1": return text(input.list_key) ? `Remove from the list${shown(input.list_key)}` : "Remove from every list";
+    case "scopes.activateTemplate.v1": return `Start the scope${shown(input.template_id)}`;
+    case "documents.issue.v1": {
+      const named = nameOf(text(input.template_id));
+      return `Issue ${text(input.title) ? shown(input.title, "").trim() : named ? `“${clip(named)}”` : text(input.document_type) ? `a ${text(input.document_type).replace(/_/g, " ")}` : "a document"}`;
+    }
+    case "project.patch.v1": { const fields = Object.keys(object(input.values)); return fields.length ? `Set ${fields.map((field) => pathWords(field).replace(/^the /, "")).join(", ")}` : title; }
     case "scope.code.run.v1": return `Run custom code${text(input.id) ? ` (${text(input.id).replace(/_/g, " ")})` : ""}`;
     default: return title;
   }
@@ -244,7 +339,7 @@ export function actionWords(automation: string, inputValue: unknown) {
 
 function summaryOf(when: string, then: string[], onlyIf: string) {
   const actions = then.length ? then.map(lowerFirst).join(", then ") : "nothing yet";
-  return `${when}${onlyIf ? `, if ${onlyIf}` : ""}: ${actions}.`;
+  return `${when}${onlyIf ? `, if ${onlyIf}` : ""}: ${actions}${/[.!?]”?$/.test(actions) ? "" : "."}`;
 }
 function words(when: string, then: string[], conditions: unknown): AutomationWords {
   const only_if = conditionWords(conditions);
@@ -760,25 +855,39 @@ async function readConnectionEntries(orgId: string): Promise<Found[]> {
 // ── The inventory ───────────────────────────────────────────────────────────
 
 /** Every automation found for an organization and branch, refs assigned. Unreadable sources are reported, not fatal. */
+/** What the organization calls the ids automations name: its scope templates, document templates and flows. */
+async function readNames(orgId: string, branchId: string): Promise<Names> {
+  const names: Names = new Map();
+  const add = (id: unknown, name: unknown) => { if (text(id) && text(name) && !names.has(text(id))) names.set(text(id), text(name)); };
+  try { const { listScopeTemplates } = await import("../scopes/storage.js"); for (const t of await listScopeTemplates(orgId, branchId, { include_disabled: true })) add(t.id, t.name); } catch { /* names only */ }
+  try { const { listDocumentTemplates } = await import("../documents/storage.js"); for (const t of await listDocumentTemplates(orgId)) add(t.id, t.name || t.title); } catch { /* names only */ }
+  try {
+    const { libraryEntries } = await import("../config-library/library.js");
+    for (const entry of libraryEntries<JsonObject>("document_template")) add(entry.id, entry.data.name || entry.data.title);
+  } catch { /* names only */ }
+  try { const { listHeads, readVersion } = await import("../flows/storage.js"); for (const head of await listHeads(orgId)) add(head.id, (await readVersion(orgId, head.id, head.latest_version))?.name); } catch { /* names only */ }
+  return names;
+}
+
 async function collect(orgId: string, branchId: string) {
+  const names = await readNames(orgId, branchId);
+  return withAutomationNames(names, () => collectNamed(orgId, branchId, names));
+}
+
+async function collectNamed(orgId: string, branchId: string, names: Names) {
   const errors: Array<{ source: string; message: string }> = [];
   const guard = async (source: string, read: () => Promise<Found[]>) => {
     try { return await read(); }
     catch (error) { errors.push({ source, message: String((error as Error)?.message || error) }); return [] as Found[]; }
   };
   const scope = await guard("scope", () => readScopeEntries(orgId, branchId));
-  const templateNames = new Map<string, string>();
-  for (const found of scope) templateNames.set(text(found.location.template_id), text(found.location.template_name));
+  const templateNames = names;
   const rules = await guard("org_rule", async () => {
     const { rules: list, revision } = await readAutomationRules(orgId, branchId);
     const { CONTACT_RULES_MODULE } = await import("../crm/contact-rules.js");
     const { ROUTING_MODULE } = await import("../crm/routing.js");
     return readRuleEntries(orgId, branchId, list, revision, await moduleRevision(orgId, CONTACT_RULES_MODULE), await moduleRevision(orgId, ROUTING_MODULE));
   });
-  if (!templateNames.size) {
-    // Names for routing destinations even when no template has automations.
-    try { const { listScopeTemplates } = await import("../scopes/storage.js"); for (const t of await listScopeTemplates(orgId, branchId, { include_disabled: true })) templateNames.set(text(t.id), text(t.name)); } catch { /* names only */ }
-  }
   const intake = await guard("intake_routing", () => readIntakeEntries(orgId, branchId, templateNames));
   const flows = await guard("flow_effect", () => readFlowEntries(orgId));
   const connections = await guard("connection", () => readConnectionEntries(orgId));

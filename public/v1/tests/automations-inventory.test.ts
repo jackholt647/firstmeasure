@@ -98,7 +98,12 @@ function pipeline() {
                 sequence: { steps: [{ id: "c1", wait: { hours: 4 }, actions: [{ id: "t1", automation: "work.createTodo.v1", input: { title: "Call the customer" } }] }] } }
             ]
           },
-          { id: "quote", title: "Quote", terminology_key: "work.stage", children: [followUp("quote")] }
+          { id: "quote", title: "Quote", terminology_key: "work.stage", children: [followUp("quote")],
+            // The shapes real templates use: a signed document by template, a visit by kind, a message with placeholders.
+            external_triggers: [{ id: "estimate_signed", event: "document.signed", transition: "completed", conditions: { "payload.template_id": "tpl_kitchen_estimate" } }],
+            automation_bindings: { "project.event_scheduled": [{ id: "visit_todo", automation: "work.createTodo.v1", input: { title: "Call {{project.contacts.0.first_name}} before you arrive" },
+              conditions: { match: "all", rules: [{ field: "payload.event_kind", operator: "equals", value: "project_work" }, { field: "payload.parent_event_id", operator: "is_missing" }] } }],
+              onReady: [{ id: "relay", automation: "notification.create.v1", input: { title: "{{event.payload.notice.title}}" }, conditions: { match: "all", rules: [{ field: "payload.notice.notify", operator: "not_equals", value: "false" }, { field: "payload.notice.target_role_ids", operator: "is_missing" }] } }] } }
         ]
       }]
     }
@@ -181,7 +186,27 @@ test("the inventory finds every source, assigns stable unique refs, words every 
   assert.equal(monday.words.when, "Every Monday at 08:00");
   assert.equal(monday.group.kind, "organization");
   const deposit = find("rule:default:deposit_thanks");
-  assert.equal(deposit.words.only_if, "the kind of payment is deposit");
+  assert.equal(deposit.words.only_if, "the payment is a deposit");
+
+  // Words never show machinery: placeholders are said, ids are names, conditions are sentences.
+  const signed = find(key("node:quote:trigger:estimate_signed"));
+  assert.equal(signed.words.only_if, "the document is “Kitchen Remodel Estimate”", "a document template by its name");
+  const said = (pattern: RegExp) => entries.find((entry) => pattern.test(entry.words.summary))?.words.summary || "";
+  assert.match(said(/if the payment is the final/), /if the payment is the final payment: /, "payment kinds read as words");
+  assert.match(said(/Hi! We got your request/), /request\.”$/, "no full stop after one that ends the quote");
+  const visit = find(key("node:quote:binding:project.event_scheduled:visit_todo"));
+  assert.equal(visit.words.only_if, "it is a work visit and it is not part of another visit");
+  assert.equal(visit.words.then[0], "Create the to-do “Call [the customer's first name] before you arrive”");
+  const relay = find(key("node:quote:binding:onReady:relay"));
+  assert.equal(relay.words.then[0], "Notify the team with the notice's title");
+  assert.equal(relay.words.only_if, "the lead source has not turned its notices off and the lead source names no roles of its own to tell");
+  const notifyDefault = find("rule:default:platform_notify_new_lead");
+  if (notifyDefault) assert.equal(notifyDefault.words.then[0], "Notify the team with the notice's title");
+  if (process.env.SHOW_WORDS) for (const entry of entries) if (entry.words.only_if || /\[|“/.test(entry.words.then.join(" "))) console.log("WORDS", entry.words.summary);
+  for (const entry of entries) {
+    const said = [entry.words.when, ...entry.words.then, entry.words.only_if, entry.words.summary].join(" ");
+    assert.ok(!/\{\{|\}\}|payload\.|event\.payload|_ids?/.test(said), `${entry.source_key} says machinery: ${said}`);
+  }
   assert.equal(find("rule:default:contact_rule_birthday").group.kind, "contacts");
   assert.equal(find("rule:default:contact_rule_birthday").edit.where, "contact_automations");
   assert.equal(find("rule:default:crm_routing_assign").edit.where, "lead_routing");
