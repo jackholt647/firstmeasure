@@ -40,6 +40,7 @@ import { projectOverviewLayoutKind } from "./project_overview_layout.js";
 import { crewJobLayoutKind } from "./crew_job_layout.js";
 import { visitWorkflowKind } from "./visit_workflow.js";
 import { aiModelPriceKind } from "./ai_model_price.js";
+import { leadSourceKind } from "./lead_source.js";
 
 /**
  * Every config library kind, registered once. One import and one call per kind file; a kind's file belongs to the
@@ -90,4 +91,5 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(crewJobLayoutKind);
   registerLibraryKind(visitWorkflowKind);
   registerLibraryKind(aiModelPriceKind);
+  registerLibraryKind(leadSourceKind);
 }

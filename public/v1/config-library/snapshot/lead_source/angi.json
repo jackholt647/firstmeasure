@@ -1,0 +1,28 @@
+{
+  "kind": "lead_source",
+  "id": "angi",
+  "revision": 1,
+  "sha256": "7f06e6c631bc95ddf556b2faf84ccb4534c99d310da80ae02eaddcfb69f74bbe",
+  "title": "Angi",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Angi",
+    "description": "Angi and HomeAdvisor leads, set up with the assistant over Angi's lead delivery.",
+    "icon": "fa-solid fa-house-chimney",
+    "color": "#ff5a5f",
+    "order": 30,
+    "setup": "connection",
+    "requires": [
+      "platform.connections"
+    ],
+    "connection": {
+      "protocol": "any",
+      "match": [
+        "angi",
+        "homeadvisor"
+      ],
+      "prompt": "Help me connect Angi (HomeAdvisor) leads. Find how Angi delivers leads to a contractor's own system, set up the webhook or API connection and a lead mapping, preview a redacted sample, and tell me what to set up on Angi's side before intake is on."
+    }
+  }
+}

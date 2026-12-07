@@ -1,0 +1,27 @@
+{
+  "kind": "lead_source",
+  "id": "thumbtack",
+  "revision": 1,
+  "sha256": "b6a3aa83d3ae4f8c26839f46a65cd99eb6a6f1133e70825c5bd110d28b795e1a",
+  "title": "Thumbtack",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Thumbtack",
+    "description": "Thumbtack requests and messages as leads, set up with the assistant over Thumbtack's partner API.",
+    "icon": "fa-solid fa-thumbtack",
+    "color": "#009fd9",
+    "order": 40,
+    "setup": "connection",
+    "requires": [
+      "platform.connections"
+    ],
+    "connection": {
+      "protocol": "any",
+      "match": [
+        "thumbtack"
+      ],
+      "prompt": "Help me connect Thumbtack leads. Find how Thumbtack delivers leads (its partner API or webhooks), set up the connection and a lead mapping, preview a redacted sample, and tell me what to set up on Thumbtack's side before intake is on."
+    }
+  }
+}

@@ -123,6 +123,12 @@ export async function connectAccount(ctx: PlatformAuthContext, raw: unknown) {
   if (input.mode === "sample" && !samplesAllowed()) throw forbidden("google_lsa_samples", "Sample Google LSA accounts are for development hosts.");
   const config = await googleLsaConfig();
   if (input.mode === "google" && !config.oauthConfigured) throw conflict("google_lsa_unconfigured", "Google sign-in for Local Services Ads is not configured on this server yet.");
+  // One sample account per branch: trying again (a second click while the first import runs) is the same account,
+  // never a second one that imports the same sample leads as new projects (GP-585).
+  if (input.mode === "sample") {
+    const existing = (await list(ctx.orgId, GOOGLE_LSA_KIND)).find(a => a.mode === "sample" && a.status !== "disconnected" && text(a.branchId) === input.branchId);
+    if (existing) return { account: publicAccount(existing) };
+  }
   const key = newId("lsa"), time = now();
   const base = {
     name: input.name || (input.mode === "sample" ? "Google LSA (sample data)" : "Google Local Services Ads"), mode: input.mode, owner: ctx.userId, branchId: input.branchId,

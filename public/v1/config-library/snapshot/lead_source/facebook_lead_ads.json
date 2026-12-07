@@ -1,0 +1,29 @@
+{
+  "kind": "lead_source",
+  "id": "facebook_lead_ads",
+  "revision": 1,
+  "sha256": "44983e1d1392c8d927bbdb07edc705e430739b298ad7720e41cd32d53d9c151d",
+  "title": "Facebook Lead Ads",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Facebook Lead Ads",
+    "description": "Leads from Facebook and Instagram lead forms, set up with the assistant over Meta's lead webhook.",
+    "icon": "fa-brands fa-facebook",
+    "color": "#1877f2",
+    "order": 50,
+    "setup": "connection",
+    "requires": [
+      "platform.connections"
+    ],
+    "connection": {
+      "protocol": "any",
+      "match": [
+        "facebook",
+        "meta",
+        "instagram"
+      ],
+      "prompt": "Help me connect Facebook Lead Ads. Find how Meta delivers lead form submissions (the leadgen webhook and Graph API), set up the connection and a lead mapping, preview a redacted sample, and tell me what to set up in Meta's tools before intake is on."
+    }
+  }
+}

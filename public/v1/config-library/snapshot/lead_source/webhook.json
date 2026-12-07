@@ -1,0 +1,25 @@
+{
+  "kind": "lead_source",
+  "id": "webhook",
+  "revision": 1,
+  "sha256": "e2092173bded3cd54e1fcb5fc67f556a10fd4fff1e384983ca3ca4e3faeacf02",
+  "title": "Webhook",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Webhook",
+    "description": "Any system that can send a lead to a web address. You get a signed URL and a mapping of its fields.",
+    "icon": "fa-solid fa-code-branch",
+    "color": "#475467",
+    "order": 80,
+    "setup": "connection",
+    "requires": [
+      "platform.connections"
+    ],
+    "connection": {
+      "protocol": "webhook",
+      "match": [],
+      "prompt": "Help me set up a lead webhook. Ask which system will send the leads, find its delivery format, configure the webhook and a lead mapping, preview a redacted sample, and explain the provider-side setup before enabling intake."
+    }
+  }
+}

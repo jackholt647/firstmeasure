@@ -1,0 +1,18 @@
+{
+  "kind": "lead_source",
+  "id": "google_lsa",
+  "revision": 1,
+  "sha256": "584a16ffa57f3fb5965ca5f0640730d2c89b195cdbe24ee8a4fd0373094af61f",
+  "title": "Google Local Services Ads",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Google Local Services Ads",
+    "description": "Calls, messages and bookings from your Local Services ads arrive as leads, with call recordings in the lead's project.",
+    "icon": "fa-brands fa-google",
+    "color": "#1a73e8",
+    "order": 10,
+    "setup": "google_lsa",
+    "requires": []
+  }
+}

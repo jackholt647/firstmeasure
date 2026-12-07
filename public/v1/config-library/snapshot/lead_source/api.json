@@ -1,0 +1,25 @@
+{
+  "kind": "lead_source",
+  "id": "api",
+  "revision": 1,
+  "sha256": "5763c334241859eb50f4a93ee3084130f8811cc4f0f65415badc0421d445800a",
+  "title": "Provider API",
+  "updated_at": "2026-12-07T21:00:00.000Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-585)",
+  "data": {
+    "title": "Provider API",
+    "description": "Check a lead provider's API for new leads on a schedule.",
+    "icon": "fa-solid fa-cloud-arrow-down",
+    "color": "#475467",
+    "order": 90,
+    "setup": "connection",
+    "requires": [
+      "platform.connections"
+    ],
+    "connection": {
+      "protocol": "api",
+      "match": [],
+      "prompt": "Help me import leads from a provider's API. Ask which provider, find its official API for leads, configure polling and a lead mapping, preview a redacted sample, and explain the provider-side setup before enabling intake."
+    }
+  }
+}
