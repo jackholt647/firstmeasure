@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
+import { scopeItemPriceResult } from '../../proposals/scope.js';
 import { atTime, onRealClock, prepareDemoClock, realTime } from './clock.js';
 import { planDemoHistory, summarizePlan, type ProjectPlan, type PlanTouch, type Trade } from './plan.js';
 import { loadCompany, loadPayments, loadReports, SALES_STAGE_KEYS, type HistoryCompany, type StageKey } from './adapters.js';
@@ -344,9 +345,9 @@ class HistoryRun {
       // The signed proposal's materials, generated as the office would with Generate materials, and the work order
       // priced on each assignee's pay sheet: what the job costs, so its margin is real. Every list comes from the
       // formulas (the document's recipe, the pay sheets); the history types no list of its own.
-      // Only a roof replacement: every proposal template's recipe is the roofing one, which builds a material list
-      // from the shingles on the proposal; a repair's or a gutter or siding job's has none to build from.
-      if (documentId && plan.kind !== 'repair' && plan.trades.includes('roofing')) await this.step('materials.generate', () => this.past(plan.materials_at!, () => this.generateMaterials(projectId)));
+      // Only a replacement: the proposal's recipe orders the materials on its accepted lines (each trade's scope
+      // piece, built as the line-items step builds it); a repair's one line of work has none to order.
+      if (documentId && plan.kind !== 'repair') await this.step('materials.generate', () => this.past(plan.materials_at!, () => this.generateMaterials(projectId)));
       await this.step('work_order', () => this.past(plan.materials_at!, () => this.workOrder(plan, projectId)));
       await this.step('checklist', () => this.past(plan.materials_at!, () => this.checklist(plan, projectId)));
       for (const [i, work] of plan.work.entries()) {
@@ -648,13 +649,15 @@ class HistoryRun {
     const { readDocumentInstance } = await import('../../documents/storage.js');
     if (await readDocumentInstance(this.org, id).catch(() => null)) return id; // a resumed run: already made
     const book = this.company.pricebook;
-    const items = plan.lines.map((l, i) => {
+    const summary = plan.lines.map((l, i) => {
       // The company's own price book item for the line; siding is sold per square (100 ft²).
       const key = (plan.kind === 'repair' ? ['demo_repair_flashing', 'demo_repair_service_call'] : PRICEBOOK_KEYS[l.trade]).find(k => book[l.trade]?.[k]);
       const perSquare = l.unit === 'sqft' && key && !key.includes('removal');
       const quantity = perSquare ? Math.round(l.quantity / 10) / 10 : l.quantity, unit = perSquare ? 'sq' : l.unit, unit_price = perSquare ? Math.round(l.total / quantity * 100) / 100 : l.unit_price;
-      return { id: `${l.trade}_${i}`, name: l.label, quantity, unit, unit_price, ...(key ? { pricebook_ref: { item_id: book[l.trade]![key] } } : {}) };
+      return { id: `${l.trade}_${i}`, name: l.label, quantity, unit, unit_price, ...(key ? { pricebook_ref: { item_id: book[l.trade]![key] } } : {}) } as JsonObject;
     });
+    // A repair is one line of work; a replacement's lines are built as the proposal's line-items step builds them.
+    const items = plan.kind === 'repair' ? summary : await this.replacementLines(plan, projectId, ctx, summary);
     // Replacements use the template's own deposit schedule (40 / 30 / 30); a repair is due when done.
     const schedule = plan.kind === 'repair' ? [{ id: 'full_1', label: 'Due on completion', kind: 'percent', percent: 100, payment_kind: 'final', due_rule: 'project_completion' }]
       : this.company.paymentSchedule;
@@ -670,6 +673,59 @@ class HistoryRun {
 
 Your proposal is ready to review.`, rep);
     return id;
+  }
+
+  /**
+   * A replacement's lines as the line-items step builds them: each trade's scope piece generated from the price book
+   * and the job's measurements (the roof as Good / Better / Best, with the option this customer picks), so the signed
+   * scope names every material the job takes and Generate materials orders them. The plan sets what each trade sells
+   * for (the revenue profile), so its lines are priced to that figure, in proportion to the price book. A trade the
+   * price book cannot build keeps its one summary line.
+   */
+  async replacementLines(plan: ProjectPlan, projectId: string, ctx: PlatformAuthContext, summary: JsonObject[]): Promise<JsonObject[]> {
+    const { generatePieceScope } = await import('../../pricebook/scope-generation.js');
+    const { readOrganizationPricebook } = await import('../../pricebook/storage.js');
+    const catalog = (await readOrganizationPricebook(this.org)).catalog as unknown as JsonObject;
+    const measured = await this.jobMeasurements(plan, projectId, ctx);
+    return plan.lines.map((line, i) => {
+      const piece = SCOPE_PIECES[line.trade];
+      let root: JsonObject;
+      try { root = generatePieceScope(catalog, text(piece.template_id), measured, text(piece.variant)); } catch { return summary[i]!; }
+      dropUnresolved(root);
+      if (text(piece.variant) === 'options') chooseOption(root, roofOption(plan));
+      if (!priceTo(root, line.total)) return summary[i]!;
+      return { ...root, id: `${line.trade}_${i}`, name: text(piece.name) || text(root.name), scope_template_id: text(piece.template_id) };
+    });
+  }
+
+  /**
+   * What the estimate prices from: the project's measurement report, else the plan's own figures (a job with no
+   * report), in the keys scope generation reads. Gutters and siding are the plan's (the report's eaves for gutters).
+   */
+  async jobMeasurements(plan: ProjectPlan, projectId: string, ctx: PlatformAuthContext): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    if (plan.report) {
+      const { effectiveProjectMeasurements } = await import('../../platform/publication/firstmeasure-datasets.js');
+      const { userPublicationContext } = await import('../../platform/publication/context.js');
+      const result = await effectiveProjectMeasurements(userPublicationContext(ctx, { projectId }), projectId).catch(() => null);
+      const measurements = result?.status === 'ready' ? object(object(result.value).measurements) : {};
+      for (const [key, entry] of Object.entries(measurements)) {
+        const value = object(entry).value;
+        if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
+      }
+    }
+    const waste = Number(plan.address.waste_percent) >= 0 && plan.address.waste_percent != null ? Number(plan.address.waste_percent) : 0;
+    out.wastePercent = waste;
+    const sold = (trade: Trade) => plan.lines.find(l => l.trade === trade)?.quantity;
+    // The plan sold the roof with its waste; the price book adds the waste back.
+    if (!(out.roofSquares! > 0) && sold('roofing')) out.roofSquares = Math.round(sold('roofing')! / (1 + waste / 100) * 100) / 100;
+    if (sold('gutters')) {
+      out.gutterLf = sold('gutters')!;
+      // Reports do not measure downspouts: the estimator's count, one 10 ft downspout per 35 ft of gutter, at least two.
+      if (!(out.downspoutLf! > 0)) out.downspoutLf = Math.max(2, Math.ceil(out.gutterLf / 35)) * 10;
+    }
+    if (sold('siding')) out.wallNetArea = sold('siding')!;
+    return out;
   }
 
   async sign(plan: ProjectPlan, documentId: string, rep: string, name: string) {
@@ -1145,6 +1201,39 @@ const SCOPE_PIECES: Record<Trade, JsonObject> = {
   gutters: { id: 'piece_gutters', template_id: 'gutters', name: 'Gutter Replacement' },
   siding: { id: 'piece_siding_replacement', template_id: 'siding_replacement', name: 'Siding Replacement' }
 };
+/** The roof option a customer picks: Better most often, Good or Best about one in five each. Fixed per job. */
+function roofOption(plan: ProjectPlan) {
+  const n = createHash('sha256').update(`${plan.key}:roof-option`).digest()[0]! % 5;
+  return n === 0 ? 'Good' : n === 4 ? 'Best' : 'Better';
+}
+/** The picked option is selected and the others passed over, as the customer's choice on the proposal leaves them. */
+function chooseOption(root: JsonObject, title: string) {
+  const options = (Array.isArray(root.children) ? root.children : []).map(object).filter(o => text(object(o.selection).mode) === 'choice');
+  if (!options.some(o => text(o.name) === title)) return;
+  for (const option of options) option.selection = { ...object(option.selection), selected: text(option.name) === title };
+}
+/** A line whose measurement the job does not have would print with no quantity: the estimator leaves it off. */
+function dropUnresolved(row: JsonObject) {
+  if (!Array.isArray(row.children)) return;
+  row.children = row.children.map(object).filter(child => !child.quantity_unresolved);
+  (row.children as JsonObject[]).forEach(dropUnresolved);
+}
+const PRICE_KEYS = ['unit_price', 'unitPrice', 'base_price', 'basePrice', 'variant_base_price'];
+/**
+ * Scales every price in the piece (options passed over too, so they compare as the price book has them) so that what
+ * the customer picked sells for the plan's total, to the cent of each unit price. False when there is nothing priced.
+ */
+function priceTo(root: JsonObject, total: number) {
+  const current = scopeItemPriceResult(root).amount_cents;
+  if (!(current > 0) || !(total > 0)) return false;
+  const factor = Math.round(total * 100) / current;
+  const scale = (row: JsonObject) => {
+    for (const key of PRICE_KEYS) if (typeof row[key] === 'number') row[key] = Math.round((row[key] as number) * factor * 100) / 100;
+    if (Array.isArray(row.children)) row.children.map(object).forEach(scale);
+  };
+  scale(root);
+  return true;
+}
 const PRICEBOOK_KEYS: Record<Trade, string[]> = { roofing: ['gaf_hd', 'gaf_uhdz', 'owens_duration'], gutters: ['demo_gutter_6in', 'gutter_replace'], siding: ['siding_panel', 'demo_siding_fiber_cement'] };
 
 /** A punch list: the company's customer punch list default (Checklist settings). */
