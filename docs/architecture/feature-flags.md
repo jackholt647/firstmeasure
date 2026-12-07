@@ -79,10 +79,16 @@ and resource categories (config library `capability_defaults/platform`).
 |---|---|
 | `materials.ordering` | Ordering and delivery tracking. |
 | `materials.resource_categories` | Editing the Ops columns from Materials settings. |
-| `materials.prices` | Prices and totals on lists, purchase orders, work orders and list PDFs. |
+| `materials.prices` | Prices and totals on material and equipment lists, purchase orders and list PDFs (and labor, while `materials.labor_prices` is `auto`). |
+| `materials.labor_prices` | Labor list prices and work order rates: `auto` (follows `materials.prices`), `on` or `off`. |
+| `materials.material_costs`, `materials.labor_costs` | The price book item's internal cost and cost totals on those lists (never on documents sent out). |
 | `materials.skus` | The organization orders by supplier SKU: the "Only items with a SKU" option in Ops and the SKU on material list PDFs (GP-399). |
 | `materials.labor_assignment` | Assigning labor lists to assignees. |
 | `materials.equipment_assignment` | Assigning equipment requirements to pieces of equipment. |
+
+An organization chooses the money and SKU switches itself, with the price book's
+`pricebook.*` switches, on the price book's Settings page: see
+[price book settings](pricebook-settings.md).
 
 ## Introducing a flag
 

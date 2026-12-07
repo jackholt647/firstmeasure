@@ -104,6 +104,7 @@ export const materialLineItemSchema = jsonObjectSchema.extend({
   order_covered_quantity: z.number().optional(),
   projected_unit_price: z.number().optional(),
   projected_total: z.number().optional(),
+  projected_unit_cost: z.number().optional(),
   quoted_unit_price: z.number().optional(),
   quoted_total: z.number().optional(),
   paid_unit_price: z.number().optional(),

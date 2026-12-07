@@ -89,3 +89,19 @@ test("with scheduling off an order keeps its delivery date on the order and make
   const project = await s.readDocument(ORG, "projects", "project");
   assert.deepEqual(((project as any).data?.events || []).filter((event: any) => event.kind === "material_delivery" || event.scope_resource_list_id === list.id), []);
 });
+
+// Price book settings (pricebook/settings.ts): a labor work order follows labor prices, not material prices.
+test("a labor work order shows rates by the labor price setting, whatever material prices say", async () => {
+  await setup();
+  const w = await import("../labor/work-order-documents.js"), c = await import("../platform/capabilities.js");
+  const list = { resource_type: "labor", title: "Roof labor", current_items: ITEMS } as any;
+  const keys = (params: any) => params.columns.map((column: any) => column.key);
+  try {
+    await c.saveCapabilityValues(ORG, { "materials.prices": true, "materials.labor_prices": "off" });
+    assert.ok(!keys(await w.workOrderParams(ORG, [list], "list")).includes("rate"), "labor prices off: no rate");
+    await c.saveCapabilityValues(ORG, { "materials.prices": false, "materials.labor_prices": "on" });
+    assert.ok(keys(await w.workOrderParams(ORG, [list], "list")).includes("rate"), "labor prices on: rate shown");
+  } finally {
+    await c.saveCapabilityValues(ORG, { "materials.prices": true, "materials.labor_prices": "auto" });
+  }
+});

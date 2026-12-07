@@ -34,6 +34,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest 
 import { ZodError, z } from "zod";
 
 import { registerPricebookApi } from "../pricebook/api.js";
+import { registerPricebookSettingsApi } from "../pricebook/settings-api.js";
 import { generatePricebookFromSamples } from "../pricebook/generation.js";
 import { requirePublicRegistration } from "../signup-sandbox/admin.js";
 import { env } from "../src/config/env.js";
@@ -3624,6 +3625,8 @@ app.get("/auth/google/config", async () => ({
   });
 
   await app.register(registerPricebookApi, { prefix: "/pricebook" });
+  // The same settings routes as /v1/pricebook/settings, for PlatformAPI.request("/pricebook/settings").
+  await app.register(registerPricebookSettingsApi, { prefix: "/pricebook" });
   await registerNotificationRulesApi(app);
   startPlatformHeartbeat(app);
 };

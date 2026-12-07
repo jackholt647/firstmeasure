@@ -451,7 +451,34 @@
     if (!flags?.current?.()) return false;
     return flags.has?.('materials', name) === true || flags.value?.('materials', name, false) === true;
   }
-  function pricesOn(){ return materialsFlag('prices'); }
+  // Price book settings (GET/PUT /v1/pricebook/settings, docs/architecture/pricebook-settings.md): each list type shows
+  // only the money its switches allow. materials.prices is material and equipment prices (and their totals);
+  // materials.labor_prices is on, off or auto (follows materials.prices); materials.material_costs and
+  // materials.labor_costs show the price book item's internal cost. With no type: whether any list shows it.
+  function materialsSetting(name, fallback){
+    const flags = rootWindow.Portal?.appFlags || window.Portal?.appFlags || window.PlatformAPI?.appFlags;
+    if (!flags?.current?.()) return fallback;
+    return flags.value?.('materials', name, fallback) ?? fallback;
+  }
+  function moneyType(type){ return cleanText(type) === 'labor' ? 'labor' : 'material'; }
+  function pricesOn(type){
+    if (!type) return pricesOn('material') || pricesOn('labor');
+    if (moneyType(type) === 'material') return materialsFlag('prices');
+    const choice = cleanText(materialsSetting('labor_prices', 'auto')) || 'auto';
+    return choice === 'on' || (choice !== 'off' && materialsFlag('prices'));
+  }
+  function costsOn(type){
+    if (!type) return costsOn('material') || costsOn('labor');
+    return materialsFlag(moneyType(type) === 'labor' ? 'labor_costs' : 'material_costs');
+  }
+  // What a line or list costs the organization: quantity times the price book item's internal cost.
+  function lineCost(item, quantity = number(item?.quantity, 0)){
+    const unitCost = item?.projected_unit_cost == null || item.projected_unit_cost === '' ? NaN : Number(item.projected_unit_cost);
+    return Number.isFinite(unitCost) ? quantity * unitCost : NaN;
+  }
+  function listCost(list){
+    return listItems(list).reduce((sum, item) => { const cost = lineCost(item); return Number.isFinite(cost) ? sum + cost : sum; }, 0);
+  }
   function orderingOn(){ return materialsFlag('ordering'); }
   function skusOn(){ return materialsFlag('skus'); }
   function equipmentAssignmentOn(){ return materialsFlag('equipment_assignment'); }
@@ -719,6 +746,11 @@
   }
   function projectProjected(){
     return state.lists.reduce((sum, list) => sum + listProjected(list), 0) + [...new Set(state.lists.map((list) => resourceType(list)))].reduce((sum, type) => sum + projectedDelivery(type).amount, 0);
+  }
+  // The header's projected total: only the list types whose prices are shown.
+  function shownProjected(){
+    const lists = state.lists.filter((list) => pricesOn(resourceType(list)));
+    return lists.reduce((sum, list) => sum + listProjected(list), 0) + [...new Set(lists.map((list) => resourceType(list)))].reduce((sum, type) => sum + projectedDelivery(type).amount, 0);
   }
   const ORDER_TIME_PRESETS = ['First thing in the morning', 'Morning (8am - 12pm)', 'Midday (11am - 1pm)', 'Afternoon (12pm - 4pm)', 'End of day', 'Any time'];
   // "9", "9am", "9:30 pm" or "14:00" as HH:MM; anything else is a delivery window described in words.
@@ -1099,7 +1131,7 @@
       .mt-resource-column .mt-order-qty-cell strong{font-size:11px;font-weight:500}
       .mt-resource-column .mt-c-unit .mt-order-qty-cell strong{color:#667085}
       .mt-resource-column .mt-order-qty-cell span{display:none}
-      .mt-resource-column .mt-table tr.mt-list-row td.mt-c-total{min-width:7ch;padding:0 1px 0 3px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;color:#101828}
+      .mt-resource-column .mt-table tr.mt-list-row td.mt-c-total{min-width:7ch;padding:0 1px 0 3px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;color:#101828}.mt-resource-column .mt-table tr.mt-list-row td.mt-c-cost{font-weight:500;color:#667085}
       .mt-expand{display:flex;align-items:center;justify-content:center;width:14px;height:20px;padding:0;border:0;border-radius:3px;background:transparent;color:#98a2b3;font-size:8px;cursor:pointer}
       .mt-expand:hover,.mt-expand:focus-visible{background:#e4e7ec;color:#344054}
       .mt-list-row.is-expanded .mt-expand i{transform:rotate(180deg)}
@@ -2291,6 +2323,7 @@
       ...orderFieldsForLine({ pricebook_snapshot: { item } }, quantity),
       projected_unit_price: unitPrice,
       projected_total: Math.round(quantity * unitPrice * 100) / 100,
+      ...(number(derived?.internalCost ?? item.internalCost ?? item.internal_cost, 0) > 0 ? { projected_unit_cost: number(derived?.internalCost ?? item.internalCost ?? item.internal_cost, 0) } : {}),
       currency: 'USD',
       measurements,
       metadata: overrides.metadata || undefined
@@ -4223,7 +4256,7 @@
     const skuOnly = categorySkuOnly(resourceType(list));
     if (sources.includes('pricebook')) state.pricebookItems.forEach((item) => {
       if (skuOnly && !cleanText(item.code)) return;
-      if (matches(`${item.name || ''} ${item.variantName || ''} ${item.category || ''}`)) entries.push({ label: item.name, group: autofillGroup(item), detail: pricesOn() ? `${money(item.unitPrice || 0)}/${item.unit || 'ea'}` : cleanText(item.unit || 'ea'), catalogItem: item });
+      if (matches(`${item.name || ''} ${item.variantName || ''} ${item.category || ''}`)) entries.push({ label: item.name, group: autofillGroup(item), detail: pricesOn(resourceType(list)) ? `${money(item.unitPrice || 0)}/${item.unit || 'ea'}` : cleanText(item.unit || 'ea'), catalogItem: item });
     });
     if (sources.includes('equipment') && equipmentOn()) {
       loadEquipmentUnits();
@@ -4238,7 +4271,7 @@
         const name = cleanText(type.name);
         if (!name || !matches(name) || entries.some((entry) => entry.label === name)) return;
         const daily = number(type.default_rates?.daily_cents, 0);
-        entries.push({ label: name, detail: daily > 0 && pricesOn() ? `Equipment type · ${money(daily / 100)} per day` : 'Equipment type', patch: { name, unit: 'day', ...(daily > 0 ? { projected_unit_price: daily / 100 } : {}), metadata: { equipment_unit_id: '', equipment_type_id: cleanText(type.id), provides: equipmentProvides(type.provides) } } });
+        entries.push({ label: name, detail: daily > 0 && pricesOn('equipment') ? `Equipment type · ${money(daily / 100)} per day` : 'Equipment type', patch: { name, unit: 'day', ...(daily > 0 ? { projected_unit_price: daily / 100 } : {}), metadata: { equipment_unit_id: '', equipment_type_id: cleanText(type.id), provides: equipmentProvides(type.provides) } } });
       });
     }
     return entries.slice(0, 8);
@@ -5279,7 +5312,7 @@
     const units=`<span class="mt-icon-toggles"><span class="mt-units-seg" role="group" aria-label="Units"><button type="button" data-mt-units="measured" aria-pressed="${!order}" data-fm-tooltip="Measured units (squares, feet)" aria-label="Measured units"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button><button type="button" data-mt-units="order" aria-pressed="${order}" data-fm-tooltip="Order units (bundles, boxes)" aria-label="Order units"><i class="fas fa-boxes-stacked" aria-hidden="true"></i></button></span><button type="button" data-mt-generate-materials data-fm-tooltip="Regenerate: build the lists and their work order again from the measurements" aria-label="Regenerate lists from the measurements" ${state.generatingMaterials||state.saving?'disabled':''}><i class="fas ${state.generatingMaterials?'fa-rotate mt-spin':GENERATE_ICON}"></i></button></span>`;
     const formulas=canManageSuppliers()?'<button type="button" class="mt-edit-formulas" data-mt-edit-formulas data-fm-tooltip="Edit formulas: what every new work order gets from its measurements" aria-label="Edit formulas"><i class="fas fa-calculator" aria-hidden="true"></i><span>Edit formulas</span></button>':'';
     const active=phoneLayout()?phoneActiveType():'',newList=active&&active!=='requirements'?`<button type="button" class="mt-phone-new-list" data-mt-new-category-list="${escapeHtml(active)}" data-fm-tooltip="New sublist" aria-label="New sublist"><i class="fas ${NEW_LIST_ICON}" aria-hidden="true"></i></button>`:'';
-    return `<header class="mt-workspace-header">${renderPhoneTitle(active)}${pricesOn()?`<div class="mt-projected-total" data-fm-tooltip="Projected total: the projected cost of every list on this project, including projected delivery"><span>Projected total</span><strong data-mt-projected-total>${money(projectProjected())}</strong></div>`:''}<div class="mt-collapsed-pills">${resourceCategories().filter(category=>state.minimizedTypes?.has(category.id)&&!(category.id==='equipment'&&(workOrderMerged()||!equipmentListed()))).map(category=>`<button type="button" data-mt-restore-type="${escapeHtml(category.id)}" style="--tab-color:${escapeHtml(category.color)}" data-fm-tooltip="Show ${escapeHtml(category.name||'Untitled')}" aria-label="Show ${escapeHtml(category.name||'Untitled')}"><i class="fas ${escapeHtml(category.icon)}"></i><span class="mt-pill-name"> ${escapeHtml(category.name||'Untitled')}</span></button>`).join('')}${renderSetupTabs()}${state.lists.filter(list=>!state.visibleListIds.has(cleanText(list.id))&&(resourceType(list)!=='equipment'||equipmentListed())).map(list=>`<button type="button" data-mt-restore-list="${escapeHtml(list.id)}" data-fm-tooltip="Expand ${escapeHtml(list.title)}" aria-label="Expand ${escapeHtml(list.title)}"><i class="fas ${escapeHtml(resourceTerms(resourceType(list),list).icon)}"></i><span class="mt-pill-name"> ${escapeHtml(list.title)}</span></button>`).join('')}</div><div class="mt-workspace-actions"><button type="button" data-mt-new-category data-fm-tooltip="New category column" aria-label="New category column"><i class="fas fa-plus" aria-hidden="true"></i></button>${units}${newList}${workOrderActions('project',headerButton).join('')}${!schedulingOn()||!equipmentOn()||!equipmentAssignmentOn()?'':(has=>has?`<button type="button" class="mt-header-action${done.equipment?' is-done':''}" data-mt-reserve-equipment data-fm-tooltip="Reserve Equipment: reserve the equipment on this project" aria-label="Reserve Equipment"><i class="fas ${done.equipment?'fa-check':'fa-truck-pickup'}"></i></button>`:'')(state.lists.some(list=>resourceType(list)==='equipment'&&listItems(list).length))}${send}${download}${scheduleJobButton()}${formulas}${closeoutButton()}${materialsSettingsButton()}</div></header>`;
+    return `<header class="mt-workspace-header">${renderPhoneTitle(active)}${pricesOn()?`<div class="mt-projected-total" data-fm-tooltip="Projected total: the projected cost of every list on this project, including projected delivery"><span>Projected total</span><strong data-mt-projected-total>${money(shownProjected())}</strong></div>`:''}<div class="mt-collapsed-pills">${resourceCategories().filter(category=>state.minimizedTypes?.has(category.id)&&!(category.id==='equipment'&&(workOrderMerged()||!equipmentListed()))).map(category=>`<button type="button" data-mt-restore-type="${escapeHtml(category.id)}" style="--tab-color:${escapeHtml(category.color)}" data-fm-tooltip="Show ${escapeHtml(category.name||'Untitled')}" aria-label="Show ${escapeHtml(category.name||'Untitled')}"><i class="fas ${escapeHtml(category.icon)}"></i><span class="mt-pill-name"> ${escapeHtml(category.name||'Untitled')}</span></button>`).join('')}${renderSetupTabs()}${state.lists.filter(list=>!state.visibleListIds.has(cleanText(list.id))&&(resourceType(list)!=='equipment'||equipmentListed())).map(list=>`<button type="button" data-mt-restore-list="${escapeHtml(list.id)}" data-fm-tooltip="Expand ${escapeHtml(list.title)}" aria-label="Expand ${escapeHtml(list.title)}"><i class="fas ${escapeHtml(resourceTerms(resourceType(list),list).icon)}"></i><span class="mt-pill-name"> ${escapeHtml(list.title)}</span></button>`).join('')}</div><div class="mt-workspace-actions"><button type="button" data-mt-new-category data-fm-tooltip="New category column" aria-label="New category column"><i class="fas fa-plus" aria-hidden="true"></i></button>${units}${newList}${workOrderActions('project',headerButton).join('')}${!schedulingOn()||!equipmentOn()||!equipmentAssignmentOn()?'':(has=>has?`<button type="button" class="mt-header-action${done.equipment?' is-done':''}" data-mt-reserve-equipment data-fm-tooltip="Reserve Equipment: reserve the equipment on this project" aria-label="Reserve Equipment"><i class="fas ${done.equipment?'fa-check':'fa-truck-pickup'}"></i></button>`:'')(state.lists.some(list=>resourceType(list)==='equipment'&&listItems(list).length))}${send}${download}${scheduleJobButton()}${formulas}${closeoutButton()}${materialsSettingsButton()}</div></header>`;
   }
   // GP-399: on a phone the list on screen is named at the top left, with its ⋯ (the column's menu), so the lists get the
   // height a second heading row took.
@@ -5550,11 +5583,12 @@
           const startHere=!!quickStart&&listIndex===0;
           const tools=list.metadata?.calculus_pending&&!startHere?`<div class="mt-list-secondary"><button type="button" data-mt-generate="${escapeHtml(id)}">Generate materials</button></div>`:'';
           const actions=`${type==='labor'&&!list.metadata?.calculus_pending?renderLaborListControls(list,{bare:true}):''}${renderListHeaderActions(list,type,title)}`;
-          return `<article class="mt-list-pane${collapsed?' is-collapsed':''}${type==='labor'&&laborListFinalized(list)?' is-finalized':''}${retired?' is-retired':''}" data-mt-pane-list="${escapeHtml(id)}"><div class="mt-list-pane-inner"><header class="mt-list-head" data-mt-actions-head><button type="button" data-mt-collapse-list="${escapeHtml(id)}" aria-expanded="${!collapsed}" aria-label="${collapsed?'Expand':'Collapse'} ${escapeHtml(title||'Default')}" title="${collapsed?'Expand':'Collapse'} list"><i class="fas fa-chevron-${collapsed?'right':'down'}"></i></button><input data-mt-list-name="${escapeHtml(id)}" value="${escapeHtml(title)}" placeholder="${escapeHtml(type==='equipment'?'Equipment':type==='labor'?'Labor':cleanText(category.name)||'Untitled')}" aria-label="List name"${retired?' readonly':''}>${pricesOn()&&(lists.length>1||collapsed)?`<span class="mt-list-total" data-mt-list-total="${escapeHtml(id)}" title="List total">${money(listTotal(list))}</span>`:''}${actions}</header>${collapsed?'':`${tools?`<div class="mt-list-tools">${tools}</div>`:''}${retired?`<p class="mt-retired-note" data-mt-retired-note>${(globalThis.PlatformLanguage?.htmlText("materials","m_equipment_off_list_kept","Equipment is turned off for your organization. This list is kept as it was and cannot be changed.") ?? "Equipment is turned off for your organization. This list is kept as it was and cannot be changed.")}</p>`:''}${sections.map(section=>renderMaterialSection(section,listRows.filter(item=>lineSectionKey(item)===section.key),id,sections.length>1)).join('')||(type==='labor'&&laborAssignmentOn()&&!assignmentWorkResourceRef(list)?.id?renderAssignBlock(list):startHere?quickStart:'<div class="mt-empty">Empty List</div>')}${retired?'':`<button type="button" class="mt-resource-add mt-list-add-item" data-mt-add-section="${type==='material'?'accessories':type}" data-mt-list-id="${escapeHtml(id)}">+ Add ${escapeHtml(terms.singular.toLowerCase())}</button>`}`}</div></article>`;
+          return `<article class="mt-list-pane${collapsed?' is-collapsed':''}${type==='labor'&&laborListFinalized(list)?' is-finalized':''}${retired?' is-retired':''}" data-mt-pane-list="${escapeHtml(id)}"><div class="mt-list-pane-inner"><header class="mt-list-head" data-mt-actions-head><button type="button" data-mt-collapse-list="${escapeHtml(id)}" aria-expanded="${!collapsed}" aria-label="${collapsed?'Expand':'Collapse'} ${escapeHtml(title||'Default')}" title="${collapsed?'Expand':'Collapse'} list"><i class="fas fa-chevron-${collapsed?'right':'down'}"></i></button><input data-mt-list-name="${escapeHtml(id)}" value="${escapeHtml(title)}" placeholder="${escapeHtml(type==='equipment'?'Equipment':type==='labor'?'Labor':cleanText(category.name)||'Untitled')}" aria-label="List name"${retired?' readonly':''}>${pricesOn(type)&&(lists.length>1||collapsed)?`<span class="mt-list-total" data-mt-list-total="${escapeHtml(id)}" title="List total">${money(listTotal(list))}</span>`:''}${actions}</header>${collapsed?'':`${tools?`<div class="mt-list-tools">${tools}</div>`:''}${retired?`<p class="mt-retired-note" data-mt-retired-note>${(globalThis.PlatformLanguage?.htmlText("materials","m_equipment_off_list_kept","Equipment is turned off for your organization. This list is kept as it was and cannot be changed.") ?? "Equipment is turned off for your organization. This list is kept as it was and cannot be changed.")}</p>`:''}${sections.map(section=>renderMaterialSection(section,listRows.filter(item=>lineSectionKey(item)===section.key),id,sections.length>1)).join('')||(type==='labor'&&laborAssignmentOn()&&!assignmentWorkResourceRef(list)?.id?renderAssignBlock(list):startHere?quickStart:'<div class="mt-empty">Empty List</div>')}${retired?'':`<button type="button" class="mt-resource-add mt-list-add-item" data-mt-add-section="${type==='material'?'accessories':type}" data-mt-list-id="${escapeHtml(id)}">+ Add ${escapeHtml(terms.singular.toLowerCase())}</button>`}`}</div></article>`;
         }).join('')||quickStart||'<div class="mt-empty">Empty List</div>'}</div>
         ${lists.length||unmeasured?'':`<button type="button" class="mt-resource-add" data-mt-add-section=""${type==='material'?'accessories':type}">+ Add ${escapeHtml(terms.singular.toLowerCase())}</button>`}
-        ${!pricesOn()?'':members.map(type=>(estimate=>estimate.available?`<div class="mt-delivery-row${estimate.enabled?'':' off'}" title="One delivery for this category's unordered lists, estimated from your suppliers' fees. An order replaces it with the supplier's real fee."><i class="fas fa-truck" aria-hidden="true"></i><span>Projected delivery</span><strong>${estimate.enabled?`$${Math.round(estimate.amount).toLocaleString('en-US')}`:'Off'}</strong><button type="button" data-mt-delivery-toggle="${escapeHtml(type)}" aria-pressed="${estimate.enabled}" title="${estimate.enabled?'Leave delivery out of the projection':`Include projected delivery (${money(estimate.estimate)})`}" aria-label="Projected delivery"><i class="fas fa-toggle-${estimate.enabled?'on':'off'}" aria-hidden="true"></i></button></div>`:'')(projectedDelivery(type))).join('')}
-        ${!pricesOn()?'':`<footer class="mt-column-total"><span>Total</span><strong>${money(members.reduce((sum,member)=>sum+categoryProjected(member,lists.filter(list=>resourceType(list)===member)),0))}</strong></footer>`}
+        ${members.filter(member=>pricesOn(member)).map(type=>(estimate=>estimate.available?`<div class="mt-delivery-row${estimate.enabled?'':' off'}" title="One delivery for this category's unordered lists, estimated from your suppliers' fees. An order replaces it with the supplier's real fee."><i class="fas fa-truck" aria-hidden="true"></i><span>Projected delivery</span><strong>${estimate.enabled?`$${Math.round(estimate.amount).toLocaleString('en-US')}`:'Off'}</strong><button type="button" data-mt-delivery-toggle="${escapeHtml(type)}" aria-pressed="${estimate.enabled}" title="${estimate.enabled?'Leave delivery out of the projection':`Include projected delivery (${money(estimate.estimate)})`}" aria-label="Projected delivery"><i class="fas fa-toggle-${estimate.enabled?'on':'off'}" aria-hidden="true"></i></button></div>`:'')(projectedDelivery(type))).join('')}
+        ${(priced=>!priced.length?'':`<footer class="mt-column-total"><span>Total</span><strong>${money(priced.reduce((sum,member)=>sum+categoryProjected(member,lists.filter(list=>resourceType(list)===member)),0))}</strong></footer>`)(members.filter(member=>pricesOn(member)))}
+        ${(costed=>!costed.length?'':`<footer class="mt-column-total mt-column-cost" data-mt-column-cost="${escapeHtml(costed.join(' '))}" title="What these lists cost you, from the price book's internal costs"><span>Cost</span><strong>${money(lists.filter(list=>costed.includes(resourceType(list))).reduce((sum,list)=>sum+listCost(list),0))}</strong></footer>`)(members.filter(member=>costsOn(member)))}
       </section>`;
     }).join('<button type="button" class="mt-column-divider" role="separator" aria-orientation="vertical" aria-label="Resize the columns on either side" title="Drag to resize. Double-click to reset."></button>')+renderRequirementsTray();
   }
@@ -5565,14 +5599,15 @@
     const terms = resourceTerms(type, materialListById(items[0]?.__material_list_id));
     const material = type === 'material';
     const labor = type === 'labor';
-    const prices = pricesOn();
+    const prices = pricesOn(type);
+    const costs = costsOn(type);
     return `
       <section class="mt-section${String(needsData ? ' needs-data' : '')}" data-mt-section-key="${String(escapeHtml(section.key))}">
         ${material && (labelled || section.key!=='accessories') ? `<div class="mt-section-label">${escapeHtml(section.title)}</div>` : ''}
         <table class="mt-table">
-          <colgroup><col>${String(material ? '<col style="width:52px">' : '')}${String(labor ? '<col style="width:90px">' : '')}<col style="width:82px"><col style="width:58px">${prices ? '<col style="width:74px">' : ''}<col style="width:52px"></colgroup>
-          <thead><tr><th>${String(escapeHtml(terms.singular))}</th>${String(material ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_db7002926d9977","Color") ?? "Color")}</th>` : '')}${String(labor ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_d9b2666bd68237","Pay type") ?? "Pay type")}</th>` : '')}<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_1a29aea570fbc4","Qty") ?? "Qty")}</th><th>${(globalThis.PlatformLanguage?.htmlText("materials","m_4b91b73dae1ff3","Unit") ?? "Unit")}</th>${prices ? `<th>${String(type === 'labor' ? 'Rate' : 'Unit $')}</th>` : ''}<th></th></tr></thead>
-          <tbody>${String(items.length ? items.map(renderLineRow).join('') : `<tr><td colspan="${(material || labor ? 6 : 5) - (prices ? 0 : 1)}"><div class="mt-empty">${((v1) => globalThis.PlatformLanguage?.htmlText("materials","m_78337592690145",`No ${v1} in this category.`,{v1}) ?? `No ${v1} in this category.`)(escapeHtml(terms.plural.toLowerCase()))}</div></td></tr>`)}</tbody>
+          <colgroup><col>${String(material ? '<col style="width:52px">' : '')}${String(labor ? '<col style="width:90px">' : '')}<col style="width:82px"><col style="width:58px">${prices ? '<col style="width:74px">' : ''}${costs ? '<col style="width:74px">' : ''}<col style="width:52px"></colgroup>
+          <thead><tr><th>${String(escapeHtml(terms.singular))}</th>${String(material ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_db7002926d9977","Color") ?? "Color")}</th>` : '')}${String(labor ? `<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_d9b2666bd68237","Pay type") ?? "Pay type")}</th>` : '')}<th>${(globalThis.PlatformLanguage?.htmlText("materials","m_1a29aea570fbc4","Qty") ?? "Qty")}</th><th>${(globalThis.PlatformLanguage?.htmlText("materials","m_4b91b73dae1ff3","Unit") ?? "Unit")}</th>${prices ? `<th>${String(type === 'labor' ? 'Rate' : 'Unit $')}</th>` : ''}${costs ? '<th>Cost</th>' : ''}<th></th></tr></thead>
+          <tbody>${String(items.length ? items.map(renderLineRow).join('') : `<tr><td colspan="${(material || labor ? 6 : 5) - (prices ? 0 : 1) + (costs ? 1 : 0)}"><div class="mt-empty">${((v1) => globalThis.PlatformLanguage?.htmlText("materials","m_78337592690145",`No ${v1} in this category.`,{v1}) ?? `No ${v1} in this category.`)(escapeHtml(terms.plural.toLowerCase()))}</div></td></tr>`)}</tbody>
         </table>
       </section>
     `;
@@ -5604,7 +5639,9 @@
     // Rows are one line; the hover summary carries whatever the pane is too narrow to show.
     // A generated packaged line is priced for the whole packages bought (calculus-native.js lineCost), so its sum is told in packages.
     const packed = item.metadata?.calculus_line_id && number(item.order_packaging?.units_per_package, 0) > 0 && Number.isFinite(unitPrice) ? { count: number(item.order_quantity, 0), unit: cleanText(item.order_unit), price: Math.round(unitPrice * number(item.order_packaging.units_per_package, 0) * 100) / 100 } : null;
-    const prices = pricesOn();
+    const prices = pricesOn(type);
+    const costs = costsOn(type);
+    const cost = costs ? lineCost(item, quantity) : NaN;
     const reckoning = !prices ? `${quantity || 0}${unit ? ` ${unit}` : ''}` : packed ? `${quantity || 0}${unit ? ` ${unit}` : ''}: ${packed.count} ${packed.unit} × ${money(packed.price)}${Number.isFinite(lineTotal) ? ` = ${money(lineTotal)}` : ''}` : `${quantity || 0}${unit ? ` ${unit}` : ''}${Number.isFinite(unitPrice) ? ` × ${money(unitPrice)}` : ''}${Number.isFinite(lineTotal) ? ` = ${money(lineTotal)}` : ''}`;
     const summary = [name, reckoning, [variantName !== name ? variantName : '', secondary !== variantName ? secondary : ''].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
     const fit = (value, minimum) => `style="width:calc(${Math.max(minimum, String(value ?? '').length)}ch + 10px)" data-mt-fit="${minimum}"`;
@@ -5626,6 +5663,7 @@
         <td class="mt-c-qty"><input class="mt-input mt-cell-input mt-number" aria-label="Quantity" placeholder="0" ${fit(quantity || '', 3)} data-mt-item-qty="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" type="number"${material ? ' inputmode="numeric"' : ''} min="0" step="${material ? '1' : '0.01'}" value="${escapeHtml(quantity || '')}" ${state.saving ? 'disabled' : ''}></td>
         <td class="mt-c-unit"><input class="mt-input mt-cell-input" aria-label="Unit" placeholder="unit" ${fit(unit, 2)} data-mt-item-unit="${escapeHtml(item.id)}" data-mt-list-id="${escapeHtml(listId)}" value="${escapeHtml(item.unit || '')}" ${state.saving ? 'disabled' : ''}></td>`)}
         ${prices ? `<td class="mt-c-total">${Number.isFinite(lineTotal) ? `$${Math.round(lineTotal).toLocaleString('en-US')}` : ''}</td>` : ''}
+        ${costs ? `<td class="mt-c-total mt-c-cost" title="Cost">${Number.isFinite(cost) ? `$${Math.round(cost).toLocaleString('en-US')}` : ''}</td>` : ''}
         <td class="mt-c-expand"><button type="button" class="mt-expand" data-mt-expand-item="${escapeHtml(item.id)}" aria-expanded="${state.expandedItemIds?.has(cleanText(item.id)) ? 'true' : 'false'}" title="${prices ? `${labor ? 'Rate' : 'Unit price'} and remove` : 'Remove'}" aria-label="${prices ? `Show ${labor ? 'rate' : 'unit price'} and remove` : 'Show remove'} for ${escapeHtml(name)}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button></td>
         <td class="mt-c-detail"><span class="mt-c-meta">${meta}</span>
           ${prices ? `<label class="mt-c-price"><span>${labor ? 'Rate' : 'Unit price'}</span><input class="mt-input mt-cell-input mt-number" aria-label="${labor?'Rate':'Unit price'}" placeholder="0" ${fit(priceText, 6)} data-mt-item-price="${String(escapeHtml(item.id))}" data-mt-list-id="${String(escapeHtml(listId))}" data-mt-raw="${String(escapeHtml(item.projected_unit_price ?? ''))}" type="text" inputmode="decimal" value="${escapeHtml(priceText)}" ${String(state.saving ? 'disabled' : '')}></label>` : ''}
@@ -5856,8 +5894,8 @@
 
   function syncFooterTotals(){
     const root = materialRoot();
-    root?.querySelectorAll?.('.mt-resource-column').forEach(column=>{const type=column.dataset.resourceType,total=column.querySelector('.mt-column-total strong');if(total)total.textContent=money(categoryProjected(type,state.lists.filter(list=>resourceType(list)===type&&state.visibleListIds.has(cleanText(list.id)))));});
-    const projected=root?.querySelector?.('[data-mt-projected-total]');if(projected)projected.textContent=money(projectProjected());
+    root?.querySelectorAll?.('.mt-resource-column').forEach(column=>{const type=column.dataset.resourceType,total=column.querySelector('.mt-column-total:not(.mt-column-cost) strong'),cost=column.querySelector('[data-mt-column-cost] strong');if(cost){const costed=column.querySelector('[data-mt-column-cost]').dataset.mtColumnCost.split(' ');cost.textContent=money(state.lists.filter(list=>costed.includes(resourceType(list))&&state.visibleListIds.has(cleanText(list.id))).reduce((sum,list)=>sum+listCost(list),0));}if(total)total.textContent=money(categoryProjected(type,state.lists.filter(list=>resourceType(list)===type&&state.visibleListIds.has(cleanText(list.id)))));});
+    const projected=root?.querySelector?.('[data-mt-projected-total]');if(projected)projected.textContent=money(shownProjected());
     root?.querySelectorAll?.('[data-mt-list-total]').forEach(node=>{const list=materialListById(node.dataset.mtListTotal);if(list)node.textContent=money(listProjected(list));});
     const values = root?.querySelectorAll?.('.mt-footer .mt-stat strong');
     if (!values || values.length < 3) return;
@@ -6286,7 +6324,7 @@
   }
   // The purchase order carries prices only when the organization has them on (GP-302).
   function orderAttachedNote(){
-    return pricesOn() ? 'The items, quantities and prices are on the attached purchase order.' : 'The items and quantities are on the attached purchase order.';
+    return pricesOn('material') ? 'The items, quantities and prices are on the attached purchase order.' : 'The items and quantities are on the attached purchase order.';
   }
   function orderRequestText(lists = selectedOrderLists(), options = {}){
     const address = cleanText(state.project?.address || state.project?.title || (globalThis.PlatformLanguage?.text("materials","m_e79a19a31a91af","the project site") ?? "the project site"));
@@ -6370,7 +6408,7 @@
   // One full-height tile per material list: its header selects it, its items scroll, and its footer holds the total,
   // its delivery and who it is ordered from. With prices off (materials.prices, GP-302) it shows no price, fee or total.
   function renderOrderListPicker(allLists, selectedLists){
-    const prices = pricesOn();
+    const prices = pricesOn('material');
     return `<section class="mt-order-tiles" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("materials","m_3422a94241c9cd","Material lists to order") ?? "Material lists to order")}">${allLists.map((list, index) => {
       const id = cleanText(list.id);
       const selected = state.orderSelectedListIds.has(id);
@@ -6448,7 +6486,7 @@
     // GP-244: the ⋯ beside the search opens Manage suppliers (Operations settings › Suppliers) for whoever may change them.
     const manage = canOpenSupplierSettings() ? '<span class="mt-order-supplier-more"><button type="button" class="mt-order-supplier-dots" data-supplier-more aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More"><i class="fas fa-ellipsis" aria-hidden="true"></i></button><span class="mt-order-supplier-more-menu" role="menu" hidden><button type="button" role="menuitem" data-supplier-manage><i class="fas fa-truck" aria-hidden="true"></i> Manage suppliers</button></span></span>' : '';
     portal.innerHTML = `<div class="mt-order-supplier-top"><input type="search" class="mt-order-supplier-search" placeholder="Search suppliers and locations" aria-label="Search suppliers and locations">${manage}</div><label class="mt-order-supplier-option"><input type="checkbox" data-supplier-partial ${menu.showPartial ? 'checked' : ''}> Show suppliers that don't carry every item</label><div class="mt-labor-options" data-supplier-rows></div><div class="mt-order-supplier-other"><input type="email" placeholder="Or send to another email address" aria-label="Another email address" value="${escapeHtml(current.target ? '' : current.email)}"><button type="button" data-supplier-custom>Use</button></div>`;
-    const prices = pricesOn();
+    const prices = pricesOn('material');
     const draw = () => {
       const needle = menu.search.toLowerCase();
       const quoted = supplierTargets().filter((target) => !needle || target.name.toLowerCase().includes(needle)).map((target) => ({ target, quote: supplierQuote(target, lists, current.delivery) }));
@@ -6575,7 +6613,7 @@
   // One line per material as the supplier reads it: the order quantity and unit, and the price where it is known and
   // the organization has prices on (the server leaves them out too when it has them off, GP-302).
   function purchaseOrderLines(group){
-    const prices = pricesOn();
+    const prices = pricesOn('material');
     const quote = group.choice.target ? supplierQuote(group.choice.target, group.lists, false) : null;
     return group.lists.flatMap((list) => {
       const items = orderableItems(list), rows = orderRequestRows(list);
@@ -6613,7 +6651,7 @@
     const draft = purchaseOrderDraft(group), choice = group.choice;
     const deliveries = orderDeliveryGroups(group.lists);
     const deliveryLabel = deliveries.map((delivery) => `${cleanText(delivery.schedule?.date) ? scheduleDraftLabel(delivery.schedule) : 'To be arranged'}${deliveries.length > 1 ? ` (${orderGroupTitle(delivery)})` : ''}`).join('; ');
-    const deliveryCents = choice.target && pricesOn() ? deliveries.reduce((sum, delivery) => sum + supplierQuote(choice.target, orderDeliveryLists(delivery.lists[0]), choice.delivery).delivery, 0) : 0;
+    const deliveryCents = choice.target && pricesOn('material') ? deliveries.reduce((sum, delivery) => sum + supplierQuote(choice.target, orderDeliveryLists(delivery.lists[0]), choice.delivery).delivery, 0) : 0;
     return {
       key: orderGroupKey(group),
       // The suggested number is never sent as typed: two suppliers' drafts can show the same next number (GP-303).
@@ -8529,7 +8567,7 @@
     const tip = [`${row.label}${requirementAmount(row) ? `, ${requirementAmount(row)}` : ''}`, `${kind.what}.${row.description ? ` ${cleanText(row.description)}` : ''}`, from.length && row.kind !== 'material' ? `Required by: ${from.join(', ')}` : '', meaning + (by.length ? `: ${[...new Set(by)].join(', ')}` : ''), ...(row.warnings || []).map((warning) => cleanText(warning.message)), cleanText(row.reason)].filter(Boolean).join('\n');
     // How a cover reads depends on what is covered: work is done by someone, a function is taken care of, material is listed.
     const coverSays = (cover) => row.kind === 'material' ? 'Listed here' : cover.mode === 'included' ? (row.kind === 'function' ? 'Takes care of this at no separate charge' : 'Does this work at no separate charge') : cover.mode === 'provided' ? 'Brings equipment that takes care of this' : row.kind === 'function' ? (cover.assignee_name ? 'Takes care of this, on these line items' : 'These line items take care of this') : 'Does this work, on these line items';
-    const lineMoney = (line) => line.total_cents == null || !pricesOn() ? '' : money(number(line.total_cents, 0) / 100);
+    const lineMoney = (line) => line.total_cents == null || !pricesOn(row.kind === 'material' ? 'material' : 'labor') ? '' : money(number(line.total_cents, 0) / 100);
     // Lines a person added to a work order, which they may mark as taking care of this.
     const handLines = row.kind === 'material' || row.status !== 'open' ? [] : state.lists.filter((list) => (row.kind === 'function' && equipmentOn() ? ['labor', 'equipment'] : ['labor']).includes(resourceType(list))).flatMap((list) => listItems(list).filter((item) => item.metadata?.generated_from_pay_sheet !== true && !(item.metadata?.covers || []).includes(id)).map((item) => ({ list, item })));
     const detail = !expanded ? '' : `<div class="mt-req-detail">${byHand ? `<div class="mt-req-source" title="You added this to the job by hand.${from.length > 1 ? ` It is also required by ${from.filter((title) => title !== 'Added by hand').join(', ')}, which stays.` : ''}"><span>Added by hand</span><button type="button" class="mt-req-remove" data-mt-req-unrequire="${escapeHtml(id)}">Remove</button></div>` : ''}${row.reason ? `<p class="mt-req-note">${escapeHtml(row.reason)}</p>` : ''}
@@ -9005,7 +9043,8 @@
         <td class="mt-c-name"><span class="mt-paid-text">${escapeHtml(cleanText(item.name) || 'Labor item')}</span></td>
         <td class="mt-c-qty"><span class="mt-paid-text">${escapeHtml(String(quantity || 0))}</span></td>
         <td class="mt-c-unit"><span class="mt-paid-text">${escapeHtml(cleanText(item.unit))}</span></td>
-        <td class="mt-c-total">${Number.isFinite(total) ? `$${Math.round(total).toLocaleString('en-US')}` : ''}</td>
+        ${pricesOn('labor') ? `<td class="mt-c-total">${Number.isFinite(total) ? `$${Math.round(total).toLocaleString('en-US')}` : ''}</td>` : ''}
+        ${costsOn('labor') ? `<td class="mt-c-total mt-c-cost">${Number.isFinite(lineCost(item, quantity)) ? `$${Math.round(lineCost(item, quantity)).toLocaleString('en-US')}` : ''}</td>` : ''}
         <td class="mt-c-expand"></td>
       </tr>
     `;
