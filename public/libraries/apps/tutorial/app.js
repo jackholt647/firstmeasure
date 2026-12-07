@@ -39,7 +39,7 @@
     .tut-nav{display:flex; align-items:center; gap:8px; margin-top:12px}
     .tut-count{margin-right:auto; color:#888; font-size:11px; font-weight:700}
     .tut-nav button{height:30px; border-radius:8px; border:1px solid #d0d5dd; background:#fff; color:#344054; padding:0 12px; font:inherit; font-size:12px; font-weight:800; cursor:pointer}
-    .tut-nav button.tut-next{border-color:var(--primary,#d93025); background:var(--primary,#d93025); color:#fff}
+    .tut-nav button.tut-next{border-color:var(--primary,#d93025); background:var(--primary,#d93025); color:var(--on-primary,#fff)}
     .tut-nav button:focus-visible,.tut-x:focus-visible{outline:2px solid var(--primary,#d93025); outline-offset:2px}
     @keyframes tutFade{from{opacity:0; transform:translateY(6px)}to{opacity:1; transform:translateY(0)}}
   `;
