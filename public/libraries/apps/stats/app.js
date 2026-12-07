@@ -158,10 +158,10 @@
       .st-gear i{transition:transform .45s cubic-bezier(.2,.8,.25,1);}
       .st-gear:hover i,.st-gear:focus-visible i{transform:rotate(60deg);}
       @media (prefers-reduced-motion:reduce){.st-gear i{transition:none;}}
-      .st-view-pick{flex:1 1 auto;min-width:0;max-width:360px;height:40px;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:0 11px 0 4px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#101828;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s ease,border-color .15s ease;}
+      .st-view-pick{flex:1 1 auto;min-width:0;max-width:360px;height:34px;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:0 11px 0 4px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;color:#101828;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s ease,border-color .15s ease;}
       .st-view-pick:hover{border-color:#98a2b3;background:#f9fafb;}
-      .st-pick-icon{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;}
-      .st-pick-name{flex:1;min-width:0;font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .st-pick-icon{flex:none;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:#fff;font-size:12px;}
+      .st-pick-name{flex:1;min-width:0;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       .st-pick-caret{flex:none;color:#667085;font-size:11px;transition:transform .15s ease;}
       .st-view-pick[aria-expanded="true"] .st-pick-caret{transform:rotate(180deg);}
       .st-menu-pop.st-views-pop{left:0;right:auto;width:300px;max-width:calc(100vw - 24px);max-height:min(70vh,520px);overflow:auto;overscroll-behavior:contain;transform-origin:top left;}
@@ -173,7 +173,7 @@
       .st-menu-item[aria-current="true"]{background:#f2f4f7;color:#101828;}
       .st-menu-item .st-mi-check{margin-left:auto;color:var(--primary-readable, var(--primary, #175cd3));}
       .st-controls{flex:none;display:flex;align-items:center;gap:8px;}
-      .st-controls .st-btn{height:40px;box-sizing:border-box;}
+      .st-controls .st-btn{height:34px;box-sizing:border-box;}
       /* The period is the view picker's twin (GP-351) and opens our own menu, not a native select (GP-487). */
       .st-view-pick.st-range-pick{flex:none;padding:0 11px 0 13px;}
       .st-range-pick[aria-expanded="true"] .st-pick-caret{transform:rotate(180deg);}
@@ -197,7 +197,7 @@
       .st-btn.primary{background:var(--primary-readable, var(--primary, #175cd3));border-color:transparent;color:#fff;}
       .st-btn.primary:hover{filter:brightness(1.07);background:var(--primary-readable, var(--primary, #175cd3));}
       .st-btn.icon{padding:8px 10px;}
-      .st-controls .st-btn.icon{width:40px;padding:0;justify-content:center;}
+      .st-controls .st-btn.icon{width:34px;padding:0;justify-content:center;font-size:13px;}
       .st-body{flex:1;min-height:0;display:flex;}
       .st-main{flex:1;min-width:0;overflow:auto;padding:16px 40px 32px 32px;}
       .st-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border:1px solid #fedf89;background:#fffaeb;color:#93370d;border-radius:10px;font-weight:600;}
@@ -298,11 +298,7 @@
       @keyframes stRise{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
       .st-anim{animation:stRise .28s cubic-bezier(.4,0,.2,1) both;}
       @keyframes stPop{from{opacity:0;transform:scale(.95) translateY(-4px);}to{opacity:1;transform:none;}}
-      @keyframes stFadeIn{from{opacity:0;}to{opacity:1;}}
-      /* Modal */
-      .st-overlay{position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:1200;display:flex;align-items:center;justify-content:center;padding:18px;animation:stFadeIn .18s ease both;}
-      .st-modal{background:#fff;border-radius:14px;width:min(480px,100%);max-height:92vh;overflow:auto;padding:20px;animation:stPop .2s ease both;transform-origin:center;}
-      .st-modal h3{margin:0 0 14px;}
+      /* The view dialog's fields: on a computer in the shared settings window (AppChrome.settingsModal, GP-620), on a phone in the sheet. */
       .st-sheet{background:#fff;color:#101828;}
       .st-sheet .st-sheet-title{margin:0;font-size:16px;font-weight:700;line-height:1.3;}
       .st-sheet .st-sheet-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px 18px;}
@@ -1328,7 +1324,8 @@
     }
 
     // On a phone the view dialog is the platform's phone sheet, rising from the bottom (GP-131); dragging its top
-    // down, tapping the page above it or its close button puts it away. Elsewhere it is a centred dialog.
+    // down, tapping the page above it or its close button puts it away. Elsewhere it is the one settings window every
+    // app's gear opens (AppChrome.settingsModal, GP-620): its title in the bar, the X at its end, Escape closes it.
     function openSheet(title, content){
       const element = document.createElement('aside');
       element.className = 'st-sheet';
@@ -1386,13 +1383,13 @@
         state.modal = openSheet(heading, content);
         overlay = state.modal.element;
       } else {
-        overlay = document.createElement('div');
-        overlay.className = 'st-overlay';
-        overlay.innerHTML = `<div class="st-modal"><h3></h3>${content}</div>`;
-        overlay.querySelector('h3').textContent = heading;
-        overlay.addEventListener('click', (event) => { if (event.target === overlay) closeModal(); });
-        document.body.appendChild(overlay);
-        state.modal = overlay;
+        const modal = window.AppChrome.settingsModal({
+          id: 'stats-view', size: 'small', title: heading,
+          render: (body) => { body.innerHTML = content; },
+          onClose: () => { if (state.modal?.modal === modal) closeModal(); }
+        });
+        state.modal = { modal, remove(){ modal.close(); } };
+        overlay = modal.body;
       }
       const pick = (holder, attr) => {
         overlay.querySelectorAll(`[data-m="${holder}"] .st-swatch`).forEach((el) => el.addEventListener('click', () => {

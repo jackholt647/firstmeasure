@@ -584,7 +584,7 @@
       },
       bundles: [
         versionedBundle('../stats-api/stats-api.js', '20260722-stats-v10'),
-        versionedBundle('stats/app.js', '20261205-gp572')
+        versionedBundle('stats/app.js', '20261207-gp620')
       ]
     },
     {
