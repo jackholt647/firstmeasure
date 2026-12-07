@@ -382,8 +382,13 @@ answered questions (`{ key, label, kind, input, value, options }`), answers a ne
   organization target; a project target only reads that project's runs).
 - **Browser:** `FirstMateFlowRunView.open(options)` (a bottom tray when the overlay is narrow, a window when it is
   wide: container queries on the overlay, not the screen) and `.mount(host, options)`; the catalog widget
-  `flow.run_view` (a card with View answers, for overview and job view `widget` tiles); the slot action
-  `{ type: "flow_run", flow_id }`. The agent how-to `show_flow_answers`.
+  `flow.run_view` (a card with View answers, for overview and job view `widget` tiles); the injectable slot handler
+  `flows.run_view`, so a "View dispo" button is an ordinary item `{ type: "handler", id: "flows.run_view", input:
+  { flow_id } }` reading the visit, project and contact from the slot's context. The agent how-to `show_flow_answers`.
+- **Visits:** a run about a visit carries `source.event_id` (one of its project's events; a slot `flow` button with an
+  `event` in its context sends it). The job view's visit stages start theirs with `source: { kind: "visit", project_id,
+  event_id, step_id, action_id }`; `step_id` and `action_id` are kept in the source and come back in the read-back's
+  `run.source`, so a finished run maps back to its stage.
 - **Later, not built:** a manager's list of every disposition. `listFinishedRuns` filters by flow, subject, person and
   finish date on indexes added for it (schemaVersion 4); it would be a `list` on `flows.run_readback` checking each run
   with `canReadRun`.

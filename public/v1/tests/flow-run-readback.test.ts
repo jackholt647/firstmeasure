@@ -81,6 +81,17 @@ test("a finished run is stored and read back, only for people who may see what i
   assert.equal((await readback.latestRunReadback(manager, { flow_id: "sales_dispo", project_id: "project_a" }))?.run.id, runId);
   assert.equal(await readback.latestRunReadback(manager, { flow_id: "sales_dispo", project_id: "project_b" }), null, "another project has none");
 
+  // The job view's visit stage starts its run with the visit shape; the stage's step and action are kept, and the
+  // latest read-back about the visit finds it and names them.
+  await assert.rejects(() => flows.startRun(rep, { flow_id: "sales_dispo", source: { kind: "visit", project_id: "project_a" } }), /names its project and the visit/);
+  const stage = await flows.startRun(rep, { flow_id: "sales_dispo", source: { kind: "visit", project_id: "project_a", event_id: "visit_1", step_id: "stage_dispo", action_id: "stage_dispo.run" } });
+  assert.equal((await flows.advanceRun(rep, stage.run.id, { step_id: "proposed", answers: { proposed: "no" } })).run.status, "done");
+  const latest = await readback.latestRunReadback(manager, { flow_id: "sales_dispo", project_id: "project_a", event_id: "visit_1" });
+  assert.equal(latest?.run.id, stage.run.id);
+  assert.deepEqual(latest?.run.source, { kind: "visit", step_id: "stage_dispo", action_id: "stage_dispo.run" });
+  assert.equal(latest?.outcome?.label, "Not sold");
+  assert.deepEqual((await runs.listFinishedRuns(ORG, { eventId: "visit_1" })).map((run) => run.id), [stage.run.id, runId]);
+
   // A later version renames a question: an old run still reads back with the version it played.
   await flows.saveFlow(owner, { id: "sales_dispo", definition: { name: "Sales disposition v2", start: "x", steps: [{ id: "x", title: "Only", blocks: [{ id: "q", kind: "ask", key: "other", label: "Other" }] }] } });
   assert.equal((await readback.readRunReadback(manager, runId)).flow.name, "Sales disposition");

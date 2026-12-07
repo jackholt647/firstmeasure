@@ -15,7 +15,7 @@ export const showFlowAnswers: HowToEntry = {
     },
     {
       title: "Or add a button that opens it",
-      detail: "assistant.slots_list for the place, then assistant.slots_draft_item { slot, change: \"add\", label (\"View dispo\"), icon, flow_id, opens: \"answers\" }. The button opens the latest finished run of that flow about the slot's visit, project or contact, read-only: a bottom tray on a phone, a window on a computer. It is in the user's test draft until they say to publish (build_workflow_with_button, last two steps).",
+      detail: "assistant.slots_list for the place, then assistant.slots_draft_item { slot, change: \"add\", label (\"View dispo\"), icon, flow_id, opens: \"answers\" } (an item naming the handler flows.run_view with input { flow_id }). The button opens the latest finished run of that flow about the slot's visit, project or contact, read-only: a bottom tray on a phone, a window on a computer. It is in the user's test draft until they say to publish (build_workflow_with_button, last two steps).",
       refs: { tools: ["assistant.slots_list", "assistant.slots_draft_item"] }
     },
     {

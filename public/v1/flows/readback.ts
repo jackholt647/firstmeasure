@@ -123,7 +123,8 @@ export async function readbackOf(org: string, run: FlowRun) {
   const { steps, other } = definition ? stepsOf(definition, run) : { steps: [], other: Object.entries(run.answers).filter(([, value]) => !empty(value)).map(([key, value]) => ({ key, label: key.replace(/[_-]+/g, " "), kind: "unknown", input: "unknown", value: value as never })) };
   const outcome = definition?.outcomes.find((entry) => entry.id === run.outcome_id);
   return {
-    run: { id: run.id, flow_id: run.flow_id, flow_version: run.flow_version, status: run.status, step_id: run.step_id, started_at: run.started_at, finished_at: run.finished_at, ...(run.test ? { test: true } : {}) },
+    run: { id: run.id, flow_id: run.flow_id, flow_version: run.flow_version, status: run.status, step_id: run.step_id, started_at: run.started_at, finished_at: run.finished_at, ...(run.test ? { test: true } : {}),
+      source: Object.fromEntries(Object.entries({ kind: text(run.source.kind), step_id: text(run.source.step_id), action_id: text(run.source.action_id) }).filter(([, value]) => value)) },
     flow: { id: run.flow_id, name: text(definition?.name) || run.flow_id, kind: text(definition?.kind) || "workflow", icon: text(definition?.icon), color: text(definition?.color), ...(definition ? {} : { gone: true }) },
     by: { id: run.started_by, name: await personName(org, run.started_by) },
     subject: await subjectOf(org, run),

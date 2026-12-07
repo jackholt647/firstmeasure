@@ -703,7 +703,7 @@
         })),
         accepts: {
           emphasis: ['default', 'primary', 'quiet'],
-          actions: ['flow', 'flow_run', 'action', 'route'],
+          actions: ['flow', 'action', 'route'],
           groups: (this.declaration.groups || []).filter((group) => group.overlay_add !== false && group.id !== 'settings').map((group) => group.id)
         }
       };
@@ -799,15 +799,6 @@
       if (dresser?.openFlow) { const opened = dresser.openFlow(action, context, item, source); if (opened !== null) return opened; }
       if (!root.FirstMateFlows?.open) { devWarn('the flow library is not on this page'); return; }
       return root.FirstMateFlows.open(action.flow_id, { source, label: text(item.label), surface: action.surface || 'modal', input: template(action.input, context), ...(source.test ? { test: true } : {}) });
-    }
-    if (action.type === 'flow_run') {
-      // Reads back a finished run (flows.md "Reading a run back"): the run the input names, else the latest finished run of
-      // the flow about this visit, project or contact. The server decides who may read it.
-      const viewer = await runViewer();
-      if (!viewer) { devWarn('the run viewer could not load'); return; }
-      const runId = text(template({ run_id: action.run_id || '' }, context).run_id);
-      return viewer.open(runId ? { runId } : { flowId: action.flow_id, ...(context.project?.id ? { projectId: String(context.project.id) } : {}),
-        ...(context.project?.id && visitId(context) ? { eventId: visitId(context) } : {}), ...(context.contact?.id ? { contactId: String(context.contact.id) } : {}) });
     }
     if (action.type === 'action') {
       if (!(await confirmText(text(action.confirm)))) return;
@@ -1147,6 +1138,25 @@
   controls.set('platform.adopted', {
     render: (ctx, item) => adoptedPart(ctx.slot?.id, item.id),
     update(){}
+  });
+
+  /** "View dispo": shows a finished run read-only (flows.md "Reading a run back"), the run `input.run_id` names, else the
+   *  latest finished run of `input.flow_id` about the slot's visit (`event`, with its project), project or contact.
+   *  Injectable, so `input` is untrusted: ids are checked here and the server decides who may read the run. */
+  const RUN_ID = /^[A-Za-z0-9_.:@-]{1,400}$/;
+  const FLOW_ID = /^[a-z0-9_:.-]{1,120}$/;
+  handlers.set('flows.run_view', {
+    async run(context, item){
+      const input = template(isObject(item.action?.input) ? item.action.input : {}, context);
+      const runId = RUN_ID.test(text(input.run_id)) ? text(input.run_id) : '';
+      const flowId = FLOW_ID.test(text(input.flow_id)) ? text(input.flow_id) : '';
+      if (!runId && !flowId) { devWarn('flows.run_view needs input.flow_id or input.run_id'); return; }
+      const viewer = await runViewer();
+      if (!viewer) { devWarn('the run viewer could not load'); return; }
+      const projectId = text(context.project?.id);
+      return viewer.open(runId ? { runId } : { flowId, ...(projectId ? { projectId } : {}), ...(projectId && visitId(context) ? { eventId: visitId(context) } : {}),
+        ...(context.contact?.id ? { contactId: text(context.contact.id) } : {}) });
+    }
   });
 
   // ---- mounting -------------------------------------------------------------------------------------------------

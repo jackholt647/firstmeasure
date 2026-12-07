@@ -271,7 +271,6 @@ colours (`--primary`, `--primary-readable`).
 ```ts
 SlotAction =
   | { type: "flow",    flow_id: string, surface?: "modal" | "panel", input?: Template }   // flows.md
-  | { type: "flow_run", flow_id: string, run_id?: Template }  // reads a finished run back, flows.md "Reading a run back"
   | { type: "action",  action_id: string, input?: Template, confirm?: LanguageRef | string } // a published action
   | { type: "route",   route: { tab: string, params?: Record<string, string> } | { url: string } }
   | { type: "handler", id: string, input?: Record<string, unknown> }
@@ -282,10 +281,9 @@ SlotAction =
   goes in as the run's source (`source.kind: "slot"`, `slot`, `item`, and the
   `project_id` / `contact_id` the context has), so a flow started from a project's
   toolbar is about that project. Starting is checked by `/v1/flows` as for any run.
-- **flow_run** opens a finished run read-only (`FirstMateFlowRunView`, libraries/flows/run-view.js): the run `run_id`
-  names (templated from the context), else the latest finished run of `flow_id` about the context's visit
-  (`event.id`, with its project), project or contact. A "View dispo" button. A `flow` button on a visit (an `event` in
-  the context with a project) files its run under that visit (`source.event_id`).
+  A `flow` button on a visit (an `event` in the context with a project) files its run under that visit
+  (`source.event_id`). A "View dispo" button is the injectable handler `flows.run_view` (`input: { flow_id }` or
+  `{ run_id }`): it shows a finished run read-only, flows.md "Reading a run back".
 - **action** invokes a published action (`POST /v1/publication/organizations/:orgId/actions/invoke`)
   as the person, with an idempotency key made per click. `input` is templated from
   the context (`{{project.id}}`). `confirm` shows the platform confirm dialog first.

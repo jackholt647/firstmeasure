@@ -58,7 +58,6 @@ function actionProblems(action: SlotAction | undefined, at: string, added: boole
   }
   if (action.type === "action" && checks.action && !checks.action(action.action_id)) problems.push(`${at}: ${action.action_id} is not a published action.`);
   if (action.type === "flow" && checks.flow && !checks.flow(action.flow_id)) problems.push(`${at}: there is no flow ${action.flow_id}.`);
-  if (action.type === "flow_run" && checks.flow && !checks.flow(action.flow_id)) problems.push(`${at}: there is no flow ${action.flow_id}.`);
   if (action.type === "route") {
     if ("url" in action.route) {
       const url = action.route.url;

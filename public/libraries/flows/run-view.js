@@ -9,7 +9,7 @@
  * `open` draws a bottom tray when the page is narrow and a window when it is wide. That follows the overlay's own size
  * (a container query on the overlay), never the screen's, so it is right inside a phone app, an iframe or a split view.
  * The catalog widget `flow.run_view` (overview tiles, the job view, the assistant) shows a card and opens this; a slot
- * button with `{ type: "flow_run", flow_id }` opens it too (app-slots.js). The server decides who may read a run.
+ * button naming the handler `flows.run_view` with `input: { flow_id }` opens it too (app-slots.js). The server decides who may read a run.
  */
 (function(){
   const root = window;

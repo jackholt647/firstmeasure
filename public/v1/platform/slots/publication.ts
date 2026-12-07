@@ -138,7 +138,7 @@ export function registerSlotsPublication() {
     }
   } });
   registerAction({ id: "slots.saveOverlay", version: "1", domain: "organization", implementation: backendImplementationDigest(),
-    description: "Save this organization's changes to one slot: added items ({ id, kind, label, icon, emphasis, group, priority, when, action } with a flow, flow_run (shows a finished run of { flow_id } read-only), published action or route action; never past Settings), and changes by item id (hidden, priority, group, label, short, icon, tooltip, emphasis, when). `when` reads roles, groups, departments, device and the slot's context fields, never a permission. Pass the revision read from slots.overlay as expected_revision; a stale revision is refused. overlay: null resets the slot.",
+    description: "Save this organization's changes to one slot: added items ({ id, kind, label, icon, emphasis, group, priority, when, action } with a flow, published action or route action; never past Settings), and changes by item id (hidden, priority, group, label, short, icon, tooltip, emphasis, when). `when` reads roles, groups, departments, device and the slot's context fields, never a permission. Pass the revision read from slots.overlay as expected_revision; a stale revision is refused. overlay: null resets the slot.",
     inputSchema: json(saveInput) as Record<string, unknown>, outputSchema: { type: "object", additionalProperties: true },
     effect: "write", idempotency: "required", executionKinds: ["api", "agent", "module"],
     policy: { scopes: ["organization"], permissions: ["manage_company_settings"] },

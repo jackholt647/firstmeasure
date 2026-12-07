@@ -290,6 +290,7 @@ export async function startRun(auth: PlatformAuthContext, input: { flow_id: stri
   const { readFlow, canEditFlows } = await service();
   const source = runSourceSchema.parse(input.source || {});
   const test = input.test === true || source.test === true;
+  if (source.kind === "visit" && !(source.project_id && source.event_id)) throw badRequest("flow_run_visit_subject", "A visit's run names its project and the visit.");
   if (test) {
     // A test run plays the newest version, published or not, so only someone who may edit flows starts one.
     if (!canEditFlows(auth)) throw forbidden("flows_test_denied", "Testing a flow needs company settings or communications access.");
