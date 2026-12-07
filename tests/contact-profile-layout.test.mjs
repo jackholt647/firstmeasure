@@ -34,7 +34,10 @@ test('opening a contact or project restores its minimized window', () => {
   const open = source.slice(source.indexOf('async function open(contact'), source.indexOf('async function close('));
   assert.match(open, /contactWindow\?\.setVisible\(true\);\s*\/\/[^\n]*\n\s*if \(contactWindow\?\.state\?\.mode === 'minimized'\) \{ contactWindow\.restore\?\.\(\);/);
   const windows = readFileSync(new URL('../public/libraries/window-manager/project-windows.js', import.meta.url), 'utf8');
-  assert.match(windows, /const shouldFocus = [^;]*existing\.controller\?\.state\?\.mode === 'minimized';/);
+  // From a route only when the route has just come to name it or the navigation named it (GP-592,
+  // public/v1/tests/project-window-minimized-route-browser.test.mjs).
+  assert.match(windows, /const minimized = existing\.controller\?\.state\?\.mode === 'minimized';/);
+  assert.match(windows, /const shouldFocus = [^;]*\(minimized && \(arrived \|\| routeNamed\)\);/);
   assert.match(windows, /if \(shouldFocus\) \{ existing\.controller\?\.restore\(\);/);
 });
 
