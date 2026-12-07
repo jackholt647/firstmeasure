@@ -147,7 +147,125 @@
       await load();status.textContent='Layout saved. Reopen the app to use the new layout.';
     }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
   });
-  window.AppChrome={header,tabs,tabStrip,fitStrip,settingsTabs,registerGroup,registerSubtabs,subtabs,shownSubtabs,members,resolve,settings,openSettings,load,placement};
+  // GP-617: every app's settings open in this one window, from a gear at the right end of the app's header: the title
+  // and the tabs in one bar, the X at its end; Escape and the backdrop close it, and the app stays as it was under it.
+  // Either Settings itself on one category (settingsTab and params: Settings draws its title and tabs in the bar), or
+  // the app's own settings: tabs [{ id, title, icon? }] and render(body, tabId, modal), which may return { destroy }.
+  // size 'small' is a form (a view's settings); 'large' (the default) is a whole app's settings.
+  const settingsModalCss = `
+    .fm-settings-modal-backdrop{position:fixed;inset:0;z-index:2400;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.42)}
+    .fm-settings-modal{position:relative;display:flex;flex-direction:column;width:min(1280px,96vw);height:min(860px,92vh);max-height:92vh;overflow:hidden;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border:1px solid rgba(15,23,42,.12);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit}
+    .fm-settings-modal.is-small{width:min(560px,96vw);height:auto}
+    .fm-settings-modal-bar{display:flex;align-items:center;gap:18px;min-height:68px;padding:12px 64px 12px 22px;border-bottom:1px solid var(--fm-border,#e4e7ec);box-sizing:border-box}
+    .fm-settings-modal-title{margin:0;flex:0 0 auto;font-size:18px;line-height:1.2;font-weight:800;letter-spacing:-.2px;color:var(--fm-text,#101828)}
+    .fm-settings-modal-tabs{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:4px;border:1px solid var(--fm-border,#e4e7ec);border-radius:999px;background:var(--fm-surface-2,#f5f7fa);overflow-x:auto;box-sizing:border-box}
+    .fm-settings-modal-tabs>button{display:inline-flex;align-items:center;gap:7px;min-height:36px;margin:0;padding:8px 13px;border:0;border-radius:999px;background:transparent;color:var(--fm-text-2,#667085);font:850 11.5px/1 inherit;white-space:nowrap;cursor:pointer}
+    .fm-settings-modal-tabs>button[aria-selected="true"]{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 1px 4px rgba(16,24,40,.13)}
+    .fm-settings-modal-close{position:absolute;top:17px;right:16px;z-index:4;display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:10px;background:var(--fm-surface-2,#f2f4f7);color:var(--fm-text-2,#344054);font-size:15px;cursor:pointer}
+    .fm-settings-modal-close:hover{background:var(--fm-hover,#e4e7ec)}
+    .fm-settings-modal-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 22px}
+    .fm-settings-modal.is-small .fm-settings-modal-body{flex:0 1 auto}
+    .fm-settings-modal-bare .fm-settings-modal-body{display:flex;flex-direction:column;overflow:hidden;padding:0}
+    .fm-settings-modal-bare .fm-settings-modal-close{top:14px}
+    .fm-settings-modal-bare [data-settings-modal-host]{flex:1;min-height:0}
+    .fm-settings-modal-bare .cs-wrap.embedded-tab-only{height:100%;padding:0}
+    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout{display:grid;height:100%;min-height:0;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'content content';column-gap:18px;row-gap:0;overflow:hidden}
+    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-heading{display:block;align-self:center;padding:14px 0 14px 22px}
+    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-title{font-size:18px;letter-spacing:-.2px;color:var(--fm-text,#101828)}
+    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-subtabs-slot{align-self:center;padding:12px 64px 12px 0}
+    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main{grid-area:content;grid-row:2;min-height:0;height:auto;overflow:hidden;border-top:1px solid var(--fm-border,#e4e7ec)}
+    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main>.cs-card{height:100%;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:0;box-shadow:none;padding:20px 22px}
+    .fm-settings-modal-bare .fm-settings-autosave-status{margin:0 64px 0 0}
+    .fm-settings-modal-state{display:flex;align-items:center;gap:8px;padding:24px;color:var(--fm-text-2,#667085)}
+    @media(max-width:720px){
+      .fm-settings-modal-backdrop{padding:0}
+      .fm-settings-modal,.fm-settings-modal.is-small{width:100%;height:100%;max-height:none;border:0;border-radius:0}
+      .fm-settings-modal-bar{flex-wrap:wrap;gap:10px;padding:14px 60px 12px 16px}
+      .fm-settings-modal-tabs{flex:1 0 100%}
+      .fm-settings-modal-close{top:13px;right:12px}
+      .fm-settings-modal-body{padding:16px}
+      .fm-settings-modal-bare .fm-settings-modal-close{top:10px}
+      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:'title' 'subtabs' 'content'}
+      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-heading{padding:18px 64px 10px 16px}
+      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-subtabs-slot{padding:4px 16px 12px}
+      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main{grid-row:3}
+      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main>.cs-card{padding:16px}
+    }`;
+  let settingsModalOpen = null;
+  function settingsModal(options={}){
+    if(!document.getElementById('fm-settings-modal-css')){const tag=document.createElement('style');tag.id='fm-settings-modal-css';tag.textContent=settingsModalCss;document.head.appendChild(tag);}
+    settingsModalOpen?.close();
+    const text=(key,fallback)=>globalThis.PlatformLanguage?.text?.('app-chrome',key,fallback) ?? fallback;
+    const escape=esc || (value=>String(value ?? '').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`));
+    const title=String(options.title || text('settings','Settings'));
+    const embedded=!!options.settingsTab;
+    const tabs=embedded ? [] : (Array.isArray(options.tabs) ? options.tabs : []);
+    let selected=tabs.some(tab=>tab.id===options.selected) ? options.selected : (tabs[0]?.id || '');
+    const back=document.createElement('div');
+    back.className='fm-settings-modal-backdrop';
+    back.dataset.settingsModal=String(options.id || 'settings');
+    const tabsHtml=()=>tabs.length>1 ? `<nav class="fm-settings-modal-tabs" role="tablist" aria-label="${escape(title)}">${tabs.map(tab=>`<button type="button" role="tab" data-settings-modal-tab="${escape(tab.id)}" aria-selected="${tab.id===selected}">${tab.icon ? `<i class="fas ${escape(tab.icon)}" aria-hidden="true"></i>` : ''}${escape(tab.title)}</button>`).join('')}</nav>` : '';
+    back.innerHTML=`<div class="fm-settings-modal${embedded ? ' fm-settings-modal-bare' : ''}${options.size==='small' ? ' is-small' : ''}" role="dialog" aria-modal="true" aria-label="${escape(title)}">
+      ${embedded ? '' : `<div class="fm-settings-modal-bar"><h2 class="fm-settings-modal-title">${escape(title)}</h2>${tabsHtml()}</div>`}
+      <button type="button" class="fm-settings-modal-close" data-settings-modal-close aria-label="${escape(text('close','Close'))}" title="${escape(text('close','Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+      <div class="fm-settings-modal-body" data-settings-modal-host></div>
+    </div>`;
+    const dialog=back.firstElementChild, body=back.querySelector('[data-settings-modal-host]');
+    const previousFocus=document.activeElement;
+    let handle=null, closed=false, registered=null;
+    const drop=()=>{ try{handle?.destroy?.();}catch(error){console.error(error);} handle=null; };
+    const modal={ element:back, dialog, body, get selected(){ return selected; }, close, select };
+    const show=()=>{
+      drop();
+      body.replaceChildren();
+      body.scrollTop=0;
+      if(embedded){
+        body.innerHTML=`<div class="fm-settings-modal-state"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${escape(text('loading','Loading…'))}</div>`;
+        Promise.resolve().then(()=>{
+          if(typeof runtime?.mount!=='function')throw new Error(text('unavailable','Settings could not be loaded.'));
+          return runtime.mount(body,'portal.company_settings',{ surface:'portal_tab', source:String(options.source || options.id || 'app-settings-modal'), chrome:'modal',
+            params:{ ...(options.params || {}), embedded:true, settingsTab:options.settingsTab }, roots:{ main:body } });
+        }).then(result=>{ if(closed)result?.destroy?.(); else handle=result; })
+          .catch(error=>{ if(!closed)body.innerHTML=`<div class="fm-settings-modal-state">${escape(error?.message || text('unavailable','Settings could not be loaded.'))}</div>`; });
+        return;
+      }
+      const result=options.render?.(body,selected,modal);
+      if(result && typeof result.then==='function')result.then(value=>{ if(closed)value?.destroy?.(); else if(value?.destroy)handle=value; },error=>console.error(error));
+      else handle=result || null;
+    };
+    function select(id){
+      if(!tabs.some(tab=>tab.id===id))return;
+      selected=id;
+      back.querySelectorAll('[data-settings-modal-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.settingsModalTab===id)));
+      show();
+    }
+    function close(){
+      if(closed)return;
+      closed=true;
+      if(registered)window.Portal?.modals?.unregister?.(back);
+      document.removeEventListener('keydown',onKey,true);
+      drop();
+      back.remove();
+      if(settingsModalOpen===modal)settingsModalOpen=null;
+      if(previousFocus?.isConnected)previousFocus.focus?.({ preventScroll:true });
+      options.onClose?.(modal);
+    }
+    const onKey=(event)=>{ if(event.key==='Escape' && !registered && !event.defaultPrevented){ event.preventDefault(); close(); } };
+    back.addEventListener('click',(event)=>{
+      if(event.target.closest('[data-settings-modal-close]'))return close();
+      const tab=event.target.closest('[data-settings-modal-tab]');
+      if(tab){ if(tab.dataset.settingsModalTab!==selected){ select(tab.dataset.settingsModalTab); options.onTab?.(selected,modal); } return; }
+      if(event.target===back && !registered)close();
+    });
+    document.body.appendChild(back);
+    settingsModalOpen=modal;
+    registered=window.Portal?.modals?.register?.(back,{ id:String(options.id || 'app-settings'), closeOnEscape:true, closeOnBackdrop:true, onClose:close }) || null;
+    if(!registered)document.addEventListener('keydown',onKey,true);
+    show();
+    (back.querySelector('[data-settings-modal-tab][aria-selected="true"]') || back.querySelector('[data-settings-modal-close]'))?.focus({ preventScroll:true });
+    return modal;
+  }
+  window.AppChrome={header,tabs,tabStrip,fitStrip,settingsTabs,registerGroup,registerSubtabs,subtabs,shownSubtabs,members,resolve,settings,openSettings,settingsModal,load,placement};
   window.addEventListener('fm:platform-session:updated',()=>{void load().catch(()=>{});});
   void load().catch(()=>{});
 })();
