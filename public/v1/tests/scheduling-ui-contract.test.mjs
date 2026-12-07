@@ -26,6 +26,7 @@ const scopeLibraryEntries = await Promise.all((await readdir(scopeLibraryDir)).f
   .map(async (file) => JSON.parse(await readFile(path.join(scopeLibraryDir, file), 'utf8'))));
 const scopePresetsSource = JSON.stringify(scopeLibraryEntries.map((entry) => entry.data));
 const companySettingsSource = await readSource('libraries/apps/settings/company.js');
+const appChromeSource = await readSource('libraries/app-runtime/app-chrome.js');
 const terminologyEditorSource = await readSource('libraries/platform-terminology/editor.js');
 const appsManifestSource = await readSource('libraries/apps/firstmate-apps-manifest.js');
 const capabilityDefsSource = await readSource('v1/platform/capability_defs.ts');
@@ -1608,11 +1609,12 @@ test('the event editor offers the organization\'s appointment types, and the gea
 });
 
 test('GP-603: Scheduling settings are tabs of setting rows in a window with no header of its own', () => {
+  // GP-617: the shared settings window every app's gear opens, Settings embedded with no header of its own.
   const open = schedulingSource.match(/function openSchedulingSettings\(\)\{[\s\S]*?\n  \}/)?.[0] || '';
-  assert.match(open, /headHtml:'',/);
-  assert.doesNotMatch(open, /dash-sub/);
-  assert.match(schedulingSource, /\$\{headHtml \? '' : 'dash-settings-modal-bare'\}/);
-  assert.match(schedulingSource, /\.dash-settings-modal-bare \.cs-wrap\.embedded-tab-only \.cs-layout\{[^}]*grid-template-areas:'title subtabs' 'content content'/);
+  assert.match(open, /window\.AppChrome\.settingsModal\(\{/);
+  assert.match(open, /settingsTab:'scheduling',/);
+  assert.doesNotMatch(open, /dash-sub|headHtml/);
+  assert.match(appChromeSource, /\.fm-settings-modal-bare \.cs-wrap\.embedded-tab-only \.cs-layout\{[^}]*grid-template-areas:'title subtabs' 'content content'/);
   const start = companySettingsSource.indexOf('    async function renderSchedulingSettings(){');
   const pane = companySettingsSource.slice(start, companySettingsSource.indexOf('    function callListsApiBase(){', start));
   // One tab strip in the shared Settings sub-tab form; each view is its own panel.

@@ -266,6 +266,7 @@
       .fn-table td.fn-actions{text-align:right;white-space:nowrap;width:1%;padding-left:4px}.fn-table td.fn-actions .fn-btn{min-height:30px;padding:6px 9px}
       .fn-receipt{display:flex;align-items:center;gap:9px;min-width:180px}.fn-receipt-mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:#f2f4f7;color:#475467;flex:0 0 auto;overflow:hidden}.fn-receipt-mark img{width:100%;height:100%;object-fit:cover}
       .fn-receipt strong,.fn-receipt small{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fn-receipt strong{font-size:11px}.fn-receipt small{margin-top:2px;color:#667085;font-size:9px;font-weight:750}
+      .fn-settings{display:grid;gap:13px}.fn-settings-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
       .fn-settings label{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #eaecf0;font-size:12px;font-weight:750;color:#344054}
       .fn-settings label small{display:block;margin-top:3px;font-size:11px;font-weight:600;color:#667085}
       .fn-settings input{width:130px;font:inherit;font-size:12px;font-weight:700;border:1px solid #d0d5dd;border-radius:9px;padding:8px 10px;text-align:right}
@@ -352,7 +353,7 @@
         .fn-shade{place-items:end stretch;padding:0}
         .fn-modal,.fn-modal.fn-modal-small{width:100%;max-height:90vh;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}
         .fn-settings label{flex-direction:column;align-items:stretch;gap:8px}.fn-settings input{width:100%;box-sizing:border-box;min-height:42px;font-size:14px;text-align:left}
-        .fn-modal-foot .fn-btn{flex:1;min-height:42px;font-size:13px}
+        .fn-modal-foot .fn-btn,.fn-settings-foot .fn-btn{flex:1;min-height:42px;font-size:13px}
       }
     `;
     document.head.appendChild(style);
@@ -709,7 +710,7 @@
       openingBalance:0,
       filters:{},
       filtersOpen:false,
-      settingsOpen:false,
+      settingsModal:null,
       widget:null,
       // GP-532: receipts chosen for Assign to project, the assign dialog, and the upload in progress or just done.
       selected:new Set(),
@@ -871,7 +872,7 @@
     function headerHtml(){
       if (isPhone()) return phoneHeaderHtml();
       const standalone = context.params?.standalone;
-      const settings = `<button type="button" class="fn-btn" data-fn-settings aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_44392902abcd78","Financials settings") ?? "Financials settings")}" data-fm-tooltip="Financials settings"><i class="fas fa-gear"></i></button>`;
+      const settings = `<button type="button" class="fn-settings-btn" data-fn-settings aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_44392902abcd78","Financials settings") ?? "Financials settings")}" data-fm-tooltip="Financials settings"><i class="fas fa-gear"></i></button>`;
       return `${window.AppChrome.header({ title:standalone ? viewTitle(state.view) : 'Financials', icon:'fa-chart-line',
         tabs:`${dateControlsHtml()}${standalone ? '' : window.AppChrome.tabs('financials', state.view, 'data-fn-view', context)}`,
         actions:`${filterButtonHtml()}${settings}` }).replace('</header>', `${filterPanelHtml()}</header>`)}<div class="fn-content${contentClass()}">${activeFiltersHtml()}`;
@@ -1082,18 +1083,16 @@
       }).join('')}</div>`;
     }
 
-    function settingsModalHtml(){
-      return `<div class="fn-shade" data-fn-settings-shade><form class="fn-modal fn-modal-small fn-settings" role="dialog" aria-modal="true" aria-labelledby="fnSettingsTitle" data-fn-settings-form>
-        <div class="fn-modal-head"><div><strong id="fnSettingsTitle">${(globalThis.PlatformLanguage?.htmlText("financials","m_44392902abcd78","Financials settings") ?? "Financials settings")}</strong></div><button type="button" data-fn-settings-close aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>
-        <div class="fn-modal-body">
+    // GP-621: the form drawn in the shared settings window (AppChrome.settingsModal), which brings the title and the X.
+    function settingsFormHtml(){
+      return `<form class="fn-settings" data-fn-settings-form>
           <h3>${(globalThis.PlatformLanguage?.htmlText("financials","m_805ee16e5f3952","Cash flow") ?? "Cash flow")}</h3>
           <div><label><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_e665b691247939","Opening cash balance") ?? "Opening cash balance")}<small>${(globalThis.PlatformLanguage?.htmlText("financials","m_d11c5674aacecd","Cash on hand when the forecast starts. Leave at 0 to chart net movement only.") ?? "Cash on hand when the forecast starts. Leave at 0 to chart net movement only.")}</small></span><input type="number" step="0.01" name="opening" value="${esc((state.openingBalance / 100).toFixed(2))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_7ccaf7f30436e3","Opening cash balance in dollars") ?? "Opening cash balance in dollars")}"></label>
           <label><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_4c70554cc8095c","Customer payment clearing time") ?? "Customer payment clearing time")}<small>${(globalThis.PlatformLanguage?.htmlText("financials","m_d0dedcf1ac295d","How long a customer payment takes to become available to spend.") ?? "How long a customer payment takes to become available to spend.")}</small></span><input type="number" min="0" max="336" step="1" name="clearing" value="${esc(state.clearingHours)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("financials","m_4e589dfcef5c24","Customer payment clearing time in hours") ?? "Customer payment clearing time in hours")}"></label></div>
           <h3>${(globalThis.PlatformLanguage?.htmlText("financials","m_5842802f6c8cbb","Payments") ?? "Payments")}</h3>
           <div class="fn-settings-link"><span>${(globalThis.PlatformLanguage?.htmlText("financials","m_5c9d5275be4e91","Payment methods, payouts account and fees are in Settings › Money.") ?? "Payment methods, payouts account and fees are in Settings › Money.")}</span><button type="button" class="fn-btn" data-fn-open-money-settings><i class="fas fa-wallet" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("financials","m_c25cc66b28cc9d","Open") ?? "Open")}</button></div>
-        </div>
-        <div class="fn-modal-foot"><button type="button" class="fn-btn" data-fn-settings-close>${(globalThis.PlatformLanguage?.htmlText("financials","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="submit" class="fn-btn primary">${(globalThis.PlatformLanguage?.htmlText("financials","m_5bab3e72de1ebf","Save") ?? "Save")}</button></div>
-      </form></div>`;
+        <div class="fn-settings-foot"><button type="button" class="fn-btn" data-fn-settings-close>${(globalThis.PlatformLanguage?.htmlText("financials","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button><button type="submit" class="fn-btn primary">${(globalThis.PlatformLanguage?.htmlText("financials","m_5bab3e72de1ebf","Save") ?? "Save")}</button></div>
+      </form>`;
     }
 
     // --- Receipts: upload, and assign to a project one at a time or in a batch (GP-532) ---------
@@ -1445,7 +1444,7 @@
       if (focused) root.querySelector(`[data-fn-filter-panel] [name="${focused}"]`)?.focus();
     }
 
-    function appHtml(body){ return `<div class="fn-shell">${headerHtml()}${body}</div></div>${state.settingsOpen ? settingsModalHtml() : ''}`; }
+    function appHtml(body){ return `<div class="fn-shell">${headerHtml()}${body}</div></div>`; }
     function viewBodyHtml(){
       const transactions = modelTransactions();
       return state.view === 'cashflow' ? cashflowHtml(transactions) : state.view === 'payouts' ? payoutsHtml() : state.view === 'receipts' ? receiptsHtml() : state.view === 'disputes' || state.view === 'invoices' ? widgetHtml() : profitabilityHtml();
@@ -1458,7 +1457,7 @@
     const drawnKey = () => JSON.stringify(state.data, (key, value) => key === 'asOf' ? undefined : value);
     const patchKey = (node) => node.dataset?.fnTransaction || node.dataset?.fnReceipt || node.dataset?.projectId || null;
     const bindingRoot = (node) => ({ querySelectorAll:(selector) => [...(node.matches?.(selector) ? [node] : []), ...node.querySelectorAll(selector)], querySelector:(selector) => node.matches?.(selector) ? node : node.querySelector(selector) });
-    const refreshBusy = () => state.settingsOpen || state.filtersOpen || state.upload?.running || !!state.assign || !!root.querySelector('[data-fn-tooltip].show,[data-fn-transaction-tooltip].show');
+    const refreshBusy = () => state.filtersOpen || state.upload?.running || !!state.assign || !!root.querySelector('[data-fn-tooltip].show,[data-fn-transaction-tooltip].show');
     function refreshInPlace(){
       if (state.destroyed || !state.view || !state.data) return;
       if (drawnKey() === state.drawnKey || refreshBusy()) return;
@@ -1587,11 +1586,34 @@
       else window.Portal?.navigation?.push?.({ tab:'receipts', receipt:receipt.id }, { source:'financials-receipt', ownedKeys:['receipt'] });
     }
 
-    function openSettings(open){
-      state.settingsOpen = !!open;
-      render();
-      if (open) root.querySelector(isPhone() ? '[data-fn-settings-form]' : '[data-fn-settings-form] input')?.focus();
-      else root.querySelector('[data-fn-settings]')?.focus();
+    // GP-621: Financials' settings open in the one shared settings window over the app, which stays as it was under it.
+    function openSettings(){
+      state.settingsModal = window.AppChrome.settingsModal({ id:'financials-settings', size:'small',
+        title:(globalThis.PlatformLanguage?.text("financials","m_44392902abcd78","Financials settings") ?? "Financials settings"),
+        render:(body, tab, modal) => {
+          body.innerHTML = settingsFormHtml();
+          const form = body.querySelector('[data-fn-settings-form]');
+          form.querySelectorAll('[data-fn-settings-close]').forEach((button) => button.addEventListener('click', () => modal.close()));
+          form.querySelector('[data-fn-open-money-settings]')?.addEventListener('click', () => {
+            modal.close();
+            window.Portal?.navigation?.push?.({ tab:'company_settings', sub:'money' }, { source:'financials-settings', ownedKeys:['sub'] });
+          });
+          form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const dollars = Number(String(form.elements.opening?.value || '').replace(/[^0-9.-]/g, ''));
+            state.openingBalance = Number.isFinite(dollars) ? Math.round(dollars * 100) : 0;
+            state.clearingHours = Math.max(0, Math.min(336, number(form.elements.clearing?.value)));
+            try {
+              window.localStorage?.setItem?.('fm:financial:opening-balance-cents', String(state.openingBalance));
+              window.localStorage?.setItem?.('fm:financial:clearing-hours', String(state.clearingHours));
+            } catch (_) {}
+            modal.close();
+            if (DATED_VIEWS.includes(state.view)) load({ silent:true }); else render();
+            root.querySelector('[data-fn-settings]')?.focus();
+          });
+        },
+        onClose:() => { state.settingsModal = null; }
+      });
     }
 
     function bind(scope = root){
@@ -1644,30 +1666,7 @@
       scope.querySelector('[data-fn-select-clear]')?.addEventListener('click', () => { state.selected.clear(); render(); });
       scope.querySelector('[data-fn-assign-selected]')?.addEventListener('click', () => openAssign(selectedIds()));
       scope.querySelectorAll('[data-fn-assign]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); openAssign([button.dataset.fnAssign]); }));
-      scope.querySelector('[data-fn-settings]')?.addEventListener('click', () => openSettings(true));
-      scope.querySelectorAll('[data-fn-settings-close]').forEach((button) => button.addEventListener('click', () => openSettings(false)));
-      const shade = scope.querySelector('[data-fn-settings-shade]');
-      shade?.addEventListener('click', (event) => { if (event.target === shade) openSettings(false); });
-      shade?.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.stopPropagation(); openSettings(false); } });
-      scope.querySelector('[data-fn-open-money-settings]')?.addEventListener('click', () => {
-        state.settingsOpen = false;
-        render();
-        window.Portal?.navigation?.push?.({ tab:'company_settings', sub:'money' }, { source:'financials-settings', ownedKeys:['sub'] });
-      });
-      scope.querySelector('[data-fn-settings-form]')?.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const form = event.target;
-        const dollars = Number(String(form.elements.opening?.value || '').replace(/[^0-9.-]/g, ''));
-        state.openingBalance = Number.isFinite(dollars) ? Math.round(dollars * 100) : 0;
-        state.clearingHours = Math.max(0, Math.min(336, number(form.elements.clearing?.value)));
-        try {
-          window.localStorage?.setItem?.('fm:financial:opening-balance-cents', String(state.openingBalance));
-          window.localStorage?.setItem?.('fm:financial:clearing-hours', String(state.clearingHours));
-        } catch (_) {}
-        state.settingsOpen = false;
-        if (DATED_VIEWS.includes(state.view)) load({ silent:true }); else render();
-        root.querySelector('[data-fn-settings]')?.focus();
-      });
+      scope.querySelector('[data-fn-settings]')?.addEventListener('click', () => openSettings());
       scope.querySelectorAll('[data-fn-view]').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.fnView)));
       scope.querySelectorAll('[data-fn-open-invoice]').forEach((button) => {
         button.addEventListener('click', (event) => { event.stopPropagation(); openInvoice(button.dataset.fnOpenInvoice); });
@@ -1873,7 +1872,7 @@
     load();
 
     return {
-      destroy(){ state.widget?.instance?.destroy?.(); state.widget = null; window.removeEventListener('fm:app-placements:updated',onLayout); window.removeEventListener('fm:app-subviews:updated',onLayout); clearInterval(refreshTimer); state.destroyed = true; state.loadToken++; unregisterRoute?.(); refreshEvents.forEach((name) => window.removeEventListener(name, scheduleRefresh)); window.removeEventListener('fm:capabilities:updated', onCapabilitiesUpdated); document.removeEventListener('pointerdown', onPointerDown, true); phoneQuery?.removeEventListener?.('change', onPhoneChange); root.innerHTML = ''; },
+      destroy(){ state.settingsModal?.close(); state.widget?.instance?.destroy?.(); state.widget = null; window.removeEventListener('fm:app-placements:updated',onLayout); window.removeEventListener('fm:app-subviews:updated',onLayout); clearInterval(refreshTimer); state.destroyed = true; state.loadToken++; unregisterRoute?.(); refreshEvents.forEach((name) => window.removeEventListener(name, scheduleRefresh)); window.removeEventListener('fm:capabilities:updated', onCapabilitiesUpdated); document.removeEventListener('pointerdown', onPointerDown, true); phoneQuery?.removeEventListener?.('change', onPhoneChange); root.innerHTML = ''; },
       setActive(active){ state.active = !!active; if (state.widget?.view === 'invoices') state.widget.instance?.setActive?.(state.active); if (active && Date.now() - state.loadedAt > 60_000 && !state.loading) load({ silent:!!state.data, background:!!state.data }); },
       update(nextContext = {}){ const nextOrg = clean(nextContext.orgId || nextContext.currentUser?.organization_id); if (nextOrg && nextOrg !== state.orgId) { state.orgId = nextOrg; state.data = null; load(); } },
       refresh(){ return load(); }

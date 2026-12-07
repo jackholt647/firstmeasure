@@ -98,6 +98,7 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 <script src="/libraries/platform-terminology/platform-terminology.js"></script>
 <script src="/libraries/platform-api/platform-api.js"></script>
 <script src="/libraries/project-trays/project-trays.js"></script>
+<script src="/libraries/app-runtime/app-chrome.js"></script>
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 
@@ -140,7 +141,7 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
     // ---- CRM settings › Automations, opened the way a stage's menu opens it ----
     await page.evaluate(() => window.FirstMateCrmAutomations.open({ template_id: 'quote_pipeline', stage_id: 'quote_stage' }));
     await page.waitForSelector('.crm-am [data-am-stage="quote_stage"]', { timeout: 20000 });
-    assert.equal(await page.locator('[data-settings-tab="automations"]').getAttribute('aria-selected'), 'true', 'a stage menu lands on the Automations tab');
+    assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="automations"]').getAttribute('aria-selected'), 'true', 'a stage menu lands on the Automations tab');
     assert.equal(await page.locator('[data-am-pipeline]').inputValue(), 'quote_pipeline');
     assert.ok(await page.locator('[data-am-stage="quote_stage"]').evaluate((el) => el.classList.contains('focus')), 'the stage asked for is marked');
     await shot(page, 'automations-manage');
@@ -231,6 +232,8 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
     assert.deepEqual([own.event, own.title, own.actions[0].automation, own.actions[0].input.title], ['lead.received', 'Greet new leads', 'work.createTodo.v1', 'Say hello']);
 
     // ---- The lead drawer ----
+    // CRM settings is the shared settings window over the view (GP-617); its X leaves the view as it was.
+    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
     await page.evaluate(() => document.querySelector('.crm-view-pick')?.click());
     await page.waitForFunction(() => document.querySelector('.crm')?.classList.contains('rail-open'));
     await page.locator('.crm-rail [data-view]').first().click();
@@ -263,6 +266,7 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
     // From the lead to its stage's automations.
     await page.locator('.crm-drawer [data-auto-manage]').first().click();
     await page.waitForSelector('.crm-am [data-am-stage="quote_stage"].focus', { timeout: 20000 });
+    assert.equal(await page.locator('.fm-settings-modal .crm-am').count(), 1, 'in the settings window');
 
     // A narrow panel: the rows stack, by the section's own width.
     await page.setViewportSize({ width: 430, height: 900 });

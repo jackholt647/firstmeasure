@@ -40,3 +40,13 @@ test('the view dialog is a phone sheet and its copy has no em dash', () => {
   assert.match(dialog, /openSheet\(heading, content\)/);
   assert.doesNotMatch(dialog, /—/);
 });
+
+// GP-620: on a computer it is the one settings window every app's gear opens (title in its bar, X, Escape), not a
+// dialog of Stats' own; the gear is the header's standard icon button.
+test('the view dialog on a computer is the shared settings window', () => {
+  const end = app.indexOf('function openViewModal(');
+  const dialog = app.slice(end, app.indexOf('const readForm', end));
+  assert.match(dialog, /window\.AppChrome\.settingsModal\(\{[^]*?size: 'small', title: heading/);
+  assert.doesNotMatch(app, /st-overlay|class="st-modal"/);
+  assert.match(app, /\.st-controls \.st-btn\.icon\{width:34px;/);
+});
