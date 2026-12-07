@@ -1368,6 +1368,22 @@ Trustpilot from an OpenAI web search (`feedback/review-search.ts`, kept ten minu
 saves it through `feedback.review_destination.save`, a field for their own link, and None of these are mine) and
 `summary` (Feedback as it stands, drawn again after every change, with Looks good). The conversation's context is the
 settings and whether a search is possible (`registerAgenticContext`). Anything it saves marks the guided setup done.
+**Basics first, the automation last** (Jack, 2026-12-07). The agentic setup asks how the request reaches customers, how
+the message reads, whether happy customers are sent on to a public review, where and from how many stars, and only then
+when customers are asked by themselves (the step `when`, `FEEDBACK_AUTOMATION_STEP`), which is the automation.
+
+**Asking one customer from a project** (Jack, 2026-12-07). The project Overview's **Ask for a review** (a finished,
+paid job) says "Ask the customer for a review." in the project's conversation, and the assistant calls
+`feedback_request_send` at once. When feedback is set up it sends, and when no automation asks by itself (only when
+someone asks) its answer carries `automation_offer`: after "All right, I sent that." the agent offers to build one
+(`feedback_timing_set`). When feedback is not set up (no saved settings) and the person manages company settings, it
+sends nothing and hands the agent the `feedback` sub-workflow ([flows](flows.md), "Sub-workflows"): the quick setup, in
+the thread. Its opening shows the text as this customer would get it (`feedbackMessagePreview`, the link as a
+placeholder) and asks whether it reads right; its steps are the setup flow's own steps read from the library, without
+the automation step and the finish, so both stay one setup. The agent then calls `feedback_request_send` with
+`setup_done` (also when the person says to send it as is), which records Feedback as set up as it stands and sends.
+Someone who may not change company settings is not asked: the request goes with the company's settings.
+
 Run `tests/feedback-api.test.ts` for changes here.
 
 ## Equipment setup

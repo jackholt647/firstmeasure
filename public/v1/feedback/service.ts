@@ -275,6 +275,28 @@ export async function sendFeedbackRequest(orgId: string, requestId: string, opti
   return { ok: true, request_id: requestId, sends, link };
 }
 
+/**
+ * The request one project's customer would get now, as they would read it (the link shown as a placeholder): who it goes
+ * to, by which channels, the text and the email. The quick feedback setup shows it before asking whether it reads right.
+ */
+export async function feedbackMessagePreview(orgId: string, projectId: string, branchId = "") {
+  const projectDocument = await readDocument(orgId, "projects", cleanText(projectId));
+  const project = { id: projectDocument.id, ...asObject(projectDocument.data) };
+  const branch = cleanText(branchId || (project as JsonObject).branch_id as string) || "default";
+  const { settings } = await readFeedbackSettings(orgId, branch);
+  const contact = projectPrimaryContact(project);
+  const branding = await feedbackBranding(orgId, branch);
+  const vars = { customer_name: contact.name || "there", customer_first_name: firstName(contact.name) || "there", company_name: branding.company_name, project_title: projectTitle(project), link: "[feedback link]" };
+  const channels = asObject(settings.channels), messages = asObject(settings.messages);
+  return {
+    customer: { name: contact.name, phone: contact.phone, email: contact.email },
+    channels: ["sms", "email", "portal"].filter((key) => key === "portal" ? channels.portal === true : channels[key] !== false),
+    sms: mergeFields(cleanText(messages.sms_text), vars),
+    email_subject: mergeFields(cleanText(messages.email_subject), vars),
+    email_body: mergeFields(cleanText(messages.email_body), vars)
+  };
+}
+
 export async function requestProjectFeedback(orgId: string, input: EnsureFeedbackRequestInput & SendFeedbackRequestOptions) {
   const ensured = await ensureFeedbackRequest(orgId, input);
   const sent = await sendFeedbackRequest(orgId, ensured.document.id, input);
