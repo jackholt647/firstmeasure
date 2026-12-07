@@ -73,13 +73,13 @@
           const response = await window.CrewAPI.projects.addWorkflowScope(orgId(context), projectId(context), button.dataset.libraryScope, {});
           if (Array.isArray(response?.items)) items = response.items;
           else await loadList();
-          window.PortalToast?.success?.('Work added to this project.');
+          window.PlatformUI?.showToast?.('Work added to this project.', '', true);
           renderList();
           const added = items.find((item) => item.kind === 'document' && !before.has(clean(item.document_id)));
           if (added) openDeliverySheet(added);
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || 'Could not add this work.');
+          window.PlatformUI?.showToast?.(error?.message || 'Could not add this work.', '', false);
         }
       }));
     }
@@ -126,11 +126,11 @@
             customer_visibility: clean(sheet.querySelector('input[name="fm-cancel-visibility"]:checked')?.value) || 'visible'
           });
           closeSheet();
-          window.PortalToast?.success?.('Work canceled.');
+          window.PlatformUI?.showToast?.('Work canceled.', '', true);
           if (onCanceled) await onCanceled(); else await loadList();
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || 'Could not cancel this work.');
+          window.PlatformUI?.showToast?.(error?.message || 'Could not cancel this work.', '', false);
         }
       });
     }
@@ -155,11 +155,11 @@
         try {
           await window.CrewAPI.projects.sendSignatureDocumentToPortal(orgId(context), projectId(context), added.document_id);
           closeSheet();
-          window.PortalToast?.success?.('Sent to the customer portal.');
+          window.PlatformUI?.showToast?.('Sent to the customer portal.', '', true);
           await loadList();
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || 'Could not send this to the portal.');
+          window.PlatformUI?.showToast?.(error?.message || 'Could not send this to the portal.', '', false);
         }
       });
       sheet.querySelectorAll('[data-delivery-replace]').forEach((button) => button.addEventListener('click', () => {
@@ -183,11 +183,11 @@
         try {
           await window.CrewAPI.projects.sendSignatureDocumentToPortal(orgId(context), projectId(context), item.document_id);
           closeSheet();
-          window.PortalToast?.success?.('This work is now available in the customer portal.');
+          window.PlatformUI?.showToast?.('This work is now available in the customer portal.', '', true);
           await loadList();
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || 'Could not send this to the portal.');
+          window.PlatformUI?.showToast?.(error?.message || 'Could not send this to the portal.', '', false);
         }
       });
       sheet.querySelector('[data-manage-cancel]')?.addEventListener('click', () => openCancelSheet(item, { onCanceled }));
@@ -290,7 +290,7 @@
             return;
           }
           if (clean(object(doc.metadata).customer_presentation?.mode) === 'workflow') {
-            window.PortalToast?.success?.('Customer workflow completed.');
+            window.PlatformUI?.showToast?.('Customer workflow completed.', '', true);
             await loadList();
             return;
           }
@@ -398,10 +398,10 @@
         try {
           await window.CrewAPI.projects.sendSignatureDocumentToPortal(orgId(context), projectId(context), doc.id);
           button.textContent = (globalThis.PlatformLanguage?.text("signatures","m_962095051f86a1","Sent to portal") ?? "Sent to portal");
-          window.PortalToast?.success?.('This workflow is now available in the customer portal.');
+          window.PlatformUI?.showToast?.('This workflow is now available in the customer portal.', '', true);
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || 'Could not send this workflow to the portal.');
+          window.PlatformUI?.showToast?.(error?.message || 'Could not send this workflow to the portal.', '', false);
         }
       });
       const stage = root.querySelector('[data-signature-stage]');
