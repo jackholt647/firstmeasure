@@ -120,7 +120,7 @@ async function createProject(orgId: string, projectId: string, name: string) {
 
 test("feedback system: settings, request send, public rating, review routing", async () => {
   const owner = createSessionClient();
-  const { orgId } = await registerOwner(owner);
+  const { orgId, userId } = await registerOwner(owner);
   const settingsUrl = `/v1/feedback/organizations/${orgId}/branches/default/settings`;
 
   // Defaults come back normalized before anything is saved.
@@ -227,6 +227,30 @@ test("feedback system: settings, request send, public rating, review routing", a
   assert.equal(summary.totals.rated, 2);
   assert.equal(summary.totals.average_rating, 3.5);
   assert.equal(summary.totals.review_clicks, 1);
+
+  // The assistant's results (the Feedback app's Responses questions): who did each job, each assignee's average,
+  // and the low ratings to follow up on.
+  const { upsertDocument } = await import("../platform/storage.js");
+  const work = (name: string, id: string) => [{ id: `evt_${id}`, title: "Install", resource_refs: [{ kind: "resource_group", id, name, role: "crew" }, { kind: "equipment_type", id: "lift", name: "Boom lift", role: "equipment" }] }];
+  for (const [projectId, name, id] of [["proj_feedback_happy", "North team", "rg_north"], ["proj_feedback_low", "South team", "rg_south"]] as const) {
+    const current = await readDocument(orgId, "projects", projectId);
+    await upsertDocument(orgId, "projects", { id: projectId, data: { ...(current!.data as any), events: work(name, id) } });
+  }
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "apps.feedback": true });
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const ctx = await backgroundAuthContext(orgId, userId);
+  const { feedbackTools } = await import("../feedback/assistant.js");
+  const results = feedbackTools.find((entry) => entry.name === "feedback_results")!;
+  const run: any = { agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "main", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] };
+  const all: any = await results.execute(run, {});
+  assert.deepEqual(all.by_assignee, [{ assignee: "North team", rated_jobs: 1, average_rating: 5 }, { assignee: "South team", rated_jobs: 1, average_rating: 2 }]);
+  assert.deepEqual(all.requests.map((entry: any) => [entry.project_id, entry.assignees]).sort(), [["proj_feedback_happy", ["North team"]], ["proj_feedback_low", ["South team"]]]);
+  assert.ok(all.requests.every((entry: any) => entry.customer && entry.rated_at), "each rated request names its customer and when they rated");
+  const low: any = await results.execute(run, { max_rating: 3 });
+  assert.deepEqual(low.requests.map((entry: any) => [entry.project_id, entry.rating]), [["proj_feedback_low", 2]]);
+  const later: any = await results.execute(run, { since: "2999-01-01" });
+  assert.equal(later.sent, 0);
 });
 
 test("feedback system: 'always' mode invites every rating, 'never' invites none", async () => {
@@ -300,7 +324,8 @@ test("feedback delivery timing: organization rules send once on the matching eve
   const owner = createSessionClient();
   const { orgId } = await registerOwner(owner);
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
-  await saveCapabilityValues(orgId, { "apps.feedback": true, "feedback.review_requests": true });
+  // The portal card needs the organization's Customer Portal (feedback channels follow the organization).
+  await saveCapabilityValues(orgId, { "apps.feedback": true, "feedback.review_requests": true, "platform.customer_portal": true });
   const settingsUrl = `/v1/feedback/organizations/${orgId}/branches/default/settings`;
   const initial = await owner.request("GET", settingsUrl);
   const saved = await owner.request("PUT", settingsUrl, {
@@ -488,4 +513,35 @@ test("asking one customer for a review before feedback is set up runs the quick 
   const resent: any = await tool("feedback_request_send").execute(run(), { project_id: "proj_review_now", resend: true });
   assert.ok(resent.sent.length > 0, JSON.stringify(resent));
   assert.equal(resent.automation_offer, undefined);
+});
+
+test("feedback channels follow the organization: text, email and portal only when their switches are on (Jack, 2026-12-07)", async () => {
+  const owner = createSessionClient();
+  const { orgId } = await registerOwner(owner);
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  const settingsUrl = `/v1/feedback/organizations/${orgId}/branches/default/settings`;
+  await saveCapabilityValues(orgId, { "apps.feedback": true, "apps.comms": true, "comms.sms": true, "comms.email": true, "platform.customer_portal": true });
+  const all = await owner.request("GET", settingsUrl);
+  assert.deepEqual(all.available_channels, { sms: true, email: true, portal: true });
+
+  // No texts and no customer portal: the settings say so, and a save cannot switch the portal card on.
+  await saveCapabilityValues(orgId, { "comms.sms": false, "platform.customer_portal": false });
+  const some = await owner.request("GET", settingsUrl);
+  assert.deepEqual(some.available_channels, { sms: false, email: true, portal: false });
+  const refused = await owner.raw("PUT", settingsUrl, { ...some.settings, channels: { sms: true, email: true, portal: true } });
+  assert.equal(refused.statusCode, 400, refused.body);
+  assert.equal(refused.data.error, "feedback_channel_unavailable");
+  assert.match(String(refused.data.message), /portal/);
+  // Text is on by default (stored as it was), so saving other changes with it still on is fine; it just never sends.
+  const saved = await owner.request("PUT", settingsUrl, { ...some.settings, survey: { ...some.settings.survey, question: "How was it?" } });
+  assert.equal(saved.settings.survey.question, "How was it?");
+  assert.deepEqual(saved.available_channels, { sms: false, email: true, portal: false });
+
+  await createProject(orgId, "proj_feedback_channels", "Dana Price");
+  const sent = await owner.request("POST", `/v1/feedback/organizations/${orgId}/requests`, { project_id: "proj_feedback_channels", channels: ["sms", "email"] });
+  assert.deepEqual(sent.sends.map((send: any) => send.channel), ["email"], "only by the channel the organization has");
+
+  // The setup refuses a channel the organization does not have.
+  const { applyFeedbackSetup } = await import("../feedback/setup.js");
+  await assert.rejects(applyFeedbackSetup(orgId, "default", { timing: "manual", channels: ["sms"], reviews: "never" }, ""), /cannot send feedback requests by sms/);
 });

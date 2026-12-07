@@ -24,6 +24,23 @@
    */
   const hint = (html) => html ? `<button type="button" class="fb-hint" data-fb-tip aria-expanded="false" aria-label="${html}"><i class="fas fa-circle-info" aria-hidden="true"></i><span class="fb-hint-tip" role="tooltip">${html}</span></button>` : '';
 
+  // Copy in the platform language (new wording, new keys: the catalog's English beats an inline fallback).
+  const t = (key, fallback) => globalThis.PlatformLanguage?.text("settings", key, fallback) ?? fallback;
+  const th = (key, fallback) => globalThis.PlatformLanguage?.htmlText("settings", key, fallback) ?? esc(fallback);
+  const CHANNELS = ['sms', 'email', 'portal'];
+  const channelLabel = (key) => key === 'sms' ? t('feedback_channel_text', 'Text') : key === 'email' ? t('feedback_channel_email', 'Email') : t('feedback_channel_portal', 'Portal');
+  // The shared header and tab strip (AppChrome, drawn by AppSlots: docs/architecture/app-groups-and-headers.md).
+  const sharedChrome = () => root.AppChrome?.header && root.AppChrome?.tabStrip
+    ? { header:root.AppChrome.header, strip:root.AppChrome.tabStrip }
+    : root.AppSlots?.chrome ? { header:root.AppSlots.chrome.headerHtml, strip:root.AppSlots.chrome.tabStripHtml } : null;
+  const VIEWS = () => [
+    { id:'delivery', title:t('feedback_tab_delivery', 'Delivery'), icon:'fa-paper-plane' },
+    { id:'workflow', title:t('feedback_tab_workflow', 'Workflow'), icon:'fa-route' },
+    { id:'responses', title:t('feedback_tab_responses', 'Responses'), icon:'fa-comments' }
+  ];
+  // A row of choices as the platform's segmented control.
+  const segmented = (attribute, selected, items, className = '') => `<div class="fb-segmented ${className}" role="group">${items.map((item) => `<button type="button" ${attribute}="${esc(item.id)}" aria-pressed="${item.id === selected}">${item.icon ? `<i class="fas ${esc(item.icon)}" aria-hidden="true"></i>` : ''}<span>${esc(item.label)}</span></button>`).join('')}</div>`;
+
   const DESTINATION_PRESETS = [
     { id:'google', label:(globalThis.PlatformLanguage?.text("settings","m_de640c90c8d483","Google") ?? "Google"), icon:'fab fa-google', hint:'https://search.google.com/local/writereview?placeid=…' },
     { id:'facebook', label:(globalThis.PlatformLanguage?.text("settings","m_6050c1a64ac2c3","Facebook") ?? "Facebook"), icon:'fab fa-facebook', hint:'https://www.facebook.com/yourpage/reviews' },
@@ -51,11 +68,17 @@
       .fb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
       .fb-head-copy h3{margin:0;font-size:24px;line-height:1.15;letter-spacing:-.02em;display:flex;align-items:center;gap:11px}
       .fb-head-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:var(--primary-readable,var(--primary,#d93025));color:#fff;font-size:16px;flex:0 0 auto}
-      .fb-subtabs{display:inline-flex;gap:2px;border:1px solid #e4e7ec;border-radius:12px;background:#f4f6f9;padding:3px;margin:16px 0}
-      .fb-subtabs button{appearance:none;border:0;border-radius:9px;background:transparent;padding:9px 16px;color:#667085;font:850 12px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:background .12s ease,color .12s ease}
-      .fb-subtabs button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.12)}
-      .fb-subtabs .count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.10);color:var(--primary-readable,var(--primary,#d93025));font-size:9.5px;font-weight:950}
-      .fb-layout{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:18px;align-items:start}
+      /* The platform's segmented control (the desktop tab strip, My Contacts' view switch): joined bordered buttons, the
+         chosen one tinted with the primary colour. Every Feedback toggle is one. */
+      .fb-segmented{display:inline-flex;align-items:stretch;max-width:100%;min-height:38px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;overflow:hidden;flex:none}
+      .fb-segmented>button{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;margin:0;padding:0 14px;border:0;border-right:1px solid #eaecf0;border-radius:0;background:#fff;color:#667085;font:inherit;font-size:12px;font-weight:900;line-height:1.2;white-space:nowrap;cursor:pointer}
+      .fb-segmented>button:last-child{border-right:0}
+      .fb-segmented>button:hover{background:#f8fafc;color:#344054}
+      .fb-segmented>button[aria-pressed=true]{background:#fff linear-gradient(rgba(var(--primary-rgb,217,48,37),.1),rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,var(--primary,#d93025))}
+      .fb-segmented>button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
+      .fb-segmented.fill{display:flex;width:100%}.fb-segmented.fill>button{flex:1 1 0}
+      .fb-tabs{margin:16px 0}
+      .fb-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
       .fb-col{display:grid;grid-template-columns:1fr;gap:14px;min-width:0;align-items:start}
       .fb-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.04);padding:18px;min-width:0}
       .fb-card.wide{grid-column:1/-1}
@@ -73,16 +96,12 @@
       .fb-pill{appearance:none;display:inline-flex;align-items:center;gap:8px;border:1.5px solid #e4e7ec;border-radius:11px;background:#fff;padding:10px 14px;color:#475467;font:850 12px/1 inherit;cursor:pointer;transition:border-color .13s ease,box-shadow .13s ease}
       .fb-pill i{font-size:12px}
       .fb-pill.on{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.08)}
-      .fb-page-intro{display:flex;align-items:center;gap:12px;border-radius:14px;padding:16px 17px;background:linear-gradient(135deg,rgba(var(--primary-rgb,217,48,37),.08),rgba(var(--primary-rgb,217,48,37),.025));border:1px solid rgba(var(--primary-rgb,217,48,37),.16)}
-      .fb-page-intro .icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--primary-readable,var(--primary,#d93025));color:#fff;flex:0 0 auto}.fb-page-intro h4{margin:0;color:#101828;font-size:14px}
-      .fb-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}.fb-choice{appearance:none;display:flex;align-items:center;gap:10px;border:1.5px solid #e4e7ec;border-radius:12px;background:#fff;padding:12px;text-align:left;color:#475467;cursor:pointer;transition:.14s ease}.fb-choice:hover{border-color:#cbd3dd;transform:translateY(-1px)}.fb-choice.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-choice .choice-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#f2f4f7;color:#667085;flex:0 0 auto}.fb-choice.on .choice-icon{background:var(--primary-readable,var(--primary,#d93025));color:#fff}.fb-choice b{display:block;font-size:11.5px;color:#101828}.fb-choice span:not(.choice-icon){display:block;margin-top:3px;font-size:9.5px;line-height:1.35;color:#667085;font-weight:700}.fb-choice .check{margin-left:auto;color:var(--primary-readable,var(--primary,#d93025));font-size:12px}
-      .fb-trigger-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.fb-trigger{appearance:none;display:flex;align-items:flex-start;gap:10px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:12px;text-align:left;cursor:pointer;color:#475467}.fb-trigger:hover{border-color:#cbd3dd}.fb-trigger.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-trigger i{width:20px;margin-top:1px;text-align:center;color:#98a2b3}.fb-trigger.on i{color:var(--primary-readable,var(--primary,#d93025))}.fb-trigger b{display:block;color:#101828;font-size:11px}.fb-trigger span{display:block;margin-top:3px;color:#667085;font-size:9.5px;line-height:1.4;font-weight:650}
+      .fb-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}.fb-choice{appearance:none;display:flex;align-items:center;gap:10px;border:1.5px solid #e4e7ec;border-radius:12px;background:#fff;padding:12px;text-align:left;color:#475467;cursor:pointer;transition:.14s ease}.fb-choice:hover{border-color:#cbd3dd;transform:translateY(-1px)}.fb-choice.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-choice .choice-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#f2f4f7;color:#667085;flex:0 0 auto}.fb-choice.on .choice-icon{background:var(--primary-readable,var(--primary,#d93025));color:#fff}.fb-choice b{display:block;font-size:12px;color:#101828}.fb-choice .check{margin-left:auto;color:var(--primary-readable,var(--primary,#d93025));font-size:12px}.fb-choice[aria-disabled=true]{cursor:not-allowed;background:#f9fafb;border-color:#eaecf0;color:#98a2b3}.fb-choice[aria-disabled=true]:hover{transform:none;border-color:#eaecf0}.fb-choice[aria-disabled=true] b{color:#98a2b3}.fb-choice[aria-disabled=true] .check{color:#98a2b3}
+      .fb-trigger-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.fb-trigger{appearance:none;display:flex;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:12px;text-align:left;cursor:pointer;color:#475467}.fb-trigger:hover{border-color:#cbd3dd}.fb-trigger.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-trigger i{width:20px;text-align:center;color:#98a2b3}.fb-trigger.on i{color:var(--primary-readable,var(--primary,#d93025))}.fb-trigger b{display:block;color:#101828;font-size:12px}
       .fb-scope-todo{display:flex;align-items:center;gap:9px;margin-top:12px;border:1px dashed #b2ccff;border-radius:10px;background:#f5f8ff;padding:10px 11px;color:#344054;font-size:10px;font-weight:750;line-height:1.5}.fb-scope-todo i{margin-top:2px;color:#4e5ba6}.fb-scope-todo strong{color:#3538cd}
       .fb-message-list{display:grid;gap:12px}.fb-message-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.04);padding:17px;transition:opacity .16s ease,background .16s ease}.fb-message-card.off{background:#f5f6f8;border-color:#e7eaee;box-shadow:none;opacity:.62}.fb-message-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.fb-message-title{display:flex;align-items:center;gap:9px}.fb-message-title .icon{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:#f2f4f7;color:#475467;font-size:11px}.fb-message-title b{font-size:12.5px;color:#101828}.fb-channel-state{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#ecfdf3;color:#067647;padding:4px 8px;font-size:8.5px;font-weight:950;text-transform:uppercase;letter-spacing:.04em}.fb-channel-state.off{background:#e9edf2;color:#667085}.fb-message-card.off input,.fb-message-card.off textarea,.fb-message-card.off button{cursor:not-allowed}
-      .fb-message-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;border-radius:10px;background:#f2f4f7;padding:3px;margin:-5px -5px 16px}.fb-message-tabs button{appearance:none;border:0;border-radius:8px;background:transparent;padding:9px;color:#667085;font:850 11px/1 inherit;cursor:pointer}.fb-message-tabs button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.12)}.fb-message-card.off .fb-message-tabs button{cursor:pointer}
-      .fb-seg{display:inline-flex;border:1px solid #e4e7ec;border-radius:11px;background:#f4f6f9;padding:3px;gap:2px;margin-top:12px}
-      .fb-seg button{appearance:none;border:0;border-radius:8px;background:transparent;padding:8px 13px;color:#667085;font:850 11.5px/1 inherit;cursor:pointer;transition:background .12s ease,color .12s ease}
-      .fb-seg button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.12)}
+      .fb-message-tabs{margin:0 0 16px}.fb-message-card.off .fb-message-tabs button{cursor:pointer}
+      .fb-mode{margin-top:12px}
       .fb-threshold{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
       .fb-threshold-stars{display:inline-flex;gap:3px}
       .fb-tstar{appearance:none;border:0;background:transparent;padding:2px;cursor:pointer;font-size:20px;color:#e4e7ec;transition:transform .1s ease,color .12s ease;line-height:1}
@@ -97,7 +116,7 @@
       .fb-dest-remove{appearance:none;border:0;background:transparent;color:#98a2b3;cursor:pointer;font-size:12px;padding:6px;border-radius:7px;flex:0 0 auto}
       .fb-dest-remove:hover{color:#b42318;background:#fef3f2}
       .fb-dest-add{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px}
-      .fb-dest-add button{appearance:none;display:inline-flex;align-items:center;gap:7px;border:1px dashed #ccd4dd;border-radius:9px;background:#fff;padding:7px 11px;color:#475467;font:800 11px/1 inherit;cursor:pointer}
+      .fb-dest-add button{appearance:none;display:inline-flex;align-items:center;gap:7px;min-height:34px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:0 11px;color:#475467;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
       .fb-dest-add button:hover{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025))}
       .fb-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
       @media(max-width:640px){.fb-grid2{grid-template-columns:1fr}}
@@ -121,36 +140,72 @@
       .fb-chip i{color:#f6b83c;font-size:9px}
       .fb-chip.on{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.06)}
       .fb-chip.attention i{color:#b42318}
-      .fb-rows{display:grid;gap:9px}
-      .fb-row{display:flex;align-items:flex-start;gap:13px;border:1px solid #e4e7ec;border-radius:13px;background:#fff;padding:13px 15px;box-shadow:0 1px 2px rgba(16,24,40,.03)}
-      .fb-row.low{border-color:#f4c7c3;background:linear-gradient(120deg,#fff7f6,#fff)}
-      .fb-row.pending{background:#fbfcfd}
-      .fb-row-stars{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:2px;min-width:64px}
-      .fb-row-stars .stars{color:#f6b83c;font-size:12px;letter-spacing:1.5px;white-space:nowrap}
-      .fb-row.low .fb-row-stars .stars{color:#e2725b}
-      .fb-row-stars .num{font-size:10px;font-weight:950;color:#667085}
-      .fb-row-stars .awaiting{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#eef1f4;color:#98a2b3;font-size:11px}
-      .fb-row-main{flex:1;min-width:0}
-      .fb-row-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-      .fb-row-top b{font-size:12.5px;color:#101828}
-      .fb-row-top .proj{color:#667085;font-size:10.5px;font-weight:800}
-      .fb-row-comment{margin:6px 0 0;color:#344054;font-size:12px;line-height:1.55;font-weight:650;white-space:pre-wrap;word-break:break-word}
-      .fb-row.low .fb-row-comment{color:#7a271a}
-      .fb-row-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:8px}
-      .fb-meta-chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 9px;font-size:9px;font-weight:950;letter-spacing:.03em;text-transform:uppercase;background:#f2f4f7;color:#667085}
-      .fb-meta-chip.click{background:#eef4ff;color:#3538cd}
-      .fb-meta-chip.low{background:#fef0ef;color:#b42318}
-      .fb-row-time{flex:0 0 auto;color:#98a2b3;font-size:10px;font-weight:850;text-align:right;line-height:1.5}
-      /* Preview column */
-      .fb-preview{position:sticky;top:12px}
-      .fb-preview-tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:2px;border:1px solid #e4e7ec;border-radius:11px;background:#f4f6f9;padding:3px;margin-bottom:12px}
-      .fb-preview-tabs.delivery{grid-template-columns:repeat(3,1fr)}
-      .fb-preview-tabs button{appearance:none;flex:1;border:0;border-radius:8px;background:transparent;padding:8px;color:#667085;font:850 11px/1 inherit;cursor:pointer}
-      .fb-preview-tabs button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.12)}
-      .fb-phone{border:8px solid #17212b;border-radius:34px;background:#f7f8fa;overflow:hidden;box-shadow:0 18px 44px rgba(16,24,40,.18);min-height:540px;display:flex;flex-direction:column}
-      .fb-preview.workflow-preview .fb-phone{min-height:620px}
+      /* Responses rows: one list, a row per request (avatar, who + project + when, stars or where it stands, chips, comment) */
+      .fb-resp-wrap{container-type:inline-size}
+      .fb-stat b .max{display:inline;margin:0;font-size:12px;letter-spacing:0;text-transform:none}
+      @container (max-width:640px){.fb-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fb-stat{padding:10px 11px;border-radius:11px}.fb-stat b{font-size:18px}.fb-search{flex-basis:100%;min-width:0}}
+      .fb-rows{container-type:inline-size;display:grid;border:1px solid #eaecf0;border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+      .fb-rows>.fb-empty{margin:0;border:0;border-radius:0}
+      .fb-row{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:13px 16px;border-top:1px solid #f2f4f7;cursor:pointer;outline:0;transition:background-color .14s ease;-webkit-tap-highlight-color:transparent}
+      .fb-row:first-child{border-top:0}
+      .fb-row:hover{background:#f9fafb}
+      .fb-row:focus-visible{background:#f9fafb;box-shadow:inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.3)}
+      .fb-row.attention{background:#fffbfa}
+      .fb-row.attention:hover{background:#fef6f5}
+      .fb-row.attention::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:#d92d20}
+      .fb-row-av{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;background:#eef2f7;color:#182230;font-size:13px;font-weight:1000;letter-spacing:.02em}
+      .fb-row.attention .fb-row-av{background:#fee4e2;color:#b42318}
+      .fb-row.waiting .fb-row-av{background:#f2f4f7;color:#667085}
+      .fb-row-main{min-width:0;display:grid;gap:5px}
+      .fb-row-head{display:flex;align-items:baseline;gap:8px;min-width:0}
+      .fb-row-name{flex:0 1 auto;min-width:0;font-size:14px;font-weight:1000;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .fb-row-proj{flex:0 1 auto;min-width:0;font-size:12.5px;font-weight:800;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .fb-row-proj::before{content:'\\00b7';margin-right:8px;color:#c0c7d2}
+      .fb-row-when{margin-left:auto;flex:0 0 auto;padding-left:8px;font-size:12px;font-weight:800;color:#98a2b3;white-space:nowrap}
+      .fb-row-line{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-width:0}
+      .fb-row-stars{display:inline-flex;gap:2px;font-size:12px;color:#e4e7ec}
+      .fb-row-stars .lit{color:#f5a524}
+      .fb-row.attention .fb-row-stars .lit{color:#d92d20}
+      .fb-row-score{font-size:12px;font-weight:900;color:#475467;margin-left:-4px}
+      .fb-row.attention .fb-row-score{color:#b42318}
+      .fb-row-waiting{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#667085}
+      .fb-row-waiting i{font-size:11px;color:#98a2b3}
+      .fb-row-chips{display:inline-flex;flex-wrap:wrap;gap:5px;min-width:0}
+      .fb-rchip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border:1px solid #eaecf0;border-radius:6px;background:#f9fafb;color:#475467;font-size:11px;font-weight:850;white-space:nowrap}
+      .fb-rchip i{font-size:10px;color:#98a2b3}
+      .fb-rchip.alert{border-color:#fecdca;background:#fef3f2;color:#b42318}
+      .fb-rchip.alert i{color:#d92d20}
+      .fb-rchip.review{border-color:#d1e0ff;background:#eff4ff;color:#3538cd}
+      .fb-rchip.review i{color:#444ce7}
+      .fb-row-quote{margin:1px 0 0;color:#344054;font-size:13px;line-height:1.5;font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+      .fb-row.attention .fb-row-quote{color:#7a271a}
+      .fb-row.open .fb-row-quote{display:block;-webkit-line-clamp:unset}
+      .fb-row-timeline{list-style:none;margin:4px 0 0;padding:9px 0 2px;border-top:1px dashed #eaecf0;display:grid;gap:7px}
+      .fb-row-timeline li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:12px;font-weight:750;color:#475467}
+      .fb-row-timeline li i{font-size:10px;color:#98a2b3;text-align:center}
+      .fb-row-timeline li.alert,.fb-row-timeline li.alert i{color:#b42318}
+      .fb-row-timeline time{color:#98a2b3;font-weight:800;white-space:nowrap}
+      @container (max-width:520px){
+        .fb-row{grid-template-columns:32px minmax(0,1fr);gap:10px;padding:12px}
+        .fb-row-av{width:32px;height:32px;font-size:12px}
+        .fb-row-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 8px}
+        .fb-row-name{grid-column:1;grid-row:1}
+        .fb-row-proj{grid-column:1;grid-row:2;font-size:12px}
+        .fb-row-proj::before{display:none}
+        .fb-row-when{grid-column:2;grid-row:1;padding-left:0;font-size:11.5px}
+        .fb-row-quote{-webkit-line-clamp:3}
+        .fb-row-timeline li{grid-template-columns:16px minmax(0,1fr);gap:2px 8px}
+        .fb-row-timeline time{grid-column:2;font-size:11px}
+      }
+      /* The preview: one component on Delivery and Workflow. A sticky column the height of the page's visible area (set
+         from the scroller, sizePreview), the phone filling it, the Text / Email / Portal switch under it. */
+      .fb-preview{position:sticky;top:var(--fb-sticky-top,24px);height:var(--fb-preview-h,720px);min-height:420px;display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0}
+      .fb-phone{width:100%;flex:1 1 auto;min-height:0;max-height:820px;border:8px solid #17212b;border-radius:36px;background:#f7f8fa;overflow:hidden;box-shadow:0 18px 44px rgba(16,24,40,.18);display:flex;flex-direction:column}
       .fb-phone-notch{height:20px;background:#17212b;border-radius:0 0 12px 12px;width:46%;margin:0 auto;flex:0 0 auto}
-      .fb-screen{flex:1;padding:18px 14px 22px;overflow:auto}
+      .fb-screen{flex:1;min-height:0;padding:18px 14px 22px;overflow:auto}
+      .fb-pv-back{appearance:none;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0 0 8px;color:#667085;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+      .fb-pv-open{appearance:none;border:0;background:transparent;padding:0;font:inherit;text-align:inherit;cursor:pointer}
+      .fb-preview>.fb-segmented{flex:none}
       .fb-pv-brand{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0 14px}
       .fb-pv-brand img{max-height:34px;max-width:150px;object-fit:contain}
       .fb-pv-brand .nm{font-size:11px;font-weight:900;color:#17212b}
@@ -171,7 +226,6 @@
       .fb-pv-note{margin-top:12px;color:#667085;font-size:9.5px;line-height:1.55;font-weight:650}
       .fb-pv-warn{margin-top:12px;border:1px dashed #f0c674;background:#fffaeb;border-radius:9px;padding:9px;color:#7a5200;font-size:9.5px;line-height:1.5;font-weight:750;text-align:left}
       .fb-pv-reset{appearance:none;border:0;background:transparent;color:#98a2b3;font:800 9.5px/1 inherit;margin-top:14px;cursor:pointer;text-decoration:underline}
-      .fb-pv-caption{text-align:center;color:#98a2b3;font-size:10px;font-weight:800;margin-top:10px}
       /* SMS preview */
       .fb-sms-thread{padding:10px 4px}
       .fb-sms-from{text-align:center;color:#98a2b3;font-size:9px;font-weight:900;letter-spacing:.04em;margin-bottom:10px}
@@ -184,20 +238,19 @@
       .fb-email-head{padding:12px 13px;border-bottom:1px solid #eef1f4}.fb-email-head b{display:block;color:#101828;font-size:11px;line-height:1.35}.fb-email-head span{display:block;color:#98a2b3;font-size:8.5px;font-weight:750;margin-top:5px}
       .fb-email-body{padding:15px 13px 18px;color:#344054;font:650 10.5px/1.6 inherit;white-space:pre-wrap;word-break:break-word}.fb-email-link{color:#1570cd;text-decoration:underline;word-break:break-all}
       .fb-portal-shell{background:#f4f6f8;border:1px solid #dfe4ea;border-radius:13px;overflow:hidden;min-height:330px}.fb-portal-head{display:flex;align-items:center;gap:8px;background:#fff;border-bottom:1px solid #e4e7ec;padding:12px}.fb-portal-head img{max-width:72px;max-height:22px}.fb-portal-head b{font-size:10px;color:#101828}.fb-portal-nav{display:flex;gap:12px;background:#fff;border-bottom:1px solid #e4e7ec;padding:0 12px 9px;color:#667085;font-size:8px;font-weight:850}.fb-portal-nav span:first-child{color:var(--fb-pv-brand,var(--primary,#d93025))}
-      .fb-portal-content{padding:20px 12px}.fb-portal-project{margin:0 0 10px;color:#667085;font-size:8.5px;font-weight:850;text-transform:uppercase;letter-spacing:.05em}.fb-portal-card{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:13px;box-shadow:0 4px 14px rgba(16,24,40,.05)}.fb-portal-stars{color:#f6b83c;font-size:11px;letter-spacing:1px;white-space:nowrap}.fb-portal-copy{flex:1}.fb-portal-copy b{display:block;font-size:10px;color:#101828}.fb-portal-copy span{display:block;margin-top:3px;font-size:8.5px;color:#667085;line-height:1.4}.fb-portal-btn{border-radius:8px;background:var(--fb-pv-brand,var(--primary,#d93025));padding:8px;color:#fff;font-size:8px;font-weight:900;white-space:nowrap}
+      .fb-portal-content{padding:20px 12px}.fb-portal-project{margin:0 0 10px;color:#667085;font-size:8.5px;font-weight:850;text-transform:uppercase;letter-spacing:.05em}.fb-portal-card{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:13px;box-shadow:0 4px 14px rgba(16,24,40,.05)}.fb-portal-stars{color:#f6b83c;font-size:11px;letter-spacing:1px;white-space:nowrap}.fb-portal-copy{flex:1}.fb-portal-copy b{display:block;font-size:10px;color:#101828}.fb-portal-copy span{display:block;margin-top:3px;font-size:8.5px;color:#667085;line-height:1.4}.fb-portal-btn{border:0;font-family:inherit;cursor:pointer;border-radius:8px;background:var(--fb-pv-brand,var(--primary,#d93025));padding:8px;color:#fff;font-size:8px;font-weight:900;white-space:nowrap}
       /* Save bar */
       .fb-savebar{position:sticky;bottom:10px;grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #e4e7ec;border-radius:13px;background:#fff;box-shadow:0 12px 30px rgba(16,24,40,.14);padding:11px 14px;opacity:0;pointer-events:none;transform:translateY(6px);transition:opacity .16s ease,transform .16s ease;z-index:5}
       .fb-savebar.show{opacity:1;pointer-events:auto;transform:none}
       .fb-savebar span{color:#475467;font-size:11.5px;font-weight:800}
       .fb-savebar .actions{display:flex;gap:8px}
-      .fb-btn{appearance:none;border:0;border-radius:10px;padding:10px 16px;font:900 12px/1 inherit;cursor:pointer}
-      .fb-btn.primary{background:var(--primary-readable,var(--primary,#d93025));color:#fff}
+      .fb-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:0 14px;color:#344054;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+      .fb-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .fb-btn.primary:hover{filter:brightness(1.06)}
-      .fb-btn.primary:disabled{background:#e4e7ec;color:#98a2b3;cursor:default;filter:none}
-      .fb-btn.ghost{background:transparent;color:#667085}
-      .fb-btn.ghost:hover{color:#17212b}
+      .fb-btn.primary:disabled{border-color:#e4e7ec;background:#e4e7ec;color:#98a2b3;cursor:default;filter:none}
+      .fb-btn:not(.primary):hover{background:#f8fafc;color:#101828}
       @media(max-width:760px){.fb-choice-grid{grid-template-columns:1fr}.fb-trigger-grid{grid-template-columns:1fr}}
-      @media(max-width:1080px){.fb-layout{grid-template-columns:1fr}.fb-preview{position:static;max-width:370px;margin:0 auto;width:100%}}
+      @media(max-width:1080px){.fb-layout{grid-template-columns:1fr}.fb-preview{position:static;height:min(720px,calc(100vh - 120px));max-width:380px;margin:0 auto;width:100%}}
       /* (i) tips (hint): explanations live here, not in paragraphs (FM-548) */
       .fb-tip-host{position:relative}
       .fb-root .fb-hint{appearance:none;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;margin:-6px 0;padding:0;border:0;border-radius:99px;background:none;color:#98a2b3;font:inherit;font-size:13px;cursor:help;vertical-align:middle}
@@ -217,27 +270,21 @@
       @media(max-width:640px){
         .fb-root{min-height:0}
         .fb-head-copy h3{font-size:19px;gap:9px}.fb-head-icon{width:32px;height:32px;border-radius:9px;font-size:13px}
-        .fb-subtabs{display:flex;width:100%;margin:12px 0}
-        .fb-in-tab .fb-subtabs{margin-top:0}
-        .fb-subtabs button{flex:1 1 0;justify-content:center;padding:10px 6px;min-width:0}
-        .fb-page-intro{display:none}
+        .fb-tabs{margin:12px 0}.fb-tabs>.fb-segmented{display:flex;width:100%}.fb-tabs>.fb-segmented>button{flex:1 1 0;padding:0 6px}
         .fb-layout,.fb-col,.fb-resp-wrap{gap:12px}
         .fb-resp-wrap{grid-template-columns:minmax(0,1fr)}
         .fb-card,.fb-message-card{padding:14px;border-radius:12px}
         .fb-trigger-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
         .fb-trigger{padding:11px 10px;align-items:center}
-        .fb-trigger > span > span{display:none}
         .fb-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
         .fb-choice{position:relative;flex-direction:column;justify-content:center;gap:7px;padding:12px 6px;text-align:center}
-        .fb-choice > span:not(.choice-icon) > span{display:none}
         .fb-choice .check{position:absolute;top:6px;right:6px;margin:0}
         .fb-scope-todo{padding:6px 6px 6px 11px}
-        .fb-message-tabs{margin:-4px -4px 14px}
+        .fb-message-tabs{margin:0 0 14px}
         .fb-dest-fields{grid-template-columns:1fr}
-        .fb-seg{display:flex}.fb-seg button{flex:1 1 0}
-        .fb-preview{max-width:330px}
-        .fb-phone{border-width:6px;border-radius:28px;min-height:380px}
-        .fb-preview.workflow-preview .fb-phone{min-height:440px}
+        .fb-mode{display:flex}.fb-mode>button{flex:1 1 0}
+        .fb-preview{max-width:340px;height:min(600px,calc(100vh - 140px))}
+        .fb-phone{border-width:6px;border-radius:28px}
         .fb-savebar{padding:9px 10px}.fb-savebar:not(.show){display:none}
         .fb-savebar span{font-size:11px}
         .fb-btn{padding:10px 12px}
@@ -246,8 +293,6 @@
         .fb-search{flex-basis:100%;min-width:0}
         .fb-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}.fb-filters::-webkit-scrollbar{display:none}
         .fb-chip{flex:none;white-space:nowrap}
-        .fb-row{gap:10px;padding:12px}
-        .fb-row-stars{min-width:0}
       }
     `;
     document.head.appendChild(style);
@@ -272,17 +317,23 @@
       requests:[],
       query:'',
       filter:'all',          // 'all' | 'attention' | 'awaiting' | '1'..'10'
-      previewTab:'sms',      // 'page' | 'sms' | 'email' | 'portal'
+      available:{ sms:true, email:true, portal:true }, // the channels this organization has (the settings API's available_channels)
+      previewTab:'sms',      // the channel previewed: 'sms' | 'email' | 'portal'
+      previewScreen:initialTab === 'workflow' ? 'page' : 'message', // its message, or the rating page its link opens
       previewStep:'ask',     // 'ask' | 'comment' | 'done'
       previewRating:0,
       saving:false
     };
+    const headerHost = options.headerHost || null;
     let deliveryTimingInsight = null;
     let destroyed = false;
     controllers.set(host, {
       destroy(){
         destroyed = true;
         document.removeEventListener('click', onTip, true);
+        previewSizer?.disconnect?.();
+        root.removeEventListener('resize', sizePreview);
+        if (headerHost) headerHost.innerHTML = '';
         deliveryTimingInsight?.destroy?.();
         controllers.delete(host);
         delete host.dataset.feedbackMounted;
@@ -290,8 +341,19 @@
       setView(next){
         if (!['delivery','workflow','responses'].includes(next) || state.tab === next) return;
         state.tab = next;
-        state.previewTab = next === 'delivery' ? 'sms' : 'page';
+        state.previewScreen = next === 'workflow' ? 'page' : 'message';
         render();
+      },
+      // What the in-page assistant is told about this page (apps/feedback/app.js, Portal.assistantContext): short values only.
+      context(){
+        if (!state.settings) return { subtab:state.tab };
+        const on = (key) => key === 'portal' ? object(state.settings.channels)[key] === true : object(state.settings.channels)[key] !== false;
+        const rev = object(state.settings.review);
+        return { subtab:state.tab, timing:text(object(state.settings.delivery).trigger), channels:['sms','email','portal'].filter(on).join(','),
+          review_mode:text(rev.mode), review_threshold:rev.threshold ?? '', rating_scale:object(state.settings.survey).scale ?? '',
+          review_pages:array(rev.destinations).filter((entry) => object(entry).enabled !== false).length,
+          responses:array(state.requests).length, rated:state.totals?.rated ?? '', average_rating:state.totals?.average_rating ?? '',
+          unsaved_changes:!!state.saved && JSON.stringify(state.settings) !== state.saved };
       }
     });
 
@@ -348,6 +410,7 @@
           api(requestsPath).catch(() => ({ totals:null, requests:[] }))
         ]);
         state.settings = object(settingsResult?.settings);
+        state.available = { sms:true, email:true, portal:true, ...object(settingsResult?.available_channels) };
         state.revision = Number(settingsResult?.revision || 0);
         state.saved = JSON.stringify(state.settings);
         state.totals = object(requestsResult?.totals);
@@ -367,6 +430,9 @@
     const channels = () => object(state.settings.channels);
     const messages = () => object(state.settings.messages);
     const delivery = () => object(state.settings.delivery);
+    const channelAvailable = (key) => state.available?.[key] !== false;
+    // A channel is used when the organization has it and the settings have it on (text and email unless switched off).
+    const channelOn = (key) => channelAvailable(key) && (key === 'portal' ? channels()[key] === true : channels()[key] !== false);
 
     function setDeep(section, key, value){
       state.settings = { ...state.settings, [section]: { ...object(state.settings[section]), [key]: value } };
@@ -447,25 +513,36 @@
       }
     }
 
+    // The app's header. In the portal tab it is the shared app header (AppChrome.header: the icon and title top left,
+    // Delivery / Workflow / Responses as the platform tab strip, `options.headerActions` in its tools on the right),
+    // drawn into `options.headerHost` above the page. Inside Settings, which has its own page heading, a plain heading
+    // and the same strip. Without the shared chrome (a bare page), the platform segmented control stands in.
     function chrome(){
-      const respondedCount = state.requests.filter((request) => Number(request.rating) > 0).length;
+      const library = sharedChrome();
+      const strip = library
+        ? library.strip({ label:t('feedback_views_label', 'Feedback views'), attribute:'data-fb-tab', selected:state.tab, items:VIEWS() })
+        : segmented('data-fb-tab', state.tab, VIEWS().map((view) => ({ id:view.id, label:view.title, icon:view.icon })));
+      if (headerHost && library) {
+        const actions = typeof options.headerActions === 'function' ? String(options.headerActions() || '') : String(options.headerActions || '');
+        headerHost.innerHTML = library.header({ title:globalThis.PlatformLanguage?.text("feedback","m_d77e00c8c3f0b8","Feedback") ?? "Feedback", icon:'fa-star', strip, actions });
+        return '';
+      }
+      // Settings lifts a `.fb-subtabs` row into its own sub-tab bar (company.js, SETTINGS_SUBTAB_SELECTOR).
+      const row = options.surface === 'settings'
+        ? `<div class="fb-subtabs">${VIEWS().map((view) => `<button type="button" data-fb-tab="${view.id}" class="${state.tab === view.id ? 'on' : ''}"><i class="fas ${view.icon}"></i> ${esc(view.title)}</button>`).join('')}</div>`
+        : `<div class="fb-tabs">${strip}</div>`;
       return `
         <div class="fb-head">
           <div class="fb-head-copy fb-tip-host">
-            <h3><span class="fb-head-icon"><i class="fas fa-star"></i></span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5ed41495facc6a"," Feedback System") ?? " Feedback System")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_27c91807f153a9","Ask every customer how the job went, capture the rating on the project, and invite your happiest customers to share it where it counts.") ?? "Ask every customer how the job went, capture the rating on the project, and invite your happiest customers to share it where it counts."))}</h3>
+            <h3><span class="fb-head-icon"><i class="fas fa-star"></i></span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5ed41495facc6a"," Feedback System") ?? " Feedback System")}</h3>
           </div>
         </div>
-        <div class="fb-subtabs">
-          <button type="button" data-fb-tab="delivery" class="${String(state.tab === 'delivery' ? 'on' : '')}"><i class="fas fa-paper-plane"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_dbae5e9697315f"," Delivery") ?? " Delivery")}</button>
-          <button type="button" data-fb-tab="workflow" class="${String(state.tab === 'workflow' ? 'on' : '')}"><i class="fas fa-route"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_6d5cbceb09ad8e"," Workflow") ?? " Workflow")}</button>
-          <button type="button" data-fb-tab="responses" class="${String(state.tab === 'responses' ? 'on' : '')}"><i class="fas fa-comments"></i> Responses ${String(respondedCount ? `<span class="count">${respondedCount}</span>` : '')}</button>
-        </div>`;
+        ${row}`;
     }
 
     // ---------------- setup cards ----------------
     function deliveryView(){
       return `
-        <div class="fb-page-intro fb-tip-host"><span class="icon"><i class="fas fa-paper-plane"></i></span><div><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_44d90cd58e1f59","Choose when and where the request is delivered") ?? "Choose when and where the request is delivered")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_40a101d3dc3cec","Set the moment that starts the request, then tailor the message for every channel your customer can receive it through.") ?? "Set the moment that starts the request, then tailor the message for every channel your customer can receive it through."))}</h4></div></div>
         ${String(deliveryTimingCard())}
         ${String(channelChooserCard())}
         ${String(channelMessagesCard())}
@@ -474,7 +551,6 @@
 
     function workflowView(scale){
       return `
-        <div class="fb-page-intro fb-tip-host"><span class="icon"><i class="fas fa-route"></i></span><div><h4>${(globalThis.PlatformLanguage?.htmlText("settings","m_37583c5f088fe4","Design the customer feedback journey") ?? "Design the customer feedback journey")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_1b03ec923f1e15","Control the first question, the follow-up prompt, and what happens after each possible rating.") ?? "Control the first question, the follow-up prompt, and what happens after each possible rating."))}</h4></div></div>
         ${String(surveyCard())}
         ${String(reviewCard(scale))}
       `;
@@ -485,47 +561,50 @@
       // TODO(feedback-scope-timing): replace these provisional global events
       // with trigger choices derived from the active scope sets and automations.
       const options = [
-        { key:'project_completed', icon:'fas fa-flag-checkered', label:(globalThis.PlatformLanguage?.text("settings","m_db872e4acca3f4","When work is completed") ?? "When work is completed"), note:'Send when a project work plan reaches completion.' },
-        { key:'final_payment', icon:'fas fa-circle-dollar-to-slot', label:(globalThis.PlatformLanguage?.text("settings","m_db9237afcc561c","After final payment") ?? "After final payment"), note:'Send when a settled final payment is recorded.' },
-        { key:'crew_completed', icon:'fas fa-clipboard-check', label:(globalThis.PlatformLanguage?.text("settings","m_7e8f49260656d9","After crew closeout") ?? "After crew closeout"), note:'Send when the project crew completes a checklist.' },
-        { key:'manual', icon:'fas fa-hand-pointer', label:(globalThis.PlatformLanguage?.text("settings","m_5832abd7cf0637","Manually only") ?? "Manually only"), note:'Only send when a team member explicitly requests it.' }
+        { key:'project_completed', icon:'fas fa-flag-checkered', label:(globalThis.PlatformLanguage?.text("settings","m_db872e4acca3f4","When work is completed") ?? "When work is completed") },
+        { key:'final_payment', icon:'fas fa-circle-dollar-to-slot', label:(globalThis.PlatformLanguage?.text("settings","m_db9237afcc561c","After final payment") ?? "After final payment") },
+        { key:'crew_completed', icon:'fas fa-clipboard-check', label:(globalThis.PlatformLanguage?.text("settings","m_7e8f49260656d9","After crew closeout") ?? "After crew closeout") },
+        { key:'manual', icon:'fas fa-hand-pointer', label:(globalThis.PlatformLanguage?.text("settings","m_5832abd7cf0637","Manually only") ?? "Manually only") }
       ];
       return `<div class="fb-card wide">
         <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-clock"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4dcdaed478d0bf"," When should this be sent?") ?? " When should this be sent?")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_456f88328e8a58","Choose the event that makes the feedback request available. Each project receives one request, so repeat events will not send duplicates.") ?? "Choose the event that makes the feedback request available. Each project receives one request, so repeat events will not send duplicates."))}</strong><span data-feedback-timing-insight></span></div>
-        <div class="fb-trigger-grid">${String(options.map((option) => `<button type="button" class="fb-trigger ${selected === option.key ? 'on' : ''}" data-fb-trigger="${option.key}"><i class="${option.icon}"></i><span><b>${option.label}</b><span>${option.note}</span></span></button>`).join(''))}</div>
+        <div class="fb-trigger-grid">${String(options.map((option) => `<button type="button" class="fb-trigger ${selected === option.key ? 'on' : ''}" data-fb-trigger="${option.key}"><i class="${option.icon}"></i><span><b>${option.label}</b></span></button>`).join(''))}</div>
         <div class="fb-scope-todo fb-tip-host"><i class="fas fa-diagram-project"></i><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_479768d58a038e","Scope-aware timing is still being connected.") ?? "Scope-aware timing is still being connected.")}</strong></span>${hint((globalThis.PlatformLanguage?.htmlText("settings","m_75c3ffbc0df087"," Workflows and scope sets can already request feedback with the feedback automation action; their triggers are configured in the workflow, not with a button here. This list will later reflect the triggers available to this branch.") ?? " Workflows and scope sets can already request feedback with the feedback automation action; their triggers are configured in the workflow, not with a button here. This list will later reflect the triggers available to this branch."))}</div>
       </div>`;
     }
 
+    // Text, Email and Customer portal, each only when the organization has it (comms.sms, comms.email,
+    // platform.customer_portal; the settings API's available_channels). One it does not have stays in place, greyed and
+    // locked, with the platform tooltip saying why; the server refuses switching it on.
     function channelChooserCard(){
-      const channelState = channels();
-      const choice = (key, icon, label, note) => {
-        const on = key === 'portal' ? channelState[key] === true : channelState[key] !== false;
-        return `<button class="fb-choice ${on ? 'on' : ''}" type="button" data-fb-channel="${key}" aria-pressed="${on}"><span class="choice-icon"><i class="${icon}"></i></span><span><b>${label}</b><span>${note}</span></span>${on ? '<i class="fas fa-circle-check check"></i>' : ''}</button>`;
+      const unavailable = {
+        sms:t('feedback_channel_sms_unavailable', 'Text messages are off for your company.'),
+        email:t('feedback_channel_email_unavailable', 'Email is off for your company.'),
+        portal:t('feedback_channel_portal_unavailable', 'The customer portal is off for your company.')
+      };
+      const choice = (key, icon, label) => {
+        if (!channelAvailable(key)) return `<button class="fb-choice" type="button" data-fb-channel="${key}" aria-disabled="true" aria-pressed="false" aria-label="${esc(`${label}: ${unavailable[key]}`)}" data-fm-tooltip="${esc(unavailable[key])}" title="${esc(unavailable[key])}"><span class="choice-icon"><i class="${icon}"></i></span><span><b>${esc(label)}</b></span><i class="fas fa-lock check" aria-hidden="true"></i></button>`;
+        const on = channelOn(key);
+        return `<button class="fb-choice ${on ? 'on' : ''}" type="button" data-fb-channel="${key}" aria-pressed="${on}"><span class="choice-icon"><i class="${icon}"></i></span><span><b>${esc(label)}</b></span>${on ? '<i class="fas fa-circle-check check"></i>' : ''}</button>`;
       };
       return `<div class="fb-card wide">
         <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-share-nodes"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_9a5412305bd598"," How do you want to send the message?") ?? " How do you want to send the message?")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_0f43e2feaab957","Use any combination. A channel is only used when the customer has the required contact information or portal access.") ?? "Use any combination. A channel is only used when the customer has the required contact information or portal access."))}</strong></div>
         <div class="fb-choice-grid">
-          ${String(choice('sms', 'fas fa-message', 'Text message', 'Send a short link to their mobile phone.'))}
-          ${String(choice('email', 'fas fa-envelope', 'Email', 'Send a branded request to their inbox.'))}
-          ${String(choice('portal', 'fas fa-window-maximize', 'Customer portal', 'Show a feedback card inside their project portal.'))}
+          ${String(choice('sms', 'fas fa-message', t('feedback_choice_text', 'Text message')))}
+          ${String(choice('email', 'fas fa-envelope', t('feedback_choice_email', 'Email')))}
+          ${String(choice('portal', 'fas fa-window-maximize', t('feedback_choice_portal', 'Customer portal')))}
         </div>
       </div>`;
     }
 
     function channelMessagesCard(){
-      const channelState = channels();
       const messageState = messages();
-      const enabled = (key) => key === 'portal' ? channelState[key] === true : channelState[key] !== false;
+      const enabled = channelOn;
       const status = (key) => `<span class="fb-channel-state ${enabled(key) ? '' : 'off'}"><i class="fas ${enabled(key) ? 'fa-circle-check' : 'fa-circle-pause'}"></i> ${enabled(key) ? 'On' : 'Off'}</span>`;
       const tags = (target, off) => `<div class="fb-tags">${MERGE_TAGS.map((entry) => `<button class="fb-tag" type="button" data-fb-tag="${esc(entry.tag)}" data-fb-tag-target="${target}" ${off ? 'disabled' : ''}>${esc(entry.label)}</button>`).join('')}</div>`;
-      const active = ['sms', 'email', 'portal'].includes(state.previewTab) ? state.previewTab : 'sms';
+      const active = CHANNELS.includes(state.previewTab) ? state.previewTab : 'sms';
       const off = !enabled(active);
-      const tabs = `<div class="fb-message-tabs">
-        <button type="button" data-fb-message-tab="sms" class="${String(active === 'sms' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_124287f184b88b","Text") ?? "Text")}</button>
-        <button type="button" data-fb-message-tab="email" class="${String(active === 'email' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</button>
-        <button type="button" data-fb-message-tab="portal" class="${String(active === 'portal' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_a4cd44bc12f332","Portal") ?? "Portal")}</button>
-      </div>`;
+      const tabs = segmented('data-fb-message-tab', active, CHANNELS.map((key) => ({ id:key, label:channelLabel(key) })), 'fill fb-message-tabs');
       let editor = '';
       if (active === 'email') {
         editor = `<div class="fb-message-head fb-tip-host"><div class="fb-message-title"><span class="icon"><i class="fas fa-envelope"></i></span><b>${(globalThis.PlatformLanguage?.htmlText("settings","m_dd8addd86a5eb5","Email message") ?? "Email message")}</b>${hint((globalThis.PlatformLanguage?.htmlText("settings","m_1c1074d948b624","The subject and full message customers receive in their inbox.") ?? "The subject and full message customers receive in their inbox."))}</div>${String(status('email'))}</div>
@@ -581,11 +660,11 @@
       };
       return `<div class="fb-card wide">
         <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-arrow-up-right-from-square"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_586f8486ebf025"," Review invitations") ?? " Review invitations")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_876704370a30a6","After a customer rates you, invite them to post it publicly. Choose who sees the invitation and where it sends them.") ?? "After a customer rates you, invite them to post it publicly. Choose who sees the invitation and where it sends them."))}</strong></div>
-        <div class="fb-seg" data-fb-mode>
-          <button type="button" data-fb-mode-value="threshold" class="${String(mode === 'threshold' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_ee49d54fa637c1","At a rating") ?? "At a rating")}</button>
-          <button type="button" data-fb-mode-value="always" class="${String(mode === 'always' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_ba4c0181dbbab5","Everyone") ?? "Everyone")}</button>
-          <button type="button" data-fb-mode-value="never" class="${String(mode === 'never' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_273e689aeb0785","Off") ?? "Off")}</button>
-        </div>
+        ${segmented('data-fb-mode-value', mode, [
+          { id:'threshold', label:globalThis.PlatformLanguage?.text("settings","m_ee49d54fa637c1","At a rating") ?? "At a rating" },
+          { id:'always', label:globalThis.PlatformLanguage?.text("settings","m_ba4c0181dbbab5","Everyone") ?? "Everyone" },
+          { id:'never', label:globalThis.PlatformLanguage?.text("settings","m_273e689aeb0785","Off") ?? "Off" }
+        ], 'fb-mode')}
         ${String(mode === 'threshold' ? `<div class="fb-threshold">
           <span class="fb-threshold-stars" data-fb-threshold>${starRow(scale, threshold, 'fb-tstar', 'data-fb-tstar')}</span>
           <span class="fb-threshold-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_d37d1ea8014ce9","Invite customers who rate ") ?? "Invite customers who rate ")}<b>${threshold}${threshold < scale ? '+' : ''}</b>${(globalThis.PlatformLanguage?.htmlText("settings","m_6389d8e47068f3"," stars &middot; everyone else lands on the private thank-you") ?? " stars &middot; everyone else lands on the private thank-you")}</span>
@@ -662,49 +741,95 @@
           </div>
         </div>
         <div class="fb-rows">
-          ${String(filtered.length ? filtered.map((request) => responseRow(request, threshold)).join('') : `<div class="fb-empty">${state.requests.length ? 'Nothing matches this filter.' : 'Responses will appear here as customers rate their projects.'}</div>`)}
+          ${String(filtered.length ? filtered.map((request) => responseRow(request, threshold)).join('') : responsesEmpty())}
         </div>`;
     }
 
+    function responsesEmpty(){
+      return `<div class="fb-empty">${state.requests.length
+        ? (globalThis.PlatformLanguage?.htmlText("settings","m_57808e25c6a64e","Nothing matches this filter.") ?? "Nothing matches this filter.")
+        : (globalThis.PlatformLanguage?.htmlText("settings","m_fd761807bb4852","Responses will appear here as customers rate their projects.") ?? "Responses will appear here as customers rate their projects.")}</div>`;
+    }
+
+    // When something happened, as a list row says it: today, yesterday, 3 days ago, Oct 12, Oct 12, 2025.
+    function responseWhen(value){
+      const at = new Date(value);
+      if (!value || Number.isNaN(at.getTime())) return '';
+      const startOf = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+      const days = Math.round((startOf(new Date()) - startOf(at)) / 86400000);
+      if (days <= 0) return (globalThis.PlatformLanguage?.htmlText("settings","m_782f998ec39c59","Today") ?? "Today");
+      if (days === 1) return (globalThis.PlatformLanguage?.htmlText("settings","m_7dceda89fd3755","Yesterday") ?? "Yesterday");
+      if (days < 7) return ((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_03b65389aa7164",`${v0} days ago`,{v0}) ?? `${v0} days ago`)(days);
+      const sameYear = at.getFullYear() === new Date().getFullYear();
+      return esc(at.toLocaleDateString(undefined, sameYear ? { month:'short', day:'numeric' } : { month:'short', day:'numeric', year:'numeric' }));
+    }
+
+    function responseChannel(channel){
+      const key = text(channel).toLowerCase();
+      if (key === 'sms') return { icon:'fa-comment-sms', label:(globalThis.PlatformLanguage?.htmlText("settings","m_ad672e85b5d8e7","Text") ?? "Text") };
+      if (key === 'email') return { icon:'fa-envelope', label:(globalThis.PlatformLanguage?.htmlText("settings","m_daf83cbeb8d514","Email") ?? "Email") };
+      if (key === 'portal') return { icon:'fa-house-user', label:(globalThis.PlatformLanguage?.htmlText("settings","m_d31222f04e679d","Portal") ?? "Portal") };
+      return { icon:'fa-paper-plane', label:esc(key || 'sent') };
+    }
+
+    // One response: who and which project first, then the stars (or where the invitation stands), what they wrote,
+    // and compact chips for the channel and what happened. A rating under the review threshold needs follow-up.
+    // A tap opens the request's timeline.
     function responseRow(request, threshold){
       const scale = Number(request.rating_scale) || Number(survey().scale) || 5;
       const rating = Number(request.rating) || 0;
-      const low = rating > 0 && rating < threshold;
-      let stars = '';
-      for (let index = 1; index <= scale; index += 1) stars += index <= rating ? '★' : '☆';
+      const attention = rating > 0 && rating < threshold;
       const contact = object(request.contact);
-      const sendChips = array(request.sends).map((send) => `<span class="fb-meta-chip"><i class="fas ${text(object(send).channel) === 'email' ? 'fa-envelope' : 'fa-message'}"></i> ${esc(text(object(send).channel, 'sent'))}</span>`).join('');
-      const clickChips = array(request.destination_clicks).map((click) => `<span class="fb-meta-chip click"><i class="fas fa-arrow-up-right-from-square"></i> ${esc(text(object(click).label, object(click).id, 'review'))}</span>`).join('');
-      const when = text(request.rated_at, request.last_sent_at, request.created_at).slice(0, 10);
-      return `<div class="fb-row ${low ? 'low' : ''} ${rating ? '' : 'pending'}">
-        <div class="fb-row-stars">
-          ${rating ? `<span class="stars">${stars}</span><span class="num">${rating}/${scale}</span>` : `<span class="awaiting" title="${(globalThis.PlatformLanguage?.htmlText("settings","m_113acb668de4b5","Awaiting reply") ?? "Awaiting reply")}"><i class="fas fa-hourglass-half"></i></span>`}
-        </div>
+      const name = text(contact.name) || (globalThis.PlatformLanguage?.htmlText("settings","m_8bddeaba94abbb","Customer") ?? "Customer");
+      const initials = text(contact.name).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
+      const sends = array(request.sends).map(object);
+      const clicks = array(request.destination_clicks).map(object);
+      const channels = [...new Set(sends.map((send) => text(send.channel).toLowerCase()).filter(Boolean))];
+      const latest = text(request.rated_at, request.opened_at, request.last_sent_at, request.created_at);
+      const open = !!state.openResponses?.has(request.id);
+      let stars = '';
+      for (let index = 1; index <= scale; index += 1) stars += `<i class="fas fa-star${index <= rating ? ' lit' : ''}"></i>`;
+      const standing = rating
+        ? `<span class="fb-row-stars" aria-label="${esc(`${rating}/${scale}`)}">${stars}</span><span class="fb-row-score">${rating}/${scale}</span>`
+        : `<span class="fb-row-waiting"><i class="fas ${request.opened_at ? 'fa-envelope-open' : 'fa-hourglass-half'}"></i>${request.opened_at
+          ? (globalThis.PlatformLanguage?.htmlText("settings","m_5eb27df5bc63ba","Opened, no rating yet") ?? "Opened, no rating yet")
+          : sends.length ? (globalThis.PlatformLanguage?.htmlText("settings","m_b34420618f314c","Not opened yet") ?? "Not opened yet") : (globalThis.PlatformLanguage?.htmlText("settings","m_38eb717a14eac4","Waiting for a reply") ?? "Waiting for a reply")}</span>`;
+      const chips = [
+        attention ? `<span class="fb-rchip alert"><i class="fas fa-flag"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_a30ce8b8024a7e","Needs follow-up") ?? "Needs follow-up")}</span>` : '',
+        ...channels.map((channel) => { const c = responseChannel(channel); return `<span class="fb-rchip"><i class="fas ${c.icon}"></i>${c.label}</span>`; }),
+        ...[...new Map(clicks.map((click) => [text(click.id, click.label), click])).values()].map((click) => `<span class="fb-rchip review"><i class="${text(click.id) === 'google' ? 'fab fa-google' : text(click.id) === 'facebook' ? 'fab fa-facebook' : 'fas fa-arrow-up-right-from-square'}"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_5e0c841a25a671",`${v0} review link`,{v0}) ?? `${v0} review link`)(esc(text(click.label, click.id, 'Review')))}</span>`)
+      ].join('');
+      const timeline = [];
+      if (open) {
+        const step = (at, icon, label, tone = '') => at && timeline.push(`<li class="${tone}"><i class="fas ${icon}"></i><span>${label}</span><time>${esc(new Date(at).toLocaleString(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' }))}</time></li>`);
+        if (sends.length) step(text(sends[0].at, request.last_sent_at), 'fa-paper-plane', ((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_126ca0543b59bf",`Invitation sent by ${v0}`,{v0}) ?? `Invitation sent by ${v0}`)(channels.map((channel) => responseChannel(channel).label).join(' + ')));
+        step(request.opened_at, 'fa-envelope-open', (globalThis.PlatformLanguage?.htmlText("settings","m_884aa6c4bcb40b","Opened the invitation") ?? "Opened the invitation"));
+        if (rating) step(request.rated_at, 'fa-star', ((v0, v1) => globalThis.PlatformLanguage?.htmlText("settings","m_8f953cf4875fe3",`Rated ${v0} of ${v1}`,{v0, v1}) ?? `Rated ${v0} of ${v1}`)(rating, scale), attention ? 'alert' : '');
+        clicks.forEach((click) => step(text(click.at), 'fa-arrow-up-right-from-square', ((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_6c5b0f3daaead8",`Clicked through to ${v0}`,{v0}) ?? `Clicked through to ${v0}`)(esc(text(click.label, click.id)))));
+      }
+      return `<div class="fb-row${attention ? ' attention' : ''}${rating ? '' : ' waiting'}${open ? ' open' : ''}" role="button" tabindex="0" aria-expanded="${open}" data-fb-response="${esc(request.id)}">
+        <span class="fb-row-av" aria-hidden="true">${esc(initials)}</span>
         <div class="fb-row-main">
-          <div class="fb-row-top">
-            <b>${esc(text(contact.name, 'Customer'))}</b>
-            ${text(request.project_title) ? `<span class="proj">${esc(request.project_title)}</span>` : ''}
+          <div class="fb-row-head">
+            <strong class="fb-row-name">${esc(name)}</strong>
+            ${text(request.project_title) ? `<span class="fb-row-proj">${esc(request.project_title)}</span>` : ''}
+            <time class="fb-row-when" title="${esc(latest ? new Date(latest).toLocaleString() : '')}">${responseWhen(latest)}</time>
           </div>
-          ${text(request.comment) ? `<p class="fb-row-comment">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_318ed57bbe192b",`&ldquo;${v0}&rdquo;`,{v0}) ?? `&ldquo;${v0}&rdquo;`)(esc(request.comment))}</p>` : (rating ? '' : `<p class="fb-row-comment" style="color:#98a2b3">${(globalThis.PlatformLanguage?.htmlText("settings","m_2c1250ca3d67ef","Invitation sent — no response yet.") ?? "Invitation sent — no response yet.")}</p>`)}
-          <div class="fb-row-meta">
-            ${low ? `<span class="fb-meta-chip low"><i class="fas fa-flag"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_48ae8a24acd3d5"," Needs attention") ?? " Needs attention")}</span>` : ''}
-            ${sendChips}
-            ${request.opened_at && !rating ? `<span class="fb-meta-chip">${(globalThis.PlatformLanguage?.htmlText("settings","m_af42634af9d6f3","opened") ?? "opened")}</span>` : ''}
-            ${clickChips}
-          </div>
+          <div class="fb-row-line">${standing}${chips ? `<span class="fb-row-chips">${chips}</span>` : ''}</div>
+          ${text(request.comment) ? `<p class="fb-row-quote">${esc(request.comment)}</p>` : ''}
+          ${timeline.length ? `<ol class="fb-row-timeline">${timeline.join('')}</ol>` : ''}
         </div>
-        <div class="fb-row-time">${esc(when)}</div>
       </div>`;
     }
 
-    // ---------------- live phone preview ----------------
+    // ---------------- the preview ----------------
+    // One component on Delivery and Workflow, the same in both: what the customer gets by text, email or in the portal
+    // (the switch under the phone), and the rating page its link opens (tap the link, or the portal card's button).
+    // Delivery opens on the message, Workflow on the rating page; editing a field shows what it changes.
     function renderPreview(){
       const wrap = rootEl.querySelector('[data-fb-preview]');
       if (!wrap) return;
-      const onDeliveryPage = state.tab === 'delivery';
-      if (onDeliveryPage && !['sms', 'email', 'portal'].includes(state.previewTab)) state.previewTab = 'sms';
-      if (!onDeliveryPage) state.previewTab = 'page';
-      wrap.classList.toggle('workflow-preview', !onDeliveryPage);
+      if (!CHANNELS.includes(state.previewTab)) state.previewTab = 'sms';
       const theme = brandTheme();
       const rgb = hexToRgb(theme.primary);
       const surveyState = survey();
@@ -719,16 +844,12 @@
 
       const brand = `<div class="fb-pv-brand">${theme.logo ? `<img src="${esc(theme.logo)}" alt="">` : ''}<span class="nm">${esc(theme.name)}</span></div>`;
       let screen = '';
-      let caption = 'Tap a star to preview what your customer sees.';
 
       if (state.previewStep === 'ask' || !rating) {
         screen = (String(brand) + "<div class=\"fb-pv-card\">\n          <h4>" + String(esc(surveyState.question)) + "</h4>\n          <p class=\"fb-pv-sub\">" + (globalThis.PlatformLanguage?.text("settings","m_e93cc15d94a857","Thanks for choosing us, Sarah — it only takes a few seconds.") ?? "Thanks for choosing us, Sarah — it only takes a few seconds.") + "</p>\n          <div class=\"fb-pv-stars\">" + String(starRow(scale, 0, 'fb-pv-star', 'data-fb-pv-star')) + "</div>\n          <div class=\"fb-pv-hint\">" + (globalThis.PlatformLanguage?.text("settings","m_bd15ef72c20228","Tap a star") ?? "Tap a star") + "</div>\n        </div>");
       } else if (state.previewStep === 'comment') {
         const below = rating < threshold;
         screen = (String(brand) + "<div class=\"fb-pv-card\">\n          <h4>" + String(esc(surveyState.question)) + "</h4>\n          <div class=\"fb-pv-stars\">" + String(starRow(scale, rating, 'fb-pv-star', 'data-fb-pv-star')) + "</div>\n          <div class=\"fb-pv-hint\">" + String(rating) + "/" + String(scale) + "</div>\n          <div class=\"fb-pv-textarea\">" + String(esc(below ? surveyState.low_comment_prompt : surveyState.comment_prompt)) + "</div>\n          <button class=\"fb-pv-cta\" type=\"button\" data-fb-pv-send>" + (globalThis.PlatformLanguage?.text("settings","m_6653b9d85e7598","Send feedback") ?? "Send feedback") + "</button>\n          <button class=\"fb-pv-reset\" type=\"button\" data-fb-pv-reset>" + (globalThis.PlatformLanguage?.text("settings","m_146bf782a5decb","Start over") ?? "Start over") + "</button>\n        </div>");
-        caption = below
-          ? `${rating} star${rating === 1 ? '' : 's'} → asks &ldquo;${esc(surveyState.low_comment_prompt)}&rdquo;`
-          : `${rating} star${rating === 1 ? '' : 's'} → comment, then send`;
       } else {
         // Exactly one closing message, mirroring the live page: invitation
         // (with buttons), private low-rating note, or default thank-you.
@@ -745,47 +866,53 @@
           ? `<div class="fb-pv-warn"><i class="fas fa-circle-info"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_e1a4221377482a"," This rating qualifies for a review invitation, but no destination has a link yet — customers see the default thank-you until you add one.") ?? " This rating qualifies for a review invitation, but no destination has a link yet — customers see the default thank-you until you add one.")}</div>`
           : '';
         screen = (String(brand) + "<div class=\"fb-pv-card\">\n          <div class=\"fb-pv-check\"><i class=\"fas fa-check\"></i></div>\n          <h4>" + (globalThis.PlatformLanguage?.text("settings","m_1d9048d24b091e","Thank you!") ?? "Thank you!") + "</h4>\n          <p class=\"fb-pv-sub\">" + String(esc(message)) + "</p>\n          " + String(buttons) + "\n          " + String(warn) + "\n          <button class=\"fb-pv-reset\" type=\"button\" data-fb-pv-reset>" + (globalThis.PlatformLanguage?.text("settings","m_5dcd8b0803f48a","Preview a different rating") ?? "Preview a different rating") + "</button>\n        </div>");
-        caption = `${rating} star${rating === 1 ? '' : 's'} ${showsInvite ? '→ review invitation' : rating < threshold ? '→ private feedback' : '→ default thank-you'}`;
       }
 
       const smsScreen = `<div class="fb-sms-thread">
         <div class="fb-sms-from">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_12629ab4bb91ce",`${v0} &middot; TEXT MESSAGE`,{v0}) ?? `${v0} &middot; TEXT MESSAGE`)(esc(theme.name.toUpperCase()))}</div>
-        <div class="fb-sms-bubble">${String(previewMessageHtml(text(messages().sms_text), 'fb-sms-link'))}</div>
+        <button type="button" class="fb-pv-open fb-sms-bubble" data-fb-pv-open>${String(previewMessageHtml(text(messages().sms_text), 'fb-sms-link'))}</button>
         <div class="fb-sms-time">${(globalThis.PlatformLanguage?.htmlText("settings","m_08395ff7aa8e3a","Delivered") ?? "Delivered")}</div>
       </div>`;
 
       const emailScreen = `<div class="fb-email">
         <div class="fb-email-bar"><i class="fas fa-circle"></i><i class="fas fa-circle"></i><i class="fas fa-circle"></i></div>
         <div class="fb-email-head"><b>${String(esc(mergeSample(text(messages().email_subject))))}</b><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_685b5b9075b04a",`${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`,{v1}) ?? `${v1} &lt;notifications@firstmatemail.com&gt; &nbsp; to Sarah`)(esc(theme.name))}</span></div>
-        <div class="fb-email-body">${String(previewMessageHtml(text(messages().email_body), 'fb-email-link'))}</div>
+        <button type="button" class="fb-pv-open fb-email-body" data-fb-pv-open>${String(previewMessageHtml(text(messages().email_body), 'fb-email-link'))}</button>
       </div>`;
 
       const portalScreen = `<div class="fb-portal-shell">
         <div class="fb-portal-head">${String(theme.logo ? `<img src="${esc(theme.logo)}" alt="">` : '')}<b>${String(esc(theme.name))}</b></div>
         <div class="fb-portal-nav"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_b69161f38dacdf","Overview") ?? "Overview")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_fc05a804bd034c","Schedule") ?? "Schedule")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d7c7ad6033624","Documents") ?? "Documents")}</span></div>
         <div class="fb-portal-content"><p class="fb-portal-project">${(globalThis.PlatformLanguage?.htmlText("settings","m_e582e6c2daa378","Roof replacement") ?? "Roof replacement")}</p><div class="fb-portal-card">
-          <div class="fb-portal-stars">★★★★★</div><div class="fb-portal-copy"><b>${String(esc(mergeSample(text(messages().portal_title, 'How did we do?'))))}</b><span>${String(esc(mergeSample(text(messages().portal_body, 'Tell us how everything went — it only takes a few seconds.'))))}</span></div><div class="fb-portal-btn">${String(esc(text(messages().portal_cta, 'Leave feedback')))}</div>
+          <div class="fb-portal-stars">★★★★★</div><div class="fb-portal-copy"><b>${String(esc(mergeSample(text(messages().portal_title, 'How did we do?'))))}</b><span>${String(esc(mergeSample(text(messages().portal_body, 'Tell us how everything went — it only takes a few seconds.'))))}</span></div><button type="button" class="fb-portal-btn" data-fb-pv-open>${String(esc(text(messages().portal_cta, 'Leave feedback')))}</button>
         </div></div>
       </div>`;
 
-      const previewScreens = { page: screen, sms: smsScreen, email: emailScreen, portal: portalScreen };
+      const messageScreens = { sms: smsScreen, email: emailScreen, portal: portalScreen };
+      const onPage = state.previewScreen === 'page';
+      const back = `<button type="button" class="fb-pv-back" data-fb-pv-back><i class="fas fa-chevron-left" aria-hidden="true"></i>${state.previewTab === 'sms' ? th('feedback_preview_back_text', 'Text message') : state.previewTab === 'email' ? th('feedback_preview_back_email', 'Email') : th('feedback_preview_back_portal', 'Customer portal')}</button>`;
 
       wrap.innerHTML = `
-        ${onDeliveryPage ? `<div class="fb-preview-tabs delivery">
-          <button type="button" data-fb-pv-tab="sms" class="${String(state.previewTab === 'sms' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_124287f184b88b","Text") ?? "Text")}</button>
-          <button type="button" data-fb-pv-tab="email" class="${String(state.previewTab === 'email' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</button>
-          <button type="button" data-fb-pv-tab="portal" class="${String(state.previewTab === 'portal' ? 'on' : '')}">${(globalThis.PlatformLanguage?.htmlText("settings","m_a4cd44bc12f332","Portal") ?? "Portal")}</button>
-        </div>` : ''}
         <div class="fb-phone" style="--fb-pv-brand:${esc(theme.primary)};${rgb ? `--fb-pv-brand-rgb:${rgb};` : ''}">
           <div class="fb-phone-notch"></div>
-          <div class="fb-screen">${previewScreens[state.previewTab] || screen}</div>
+          <div class="fb-screen" data-fb-pv-screen="${onPage ? 'page' : state.previewTab}">${onPage ? back + screen : messageScreens[state.previewTab]}</div>
         </div>
-        ${!onDeliveryPage ? `<div class="fb-pv-caption">${caption}</div>` : ''}`;
+        ${segmented('data-fb-pv-tab', state.previewTab, CHANNELS.map((key) => ({ id:key, label:channelLabel(key) })), 'fill')}`;
 
       wrap.querySelectorAll('[data-fb-pv-tab]').forEach((button) => button.addEventListener('click', () => {
         state.previewTab = button.dataset.fbPvTab;
-        render();
+        state.previewScreen = 'message';
+        // The message card on Delivery follows the channel previewed.
+        if (rootEl.querySelector('[data-fb-message-tab]')) render(); else renderPreview();
       }));
+      wrap.querySelectorAll('[data-fb-pv-open]').forEach((button) => button.addEventListener('click', () => {
+        state.previewScreen = 'page';
+        renderPreview();
+      }));
+      wrap.querySelector('[data-fb-pv-back]')?.addEventListener('click', () => {
+        state.previewScreen = 'message';
+        renderPreview();
+      });
       wrap.querySelectorAll('[data-fb-pv-star]').forEach((button) => button.addEventListener('click', () => {
         state.previewRating = Number(button.dataset.fbPvStar);
         state.previewStep = 'comment';
@@ -800,40 +927,84 @@
         state.previewStep = 'ask';
         renderPreview();
       });
+      sizePreview();
     }
+
+    // The preview column is as tall as the page's visible area and sticks at the scroller's own top inset, so it never
+    // drifts as the page scrolls. The scroller is the portal tab's host, Settings' card, or the window.
+    let previewSizer = null, sizedScroller = null;
+    function scrollerOf(element){
+      for (let node = element; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+        const overflow = getComputedStyle(node).overflowY;
+        if ((overflow === 'auto' || overflow === 'scroll') && node.clientHeight) return node;
+      }
+      return null;
+    }
+    function sizePreview(){
+      if (destroyed || !rootEl.isConnected) return;
+      const scroller = scrollerOf(rootEl);
+      const style = scroller ? getComputedStyle(scroller) : null;
+      const top = style ? parseFloat(style.paddingTop) || 0 : 16;
+      const bottom = style ? parseFloat(style.paddingBottom) || 0 : 16;
+      const visible = scroller ? scroller.clientHeight : root.innerHeight;
+      rootEl.style.setProperty('--fb-sticky-top', `${Math.round(top)}px`);
+      rootEl.style.setProperty('--fb-preview-h', `${Math.max(420, Math.round(visible - top - bottom))}px`);
+      if (scroller !== sizedScroller && typeof ResizeObserver === 'function') {
+        previewSizer?.disconnect();
+        sizedScroller = scroller;
+        previewSizer = new ResizeObserver(() => sizePreview());
+        if (scroller) previewSizer.observe(scroller);
+      }
+    }
+    root.addEventListener('resize', sizePreview);
 
     // ---------------- bindings ----------------
     function bindShell(){
-      rootEl.querySelectorAll('[data-fb-tab]').forEach((button) => button.addEventListener('click', () => {
+      [...rootEl.querySelectorAll('[data-fb-tab]'), ...(headerHost ? headerHost.querySelectorAll('[data-fb-tab]') : [])].forEach((button) => button.addEventListener('click', () => {
         if (state.tab === button.dataset.fbTab) return;
         const leavingEditor = !!state.settings && state.tab !== 'responses' && button.dataset.fbTab === 'responses';
         if (leavingEditor && isDirty() && !root.confirm((globalThis.PlatformLanguage?.text("settings","m_a821f72dd01473","Leave without saving your feedback changes?") ?? "Leave without saving your feedback changes?"))) return;
         if (leavingEditor && isDirty()) state.settings = JSON.parse(state.saved);
         state.tab = button.dataset.fbTab;
-        state.previewTab = state.tab === 'delivery' ? 'sms' : 'page';
+        state.previewScreen = state.tab === 'workflow' ? 'page' : 'message';
         options.onViewChange?.(state.tab);
         render();
-        const scroller = host.closest('.cs-card');
+        const scroller = host.closest('.cs-card') || scrollerOf(rootEl);
         if (scroller) scroller.scrollTop = 0;
       }));
     }
 
     function bindResponses(){
+      const threshold = () => Math.min(Number(survey().scale) || 5, Number(review().threshold) || 4);
       const search = rootEl.querySelector('[data-fb-search]');
       search?.addEventListener('input', () => {
         state.query = search.value;
         const rows = rootEl.querySelector('.fb-rows');
-        const scale = Number(survey().scale) || 5;
-        const threshold = Math.min(scale, Number(review().threshold) || 4);
         const filtered = state.requests.filter(matchesFilter);
-        if (rows) rows.innerHTML = filtered.length
-          ? filtered.map((request) => responseRow(request, threshold)).join('')
-          : `<div class="fb-empty">${state.requests.length ? 'Nothing matches this filter.' : 'Responses will appear here as customers rate their projects.'}</div>`;
+        if (rows) rows.innerHTML = filtered.length ? filtered.map((request) => responseRow(request, threshold())).join('') : responsesEmpty();
       });
       rootEl.querySelectorAll('[data-fb-filter]').forEach((button) => button.addEventListener('click', () => {
         state.filter = button.dataset.fbFilter;
         render();
       }));
+      // A row opens (and closes) its timeline: sent, opened, rated, review links.
+      const rows = rootEl.querySelector('.fb-rows');
+      const toggle = (row) => {
+        const request = state.requests.find((entry) => String(entry.id) === row.dataset.fbResponse);
+        if (!request) return;
+        state.openResponses = state.openResponses || new Set();
+        if (state.openResponses.has(request.id)) state.openResponses.delete(request.id); else state.openResponses.add(request.id);
+        row.outerHTML = responseRow(request, threshold());
+        rows.querySelector(`[data-fb-response="${CSS.escape(String(request.id))}"]`)?.focus({ preventScroll:true });
+      };
+      rows?.addEventListener('click', (event) => {
+        const row = event.target.closest('[data-fb-response]');
+        if (row && !event.target.closest('a,button,input')) toggle(row);
+      });
+      rows?.addEventListener('keydown', (event) => {
+        const row = event.target.closest?.('[data-fb-response]');
+        if (row && event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggle(row); }
+      });
     }
 
     function bindSetup(){
@@ -850,11 +1021,13 @@
 
       rootEl.querySelectorAll('[data-fb-message-tab]').forEach((button) => button.addEventListener('click', () => {
         state.previewTab = button.dataset.fbMessageTab;
+        state.previewScreen = 'message';
         render();
       }));
 
       rootEl.querySelectorAll('[data-fb-channel]').forEach((button) => button.addEventListener('click', () => {
         const key = button.dataset.fbChannel;
+        if (!channelAvailable(key)) return;
         const current = channels()[key];
         setDeep('channels', key, key === 'portal' ? current !== true : current === false);
         render();
@@ -868,6 +1041,8 @@
       rootEl.querySelectorAll('[data-fb-set]').forEach((input) => input.addEventListener('input', () => {
         const [section, key] = String(input.dataset.fbSet).split('.');
         setDeep(section, key, input.value);
+        // Show what the field changes: a channel's message, or the rating page.
+        state.previewScreen = section === 'messages' ? 'message' : 'page';
         renderPreview();
       }));
 
@@ -946,6 +1121,7 @@
       try {
         const result = await api(settingsPath, { method:'PUT', body:{ ...state.settings, expected_revision: state.revision || undefined } });
         state.settings = object(result?.settings);
+        if (result?.available_channels) state.available = { sms:true, email:true, portal:true, ...object(result.available_channels) };
         state.revision = Number(result?.revision || 0);
         state.saved = JSON.stringify(state.settings);
         toast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_bbc21684980ea4","Your feedback system is up to date.") ?? "Your feedback system is up to date."), true);
@@ -961,5 +1137,5 @@
     load();
   }
 
-  root.FirstMateFeedbackSettings = { mount, setView:(host, view) => controllers.get(host)?.setView(view), destroy:(host) => controllers.get(host)?.destroy() };
+  root.FirstMateFeedbackSettings = { mount, setView:(host, view) => controllers.get(host)?.setView(view), context:(host) => controllers.get(host)?.context() || null, destroy:(host) => controllers.get(host)?.destroy() };
 })(window);
