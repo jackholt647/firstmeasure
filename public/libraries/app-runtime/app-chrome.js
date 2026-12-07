@@ -155,7 +155,7 @@
   // return false to keep it open (Escape closing a popover inside it first).
   const settingsModalCss = `
     .fm-settings-modal-backdrop{position:fixed;inset:0;z-index:2400;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.42)}
-    .fm-settings-modal{position:relative;display:flex;flex-direction:column;width:min(1280px,96vw);height:min(860px,92vh);max-height:92vh;overflow:hidden;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border:1px solid rgba(15,23,42,.12);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit}
+    .fm-settings-modal{position:relative;outline:0;display:flex;flex-direction:column;width:min(1280px,96vw);height:min(860px,92vh);max-height:92vh;overflow:hidden;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border:1px solid rgba(15,23,42,.12);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit}
     .fm-settings-modal.is-small{width:min(560px,96vw);height:auto}
     .fm-settings-modal-bar{display:flex;align-items:center;gap:18px;min-height:68px;padding:12px 64px 12px 22px;border-bottom:1px solid var(--fm-border,#e4e7ec);box-sizing:border-box}
     .fm-settings-modal-title{margin:0;flex:0 0 auto;font-size:18px;line-height:1.2;font-weight:800;letter-spacing:-.2px;color:var(--fm-text,#101828)}
@@ -264,7 +264,9 @@
     registered=window.Portal?.modals?.register?.(back,{ id:String(options.id || 'app-settings'), closeOnEscape:true, closeOnBackdrop:true, closePredicate:(reason)=>reason==='programmatic' || allowed(reason), onClose:close }) || null;
     if(!registered)document.addEventListener('keydown',onKey,true);
     show();
-    (back.querySelector('[data-settings-modal-tab][aria-selected="true"]') || back.querySelector('[data-settings-modal-close]'))?.focus({ preventScroll:true });
+    // Focus starts in the window (Tab reaches its tabs and X) without lighting up a control's tooltip.
+    dialog.tabIndex=-1;
+    dialog.focus({ preventScroll:true });
     return modal;
   }
   window.AppChrome={header,tabs,tabStrip,fitStrip,settingsTabs,registerGroup,registerSubtabs,subtabs,shownSubtabs,members,resolve,settings,openSettings,settingsModal,load,placement};
