@@ -30,7 +30,8 @@ const COMMS = {
     window.util = {};
     window.state = {};
     Object.assign(window, { mountedProjectId: () => 'p1', renderLeft: () => {},
-      Portal: { CommunicationsUI: { dialog: () => window.calls.push('settings') } } });
+      // GP-623: the gear opens the shared settings window.
+      AppChrome: { settingsModal: () => { window.calls.push('settings'); return { body: document.createElement('div'), close() {} }; } } });
   },
   draw: ({ spec, panel }) => {
     const root = document.getElementById('root');

@@ -83,10 +83,12 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
     assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),5);
     assert.equal(await page.locator('[data-app-header] [data-action=new-call]').count(),0);
     if(process.env.APP_GROUP_SCREENSHOT_DIR)await page.screenshot({path:process.env.APP_GROUP_SCREENSHOT_DIR+'/communications-desktop.png'});
-    await page.locator('[data-view=setup]').click();
-    await page.waitForSelector('[data-view=layout]');
-    await page.locator('[data-view=layout]').click();
-    assert.equal(await page.locator('[data-app-layout=communications]').count(),1);
+    // GP-623: the gear opens Communications settings in the shared settings window; App layout is one of its tabs.
+    assert.equal(await page.locator('[data-view=setup]').count(),0);
+    await page.locator('[data-app-header] [data-comms-settings]').click();
+    await page.locator('.fm-settings-modal [data-settings-modal-tab=layout]').click();
+    assert.equal(await page.locator('.fm-settings-modal [data-app-layout=communications]').count(),1);
+    await page.locator('[data-settings-modal-close]').click();
     await mount('portal.chat.center');
     assert.equal(await page.locator('[data-app-header] h1').textContent(),'Call center');
     assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),0);
