@@ -21,6 +21,8 @@ import { presendQuestion } from "./editing-assistant.js";
 import { agentDocumentWrite } from "./agent-turn.js";
 import { patchDocumentInstance, requireDocumentDepartmentAccess } from "./service.js";
 import { readDocumentInstance } from "./storage.js";
+// The agentic document viewer (GP-577) registers with the document flows: its context, opening and answers.
+import "./viewer-flow.js";
 
 export const CHANGE_ORDER_FLOW_ID = "change_order_generate";
 export const COMPLETION_CERTIFICATE_FLOW_ID = "completion_certificate_generate";
