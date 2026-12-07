@@ -43,8 +43,8 @@
     .sty-body{flex:1;min-height:0;overflow:auto;padding:clamp(14px,2vw,24px);box-sizing:border-box}
     .sty-btn{min-height:38px;border:1px solid var(--sty-line);border-radius:11px;background:#fff;color:#3a4260;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:12px;font-weight:1000;cursor:pointer;box-sizing:border-box;transition:border-color .12s,color .12s;white-space:nowrap}
     .sty-btn:hover{border-color:var(--primary,#3b6ef6);color:var(--primary,#3b6ef6)}
-    .sty-btn.primary{background:var(--primary,#3b6ef6);border-color:transparent;color:#fff}
-    .sty-btn.primary:hover{filter:brightness(1.06);color:#fff}
+    .sty-btn.primary{background:var(--primary,#3b6ef6);border-color:transparent;color:var(--on-primary,#fff)}
+    .sty-btn.primary:hover{filter:brightness(1.06);color:var(--on-primary,#fff)}
     .sty-btn.danger{color:#b42318}.sty-btn.danger:hover{border-color:#e5484d;color:#e5484d}
     .sty-btn:disabled{opacity:.5;cursor:not-allowed}
     .sty-icon-btn{width:30px;height:30px;border:1px solid var(--sty-line);border-radius:9px;background:#fff;color:#69718a;display:inline-grid;place-items:center;cursor:pointer;font-size:11px;flex:none}
@@ -54,7 +54,7 @@
     .sty-card{border:1px solid var(--sty-line);border-radius:18px;background:#fff;padding:17px;display:grid;gap:11px;text-align:left;font:inherit;color:inherit;cursor:pointer;box-shadow:0 6px 18px rgba(22,33,58,.05);transition:transform .13s,box-shadow .13s;min-width:0}
     .sty-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(22,33,58,.1)}
     .sty-card-head{display:flex;align-items:center;gap:12px;min-width:0}
-    .sty-card-icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:19px;color:#fff;background:var(--primary,#3b6ef6);flex:none}
+    .sty-card-icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:19px;color:var(--on-primary,#fff);background:var(--primary,#3b6ef6);flex:none}
     .sty-card-head strong{font-size:14.5px;font-weight:1000}
     .sty-card-head small{display:block;margin-top:2px;color:var(--sty-muted);font-size:11px;font-weight:850}
     .sty-card p{margin:0;color:#4a5372;font-size:12px;font-weight:750;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:36px}
@@ -87,7 +87,7 @@
     .sty-lesson-item small{color:var(--sty-muted);font-size:9.5px;font-weight:900;white-space:nowrap}
     .sty-list-row{display:flex;align-items:center;gap:10px;border:1px solid var(--sty-line);border-radius:13px;background:#fff;padding:11px 12px;cursor:pointer;font:inherit;text-align:left;color:inherit;width:100%;box-sizing:border-box;min-width:0}
     .sty-list-row.active{border-color:var(--primary,#3b6ef6);background:color-mix(in srgb,var(--primary,#3b6ef6) 6%,#fff)}
-    .sty-list-row .sty-list-icon{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:14px;color:#fff;background:var(--primary,#3b6ef6);flex:none}
+    .sty-list-row .sty-list-icon{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:14px;color:var(--on-primary,#fff);background:var(--primary,#3b6ef6);flex:none}
     .sty-list-row .sty-list-copy{flex:1;min-width:0}
     .sty-list-row strong{display:block;font-size:12.5px;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .sty-list-row span{display:block;margin-top:2px;color:var(--sty-muted);font-size:10.5px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
