@@ -7076,6 +7076,18 @@
       await window.PlatformTerminologyEditor.mount(paneTerminology,{orgId:currentOrgId(),branchId:currentBranchId(),onSaved:refreshSettingsTabLabels});
     }
 
+    /* GP-603: Scheduling settings are lists of rows (label left, control right) under small group titles; extra
+     * explanation sits in a ? tooltip. Shared by the Scheduling pane and its Confirmations tab. */
+    const ssHelp = (text) => text ? `<span class="fm-ui-help" tabindex="0" data-fm-tooltip="${escapeHtml(text)}">?</span>` : '';
+    const ssItem = (label, control, { tip = '', attrs = '', cls = '' } = {}) => `<div class="ss-item ${cls}" ${attrs}><div class="ss-label">${label}${ssHelp(tip)}</div><div class="ss-control">${control}</div></div>`;
+    const ssStack = (label, control, { tip = '', attrs = '' } = {}) => `<div class="ss-item stack" ${attrs}><div class="ss-label">${label}${ssHelp(tip)}</div>${control}</div>`;
+    const ssToggle = (inputAttrs, checked, label) => `<label class="li-switch"><input type="checkbox" ${inputAttrs} ${checked ? 'checked' : ''} aria-label="${label}"><span class="li-slider"></span></label>`;
+    const ssSwitch = (label, inputAttrs, checked, options = {}) => ssItem(label, ssToggle(inputAttrs, checked, label), { ...options, cls:`ss-switch ${options.cls || ''}` });
+    const ssGroup = (title, body, { tip = '', attrs = '' } = {}) => `<section class="ss-group" ${attrs}>${title ? `<h4 class="ss-group-title">${title}${ssHelp(tip)}</h4>` : ''}<div class="ss-list">${body}</div></section>`;
+    const ssNumber = (attrs, value, { min = 0, max = '', step = 1 } = {}) => `<input class="ss-input" type="number" ${attrs} min="${min}" ${max === '' ? '' : `max="${max}"`} step="${step}" value="${escapeHtml(String(value))}">`;
+    const ssUnit = (text) => `<span>${text}</span>`;
+    const ssOptions = (options, selected) => options.map(([value, label]) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
+    const ssChip = (inputAttrs, checked, label) => `<label class="ss-chip"><input type="checkbox" ${inputAttrs} ${checked ? 'checked' : ''}>${label}</label>`;
     async function renderAppointmentConfirmations(pane, orgId, branchId){
       const host = pane?.querySelector('#csApptConfirmSection');
       const client = window.PlatformAPI?.appointments;
@@ -7100,71 +7112,31 @@
       const roles = await accessRoleOptions().catch(() => []);
       const selectedRoles = Array.isArray(visibility.role_ids) ? visibility.role_ids.map(String) : [];
       host.innerHTML = `
-        <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_db8f36ea78575e","Appointment confirmations") ?? "Appointment confirmations")}</h3>
-        <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_81fbb8157374bf","Ask customers to confirm their appointment by email or text. Until they reply, the appointment shows with a dashed outline on every schedule. A reply of “yes” confirms it automatically; the message and the reply both appear in the project's Comms tab.") ?? "Ask customers to confirm their appointment by email or text. Until they reply, the appointment shows with a dashed outline on every schedule. A reply of “yes” confirms it automatically; the message and the reply both appear in the project's Comms tab.")}</p>
-        <div class="li-switch-row">
-          <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_18c478db70765c","Enable appointment confirmations") ?? "Enable appointment confirmations")}</div>
-          <label class="li-switch"><input id="csApptConfirmEnabled" type="checkbox" ${String(settings.enabled === true ? 'checked' : '')}><span class="li-slider"></span></label>
-        </div>
-        <div class="li-switch-row">
-          <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_e9474e3886acaf","Require on new appointments by default ") ?? "Require on new appointments by default ")}<span class="fm-ui-help" tabindex="0" data-fm-tooltip="Off means confirmations are opt-in per appointment, or set by a scope template.">?</span></div>
-          <label class="li-switch"><input id="csApptConfirmDefault" type="checkbox" ${String(settings.default_required === true ? 'checked' : '')}><span class="li-slider"></span></label>
-        </div>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_4f0fe781795ee3","Ask by") ?? "Ask by")}</div>
-          <div class="wf-inline-toggle">
-            <label class="wf-check"><input type="checkbox" id="csApptConfirmEmail" ${String(channels.email !== false ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_01ca5ac2ab8ecf"," Email") ?? " Email")}</label>
-            <label class="wf-check"><input type="checkbox" id="csApptConfirmSms" ${String(channels.sms !== false ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_f0892754cfce87"," Text message") ?? " Text message")}</label>
-            <label class="wf-check"><input type="checkbox" id="csApptConfirmPortal" ${String(settings.include_portal_link === true ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_2235cf01f17a6f"," Include a customer portal link") ?? " Include a customer portal link")}</label>
-          </div>
-        </div>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_676c8cab373375","Send the request") ?? "Send the request")}</div>
-          <select class="cs-in" id="csApptConfirmMode">
-            ${String(modeOption('morning_of', 'The morning of the appointment'))}
-            ${String(modeOption('time_of_day', 'At a set time on the day'))}
-            ${String(modeOption('before_offset', 'A set amount of time before'))}
-            ${String(modeOption('days_before', 'A set number of days before'))}
-          </select>
-        </div>
-        <div class="cs-row" id="csApptConfirmDays" ${String(mode === 'days_before' ? '' : 'hidden')}>
-          <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_3955ac79d2d28d","Days before") ?? "Days before")}</div>
-          <input class="cs-in" id="csApptConfirmDaysValue" type="number" min="0" max="30" value="${String(escapeHtml(String(Number(schedule.days_before) || 1)))}">
-        </div>
-        <div class="cs-row" id="csApptConfirmTime" ${String(mode === 'before_offset' ? 'hidden' : '')}>
-          <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_3b546ab0f78697","At") ?? "At")}</div>
-          <input class="cs-in" id="csApptConfirmTimeValue" type="time" value="${String(escapeHtml(String(schedule.time_of_day || '09:00')))}">
-        </div>
-        <div class="cs-row" id="csApptConfirmOffset" ${String(mode === 'before_offset' ? '' : 'hidden')}>
-          <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_e9f168b05e36e6","Hours before") ?? "Hours before")}</div>
-          <input class="cs-in" id="csApptConfirmOffsetValue" type="number" min="0.25" step="0.25" value="${String(escapeHtml(String((Number(schedule.offset_minutes) || 120) / 60)))}">
-        </div>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_2790b6a82d669b","Stop waiting for a reply after ") ?? "Stop waiting for a reply after ")}<span class="fm-ui-help" tabindex="0" data-fm-tooltip="After this many hours — or once the appointment starts, whichever comes first — a late reply no longer counts as a confirmation.">?</span></div>
-          <input class="cs-in" id="csApptConfirmWindow" type="number" min="1" max="168" value="${String(escapeHtml(String(Number(settings.response_window_hours) || 24)))}">
-        </div>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_027ca1893c4fc1","Confirmation deadline before appointment (minutes)") ?? "Confirmation deadline before appointment (minutes)")}</div><input class="cs-in" id="csApptConfirmDeadline" type="number" min="0" max="43200" step="15" value="${String(escapeHtml(String(Number(settings.confirmation_deadline_minutes_before) || 0)))}"></div>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_dfe55685414f95","If the customer does not confirm") ?? "If the customer does not confirm")}</div><select class="cs-in" id="csApptConfirmNoResponse"><option value="keep_reserved" ${String(settings.no_response_action === 'keep_reserved' || !settings.no_response_action ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_e6aa85b40079af","Keep the appointment reserved") ?? "Keep the appointment reserved")}</option><option value="notify_staff" ${String(settings.no_response_action === 'notify_staff' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_82495552a30dff","Keep it and notify staff") ?? "Keep it and notify staff")}</option><option value="release_to_unscheduled" ${String(settings.no_response_action === 'release_to_unscheduled' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_557ff8764fd4e6","Release it back to unscheduled") ?? "Release it back to unscheduled")}</option><option value="cancel" ${String(settings.no_response_action === 'cancel' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_764f551d513ae6","Cancel the appointment") ?? "Cancel the appointment")}</option></select></div>
-        <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_820b9cb136d6ed","Messages") ?? "Messages")}</div>
-        <p class="cs-note">Available placeholders: {{customer_first_name}}, {{company_name}}, {{appointment_summary}}, {{confirm_link}}, {{portal_link}}.</p>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message")}</div><textarea class="cs-in" id="csApptConfirmSmsText" rows="3">${String(escapeHtml(String(messages.sms_text || '')))}</textarea></div>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_eb218e4bd1f2dd","Email subject") ?? "Email subject")}</div><input class="cs-in" id="csApptConfirmEmailSubject" value="${String(escapeHtml(String(messages.email_subject || '')))}"></div>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_63ea7578d93f41","Email body") ?? "Email body")}</div><textarea class="cs-in" id="csApptConfirmEmailBody" rows="7">${String(escapeHtml(String(messages.email_body || '')))}</textarea></div>
-        <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_3c9bc82cdaa410","Who can see confirmation status") ?? "Who can see confirmation status")}</div>
-        <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_8a8cf89dbb4b99","Some companies would rather their sales team not know an appointment is still unconfirmed. Restricting this hides the dashed outline and the confirmation panel from anyone without the “View Appointment Confirmation Status” permission — the appointment simply looks normal to them.") ?? "Some companies would rather their sales team not know an appointment is still unconfirmed. Restricting this hides the dashed outline and the confirmation panel from anyone without the “View Appointment Confirmation Status” permission — the appointment simply looks normal to them.")}</p>
-        <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_d1621d1dbd55f1","Visibility") ?? "Visibility")}</div>
-          <select class="cs-in" id="csApptConfirmVisibility">
-            <option value="everyone" ${String(String(visibility.mode) !== 'permission' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_b768683ff3624d","Everyone who can see the schedule") ?? "Everyone who can see the schedule")}</option>
-            <option value="permission" ${String(String(visibility.mode) === 'permission' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_42c77eddbd24a6","Only people with the permission") ?? "Only people with the permission")}</option>
-          </select>
-        </div>
-        <div class="cs-row" id="csApptConfirmRoles" ${String(String(visibility.mode) === 'permission' ? '' : 'hidden')}>
-          <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_b4535c02b8d9b3","Always visible to these permission sets") ?? "Always visible to these permission sets")}</div>
-          <div class="wf-inline-toggle">
-            ${String(roles.length
-              ? roles.map((role) => `<label class="wf-check"><input type="checkbox" data-appt-confirm-role="${escapeHtml(role.id)}" ${selectedRoles.includes(String(role.id)) ? 'checked' : ''}> ${escapeHtml(role.name)}</label>`).join('')
-              : `<span class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_dd4bec4cdf5607","No permission sets found.") ?? "No permission sets found.")}</span>`)}
-          </div>
-        </div>
-        <div class="li-actions"><button class="cs-btn primary" id="csApptConfirmSave" type="button"><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_23fcdd1fb5e601"," Save Settings") ?? " Save Settings")}</button></div>
-        <div class="cs-note" id="csApptConfirmStatus"></div>
+        ${ssGroup('', `
+          ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_7c520eaafe9328","Ask customers to confirm") ?? "Ask customers to confirm"), 'id="csApptConfirmEnabled"', settings.enabled === true, { tip:(globalThis.PlatformLanguage?.text("settings","m_486425ef2adb72","Sent by email or text. Until the customer replies, the appointment has a dashed outline; a “yes” reply confirms it.") ?? "Sent by email or text. Until the customer replies, the appointment has a dashed outline; a “yes” reply confirms it.") })}
+          ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_fef3ec6b3888d7","Required on new appointments") ?? "Required on new appointments"), 'id="csApptConfirmDefault"', settings.default_required === true, { tip:(globalThis.PlatformLanguage?.text("settings","m_a33e5c12b53122","Off: turned on per appointment or by a scope template.") ?? "Off: turned on per appointment or by a scope template.") })}
+        `)}
+        ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_c2fd65b5d5410b","Sending") ?? "Sending"), `
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_4f0fe781795ee3","Ask by") ?? "Ask by"), `<div class="ss-chips">${ssChip('id="csApptConfirmEmail"', channels.email !== false, (globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email"))}${ssChip('id="csApptConfirmSms"', channels.sms !== false, (globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message"))}${ssChip('id="csApptConfirmPortal"', settings.include_portal_link === true, (globalThis.PlatformLanguage?.htmlText("settings","m_63c3f2677bf233","Portal link") ?? "Portal link"))}</div>`)}
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_c23a056552a09f","Send") ?? "Send"), `<select class="ss-input" id="csApptConfirmMode">${ssOptions([['morning_of', (globalThis.PlatformLanguage?.text("settings","m_5b80975cf50071","The morning of the appointment") ?? "The morning of the appointment")], ['time_of_day', (globalThis.PlatformLanguage?.text("settings","m_f0848798dba93f","At a set time on the day") ?? "At a set time on the day")], ['before_offset', (globalThis.PlatformLanguage?.text("settings","m_9b7ae8f7485462","A set amount of time before") ?? "A set amount of time before")], ['days_before', (globalThis.PlatformLanguage?.text("settings","m_f5641666ded948","A set number of days before") ?? "A set number of days before")]], mode)}</select>`)}
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_3955ac79d2d28d","Days before") ?? "Days before"), ssNumber('id="csApptConfirmDaysValue"', Number(schedule.days_before) || 1, { max:30 }), { attrs:`id="csApptConfirmDays" ${mode === 'days_before' ? '' : 'hidden'}` })}
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_3b546ab0f78697","At") ?? "At"), `<input class="ss-input" id="csApptConfirmTimeValue" type="time" value="${escapeHtml(String(schedule.time_of_day || '09:00'))}">`, { attrs:`id="csApptConfirmTime" ${mode === 'before_offset' ? 'hidden' : ''}` })}
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_e9f168b05e36e6","Hours before") ?? "Hours before"), ssNumber('id="csApptConfirmOffsetValue"', (Number(schedule.offset_minutes) || 120) / 60, { min:0.25, step:0.25 }), { attrs:`id="csApptConfirmOffset" ${mode === 'before_offset' ? '' : 'hidden'}` })}
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_9ae6508915c494","Stop waiting for a reply after") ?? "Stop waiting for a reply after"), ssNumber('id="csApptConfirmWindow"', Number(settings.response_window_hours) || 24, { min:1, max:168 }) + ssUnit((globalThis.PlatformLanguage?.htmlText("settings","m_1a3cef44302a0c","hours") ?? "hours")), { tip:(globalThis.PlatformLanguage?.text("settings","m_8ce429386b03ff","Or when the appointment starts, if sooner. A later reply does not confirm.") ?? "Or when the appointment starts, if sooner. A later reply does not confirm.") })}
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_75b6f6539a463d","Confirm by") ?? "Confirm by"), ssNumber('id="csApptConfirmDeadline"', Number(settings.confirmation_deadline_minutes_before) || 0, { max:43200, step:15 }) + ssUnit((globalThis.PlatformLanguage?.htmlText("settings","m_54c76d62242c94","min before") ?? "min before")))}
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_95c03a22892876","If there is no confirmation") ?? "If there is no confirmation"), `<select class="ss-input" id="csApptConfirmNoResponse">${ssOptions([['keep_reserved', (globalThis.PlatformLanguage?.text("settings","m_e6aa85b40079af","Keep the appointment reserved") ?? "Keep the appointment reserved")], ['notify_staff', (globalThis.PlatformLanguage?.text("settings","m_82495552a30dff","Keep it and notify staff") ?? "Keep it and notify staff")], ['release_to_unscheduled', (globalThis.PlatformLanguage?.text("settings","m_557ff8764fd4e6","Release it back to unscheduled") ?? "Release it back to unscheduled")], ['cancel', (globalThis.PlatformLanguage?.text("settings","m_764f551d513ae6","Cancel the appointment") ?? "Cancel the appointment")]], settings.no_response_action || 'keep_reserved')}</select>`)}
+        `)}
+        ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_820b9cb136d6ed","Messages") ?? "Messages"), `
+          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message"), `<textarea class="ss-input" id="csApptConfirmSmsText" rows="3">${escapeHtml(String(messages.sms_text || ''))}</textarea>`)}
+          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_eb218e4bd1f2dd","Email subject") ?? "Email subject"), `<input class="ss-input" id="csApptConfirmEmailSubject" value="${escapeHtml(String(messages.email_subject || ''))}">`)}
+          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_63ea7578d93f41","Email body") ?? "Email body"), `<textarea class="ss-input" id="csApptConfirmEmailBody" rows="7">${escapeHtml(String(messages.email_body || ''))}</textarea>`)}
+        `, { tip:`${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{customer_first_name}}, {{company_name}}, {{appointment_summary}}, {{confirm_link}}, {{portal_link}}` })}
+        ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_744709d066fbc1","Who sees confirmation status") ?? "Who sees confirmation status"), `
+          ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_164a2749228801","Visible to") ?? "Visible to"), `<select class="ss-input" id="csApptConfirmVisibility">${ssOptions([['everyone', (globalThis.PlatformLanguage?.text("settings","m_b768683ff3624d","Everyone who can see the schedule") ?? "Everyone who can see the schedule")], ['permission', (globalThis.PlatformLanguage?.text("settings","m_42c77eddbd24a6","Only people with the permission") ?? "Only people with the permission")]], String(visibility.mode) === 'permission' ? 'permission' : 'everyone')}</select>`)}
+          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_b4535c02b8d9b3","Always visible to these permission sets") ?? "Always visible to these permission sets"), `<div class="ss-chips">${roles.map((role) => ssChip(`data-appt-confirm-role="${escapeHtml(role.id)}"`, selectedRoles.includes(String(role.id)), escapeHtml(role.name))).join('')}</div>${roles.length ? '' : `<span class="ss-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_dd4bec4cdf5607","No permission sets found.") ?? "No permission sets found.")}</span>`}`, { attrs:`id="csApptConfirmRoles" ${String(visibility.mode) === 'permission' ? '' : 'hidden'}` })}
+        `, { tip:(globalThis.PlatformLanguage?.text("settings","m_cca1943c447e71","Hidden from anyone without the “View Appointment Confirmation Status” permission: their appointments look normal.") ?? "Hidden from anyone without the “View Appointment Confirmation Status” permission: their appointments look normal.") })}
+        <div class="ss-actions"><button class="cs-btn primary" id="csApptConfirmSave" type="button">${(globalThis.PlatformLanguage?.htmlText("settings","m_08de00f61b9fe1","Save Settings") ?? "Save Settings")}</button></div>
+        <div class="cs-note" id="csApptConfirmStatus" role="status"></div>
       `;
 
       const syncModeRows = () => {
@@ -7207,11 +7179,11 @@
             role_ids: Array.from(host.querySelectorAll('[data-appt-confirm-role]:checked')).map((input) => input.dataset.apptConfirmRole)
           }
         };
-        if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
+        // Autosave shows Saving and Saved; the line under the tab only carries an error.
+        if (status) status.textContent = '';
         try {
           const saved = await client.saveSettings(orgId, branchId, payload);
           window.PlatformScheduling?.setConfirmationSettings?.(saved?.settings || payload);
-          if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_47bbabb50774cf","Saved.") ?? "Saved.");
           document.dispatchEvent(new CustomEvent('fm:calendar:refresh'));
         } catch (error) {
           if (status) status.textContent = error?.message || 'Could not save appointment confirmation settings.';
@@ -7231,24 +7203,69 @@
 
     async function renderSchedulingSettings(){
       if (!paneScheduling) return;
-      injectCSS('company_scheduling_assignability', `
-        #csPaneScheduling .wf-group-list{display:grid;gap:12px}
-        #csPaneScheduling .wf-card{overflow:hidden;border:1px solid #e4e7ec;border-radius:14px;background:#fff}
-        #csPaneScheduling .wf-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid #eaecf0;background:#f9fafb}
-        #csPaneScheduling .wf-card-head-copy{display:grid;gap:3px}.wf-card-head-copy strong{color:#101828;font-size:13px}.wf-card-head-copy span{color:#667085;font-size:10px;font-weight:800}
-        #csPaneScheduling .wf-card-body{display:grid;gap:9px;padding:13px 14px}
-        #csPaneScheduling .wf-inline-toggle{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-        #csPaneScheduling .wf-check{display:flex;align-items:center;gap:6px;color:#344054;font-size:11px;font-weight:850}
-        #csPaneScheduling .wf-check input{width:16px;height:16px;accent-color:var(--primary,#d93025)}
-        #csPaneScheduling .wf-section-title{margin-top:3px;color:#667085;font-size:9px;font-weight:1000;letter-spacing:.04em;text-transform:uppercase}
-        #csPaneScheduling .ss-hero{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;padding:18px;border-radius:16px;background:linear-gradient(135deg,#101828,#344054);color:#fff;margin-bottom:14px}
-        #csPaneScheduling .ss-hero-copy{display:grid;gap:5px}.ss-hero-copy strong{font-size:17px}.ss-hero-copy span{max-width:680px;color:#d0d5dd;font-size:12px;line-height:1.5}
-        #csPaneScheduling .ss-status{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:7px 10px;background:rgba(255,255,255,.12);font-size:10px;font-weight:950;white-space:nowrap}.ss-status.on{background:#ecfdf3;color:#027a48}
-        #csPaneScheduling .ss-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ss-card{display:grid;gap:10px;border:1px solid #e4e7ec;border-radius:14px;padding:14px;background:#fff}.ss-card.wide{grid-column:1/-1}.ss-card-head{display:flex;justify-content:space-between;gap:12px}.ss-card-head div{display:grid;gap:3px}.ss-card-head strong{font-size:13px;color:#101828}.ss-card-head span{font-size:10px;color:#667085;line-height:1.4}
-        #csPaneScheduling .ss-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ss-fields.three{grid-template-columns:repeat(3,minmax(0,1fr))}.ss-field{display:grid;gap:5px;color:#475467;font-size:10px;font-weight:900}.ss-field input,.ss-field select,.ss-field textarea{width:100%;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:9px;padding:8px;background:#fff;color:#101828;font:inherit;font-weight:700}.ss-field textarea{min-height:68px;resize:vertical}
-        #csPaneScheduling .ss-resource-list{display:grid;gap:8px}.ss-resource{display:grid;grid-template-columns:minmax(150px,1.4fr) repeat(2,minmax(100px,.7fr));gap:8px;align-items:end;border-top:1px solid #eaecf0;padding-top:10px}.ss-resource:first-child{border-top:0;padding-top:0}
-        #csPaneScheduling .ss-disabled{opacity:.55;pointer-events:none}.ss-cap-note{border:1px dashed #d0d5dd;border-radius:10px;padding:9px 11px;color:#667085;font-size:10px;background:#f9fafb}
-        @media(max-width:760px){#csPaneScheduling .ss-grid,#csPaneScheduling .ss-fields,#csPaneScheduling .ss-fields.three{grid-template-columns:1fr}#csPaneScheduling .ss-card.wide{grid-column:auto}#csPaneScheduling .ss-resource{grid-template-columns:1fr 1fr}.ss-resource>.ss-field:first-child{grid-column:1/-1}}
+      // GP-603: the pane is tabs of setting lists (label left, control right), drawn with the colour-scheme tokens.
+      injectCSS('company_scheduling_settings', `
+        #csPaneScheduling{--ss-line:var(--fm-border,#e4e7ec)}
+        #csPaneScheduling .ss-view{display:grid;gap:20px;max-width:880px}
+        #csPaneScheduling .ss-view[hidden]{display:none}
+        #csPaneScheduling .ss-group{display:grid;gap:8px;margin:0}
+        #csPaneScheduling .ss-group-title{display:flex;align-items:center;gap:6px;margin:0 2px;color:var(--fm-text,#101828);font-size:13px;font-weight:800;line-height:1.3}
+        #csPaneScheduling .ss-list{display:grid;border:1px solid var(--ss-line);border-radius:12px;background:var(--fm-surface,#fff);overflow:hidden}
+        #csPaneScheduling .ss-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;min-height:50px;padding:9px 14px;border-top:1px solid var(--ss-line);box-sizing:border-box}
+        #csPaneScheduling .ss-item:first-child{border-top:0}
+        #csPaneScheduling .ss-item[hidden]{display:none}
+        #csPaneScheduling .ss-item.stack{grid-template-columns:minmax(0,1fr);align-items:stretch;padding:12px 14px}
+        #csPaneScheduling .ss-label{display:flex;align-items:center;gap:6px;min-width:0;color:var(--fm-text-2,#344054);font-size:13px;font-weight:650;line-height:1.35}
+        #csPaneScheduling .ss-control{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;color:var(--fm-text-3,#667085);font-size:12px;font-weight:650}
+        #csPaneScheduling .ss-input{box-sizing:border-box;height:36px;width:96px;max-width:100%;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);padding:0 10px;color:var(--fm-text,#101828);font:600 13px/1.2 inherit;outline:none}
+        #csPaneScheduling select.ss-input{width:290px;padding-right:28px}
+        #csPaneScheduling #csApptConfirmSection{display:grid;gap:20px}
+        #csPaneScheduling input[type=time].ss-input{width:120px}
+        #csPaneScheduling textarea.ss-input{width:100%;height:auto;min-height:64px;padding:9px 10px;line-height:1.45;resize:vertical}
+        #csPaneScheduling .ss-item.stack .ss-input:not(textarea){width:100%}
+        #csPaneScheduling .ss-input:focus{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px var(--fm-brand-soft,rgba(217,48,37,.10))}
+        #csPaneScheduling .ss-input:disabled{background:var(--fm-surface-2,#f8fafc);color:var(--fm-text-4,#98a2b3)}
+        #csPaneScheduling .ss-chips{display:flex;flex-wrap:wrap;gap:6px}
+        #csPaneScheduling .ss-chips:empty{display:none}
+        #csPaneScheduling .ss-chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:999px;background:var(--fm-surface,#fff);padding:4px 11px 4px 8px;color:var(--fm-text-2,#344054);font-size:12px;font-weight:600;cursor:pointer;box-sizing:border-box}
+        #csPaneScheduling .ss-chip input{width:14px;height:14px;margin:0;accent-color:var(--primary,#d93025)}
+        #csPaneScheduling .ss-sub{display:grid;gap:8px;padding-top:4px}
+        #csPaneScheduling .ss-sub-label{color:var(--fm-text-3,#667085);font-size:12px;font-weight:650}
+        #csPaneScheduling .ss-empty{color:var(--fm-text-4,#98a2b3);font-size:12px;font-weight:600}
+        #csPaneScheduling .ss-days{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+        #csPaneScheduling .ss-days .li-day-button{min-width:44px;height:32px;padding:0 9px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font-size:12px;font-weight:700}
+        #csPaneScheduling .ss-days .li-day-button.active{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+        #csPaneScheduling .li-day-specific{margin:0;padding:4px 14px 12px;border:0;border-radius:0;background:transparent}
+        #csPaneScheduling .li-day-row{grid-template-columns:minmax(90px,1fr) 120px 120px;gap:8px}
+        #csPaneScheduling .li-day-row-title{color:var(--fm-text-2,#344054);font-size:12px;font-weight:650}
+        #csPaneScheduling .li-switch{flex:0 0 auto;width:40px;height:24px}
+        #csPaneScheduling .li-slider{background:var(--fm-border-strong,#d0d5dd)}
+        #csPaneScheduling .li-switch input:checked+.li-slider{background:var(--primary,#d93025)}
+        #csPaneScheduling .li-slider:before{width:18px;height:18px;background:#fff}
+        #csPaneScheduling .li-switch input:checked+.li-slider:before{transform:translateX(16px)}
+        #csPaneScheduling .li-switch input:focus-visible+.li-slider{box-shadow:0 0 0 3px var(--fm-brand-soft,rgba(217,48,37,.12))}
+        #csPaneScheduling .ss-resource{display:grid;grid-template-columns:minmax(0,1fr) 240px 130px;align-items:center;gap:8px 12px}
+        #csPaneScheduling .ss-resource-head{color:var(--fm-text-3,#667085);font-size:11px;font-weight:700;min-height:0;padding-top:8px;padding-bottom:8px;background:var(--fm-surface-2,#f8fafc)}
+        #csPaneScheduling .ss-resource select.ss-input{width:100%}
+        #csPaneScheduling [data-travel-off] [data-ss-travel-detail]{display:none}
+        #csPaneScheduling .ss-policy-head{grid-template-columns:minmax(0,1fr) auto;background:var(--fm-surface-2,#f8fafc)}
+        #csPaneScheduling .ss-policy-head .ss-label{color:var(--fm-text,#101828);font-weight:750}
+        #csPaneScheduling .ss-policy-rule[data-off] .ss-sub{display:none}
+        #csPaneScheduling .ss-rule-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+        #csPaneScheduling .ss-heading{margin-top:4px;font-size:15px}
+        #csPaneScheduling .ss-list>.li-day-specific{border-top:1px solid var(--ss-line)}
+        #csPaneScheduling .ss-actions{display:none}
+        #csPaneScheduling .fm-ap-admin>h3{display:none}
+        @media(max-width:760px){
+          #csPaneScheduling .ss-item:not(.ss-switch){grid-template-columns:minmax(0,1fr)}
+          #csPaneScheduling .ss-control{justify-content:flex-start;flex-wrap:wrap}
+          #csPaneScheduling select.ss-input{width:100%}
+          #csPaneScheduling .ss-days{justify-content:flex-start}
+          #csPaneScheduling .ss-resource{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+          #csPaneScheduling .ss-resource>:first-child{grid-column:1/-1}
+          #csPaneScheduling .ss-resource-head{display:none}
+          #csPaneScheduling .li-day-row{grid-template-columns:minmax(70px,.7fr) minmax(0,1fr) minmax(0,1fr)}
+        }
       `);
       const orgId = String(window.__APP?.userOrgId || '').trim();
       const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
@@ -7380,16 +7397,6 @@
         window.dispatchEvent(new CustomEvent('fm:dashboard:refresh'));
         window.dispatchEvent(new CustomEvent('fm:calendar:refresh'));
       };
-      const schedulingButtonFeedback = (button, html, delay = 1200) => {
-        if (!button) return;
-        const previous = button.innerHTML;
-        button.innerHTML = html;
-        button.disabled = true;
-        setTimeout(() => {
-          button.innerHTML = previous;
-          button.disabled = false;
-        }, delay);
-      };
       const schedulingPolicyCatalog = () => {
         const scheduling = schedulingConfig?.scheduling || {};
         return {
@@ -7410,27 +7417,25 @@
         const userRule = policy.rules.find((rule) => rule.subject_types.includes('organization_user')) || {};
         const groupRule = policy.rules.find((rule) => rule.subject_types.includes('resource_group')) || {};
         const connectionRule = policy.rules.find((rule) => rule.subject_types.includes('organization_connection')) || {};
-        const checked = (values, id) => workforceArray(values).includes(id) ? 'checked' : '';
-        return `<article class="wf-card" data-event-assignment-policy="${String(escapeHtml(eventTypeId))}">
-          <header class="wf-card-head"><div class="wf-card-head-copy"><strong>${String(escapeHtml(eventType.label || schedulingConfig?.mappings?.labels?.event_types?.[eventTypeId] || eventTypeId.replace(/_/g, ' ')))}</strong><span>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_59eab12690cc69",`${v2} - assignment rules are ORed by subject type`,{v2}) ?? `${v2} - assignment rules are ORed by subject type`)(escapeHtml(eventTypeId))}</span></div><label class="wf-check"><input type="checkbox" data-policy-unassigned ${String(policy.allow_unassigned ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_3633f31aa353eb"," Allow unassigned") ?? " Allow unassigned")}</label></header>
-          <div class="wf-card-body">
-            <label class="wf-check"><input type="checkbox" data-policy-subject="organization_user" ${String(Object.keys(userRule).length ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_4d09b4854cba38"," People") ?? " People")}</label>
-            <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_7f77b08ac667c7","Specific people (blank means any matching person)") ?? "Specific people (blank means any matching person)")}</div>
-            <div class="wf-inline-toggle">${String(catalog.people.map((person) => `<label class="wf-check"><input type="checkbox" data-policy-user-id="${escapeHtml(person.id)}" ${checked(userRule.subject_ids, workforceText(person.id))}> ${escapeHtml(person.name || person.email || person.id)}</label>`).join('') || `<span class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_733c0e2fb3d12f","No people available.") ?? "No people available.")}</span>`)}</div>
-            <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_6e02ccd4c8725c","Allowed person roles") ?? "Allowed person roles")}</div>
-            <div class="wf-inline-toggle">${String(catalog.roles.map((role) => `<label class="wf-check"><input type="checkbox" data-policy-user-role="${escapeHtml(role.id)}" ${checked(userRule.role_ids, role.id)}> ${escapeHtml(role.name)}</label>`).join(''))}</div>
-            <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_75847b78051d08","Required person tags") ?? "Required person tags")}</div>
-            <div class="wf-inline-toggle">${String(catalog.tags.map((tag) => `<label class="wf-check"><input type="checkbox" data-policy-user-tag="${escapeHtml(tag.id)}" ${checked(userRule.assignment_tag_ids, workforceText(tag.id))}> ${escapeHtml(tag.name || tag.id)}</label>`).join('') || `<span class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_2b8d971887e4e1","No person tags defined.") ?? "No person tags defined.")}</span>`)}</div>
-            <label class="wf-check"><input type="checkbox" data-policy-subject="resource_group" ${String(Object.keys(groupRule).length ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_5218a442ccc902"," Resource groups") ?? " Resource groups")}</label>
-            <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_0727f39725f02c","Specific groups (blank means any matching group)") ?? "Specific groups (blank means any matching group)")}</div>
-            <div class="wf-inline-toggle">${String(catalog.groups.map((group) => `<label class="wf-check"><input type="checkbox" data-policy-group-id="${escapeHtml(group.id)}" ${checked(groupRule.subject_ids, workforceText(group.id))}> ${escapeHtml(group.name || group.id)}</label>`).join('') || `<span class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_ee34aaafe6042f","No resource groups available.") ?? "No resource groups available.")}</span>`)}</div>
-            <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_07be6e36d8f8eb","Allowed group kinds") ?? "Allowed group kinds")}</div>
-            <div class="wf-inline-toggle">${String(catalog.kinds.map((kind) => `<label class="wf-check"><input type="checkbox" data-policy-group-kind="${escapeHtml(kind.id)}" ${checked(groupRule.group_kind_ids, workforceText(kind.id))}> ${escapeHtml(kind.name || kind.id)}</label>`).join(''))}</div>
-            <div class="wf-section-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_f3e659d5bd2545","Required group tags") ?? "Required group tags")}</div>
-            <div class="wf-inline-toggle">${String(catalog.tags.map((tag) => `<label class="wf-check"><input type="checkbox" data-policy-group-tag="${escapeHtml(tag.id)}" ${checked(groupRule.assignment_tag_ids, workforceText(tag.id))}> ${escapeHtml(tag.name || tag.id)}</label>`).join('') || `<span class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_045b0820ae0bdf","No group tags defined.") ?? "No group tags defined.")}</span>`)}</div>
-            <label class="wf-check"><input type="checkbox" data-policy-subject="organization_connection" ${String(Object.keys(connectionRule).length ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_f06f9bfb1b96e7"," External organizations") ?? " External organizations")}</label>
-          </div>
-        </article>`;
+        const checked = (values, id) => workforceArray(values).includes(id);
+        const chips = (items, attr, values, idOf, nameOf) => `<div class="ss-chips">${items.map((entry) => ssChip(`${attr}="${escapeHtml(idOf(entry))}"`, checked(values, idOf(entry)), escapeHtml(nameOf(entry)))).join('')}</div>`;
+        const sub = (label, body, tip = '') => body.includes('ss-chip') ? `<div class="ss-sub"><div class="ss-sub-label">${label}${ssHelp(tip)}</div>${body}</div>` : '';
+        const rule = (subject, label, on, body) => `<div class="ss-item stack ss-policy-rule" ${on ? '' : 'data-off'}><div class="ss-rule-head"><div class="ss-label">${label}</div>${ssToggle(`data-policy-subject="${subject}"`, on, label)}</div>${body}</div>`;
+        const label = eventType.label || schedulingConfig?.mappings?.labels?.event_types?.[eventTypeId] || eventTypeId.replace(/_/g, ' ');
+        return ssGroup(escapeHtml(label), `
+          ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_66b1ef4e87965d","Can be left unassigned") ?? "Can be left unassigned"), 'data-policy-unassigned', policy.allow_unassigned)}
+          ${rule('organization_user', (globalThis.PlatformLanguage?.htmlText("settings","m_57420a03b49adf","People") ?? "People"), Object.keys(userRule).length > 0, `
+            ${sub((globalThis.PlatformLanguage?.htmlText("settings","m_290e094a10f572","Specific people") ?? "Specific people"), chips(catalog.people, 'data-policy-user-id', userRule.subject_ids, (person) => workforceText(person.id), (person) => person.name || person.email || person.id), (globalThis.PlatformLanguage?.text("settings","m_476dabd6235bb9","None chosen: anyone who matches.") ?? "None chosen: anyone who matches."))}
+            ${sub((globalThis.PlatformLanguage?.htmlText("settings","m_0728ce1a29afca","Roles") ?? "Roles"), chips(catalog.roles, 'data-policy-user-role', userRule.role_ids, (role) => role.id, (role) => role.name))}
+            ${sub((globalThis.PlatformLanguage?.htmlText("settings","m_93bbf3abaef1f7","Required tags") ?? "Required tags"), chips(catalog.tags, 'data-policy-user-tag', userRule.assignment_tag_ids, (tag) => workforceText(tag.id), (tag) => tag.name || tag.id))}
+          `)}
+          ${rule('resource_group', (globalThis.PlatformLanguage?.htmlText("settings","m_e9553ede45852e","Groups") ?? "Groups"), Object.keys(groupRule).length > 0, `
+            ${sub((globalThis.PlatformLanguage?.htmlText("settings","m_ab2e723890c3e6","Specific groups") ?? "Specific groups"), chips(catalog.groups, 'data-policy-group-id', groupRule.subject_ids, (group) => workforceText(group.id), (group) => group.name || group.id), (globalThis.PlatformLanguage?.text("settings","m_b5e704d63d3503","None chosen: any group that matches.") ?? "None chosen: any group that matches."))}
+            ${sub((globalThis.PlatformLanguage?.htmlText("settings","m_311e854aa4fd0f","Kinds") ?? "Kinds"), chips(catalog.kinds, 'data-policy-group-kind', groupRule.group_kind_ids, (kind) => workforceText(kind.id), (kind) => kind.name || kind.id))}
+            ${sub((globalThis.PlatformLanguage?.htmlText("settings","m_93bbf3abaef1f7","Required tags") ?? "Required tags"), chips(catalog.tags, 'data-policy-group-tag', groupRule.assignment_tag_ids, (tag) => workforceText(tag.id), (tag) => tag.name || tag.id))}
+          `)}
+          ${rule('organization_connection', (globalThis.PlatformLanguage?.htmlText("settings","m_014a2f4dee059e","Outside companies") ?? "Outside companies"), Object.keys(connectionRule).length > 0, '')}
+        `, { attrs:`data-event-assignment-policy="${escapeHtml(eventTypeId)}"` });
       };
       const collectEventAssignmentPolicies = () => Object.fromEntries(Array.from(paneScheduling.querySelectorAll('[data-event-assignment-policy]')).map((card) => {
         const eventTypeId = card.dataset.eventAssignmentPolicy;
@@ -7454,6 +7459,26 @@
         if (card.querySelector('[data-policy-subject="organization_connection"]')?.checked) rules.push({ id:'connections', subject_types:['organization_connection'] });
         return [eventTypeId, { schema_version:1, mode:'any', allow_unassigned:card.querySelector('[data-policy-unassigned]')?.checked === true, rules }];
       }));
+      const schedulingViews = [
+        ['types', (globalThis.PlatformLanguage?.text("settings","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types")],
+        ['availability', (globalThis.PlatformLanguage?.text("settings","m_7038e8ca9d2705","Availability") ?? "Availability")],
+        ['confirmations', (globalThis.PlatformLanguage?.text("settings","m_382b47269c41f8","Confirmations") ?? "Confirmations")],
+        ['rescheduling', (globalThis.PlatformLanguage?.text("settings","m_ef4663a8a9c325","Rescheduling") ?? "Rescheduling")],
+        ['assignment', (globalThis.PlatformLanguage?.text("settings","m_a4873ee268e55f","Assignment") ?? "Assignment")]
+      ];
+      const showSchedulingView = (view, options = {}) => {
+        const next = schedulingViews.some(([id]) => id === view) ? view : 'types';
+        viewState.schedulingView = next;
+        paneScheduling.querySelectorAll('[data-settings-subtab^="scheduling:"]').forEach((button) => {
+          const selected = button.dataset.settingsSubtabValue === next;
+          button.classList.toggle('active', selected);
+          button.setAttribute('aria-selected', String(selected));
+        });
+        paneScheduling.querySelectorAll('[data-sched-pane]').forEach((pane) => { pane.hidden = pane.dataset.schedPane !== next; });
+        if (options.route && !window.Portal?.navigation?.applying) {
+          try { writeSettingsRoute({ sub:'scheduling', settingsView:next === 'types' ? '' : next, settingsEntity:'' }, { history:'push', source:'scheduling-view', ownedKeys:['settingsView', 'settingsEntity'] }); } catch (_) {}
+        }
+      };
       const render = () => {
         const schedule = schedulingAvailabilityFromConfig(schedulingConfig);
         const defaults = schedulingDefaultsFromConfig(schedulingConfig);
@@ -7465,8 +7490,7 @@
         const redundancyPolicy = currentScheduling.redundancy || {};
         const resourceAvailability = currentScheduling.resource_availability || {};
         const assigneeOverlap = ['block', 'allow'].includes(currentScheduling.assignee_overlap) ? currentScheduling.assignee_overlap : 'warn';
-        const overlapOptions = (selected, inherit = false) => [...(inherit ? [['inherit', 'Follow the organization setting']] : []), ['warn', 'Warn and save'], ['block', 'Block the save'], ['allow', 'Allow without a warning']]
-          .map(([value, label]) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
+        const overlapOptions = (selected, inherit = false) => ssOptions([...(inherit ? [['inherit', (globalThis.PlatformLanguage?.text("settings","m_76f7547e34fdf0","Same as the organization") ?? "Same as the organization")]] : []), ['warn', (globalThis.PlatformLanguage?.text("settings","m_1aabbb51f46114","Warn and save") ?? "Warn and save")], ['block', (globalThis.PlatformLanguage?.text("settings","m_551063cf75e657","Block the save") ?? "Block the save")], ['allow', (globalThis.PlatformLanguage?.text("settings","m_220fd0c514d2d3","Allow without a warning") ?? "Allow without a warning")]], selected);
         const portalFeature = window.Portal?.can?.('scheduling.customer_rescheduling') === true;
         const guidedFeature = window.Portal?.can?.('scheduling.automated_rescheduling') === true;
         const resourceFeature = window.Portal?.can?.('scheduling.resource_availability') === true;
@@ -7477,120 +7501,93 @@
           const key = `resource_group:${id}`;
           return { id, key, name:workforceText(group.name, group.label, id), rule:workforceObject(resourceAvailability[key]) };
         }).filter((row) => row.id);
+        const minutes = (globalThis.PlatformLanguage?.htmlText("settings","m_75670ff67d20f0","min") ?? "min");
+        const saveButton = (view) => `<div class="ss-actions"><button class="cs-btn primary" data-sched-save="${view}" type="button">${(globalThis.PlatformLanguage?.htmlText("settings","m_08de00f61b9fe1","Save Settings") ?? "Save Settings")}</button></div>`;
+        const initialView = viewState.schedulingView || readSettingsRoute().settingsView || 'types';
+        const copy = (key, label, fallback) => ssStack(label, `<textarea class="ss-input" data-ss-copy="${key}" rows="2">${escapeHtml(selfMessages[key] || fallback)}</textarea>`);
         paneScheduling.innerHTML = `
-          <div class="cs-section">
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_4249990706c50e","Scheduling") ?? "Scheduling")}</h3>
-            <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_06d7c7085b2394","These branch hours control sales appointment availability in website booking forms and internal project scheduling when internal limits are enabled.") ?? "These branch hours control sales appointment availability in website booking forms and internal project scheduling when internal limits are enabled.")}</p>
-            <div class="li-schedule-settings">
-              <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_49cc23b02baeb1","Appointment Duration") ?? "Appointment Duration")}</div><input class="cs-in" id="liSalesDuration" type="number" min="15" step="15" value="${String(escapeHtml(defaults.duration))}"></div>
-              <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_d0e57fe865a878","Scheduling Increments") ?? "Scheduling Increments")}</div><input class="cs-in" id="liSalesSlot" type="number" min="5" step="5" value="${String(escapeHtml(defaults.slot))}"></div>
-              <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_3d6205014f145f","Time Between Appointments ") ?? "Time Between Appointments ")}<span class="fm-ui-help" tabindex="0" data-fm-tooltip="This is reserved travel/setup time around each salesperson's appointment, so customers cannot book back-to-back appointments for the same person.">?</span></div><input class="cs-in" id="liSalesBuffer" type="number" min="0" step="5" value="${String(escapeHtml(defaults.buffer))}"></div>
-            </div>
-            <div class="li-schedule-window">
-              <div class="li-schedule-stack">
-                <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_d567875723d7a4","Earliest Appointment") ?? "Earliest Appointment")}</div><input class="cs-in" id="liSalesStart" type="time" value="${String(escapeHtml(schedule.start || '09:00'))}"></div>
-                <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_06d948bc5f8e6a","Latest Appointment") ?? "Latest Appointment")}</div><input class="cs-in" id="liSalesEnd" type="time" value="${String(escapeHtml(schedule.end || '17:00'))}"></div>
-              </div>
-              <div class="li-schedule-stack">
-                <div class="li-switch-row">
-                  <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_3eddc0510f6b1c","Apply Limits Internally ") ?? "Apply Limits Internally ")}<span class="fm-ui-help" tabindex="0" data-fm-tooltip="Off means your team can book internal appointments outside these public customer-facing hours.">?</span></div>
-                  <label class="li-switch"><input id="liApplyInternalLimits" type="checkbox" ${String(schedule.applyLimitsToInternalUsers ? 'checked' : '')}><span class="li-slider"></span></label>
-                </div>
-                <div class="li-switch-row">
-                  <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_2f095781f52995","Specific Times By Day ") ?? "Specific Times By Day ")}<span class="fm-ui-help" tabindex="0" data-fm-tooltip="Use different earliest/latest appointment times for selected days. New day rows default to the global earliest/latest times.">?</span></div>
-                  <label class="li-switch"><input id="liUseDaySpecificHours" type="checkbox" ${String(schedule.useDaySpecificHours ? 'checked' : '')}><span class="li-slider"></span></label>
-                </div>
-              </div>
-            </div>
-            <div class="cs-row">
-              <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_6566e8446239e7","Available Days") ?? "Available Days")}</div>
-              <div class="li-day-grid">
-                ${String(dayLabels.map(([value, label]) => `<button type="button" class="li-day-button ${schedule.activeDays.includes(Number(value)) ? 'active' : ''}" data-li-day="${value}">${escapeHtml(label)}</button>`).join(''))}
-              </div>
-              <div class="li-day-specific ${String(schedule.useDaySpecificHours ? 'active' : '')}" id="liDaySpecificHours">
-                ${String(dayLabels.map(([value, label]) => {
+          <nav class="fm-settings-subtabs" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_4ce4f23ee4a39d","Scheduling settings") ?? "Scheduling settings")}" data-settings-subtabs="scheduling">${schedulingViews.map(([id, label]) => `<button type="button" class="fm-settings-subtab" role="tab" aria-selected="false" data-settings-subtab="scheduling:${id}" data-settings-subtab-value="${id}"><span>${escapeHtml(label)}</span></button>`).join('')}</nav>
+          <div class="ss-view" data-sched-pane="types" hidden><div data-sched-presets data-settings-autosave="off"></div></div>
+          <div class="ss-view" data-sched-pane="availability" hidden>
+            ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_17bb11ec04c41f","Appointments") ?? "Appointments"), `
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_c0d9f0d92e83ad","Length") ?? "Length"), ssNumber('id="liSalesDuration"', defaults.duration, { min:15, step:15 }) + ssUnit(minutes))}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_328d8d5a919ce6","Start times every") ?? "Start times every"), ssNumber('id="liSalesSlot"', defaults.slot, { min:5, step:5 }) + ssUnit(minutes))}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_34fcc4fed5a728","Time between appointments") ?? "Time between appointments"), ssNumber('id="liSalesBuffer"', defaults.buffer, { min:0, step:5 }) + ssUnit(minutes), { tip:(globalThis.PlatformLanguage?.text("settings","m_8cc4d90b9210af","Travel or setup time kept free around each salesperson's appointments.") ?? "Travel or setup time kept free around each salesperson's appointments.") })}
+            `)}
+            ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_5cb10fcf024aeb","Hours") ?? "Hours"), `
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_d674899969da48","Days") ?? "Days"), `<div class="ss-days">${dayLabels.map(([value, label]) => `<button type="button" class="li-day-button ${schedule.activeDays.includes(Number(value)) ? 'active' : ''}" data-li-day="${value}" aria-label="${escapeHtml(label)}">${escapeHtml(label.slice(0, 3))}</button>`).join('')}</div>`)}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_fe271c67ca7dc1","Appointments start between") ?? "Appointments start between"), `<input class="ss-input" id="liSalesStart" type="time" value="${escapeHtml(schedule.start || '09:00')}"><span>–</span><input class="ss-input" id="liSalesEnd" type="time" value="${escapeHtml(schedule.end || '17:00')}">`)}
+              ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_6597a9a806729d","Different hours by day") ?? "Different hours by day"), 'id="liUseDaySpecificHours"', schedule.useDaySpecificHours)}
+              <div class="li-day-specific ${schedule.useDaySpecificHours ? 'active' : ''}" id="liDaySpecificHours">
+                ${dayLabels.map(([value, label]) => {
                   const day = Number(value);
                   const active = schedule.activeDays.includes(day);
                   const dayData = schedule.perDay[day] || { start: schedule.start, end: schedule.end };
                   return `<div class="li-day-row ${active ? '' : 'disabled'}" data-li-day-row="${value}">
                     <div class="li-day-row-title">${escapeHtml(label)}</div>
-                    <input class="cs-in" type="time" data-li-day-start="${value}" value="${escapeHtml(dayData.start || schedule.start || '09:00')}" ${active ? '' : 'disabled'}>
-                    <input class="cs-in" type="time" data-li-day-end="${value}" value="${escapeHtml(dayData.end || schedule.end || '17:00')}" ${active ? '' : 'disabled'}>
+                    <input class="ss-input" type="time" data-li-day-start="${value}" value="${escapeHtml(dayData.start || schedule.start || '09:00')}" ${active ? '' : 'disabled'}>
+                    <input class="ss-input" type="time" data-li-day-end="${value}" value="${escapeHtml(dayData.end || schedule.end || '17:00')}" ${active ? '' : 'disabled'}>
                   </div>`;
-                }).join(''))}
+                }).join('')}
               </div>
-            </div>
-            <div class="li-actions"><button class="cs-btn primary" id="liSaveScheduling" type="button"><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_23fcdd1fb5e601"," Save Settings") ?? " Save Settings")}</button></div>
-            <div class="cs-note" id="liSchedulingStatus"></div>
+              ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_609258b7fa367b","Apply to staff bookings") ?? "Apply to staff bookings"), 'id="liApplyInternalLimits"', schedule.applyLimitsToInternalUsers, { tip:(globalThis.PlatformLanguage?.text("settings","m_4c9c30570cb248","Off: your team can book outside these hours.") ?? "Off: your team can book outside these hours.") })}
+            `)}
+            ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_e7335dc464c357","Capacity") ?? "Capacity"), `
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_d1658c9d0b9f74","Capacity reserve") ?? "Capacity reserve"), ssNumber('data-ss-reserve', Number(redundancyPolicy.reserve_count || 0), { max:20 }), { tip:(globalThis.PlatformLanguage?.text("settings","m_28080d944e1c94","Openings held back from the times offered online.") ?? "Openings held back from the times offered online.") })}
+              ${travelFeature ? `
+                ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_877a9ab4404faf","Travel time") ?? "Travel time"), 'data-ss-travel', travelPolicy.enabled === true, { tip:(globalThis.PlatformLanguage?.text("settings","m_d66e10ee09798f","Keeps the drive before and after each assigned appointment free.") ?? "Keeps the drive before and after each assigned appointment free.") })}
+                ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_04bc5b10bbb52c","Average speed") ?? "Average speed"), ssNumber('data-ss-speed', Number(travelPolicy.average_speed_mph || 28), { min:5, max:80 }) + ssUnit((globalThis.PlatformLanguage?.htmlText("settings","m_51af2cfbee70f0","mph") ?? "mph")), { attrs:'data-ss-travel-detail' })}
+                ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_d9f78e5082b671","Road multiplier") ?? "Road multiplier"), ssNumber('data-ss-multiplier', Number(travelPolicy.multiplier || 1.25), { min:1, max:3, step:0.05 }) + ssUnit('×'), { tip:(globalThis.PlatformLanguage?.text("settings","m_6337c94981384b","Straight-line distance times this is the road distance.") ?? "Straight-line distance times this is the road distance."), attrs:'data-ss-travel-detail' })}
+              ` : ''}
+            `, { attrs:`data-ss-capacity ${travelPolicy.enabled === true ? '' : 'data-travel-off'}` })}
+            ${saveButton('availability')}
           </div>
-          <div class="cs-section">
-            <div class="ss-hero">
-              <div class="ss-hero-copy"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_39ae20cb30ba5f","Customer scheduling & capacity") ?? "Customer scheduling & capacity")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_5a97a1a1161958","One availability policy powers your website, customer portal, guided text and email replies, and scheduling agents. Feature flags can hide each surface independently.") ?? "One availability policy powers your website, customer portal, guided text and email replies, and scheduling agents. Feature flags can hide each surface independently.")}</span></div>
-              <span class="ss-status ${String(portalFeature || guidedFeature || agentFeature ? 'on' : '')}"><i class="fas ${String(portalFeature || guidedFeature || agentFeature ? 'fa-check' : 'fa-lock')}"></i> ${String(portalFeature || guidedFeature || agentFeature ? 'Features available' : 'Feature-gated')}</span>
-            </div>
-            <div class="ss-grid">
-              <article class="ss-card wide">
-                <div class="ss-card-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_caa43bed1b7efd","Shared self-service policy") ?? "Shared self-service policy")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ef9345209bc807","These defaults apply when an event type or scope does not provide a more specific policy.") ?? "These defaults apply when an event type or scope does not provide a more specific policy.")}</span></div><label class="li-switch"><input data-ss-enabled type="checkbox" ${String(selfService.enabled === true ? 'checked' : '')}><span class="li-slider"></span></label></div>
-                <div class="ss-fields three">
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_21532e44a7c420","Minimum notice (minutes)") ?? "Minimum notice (minutes)")}<input data-ss-min-notice type="number" min="0" max="43200" step="15" value="${String(escapeHtml(Number(selfPolicy.min_notice_minutes ?? 120)))}"></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_14300528593037","Booking horizon (days)") ?? "Booking horizon (days)")}<input data-ss-horizon type="number" min="1" max="365" value="${String(escapeHtml(Number(selfPolicy.booking_horizon_days ?? 45)))}"></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_6cefc30b19d198","Maximum online changes") ?? "Maximum online changes")}<input data-ss-max type="number" min="0" max="20" value="${String(escapeHtml(Number(selfPolicy.max_reschedules ?? 3)))}"></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_ae469305f0b022","Hold a selected time for") ?? "Hold a selected time for")}<input data-ss-hold type="number" min="1" max="30" value="${String(escapeHtml(Number(selfPolicy.hold_minutes ?? 5)))}"><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_b1c4f1049926a5","minutes") ?? "minutes")}</small></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_8619503856a0ce","Assignment behavior") ?? "Assignment behavior")}<select data-ss-assignment><option value="best_available" ${String(selfPolicy.assignment_mode !== 'preserve' && selfPolicy.assignment_mode !== 'customer_choice' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_daeed1c0def75c","Best available") ?? "Best available")}</option><option value="preserve" ${String(selfPolicy.assignment_mode === 'preserve' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_92c96961d02fca","Keep current assignment") ?? "Keep current assignment")}</option><option value="customer_choice" ${String(selfPolicy.assignment_mode === 'customer_choice' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_f0efb4798502a2","Let customer choose") ?? "Let customer choose")}</option></select></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_d1658c9d0b9f74","Capacity reserve") ?? "Capacity reserve")}<input data-ss-reserve type="number" min="0" max="20" value="${String(escapeHtml(Number(redundancyPolicy.reserve_count || 0)))}"><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_be080cfbc2b7b7","resources kept open") ?? "resources kept open")}</small></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_09b42927d719fa","Default review") ?? "Default review")}<select data-ss-approval><option value="automatic" ${String(selfPolicy.reschedule_approval !== 'required' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_18cf443d1817db","Apply immediately") ?? "Apply immediately")}</option><option value="required" ${String(selfPolicy.reschedule_approval === 'required' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_d7948ea88e21e1","Require staff approval") ?? "Require staff approval")}</option></select></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_c81e87da4442c7","Customer decision update") ?? "Customer decision update")}<select data-ss-customer-notification><option value="none" ${String(!selfPolicy.reschedule_customer_notification || selfPolicy.reschedule_customer_notification === 'none' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_c397a240c1f8c1","Portal only") ?? "Portal only")}</option><option value="sms" ${String(selfPolicy.reschedule_customer_notification === 'sms' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message")}</option><option value="email" ${String(selfPolicy.reschedule_customer_notification === 'email' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</option><option value="both" ${String(selfPolicy.reschedule_customer_notification === 'both' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_9543ea7e37ff8d","Text and email") ?? "Text and email")}</option></select></label>
-                  <label class="wf-check"><input data-ss-staff-notification type="checkbox" ${String(selfPolicy.reschedule_staff_notification === true ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_e5b48705a6d3f4"," Notify staff when a customer reschedules") ?? " Notify staff when a customer reschedules")}</label>
-                  <label class="wf-check"><input data-ss-review-todo type="checkbox" ${String(selfPolicy.reschedule_review_todo !== false ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_1e6729c7c0e6e4"," Create a project review to-do when approval is required") ?? " Create a project review to-do when approval is required")}</label>
-                </div>
-              </article>
-              <article class="ss-card ${String(portalFeature ? '' : 'ss-disabled')}">
-                <div class="ss-card-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_46ba04ea07c935","Customer portal") ?? "Customer portal")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_d2b65128e14c17","Show a polished Reschedule button on eligible upcoming appointments.") ?? "Show a polished Reschedule button on eligible upcoming appointments.")}</span></div><label class="li-switch"><input data-ss-portal type="checkbox" ${String(selfService.portal_enabled === true ? 'checked' : '')}><span class="li-slider"></span></label></div>
-                ${String(portalFeature ? '' : `<div class="ss-cap-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_542257a8f4f947","Enable Customer Self-Scheduling in Features to expose this surface.") ?? "Enable Customer Self-Scheduling in Features to expose this surface.")}</div>`)}
-              </article>
-              <article class="ss-card ${String(guidedFeature ? '' : 'ss-disabled')}">
-                <div class="ss-card-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_44cdd9ed011c58","Guided SMS & email") ?? "Guided SMS & email")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_6de450cdcdaa5e","Offer numbered choices and process replies without requiring an AI agent.") ?? "Offer numbered choices and process replies without requiring an AI agent.")}</span></div><label class="li-switch"><input data-ss-guided type="checkbox" ${String(selfService.deterministic_workflow === true ? 'checked' : '')}><span class="li-slider"></span></label></div>
-                ${String(guidedFeature ? '' : `<div class="ss-cap-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_7717bf7b3c535c","Enable Guided SMS & Email Rescheduling in Features to use this workflow.") ?? "Enable Guided SMS & Email Rescheduling in Features to use this workflow.")}</div>`)}
-              </article>
-              <article class="ss-card ${String(agentFeature ? '' : 'ss-disabled')}">
-                <div class="ss-card-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_57c303f9035449","Agent access") ?? "Agent access")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_617b520fbfb0b9","Keep reading availability and committing changes as separate permissions.") ?? "Keep reading availability and committing changes as separate permissions.")}</span></div></div>
-                <div class="ss-fields"><label class="wf-check"><input data-ss-agent-read type="checkbox" ${String(selfService.agent_read_enabled === true ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_eb93261c1dc6e7"," Read available times") ?? " Read available times")}</label><label class="wf-check"><input data-ss-agent-write type="checkbox" ${String(selfService.agent_write_enabled === true ? 'checked' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_f64cf8081dc8f0"," Commit reschedules") ?? " Commit reschedules")}</label></div>
-                ${String(agentFeature ? '' : `<div class="ss-cap-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_07d951ea2e4612","Enable Agent Scheduling Tools in Features before these controls take effect.") ?? "Enable Agent Scheduling Tools in Features before these controls take effect.")}</div>`)}
-              </article>
-              <article class="ss-card ${String(travelFeature ? '' : 'ss-disabled')}">
-                <div class="ss-card-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_65b8f4e4a9984d","Travel-aware slots") ?? "Travel-aware slots")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_d0228085bf9527","Protect the drive window before and after assigned appointments.") ?? "Protect the drive window before and after assigned appointments.")}</span></div><label class="li-switch"><input data-ss-travel type="checkbox" ${String(travelPolicy.enabled === true ? 'checked' : '')}><span class="li-slider"></span></label></div>
-                <div class="ss-fields"><label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_f2aae9a8c1b99c","Average speed (mph)") ?? "Average speed (mph)")}<input data-ss-speed type="number" min="5" max="80" value="${String(escapeHtml(Number(travelPolicy.average_speed_mph || 28)))}"></label><label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_d9f78e5082b671","Road multiplier") ?? "Road multiplier")}<input data-ss-multiplier type="number" min="1" max="3" step=".05" value="${String(escapeHtml(Number(travelPolicy.multiplier || 1.25)))}"></label></div>
-              </article>
-              <article class="ss-card wide">
-                <div class="ss-card-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_24b340317f63b4","Guided workflow copy") ?? "Guided workflow copy")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_9926cfcd85dd2d","Standardized language used by the deterministic workflow. The agent can use the same wording as guidance.") ?? "Standardized language used by the deterministic workflow. The agent can use the same wording as guidance.")}</span></div></div>
-                <div class="ss-fields">
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_633f7365b32e3c","Introduction") ?? "Introduction")}<textarea data-ss-copy="intro">${String(escapeHtml(selfMessages.intro || "Let's find another time that works."))}</textarea></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_c38d80de16c203","Choice prompt") ?? "Choice prompt")}<textarea data-ss-copy="slot_prompt">${String(escapeHtml(selfMessages.slot_prompt || 'Reply with the number of the time you prefer, or use your project portal.'))}</textarea></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_c1330d34366e71","Success message") ?? "Success message")}<textarea data-ss-copy="success">${String(escapeHtml(selfMessages.success || "You're all set. Your appointment has been moved to {{appointment_time}}."))}</textarea></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_bd585f0df980a6","Request submitted") ?? "Request submitted")}<textarea data-ss-copy="requested">${String(escapeHtml(selfMessages.requested || 'Your request has been submitted. Your original appointment stays in place until our team reviews the change.'))}</textarea></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_d1705775bd4abd","Request approved") ?? "Request approved")}<textarea data-ss-copy="approved">${String(escapeHtml(selfMessages.approved || 'Your appointment change has been confirmed for {{appointment_time}}.'))}</textarea></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_e8fb402621c180","Request declined") ?? "Request declined")}<textarea data-ss-copy="declined">${String(escapeHtml(selfMessages.declined || "We couldn't approve the requested appointment change. Your original appointment is still reserved."))}</textarea></label>
-                  <label class="ss-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_432be520abf01c","No openings message") ?? "No openings message")}<textarea data-ss-copy="no_slots">${String(escapeHtml(selfMessages.no_slots || "We couldn't find an open time in that range. Our team will follow up."))}</textarea></label>
-                </div>
-              </article>
-              <article class="ss-card wide">
-                <div class="ss-card-head"><div><strong>Assignee overlap</strong><span>What happens when an assignee is given two jobs at the same time. How many jobs an assignee can hold at once comes from its units.</span></div></div>
-                <div class="ss-fields"><label class="ss-field">When an assignee is already booked<select data-ss-assignee-overlap>${overlapOptions(assigneeOverlap)}</select></label></div>
-                ${String(resourceRows.length ? `<div class="ss-resource-list">${resourceRows.map((row) => `<div class="ss-resource" data-ss-resource="${escapeHtml(row.key)}"><label class="ss-field"><span>${escapeHtml(row.name)}</span><small>${escapeHtml(row.key)}</small></label><label class="ss-field">When already booked<select data-ss-resource-overlap>${overlapOptions(['warn', 'block', 'allow'].includes(assigneeOverlaps[row.key]) ? assigneeOverlaps[row.key] : 'inherit', true)}</select></label><label class="ss-field ${resourceFeature ? '' : 'ss-disabled'}">${(globalThis.PlatformLanguage?.htmlText("settings","m_7faade94d753e9","Extra buffer") ?? "Extra buffer")}<input data-ss-resource-buffer type="number" min="0" max="240" step="5" value="${escapeHtml(Number(row.rule.buffer_minutes || 0))}"></label></div>`).join('')}</div>` : `<div class="ss-cap-note">Add a group to set its own overlap rule and buffer.</div>`)}
-                ${String(resourceFeature ? '' : `<div class="ss-cap-note">Enable Resource Availability Rules in Features before the extra buffer takes effect.</div>`)}
-              </article>
-            </div>
+          <div class="ss-view" data-sched-pane="confirmations" hidden><div id="csApptConfirmSection"><div class="ss-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_cf106559e52254","Loading...") ?? "Loading...")}</div></div></div>
+          <div class="ss-view" data-sched-pane="rescheduling" hidden>
+            ${ssGroup('', ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_7737cd2ccadcb4","Customers can reschedule online") ?? "Customers can reschedule online"), 'data-ss-enabled', selfService.enabled === true))}
+            ${portalFeature || guidedFeature || agentFeature ? ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_d789fd40d98e7f","Where") ?? "Where"), `
+              ${portalFeature ? ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_46ba04ea07c935","Customer portal") ?? "Customer portal"), 'data-ss-portal', selfService.portal_enabled === true) : ''}
+              ${guidedFeature ? ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_ff6973be574b0f","Text and email replies") ?? "Text and email replies"), 'data-ss-guided', selfService.deterministic_workflow === true, { tip:(globalThis.PlatformLanguage?.text("settings","m_e4e6b5c910b00a","Customers reply with the number of a time. No AI agent needed.") ?? "Customers reply with the number of a time. No AI agent needed.") }) : ''}
+              ${agentFeature ? ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_2b9d234c60ebd5","Agents can read open times") ?? "Agents can read open times"), 'data-ss-agent-read', selfService.agent_read_enabled === true) : ''}
+              ${agentFeature ? ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_9bfdd8bb2cc027","Agents can reschedule") ?? "Agents can reschedule"), 'data-ss-agent-write', selfService.agent_write_enabled === true) : ''}
+            `) : ''}
+            ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_7b7fe0666fc23f","Rules") ?? "Rules"), `
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_3eb3bf7ffda86b","Minimum notice") ?? "Minimum notice"), ssNumber('data-ss-min-notice', Number(selfPolicy.min_notice_minutes ?? 120), { max:43200, step:15 }) + ssUnit(minutes))}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_45ba862ffc756b","Book up to") ?? "Book up to"), ssNumber('data-ss-horizon', Number(selfPolicy.booking_horizon_days ?? 45), { min:1, max:365 }) + ssUnit((globalThis.PlatformLanguage?.htmlText("settings","m_a8f233ed22930a","days ahead") ?? "days ahead")))}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_5b16c740afc18f","Changes per appointment") ?? "Changes per appointment"), ssNumber('data-ss-max', Number(selfPolicy.max_reschedules ?? 3), { max:20 }))}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_7beb16cd42e5de","Hold a picked time for") ?? "Hold a picked time for"), ssNumber('data-ss-hold', Number(selfPolicy.hold_minutes ?? 5), { min:1, max:30 }) + ssUnit(minutes))}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_2fc446609c007c","Assign to") ?? "Assign to"), `<select class="ss-input" data-ss-assignment>${ssOptions([['best_available', (globalThis.PlatformLanguage?.text("settings","m_daeed1c0def75c","Best available") ?? "Best available")], ['preserve', (globalThis.PlatformLanguage?.text("settings","m_92c96961d02fca","Keep current assignment") ?? "Keep current assignment")], ['customer_choice', (globalThis.PlatformLanguage?.text("settings","m_f0efb4798502a2","Let customer choose") ?? "Let customer choose")]], ['preserve', 'customer_choice'].includes(selfPolicy.assignment_mode) ? selfPolicy.assignment_mode : 'best_available')}</select>`)}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_38e78e81841b50","Approval") ?? "Approval"), `<select class="ss-input" data-ss-approval>${ssOptions([['automatic', (globalThis.PlatformLanguage?.text("settings","m_18cf443d1817db","Apply immediately") ?? "Apply immediately")], ['required', (globalThis.PlatformLanguage?.text("settings","m_d7948ea88e21e1","Require staff approval") ?? "Require staff approval")]], selfPolicy.reschedule_approval === 'required' ? 'required' : 'automatic')}</select>`)}
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_03235507bba746","Tell the customer the decision by") ?? "Tell the customer the decision by"), `<select class="ss-input" data-ss-customer-notification>${ssOptions([['none', (globalThis.PlatformLanguage?.text("settings","m_c397a240c1f8c1","Portal only") ?? "Portal only")], ['sms', (globalThis.PlatformLanguage?.text("settings","m_def279b4381c15","Text message") ?? "Text message")], ['email', (globalThis.PlatformLanguage?.text("settings","m_5d2b9327181e33","Email") ?? "Email")], ['both', (globalThis.PlatformLanguage?.text("settings","m_9543ea7e37ff8d","Text and email") ?? "Text and email")]], ['sms', 'email', 'both'].includes(selfPolicy.reschedule_customer_notification) ? selfPolicy.reschedule_customer_notification : 'none')}</select>`)}
+              ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_f0f9942152a4bf","Notify staff when a customer reschedules") ?? "Notify staff when a customer reschedules"), 'data-ss-staff-notification', selfPolicy.reschedule_staff_notification === true)}
+              ${ssSwitch((globalThis.PlatformLanguage?.htmlText("settings","m_af3fed482d45d3","Review to-do when approval is required") ?? "Review to-do when approval is required"), 'data-ss-review-todo', selfPolicy.reschedule_review_todo !== false)}
+            `)}
+            ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_820b9cb136d6ed","Messages") ?? "Messages"), `
+              ${copy('intro', (globalThis.PlatformLanguage?.htmlText("settings","m_633f7365b32e3c","Introduction") ?? "Introduction"), "Let's find another time that works.")}
+              ${copy('slot_prompt', (globalThis.PlatformLanguage?.htmlText("settings","m_c38d80de16c203","Choice prompt") ?? "Choice prompt"), 'Reply with the number of the time you prefer, or use your project portal.')}
+              ${copy('success', (globalThis.PlatformLanguage?.htmlText("settings","m_c1330d34366e71","Success message") ?? "Success message"), "You're all set. Your appointment has been moved to {{appointment_time}}.")}
+              ${copy('requested', (globalThis.PlatformLanguage?.htmlText("settings","m_bd585f0df980a6","Request submitted") ?? "Request submitted"), 'Your request has been submitted. Your original appointment stays in place until our team reviews the change.')}
+              ${copy('approved', (globalThis.PlatformLanguage?.htmlText("settings","m_d1705775bd4abd","Request approved") ?? "Request approved"), 'Your appointment change has been confirmed for {{appointment_time}}.')}
+              ${copy('declined', (globalThis.PlatformLanguage?.htmlText("settings","m_e8fb402621c180","Request declined") ?? "Request declined"), "We couldn't approve the requested appointment change. Your original appointment is still reserved.")}
+              ${copy('no_slots', (globalThis.PlatformLanguage?.htmlText("settings","m_432be520abf01c","No openings message") ?? "No openings message"), "We couldn't find an open time in that range. Our team will follow up.")}
+            `, { tip:`${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{appointment_time}}` })}
+            ${saveButton('rescheduling')}
           </div>
-          <div class="cs-section">
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_b6fa7292eb3357","Assignable subjects by event type") ?? "Assignable subjects by event type")}</h3>
-            <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_dd6eb3e27b814b","Choose whether each event accepts people, resource groups, or external organizations. Person roles, group kinds, and required tags are combined within a rule; the subject-type rules are alternatives.") ?? "Choose whether each event accepts people, resource groups, or external organizations. Person roles, group kinds, and required tags are combined within a rule; the subject-type rules are alternatives.")}</p>
-            <div class="wf-group-list">${String(Object.entries(schedulingConfig?.scheduling?.event_types || schedulingConfig?.event_types || {}).map(([eventTypeId, eventType]) => eventAssignmentPolicyHtml(eventTypeId, eventType)).join(''))}</div>
+          <div class="ss-view" data-sched-pane="assignment" hidden>
+            ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_8e790a3da446b3","Double booking") ?? "Double booking"), `
+              ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_3ca5d8bb04ad68","When an assignee is already booked") ?? "When an assignee is already booked"), `<select class="ss-input" data-ss-assignee-overlap>${overlapOptions(assigneeOverlap)}</select>`, { tip:(globalThis.PlatformLanguage?.text("settings","m_d3eaa4a3491736","How many jobs an assignee can hold at once comes from its units.") ?? "How many jobs an assignee can hold at once comes from its units.") })}
+              ${resourceRows.length ? `<div class="ss-item ss-resource ss-resource-head"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_47914910b3588f","Group") ?? "Group")}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_f55f15cdf3fa3f","When already booked") ?? "When already booked")}</span><span>${resourceFeature ? (globalThis.PlatformLanguage?.htmlText("settings","m_7faade94d753e9","Extra buffer") ?? "Extra buffer") : ''}</span></div>` : ''}
+              ${resourceRows.map((row) => `<div class="ss-item ss-resource" data-ss-resource="${escapeHtml(row.key)}"><div class="ss-label">${escapeHtml(row.name)}</div><select class="ss-input" data-ss-resource-overlap aria-label="${escapeHtml(row.name)}">${overlapOptions(['warn', 'block', 'allow'].includes(assigneeOverlaps[row.key]) ? assigneeOverlaps[row.key] : 'inherit', true)}</select><div class="ss-control">${resourceFeature ? ssNumber('data-ss-resource-buffer', Number(row.rule.buffer_minutes || 0), { max:240, step:5 }) + ssUnit(minutes) : ''}</div></div>`).join('')}
+            `)}
+            <h4 class="ss-group-title ss-heading">${(globalThis.PlatformLanguage?.htmlText("settings","m_6bf7b6340b7e9c","Who can be assigned") ?? "Who can be assigned")}${ssHelp((globalThis.PlatformLanguage?.text("settings","m_5b660ae5ba98b5","Each kind of assignee is an alternative. Within one, every chosen role, kind and tag must match.") ?? "Each kind of assignee is an alternative. Within one, every chosen role, kind and tag must match."))}</h4>
+            ${Object.entries(schedulingConfig?.scheduling?.event_types || schedulingConfig?.event_types || {}).map(([eventTypeId, eventType]) => eventAssignmentPolicyHtml(eventTypeId, eventType)).join('')}
+            ${saveButton('assignment')}
           </div>
-          <div class="cs-section" id="csApptConfirmSection"><div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_36a4ecd5471235","Loading appointment confirmation settings...") ?? "Loading appointment confirmation settings...")}</div></div>
+          <div class="cs-note" id="liSchedulingStatus" role="status"></div>
         `;
-        const presetHost = document.createElement('div');
-        presetHost.setAttribute('data-settings-autosave', 'off');
-        paneScheduling.prepend(presetHost);
+        paneScheduling.querySelectorAll('[data-settings-subtab^="scheduling:"]').forEach((button) => button.addEventListener('click', () => showSchedulingView(button.dataset.settingsSubtabValue, { route:true })));
+        showSchedulingView(initialView);
+        const presetHost = paneScheduling.querySelector('[data-sched-presets]');
         (async () => {
           if (!window.FirstMateAppointmentSettings) {
             await (window.__appointmentSettingsLoading ||= new Promise((resolve, reject) => {
@@ -7604,13 +7601,18 @@
           if (presetHost.isConnected) await window.FirstMateAppointmentSettings.mount(presetHost, orgId);
         })().catch(error => { presetHost.textContent = error.message; });
         renderAppointmentConfirmations(paneScheduling, orgId, branchId).catch(() => null);
+        const checkedOr = (selector, fallback) => {
+          const input = paneScheduling.querySelector(selector);
+          return input ? input.checked === true : fallback === true;
+        };
+        // A row a feature hides is not drawn: keep what is stored for it.
         const collectSelfService = () => ({
           ...selfService,
-          enabled:paneScheduling.querySelector('[data-ss-enabled]')?.checked === true,
-          portal_enabled:paneScheduling.querySelector('[data-ss-portal]')?.checked === true,
-          deterministic_workflow:paneScheduling.querySelector('[data-ss-guided]')?.checked === true,
-          agent_read_enabled:paneScheduling.querySelector('[data-ss-agent-read]')?.checked === true,
-          agent_write_enabled:paneScheduling.querySelector('[data-ss-agent-write]')?.checked === true,
+          enabled:checkedOr('[data-ss-enabled]', selfService.enabled),
+          portal_enabled:checkedOr('[data-ss-portal]', selfService.portal_enabled),
+          deterministic_workflow:checkedOr('[data-ss-guided]', selfService.deterministic_workflow),
+          agent_read_enabled:checkedOr('[data-ss-agent-read]', selfService.agent_read_enabled),
+          agent_write_enabled:checkedOr('[data-ss-agent-write]', selfService.agent_write_enabled),
           default_policy:{
             ...selfPolicy,
             enabled:true,
@@ -7621,20 +7623,31 @@
             hold_minutes:Number(paneScheduling.querySelector('[data-ss-hold]')?.value || 5),
             assignment_mode:paneScheduling.querySelector('[data-ss-assignment]')?.value || 'best_available',
             reschedule_approval:paneScheduling.querySelector('[data-ss-approval]')?.value || 'automatic',
-            reschedule_staff_notification:paneScheduling.querySelector('[data-ss-staff-notification]')?.checked === true,
-            reschedule_review_todo:paneScheduling.querySelector('[data-ss-review-todo]')?.checked !== false,
+            reschedule_staff_notification:checkedOr('[data-ss-staff-notification]', false),
+            reschedule_review_todo:checkedOr('[data-ss-review-todo]', true),
             reschedule_customer_notification:paneScheduling.querySelector('[data-ss-customer-notification]')?.value || 'none',
-            messages:Object.fromEntries(Array.from(paneScheduling.querySelectorAll('[data-ss-copy]')).map((input) => [input.dataset.ssCopy, input.value]))
+            messages:{ ...selfMessages, ...Object.fromEntries(Array.from(paneScheduling.querySelectorAll('[data-ss-copy]')).map((input) => [input.dataset.ssCopy, input.value])) }
           }
         });
+        const collectTravel = () => {
+          const speed = paneScheduling.querySelector('[data-ss-speed]');
+          const multiplier = paneScheduling.querySelector('[data-ss-multiplier]');
+          return {
+            ...travelPolicy,
+            enabled:checkedOr('[data-ss-travel]', travelPolicy.enabled),
+            average_speed_mph:speed ? Number(speed.value || 28) : Number(travelPolicy.average_speed_mph || 28),
+            multiplier:multiplier ? Number(multiplier.value || 1.25) : Number(travelPolicy.multiplier || 1.25)
+          };
+        };
         const collectResourceAvailability = () => {
           const next = { ...resourceAvailability };
           paneScheduling.querySelectorAll('[data-ss-resource]').forEach((row) => {
             const stored = workforceObject(next[row.dataset.ssResource]);
+            const buffer = row.querySelector('[data-ss-resource-buffer]');
             next[row.dataset.ssResource] = {
               ...Object.fromEntries(['working_hours', 'exceptions', 'travel_enabled'].filter((field) => field in stored).map((field) => [field, stored[field]])),
               enabled:true,
-              buffer_minutes:Number(row.querySelector('[data-ss-resource-buffer]')?.value || 0)
+              buffer_minutes:buffer ? Number(buffer.value || 0) : Number(stored.buffer_minutes || 0)
             };
           });
           return next;
@@ -7695,8 +7708,15 @@
         paneScheduling.querySelectorAll('[data-li-day-start],[data-li-day-end]').forEach((input) => {
           input.addEventListener('input', () => { input.dataset.customized = '1'; });
         });
-        $('#liSaveScheduling', paneScheduling)?.addEventListener('click', async () => {
-          const button = $('#liSaveScheduling', paneScheduling);
+        paneScheduling.querySelector('[data-ss-travel]')?.addEventListener('change', (event) => {
+          paneScheduling.querySelector('[data-ss-capacity]')?.toggleAttribute('data-travel-off', !event.currentTarget.checked);
+        });
+        paneScheduling.querySelectorAll('[data-policy-subject]').forEach((input) => input.addEventListener('change', () => {
+          input.closest('.ss-policy-rule')?.toggleAttribute('data-off', !input.checked);
+        }));
+        // Every tab's (hidden) Save saves the whole branch policy; saves run one after another and never redraw the pane.
+        let saving = Promise.resolve();
+        const saveScheduling = async () => {
           const status = $('#liSchedulingStatus', paneScheduling);
           const start = normalizeTime($('#liSalesStart', paneScheduling)?.value, '09:00');
           const end = normalizeTime($('#liSalesEnd', paneScheduling)?.value, '17:00');
@@ -7712,8 +7732,7 @@
             };
           });
           try {
-            if (button) button.disabled = true;
-            if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
+            if (status) status.textContent = '';
             await saveSchedulingWindow({
               start,
               end,
@@ -7726,28 +7745,21 @@
               applyLimitsToInternalUsers: !!$('#liApplyInternalLimits', paneScheduling)?.checked,
               eventPolicies: collectEventAssignmentPolicies(),
               selfService:collectSelfService(),
-              travel:{
-                ...travelPolicy,
-                enabled:paneScheduling.querySelector('[data-ss-travel]')?.checked === true,
-                average_speed_mph:Number(paneScheduling.querySelector('[data-ss-speed]')?.value || 28),
-                multiplier:Number(paneScheduling.querySelector('[data-ss-multiplier]')?.value || 1.25)
-              },
+              travel:collectTravel(),
               redundancy:{ ...redundancyPolicy, reserve_count:Number(paneScheduling.querySelector('[data-ss-reserve]')?.value || 0) },
               resourceAvailability:collectResourceAvailability(),
               assigneeOverlap:paneScheduling.querySelector('[data-ss-assignee-overlap]')?.value || 'warn'
             });
             await saveAssigneeOverlaps();
-            render();
-            schedulingButtonFeedback($('#liSaveScheduling', paneScheduling), '<i class="fas fa-check"></i> Saved');
-            const nextStatus = $('#liSchedulingStatus', paneScheduling);
-            if (nextStatus) nextStatus.textContent = (globalThis.PlatformLanguage?.text("settings","m_47bbabb50774cf","Saved.") ?? "Saved.");
             showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_993ae2db96a8ab","Scheduling settings updated.") ?? "Scheduling settings updated."), true);
           } catch(e) {
-            if (button) button.disabled = false;
-            if (status) status.textContent = '';
+            if (status) status.textContent = e?.message || 'Could not save scheduling settings.';
             showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), e?.message || 'Could not save scheduling settings.', false);
           }
-        });
+        };
+        paneScheduling.querySelectorAll('[data-sched-save]').forEach((button) => button.addEventListener('click', () => {
+          saving = saving.then(saveScheduling);
+        }));
         syncDayRows();
       };
       render();
