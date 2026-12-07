@@ -580,8 +580,7 @@
     // Stored assignees can carry only an id; resolve it to the loaded user
     // instead of showing the raw id.
     const nameFor = (id) => {
-      const user = scheduleCachedUsers.find((candidate) => String(candidate?.id || '') === String(id || ''))
-        || appointmentAssigneeUsers.find((candidate) => String(candidate?.id || '') === String(id || ''));
+      const user = scheduleCachedUsers.find((candidate) => String(candidate?.id || '') === String(id || ''));
       return String(user?.name || user?.email || '').trim();
     };
     const users = Array.isArray(event.assigned_users) ? event.assigned_users : [];
@@ -592,38 +591,6 @@
     if (resolved.length) return resolved.join(', ');
     if (ids.length) return ids.length === 1 ? '1 assignee' : `${ids.length} assignees`;
     return workAssigneesLabel(eventWorkAssignees(event)) || 'Assign later';
-  }
-
-  // The project window's sales appointment pill draws before the Schedule
-  // tab has loaded anyone, so an assignee stored only by id read "1 assignee"
-  // (GP-622). Read the people once, apart from the Schedule tab's own cache,
-  // and draw the pill again with their names.
-  let appointmentAssigneeUsers = [];
-  let appointmentAssigneeLoad = null;
-  function loadAppointmentAssigneeNames(event){
-    const unnamed = (Array.isArray(event?.assigned_users) ? event.assigned_users : []).some((user) => user?.id && !user.name && !user.email);
-    const ids = Array.isArray(event?.assigned_user_ids) ? event.assigned_user_ids : [];
-    if ((!ids.length && !unnamed) || appointmentAssigneeLoad || scheduleCachedUsers.length || appointmentAssigneeUsers.length) return;
-    const Scheduling = window.PlatformScheduling;
-    if (!Scheduling?.loadBranchConfig || !scheduleOrgId()) return;
-    appointmentAssigneeLoad = (async () => {
-      const config = scheduleCachedConfig || await Scheduling.loadBranchConfig(scheduleOrgId(), scheduleBranchId());
-      const users = await loadScheduleUsers(config);
-      if (!Array.isArray(users) || !users.length) return;
-      appointmentAssigneeUsers = users;
-      callHost('renderProjectViewerSummary');
-    })().catch(() => {});
-  }
-
-  function appointmentSummaryLabel(event){
-    if (!event) return '';
-    loadAppointmentAssigneeNames(event);
-    const Scheduling = window.PlatformScheduling;
-    const start = Scheduling?.eventStart?.(event) || new Date(event.start_at || event.start || Date.now());
-    const when = Number.isFinite(start.getTime())
-      ? start.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-      : 'Scheduled';
-    return `${when} - ${eventAssignedLabel(event)}`;
   }
 
   // Read-only view of the project being scheduled. Rendering must never create
@@ -8697,7 +8664,6 @@
     invoke,
     renderSchedulePanel,
     currentProjectSalesAppointment,
-    appointmentSummaryLabel,
     startAppointmentScheduling,
     updateScheduleChoiceCard,
     openScheduleDialog,
