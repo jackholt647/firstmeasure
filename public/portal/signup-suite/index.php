@@ -21,7 +21,7 @@ if (!fm_signup_sandbox_available()) {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="/fonts.css">
     <link rel="stylesheet" href="../signup-sandbox/sandbox.css?v=6">
-    <link rel="stylesheet" href="suite.css?v=11">
+    <link rel="stylesheet" href="suite.css?v=12">
 </head>
 <body class="ss-body">
     <header class="sbx-topbar">
