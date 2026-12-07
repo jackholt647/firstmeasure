@@ -5522,11 +5522,19 @@
     return setRouteState(patch, { history:'replace', source:'route-clear' });
   }
 
+  // The one stack of what is open over a page (Portal.modals), one per document: a project window's frame has its own.
+  // Whatever registers last is on top, whoever opened it and whatever opened under it (GP-580): never give an overlay a
+  // z-index of its own to beat another. Each entry's z-index follows the order (never lower than its own CSS put it). A
+  // native modal (dialog.showModal()) lies in the browser's top layer, above every z-index, and makes the rest of the
+  // page inert: an overlay registered while one is open joins the top layer after it, in a transparent host <dialog>
+  // of its own, and goes back where it was when it leaves the stack.
   function createModalManager(){
     const stack = [];
     let serial = 0;
     const baseZ = 2147483200;
     const step = 20;
+    const maxZ = 2147483647;
+    const ownZ = new WeakMap();
 
     const normalizeEl = (target) => {
       if (!target) return null;
@@ -5544,8 +5552,9 @@
     };
 
     const refresh = () => {
+      let z = 0;
       stack.forEach((entry, index) => {
-        const z = baseZ + (index * step);
+        z = Math.min(maxZ, Math.max(index ? z + step : baseZ, ownZ.get(entry.el) || 0));
         entry.el.style.setProperty('--fm-modal-z', String(z));
         entry.el.style.zIndex = String(z);
         entry.el.dataset.fmModalIndex = String(index);
@@ -5561,6 +5570,7 @@
       });
       const idx = stack.indexOf(entry);
       if (idx >= 0) stack.splice(idx, 1);
+      lower(entry);
       entry.el.removeAttribute('data-fm-modal-id');
       entry.el.removeAttribute('data-fm-modal-index');
       entry.el.removeAttribute('data-fm-modal-top');
@@ -5587,6 +5597,79 @@
         entry.closing = false;
       }
       return true;
+    };
+
+    // ── The top layer (GP-580) ──
+    const move = (parent, node, before = null) => {
+      if (typeof parent.moveBefore === 'function') {
+        try { parent.moveBefore(node, before); return; } catch(e) {}
+      }
+      parent.insertBefore(node, before);
+    };
+    // The modal the page is blocked by: the one focus is in (it cannot leave it), else the last open one.
+    const blockingModal = () => {
+      let modals = [];
+      try { modals = [...document.querySelectorAll(':modal')]; } catch(e) {}
+      const focused = document.activeElement;
+      return modals.find((modal) => modal.contains(focused)) || modals.at(-1) || null;
+    };
+    // Outside the blocking modal it would be under it and inert. A dialog or a popover is in the top layer already
+    // (platform-ui's confirm opens inside the blocking modal). Moving a frame reloads it where the browser cannot move
+    // nodes in place (moveBefore): such an overlay stays where it is.
+    const coveredByModal = (node) => {
+      if (node.localName === 'dialog') return false;
+      try { if (node.matches(':popover-open')) return false; } catch(e) {}
+      const modal = blockingModal();
+      return !!modal && !modal.contains(node) && !node.contains(modal)
+        && (typeof node.moveBefore === 'function' || !node.querySelector('iframe'));
+    };
+    const addLayerCss = () => {
+      if (document.getElementById('fm-modal-layer-css')) return;
+      const style = document.createElement('style');
+      style.id = 'fm-modal-layer-css';
+      // The host is the whole viewport and draws nothing; the window library's backdrop policy dims under it.
+      style.textContent = 'dialog.fm-modal-layer{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:inherit;overflow:visible;outline:none;pointer-events:none}'
+        + ':where(dialog.fm-modal-layer)::backdrop{background:transparent}:where(dialog.fm-modal-layer)>*{pointer-events:auto}';
+      document.head.appendChild(style);
+    };
+    const lift = (entry) => {
+      const node = entry.el;
+      if (entry.layer || !document.body || !coveredByModal(node)) return;
+      addLayerCss();
+      const host = document.createElement('dialog');
+      host.className = 'fm-modal-layer';
+      host.dataset.fmModalLayer = entry.id;
+      // Opening focuses the host, not the overlay's first field: the overlay moves focus itself, as it always has.
+      host.autofocus = true;
+      const layer = { host, home: { parent: node.parentNode, next: node.nextSibling } };
+      document.body.appendChild(host);
+      move(host, node);
+      // Escape belongs to the stack (closeTop) and the overlay; the host never closes by itself.
+      host.addEventListener('cancel', (event) => event.preventDefault());
+      host.addEventListener('close', () => {
+        if (entry.layer === layer && node.parentNode === host) {
+          try { host.showModal(); } catch(e) {}
+        }
+      });
+      // Its owner took the overlay out (removed or moved it): the host goes, the page is not left inert.
+      layer.watch = new MutationObserver(() => {
+        if (node.parentNode !== host) lower(entry);
+      });
+      layer.watch.observe(host, { childList: true });
+      entry.layer = layer;
+      try { host.showModal(); } catch(e) { lower(entry); }
+    };
+    const lower = (entry) => {
+      const layer = entry.layer;
+      if (!layer) return;
+      entry.layer = null;
+      layer.watch?.disconnect();
+      if (entry.el.parentNode === layer.host) {
+        const parent = layer.home.parent?.isConnected ? layer.home.parent : document.body;
+        move(parent, entry.el, layer.home.next?.parentNode === parent ? layer.home.next : null);
+      }
+      if (layer.host.open) layer.host.close();
+      layer.host.remove();
     };
 
     const top = () => stack[stack.length - 1] || null;
@@ -5633,8 +5716,15 @@
         closePredicate: options.closePredicate,
         cleanup: [],
         closing: false,
-        handle: null
+        handle: null,
+        layer: null
       };
+      // Registering never puts an overlay lower than its own CSS did (read once, before the stack sets it inline).
+      if (!ownZ.has(node)) {
+        let own = 0;
+        try { own = Number(getComputedStyle(node).zIndex) || 0; } catch(e) {}
+        ownZ.set(node, own);
+      }
       const handle = {
         id: entry.id,
         el: node,
@@ -5664,6 +5754,7 @@
         entry.cleanup.push(() => node.removeEventListener('mouseup', onUp));
       }
       stack.push(entry);
+      lift(entry);
       refresh();
       window.dispatchEvent(new CustomEvent('fm:modal-stack:changed', { detail: { stack: snapshot() } }));
       return handle;

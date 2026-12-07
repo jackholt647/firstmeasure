@@ -78,7 +78,7 @@
     versionedBundle('crew/today.js', '20261207-timeclock-edge-cases'),
     versionedBundle('crew/job-layout.js', '20261206-crew-checklist-min-slide'),
     versionedBundle('crew/receipts.js', '20261206-crew-receipts-offline'),
-    versionedBundle('crew/app.js', '20261207-timeclock-edge-cases')
+    versionedBundle('crew/app.js', '20261207-timeclock-dev-fixes')
   ];
   const crewSignatureBundles = [...fieldApprovalBundles];
   const salesBundles = [
@@ -301,7 +301,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261207-gp573-steady-fit')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261207-gp578-photos')]
     },
     {
       id: 'project.money',
@@ -588,7 +588,7 @@
       portalTabId: 'payroll',
       settingsTabId: 'payroll',
       order: 55,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/time-claims.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-timeclock-dev-fixes'), versionedBundle('payroll/time-claims.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       // docs/architecture/timesheets.md: Payroll's Timesheets view as an app of its own (payroll/app.js registers both).
@@ -600,7 +600,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'timesheets',
       order: 54,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/time-claims.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-timeclock-dev-fixes'), versionedBundle('payroll/time-claims.js', '20261207-timeclock-edge-cases'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       id: 'portal.chat',

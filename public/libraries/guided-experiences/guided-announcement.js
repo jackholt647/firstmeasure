@@ -61,6 +61,8 @@
     </div>`;
     const frame = host.querySelector('iframe'), foot = host.querySelector('.gxa-foot'), card = host.querySelector('.gxa-card');
     document.body.append(host);
+    // On the page's modal stack (GP-580), above whatever is open. Its own Escape closes it.
+    const modal = root.Portal?.modals?.register?.(host, { id: `announcement-${experience.id}`, closeOnEscape: false, closePredicate: () => false }) || null;
     return new Promise((resolve) => {
       let finished = false, shown = false, releasePage = () => {};
       const previousFocus = document.activeElement;
@@ -70,6 +72,7 @@
         root.removeEventListener('message', onMessage);
         document.removeEventListener('keydown', onKey, true);
         clearTimeout(timer);
+        modal?.unregister?.();
         host.remove();
         releasePage();
         try { previousFocus?.focus?.({ preventScroll: true }); } catch (_) {}

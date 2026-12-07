@@ -1920,14 +1920,14 @@ if(p.setup&&p.setup.copy){go();return;}location.replace("/portal/");}).catch(fun
         const id = instance.id;
         state.controls = state.controls || {};
         const entry = state.controls[id] || (state.controls[id] = { form: { count: 1, source_id: '', fields: null, custom: {}, specific: false }, results: [] });
-        const root = el('section', 'ss-panel ss-controls');
-        const head = el('div', 'ss-panel-head');
-        head.appendChild(icon('fa-sliders'));
-        head.appendChild(el('h3', '', 'Controls'));
-        head.appendChild(el('span', 'ss-muted ss-controls-sub', 'Run a demo from here: nothing below signs this window in.'));
-        root.appendChild(head);
-        const body = el('div', 'ss-panel-body ss-controls-body');
-        root.appendChild(body);
+        // A section like People and the timeline's: open until folded, and kept as it was across redraws.
+        const part = section('Controls', 'fa-sliders', '', entry.open !== false, '');
+        const root = part.root;
+        root.classList.add('ss-controls');
+        root.addEventListener('toggle', () => { entry.open = root.open; });
+        root.querySelector('.ss-tl-heading').appendChild(el('span', 'ss-muted ss-controls-sub', 'Run a demo from here: nothing below signs this window in.'));
+        const body = el('div', 'ss-controls-body');
+        part.body.appendChild(body);
         const draw = () => {
             body.replaceChildren();
             if (entry.error) { body.appendChild(el('div', 'ss-error', entry.error)); body.appendChild(button('Try again', '', () => { entry.error = ''; entry.options = null; draw(); load(); })); return; }

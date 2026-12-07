@@ -208,6 +208,7 @@
       .fmaf-overlay>.fmaf{border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1)}
       .fmaf-overlay.is-open>.fmaf{transform:none}
       .fmaf.is-host{width:100%;height:100%;box-sizing:border-box}
+      .fmaf.is-headless>.fmaf-head{display:none}
       .fmaf-head{display:flex;align-items:center;gap:12px;padding:20px 24px 8px 32px;flex:none;min-width:0}
       .fmaf-action{color:#667085}
       .fmaf-edit-agent{color:#7a5af8}
@@ -371,7 +372,10 @@
     // 'pane'`, the Ops configuration's whole lists) opens on the other side.
     const inChat = phone || options.inChat === true;
     const frame = document.createElement('section');
-    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}`;
+    // `header: false` (GP-577, the agentic document viewer): the opener's own screen is the header (the document's top bar
+    // beside the conversation), so the workspace draws none; the opener turns the conversation off and on (setChatHidden).
+    const headless = options.header === false && !phone;
+    frame.className = `fmaf${modal ? '' : ' is-host'}${phone ? ' is-phone' : inChat ? ' is-inchat' : ''}${headless ? ' is-headless' : ''}`;
     if (phone) frame.dataset.view = 'chat';
     frame.dataset.flow = flowId;
     if (modal) { frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); }
@@ -391,13 +395,16 @@
         <button type="button" class="fmaf-tool fmaf-close" data-fmaf-close aria-label="${esc(t('agentic_close', 'Close'))}" data-fm-tooltip="${esc(t('agentic_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       </header>
       <div class="fmaf-body"><main class="fmaf-content" data-fmaf-content><div class="fmaf-state" data-fmaf-state>${esc(t('agentic_loading', 'Opening…'))}</div></main></div>`;
-    let overlay = null;
+    let overlay = null, overlayModal = null;
     if (modal) {
       overlay = document.createElement('div');
       overlay.className = 'fmaf-overlay';
       overlay.append(frame);
       document.body.appendChild(overlay);
-      // GP-446: the page says an agentic flow is open over it (agentic-order-widgets.js lifts the top-up dialog above it).
+      // On the page's modal stack (GP-580): above whatever is open, and whatever it opens (a top-up) goes above it.
+      // Escape is its own (not in the conversation, below).
+      overlayModal = root.Portal?.modals?.register?.(overlay, { id: `agentic-flow-${flowId}`, closeOnEscape: false, onClose: () => close() }) || null;
+      // GP-446: the page says an agentic flow is open over it.
       document.body.classList.add('fmaf-overlay-open');
       requestAnimationFrame(() => overlay.classList.add('is-open'));
     } else container.append(frame);
@@ -938,14 +945,17 @@
       const openingRenders = openingLines.flatMap((message) => Array.isArray(message?.data?.renders) ? message.data.renders : []);
       const named = openingRenders.filter((render) => render?.type === 'agentic_widget' && refOf(text(render.widget)) && !inlineOnly(refOf(text(render.widget)))).map((render) => text(render.widget)).at(-1);
       const asksWithReplies = Array.isArray(openingLines.at(-1)?.data?.suggested_replies) && openingLines.at(-1).data.suggested_replies.length > 0 && !openingRenders.some((render) => render?.type === 'agentic_widget');
-      const opening = named || (asksWithReplies ? '' : text(agent.open));
+      // The opener may name the widget it opens on (`options.open`, GP-577: the document viewer is the document), shown at
+      // once, whatever the opening asks.
+      const given = refOf(text(options.open)) ? text(options.open) : '';
+      const opening = given || named || (asksWithReplies ? '' : text(agent.open));
       // A new conversation plays its opening lines in first (the assistant's intro): the widget it opens on comes up
       // once they have been said, not before the question is asked (Jack, GP-317).
       const fresh = (messages || []).length > 0 && openingLines.length === messages.length && messages.every((message) => text(message?.role) === 'assistant');
       const introMs = fresh && !reduced() ? 500 + (messages || []).reduce((sum, message) => sum + Math.min(1500, 600 + text(message?.content).length * 8) + 650, 0) : 0;
       for (const message of messages || []) applyRenders(message?.data?.renders, { restoring:true });
       // Opened again, the opening's widget comes first in the header, so the last one the replies opened is what shows.
-      if (opening && refOf(opening) && !introMs && !state.opened.includes(opening)) state.opened.unshift(opening);
+      if (opening && refOf(opening) && (!introMs || given) && !state.opened.includes(opening)) state.opened.unshift(opening);
       const last = state.opened.at(-1);
       if (last) show(last); else { waiting(t('agentic_waiting', 'What the agent works on shows here.')); drawChips(); }
       // A desktop drawing widgets in the conversation (GP-379): the other side shows the last one opened there, if any.
@@ -955,7 +965,7 @@
       const asksHere = openingLines.some((message) => (Array.isArray(message?.data?.renders) ? message.data.renders : []).some((render) => render?.type === 'agentic_widget' && inlineOnly(refOf(text(render.widget)))));
       // Drawn in the conversation, it comes up with the line that shows it (GP-397), not as that line's compact card that
       // turns into the widget once the lines have been said (placeOpening); the wait is for when no line shows it.
-      if (opening && refOf(opening) && introMs) {
+      if (opening && refOf(opening) && introMs && !given) {
         state.openingDue = { id:opening, chained, reveal:!asksHere };
         setTimeout(() => { if (state.openingDue?.id === opening) state.openingDue = null; if (!state.closed && chained === state.chained && !state.opened.includes(opening)) show(opening, null, { reveal:!asksHere }); }, introMs);
       }
@@ -1283,8 +1293,9 @@
       if (phone) phoneOpened(false);
       const remove = () => {
         try { state.assistant?.destroy?.(); } catch (_) {}
+        overlayModal?.unregister?.();
         outer.remove();
-        if (overlay) document.body.classList.toggle('fmaf-overlay-open', !!document.querySelector('body>.fmaf-overlay'));
+        if (overlay) document.body.classList.toggle('fmaf-overlay-open', !!document.querySelector('.fmaf-overlay'));
       };
       if (overlay && !quiet && !reduced()) { overlay.classList.add('is-closing'); overlay.classList.remove('is-open'); setTimeout(remove, 220); } else remove();
       if (container?.__fmAgenticFlow === api) delete container.__fmAgenticFlow;
@@ -1296,6 +1307,9 @@
       get flow(){ return state.flow; },
       get flowId(){ return flowId; },
       get opened(){ return [...state.opened]; },
+      /** The conversation off (the widget takes the whole width) or on again (a headless opener's Agent button, GP-577). */
+      setChatHidden(hidden){ workspace?.setChatHidden?.(!!hidden); if (!hidden) workspace?.showChat(true); },
+      get chatHidden(){ return workspace?.element?.dataset.chat === 'hidden'; },
       get current(){ return state.current; },
       element:frame
     };

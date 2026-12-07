@@ -66,14 +66,32 @@ test('phone header: the list on screen with More, dictate, filter, Send and Down
 
 // GP-452 (GP-431 first did it for shopping lists): every checklist on a phone is full-width rows split by thin lines,
 // without a :has() rule (GP-440); the settings item editor keeps its bordered rows.
-test('phone checklist rows: dividers, not a card per item', () => {
-  const phone = source.match(/\/\* Every checklist \(GP-431, GP-452\)[\s\S]*?\n    \}\n/);
-  assert.ok(phone, 'GP-452 phone row rules found');
-  const css = phone[0];
-  assert.match(css, /\.fmcl-item:not\(\.fmcl-def-item\)\{border:0;border-bottom:1px solid #eaecf0;border-radius:0;background:transparent\}/, 'rows have a divider, not a card');
-  assert.match(css, /\.fmcl-items:not\(\.fmcl-def-items\)\{gap:0/, 'rows touch, the divider separates them');
+test('checklist rows: dividers, not a card per item, on every width (GP-581)', () => {
+  const rows = source.match(/\/\* Every checklist \(GP-431, GP-452; desktop too since GP-581\)[\s\S]*?\n    \/\* Phone \(GP-276\)/);
+  assert.ok(rows, 'GP-452 row rules found, before the phone media queries');
+  const css = rows[0];
+  assert.match(css, /\n    \.fmcl-item:not\(\.fmcl-def-item\)\{border:0;border-bottom:1px solid #eaecf0;border-radius:0;background:transparent\}/, 'rows have a divider, not a card, outside any media query');
+  assert.match(css, /\n    \.fmcl-items:not\(\.fmcl-def-items\)\{gap:0/, 'rows touch, the divider separates them');
   assert.doesNotMatch(css, /\.fmcl-items:has\(/, 'no :has() for the row list');
   assert.doesNotMatch(css, /\.fmcl-shop-item\{[^}]*border/, 'the divider is not shopping-only');
+});
+
+// GP-581: the checklist's head tools (dictate, document, send, More, options, delete) and its add row (input,
+// Task/Rating, plus) share one height, --fmcl-control: 36px on a desktop, 40px on a phone.
+test('checklist head tools and add row are one control height', () => {
+  const css = source.slice(source.indexOf('const css = `'));
+  assert.match(css, /\.fmcl-shell\{--fmcl-control:36px;/, 'desktop control height');
+  assert.match(css, /@media\(max-width:760px\)\{\s*\.fmcl-shell\{--fmcl-control:40px\}/, 'phone control height');
+  for (const selector of ['.fmcl-cl-tools .fmcl-icon-btn', '.fmcl-add .fmcl-btn', '.fmcl-cl-icon']) {
+    const rule = css.match(new RegExp(`${selector.replace(/[.]/g, '\\.')}\\{([^}]*)\\}`));
+    assert.ok(rule, `${selector} rule found`);
+    assert.match(rule[1], /width:var\(--fmcl-control,36px\);height:var\(--fmcl-control,36px\)/, `${selector} is the control size`);
+  }
+  assert.match(css, /\.fmcl-add input\{[^}]*height:var\(--fmcl-control,36px\)/, 'add input is the control height');
+  assert.match(css, /\.fmcl-item-type-toggle\{height:var\(--fmcl-control,36px\)/, 'Task/Rating is the control height');
+  for (const [name, re] of [['voice-update', /(?:\}|\n\s*)\.fmcl-icon-btn\.voice-update\{[^}]*(width|height):/], ['add row', /\.fmcl-add (input|\.fmcl-btn)\{[^}]*(width|height):\d+px/], ['toggle', /\.fmcl-item-type-toggle\{[^}]*height:\d+px/]]) {
+    assert.doesNotMatch(css, re, `no fixed ${name} size outside the control height`);
+  }
 });
 
 // GP-431: a shopping list on a phone is full-width rows split by thin lines, the amount as one plain line under the

@@ -1,5 +1,14 @@
 /* libraries/pricebook/firstmate-pricebook.js
  * Shared pricebook editor, persistence, and pricing helpers.
+ *
+ * Host hooks (mount(container, options) and open(options)):
+ *   options.dock                 An element shown in its own card to the right of the item/settings card (below it on
+ *                                narrow panels). The price book moves the element in; the host keeps ownership.
+ *   options.onActiveItemChange   Called with { id, name, category, view: 'item'|'settings' } (or null) whenever the
+ *                                open item or the settings pane changes.
+ *   api.activeItem()             The same summary for the open item, or null.
+ * The organization switches (prices/costs on lists, SKUs, variants, global catalog) are read from and written to
+ * /pricebook/settings; api.settings() returns them.
  */
 (function(){
   const root = window;
@@ -52,7 +61,7 @@
   let remotePricebookId = '';
   let suppressRemoteSave = false;
   let remoteStorageLayer = 'local';
-  let activeEditorTab = 'summary';
+  let activeEditorTab = 'details';
   const variantUiState = new Map();
   let expandedCategories = {
     misc: false,
@@ -70,6 +79,30 @@
     leak_barriers: ['all'],
     flashing: ['all'],
   };
+  // The right side shows the open item ('item') or the price book settings ('settings').
+  let activeView = 'item';
+  let lastActiveSignature = '';
+  // List toolbar: filters and sort apply inside each category.
+  let listFilters = { manufacturer: '', inUse: false, hasPrice: false };
+  let listSort = 'default';
+  let openListMenu = '';
+  const LIST_WIDTH_KEY = 'fm_pricebook_list_width';
+  const LIST_WIDTH_MIN = 260;
+  const LIST_WIDTH_DEFAULT = 380;
+  // Organization switches for the price book (served by /pricebook/settings). Until the route answers, these defaults
+  // stand, and a change is kept in this browser so the toggles still work.
+  const DEFAULT_PRICEBOOK_SETTINGS = Object.freeze({
+    list_money: Object.freeze({ material_prices: false, material_costs: false, labor_prices: false, labor_costs: false }),
+    skus: false,
+    color_variants: true,
+    price_variants: false,
+    custom_variants: false,
+    global_catalog: false,
+  });
+  let pricebookSettings = normalizePricebookSettings(DEFAULT_PRICEBOOK_SETTINGS);
+  let pricebookSettingsPromise = null;
+  let pricebookSettingsOrg = null;
+  let pricebookSettingsPath = '';
 
   const UNIT_OPTIONS = [
     { value: 'sq', label: (globalThis.PlatformLanguage?.text("pricebook","m_c5bfedc3eb7fc4","Per Square") ?? "Per Square") },
@@ -168,7 +201,7 @@
     .pb-title{display:flex;flex-direction:column;gap:4px}
     .pb-title strong{font-size:16px;color:#101828}
     .pb-title span{font-size:12px;font-weight:800;color:#667085}
-    .pb-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(430px,34%) minmax(0,1fr)}
+    .pb-body{flex:1;min-height:0;display:grid;grid-template-columns:var(--pb-list-w,minmax(360px,30%)) minmax(0,1fr)}
     .pb-side{background:#fff;border-right:1px solid rgba(15,23,42,.08);padding:16px 0 16px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
     .pb-side-tools{display:flex;flex-direction:column;gap:10px;padding-right:16px;flex-shrink:0}
     .pb-search{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-size:13px;font-weight:900;outline:none}
@@ -275,12 +308,133 @@
     @media (max-width: 960px){
       .pb-win{width:100vw;height:100vh;border-radius:0}
       .pb-embed>.pb-win{width:100%;height:auto;min-height:760px;border-radius:0}
+    }
+    .pb-win{container:pbwin/inline-size}
+    @container pbwin (max-width: 960px){
       .pb-body{grid-template-columns:1fr}
+      .pb-resizer{display:none}
       .pb-side{border-right:0;border-bottom:1px solid rgba(15,23,42,.08);max-height:38vh}
       .pb-fields{grid-template-columns:1fr}
       .pb-option-row{grid-template-columns:1fr}
       .pb-value-list{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-value-row[open]{grid-column:1/-1}
       .pb-dimension-active .pb-dimension-head{grid-template-columns:minmax(0,1fr) 110px}.pb-dimension-active .pb-sku-state,.pb-dimension-active .pb-icon-button{grid-row:2}.pb-price-summary{grid-template-columns:1fr}.pb-matrix-header{align-items:stretch;flex-direction:column}.pb-matrix-tools{width:100%}
+    }
+
+    /* 2026-12 simplified price book: list toolbar, resizable list, settings pane, docked side card. */
+    .pb-side{position:relative}
+    .pb-resizing,.pb-resizing *{cursor:col-resize!important;user-select:none!important}
+    .pb-resizer{position:absolute;top:0;right:0;bottom:0;width:9px;z-index:6;cursor:col-resize;touch-action:none;outline:none}
+    .pb-resizer::after{content:'';position:absolute;top:0;bottom:0;right:0;width:3px;background:transparent;transition:background .15s ease}
+    .pb-resizer:hover::after,.pb-resizer:focus-visible::after,.pb-resizer.dragging::after{background:rgba(var(--primary-rgb,217,48,37),.45)}
+    .pb-search{padding:9px 12px;border-radius:11px;font-weight:500}
+    .pb-side-tools{gap:8px}
+    .pb-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .pb-toolbar-group{display:flex;align-items:center;gap:6px}
+    .pb-toolbar-slot{position:relative}
+    .pb-tool{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#475467;font-size:11.5px;font-weight:600;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+    .pb-tool i{font-size:11px;color:#98a2b3}
+    .pb-tool:hover{background:#f9fafb;color:#101828}
+    .pb-tool.active{border-color:rgba(var(--primary-rgb,217,48,37),.3);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}
+    .pb-tool.active i{color:var(--primary,#d93025)}
+    .pb-tool-icon{width:28px;padding:0;justify-content:center}
+    .pb-tool-badge{min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--primary,#d93025);color:#fff;font-size:9.5px;font-weight:700;display:inline-grid;place-items:center}
+    .pb-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:220px;display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 12px 32px rgba(15,23,42,.14)}
+    .pb-menu-field{display:flex;flex-direction:column;gap:4px;padding:2px 4px 4px;font-size:10.5px;font-weight:600;color:#667085}
+    .pb-menu-field select{height:30px;padding:0 8px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;font-size:12px;font-weight:500;color:#101828}
+    .pb-menu-check{display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:12px;font-weight:500;color:#344054;cursor:pointer}
+    .pb-menu-check input{accent-color:var(--primary,#d93025)}
+    .pb-menu-clear{align-self:flex-start;margin-top:2px;padding:4px;border:0;background:transparent;color:var(--primary,#d93025);font-size:11.5px;font-weight:600;cursor:pointer}
+    .pb-menu-clear:disabled{color:#d0d5dd;cursor:default}
+    .pb-menu-option{display:flex;align-items:center;gap:8px;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:#344054;font-size:12px;font-weight:500;text-align:left;cursor:pointer}
+    .pb-menu-option i{width:12px;font-size:10px;color:transparent}
+    .pb-menu-option:hover{background:#f2f4f7}
+    .pb-menu-option.active{color:#101828;font-weight:600}
+    .pb-menu-option.active i{color:var(--primary,#d93025)}
+    .pb-filter-row{gap:4px;flex-wrap:wrap}
+    .pb-filter-pill{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 7px;border:1px solid transparent;border-radius:999px;background:#f2f4f7;color:#475467;font-size:10px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
+    .pb-filter-pill:hover{background:#e9ecf1;color:#101828}
+    .pb-filter-pill.active{border-color:rgba(var(--primary-rgb,217,48,37),.3);background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary,#d93025)}
+    .pb-filter-pill b{color:#f59e0b;font-weight:700}
+    .pb-cat-head strong{font-size:11px;font-weight:700;letter-spacing:.05em}
+    .pb-item{padding:7px 10px 7px 10px}
+    .pb-item strong{font-size:12.5px;font-weight:600}
+    .pb-item span{font-size:11px;font-weight:500;color:#667085}
+    .pb-item-price{font-size:11.5px;font-weight:600;color:#101828}
+    .pb-stage{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px;container:pbstage/inline-size}
+    .pb-stage.has-dock{grid-template-columns:minmax(0,1fr) clamp(300px,36%,440px)}
+    .pb-main-card{min-width:0;min-height:0;height:100%}
+    .pb-main-card>.pb-card{height:auto}
+    .pb-dock{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:14px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:20px;box-sizing:border-box}
+    .pb-dock[hidden]{display:none}
+    @container pbstage (max-width: 820px){
+      .pb-stage.has-dock{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(300px,42%)}
+    }
+    .pb-main-card{container:pbcard/inline-size}
+    .pb-editor-header{min-height:46px}
+    .pb-item-tabs{gap:16px;overflow-x:auto;scrollbar-width:none}
+    .pb-item-tab{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12.5px;font-weight:600}
+    .pb-item-tab i{font-size:11px;color:#98a2b3}
+    .pb-item-tab.active i{color:var(--primary,#d93025)}
+    .pb-tab-count{min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:10px;font-weight:600;display:inline-grid;place-items:center}
+    .pb-details{display:flex;flex-direction:column;gap:6px}
+    .pb-section{display:flex;flex-direction:column;gap:12px;padding:4px 2px 16px}
+    .pb-section+.pb-section{padding-top:16px;border-top:1px solid #eaecf0}
+    .pb-section-head{display:flex;align-items:flex-start;gap:10px}
+    .pb-section-head>i{width:26px;height:26px;flex:0 0 auto;display:grid;place-items:center;border-radius:8px;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary,#d93025);font-size:11.5px}
+    .pb-section-head h3{margin:4px 0 0;font-size:13px;font-weight:650;letter-spacing:0;text-transform:none;color:#101828}
+    .pb-section-head p{margin:3px 0 0;font-size:11.5px;font-weight:500;color:#667085;line-height:1.45}
+    .pb-row{display:grid;gap:10px}
+    .pb-row-identity{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
+    .pb-row-money{grid-template-columns:repeat(var(--pb-cols,3),minmax(0,1fr))}
+    .pb-row-text{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pb-row-money-4{grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.25fr) minmax(0,1.15fr)}
+    .pb-global-block{display:flex;flex-direction:column;gap:12px}
+    .pb-field{gap:4px;min-width:0}
+    .pb-field label{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;letter-spacing:.03em;color:#667085}
+    .pb-field label>i{font-size:10px;color:#98a2b3}
+    .pb-field input,.pb-field textarea,.pb-field select{font-weight:500;color:#101828;border-color:#d8dde5;border-radius:9px;min-height:34px}
+    .pb-field textarea{min-height:72px}
+    .pb-select-with-add{grid-template-columns:minmax(0,1fr) 34px;gap:6px}
+    .pb-select-add{width:34px;border-color:#d8dde5;border-radius:9px;font-size:11px}
+    .pb-affix{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;border:1px solid #d8dde5;border-radius:9px;background:#fff;overflow:hidden}
+    .pb-affix:focus-within{border-color:rgba(var(--primary-rgb,217,48,37),.55);box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.12)}
+    .pb-affix>span{padding:0 0 0 10px;color:#98a2b3;font-size:12px;font-weight:600}
+    .pb-field .pb-affix input{border:0;box-shadow:none;padding-left:4px}
+    .pb-summary-footer{padding-top:8px}
+    .pb-delete{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:9px;font-size:11.5px;font-weight:600}
+    .pb-global-details{border-top:0;padding-top:0}
+    .pb-pane-header{align-items:center}
+    .pb-pane-title{display:flex;align-items:center;gap:10px}
+    .pb-pane-title strong{font-size:13.5px;font-weight:650;color:#101828}
+    .pb-pane-mark{width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;border-radius:9px;background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary,#d93025);font-size:12px}
+    .pb-switch-list{display:flex;flex-direction:column;border:1px solid #eaecf0;border-radius:12px;overflow:hidden}
+    .pb-switch-row{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 14px;background:#fff;cursor:pointer}
+    .pb-switch-row+.pb-switch-row{border-top:1px solid #eaecf0}
+    .pb-switch-row:hover{background:#fcfcfd}
+    .pb-switch-row input{position:absolute;opacity:0;pointer-events:none}
+    .pb-switch-row input:checked+.pb-waste-pill{background:var(--primary,#d93025)}
+    .pb-switch-row input:checked+.pb-waste-pill::after{transform:translateX(16px)}
+    .pb-switch-row input:focus-visible+.pb-waste-pill{box-shadow:0 0 0 4px rgba(var(--primary-rgb,217,48,37),.18)}
+    .pb-switch-icon{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:#f2f4f7;color:#667085;font-size:11.5px}
+    .pb-switch-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+    .pb-switch-copy strong{font-size:12.5px;font-weight:600;color:#101828}
+    .pb-switch-copy small{font-size:11.5px;font-weight:500;color:#667085;line-height:1.4}
+    .pb-tab-intro{margin:0;font-size:12px;font-weight:500;color:#667085;line-height:1.45}
+    .pb-dimension-simple{padding-top:0!important;border-top:0!important}
+    .pb-dimension-simple-head{display:flex;justify-content:flex-end}
+    .pb-empty-state{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 16px;text-align:center}
+    .pb-empty-state strong{font-size:13.5px;font-weight:650;color:#101828}
+    .pb-empty-state p{max-width:340px;margin:0 0 6px;font-size:12px;font-weight:500;color:#667085;line-height:1.45}
+    @container pbcard (max-width: 540px){
+      .pb-row-identity{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .pb-row-identity>.pb-field:first-child{grid-column:1/-1}
+      .pb-row-money,.pb-row-money-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .pb-row-text{grid-template-columns:1fr}
+      .pb-value-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @container pbcard (max-width: 420px){
+      .pb-row-identity,.pb-row-money,.pb-row-money-4{grid-template-columns:1fr}
+      .pb-value-list{grid-template-columns:1fr}
     }
   `;
 
@@ -355,6 +509,121 @@
 
   function titleFromKey(value){
     return cleanText(value).replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+  }
+
+  // Every stored value shown on screen passes through here: a known id gets its label, and a key-like value
+  // ("shingle_roofs", "owens_corning") becomes words. Text someone typed ("Ridge Cap") is shown as written.
+  function displayLabel(value){
+    const text = cleanText(value);
+    if (!text) return '';
+    const known = [...CATEGORY_OPTIONS, ...BRAND_OPTIONS, ...UNIT_OPTIONS].find((option) => option.value === text);
+    if (known) return known.label;
+    if (/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/.test(text) && /[_-]|^[a-z]/.test(text)) return titleFromKey(text.replace(/-/g, '_'));
+    return text;
+  }
+
+  function normalizePricebookSettings(value){
+    const raw = value && typeof value === 'object' ? value : {};
+    const money = raw.list_money && typeof raw.list_money === 'object' ? raw.list_money : {};
+    const flag = (source, key, fallback) => (typeof source[key] === 'boolean' ? source[key] : fallback);
+    const defaults = DEFAULT_PRICEBOOK_SETTINGS;
+    return {
+      list_money: {
+        material_prices: flag(money, 'material_prices', defaults.list_money.material_prices),
+        material_costs: flag(money, 'material_costs', defaults.list_money.material_costs),
+        labor_prices: flag(money, 'labor_prices', defaults.list_money.labor_prices),
+        labor_costs: flag(money, 'labor_costs', defaults.list_money.labor_costs),
+      },
+      skus: flag(raw, 'skus', defaults.skus),
+      color_variants: flag(raw, 'color_variants', defaults.color_variants),
+      price_variants: flag(raw, 'price_variants', defaults.price_variants),
+      custom_variants: flag(raw, 'custom_variants', defaults.custom_variants),
+      global_catalog: flag(raw, 'global_catalog', defaults.global_catalog),
+    };
+  }
+
+  function showsPrices(){ return pricebookSettings.list_money.material_prices || pricebookSettings.list_money.labor_prices; }
+  function showsCosts(){ return pricebookSettings.list_money.material_costs || pricebookSettings.list_money.labor_costs; }
+
+  function pricebookSettingsCacheKey(){ return `fm_pricebook_settings:${currentOrganizationId() || 'default'}`; }
+
+  // The settings route: through the platform client first (/v1/platform/pricebook/settings), then /v1/pricebook/settings.
+  async function pricebookSettingsRequest(options = {}){
+    const attempts = [];
+    if (root.PlatformAPI?.request) attempts.push({ id: 'platform', run: () => root.PlatformAPI.request('/pricebook/settings', options) });
+    attempts.push({ id: 'v1', run: async () => {
+      const res = await fetch('/v1/pricebook/settings', {
+        method: options.method || 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.ok === false) {
+        const error = new Error(cleanText(data?.message || data?.error) || `Price book settings request failed (${res.status})`);
+        error.status = res.status;
+        throw error;
+      }
+      return data;
+    } });
+    const ordered = pricebookSettingsPath ? [...attempts.filter((entry) => entry.id === pricebookSettingsPath), ...attempts.filter((entry) => entry.id !== pricebookSettingsPath)] : attempts;
+    let lastError = null;
+    for (const attempt of ordered) {
+      try {
+        const data = await attempt.run();
+        pricebookSettingsPath = attempt.id;
+        return data;
+      } catch (error) {
+        lastError = error;
+        if (Number(error?.status || 0) !== 404) throw error;
+      }
+    }
+    throw lastError || new Error('Price book settings are unavailable.');
+  }
+
+  function loadPricebookSettings(force = false){
+    const orgId = currentOrganizationId() || 'default';
+    if (!force && pricebookSettingsPromise && pricebookSettingsOrg === orgId) return pricebookSettingsPromise;
+    pricebookSettingsOrg = orgId;
+    try {
+      const cached = root.localStorage?.getItem?.(pricebookSettingsCacheKey());
+      if (cached) pricebookSettings = normalizePricebookSettings(JSON.parse(cached));
+    } catch (error) {}
+    pricebookSettingsPromise = pricebookSettingsRequest()
+      .then((data) => {
+        pricebookSettings = normalizePricebookSettings(data?.settings || data);
+        try { root.localStorage?.removeItem?.(pricebookSettingsCacheKey()); } catch (error) {}
+        return pricebookSettings;
+      })
+      .catch((error) => {
+        if (Number(error?.status || 0) !== 404) console.warn('Unable to load price book settings; using defaults.', error);
+        return pricebookSettings;
+      });
+    return pricebookSettingsPromise;
+  }
+
+  async function savePricebookSettings(patch){
+    const next = normalizePricebookSettings({
+      ...pricebookSettings,
+      ...patch,
+      list_money: { ...pricebookSettings.list_money, ...objectValue(patch?.list_money) },
+    });
+    pricebookSettings = next;
+    render();
+    try {
+      const data = await pricebookSettingsRequest({ method: 'PUT', body: patch });
+      if (data?.settings || data?.list_money) pricebookSettings = normalizePricebookSettings(data.settings || data);
+      try { root.localStorage?.removeItem?.(pricebookSettingsCacheKey()); } catch (error) {}
+    } catch (error) {
+      try { root.localStorage?.setItem?.(pricebookSettingsCacheKey(), JSON.stringify(next)); } catch (storeError) {}
+      root.Portal?.ui?.showToast?.(
+        (globalThis.PlatformLanguage?.text("pricebook","pb_settings_save_failed_title","Setting not saved") ?? "Setting not saved"),
+        (globalThis.PlatformLanguage?.text("pricebook","pb_settings_save_failed_body","It applies in this browser until the price book settings can be saved.") ?? "It applies in this browser until the price book settings can be saved."),
+        false
+      );
+    }
+    render();
   }
 
   const OPTION_PRESETS = {
@@ -915,6 +1184,8 @@
       selection_groups: Array.isArray(item.selection_groups || item.selectionGroups) ? clone(item.selection_groups || item.selectionGroups) : [],
       components: Array.isArray(item.components) ? clone(item.components) : [],
       };
+    const updatedAt = cleanText(item.updated_at ?? item.updatedAt);
+    if (updatedAt) normalized.updated_at = updatedAt;
     if (normalized.id === 'tearoff') normalized.category = 'disposal';
     Object.assign(normalized, normalizeVariationMetadata(item || {}, normalized));
     if (normalized.itemTypeId === 'underlayment') normalized.category = 'underlayments';
@@ -1254,7 +1525,7 @@
   }
 
   function displayUnit(unit){
-    return UNIT_OPTIONS.find((option) => option.value === unit)?.label || unit;
+    return UNIT_OPTIONS.find((option) => option.value === unit)?.label || displayLabel(unit);
   }
 
   function getCategoryFilterOptions(category){
@@ -1294,16 +1565,19 @@
     return true;
   }
 
+  // The line under an item's name. The category is left out (the item sits under its category heading), and every
+  // value goes through displayLabel so no stored key reaches the screen.
   function formatSidebarMeta(item){
-    const parts = [item.type || item.itemTypeName || displayUnit(item.unit)];
-    if (item.variantName && item.variantName !== item.name) parts.push(item.variantName);
-    else parts.push(displayUnit(item.unit));
-    if (item.variantGroupName && !parts.includes(item.variantGroupName)) parts.push(item.variantGroupName);
-    if (item.category === 'shingle_roofs' || item.category === 'leak_barriers') parts.push(getBrandLabel(item.manufacturer || 'generic'));
+    const parts = [];
+    const name = cleanText(item.name);
+    const variant = displayLabel(item.variantName);
+    if (variant && variant !== name) parts.push(variant);
+    if (item.manufacturer && item.manufacturer !== 'generic') parts.push(displayLabel(item.manufacturer));
     if (item.category === 'flashing' && item.segment && item.segment !== 'all') parts.push(getFlashingLabel(item.segment));
-    if (item.isDefaultVariant) parts.push('Default');
-    parts.push(item.globalLinkMode === 'live' ? 'Tracks market' : item.globalLinkMode === 'snapshot' ? 'Market snapshot' : 'Company item');
-    return parts.join(' · ');
+    parts.push(displayUnit(item.unit));
+    if (item.isDefaultVariant) parts.push((globalThis.PlatformLanguage?.text("pricebook","pb_meta_default","Default") ?? "Default"));
+    if (pricebookSettings.global_catalog && item.globalLinkMode === 'live') parts.push((globalThis.PlatformLanguage?.text("pricebook","pb_meta_tracks_market","Tracks market") ?? "Tracks market"));
+    return [...new Set(parts.filter(Boolean))].join(' · ');
   }
 
   function getFilterChipLabel(option){
@@ -1334,12 +1608,48 @@
         // A host can show part of the price book (the price book setup shows the items it wrote).
         if (typeof activeOptions?.itemFilter === 'function' && !activeOptions.itemFilter(item)) return false;
         if (!itemMatchesCategoryFilter(item, category.value)) return false;
+        if (!itemMatchesListFilters(item)) return false;
         if (!needle) return true;
         const hay = `${item.name} ${item.type || ''} ${item.itemTypeName || ''} ${item.variantName || ''} ${item.variantGroupName || ''} ${item.externalDescription || item.description} ${item.internalDescription || ''} ${item.unit} ${item.category} ${item.manufacturer || ''} ${item.segment || ''} ${formulaToHumanText(item.formulaConfig)}`.toLowerCase();
         return hay.includes(needle);
       });
-      return { ...category, items };
-    }).filter((category) => category.items.length || (!needle && typeof activeOptions?.itemFilter !== 'function'));
+      return { ...category, items: sortListItems(items) };
+    }).filter((category) => category.items.length || (!needle && !listFiltersActive() && typeof activeOptions?.itemFilter !== 'function'));
+  }
+
+  function listFiltersActive(){
+    return !!(listFilters.manufacturer || listFilters.inUse || listFilters.hasPrice);
+  }
+
+  function itemMatchesListFilters(item){
+    if (listFilters.manufacturer && (item.manufacturer || 'generic') !== listFilters.manufacturer) return false;
+    if (listFilters.inUse && !activeUsedItemIds().has(item.id)) return false;
+    if (listFilters.hasPrice && !(Number(item.unitPrice || 0) > 0)) return false;
+    return true;
+  }
+
+  function sortListItems(items){
+    if (listSort === 'default') return items;
+    const sorted = [...items];
+    const byName = (a, b) => cleanText(a.name).localeCompare(cleanText(b.name));
+    if (listSort === 'name') sorted.sort(byName);
+    else if (listSort === 'price_desc') sorted.sort((a, b) => Number(b.unitPrice || 0) - Number(a.unitPrice || 0) || byName(a, b));
+    else if (listSort === 'price_asc') sorted.sort((a, b) => Number(a.unitPrice || 0) - Number(b.unitPrice || 0) || byName(a, b));
+    else if (listSort === 'recent') sorted.sort((a, b) => cleanText(b.updated_at).localeCompare(cleanText(a.updated_at)) || byName(a, b));
+    return sorted;
+  }
+
+  function listSortOptions(){
+    const options = [
+      { value: 'default', label: (globalThis.PlatformLanguage?.text("pricebook","pb_sort_default","Price book order") ?? "Price book order") },
+      { value: 'name', label: (globalThis.PlatformLanguage?.text("pricebook","pb_sort_name","Name A–Z") ?? "Name A–Z") },
+    ];
+    if (showsPrices()) {
+      options.push({ value: 'price_desc', label: (globalThis.PlatformLanguage?.text("pricebook","pb_sort_price_desc","Price, high to low") ?? "Price, high to low") });
+      options.push({ value: 'price_asc', label: (globalThis.PlatformLanguage?.text("pricebook","pb_sort_price_asc","Price, low to high") ?? "Price, low to high") });
+    }
+    options.push({ value: 'recent', label: (globalThis.PlatformLanguage?.text("pricebook","pb_sort_recent","Recently changed") ?? "Recently changed") });
+    return options;
   }
 
   function lineItemFromPricebook(itemId, measurements, overrides = {}){
@@ -1549,13 +1859,13 @@
   }
 
   function patchItem(itemId, patch){
-    state.items = state.items.map((item) => item.id === itemId ? normalizeItem({ ...item, ...patch }, 0) : item);
+    state.items = state.items.map((item) => item.id === itemId ? normalizeItem({ ...item, ...patch, updated_at:new Date().toISOString() }, 0) : item);
     notify();
     render();
   }
 
   function patchItemDeferred(itemId, patch, delay = 160){
-    state.items = state.items.map((item) => item.id === itemId ? normalizeItem({ ...item, ...patch }, 0) : item);
+    state.items = state.items.map((item) => item.id === itemId ? normalizeItem({ ...item, ...patch, updated_at:new Date().toISOString() }, 0) : item);
     notify();
     window.setTimeout(() => {
       if (activeItemId === itemId) render();
@@ -1581,10 +1891,15 @@
           <div class="pb-side">
             <div class="pb-side-tools">
               <input id="pbSearch" class="pb-search" placeholder="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_52f12bcee9c7f8","Search pricebook items...") ?? "Search pricebook items...")}">
+              <div class="pb-toolbar" id="pbToolbar"></div>
             </div>
             <div class="pb-list" id="pbList"></div>
+            <div class="pb-resizer" id="pbResizer" role="separator" aria-orientation="vertical" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","pb_resize_list","Resize the item list") ?? "Resize the item list")}" tabindex="0"></div>
           </div>
-          <div class="pb-main" id="pbMain"></div>
+          <div class="pb-main pb-stage" id="pbStage">
+            <div class="pb-main-card" id="pbMain"></div>
+            <aside class="pb-dock" id="pbDock" hidden></aside>
+          </div>
         </div>
       </div>
     `;
@@ -1592,6 +1907,139 @@
 
   function bindShell(rootEl){
     rootEl.querySelector('#pbSearch')?.addEventListener('input', render);
+    bindListResizer(rootEl);
+    if (!rootEl.__pbMenuCloser) {
+      rootEl.__pbMenuCloser = (event) => {
+        if (!openListMenu || event.target.closest?.('.pb-toolbar')) return;
+        openListMenu = '';
+        renderToolbar(rootEl);
+      };
+      rootEl.addEventListener('mousedown', rootEl.__pbMenuCloser);
+    }
+  }
+
+  // The list width is a per-person UI preference, kept in this browser.
+  function storedListWidth(){
+    try {
+      const value = Number(root.localStorage?.getItem?.(LIST_WIDTH_KEY));
+      return Number.isFinite(value) && value >= LIST_WIDTH_MIN ? value : 0;
+    } catch (error) { return 0; }
+  }
+
+  function applyListWidth(rootEl, width){
+    const body = rootEl?.querySelector?.('.pb-body');
+    if (!body) return 0;
+    if (!width) { body.style.removeProperty('--pb-list-w'); return 0; }
+    const max = Math.max(LIST_WIDTH_MIN, Math.round(body.getBoundingClientRect().width * 0.6));
+    const next = Math.round(Math.min(max, Math.max(LIST_WIDTH_MIN, width)));
+    body.style.setProperty('--pb-list-w', `${next}px`);
+    return next;
+  }
+
+  function bindListResizer(rootEl){
+    const handle = rootEl.querySelector('#pbResizer');
+    const side = rootEl.querySelector('.pb-side');
+    if (!handle || !side) return;
+    applyListWidth(rootEl, storedListWidth());
+    let start = null;
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      start = { pointerId: event.pointerId, x: event.clientX, width: side.getBoundingClientRect().width };
+      try { handle.setPointerCapture(event.pointerId); } catch (error) {}
+      handle.classList.add('dragging');
+      rootEl.classList.add('pb-resizing');
+    });
+    handle.addEventListener('pointermove', (event) => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      applyListWidth(rootEl, start.width + (event.clientX - start.x));
+    });
+    const end = (event) => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      start = null;
+      handle.classList.remove('dragging');
+      rootEl.classList.remove('pb-resizing');
+      try { root.localStorage?.setItem?.(LIST_WIDTH_KEY, String(Math.round(side.getBoundingClientRect().width))); } catch (error) {}
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('dblclick', () => {
+      applyListWidth(rootEl, 0);
+      try { root.localStorage?.removeItem?.(LIST_WIDTH_KEY); } catch (error) {}
+    });
+    handle.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const width = applyListWidth(rootEl, side.getBoundingClientRect().width + (event.key === 'ArrowLeft' ? -24 : 24));
+      try { root.localStorage?.setItem?.(LIST_WIDTH_KEY, String(width)); } catch (error) {}
+    });
+  }
+
+  function listManufacturers(){
+    const values = new Set(state.items.map((item) => cleanText(item.manufacturer) || 'generic'));
+    return [...values].sort((a, b) => displayLabel(a).localeCompare(displayLabel(b)));
+  }
+
+  function renderToolbar(rootEl){
+    const toolbar = rootEl?.querySelector?.('#pbToolbar');
+    if (!toolbar) return;
+    if (!showsPrices()) {
+      if (listSort.startsWith('price')) listSort = 'default';
+      listFilters.hasPrice = false;
+    }
+    const hasUsed = activeUsedItemIds().size > 0;
+    if (!hasUsed) listFilters.inUse = false;
+    const filterCount = [listFilters.manufacturer, listFilters.inUse, listFilters.hasPrice].filter(Boolean).length;
+    const sortOptions = listSortOptions();
+    const T = (key, fallback) => (globalThis.PlatformLanguage?.htmlText("pricebook", key, fallback) ?? fallback);
+    const filterMenu = openListMenu === 'filter' ? `
+      <div class="pb-menu" role="dialog" aria-label="${T('pb_filter_menu','Filter items')}">
+        <label class="pb-menu-field"><span>${T('pb_filter_manufacturer','Manufacturer')}</span>
+          <select data-pb-list-filter="manufacturer"><option value="">${T('pb_filter_any_manufacturer','Any manufacturer')}</option>${listManufacturers().map((value) => `<option value="${escapeHtml(value)}"${listFilters.manufacturer === value ? ' selected' : ''}>${escapeHtml(displayLabel(value))}</option>`).join('')}</select>
+        </label>
+        ${hasUsed ? `<label class="pb-menu-check"><input type="checkbox" data-pb-list-filter="inUse"${listFilters.inUse ? ' checked' : ''}><span>${T('pb_filter_in_use','In use on this project')}</span></label>` : ''}
+        ${showsPrices() ? `<label class="pb-menu-check"><input type="checkbox" data-pb-list-filter="hasPrice"${listFilters.hasPrice ? ' checked' : ''}><span>${T('pb_filter_has_price','Has a price')}</span></label>` : ''}
+        <button type="button" class="pb-menu-clear" data-pb-list-filter-clear${filterCount ? '' : ' disabled'}>${T('pb_filter_clear','Clear filters')}</button>
+      </div>` : '';
+    const sortMenu = openListMenu === 'sort' ? `
+      <div class="pb-menu" role="listbox" aria-label="${T('pb_sort_menu','Sort items')}">
+        ${sortOptions.map((option) => `<button type="button" class="pb-menu-option${listSort === option.value ? ' active' : ''}" role="option" aria-selected="${listSort === option.value}" data-pb-list-sort="${option.value}"><i class="fas fa-check"></i><span>${escapeHtml(option.label)}</span></button>`).join('')}
+      </div>` : '';
+    toolbar.innerHTML = `
+      <div class="pb-toolbar-group">
+        <div class="pb-toolbar-slot">
+          <button type="button" class="pb-tool${openListMenu === 'filter' || filterCount ? ' active' : ''}" data-pb-list-menu="filter" aria-expanded="${openListMenu === 'filter'}"><i class="fas fa-filter"></i><span>${T('pb_toolbar_filter','Filter')}</span>${filterCount ? `<b class="pb-tool-badge">${filterCount}</b>` : ''}</button>
+          ${filterMenu}
+        </div>
+        <div class="pb-toolbar-slot">
+          <button type="button" class="pb-tool${openListMenu === 'sort' || listSort !== 'default' ? ' active' : ''}" data-pb-list-menu="sort" aria-expanded="${openListMenu === 'sort'}"><i class="fas fa-arrow-down-wide-short"></i><span>${T('pb_toolbar_sort','Sort')}</span></button>
+          ${sortMenu}
+        </div>
+      </div>
+      <button type="button" class="pb-tool pb-tool-icon${activeView === 'settings' ? ' active' : ''}" data-pb-open-settings title="${T('pb_settings_title','Price book settings')}" aria-label="${T('pb_settings_title','Price book settings')}" aria-pressed="${activeView === 'settings'}"><i class="fas fa-gear"></i></button>`;
+    toolbar.querySelectorAll('[data-pb-list-menu]').forEach((button) => button.addEventListener('click', () => {
+      openListMenu = openListMenu === button.dataset.pbListMenu ? '' : button.dataset.pbListMenu;
+      renderToolbar(rootEl);
+    }));
+    toolbar.querySelectorAll('[data-pb-list-filter]').forEach((control) => control.addEventListener('change', () => {
+      const key = control.dataset.pbListFilter;
+      listFilters = { ...listFilters, [key]: control.type === 'checkbox' ? control.checked : control.value };
+      render();
+    }));
+    toolbar.querySelector('[data-pb-list-filter-clear]')?.addEventListener('click', () => {
+      listFilters = { manufacturer: '', inUse: false, hasPrice: false };
+      render();
+    });
+    toolbar.querySelectorAll('[data-pb-list-sort]').forEach((button) => button.addEventListener('click', () => {
+      listSort = button.dataset.pbListSort;
+      openListMenu = '';
+      render();
+    }));
+    toolbar.querySelector('[data-pb-open-settings]')?.addEventListener('click', () => {
+      openListMenu = '';
+      activeView = activeView === 'settings' ? 'item' : 'settings';
+      render();
+    });
   }
 
   function updateShellTitle(rootEl, options = {}){
@@ -1679,7 +2127,7 @@
   }
 
   function patchItemInput(itemId, patch){
-    state.items = state.items.map((item) => item.id === itemId ? normalizeItem({ ...item, ...patch }, 0) : item);
+    state.items = state.items.map((item) => item.id === itemId ? normalizeItem({ ...item, ...patch, updated_at:new Date().toISOString() }, 0) : item);
     notify();
   }
 
@@ -1859,21 +2307,26 @@
     });
   }
 
-  function renderDimensionEditor(item, dimension, dimensionIndex){
+  function renderDimensionEditor(item, dimension, dimensionIndex, options = {}){
     const isPolicy = dimension.kind === 'pricing_policy';
     const ui = variantUiFor(item);
+    const simple = options.simple === true;
+    const showAdjustment = !simple || showsPrices() || showsCosts();
+    const skuToggle = pricebookSettings.skus && !isPolicy
+      ? `<button type="button" class="pb-sku-state${dimension.affects_sku ? ' active' : ''}" data-pb-toggle-dimension-sku="${dimensionIndex}"><i class="fas fa-barcode"></i> ${dimension.affects_sku ? (globalThis.PlatformLanguage?.htmlText("pricebook","pb_sku_each_value","Own SKU for each") ?? "Own SKU for each") : (globalThis.PlatformLanguage?.htmlText("pricebook","pb_sku_shared","Shared SKU") ?? "Shared SKU")}</button>`
+      : '';
     return `
-      <section class="pb-dimension pb-dimension-active" data-pb-dimension="${String(dimensionIndex)}">
-        <div class="pb-dimension-head">
+      <section class="pb-dimension pb-dimension-active${simple ? ' pb-dimension-simple' : ''}" data-pb-dimension="${String(dimensionIndex)}">
+        ${simple ? (skuToggle ? `<div class="pb-dimension-simple-head">${skuToggle}</div>` : '') : `<div class="pb-dimension-head">
           <input data-pb-dimension-field="label" value="${String(escapeHtml(dimension.label))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_e7306d07587c06","Dimension label") ?? "Dimension label")}">
           <select data-pb-dimension-field="kind" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_d277c5a2d4b2a2","Dimension type") ?? "Dimension type")}">
-            ${String([['option','Option'],['color','Color'],['pricing_policy','Price behavior']].map(([value,label]) => `<option value="${value}"${dimension.kind === value ? ' selected' : ''}>${label}</option>`).join(''))}
+            ${String([['option',(globalThis.PlatformLanguage?.htmlText("pricebook","pb_kind_option","Option") ?? "Option")],['color',(globalThis.PlatformLanguage?.htmlText("pricebook","m_db7002926d9977","Color") ?? "Color")],['pricing_policy',(globalThis.PlatformLanguage?.htmlText("pricebook","m_e73e7dc1b3fb1a","Price behavior") ?? "Price behavior")]].map(([value,label]) => `<option value="${value}"${dimension.kind === value ? ' selected' : ''}>${label}</option>`).join(''))}
           </select>
-          ${String(isPolicy
+          ${String(pricebookSettings.skus ? (isPolicy
             ? `<span class="pb-sku-state locked"><i class="fas fa-link"></i>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_649af0b3e6a287"," Shared SKU") ?? " Shared SKU")}</span>`
-            : `<button type="button" class="pb-sku-state${dimension.affects_sku ? ' active' : ''}" data-pb-toggle-dimension-sku="${dimensionIndex}"><i class="fas fa-barcode"></i> ${dimension.affects_sku ? 'Creates SKUs' : 'Shared SKU'}</button>`)}
-          <button type="button" class="pb-icon-button danger" data-pb-remove-dimension="${String(dimensionIndex)}"${String(isPolicy ? ' disabled title="Price behavior is required"' : '')} aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_8f0a107fb3a10b","Delete dimension") ?? "Delete dimension")}"><i class="fas fa-trash"></i></button>
-        </div>
+            : skuToggle) : '<span></span>')}
+          <button type="button" class="pb-icon-button danger" data-pb-remove-dimension="${String(dimensionIndex)}"${String(isPolicy ? ` disabled title="${(globalThis.PlatformLanguage?.htmlText("pricebook","pb_policy_required","Price behavior is required") ?? "Price behavior is required")}"` : '')} aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_8f0a107fb3a10b","Delete dimension") ?? "Delete dimension")}"><i class="fas fa-trash"></i></button>
+        </div>`}
         <div class="pb-value-list">
           ${String(dimension.values.map((value, valueIndex) => {
             const valueKey = `${dimension.id}:${value.id}`;
@@ -1890,15 +2343,15 @@
                   <div class="pb-field pb-value-amount"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_fc695e7338eb0c","Valid for") ?? "Valid for")}</label><div class="pb-input-suffix"><input data-pb-value-field="policy_days" type="number" min="0" value="${Number(value.pricing_update_rule?.expires_after?.amount || 0) || ''}" placeholder="—" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_1ae2e36c490aad","Expiration days") ?? "Expiration days")}"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_d1521758bf5fc0","days") ?? "days")}</span></div></div>` : `
                   ${dimension.kind === 'color' ? `<div class="pb-field pb-value-color"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_db7002926d9977","Color") ?? "Color")}</label><label class="pb-color-picker" style="--swatch:${escapeHtml(value.hex || '#64748b')}" title="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_d453ffba808085","Choose color") ?? "Choose color")}"><input type="color" data-pb-value-field="hex" value="${escapeHtml(value.hex || '#64748b')}" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_db7002926d9977","Color") ?? "Color")}"></label></div>` : '<span></span>'}
                   <div class="pb-field pb-value-image"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_54eb8e1b237591","Image") ?? "Image")}</label>${renderImageUpload(value.image, value.image_crop, 'data-pb-image-scope="value"')}</div>
-                  <div class="pb-field pb-value-operation"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2b4c8581905cea","Price adjustment") ?? "Price adjustment")}</label><select data-pb-value-field="operation" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a5c134422e313c","Price operation") ?? "Price operation")}">${[['none','Use base price'],['add','Add amount'],['multiply','Multiply'],['divide','Divide'],['formula','Formula']].map(([operation,label]) => `<option value="${operation}"${value.adjustment?.operation === operation ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
-                  <div class="pb-field pb-value-amount"><label>${value.adjustment?.operation === 'formula' ? 'Formula' : 'Amount'}</label><input data-pb-value-field="adjustment_value" type="${value.adjustment?.operation === 'formula' ? 'text' : 'number'}" ${value.adjustment?.operation === 'formula' ? `value="${escapeHtml(value.adjustment?.formula || '')}" placeholder="base * 1.2"` : `step="0.01" value="${Number(value.adjustment?.value || 0)}"`} aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_121e5e9145c2a4","Adjustment") ?? "Adjustment")}"></div>`}
+                  ${showAdjustment ? `<div class="pb-field pb-value-operation"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2b4c8581905cea","Price adjustment") ?? "Price adjustment")}</label><select data-pb-value-field="operation" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a5c134422e313c","Price operation") ?? "Price operation")}">${[['none','Use base price'],['add','Add amount'],['multiply','Multiply'],['divide','Divide'],['formula','Formula']].map(([operation,label]) => `<option value="${operation}"${value.adjustment?.operation === operation ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+                  <div class="pb-field pb-value-amount"><label>${value.adjustment?.operation === 'formula' ? 'Formula' : 'Amount'}</label><input data-pb-value-field="adjustment_value" type="${value.adjustment?.operation === 'formula' ? 'text' : 'number'}" ${value.adjustment?.operation === 'formula' ? `value="${escapeHtml(value.adjustment?.formula || '')}" placeholder="base * 1.2"` : `step="0.01" value="${Number(value.adjustment?.value || 0)}"`} aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_121e5e9145c2a4","Adjustment") ?? "Adjustment")}"></div>` : ''}`}
                 <button type="button" class="pb-text-danger pb-value-remove" data-pb-remove-value="${valueIndex}"${dimension.values.length <= 1 ? ' disabled' : ''} title="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f643f568915438","Remove") ?? "Remove")}" aria-label="${((v11) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v11}`,{v11}) ?? `Remove ${v11}`)(escapeHtml(value.label))}"><i class="fas fa-trash"></i></button>
               </div>
             </details>`;
           }).join(''))}
         </div>
         <div class="pb-dimension-actions">
-          <button type="button" class="pb-secondary-button" data-pb-add-value="${String(dimensionIndex)}"><i class="fas fa-plus"></i>${((v8) => globalThis.PlatformLanguage?.htmlText("pricebook","m_6d1effb0629031",` Add ${v8}`,{v8}) ?? ` Add ${v8}`)(isPolicy ? 'behavior' : 'value')}</button>
+          <button type="button" class="pb-secondary-button" data-pb-add-value="${String(dimensionIndex)}"><i class="fas fa-plus"></i>${((v8) => globalThis.PlatformLanguage?.htmlText("pricebook","m_6d1effb0629031",` Add ${v8}`,{v8}) ?? ` Add ${v8}`)(isPolicy ? 'behavior' : dimension.kind === 'color' ? 'color' : 'value')}</button>
           ${String(isPolicy ? `<button type="button" class="pb-tertiary-button" data-pb-save-policy-defaults="${dimensionIndex}">${(globalThis.PlatformLanguage?.htmlText("pricebook","m_4bb040d6eed43e","Use as organization defaults") ?? "Use as organization defaults")}</button>` : '')}
         </div>
       </section>`;
@@ -1942,25 +2395,37 @@
       </details>`;
   }
 
+  // A combination's SKU as people read it: the item's SKU, then the names of the values that make their own SKU.
+  function variantSkuLabel(item, variant){
+    const parts = [cleanText(item.code)];
+    variant.dimensions.forEach((dimension) => {
+      if (!dimension.affects_sku || dimension.kind === 'pricing_policy') return;
+      const value = dimension.values.find((entry) => entry.id === variant.selection[dimension.id]);
+      if (value) parts.push(value.label);
+    });
+    return parts.filter(Boolean).join(' · ') || '—';
+  }
+
   function renderVariantDetail(item, variant){
     const hasPriceOverride = variant.override.unit_price != null || variant.override.unitPrice != null;
     const hasAnyOverride = Object.keys(objectValue(variant.override)).length > 0;
     const ui = variantUiFor(item);
+    const summaryCells = [
+        showsPrices() ? `<div><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a6c1eb25d9952e","Sell price") ?? "Sell price")}</span><strong>$${String(variant.unitPrice.toFixed(2))}</strong>${String(hasPriceOverride ? `<small>${((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","m_0c242b0aeb8983",`$${v0} calculated`,{v0}) ?? `$${v0} calculated`)(variant.computedPrice.toFixed(2))}</small>` : `<small>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_e99357cd3f5464","Calculated") ?? "Calculated")}</small>`)}</div>` : '',
+        showsCosts() ? `<div><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_4f60b799ec74c8","Internal cost") ?? "Internal cost")}</span><strong>$${String(variant.computedCost.toFixed(2))}</strong><small>${String(escapeHtml(displayUnit(item.unit)))}</small></div>` : '',
+        pricebookSettings.skus ? `<div class="pb-sku-summary"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2b79b6b3cc4e58","SKU") ?? "SKU")}</span><strong>${String(escapeHtml(variantSkuLabel(item, variant)))}</strong></div>` : '',
+    ].filter(Boolean);
     return `<div class="pb-card pb-variant-detail">
       <div class="pb-card-heading"><div><h3>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_424bb936d6ddf4","Combination") ?? "Combination")}</h3><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_e5708469c5e5e5","Preview and customize one variant") ?? "Preview and customize one variant")}</span></div><span class="pb-status-pill${String(hasAnyOverride ? ' override' : '')}">${String(hasAnyOverride ? 'Customized' : 'Inherited')}</span></div>
       <div class="pb-combination-picker">${String(variant.dimensions.map((dimension) => `<div class="pb-field"><label>${escapeHtml(dimension.label)}</label><select data-pb-combination-filter="${dimension.id}">${dimension.values.map((value) => `<option value="${value.id}"${variant.selection[dimension.id] === value.id ? ' selected' : ''}>${escapeHtml(value.label)}</option>`).join('')}</select></div>`).join(''))}</div>
-      <div class="pb-price-summary">
-        <div><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a6c1eb25d9952e","Sell price") ?? "Sell price")}</span><strong>$${String(variant.unitPrice.toFixed(2))}</strong>${String(hasPriceOverride ? `<small>${((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","m_0c242b0aeb8983",`$${v0} calculated`,{v0}) ?? `$${v0} calculated`)(variant.computedPrice.toFixed(2))}</small>` : `<small>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_e99357cd3f5464","Calculated") ?? "Calculated")}</small>`)}</div>
-        <div><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_4f60b799ec74c8","Internal cost") ?? "Internal cost")}</span><strong>$${String(variant.computedCost.toFixed(2))}</strong><small>${String(escapeHtml(item.unit))}</small></div>
-        <div class="pb-sku-summary"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2b79b6b3cc4e58","SKU") ?? "SKU")}</span><strong>${String(escapeHtml(variant.skuKey || item.id))}</strong></div>
-      </div>
+      ${String(summaryCells.length ? `<div class="pb-price-summary">${summaryCells.join('')}</div>` : '')}
       <details class="pb-override-details" data-pb-override-details${String(ui.overrideOpen || hasAnyOverride ? ' open' : '')}>
         <summary><span><i class="fas fa-sliders"></i>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_83ae1a63e741bb"," Customize this combination") ?? " Customize this combination")}</span><i class="fas fa-chevron-down"></i></summary>
         <div class="pb-override-body">
           <div class="pb-fields">
-            <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a6c1eb25d9952e","Sell price") ?? "Sell price")}</label><input data-pb-variant-override="unit_price" type="number" step="0.01" placeholder="${((v9) => globalThis.PlatformLanguage?.htmlText("pricebook","m_861b6b3f6f86e8",`$${v9} calculated`,{v9}) ?? `$${v9} calculated`)(variant.computedPrice.toFixed(2))}" value="${String(hasPriceOverride ? variant.unitPrice : '')}"></div>
-            <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_4f60b799ec74c8","Internal cost") ?? "Internal cost")}</label><input data-pb-variant-override="internal_cost" type="number" step="0.01" placeholder="${((v11) => globalThis.PlatformLanguage?.htmlText("pricebook","m_7a080bab5baefb",`$${v11} calculated`,{v11}) ?? `$${v11} calculated`)(variant.computedCost.toFixed(2))}" value="${String(variant.override.internal_cost ?? '')}"></div>
-            <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_7a0a25e4f3c53a","Unit type") ?? "Unit type")}</label><input data-pb-variant-override="unit" value="${String(escapeHtml(variant.override.unit || ''))}" placeholder="${String(escapeHtml(item.unit))}"></div>
+            ${String(showsPrices() ? `<div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a6c1eb25d9952e","Sell price") ?? "Sell price")}</label><input data-pb-variant-override="unit_price" type="number" step="0.01" placeholder="${((v9) => globalThis.PlatformLanguage?.htmlText("pricebook","m_861b6b3f6f86e8",`$${v9} calculated`,{v9}) ?? `$${v9} calculated`)(variant.computedPrice.toFixed(2))}" value="${String(hasPriceOverride ? variant.unitPrice : '')}"></div>` : '')}
+            ${String(showsCosts() ? `<div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_4f60b799ec74c8","Internal cost") ?? "Internal cost")}</label><input data-pb-variant-override="internal_cost" type="number" step="0.01" placeholder="${((v11) => globalThis.PlatformLanguage?.htmlText("pricebook","m_7a080bab5baefb",`$${v11} calculated`,{v11}) ?? `$${v11} calculated`)(variant.computedCost.toFixed(2))}" value="${String(variant.override.internal_cost ?? '')}"></div>` : '')}
+            <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_7a0a25e4f3c53a","Unit type") ?? "Unit type")}</label><input data-pb-variant-override="unit" value="${String(escapeHtml(variant.override.unit || ''))}" placeholder="${String(escapeHtml(displayUnit(item.unit)))}"></div>
             <div class="pb-field pb-override-image"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_54eb8e1b237591","Image") ?? "Image")}</label>${String(renderImageUpload(variant.override.image, variant.imageCrop, 'data-pb-image-scope="override"'))}</div>
             <div class="pb-field full"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_5e135f60489e3d","Customer description") ?? "Customer description")}</label><textarea data-pb-variant-override="external_description" placeholder="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f42dd4146911ec","Use base description") ?? "Use base description")}">${String(escapeHtml(variant.override.external_description || ''))}</textarea></div>
             <div class="pb-field full"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2c00b4d4a808ce","Internal description") ?? "Internal description")}</label><textarea data-pb-variant-override="internal_description" placeholder="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_018cdd14fe2bd5","Use base internal description") ?? "Use base internal description")}">${String(escapeHtml(variant.override.internal_description || ''))}</textarea></div>
@@ -2113,7 +2578,7 @@
       const index = dimension.values.length + 1;
       dimension.values.push(dimension.kind === 'pricing_policy'
         ? { id:`custom_policy_${index}`, label:((v0) => globalThis.PlatformLanguage?.text("pricebook","m_19a0e891882bec",`Custom behavior ${v0}`,{v0}) ?? `Custom behavior ${v0}`)(index), adjustment:normalizeVariantAdjustment(), pricing_update_rule:normalizePriceUpdateRule({ id:`custom_policy_${index}`, label:((v0) => globalThis.PlatformLanguage?.text("pricebook","m_19a0e891882bec",`Custom behavior ${v0}`,{v0}) ?? `Custom behavior ${v0}`)(index), mode:'conditional' }) }
-        : { id:`value_${index}`, label:((v0) => globalThis.PlatformLanguage?.text("pricebook","m_19a001357d27c9",`Value ${v0}`,{v0}) ?? `Value ${v0}`)(index), hex:colorForValue(`value_${index}`, index), image:'', adjustment:normalizeVariantAdjustment() });
+        : { id:`value_${index}`, label:dimension.kind === 'color' ? ((v0) => globalThis.PlatformLanguage?.text("pricebook","pb_color_n",`Color ${v0}`,{v0}) ?? `Color ${v0}`)(index) : ((v0) => globalThis.PlatformLanguage?.text("pricebook","m_19a001357d27c9",`Value ${v0}`,{v0}) ?? `Value ${v0}`)(index), hex:colorForValue(`value_${index}`, index), image:'', adjustment:normalizeVariantAdjustment() });
       patchVariantDimensions(item, dimensions);
     }));
     main.querySelector('[data-pb-save-policy-defaults]')?.addEventListener('click', (event) => {
@@ -2362,41 +2827,51 @@
     `;
   }
 
-  function renderSummaryEditor(item){
+  function renderDetailsEditor(item){
+    const T = (key, fallback) => (globalThis.PlatformLanguage?.htmlText("pricebook", key, fallback) ?? fallback);
     const global = objectValue(item.globalMarketSnapshot || item.global_market_snapshot);
     const globalPrice = Number(global.unit_price ?? global.unitPrice ?? global.base_price ?? 0);
     const overrideCount = Object.keys(objectValue(item.globalOverrides || item.global_overrides)).length;
     const layerMode = item.globalLinkMode || 'local';
-    const types = [...new Set(state.items.map((entry) => cleanText(entry.type || entry.itemTypeName)).filter(Boolean).concat(cleanText(item.type)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    const manufacturerLabel = (value) => BRAND_OPTIONS.find((option) => option.value === value)?.label || titleFromKey(value);
+    const types = [...new Set(state.items.map((entry) => cleanText(entry.type || entry.itemTypeName)).filter(Boolean).concat(cleanText(item.type)).filter(Boolean))].sort((a, b) => displayLabel(a).localeCompare(displayLabel(b)));
+    const manufacturerLabel = (value) => BRAND_OPTIONS.find((option) => option.value === value)?.label || displayLabel(value);
     const manufacturers = [...new Set(state.items.map((entry) => cleanText(entry.manufacturer)).filter(Boolean).concat(cleanText(item.manufacturer)).filter(Boolean))].sort((a, b) => manufacturerLabel(a).localeCompare(manufacturerLabel(b)));
     const units = [...new Set(UNIT_OPTIONS.map((option) => option.value).concat(state.items.map((entry) => cleanText(entry.unit))).concat(cleanText(item.unit)).filter(Boolean))];
-    const typeOptions = types.map((value) => `<option value="${escapeHtml(value)}"${value === item.type ? ' selected' : ''}>${escapeHtml(titleFromKey(value))}</option>`).join('');
+    const typeOptions = types.map((value) => `<option value="${escapeHtml(value)}"${value === item.type ? ' selected' : ''}>${escapeHtml(displayLabel(value))}</option>`).join('');
     const manufacturerOptions = manufacturers.map((value) => `<option value="${escapeHtml(value)}"${value === item.manufacturer ? ' selected' : ''}>${escapeHtml(manufacturerLabel(value))}</option>`).join('');
-    const unitOptions = units.map((value) => `<option value="${escapeHtml(value)}"${value === item.unit ? ' selected' : ''}>${escapeHtml(UNIT_OPTIONS.find((option) => option.value === value)?.label || titleFromKey(value))}</option>`).join('');
+    const unitOptions = units.map((value) => `<option value="${escapeHtml(value)}"${value === item.unit ? ' selected' : ''}>${escapeHtml(displayUnit(value))}</option>`).join('');
     const globalSummary = layerMode === 'live'
       ? `Linked to FirstMate · ${overrideCount} organization override${overrideCount === 1 ? '' : 's'}`
       : layerMode === 'snapshot' ? 'FirstMate reference frozen at a saved revision' : 'Organization-only item';
+    const addButton = (id, key, fallback) => `<button type="button" class="pb-select-add" id="${id}" title="${T(key, fallback)}" aria-label="${T(key, fallback)}"><i class="fas fa-plus"></i></button>`;
+    const moneyField = (id, label, icon, value) => `<div class="pb-field"><label for="${id}"><i class="fas ${icon}"></i>${label}</label><div class="pb-affix"><span>$</span><input id="${id}" type="number" step="0.01" min="0" inputmode="decimal" value="${String(Number(value || 0))}"></div></div>`;
+    const moneyRow = [
+      showsPrices() ? moneyField('pbUnitPrice', T('pb_field_price','Price'), 'fa-tag', item.unitPrice) : '',
+      showsCosts() ? moneyField('pbInternalCost', T('pb_field_cost','Cost'), 'fa-receipt', item.internalCost) : '',
+      `<div class="pb-field"><label for="pbUnit"><i class="fas fa-ruler"></i>${T('pb_field_unit','Unit')}</label><div class="pb-select-with-add"><select id="pbUnit">${String(unitOptions)}</select>${addButton('pbAddUnit','m_ad42d595d416ff','Add unit type')}</div></div>`,
+      pricebookSettings.skus ? `<div class="pb-field"><label for="pbCode" title="${T('pb_field_sku_hint',"The manufacturer's model or product number. Items with a SKU are the ones suggested when adding materials to a project.")}"><i class="fas fa-barcode"></i>${T('m_2b79b6b3cc4e58','SKU')}</label><input id="pbCode" type="text" maxlength="120" value="${String(escapeHtml(item.code || ''))}" placeholder="${T('pb_field_sku_placeholder','Model or product number')}"></div>` : '',
+    ].filter(Boolean);
     return `
-      <div class="pb-card pb-summary-card">
-        <div class="pb-fields">
-          <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_8cf345002184e5","Name") ?? "Name")}</label><input id="pbName" value="${String(escapeHtml(item.name))}"></div>
-          <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2e88df13ca7101","Type") ?? "Type")}</label><div class="pb-select-with-add"><select id="pbType">${String(typeOptions)}</select><button type="button" class="pb-select-add" id="pbAddType" title="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_9015ee6e65cb45","Add type") ?? "Add type")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_9015ee6e65cb45","Add type") ?? "Add type")}"><i class="fas fa-plus"></i></button></div></div>
-          <div class="pb-field"><label title="The manufacturer's model or product number. Items with a SKU are the ones suggested when adding materials to a project.">SKU</label><input id="pbCode" type="text" maxlength="120" value="${String(escapeHtml(item.code || ''))}" placeholder="Manufacturer model or product number"></div>
-          <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_d9f2c1e468ae43","Manufacturer") ?? "Manufacturer")}</label><div class="pb-select-with-add"><select id="pbManufacturer"><option value=""${String(item.manufacturer ? '' : ' selected')}>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2d4ff8a83b1b5c","None") ?? "None")}</option>${String(manufacturerOptions)}</select><button type="button" class="pb-select-add" id="pbAddManufacturer" title="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_8c1ba47ec95f93","Add manufacturer") ?? "Add manufacturer")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_8c1ba47ec95f93","Add manufacturer") ?? "Add manufacturer")}"><i class="fas fa-plus"></i></button></div></div>
-        </div>
-        <div class="pb-summary-section">
-          <h3>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_ab0d24d9f5de5f","Base variant") ?? "Base variant")}</h3>
-          <div class="pb-fields">
-            <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_139b3692195c64","Base price") ?? "Base price")}</label><input id="pbUnitPrice" type="number" step="0.01" min="0" value="${String(Number(item.unitPrice || 0))}"></div>
-            <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_5829f266947b88","Base cost") ?? "Base cost")}</label><input id="pbInternalCost" type="number" step="0.01" min="0" value="${String(Number(item.internalCost || 0))}"></div>
-            <div class="pb-field"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_d58ba148334f31","Base unit type") ?? "Base unit type")}</label><div class="pb-select-with-add"><select id="pbUnit">${String(unitOptions)}</select><button type="button" class="pb-select-add" id="pbAddUnit" title="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_ad42d595d416ff","Add unit type") ?? "Add unit type")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_ad42d595d416ff","Add unit type") ?? "Add unit type")}"><i class="fas fa-plus"></i></button></div></div>
-            <div class="pb-field full"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_5e135f60489e3d","Customer description") ?? "Customer description")}</label><textarea id="pbExternalDescription">${String(escapeHtml(item.externalDescription || ''))}</textarea></div>
-            <div class="pb-field full"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2c00b4d4a808ce","Internal description") ?? "Internal description")}</label><textarea id="pbInternalDescription">${String(escapeHtml(item.internalDescription || ''))}</textarea></div>
+      <div class="pb-details">
+        <section class="pb-section">
+          <div class="pb-section-head"><i class="fas fa-box"></i><div><h3>${T('pb_section_item','Item')}</h3></div></div>
+          <div class="pb-row pb-row-identity">
+            <div class="pb-field"><label for="pbName"><i class="fas fa-font"></i>${T('m_8cf345002184e5','Name')}</label><input id="pbName" value="${String(escapeHtml(item.name))}"></div>
+            <div class="pb-field"><label for="pbType"><i class="fas fa-shapes"></i>${T('m_2e88df13ca7101','Type')}</label><div class="pb-select-with-add"><select id="pbType">${String(typeOptions)}</select>${addButton('pbAddType','m_9015ee6e65cb45','Add type')}</div></div>
+            <div class="pb-field"><label for="pbManufacturer"><i class="fas fa-industry"></i>${T('m_d9f2c1e468ae43','Manufacturer')}</label><div class="pb-select-with-add"><select id="pbManufacturer"><option value=""${String(item.manufacturer ? '' : ' selected')}>${T('m_2d4ff8a83b1b5c','None')}</option>${String(manufacturerOptions)}</select>${addButton('pbAddManufacturer','m_8c1ba47ec95f93','Add manufacturer')}</div></div>
           </div>
-        </div>
-        <details class="pb-global-details">
-          <summary><span><strong>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f691c6f3ec1d1c","FirstMate global catalog") ?? "FirstMate global catalog")}</strong><small>${String(escapeHtml(globalSummary))}</small></span><i class="fas fa-chevron-down"></i></summary>
+          <div class="pb-row pb-row-money${moneyRow.length > 3 ? ' pb-row-money-4' : ''}" style="--pb-cols:${Math.max(3, moneyRow.length)}">${moneyRow.join('')}</div>
+        </section>
+        <section class="pb-section">
+          <div class="pb-section-head"><i class="fas fa-align-left"></i><div><h3>${T('pb_section_descriptions','Descriptions')}</h3></div></div>
+          <div class="pb-row pb-row-text">
+            <div class="pb-field"><label for="pbExternalDescription"><i class="fas fa-user"></i>${T('m_5e135f60489e3d','Customer description')}</label><textarea id="pbExternalDescription" placeholder="${T('pb_field_customer_description_placeholder','Shown on proposals and invoices')}">${String(escapeHtml(item.externalDescription || ''))}</textarea></div>
+            <div class="pb-field"><label for="pbInternalDescription"><i class="fas fa-lock"></i>${T('m_2c00b4d4a808ce','Internal description')}</label><textarea id="pbInternalDescription" placeholder="${T('pb_field_internal_description_placeholder','Notes for your team, never shown to customers')}">${String(escapeHtml(item.internalDescription || ''))}</textarea></div>
+          </div>
+        </section>
+        ${pricebookSettings.global_catalog ? `<section class="pb-section">
+        <div class="pb-global-block">
+          <div class="pb-section-head"><i class="fas fa-globe"></i><div><h3>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f691c6f3ec1d1c","FirstMate global catalog") ?? "FirstMate global catalog")}</h3><p>${String(escapeHtml(globalSummary))}</p></div></div>
           <div class="pb-global-details-body">
             <div class="pb-layer-card">
               <div><strong>${String(layerMode === 'live' ? 'Following FirstMate updates' : layerMode === 'snapshot' ? 'Using a frozen FirstMate reference' : 'No FirstMate catalog link')}</strong><span>${String(layerMode === 'live' ? 'Fields without organization overrides update with the FirstMate catalog.' : layerMode === 'snapshot' ? 'FirstMate changes will not flow into this item while its reference is frozen.' : 'This item was created specifically for this organization.')}</span></div>
@@ -2404,9 +2879,135 @@
             </div>
             ${String(Object.keys(global).length ? `<div class="pb-price-compare"><div class="pb-price-stat"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_5c4fb8df281140","FirstMate") ?? "FirstMate")}</span><strong>$${globalPrice.toFixed(2)}</strong></div><div class="pb-price-stat"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_84b7f792c9d048","Organization") ?? "Organization")}</span><strong>$${Number(item.unitPrice || 0).toFixed(2)}</strong></div><div class="pb-price-stat"><span>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a66599d9c29a1c","Difference") ?? "Difference")}</span><strong>${Number(item.unitPrice || 0) - globalPrice >= 0 ? '+' : '-'}$${Math.abs(Number(item.unitPrice || 0) - globalPrice).toFixed(2)}</strong></div></div>` : '')}
           </div>
-        </details>
-        <div class="pb-summary-footer"><button type="button" class="pb-delete" id="pbDelete"${String(state.items.length <= 1 ? ' disabled' : '')}>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_aaf8dbee05f91a","Delete item") ?? "Delete item")}</button></div>
+        </div>
+        </section>` : ''}
+        <div class="pb-summary-footer"><button type="button" class="pb-delete" id="pbDelete"${String(state.items.length <= 1 ? ' disabled' : '')}><i class="fas fa-trash"></i> ${T('m_aaf8dbee05f91a','Delete item')}</button></div>
       </div>`;
+  }
+
+  const SETTINGS_SECTIONS = [
+    {
+      id: 'lists',
+      icon: 'fa-list-check',
+      title: ['pb_settings_lists','Material and labor lists'],
+      note: ['pb_settings_lists_note','Choose what money shows on project lists. The price book keeps every price and cost either way.'],
+      toggles: [
+        { path: ['list_money','material_prices'], icon: 'fa-tag', title: ['pb_setting_material_prices','Prices on material lists'], body: ['pb_setting_material_prices_body','Show what the customer pays for each material.'] },
+        { path: ['list_money','material_costs'], icon: 'fa-receipt', title: ['pb_setting_material_costs','Costs on material lists'], body: ['pb_setting_material_costs_body','Show what each material costs your company.'] },
+        { path: ['list_money','labor_prices'], icon: 'fa-tag', title: ['pb_setting_labor_prices','Prices on labor lists'], body: ['pb_setting_labor_prices_body','Show what the customer pays for each labor item.'] },
+        { path: ['list_money','labor_costs'], icon: 'fa-receipt', title: ['pb_setting_labor_costs','Costs on labor lists'], body: ['pb_setting_labor_costs_body','Show what each labor item costs your company.'] },
+      ],
+    },
+    {
+      id: 'items',
+      icon: 'fa-boxes-stacked',
+      title: ['pb_settings_items','Items'],
+      note: ['pb_settings_items_note','Turn on more detail only when your company needs it.'],
+      toggles: [
+        { path: ['skus'], icon: 'fa-barcode', title: ['pb_setting_skus','Use SKUs'], body: ['pb_setting_skus_body','Give items a manufacturer model or product number.'] },
+        { path: ['color_variants'], icon: 'fa-palette', title: ['pb_setting_color_variants','Color variants'], body: ['pb_setting_color_variants_body','Offer an item in several colors.'] },
+        { path: ['price_variants'], icon: 'fa-clock', title: ['pb_setting_price_variants','Price behaviors'], body: ['pb_setting_price_variants_body','Decide how long a quoted price holds, or let it follow cost.'] },
+        { path: ['custom_variants'], icon: 'fa-layer-group', title: ['pb_setting_custom_variants','Custom variants'], body: ['pb_setting_custom_variants_body','Add your own options, such as size or thickness, each with its own price.'] },
+        { path: ['global_catalog'], icon: 'fa-globe', title: ['pb_setting_global_catalog','FirstMate global catalog'], body: ['pb_setting_global_catalog_body','Link items to the FirstMate market catalog and follow its updates.'] },
+      ],
+    },
+  ];
+
+  function settingValue(path){
+    return path.length === 2 ? !!pricebookSettings[path[0]]?.[path[1]] : !!pricebookSettings[path[0]];
+  }
+
+  function renderSettingsPane(){
+    const T = (pair) => (globalThis.PlatformLanguage?.htmlText("pricebook", pair[0], pair[1]) ?? pair[1]);
+    return `<div class="pb-editor-surface pb-settings-surface">
+      <div class="pb-editor-header pb-pane-header">
+        <div class="pb-pane-title"><span class="pb-pane-mark"><i class="fas fa-gear"></i></span><strong>${T(['pb_settings_title','Price book settings'])}</strong></div>
+        <div class="pb-editor-header-actions"><button type="button" class="pb-icon-button" data-pb-close-settings title="${T(['pb_settings_close','Close settings'])}" aria-label="${T(['pb_settings_close','Close settings'])}"><i class="fas fa-xmark"></i></button></div>
+      </div>
+      <div class="pb-editor-scroll">
+        ${SETTINGS_SECTIONS.map((section) => `
+          <section class="pb-section">
+            <div class="pb-section-head"><i class="fas ${section.icon}"></i><div><h3>${T(section.title)}</h3><p>${T(section.note)}</p></div></div>
+            <div class="pb-switch-list">
+              ${section.toggles.map((toggle) => `
+                <label class="pb-switch-row">
+                  <span class="pb-switch-icon"><i class="fas ${toggle.icon}"></i></span>
+                  <span class="pb-switch-copy"><strong>${T(toggle.title)}</strong><small>${T(toggle.body)}</small></span>
+                  <input type="checkbox" data-pb-setting="${toggle.path.join('.')}"${settingValue(toggle.path) ? ' checked' : ''}>
+                  <span class="pb-waste-pill"></span>
+                </label>`).join('')}
+            </div>
+          </section>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  function bindSettingsPane(main){
+    main.querySelector('[data-pb-close-settings]')?.addEventListener('click', () => { activeView = 'item'; render(); });
+    main.querySelectorAll('[data-pb-setting]').forEach((input) => input.addEventListener('change', () => {
+      const [first, second] = input.dataset.pbSetting.split('.');
+      void savePricebookSettings(second ? { [first]: { [second]: input.checked } } : { [first]: input.checked });
+    }));
+  }
+
+  // Tabs for the open item, following the organization's switches.
+  function itemTabs(item){
+    const dimensions = normalizeVariantDimensions(item.variantDimensions || item.variant_dimensions, item.optionDefinitions);
+    const T = (key, fallback) => (globalThis.PlatformLanguage?.htmlText("pricebook", key, fallback) ?? fallback);
+    const tabs = [{ id: 'details', icon: 'fa-circle-info', label: T('pb_tab_details','Details') }];
+    if (pricebookSettings.color_variants) tabs.push({ id: 'colors', icon: 'fa-palette', label: T('pb_tab_colors','Colors'), count: dimensions.find((entry) => entry.kind === 'color')?.values.length || 0 });
+    if (pricebookSettings.price_variants) tabs.push({ id: 'behaviors', icon: 'fa-clock', label: T('pb_tab_price_behaviors','Price behaviors') });
+    if (pricebookSettings.custom_variants) tabs.push({ id: 'variants', icon: 'fa-layer-group', label: T('m_70282f7c0969c2','Variants') });
+    return tabs;
+  }
+
+  function renderSingleDimensionTab(item, kind){
+    const dimensions = normalizeVariantDimensions(item.variantDimensions || item.variant_dimensions, item.optionDefinitions);
+    const index = dimensions.findIndex((entry) => entry.kind === kind);
+    const T = (key, fallback) => (globalThis.PlatformLanguage?.htmlText("pricebook", key, fallback) ?? fallback);
+    if (index < 0) {
+      return `<div class="pb-empty-state">
+        <span class="pb-pane-mark"><i class="fas fa-palette"></i></span>
+        <strong>${T('pb_colors_empty_title','No colors yet')}</strong>
+        <p>${T('pb_colors_empty_body','Add the colors this item comes in. Each color can have its own swatch, photo and price.')}</p>
+        <button type="button" class="pb-primary-button" data-pb-add-color-dimension><i class="fas fa-plus"></i> ${T('pb_colors_add','Add colors')}</button>
+      </div>`;
+    }
+    const intro = kind === 'color'
+      ? T('pb_colors_intro','The colors this item comes in. Open a color to change its swatch, photo or price.')
+      : T('pb_behaviors_intro','How long a quoted price holds. Pick one when the item goes on a proposal.');
+    return `<p class="pb-tab-intro">${intro}</p>${renderDimensionEditor(item, dimensions[index], index, { simple: true })}`;
+  }
+
+  function activeItemSummary(){
+    const item = activeItemId ? getItem(activeItemId) : null;
+    if (activeView === 'settings') return { id: item?.id || null, name: item?.name || '', category: item?.category || null, view: 'settings' };
+    if (!item) return null;
+    return { id: item.id, name: item.name, category: item.category, view: 'item' };
+  }
+
+  function announceActiveItem(){
+    const summary = activeItemSummary();
+    const signature = summary ? `${summary.view}|${summary.id}|${summary.name}` : '';
+    if (signature === lastActiveSignature) return;
+    lastActiveSignature = signature;
+    try { activeOptions?.onActiveItemChange?.(summary ? { ...summary } : null); } catch (error) { console.warn('Price book onActiveItemChange failed', error); }
+  }
+
+  function applyDock(rootEl){
+    const stage = rootEl?.querySelector?.('#pbStage');
+    const dock = rootEl?.querySelector?.('#pbDock');
+    if (!stage || !dock) return;
+    const element = activeOptions?.dock;
+    if (element instanceof Element) {
+      if (element.parentElement !== dock) dock.replaceChildren(element);
+      dock.hidden = false;
+      stage.classList.add('has-dock');
+    } else {
+      if (dock.childElementCount) dock.replaceChildren();
+      dock.hidden = true;
+      stage.classList.remove('has-dock');
+    }
   }
 
   function render(){
@@ -2424,6 +3025,9 @@
     if (!activeItemId && visibleItems[0]) activeItemId = visibleItems[0].id;
     if (activeItemId && !state.items.some((item) => item.id === activeItemId)) activeItemId = state.items[0]?.id || null;
     const activeItem = getItem(activeItemId);
+    const listPrices = showsPrices();
+    renderToolbar(rootEl);
+    applyDock(rootEl);
 
     list.innerHTML = visibleTree.map((category) => {
       const filterOptions = getCategoryFilterOptions(category.value);
@@ -2441,11 +3045,7 @@
           <div class="pb-cat-body"${String(expandedCategories[category.value] === false ? ' style="display:none"' : '')}>
             ${String(filterOptions.length ? `
               <div class="pb-filter-row">
-                ${filterOptions.map((option) => `
-                  <button type="button" class="pb-filter${filters.includes(option.value) ? ' active' : ''}${option.value === 'all' || option.value === 'generic' ? ' is-meta' : ''}" data-pb-filter-cat="${escapeHtml(category.value)}" data-pb-filter="${escapeHtml(option.value)}">
-                    <span class="pb-filter-logo">${escapeHtml(getFilterChipLabel(option))}${filterHasUsedItems(category.value, option.value, usedSubfilters) ? ' *' : ''}</span>
-                  </button>
-                `).join('')}
+                ${filterOptions.map((option) => `<button type="button" class="pb-filter-pill${filters.includes(option.value) ? ' active' : ''}" data-pb-filter-cat="${escapeHtml(category.value)}" data-pb-filter="${escapeHtml(option.value)}" title="${escapeHtml(option.label)}" aria-pressed="${filters.includes(option.value)}">${escapeHtml(getFilterChipLabel(option))}${filterHasUsedItems(category.value, option.value, usedSubfilters) ? '<b>*</b>' : ''}</button>`).join('')}
               </div>
             ` : '')}
             <div class="pb-tree">
@@ -2455,7 +3055,7 @@
                     <strong>${escapeHtml(item.name)}</strong>
                     <span>${escapeHtml(formatSidebarMeta(item))}</span>
                   </div>
-                  <span class="pb-item-price">$${Number(item.unitPrice || 0).toFixed(2)}</span>
+                  ${listPrices ? `<span class="pb-item-price">$${Number(item.unitPrice || 0).toFixed(2)}</span>` : ''}
                 </button>
               `).join('') || `<div class="pb-item-empty">${(globalThis.PlatformLanguage?.htmlText("pricebook","m_967cca6a8dadc5","No matching items") ?? "No matching items")}</div>`)}
               <button type="button" class="pb-cat-add" data-pb-add-cat="${String(escapeHtml(category.value))}"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_3ba3d8155c75f9"," New Item") ?? " New Item")}</button>
@@ -2482,6 +3082,7 @@
         const item = createItemForCategory(btn.dataset.pbAddCat);
         state.items = [...state.items, item];
         activeItemId = item.id;
+        activeView = 'item';
         expandedCategories = { ...expandedCategories, [btn.dataset.pbAddCat]: true };
         notify();
         render();
@@ -2490,31 +3091,53 @@
     list.querySelectorAll('[data-pb-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeItemId = btn.dataset.pbItem;
+        activeView = 'item';
         render();
       });
     });
 
-    if (!activeItem) {
-      main.innerHTML = `<div class="pb-card"><h3>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_65b68c594dbb10","No items yet") ?? "No items yet")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_215424428557c7","Create a pricebook item to get started.") ?? "Create a pricebook item to get started.")}</p></div>`;
+    if (activeView === 'settings') {
+      main.innerHTML = renderSettingsPane();
+      bindSettingsPane(main);
+      announceActiveItem();
       return;
     }
 
+    if (!activeItem) {
+      main.innerHTML = `<div class="pb-card"><h3>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_65b68c594dbb10","No items yet") ?? "No items yet")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_215424428557c7","Create a pricebook item to get started.") ?? "Create a pricebook item to get started.")}</p></div>`;
+      announceActiveItem();
+      return;
+    }
+
+    const tabs = itemTabs(activeItem);
+    if (!tabs.some((tab) => tab.id === activeEditorTab)) activeEditorTab = 'details';
+    const variantTab = activeEditorTab !== 'details';
+    const tabBody = activeEditorTab === 'variants' ? renderVariationBuilder(activeItem)
+      : activeEditorTab === 'colors' ? renderSingleDimensionTab(activeItem, 'color')
+      : activeEditorTab === 'behaviors' ? renderSingleDimensionTab(activeItem, 'pricing_policy')
+      : renderDetailsEditor(activeItem);
     main.innerHTML = `<div class="pb-editor-surface">
       <div class="pb-editor-header">
-        <div class="pb-item-tabs"><button type="button" class="pb-item-tab${String(activeEditorTab === 'summary' ? ' active' : '')}" data-pb-item-tab="summary">${(globalThis.PlatformLanguage?.htmlText("pricebook","m_9b03ccb29ba168","Summary") ?? "Summary")}</button><button type="button" class="pb-item-tab${String(activeEditorTab === 'variants' ? ' active' : '')}" data-pb-item-tab="variants">${(globalThis.PlatformLanguage?.htmlText("pricebook","m_70282f7c0969c2","Variants") ?? "Variants")}</button></div>
+        <div class="pb-item-tabs" role="tablist">${tabs.map((tab) => `<button type="button" role="tab" aria-selected="${tab.id === activeEditorTab}" class="pb-item-tab${tab.id === activeEditorTab ? ' active' : ''}" data-pb-item-tab="${tab.id}"><i class="fas ${tab.icon}"></i><span>${tab.label}</span>${tab.count ? `<b class="pb-tab-count">${tab.count}</b>` : ''}</button>`).join('')}</div>
         ${String(activeEditorTab === 'variants' ? `<div class="pb-editor-header-actions"><button type="button" class="pb-secondary-button" data-pb-add-dimension><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_8803dece55359d"," Add") ?? " Add")}</button></div>` : '')}
       </div>
-      <div class="pb-editor-scroll">${String(activeEditorTab === 'variants' ? renderVariationBuilder(activeItem) : renderSummaryEditor(activeItem))}</div>
+      <div class="pb-editor-scroll">${String(tabBody)}</div>
     </div>`;
+    announceActiveItem();
 
     main.querySelectorAll('[data-pb-item-tab]').forEach((button) => button.addEventListener('click', () => {
       if (button.dataset.pbItemTab === activeEditorTab) return;
-      if (activeEditorTab === 'variants') rememberVariantScroll(main, activeItem);
+      if (variantTab) rememberVariantScroll(main, activeItem);
       activeEditorTab = button.dataset.pbItemTab;
       render();
     }));
-    if (activeEditorTab === 'variants') {
+    if (variantTab) {
       bindVariantEditor(main, activeItem);
+      main.querySelector('[data-pb-add-color-dimension]')?.addEventListener('click', () => {
+        const dimensions = clone(getItem(activeItem.id)?.variantDimensions || []);
+        dimensions.unshift({ id:'color', label:(globalThis.PlatformLanguage?.text("pricebook","m_db7002926d9977","Color") ?? "Color"), kind:'color', affects_sku:true, values:[{ id:'value_1', label:((v0) => globalThis.PlatformLanguage?.text("pricebook","pb_color_n",`Color ${v0}`,{v0}) ?? `Color ${v0}`)(1), hex:colorForValue('value_1', 0), image:'', adjustment:normalizeVariantAdjustment() }] });
+        patchVariantDimensions(activeItem, dimensions);
+      });
       const ui = variantUiFor(activeItem);
       const editorScroller = main.querySelector('.pb-editor-scroll');
       if (editorScroller) {
@@ -2527,6 +3150,7 @@
     }
 
     main.querySelector('#pbName')?.addEventListener('input', (e) => patchItemInput(activeItem.id, { name: e.target.value }));
+    main.querySelector('#pbName')?.addEventListener('change', () => announceActiveItem());
     main.querySelector('#pbType')?.addEventListener('change', (e) => patchItemInput(activeItem.id, { type:e.target.value }));
     main.querySelector('#pbCode')?.addEventListener('input', (e) => patchItemInput(activeItem.id, { code: e.target.value.trim() }));
     main.querySelector('#pbManufacturer')?.addEventListener('change', (e) => patchItemInput(activeItem.id, { manufacturer: e.target.value }));
@@ -2561,6 +3185,7 @@
       overlayCloseTimer = null;
     }
     activeOptions = options;
+    lastActiveSignature = '';
     activeRoot = document.getElementById('pbOverlay');
     expandedCategories = resolveExpandedCategories(options);
     updateShellTitle(activeRoot, options);
@@ -2575,7 +3200,7 @@
       onClose: () => close()
     }) || overlayModalHandle;
     overlayModalHandle?.bringToFront?.();
-    Promise.all([loadState(), root.FirstMateCustomFields?.load?.().catch(() => null)]).then(() => {
+    Promise.all([loadState(), loadPricebookSettings(), root.FirstMateCustomFields?.load?.().catch(() => null)]).then(() => {
       render();
     });
   }
@@ -2584,6 +3209,7 @@
     if (!container) return null;
     injectCSS('pricebook', css);
     activeOptions = options;
+    lastActiveSignature = '';
     expandedCategories = resolveExpandedCategories(options);
     container.classList.add('pb-embed');
     container.innerHTML = shellMarkup({
@@ -2593,8 +3219,9 @@
     embeddedRoot = container;
     activeRoot = embeddedRoot;
     bindShell(embeddedRoot);
+    applyDock(embeddedRoot);
     embeddedRoot.querySelector('#pbBack')?.addEventListener('click', () => options.onClose?.());
-    Promise.all([loadState(), root.FirstMateCustomFields?.load?.().catch(() => null)]).then(() => {
+    Promise.all([loadState(), loadPricebookSettings(), root.FirstMateCustomFields?.load?.().catch(() => null)]).then(() => {
       if (embeddedRoot && document.body.contains(embeddedRoot)) {
         activeRoot = embeddedRoot;
         render();
@@ -2674,6 +3301,13 @@
     // Display labels for a category or manufacturer id ("accessories" -> "Accessories"); an unknown id comes back as is.
     categoryLabel: getCategoryLabel,
     manufacturerLabel: getBrandLabel,
+    // The open item as { id, name, category, view: 'item'|'settings' }, or null when nothing is open.
+    activeItem: () => activeItemSummary(),
+    // The organization's price book switches (see DEFAULT_PRICEBOOK_SETTINGS).
+    settings: () => clone(pricebookSettings),
+    loadSettings: (force = false) => loadPricebookSettings(force).then(() => clone(pricebookSettings)),
+    // Any stored key as screen words ("shingle_roofs" -> "Shingle Roofs").
+    displayLabel,
   };
 
   root.FirstMatePricebook = api;

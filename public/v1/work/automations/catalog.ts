@@ -66,8 +66,10 @@ export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
     body: longText("Message", "Body text."),
     target_department_ids: { type:"array", items:{type:"string"}, description:"Current members of these departments." }, target_role_ids: roles, target_user_ids: users,
     kind: choice("Style", "A quiet notification or a celebration.", ["passive", "celebration"], "passive"),
+    category: choice("Kind", "What the notification is about; people see it as the notification's icon.", ["leads", "messages", "mentions", "tasks", "scheduling", "payments", "celebrations", "measurements", "system"], "tasks"),
+    sound: choice("Sound", "Played when it arrives, for everyone who has sound on for it: a ding (for something to act on now) or a chime. Empty plays the usual sound.", ["", "ding", "chime"], ""),
     push: { type: "boolean", title: "Send push", description: "Also deliver as a push notification.", default: false },
-    celebration: json("Celebration", "Celebration payload: {size, reason, text}."),
+    celebration: json("Celebration", "Celebration payload: {size: small|large, reason, text, devices: [\"desktop\"] to play it only there}."),
     frontend_action: json("When clicked", "Click-through action, for example {kind:\"open_project\", project_id:\"{{project.id}}\"}.")
   }, ["title"]) },
   "feedback.requestReview.v1": { title: "Ask the customer for feedback", category: "communication", input_schema: schema({

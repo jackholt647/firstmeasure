@@ -429,11 +429,14 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       const project = getProject();
       const allowed = definitions().map(item=>[item.id,clean(item.title?.(project)) || item.label,item.icon,clean(item.state?.(project))]);
       if (selected && !allowed.some(([key]) => key === selected)) close();
+      // The open tab's own agent (GP-577) is the Agent button's while it shows; the window's agent gives way to it.
+      const hosted = tabAgentHost(), hostOpen = (()=>{try{return hosted?.isOpen?.()===true;}catch(_){return false;}})();
+      if (hostOpen && selected === 'agent') {close(); return;}
       const focused = tabs.contains(document.activeElement) ? document.activeElement.dataset.tray : '';
       // A button the person turned off in the window view editor (GP-336) is not drawn; its tray still opens when asked.
       // Its default is App experience's (GP-563: crew roles have no To Do or Activity button unless turned on).
       const editor = root.FirstMateWindowViewEditor;
-      const buttons = allowed.filter(([key]) => key === selected || editor?.headerShown?.('project',key,editor.headerDefault?.('project',key,true) ?? true) !== false).map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
+      const buttons = allowed.filter(([key]) => key === selected || editor?.headerShown?.('project',key,editor.headerDefault?.('project',key,true) ?? true) !== false).map(([key,title,icon,state]) => `<button type="button" role="tab" data-tray="${key}" aria-label="${esc(title)}" title="${esc(title)}" aria-selected="${selected === key || (key === 'agent' && hostOpen)}"${state ? ` data-tray-state="${esc(state)}"` : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fm-tray-label" aria-hidden="true">${esc(registry.get(key).label)}</span></button>`);
       // GP-259: on a phone the bar has the camera in its middle, a round button in the organization's colour.
       // Only there: a desktop window's header has no camera (GP-292), nor has a narrow desktop window's footer bar (GP-525).
       // GP-480: the camera stays at the exact centre however many buttons are shown: each side is half the bar and
@@ -472,8 +475,20 @@ ${C} [data-fma=closeSurface]{width:34px;height:34px;border-radius:10px}
       if (!panels.has(key)) { const node = document.createElement('div'); node.className = 'fm-project-tray-panel'; node.hidden = true; node.setAttribute('role','tabpanel'); node.setAttribute('aria-label',registry.get(key).label); tray.insertBefore(node,pin); panels.set(key,node); }
       return panels.get(key);
     }
+    // An open tab that draws the agent in its own workspace (GP-577, the agentic document viewer) registers it with
+    // PlatformAssistant.dock.host: on a desktop the Agent button opens and closes that conversation, and the window's
+    // own agent stays shut, so there is one agent on screen and nothing slides over the tab.
+    function tabAgentHost(){
+      if (trayCompact()) return null;
+      try {
+        const host=root.PlatformAssistant?.dock?.hostIn?.(preview);
+        return host && root.PlatformAssistant.dock.hostIn(activeTabPanel())===host ? host : null;
+      } catch(_) {return null;}
+    }
     async function open(key) {
       update(); if (!available().includes(key)) throw Error('Unavailable project tray: '+key);
+      const hosted = key === 'agent' ? tabAgentHost() : null;
+      if (hosted) {if (selected === 'agent') close(); try {hosted.toggle?.();} catch(error) {console.warn('The tab could not open its agent',error);} renderTabs(); return;}
       if (selected === key) {close(); return;}
       clearTimeout(lingerTimer); if (lingering && lingering !== key) setSheetSize(''); lingering = '';
       clearTimeout(agentHideTimer); endAgentExit(false);

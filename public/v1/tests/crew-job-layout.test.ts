@@ -315,3 +315,12 @@ test("the platform's visit workflows (config library visit_workflow) give every 
     assert.deepEqual(platformVisitWorkflow(event, entries, ["roof_replacement"]), beforeDefaultVisitWorkflow(event), `${field}=${type} ${JSON.stringify(customer_texts)}`);
   }
 });
+
+test("a visit is on its stored step while open, else its first open step, and on none once every step is done", async () => {
+  const { currentVisitStepId } = await import("../workforce/crew_api.js");
+  const steps = (done: string[]) => ["arrived", "work", "wrap_up"].map((id) => ({ id, completed: done.includes(id) }));
+  assert.equal(currentVisitStepId(steps([]), ""), "arrived");
+  assert.equal(currentVisitStepId(steps(["arrived"]), "work"), "work");
+  assert.equal(currentVisitStepId(steps(["arrived"]), "arrived"), "work", "a stored step that is done moves on");
+  assert.equal(currentVisitStepId(steps(["arrived", "work", "wrap_up"]), "wrap_up"), "", "a finished visit is on no step, not back on the first");
+});

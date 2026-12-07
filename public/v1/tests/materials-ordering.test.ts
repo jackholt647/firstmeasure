@@ -254,6 +254,50 @@ test("a shopping list is a checklist by supplier that its link shows and, when a
   assert.ok((doc.documents || []).some((entry: any) => entry.document_type === "shopping_list"), "the PDF is a shopping_list document");
 });
 
+test("a shopping list item that asks for a photo is ticked off behind its link by sending one (GP-578)", async () => {
+  const client = createSessionClient();
+  const { base } = await setup(client);
+  const created = (await client.request("POST", `${base}/shopping-lists`, {
+    title: "Pickup with photos",
+    groups: [{ supplier: "ABC Supply", address: "", items: [{ name: "Ridge cap", quantity: 3, unit: "bundle", photo_required: true }, { name: "Coil nails", quantity: 2, unit: "box" }] }]
+  })).shopping_list;
+  assert.equal(created.metadata.photos_required, true);
+  assert.deepEqual(created.items[0].metadata.required_attachments.map((entry: any) => entry.kind), ["photo"]);
+  assert.equal(created.items[1].metadata.required_attachments, undefined, "photos are off unless asked for");
+  const shared = await client.request("POST", `${base}/shopping-lists/${created.id}/share`, { permission: "check" });
+  const token = encodeURIComponent(decodeURIComponent(shared.url.split("/shopping-lists/")[1].replace(/\/app$/, "")));
+  const anonymous = createSessionClient();
+  const view = (await anonymous.request("GET", `/v1/materials/public/shopping-lists/${token}`)).shopping_list;
+  assert.deepEqual(view.groups[0].items.map((item: any) => [item.photo_required, item.photos]), [[true, 0], [false, 0]]);
+  const refused = await anonymous.raw("POST", `/v1/materials/public/shopping-lists/${token}/items/${created.items[0].id}`, { completed: true });
+  assert.equal(refused.statusCode, 400, "a tick without the photo is refused");
+  assert.equal(JSON.parse(refused.body).error, "checklist_attachments_required");
+  const upload = (url: string, contentType: string, bytes: Buffer) => {
+    const boundary = "----gp578boundary";
+    const payload = Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="photo"; filename="ridge.png"\r\nContent-Type: ${contentType}\r\n\r\n`), bytes, Buffer.from(`\r\n--${boundary}--\r\n`)]);
+    return app.inject({ method: "POST", url, payload, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
+  };
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+  const notImage = await upload(`/v1/materials/public/shopping-lists/${token}/items/${created.items[0].id}/photo`, "application/pdf", Buffer.from("%PDF-1.4"));
+  assert.equal(notImage.statusCode, 400, "only photos are taken");
+  const viewOnly = await client.request("POST", `${base}/shopping-lists/${created.id}/share`, { permission: "view" });
+  const viewToken = encodeURIComponent(decodeURIComponent(viewOnly.url.split("/shopping-lists/")[1].replace(/\/app$/, "")));
+  assert.equal((await upload(`/v1/materials/public/shopping-lists/${viewToken}/items/${created.items[0].id}/photo`, "image/png", png)).statusCode, 403, "a view-only link takes no photos");
+  const sent = await upload(`/v1/materials/public/shopping-lists/${token}/items/${created.items[0].id}/photo`, "image/png", png);
+  assert.equal(sent.statusCode, 200, sent.body);
+  assert.deepEqual(JSON.parse(sent.body).item, { id: created.items[0].id, checked: true, photos: 1 });
+  const after = (await client.request("GET", `${base}/shopping-lists/${created.id}`)).shopping_list;
+  const attachment = after.items[0].metadata.attachments[0];
+  assert.equal(after.items[0].completed, true);
+  assert.equal(attachment.kind, "photo");
+  assert.equal(attachment.requirement_id, "required_photo");
+  const { readMediaMetadata } = await import("../platform/storage.js");
+  const media: any = await readMediaMetadata(after.organization_id, attachment.media_id);
+  assert.equal(media.owner?.id ?? media.owner_id, after.project_id, "the photo is the project's");
+  assert.deepEqual(media.metadata.tags, ["material_confirmation", "shopping_list"]);
+  assert.equal(media.metadata.checklist_item_id, created.items[0].id);
+});
+
 // ---------------------------------------------------------------------------
 // GP-399: material list PDF, the work order email and PDF, and the crew's work order checklist
 // ---------------------------------------------------------------------------

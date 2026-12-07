@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
-import { readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { PlatformError, badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
+import { readDocument, storeMediaUpload, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { createDocumentInstance, patchDocumentInstance, resolveDocumentInstance } from "../documents/service.js";
 import { readDocumentInstance, readDocumentTemplate, readDocumentWorkflow, readDocumentWorkflowVersion } from "../documents/storage.js";
 import { ensureDefaultDocumentAssets } from "../documents/library-copies.js";
 import { renderTemplatedArtifact, renderUnsavedTemplatePdf } from "../documents/artifacts.js";
 import { libraryData } from "../config-library/library.js";
 import { sendProjectEmail, sendProjectSms } from "../comms/service.js";
-import { createProjectChecklist, patchProjectChecklistItem, readProjectChecklistDetail } from "../workforce/crew_storage.js";
+import { addProjectChecklistItemAttachment, createProjectChecklist, patchProjectChecklistItem, readProjectChecklistDetail } from "../workforce/crew_storage.js";
 import { createPublicLink, publicLinkUrl, resolvePublicLink } from "../public-links/service.js";
 import { feedbackBranding } from "../feedback/service.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
@@ -257,7 +257,9 @@ export async function sendSupplierOrderEmail(orgId: string, projectId: string, r
 const shoppingItemSchema = z.object({
   name: z.string().trim().min(1).max(500), details: short(2000), quantity: z.number().finite().min(0).max(1e9), unit: short(60), sku: short(120),
   image_url: z.string().trim().max(2000).refine((value) => !value || /^(https?:\/\/|\/)/.test(value), "Use a web address for the image.").default(""),
-  material_list_id: short(200), material_item_id: short(200)
+  material_list_id: short(200), material_item_id: short(200),
+  // GP-578: ticking it off asks for a photo of it, here and behind the link (off unless the person turned it on).
+  photo_required: z.boolean().default(false)
 }).strict();
 export const shoppingListInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -295,7 +297,7 @@ async function createMaterialShoppingList(orgId: string, projectId: string, raw:
     description: [`${Number(item.quantity.toFixed(4))} ${item.unit}`.trim(), group.supplier ? `from ${group.supplier}` : "", item.details].filter(Boolean).join(" · "),
     item_type: "todo",
     sort_order: (groupIndex * 1000 + index + 1) * 10,
-    metadata: { source: SHOPPING_LIST_SOURCE, supplier: group.supplier, supplier_address: group.address, group_index: groupIndex, quantity: item.quantity, unit: item.unit, sku: item.sku, details: item.details, image_url: item.image_url, material_list_id: item.material_list_id, material_item_id: item.material_item_id }
+    metadata: { source: SHOPPING_LIST_SOURCE, supplier: group.supplier, supplier_address: group.address, group_index: groupIndex, quantity: item.quantity, unit: item.unit, sku: item.sku, details: item.details, image_url: item.image_url, material_list_id: item.material_list_id, material_item_id: item.material_item_id, ...(item.photo_required ? { required_attachments: [SHOPPING_PHOTO_REQUIREMENT] } : {}) }
   })));
   const users = input.assignees.filter((entry) => entry.kind === "organization_user").map((entry) => entry.id);
   const groups = input.assignees.filter((entry) => entry.kind === "resource_group").map((entry) => entry.id);
@@ -304,7 +306,7 @@ async function createMaterialShoppingList(orgId: string, projectId: string, raw:
     description: input.notes ?? SHOPPING_LIST_DEFAULT_NOTES(),
     kind: "todo", audience: "crew", icon: "fa-basket-shopping",
     items,
-    metadata: { source: SHOPPING_LIST_SOURCE, list_date: input.list_date || new Date().toISOString().slice(0, 10), material_list_ids: input.list_ids, assignee_names: input.assignees.map((entry) => entry.name).filter(Boolean), suppliers: input.groups.map((group) => group.supplier) },
+    metadata: { source: SHOPPING_LIST_SOURCE, list_date: input.list_date || new Date().toISOString().slice(0, 10), material_list_ids: input.list_ids, assignee_names: input.assignees.map((entry) => entry.name).filter(Boolean), suppliers: input.groups.map((group) => group.supplier), photos_required: items.some((item) => "required_attachments" in item.metadata) },
     assigned_user_ids: users, assigned_resource_group_ids: groups
   }, ctx.userId);
   return await readShoppingList(orgId, projectId, String(checklist.id));
@@ -370,6 +372,17 @@ export async function readShoppingList(orgId: string, projectId: string, checkli
   return checklist;
 }
 
+/**
+ * GP-578: an item that asks for a photo before it is ticked off, the checklist evidence requirement Checklists and the
+ * crew app already honour (`patchProjectChecklistItem` refuses the tick until a photo is attached).
+ */
+export const SHOPPING_PHOTO_REQUIREMENT = { id: "required_photo", kind: "photo", min_count: 1, label: "Photo of the item" };
+const asArray = (value: unknown) => Array.isArray(value) ? value.map(asObject) : [];
+const photoRequired = (item: { metadata: unknown }) => asArray(asObject(item.metadata).required_attachments)
+  .some((entry) => text(entry.kind) === "photo" || (text(entry.kind) === "media" && asArray(entry.allowed_kinds).length === 0) || (Array.isArray(entry.allowed_kinds) && entry.allowed_kinds.includes("photo")));
+const itemPhotos = (item: { metadata: unknown }) => asArray(asObject(item.metadata).attachments)
+  .filter((entry) => text(entry.kind) === "photo" || text(entry.content_type).startsWith("image/")).length;
+
 /** A shopping list as its recipient sees it: suppliers in order, each with its items. */
 function shoppingListGroups(checklist: Awaited<ReturnType<typeof readShoppingList>>) {
   const groups: { supplier: string; address: string; items: JsonObject[] }[] = [];
@@ -378,7 +391,7 @@ function shoppingListGroups(checklist: Awaited<ReturnType<typeof readShoppingLis
     const supplier = text(meta.supplier);
     let group = groups.find((entry) => entry.supplier === supplier);
     if (!group) groups.push(group = { supplier, address: text(meta.supplier_address), items: [] });
-    group.items.push({ id: item.id, name: item.title, details: text(meta.details), quantity: Number(meta.quantity) || 0, unit: text(meta.unit), sku: text(meta.sku), image_url: text(meta.image_url), checked: item.completed === true, revision: item.revision });
+    group.items.push({ id: item.id, name: item.title, details: text(meta.details), quantity: Number(meta.quantity) || 0, unit: text(meta.unit), sku: text(meta.sku), image_url: text(meta.image_url), checked: item.completed === true, revision: item.revision, photo_required: photoRequired(item), photos: itemPhotos(item) });
   }
   return groups;
 }
@@ -449,6 +462,46 @@ export async function checkPublicShoppingListItem(token: string, itemId: string,
   if (!checklist.items.some((item) => item.id === itemId)) throw notFound("shopping_list_item_not_found", "This item is not on the shopping list.");
   const item = await patchProjectChecklistItem(resolved.orgId, projectId, itemId, { completed: input.completed }, `public_link:${resolved.document.id}`, false);
   return { id: item.id, checked: item.completed === true };
+}
+
+export const PUBLIC_SHOPPING_PHOTO_MAX_BYTES = 25 * 1024 * 1024;
+const PUBLIC_SHOPPING_PHOTOS_PER_HOUR = 300;
+const publicPhotoCounts = new Map<string, { count: number; resetAt: number }>();
+
+/**
+ * GP-578: the photo a person behind a "Check items off" link takes of an item, which ticks it off. It is a project
+ * photo like the crew's checklist evidence (Photos shows it), kept on the item and tagged as a material confirmation.
+ * Images only; a link takes at most PUBLIC_SHOPPING_PHOTOS_PER_HOUR an hour.
+ */
+export async function addPublicShoppingListPhoto(token: string, itemId: string, file: { bytes: Buffer; fileName: string; contentType: string }) {
+  const { resolved, projectId, checklist } = await publicChecklist(token, "check");
+  const item = checklist.items.find((entry) => entry.id === itemId);
+  if (!item) throw notFound("shopping_list_item_not_found", "This item is not on the shopping list.");
+  const contentType = text(file.contentType).toLowerCase();
+  if (!/^image\/(jpeg|png|webp|heic|heif|gif)$/.test(contentType)) throw badRequest("shopping_list_photo_type", "Take or choose a photo.");
+  if (!file.bytes.length) throw badRequest("shopping_list_photo_missing", "Take or choose a photo.");
+  if (file.bytes.length > PUBLIC_SHOPPING_PHOTO_MAX_BYTES) throw badRequest("shopping_list_photo_too_large", "This photo is too large. Try again with a smaller one.");
+  const linkId = resolved.document.id, now = Date.now();
+  const bucket = publicPhotoCounts.get(linkId);
+  if (!bucket || bucket.resetAt <= now) publicPhotoCounts.set(linkId, { count: 1, resetAt: now + 3_600_000 });
+  else if (++bucket.count > PUBLIC_SHOPPING_PHOTOS_PER_HOUR) throw new PlatformError("rate_limited", 429, "Too many photos from this link. Please try again later.");
+  if (publicPhotoCounts.size > 5_000) for (const [key, entry] of publicPhotoCounts) if (entry.resetAt <= now) publicPhotoCounts.delete(key);
+  const actor = `public_link:${linkId}`;
+  const media = await storeMediaUpload(resolved.orgId, {
+    bytes: file.bytes, fileName: file.fileName || "item-photo.jpg", contentType,
+    ownerType: "project", ownerId: projectId, slot: "photos", scope: "projects",
+    metadata: {
+      source: "checklist_evidence", field: "photos", document_collection: "projects", document_id: projectId, project_id: projectId,
+      checklist_id: checklist.id, checklist_item_id: item.id, requirement_id: SHOPPING_PHOTO_REQUIREMENT.id, media_type: "photo",
+      shopping_list_id: checklist.id, material_item_id: text(asObject(item.metadata).material_item_id), public_link_id: linkId,
+      title: `Picked up: ${item.title}`, tags: ["material_confirmation", "shopping_list"]
+    }
+  });
+  await addProjectChecklistItemAttachment(resolved.orgId, projectId, item.id, {
+    media_id: media.id, file_name: media.file_name, content_type: media.content_type, size_bytes: media.size_bytes, kind: "photo", requirement_id: photoRequired(item) ? SHOPPING_PHOTO_REQUIREMENT.id : ""
+  }, actor);
+  const done = await patchProjectChecklistItem(resolved.orgId, projectId, item.id, { completed: true }, actor, false);
+  return { id: done.id, checked: done.completed === true, photos: itemPhotos(done) };
 }
 
 /** The shopping list as a PDF, with each item's box ticked as it stands now. */

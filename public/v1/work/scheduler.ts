@@ -15,6 +15,21 @@ function asObject(value: unknown): JsonObject {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonObject) : {};
 }
 
+/**
+ * One record's emission inside a scheduler tick. A record that fails (its organization or project is gone, say)
+ * is logged and skipped, so it can never stop the rest of the tick: the cron sweep, the clock reminders and the
+ * event drain all run after these loops, and on 2026-12-07 one failing record held all of them for 12 hours.
+ */
+async function guarded(what: string, record: JsonObject, run: () => Promise<unknown>) {
+  try {
+    await run();
+    return true;
+  } catch (error) {
+    console.error("work scheduler skipped a record", { what, organization_id: cleanText(record.organization_id), id: cleanText(record.id), error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+}
+
 function asArray(value: unknown) {
   return Array.isArray(value) ? value : [];
 }
@@ -44,7 +59,7 @@ async function emitDueNodeTimers(now: number) {
       if (rerunAt && anchorAt < Date.parse(rerunAt)) continue;
       const fireAt = anchorAt + Math.max(0, Number(declaration.offset_minutes || 0)) * 60_000;
       if (fireAt > now) continue;
-      await emitWorkEvent({
+      if (await guarded("node timer", node, () => emitWorkEvent({
         organization_id: node.organization_id,
         branch_id: node.branch_id,
         project_id: node.project_id,
@@ -53,8 +68,7 @@ async function emitDueNodeTimers(now: number) {
         type: "work.node.timer",
         idempotency_key: `${cleanText(node.id)}:timer:${timerId}${rerunAt ? `:${rerunAt}` : ""}`,
         payload: { timer_id: timerId, anchor: cleanText(declaration.anchor) || "ready", fire_at: new Date(fireAt).toISOString() }
-      }, { process: false });
-      emitted += 1;
+      }, { process: false }))) emitted += 1;
     }
   }
   return emitted;
@@ -165,11 +179,14 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
     // Already-recorded due events are read once for the tick (this runs every
     // 5 seconds over every overdue open node); emitting an event whose
     // idempotency key is recorded would only find it again.
+    // Each phase is caught on its own, so a failure in one never skips the cron sweep or the drain below.
+    try {
     const dueNodes = await dueNodeRecords();
     const dueKey = (node: JsonObject) => `${cleanText(node.id)}:due:${cleanText(node.due_at)}`;
     const recorded = await existingEventKeys(dueNodes.map((node) => [String(node.organization_id), dueKey(node)]));
     for (const node of dueNodes) {
-      if (!recorded.has(workPairKey(node.organization_id, dueKey(node)))) await emitWorkEvent({
+      if (recorded.has(workPairKey(node.organization_id, dueKey(node)))) continue;
+      if (await guarded("node due", node, () => emitWorkEvent({
         organization_id: node.organization_id,
         branch_id: node.branch_id,
         project_id: node.project_id,
@@ -178,8 +195,7 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
         type: "work.node.due",
         idempotency_key: dueKey(node),
         payload: { due_at: node.due_at }
-      }, { process: false });
-      emitted += 1;
+      }, { process: false }))) emitted += 1;
     }
     emitted += await emitDueNodeTimers(now);
     // Manual stage moves whose wait has ended: one event per move, so the stage starts once whoever ticks.
@@ -187,13 +203,15 @@ export async function runWorkSchedulerTick(options: { cron?: boolean } = {}) {
     for (const plan of await plansAwaitingManualStageStart()) {
       const dueAt = Date.parse(cleanText(asObject(asObject(plan.metadata).manual_stage_override).start_due_at));
       if (!Number.isFinite(dueAt) || dueAt > now) continue;
-      await emitManualStageDue(plan, false);
-      emitted += 1;
+      if (await guarded("manual stage due", plan, () => emitManualStageDue(plan, false))) emitted += 1;
+    }
+    } catch (error) {
+      console.error("work scheduler: due work failed", error);
     }
     tickCount += 1;
     // Cron rules only need minute resolution — sweep every 12th tick (~60s).
     if (options.cron === true || tickCount % 12 === 0) {
-      emitted += await emitDueCronRules();
+      emitted += await emitDueCronRules().catch((error) => { console.error("work scheduler: cron rules failed", error); return 0; });
       // A person still on the clock long after a day's work gets one reminder per shift (workforce/crew_notifications.ts).
       await (await import("../workforce/crew_notifications.js")).remindLongShifts().catch((error) => console.error("crew clock reminders failed", error));
     }

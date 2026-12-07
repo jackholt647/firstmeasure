@@ -1213,6 +1213,8 @@
     ensureFiles,
     fetchAhead,
     waitingFiles: () => [...waitingOrder.keys()],
+    // This page's app-experience device ({type: 'desktop' | 'mobile', ...}): celebrations played only on one device.
+    device: () => normalizedDevice(),
     createContext,
     createProjectContext,
     createStore,

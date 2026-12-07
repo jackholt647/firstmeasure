@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261207-demo';
+  const FLOWS_VERSION = '20261207-gp577';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -2889,6 +2889,7 @@
      * replaces it; cancel() goes back to the list.
      */
     function showOpeningScreen(title){
+      closeAgenticViewer();
       state.openingDoc = true;
       setEditorFocus(true);
       syncDetailsTrayHold();
@@ -3283,6 +3284,7 @@
      */
     async function openProposalBuilder(docRecord, workflowRecord, flowId = PROPOSAL_FLOW_ID, options = {}){
       state.builderFlowId = cleanText(flowId) || PROPOSAL_FLOW_ID;
+      closeAgenticViewer();
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(true);
@@ -3358,6 +3360,7 @@
      * builder, chained (agent.next) into Generate Proposal on a new draft of the proposal template it set up.
      */
     async function openAgenticSetup(flowId = 'documents_setup'){
+      closeAgenticViewer();
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(true);
@@ -3539,6 +3542,7 @@
     /** Generate Invoice (GP-390) full screen in this tab, as the builder; false when the player is not there. */
     async function openInvoiceFlow(){
       if (!projectId()) return false;
+      closeAgenticViewer();
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(true);
@@ -4285,12 +4289,12 @@
     // one, the proposal builder opens, or a document opens on its steps, until the person leaves it, the project window's
     // details tray steps aside (its host's holdDetailsTray) and opens again after if this closed it. Leaving the tab ends
     // that run; coming back to the document starts another. Browsing the documents (the Docs tab's gallery) is not a
-    // flow and keeps the tray (GP-358), nor is a document opened from it straight into the editor, a locked one among
-    // them. Hosts without the tray (no holdDetailsTray, or a frame of their own) keep the window as it is.
+    // flow and keeps the tray (GP-358); a document opened from it (the viewer or the editor, a locked one too) takes the
+    // width as a flow does (GP-577, Jack). Hosts without the tray (no holdDetailsTray, or a frame of their own) keep the
+    // window as it is.
     function syncDetailsTrayHold(){
-      const docId = cleanText(state.doc?.id);
       const runs = !state.destroyed && state.active && !(embedded && embed.focus === false)
-        && (state.openingDoc || state.view === 'proposal_builder' || (state.view === 'editor' && !!docId && state.flowDocIds.has(docId)));
+        && (state.openingDoc || state.view === 'proposal_builder' || (state.view === 'editor' && !!cleanText(state.doc?.id)));
       if (runs && !state.trayRelease) {
         const release = context.host?.holdDetailsTray?.('documents.new');
         state.trayRelease = typeof release === 'function' ? release : null;
@@ -4304,6 +4308,7 @@
     /** One document screen shell for BOTH views. options:
      *  { view: 'editor'|'workflow', workflow?: {definition,state} } */
     async function openDocScreen(docRecord, options = {}){
+      closeAgenticViewer();
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(true);
@@ -4342,8 +4347,11 @@
       state.workflowWrites = { params: {}, outputs: {} };
       state.cardTotalCents = null;
       state.cardTotalWaits = false;
+      // Viewing a document (not its steps, nor the editor Generate Proposal's Edit manually opened) has the agent in it.
+      state.viewerWanted = state.docView === 'editor' && options.manual !== true && agenticViewerWanted();
       renderDocScreen();
       syncBack();
+      if (state.viewerWanted) attachAgenticViewer();
       // Attach the instance's workflow when the caller didn't hand one over
       // (silent — reveals the [Workflow | Editor] toggle when found).
       if (!state.docWorkflow) {
@@ -4375,6 +4383,112 @@
       const doc = objectValue(docRecord), flowId = cleanText(objectValue(doc.metadata).agentic_flow_id);
       if (flowId && doc.id && !isReadOnlyStatus(doc.status) && window.Portal?.can?.('apps.assistant') !== false) return openProposalBuilder(doc, null, flowId);
       return openDocScreen(docRecord, { view: 'editor' });
+    }
+
+    /*
+     * The agentic document viewer (GP-577, Jack): a document opened to look at is a workspace like Generate Proposal's,
+     * the conversation about it on the left, on when it opens, and the whole document screen (its top bar, the viewer or
+     * the editor, History, Send) on the right as the flow's `preview` widget (`flow_template/document_view`, the agent's
+     * side in documents/viewer-flow.ts). The screen draws in the tab at once; when the player is ready it moves into the
+     * widget, so nothing waits for the conversation. The screen's Agent button and the project window's (registered with
+     * PlatformAssistant.dock.host, project-trays.js) turn the conversation off and on: the window's own agent never
+     * slides over the document. Phones (their agent bar), a host's own frame and organizations without the assistant keep
+     * the plain screen, as does a document whose flow cannot open.
+     */
+    const VIEWER_FLOW_ID = 'document_view';
+    function agenticViewerWanted(){
+      return !(embedded && embed.focus === false) && !phoneWorkflow() && !state.backToBuilder
+        && window.Portal?.can?.('apps.assistant') !== false && assistantOnForFlows();
+    }
+    function attachAgenticViewer(){
+      const docId = cleanText(state.doc?.id);
+      if (!docId) return;
+      const token = state.viewerToken = (state.viewerToken || 0) + 1;
+      const current = () => token === state.viewerToken && !state.destroyed && state.view === 'editor' && cleanText(state.doc?.id) === docId;
+      loadLibraryScript('flows/agentic.js', () => !!window.FirstMateAgenticFlow?.open, FLOWS_VERSION).then((ready) => {
+        if (!ready || !current()) return;
+        ensureProposalBuilderStyles();
+        const host = document.createElement('div');
+        host.className = 'fmdx-pb-host fmdx-agentic-viewer';
+        host.dataset.fmdxAgenticViewer = '';
+        host.hidden = true;
+        root.append(host);
+        const viewer = { host, docId, flow: null, pane: null, release: null };
+        state.viewer = viewer;
+        // The document screen is the widget: moved in as it is (its viewer or editor stays mounted), drawn there after.
+        const screen = {
+          size: 'large',
+          mount(el){
+            el.classList.add('fmdx-viewer-pane');
+            viewer.pane = el;
+            const shell = [...root.children].find((node) => node.classList?.contains('fmdx-shell'));
+            if (shell) el.append(shell); else renderDocScreen();
+            host.hidden = false;
+            syncViewerChat();
+            return { refresh: () => reloadViewedDocument(), destroy(){ if (viewer.pane === el) viewer.pane = null; } };
+          }
+        };
+        try {
+          viewer.flow = window.FirstMateAgenticFlow.open(host, {
+            orgId: orgId(),
+            flowId: VIEWER_FLOW_ID,
+            header: false,
+            open: 'preview',
+            title: firstText(state.doc?.title, 'Document'),
+            subject: { document_id: docId },
+            // Send is the builder's (the dialog drawn in place; Cancel comes back to the document).
+            widgets: { preview: screen, send: proposalWidgets(docId).send },
+            getContext: () => ({ ...(projectId() ? { projectId: projectId() } : {}) }),
+            files: [{ label: 'Document viewer agent (server)', path: 'public/v1/documents/viewer-flow.ts' }, { label: 'Document editing tools (server)', path: 'public/v1/documents/editing-assistant.ts' }, { label: 'Agentic flows (server)', path: 'public/v1/flows/agentic.ts' }],
+            // The agent changed the document: the open screen reads it again.
+            onReply: (message) => { if (arrayValue(objectValue(message?.data).changes).length && state.viewer === viewer) void reloadViewedDocument(); },
+            onClose: () => { if (state.viewer === viewer) closeAgenticViewer({ keep: true }); }
+          });
+        } catch (error) {
+          console.warn('The agentic document viewer could not open; the document stays as it is', error);
+          closeAgenticViewer({ keep: true });
+          return;
+        }
+        viewer.release = window.PlatformAssistant?.dock?.host?.(host, { isOpen: () => !host.hidden && !!viewer.flow && !viewer.flow.chatHidden, toggle: () => setViewerChat(!!viewer.flow?.chatHidden) }) || null;
+      });
+    }
+    /** Ends the viewer's workspace; `keep` (still on this document) puts its screen back in the tab as it is. */
+    function closeAgenticViewer({ keep = false } = {}){
+      state.viewerToken = (state.viewerToken || 0) + 1;
+      const viewer = state.viewer;
+      if (!viewer) return;
+      state.viewer = null;
+      const shell = viewer.pane?.querySelector(':scope > .fmdx-shell');
+      if (keep && shell && state.view === 'editor' && !state.destroyed) { state.viewerWanted = false; root.prepend(shell); renderDocScreen(); }
+      try { viewer.release?.(); } catch (e) {}
+      try { viewer.flow?.close?.(); } catch (e) {}
+      viewer.host.remove();
+      syncViewerChat();
+    }
+    /** The conversation on (true) or off; the screen's and the window's Agent buttons follow. */
+    function setViewerChat(open){
+      state.viewer?.flow?.setChatHidden?.(!open);
+      syncViewerChat();
+      // The document is laid out again for the width it now has.
+      setTimeout(() => { try { state.editorHandle?.zoom?.('fit-width'); } catch (e) {} }, 320);
+    }
+    function syncViewerChat(){
+      const open = !!state.viewer?.flow && !state.viewer.flow.chatHidden && !state.viewer.host.hidden;
+      root.querySelector('[data-fmdx-viewer-agent]')?.classList.toggle('active', open);
+      window.dispatchEvent(new CustomEvent('fm:project-trays:tabs'));
+    }
+    /** After the agent changed the open document: the screen shows it as it is now (not over unsaved edits of its own). */
+    async function reloadViewedDocument(){
+      const docId = cleanText(state.doc?.id);
+      const same = () => !state.destroyed && state.view === 'editor' && state.docView === 'editor' && state.editorLoaded && cleanText(state.doc?.id) === docId && !state.dirty && !arrayValue(state.pendingOps).length;
+      if (!docId || !same()) return;
+      try {
+        const fresh = objectValue(await freshDoc(docId));
+        if (!same()) return;
+        if (fresh.id) state.doc = { ...state.doc, ...fresh };
+        renderDocScreen();
+        await refreshResolvedEditor();
+      } catch (error) { console.warn('The document could not be read again after the agent changed it', error); }
     }
 
     /** Resolve + mount the editor canvas into the unified screen (lazy: only
@@ -4444,6 +4558,7 @@
         state.backToBuilder = null;
         flushAutosave();
         flushWorkflowWrites();
+        closeAgenticViewer();
         destroyEditor();
         openProposalBuilder(state.doc, back.workflow, back.flowId);
         return;
@@ -4451,6 +4566,8 @@
       const closing = state.doc;
       flushAutosave();
       flushWorkflowWrites();
+      closeAgenticViewer();
+      state.viewerWanted = false;
       destroyWorkflowView();
       destroyEditor();
       setEditorFocus(false);
@@ -4608,7 +4725,7 @@
      *  Theme, History, Preview, PDF, Send — all working from either view. */
     function renderDocScreen(){
       rememberDocumentViewport();
-      if (!capabilityEnabled('documents.agent') && state.trayTab === 'agent') state.trayTab = 'data';
+      if ((!capabilityEnabled('documents.agent') || state.viewerWanted) && state.trayTab === 'agent') state.trayTab = 'data';
       if (state.view !== 'editor') return;
       // Several paths render the doc screen without going through render() —
       // make sure the embedded host surface is revealed on every one of them.
@@ -4629,7 +4746,11 @@
         return;
       }
       const statusLabel = STATUS_LABELS[cleanText(doc.status).toLowerCase()] || 'locked';
-      root.innerHTML = `
+      // The agentic viewer (GP-577) has the conversation: its Agent button turns it off and on, and the editor's copilot
+      // tab is not offered beside it (one agent on screen).
+      const viewerAgent = !!state.viewerWanted;
+      const docAgent = !readOnly && !viewerAgent && capabilityEnabled('documents.agent');
+      (state.viewer?.pane?.isConnected ? state.viewer.pane : root).innerHTML = `
         <div class="fmdx-shell">
           <div class="fmdx-editor-screen ${String(!readOnly && state.dataPanelOpen ? 'data-open' : '')}" data-fmdx-editor-screen data-readonly="${String(readOnly)}">
             <header class="fmdx-editor-top">
@@ -4644,7 +4765,7 @@
               <button type="button" class="fmdx-btn" data-fmdx-mode-toggle data-fmdx-mode="workflow" title="Go back to this document's steps" hidden><i class="fas fa-list-check"></i> Back to steps</button>
               <div class="fmdx-doc-actions" style="margin-left:auto;display:flex;gap:7px;align-items:center;flex-wrap:wrap">
                 ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon ${state.dataPanelOpen ? 'active' : ''}" data-fmdx-data-toggle title="Data"><i class="fas fa-database"></i></button>`)}
-                ${String(readOnly || !capabilityEnabled('documents.agent') ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-agent-btn title="Agent"><i class="fas fa-wand-magic-sparkles"></i></button>`)}
+                ${String(viewerAgent || docAgent ? `<button type="button" class="fmdx-btn fmdx-btn-icon${viewerAgent && state.viewer?.flow && !state.viewer.flow.chatHidden ? ' active' : ''}" data-fmdx-agent-btn title="Agent"${viewerAgent ? ' data-fmdx-viewer-agent' : ''}><i class="fas fa-wand-magic-sparkles"></i></button>` : '')}
                 ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-theme title="Theme"><i class="fas fa-palette"></i></button>`)}
                 <button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-history title="History"><i class="fas fa-clock-rotate-left"></i></button>
                 ${String(readOnly ? '' : `<button type="button" class="fmdx-btn fmdx-btn-icon" data-fmdx-preview title="Preview"><i class="fas fa-eye"></i></button>
@@ -4666,15 +4787,15 @@
               ${String(readOnly ? '' : `<aside class="fmdx-data-panel ${state.dataPanelOpen ? '' : 'collapsed'}" data-fmdx-data-panel>
                 <div class="fmdx-tray-tabs">
                   <button type="button" class="fmdx-tray-tab ${state.trayTab === 'agent' ? '' : 'active'}" data-fmdx-tray-tab="data"><i class="fas fa-database"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6b124d14be8596"," Setup") ?? " Setup")}</button>
-                  ${capabilityEnabled('documents.agent') ? `<button type="button" class="fmdx-tray-tab ${state.trayTab === 'agent' ? 'active' : ''}" data-fmdx-tray-tab="agent"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : ''}
+                  ${docAgent ? `<button type="button" class="fmdx-tray-tab ${state.trayTab === 'agent' ? 'active' : ''}" data-fmdx-tray-tab="agent"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_6132f8a9f6606d"," Agent") ?? " Agent")}</button>` : ''}
                 </div>
                 <div class="fmdx-tray-pane" data-fmdx-tray-data ${state.trayTab === 'agent' ? 'hidden' : ''}></div>
-                ${capabilityEnabled('documents.agent') ? `<div class="fmdx-tray-pane" data-fmdx-tray-agent ${state.trayTab === 'agent' ? '' : 'hidden'}></div>` : ''}
+                ${docAgent ? `<div class="fmdx-tray-pane" data-fmdx-tray-agent ${state.trayTab === 'agent' ? '' : 'hidden'}></div>` : ''}
               </aside>`)}
             </div>
             <div class="fmdx-workflow-host" data-fmdx-workflow-host hidden>
               <div class="fmdx-wfrun-main" data-fmdx-wfrun-main></div>
-              ${String(readOnly || !capabilityEnabled('documents.agent') ? '' : `<aside class="fmdx-wfrun-agent ${state.wfAgentOpen ? '' : 'collapsed'}" data-fmdx-wfrun-agent></aside>`)}
+              ${String(!docAgent ? '' : `<aside class="fmdx-wfrun-agent ${state.wfAgentOpen ? '' : 'collapsed'}" data-fmdx-wfrun-agent></aside>`)}
             </div>
           </div>
         </div>`;
@@ -4693,6 +4814,7 @@
       // One Agent button for both views: the Data-tray Agent tab in editor
       // view, the docked copilot aside beside the stepper in workflow view.
       root.querySelector('[data-fmdx-agent-btn]')?.addEventListener('click', () => {
+        if (state.viewerWanted) { setViewerChat(!!state.viewer?.flow?.chatHidden); return; }
         if (state.docView === 'workflow') { setWfRunAgentOpen(!state.wfAgentOpen); return; }
         setDataPanelOpen(true);
         setTrayTab('agent');
@@ -5577,7 +5699,7 @@
 
     /**
      * A rendered document with its view controls floating top left: zoom out,
-     * Fit (the whole page), zoom in, fit width, print and download. Shared by
+     * Fit (the whole page), zoom in, fit width, fit height (GP-577), print and download. Shared by
      * the locked document view and Preview; Preview passes onClose for its X.
      */
     function mountDocViewer(host, options = {}){
@@ -5594,6 +5716,7 @@
           <button type="button" class="fmdx-viewer-fit" data-viewer-fit title="Fit the page">Fit</button>
           <button type="button" data-viewer-zoom-in title="Zoom in" aria-label="Zoom in"><i class="fas fa-plus"></i></button>
           <button type="button" data-viewer-width title="Fit width" aria-label="Fit width"><i class="fas fa-arrows-left-right"></i></button>
+          <button type="button" data-viewer-height title="Fit height" aria-label="Fit height"><i class="fas fa-arrows-up-down"></i></button>
           <span class="fmdx-viewer-sep" aria-hidden="true"></span>
           <button type="button" data-viewer-print title="Print" aria-label="Print"><i class="fas fa-print"></i></button>
           ${doc.id ? '<button type="button" data-viewer-download title="Download PDF" aria-label="Download PDF"><i class="fas fa-download"></i></button>' : ''}
@@ -5605,10 +5728,11 @@
       if (viewNote) scroll.prepend(viewNote);
       const fitButton = host.querySelector('[data-viewer-fit]');
       const widthButton = host.querySelector('[data-viewer-width]');
+      const heightButton = host.querySelector('[data-viewer-height]');
       const dims = window.FMDocModel?.paperDimensions?.(objectValue(renderOptions.document)) || { w_pt: 612, h_pt: 792 };
       const pageWidth = dims.w_pt * (96 / 72);
       const pageHeight = (dims.h_pt || 792) * (96 / 72);
-      let zoom = options.initialZoom || 'width'; // 'width' | 'page' | a scale
+      let zoom = options.initialZoom || 'width'; // 'width' | 'page' | 'height' | a scale
       let handle = null;
       let lastScale = 0;
       const scaleFor = (mode) => {
@@ -5618,7 +5742,10 @@
         const padY = (parseFloat(pad.paddingTop) || 0) + (parseFloat(pad.paddingBottom) || 0) + 8;
         const byWidth = Math.min(1.6, Math.max(0.2, (scroll.clientWidth - padX) / pageWidth));
         if (mode === 'width') return byWidth;
-        if (mode === 'page') return Math.min(byWidth, Math.max(0.2, (scroll.clientHeight - padY) / pageHeight));
+        const byHeight = Math.max(0.2, (scroll.clientHeight - padY) / pageHeight);
+        if (mode === 'page') return Math.min(byWidth, byHeight);
+        // One page top to bottom, however wide that makes it (GP-577, Jack).
+        if (mode === 'height') return Math.min(2.5, byHeight);
         return mode;
       };
       const clampZoom = (value) => Math.min(2.5, Math.max(0.25, value));
@@ -5627,6 +5754,7 @@
         fitButton.textContent = zoom === 'page' ? 'Fit' : `${Math.round(scale * 100)}%`;
         fitButton.classList.toggle('active', zoom === 'page');
         widthButton.classList.toggle('active', zoom === 'width');
+        heightButton.classList.toggle('active', zoom === 'height');
         if (handle && Math.abs(scale - lastScale) < 0.002) return;
         lastScale = scale;
         // Zoom in place (the renderer's fast path) so the scroll position can
@@ -5716,6 +5844,7 @@
       host.querySelector('[data-viewer-zoom-in]').addEventListener('click', () => step(0.15));
       fitButton.addEventListener('click', () => { zoom = 'page'; render(); });
       widthButton.addEventListener('click', () => { zoom = 'width'; render(); });
+      heightButton.addEventListener('click', () => { zoom = 'height'; render(); });
       host.querySelector('[data-viewer-print]').addEventListener('click', () => printRenderedDocument(renderOptions));
       host.querySelector('[data-viewer-download]')?.addEventListener('click', (event) => downloadPdf(doc, event.currentTarget));
       host.querySelector('[data-viewer-close]')?.addEventListener('click', () => options.onClose());
@@ -7370,6 +7499,7 @@
         backHistory?.release();
         try { setEditorFocus(false); } catch (e) {}
         syncDetailsTrayHold();
+        closeAgenticViewer();
         destroyWorkflowView();
         destroyEditor();
         root.innerHTML = '';

@@ -4142,6 +4142,15 @@
       return () => { if (dockHosts.get(element) === host) dockHosts.delete(element); dockWindow?.place(); syncDockButton(); };
     },
     /**
+     * The host registered inside `container` (GP-577): a project window's open tab drawing the agent in its own workspace
+     * (the agentic document viewer), whose Agent button then opens and closes that conversation instead of its own agent.
+     */
+    hostIn(container){
+      if (!container) return null;
+      for (const [element, host] of dockHosts) { if (!element.isConnected) { dockHosts.delete(element); continue; } if (container.contains(element)) return host; }
+      return null;
+    },
+    /**
      * Project and contact windows (GP-338): with the assistant docked, a window's agent opens inside the open tab, on the
      * right, instead of in a tray, unless the organization keeps the tray (platform.assistant_window_tray). Asked of the
      * top page's assistant, since a project window may be a frame of its own.

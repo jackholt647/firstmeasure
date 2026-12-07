@@ -1041,7 +1041,7 @@ export function registerBuiltinWorkAutomations() {
   });
   registerWorkAutomation("notification.create.v1", createNotification, {
     description: "Creates a declared, individually configurable notification (or celebration) for users or roles. Scope code must supply notification_id from the scope notification declarations.",
-    input: { notification_id: "Declared notification ID for scope code; visual notification actions are discovered automatically.", id: "Stable id for dedupe.", title: "Headline.", body: "Body text.", target_department_ids: "Departments whose current members receive this notification.", target_role_ids: "Roles to notify.", target_user_ids: "Specific users.", kind: "passive | celebration.", celebration: "Celebration payload {size, reason, text}.", frontend_action: "Click-through action {kind, ...}." }
+    input: { notification_id: "Declared notification ID for scope code; visual notification actions are discovered automatically.", id: "Stable id for dedupe.", title: "Headline.", body: "Body text.", target_department_ids: "Departments whose current members receive this notification.", target_role_ids: "Roles to notify.", target_user_ids: "Specific users.", kind: "passive | celebration.", category: "What kind of notification it is (leads, messages, payments, ...): its icon in the bell.", sound: "ding or chime instead of the usual sound.", celebration: "Celebration payload {size, reason, text, devices}.", frontend_action: "Click-through action {kind, ...}." }
   });
   registerWorkAutomation("communications.sendSms.v1", sendSms, {
     description: "Sends an SMS through the org's messaging service (respects consent and compliance).",
@@ -1258,6 +1258,7 @@ export async function createWorkNotification(orgId: string, branchId: string, pr
     category: cleanText(input.category || "tasks"),
     preference_key: cleanText(input.preference_key),
     preference_defaults: asObject(input.preference_defaults),
+    sound: cleanText(input.sound),
     celebration: asObject(input.celebration),
     celebration_size: cleanText(input.celebration_size || input.celebrationSize || asObject(input.celebration).size),
     frontend_action: asObject(input.frontend_action || input.frontendAction || input.action),

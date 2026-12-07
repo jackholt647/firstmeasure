@@ -1323,8 +1323,8 @@
       const status = clean(review.status);
       const parts = [];
       if (shift.overnight) parts.push(pill(clean(shift.status) === 'active' ? t('ts_open_days', 'Open {count} days', { count:Math.max(1, num(shift.days_open)) }) : t('ts_overnight', 'Overnight'), 'warn', clean(shift.status) === 'active' ? t('ts_open_days_tip', 'Clocked in on an earlier day and still not clocked out.') : t('ts_overnight_tip', 'This shift ends on a later day than it started.'), 'fa-moon'));
-      if (status === 'open') parts.push(pill(review.claimed_out_at ? t('ts_stop_claimed', 'Says stopped {time}', { time:timeLabel(review.claimed_out_at) }) : t('ts_auto_out', 'Clocked out automatically'), 'danger', t('ts_stop_open_tip', 'Not clocked out on time. Decide when it ended before approving it.'), 'fa-clock'));
-      else if (status === 'accepted') parts.push(pill(t('ts_stop_accepted', 'Stop time from location'), 'role', clean(obj(review.evidence).reason) === 'device_tap' ? t('ts_stop_device_tip', 'The phone recorded this clock-out offline; it arrived after the clock had closed the shift.') : t('ts_stop_accepted_tip', 'They said when they stopped and the location tracker showed them leaving then.'), 'fa-location-dot'));
+      // An open end time is said once, as the Needs approval reason (stopReason); a pill here repeated it and did not fit a phone.
+      if (status === 'accepted') parts.push(pill(t('ts_stop_accepted', 'Stop time from location'), 'role', clean(obj(review.evidence).reason) === 'device_tap' ? t('ts_stop_device_tip', 'The phone recorded this clock-out offline; it arrived after the clock had closed the shift.') : t('ts_stop_accepted_tip', 'They said when they stopped and the location tracker showed them leaving then.'), 'fa-location-dot'));
       else if (status === 'approved' || status === 'rejected') parts.push(pill(status === 'approved' ? t('ts_stop_approved', 'End time settled') : t('ts_stop_kept', 'Recorded end kept'), 'role', clean(review.decision_note), 'fa-clock'));
       return parts.length ? ` ${parts.join(' ')}` : '';
     }

@@ -20,6 +20,8 @@ export interface DemoAddress {
   squares?: number;
   pitch?: string | number;
   has_gutters_lf?: number;
+  /** The report's eave length: where gutters hang when the report has no gutter run of its own. */
+  eaves_lf?: number | null;
   has_siding_sqft?: number;
   /** The roof's waste percent: its report's own, else the organization's roof waste (filled by the adapters). */
   waste_percent?: number | null;
@@ -167,7 +169,9 @@ function pricing(r: Rng, trades: Trade[], kind: JobKind, address: DemoAddress): 
     lines.push({ trade: 'roofing', kind, label: 'Architectural shingle roof replacement', quantity: squares, unit: 'sq', unit_price: unit, total: round(squares * unit) });
   }
   if (trades.includes('gutters')) {
-    const lf = Math.max(90, Math.min(260, Number(address.has_gutters_lf) || r.int(110, 220)));
+    // The report's gutter run, else its eaves (gutters hang on the eaves); a made-up run only with no report.
+    const measured = Number(address.has_gutters_lf) > 0 ? Number(address.has_gutters_lf) : Number(address.eaves_lf) > 0 ? Number(address.eaves_lf) : 0;
+    const lf = measured ? Math.round(measured) : r.int(110, 220);
     const unit = round(r.real(13, 16.5), 0.25);
     lines.push({ trade: 'gutters', kind, label: '6" seamless aluminum gutters and downspouts', quantity: lf, unit: 'lf', unit_price: unit, total: round(lf * unit) });
   }

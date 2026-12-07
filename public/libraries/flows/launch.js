@@ -194,8 +194,11 @@
       const box = document.createElement('div');
       box.className = 'fm-fl'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
       backdrop.appendChild(box); document.body.appendChild(backdrop);
+      // On the page's modal stack (GP-580): above whatever is open, a native dialog's top layer too (Send materials).
+      let done = false;
+      const modal = root.Portal?.modals?.register?.(backdrop, { id: `flow-launch-${point}`, closeOnEscape: false, onClose: () => finish(null) }) || null;
       const title = clean(context.title) || clean(answer.point?.label) || point;
-      const finish = (value) => { root.removeEventListener('keydown', onKey, true); backdrop.remove(); resolve(value); };
+      const finish = (value) => { if (done) return; done = true; root.removeEventListener('keydown', onKey, true); modal?.unregister?.(); backdrop.remove(); resolve(value); };
       // Caught in the window's capture phase: in a project window an Escape would otherwise close the window too.
       const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(null); } };
       root.addEventListener('keydown', onKey, true);
