@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { renderTemplatedArtifact } from "../documents/artifacts.js";
 import { badRequest } from "../platform/errors.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { fileTypeOf, isBuiltInTemplate, readExportTemplate, renderTemplate, tableCsv, templateContext } from "./export-templates.js";
+import { builtInTemplatesOff, fileTypeOf, isBuiltInTemplate, readExportTemplate, renderTemplate, tableCsv, templateContext } from "./export-templates.js";
 import { scopedBatch, type PayeeScope } from "./payee-scope.js";
 import {
   asArray,
@@ -53,6 +53,12 @@ export const PAYROLL_EXPORT_CATALOG = [
 
 // Pay run files (the pay run summary, Gusto and QuickBooks) are built-in export templates (export-templates.ts).
 export { payRunSection, type PayRunSection } from "./export-templates.js";
+
+/** The reports the organization is offered: a report whose built-in template is not offered (the Commission report while commissions are off) is left out, so every report listed can be duplicated and changed. */
+export async function payrollExportCatalog(orgId: string) {
+  const off = await builtInTemplatesOff(orgId);
+  return PAYROLL_EXPORT_CATALOG.filter((entry) => !off.has(entry.type));
+}
 
 function definition(type: string) {
   const result = PAYROLL_EXPORT_CATALOG.find((entry) => entry.type === type);

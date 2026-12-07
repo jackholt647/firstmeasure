@@ -14,7 +14,7 @@ import * as contract from './publication-schemas.js';
 import { payrollEarnings, myPayExtras } from './earnings.js';
 import { listPayrollTimesheets, correctPayrollTimesheet, approvePayrollTimesheet, rejectPayrollTimesheet, decidePayrollClockOut, timesheetPay } from './timesheets.js';
 import { PAY_CAPABILITY, TIMESHEETS_CAPABILITY } from './capability-gates.js';
-import { generatePayrollArtifact, PAYROLL_EXPORT_CATALOG } from './exports.js';
+import { generatePayrollArtifact, payrollExportCatalog } from './exports.js';
 import { payRuleExports, registerPayRuleActions } from './pay-rule-publication.js';
 import { readPayDefault } from './pay-rules.js';
 import './assignee-cleanup.js';
@@ -70,7 +70,7 @@ async function load(name:string,ctx:PublicationContext,ref:SourceRef):Promise<an
   case 'bills':return listPayrollBills(orgId,payeeScope(ctx.auth,o),{status:o.status||'open'});
   case 'contractors':return payrollContractors(orgId);
   case 'directory':return payrollDirectory(orgId);
-  case 'export_catalog':return PAYROLL_EXPORT_CATALOG;
+  case 'export_catalog':return payrollExportCatalog(orgId);
   case 'export_templates':return exportTemplateCatalog(orgId);
   case 'artifacts':return (await store.listPayrollArtifacts(orgId,o)).map(row=>artifactLink(orgId,row));
   case 'artifact':return artifactLink(orgId,await store.readPayrollArtifact(orgId,recordId(ref.target)));
