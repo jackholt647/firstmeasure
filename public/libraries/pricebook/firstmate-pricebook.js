@@ -67,6 +67,8 @@
   let remoteStorageLayer = 'local';
   let activeEditorTab = 'details';
   const variantUiState = new Map();
+  // The color card whose price popover is open: "<item id>|<dimension index>|<value index>".
+  let openColorPrice = '';
   let expandedCategories = {
     misc: false,
     disposal: true,
@@ -449,7 +451,17 @@
     .pb-color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
     .pb-dimension-actions.pb-color-empty{justify-content:center;padding:32px 0;border:1px dashed var(--fm-border,#d8dde5);border-radius:14px}
     .pb-color-card{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) 32px;grid-template-rows:32px;align-items:center;gap:8px;padding:8px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}
-    .pb-color-card.has-price{grid-template-rows:32px 30px}
+    .pb-color-card{grid-template-rows:32px 22px}
+    .pb-color-card.price-open{z-index:7}
+    .pb-color-chip{grid-column:1/-1;justify-self:start;max-width:100%;height:22px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border:1px solid #e4e7ec;border-radius:999px;background:#f9fafb;color:#667085;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+    .pb-color-chip i{font-size:9px}
+    .pb-color-chip:hover,.pb-color-chip[aria-expanded="true"]{border-color:rgba(var(--primary-rgb,217,48,37),.35);color:var(--primary-readable,var(--primary,#d93025))}
+    .pb-color-chip.priced{border-color:rgba(var(--primary-rgb,217,48,37),.3);background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025))}
+    .pb-color-pop{position:absolute;top:calc(100% - 4px);left:-1px;right:-1px;z-index:8;display:grid;gap:8px;padding:10px;border:1px solid #d0d5dd;border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 12px 32px rgba(15,23,42,.16)}
+    .pb-color-pop[hidden]{display:none}
+    .pb-color-pop .pb-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+    .pb-color-pop .pb-field>span{font-size:11px;font-weight:600;color:#667085}
+    .pb-color-pop-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
     .pb-color-card:hover,.pb-color-card:focus-within{border-color:#d0d5dd;box-shadow:0 1px 3px rgba(16,24,40,.06)}
     .pb-color-swatch{position:relative;width:32px;height:32px;border-radius:9px;background:var(--swatch);box-shadow:inset 0 0 0 1px rgba(15,23,42,.14);overflow:hidden;cursor:pointer;transition:box-shadow .15s ease}
     .pb-color-swatch:hover{box-shadow:inset 0 0 0 1px rgba(15,23,42,.14),0 0 0 3px rgba(var(--primary-rgb,217,48,37),.15)}
@@ -464,7 +476,6 @@
     .pb-color-remove:hover{color:#b42318;border-color:#fda29b}
     .pb-color-remove:disabled{display:none}
     @media (hover:none){.pb-color-remove{opacity:1}}
-    .pb-color-price{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
     .pb-color-price select,.pb-color-price input{width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid #d8dde5;border-radius:8px;background:#fff;font-size:11.5px;font-weight:500;color:#101828;outline:none}
     .pb-color-price .pb-affix{height:30px;border-radius:8px}
     .pb-color-price .pb-affix input{height:28px;border:0;padding-left:4px}
@@ -2574,7 +2585,32 @@
     }, {});
   }
 
+  function setColorPriceOpen(main, key){
+    openColorPrice = key;
+    main.querySelectorAll('[data-pb-color-price]').forEach((chip) => {
+      const open = chip.dataset.pbColorPrice === key;
+      const card = chip.closest('.pb-color-card');
+      card?.classList.toggle('price-open', open);
+      const pop = card?.querySelector('.pb-color-pop');
+      if (pop && pop.hidden === open) pop.hidden = !open;
+      if (chip.getAttribute('aria-expanded') !== String(open)) chip.setAttribute('aria-expanded', String(open));
+    });
+  }
+
   function bindVariantEditor(main, item){
+    if (!main.__pbColorPriceClose) {
+      main.__pbColorPriceClose = true;
+      const close = (event) => {
+        if (!openColorPrice) return;
+        if (event.type === 'keydown' && event.key !== 'Escape') return;
+        if (event.type !== 'keydown' && event.target?.closest?.('.pb-color-card.price-open')) return;
+        const chip = main.querySelector('.pb-color-card.price-open [data-pb-color-price]');
+        setColorPriceOpen(main, '');
+        if (event.type === 'keydown') chip?.focus();
+      };
+      root.document?.addEventListener('pointerdown', close, true);
+      root.document?.addEventListener('keydown', close, true);
+    }
     main.querySelectorAll('[data-pb-dimension]').forEach((card) => {
       const dimensionIndex = Number(card.dataset.pbDimension);
       card.querySelectorAll('[data-pb-dimension-field]').forEach((control) => control.addEventListener('change', () => {
@@ -2599,6 +2635,11 @@
       }));
       card.querySelectorAll('[data-pb-dimension-value]').forEach((row) => {
         const valueIndex = Number(row.dataset.pbDimensionValue);
+        row.querySelector('[data-pb-color-price]')?.addEventListener('click', (event) => {
+          const key = event.currentTarget.dataset.pbColorPrice;
+          setColorPriceOpen(main, openColorPrice === key ? '' : key);
+          if (openColorPrice) row.querySelector('.pb-color-pop select')?.focus();
+        });
         row.querySelectorAll('[data-pb-value-field]').forEach((control) => control.addEventListener('change', () => {
           const dimensions = clone(getItem(item.id)?.variantDimensions || []);
           const value = dimensions[dimensionIndex]?.values?.[valueIndex];
@@ -2610,6 +2651,7 @@
           } else if (field === 'hex') value.hex = control.value;
           else if (field === 'image') value.image = control.value;
           else if (field === 'operation') value.adjustment = { ...normalizeVariantAdjustment(value.adjustment), operation:control.value };
+          else if (field === 'target') value.adjustment = { ...normalizeVariantAdjustment(value.adjustment), target:control.value };
           else if (field === 'adjustment_value') value.adjustment = normalizeVariantAdjustment(value.adjustment).operation === 'formula'
             ? { ...normalizeVariantAdjustment(value.adjustment), formula:control.value }
             : { ...normalizeVariantAdjustment(value.adjustment), value:Number(control.value || 0) };
@@ -3077,7 +3119,6 @@
   // attributes as the dimension editor, so bindVariantEditor saves them.
   function renderColorCards(item, dimension, dimensionIndex){
     const T = (key, fallback) => (globalThis.PlatformLanguage?.htmlText("pricebook", key, fallback) ?? fallback);
-    const prices = showsPrices();
     const operations = [
       ['none', T('pb_color_price_same','Same price')],
       ['add', T('pb_color_price_add','Add')],
@@ -3094,16 +3135,35 @@
       // Divide and formula are offered only where a color already uses them, so a stored rule is never lost.
       const choices = operations.filter(([id]) => !['divide','formula'].includes(id) || id === operation);
       const prefix = operation === 'add' ? '$' : operation === 'multiply' ? '×' : operation === 'divide' ? '÷' : '';
+      const key = `${item.id}|${dimensionIndex}|${valueIndex}`;
+      const open = openColorPrice === key;
+      const summary = adjustmentSummary(value);
+      const chip = !summary ? T('pb_color_price_same','Same price')
+        : adjustment.target === 'internal_cost' ? ((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","pb_color_chip_cost",`Cost ${v0}`,{v0}) ?? `Cost ${v0}`)(escapeHtml(summary))
+        : adjustment.target === 'both' ? ((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","pb_color_chip_both",`${v0} price and cost`,{v0}) ?? `${v0} price and cost`)(escapeHtml(summary))
+        : escapeHtml(summary);
+      const targets = [
+        ['sell_price', T('pb_color_target_price','Price')],
+        ['internal_cost', T('pb_color_target_cost','Cost')],
+        ['both', T('pb_color_target_both','Price and cost')],
+      ];
       const amount = operation === 'none' ? ''
         : operation === 'formula'
           ? `<input class="pb-color-amount" data-pb-value-field="adjustment_value" type="text" value="${escapeHtml(adjustment.formula || '')}" placeholder="base * 1.2" aria-label="${T('m_f10e6b2e02d839','Formula')}">`
           : `<label class="pb-color-amount pb-affix"><span>${prefix}</span><input data-pb-value-field="adjustment_value" type="number" step="0.01" value="${Number(adjustment.value || 0)}" aria-label="${T('m_2b8c3448fa87a1','Amount')}"></label>`;
-      return `<div class="pb-color-card${prices ? ' has-price' : ''}" data-pb-dimension-value="${valueIndex}">
+      return `<div class="pb-color-card${open ? ' price-open' : ''}" data-pb-dimension-value="${valueIndex}">
         <label class="pb-color-swatch" style="--swatch:${escapeHtml(value.hex || '#64748b')}" title="${T('m_d453ffba808085','Choose color')}"><input type="color" data-pb-value-field="hex" value="${escapeHtml(value.hex || '#64748b')}" aria-label="${T('m_d453ffba808085','Choose color')}"></label>
         <input class="pb-color-name" data-pb-value-field="label" value="${escapeHtml(value.label)}" aria-label="${T('pb_color_name','Color name')}">
         <div class="pb-color-image">${renderImageUpload(value.image, value.image_crop, 'data-pb-image-scope="value"')}</div>
         <button type="button" class="pb-color-remove" data-pb-remove-value="${valueIndex}" title="${T('m_f643f568915438','Remove')}" aria-label="${((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v0}`,{v0}) ?? `Remove ${v0}`)(escapeHtml(value.label))}"><i class="fas fa-xmark"></i></button>
-        ${prices ? `<div class="pb-color-price"><select data-pb-value-field="operation" aria-label="${T('m_2b4c8581905cea','Price adjustment')}">${choices.map(([id, label]) => `<option value="${id}"${id === operation ? ' selected' : ''}>${label}</option>`).join('')}</select>${amount}</div>` : ''}
+        <button type="button" class="pb-color-chip${summary ? ' priced' : ''}" data-pb-color-price="${key}" aria-expanded="${open}" title="${T('pb_color_price_edit','Price change for this color')}"><i class="fas fa-tag"></i>${chip}</button>
+        <div class="pb-color-pop pb-color-price"${open ? '' : ' hidden'}>
+          <div class="pb-color-pop-row">
+            <label class="pb-field"><span>${T('m_2b4c8581905cea','Price adjustment')}</span><select data-pb-value-field="operation">${choices.map(([id, label]) => `<option value="${id}"${id === operation ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+            ${amount ? `<div class="pb-field"><span>${operation === 'formula' ? T('m_f10e6b2e02d839','Formula') : T('m_2b8c3448fa87a1','Amount')}</span>${amount}</div>` : ''}
+          </div>
+          ${operation === 'none' ? '' : `<label class="pb-field"><span>${T('pb_color_target','Changes')}</span><select data-pb-value-field="target">${targets.map(([id, label]) => `<option value="${id}"${id === adjustment.target ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`}
+        </div>
       </div>`;
     }).join('');
     return `<section class="pb-dimension pb-dimension-active pb-dimension-simple pb-color-editor" data-pb-dimension="${dimensionIndex}">
