@@ -1,4 +1,7 @@
-/** The page a shopping list's public link opens: the list by supplier, with a box to tick per item when the link allows it. */
+/**
+ * The page a shopping list's public link opens: the list by supplier, with a box to tick per item when the link allows it.
+ * An item that asks for a photo (GP-578) opens the camera instead, and is ticked off once its photo is sent.
+ */
 export function shoppingListAppHtml(token: string) {
   const tokenJson = JSON.stringify(token).replace(/</g, "\\u003c");
   return `<!doctype html>
@@ -41,6 +44,10 @@ export function shoppingListAppHtml(token: string) {
     li.done .name,li.done .details{text-decoration:line-through;color:#98a2b3}
     li.done .qty{color:var(--done)}
     li.saving{opacity:.6}
+    .photo-tag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 8px;border-radius:99px;background:#fff4e5;color:#b54708;font-size:12px;font-weight:700;text-decoration:none}
+    .photo-tag.ok{background:#ecfdf3;color:#067647}
+    li.done .photo-tag{text-decoration:none}
+    .photo-tag svg{width:13px;height:13px;flex:none}
     .status{margin:24px 0;text-align:center;color:var(--muted)}
     .error{color:#b42318}
     .actions{display:flex;justify-content:flex-end;margin-top:14px}
@@ -75,23 +82,31 @@ export function shoppingListAppHtml(token: string) {
     html += '<h1>' + esc(s.title) + '</h1>';
     if (s.project && (s.project.title || s.project.address)) html += '<p class="sub">' + esc([s.project.title, s.project.address].filter(function(v, i, a){ return v && a.indexOf(v) === i; }).join(' · ')) + '</p>';
     if (s.notes) html += '<p class="notes">' + esc(s.notes) + '</p>';
+    if (s.can_check && needsAnyPhoto()) html += '<p class="notes">Items marked “Photo needed” are ticked off by taking a photo of them.</p>';
     html += '<div class="progress"><div class="bar"><span></span></div><span class="count"></span></div>';
     s.groups.forEach(function(group){
       html += '<section class="group"><h2><span>' + esc(group.supplier || (s.kind === 'labor' ? 'Work order' : 'Materials')) + (group.address ? '<span class="addr">' + esc(group.address) + '</span>' : '') + '</span><small>' + group.items.length + ' item' + (group.items.length === 1 ? '' : 's') + '</small></h2><ul>';
       group.items.forEach(function(item){
         var thumb = item.image_url ? '<span class="thumb" style="background-image:url(&quot;' + esc(item.image_url) + '&quot;)"></span>' : (s.kind === 'labor' ? '' : '<span class="thumb" aria-hidden="true">&#9638;</span>');
         var details = [item.sku ? 'SKU ' + item.sku : '', item.details].filter(Boolean).join(' · ');
-        html += '<li class="' + (item.checked ? 'done' : '') + '" data-item="' + esc(item.id) + '"><label class="item' + (s.can_check ? '' : ' readonly') + '">' + (s.can_check ? '<input type="checkbox" ' + (item.checked ? 'checked' : '') + ' aria-label="Picked up ' + esc(item.name) + '">' : '') + thumb + '<span><div class="name">' + esc(item.name) + '</div>' + (details ? '<div class="details">' + esc(details) + '</div>' : '') + '</span><span class="qty">' + esc(qty(item.quantity)) + ' ' + esc(item.unit) + '</span></label></li>';
+        html += '<li class="' + (item.checked ? 'done' : '') + '" data-item="' + esc(item.id) + '"><label class="item' + (s.can_check ? '' : ' readonly') + '">' + (s.can_check ? '<input type="checkbox" ' + (item.checked ? 'checked' : '') + ' aria-label="Picked up ' + esc(item.name) + '">' : '') + thumb + '<span><div class="name">' + esc(item.name) + '</div>' + (details ? '<div class="details">' + esc(details) + '</div>' : '') + '<span data-photo-tag>' + photoTag(item) + '</span></span><span class="qty">' + esc(qty(item.quantity)) + ' ' + esc(item.unit) + '</span></label></li>';
       });
       html += '</ul></section>';
     });
-    html += '<div class="actions"><button type="button" data-print>Print</button></div>';
+    html += '<div class="actions"><button type="button" data-print>Print</button></div><input type="file" accept="image/*" capture="environment" hidden data-photo-input>';
     app.innerHTML = html;
     renderProgress();
     app.querySelector('[data-print]').onclick = function(){ window.print(); };
     app.querySelectorAll('li[data-item] input[type=checkbox]').forEach(function(box){
       box.addEventListener('change', function(){ toggle(box.closest('li'), box); });
     });
+  }
+  var CAMERA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  function needsAnyPhoto(){ var any = false; state.groups.forEach(function(g){ g.items.forEach(function(i){ if (i.photo_required) any = true; }); }); return any; }
+  function needsPhoto(item){ return !!item.photo_required && !(item.photos > 0); }
+  function photoTag(item){
+    if (!item.photo_required && !(item.photos > 0)) return '';
+    return item.photos > 0 ? '<span class="photo-tag ok">' + CAMERA + ' Photo added</span>' : '<span class="photo-tag">' + CAMERA + ' Photo needed</span>';
   }
   function find(id){ var found = null; state.groups.forEach(function(g){ g.items.forEach(function(i){ if (i.id === id) found = i; }); }); return found; }
   function rowFor(id){ var found = null; app.querySelectorAll('li[data-item]').forEach(function(li){ if (li.dataset.item === id) found = li; }); return found; }
@@ -111,9 +126,42 @@ export function shoppingListAppHtml(token: string) {
     saved: function(id, body){ show(id, !!body.item.checked); var row = rowFor(id); if (row) row.classList.remove('saving'); },
     failed: function(id, error, restore){ show(id, !!restore.completed); var row = rowFor(id); if (row) row.classList.remove('saving'); alert(error.message || 'That change could not be saved. Check your connection and try again.'); }
   }) : null;
+  // A photo from a phone is made smaller before it is sent (long side 2000 px); anything that cannot be read goes as it is.
+  function shrink(file){
+    if (!window.createImageBitmap || !/^image\\/(jpeg|png|webp)$/i.test(file.type)) return Promise.resolve(file);
+    return createImageBitmap(file).then(function(bitmap){
+      var scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+      if (scale === 1 && file.size < 3e6) return file;
+      var canvas = document.createElement('canvas'); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return new Promise(function(resolve){ canvas.toBlob(function(blob){ resolve(blob ? new File([blob], 'item-photo.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.85); });
+    }).catch(function(){ return file; });
+  }
+  var photoFor = null;
+  function takePhoto(item){
+    var input = app.querySelector('[data-photo-input]'); if (!input) return;
+    photoFor = item.id; input.value = '';
+    input.onchange = function(){
+      var file = input.files && input.files[0], id = photoFor; photoFor = null;
+      if (!file || !id) return;
+      var row = rowFor(id); if (row) row.classList.add('saving');
+      shrink(file).then(function(photo){
+        var form = new FormData(); form.append('photo', photo, photo.name || 'item-photo.jpg');
+        return fetch(base + '/items/' + encodeURIComponent(id) + '/photo', { method: 'POST', body: form })
+          .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(body){ if (!r.ok || !body.ok) throw new Error((body && body.message) || 'The photo could not be sent.'); return body; }); });
+      }).then(function(body){
+        var current = find(id); if (current) current.photos = body.item.photos || 1;
+        show(id, !!body.item.checked);
+        var tag = rowFor(id) && rowFor(id).querySelector('[data-photo-tag]'); if (tag && current) tag.innerHTML = photoTag(current);
+      }).catch(function(error){ alert(error.message || 'The photo could not be sent. Check your connection and try again.'); })
+        .then(function(){ var current = rowFor(id); if (current) current.classList.remove('saving'); });
+    };
+    input.click();
+  }
   function toggle(row, box){
     var item = find(row.dataset.item); if (!item) return;
     var next = box.checked, was = !!item.checked;
+    if (next && needsPhoto(item)) { box.checked = false; takePhoto(item); return; }
     show(item.id, next); row.classList.add('saving');
     if (writer) {
       writer.set(item.id, { completed: next }, { base: { completed: was } }).then(function(){ var current = rowFor(item.id); if (current && !writer.busy(item.id)) current.classList.remove('saving'); });

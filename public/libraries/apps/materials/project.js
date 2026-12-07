@@ -1297,6 +1297,9 @@
       .mt-order-supplier-top{display:flex;align-items:center;gap:6px}.mt-order-supplier-top .mt-order-supplier-search{flex:1 1 auto;min-width:0}.mt-order-supplier-more{position:relative;flex:none}.mt-order-supplier-dots{width:30px;height:30px;display:grid;place-items:center;padding:0;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#475467;cursor:pointer}.mt-order-supplier-dots:hover,.mt-order-supplier-dots[aria-expanded=true]{background:#f2f4f7;color:#101828}
       .mt-order-supplier-more-menu{position:absolute;z-index:2;top:calc(100% + 4px);right:0;min-width:180px;padding:4px;border:1px solid #e4e7ec;border-radius:9px;background:#fff;box-shadow:0 12px 28px rgba(15,23,42,.16)}.mt-order-supplier-more-menu[hidden]{display:none}.mt-order-supplier-more-menu button{width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:#101828;font:inherit;font-size:12px;font-weight:600;text-align:left;cursor:pointer}.mt-order-supplier-more-menu button:hover,.mt-order-supplier-more-menu button:focus-visible{background:#f2f4f7;outline:none}.mt-order-supplier-more-menu i{width:14px;color:#667085}
       .mt-shop-note{margin-left:6px;color:#98a2b3;font-size:11px;cursor:help}.mt-shop-note.mt-shop-saved{color:#12b76a}
+      /* GP-578: Require photos, at the card's top right; each row then has its own camera, on unless tapped off. */
+      .mt-shop-photos{flex:none;margin-left:auto;min-height:30px;border:1px solid #e4e7ec;border-radius:8px;background:var(--fm-surface,#fff);color:#475467;padding:0 10px;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}.mt-shop-photos:hover{border-color:#c7ced6;color:#101828}.mt-shop-photos.on{border-color:rgba(var(--primary-rgb,217,48,37),.35);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--primary-readable,var(--primary,#d93025))}
+      .mt-shop-photo{flex:none;width:28px;height:28px;border:1px dashed #d0d5dd;border-radius:8px;background:transparent;color:#98a2b3;display:grid;place-items:center;font-size:12px;cursor:pointer;padding:0}.mt-shop-photo.on{border-style:solid;border-color:rgba(var(--primary-rgb,217,48,37),.35);background:rgba(var(--primary-rgb,217,48,37),.06);color:var(--primary-readable,var(--primary,#d93025))}.mt-shop-photo.has{border-style:solid;border-color:#abefc6;background:#ecfdf3;color:#067647}
       .mt-shop-card{padding:18px}.mt-shop-actions{margin-top:12px;padding-top:10px}.mt-shop-items{gap:6px;margin-top:10px}.mt-shop-item{min-height:44px;gap:11px;padding:7px 10px}.mt-shop-heading{margin:12px 2px 4px}.mt-email-message>p:first-child{margin-top:0}.mt-email-chip-sent{color:#067647}
       @media (max-width:900px){.mt-po-layout,.mt-shop-panel{grid-template-columns:1fr;overflow:auto}.mt-po-preview{min-height:420px}.mt-supplier-cards{overflow:visible}}
       .mt-autofill strong{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}.mt-autofill em{flex:none;font-style:normal;font-size:10px;color:#98a2b3;white-space:nowrap}.mt-autofill span{flex:none;min-width:84px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums;color:#344054;white-space:nowrap}
@@ -6886,7 +6889,7 @@
     return [...seen.values()];
   }
   function orderShopping(){
-    return state.orderShopping || (state.orderShopping = { checklist: null, fingerprint: '', assigneeKeys: null, permission: 'check', recipient: { name: '', email: '', phone: '' }, link: null, checked: new Set(), menu: '' });
+    return state.orderShopping || (state.orderShopping = { checklist: null, fingerprint: '', assigneeKeys: null, permission: 'check', recipient: { name: '', email: '', phone: '' }, link: null, checked: new Set(), menu: '', photos: false, photoOff: new Set() });
   }
   // The shopping list is a project checklist (GP-231): ticked here, in the Checklists tab, the crew app or behind a link.
   function crewChecklistAPI(){
@@ -6945,6 +6948,22 @@
     if (!writer) return Promise.resolve({ ok: false, error: new Error('Checklists are not available here.') });
     return writer.set(materialItemId, { completed }, { base: { completed: wasCompleted } });
   }
+  // GP-578: with Require photos on, an item asks for a photo before it is ticked off, unless its own camera is off.
+  function shoppingPhotoRequired(materialItemId){ const shopping = orderShopping(); return !!shopping.photos && !shopping.photoOff.has(cleanText(materialItemId)); }
+  function shoppingChecklistItem(materialItemId){ return (orderShopping().checklist?.items || []).find((entry) => cleanText(entry.metadata?.material_item_id) === cleanText(materialItemId)) || null; }
+  function shoppingItemPhotos(materialItemId){ return (shoppingChecklistItem(materialItemId)?.metadata?.attachments || []).filter((entry) => entry?.kind === 'photo' || cleanText(entry?.content_type).startsWith('image/')).length; }
+  // Ticking an item that asks for a photo takes one first: it is attached to the checklist item (a project photo, as
+  // in Checklists), then the item is ticked.
+  async function tickShoppingItemWithPhoto(materialItemId, file){
+    const crew = crewChecklistAPI();
+    if (!crew?.attachChecklistEvidence) throw new Error('Checklists are not available here.');
+    const checklist = await ensureShoppingList();
+    const item = (checklist.items || []).find((entry) => cleanText(entry.metadata?.material_item_id) === cleanText(materialItemId));
+    if (!item) throw new Error('This item is not on the shopping list.');
+    const attached = await crew.attachChecklistEvidence(orgId(), projectId(), checklist.id, item.id, file, 'required_photo');
+    if (attached?.item) Object.assign(item, attached.item);
+    return tickShoppingItem(materialItemId, true, false);
+  }
   function shoppingGroupName(group){ return group.choice.target ? group.choice.name : cleanText(group.choice.email) || 'Materials'; }
   function shoppingListInput(assignees){
     const lists = selectedOrderLists(), groups = orderSupplierGroups(lists);
@@ -6956,7 +6975,7 @@
       groups: groups.map((group) => ({
         supplier: shoppingGroupName(group).slice(0, 300),
         address: supplierAddress(group.choice.target).slice(0, 1000),
-        items: group.lists.flatMap((list) => { const rows = orderRequestRows(list); return orderableItems(list).map((item, index) => ({ name: cleanText(rows[index]?.name || materialPrimaryName(item)).slice(0, 500), details: (rows[index]?.details || []).filter((entry) => entry.label !== 'SKU').map((entry) => `${entry.label}: ${entry.value}`).join('; ').slice(0, 2000), quantity: Math.max(0, Number(rows[index]?.quantity) || 0), unit: cleanText(rows[index]?.unit).slice(0, 60), sku: (cleanText(group.choice.target ? supplierOffer(group.choice.target, linePricebookItemId(item))?.sku : '') || cleanText(item.code)).slice(0, 120), image_url: materialImage(item), material_list_id: cleanText(list.id), material_item_id: cleanText(item.id) })).filter((entry) => entry.name); })
+        items: group.lists.flatMap((list) => { const rows = orderRequestRows(list); return orderableItems(list).map((item, index) => ({ name: cleanText(rows[index]?.name || materialPrimaryName(item)).slice(0, 500), details: (rows[index]?.details || []).filter((entry) => entry.label !== 'SKU').map((entry) => `${entry.label}: ${entry.value}`).join('; ').slice(0, 2000), quantity: Math.max(0, Number(rows[index]?.quantity) || 0), unit: cleanText(rows[index]?.unit).slice(0, 60), sku: (cleanText(group.choice.target ? supplierOffer(group.choice.target, linePricebookItemId(item))?.sku : '') || cleanText(item.code)).slice(0, 120), image_url: materialImage(item), material_list_id: cleanText(list.id), material_item_id: cleanText(item.id), ...(shoppingPhotoRequired(item.id) ? { photo_required: true } : {}) })).filter((entry) => entry.name); })
       })).filter((group) => group.items.length),
       assignees: assignees.map(({ kind, id, name }) => ({ kind, id, name: name.slice(0, 300) }))
     };
@@ -7122,10 +7141,11 @@
       const address = supplierAddress(group.choice.target);
       const heading = named ? `<div class="mt-shop-heading">${supplierMark(group.choice.target?.supplier)}<strong>${escapeHtml(shoppingGroupName(group))}</strong>${address ? `<span>${escapeHtml(address)}</span>` : ''}</div>` : '';
       return heading + entries.map(({ item, row }) => {
-        const id = cleanText(item.id), checked = checkedIds.has(id), image = materialImage(item);
+        const id = cleanText(item.id), checked = checkedIds.has(id), image = materialImage(item), photos = shoppingItemPhotos(id), photoOn = shoppingPhotoRequired(id);
+        const photo = shopping.photos ? `<button type="button" class="mt-shop-photo${photos ? ' has' : photoOn ? ' on' : ''}" data-mt-shop-photo="${escapeHtml(id)}" aria-pressed="${photoOn}" title="${photos ? `${photos} photo${photos === 1 ? '' : 's'} taken. ` : ''}${photoOn ? 'A photo is needed to tick this off. Tap to not ask for one.' : 'No photo needed. Tap to ask for one.'}" aria-label="Photo required"><i class="fas ${photoOn || photos ? 'fa-camera' : 'fa-camera-slash'}" aria-hidden="true"></i></button>` : '';
         const details = (row.details || []).map((entry) => `${entry.label}: ${entry.value}`).join(' · ');
         const amount = `${row.quantity ?? ''} ${row.unit || ''}`.trim();
-        return `<div class="mt-shop-item${checked ? ' done' : ''}" data-mt-shop-item="${escapeHtml(id)}"><button type="button" class="mt-shop-check" data-mt-shop-check="${escapeHtml(id)}" aria-pressed="${checked}" aria-label="Picked up" title="${canTick ? 'Tick it off when it is picked up' : 'Ticking needs a saved project'}" ${canTick ? '' : 'disabled'}><i class="fas fa-check" aria-hidden="true"></i></button><span class="mt-shop-thumb"${image ? ` style="background-image:url('${escapeHtml(image.replaceAll("'", '%27'))}')"` : ''} aria-hidden="true">${image ? '' : '<i class="fas fa-box"></i>'}</span><span class="mt-shop-copy"><strong>${escapeHtml(row.name || materialPrimaryName(item))}</strong>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span>${amount ? `<b class="mt-shop-qty">${escapeHtml(amount)}</b>` : ''}</div>`;
+        return `<div class="mt-shop-item${checked ? ' done' : ''}" data-mt-shop-item="${escapeHtml(id)}"><button type="button" class="mt-shop-check" data-mt-shop-check="${escapeHtml(id)}" aria-pressed="${checked}" aria-label="Picked up" title="${canTick ? 'Tick it off when it is picked up' : 'Ticking needs a saved project'}" ${canTick ? '' : 'disabled'}><i class="fas fa-check" aria-hidden="true"></i></button><span class="mt-shop-thumb"${image ? ` style="background-image:url('${escapeHtml(image.replaceAll("'", '%27'))}')"` : ''} aria-hidden="true">${image ? '' : '<i class="fas fa-box"></i>'}</span><span class="mt-shop-copy"><strong>${escapeHtml(row.name || materialPrimaryName(item))}</strong>${details ? `<small>${escapeHtml(details)}</small>` : ''}</span>${amount ? `<b class="mt-shop-qty">${escapeHtml(amount)}</b>` : ''}${photo}</div>`;
       }).join('');
     }).join('');
     const whoLabel = !pickedList.length ? 'No one' : pickedList.length === 1 ? pickedList[0].name : `${pickedList.length} people`;
@@ -7139,8 +7159,9 @@
     const actions = `<div class="mt-shop-actions">${menu('who', 'fa-user-group', `Picked up by: ${whoLabel}`, who)}${menu('link', 'fa-link', shopping.link ? 'Link shared' : 'Share a link', linkMenu, !!shopping.link)}<span class="mt-shop-tools">${shopping.checklist ? '<button type="button" class="mt-shop-icon-btn" data-mt-shop-refresh title="Refresh: see what has been picked up" aria-label="Refresh"><i class="fas fa-rotate" aria-hidden="true"></i></button>' : ''}<span class="mt-shop-count" data-mt-shop-count>${done}/${total}</span></span></div>`;
     // GP-244: where the list is saved is a tooltip on the date line, not a sentence always on show.
     const saved = shopping.checklist ? 'Saved in Checklists' : 'Saved to Checklists when you tick, assign, share or download it';
+    const photosToggle = `<button type="button" class="mt-shop-photos${shopping.photos ? ' on' : ''}" data-mt-shop-photos aria-pressed="${!!shopping.photos}" title="${shopping.photos ? 'Items ask for a photo before they are ticked off, here and behind a shared link. Tap a row\'s camera to not ask for one.' : 'Ask for a photo of each item before it is ticked off, here and behind a shared link. The photos go to the project.'}"><i class="fas fa-camera" aria-hidden="true"></i> Require photos</button>`;
     const savedMark = `<i class="fas ${shopping.checklist ? 'fa-circle-check mt-shop-saved' : 'fa-circle-info'} mt-shop-note" title="${escapeHtml(saved)}" aria-label="${escapeHtml(saved)}"></i>`;
-    return `<div class="mt-shop-panel"><section class="mt-shop-card"><div class="mt-shop-head"><span class="mt-shop-icon" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span><div class="mt-shop-title"><strong>${escapeHtml(cleanText(shopping.checklist?.title) || 'Material pickup')}</strong><span>${escapeHtml(orderDateLabel())}${savedMark}</span></div></div>${actions}<div class="mt-shop-items">${items}</div></section></div>`;
+    return `<div class="mt-shop-panel"><section class="mt-shop-card"><div class="mt-shop-head"><span class="mt-shop-icon" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span><div class="mt-shop-title"><strong>${escapeHtml(cleanText(shopping.checklist?.title) || 'Material pickup')}</strong><span>${escapeHtml(orderDateLabel())}${savedMark}</span></div>${photosToggle}</div>${actions}<div class="mt-shop-items">${items}</div><input type="file" accept="image/*" capture="environment" hidden data-mt-shop-photo-input></section></div>`;
   }
 
   function renderOrderDialog(){
@@ -7575,11 +7596,43 @@
     };
     shopMenus.forEach((button) => button.addEventListener('click', (event) => { event.preventDefault(); showShopMenu(orderShopping().menu === button.dataset.mtShopMenu ? '' : button.dataset.mtShopMenu); }));
     root.querySelector('.mt-shop-card')?.addEventListener('pointerdown', (event) => { if (orderShopping().menu && !event.target.closest?.('.mt-shop-menu')) showShopMenu(''); });
+    // GP-578: Require photos turns a photo on for every row; each row's camera then turns its own off and on. A change
+    // makes the list again on its next use (ensureShoppingList), as any change to it does.
+    root.querySelector('[data-mt-shop-photos]')?.addEventListener('click', (event) => {
+      const shopping = orderShopping();
+      shopping.photos = !shopping.photos;
+      shopping.photoOff = new Set();
+      rerenderOrderDialog(event.currentTarget);
+    });
+    root.querySelectorAll('[data-mt-shop-photo]').forEach((button) => button.addEventListener('click', (event) => {
+      event.preventDefault();
+      const shopping = orderShopping(), id = cleanText(button.dataset.mtShopPhoto);
+      if (shopping.photoOff.has(id)) shopping.photoOff.delete(id); else shopping.photoOff.add(id);
+      rerenderOrderDialog(button);
+    }));
+    const photoInput = root.querySelector('[data-mt-shop-photo-input]');
+    photoInput?.addEventListener('change', async () => {
+      const file = photoInput.files?.[0], id = cleanText(photoInput.dataset.item);
+      photoInput.value = '';
+      if (!file || !id) return;
+      const row = findByData(root, '[data-mt-shop-item]', 'mtShopItem', id), existed = !!orderShopping().checklist;
+      row?.classList.add('pending');
+      try {
+        const outcome = await tickShoppingItemWithPhoto(id, file);
+        if (!outcome.ok) throw outcome.error || new Error('Please try again.');
+        paintShoppingItem(id, true);
+        if (photoInput.isConnected) rerenderOrderDialog(photoInput);
+      } catch (error) {
+        showToast('Could not add the photo', error?.message || 'Please try again.', false);
+        if (!existed && photoInput.isConnected) rerenderOrderDialog(photoInput);
+      } finally { row?.classList.remove('pending'); }
+    });
     // Ticking an item shows at once and saves the checklist item behind it; the first tick saves the list as a checklist.
     root.querySelectorAll('[data-mt-shop-check]').forEach((button) => button.addEventListener('click', async (event) => {
       event.preventDefault();
       const shopping = orderShopping(), id = cleanText(button.dataset.mtShopCheck), row = button.closest('[data-mt-shop-item]');
       const completed = !row?.classList.contains('done'), existed = !!shopping.checklist;
+      if (completed && photoInput && shoppingPhotoRequired(id) && !shoppingItemPhotos(id)) { photoInput.dataset.item = id; photoInput.click(); return; }
       paintShoppingItem(id, completed);
       row?.classList.add('pending');
       const outcome = await tickShoppingItem(id, completed);
