@@ -7,7 +7,13 @@
  * The agent is the agentic flow player (libraries/flows/agentic.js) playing `flow_template/pricebook_agent` (config
  * library, about no record: the organization's one conversation about its price book), opened headless with no widgets
  * inside the price book's dock (FirstMatePricebook.mount's `options.dock`: its own rounded card to the right of the item
- * card, the same radius, padding and margin). With nothing on its content side the player's conversation fills the card.
+ * card, with a drag bar on its left edge). With nothing on its content side the player's conversation fills the card,
+ * with no head and no padding of the player's own (GP-596).
+ *
+ * It is the assistant on this page, not a second one (GP-596): the dock registers as the global assistant's dock host
+ * (PlatformAssistant.dock.host, as Stats and the agentic document viewer do), so the top bar's assistant button opens and
+ * folds this conversation while the price book is open, and the docked column does not open beside it. Folded, the dock
+ * leaves no rail (`dockRail: false`): the top bar button brings it back.
  *
  *   const agent = FirstMatePricebookAgent.prepare({ orgId });   // null: no assistant, or too narrow (the price book alone)
  *   const handle = FirstMatePricebook.mount(host, { ...options, ...agent?.options });
@@ -55,16 +61,16 @@
     styled = true;
     const style = document.createElement('style');
     style.dataset.pricebookAgent = '';
-    // The dock card is pb-ui's; this fills it: a one-line head naming the item the agent sees, the conversation under it.
+    // The dock card is pb-ui's; the conversation fills it edge to edge. The player's workspace pads its conversation for a
+    // content pane beside it (32px toward it, 46px beside the composer); here there is none, so the dock keeps only its own.
     style.textContent = `
-      .pba-dock{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:100%;gap:8px}
-      .pba-head{display:flex;align-items:center;gap:8px;min-width:0;font:600 13px/1.3 inherit;color:#344054}
-      .pba-head .pba-mark{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:999px;background:#fdecea;color:#d93025;font-size:12px;flex:0 0 auto}
-      .pba-head .pba-title{flex:0 0 auto}
-      .pba-head .pba-about{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:#667085}
+      .pba-dock{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:100%}
       .pba-chat{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
       .pba-chat>.fmaf{flex:1 1 auto;min-height:0;height:100%;background:transparent;border:0;box-shadow:none;border-radius:0}
-      .pba-state{padding:16px 4px;color:#667085;font-size:13px}
+      .pba-chat .fmaf-ws[data-side] .fma-ws-agent{padding:0}
+      .pba-chat .fmaf-ws[data-side] .fmaf-replies-slot{padding:0 0 8px}
+      .pba-chat .fmaf-ws[data-side] .fma-ws-compose{padding:0}
+      .pba-state{padding:16px 10px;color:#667085;font-size:13px}
       .pba-chat .fma-msgs{overflow-x:hidden;scrollbar-width:thin}
     `;
     document.head.append(style);
@@ -81,20 +87,12 @@
     const dock = document.createElement('div');
     dock.className = 'pba-dock';
     dock.dataset.pricebookAgent = '';
-    dock.innerHTML = `
-      <div class="pba-head"><span class="pba-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></span><span class="pba-title">${esc(t('pricebook_agent_title', 'Assistant'))}</span><span class="pba-about" data-pba-about></span></div>
-      <div class="pba-chat" data-pba-chat><div class="pba-state">${esc(t('pricebook_agent_loading', 'Opening…'))}</div></div>`;
-    const about = dock.querySelector('[data-pba-about]');
+    dock.innerHTML = `<div class="pba-chat" data-pba-chat><div class="pba-state">${esc(t('pricebook_agent_loading', 'Opening…'))}</div></div>`;
     const chat = dock.querySelector('[data-pba-chat]');
-    let active = null, handle = null, flow = null, closed = false;
-    const describe = (item) => (item && clean(item.view) !== 'settings' ? clean(item.name) : item ? t('pricebook_agent_about_settings', 'Price book settings') : '');
+    let active = null, handle = null, flow = null, closed = false, releaseHost = null;
     const setActive = (item) => {
       active = item && typeof item === 'object' ? { id:clean(item.id), name:clean(item.name), category:clean(item.category), view:clean(item.view) || 'item' } : null;
-      const text = describe(active);
-      about.textContent = text ? `· ${text}` : '';
-      about.title = text;
     };
-    setActive(null);
     // The person's open item, as the agent's page context (ui_context): "this one" is it.
     const context = () => {
       const item = active || (() => { try { return handle?.activeItem?.() || root.FirstMatePricebook?.activeItem?.() || null; } catch (_) { return null; } })();
@@ -113,9 +111,24 @@
     };
     const unavailable = () => { if (!closed) chat.innerHTML = `<div class="pba-state">${esc(t('pricebook_agent_unavailable', 'The assistant could not open here.'))}</div>`; };
 
+    // The top bar's assistant button is this dock while the price book is open (GP-596): it opens and folds it, and the
+    // global docked column stays out of the way. `tray`: the same with the assistant in its window (platform.assistant_side
+    // "tray"), so the page never shows two assistants.
+    const syncButton = () => { try { root.PlatformAssistant?.dock?.syncButton?.(); } catch (_) {} };
+    function host(){
+      releaseHost?.();
+      releaseHost = root.PlatformAssistant?.dock?.host?.(dock, {
+        tray:true,
+        isOpen:() => !!handle?.dock?.isOpen?.(),
+        toggle:() => { handle?.dock?.setOpen?.(!handle.dock.isOpen()); },
+        setSide:() => {}
+      }) || null;
+    }
+
     function attach(mounted){
       handle = mounted || null;
       if (!active) { try { const item = handle?.activeItem?.(); if (item) setActive(item); } catch (_) {} }
+      host();
       player().then((agentic) => {
         if (closed) return;
         chat.replaceChildren();
@@ -140,7 +153,14 @@
 
     const api = {
       dock,
-      options:{ dock, onActiveItemChange:setActive },
+      options:{
+        dock,
+        dockRail:false,
+        dockHideLabel:root.PlatformLanguage?.text?.('settings', 'pb_dock_hide_assistant', 'Hide assistant') ?? 'Hide assistant',
+        dockShowLabel:root.PlatformLanguage?.text?.('settings', 'pb_dock_show_assistant', 'Show assistant') ?? 'Show assistant',
+        onActiveItemChange:setActive,
+        onDockChange:syncButton
+      },
       attach,
       get flow(){ return flow; },
       context,
@@ -148,7 +168,8 @@
         if (closed) return;
         closed = true;
         try { flow?.close?.({ quiet:true }); } catch (_) {}
-        flow = null; handle = null;
+        try { releaseHost?.(); } catch (_) {}
+        flow = null; handle = null; releaseHost = null;
         dock.remove();
       }
     };
