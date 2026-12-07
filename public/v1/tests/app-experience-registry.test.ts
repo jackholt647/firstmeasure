@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 import { appDefinitions } from "../platform/app-experience/registry.js";
+import "../platform/capability_defs.js";
+import { capabilityDefinition } from "../platform/capabilities.js";
 import { DEVICE_TYPES } from "../platform/app-experience/devices.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -52,6 +54,16 @@ test("an app in More apps is listed before its bundle loads", () => {
   assert.ok(more.includes("portal.documents"));
   const hidden = more.filter((id) => definitions.find((entry) => entry.id === id)?.visible !== true);
   assert.deepEqual(hidden, [], "Add these to initialAppDefinitions in firstmate-apps-manifest.js with visible:true");
+});
+
+test("the Automations Hub has its own switch, off unless an organization turns it on (GP-618)", () => {
+  // It was an experiment: no signup configuration has it, so neither the registry nor the browser may gate it on Projects.
+  assert.deepEqual(appDefinitions().find((entry) => entry.id === "portal.automations_hub")?.capabilities, ["apps.automations_hub"]);
+  assert.equal(manifestApps().find((entry) => entry.id === "portal.automations_hub")?.access?.capability, "apps.automations_hub");
+  const declared = capabilityDefinition("apps.automations_hub");
+  assert.equal(declared?.kind, "app");
+  assert.ok(declared?.requires.includes("apps.projects"));
+  assert.equal(declared?.default, false, "its default (capability_defaults/platform) is off");
 });
 
 test("manifest entries do not decide visibility themselves", () => {

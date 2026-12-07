@@ -721,8 +721,9 @@
       bundles: [versionedBundle('pricebook/app.js', '20261024-full-page-v1')]
     },
     {
-      // Automations by pipeline and stage (GP-72, a placeholder for now). In More apps and never pinned by default;
-      // without the apps menu it has no place of its own and opens from Checklist settings' "See Advanced Controls".
+      // Automations by pipeline and stage (GP-72). In More apps and never pinned by default; without the apps menu it
+      // has no place of its own and opens from Checklist settings' "See Advanced Controls". Only for an organization
+      // with its own switch, apps.automations_hub, on (off by default, GP-618).
       id: 'portal.automations_hub',
       package: 'automations-hub',
       title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_a677e3388e9b31","Automations Hub") ?? "Automations Hub"),
@@ -734,7 +735,7 @@
       placement: 'more',
       placementWithoutAppsMenu: 'settings',
       fullBleed: true,
-      bundles: [versionedBundle('automations-hub/app.js', '20261207-gp583')]
+      bundles: [versionedBundle('automations-hub/app.js', '20261207-gp618')]
     },
     {
       id: 'portal.company_settings',
@@ -1198,7 +1199,7 @@
     'portal.payroll': 'apps.payroll',
     'portal.feedback': 'apps.feedback',
     'portal.pricebook': 'platform.pricebook',
-    'portal.automations_hub': 'apps.projects',
+    'portal.automations_hub': 'apps.automations_hub',
     'portal.crm': 'apps.crm',
     // The global communications center: shown when the comms hub is on (the
     // live-chat channel additionally gates itself inside the app).

@@ -1377,7 +1377,7 @@
     id:'portal.automations_hub', package:'automations-hub', kind:'portal_tab',
     title:t('m_a677e3388e9b31', 'Automations Hub'), label:t('m_a677e3388e9b31', 'Automations Hub'), icon:'fa-diagram-project', order:62,
     surfaces:['portal_tab'], regions:['main'], visible:true, fullBleed:true,
-    access:{ capability:'apps.projects' },
+    access:{ capability:'apps.automations_hub' },
     mount
   });
 })();
