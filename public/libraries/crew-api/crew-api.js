@@ -153,7 +153,9 @@
   };
 
   const me = {
-    dashboard(orgId, date){ return request(orgPath(orgId, `/crew/me/dashboard${queryString({ date })}`)); },
+    dashboard(orgId, date){
+      return request(orgPath(orgId, `/crew/me/dashboard${queryString({ date })}`)).then((result) => { const clock = object(result?.time_clock); if ('ask_stop_at' in clock) stopAsk.at = clean(clock.ask_stop_at); return result; });
+    },
     projects(orgId, options = {}){
       return request(orgPath(orgId, `/crew/me/projects${queryString({
         search:options.search,
@@ -170,7 +172,13 @@
     completeTodo(orgId, nodeId, input = {}){
       return request(orgPath(orgId, `/crew/me/todos/${enc(nodeId)}/complete`), { method:'POST', body:input });
     },
-    timeClock(orgId){ return request(orgPath(orgId, '/crew/me/time-clock')); },
+    timeClock(orgId){
+      return request(orgPath(orgId, '/crew/me/time-clock')).then((result) => { const clock = object(result?.time_clock); stopAsk.at = clean(clock.ask_stop_at); stopAsk.shiftId = clean(object(clock.current_shift).id); return result; });
+    },
+    /** Says when the work stopped on a shift of theirs the clock already closed (docs/architecture/time-clock-edge-cases.md). */
+    stoppedAt(orgId, shiftId, payload = {}){
+      return request(orgPath(orgId, `/crew/me/time-clock/shifts/${enc(shiftId)}/stopped-at`), { method:'POST', body:payload });
+    },
     timeAction(orgId, action, payload = {}){
       return request(orgPath(orgId, '/crew/me/time-clock/actions'), { method:'POST', body:{ action, ...payload } });
     },
@@ -184,21 +192,91 @@
       // is recorded at this time when it is sent (docs/architecture/offline.md, "Time clock"). Taken before the
       // location, which can take seconds.
       const tappedAt = new Date().toISOString();
+      // A long shift: did they stop earlier? (docs/architecture/time-clock-edge-cases.md). Cancelling clocks nothing.
+      let stop = options.stoppedAt ? { stopped_at:clean(options.stoppedAt), note:clean(options.stopNote) } : null;
+      if (action === 'clock_out' && !stop && options.askStop !== false && stopAsk.at && Date.now() >= Date.parse(stopAsk.at)) {
+        const answer = await askStopTime({ since:clean(options.clockedInAt) || '', tappedAt });
+        if (!answer) return { ok:false, cancelled:true };
+        if (answer !== 'now') stop = answer;
+      }
       const location = action === 'clock_in' || action === 'clock_out' ? await clockLocationEvidence() : null;
       const projectId = clean(options.projectId);
-      const result = await me.timeAction(orgId, action, {
+      let result;
+      try {
+        result = await me.timeAction(orgId, action, {
         metadata:{
           device_occurred_at:tappedAt,
+          ...(stop ? { stopped_at:stop.stopped_at, ...(stop.note ? { stop_note:stop.note } : {}) } : {}),
           ...(location ? { location } : {}),
           ...(projectId ? { project_id:projectId } : {}),
           timezone:Intl.DateTimeFormat(root.PlatformLanguage?.formatLocale?.()).resolvedOptions().timeZone,
           client_path:root.location.pathname
         }
-      });
+        });
+      } catch (error) {
+        // Still clocked in from before (another day, or another phone): ask when that shift stopped, close it, clock in.
+        const open = object(object(error?.data?.details).open_shift);
+        if (action !== 'clock_in' || error?.data?.error !== 'time_clock_already_active' || !clean(open.id) || options.retried) throw error;
+        const answer = await askStopTime({ since:clean(open.clocked_in_at), tappedAt, stillIn:true });
+        if (!answer) throw error;
+        await me.clock(orgId, 'clock_out', { ...options, askStop:false, ...(answer !== 'now' ? { stoppedAt:answer.stopped_at, stopNote:answer.note } : {}) });
+        return me.clock(orgId, 'clock_in', { ...options, retried:true });
+      }
+      if (action !== 'clock_in') stopAsk.at = '';
       root.dispatchEvent(new CustomEvent('fm:crew:time-updated', { detail:{ ...object(result), source:clean(options.source) } }));
       return result;
     }
   };
+
+  /** From when a Clock out tap asks whether the work stopped earlier: the server's `ask_stop_at` from the last read. */
+  const stopAsk = { at:'', shiftId:'' };
+  const words = (key, fallback, values) => { const filled = String(fallback).replace(/\{(\w+)\}/g, (match, name) => values && values[name] != null ? String(values[name]) : match); return root.PlatformLanguage?.text?.('crew', key, filled, values) ?? filled; };
+  const localInput = (value) => { const date = new Date(value); if (!Number.isFinite(date.getTime())) return ''; const pad = (n) => String(n).padStart(2, '0'); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`; };
+  const whenText = (value) => { const date = new Date(value); return Number.isFinite(date.getTime()) ? date.toLocaleString(root.PlatformLanguage?.formatLocale?.() || [], { weekday:'short', hour:'numeric', minute:'2-digit' }) : ''; };
+  const escText = (value) => String(value ?? '').replace(/[&<>"']/g, (match) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[match]));
+
+  /**
+   * "Did you forget to clock out?": resolves 'now' (clock out at the tap), { stopped_at, note } (the time they stopped),
+   * or null (cancelled). `stillIn` is the clock-in case: they are still on an earlier shift. `shift` asks about a
+   * shift already closed, so there is no "now".
+   */
+  function askStopTime({ since = '', tappedAt = new Date().toISOString(), stillIn = false, closed = false, recordedOut = '' } = {}){
+    return new Promise((resolve) => {
+      document.querySelector('.fm-stop-ask')?.remove();
+      const host = document.createElement('div');
+      host.className = 'fm-stop-ask';
+      host.setAttribute('role', 'dialog');
+      host.setAttribute('aria-modal', 'true');
+      const title = closed ? words('cst_closed_title', 'When did you stop working?') : stillIn ? words('cst_still_in_title', 'You are still clocked in') : words('cst_title', 'Did you forget to clock out?');
+      const lead = closed
+        ? words('cst_closed_text', 'This shift was clocked out at {time}. If you stopped earlier, say when.', { time:whenText(recordedOut) })
+        : stillIn ? words('cst_still_in_text', 'You clocked in {time} and never clocked out. When did you stop?', { time:whenText(since) })
+          : words('cst_text', 'You have been on the clock a long time. If you stopped earlier, say when.');
+      const max = localInput(closed && recordedOut ? recordedOut : tappedAt);
+      host.innerHTML = `<style>.fm-stop-ask{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:end center;background:rgba(15,23,42,.45);padding:12px}
+        @media (min-width:600px){.fm-stop-ask{place-items:center}}
+        .fm-stop-ask form{width:min(420px,100%);background:var(--crew-surface,#fff);color:var(--crew-text,inherit);border-radius:16px;padding:18px;display:grid;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+        .fm-stop-ask h2{margin:0;font-size:18px}.fm-stop-ask p{margin:0;color:var(--crew-muted,#64748b);font-size:14px}
+        .fm-stop-ask label{display:grid;gap:4px;font-size:13px;font-weight:600}.fm-stop-ask input{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--crew-border,#cbd5e1);background:transparent;color:inherit;min-width:0}
+        .fm-stop-ask .fm-stop-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.fm-stop-ask .fm-stop-row button{flex:1 1 auto}</style>
+        <form><h2>${escText(title)}</h2><p>${escText(lead)}</p>
+        <label>${escText(words('cst_stopped_at', 'I stopped at'))}<input type="datetime-local" name="at" required value="${escText(max)}" ${since ? `min="${escText(localInput(since))}"` : ''} max="${escText(max)}"></label>
+        <label>${escText(words('cst_note', 'Note for your manager (optional)'))}<input type="text" name="note" maxlength="300"></label>
+        <div class="fm-stop-row"><button type="button" class="crew-btn ghost" data-stop="cancel">${escText(words('cst_cancel', 'Cancel'))}</button>${closed ? '' : `<button type="button" class="crew-btn" data-stop="now">${escText(stillIn ? words('cst_now_still', 'I am still working') : words('cst_now', 'Clock out now'))}</button>`}<button type="submit" class="crew-btn primary">${escText(words('cst_use_time', 'Use this time'))}</button></div></form>`;
+      const done = (value) => { host.remove(); resolve(value); };
+      host.addEventListener('click', (event) => { const choice = event.target.closest('[data-stop]')?.dataset.stop; if (choice === 'cancel' || event.target === host) done(null); if (choice === 'now') done('now'); });
+      host.querySelector('form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const at = new Date(clean(form.get('at')));
+        if (!Number.isFinite(at.getTime())) return;
+        done({ stopped_at:at.toISOString(), note:clean(form.get('note')) });
+      });
+      document.body.appendChild(host);
+      host.querySelector('input[name="at"]')?.focus();
+    });
+  }
+  me.askStopTime = askStopTime;
 
   function clockLocationEvidence(){
     const capturedAt = new Date().toISOString();

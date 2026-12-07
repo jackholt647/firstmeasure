@@ -331,9 +331,12 @@ authorization reads are tracked in the [optimization backlog](../optimization-ba
 `workforce/crew_notifications.ts` tells the people doing the work about their own work, which branch-wide
 event subscriptions do not: `crew.schedule` (put on a project's visit, taken off it, or their visit moved;
 from `saveProjectScheduleEvent`, never to the person who made the change), `crew.timesheet` (a shift
-approved or sent back, with the manager's note), and `crew.clock_reminder` (still clocked in after the
-organization's `crew.clock_reminder_hours`; one per shift, from the work scheduler's minute tick; unset or 0
-is off, and its default is library data in `capability_defaults/platform`). Each is a platform notification
+approved or sent back, with the manager's note, and a claimed stop time approved or not accepted), and
+`crew.clock_reminder` ("Did you forget to clock out?" after the organization's `crew.clock_reminder_hours`
+or `crew.clock_reminder_after_schedule_minutes` past the scheduled end, and "You were clocked out
+automatically" at `crew.auto_clock_out_hours`; one each per shift, from the work scheduler's minute tick; unset
+or 0 is off, and the defaults are library data in `capability_defaults/platform`;
+[time clock edge cases](time-clock-edge-cases.md)). Each is a platform notification
 with `push: true`, its own preference key (the "Field work" group, shown when the Crew app is on), and an id
 that is stable per change, so a retried save or a second sweep makes nothing twice. A notifier failure is
 logged and never fails the save. A tap opens the project, or the crew tab named by an `open_portal_tab`

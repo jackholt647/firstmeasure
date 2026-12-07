@@ -1182,11 +1182,13 @@
      * place anything waiting for a manager is found.
      */
     const SETTLED_APPROVAL = new Set(['approved', 'rejected']);
+    // approval_status clock_out_review: the end time is being settled (apps/payroll/time-claims.js, docs/architecture/time-clock-edge-cases.md).
+    const stopReason = (shift) => { if (clean(shift.approval_status) !== 'clock_out_review') return ''; const review = obj(shift.clock_out_review); return review.claimed_out_at ? t('ts_reason_claimed', 'Says they stopped at {time} (forgot to clock out)', { time:timeLabel(review.claimed_out_at) }) : t('ts_reason_auto', 'Clocked out automatically; end time to decide'); };
     const approvalOf = (shift) => clean(shift.approval_status) || 'pending';
     // Plain states: pending, and `active`, which some writers store while the shift is still open.
     const awaitsOther = (shift) => !SETTLED_APPROVAL.has(approvalOf(shift)) && !['pending', 'active'].includes(approvalOf(shift));
     const statusOfShift = (shift) => awaitsOther(shift) ? 'pending' : clean(shift.status) === 'active' ? 'active' : approvalOf(shift);
-    const approvalReason = (shift) => awaitsOther(shift) ? clean(shift.approval_reason) || approvalOf(shift).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '';
+    const approvalReason = (shift) => awaitsOther(shift) ? clean(shift.approval_reason) || stopReason(shift) || approvalOf(shift).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '';
     function shiftsInScope(){
       const search = state.ts.search.toLowerCase();
       return arr(state.data.timesheets?.timesheets).filter((shift) => !search || `${clean(shift.user?.name)} ${clean(shift.project?.title)}`.toLowerCase().includes(search));
@@ -1200,7 +1202,7 @@
         const status = statusOfShift(shift);
         if (status === 'active') person.active = true;
         else if (status === 'approved') person.approved += num(shift.worked_seconds);
-        else if (status === 'pending') { person.pending += num(shift.worked_seconds); person.pendingCount += 1; }
+        else if (status === 'pending') { person.pending += num(shift.worked_seconds); if (!awaitsOther(shift) && !stopTimeOpen(shift)) person.pendingCount += 1; }
         else if (status === 'rejected') person.rejected += 1;
         people.set(id, person);
       }
@@ -1292,7 +1294,7 @@
         return `<tr data-ts-person="${esc(person.id)}" data-open tabindex="0" class="${selected ? 'fmp-selected' : ''}" aria-selected="${selected}">
           ${td(nameCell(person.name, person.active ? t('on_the_clock', 'On the clock') : person.rejected ? t('ts_rejected_count', '{count} rejected', { count:person.rejected }) : ''), t('person', 'Person'), 'lead')}
           ${td(esc(hours(person.approved)), t('ts_approved_hours', 'Approved'), 'num')}
-          ${td(person.pendingCount ? `<span class="fmp-warn-text">${esc(hours(person.pending))}</span>` : '<span class="fmp-muted">\u2014</span>', t('needs_approval', 'Needs approval'), 'num')}
+          ${td(person.pending ? `<span class="fmp-warn-text">${esc(hours(person.pending))}</span>` : '<span class="fmp-muted">\u2014</span>', t('needs_approval', 'Needs approval'), 'num')}
           ${showPay ? td(payCell(person, pay), t('ts_earned', 'Earned'), 'num') + td(owedCell(pay), t('ts_owed', 'Owed for hours'), 'num') : ''}
           ${td(actions, '', 'act')}
         </tr>`;
@@ -1310,6 +1312,22 @@
         actions,
         body:payEveryStrip() + table(columns, body, { empty:t('no_shifts', 'No shifts in these dates.'), label:t('ts_people', 'People') }) + payNote + (state.data.timesheets?.payError ? `<div class="fmp-note fmp-reason">${esc(state.data.timesheets.payError)}</div>` : '') });
     }
+    /*
+     * Forgotten clock-outs (docs/architecture/time-clock-edge-cases.md). A shift the person did not clock out of on
+     * time carries `clock_out_review`; while it is open the shift cannot be approved. The approver takes the time the
+     * person says they stopped, sets another, or keeps the time the clock recorded (with a note for the person).
+     */
+    const stopTimeOpen = (shift) => clean(obj(shift.clock_out_review).status) === 'open';
+    function shiftFlagPills(shift){
+      const review = obj(shift.clock_out_review);
+      const status = clean(review.status);
+      const parts = [];
+      if (shift.overnight) parts.push(pill(clean(shift.status) === 'active' ? t('ts_open_days', 'Open {count} days', { count:Math.max(1, num(shift.days_open)) }) : t('ts_overnight', 'Overnight'), 'warn', clean(shift.status) === 'active' ? t('ts_open_days_tip', 'Clocked in on an earlier day and still not clocked out.') : t('ts_overnight_tip', 'This shift ends on a later day than it started.'), 'fa-moon'));
+      if (status === 'open') parts.push(pill(review.claimed_out_at ? t('ts_stop_claimed', 'Says stopped {time}', { time:timeLabel(review.claimed_out_at) }) : t('ts_auto_out', 'Clocked out automatically'), 'danger', t('ts_stop_open_tip', 'Not clocked out on time. Decide when it ended before approving it.'), 'fa-clock'));
+      else if (status === 'accepted') parts.push(pill(t('ts_stop_accepted', 'Stop time from location'), 'role', clean(obj(review.evidence).reason) === 'device_tap' ? t('ts_stop_device_tip', 'The phone recorded this clock-out offline; it arrived after the clock had closed the shift.') : t('ts_stop_accepted_tip', 'They said when they stopped and the location tracker showed them leaving then.'), 'fa-location-dot'));
+      else if (status === 'approved' || status === 'rejected') parts.push(pill(status === 'approved' ? t('ts_stop_approved', 'End time settled') : t('ts_stop_kept', 'Recorded end kept'), 'role', clean(review.decision_note), 'fa-clock'));
+      return parts.length ? ` ${parts.join(' ')}` : '';
+    }
     function timesheetsView(){
       const all = can('timesheets.all');
       const scoped = shiftsInScope();
@@ -1318,9 +1336,10 @@
       const counts = rows.reduce((total, shift) => { total[statusOfShift(shift)] = (total[statusOfShift(shift)] || 0) + 1; return total; }, {});
       const segments = [['pending', t('needs_approval', 'Needs approval')], ['approved', t('approved', 'Approved')], ['rejected', t('rejected', 'Rejected')], ['active', t('on_the_clock', 'On the clock')], ['all', t('all', 'All')]];
       const statusPill = (shift) => ({ active:pill(t('on_the_clock', 'On the clock'), 'role'), pending:pill(t('needs_approval', 'Needs approval'), 'warn') + (approvalReason(shift) ? ` <small class="fmp-muted" data-ts-approval-reason>${esc(approvalReason(shift))}</small>` : ''), approved:pill(t('approved', 'Approved'), 'ok'), rejected:pill(t('rejected', 'Rejected'), 'danger') })[statusOfShift(shift)] || '';
-      const where = (shift) => { const location = obj(shift.clock_in_location); if (location.status !== 'captured') return `<span class="fmp-muted"${tip(t('no_location_tip', 'No location was recorded when they clocked in.'))}><i class="fas fa-location-crosshairs"></i></span>`; const meters = num(location.distance_to_project_meters); return location.distance_to_project_meters === undefined || location.distance_to_project_meters === null ? '' : `<span class="${meters > 300 ? 'fmp-reason' : 'fmp-muted'}"${tip(meters > 300 ? t('ts_far_tip', 'They clocked in this far from the project. Check the shift before approving it.') : t('distance_tip', 'How far from the project they clocked in.'))}>${meters > 300 ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`}</span>`; };
+      // Far from the job is the organization's own distance (crew.far_from_job_meters), worked out on the server (shift.far_from_job).
+      const where = (shift) => { const location = obj(shift.clock_in_location); if (location.status !== 'captured') return `<span class="fmp-muted"${tip(t('no_location_tip', 'No location was recorded when they clocked in.'))}><i class="fas fa-location-crosshairs"></i></span>`; const meters = num(location.distance_to_project_meters); const far = obj(shift.far_from_job).clock_in_meters != null; return location.distance_to_project_meters === undefined || location.distance_to_project_meters === null ? '' : `<span class="${far ? 'fmp-reason' : 'fmp-muted'}"${tip(far ? t('ts_far_tip', 'They clocked in this far from the project. Check the shift before approving it.') : t('distance_tip', 'How far from the project they clocked in.'))}>${far ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`}</span>`; };
       // Approving all shown approves plain pending shifts only; a shift waiting on something else (a claimed clock-out) is decided on its own.
-      const pendingClosed = shown.filter((shift) => statusOfShift(shift) === 'pending' && !awaitsOther(shift) && clean(shift.status) === 'closed');
+      const pendingClosed = shown.filter((shift) => statusOfShift(shift) === 'pending' && !awaitsOther(shift) && clean(shift.status) === 'closed' && !stopTimeOpen(shift));
       const personColumn = all && !state.ts.person;
       const extActions = (shift) => shiftExtensionActions(shift, all).map((action) => `<button type="button" class="pp-btn quiet" data-ts-ext-action="${esc(action.id)}" data-ts-ext-shift="${esc(shift.id)}"${action.tooltip ? tip(clean(action.tooltip)) : ''}>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}${esc(action.label)}</button>`).join('');
       const actionsColumn = all || shown.some((shift) => shiftExtensionActions(shift, all).length);
@@ -1330,13 +1349,13 @@
       const body = shown.map((shift) => `<tr data-shift="${esc(shift.id)}">
         ${personColumn ? td(nameCell(clean(shift.user?.name) || clean(shift.user_id), clean(shift.manager_note)), t('person', 'Person'), 'lead') : ''}
         ${td(personColumn ? esc(dateLabel(shift.clocked_in_at, { weekday:true })) : nameCell(dateLabel(shift.clocked_in_at, { weekday:true }), clean(shift.manager_note)), t('day', 'Day'), personColumn ? '' : 'lead')}
-        ${td(esc(`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`) + (shift.corrected ? ` ${pill(t('corrected', 'Corrected'), 'role', t('corrected_tip', 'A manager changed the times.'))}` : ''), t('in_out', 'In \u2013 out'))}
+        ${td(esc(`${timeLabel(shift.clocked_in_at)} \u2013 ${shift.clocked_out_at ? timeLabel(shift.clocked_out_at) : t('now', 'now')}`) + (shift.corrected ? ` ${pill(t('corrected', 'Corrected'), 'role', t('corrected_tip', 'A manager changed the times.'))}` : '') + shiftFlagPills(shift), t('in_out', 'In \u2013 out'))}
         ${td(esc(hours(shift.break_seconds)), t('break', 'Break'), 'num')}
         ${td(clean(shift.status) === 'closed' ? `<b>${esc(hours(shift.worked_seconds))}</b>` : '\u2014', t('worked', 'Worked'), 'num')}
         ${td(esc(clean(shift.project?.title) || '\u2014'), t('project', 'Project'))}
         ${td(where(shift), t('where', 'Where'))}
         ${td(statusPill(shift), t('status', 'Status'))}
-        ${actionsColumn ? td((all && clean(shift.status) === 'closed' ? [statusOfShift(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOfShift(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : '') + extActions(shift), '', 'act') : ''}
+        ${actionsColumn ? td((all && clean(shift.status) === 'closed' ? [stopTimeOpen(shift) ? button('timesheets.correct', context, { label:t('ts_decide_stop', 'Decide end time'), attrs:`data-ts-decide-stop="${esc(shift.id)}"`, tooltip:t('ts_decide_stop_tip', 'This shift was not clocked out on time. Settle when it ended before approving it.') }) : statusOfShift(shift) !== 'approved' ? button('timesheets.approve', context, { label:t('approve', 'Approve'), attrs:`data-ts-approve="${esc(shift.id)}"` }) : '', button('timesheets.correct', context, { label:t('fix', 'Fix'), tone:'quiet', attrs:`data-ts-edit="${esc(shift.id)}"`, tooltip:t('fix_tip', 'Correct the clock times or the break.') }), statusOfShift(shift) !== 'rejected' ? button('timesheets.reject', context, { label:t('reject', 'Reject'), tone:'quiet', attrs:`data-ts-reject="${esc(shift.id)}"` }) : ''].join('') : '') + extActions(shift), '', 'act') : ''}
       </tr>`);
       const workedTotal = shown.reduce((sum, shift) => sum + (clean(shift.status) === 'closed' ? num(shift.worked_seconds) : 0), 0);
       const person = state.ts.person ? peopleOf(scoped).find((entry) => entry.id === state.ts.person) : null;
@@ -1859,6 +1878,14 @@
       if (person && !event.target.closest('button, a, input, select')) { state.ts.person = state.ts.person === person.dataset.tsPerson ? '' : person.dataset.tsPerson; render(); return; }
       const status = event.target.closest('[data-ts-status]');
       if (status) { state.ts.status = status.dataset.tsStatus; render(); return; }
+      // Decide end time: the decision is in End times to decide (time-claims.js) at the top of Needs approval.
+      const decideStop = event.target.closest('[data-ts-decide-stop]');
+      if (decideStop) {
+        const id = decideStop.dataset.tsDecideStop;
+        if (state.ts.status !== 'pending') { state.ts.status = 'pending'; render(); }
+        root.querySelector(`.fmp-ts-claims tr[data-shift="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block:'center' });
+        return;
+      }
       const tsApprove = event.target.closest('[data-ts-approve]');
       if (tsApprove) { const shift = shiftOf(tsApprove.dataset.tsApprove); if (shift) await approveShifts([shift]); return; }
       if (event.target.closest('[data-ts-approve-all]')) {
@@ -1931,7 +1958,8 @@
       }
     }
     const shiftOf = (id) => arr(state.data.timesheets?.timesheets).find((shift) => shift.id === id);
-    const pendingShifts = () => shiftsInScope().filter((shift) => clean(shift.status) === 'closed' && approvalOf(shift) === 'pending');
+    // A shift whose end time is not settled yet is left out of bulk approval (the server refuses it too).
+    const pendingShifts = () => shiftsInScope().filter((shift) => clean(shift.status) === 'closed' && approvalOf(shift) === 'pending' && !stopTimeOpen(shift));
     async function approveShifts(shifts){
       if (!shifts.length) return;
       await perform(t('approved_shifts', 'Shifts approved'), async () => {
