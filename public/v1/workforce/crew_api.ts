@@ -2086,8 +2086,12 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
       const { readRun } = await import("../flows/storage.js");
       const run = await readRun(orgId, runId);
       const source = asObject(run?.source);
+      // The flows store keeps a visit run's event as its subject (event_id), and step_id / action_id in its source.
+      const runRecord = asObject(run);
+      const runEvent = cleanText(source.event_id || runRecord.event_id || asObject(runRecord.subject).event_id);
+      const runProject = cleanText(source.project_id || runRecord.project_id || asObject(runRecord.subject).project_id);
       const ours = !!run && run.flow_id === cleanText(stepDo.flow_id) && run.started_by === cleanText(actor.ctx.userId) && cleanText(source.kind) === "visit"
-        && cleanText(source.event_id) === cleanText(event.id) && cleanText(source.step_id) === stepId && cleanText(source.project_id || run.project_id) === projectId;
+        && runEvent === cleanText(event.id) && cleanText(source.step_id) === stepId && runProject === projectId;
       if (!ours) throw badRequest("visit_flow_mismatch", "That flow was not started from this step of this visit.");
       if (run!.status !== "done") throw badRequest("visit_flow_open", "Finish this step's flow first.");
       doneFlow = { flow_id: run!.flow_id, flow_run_id: run!.id, flow_finished_at: cleanText(run!.finished_at) };
