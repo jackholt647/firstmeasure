@@ -846,14 +846,17 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     await upsertDocument(orgId, "projects", { id:"crew_late", data:lateProject, metadata:lateStored.metadata }, { replace:true });
     const salesVisit = await supervisor.client.request("GET", `${crewBase}/projects/crew_late/visit?event_id=event_late`);
     assert.equal(salesVisit.workflow.id, "default_sales_visit");
-    assert.deepEqual(salesVisit.workflow.steps.map((step: Json) => step.navigation_title), ["En route", "Arrived", "Proposal", "Outcome", "Done"]);
-    await supervisor.client.request("POST", `${crewBase}/projects/crew_late/visit/steps/en_route/actions`, { event_id:"event_late", skip_notification:true });
-    await supervisor.client.request("POST", `${crewBase}/projects/crew_late/visit/steps/arrived/actions`, { event_id:"event_late" });
-    const followUpVisit = await supervisor.client.request("POST", `${crewBase}/projects/crew_late/visit/steps/outcome/actions`, { event_id:"event_late", action_id:"follow_up" });
-    assert.deepEqual(followUpVisit.workflow.steps.map((step: Json) => step.navigation_title), ["En route", "Arrived", "Proposal", "Outcome", "Follow-up", "Done"]);
-    assert.equal(followUpVisit.state.current_step_id, "follow_up");
-    assert.equal(followUpVisit.integrations.follow_ups.length, 1);
-    assert.equal(followUpVisit.state.step_results.outcome.follow_up_node_id, followUpVisit.integrations.follow_ups[0].id);
+    // The platform's sales visit (config library visit_workflow/sales, docs/architecture/sales-app.md); Close shows only with a payment due.
+    assert.deepEqual(salesVisit.workflow.steps.map((step: Json) => step.navigation_title), ["En route", "Arrived", "Inspect", "Proposal", "Present", "Wrap up"]);
+    assert.deepEqual(salesVisit.workflow.steps.at(-1).actions[0].do, { type: "flow", flow_id: "sales_disposition" });
+    // On my way is optional: Skip completes it without changing where the visit stands.
+    const before = salesVisit.state.status;
+    const skippedVisit = await supervisor.client.request("POST", `${crewBase}/projects/crew_late/visit/steps/en_route/actions`, { event_id:"event_late", action_id:"skip" });
+    assert.equal(skippedVisit.state.step_results.en_route.skipped, true);
+    assert.equal(skippedVisit.state.status, before || "scheduled");
+    assert.equal(skippedVisit.state.current_step_id, "arrived");
+    const arrivedVisit = await supervisor.client.request("POST", `${crewBase}/projects/crew_late/visit/steps/arrived/actions`, { event_id:"event_late" });
+    assert.equal(arrivedVisit.state.status, "arrived");
     const roofingStored = await readDocument(orgId, "projects", "crew_late");
     const roofingProject = { ...roofingStored.data } as Json;
     roofingProject.events = (roofingProject.events || []).map((event: Json) => event.id === "event_late"

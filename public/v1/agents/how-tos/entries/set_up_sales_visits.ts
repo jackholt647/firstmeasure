@@ -20,13 +20,13 @@ export const setUpSalesVisits: HowToEntry = {
     },
     {
       title: "Change the job view on a sales appointment",
-      detail: "platform_read job-view.layout with the appointment's project as target shows the layout that job uses and the keys it was chosen by; save the sales board's layout with job-view.layout.save { key, layout }, as the how-to on changing what an assignee sees on a job says. Today a layout is chosen by board, so a layout saved at default or at a board production also uses changes theirs too: save it at the sales board's key.",
-      refs: { data: ["job-view.layout"], actions: ["job-view.layout.save"], tools: ["platform_read", "platform_invoke"] }
+      detail: "platform_read job-view.layout with the appointment's project as target shows the layout that job uses, the key and the variant it was chosen by. A sales visit uses the variant of key default whose when is visit.kind sales; change only that variant and save the whole value (every variant, the fallback last) with job-view.layout.save { key: \"default\", layout: { version: 1, variants } }. Never copy it per board. Buttons on the job view are slot items in crew_job.actions, added with the slot tools, not tiles.",
+      refs: { data: ["job-view.layout"], actions: ["job-view.layout.save"], tools: ["platform_read", "platform_invoke", "assistant.slots_draft_item"] }
     },
     {
-      title: "A sales layout and stages by kind of visit",
-      detail: "A job view and visit stages chosen by the kind of visit (a sales appointment) rather than the board, one sales variant, whose last visit stage plays sales_disposition.",
-      planned: "Layout variants by visit kind, the visit stages tile and stage flows are being built (job view work); until then use the board's layout."
+      title: "Change the visit's stages",
+      detail: "platform_read visit-workflow.stages lists every board's visit workflow and the platform's (sales: On my way, optional with Skip; Arrived; Inspect; Proposal; Present; Close and deposit; Finish the appointment, whose button plays sales_disposition with do { type: flow }). Save a board's own with platform_invoke visit-workflow.save { board, workflow } (the complete workflow; null puts the platform's back). Keep the disposition on the last stage.",
+      refs: { data: ["visit-workflow.stages"], actions: ["visit-workflow.save"], tools: ["platform_read", "platform_invoke"] }
     },
     {
       title: "Which apps a salesperson has",

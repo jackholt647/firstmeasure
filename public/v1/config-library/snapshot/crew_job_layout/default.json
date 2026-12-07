@@ -2,52 +2,123 @@
   "kind": "crew_job_layout",
   "id": "default",
   "revision": 4,
-  "sha256": "998bc5da3ac78eeac7f78ae96e60c756ae231c8b02301b3e818787a1ceb715c2",
+  "sha256": "0bc7f2f17701beec0e5a8d952e9f6a556c362086ae346d237efe3ec2d5f04847",
   "title": "Default crew job",
-  "updated_at": "2026-12-06T04:35:06.043Z",
-  "updated_by": "crew-job-layout",
+  "updated_at": "2026-12-07T19:42:05.314Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "version": 1,
-    "tiles": [
+    "variants": [
       {
-        "key": "header",
-        "tile": "job_header",
-        "w": 2
+        "id": "sales",
+        "when": {
+          "field": "visit.kind",
+          "operator": "equals",
+          "value": "sales"
+        },
+        "layout": {
+          "version": 1,
+          "tiles": [
+            {
+              "key": "header",
+              "tile": "job_header",
+              "w": 2
+            },
+            {
+              "key": "stages",
+              "tile": "stages",
+              "w": 2
+            },
+            {
+              "key": "todos",
+              "tile": "todos",
+              "w": 2
+            },
+            {
+              "key": "pinned",
+              "tile": "pinned",
+              "w": 2
+            },
+            {
+              "key": "photos",
+              "tile": "photos",
+              "w": 2
+            },
+            {
+              "key": "buttons",
+              "tile": "buttons",
+              "w": 2
+            },
+            {
+              "key": "actions",
+              "tile": "actions",
+              "w": 2,
+              "config": {
+                "buttons": [
+                  "directions",
+                  "call",
+                  "text"
+                ]
+              }
+            }
+          ],
+          "tabs": [
+            "project.crew_overview",
+            "project.field_customer",
+            "project.photos",
+            "project.crew_signatures",
+            "project.crew_payments",
+            "project.crew_checklists"
+          ]
+        }
       },
       {
-        "key": "todos",
-        "tile": "todos",
-        "w": 2
-      },
-      {
-        "key": "pinned",
-        "tile": "pinned",
-        "w": 2
-      },
-      {
-        "key": "arrival",
-        "tile": "arrival",
-        "w": 2
-      },
-      {
-        "key": "checklists",
-        "tile": "checklists",
-        "w": 2
-      },
-      {
-        "key": "materials",
-        "tile": "materials",
-        "w": 1
-      },
-      {
-        "key": "photos",
-        "tile": "photos",
-        "w": 1
-      },
-      {
-        "key": "actions",
-        "tile": "actions",
-        "w": 2
+        "id": "any",
+        "layout": {
+          "version": 1,
+          "tiles": [
+            {
+              "key": "header",
+              "tile": "job_header",
+              "w": 2
+            },
+            {
+              "key": "todos",
+              "tile": "todos",
+              "w": 2
+            },
+            {
+              "key": "pinned",
+              "tile": "pinned",
+              "w": 2
+            },
+            {
+              "key": "arrival",
+              "tile": "arrival",
+              "w": 2
+            },
+            {
+              "key": "checklists",
+              "tile": "checklists",
+              "w": 2
+            },
+            {
+              "key": "materials",
+              "tile": "materials",
+              "w": 1
+            },
+            {
+              "key": "photos",
+              "tile": "photos",
+              "w": 1
+            },
+            {
+              "key": "actions",
+              "tile": "actions",
+              "w": 2
+            }
+          ]
+        }
       }
     ]
   }

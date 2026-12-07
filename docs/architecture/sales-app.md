@@ -57,11 +57,9 @@ changes here.
 
 ## Job view and stages on a sales visit
 
-Today the job view's layout (`crew_job_layout`) is chosen by board, and a rep's appointment project usually sits on
-the same board production uses, so a sales layout cannot be keyed by board without changing production's. The job
-view work under way adds layout **variants** chosen by `visit.event_type` / `visit.department_ids`, a `stages` tile
-drawn from the visit workflow, and buttons that play a flow (`do: { type: "flow" }`). When it lands, write these
-entries (the production variant is today's default, unchanged):
+A rep's appointment project usually sits on the board production uses, so the sales job view is a **variant**
+chosen by the kind of visit, not a layout per board. Both are platform config library entries (the production variant
+is the previous default, unchanged):
 
 - `crew_job_layout/default`, ONE variant `sales` (when `visit.kind` is `sales`), no per-board copies: header, stages, to-dos, pinned, photos, the `buttons` tile (slot
   `crew_job.actions`), action bar [directions, call, text]. Tabs: job view, Customer, Photos, proposals, payments, checklists. Buttons are SlotItems in `crew_job.actions` (slot tools), never
@@ -71,8 +69,23 @@ entries (the production variant is today's default, unchanged):
   transition `completed`). It is the platform fallback `visit_workflow/sales` (when `visit.kind` is `sales`), or a board's own through `visit-workflow.save`; it replaces the hard-coded `default_sales_visit` in `resolveVisitWorkflow`. A run started
   there carries source `{ kind: "visit", project_id, event_id, step_id, action_id }`.
 
-Until then the rep gets the default layout and the built-in sales visit steps; the disposition is opened from the
-flow library.
+A done stage that played a flow opens its run in the flow run viewer, so the finished disposition is one tap away.
+Repair visits and production work match the fallback variant and the production stages.
+
+## Flow access
+
+Someone with project access (`view_projects` or `manage_projects`) plays any flow. Without it, a person plays a flow
+only when all of these hold (`requirePlayer` in `flows/runs.ts`):
+
+- the run's subject is a project they are assigned to, themselves or through an active group, on a work event or a
+  sales appointment, and the visit the run names, if any, is one of theirs (`userAssignedToProject` in
+  `workforce/assignment_scope.ts`, read from the stored project and run, never from what the caller says);
+- the flow is a staff flow, not agentic, with no records blocks (contact, project) and no setup code (`fieldPlayable`).
+
+The same rule answers every later step, button, jump and rollback, and the runs list (only an assigned project's).
+Action blocks run as the person through the publication layer, checked as usual. Outcome effects are automations the
+organization configured on the flow, run by the work engine like its rules. Run `tests/flow-field-access.test.ts` for
+changes here.
 
 ## Repair and service technicians
 
@@ -93,9 +106,5 @@ so a fresh clone has them.
   `receiveLead`. The field app has no "New lead" button yet, and nothing assigns such a lead to its rep until an
   appointment is booked for them; that is intake routing on `lead.received` (an organization rule), not code.
 - The assistant cannot change a role's apps; that is People › App experience.
-- A field role cannot play a flow yet: `canPlayFlows` (`flows/runs.ts`) needs `view_projects` or `manage_projects`,
-  which no field persona has, so the rep cannot run the disposition from the job view. The flow button and the
-  visit stage's `do: flow` need a narrow rule: a run on a project the person is assigned to, of a staff flow with no
-  contact or lead blocks.
 
 How-to: `set_up_sales_visits`.

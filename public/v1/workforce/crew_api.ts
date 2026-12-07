@@ -2224,6 +2224,8 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     const updatedProjectData = visitNotes && !priorNotes.includes(visitNotes)
       ? { ...projectDataValue, notes: [priorNotes, visitNotes].filter(Boolean).join("\n") }
       : projectDataValue;
+    // An optional step passed over (On my way: `en_route_skipped`) is done without changing where the visit stands.
+    const skipped = transition.endsWith("_skipped");
     const stepResults = {
       ...asObject(previousState.step_results),
       [stepId]: {
@@ -2231,6 +2233,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
         action_id: requestedActionId,
         transition,
         completed_at: now,
+        ...(skipped ? { skipped: true } : {}),
         ...(visitNotes ? { notes:visitNotes } : {}),
         ...(cleanText(body.follow_up_due_at || body.followUpDueAt) ? { follow_up_due_at:cleanText(body.follow_up_due_at || body.followUpDueAt) } : {}),
         ...(Object.keys(notification).length ? { notification } : {}),
@@ -2243,7 +2246,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     };
     const nextState = {
       ...previousState,
-      status: transition || cleanText(previousState.status || "in_progress"),
+      status: skipped ? cleanText(previousState.status) || "scheduled" : transition || cleanText(previousState.status || "in_progress"),
       completed_step_ids: [...completedIds],
       current_step_id: transition === "follow_up" ? "" : cleanText(nextStep?.id || step.id),
       step_results: stepResults,

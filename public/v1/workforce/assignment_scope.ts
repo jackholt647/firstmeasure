@@ -1,4 +1,4 @@
-import { listDocuments, type JsonObject } from "../platform/storage.js";
+import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
 import { listResourceGroups } from "./storage.js";
 import { eventAssignees } from "../scheduling/event-model.js";
 
@@ -101,4 +101,21 @@ export async function assignedProjectIdsForUser(orgId: string, userId: string) {
     const project = { id:cleanText(document.id), ...asObject(document.data) };
     return assignedProjectWorkEvents(project, { userId, groupIds }).length > 0;
   }).map((document) => cleanText(document.id)).filter(Boolean));
+}
+
+/**
+ * Whether this person works on the project: assigned (themselves or through an active group) to one of its work events
+ * or one of its sales appointments, and, when an event is named, to that event. Read from the stored project, never
+ * from what a caller says.
+ */
+export async function userAssignedToProject(orgId: string, userId: string, projectId: string, eventId = "") {
+  if (!cleanText(userId) || !cleanText(projectId)) return false;
+  const [document, groupIds] = await Promise.all([
+    readDocument(orgId, "projects", cleanText(projectId)).catch(() => null),
+    activeResourceGroupIdsForUser(orgId, userId)
+  ]);
+  if (!document) return false;
+  const project = { id: cleanText(document.id), ...asObject(document.data) };
+  const events = [...assignedProjectWorkEvents(project, { userId, groupIds }), ...assignedSalesAppointmentEvents(project, { userId })];
+  return cleanText(eventId) ? events.some((event) => cleanText(event.id) === cleanText(eventId)) : events.length > 0;
 }
