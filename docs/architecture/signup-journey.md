@@ -212,6 +212,11 @@ by hand until the website sends it (a tracking token later).
     /instances/:id/open` (which refuses a copy still being made and every
     master) and opens the portal. The copy's time is kept on the instance
     (`suite.copy.ms`, `rows`, `objects`, `seconds`).
+  - *Lead import.* Outside connections are never copied, so the synthetic
+    category `lead_import` (a sample Google LSA account and a few email and
+    API deliveries, `development/lead-import-samples.ts`) is left out of a
+    master and seeded by each copy when it is finished (`suite.copy.seed`,
+    result in `suite.copy.lead_import`); a launch built live seeds it itself.
   - *Known limit.* Signed documents keep the name the master was built with:
     a signed version and its PDFs are what was sealed and are copied as
     signed (see the copy's signing rule). Live documents show the new name.
