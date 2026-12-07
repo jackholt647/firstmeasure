@@ -61,6 +61,10 @@
   let overlayModalHandle = null;
   let overlayCloseTimer = null;
   let remoteSaveTimer = null;
+  // Saves run one after another, so each sends the revision the previous one returned; localEdits counts changes so a
+  // save's answer never replaces edits made while it was in flight.
+  let remoteSaveChain = Promise.resolve();
+  let localEdits = 0;
   let remoteRevision = 0;
   let remotePricebookId = '';
   let suppressRemoteSave = false;
@@ -1417,6 +1421,7 @@
 
   async function saveBranchPricebook(options = {}){
     const organizationId = currentOrganizationId();
+    const editsAtStart = localEdits;
     if (organizationId) {
       try {
         const saver = config.saveOrganizationPricebook;
@@ -1427,7 +1432,7 @@
         const pricebook = result?.pricebook || result;
         if (pricebook?.manifest?.revision) remoteRevision = Number(pricebook.manifest.revision);
         if (pricebook?.manifest?.id) remotePricebookId = cleanText(pricebook.manifest.id);
-        if (pricebook?.catalog) state = normalizeState({ ...pricebook.catalog, pricebookLayer:'organization' });
+        if (pricebook?.catalog && localEdits === editsAtStart) state = normalizeState({ ...pricebook.catalog, pricebookLayer:'organization' });
         remoteStorageLayer = 'organization';
         return;
       } catch (error) {
@@ -1454,7 +1459,7 @@
     if (suppressRemoteSave) return;
     clearTimeout(remoteSaveTimer);
     remoteSaveTimer = setTimeout(() => {
-      saveBranchPricebook().catch(() => null);
+      remoteSaveChain = remoteSaveChain.then(() => saveBranchPricebook()).catch(() => null);
     }, 500);
   }
 
@@ -1503,6 +1508,7 @@
   let state = clone(DEFAULT_STATE);
 
   function saveState(){
+    localEdits += 1;
     try { localStorage.setItem(pricebookStorageKey(), JSON.stringify(state, null, 2)); } catch (e) {}
     scheduleBranchPricebookSave();
   }
