@@ -150,7 +150,7 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
 .fmfr-shell[data-footer="sheet"] .fmfr-actions{gap:10px}
 .fmfr-shell[data-footer="sheet"] .fmfr-btn{height:40px;padding:0 16px;border-radius:11px;font-size:14px;font-weight:650}
 .fmfr-shell[data-footer="sheet"] .fmfr-btn:hover:not(:disabled){background:#f9fafb}
-.fmfr-shell[data-footer="sheet"] .fmfr-btn.is-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff;box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
+.fmfr-shell[data-footer="sheet"] .fmfr-btn.is-primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff);box-shadow:0 6px 16px rgba(var(--primary-rgb,217,48,37),.25)}
 .fmfr-shell[data-footer="sheet"] .fmfr-btn.is-primary:hover:not(:disabled){background:var(--primary,#d93025);filter:brightness(1.05)}
 .fmfr-shell[data-footer="sheet"] .fmfr-btn[data-fmfr-nav="back"]{border-color:transparent;background:transparent;color:#667085}
 .fmfr-shell[data-footer="sheet"] .fmfr-btn[data-fmfr-nav="back"] i{display:none}
