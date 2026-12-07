@@ -40,7 +40,7 @@ async function serve(){
 }
 
 // Stubs for what the tab and the panels read and write; every call is recorded in window.calls.
-async function stub(page, port, { perms = true, flags = ['platform.pricebook', 'apps.firstmeasure', 'platform.materials', 'apps.assistant'], off = [], supplierTools = 'real', assistant = true } = {}){
+async function stub(page, port, { perms = true, flags = ['platform.pricebook', 'apps.firstmeasure', 'platform.materials', 'apps.assistant'], off = [], supplierTools = 'real', assistant = true, chrome = false } = {}){
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${port}/`);
@@ -119,6 +119,9 @@ async function stub(page, port, { perms = true, flags = ['platform.pricebook', '
   }
   if (supplierTools === 'real') await page.addScriptTag({ url: '/libraries/guided-experiences/supplier-columns.js?v=test' });
   await page.addScriptTag({ url: '/libraries/platform-widgets/scope-data.js' });
+  // The portal and every app's bundles load app-chrome.js (AppChrome.settingsModal, GP-624); without it the settings
+  // open in their own window.
+  if (chrome) await page.addScriptTag({ url: '/libraries/app-runtime/app-chrome.js' });
   await page.addScriptTag({ url: '/libraries/apps/materials/settings.js?v=test' });
   return errors;
 }
@@ -359,6 +362,62 @@ test('on a phone Operations settings is one chat: the back arrow and title, the 
     assert.equal(await page.evaluate(() => document.documentElement.dataset.fmafPhone), undefined);
     assert.equal(await page.evaluate(() => window.FirstMateMaterialsSettings.isOpen()), false);
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+});
+
+// GP-624: on a page with AppChrome (the portal, a project window) the gear opens the settings in the one shared settings
+// window over the tab: its title and X in the window's bar, the sub-tabs (with the agent beside them) in its body.
+test('the gear opens Operations settings in the shared settings window, with the agent and without; the tab stays under it', async () => {
+  const server = await serve();
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    for (const [width, height, assistant] of [[1600, 1000, true], [1280, 800, false], [412, 915, false], [412, 915, true]]) {
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 600 });
+      const errors = await stub(page, server.address().port, { chrome: true, assistant, supplierTools: 'none', flags: ['platform.pricebook', 'apps.firstmeasure', 'platform.materials', ...(assistant ? ['apps.assistant'] : [])] });
+      await openTab(page);
+      const gear = page.locator('[data-mt-materials-settings]');
+      await gear.click();
+      await page.locator(`.fm-settings-modal [data-mts-shell="${assistant ? 'widget' : 'window'}"]`).waitFor();
+      assert.equal((await page.textContent('.fm-settings-modal-title')).trim(), 'Operations settings');
+      assert.equal(await page.locator('.mts-overlay, .fmaf-overlay, [data-mts-close]').count(), 0, 'no window of its own and no second X');
+      assert.equal(await page.locator('#main [data-mt-materials-settings]').count(), 1, 'the tab stays under the window');
+      if (assistant && width > 600) {
+        await page.locator('.fm-settings-modal .fma-msg.assistant', { hasText: 'I can help with your price book' }).waitFor();
+        assert.equal(await page.locator('.fm-settings-modal [data-fmaf-title]').isVisible(), false, 'the window has the title');
+        const agentBox = await page.locator('.fmaf-ws > .fma-ws-chat').boundingBox();
+        const settingsBox = await page.locator('[data-mts-shell="widget"]').boundingBox();
+        assert.ok(agentBox.x > settingsBox.x + settingsBox.width - 2, 'the agent is on the right of the settings');
+      }
+      await page.locator('[data-mts-tab="calculations"]').click();
+      await page.locator('[data-mts-pane="calculations"] [data-md-rule="0"]').waitFor();
+      // Nothing runs off the window, and the sub-tabs fill its body.
+      const fits = await page.evaluate(() => { const box = document.querySelector('.fm-settings-modal').getBoundingClientRect(); const shell = document.querySelector('.fm-settings-modal .mts-shell').getBoundingClientRect(); return shell.left >= box.left - 1 && shell.right <= box.right + 1 && shell.bottom <= box.bottom + 1 && shell.height > box.height * 0.6; });
+      assert.ok(fits, `the settings fill the window at ${width}x${height}`);
+      await shot(page, `window-${width}-${assistant ? 'agent' : 'alone'}-calculations`);
+      // A calculation's dropdown closes on Escape before the window does.
+      await page.locator('[data-md-rule="1"] [data-md-dd="product"]').click();
+      await page.locator('.md-dd-pop').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.md-dd-pop').waitFor({ state: 'detached' });
+      assert.equal(await page.locator('.fm-settings-modal').count(), 1, 'Escape closed the dropdown, not the window');
+      await page.locator('[data-settings-modal-close]').click();
+      await page.locator('.fm-settings-modal').waitFor({ state: 'detached' });
+      assert.equal(await page.evaluate(() => window.FirstMateMaterialsSettings.isOpen()), false);
+      // Order › Suppliers opens the window on Suppliers, and its onClose runs when it closes.
+      await page.evaluate(() => { window.__settingsClosed = 0; window.FirstMateMaterialsSettings.open({ orgId: 'org', projectId: 'p1', section: 'suppliers', onClose: () => { window.__settingsClosed += 1; } }); });
+      await page.locator('.fm-settings-modal [data-mts-tab="suppliers"][aria-selected="true"]').waitFor();
+      // On a phone with the agent, Escape first steps back from the settings pane to the chat, as the phone's back does.
+      if (assistant && width < 600) {
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.querySelector('.fmaf.is-phone')?.dataset.view === 'chat');
+        assert.equal(await page.locator('.fm-settings-modal').count(), 1);
+      }
+      await page.keyboard.press('Escape');
+      await page.locator('.fm-settings-modal').waitFor({ state: 'detached' });
+      assert.equal(await page.evaluate(() => window.__settingsClosed), 1);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
   } finally { await browser.close(); server.close(); }
 });
 

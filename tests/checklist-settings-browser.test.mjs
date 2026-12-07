@@ -1,4 +1,5 @@
-// GP-1, GP-72: the gear on the project Checklists tab opens Checklist settings inside the tab: the organization's
+// GP-1, GP-72: the gear on the project Checklists tab opens Checklist settings, since GP-624 in the one shared
+// settings window over the tab (AppChrome.settingsModal), which leaves the lists as they were: the organization's
 // default checklists listed on the left and edited on the right like a project checklist, without checkboxes, and
 // "See Advanced Controls", which opens the Automations Hub (where the stages each default is added in now live).
 // Runs the real app.js in Chromium with Portal, CrewAPI and PlatformAPI.publication stubbed.
@@ -10,6 +11,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const app = readFileSync(new URL('../public/libraries/apps/checklists/app.js', import.meta.url), 'utf8');
+const chrome = readFileSync(new URL('../public/libraries/app-runtime/app-chrome.js', import.meta.url), 'utf8');
 
 const settings = {
   revision: 3, project_id: 'project_1', default_pipeline_id: 'roofing',
@@ -25,20 +27,22 @@ const settings = {
 };
 const list = (id, title, sourceKey = '') => ({ id, title, source_key: sourceKey, audience: 'crew', items: [{ id: `${id}_i`, title: 'One', item_type: 'todo', metadata: {} }], assigned_user_ids: [], assigned_role_ids: [], assigned_resource_group_ids: [], customer_access: {}, can_complete: true, can_edit: true });
 
-async function mount(page, { manage = true, hub = true } = {}) {
+async function mount(page, { manage = true, hub = true, route = {} } = {}) {
   await page.setContent('<!doctype html><html><body style="margin:0"><div id="host" style="height:100vh"><div data-fmcl-app style="height:100%"></div></div></body></html>');
-  await page.evaluate(({ settings, lists, manage, hub }) => {
+  await page.evaluate(({ settings, lists, manage, hub, route }) => {
     window.__saves = [];
     window.__toasts = [];
     window.__routes = [];
     window.__APP = { userId: 'user_1' };
     window.Portal = {
       currentUser: { id: 'user_1', hasApp: (id) => hub && id === 'portal.automations_hub' },
-      navigation: { navigate: (route, options) => window.__routes.push({ route, options }), push() {} },
+      navigation: { read: () => route, navigate: (route, options) => window.__routes.push({ route, options }), push() {}, replace: (route, options) => window.__routes.push({ route, options, replaced: true }) },
       ui: { showToast: (title, message, ok) => window.__toasts.push({ title, message, ok }), confirm: async () => true },
       util: { injectCSS: (id, css) => { const style = document.createElement('style'); style.id = `css_${id}`; style.textContent = css; document.head.append(style); } }
     };
     window.FirstMateEmbeddableApps = { registerApp: (definition) => { window.__app = definition; } };
+    delete window.AppChrome;
+    document.querySelectorAll('.fm-settings-modal-backdrop').forEach((node) => node.remove());
     window.CrewAPI = { projects: { checklists: async () => ({ checklists: lists, deleted_checklists: [], management: manage, permissions: { manage } }) } };
     let state = structuredClone(settings);
     let made = 0;
@@ -59,7 +63,8 @@ async function mount(page, { manage = true, hub = true } = {}) {
         return { value: { ...structuredClone(state), created, added }, receipt: { status: 'succeeded' } };
       }
     } };
-  }, { settings, lists: [list('cl_safety', 'Crew safety', 'setup:crew_safety'), list('cl_walk', 'Walkthrough')], manage, hub });
+  }, { settings, lists: [list('cl_safety', 'Crew safety', 'setup:crew_safety'), list('cl_walk', 'Walkthrough')], manage, hub, route });
+  await page.addScriptTag({ content: chrome });
   await page.addScriptTag({ content: app });
   await page.evaluate(() => { window.__app.mount({ orgId: 'org_1', projectId: 'project_1', root: document.getElementById('host') }); });
   await page.waitForSelector('[data-fmcl-list]');
@@ -77,7 +82,10 @@ test('Checklist settings: default checklists listed left, edited right without c
     await mount(page);
     await page.locator('[data-fmcl-settings-open]').click();
     await page.waitForSelector('[data-fmcl-def-editor="crew_safety"]');
-    assert.equal(await page.locator('[data-fmcl-list]').count(), 0, 'the page replaces the lists inside the tab');
+    assert.equal(await page.locator('.fm-settings-modal [data-fmcl-settings-panel]').count(), 1, 'the settings are in the shared settings window');
+    assert.equal(await page.locator('.fm-settings-modal-title').innerText(), 'Checklist settings');
+    assert.ok(await page.locator('#host [data-fmcl-list]').count() > 0, 'the lists stay under the window');
+    assert.equal(await page.locator('[data-fmcl-settings-close], .fmcl-set-back').count(), 0, 'no Back button: the window has its X');
     assert.equal(await page.locator('[data-fmcl-set-stage], [data-fmcl-set-pipeline], [data-fmcl-set-toggle]').count(), 0, 'no stages here: they are in the Automations Hub');
     assert.deepEqual(await page.locator('[data-fmcl-def-open]').evaluateAll((rows) => rows.map((row) => row.dataset.fmclDefOpen)), ['crew_safety', 'work_completion']);
     assert.equal(await page.locator('[data-fmcl-def-open="crew_safety"]').getAttribute('aria-current'), 'true', 'the first default is open beside the list');
@@ -150,9 +158,18 @@ test('Checklist settings: default checklists listed left, edited right without c
     await page.waitForSelector('[data-fmcl-def-editor]');
     assert.equal(await page.locator('[data-fmcl-advanced]').count(), 0, 'no button for someone without the Automations Hub');
 
-    await page.locator('[data-fmcl-settings-close]').click();
-    await page.waitForSelector('[data-fmcl-list]');
-    assert.equal(await page.locator('[data-fmcl-settings-panel]').count(), 0, 'back returns to the checklists');
+    await page.locator('[data-settings-modal-close]').click();
+    assert.equal(await page.locator('[data-fmcl-settings-panel], .fm-settings-modal').count(), 0, 'the X closes the window over the checklists');
+    assert.ok(await page.locator('#host [data-fmcl-list]').count() > 0);
+    await page.locator('[data-fmcl-settings-open]').click();
+    await page.waitForSelector('.fm-settings-modal [data-fmcl-def-editor]');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.fm-settings-modal').count(), 0, 'Escape closes it too');
+
+    // An old link to the settings view (checklistView=settings) opens the window over the lists and is spent.
+    await mount(page, { route: { checklistView: 'settings' } });
+    await page.waitForSelector('.fm-settings-modal [data-fmcl-def-editor="crew_safety"]');
+    await page.waitForFunction(() => window.__routes.some((entry) => entry.replaced && entry.route.checklistView === null));
   } finally {
     await browser.close();
   }
@@ -166,7 +183,7 @@ test('Checklist settings on a phone: the list, then one default full width', asy
     // On a phone the header is the list on screen (GP-459): Checklist settings is in its More menu.
     await page.locator('.fmcl-head [data-fmcl-more]').click();
     await page.locator('[data-fmcl-more-run="settings"]').click();
-    await page.waitForSelector('[data-fmcl-def-open="crew_safety"]');
+    await page.waitForSelector('.fm-settings-modal [data-fmcl-def-open="crew_safety"]');
     assert.equal(await page.locator('[data-fmcl-def-editor]').count(), 0, 'nothing is open until one is picked');
     assert.ok(await page.locator('[data-fmcl-advanced]').isVisible());
     await page.locator('[data-fmcl-def-open="crew_safety"]').tap();
