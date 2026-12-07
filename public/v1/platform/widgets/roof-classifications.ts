@@ -14,7 +14,8 @@ function xmlType(type:string){
 }
 /** XML point ids follow deduplicated saved geometry.points, in the order xml_generator.js registers them. Since FM-405
  * the generator also keeps two points at one plan position apart when their heights differ by more than 0.25 m;
- * before it, plan position alone. With the stored XML, the deduplication whose ids agree with its lines is used.
+ * before it, plan position alone. With the stored XML, the deduplication whose ids agree with its lines is used, and
+ * only pairings the XML confirms (its line at that path carries the type the generator writes for the saved type).
  * Do not infer types for endpoints absent from that geometry, or modify the report/export. */
 export function reportEdgeTypes(saved:unknown,xml=''){
   const state=obj(saved),geometry=obj(state.geometry),report=obj(state.report);
@@ -49,6 +50,12 @@ export function reportEdgeTypes(saved:unknown,xml=''){
     const xmlLines=[...xml.matchAll(/<LINE\b[^>]*>/gi)].map(([tag])=>({path:(tag.match(/\bpath="([^"]*)"/)?.[1]||'').split(',').map(id=>id.trim()).sort().join(','),type:tag.match(/\btype="([^"]*)"/)?.[1]||''}));
     const agree=(found:typeof edges)=>xmlLines.filter(line=>found.get(line.path)?.xml===line.type).length;
     const byHeight=classify(true);if(agree(byHeight)>agree(edges))edges=byHeight;
+    // Neither deduplication always numbers points as the generator did (a reordered or merged corner shifts later ids),
+    // so a saved line can land on another XML line: an eave drawn as a skylight, a ridge as a skylight. A pairing is kept
+    // only where the XML line at that path has the type the generator wrote for the saved line; elsewhere the XML's own
+    // type stands.
+    const written=new Map<string,Set<string>>();for(const line of xmlLines){if(!written.has(line.path))written.set(line.path,new Set());written.get(line.path)!.add(line.type);}
+    edges=new Map([...edges].filter(([path,edge])=>written.get(path)?.has(edge.xml)));
   }
   return [...edges.values()].map(({path,type})=>({path,type}));
 }

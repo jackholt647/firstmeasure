@@ -23,3 +23,12 @@ test('saved classifications follow the point ids of the XML they are drawn on',(
  assert.deepEqual(reportEdgeTypes(state,plan),planTypes);
  assert.deepEqual(reportEdgeTypes(state),planTypes,'without the XML, plan position alone as before');
 });
+// A saved line whose guessed ids land on an XML line of another type (an eave on a skylight's edge) is not a pairing:
+// the model keeps the XML's own type there instead of drawing the eave as a skylight.
+test('saved classifications the XML contradicts are left out',()=>{
+ const a={x:0,y:0},b={x:10,y:0},c={x:10,y:10},d={x:0,y:10};
+ const state={geometry:{points:[a,b,c,d]},report:{lines:[{points:[a,b],type:'eave'},{points:[b,c],type:'chimney_edge'},{points:[c,d],type:'ridge'},{points:[d,a],type:'trans'}]}};
+ const xml='<ROOF><LINES><LINE id="L1" path="C1,C2" type="SKYLIGHT"/><LINE id="L2" path="C2,C3" type="STEPFLASH"/><LINE id="L3" path="C3,C4" type="EAVE"/><LINE id="L4" path="C4,C1" type="FLASHING"/></LINES></ROOF>';
+ assert.deepEqual(reportEdgeTypes(state,xml),[{path:'C2,C3',type:'CHIMNEY_EDGE'},{path:'C1,C4',type:'TRANS'}]);
+ assert.deepEqual(reportEdgeTypes(state).length,4,'without the XML, nothing to check against');
+});
