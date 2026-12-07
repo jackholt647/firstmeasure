@@ -603,11 +603,12 @@
     const source = event.target.closest?.('[data-pin-drag-app],[data-pin-drag-subview],[data-app-subview]');
     if (!source || event.target.closest('[data-advanced-app-pin],[data-advanced-subview-pin],[data-advanced-subviews-toggle],[data-sidebar-app-pin],[data-sidebar-subview-pin]')) return;
     if (source.closest('#sidebarMainLinks') || call('dragEnabled') !== true) return;
-    // A row of an app's views in More apps also moves up and down its list while the pointer stays on the list.
-    const row = source.matches('.fm-advanced-subview') ? source : null;
+    // A row of an app's views in More apps also moves up and down its list, and a button of a view switch that follows
+    // the person's order sideways along its switch (GP-589), while the pointer stays on it.
+    const card = reorderListOf(source);
     const canPin = sidebarDroppable();
-    if (!row && !canPin) return;
-    drag = { source, row, card:row?.closest('.fm-advanced-app-subviews-card') || null, canPin, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY, started:false, payload:null };
+    if (!card && !canPin) return;
+    drag = { source, row:card ? source : null, card, canPin, pointerId:event.pointerId, startX:event.clientX, startY:event.clientY, started:false, payload:null };
     root.addEventListener('pointermove', onPointerMove, true);
     root.addEventListener('pointerup', onPointerUp, true);
     root.addEventListener('pointercancel', cancelDrag, true);
@@ -796,7 +797,9 @@
       suppressNextClick();
       const ids = endReorder(false);
       drag = null;
-      saveRowOrder(current.card, ids);
+      // Saved once the row has glided into its place: a switch drawn by a slot is drawn again in the new order.
+      const settled = () => saveRowOrder(current.card, ids);
+      if (current.row.__fmSlide) current.row.__fmSlide.finished.then(settled, settled); else settled();
       return;
     }
     if (!current.started) { drag = null; return; }
@@ -844,15 +847,27 @@
     }
   }
 
-  /* ---------- Reorder an app's views in its More apps list ---------- */
+  /* ---------- Reorder an app's views in its More apps list, or in its view switch ---------- */
+
+  // A view switch marked `data-app-subview-order` (My Projects' Stages / List / Tiles / Map) is drawn in the person's
+  // order of its app's views, so its buttons reorder in place, sideways; More apps' lists go up and down.
+  const SWITCH_SELECTOR = '[data-app-subview-order]';
+  const isSwitch = (card) => !!card?.matches?.(SWITCH_SELECTOR);
+  const rowKey = (row) => row.dataset.pinDragSubview || row.dataset.appSubview;
+
+  function reorderListOf(source){
+    if (source.matches('.fm-advanced-subview')) return source.closest('.fm-advanced-app-subviews-card');
+    const group = source.matches('[data-app-subview]') ? source.parentElement : null;
+    return isSwitch(group) ? group : null;
+  }
 
   function onCard(event){
     const rect = drag?.card?.getBoundingClientRect?.();
     return !!rect && event.clientX >= rect.left - 16 && event.clientX <= rect.right + 16 && event.clientY >= rect.top - 24 && event.clientY <= rect.bottom + 24;
   }
 
-  const rowsOf = (card) => [...(card?.querySelectorAll('.fm-advanced-subview[data-pin-drag-subview]') || [])];
-  const rowKeys = (card) => rowsOf(card).map((row) => row.dataset.pinDragSubview);
+  const rowsOf = (card) => [...(card?.querySelectorAll(isSwitch(card) ? ':scope > [data-app-subview]' : '.fm-advanced-subview[data-pin-drag-subview]') || [])];
+  const rowKeys = (card) => rowsOf(card).map(rowKey);
   const SLIDE = { duration:220, easing:'cubic-bezier(.2,.9,.2,1)' };
 
   // Rows that change places slide there (GP-511), so a move is seen even out of the corner of an eye: each row's
@@ -861,50 +876,59 @@
   function slideRows(card, change, skip = null){
     const rows = rowsOf(card).filter((node) => node !== skip);
     if (reducedMotion() || !rows.length || typeof rows[0].animate !== 'function') { change(); return; }
-    const first = rows.map((node) => node.getBoundingClientRect().top);
+    const side = isSwitch(card) ? 'left' : 'top';
+    const first = rows.map((node) => node.getBoundingClientRect()[side]);
     rows.forEach((node) => node.__fmSlide?.cancel());
     change();
-    const last = rows.map((node) => node.getBoundingClientRect().top);
+    const last = rows.map((node) => node.getBoundingClientRect()[side]);
     rows.forEach((node, index) => {
       const dy = Math.round(first[index] - last[index]);
       if (Math.abs(dy) < 1) return;
-      node.__fmSlide = node.animate([{ transform:`translateY(${dy}px)` }, { transform:'none' }], SLIDE);
+      node.__fmSlide = node.animate([{ transform:`${side === 'left' ? 'translateX' : 'translateY'}(${dy}px)` }, { transform:'none' }], SLIDE);
       node.__fmSlide.onfinish = node.__fmSlide.oncancel = function(){ if (node.__fmSlide === this) node.__fmSlide = null; };
     });
   }
 
-  // The dragged row stays under the pointer, within its list.
-  function followPointer(clientY){
+  // The dragged row stays under the pointer, within its list (along it: down a list, across a switch).
+  function followPointer(event){
     const { row, card } = drag;
+    const across = isSwitch(card);
+    const [start, end, point, grab] = across ? ['left', 'right', event.clientX, drag.grabX] : ['top', 'bottom', event.clientY, drag.grabY];
     row.style.transform = 'none';
     const rect = row.getBoundingClientRect();
     const bounds = card.getBoundingClientRect();
-    const offset = Math.min(Math.max(clientY - drag.grabY - rect.top, bounds.top + 4 - rect.top), bounds.bottom - 4 - rect.bottom);
-    row.style.transform = `translateY(${Math.round(offset)}px)`;
+    const offset = Math.min(Math.max(point - grab - rect[start], bounds[start] + (across ? 0 : 4) - rect[start]), bounds[end] - (across ? 0 : 4) - rect[end]);
+    row.style.transform = `${across ? 'translateX' : 'translateY'}(${Math.round(offset)}px)`;
   }
 
   function startReorder(){
+    ensureStyles();
     drag.reordering = true;
     drag.before = rowsOf(drag.card);
-    drag.grabY = drag.startY - drag.row.getBoundingClientRect().top;
+    const rect = drag.row.getBoundingClientRect();
+    drag.grabX = drag.startX - rect.left;
+    drag.grabY = drag.startY - rect.top;
     root.getSelection?.()?.removeAllRanges?.();
     drag.row.classList.add('is-reordering');
     drag.card.classList.add('is-reordering');
     document.body.classList.add('fm-pin-dragging');
     root.addEventListener('keydown', onDragKey, true);
-    announce(((v0) => globalThis.PlatformLanguage?.text("left-column-pins","lcp_reorder_started",`Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`,{v0}) ?? `Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`)(drag.row.querySelector('.fm-advanced-subview-open span')?.textContent || ''));
+    const label = drag.row.querySelector('.fm-advanced-subview-open span')?.textContent || subviewByKey(clean(rowKey(drag.row)).toLowerCase())?.label || drag.row.getAttribute('aria-label') || '';
+    announce(((v0) => globalThis.PlatformLanguage?.text("left-column-pins","lcp_reorder_started",`Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`,{v0}) ?? `Moving ${v0}. Drop it where it should be, or drag it to the left column to pin it.`)(label));
   }
 
   function moveRow(event){
     const { row, card } = drag;
-    const others = rowsOf(card).filter((node) => node !== row);
+    const across = isSwitch(card);
+    // A switch's hidden buttons (a view that is off or pinned out) keep their place among the others.
+    const others = rowsOf(card).filter((node) => node !== row && !node.hidden);
     const before = others.find((node) => {
       const rect = node.getBoundingClientRect();
-      return event.clientY < rect.top + rect.height / 2;
+      return across ? event.clientX < rect.left + rect.width / 2 : event.clientY < rect.top + rect.height / 2;
     });
     if (before) { if (row.nextElementSibling !== before) slideRows(card, () => card.insertBefore(row, before), row); }
-    else if (card.lastElementChild !== row) slideRows(card, () => card.appendChild(row), row);
-    followPointer(event.clientY);
+    else if (others.length && others.at(-1).nextElementSibling !== row) slideRows(card, () => others.at(-1).after(row), row);
+    followPointer(event);
   }
 
   // Ends a reorder; `cancel` puts the rows back. Returns the subview ids in their order now.
@@ -936,7 +960,7 @@
     }).catch((error) => {
       // The list goes back to the saved order.
       const order = subviews(appId).map((subview) => subview.key);
-      slideRows(card, () => rowsOf(card).sort((a, b) => order.indexOf(a.dataset.pinDragSubview) - order.indexOf(b.dataset.pinDragSubview)).forEach((node) => card.appendChild(node)));
+      slideRows(card, () => rowsOf(card).sort((a, b) => order.indexOf(rowKey(a)) - order.indexOf(rowKey(b))).forEach((node) => card.appendChild(node)));
       toast(error?.message || (globalThis.PlatformLanguage?.text("left-column-pins","lcp_save_failed","Could not update the left column.") ?? "Could not update the left column."));
     });
   }
@@ -1114,6 +1138,8 @@
       .fm-advanced-subview:hover,.fm-advanced-subview:focus-within{background:#f2f4f7}
       .fm-advanced-app-subviews-card.is-reordering .fm-advanced-subview{transition:opacity .16s ease,background .14s ease}
       .fm-advanced-subview.is-reordering{position:relative;z-index:1;cursor:grabbing;background:#fff;box-shadow:0 6px 16px rgba(15,23,42,.2),0 0 0 1px rgba(16,24,40,.06)}
+      ${SWITCH_SELECTOR}.is-reordering > [data-app-subview]{transition-property:background-color,color,border-color,box-shadow}
+      ${SWITCH_SELECTOR}.is-reordering > [data-app-subview].is-reordering{position:relative;z-index:1;cursor:grabbing;background:var(--fm-surface,#fff);box-shadow:inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.4),0 4px 12px rgba(15,23,42,.16)}
       .fm-link-subview.is-reordering{z-index:3;cursor:grabbing;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.18)}
       .sidebar-advanced-apps-open .fm-link-subview{cursor:grab}
       .fm-advanced-subview-pin{display:grid;place-items:center;width:26px;height:26px;margin-left:2px;padding:0;border:0;border-radius:7px;background:transparent;color:#98a2b3;font-size:11px;cursor:pointer;transform:rotate(-12deg);transition:transform .18s cubic-bezier(.2,.9,.2,1),background .16s ease,color .16s ease,box-shadow .16s ease}
