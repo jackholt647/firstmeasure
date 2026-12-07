@@ -124,6 +124,16 @@ test('the Feedback tab: shared header, no intros or notes, channels by organizat
     // Workflow asks its questions with no tips either.
     await mounted(page, undefined, 'workflow');
     assert.equal(await page.locator('.fb-root [data-fb-tip]').count(), 0, 'Workflow has no tips');
+    // A review link with no address asks nobody for a review: the Workflow says so in red, the preview (only what the
+    // customer sees) just thanks them, and typing an address clears the warning.
+    assert.equal(await page.locator('[data-fb-no-review-link]').isVisible(), true);
+    await page.locator('[data-fb-pv-step]').nth(3).click();
+    assert.equal(await page.locator('[data-fb-preview] .fb-pv-warn').count(), 0, 'no note for staff inside the preview');
+    assert.equal(await page.locator('[data-fb-preview] .fb-pv-dest').count(), 0);
+    await page.locator('[data-fb-dest-url="0"]').fill('https://g.page/r/x');
+    assert.equal(await page.locator('[data-fb-no-review-link]').isVisible(), false);
+    assert.equal(await page.locator('[data-fb-preview] .fb-pv-dest').count(), 1);
+    await page.locator('[data-fb-discard]').click();
     await mounted(page, undefined, 'delivery');
     assert.equal(await page.locator('.fb-savebar').isVisible(), false, 'the hidden save bar takes no room');
 
