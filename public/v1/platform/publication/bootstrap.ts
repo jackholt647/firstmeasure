@@ -36,6 +36,7 @@ import { registerSupplierPricesPublication } from '../../materials/supplier-pric
 import { registerSupplierSetupPublication } from '../../materials/suppliers-setup.js';
 import { registerLaborSetupPublication } from '../../labor/labor-setup.js';
 import { registerWorkforceUserPublication } from '../../workforce/user-publication.js';
+import { registerWorkforceRolePublication } from '../../workforce/role-publication.js';
 import { registerMaterialsInputs } from '../../materials/calculus-inputs.js';
 import { registerNotificationProvider } from "../notifications/provider.js";
 import { registerBuiltinDataProviders } from "./provider-adapters.js";
@@ -114,6 +115,7 @@ export function initializePublication() {
   registerSupplierSetupPublication();
   registerLaborSetupPublication();
   registerWorkforceUserPublication();
+  registerWorkforceRolePublication();
   registerOperationsSetupPublication();
   registerMeasurementOperationsPublication();
   registerChecklistsSetupPublication();

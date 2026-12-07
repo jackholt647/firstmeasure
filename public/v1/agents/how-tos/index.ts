@@ -15,6 +15,7 @@ import { arrangeVisitStages } from "./entries/arrange_visit_stages.js";
 import { showFlowAnswers } from "./entries/show_flow_answers.js";
 import { setItemCalculation } from "./entries/set_item_calculation.js";
 import { setUpSalesVisits } from "./entries/set_up_sales_visits.js";
+import { addAccessRole } from "./entries/add_access_role.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
@@ -30,7 +31,8 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   arrangeVisitStages,
   showFlowAnswers,
   setItemCalculation,
-  setUpSalesVisits
+  setUpSalesVisits,
+  addAccessRole
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";
