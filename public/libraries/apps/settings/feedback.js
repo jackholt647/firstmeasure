@@ -159,6 +159,9 @@
       .fb-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
       @container fbcol (max-width:520px){.fb-grid2{grid-template-columns:1fr}}
       .fb-empty{border:1px dashed #ccd4dd;border-radius:10px;padding:16px;text-align:center;color:#7b8794;font-size:11px;font-weight:800;margin-top:12px}
+      .fb-no-review-link{display:flex;align-items:center;gap:8px;margin-top:10px;border:1px solid #fecdca;background:#fef3f2;border-radius:10px;padding:10px 12px;color:#b42318;font-size:12px;font-weight:800;line-height:1.4}
+      .fb-no-review-link[hidden]{display:none}
+      .fb-no-review-link i{color:#d92d20;font-size:12px}
       /* Responses tab */
       .fb-resp-wrap{display:grid;gap:14px}
       .fb-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
@@ -293,7 +296,6 @@
       .fb-pv-dest i.brand{color:#475467;font-size:11px}
       .fb-pv-dest .go{color:var(--fb-pv-brand,var(--primary,#d93025));font-size:11px}
       .fb-pv-note{margin-top:12px;color:#667085;font-size:9.5px;line-height:1.55;font-weight:650}
-      .fb-pv-warn{margin-top:12px;border:1px dashed #f0c674;background:#fffaeb;border-radius:9px;padding:9px;color:#7a5200;font-size:9.5px;line-height:1.5;font-weight:750;text-align:left}
       /* SMS preview */
       .fb-sms-thread{padding:10px 4px}
       .fb-sms-from{text-align:center;color:#98a2b3;font-size:9px;font-weight:900;letter-spacing:.04em;margin-bottom:10px}
@@ -890,7 +892,8 @@
         <div class="fb-field"><label>${th('feedback_wf_review_prompt', 'Review ask')}</label><input type="text" data-fb-set="review.prompt" value="${esc(reviewState.prompt)}"></div>
         <div class="fb-field">
           <label>${th('feedback_wf_review_links', 'Where they leave the review')}</label>
-          ${destinations.map((destination, index) => destRow(object(destination), index)).join('') || `<div class="fb-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_1dad4c0b509712","No destinations yet — add where great reviews should go.") ?? "No destinations yet — add where great reviews should go.")}</div>`}
+          ${destinations.map((destination, index) => destRow(object(destination), index)).join('')}
+          <div class="fb-no-review-link" data-fb-no-review-link role="status"${reviewLinked() ? ' hidden' : ''}><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>${th('feedback_wf_no_review_link', 'No review link yet, so customers won’t be asked for a review.')}</span></div>
           <div class="fb-dest-add">
             ${DESTINATION_PRESETS.map((preset) => `<button type="button" data-fb-dest-add="${preset.id}"><i class="${preset.icon}"></i> ${preset.label}</button>`).join('')}
           </div>
@@ -1039,6 +1042,9 @@
     // section's eye button, and any [data-fb-show-step] (optional data-fb-show-channel) in the page is bound to it.
     const STEP_IDS = ['message', 'rating', 'comment', 'review', 'private', 'thanks'];
     const reviewMode = () => ['threshold', 'always', 'never'].includes(text(review().mode)) ? text(review().mode) : 'threshold';
+    // A review is asked for only with a link to send them to (service.ts reviewOutcome); without one the customer is
+    // thanked instead, and the Workflow says so in red.
+    const reviewLinked = () => array(review().destinations).map(object).some((destination) => destination.enabled !== false && text(destination.url));
     function previewSteps(){
       const mode = reviewMode();
       const label = {
@@ -1151,13 +1157,12 @@
         const showsInvite = qualifies && linked.length > 0;
         const message = showsInvite ? text(reviewState.prompt) : rating < threshold ? text(reviewState.low_note) : text(surveyState.thank_you);
         const buttons = showsInvite ? linked.map((destination) => `<div class="fb-pv-dest"><span><i class="brand ${esc(text(destination.icon, 'fas fa-star'))}"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_0d5439f565ef39",`&nbsp; ${v1}`,{v1}) ?? `&nbsp; ${v1}`)(esc(destination.label))}</span><span class="go">${(globalThis.PlatformLanguage?.htmlText("settings","m_dcba86d629271a","&rarr;") ?? "&rarr;")}</span></div>`).join('') : '';
-        const warn = qualifies && !linked.length ? `<div class="fb-pv-warn"><i class="fas fa-circle-info"></i>${th('feedback_pv_no_links', ' Add a review link to show the review ask.')}</div>` : '';
         screen = `${brand}<div class="fb-pv-card">
           <div class="fb-pv-check"><i class="fas fa-check"></i></div>
           <h4>${esc(globalThis.PlatformLanguage?.text("settings","m_1d9048d24b091e","Thank you!") ?? "Thank you!")}</h4>
           <div class="fb-pv-stars small" aria-label="${rating}/${scale}">${starRow(scale, rating, 'fb-pv-star', 'data-fb-pv-star')}</div>
           <p class="fb-pv-sub">${esc(message)}</p>
-          ${buttons}${warn}
+          ${buttons}
         </div>`;
       }
 
@@ -1378,6 +1383,7 @@
           position === index ? { ...object(destination), [key]: input.value } : destination
         ));
         setDeep('review', 'destinations', destinations);
+        rootEl.querySelector('[data-fb-no-review-link]')?.toggleAttribute('hidden', reviewLinked());
         showPreview({ step:'review' });
       }));
       bindDestField('data-fb-dest-label', 'label');
