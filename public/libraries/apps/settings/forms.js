@@ -1,11 +1,15 @@
-/* Forms settings: the forms library and the form editor.
+/* Forms settings: the forms library and the form builder.
  *
- * A form is steps of blocks. The editor edits the draft definition and autosaves
- * it through FormsAPI. Beside it sits the form preview widget (the real public
- * embed running the unsaved draft), and its AI tab is the shared FirstMate
- * assistant in a private conversation about this form: the same assistant, tools
- * and widgets as anywhere else in the portal, with the preview pinned alongside.
- * Publishing snapshots the draft as a document module version; see v1/forms/README.md.
+ * A form is steps of blocks. The library is one title and a grid of starting points ("Create your own" first); a pick
+ * creates the form and opens its builder. The builder (GP-584, docs/architecture/forms.md "The form builder") fills the
+ * Settings app full screen (FirstMateSettingsFullScreen, below: a back button, rounded corners, a grey margin, the
+ * settings navigation hidden) and is the agentic flow `form_build` about the form (libraries/flows/agentic.js): the
+ * conversation on the left and the form's own widgets beside it, drawn here as the flow's host widgets: the preview
+ * (the real public embed running the unsaved draft, one instance moved into whichever widget shows), and Build, Style,
+ * Pricing and Settings each beside the preview, and the submissions. The agent edits the saved draft with the shared
+ * assistant's forms_* tools, so the builder saves first and reads the form again after every reply. Without the agent
+ * (the assistant off, or the flow unavailable) the same widgets are tabs. The editor autosaves the draft through
+ * FormsAPI; publishing snapshots it as a document module version; see v1/forms/README.md.
  */
 (function(root){
   'use strict';
@@ -43,19 +47,38 @@
       .fms-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:850;white-space:nowrap}
       .fms-pill.ok{background:#ecfdf3;color:#067647}.fms-pill.muted{background:#f2f4f7;color:#475467}.fms-pill.warn{background:#fffaeb;color:#b54708}.fms-pill.info{background:#eff8ff;color:#175cd3}
       .fms-empty{border:1px dashed #d0d5dd;border-radius:16px;padding:28px;text-align:center;background:#fcfcfd}.fms-empty h4{margin:0 0 6px;font-size:16px}.fms-empty p{margin:0 0 18px;color:#667085;font-size:13px}
-      .fms-templates{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;text-align:left}
-      .fms-template{appearance:none;border:1px solid #e4e7ec;border-radius:14px;background:#fff;padding:16px;text-align:left;cursor:pointer;font:inherit;color:inherit;display:grid;gap:8px;align-content:start}
-      .fms-template:hover:not([disabled]){border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 4px 14px rgba(16,24,40,.08)}.fms-template[disabled]{opacity:.55;cursor:not-allowed}
-      .fms-template i.ico{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#f2f4f7;color:#344054;font-size:15px}
-      .fms-template b{font-size:14px}.fms-template span{font-size:12px;color:#667085;line-height:1.45}
+      .fms-templates{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:10px;text-align:left}
+      .fms-template{--tone:#475467;appearance:none;border:1px solid color-mix(in srgb,var(--tone) 22%,var(--fm-border,#e4e7ec));border-radius:14px;background:color-mix(in srgb,var(--tone) 7%,var(--fm-surface,#fff));padding:12px;text-align:left;cursor:pointer;font:inherit;color:inherit;display:flex;flex-direction:column;gap:9px;min-height:112px}
+      .fms-template:hover:not([disabled]){border-color:var(--tone);box-shadow:0 4px 14px rgba(16,24,40,.08)}.fms-template[disabled]{opacity:.55;cursor:not-allowed}
+      .fms-template i.ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--tone);color:#fff;font-size:15px;flex:none}
+      .fms-template b{font-size:13.5px;line-height:1.25;color:var(--fm-text,#101828)}
+      .fms-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
+      .fms-tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--tone) 80%,#101828);font-size:10.5px;font-weight:800;white-space:nowrap}.fms-tag i{font-size:9px}
+      .fms-template.own{--tone:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));border-color:transparent}
+      .fms-template.own b{color:var(--on-primary,#fff)}.fms-template.own i.ico{background:rgba(255,255,255,.2)}.fms-template.own .fms-tag{background:rgba(255,255,255,.2);color:var(--on-primary,#fff)}
+      .fms-start{margin-top:22px}.fms-start h4{margin:0 0 10px;font-size:13px;font-weight:850;color:var(--fm-text-muted,#475467)}
+      .fm-settings-fullscreen{position:relative}.fm-settings-fullscreen>:not(.fms-fs-layer){visibility:hidden}
+      .fms-fs-layer{position:absolute;inset:0;z-index:30;display:flex;padding:10px;background:var(--fm-surface-muted,#eef0f3);box-sizing:border-box;animation:fms-fs-in .2s ease both}.fms-fs-layer.is-fixed{position:fixed}
+      @keyframes fms-fs-in{from{opacity:0;transform:scale(.99)}to{opacity:1;transform:none}}
+      .fms-fs{flex:1;min-width:0;min-height:0;height:auto;display:flex;flex-direction:column;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.06);overflow:hidden}
+      .fms-fs-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--fm-border,#eef0f3);flex:none;min-width:0}
+      .fms-fs-bar .fms-name{flex:0 1 300px;min-width:120px;height:34px;font-size:15px}
+      .fms-wtabs{display:flex;gap:2px;margin-left:auto;overflow-x:auto;scrollbar-width:none;min-width:0}.fms-wtabs::-webkit-scrollbar{display:none}
+      .fms-wtab{appearance:none;border:0;background:transparent;height:32px;padding:0 11px;border-radius:9px;font:800 12px/1 inherit;color:var(--fm-text-muted,#667085);display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+      .fms-wtab:hover{background:var(--fm-surface-muted,#f2f4f7);color:var(--fm-text,#101828)}.fms-wtab.active{background:var(--fm-text,#101828);color:var(--fm-surface,#fff)}
+      .fms-fs-work{flex:1;min-height:0;min-width:0;position:relative;display:flex}.fms-fs-work>*{flex:1;min-width:0}
+      .fms-w{height:100%;min-height:0;display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:14px}.fms-w.solo{grid-template-columns:minmax(0,1fr)}
+      .fms-w>.fms-pane{min-height:0;overflow-y:auto}.fms-w>.fms-side{min-height:0;min-width:0;display:flex;flex-direction:column}.fms-w>.fms-side>*{flex:1;min-height:0}
+      .fms-w.solo>[data-submissions]{min-height:0;overflow-y:auto}
+      .fms-nochat{height:100%;padding:14px}.fms-nochat>.fms-w[hidden]{display:none}
+      .fms-agent-btn.on{background:var(--fm-surface-muted,#f2f4f7)}
+      @media(max-width:1100px){.fms-w{grid-template-columns:minmax(0,1fr)}.fms-w>.fms-side{display:none}.fms-w.solo>.fms-side{display:flex}}
       .fms-group-title{margin:18px 0 8px;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#667085;text-align:left}
       .fms-dialog{border:0;border-radius:18px;padding:0;width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 48px);box-shadow:0 30px 80px rgba(16,24,40,.3)}.fms-dialog::backdrop{background:rgba(16,24,40,.45)}
       .fms-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #eef0f3}.fms-dialog-head h3{margin:0;font-size:17px}.fms-dialog-body{padding:4px 22px 24px;overflow-y:auto;max-height:calc(100vh - 140px)}
-      .fms-editor{flex:1;min-height:0;display:flex;flex-direction:column}
       .fms-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
       .fms-name{flex:1;min-width:180px;height:38px;border:1px solid transparent;border-radius:10px;padding:0 10px;font:800 17px/1 inherit;color:#101828;background:transparent}.fms-name:hover{border-color:#e4e7ec}.fms-name:focus{border-color:#98a2b3;outline:none;background:#fff}
       .fms-save{font-size:11.5px;font-weight:800;color:#667085;white-space:nowrap}.fms-save.err{color:#b42318}
-      .fms-cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(380px,1fr) minmax(360px,1.05fr);gap:16px}
       .fms-pane{min-height:0;overflow-y:auto;padding:2px 4px 30px 2px}
       .fms-preview{min-height:0;display:flex;flex-direction:column;border:1px solid #e4e7ec;border-radius:16px;background:#f3f5f8;overflow:hidden}
       .fms-preview-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:#fff;border-bottom:1px solid #e4e7ec;font-size:11.5px;font-weight:850;color:#475467}
@@ -90,9 +113,6 @@
       .fms-code-box{display:flex;gap:8px;align-items:stretch}.fms-code-box textarea,.fms-code-box input{flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
       .fms-table{width:100%;border-collapse:collapse;font-size:12.5px}.fms-table th{font-size:10.5px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;color:#667085;text-align:left;padding:8px 10px;border-bottom:1px solid #e4e7ec}.fms-table td{padding:10px;border-bottom:1px solid #f0f2f5;vertical-align:top}
       .fms-table td small{display:block;color:#667085;margin-top:2px}
-      .fms-pane.fms-fill{overflow:hidden;padding:0 0 2px;display:flex}
-      .fms-ai{flex:1;min-width:0;min-height:460px;border:1px solid #e4e7ec;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;background:#fff;position:relative}
-      .fms-side{min-height:0;min-width:0}
       .fms-reveal{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .24s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
       .fms-reveal>div{overflow:hidden;min-height:0}
       .fms-reveal[data-reveal=pending],.fms-reveal[data-reveal=out]{grid-template-rows:0fr;opacity:0}
@@ -108,7 +128,7 @@
       @media (prefers-reduced-motion:reduce){.fms-root *,.fms-dialog{animation:none!important;transition:none!important}}
       a.fms-btn{text-decoration:none}
       .fms-color{display:flex;gap:8px;align-items:center}.fms-color input[type=color]{width:36px;height:36px;border:1px solid #d0d5dd;border-radius:9px;padding:2px;background:#fff}
-      @media(max-width:1200px){.fms-cols{grid-template-columns:1fr}.fms-side{height:640px}.fms-ai{height:560px;flex:none;width:100%}.fms-root,.fms-editor{height:auto}.fms-pane{overflow:visible}}
+      @media(max-width:1200px){.fms-root:not(.fms-fs){height:auto}}
       @media(max-width:640px){.fms-row{grid-template-columns:44px minmax(0,1fr)}.fms-row-stat{display:none}.fms-two,.fms-three,.fms-cond{grid-template-columns:1fr}}
     `;
     document.head.appendChild(style);
@@ -136,6 +156,39 @@
     if (minutes < 43200) return `${Math.round(minutes / 1440)}d ago`;
     return new Date(iso).toLocaleDateString();
   };
+  const scripts = new Map();
+  function loadScript(src, ready){
+    if (ready()) return Promise.resolve();
+    if (!scripts.has(src)) scripts.set(src, new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = src;
+      tag.onload = () => (ready() ? resolve() : reject(new Error(`Could not load ${src}`)));
+      tag.onerror = () => { scripts.delete(src); reject(new Error(`Could not load ${src}`)); };
+      document.head.append(tag);
+    }));
+    return scripts.get(src);
+  }
+
+  /**
+   * Settings full screen (GP-584): something opened from a settings page fills the Settings app's whole space, over its
+   * title, categories and sub-tabs (as a project window's tab can close its left column), in a rounded card with a grey
+   * margin, so it still reads as part of the tab. The opener draws its own back button in `body`.
+   *   FirstMateSettingsFullScreen.open(fromElement) -> { body, close() }
+   */
+  const fullScreen = root.FirstMateSettingsFullScreen || {
+    open(from){
+      const space = from?.closest?.('.cs-wrap')?.parentElement || null;
+      const layer = document.createElement('div');
+      layer.className = `fms-fs-layer${space ? '' : ' is-fixed'}`;
+      const body = document.createElement('div');
+      layer.append(body);
+      (space || document.body).append(layer);
+      space?.classList.add('fm-settings-fullscreen');
+      return { body, close(){ layer.remove(); if (space && !space.querySelector(':scope>.fms-fs-layer')) space.classList.remove('fm-settings-fullscreen'); } };
+    }
+  };
+  root.FirstMateSettingsFullScreen = fullScreen;
+
   function mount(host, ctx){
     injectCss();
     controllers.get(host)?.destroy();
@@ -147,10 +200,8 @@
     let saving = null;
     let dirty = false;
     let preview = null;
-    let assistant = null;
     let submissions = null;
     let destroyed = false;
-    const assistantAvailable = () => !!root.PlatformAssistant?.mountSurface;
     const autoKeys = new Set();
     host.innerHTML = '<div class="fms-root"><div class="fms-loading">Loading forms\u2026</div></div>';
     const rootEl = host.firstElementChild;
@@ -172,28 +223,30 @@
     }
 
     // --- Library -------------------------------------------------------------
+    // GP-584: one title and a dense grid of starting points, each a color by what it is for and tags saying where it goes
+    // (Embed: on a website or by link; Staff: the New menu), no descriptions. "Create your own" comes first: an empty
+    // form the builder's agent builds from what the person says (it never says AI).
+    const TONES = { General: '#1570ef', Scheduling: '#7a5af8', Estimates: '#079455', Staff: '#e04f16' };
+    const tag = (icon, label) => `<span class="fms-tag"><i aria-hidden="true" class="fas ${icon}"></i>${esc(label)}</span>`;
+    function templateTags(template){
+      if (template.category === 'Staff') return tag('fa-user-tie', 'Staff');
+      const feature = template.category === 'Scheduling' ? tag('fa-calendar-check', 'Booking') : template.category === 'Estimates' ? tag('fa-dollar-sign', 'Estimate') : tag('fa-address-card', 'Lead');
+      return tag('fa-code', 'Embed') + feature;
+    }
     function templateGallery(){
-      const groups = [];
-      for (const template of state.context.templates) {
-        let group = groups.find((entry) => entry.name === template.category);
-        if (!group) groups.push(group = { name: template.category, templates: [] });
-        group.templates.push(template);
-      }
-      const ai = assistantAvailable() ? `<div class="fms-group-title">Describe it</div><div class="fms-templates">
-        <button type="button" class="fms-template" data-act="create" data-template="blank" data-assistant>
-          <i aria-hidden="true" class="ico fas fa-wand-magic-sparkles"></i><b>Build with AI</b><span>Describe what your business needs to ask and how you price. The AI builds the form while you watch.</span>
-        </button></div>` : '';
-      return ai + groups.map((group) => `<div class="fms-group-title">${esc(group.name)}</div><div class="fms-templates">${group.templates.map((template) => `
-        <button type="button" class="fms-template" data-act="create" data-template="${esc(template.id)}" ${template.available ? '' : 'disabled title="Not enabled for this organization"'}>
-          <i aria-hidden="true" class="ico fas ${esc(template.icon)}"></i><b>${esc(template.name)}</b><span>${esc(template.description)}</span>
-          ${template.available ? '' : '<span class="fms-pill muted">Not enabled</span>'}
-        </button>`).join('')}</div>`).join('');
+      const own = `<button type="button" class="fms-template own" data-act="create" data-template="blank">
+          <i aria-hidden="true" class="ico fas fa-wand-magic-sparkles"></i><b>Create your own</b><span class="fms-tags">${tag('fa-code', 'Embed')}${tag('fa-pen', 'Any form')}</span>
+        </button>`;
+      const cards = state.context.templates.filter((template) => template.id !== 'blank').map((template) => `
+        <button type="button" class="fms-template" style="--tone:${TONES[template.category] || '#475467'}" data-act="create" data-template="${esc(template.id)}" ${template.available ? '' : 'disabled title="Not enabled for this organization"'}>
+          <i aria-hidden="true" class="ico fas ${esc(template.icon)}"></i><b>${esc(template.name)}</b>
+          <span class="fms-tags">${template.available ? templateTags(template) : tag('fa-lock', 'Not enabled')}</span>
+        </button>`).join('');
+      return `<div class="fms-templates">${own}${cards}</div>`;
     }
     function renderLibrary(){
       state.view = 'library';
-      preview?.destroy(); preview = null;
-      assistant?.destroy(); assistant = null;
-      submissions?.destroy(); submissions = null;
+      closeBuilder();
       const rows = state.forms.map((form) => {
         const [icon, kind] = formKind(form);
         const [label, tone] = STATUS[form.status] || STATUS.draft;
@@ -209,44 +262,27 @@
             </span></span>
         </div>`;
       }).join('');
-      rootEl.innerHTML = `<div class="fms-scroll">
-        <div class="fms-head"><div><h3>Forms</h3><p>Build forms that capture leads, book appointments and give instant estimates. Put them on any website, share them by link, or drop them into your FirstMate site.</p></div>
-          ${state.forms.length ? '<button type="button" class="fms-btn primary" data-act="new"><i aria-hidden="true" class="fas fa-plus"></i> New form</button>' : ''}</div>
-        ${state.forms.length ? `<div class="fms-list">${rows}</div>` : `<div class="fms-empty"><h4>Create your first form</h4><p>Pick a starting point. Every form can be changed block by block afterwards.</p>${templateGallery()}</div>`}
-      </div>`;
+      rootEl.innerHTML = state.forms.length
+        ? `<div class="fms-scroll"><div class="fms-head"><div><h3>Forms</h3></div></div><div class="fms-list">${rows}</div>
+            <div class="fms-start"><h4>Create a form</h4>${templateGallery()}</div></div>`
+        : `<div class="fms-scroll"><div class="fms-head"><div><h3>Create your first form</h3></div></div>${templateGallery()}</div>`;
     }
-    function openTemplateDialog(){
-      const dialog = document.createElement('dialog');
-      dialog.className = 'fms-dialog';
-      dialog.innerHTML = `<div class="fms-dialog-head"><h3>New form</h3><button type="button" class="fms-icon-btn" data-close aria-label="Close"><i aria-hidden="true" class="fas fa-xmark"></i></button></div><div class="fms-dialog-body">${templateGallery()}</div>`;
-      document.body.append(dialog);
-      dialog.addEventListener('close', () => dialog.remove(), { once: true });
-      dialog.querySelector('[data-close]').onclick = () => dialog.close();
-      dialog.addEventListener('click', async (event) => {
-        const button = event.target.closest('[data-act=create]');
-        if (!button || button.disabled) return;
-        button.disabled = true;
-        await createFrom(button.dataset.template, button.dataset.assistant !== undefined);
-        dialog.close();
-      });
-      dialog.showModal();
-    }
-    async function createFrom(templateId, withAssistant = false){
+    async function createFrom(templateId){
       try {
         const form = await api.create(orgId, { template: templateId });
         state.forms.unshift(form);
-        openEditor(form, withAssistant ? 'ai' : '');
+        openEditor(form);
       } catch (error) { toast('Could not create form', error.message, false); }
     }
 
     // --- Editor: persistence -------------------------------------------------
     function setSave(status, message = ''){
       state.save = status; state.saveError = message;
-      const el = rootEl.querySelector('[data-save]');
+      const el = $e('[data-save]');
       if (!el) return;
       el.className = `fms-save ${status === 'error' ? 'err' : ''}`;
       el.textContent = status === 'saving' ? 'Saving\u2026' : status === 'dirty' ? 'Unsaved changes' : status === 'error' ? `Not saved: ${message}` : 'All changes saved';
-      const publish = rootEl.querySelector('[data-act=publish]');
+      const publish = $e('[data-act=publish]');
       if (publish) { const label = publishLabel(); publish.textContent = label[0]; publish.disabled = label[1]; }
     }
     const publishLabel = () => {
@@ -291,68 +327,183 @@
       })());
     }
     function refreshStatus(){
-      const el = rootEl.querySelector('[data-status]');
+      const el = $e('[data-status]');
       if (!el) return;
       const [label, tone] = STATUS[state.form.status] || STATUS.draft;
       el.innerHTML = `<span class="fms-pill ${tone}">${label}</span>`;
     }
 
-    // --- Editor: shell -------------------------------------------------------
-    function openEditor(form, tab = ''){
+    // --- Editor: the builder (GP-584) -----------------------------------------
+    // Full screen over the Settings app, the agentic flow `form_build` about the form: the conversation, and the form's
+    // widgets beside it. Each widget is drawn once (`widgetEls`) and kept; the one preview moves into the widget shown.
+    const WIDGETS = [['preview', 'Preview', 'fa-eye'], ['build', 'Build', 'fa-layer-group'], ['style', 'Style', 'fa-palette'], ['pricing', 'Pricing', 'fa-calculator'], ['settings', 'Settings', 'fa-sliders'], ['submissions', 'Submissions', 'fa-inbox']];
+    const BUILDER_FLOW = 'form_build';
+    const widgetEls = new Map();
+    let screen = null;
+    let flowHandle = null;
+    let previewEl = null;
+    let builderToken = 0;
+    /** Ask the builder first: what it shows lives in the full-screen layer, the library in the settings page. */
+    const $e = (selector) => (editorEl()?.querySelector(selector)) || rootEl.querySelector(selector);
+    const editorEl = () => screen?.body || null;
+    const paneEl = (id = state.tab) => widgetEls.get(id)?.querySelector('[data-pane]') || null;
+
+    /** The agentic flow player and the builder flow, when the assistant is on here; null otherwise (tabs without chat). */
+    async function builderPlayer(){
+      try {
+        // The assistant's switch as the flow player reads it (supplier-columns.js does the same): flags not read yet count as on.
+        const flags = root.Portal?.appFlags || root.PlatformAPI?.appFlags;
+        if (flags?.current?.() && flags.has?.('apps', 'assistant') !== true && flags.value?.('apps', 'assistant', false) !== true) return null;
+      } catch (_) {}
+      try {
+        // The assistant's file waits until something needs it (docs/architecture/lazy-apps.md).
+        if (!root.PlatformAssistant?.workspace) await root.FirstMateEmbeddableApps?.need?.('PlatformAssistant');
+        if (!root.PlatformAssistant?.workspace) return null;
+        if (!root.FirstMateAgenticFlow?.open) await loadScript('/libraries/flows/agentic.js', () => !!root.FirstMateAgenticFlow?.open);
+        const base = (clean(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows');
+        const url = `${base}/organizations/${encodeURIComponent(orgId)}/flows/${BUILDER_FLOW}`;
+        const answer = root.PlatformAPI?.request ? await root.PlatformAPI.request(url) : await fetch(url, { credentials: 'include' }).then((response) => response.ok ? response.json() : null);
+        return answer?.flow?.definition?.kind === 'agentic' ? root.FirstMateAgenticFlow : null;
+      } catch (_) { return null; }
+    }
+    function openEditor(form){
       state.view = 'editor';
       state.form = form;
       state.draft = clone(form.definition);
       state.name = form.name;
-      state.tab = tab || (assistantAvailable() ? 'ai' : 'build');
+      state.tab = 'preview';
       state.openItem = '';
       state.animate = '';
       state.palette = '';
       state.issues = [];
       dirty = false;
       ctx.onNavigate?.(form.id);
-      rootEl.innerHTML = `<div class="fms-editor">
-        <div class="fms-bar">
+      closeBuilder();
+      const token = ++builderToken;
+      screen = root.FirstMateSettingsFullScreen.open(host);
+      screen.body.className = 'fms-root fms-fs';
+      screen.body.innerHTML = `<div class="fms-fs-bar">
           <button type="button" class="fms-btn small" data-act="back"><i aria-hidden="true" class="fas fa-arrow-left"></i> Forms</button>
           <input class="fms-name" data-name value="${esc(state.name)}" aria-label="Form name" maxlength="120">
           <span class="fms-save" data-save>All changes saved</span>
           <span data-status></span>
+          <nav class="fms-wtabs" role="tablist" data-tabs></nav>
+          <button type="button" class="fms-btn small fms-agent-btn on" data-act="agent" hidden><i aria-hidden="true" class="fas fa-wand-magic-sparkles"></i> Agent</button>
           <button type="button" class="fms-btn primary" data-act="publish">Publish</button>
         </div>
-        <div class="fm-settings-subtabs" role="tablist" data-tabs></div>
-        <div class="fms-cols">
-          <div class="fms-pane" data-pane></div>
-          <div class="fms-side" data-preview></div>
-        </div>
-      </div>`;
+        <div class="fms-fs-work" data-work><div class="fms-loading">Opening…</div></div>`;
+      for (const type of ['click', 'keydown', 'input', 'change', 'focusin']) screen.body.addEventListener(type, LISTENERS[type]);
       refreshStatus();
       setSave('saved');
-      // The company brand is part of what gets published, so store it even if nothing else is edited.
-      // Done before the first tab renders, so the AI tab starts from a fully saved draft.
+      // The company brand is part of what gets published, so store it even if nothing else is edited, before the agent
+      // reads the draft.
       if (JSON.stringify(effectiveDraft()) !== JSON.stringify(form.definition)) touch();
       renderTabs();
-      renderTab();
-      // The same preview widget the assistant shows in a conversation, driven here by the open draft.
-      const side = rootEl.querySelector('[data-preview]');
-      if (root.FirstMateFormsWidgets) preview = root.FirstMateFormsWidgets.mountPreview(side, { orgId, definition: effectiveDraft(), name: state.name });
-      else side.innerHTML = '<div class="fms-loading">The preview is unavailable in this session.</div>';
+      // The same preview widget the assistant shows in a conversation, driven here by the open draft; moved into the
+      // widget shown.
+      previewEl = document.createElement('div');
+      previewEl.className = 'fms-preview-host';
+      if (root.FirstMateFormsWidgets) preview = root.FirstMateFormsWidgets.mountPreview(previewEl, { orgId, definition: effectiveDraft(), name: state.name });
+      else previewEl.innerHTML = '<div class="fms-loading">The preview is unavailable in this session.</div>';
+      void (async () => {
+        const player = await builderPlayer();
+        await flush();
+        if (token !== builderToken || destroyed) return;
+        const work = editorEl().querySelector('[data-work]');
+        work.innerHTML = '';
+        if (!player) return openWithoutAgent(work);
+        try {
+          flowHandle = player.open(work, {
+            orgId, flowId: BUILDER_FLOW, subject: { form_id: form.id }, header: false, open: 'preview', style: { chat_side: 'left' },
+            widgets: Object.fromEntries(WIDGETS.map(([id]) => [id, { mount: (el) => mountWidget(id, el) }])),
+            onTurn: (phase) => { if (phase === 'sent') void flush(); },
+            // After every reply: what the agent saved, and the widget it showed.
+            onReply: () => { followFlow(); void syncFromServer(); },
+            onClose: () => { if (flowHandle && token === builderToken) void act({ dataset: { act: 'back' } }); }
+          });
+          editorEl().querySelector('[data-act=agent]').hidden = false;
+          followFlow();
+        } catch (error) {
+          console.warn('[forms] the builder agent could not open; tabs without it', error);
+          flowHandle = null;
+          openWithoutAgent(work);
+        }
+      })();
+    }
+    /** No agent here: the same widgets as tabs. */
+    function openWithoutAgent(work){
+      work.innerHTML = '<div class="fms-nochat" data-nochat></div>';
+      showWidget(state.tab);
+    }
+    /** A widget's own element: the panel beside the preview, the preview alone, or the submissions. */
+    function mountWidget(id, el){
+      const widget = document.createElement('div');
+      widget.className = `fms-w${['preview', 'submissions'].includes(id) ? ' solo' : ''}`;
+      widget.dataset.widget = id;
+      widget.innerHTML = id === 'preview' ? '<div class="fms-side" data-preview-slot></div>'
+        : id === 'submissions' ? '<div data-submissions></div>'
+        : '<div class="fms-pane" data-pane></div><div class="fms-side" data-preview-slot></div>';
+      el.append(widget);
+      widgetEls.set(id, widget);
+      if (id === 'submissions' && root.FirstMateFormsWidgets) submissions = root.FirstMateFormsWidgets.mountSubmissions(widget.firstElementChild, { orgId, formId: state.form.id, heading: false, openProject: ctx.openProject });
+      else if (id !== 'preview') renderTab(false, id);
+      // Drawn because the agent or a tab showed it: it is the one shown now.
+      state.tab = id;
+      renderTabs();
+      placePreview();
+      return { refresh(){ if (id !== 'preview' && id !== 'submissions') renderTab(false, id); }, destroy(){ widgetEls.delete(id); if (id === 'submissions') { submissions?.destroy(); submissions = null; } } };
+    }
+    /** The one preview goes to the widget shown, beside its panel. */
+    function placePreview(){
+      const slot = widgetEls.get(state.tab)?.querySelector('[data-preview-slot]');
+      if (slot && previewEl && previewEl.parentElement !== slot) slot.append(previewEl);
+    }
+    /** Shows a widget: through the flow when the agent is here, else as a tab. */
+    function showWidget(id, entering = true){
+      state.tab = id;
+      state.palette = '';
+      if (flowHandle) flowHandle.show(id);
+      else {
+        const holder = editorEl()?.querySelector('[data-nochat]');
+        if (holder && !widgetEls.has(id)) mountWidget(id, holder);
+        for (const [key, widget] of widgetEls) widget.hidden = key !== id;
+      }
+      state.tab = id;
+      renderTabs();
+      if (id !== 'preview' && id !== 'submissions') renderTab(entering, id);
+      placePreview();
+    }
+    /** The widget the flow shows now (the agent may have opened one). */
+    function followFlow(){
+      const current = clean(flowHandle?.current);
+      if (current && current !== state.tab && widgetEls.has(current)) { state.tab = current; renderTabs(); renderTab(false, current); }
+      placePreview();
+      const agent = editorEl()?.querySelector('[data-act=agent]');
+      if (agent) agent.classList.toggle('on', !flowHandle?.chatHidden);
+    }
+    function closeBuilder(){
+      builderToken += 1;
+      const handle = flowHandle; flowHandle = null;
+      try { handle?.close(); } catch (_) {}
+      preview?.destroy(); preview = null;
+      submissions?.destroy(); submissions = null;
+      widgetEls.clear();
+      previewEl = null;
+      screen?.close(); screen = null;
     }
     function renderTabs(){
+      const tabsEl = editorEl()?.querySelector('[data-tabs]');
+      if (!tabsEl || !state.form) return;
       const count = state.form.submissions?.count;
-      const tabs = [...(assistantAvailable() ? [['ai', 'AI', 'fa-wand-magic-sparkles']] : []), ['build', 'Build', 'fa-layer-group'], ['style', 'Style', 'fa-palette'], ['pricing', 'Pricing', 'fa-calculator'], ['settings', 'Settings', 'fa-sliders'], ['submissions', `Submissions${count ? ` (${count})` : ''}`, 'fa-inbox']]
-        .filter(([id]) => id !== 'pricing' || state.context.capabilities.instant_estimate || state.draft.calculation);
-      rootEl.querySelector('[data-tabs]').innerHTML = tabs.map(([id, label, icon]) => `<button type="button" role="tab" class="fm-settings-subtab ${state.tab === id ? 'active' : ''}" data-tab="${id}"><i aria-hidden="true" class="fas ${icon}"></i> ${esc(label)}</button>`).join('');
+      const tabs = WIDGETS.filter(([id]) => id !== 'pricing' || state.context.capabilities.instant_estimate || state.draft.calculation);
+      tabsEl.innerHTML = tabs.map(([id, label, icon]) => `<button type="button" role="tab" aria-selected="${state.tab === id}" class="fms-wtab ${state.tab === id ? 'active' : ''}" data-fms-tab="${id}"><i aria-hidden="true" class="fas ${icon}"></i> ${esc(id === 'submissions' && count ? `${label} (${count})` : label)}</button>`).join('');
     }
-    function renderTab(entering = false){
-      const pane = rootEl.querySelector('[data-pane]');
+    function renderTab(entering = false, id = state.tab){
+      const pane = paneEl(id);
       if (!pane) return;
-      pane.classList.toggle('fms-fill', state.tab === 'ai' && assistantAvailable());
-      if (state.tab === 'ai' && assistantAvailable()) return void renderAssistant(pane);
-      assistant?.destroy(); assistant = null;
-      if (state.tab === 'submissions' && root.FirstMateFormsWidgets) return renderSubmissions(pane);
-      submissions?.destroy(); submissions = null;
       const scroll = pane.scrollTop;
       const issues = state.issues.length ? `<div class="fms-issues"><b>Finish these before publishing</b><ul>${state.issues.map((issue) => `<li>${esc(issue.message)}</li>`).join('')}</ul></div>` : '';
-      pane.innerHTML = issues + ({ build: buildTab, style: styleTab, pricing: pricingTab, settings: settingsTab }[state.tab] || buildTab)();
+      pane.innerHTML = issues + ({ build: buildTab, style: styleTab, pricing: pricingTab, settings: settingsTab }[id] || buildTab)();
       pane.scrollTop = entering ? 0 : scroll;
       if (entering) { pane.classList.remove('fms-enter'); void pane.offsetWidth; pane.classList.add('fms-enter'); }
       // A block opened by this render starts collapsed and eases open on the next frame.
@@ -361,43 +512,7 @@
       if (opening) requestAnimationFrame(() => requestAnimationFrame(() => { opening.dataset.reveal = 'in'; }));
     }
 
-    /** The submissions widget: the same view the assistant can place in a conversation. */
-    function renderSubmissions(pane){
-      if (submissions && pane.querySelector('[data-submissions]')) return;
-      pane.innerHTML = '<div data-submissions></div>';
-      submissions = root.FirstMateFormsWidgets.mountSubmissions(pane.firstElementChild, { orgId, formId: state.form.id, heading: false, openProject: ctx.openProject });
-    }
-
-    /**
-     * The AI tab is the shared assistant, in a private conversation about this form. It edits the
-     * saved draft with the same tools it has everywhere, so the editor saves first and re-reads after.
-     */
-    async function renderAssistant(pane){
-      if (assistant && pane.querySelector('[data-ai]')) return;
-      submissions?.destroy(); submissions = null;
-      pane.innerHTML = '<div class="fms-ai" data-ai></div>';
-      const hostEl = pane.firstElementChild;
-      const formId = state.form.id;
-      await flush();
-      if (destroyed || state.view !== 'editor' || state.tab !== 'ai' || state.form.id !== formId || !hostEl.isConnected || assistant) return;
-      let wasPending = false;
-      assistant = root.PlatformAssistant.mountSurface(hostEl, {
-        orgId,
-        welcome: 'Describe the form you need, or what to change. I build it here and you can try it in the preview.',
-        suggestions: ['Ask what service they need and how soon, then get their contact details.', 'Add an instant estimate priced per square foot.', 'Make this form shorter and friendlier.'],
-        getContext: () => ({ surface: 'forms', formId, formName: state.name }),
-        loadContext: async () => {
-          const { thread } = await api.conversation(orgId, formId);
-          return { main_thread: thread, threads: [thread], agents: [], dashboard: [] };
-        },
-        onState: ({ pending }) => {
-          if (wasPending && !pending) void syncFromServer();
-          wasPending = !!pending;
-        }
-      });
-      assistant.ready?.catch((error) => { if (hostEl.isConnected) hostEl.innerHTML = `<div class="fms-loading">${esc(error.message || 'The assistant is unavailable.')}</div>`; });
-    }
-    /** After an assistant turn: pick up whatever it saved, unless a manual edit is still on its way out. */
+    /** After an agent turn: pick up whatever it saved, unless a manual edit is still on its way out. */
     async function syncFromServer(){
       while (saving) await saving.catch(() => undefined);
       if (dirty) return;
@@ -409,13 +524,14 @@
         state.name = fresh.name;
         const index = state.forms.findIndex((form) => form.id === fresh.id);
         if (index >= 0) state.forms[index] = fresh;
-        const nameInput = rootEl.querySelector('[data-name]');
+        const nameInput = $e('[data-name]');
         if (nameInput && document.activeElement !== nameInput) nameInput.value = fresh.name;
         state.issues = [];
         preview?.update(effectiveDraft(), state.name);
         refreshStatus();
         setSave('saved');
         renderTabs();
+        for (const id of widgetEls.keys()) if (id !== 'preview' && id !== 'submissions') renderTab(false, id);
       } catch (error) { /* the next turn or edit will reconcile */ }
     }
 
@@ -689,7 +805,7 @@
 
     // --- Events --------------------------------------------------------------
     async function publish(){
-      const button = rootEl.querySelector('.fms-bar [data-act=publish]');
+      const button = $e('[data-act=publish]');
       if (button) { button.disabled = true; button.textContent = 'Publishing\u2026'; }
       state.issues = [];
       if (!(await flush())) { setSave('error', state.saveError); return; }
@@ -701,15 +817,14 @@
         refreshStatus();
         setSave('saved');
         toast(wasLive ? 'Changes published' : 'Form published', wasLive ? 'Visitors now see the latest version.' : 'Grab the embed code or link from the Share tab.', true);
-        if (!wasLive) state.tab = 'settings';
-        renderTabs();
-        renderTab();
+        // Its embed code and link are in Settings once it is live.
+        if (!wasLive) showWidget('settings'); else { renderTabs(); renderTab(); }
       } catch (error) {
         state.issues = Array.isArray(error.data?.details?.issues) && error.data.details.issues.length ? error.data.details.issues : [{ message: error.message }];
         const first = state.issues.find((issue) => issue.item_id);
-        if (first) { state.tab = 'build'; state.openItem = first.item_id; renderTabs(); }
-        renderTab();
-        rootEl.querySelector('[data-pane]').scrollTop = 0;
+        if (first) state.openItem = first.item_id;
+        showWidget(first || !paneEl() ? 'build' : state.tab);
+        if (paneEl()) paneEl().scrollTop = 0;
         setSave('saved');
       }
     }
@@ -718,10 +833,10 @@
       const stepIndex = Number(target.dataset.step);
       const draft = state.draft;
       switch (action) {
-        case 'new': return openTemplateDialog();
-        case 'create': return createFrom(target.dataset.template, target.dataset.assistant !== undefined);
+        case 'create': { target.disabled = true; await createFrom(target.dataset.template); target.disabled = false; return; }
         case 'open': return openEditor(state.forms.find((form) => form.id === target.dataset.id));
         case 'back': await flush(); ctx.onNavigate?.(''); return load();
+        case 'agent': flowHandle?.setChatHidden(!flowHandle.chatHidden); return followFlow();
         case 'publish': return publish();
         case 'duplicate': {
           await flush();
@@ -750,7 +865,7 @@
           return;
         }
         case 'copy': {
-          const source = rootEl.querySelector(`[data-copy-source="${target.dataset.copy}"]`);
+          const source = $e(`[data-copy-source="${target.dataset.copy}"]`);
           try { await navigator.clipboard.writeText(source.value); target.innerHTML = '<i aria-hidden="true" class="fas fa-check"></i> Copied'; setTimeout(() => { target.innerHTML = '<i aria-hidden="true" class="fas fa-copy"></i> Copy'; }, 1400); }
           catch { source.select(); }
           return;
@@ -854,10 +969,10 @@
       }
     }
     function onClick(event){
-      const tab = event.target.closest('[data-tab]');
-      if (tab) { if (tab.dataset.tab === state.tab) return; state.tab = tab.dataset.tab; state.palette = ''; renderTabs(); return renderTab(true); }
+      const tab = event.target.closest('[data-fms-tab]');
+      if (tab) { if (tab.dataset.fmsTab !== state.tab) showWidget(tab.dataset.fmsTab); return; }
       const target = event.target.closest('[data-act]');
-      if (!target || target.disabled || !rootEl.contains(target)) return;
+      if (!target || target.disabled || !event.currentTarget.contains(target)) return;
       // Controls inside a row act on their own; the row itself opens.
       if (['open', 'item-toggle'].includes(target.dataset.act) && event.target.closest('button,a,input,select,textarea') && event.target.closest('button,a,input,select,textarea') !== target) return;
       event.preventDefault();
@@ -1015,20 +1130,16 @@
       }
     }
 
-    rootEl.addEventListener('click', onClick);
-    rootEl.addEventListener('keydown', onKey);
-    rootEl.addEventListener('input', onInput);
-    rootEl.addEventListener('change', onInput);
-    rootEl.addEventListener('focusin', onFocus);
+    // The library's root and the builder's full-screen layer listen the same way.
+    const LISTENERS = { click: onClick, keydown: onKey, input: onInput, change: onInput, focusin: onFocus };
+    for (const [type, listener] of Object.entries(LISTENERS)) rootEl.addEventListener(type, listener);
     const beforeUnload = () => { if (dirty) void flush(); };
     root.addEventListener('beforeunload', beforeUnload);
     const controller = {
       destroy(){
         destroyed = true;
         if (dirty) void flush();
-        preview?.destroy();
-        assistant?.destroy();
-        submissions?.destroy();
+        closeBuilder();
         root.removeEventListener('beforeunload', beforeUnload);
         controllers.delete(host);
       }
