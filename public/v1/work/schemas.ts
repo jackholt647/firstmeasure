@@ -31,8 +31,17 @@ export const workCompletionModeSchema = z.enum([
   "self_and_children"
 ]);
 
+/**
+ * Every automation declaration takes an optional `title` and plain-English `description` for the people who run the
+ * business (docs/architecture/automations-app.md); `explainer` stays the customer-facing words.
+ */
+export const automationTitleSchema = z.string().trim().max(300).optional();
+export const automationDescriptionSchema = z.string().trim().max(4_000).optional();
+
 export const workAutomationBindingSchema = jsonObjectSchema.extend({
   id: z.string().trim().min(1).max(180).optional(),
+  title: automationTitleSchema,
+  description: automationDescriptionSchema,
   automation: z.string().trim().min(1).max(220),
   enabled: z.boolean().optional(),
   input: jsonObjectSchema.optional(),
@@ -50,6 +59,8 @@ export const workTerminologySchema = jsonObjectSchema.extend({
 
 export const workExternalTriggerSchema = jsonObjectSchema.extend({
   id: z.string().trim().min(1).max(180).optional(),
+  title: automationTitleSchema,
+  description: automationDescriptionSchema,
   event: z.string().trim().min(1).max(220),
   transition: z.enum(["ready", "active", "completed", "skipped", "canceled"]).optional(),
   conditions: jsonObjectSchema.optional()

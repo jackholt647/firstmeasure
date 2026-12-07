@@ -1,0 +1,183 @@
+{
+  "about": "A sample of GET /v1/automations/organizations/:orgId/inventory (docs/architecture/automations-app.md, 'The entry'): one or more entries from every source, several with no title or description. The browser test (tests/automations-app-browser.test.mjs) serves it; nothing in the app reads this file.",
+  "generated_at": "2026-12-07T15:00:00.000Z",
+  "counts": { "total": 16, "missing_title": 5, "missing_description": 9, "enabled": 13 },
+  "entries": [
+    {
+      "ref": "A-R2T7", "revision": 4, "source": "intake_routing", "source_key": "routing:rule:missed_call",
+      "title": "Missed calls go to Sales", "description": "A lead that comes from a missed call goes straight onto the Sales pipeline so someone calls them back the same day.", "explainer": "",
+      "missing": [],
+      "words": { "when": "When a new lead arrives from a missed call", "then": ["Put it on the Sales pipeline"], "only_if": "", "summary": "Missed-call leads go onto Sales." },
+      "trigger": { "kind": "routing", "event": "lead.received", "label": "A new lead arrives" },
+      "actions": [{ "automation": "routing.assign", "title": "Put it on a pipeline" }],
+      "group": { "id": "new_leads", "kind": "new_leads", "label": "New leads" },
+      "topic": "pipeline", "origin": "crm", "enabled": true,
+      "edit": { "where": "lead_routing" }
+    },
+    {
+      "ref": "A-D9QF", "revision": 4, "source": "intake_routing", "source_key": "routing:default",
+      "title": "", "description": "", "explainer": "",
+      "missing": ["title", "description"],
+      "words": { "when": "When any other new lead arrives", "then": ["Keep it as a new lead until someone picks a pipeline"], "only_if": "", "summary": "Other new leads wait for someone to pick a pipeline." },
+      "trigger": { "kind": "routing", "event": "lead.received", "label": "A new lead arrives" },
+      "actions": [{ "automation": "routing.unscoped", "title": "Keep as a new lead" }],
+      "group": { "id": "new_leads", "kind": "new_leads", "label": "New leads" },
+      "topic": "pipeline", "origin": "platform_default", "enabled": true,
+      "edit": { "where": "lead_routing" }
+    },
+    {
+      "ref": "A-7K3Q", "revision": 12, "source": "org_rule", "source_key": "rules:default:crm_new_lead_welcome",
+      "title": "Text new leads within 5 minutes", "description": "", "explainer": "",
+      "missing": ["description"],
+      "words": { "when": "When a new lead arrives", "then": ["Text the customer “Thanks for reaching out, we’ll call you shortly.”"], "only_if": "the customer has a phone number", "summary": "Texts every new lead right away." },
+      "trigger": { "kind": "event", "event": "lead.received", "label": "A new lead arrives" },
+      "actions": [{ "automation": "communications.sendSms.v1", "title": "Send a text" }],
+      "group": { "id": "new_leads", "kind": "new_leads", "label": "New leads" },
+      "topic": "messages", "origin": "crm", "enabled": true,
+      "edit": { "where": "crm_automation", "rule_id": "crm_new_lead_welcome" }
+    },
+    {
+      "ref": "A-N4PL", "revision": 12, "source": "org_rule", "source_key": "rules:default:platform_notify_new_lead",
+      "title": "Tell the office about new leads", "description": "Everyone in the office gets a notification when a lead comes in, so nobody has to watch the inbox.", "explainer": "",
+      "missing": [],
+      "words": { "when": "When a new lead arrives", "then": ["Notify the office"], "only_if": "", "summary": "Notifies the office of every new lead." },
+      "trigger": { "kind": "event", "event": "lead.received", "label": "A new lead arrives" },
+      "actions": [{ "automation": "notifications.send.v1", "title": "Send a notification" }],
+      "group": { "id": "new_leads", "kind": "new_leads", "label": "New leads" },
+      "topic": "notifications", "origin": "platform_default", "enabled": true,
+      "edit": { "where": "rules" }
+    },
+    {
+      "ref": "A-3MZW", "revision": 31, "source": "scope_sequence", "source_key": "scope:tpl_sales:crm:quote_followup",
+      "title": "Quote follow-up", "description": "", "explainer": "",
+      "missing": ["description"],
+      "words": { "when": "When a lead enters any stage of Sales", "then": ["Email the customer “Thanks for your time”", "After 2 days: email the customer “Any questions about the quote?”", "After 3 more days: add the to-do “Call about the quote”"], "only_if": "", "summary": "A three-step follow-up that stops when the customer replies." },
+      "trigger": { "kind": "sequence", "event": "work.node.ready", "label": "A lead enters the stage" },
+      "actions": [{ "automation": "communications.sendEmail.v1", "title": "Send an email" }, { "automation": "work.createTodo.v1", "title": "Add a to-do" }],
+      "group": { "id": "pipeline:tpl_sales", "kind": "pipeline", "label": "Sales" },
+      "topic": "messages", "origin": "crm", "enabled": true,
+      "edit": { "where": "crm_automation", "template_id": "tpl_sales", "automation_id": "quote_followup" }
+    },
+    {
+      "ref": "A-B8HC", "revision": 31, "source": "scope_binding", "source_key": "scope:tpl_sales:node:appointment:binding:onReady:b_1",
+      "title": "", "description": "", "explainer": "",
+      "missing": ["title", "description"],
+      "words": { "when": "When a lead enters Appointment", "then": ["Text the customer “See you soon”"], "only_if": "", "summary": "Texts the customer when an appointment is set." },
+      "trigger": { "kind": "hook", "event": "work.node.ready", "label": "A lead enters Appointment" },
+      "actions": [{ "automation": "communications.sendSms.v1", "title": "Send a text" }],
+      "group": { "id": "pipeline:tpl_sales", "kind": "pipeline", "label": "Sales", "stage_id": "appointment", "stage_title": "Appointment" },
+      "topic": "messages", "origin": "automations_hub", "enabled": true,
+      "edit": { "where": "project_scopes", "template_id": "tpl_sales", "node_id": "appointment" }
+    },
+    {
+      "ref": "A-6TJX", "revision": 31, "source": "scope_timer", "source_key": "scope:tpl_sales:node:appointment:timer:reminder",
+      "title": "Appointment reminder", "description": "The day before the appointment the customer gets a reminder text with the time.", "explainer": "We’ll text you the day before your appointment.",
+      "missing": [],
+      "words": { "when": "1 day before the appointment", "then": ["Text the customer “Reminder: we’ll see you tomorrow at {time}”"], "only_if": "", "summary": "Reminds the customer the day before." },
+      "trigger": { "kind": "timer", "event": "work.timer.due", "label": "1 day before the appointment" },
+      "actions": [{ "automation": "communications.sendSms.v1", "title": "Send a text" }],
+      "group": { "id": "pipeline:tpl_sales", "kind": "pipeline", "label": "Sales", "stage_id": "appointment", "stage_title": "Appointment" },
+      "topic": "messages", "origin": "setup", "enabled": false,
+      "edit": { "where": "project_scopes", "template_id": "tpl_sales", "node_id": "appointment" }
+    },
+    {
+      "ref": "A-Q5VE", "revision": 31, "source": "scope_trigger", "source_key": "scope:tpl_sales:node:quote_sent:trigger:signed",
+      "title": "Signed quote wins the sale", "description": "", "explainer": "",
+      "missing": ["description"],
+      "words": { "when": "When the customer signs the quote", "then": ["Complete Quote sent", "Move the lead to Won"], "only_if": "", "summary": "Moves the lead to Won when the quote is signed." },
+      "trigger": { "kind": "event", "event": "document.signed", "label": "A document is signed" },
+      "actions": [{ "automation": "work.completeNode.v1", "title": "Complete the stage" }],
+      "group": { "id": "pipeline:tpl_sales", "kind": "pipeline", "label": "Sales", "stage_id": "quote_sent", "stage_title": "Quote sent" },
+      "topic": "pipeline", "origin": "platform_default", "enabled": true,
+      "edit": { "where": "project_scopes", "template_id": "tpl_sales", "node_id": "quote_sent" }
+    },
+    {
+      "ref": "A-W2KD", "revision": 9, "source": "scope_binding", "source_key": "scope:tpl_install:node:scheduled:binding:onReady:b_2",
+      "title": "Order materials when scheduled", "description": "When an install is put on the calendar, the materials list is sent to the supplier.", "explainer": "",
+      "missing": [],
+      "words": { "when": "When a job enters Scheduled", "then": ["Send the materials order to the supplier"], "only_if": "the job has a materials list", "summary": "Orders materials when the install is scheduled." },
+      "trigger": { "kind": "hook", "event": "work.node.ready", "label": "A job enters Scheduled" },
+      "actions": [{ "automation": "materials.order.v1", "title": "Order materials" }],
+      "group": { "id": "pipeline:tpl_install", "kind": "pipeline", "label": "Installs", "stage_id": "scheduled", "stage_title": "Scheduled" },
+      "topic": "other", "origin": "person", "enabled": true,
+      "edit": { "where": "project_scopes", "template_id": "tpl_install", "node_id": "scheduled" }
+    },
+    {
+      "ref": "A-H7GU", "revision": 9, "source": "scope_binding", "source_key": "scope:tpl_install:node:complete:binding:onComplete:b_3",
+      "title": "", "description": "", "explainer": "",
+      "missing": ["title", "description"],
+      "words": { "when": "When Complete is finished", "then": ["Send the final invoice", "Ask the customer for a review"], "only_if": "", "summary": "Invoices and asks for a review when the job is done." },
+      "trigger": { "kind": "hook", "event": "work.node.completed", "label": "Complete is finished" },
+      "actions": [{ "automation": "invoices.send.v1", "title": "Send an invoice" }, { "automation": "feedback.request.v1", "title": "Ask for a review" }],
+      "group": { "id": "pipeline:tpl_install", "kind": "pipeline", "label": "Installs", "stage_id": "complete", "stage_title": "Complete" },
+      "topic": "payments", "origin": "assistant", "enabled": true,
+      "edit": { "where": "project_scopes", "template_id": "tpl_install", "node_id": "complete" }
+    },
+    {
+      "ref": "A-C3BY", "revision": 12, "source": "org_rule", "source_key": "rules:default:contact_birthday",
+      "title": "Birthday card", "description": "", "explainer": "",
+      "missing": ["description"],
+      "words": { "when": "On the contact’s birthday", "then": ["Email the contact “Happy birthday from all of us”"], "only_if": "", "summary": "Emails contacts on their birthday." },
+      "trigger": { "kind": "schedule", "event": "contact.date", "label": "On the contact’s birthday" },
+      "actions": [{ "automation": "communications.sendEmail.v1", "title": "Send an email" }],
+      "group": { "id": "contacts", "kind": "contacts", "label": "Contacts" },
+      "topic": "messages", "origin": "person", "enabled": false,
+      "edit": { "where": "contact_automations" }
+    },
+    {
+      "ref": "A-F6NR", "revision": 12, "source": "org_rule", "source_key": "rules:default:feedback_low_score",
+      "title": "Low scores reach the owner", "description": "A customer who rates us 3 stars or fewer is flagged to the owner before anyone else replies.", "explainer": "",
+      "missing": [],
+      "words": { "when": "When feedback arrives", "then": ["Notify the owner"], "only_if": "the score is 3 or less", "summary": "Flags low feedback scores to the owner." },
+      "trigger": { "kind": "event", "event": "feedback.received", "label": "Feedback arrives" },
+      "actions": [{ "automation": "notifications.send.v1", "title": "Send a notification" }],
+      "group": { "id": "organization", "kind": "organization", "label": "Organization" },
+      "topic": "feedback", "origin": "setup", "enabled": true,
+      "edit": { "where": "rules" }
+    },
+    {
+      "ref": "A-K9MP", "revision": 12, "source": "org_rule", "source_key": "rules:default:doc_signed_task",
+      "title": "", "description": "Someone books the install as soon as a contract is signed.", "explainer": "",
+      "missing": ["title"],
+      "words": { "when": "When a document is signed", "then": ["Add the to-do “Book the install”"], "only_if": "the document is a contract", "summary": "Adds a to-do to book the install." },
+      "trigger": { "kind": "event", "event": "document.signed", "label": "A document is signed" },
+      "actions": [{ "automation": "work.createTodo.v1", "title": "Add a to-do" }],
+      "group": { "id": "organization", "kind": "organization", "label": "Organization" },
+      "topic": "tasks", "origin": "unknown", "enabled": true,
+      "edit": { "where": "rules" }
+    },
+    {
+      "ref": "A-P2XA", "revision": 3, "source": "flow_effect", "source_key": "flow:flow_quote_request:outcome:booked",
+      "title": "Quote request booked", "description": "", "explainer": "",
+      "missing": ["description"],
+      "words": { "when": "When someone finishes the Quote request form and books a time", "then": ["Create the lead", "Book the appointment", "Email the customer the confirmation"], "only_if": "", "summary": "Books the visit from the website form." },
+      "trigger": { "kind": "outcome", "event": "flow.outcome", "label": "The form ends as Booked" },
+      "actions": [{ "automation": "leads.receive.v1", "title": "Create a lead" }, { "automation": "appointments.book.v1", "title": "Book an appointment" }],
+      "group": { "id": "flows", "kind": "flows", "label": "Flows" },
+      "topic": "pipeline", "origin": "person", "enabled": true,
+      "edit": { "where": "flows", "flow_id": "flow_quote_request" }
+    },
+    {
+      "ref": "A-J4ES", "revision": 2, "source": "connection", "source_key": "connection:conn_angi:automation:import",
+      "title": "Import Angi leads", "description": "Every lead Angi sends us is created as a new lead with its source set to Angi.", "explainer": "",
+      "missing": [],
+      "words": { "when": "When Angi sends a lead", "then": ["Create a new lead from it"], "only_if": "", "summary": "Creates new leads from Angi." },
+      "trigger": { "kind": "event", "event": "connection.received", "label": "Angi sends a lead" },
+      "actions": [{ "automation": "leads.receive.v1", "title": "Create a lead" }],
+      "group": { "id": "connections", "kind": "connections", "label": "Connections" },
+      "topic": "pipeline", "origin": "setup", "enabled": true,
+      "edit": { "where": "connections", "connection_id": "conn_angi" }
+    },
+    {
+      "ref": "A-U8LT", "revision": 2, "source": "connection", "source_key": "connection:conn_quickbooks:automation:invoice_sync",
+      "title": "", "description": "", "explainer": "",
+      "missing": ["title", "description"],
+      "words": { "when": "When an invoice is sent", "then": ["Copy it to QuickBooks"], "only_if": "", "summary": "Copies sent invoices to QuickBooks." },
+      "trigger": { "kind": "event", "event": "invoice.sent", "label": "An invoice is sent" },
+      "actions": [{ "automation": "connections.push.v1", "title": "Send to a connection" }],
+      "group": { "id": "connections", "kind": "connections", "label": "Connections" },
+      "topic": "payments", "origin": "unknown", "enabled": false,
+      "edit": { "where": "connections", "connection_id": "conn_quickbooks" }
+    }
+  ]
+}

@@ -21,6 +21,7 @@ import { documentEditingInstructions, documentEditingTools } from '../../documen
 import { documentTemplateInstructions, documentTemplateTools } from '../../documents/template-lookup.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
+import { automationsTools, automationsInstructions, automationsConversationContext } from '../../automations/assistant.js';
 import { feedbackTools, feedbackInstructions } from '../../feedback/assistant.js';
 import { supplierTools, supplierInstructions } from '../../materials/suppliers-assistant.js';
 import { isStatsSubject, revertStatsViews, statsConversationContext, statsInstructions, statsTools } from '../../stats/assistant.js';
@@ -190,6 +191,8 @@ const TOOLS: AgentTool[] = [
   ...formsTools,
   ...flowsTools,
   ...crmTools,
+  // Every automation in plain English, by ref (docs/architecture/automations-app.md).
+  ...automationsTools,
   // Customer feedback (GP-517): every Feedback setting, finding review pages, asking a customer, the results.
   ...feedbackTools,
   // Suppliers (GP-575): who the company buys from, each one's costs (a price sheet read here), how it takes orders.
@@ -763,6 +766,7 @@ registerAgent({
     run.scratch.formContext = await formConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.flowContext = await flowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialsSettingsContext = await materialsSettingsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.automationsContext = await automationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.crmContext = await crmConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
@@ -843,6 +847,9 @@ ${documentTemplateInstructions}
 ${run.scratch.agenticFlowContext || ''}
 ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
+
+${automationsInstructions}
+${run.scratch.automationsContext || ''}
 
 ${feedbackInstructions}
 

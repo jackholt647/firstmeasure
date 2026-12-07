@@ -38,6 +38,11 @@ const settingsSchema = z.object({
     enabled: z.boolean().default(false),
     rules: z.array(z.object({ id: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), label: z.string().trim().max(120).default(""), conditions, points: z.number().int().min(-1000).max(1000) }).strict()).max(40).default([])
   }).strict().default({}),
+  /**
+   * Title, description and explainer of a generated rule, by its id without the crm_routing_ prefix (assign, reassign,
+   * score_lead_received, ...), written from the Automations app (docs/architecture/automations-app.md).
+   */
+  texts: z.record(z.object({ title: z.string().trim().max(300).optional(), description: z.string().trim().max(4000).optional(), explainer: z.string().trim().max(2000).optional() }).strict()).default({}),
   /** A company's own programs in place of the presets (the same inputs, bindings and outputs). */
   custom: z.object({ routing_source: z.string().max(64000).default(""), scoring_source: z.string().max(64000).default("") }).strict().default({})
 }).strict();
@@ -205,14 +210,20 @@ export function routingRules(settings: RoutingSettings): JsonObject[] {
         event, conditions: {}, automation: "scope.code.run.v1", input: program("crm_lead_scoring", scoringSource, { rules: sc.rules }, { leads: BINDINGS.leads, update: BINDINGS.update }) });
     }
   }
-  return rules;
+  // What the organization wrote about a generated rule replaces the preset words.
+  return rules.map((rule) => {
+    const own = settings.texts[text(rule.id).slice(ROUTING_RULE_PREFIX.length)];
+    if (!own) return rule;
+    return { ...rule, ...(own.title ? { title: own.title } : {}), ...(own.description ? { description: own.description } : {}), ...(own.explainer ? { explainer: own.explainer } : {}) };
+  });
 }
 
 /** Saves the settings and replaces the generated rules (and only those) in the organization's rules. */
-export async function saveRouting(orgId: string, value: unknown, authorUserId: string) {
+export async function saveRouting(orgId: string, value: unknown, authorUserId: string, options: { expectedRevision?: number } = {}) {
   const settings = normalizeRouting(object(value).data ?? value);
   if (settings.routing.enabled || settings.scoring.enabled) await ensureFields(orgId);
-  await saveBranchModule(orgId, "default", ROUTING_MODULE, { data: settings, metadata: { kind: "crm_routing" } }, { replace: true });
+  await saveBranchModule(orgId, "default", ROUTING_MODULE, { data: settings, metadata: { kind: "crm_routing" },
+    ...(options.expectedRevision !== undefined ? { expected_revision: options.expectedRevision } : {}) }, { replace: true });
   const { readAutomationRules, saveAutomationRules } = await import("../work/rules.js");
   const current = await readAutomationRules(orgId, "default");
   const kept = current.rules.filter(rule => !text(rule.id).startsWith(ROUTING_RULE_PREFIX));

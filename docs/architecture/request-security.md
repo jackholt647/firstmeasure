@@ -94,7 +94,7 @@ A root `onRoute` hook (`installRouteAccess`) refuses to register a route
 under a covered prefix without a valid declaration, and a root `preHandler`
 enforces it. Covered prefixes today: `/v1/firstmeasure`,
 `/v1/firstmeasure-remote`, `/v1/internal`, `/v1/communications`,
-`/v1/public/firstmeasure`. The rest of the platform is listed in
+`/v1/public/firstmeasure`, `/v1/edit-mode`, `/v1/automations`. The rest of the platform is listed in
 `UNDECLARED_PREFIXES` with the date it is due; shrinking that list is the
 platform audit.
 

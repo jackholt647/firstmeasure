@@ -702,6 +702,19 @@ save affects new instances only; reaching running ones is the explicit push in
 `scopes/instances.ts`. Dry run is for agents and tests and is not a product UI
 feature. Run `tests/automation-contracts.test.ts` for changes to these contracts.
 
+## Automations app and inventory
+
+Read [automations app](docs/architecture/automations-app.md) before declaring an
+automation anywhere (a scope binding, trigger, timer or sequence, an
+organization rule, a routing rule, a flow outcome effect, a connection
+automation) or changing Settings › Automations. **Every automation you declare,
+in code, a preset, a setup or an agent tool, gets a `title` and a plain-English
+`description`.** Both are optional to save; never leave them out on purpose.
+`explainer` is the separate customer-facing text. The inventory finds every
+automation from the stores themselves: a new place that stores automations
+must be read by `automations/inventory.ts`. Run
+`tests/automations-inventory.test.ts` for changes here.
+
 ## Agent how-to index
 
 Read [agent how-to index](docs/architecture/agent-how-to-index.md) before

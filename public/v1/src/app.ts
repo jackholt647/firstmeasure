@@ -69,6 +69,7 @@ import { installDiagnostics } from "../internal/diagnostics.js";
 import { registerFormsApi } from "../forms/api.js";
 import { registerFlowsApi } from "../flows/api.js";
 import { registerEditModeApi } from "../edit-mode/api.js";
+import { registerAutomationsApi } from "../automations/api.js";
 import { registerAppStudioApi } from "../app-studio/api.js";
 import { registerAppStudioApps } from "../app-studio/apps.js";
 import { registerMaterialsApi } from "../materials/api.js";
@@ -275,6 +276,8 @@ export async function buildApp() {
   void app.register(registerFormsApi, { prefix: "/v1/forms" });
   void app.register(registerFlowsApi, { prefix: "/v1/flows" });
   void app.register(registerEditModeApi, { prefix: "/v1/edit-mode" });
+  // Every automation the organization has, in plain English (docs/architecture/automations-app.md).
+  void app.register(registerAutomationsApi, { prefix: "/v1/automations" });
   // An organization's own apps (docs/architecture/app-studio.md): their published apps join App experience.
   registerAppStudioApps();
   void app.register(registerAppStudioApi, { prefix: "/v1/app-studio" });

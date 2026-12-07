@@ -38,6 +38,8 @@ const trigger = z.object({
 const ruleSchema = z.object({
   id,
   title: z.string().trim().min(1).max(160),
+  /** Plain English for the people who run the business (docs/architecture/automations-app.md). */
+  description: z.string().trim().max(4000).optional(),
   enabled: z.boolean().default(true),
   trigger,
   /** The one condition contract over `contact.<field>` (and payload.* for the event). */
@@ -93,6 +95,7 @@ export function contactRulesAsRules(settings: ContactRulesSettings): JsonObject[
       id: `${CONTACT_RULE_PREFIX}${rule.id}`,
       enabled: rule.enabled,
       title: rule.title,
+      ...(rule.description ? { description: rule.description } : {}),
       explainer: `Contact automation in CRM settings: ${rule.title}.`,
       ...(t.kind === "date"
         ? { schedule: { cron: `${minute} ${hour} * * *`, contact_date: { field: t.date_field, offset_days: t.offset_days, yearly: t.yearly } } }
@@ -104,9 +107,10 @@ export function contactRulesAsRules(settings: ContactRulesSettings): JsonObject[
 }
 
 /** Saves the settings and replaces the generated rules (and only those) in the organization's rules. */
-export async function saveContactRules(orgId: string, value: unknown, authorUserId: string) {
+export async function saveContactRules(orgId: string, value: unknown, authorUserId: string, options: { expectedRevision?: number } = {}) {
   const settings = normalizeContactRules(object(value).data ?? value);
-  await saveBranchModule(orgId, "default", CONTACT_RULES_MODULE, { data: settings, metadata: { kind: "crm_contact_rules" } }, { replace: true });
+  await saveBranchModule(orgId, "default", CONTACT_RULES_MODULE, { data: settings, metadata: { kind: "crm_contact_rules" },
+    ...(options.expectedRevision !== undefined ? { expected_revision: options.expectedRevision } : {}) }, { replace: true });
   const { readAutomationRules, saveAutomationRules } = await import("../work/rules.js");
   const current = await readAutomationRules(orgId, "default");
   const kept = current.rules.filter((rule) => !text(rule.id).startsWith(CONTACT_RULE_PREFIX));

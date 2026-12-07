@@ -8,7 +8,7 @@
 //
 // Rule shape:
 //   {
-//     id, enabled, title,
+//     id, enabled, title, description,         // description: plain English for the business (not the explainer)
 //     event: "payment.received"            // event type to match, OR
 //     schedule: { cron: "0 8 * * 1" },     // a cron schedule (fires `time.cron`)
 //     conditions: { "payload.payment_kind": "deposit", "project.lifecycle.status": "open" },
@@ -59,6 +59,7 @@ function normalizeAction(value: unknown, index: number): JsonObject {
     id: cleanText(action.id) || `action_${index + 1}`,
     enabled: action.enabled !== false,
     ...(cleanText(action.title) ? { title: cleanText(action.title) } : {}),
+    ...(cleanText(action.description) ? { description: cleanText(action.description) } : {}),
     ...(cleanText(action.explainer) ? { explainer: cleanText(action.explainer) } : {}),
     automation: cleanText(action.automation),
     input: asObject(action.input),
@@ -106,6 +107,8 @@ function normalizeRule(value: unknown, index: number): JsonObject {
     id,
     enabled: rule.enabled !== false,
     title: cleanText(rule.title),
+    // Plain English for the people who run the business (docs/architecture/automations-app.md); not the explainer.
+    ...(cleanText(rule.description) ? { description: cleanText(rule.description) } : {}),
     explainer: cleanText(rule.explainer || rule.title),
     ...(rule.customer_visible !== undefined ? { customer_visible: rule.customer_visible === true } : {}),
     // A scheduled rule listens for its own cron firings: the scheduler emits
