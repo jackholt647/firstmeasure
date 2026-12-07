@@ -196,6 +196,13 @@ test("candidates, defaults (organization, platform, first), who may set one, his
   await patchOrganization(orgId, { metadata: { sandbox_test_org: true, sandbox_instance_id: "sb_launch" } });
   assert.equal((await owner.request("GET", `${BASE(orgId)}/${POINT}${offered}`)).selector, true);
   assert.equal((await member("GET", `${BASE(orgId)}/${POINT}${offered}`)).data.selector, false);
+  // Demo mode (set from the Signup Suite): no selector, and the answer says so, so the browser launches an agentic flow.
+  await patchOrganization(orgId, { metadata: { demo_mode: true } });
+  const demo = await owner.request("GET", `${BASE(orgId)}/${POINT}${offered}`);
+  assert.equal(demo.selector, false);
+  assert.equal(demo.demo, true);
+  await patchOrganization(orgId, { metadata: { demo_mode: false } });
+  assert.equal((await owner.request("GET", `${BASE(orgId)}/${POINT}${offered}`)).demo, undefined);
 });
 
 test("resolveLaunchDefault: the organization's, else the platform's, else the first, only among those offered", async () => {

@@ -114,7 +114,9 @@ async function openApp(browser, who, viewport){
   return { page, errors };
 }
 async function show(page, view){
-  await page.locator(`[data-app-header] [data-payroll-view="${view}"]`).click();
+  // Earnings (By person) and History (Past) are sections of Pay runs.
+  if (['payees', 'history'].includes(view)) await page.locator(`.fmp-sections [data-go="${view}"]`).click();
+  else await page.locator(`[data-app-header] [data-payroll-view="${view}"]`).click();
   await page.locator(`.fmp[data-payroll-view="${view}"]`).waitFor();
   await page.waitForFunction(() => !document.querySelector('.fmp .fmp-state[role=status]'));
 }

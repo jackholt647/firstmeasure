@@ -111,11 +111,11 @@ async function createProject(orgId: string, projectId: string, name: string) {
       title: `${name} Roof Replacement`,
       branch_id: "default",
       status: "open",
-      customer_name: name,
-      customer_phone: "+12065551234",
-      customer_email: `${name.toLowerCase().replace(/\s+/g, ".")}@example.test`
     }
   });
+  // The customer is a contact linked to the project (contacts.md): project writes drop customer_* fields.
+  const { saveProjectContacts } = await import("../contacts/records.js");
+  await saveProjectContacts(orgId, projectId, [{ name, phone: "+12065551234", email: `${name.toLowerCase().replace(/\s+/g, ".")}@example.test`, primary: true }]);
 }
 
 test("feedback system: settings, request send, public rating, review routing", async () => {
@@ -436,4 +436,56 @@ test("feedback schedule and the assistant's feedback tools (GP-517 agentic setup
   assert.equal(search.status, "needs_details");
   const results: any = await tool("feedback_results").execute(run(), {});
   assert.equal(results.sent, 1);
+});
+
+test("asking one customer for a review before feedback is set up runs the quick setup in the thread, then sends (Jack, 2026-12-07)", async () => {
+  const owner = createSessionClient();
+  const { orgId, userId } = await registerOwner(owner);
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "apps.feedback": true, "feedback.review_requests": true });
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const ctx = await backgroundAuthContext(orgId, userId);
+  const { feedbackTools, FEEDBACK_AUTOMATION_STEP } = await import("../feedback/assistant.js");
+  const { agenticSubflow } = await import("../flows/agentic.js");
+  const tool = (name: string) => feedbackTools.find((entry) => entry.name === name)!;
+  let last: any = null;
+  const asReplies = (_: unknown) => last.renders.find((render: any) => render.type === "reply_options")?.suggested_replies;
+  const run = (): any => (last = { agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "project:proj_review_now", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  await createProject(orgId, "proj_review_now", "Robin Castellano");
+  const { feedbackRequestSummary } = await import("../feedback/service.js");
+  const requests = async () => ((await feedbackRequestSummary(orgId, { project_id: "proj_review_now" })) as any).requests || [];
+
+  // Not set up: nothing goes out; the answer hands over the quick setup, which shows the text as Robin would get it.
+  const first: any = await tool("feedback_request_send").execute(run(), { project_id: "proj_review_now" });
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(first.sent, false);
+  assert.equal((await requests()).length, 0, "nothing is sent before the setup");
+  const needs = first.needs[0];
+  assert.equal(needs.subflow, "feedback");
+  assert.match(needs.default_opening, /isn't set up yet/);
+  assert.match(needs.default_opening, /Robin/, "the opening shows the text as the customer gets it");
+  assert.ok(needs.suggested_replies.includes("Just send it as is"));
+  // The quick setup never asks when requests go out: that is the full setup's automation step.
+  assert.ok(needs.steps.every((step: string) => !/feedback_timing_set/.test(step)), needs.steps.join("\n"));
+  assert.ok(needs.steps.some((step: string) => /public review/i.test(step)));
+  assert.equal(FEEDBACK_AUTOMATION_STEP, "when");
+
+  // The setup went through (or they said send it as is): it sends, and offers the automation since none asks by itself.
+  const sent: any = await tool("feedback_request_send").execute(run(), { project_id: "proj_review_now", setup_done: true });
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.ok(sent.sent.length > 0, JSON.stringify(sent));
+  assert.match(sent.automation_offer, /automation/);
+  assert.deepEqual(asReplies(sent), ["Set that up", "Not now"]);
+  assert.equal((await requests()).length, 1);
+  // Feedback counts as set up now: the quick setup is not offered again, and a second ask says it was sent already.
+  assert.equal(await agenticSubflow(run(), "feedback", { project_id: "proj_review_now" }), null);
+  const again: any = await tool("feedback_request_send").execute(run(), { project_id: "proj_review_now" });
+  assert.equal(again.skipped, "already_sent");
+  assert.ok(!again.needs);
+
+  // With an automation on, there is nothing to offer.
+  await tool("feedback_timing_set").execute(run(), { timing: "project_completed" });
+  const resent: any = await tool("feedback_request_send").execute(run(), { project_id: "proj_review_now", resend: true });
+  assert.ok(resent.sent.length > 0, JSON.stringify(resent));
+  assert.equal(resent.automation_offer, undefined);
 });

@@ -508,7 +508,7 @@
       return {
         icon:'fa-champagne-glasses', title: T('next_complete', 'Job complete'),
         sub: [facts.doneAt ? T('finished_on', 'Finished {when}', { when: inlineDay(facts.doneAt) }) : '', cash && cash.total > 0 ? T('paid_in_full', 'Paid in full') : ''].filter(Boolean).join(' · '),
-        primary: { act:'ask', label: T('ask_review', 'Ask for a review'), icon:'fa-star', attrs:` data-po2-prompt="${esc(T('ask_review_prompt', 'This job is finished. Draft a short, warm message asking the customer for a review. Do not send anything.'))}"` }
+        primary: { act:'ask', label: T('ask_review', 'Ask for a review'), icon:'fa-star', attrs:` data-po2-prompt="${esc(T('ask_review_send_prompt', 'Ask the customer for a review.'))}"` }
       };
     }
     return {
@@ -755,6 +755,25 @@
     return `<div class="po2-widget" data-po2-key="widget-${esc(tile.key)}"><fm-platform-widget reference="${esc(JSON.stringify(reference))}" surface="project"></fm-platform-widget></div>`;
   }
 
+  // ---- the Overview's buttons (tile kind `buttons`): the declared slot project.overview.actions, drawn by AppSlots
+
+  /** The holder is opaque to the patcher (data-patch-opaque, attributes never change), so the mounted slot stays. */
+  function buttonsTile(tile){
+    if (!window.AppSlots?.mount) return '';
+    return `<div class="po2-buttons" data-po2-key="buttons-${esc(tile.key)}" data-po2-slot="project.overview.actions" data-patch-opaque></div>`;
+  }
+  function mountSlots(){
+    const slots = window.AppSlots;
+    if (!slots?.mount || !state.body) return;
+    state.body.querySelectorAll('[data-po2-slot]').forEach((host) => {
+      const go = () => {
+        if (!host.isConnected || host.querySelector('app-slot') || !slots.has?.(host.dataset.po2Slot)) return;
+        slots.mount(host, host.dataset.po2Slot, { context: { project: { id: state.projectId } } });
+      };
+      if (slots.has?.(host.dataset.po2Slot)) go(); else slots.ready?.then?.(go);
+    });
+  }
+
   // ---- the layout
 
   const COLUMNS = 4;
@@ -763,12 +782,12 @@
   /** A tile kind's own stages, when the layout does not say (the same as platform/overview/layout.ts). */
   const TILE_STAGES = {
     schedule: ['lead', 'sold', 'work'], proposal: ['lead', 'sold'], money: ['sold', 'work', 'done'],
-    materials: ['sold', 'work'], checklists: ['work', 'done'], photos: ALL_STAGES, stat: ['lead', 'sold', 'work', 'done'], widget: ALL_STAGES
+    materials: ['sold', 'work'], checklists: ['work', 'done'], photos: ALL_STAGES, stat: ['lead', 'sold', 'work', 'done'], widget: ALL_STAGES, buttons: ALL_STAGES
   };
   /** What each tile kind reads. */
-  const TILE_SECTIONS = { schedule: [], proposal: ['docs'], money: ['money'], materials: ['materials'], checklists: ['checklists'], photos: ['photos'], stat: [], widget: [] };
+  const TILE_SECTIONS = { schedule: [], proposal: ['docs'], money: ['money'], materials: ['materials'], checklists: ['checklists'], photos: ['photos'], stat: [], widget: [], buttons: [] };
   /** The least height a tile still reads at; the photos give way first. */
-  const TILE_MIN = { photos: 170, widget: 220, stat: 120 };
+  const TILE_MIN = { photos: 170, widget: 220, stat: 120, buttons: 64 };
   const minHeight = (tile) => TILE_MIN[tile.tile] || 128;
   const GAP = 12;
 
@@ -789,6 +808,7 @@
       case 'photos': return photosCell();
       case 'stat': return statTile(tile);
       case 'widget': return widgetTile(tile);
+      case 'buttons': return buttonsTile(tile);
       default: return '';
     }
   }
@@ -901,6 +921,7 @@
     if (first || typeof patch !== 'function') state.body.innerHTML = html;
     else patch(state.body, html, { key: (node) => node?.dataset?.po2Key || '' });
     state.body.classList.toggle('is-all', state.showAll);
+    mountSlots();
     // New rows (another stage, another layout): measure what fits again once they are drawn.
     const rows = array(state.rows).join(',');
     if (rows !== state.rowsMeasured) { state.rowsMeasured = rows; requestAnimationFrame(measureFit); }
@@ -1206,7 +1227,7 @@
 .po2-step.is-now .po2-step-label{color:#101828;font-size:14px;font-weight:700;margin-top:-6px}
 .po2-step.is-done .po2-step-label{color:#344054}
 .po2-step-label small{font-size:11.5px;font-weight:500;color:#98a2b3}
-.po2-next{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
+.po2-next{container:po2next/inline-size;display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 14px 14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05)}
 /* One row (GP-503): the journey on the left, the next step on its right, so the header stays short. */
 .po2-hero{display:flex;align-items:center;gap:22px;padding:16px 18px}
 .po2-hero>.po2-journey{flex:1.6 1 0;min-width:0;margin:0}
@@ -1299,6 +1320,7 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-stat-number{font-size:clamp(26px,20cqmin,56px);font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--pt)}
 .po2-tile.is-stat{cursor:default}
 .po2-tile.is-stat .po2-tile-body{justify-content:center}
+.po2-buttons{display:flex;align-items:center;min-width:0}.po2-buttons>app-slot{width:100%}
 .po2-widget{display:flex;border-radius:18px;overflow:hidden;background:#fff;border:1px solid color-mix(in srgb,var(--p) 12%,#eaecf0)}
 .po2-widget>fm-platform-widget{display:block;flex:1;min-width:0;min-height:0}
 .po2-photos-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:18px;background:color-mix(in srgb,var(--p) 5%,#fff);outline:2px dashed color-mix(in srgb,var(--p) 35%,transparent);outline-offset:-8px;color:#101828;text-align:center;padding:16px;transition:background .15s,outline-color .15s}
@@ -1320,11 +1342,6 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
 .po2-draft p{max-width:360px;margin:0}
 @container po2 (max-width:720px){
   .po2-hero{flex-direction:column;align-items:stretch;gap:18px;padding:20px 20px 16px}
-}
-@container po2 (max-width:760px){
-  .po2-next{flex-wrap:wrap}
-  .po2-next-acts{width:100%}
-  .po2-primary{flex:1;justify-content:center}
 }
 @container po2 (max-width:560px){
   .po2-body{height:auto;min-height:100%}
@@ -1357,6 +1374,10 @@ button.po2-tile:hover{transform:translateY(-1px);box-shadow:0 6px 18px color-mix
   .po2-photo{border-radius:12px}
   .po2-photo-cam{left:10px;bottom:10px;width:44px;height:44px;font-size:17px}
 }
+/* The next step stays one row at every width (Jack, 2026-12-07): tighter, then the button label on two lines, then no icon. After the phone rules so they win. */
+@container po2next (max-width:480px){.po2-next-icon{width:38px;height:38px;font-size:16px;border-radius:12px}}
+@container po2next (max-width:400px){.po2-primary{max-width:8.2em;white-space:normal;height:auto;min-height:44px;padding:6px 14px;line-height:1.15;text-align:left}}
+@container po2next (max-width:320px){.po2-next-icon{display:none}.po2-next-text strong{font-size:16px}}
 `;
 
   function injectCss(){

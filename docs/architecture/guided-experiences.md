@@ -1368,7 +1368,57 @@ Trustpilot from an OpenAI web search (`feedback/review-search.ts`, kept ten minu
 saves it through `feedback.review_destination.save`, a field for their own link, and None of these are mine) and
 `summary` (Feedback as it stands, drawn again after every change, with Looks good). The conversation's context is the
 settings and whether a search is possible (`registerAgenticContext`). Anything it saves marks the guided setup done.
+**Basics first, the automation last** (Jack, 2026-12-07). The agentic setup asks how the request reaches customers, how
+the message reads, whether happy customers are sent on to a public review, where and from how many stars, and only then
+when customers are asked by themselves (the step `when`, `FEEDBACK_AUTOMATION_STEP`), which is the automation.
+
+**Asking one customer from a project** (Jack, 2026-12-07). The project Overview's **Ask for a review** (a finished,
+paid job) says "Ask the customer for a review." in the project's conversation, and the assistant calls
+`feedback_request_send` at once. When feedback is set up it sends, and when no automation asks by itself (only when
+someone asks) its answer carries `automation_offer`: after "All right, I sent that." the agent offers to build one
+(`feedback_timing_set`). When feedback is not set up (no saved settings) and the person manages company settings, it
+sends nothing and hands the agent the `feedback` sub-workflow ([flows](flows.md), "Sub-workflows"): the quick setup, in
+the thread. Its opening shows the text as this customer would get it (`feedbackMessagePreview`, the link as a
+placeholder) and asks whether it reads right; its steps are the setup flow's own steps read from the library, without
+the automation step and the finish, so both stay one setup. The agent then calls `feedback_request_send` with
+`setup_done` (also when the person says to send it as is), which records Feedback as set up as it stands and sends.
+Someone who may not change company settings is not asked: the request goes with the company's settings.
+
 Run `tests/feedback-api.test.ts` for changes here.
+
+## Supplier setup
+
+`operations.suppliers.setup` (GP-246, a modal, organization scope) is the guided supplier setup: pick the suppliers
+(`supplier-pick`), their products and costs (`supplier-products`, Settings › Suppliers' own editor) and how they take
+orders (`supplier-ordering`), all in `guided-experiences/supplier-setup.js`.
+
+**The agentic supplier setup** (Jack, GP-575) is the primary one. `FirstMateSupplierColumns.openSetup()`
+(`guided-experiences/supplier-columns.js`: Order Materials' Choose supplier when there are no suppliers, and Materials
+settings › Suppliers' setup card) asks the launch point `operations.suppliers.setup` ([flows](flows.md), "Launch
+points"), whose platform default (config `flow_launch_default/operations.suppliers.setup`) is the agentic flow
+`flow_template/suppliers_setup`. It opens in the setup's own window (a modal `<dialog>`, so it sits above the Order
+Materials window) and resolves when it closes; with the assistant off, the flow unable to open, or the guided candidate
+picked, the guided setup plays as before. The same file registers the point's opener, so the guided runtime's own ask
+opens it the same way.
+
+The agent works through the flow's steps (`where`, `prices`, `ordering`, `finish`) with written rules for answers off the
+suggested replies (a friend down the street is a supplier named as they call him, with how they reach him; a
+manufacturer is asked which distributor; branches go to the ordering step; "wherever's cheapest" asks for the two or
+three most used; the homeowner or a sub buying the materials skips the setup or adds the sub; list prices with a
+discount, unit conversions, sheets that cannot be read, prices that change per job). The rules are the flow's data
+(`agent.instructions`), edited in the config library.
+
+Its tools are the assistant's everywhere (`materials/suppliers-assistant.ts`): `suppliers_read`, `suppliers_add`
+(through `operations.suppliers.setup.apply`; a saved name keeps its spelling), `supplier_update` (order email, phone,
+address, delivery fee), `supplier_remove`, `supplier_prices_read`, `supplier_prices_set` (typed costs, a researched
+supplier's typical prices from `pricebook_setup/roofing.suppliers`, copied from another supplier, new products through
+`pricebook.items.add`, then `suppliers.prices.update`) and `supplier_price_sheet_read` (a file attached in the
+conversation, read by `readSupplierPriceSheet` and matched to the price book; it saves nothing). Saving a supplier marks
+the guided setup done. Its widgets are the source `suppliers` (`libraries/flows/agentic-supplier-widgets.js`):
+`picker` (suggested suppliers as pills, any other typed, the saved ones; read through `suppliers-setup.status`,
+`materials/suppliers-setup.ts`), `prices` and `ordering` (Settings › Suppliers' editor, `layout: 'setup'`, its Products
+and costs tab, with its own price sheet review, or its Ordering and Details tabs). The conversation's context is the
+suppliers as they stand (`registerAgenticContext`). Run `tests/suppliers-assistant.test.ts` for changes here.
 
 ## Equipment setup
 

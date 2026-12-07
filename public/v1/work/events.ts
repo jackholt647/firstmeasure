@@ -236,6 +236,7 @@ registerWorkEvents([
   { name: "project.event_scheduled", notification: { group: "scheduling", source: "projects", tab: "general" }, description: "A calendar event was scheduled on the project.", visibility: "activity", payload: { event_type_default_id: "Calendar event type (sales_appointment, project_work, ...)." } },
   { name: "project.event.started", notification: { group: "scheduling", source: "projects", tab: "general" }, description: "A scheduled project event's start time arrived.", visibility: "activity" },
   { name: "project.event.completed", notification: { group: "scheduling", source: "projects", tab: "general" }, description: "A scheduled project event's window ended.", visibility: "activity" },
+  { name: "visit.step.completed", notification: { group: "scheduling", source: "projects", tab: "general" }, description: "A stage of a field visit was done (its button pressed, its flow finished or its action run).", visibility: "system", payload: { event_id: "The visit's scheduled event.", step_id: "The visit workflow step.", action_id: "The button pressed.", transition: "What the visit moved to.", flow_run_id: "The flow run that finished the step, when it had one." } },
   { name: "tagging.mentioned", notification: { group: "mentions", source: "projects", tab: "messaging" }, description: "A user was @mentioned.", visibility: "activity" },
 
   // ── Proposals ───────────────────────────────────────────────────────────

@@ -176,6 +176,37 @@ export async function registerSignupSuiteApi(app: FastifyInstance) {
     await rememberPlatformAccount(request, reply, ctx);
     return { ok: true, redirect: "/portal/" };
   });
+  // The control panel for a launched company (suite.js "Controls"): demo mode and issuing leads, for running a demo from
+  // a window that is not shared. Each acts as the company's owner, as Resume does; nothing here signs this browser in.
+  const suiteRecord = async (request: FastifyRequest) => {
+    const record = await sandboxStore.readTestOrg(param(request, "id"));
+    if (!record || !record.suite || !record.org_id) throw Object.assign(new Error("That Signup Suite organization was not found."), { statusCode: 404, code: "not_found" });
+    if ((record.suite as Record<string, any>).master) throw Object.assign(new Error("The master company is never used directly; launch a copy of it."), { statusCode: 409, code: "master_company" });
+    return record;
+  };
+  const asOwner = (record: Record<string, unknown>, source: string) => loginPlatformIdentity({ email: String(record.email), password: String(record.password), organizationId: String(record.org_id), metadata: { source, sandbox_instance_id: record.id } });
+  app.get("/instances/:id/controls", async (request) => {
+    const record = await suiteRecord(request);
+    const ctx = await asOwner(record, "signup_suite_controls");
+    const { syntheticLeadOptions } = await import("../development/synthetic-leads.js");
+    const { organizationDemoMode } = await import("../guided-experiences/dev.js");
+    return { ok: true, organization_id: String(record.org_id), demo_mode: await organizationDemoMode(ctx), leads: await syntheticLeadOptions(ctx) };
+  });
+  // { demo: boolean }: demo mode hides the development tools in the company (guided-experiences/dev.ts guidedDevAccess).
+  app.post("/instances/:id/demo-mode", async (request) => {
+    const record = await suiteRecord(request);
+    const demo = (body(request) as Record<string, unknown>).demo === true;
+    const { patchOrganization } = await import("../platform/storage.js");
+    await patchOrganization(String(record.org_id), { metadata: { demo_mode: demo } });
+    return { ok: true, demo_mode: demo };
+  });
+  // Leads, as the dev console's Leads section adds them (development/synthetic-leads.ts): { count, fields, source_id,
+  // custom?, request_id? }. Each arrives through receiveLead, so routing and the company's new-lead rules run.
+  app.post("/instances/:id/leads", async (request) => {
+    const record = await suiteRecord(request);
+    const ctx = await asOwner(record, "signup_suite_leads");
+    return { ok: true, ...(await (await import("../development/synthetic-leads.js")).generateSyntheticLeads(ctx, body(request))) };
+  });
   // Everyone in a launched company who can sign in, for Sign in as.
   app.get("/instances/:id/people", async (request, reply) => {
     const record = await sandboxStore.readTestOrg(param(request, "id"));

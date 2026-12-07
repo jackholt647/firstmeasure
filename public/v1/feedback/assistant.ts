@@ -12,8 +12,8 @@ import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.j
 import { forbidden } from "../platform/errors.js";
 import { invokeAction } from "../platform/publication/actions.js";
 import { userPublicationContext } from "../platform/publication/context.js";
-import { parseAgenticSubject, pushWidgetRender, registerAgenticContext } from "../flows/agentic.js";
-import { feedbackRequestSummary } from "./service.js";
+import { agenticSubflow, agenticSubflowNotice, parseAgenticSubject, pushWidgetRender, registerAgenticContext, registerAgenticSubflow, replyOptions, type AgenticSubflow } from "../flows/agentic.js";
+import { feedbackMessagePreview, feedbackRequestSummary } from "./service.js";
 import { asArray, readFeedbackSettings, writeFeedbackSettings } from "./storage.js";
 import { FEEDBACK_TIMING_RULES, feedbackScheduleSchema, markFeedbackSetupDone, readFeedbackOverview, saveFeedbackSchedule, saveFeedbackTiming, saveReviewDestination } from "./setup.js";
 import { companyIdentity, findReviewProfiles, rememberReviewSearch } from "./review-search.js";
@@ -182,15 +182,46 @@ export const feedbackTools: AgentTool[] = [
     return { ok: true, ...(await overview(run)).public_reviews };
   }),
 
-  tool("feedback_request_send", "Ask one project's customer for feedback now, by the channels in Feedback settings (or the ones given). A project that was asked already is not asked again unless resend is true.", {
-    project_id: str, channels: { type: "array", items: { type: "string", enum: ["sms", "email"] } }, resend: { type: "boolean" }
+  tool("feedback_request_send", "Ask one project's customer for feedback now (a review request), by the channels in Feedback settings (or the ones given). Call it as soon as the person asks to ask a customer for a review or for feedback. While the company's feedback is not set up it sends nothing and hands you the quick feedback setup (`needs`) to run in the conversation first; then call it again with setup_done true (also when the person says to skip it and send it as it is). A project that was asked already is not asked again unless resend is true.", {
+    project_id: str, channels: { type: "array", items: { type: "string", enum: ["sms", "email"] } }, resend: { type: "boolean" },
+    setup_done: { type: "boolean", description: "The quick feedback setup was just gone through in this conversation, or the person said to skip it and send it as it is: send now, keeping Feedback as it stands." }
   }, ["project_id"], "write", async (run, args) => {
     const ctx = auth(run), projectId = cleanText(args.project_id);
+    if (!projectId) return toolError("Say which project.");
+    const before = await readFeedbackOverview(ctx.orgId, branchOf(run));
+    // Not set up yet (Jack, 2026-12-07): the person sets up how it looks and who is offered a public review first, in
+    // this conversation, and the request goes out after; when requests go out by themselves is offered once it is sent.
+    if (!before.set_up && args.setup_done !== true) {
+      const flow = await agenticSubflow(run, FEEDBACK_SEND_SUBFLOW, { project_id: projectId });
+      if (flow) return { ok: true, sent: false, not_sent_yet: "Feedback is not set up yet, so nothing was sent. Run the quick setup below with the person, one question at a time over the next messages. Do not call feedback_request_send again until it is done (or they say to send it as it is); then call it with setup_done true.", needs: [agenticSubflowNotice(flow)] };
+    }
+    if (!before.set_up && args.setup_done === true && hasPermission(ctx, MANAGE)) {
+      // They went through it and kept the defaults (or skipped it): Feedback is set up as it stands, so the next request just goes.
+      const { settings, revision } = await readFeedbackSettings(ctx.orgId, branchOf(run));
+      if (!revision) { await writeFeedbackSettings(ctx.orgId, branchOf(run), { ...settings, source: "assistant" }); await markFeedbackSetupDone(ctx); }
+    }
+    if (!before.enabled) return toolError("Feedback requests are turned off for this company (Settings > Feedback). Ask whether to turn them on (feedback_settings_save enabled) before sending.");
     const result = await invokeAction(userPublicationContext(ctx, { mode: "command", executionKind: "agent", projectId }), { action: "feedback.project.request", target: { scope: "project", organizationId: ctx.orgId, projectId } },
       { ...(Array.isArray(args.channels) ? { channels: args.channels } : {}), resend: args.resend === true }, { idempotencyKey: `assistant:feedback:${projectId}:${Date.now()}` }) as { value?: unknown };
     const value = asObject(result?.value);
+    const sent = asArray(value.sends).map((send) => cleanText(asObject(send).channel)).filter(Boolean);
+    if (value.skipped || !sent.length) {
+      const reason = cleanText(value.reason);
+      const why: Record<string, string> = {
+        already_sent: "This customer was already asked for feedback on this project. Ask whether to send it again (resend true).",
+        no_reachable_channel: "The project's customer has no phone number or email for the ways requests are sent. Ask for one (or another way to send it).",
+        feedback_disabled: "Feedback requests are turned off for this company."
+      };
+      return { ok: true, sent: [], skipped: reason || true, ...(why[reason] ? { why: why[reason] } : {}) };
+    }
     run.changeLog.push("Asked a customer for feedback.");
-    return { ok: true, sent: asArray(value.sends).map((send) => cleanText(asObject(send).channel)), ...(value.skipped ? { skipped: cleanText(value.reason) || true } : {}) };
+    // Asked by hand (no automation yet): offer to ask every finished project by itself from now on.
+    const automatic = !["manual", "workflow"].includes(cleanText(before.timing));
+    const offer = !automatic && hasPermission(ctx, MANAGE)
+      ? { automation_offer: "Requests only go out when someone asks. After saying it was sent, offer in one line to set up an automation that asks every customer by itself from now on (\"Let me know if you want to build an automation to send these for every finished project.\"), (its replies, Set that up and Not now, are already under your reply). If they want it: ask when (when the job is done, after the final payment, when the crew closes out, or their own words) and save it with feedback_timing_set." }
+      : {};
+    if (offer.automation_offer) replyOptions(run, ["Set that up", "Not now"], "Or tell me when to ask them...");
+    return { ok: true, sent, ...offer };
   }, "manage_projects"),
 
   tool("feedback_results", "The feedback requests sent and what came back: per request the project, status, rating and comment, and in all how many were sent, opened and rated, and the average rating. project_id narrows it to one project.", {
@@ -207,7 +238,68 @@ export const feedbackTools: AgentTool[] = [
 ];
 
 export const feedbackInstructions = `## Customer feedback
-Feedback asks each customer once how the job went (a text, an email or a card in their portal); they rate it privately, and customers who rate high can be sent on to the company's public review pages. feedback_read shows every setting; feedback_timing_set chooses when requests go out (a timing, or a schedule in the person's own words when none fits); feedback_settings_save changes channels, messages, the survey and who is offered a public review; feedback_review_pages_find searches for the company's Google profile and other review pages, and feedback_review_page_add adds one; feedback_request_send asks one project's customer now; feedback_results reads what came back. Talk about it in plain words, never rule ids or JSON.`;
+Feedback asks each customer once how the job went (a text, an email or a card in their portal); they rate it privately, and customers who rate high can be sent on to the company's public review pages. feedback_read shows every setting; feedback_timing_set chooses when requests go out (a timing, or a schedule in the person's own words when none fits); feedback_settings_save changes channels, messages, the survey and who is offered a public review; feedback_review_pages_find searches for the company's Google profile and other review pages, and feedback_review_page_add adds one; feedback_request_send asks one project's customer now; feedback_results reads what came back. Talk about it in plain words, never rule ids or JSON.
+Asking a customer for a review (the project Overview's Ask for a review, or the person's words): call feedback_request_send for the project at once. When feedback is not set up it sends nothing and hands you the quick feedback setup in \`needs\`: run it in this conversation, one short question at a time (how the request looks, then who is sent on to a public review and where), saving each answer as you go; do not ask when requests go out, because this is one request, not an automation. Then call feedback_request_send again with setup_done true and say it is sent ("All right, I sent that."); when its answer carries automation_offer, offer the automation as it says.`;
+
+/**
+ * The quick feedback setup (Jack, 2026-12-07): asking one customer for a review while feedback is not set up. It is the
+ * feedback setup flow's own questions (flow_template/feedback_setup, read from the library so both stay one setup) without
+ * its automation step: how the request looks and who is sent on to a public review, then the request goes out, and the
+ * automation is offered after. A person who may not change company settings is not asked: the request goes with the
+ * defaults.
+ */
+export const FEEDBACK_SEND_SUBFLOW = "feedback";
+/** The setup flow's step that sets up when requests go out by themselves: the full setup asks it last; sending one never does. */
+export const FEEDBACK_AUTOMATION_STEP = "when";
+/** The setup flow's step that asks the channels: the quick setup's opening already says them with the message. */
+const FEEDBACK_CHANNELS_STEP = "how";
+const QUICK_SETUP_STEPS = [
+  "How it looks: ask whether the message reads right (Looks good / Make it shorter / More casual); save wording they change with feedback_settings_save (keep {{link}}).",
+  "Public reviews: ask whether customers who rate them highly should be sent on to leave a public review (Google, Yelp...). Everyone rates privately first. If not: reviews mode never.",
+  "Where: find their review pages with feedback_review_pages_find (ask for the company name and address or city when it needs them), say what it found and let them pick or paste a link (feedback_review_page_add), or skip it for now.",
+  "How many stars: who is invited to post publicly (4 and 5 stars / Only 5 stars / Everyone): feedback_settings_save reviews mode threshold with threshold, or always."
+];
+async function quickSetupSteps(run: AgentRun) {
+  try {
+    const { readFlow } = await import("../flows/service.js");
+    const flow = await readFlow(run.orgId, FEEDBACK_SETUP_FLOW_ID);
+    const steps = flow.definition.steps.filter((step) => step.id !== FEEDBACK_AUTOMATION_STEP && step.id !== FEEDBACK_CHANNELS_STEP && step.next !== null && cleanText(step.agent?.instructions))
+      // The full setup's "Then go on to ..." is its own order; here the order is the steps' and the request goes out after.
+      .map((step) => `${step.title}: ${cleanText(step.agent?.instructions).replace(/\s*Then go on to [^.]*\.?/g, "").replace(/\s*When they say it looks good, finish\.?/g, "")}`);
+    if (steps.length) return steps;
+  } catch { /* the flow is not in the library here: the same questions as written */ }
+  return QUICK_SETUP_STEPS;
+}
+registerAgenticSubflow(FEEDBACK_SEND_SUBFLOW, async (run, input): Promise<AgenticSubflow | null> => {
+  if (!run.ctx || !hasPermission(run.ctx, MANAGE)) return null;
+  if ((await readFeedbackOverview(run.orgId, branchOf(run))).set_up) return null;
+  const steps = await quickSetupSteps(run);
+  const projectId = cleanText(input.project_id);
+  const preview = projectId ? await feedbackMessagePreview(run.orgId, projectId, branchOf(run)).catch(() => null) : null;
+  const by = preview ? preview.channels.filter((key) => key !== "portal").map((key) => key === "sms" ? "a text" : "an email").join(" and ") : "";
+  const look = preview?.sms ? ` It goes by ${by || "text and email"}, and the text ${preview.customer.name ? `${preview.customer.name} gets` : "they get"} reads:
+
+> ${preview.sms}
+
+Does that read right?` : "";
+  return {
+    id: FEEDBACK_SEND_SUBFLOW, state: "not_set_up", input,
+    why: "Customer feedback is not set up yet, so a request would go out with the default wording and no review page.",
+    opening: `Sure. Feedback isn't set up yet, so let's go over a couple of things first, then I'll send it.${look}`,
+    steps: [
+      "Say in one line that feedback is not set up yet and you will go over a couple of things, then send it. Ask one question at a time, each with suggested replies, and acknowledge each answer in a few words before the next.",
+      "This is the project's conversation, not the setup workspace: there is no summary or review pages widget beside it, so say what you would show in the message itself (and list review pages found as a short list).",
+      "The opening already says how it goes (the channels) and shows the text: do not ask the channels again; change them (feedback_settings_save channels) only if they ask.",
+      ...(preview ? [`The request as the customer would get it now (the link is added when it is sent): to ${preview.customer.name || "the customer"} by ${preview.channels.join(", ") || "no channel"}; text: "${preview.sms}"; email subject: "${preview.email_subject}".`] : []),
+      ...steps,
+      "Do not ask when requests should go out: this is one request now, not an automation.",
+      `Then send it: feedback_request_send again${projectId ? ` with project_id ${projectId}` : ""} and setup_done true, and say "All right, I sent that." Then offer the automation as its answer says.`,
+      "If they want to skip all this and just send it: feedback_request_send with setup_done true right away (the default wording)."
+    ],
+    placeholder: "Or tell me how you'd like it to read...",
+    replies: look ? [{ label: "Looks good" }, { label: "Make it shorter" }, { label: "Just send it as is" }] : [{ label: "Sounds good" }, { label: "Just send it as is" }]
+  };
+});
 
 /** What the feedback setup's conversation knows each turn: the settings as they stand and what a search needs. */
 registerAgenticContext(FEEDBACK_SETUP_FLOW_ID, async (ctx) => {

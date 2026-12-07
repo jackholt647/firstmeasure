@@ -47,7 +47,10 @@ const SHIPPED: Record<string, Record<string, string>> = {
     // From the source photos.gallery.selection_actions.
     move: "button", trash: "button", pin_top: "button", share_customer_portal: "button", unshare_customer_portal: "button" },
   // Host actions come from the source documents.viewer.host_actions (Invoices' own ids are its to list when it ships them).
-  "documents.viewer.rail": { host_heading: "control", document_heading: "control", edit: "button", send: "button", pdf: "button", project: "button", void: "button" }
+  "documents.viewer.rail": { host_heading: "control", document_heading: "control", edit: "button", send: "button", pdf: "button", project: "button", void: "button" },
+  // No built-in buttons: an organization adds its own (docs/architecture/project-overview.md "Buttons").
+  "crew_job.actions": {},
+  "project.overview.actions": {}
 };
 
 test("every declared slot has a defaults entry the running code accepts", () => {

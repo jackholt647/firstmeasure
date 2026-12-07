@@ -1,7 +1,7 @@
 {
-  "files": 424,
+  "files": 425,
   "namespaces": 135,
-  "messages": 19945,
+  "messages": 19956,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1773,6 +1773,13 @@
       "references": 0,
       "candidates": 0,
       "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/agentic-supplier-widgets.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/flows/agentic-widgets.js",

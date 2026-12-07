@@ -76,7 +76,8 @@
       tip:() => t('materials_settings_tip_suppliers', 'Who provides your materials, what each supplier carries and at what price, and their delivery fees'),
       // Settings › Pricebook › Suppliers; supplier writes need manage_company_settings. Its catalogue is price book items.
       allowed:() => perm('manage_company_settings') && flag('platform', 'pricebook'),
-      setup:{ status:'suppliers', guide:'operations.suppliers.setup', icon:'fa-truck',
+      // GP-575: it opens the supplier setup's launch point (the agentic setup by default) in a window of its own.
+      setup:{ status:'suppliers', guide:'operations.suppliers.setup', icon:'fa-truck', open:(signal) => root.FirstMateSupplierColumns?.openSetup?.({ signal }) || null,
         title:() => t('materials_settings_setup_suppliers', 'Set up your suppliers'),
         body:() => t('materials_settings_setup_suppliers_body', 'Choose who supplies your materials and add their costs. Once they are set up, this is where you change them.') },
       mount:mountSuppliers },
@@ -439,7 +440,8 @@
       try {
         await setup.before?.(ctx);
         if (destroyed || run.signal.aborted) return;
-        outcome = await playSetup(guides, setup.guide, host, run.signal, setup.once);
+        const opened = setup.open?.(run.signal);
+        outcome = opened ? await opened : await playSetup(guides, setup.guide, host, run.signal, setup.once);
       } catch (error) { outcome = { status:'failed', error }; }
       finally { playing = null; stop.signal.removeEventListener('abort', end); }
       if (destroyed) return;

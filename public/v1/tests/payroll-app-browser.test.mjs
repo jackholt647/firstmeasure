@@ -181,6 +181,13 @@ async function show(page, view){
   await page.locator(`.fmp[data-payroll-view="${view}"]`).waitFor();
   await page.waitForFunction(() => !document.querySelector('.fmp .fmp-state[role=status]'));
 }
+// One of Pay runs' sections (Upcoming, By person, Past), from the strip inside the Pay runs tab.
+async function section(page, view){
+  await page.locator(`.fmp-sections [data-go="${view}"]`).click();
+  await page.locator(`.fmp[data-payroll-view="${view}"]`).waitFor();
+  await page.waitForFunction(() => !document.querySelector('.fmp .fmp-state[role=status]'));
+  assert.equal(await page.locator('[data-app-header] [aria-current="page"]').innerText(), 'Pay runs');
+}
 async function shoot(page, name, phone){
   await page.waitForTimeout(320); // modals and popovers fade in
   await page.screenshot({ path:shotPath(name), fullPage:true });
@@ -195,21 +202,33 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
     for (const [width, height, suffix] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
       const phone = suffix === 'phone';
       const { page, errors } = await openApp(browser, 'manager', { width, height });
-      assert.deepEqual(await tabs(page), ['Pay runs', 'Review', 'Timesheets', 'Earnings', 'History', 'Reports', 'Approvals', 'My pay', 'Settings']);
+      // Review, Approvals, Earnings and History are inside Pay runs.
+      assert.deepEqual(await tabs(page), ['Pay runs', 'Timesheets', 'Reports', 'My pay', 'Settings']);
       assert.equal(await page.locator('h1').count(), 1, 'one header');
 
       await show(page, 'upcoming');
       assert.match(await page.locator('[data-section="runs"]').innerText(), /Summit Roofing|Weekly hourly/);
       assert.equal(await page.locator('[data-section="runs"] tbody tr').count(), 2, 'pay dates with nobody to pay are left out');
-      assert.match(await page.locator('.fmp-stats').innerText(), /Needs review\s+3/);
+      // Before you pay: Review's cards that hold something, and the shifts still waiting for approval; above the runs.
+      const beforePay = page.locator('[data-runs-section="before-pay"]');
+      for (const card of ['shifts-waiting', 'unresolved', 'held', 'back-pay', 'finalized', 'reimbursements']) await beforePay.locator(`[data-section="${card}"]`).waitFor();
+      assert.equal(await beforePay.locator('[data-section="offcycle"]').count(), 0, 'payments made outside a run are under Past');
+      assert.match(await beforePay.locator('[data-section="shifts-waiting"]').innerText(), /2 shifts/);
+      assert.equal(await page.locator('.fmp-stats [data-go="review"]').count(), 0, 'no separate Needs review stat');
+      // Waiting for your approval, above everything.
+      await page.locator('[data-runs-section="approvals"] [data-approval-approve="run_monthly"]').waitFor();
+      assert.ok(await page.evaluate(() => { const order = [...document.querySelectorAll('[data-runs-section], [data-section="runs"]')].map((node) => node.dataset.runsSection || node.dataset.section); return order.join() === 'approvals,before-pay,runs'; }), 'approvals, then before you pay, then the runs');
       assert.match(await page.locator('[data-section="offcycle-waiting"]').innerText(), /Ana Lopez/);
       const runMoney = await page.locator('[data-section="runs"] td.num').first().evaluate((cell) => getComputedStyle(cell).textAlign);
       if (!phone) assert.equal(runMoney, 'right');
       await shoot(page, `pay-runs-${suffix}`, phone);
-      // Needs review leads to Review through the tab's route.
-      await page.locator('[data-go="review"]').click();
-      await page.locator('.fmp[data-payroll-view="review"]').waitFor();
-      assert.equal(await page.locator('[data-app-header] [aria-current="page"]').innerText(), 'Review');
+      // An old route to Review opens Pay runs at Before you pay.
+      await page.evaluate(() => window.Portal.navigation.navigate({ tab:'payroll', payrollView:'review' }));
+      await page.locator('.fmp[data-payroll-view="upcoming"] [data-runs-section="before-pay"]').waitFor();
+      assert.equal(await page.locator('[data-app-header] [aria-current="page"]').innerText(), 'Pay runs');
+      // Shifts waiting for approval open Timesheets.
+      await page.locator('[data-open-timesheets]').click();
+      await page.locator('.fmp[data-payroll-view="timesheets"]').waitFor();
       await show(page, 'upcoming');
 
       // An undrafted pay run: who is in it and what each is paid, with what was paid outside a run taken off.
@@ -240,7 +259,7 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       await page.keyboard.press('Escape');
 
       // Why someone is paid what they are.
-      await show(page, 'payees');
+      await section(page, 'payees');
       await page.locator('[data-act="load-projected"]').click();
       await page.waitForFunction(() => document.querySelector('[data-section="payees"] td[data-label="Projected"]'));
       await shoot(page, `earnings-${suffix}`, phone);
@@ -252,8 +271,8 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       assert.match(await page.locator('.pp-modal [data-modal-panel="results"]').innerText(), /rate_cents is not set/);
       await page.keyboard.press('Escape');
 
-      await show(page, 'review');
-      for (const section of ['unresolved', 'held', 'back-pay', 'offcycle', 'finalized', 'reimbursements']) await page.locator(`[data-section="${section}"]`).waitFor();
+      await section(page, 'upcoming');
+      for (const card of ['unresolved', 'held', 'back-pay', 'finalized', 'reimbursements']) await page.locator(`[data-section="${card}"]`).waitFor();
       assert.match(await page.locator('[data-section="finalized"]').innerText(), /Not earned yet/);
       assert.match(await page.locator('[data-section="finalized"]').innerText(), /1 more are already in a pay run/);
       assert.match(await page.locator('[data-section="reimbursements"]').innerText(), /No schedule/);
@@ -273,6 +292,15 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       await show(page, 'timesheets');
       assert.equal(await page.locator('[data-section="timesheets"] tbody tr').count(), 2, 'needs approval first');
       assert.match(await page.locator('[data-section="timesheets"]').innerText(), /1\.3 km/);
+      // Clock-out claims (their own file) mount at the top of Needs approval once loaded, and keep their host across redraws.
+      await page.evaluate(() => { window.claimMounts = 0; window.FirstMatePayrollTimeClaims = { mount(host, data){ window.claimMounts += 1; host.textContent = `Claims ${data.from}`; return { update(next){ host.dataset.updated = next.through; }, destroy(){ window.claimsDestroyed = true; } }; } }; window.FirstMatePayrollTimesheets.refresh(); });
+      await page.locator('.fmp-ts-claims').getByText(/^Claims \d{4}-/).waitFor();
+      assert.ok(await page.evaluate(() => document.querySelector('.fmp-ts-claims').compareDocumentPosition(document.querySelector('[data-section="timesheet-people"]')) & Node.DOCUMENT_POSITION_FOLLOWING), 'claims above the people');
+      await page.locator('[data-ts-status="approved"]').click();
+      assert.equal(await page.locator('.fmp-ts-claims').count(), 0, 'only under Needs approval');
+      await page.locator('[data-ts-status="pending"]').click();
+      await page.locator('.fmp-ts-claims').waitFor();
+      assert.equal(await page.evaluate(() => window.claimMounts), 2);
       await shoot(page, `timesheets-${suffix}`, phone);
       await page.locator('[data-ts-edit="s1"]').click();
       await page.locator('.pp-form [name="break"]').fill('45');
@@ -283,8 +311,11 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       await page.locator('[data-ts-status="all"]').click();
       assert.equal(await page.locator('[data-section="timesheets"] tbody tr').count(), 6);
 
-      await show(page, 'history');
+      await show(page, 'upcoming');
+      await section(page, 'history');
       assert.equal(await page.locator('[data-section="history"] tbody tr').count(), 3);
+      // Paid outside a pay run, with what was taken off and Remove, is under Past.
+      assert.match(await page.locator('[data-section="offcycle"]').innerText(), /Ana Lopez[\s\S]*\$200\.00[\s\S]*Remove/);
       await shoot(page, `history-${suffix}`, phone);
       await page.locator('[data-section="history"] tbody tr').first().click();
       await page.locator('.pp-modal [data-run-steps="paid"]').waitFor();
@@ -295,8 +326,8 @@ test('payroll app: a payroll manager runs payroll, reviews, fixes timesheets and
       assert.equal(await page.locator('[data-section="reports"] tbody tr').count(), 4, 'pay run files are in the pay run, not here');
       await shoot(page, `reports-${suffix}`, phone);
 
-      await show(page, 'approvals');
-      await page.locator('[data-approval-approve="run_monthly"]').waitFor();
+      await show(page, 'upcoming');
+      await page.locator('[data-runs-section="approvals"] [data-approval-approve="run_monthly"]').waitFor();
       await shoot(page, `approvals-${suffix}`, phone);
 
       await show(page, 'mine');
@@ -345,8 +376,10 @@ test('payroll app: a named approver without payroll management sees only Approva
   try {
     const { page, errors } = await openApp(browser, 'approver', { width:1440, height:900 });
     await page.waitForFunction(() => document.querySelectorAll('[data-app-header] .app-tabs button').length === 2);
-    assert.deepEqual(await tabs(page), ['Approvals', 'My pay']);
-    await show(page, 'approvals');
+    assert.deepEqual(await tabs(page), ['Pay runs', 'My pay']);
+    await page.locator('[data-app-header] [data-payroll-view="upcoming"]').click();
+    await page.locator('.fmp[data-payroll-view="approvals"]').waitFor();
+    assert.equal(await page.locator('.fmp-sections').count(), 0, 'no sections for someone who only approves');
     assert.match(await page.locator('.fmp').innerText(), /Carla Diaz[\s\S]*\$3,550\.00/);
     await page.locator('[data-approval-reject="run_monthly"]').click();
     await page.locator('.pp-form [name="note"]').fill('Carla’s clawback is wrong');

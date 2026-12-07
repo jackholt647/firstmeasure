@@ -597,3 +597,26 @@
 .ss-person:last-child { border-bottom: 0; }
 .ss-person-name { font-weight: 600; }
 .ss-person-detail { color: var(--sbx-muted, #6b7280); font-size: 12.5px; margin-top: 2px; }
+
+/* Controls (a launched company's demo mode and lead issuing) */
+.ss-controls { margin-top: 14px; }
+.ss-controls .ss-panel-head { flex-wrap: wrap; }
+.ss-controls-sub { font-size: 12px; font-weight: 400; }
+.ss-controls-body { display: flex; flex-direction: column; gap: 16px; }
+.ss-ctl-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ss-ctl-text { min-width: 0; flex: 1 1 260px; }
+.ss-ctl-title { font-weight: 700; font-size: 13.5px; margin-bottom: 2px; }
+.ss-ctl-leads { border-top: 1px solid #f0f1f4; padding-top: 14px; }
+.ss-ctl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 12px; margin-top: 8px; }
+.ss-ctl-grid .ss-ctl-wide { grid-column: 1 / -1; }
+.ss-ctl-grid textarea { min-height: 60px; resize: vertical; }
+.ss-ctl-specific { margin-top: 8px; border: 1px solid var(--sbx-border); border-radius: 8px; padding: 0 10px; }
+.ss-ctl-specific > summary { cursor: pointer; min-height: var(--ss-touch); display: flex; align-items: center; font-size: 13px; font-weight: 600; }
+.ss-ctl-specific[open] { padding-bottom: 10px; }
+.ss-ctl-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ss-ctl-results { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ss-ctl-results:empty { display: none; }
+.ss-ctl-batch { border: 1px solid var(--sbx-border); border-radius: 8px; padding: 8px 10px; background: #fafbfc; }
+.ss-ctl-batch-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ss-ctl-lead { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 5px; font-size: 12.5px; }
+.ss-ctl-lead-name { font-weight: 600; }

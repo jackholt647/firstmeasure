@@ -1698,6 +1698,8 @@
     "m_f87546db2da642": "Crop profile photo"
   },
   "crew": {
+    "slot_job_actions": "Job view buttons",
+    "slot_ctx_project": "The job's project",
     "cts_none_yet": "No shifts yet.",
     "crr_attention_total": "FirstMate couldn’t read the total. The office will check it.",
     "crr_choose_files": "Upload files",
@@ -6060,6 +6062,10 @@
     "m_754ebfb1878b6b": "Pick at least one item.",
     "m_175029a0d83d50": {
       "message": "Show the {v0} PDF",
+      "format": "icu"
+    },
+    "m_94479d3d81b757": {
+      "message": "New sublist in {v14}",
       "format": "icu"
     }
   },
@@ -22959,7 +22965,13 @@
     "oauth_scope": "Google Ads access was not granted. Start again and allow access to Google Ads.",
     "google_lsa_lead": "Unknown Google lead.",
     "crew_job_layout_permission": "Changing what the job view shows needs permission to manage company settings.",
-    "crew_job_layout_person": "A person's own crew job layout belongs to a person; ask as them."
+    "crew_job_layout_person": "A person's own crew job layout belongs to a person; ask as them.",
+    "suppliers_user": "A signed-in user is required to work with suppliers.",
+    "visit_progress_project": "Read visit progress for a project.",
+    "visit_workflow_permission": "Changing a visit's stages needs permission to manage company settings.",
+    "visit_flow_required": "Finish this step's flow first.",
+    "visit_flow_mismatch": "That flow was not started from this step of this visit.",
+    "visit_flow_open": "Finish this step's flow first."
   },
   "notifications": {
     "document_greeting": {
@@ -25324,6 +25336,8 @@
     "list_batch_clear": "Show all invoices"
   },
   "project-overview": {
+    "slot_actions": "Overview buttons",
+    "slot_ctx_project": "The project",
     "m_48e068bcfcdee1": "&nbsp;"
   }
 }

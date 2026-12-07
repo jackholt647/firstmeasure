@@ -301,7 +301,7 @@
       // shows, and gives it back on leaving (project-request/app.js, syncDetailsTrayTab; GP-195).
       presentation: { projectModal: { detailsTray: 'aside' } },
       dependencies: ['pricebook.bridge'],
-    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261201-gp449')]
+    bundles: [...channelsLibBundles, versionedBundle('../materials-api/materials-api.js', '20261201-gp399-shown'), versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), bundle('../comms-api/comms-api.js'), versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'), versionedBundle('materials/settings.js', '20261201-gp440'), versionedBundle('materials/project.js', '20261207-gp573-steady-fit')]
     },
     {
       id: 'project.money',
@@ -322,7 +322,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261206-no-refused-reads')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261207-gp573-steady-fit')]
     },
     {
       id: 'firstmeasure.order',
@@ -353,7 +353,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('project-overview/app.js', '20261205-gp503')]
+      bundles: [versionedBundle('project-overview/app.js', '20261207-review4')]
     },
     {
       id: 'project.customer_portal',
@@ -588,7 +588,7 @@
       portalTabId: 'payroll',
       settingsTabId: 'payroll',
       order: 55,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261205-crew-timesheets'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('settings/payroll.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-payroll-claims-slot'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       // docs/architecture/timesheets.md: Payroll's Timesheets view as an app of its own (payroll/app.js registers both).
@@ -600,7 +600,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'timesheets',
       order: 54,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261205-crew-timesheets'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261205-crew-timesheets'), versionedBundle('people/people-kit.js', '20261201-gp440'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261205-crew-pay-time'), versionedBundle('payroll/app.js', '20261207-payroll-claims-slot'), versionedBundle('payroll/journey-map.js', '20261205-timesheets-hook')]
     },
     {
       id: 'portal.chat',
@@ -741,8 +741,8 @@
     {
       id: 'portal.crew_overview',
       package: 'crew',
-      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_23929ba4ba84dd","Today") ?? "Today"),
-      terminologyKey: 'crew.today_portal_tab',
+      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","crew_tab_home","Home") ?? "Home"),
+      terminologyKey: 'crew.home_portal_tab',
       icon: 'fa-house',
       kind: 'portal_tab',
       surfaces: ['portal_tab'],

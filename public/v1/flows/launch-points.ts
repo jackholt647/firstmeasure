@@ -27,6 +27,7 @@ export const LAUNCH_POINTS: readonly LaunchPoint[] = [
   { id: "documents.setup", label: "Set up documents", description: "Set up documents: the first New document. The guided setup, or a flow that sets documents up.", candidates_from: ["caller", "organization_flows"] },
   { id: "appointments.setup", label: "Set up appointments", description: "Set up appointments: Scheduling's first visit or first New appointment. The guided setup, or a flow that sets appointments up.", candidates_from: ["caller", "organization_flows"] },
   { id: "feedback.setup", label: "Set up customer feedback", description: "Set up customer feedback: adding the Feedback app, or its first visit. The guided setup, or the agent that sets feedback up with you (GP-517).", candidates_from: ["caller", "organization_flows"] },
+  { id: "operations.suppliers.setup", label: "Set up your suppliers", description: "Set up your suppliers: Choose supplier in Order Materials when there are none, or Materials settings › Suppliers. The guided setup, or the agent that sets suppliers up with you (GP-575).", candidates_from: ["caller", "organization_flows"] },
   { id: "leads.setup", label: "Set up new leads", description: "Set up new leads: the CRM's first visit (or Automations'). The guided setup, or a flow that sets the CRM's new leads up.", candidates_from: ["caller", "organization_flows"] }
 ];
 /** A flow's own point (`flow:<flow id>`): wherever that flow is opened. */
@@ -124,7 +125,8 @@ export function resolveLaunchDefault(candidateIds: string[], defaults: { organiz
 
 /**
  * A launch point as a caller sees it: the flow candidates, the defaults and which one launches among `offered` (the
- * caller's candidate ids, in its order, then the flow candidates). `selector`: show the dev-only selector.
+ * caller's candidate ids, in its order, then the flow candidates). `selector`: show the dev-only selector. `demo`: the
+ * organization is in demo mode (guidedDevAccess): the browser launches an agentic candidate when one is offered.
  */
 export async function readLaunchPoint(auth: PlatformAuthContext, pointId: string, offered: string[] = []) {
   const point = launchPoint(pointId);
@@ -139,7 +141,7 @@ export async function readLaunchPoint(auth: PlatformAuthContext, pointId: string
     organization_default: organization ? { candidate_id: organization, set_by_user_id: text(own?.set_by_user_id), set_at: text(own?.set_at) } : null,
     platform_default: platform || null,
     revision: stored.revision,
-    selector: (await guidedDevAccess(auth)).editor,
+    ...await guidedDevAccess(auth).then((access) => ({ selector: access.editor, ...("demo" in access && access.demo ? { demo: true } : {}) })),
     can_set_default: hasPermission(auth, "manage_company_settings")
   };
 }

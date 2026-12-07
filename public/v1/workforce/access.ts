@@ -552,7 +552,9 @@ export function factoryPersonaDefinitions(): FactoryPersonaDefinition[] {
         "project.field_customer": true,
         "project.crew_signatures": { params: { mode: "present" } },
         "project.crew_payments": true,
-        "project.crew_checklists": { params: { mode: "complete" } }
+        "project.crew_checklists": { params: { mode: "complete" } },
+        // Their own commission and time on the job; the server returns only the viewer's own earnings.
+        "project.crew_payouts": true
       }),
       level: 20,
       metadata: { field_mode: "sales" },

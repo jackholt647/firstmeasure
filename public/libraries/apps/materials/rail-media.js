@@ -673,6 +673,7 @@ function engineRender(env, record, snapshotId, previewSrc) {
       if (!Array.isArray(definition?.pages) || !definition.pages.length) throw new Error('The document has no pages.');
       const paper = window.FMDocModel.paperDimensions?.(definition) || { w_pt: 612, h_pt: 792 };
       const fit = () => Math.min(1.5, Math.max(0.1, (host.clientWidth - 32) / (paper.w_pt * 96 / 72)));
+      host.style.scrollbarGutter = 'stable';
       const stage = document.createElement('div');
       stage.className = 'fm-rail-doc-stage';
       host.replaceChildren(stage);
@@ -682,8 +683,11 @@ function engineRender(env, record, snapshotId, previewSrc) {
         theme: resolved.theme, themeContext: { branding: window.__APP?.orgBranding || window.Portal?.cfg?.branding || {}, overrides: resolved.theme_vars || {} },
         mediaUrl: (ref, variant) => window.PlatformAPI?.media?.fileUrl?.(env.orgId(), typeof ref === 'string' ? ref : ref?.media_id, variant || 'original')
       });
-      let width = host.clientWidth;
-      observer = new ResizeObserver(() => { if (alive && host.clientWidth && host.clientWidth !== width) { width = host.clientWidth; handle?.setScale?.(fit()); } });
+      // Refit only when the viewer itself changes width, never when its own scrollbar comes or goes: a page just tall
+      // enough to need one would shrink, lose it, grow back and flicker without end (GP-573). The gutter stays
+      // reserved, so the fitted width is the same either way.
+      let width = host.offsetWidth;
+      observer = new ResizeObserver(() => { if (alive && host.offsetWidth && host.offsetWidth !== width) { width = host.offsetWidth; handle?.setScale?.(fit()); } });
       observer.observe(host);
     })().catch((error) => {
       if (!alive) return;
@@ -693,7 +697,7 @@ function engineRender(env, record, snapshotId, previewSrc) {
       const card = viewer?.el?.querySelector?.('[data-media-fallback]');
       if (card) card.hidden = false;
     });
-    return () => { alive = false; observer?.disconnect(); try { handle?.destroy?.(); } catch (_) {} };
+    return () => { alive = false; observer?.disconnect(); host.style.scrollbarGutter = ''; try { handle?.destroy?.(); } catch (_) {} };
   };
 }
 async function loadDocumentItems(api) {

@@ -19,7 +19,8 @@ Object.assign(process.env, {
 });
 const { CREW_JOB_LAYOUT_KIND, CREW_JOB_TILE_KINDS, OVERVIEW_TILE_KINDS } = await import("../platform/overview/layout.js");
 const { overviewLayoutProblems } = await import("../platform/overview/checks.js");
-const { resolveCrewJobLayout, crewJobLayoutFor, organizationCrewJobLayouts, personCrewJobLayouts, boardKeys } = await import("../platform/overview/crew-job.js");
+const { resolveCrewJobLayout, crewJobLayoutFor, organizationCrewJobLayouts, personCrewJobLayouts, boardKeys, crewJobVisitContext, visitKind } = await import("../platform/overview/crew-job.js");
+const { crewJobValueProblems } = await import("../platform/overview/checks.js");
 after(async () => {
   await (await import("../platform/publication/actions.js")).closeActionDatabase().catch(() => {});
   await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -86,6 +87,46 @@ test("a job's layout is chosen board by board: one set for the person, then the 
   assert.equal(resolveCrewJobLayout(["gutters"], { organization: { gutters: { version: 1, tiles: [{ key: "x", tile: "money", w: 1 }] } }, platform }).key, "default", "an invalid saved layout is skipped");
   assert.deepEqual(resolveCrewJobLayout([], {}), { layout: { version: 1, tiles: [] }, source: "empty", key: "default" });
   assert.deepEqual(boardKeys({ id: "work_storm_insurance", definition: { metadata: { library_template_id: "roof_replacement" } } }), ["work_storm_insurance", "roof_replacement"]);
+});
+
+test("a key may hold variants: the first whose when holds for who is looking and the visit wins, from data alone", () => {
+  const sales = layout("job_header", "visit");
+  const crew = { ...layout("todos", "checklists"), tabs: ["project.crew_overview", "project.photos"] };
+  const lead = layout("pinned");
+  const variants = { version: 1 as const, variants: [
+    { id: "sales", when: { field: "visit.kind", operator: "equals", value: "sales" }, layout: sales },
+    { id: "lead", when: { field: "person.role_ids", operator: "contains", value: "role_foreman" }, layout: lead },
+    { id: "crew", layout: crew }
+  ] };
+  assert.deepEqual(crewJobValueProblems(variants), []);
+  const salesVisit = { person: { id: "u1", role_ids: ["role_foreman"] }, visit: crewJobVisitContext({ event_type_default_id: "sales_appointment" }, ["roof_replacement"]) };
+  const workVisit = { person: { id: "u1", role_ids: ["role_crew"] }, visit: crewJobVisitContext({ event_type_default_id: "project_work" }, ["roof_replacement"]) };
+  const foremanWork = { ...workVisit, person: { id: "u1", role_ids: ["role_foreman"] } };
+  assert.deepEqual(resolveCrewJobLayout(["roof_replacement"], { organization: { roof_replacement: variants } }, salesVisit), { layout: sales, source: "organization", key: "roof_replacement", variant: "sales" });
+  assert.deepEqual(resolveCrewJobLayout(["roof_replacement"], { organization: { roof_replacement: variants } }, foremanWork).variant, "lead");
+  assert.deepEqual(resolveCrewJobLayout(["roof_replacement"], { organization: { roof_replacement: variants } }, workVisit), { layout: crew, source: "organization", key: "roof_replacement", variant: "crew" });
+  // A value none of whose variants holds is skipped: the next source is tried.
+  const onlySales = { version: 1 as const, variants: [variants.variants[0]!] };
+  const platform = (key: string) => key === "default" ? layout("photos") : null;
+  assert.deepEqual(resolveCrewJobLayout(["roof_replacement"], { organization: { roof_replacement: onlySales }, platform }, workVisit), { layout: layout("photos"), source: "platform", key: "default" });
+  // Older events with no departments read as before: a sales appointment type is a sales visit.
+  assert.equal(visitKind({ event_type_default_id: "sales_appointment" }), "sales");
+  assert.equal(visitKind({ event_type_default_id: "roof_work" }), "production");
+  assert.equal(visitKind({ event_type_default_id: "appointment", department_ids: ["dept_sales"] }, ["dept_sales"]), "sales");
+  assert.equal(crewJobVisitContext({ scope_template_id: "work_storm" }, ["x"]).board, "work_storm");
+});
+
+test("variants are checked: what a when may read, unique ids, nothing after a variant for anyone, and each layout", () => {
+  const ok = layout("todos");
+  assert.match(crewJobValueProblems({ version: 1, variants: [{ id: "a", when: { field: "project.status", operator: "equals", value: "x" }, layout: ok }] }).join(" "), /project\.status cannot be read here/);
+  assert.match(crewJobValueProblems({ version: 1, variants: [{ id: "a", layout: ok }, { id: "b", when: { field: "visit.kind", operator: "equals", value: "sales" }, layout: ok }] }).join(" "), /would never show/);
+  assert.match(crewJobValueProblems({ version: 1, variants: [{ id: "a", when: { field: "visit.kind", operator: "equals", value: "sales" }, layout: ok }, { id: "a", layout: ok }] }).join(" "), /same id/);
+  assert.match(crewJobValueProblems({ version: 1, variants: [{ id: "a", layout: { version: 1, tiles: [{ key: "x", tile: "money", w: 1 }] } }] }).join(" "), /money/);
+  assert.match(crewJobValueProblems({ version: 1, tiles: [], tabs: ["Not An App"] }).join(" "), /tabs/);
+  // The job window keeps only the layout's tabs, in its order, and never adds one.
+  const project = readFileSync(path.resolve(here, "../../libraries/apps/project-request/app.js"), "utf8");
+  assert.match(project, /const kept = named\.map\(\(appId\) => ordered\.find\(\(app\) => app\.appId === appId\)\)\.filter\(Boolean\);/);
+  assert.match(browser, /fm:job-view:tabs/);
 });
 
 test("only someone who manages company settings changes a job view, the organization's or one person's; nobody changes their own", async () => {

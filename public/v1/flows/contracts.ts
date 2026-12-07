@@ -148,9 +148,11 @@ const widgetRef = z.object({
    * (GP-395): one step of the workflow of the document the flow is about (`config.step`), the form in the conversation,
    * each change saved on the draft (a change order's or a completion certificate's). `feedback` (GP-517): the agentic
    * feedback setup's widgets (`config.section`: review_pages, the company's review pages it found; summary, Feedback as it
-   * stands), libraries/flows/agentic-feedback-widgets.js.
+   * stands), libraries/flows/agentic-feedback-widgets.js. `suppliers` (GP-575): the agentic supplier setup's widgets
+   * (`config.section`: picker, the suppliers to choose from and the ones saved; prices, a supplier's price list and price
+   * sheet; ordering, its order email, delivery fee and branches), libraries/flows/agentic-supplier-widgets.js.
    */
-  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback"]).default("host"),
+  source: z.enum(["host", "platform", "step", "setup_step", "guided_step", "automations", "project_picker", "report_order", "report_status", "invoice", "payments_setup", "document", "feedback", "suppliers"]).default("host"),
   /** `platform`: the catalog widget's id, version and configuration. */
   widget: z.string().trim().max(120).regex(/^[a-z0-9_.-]+$/i).optional(),
   /** `step`: the step's id. */
@@ -342,7 +344,7 @@ export type FlowDefinitionInput = Omit<FlowDefinition, "schema_version"> & { sch
 /** A flow in any stored schema version, read as schema 2 (decoders in `decode/`). What every save and every run parses. */
 export const flowDefinitionSchema = z.preprocess((value) => decodeFlow(value), flowSchemaV2) as unknown as z.ZodType<FlowDefinition, z.ZodTypeDef, unknown>;
 
-export const RUN_SOURCE_KINDS = ["new_menu", "project", "contact", "crm", "call", "call_list_entry", "automation", "setup_preview", "manual", "slot", "experience", "document", "agentic"] as const;
+export const RUN_SOURCE_KINDS = ["new_menu", "project", "contact", "crm", "call", "call_list_entry", "automation", "setup_preview", "manual", "slot", "experience", "document", "agentic", "visit"] as const;
 export const runSourceSchema = z.object({
   kind: z.enum(RUN_SOURCE_KINDS).default("manual"),
   project_id: z.string().trim().max(160).optional(),
@@ -354,5 +356,9 @@ export const runSourceSchema = z.object({
   item: z.string().trim().max(120).optional(),
   /** A test run (test mode): started from a draft button, every effect a dry run (runs.ts). */
   test: z.boolean().optional(),
-  experience_id: z.string().trim().max(160).optional()
+  experience_id: z.string().trim().max(160).optional(),
+  /** `visit`: a visit stage's button (workforce/crew_api.ts): the step completes only once this run is done. */
+  event_id: z.string().trim().max(160).optional(),
+  step_id: z.string().trim().max(180).optional(),
+  action_id: z.string().trim().max(180).optional()
 }).strict();

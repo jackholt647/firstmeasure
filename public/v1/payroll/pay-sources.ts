@@ -117,20 +117,50 @@ async function projectedLaborRows(orgId: string): Promise<JsonObject[]> {
   return rows;
 }
 
+/**
+ * Projects not done yet, each as it is expected to look once done (`projected: true`): every project that was sold and
+ * is neither completed nor canceled, `status` completed and `completed_at` the end of its last scheduled event (blank
+ * when nothing is scheduled), `expected_from` schedule_event or blank. A project not sold yet is not projected: whether
+ * it sells is not work assigned to anyone. `projectAsDone` is the one place that says what a finished project row looks
+ * like; change it with the facts' shape.
+ */
+const projectAsDone = (row: JsonObject, expected: string) => ({ ...row, status: "completed", completed_at: expected, canceled_at: "", expected_from: expected ? "schedule_event" : "", projected: true });
+export function projectedProjectRows(documents: Array<{ id: string; data?: unknown }>, facts: Map<string, JsonObject>): JsonObject[] {
+  const rows: JsonObject[] = [];
+  for (const document of documents) {
+    const fact = facts.get(document.id);
+    if (!fact || !text(fact.sold_at) || text(fact.completed_at) || text(fact.canceled_at) || ["lost", "canceled", "completed"].includes(text(fact.status))) continue;
+    const data = object(document.data), fields = object(data.custom_field_values || data.custom_fields);
+    const events = (Array.isArray(data.events) ? data.events : []).map(object);
+    const expected = events.map(scheduleEnd).filter(Boolean).sort().reverse()[0] || "";
+    rows.push(projectAsDone({
+      id: document.id, title: text(data.title || data.name || data.project_name || data.address), created_at: text(data.created_at), fields, assignee_keys: assigneeKeysOf(fields),
+      stage_key: text(fact.stage_key), sold_at: text(fact.sold_at),
+      contract_cents: Number(fact.contract_cents || 0), collected_cents: Number(fact.collected_cents || 0), outstanding_cents: Number(fact.outstanding_cents || 0),
+      expenses_cents: Number(fact.expenses_cents || 0), profit_cents: Number(fact.profit_cents || 0)
+    }, expected));
+  }
+  return rows;
+}
+
 /** The time clock is published beside these (time-clock-sources.ts); a rule reads it like any other collection. */
 export const PAY_SOURCE_EXPORTS = [...TIME_CLOCK_EXPORTS, "project_records", "labor_commitments", "work_roster"] as const;
 export function paySourceExports(): Record<typeof PAY_SOURCE_EXPORTS[number], DataExport> {
   return {
     ...timeClockExports(),
     project_records: {
-      description: "Every project, one row each: `title`, `status`, `created_at`, its stored custom field values under `fields`, and under `assignee_keys` the same paths for fields that hold an assignee, as lists of `type:id` keys (match with `contains`). With args `{ \"facts\": true }` each row also carries indexed `sold_at`, `completed_at`, `canceled_at`, `stage_key` and money in cents (`contract_cents`, `collected_cents`, `outstanding_cents`, `expenses_cents`, `profit_cents`); that reading is pending until project indexing has finished.",
+      description: "Every project, one row each: `title`, `status`, `created_at`, its stored custom field values under `fields`, and under `assignee_keys` the same paths for fields that hold an assignee, as lists of `type:id` keys (match with `contains`). With args `{ \"facts\": true }` each row also carries indexed `sold_at`, `completed_at`, `canceled_at`, `stage_key` and money in cents (`contract_cents`, `collected_cents`, `outstanding_cents`, `expenses_cents`, `profit_cents`); that reading is pending until project indexing has finished. With args `{ \"projected\": true }` the rows are instead the sold projects not done yet (neither completed nor canceled), each as it is expected to look once done, for projected pay: the facts as above, `status` completed, `completed_at` the end of its last scheduled event (blank when nothing is scheduled), `expected_from` (schedule_event or blank) and `projected: true`.",
       schema: rows, schemaVersion: "1", access,
       units: { contract_cents: "currency minor units", collected_cents: "currency minor units", outstanding_cents: "currency minor units", expenses_cents: "currency minor units", profit_cents: "currency minor units" },
-      argsSchema: { type: "object", properties: { facts: { type: "boolean" } }, additionalProperties: false },
+      argsSchema: { type: "object", properties: { facts: { type: "boolean" }, projected: { type: "boolean" } }, additionalProperties: false },
       read: async (ctx, ref) => {
-        const facts = ref.args?.facts === true ? await projectFacts(ctx.organizationId) : undefined;
+        // A projected reading always carries the facts: what is not done yet is decided by them.
+        const projected = ref.args?.projected === true;
+        const facts = ref.args?.facts === true || projected ? await projectFacts(ctx.organizationId) : undefined;
         if (facts === null) return { status: "pending", code: "project_facts_pending", message: "Project indexing has not finished, so sold dates and money are not available yet." };
-        const value = (await listDocuments(ctx.organizationId, "projects")).map((document) => {
+        const documents = await listDocuments(ctx.organizationId, "projects");
+        if (projected) return { value: projectedProjectRows(documents, facts!) };
+        const value = documents.map((document) => {
           const data = object(document.data), fields = object(data.custom_field_values || data.custom_fields), fact = facts?.get(document.id);
           return {
             id: document.id, title: text(data.title || data.name || data.project_name || data.address), status: text(fact?.status || data.status),

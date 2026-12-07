@@ -396,7 +396,7 @@
   }
 
   // ── Launch points (GP-324) ───────────────────────────────────────────────
-  const LAUNCH_VERSION = '20261129-gp324';
+  const LAUNCH_VERSION = '20261207-demo';
   let launchLoading = null;
   /** libraries/flows/launch.js, beside this file, once; null when it cannot load (the setup then plays as always). */
   function launchLibrary(){

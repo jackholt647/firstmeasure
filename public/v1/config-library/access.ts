@@ -37,7 +37,7 @@ export async function requireLibraryEditor(request: FastifyRequest, options: { c
     return { author: { kind: "agent", id: `key:${found.id} ${found.name}`.slice(0, 200) }, admin: false, key: { id: found.id, name: found.name } };
   }
   const ctx = await requirePlatformAuth(request, { csrf: !!options.csrf, ...(options.orgId ? { orgId: options.orgId } : {}) });
-  const access = await guidedDevAccess(ctx);
+  const access = await guidedDevAccess(ctx, { evenInDemo: true });
   if (!access.editor) throw forbidden("config_library_denied", "The config library is edited by platform administrators and the development tools audience, in development.");
   return { author: { kind: "person", id: text(ctx.identity?.email) || ctx.userId }, ctx, admin: access.admin };
 }

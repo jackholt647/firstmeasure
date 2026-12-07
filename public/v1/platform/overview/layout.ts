@@ -27,7 +27,8 @@ export const OVERVIEW_TILE_KINDS: Record<string, TileKind> = {
   checklists: { title: "Checklists", stages: ["work", "done"], description: "A ring of the project's checklist items done." },
   photos: { title: "Photos", stages: ["lead", "sold", "work", "done", "lost"], description: "The project's photos as a mosaic, newest largest; with none yet, a place to add them. Takes the room it is given and is the first to shrink on a short screen." },
   stat: { title: "Stat", stages: ["lead", "sold", "work", "done"], description: "One number from Stats for this project only. config: { label, metric (a Stats metric spec, as get_stats_schema describes; this project is added as a filter, so do not filter by project), visual: \"number\" | \"ring\", goal (for a ring: the value that fills it), format: \"number\" | \"currency\" | \"percent\" | \"duration\", unit (a short word after the number) }." },
-  widget: { title: "Widget", stages: ["lead", "sold", "work", "done", "lost"], description: "A platform widget that can show on a project (platform_widgets lists them, surface \"project\"), such as the 3D roof, measurements or a material list. config: { id, version, config (the widget's own configuration) }." }
+  widget: { title: "Widget", stages: ["lead", "sold", "work", "done", "lost"], description: "A platform widget that can show on a project (platform_widgets lists them, surface \"project\"), such as the 3D roof, measurements or a material list. config: { id, version, config (the widget's own configuration) }." },
+  buttons: { title: "Buttons", stages: ["lead", "sold", "work", "done", "lost"], description: "Where the Overview's buttons are drawn: the declared slot project.overview.actions (none until added). Its buttons are slot items, added and changed with the slot tools (an item's action starts a flow { type: \"flow\", flow_id }, runs a published action, or a handler such as flows.run_view), not in the layout. Takes no config." }
 };
 export const OVERVIEW_TILE_IDS = Object.keys(OVERVIEW_TILE_KINDS) as [string, ...string[]];
 
@@ -87,7 +88,9 @@ export const CREW_JOB_TILE_KINDS: Record<string, CrewTileKind> = {
   checklists: { title: "Checklists", stages: ALL_CREW_STAGES, description: "The job's checklists, one per slide swiped sideways (name, progress, Open for the full Checklists tab at that list), plain items ticked in place. It takes the screen's spare height and its items scroll inside it, so it suits the middle of a layout." },
   materials: { title: "Materials", stages: ALL_CREW_STAGES, description: "The job's material lists and their delivery status." },
   photos: { title: "Photos", stages: ALL_CREW_STAGES, description: "The job's newest photos and a button to add more." },
-  widget: { title: "Widget", stages: ALL_CREW_STAGES, description: "A platform widget that can show on a project (platform_widgets lists them, surface \"project\"), such as the 3D roof, measurements or a material list. config: { id, version, config (the widget's own configuration) }." }
+  widget: { title: "Widget", stages: ALL_CREW_STAGES, description: "A platform widget that can show on a project (platform_widgets lists them, surface \"project\"), such as the 3D roof, measurements or a material list. config: { id, version, config (the widget's own configuration) }." },
+  stages: { title: "Visit stages", stages: ALL_CREW_STAGES, description: "The visit's stages as a bar (the visit workflow's steps, e.g. Call ahead › Arrived › Safety › Work › Wrap-up, or for sales Arrived › Inspected › Presented › Done), the current stage with its buttons (advance, start a flow, run a published action; the first stage's is usually I've arrived), and a chip for each done stage whose flow ran (\"Safety check done\", which opens the run). The stages are the board's visit workflow (scope template metadata.visit_workflow) or the platform's (config library visit_workflow); progress is kept per visit. With this tile the action bar does not offer I've arrived or Complete." },
+  buttons: { title: "Buttons", stages: ALL_CREW_STAGES, description: "Where the job view's buttons are drawn: the declared slot crew_job.actions (none until added). Its buttons are slot items, added and changed with the slot tools (an item's action starts a flow { type: \"flow\", flow_id }, runs a published action, or a handler such as flows.run_view { flow_id }, which shows a finished flow), not in the layout. Takes no config." }
 };
 /** Kinds that were taken out: a stored layout that still names one draws the rest of its tiles (crew-job.ts drops these when reading). */
 export const RETIRED_CREW_JOB_TILES: readonly string[] = ["notes"];
@@ -105,10 +108,31 @@ export const crewJobTileSchema = z.object({
 }).strict();
 export const crewJobLayoutSchema = z.object({
   version: z.literal(1),
-  tiles: z.array(crewJobTileSchema).max(CREW_JOB_TILE_LIMIT)
+  tiles: z.array(crewJobTileSchema).max(CREW_JOB_TILE_LIMIT),
+  /** The job window's tabs, in order: it shows only these of the apps the person has (App experience), never another. */
+  tabs: z.array(z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/)).min(1).max(30).optional()
+}).strict();
+/**
+ * The fields a variant's `when` reads (the one condition contract, work/conditions.ts): who is looking (the slot rules,
+ * never a permission) and the visit. `visit.kind` is `sales` for a visit in a sales department or of a sales appointment
+ * type, else `production`; `visit.event_type` is the event's `event_type_default_id`.
+ */
+export const CREW_JOB_CONDITION_FIELDS = ["person.id", "person.role_ids", "person.group_ids", "person.department_ids", "person.branch_ids", "visit.kind", "visit.event_type", "visit.department_ids", "visit.board"] as const;
+export const CREW_JOB_VARIANT_LIMIT = 12;
+/** Several layouts at one key, the first whose `when` holds wins; one with no `when` is for anyone. */
+export const crewJobVariantsSchema = z.object({
+  version: z.literal(1),
+  variants: z.array(z.object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/),
+    when: z.record(z.unknown()).optional(),
+    layout: crewJobLayoutSchema
+  }).strict()).min(1).max(CREW_JOB_VARIANT_LIMIT)
 }).strict();
 export type CrewJobTile = z.infer<typeof crewJobTileSchema>;
 export type CrewJobLayout = z.infer<typeof crewJobLayoutSchema>;
+export type CrewJobVariants = z.infer<typeof crewJobVariantsSchema>;
+/** What is stored at a key: one layout, or variants. */
+export type CrewJobValue = CrewJobLayout | CrewJobVariants;
 /** A board's key: a scope template id, or `default` for any job. */
 export const CREW_JOB_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 

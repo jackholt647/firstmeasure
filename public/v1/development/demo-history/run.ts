@@ -109,6 +109,9 @@ async function buildDemoHistory(ctx: PlatformAuthContext, input: HistoryInput): 
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
   // The time clock last, over the jobs just written: six weeks of one hourly group's shifts, their reviews, pay and pay runs.
   if (!input.repair) await run.step('timesheets', () => run.timesheets(plans));
+  // Commission on the sales just written: each sold job's Estimator field, what the reps' rules say they earned, and
+  // the commission schedule's past pay runs paid (commissions.ts). Only where commission pay is offered.
+  if (!input.repair) await run.step('commissions', () => run.commissions(plans));
   // Where those shifts went, for Timesheets › Map (tracking.ts), where Location Tracking is on.
   if (!input.repair) await run.step('tracking', () => run.tracking(plans));
   // No project keeps a report link to an order that was never made (a copy that failed in an earlier run or version).
@@ -1032,6 +1035,13 @@ Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due $
     if (!(await isCapabilityEnabled(this.org, 'crew.time_clock').catch(() => false))) return null;
     const { writeDemoTimesheets } = await import('./timesheets.js');
     return writeDemoTimesheets({ ctx: this.ctx, now: this.now, zone: await this.timezone(), plans, company: this.company,
+      projectId: (key) => demoProjectId(this.org, key, this.legacyIds), step: (name, run) => this.step(name, run) });
+  }
+
+  /** Commission on the sold jobs, earned by the reps' own pay rules and paid in past pay runs (commissions.ts). */
+  async commissions(plans: ProjectPlan[]) {
+    const { writeDemoCommissions } = await import('./commissions.js');
+    return writeDemoCommissions({ ctx: this.ctx, now: this.now, plans, rep: (plan) => this.who(plan, 'rep'),
       projectId: (key) => demoProjectId(this.org, key, this.legacyIds), step: (name, run) => this.step(name, run) });
   }
 

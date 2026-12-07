@@ -1061,7 +1061,19 @@ would be divided, member by member;
   `type:id`), and a group's "How pay was divided" opens its Divided tab
   (`payrollWhyTab: divided`).
 - **Payroll** (`apps/payroll/app.js`), views by permission and app flag only
-  (its `ACTIONS` table):
+  (its `ACTIONS` table). The tab has five tabs (`TABS`): **Pay runs**,
+  **Timesheets**, **Reports**, **My pay** and **Settings**. Pay runs has three
+  sections: *Upcoming*, *By person* (the Earnings view) and *Past* (History).
+  Upcoming draws, above the runs and only when they hold something, *Waiting
+  for your approval* (Approvals: runs you were named on and have not decided)
+  and *Before you pay* (Review's cards that have items, and shifts still
+  waiting for approval with a link to Timesheets). Finalized work orders, the
+  way piece rate and subcontractor pay arrive, show there only when there are
+  some. Payments made outside a pay run are listed in full under Past. Someone
+  who only approves has Pay runs with their approvals and no sections. A
+  route naming `review`, `approvals`, `payees` or `history` opens Pay runs at
+  that section, and each view is still its own `payroll.<view>` widget for
+  dashboards and agents. The views:
   - Whether pay runs need approval is the organization's payroll setting
   (`payroll.settings.save`, `settings.approval_required` on `configuration`, on
   unless turned off). With it off a pay run goes draft, entered, paid; the

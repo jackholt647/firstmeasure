@@ -107,6 +107,20 @@
 .cjl-act.primary{background:var(--primary,#1769aa);border-color:var(--primary,#1769aa);color:var(--on-primary,#fff);font-size:16px}
 .cjl-act.primary i{color:var(--on-primary,#fff)}
 .cjl-act:disabled{opacity:.55}
+.cjl-stages-bar{display:flex;gap:4px;margin:0;padding:0;list-style:none}
+.cjl-stage{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:800;color:var(--fm-text-muted,#667085);text-align:center}
+.cjl-stage::before{content:"";height:6px;border-radius:999px;background:var(--fm-border,#e4e7ec)}
+.cjl-stage.done::before{background:var(--primary,#1769aa)}
+.cjl-stage.current{color:var(--fm-text,#101828)}.cjl-stage.current::before{background:color-mix(in srgb,var(--primary,#1769aa) 45%,var(--fm-border,#e4e7ec))}
+.cjl-stage span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cjl-stage-now{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.cjl-stage-now strong{font-size:15px}
+.cjl-stage-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.cjl-stage-done{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cjl-stage-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:999px;background:var(--fm-surface-muted,#f9fafb);color:var(--fm-text,#101828);font:inherit;font-size:12px;font-weight:750;padding:5px 10px;cursor:pointer}
+.cjl-stage-chip i{color:var(--primary-readable,var(--primary,#1769aa))}
+.cjl-buttons:empty{display:none}
+.cjl-buttons>app-slot{width:100%}
 .cjl-act b{font-variant-numeric:tabular-nums}
 .cjl-rows{display:grid;gap:4px}
 .cjl-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;padding:4px 0;border-top:1px solid var(--fm-border,#e4e7ec)}
@@ -296,7 +310,8 @@ button.cjl-todo-text{cursor:pointer}
       const where = address();
       const name = customerName();
       const current = stage();
-      const visitShown = !!visit?.configured && arr(layoutAnswer?.layout?.tiles).some((entry) => entry.tile === 'visit' && shows(entry));
+      // The visit tile, or the stages tile, has the arrival and completion as its own buttons.
+      const visitShown = !!visit?.configured && arr(layoutAnswer?.layout?.tiles).some((entry) => (entry.tile === 'visit' || entry.tile === 'stages') && shows(entry));
       const buttons = order.map((kind) => {
         if (kind === 'directions' && where) return `<a class="cjl-act" href="${esc(directionsUrl(where, visit?.project?.lat ?? project.lat, visit?.project?.lng ?? project.lng))}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right"></i>${H('cjl_directions', 'Directions')}</a>`;
         if (kind === 'call' && phone) return `<a class="cjl-act" href="tel:${esc(dial(phone))}" data-fm-customer-call="${esc(phone)}" data-project-id="${esc(pid)}" data-customer-name="${esc(name)}"><i class="fa-solid fa-phone"></i>${H('cjl_call', 'Call')}</a>`;
@@ -486,7 +501,62 @@ button.cjl-todo-text{cursor:pointer}
       return `<section class="cjl-card cjl-widget"><fm-platform-widget reference="${esc(JSON.stringify(reference))}" surface="project"></fm-platform-widget></section>`;
     }
 
-    const RENDER = { job_header: headerTile, actions: actionsTile, arrival: arrivalTile, todos: todosTile, pinned: pinnedTile, checklists: checklistsTile, materials: materialsTile, photos: photosTile, widget: widgetTile };
+    /**
+     * The visit's stages (the visit workflow's steps) as a bar, the current stage and its buttons, and a chip for each
+     * done stage whose flow ran ("Safety check done"), which opens that run in the completed-flow viewer. A button
+     * advances the visit, or first starts its flow (the step is done when the flow ends) or runs its published action
+     * (the server runs it as the person). Everything here is the workflow's data (kinds/visit_workflow.ts).
+     */
+    const stepActions = (step) => arr(step.actions).length ? arr(step.actions) : step.action ? [step.action] : [];
+    function stagesTile(){
+      if (!visit?.configured) return '';
+      const list = steps();
+      if (!list.length) return '';
+      const currentId = clean(visit?.state?.current_step_id);
+      const results = obj(visit?.state?.step_results);
+      const bar = list.map((step) => `<li class="cjl-stage ${step.completed ? 'done' : ''} ${clean(step.id) === currentId && !step.completed ? 'current' : ''}"${clean(step.id) === currentId ? ' aria-current="step"' : ''}><span>${esc(first(step.navigation_title, step.title))}</span></li>`).join('');
+      const current = list.find((step) => clean(step.id) === currentId && !step.completed);
+      let now = '';
+      if (current && stage() !== 'completed') {
+        const buttons = stepActions(current).map((action, index) => {
+          const actionId = first(action.id, index ? `action_${index}` : '');
+          const tone = action.tone === 'success' || (!action.tone && index === 0) ? 'primary' : '';
+          return `<button type="button" class="cjl-act ${tone}" data-cjl-stage="${esc(current.id)}" data-cjl-stage-action="${esc(actionId)}">${action.icon ? `<i class="fa-solid ${esc(action.icon)}"></i>` : ''}${esc(action.label)}</button>`;
+        });
+        if (!buttons.length && clean(current.target_tab)) buttons.push(`<button type="button" class="cjl-act primary" data-cjl-tab="${esc(current.target_tab)}">${H('cjl_stage_open', 'Open')}</button>`);
+        now = `<div class="cjl-stage-now"><strong>${esc(current.title)}</strong>${buttons.length ? `<div class="cjl-stage-buttons">${buttons.join('')}</div>` : ''}</div>`;
+      }
+      const flows = list.filter((step) => step.completed && clean(obj(results[step.id]).flow_run_id)).map((step) => {
+        const result = obj(results[step.id]);
+        const action = stepActions(step).find((entry) => clean(entry.id) === clean(result.action_id)) || stepActions(step)[0] || {};
+        return `<button type="button" class="cjl-stage-chip" data-cjl-flow-run="${esc(result.flow_run_id)}"><i class="fa-solid fa-circle-check"></i>${H('cjl_flow_done', '{name} done', { name: first(action.label, step.navigation_title, step.title) })}</button>`;
+      });
+      return `<section class="cjl-card cjl-stages" aria-label="${H('cjl_stages_label', 'Visit stages')}"><ol class="cjl-stages-bar">${bar}</ol>${now}${flows.length ? `<div class="cjl-stage-done">${flows.join('')}</div>` : ''}</section>`;
+    }
+
+    /** The job view's buttons: the declared slot crew_job.actions (slots.md), drawn by AppSlots; its items are the
+     *  organization's (slot_defaults plus its overlay), so edit mode and the assistant's slot tools change them. */
+    function buttonsTile(){
+      return window.AppSlots?.mount ? '<div class="cjl-buttons" data-cjl-slot="crew_job.actions"></div>' : '';
+    }
+    function mountSlot(host){
+      const slots = window.AppSlots;
+      if (!host || !slots?.mount) return;
+      const go = () => {
+        if (!host.isConnected || host.querySelector('app-slot') || !slots.has?.(host.dataset.cjlSlot)) return;
+        slots.mount(host, host.dataset.cjlSlot, { context: { project: { id: pid } } });
+      };
+      if (slots.has?.(host.dataset.cjlSlot)) go(); else slots.ready?.then?.(go);
+    }
+
+    /** The completed-flow viewer (the flow-viewer widget), by run; until it is on the page, the run cannot be opened here. */
+    function openFlowRun(runId){
+      const viewer = window.FirstMateFlowRunView;
+      if (viewer?.open) return viewer.open({ runId });
+      window.PortalToast?.info?.(T('cjl_flow_viewer_missing', 'This flow can be seen in the project\'s flows.'));
+    }
+
+    const RENDER = { job_header: headerTile, actions: actionsTile, arrival: arrivalTile, todos: todosTile, pinned: pinnedTile, checklists: checklistsTile, materials: materialsTile, photos: photosTile, widget: widgetTile, stages: stagesTile, buttons: buttonsTile };
     const NEEDS = { todos: 'todos', pinned: 'pinned', checklists: 'checklists', materials: 'materials', photos: 'photos' };
 
     // ---- data
@@ -529,6 +599,10 @@ button.cjl-todo-text{cursor:pointer}
     }
     async function loadLayout(){
       layoutAnswer = await api().jobLayout(oid, pid, eventId(context));
+      // The layout may name the job window's tabs (layout.tabs): the window keeps only those of the person's apps, in
+      // that order (project-request projectViewOrder). Told every time, so a layout without tabs puts them all back.
+      const tabs = arr(layoutAnswer?.layout?.tabs).map(String).filter(Boolean);
+      window.dispatchEvent(new CustomEvent('fm:job-view:tabs', { detail: { project_id: pid, tabs } }));
     }
 
     // ---- drawing
@@ -683,6 +757,44 @@ button.cjl-todo-text{cursor:pointer}
       });
     }
 
+    /** A stage's button: its flow first (the step is done once the run ends), else straight to the visit writer. */
+    async function pressStage(button){
+      const step = steps().find((entry) => clean(entry.id) === button.dataset.cjlStage);
+      if (!step) return;
+      const actions = stepActions(step);
+      const actionId = clean(button.dataset.cjlStageAction);
+      const action = actions.find((entry, index) => first(entry.id, index ? `action_${index}` : '') === actionId) || actions[0] || {};
+      const send = async (extra = {}) => {
+        button.disabled = true;
+        try {
+          const answer = await api().visitAction(oid, pid, step.id, { event_id: clean(visit?.event?.id), ...(clean(action.id) ? { action_id: clean(action.id) } : {}), ...extra });
+          visit = answer;
+          if (visit?.project) project = { ...project, ...obj(visit.project) };
+          if (clean(action.transition) === 'arrived') {
+            const clockedIn = clean(obj(answer?.clocked_in).clocked_in_at);
+            window.PortalToast?.success?.(clockedIn ? T('cjl_arrived_clocked_in', 'Arrived. Clocked in at {time}.', { time: timeText(clockedIn) }) : T('cjl_arrived_done', 'Arrival recorded.'));
+            window.dispatchEvent(new CustomEvent('fm:crew:time-clock', { detail: { source: 'arrived' } }));
+            await loadLayout().catch(() => null);
+          }
+          renderTiles();
+        } catch (error) {
+          button.disabled = false;
+          window.PortalToast?.error?.(error?.message || T('cjl_update_failed', 'Could not update the visit.'));
+        }
+      };
+      const todo = obj(action.do);
+      if (todo.type === 'flow') {
+        try {
+          await window.AppSlots?.performAction?.(todo, { context: { project: { id: pid } }, label: action.label,
+            source: { kind: 'visit', project_id: pid, event_id: clean(visit?.event?.id), step_id: clean(step.id), action_id: clean(action.id) },
+            onDone: (view) => { const runId = clean(view?.run?.id); if (runId && view?.run?.status === 'done') void send({ flow_run_id: runId }); } });
+        } catch (error) { window.PortalToast?.error?.(error?.message || T('cjl_update_failed', 'Could not update the visit.')); }
+        return;
+      }
+      if (todo.type === 'action' && clean(todo.confirm) && !(await (window.PlatformUI?.confirm?.(clean(todo.confirm)) ?? Promise.resolve(window.confirm(clean(todo.confirm)))))) return;
+      await send();
+    }
+
     function bindTile(tile, host){
       host.querySelectorAll('[data-cjl-tab]').forEach((button) => button.addEventListener('click', () => openTab(button.dataset.cjlTab)));
       host.querySelectorAll('[data-cjl-tray]').forEach((button) => button.addEventListener('click', () => window.dispatchEvent(new CustomEvent('fm:project-trays:select', { detail: { key: button.dataset.cjlTray } }))));
@@ -714,6 +826,9 @@ button.cjl-todo-text{cursor:pointer}
           window.PortalToast?.error?.(error?.message || T('cjl_update_failed', 'Could not update the visit.'));
         }
       }));
+      host.querySelectorAll('[data-cjl-stage]').forEach((button) => button.addEventListener('click', () => pressStage(button)));
+      host.querySelectorAll('[data-cjl-flow-run]').forEach((button) => button.addEventListener('click', () => openFlowRun(button.dataset.cjlFlowRun)));
+      host.querySelectorAll('[data-cjl-slot]').forEach(mountSlot);
       host.querySelectorAll('[data-cjl-todo]').forEach((button) => button.addEventListener('click', async () => {
         button.disabled = true;
         try {

@@ -181,11 +181,27 @@ function touchSizing(doc) {
   doc.head?.append(style);
 }
 
+/*
+ * An organization in demo mode (set from the Signup Suite; guided-experiences/dev.ts) is on someone else's screen:
+ * no pill. What is waiting still waits, and a refresh of their own picks it up. Asked once, the first time a pill
+ * would show; until the answer comes nothing is drawn, and a failed read counts as not in demo mode.
+ */
+let demoMode = null;
+function inDemoMode() {
+  if (demoMode === null) {
+    demoMode = fetch('/v1/platform/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null)).then((me) => me?.organization?.metadata?.demo_mode === true, () => false)
+      .then((on) => { demoMode = on; drawRefresh(); return on; });
+  }
+  return demoMode;
+}
+
 function drawRefresh() {
   try {
     const doc = window.top.document;
     let pill = doc.getElementById('fm-live-assets-refresh');
     if (!waiting.frames.size && !waiting.release) { pill?.remove(); return; }
+    if (inDemoMode() !== false) { pill?.remove(); return; }
     if (!pill) {
       pill = doc.createElement('div');
       pill.id = 'fm-live-assets-refresh';

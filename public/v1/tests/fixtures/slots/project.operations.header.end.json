@@ -3,7 +3,7 @@
   "items": [
     { "id": "new_category", "kind": "button", "group": "actions", "priority": 100,
       "label": { "key": "materials.slot_new_category", "fallback": "New category" }, "icon": "fa-plus",
-      "presentation": [ { "below": 4000, "show": "overflow" } ],
+      "presentation": [ { "below": 600, "show": "overflow" } ],
       "action": { "type": "handler", "id": "materials.new_category" } },
     { "id": "icon_toggles", "kind": "control", "group": "actions", "priority": 200,
       "label": { "key": "materials.slot_units_toggle", "fallback": "Units" },
@@ -27,7 +27,7 @@
       "action": { "type": "handler", "id": "materials.download" } },
     { "id": "schedule_job", "kind": "button", "group": "actions", "priority": 600,
       "label": { "key": "materials.slot_schedule_job", "fallback": "Schedule this job" }, "icon": "fa-calendar-days",
-      "presentation": [ { "below": 4000, "show": "overflow" } ],
+      "presentation": [ { "below": 600, "show": "overflow" } ],
       "action": { "type": "handler", "id": "materials.schedule_job" } },
     { "id": "edit_formulas", "kind": "button", "group": "actions", "priority": 650,
       "label": { "key": "materials.slot_edit_formulas", "fallback": "Edit formulas" }, "icon": "fa-calculator",
