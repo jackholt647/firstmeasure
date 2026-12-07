@@ -1347,7 +1347,6 @@
     const canCrm = canCompany && appFlag('apps', 'crm');
     const canContacts = canCompany && appFlag('platform', 'contacts') && appBelongsInSettings('portal.contacts');
     const canAutomations = canCompany && appFlag('apps', 'crm') && appFlag('crm', 'automations');
-    const canFeedback = canCompany && appFlag('apps', 'feedback');
     // Equipment keeps its settings in both discovery paths: the Equipment
     // app's Settings view and Company Settings. App placement only controls
     // the full app launcher, not this shared settings surface.
@@ -1403,7 +1402,6 @@
       { id:'calls', allowed:canCallWorkflows, icon:'fas fa-phone', title:(globalThis.PlatformLanguage?.text("settings","phone_call_lists","Call Lists") ?? "Call Lists"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_cb8b711a9efc4a","Configure call lists, assignments, follow-ups, and outcomes.") ?? "Configure call lists, assignments, follow-ups, and outcomes."), tabId:'csTabCalls', paneId:'csPaneCalls' },
       { id:'contacts', allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
       { id:'connections', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Connect external tools, publish data, and automate workflows.', tabId:'csTabConnections', paneId:'csPaneConnections' },
-      { id:'feedback', allowed:canFeedback, icon:'fas fa-star', term:'settings.feedback_tab', title:(globalThis.PlatformLanguage?.text("settings","m_d77e00c8c3f0b8","Feedback") ?? "Feedback"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_0b7fe3900fd0b1","Configure customer feedback and review responses.") ?? "Configure customer feedback and review responses."), tabId:'csTabFeedback', paneId:'csPaneFeedback' },
       { id:'equipment', allowed:canEquipment, icon:'fas fa-truck-pickup', term:'equipment.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_2813f320a63b94","Equipment") ?? "Equipment"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d081ea6e554702","Configure equipment types and operating defaults.") ?? "Configure equipment types and operating defaults."), tabId:'csTabEquipment', paneId:'csPaneEquipment' },
       { id:'live_chat', allowed:canLiveChat, icon:'fas fa-comments', term:'settings.live_chat_tab', title:(globalThis.PlatformLanguage?.text("settings","m_1405ecd3fe696b","Live Chat") ?? "Live Chat"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_24e86bac9b5986","Configure chat availability, behavior, and appearance.") ?? "Configure chat availability, behavior, and appearance."), tabId:'csTabLiveChat', paneId:'csPaneLiveChat' },
       { id:'comms', allowed:canComms, icon:'fas fa-tower-broadcast', term:'settings.comms_tab', title:(globalThis.PlatformLanguage?.text("settings","m_643fa01aa77d59","Communications") ?? "Communications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a57e07cfe360a2","Communication preferences and reusable message templates.") ?? "Communication preferences and reusable message templates."), tabId:'csTabComms', paneId:'csPaneComms' },
@@ -1508,7 +1506,18 @@
       }
       return window.Portal?.routeState?.set?.({ tab:'company_settings', ...patch }, { history:options.history || 'replace' });
     };
+    // Settings › Feedback only showed the Feedback app again and is gone (GP-587): its old links open the app.
+    const openFeedbackAppFor = (location = {}) => {
+      if (embeddedSettings || location.sub !== 'feedback') return false;
+      const navigation = window.Portal?.navigation;
+      if (!navigation?.replace || !window.Portal?.tabs?.list?.().some((tab) => tab.id === 'feedback')) return false;
+      const feedbackView = ['responses', 'delivery', 'workflow'].includes(location.settingsView) ? location.settingsView : null;
+      navigation.replace({ tab:'feedback', sub:null, settingsView:null, settingsEntity:null, feedbackView }, { source:'feedback-settings-moved' });
+      void navigation.applyCurrent?.({ source:'feedback-settings-moved', force:true });
+      return true;
+    };
     const initialRoute = readSettingsRoute();
+    if (initialRoute.sub === 'feedback') Promise.resolve().then(() => openFeedbackAppFor(initialRoute));
     if (initialRoute.sub === 'lead_import') initialRoute.sub = 'forms';
     if (initialRoute.sub === 'proposals') initialRoute.sub = 'documents';
     // Payments used to be a broad Settings category. Preserve old links while
@@ -3788,7 +3797,6 @@
     const paneCalls = $('#csPaneCalls', panel);
     const paneContacts = $('#csPaneContacts', panel);
     const paneAutomations = $('#csPaneAutomations', panel);
-    const paneFeedback = $('#csPaneFeedback', panel);
     const paneEquipment = $('#csPaneEquipment', panel);
     const paneLiveChat = $('#csPaneLiveChat', panel);
     const paneComms = $('#csPaneComms', panel);
@@ -3880,7 +3888,6 @@
     const tabCalls = $('#csTabCalls', panel);
     const tabContacts = $('#csTabContacts', panel);
     const tabAutomations = $('#csTabAutomations', panel);
-    const tabFeedback = $('#csTabFeedback', panel);
     const tabEquipment = $('#csTabEquipment', panel);
     const tabLiveChat = $('#csTabLiveChat', panel);
     const tabComms = $('#csTabComms', panel);
@@ -9920,7 +9927,6 @@
       if (which === 'calls' && canCallWorkflows) renderCallsSettings();
       if (which === 'contacts' && canContacts) renderContactsSettings();
       if (which === 'connections' && canCompany) renderConnectionsSettings();
-      if (which === 'feedback' && canFeedback) renderFeedbackSettings();
       if (which === 'equipment' && canEquipment) renderEquipmentSettings();
       if (which === 'live_chat' && canLiveChat) renderLiveChatSettings();
       if (which === 'comms' && canComms) renderCommsSettings();
@@ -10281,6 +10287,7 @@
       apply:(route) => {
         if (route.tab !== 'company_settings') return;
         const location = normalizeSettingsLocation(route);
+        if (openFeedbackAppFor(location)) return;
         const next = location.sub === 'payments' && tabAllowed('money') ? 'money' : (tabAllowed(location.sub) ? location.sub : defaultActiveTab);
         // Re-render even when the top-level settings tab did not change: its
         // nested route (view/entity/workflow step) may have moved via Back.
@@ -10552,28 +10559,6 @@
         orgId: currentOrgId(),
         branchId: currentBranchId(),
         showToast
-      });
-    }
-
-    function renderFeedbackSettings(){
-      if (!paneFeedback) return;
-      if (paneFeedback.dataset.feedbackMounted === '1') {
-        window.FirstMateFeedbackSettings?.setView?.(paneFeedback, readSettingsRoute().settingsView);
-        return;
-      }
-      if (!window.FirstMateFeedbackSettings?.mount) {
-        paneFeedback.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_ad36fd39310972","Feedback settings failed to load.") ?? "Feedback settings failed to load.")}</div>`;
-        return;
-      }
-      window.FirstMateFeedbackSettings.mount(paneFeedback, {
-        surface:'settings',
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast,
-        initialView:readSettingsRoute().settingsView,
-        onViewChange:(view) => {
-          if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'feedback', settingsView:view, settingsEntity:'' }, { history:'push', source:'feedback-settings-view', ownedKeys:['settingsView'] });
-        }
       });
     }
 
@@ -13336,7 +13321,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canContacts && activeTab === 'contacts') renderContactsSettings();
       if (canCompany && activeTab === 'connections') renderConnectionsSettings();
       if (canFeed && activeTab === 'feed') void renderFeedSettings();
-      if (canFeedback && activeTab === 'feedback') renderFeedbackSettings();
       if (canEquipment && activeTab === 'equipment') renderEquipmentSettings();
       if (canAssistant && activeTab === 'assistant') renderAssistantSettings();
       if (canComms && activeTab === 'comms') renderCommsSettings();

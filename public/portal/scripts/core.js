@@ -2675,7 +2675,10 @@
     // removed for an org with no settings surface, but every visible form is
     // permanently docked in the bottom launcher.
     if (appId === 'portal.company_settings') return configured === 'hidden' ? 'hidden' : 'settings';
-    const requested = cleanText(configured || app.placement || fallback).toLowerCase();
+    // A chosen Settings placement needs the app's Settings tab: without one (Feedback's was removed, GP-587) the app
+    // would be reachable nowhere, so it keeps its own placement.
+    const placed = cleanText(configured).toLowerCase() === 'settings' && !cleanText(app.settingsTabId) ? '' : configured;
+    const requested = cleanText(placed || app.placement || fallback).toLowerCase();
     // The advanced launcher revives `more` as an app-menu-only placement. With
     // the experiment off, preserve the legacy projection back to the sidebar,
     // unless the app declares another home without the apps menu (the

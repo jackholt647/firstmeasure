@@ -117,6 +117,19 @@ test('Feedback mounts the shared settings workspace and restores its own nested 
   assert.equal(byClass('fm-feedback-app').removed, true);
 });
 
+test('Feedback lives only in its app: Settings has no Feedback tab and its old links open the app (GP-587)', async () => {
+  const manifests = new Map();
+  const window = { FirstMateEmbeddableApps:{ registerManifest:(manifest) => manifests.set(manifest.id, manifest), registerApp(){} } };
+  const manifestSource = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
+  vm.runInNewContext(manifestSource, { window, document:{ currentScript:{ src:'https://firstmate.test/libraries/apps/firstmate-apps-manifest.js' } }, URL });
+  assert.equal(manifests.get('portal.feedback').settingsTabId, undefined);
+  assert.doesNotMatch(companySettingsSource, /\{ id:'feedback'|csPaneFeedback|FirstMateFeedbackSettings/);
+  assert.match(companySettingsSource, /location\.sub !== 'feedback'\) return false;[\s\S]*?navigation\.replace\(\{ tab:'feedback', sub:null, settingsView:null, settingsEntity:null, feedbackView \}/);
+  assert.match(companySettingsSource, /if \(openFeedbackAppFor\(location\)\) return;/);
+  const index = await readFile(path.join(publicRoot, 'libraries/apps/settings/search-index.js'), 'utf8');
+  assert.doesNotMatch(index, /"section": "feedback"/);
+});
+
 test('legacy Calls URLs restore the central call lists without a duplicate history entry', () => {
   const harness = navigationHarness('/portal/?tab=calls&communicationsView=inbox&callQueue=new_leads&callIndex=2&customerCall=call-1');
   const nav = harness.navigation;
