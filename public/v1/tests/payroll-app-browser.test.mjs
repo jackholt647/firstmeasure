@@ -433,7 +433,7 @@ test('payroll app: end times to decide are settled before a shift can be approve
     const s1 = data.timesheets.find((row) => row.id === 's1'), s2 = data.timesheets.find((row) => row.id === 's2');
     const claimed = new Date(new Date(s1.clocked_out_at).getTime() - 5 * 3600000).toISOString();
     s1.clock_out_review = { status:'open', reason:'claimed', recorded_out_at:s1.clocked_out_at, claimed_out_at:claimed, claimed_note:'Left the job, forgot', evidence:{ result:'no_data', reason:'tracking_off' } };
-    s1.overnight = true;
+    s1.overnight = true; s1.approval_status = 'clock_out_review'; s2.approval_status = 'clock_out_review';
     s2.clock_out_review = { status:'open', reason:'auto_closed', auto_closed:true, auto_clock_out_hours:16, recorded_out_at:s2.clocked_out_at, claimed_out_at:'' };`;
   try {
     for (const [width, height, suffix] of [[1440, 900, 'desktop'], [390, 844, 'phone']]) {
@@ -449,6 +449,8 @@ test('payroll app: end times to decide are settled before a shift can be approve
       assert.equal(await card.locator('[data-ts-stop-approve]').count(), 1, 'only a claimed time can be approved as is');
       assert.equal(await page.locator('[data-section="timesheets"] [data-ts-approve="s1"]').count(), 0, 'no Approve while the end is open');
       assert.equal(await page.locator('[data-section="timesheets"] [data-ts-stop="s1"]').count(), 1, 'Decide end time instead');
+      assert.match(await page.locator('[data-section="timesheets"] tr[data-shift="s1"] [data-ts-approval-reason]').innerText(), /Says they stopped at .+ \(forgot to clock out\)/, 'listed under Needs approval with its reason');
+      assert.match(await page.locator('[data-section="timesheets"] tr[data-shift="s2"] [data-ts-approval-reason]').innerText(), /Clocked out automatically/);
       await shoot(page, `timesheets-stop-times-${suffix}`, phone);
       await card.locator('[data-ts-stop-approve="s1"]').click();
       await page.waitForFunction(() => calls.some((call) => call.action === 'payroll.timesheet.clockOutDecide' && call.target.id === 's1' && call.input.decision === 'approve' && call.input.expected_revision === 2));

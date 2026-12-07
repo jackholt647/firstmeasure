@@ -1182,11 +1182,13 @@
      * place anything waiting for a manager is found.
      */
     const SETTLED_APPROVAL = new Set(['approved', 'rejected']);
+    // approval_status clock_out_review: the end time is being settled (stopTimesCard, docs/architecture/time-clock-edge-cases.md).
+    const stopReason = (shift) => { if (clean(shift.approval_status) !== 'clock_out_review') return ''; const review = obj(shift.clock_out_review); return review.claimed_out_at ? t('ts_reason_claimed', 'Says they stopped at {time} (forgot to clock out)', { time:timeLabel(review.claimed_out_at) }) : t('ts_reason_auto', 'Clocked out automatically; end time to decide'); };
     const approvalOf = (shift) => clean(shift.approval_status) || 'pending';
     // Plain states: pending, and `active`, which some writers store while the shift is still open.
     const awaitsOther = (shift) => !SETTLED_APPROVAL.has(approvalOf(shift)) && !['pending', 'active'].includes(approvalOf(shift));
     const statusOfShift = (shift) => awaitsOther(shift) ? 'pending' : clean(shift.status) === 'active' ? 'active' : approvalOf(shift);
-    const approvalReason = (shift) => awaitsOther(shift) ? clean(shift.approval_reason) || approvalOf(shift).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '';
+    const approvalReason = (shift) => awaitsOther(shift) ? clean(shift.approval_reason) || stopReason(shift) || approvalOf(shift).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '';
     function shiftsInScope(){
       const search = state.ts.search.toLowerCase();
       return arr(state.data.timesheets?.timesheets).filter((shift) => !search || `${clean(shift.user?.name)} ${clean(shift.project?.title)}`.toLowerCase().includes(search));

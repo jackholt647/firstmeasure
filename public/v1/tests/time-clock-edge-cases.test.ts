@@ -155,11 +155,13 @@ test("a forgotten clock-out without location waits for an approver, who can edit
   const { readCrewTimeShift } = await storage();
   let shift = await readCrewTimeShift(orgId, shiftId);
   assert.equal(shift.clocked_out_at, claim.recorded_out_at, "the clock's own time stands until someone confirms another");
+  assert.equal(shift.approval_status, "clock_out_review", "its own approval state while the end time is open (Needs approval with a reason)");
 
   const timesheets = await import("../payroll/timesheets.js");
   await assert.rejects(timesheets.approvePayrollTimesheet(orgId, shiftId, {}, ownerId), (error: any) => error.code === "timesheet_clock_out_review_open");
   const listed = await timesheets.listPayrollTimesheets(orgId, {});
   assert.equal(listed.summary.clock_out_reviews, 1);
+  assert.equal(listed.summary.pending, 0, "not counted as ready to approve");
 
   // Edit and approve: the approver sets 4:45 instead of the claimed 4:30.
   const edited = iso(Date.now() - 3.75 * H);

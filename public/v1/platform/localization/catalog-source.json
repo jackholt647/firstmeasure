@@ -7871,7 +7871,12 @@
     "ts_stop_open_tip": "Not clocked out on time. Decide when it ended before approving it.",
     "ts_stop_time": "End time",
     "ts_stop_times": "End times to decide",
-    "ts_stop_times_tip": "Shifts not clocked out on time. Each waits here until you settle when it ended; until then it cannot be approved or paid."
+    "ts_stop_times_tip": "Shifts not clocked out on time. Each waits here until you settle when it ended; until then it cannot be approved or paid.",
+    "ts_reason_auto": "Clocked out automatically; end time to decide",
+    "ts_reason_claimed": {
+      "message": "Says they stopped at {time} (forgot to clock out)",
+      "format": "icu"
+    }
   },
   "photos": {
     "m_fc54001a0cc000": "Receipts",

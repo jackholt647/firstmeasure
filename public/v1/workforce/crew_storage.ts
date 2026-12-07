@@ -100,7 +100,10 @@ function timesheetState(metadataValue: unknown, statusValue: unknown) {
   const metadata = asObject(metadataValue);
   const timesheet = asObject(metadata.timesheet);
   if (cleanText(statusValue) === "active") return "active";
-  return ["approved", "rejected", "pending"].includes(cleanText(timesheet.status)) ? cleanText(timesheet.status) : "pending";
+  const state = ["approved", "rejected", "pending"].includes(cleanText(timesheet.status)) ? cleanText(timesheet.status) : "pending";
+  // An end time not yet settled (docs/architecture/time-clock-edge-cases.md) is its own state: never approved or paid
+  // until it is decided. Derived from the review, never stored.
+  return state === "pending" && cleanText(asObject(metadata.clock_out_review).status) === "open" ? "clock_out_review" : state;
 }
 
 function timesheetShiftView(rowValue: unknown, events: JsonObject[] = []) {

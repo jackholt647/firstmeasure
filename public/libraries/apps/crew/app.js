@@ -391,7 +391,7 @@
     // offered when there is something to show, and always shows it (no empty fetch, no flicker).
     let from = addLocalDays(mondayKey(nowDate()), -21), earlier = '', earlierBusy = false;
     const person = clean(Portal.currentUser?.name || window.__APP?.userName || window.__APP?.user?.name);
-    const status = (shift) => clean(shift.status) === 'active' ? 'active' : clean(shift.approval_status) || 'pending';
+    const status = (shift) => clean(shift.status) === 'active' ? 'active' : ['approved', 'rejected'].includes(clean(shift.approval_status)) ? clean(shift.approval_status) : 'pending';
     const pill = (shift) => ({
       active:`<span class="crew-pill cts-pill active">${esc(ctsText('cts_on_clock', 'On the clock'))}</span>`,
       pending:`<span class="crew-pill cts-pill pending">${esc(ctsText('cts_needs_approval', 'Needs approval'))}</span>`,

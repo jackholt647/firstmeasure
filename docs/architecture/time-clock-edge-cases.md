@@ -89,7 +89,11 @@ claim, a note is required and the person is told). A manager's ordinary *Fix*
 of the shift also settles it, with their end time.
 
 **Nothing is approved on an unconfirmed end.** While a review is open the shift
-keeps the time the clock recorded, its Approve button reads *Decide end time*,
+keeps the time the clock recorded and its `approval_status` reads
+`clock_out_review` (derived from the review, never stored), so it is listed under
+Timesheets › Needs approval with its reason ("Says they stopped at 4:30 PM (forgot
+to clock out)", "Clocked out automatically; end time to decide"), is not counted
+as `pending` and is no pay rule's `approved`. Its Approve button reads *Decide end time*,
 bulk approval leaves it out and the server refuses it
 (`timesheet_clock_out_review_open`). A settled stop time moves the shift's end,
 trims its breaks to it (a break never ended runs to the new end), adds a
