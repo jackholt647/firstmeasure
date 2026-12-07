@@ -496,10 +496,16 @@ function blankFlow(kind, name) {
   return { name, description: '', icon: kind === 'call' ? 'fa-phone-volume' : 'fa-diagram-project', color: '#2563eb', kind, audience: 'staff', start: 'step_1',
     steps: [{ id: 'step_1', title: T('em_first_step', 'First step'), blocks: [{ id: 'say_1', kind: 'say', label: '', text: '' }], next: null }], outcomes: [], entry: {}, metadata: { created_from: 'edit_mode' } };
 }
+// The flow editors wait until one opens (docs/architecture/lazy-apps.md): load both; one that cannot load is left out.
+function flowEditors() {
+  const need = (name) => Promise.resolve(window[name] || window.FirstMateEmbeddableApps?.need?.(name)).catch(() => null);
+  return Promise.all([need('FirstMateFlowEditor'), need('FirstMateFlowScriptEditor')]).then(([map, script]) => ({ map, script }));
+}
 async function createFlowForItem(entry, id, name, starter) {
   const kind = starter === 'call' ? 'call' : 'workflow';
+  const editors = await flowEditors();
   // The flow editor's own blank flow when it is on the page (it follows the current schema), else ours.
-  const blank = window.FirstMateFlowEditor?.blankFlow?.(kind);
+  const blank = editors.map?.blankFlow?.(kind);
   let definition = blank ? { ...blank, name, metadata: { ...(blank.metadata || {}), created_from: 'edit_mode' } } : blankFlow(kind, name);
   if (starter && starter.startsWith('template:')) {
     const template = (S.templates || []).find((t) => t.id === starter.slice(9));
@@ -516,7 +522,7 @@ async function createFlowForItem(entry, id, name, starter) {
     [target, itemPath(target, id, 'icon'), flow.icon || definition.icon]
   ]);
   if (starter === 'describe') window.FirstMateAssistant?.ask?.(F('em_describe_prompt', 'Draft the flow {id}: {text}', { id: flowId, text: S.describeText || name }), { conversation: `flow:${flowId}` });
-  const editor = window.FirstMateFlowScriptEditor?.open || window.FirstMateFlowEditor?.open;
+  const editor = editors.script?.open || editors.map?.open;
   if (editor) { try { editor(flowId, { onClose: () => select(target, id) }); } catch (error) { console.warn('[edit-mode]', error); } }
   return flowId;
 }
@@ -1041,12 +1047,13 @@ function onBarKey(event) {
   select.selectedIndex = next;
   select.dispatchEvent(new Event('change', { bubbles: true }));
 }
-function openFlowEditor(d) {
+async function openFlowEditor(d) {
   // FirstMateFlowEditor.edit picks the editor that can show this flow and redraws the flow on the page when it is saved.
-  const editor = window.FirstMateFlowEditor?.edit || window.FirstMateFlowScriptEditor?.open || window.FirstMateFlowEditor?.open;
+  const { map, script } = await flowEditors();
+  const editor = map?.edit || script?.open || map?.open;
   if (!editor) { notice(T('em_no_flow_editor', 'The flow editor is not on this page.'), 'warn'); return; }
   if (!d.flow_id || d.flow_id === 'preview') { notice(T('em_flow_unsaved', 'This flow is a preview and has not been saved yet.'), 'warn'); return; }
-  const onSave = () => { if (!window.FirstMateFlowEditor?.edit) window.FirstMateFlows?.reloadFlow?.(d.flow_id); };
+  const onSave = () => { if (!map?.edit) window.FirstMateFlows?.reloadFlow?.(d.flow_id); };
   try { Promise.resolve(editor(d.flow_id, { readOnly: d.editable?.flow === false, onSave })).catch((error) => notice(error.message, 'error')); } catch (error) { notice(error.message, 'error'); }
 }
 

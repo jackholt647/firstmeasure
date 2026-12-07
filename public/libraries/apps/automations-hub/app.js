@@ -901,7 +901,13 @@
     }
 
     // ── A flow, whole: the flow editor when it is here, otherwise every step and where each answer goes ─────────────
+    // The flow editor waits until one opens (docs/architecture/lazy-apps.md): load it first; failing that, the outline.
     function openFlow(flowId){
+      const apps = window.FirstMateEmbeddableApps;
+      if (window.FirstMateFlowEditor?.open || typeof apps?.need !== 'function') return openFlowHere(flowId);
+      return Promise.resolve(apps.need('FirstMateFlowEditor')).catch(() => null).then(() => openFlowHere(flowId));
+    }
+    function openFlowHere(flowId){
       const v = view();
       const flow = v.flows.find((item) => item.id === flowId);
       if (!flow) return;
