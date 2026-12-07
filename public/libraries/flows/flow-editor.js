@@ -1014,7 +1014,8 @@
     let definition = null;
     try { definition = (await api(`/flows/${encodeURIComponent(flowId)}${options.readOnly ? '' : '?latest=1'}`)).flow?.definition || null; } catch { definition = null; }
     const onSave = (saved) => { options.onSave?.(saved); root.FirstMateFlows?.reloadFlow?.(flowId); };
-    const script = root.FirstMateFlowScriptEditor;
+    // The script editor waits until an editor opens (docs/architecture/lazy-apps.md); if it cannot load, the map.
+    const script = root.FirstMateFlowScriptEditor || await Promise.resolve(root.FirstMateEmbeddableApps?.need?.('FirstMateFlowScriptEditor')).catch(() => null);
     if (script?.open && definition && scriptFits(definition)) return Object.assign(script.open(flowId, { ...options, onSave }), { which: 'script' });
     return Object.assign(open(flowId, { ...options, onSave }), { which: 'map' });
   }

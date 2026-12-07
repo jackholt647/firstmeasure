@@ -3771,7 +3771,10 @@
       tag.onload = resolve; tag.onerror = () => { tag.remove(); reject(new Error(largeText('large_load_failed', 'The preview could not be loaded.'))); };
       document.head.append(tag);
     });
-    return load('flow-player.js?v=20261207-large', () => !!view.FirstMateFlows)
+    // On the portal page the editor waits until one opens (docs/architecture/lazy-apps.md): the loader brings it first.
+    const apps = view.FirstMateEmbeddableApps;
+    const needed = typeof apps?.need === 'function' ? Promise.resolve(apps.need('FirstMateFlowEditor')).catch(() => null) : Promise.resolve();
+    return needed.then(() => load('flow-player.js?v=20261207-large', () => !!view.FirstMateFlows))
       .then(() => load('flow-editor.js?v=20261207-large', () => !!view.FirstMateFlowEditor))
       .then(() => view.FirstMateFlowEditor);
   }

@@ -981,7 +981,8 @@
         if (state?.dirty && !root.confirm(L('discard_map', 'Open the map view without saving your changes?'))) return;
         close();
         if (typeof options.onSwitchToMap === 'function') options.onSwitchToMap(definition, state);
-        else root.FirstMateFlowEditor?.open?.(state?.flowId || flowId, { onSave: options.onSave });
+        // The map editor may not be on the page yet (docs/architecture/lazy-apps.md).
+        else Promise.resolve(root.FirstMateFlowEditor || root.FirstMateEmbeddableApps?.need?.('FirstMateFlowEditor')).then((map) => map?.open?.(state?.flowId || flowId, { onSave: options.onSave }));
       } });
     return { close, editor };
   }

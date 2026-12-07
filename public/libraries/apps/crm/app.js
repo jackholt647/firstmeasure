@@ -1548,7 +1548,11 @@
       if (!flowLibraryPending) {
         const base = SCRIPT_SRC ? SCRIPT_SRC.replace(/apps\/crm\/app\.js(\?.*)?$/, '') : '../libraries/';
         const load = (src) => new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = src; tag.onload = resolve; tag.onerror = () => reject(new Error(L('flows_editor_missing', 'The flow editor could not be loaded.'))); document.head.appendChild(tag); });
-        flowLibraryPending = (window.FirstMateFlows ? Promise.resolve() : load(`${base}flows/flow-player.js`)).then(() => window.FirstMateFlowEditor ? null : load(`${base}flows/flow-editor.js`)).then(() => window.FirstMateFlowScriptEditor ? null : load(`${base}flows/flow-script-editor.js`)).then(() => window.FirstMateFlowEditor)
+        // On the portal page both editors wait until one opens (docs/architecture/lazy-apps.md): the loader brings them;
+        // elsewhere, or if that fails, they are loaded from beside this file.
+        const apps = window.FirstMateEmbeddableApps;
+        const needed = typeof apps?.need === 'function' ? Promise.all([apps.need('FirstMateFlowEditor'), apps.need('FirstMateFlowScriptEditor')]).catch(() => null) : Promise.resolve();
+        flowLibraryPending = needed.then(() => (window.FirstMateFlows ? null : load(`${base}flows/flow-player.js`))).then(() => window.FirstMateFlowEditor ? null : load(`${base}flows/flow-editor.js`)).then(() => window.FirstMateFlowScriptEditor ? null : load(`${base}flows/flow-script-editor.js`)).then(() => window.FirstMateFlowEditor)
           .catch((error) => { flowLibraryPending = null; throw error; });
       }
       return flowLibraryPending;

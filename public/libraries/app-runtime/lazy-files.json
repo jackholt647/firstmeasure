@@ -4,6 +4,8 @@
   "libraries/stats-api/stats-api.js",
   "libraries/doc-agent/doc-agent.js",
   "libraries/training-api/training-api.js",
+  "libraries/flows/flow-editor.js",
+  "libraries/flows/flow-script-editor.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/visual-editor/firstmate-visual-editor.js",
   "libraries/doc-present/firstmate-presentation-editor.js",
@@ -22,6 +24,15 @@
  "routed": {
   "libraries/apps/payroll/journey-map-timesheets.js": [
    "FirstMateJourneyMap"
+  ],
+  "libraries/apps/comms/phone-modal.js": [
+   "FirstMateFlowScriptEditor"
+  ],
+  "libraries/apps/comms/workspace.js": [
+   "FirstMateFlowEditor"
+  ],
+  "libraries/platform-assistant/platform-assistant.js": [
+   "FirstMateFlowEditor"
   ]
  },
  "start": {
@@ -82,6 +93,13 @@
   "libraries/web-widgets/firstmate-web-widgets.js": "Registers document widget kinds when it loads; any document drawn on the page may use them."
  },
  "needs": {
+  "libraries/apps/automations-hub/app.js": [
+   "libraries/flows/flow-editor.js"
+  ],
+  "libraries/apps/crm/app.js": [
+   "libraries/flows/flow-editor.js",
+   "libraries/flows/flow-script-editor.js"
+  ],
   "libraries/apps/documents/presentation-editor.js": [
    "libraries/doc-present/firstmate-presentation-editor.js"
   ],
@@ -118,11 +136,19 @@
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
+  "libraries/flows/flow-editor.js": [
+   "libraries/flows/flow-script-editor.js"
+  ],
+  "libraries/flows/flow-script-editor.js": [
+   "libraries/flows/flow-editor.js"
+  ],
   "libraries/visual-editor/firstmate-visual-editor.js": [
    "libraries/doc-editor/firstmate-doc-editor.js"
   ]
  },
  "provides": {
+  "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
+  "FirstMateFlowScriptEditor": "libraries/flows/flow-script-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js"
  },
  "files": [
@@ -270,6 +296,8 @@
   "libraries/equipment-api/equipment-api.js",
   "libraries/field-visit/field-visit.js",
   "libraries/financials-api/financials-api.js",
+  "libraries/flows/flow-editor.js",
+  "libraries/flows/flow-script-editor.js",
   "libraries/insights/firstmate-insights.js",
   "libraries/markup/firstmate-markup.js",
   "libraries/materials-api/materials-api.js",

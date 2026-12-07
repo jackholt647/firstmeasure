@@ -460,7 +460,9 @@
     /** Opens a script in the flow editor when it is on the page, else plays its published version in preview. */
     async function openScript(id){
       if(!id)return;
-      if(window.FirstMateFlowEditor?.open){window.FirstMateFlowEditor.open(id,{orgId:ui.org(),readOnly:!state.canEditScripts});return;}
+      // The flow editor waits until one opens (docs/architecture/lazy-apps.md); if it cannot load, the preview below.
+      const editor=window.FirstMateFlowEditor||await Promise.resolve(window.FirstMateEmbeddableApps?.need('FirstMateFlowEditor')).catch(()=>null);
+      if(editor?.open){editor.open(id,{orgId:ui.org(),readOnly:!state.canEditScripts});return;}
       const result=await window.FirstMateFlows.api(`/flows/${encodeURIComponent(id)}${state.canEditScripts?'?latest=1':''}`);
       const el=dialog(result.flow.name,'<div data-flow-preview></div>',async()=>{},{submit:'Close'});
       window.FirstMateFlows.preview(el.querySelector('[data-flow-preview]'),result.flow.definition);

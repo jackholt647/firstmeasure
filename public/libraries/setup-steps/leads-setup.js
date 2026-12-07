@@ -229,7 +229,10 @@ export function mount(el, ctx){
     const load = (file, global) => window[global] ? Promise.resolve() : (window.__fmFlowLoads ||= {})[file] ||= new Promise((resolve, reject) => {
       const tag = document.createElement('script'); tag.src = `${base}${file}${version}`; tag.onload = resolve; tag.onerror = () => reject(new Error(`${file} did not load`)); document.head.appendChild(tag);
     });
-    return load('flow-player.js', 'FirstMateFlows').then(() => Promise.all([load('flow-editor.js', 'FirstMateFlowEditor'), load('flow-script-editor.js', 'FirstMateFlowScriptEditor')]));
+    // On the portal page the editors wait until one opens (docs/architecture/lazy-apps.md): the loader brings them first.
+    const apps = window.FirstMateEmbeddableApps;
+    const needed = typeof apps?.need === 'function' ? Promise.all([apps.need('FirstMateFlowEditor'), apps.need('FirstMateFlowScriptEditor')]).catch(() => null) : Promise.resolve();
+    return needed.then(() => load('flow-player.js', 'FirstMateFlows')).then(() => Promise.all([load('flow-editor.js', 'FirstMateFlowEditor'), load('flow-script-editor.js', 'FirstMateFlowScriptEditor')]));
   }
   /**
    * No script: the questions are already saved for them, so this is only a look at them, page by page. Nothing to

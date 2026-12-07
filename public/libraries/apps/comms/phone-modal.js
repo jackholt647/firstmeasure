@@ -101,7 +101,7 @@
     api('/flows').then(result=>{if(ticket!==state.ticket||state.tab!=='script')return;const list=(result?.flows||[]).filter(flow=>flow.kind==='call'&&!flow.archived&&flow.published_version);
       const host=right.querySelector('[data-script-list]');if(!host||!list.length)return;
       host.innerHTML=list.map(flow=>`<button type="button" class="fmpm-script-row" data-script-open="${esc(flow.id)}"><i class="fas fa-scroll"></i><span>${esc(flow.name)}</span></button>`).join('');
-      host.onclick=event=>{const row=event.target.closest('[data-script-open]');if(row)window.FirstMateFlowScriptEditor?.open?.(row.dataset.scriptOpen,{readOnly:true,onSwitchToMap:false});};
+      host.onclick=event=>{const row=event.target.closest('[data-script-open]');if(row)Promise.resolve(window.FirstMateFlowScriptEditor||window.FirstMateEmbeddableApps?.need('FirstMateFlowScriptEditor')).then(editor=>editor?.open?.(row.dataset.scriptOpen,{readOnly:true,onSwitchToMap:false})).catch(error=>showNotice(error?.message||'Could not load. Please try again.',true));};
     }).catch(()=>{});
   }
   function senderChoices(){const status=phone()?.status||{},sms=status.sms_numbers||[],defaultNumber=status.default_number,lines=(status.numbers||[]).filter(line=>line.status==='active'&&(line.branch_id||'default')===(status.branch_id||'default')&&(!line.assigned_user_id||line.assigned_user_id===ui.user())&&sms.some(item=>item.phone_number===line.phone_number));state.sender=lines.some(line=>line.phone_number===state.sender)?state.sender:lines.some(line=>line.phone_number===defaultNumber)?defaultNumber:lines[0]?.phone_number||'';return lines;}
