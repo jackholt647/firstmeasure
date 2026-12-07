@@ -537,7 +537,9 @@ export async function pollAccount(org: string, key: string) {
         const created = safeDate(text(object(row.localServicesLead).creationDateTime));
         if (!mapped.leadId) continue;
         const identity = { source_id: `google-lsa:${key}`, external_id: mapped.leadId, connection_id: key, branch_id: text(acct.branchId) || "default" };
-        if (mapped.skip) { await recordLeadRejection(org, identity, mapped.reason); counts.skipped++; }
+        // The cursor is inclusive, so the newest lead is read again on the next poll: a lead already passed over is not
+        // counted (or recorded) twice (GP-585).
+        if (mapped.skip) { if (!(await leadDeliveryRecord(org, identity.source_id, mapped.leadId))) { await recordLeadRejection(org, identity, mapped.reason); counts.skipped++; } }
         else {
           try { const result = await importLead(org, mapped.lead); if (!result.duplicate) counts.leads++; }
           catch (error) {

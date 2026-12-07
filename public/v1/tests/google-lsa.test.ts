@@ -105,6 +105,8 @@ test("a sample LSA account imports each lead once, with source, conversations an
   const second = await client.request("POST", `${base(orgId)}/${account.id}/poll`, {});
   assert.equal(second.account.counts.leads, 3);
   assert.equal(second.account.counts.recordings, 2);
+  assert.equal(second.account.counts.skipped, 1, "the wiped-out lead read again at the cursor is not skipped twice");
+  assert.equal((await leadDeliveries(orgId, { connectionId: account.id })).items.find((d: any) => d.state === "rejected")?.attempts, 1);
   assert.equal((await leadDeliveries(orgId, { connectionId: account.id })).items.filter((d: any) => d.state === "imported").length, 3);
 
   const storage = await import("../platform/storage.js");
