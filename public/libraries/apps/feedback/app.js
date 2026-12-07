@@ -41,6 +41,9 @@
         if (!navigation?.applying) navigation?.push?.({ tab:'feedback', feedbackView:next }, { source:'feedback-view', ownedKeys:['feedbackView'] });
       }
     });
+    // The assistant knows it is in Feedback (GP-313): the open sub-tab picks its suggested questions
+    // (guided_tab_faqs portal.feedback.<sub-tab>), and the settings it sees are the page's.
+    const unregisterContext = window.Portal?.assistantContext?.set?.('portal.feedback', () => feedback.context?.(host) || { subtab:view(navigation?.read?.()) });
     const unregisterRoute = navigation?.registerHandler?.(`feedback-view:${context.instanceId || 'main'}`, {
       priority:400,
       apply: (route) => {
@@ -50,6 +53,7 @@
     return {
       destroy(){
         unregisterRoute?.();
+        unregisterContext?.();
         feedback.destroy?.(host);
         shell.remove();
       }

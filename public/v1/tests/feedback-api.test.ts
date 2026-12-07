@@ -120,7 +120,7 @@ async function createProject(orgId: string, projectId: string, name: string) {
 
 test("feedback system: settings, request send, public rating, review routing", async () => {
   const owner = createSessionClient();
-  const { orgId } = await registerOwner(owner);
+  const { orgId, userId } = await registerOwner(owner);
   const settingsUrl = `/v1/feedback/organizations/${orgId}/branches/default/settings`;
 
   // Defaults come back normalized before anything is saved.
@@ -227,6 +227,30 @@ test("feedback system: settings, request send, public rating, review routing", a
   assert.equal(summary.totals.rated, 2);
   assert.equal(summary.totals.average_rating, 3.5);
   assert.equal(summary.totals.review_clicks, 1);
+
+  // The assistant's results (the Feedback app's Responses questions): who did each job, each assignee's average,
+  // and the low ratings to follow up on.
+  const { upsertDocument } = await import("../platform/storage.js");
+  const work = (name: string, id: string) => [{ id: `evt_${id}`, title: "Install", resource_refs: [{ kind: "resource_group", id, name, role: "crew" }, { kind: "equipment_type", id: "lift", name: "Boom lift", role: "equipment" }] }];
+  for (const [projectId, name, id] of [["proj_feedback_happy", "North team", "rg_north"], ["proj_feedback_low", "South team", "rg_south"]] as const) {
+    const current = await readDocument(orgId, "projects", projectId);
+    await upsertDocument(orgId, "projects", { id: projectId, data: { ...(current!.data as any), events: work(name, id) } });
+  }
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(orgId, { "apps.feedback": true });
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const ctx = await backgroundAuthContext(orgId, userId);
+  const { feedbackTools } = await import("../feedback/assistant.js");
+  const results = feedbackTools.find((entry) => entry.name === "feedback_results")!;
+  const run: any = { agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "main", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] };
+  const all: any = await results.execute(run, {});
+  assert.deepEqual(all.by_assignee, [{ assignee: "North team", rated_jobs: 1, average_rating: 5 }, { assignee: "South team", rated_jobs: 1, average_rating: 2 }]);
+  assert.deepEqual(all.requests.map((entry: any) => [entry.project_id, entry.assignees]).sort(), [["proj_feedback_happy", ["North team"]], ["proj_feedback_low", ["South team"]]]);
+  assert.ok(all.requests.every((entry: any) => entry.customer && entry.rated_at), "each rated request names its customer and when they rated");
+  const low: any = await results.execute(run, { max_rating: 3 });
+  assert.deepEqual(low.requests.map((entry: any) => [entry.project_id, entry.rating]), [["proj_feedback_low", 2]]);
+  const later: any = await results.execute(run, { since: "2999-01-01" });
+  assert.equal(later.sent, 0);
 });
 
 test("feedback system: 'always' mode invites every rating, 'never' invites none", async () => {
