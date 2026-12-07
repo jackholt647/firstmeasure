@@ -744,7 +744,7 @@
     .v-footer-chip.pending i{animation:fa-spin 1.3s linear infinite}
     .v-footer-btn{appearance:none; border:none; display:inline-flex; align-items:center; gap:8px; padding:10px 13px; border-radius:999px; background:#fff; color:#1b2430; font-size:12px; font-weight:1000; cursor:pointer; transition:.16s ease}
     .v-footer-btn:hover{transform:translateY(-1px)}
-    .v-footer-btn.primary{background:var(--primary,#d93025); color:#fff}
+    .v-footer-btn.primary{background:var(--primary,#d93025); color:var(--on-primary,#fff)}
     .v-footer-btn.secondary{background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.14)}
     .v-footer-btn.secondary[disabled]{opacity:.6; cursor:default}
     .v-footer-pop{position:absolute; left:16px; bottom:70px; display:none; flex-direction:column; gap:8px; padding:12px; border-radius:16px; background:#fff; box-shadow:0 18px 42px rgba(0,0,0,0.26); width:280px; z-index:24}
