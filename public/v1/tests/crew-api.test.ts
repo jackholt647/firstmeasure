@@ -846,9 +846,17 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
     await upsertDocument(orgId, "projects", { id:"crew_late", data:lateProject, metadata:lateStored.metadata }, { replace:true });
     const salesVisit = await supervisor.client.request("GET", `${crewBase}/projects/crew_late/visit?event_id=event_late`);
     assert.equal(salesVisit.workflow.id, "default_sales_visit");
-    // The platform's sales visit (config library visit_workflow/sales, docs/architecture/sales-app.md); Close shows only with a payment due.
-    assert.deepEqual(salesVisit.workflow.steps.map((step: Json) => step.navigation_title), ["En route", "Arrived", "Inspect", "Proposal", "Present", "Wrap up"]);
+    // The platform's sales visit (config library visit_workflow/sales, docs/architecture/sales-app.md): the stages do the work.
+    assert.deepEqual(salesVisit.workflow.steps.map((step: Json) => step.navigation_title), ["En route", "Arrived", "Inspect", "Proposal", "Present", "Close", "Wrap up"]);
     assert.deepEqual(salesVisit.workflow.steps.at(-1).actions[0].do, { type: "flow", flow_id: "sales_disposition" });
+    const present = salesVisit.workflow.steps.find((step: Json) => step.id === "present");
+    assert.deepEqual(present.actions.map((action: Json) => action.id), ["present", "email", "portal", "presented"]);
+    assert.equal(present.actions[0].target_tab, "crew_signatures");
+    assert.deepEqual(present.actions[1].effect, { kind: "send_workflow_to_portal", include_pdf: true });
+    // A button that opens a tab never changes the visit.
+    const tabOnly = await supervisor.client.raw("POST", `${crewBase}/projects/crew_late/visit/steps/present/actions`, { event_id:"event_late", action_id:"present" });
+    assert.equal(tabOnly.statusCode, 400);
+    assert.equal(tabOnly.data.error, "visit_action_opens_tab");
     // On my way is optional: Skip completes it without changing where the visit stands.
     const before = salesVisit.state.status;
     const skippedVisit = await supervisor.client.request("POST", `${crewBase}/projects/crew_late/visit/steps/en_route/actions`, { event_id:"event_late", action_id:"skip" });

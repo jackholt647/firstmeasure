@@ -1,10 +1,10 @@
 {
   "kind": "visit_workflow",
   "id": "sales",
-  "revision": 2,
-  "sha256": "616de43f86f0432e2d6ba2716ad75122992a4f6b2145a38bf02b74e863e1f372",
+  "revision": 3,
+  "sha256": "a11dd4ff013b890da056d91f13cdca9b373b3e9f580c38fa16a47003bf36d163",
   "title": "Sales Visit",
-  "updated_at": "2026-12-07T19:42:04.771Z",
+  "updated_at": "2026-12-07T20:49:45.795Z",
   "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
   "data": {
     "enabled": true,
@@ -72,25 +72,96 @@
         "title": "Build the proposal",
         "navigation_title": "Proposal",
         "kind": "workflow",
-        "description": "Build the proposal for this customer.",
-        "target_tab": "crew_signatures"
+        "description": "Build the proposal in the Work tab (Add Work starts it from your price book), then mark it ready.",
+        "actions": [
+          {
+            "id": "build",
+            "label": "Build the proposal",
+            "target_tab": "crew_signatures",
+            "icon": "fa-file-pen"
+          },
+          {
+            "id": "ready",
+            "label": "Proposal ready",
+            "transition": "proposal_ready",
+            "tone": "success"
+          }
+        ]
       },
       {
         "id": "present",
         "title": "Present",
         "navigation_title": "Present",
         "kind": "workflow",
-        "description": "Present on this device, email it, or send it to the customer's portal.",
-        "target_tab": "crew_signatures"
+        "description": "Present it on this device, email it, or send it to the customer portal.",
+        "actions": [
+          {
+            "id": "present",
+            "label": "Present on this device",
+            "target_tab": "crew_signatures",
+            "icon": "fa-display"
+          },
+          {
+            "id": "email",
+            "label": "Email the proposal",
+            "transition": "presented",
+            "icon": "fa-envelope",
+            "tone": "neutral",
+            "effect": {
+              "kind": "send_workflow_to_portal",
+              "include_pdf": true
+            }
+          },
+          {
+            "id": "portal",
+            "label": "Send to their portal",
+            "transition": "presented",
+            "icon": "fa-globe",
+            "tone": "neutral",
+            "effect": {
+              "kind": "send_workflow_to_portal"
+            }
+          },
+          {
+            "id": "presented",
+            "label": "Presented",
+            "transition": "presented",
+            "tone": "success"
+          }
+        ]
       },
       {
         "id": "close",
         "title": "Close and take the deposit",
         "navigation_title": "Close",
         "kind": "payment",
-        "description": "Collect the signature and the deposit.",
-        "target_tab": "crew_payments",
-        "requires": "payment_due"
+        "description": "Collect the signature and the deposit in the Work tab (card payments go through your payment account), or record cash or a check.",
+        "actions": [
+          {
+            "id": "sign",
+            "label": "Sign and take the deposit",
+            "target_tab": "crew_signatures",
+            "icon": "fa-signature"
+          },
+          {
+            "id": "cash",
+            "label": "Record cash or check",
+            "target_tab": "crew_payments",
+            "icon": "fa-money-bill"
+          },
+          {
+            "id": "closed",
+            "label": "Signed and paid",
+            "transition": "closed",
+            "tone": "success"
+          },
+          {
+            "id": "not_today",
+            "label": "Not today",
+            "transition": "close_skipped",
+            "tone": "neutral"
+          }
+        ]
       },
       {
         "id": "disposition",
