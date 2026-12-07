@@ -73,30 +73,43 @@ function stable(value: unknown): unknown {
 }
 
 /**
- * What makes two Fully set up launches the same company: the whole resolved plan except the preset chain's names. The
- * sample data is compared as the launch runs it (the default profile when none is named, every trade on unless off,
- * the categories that are on).
+ * What makes two Fully set up launches the same company: the sandbox configuration they are made from and their sample
+ * data, compared as the launch runs it (the default profile when none is named, every trade on unless off, the
+ * categories that are on). The rest of the plan (switches, settings, variables, setups, setup steps) is configuration
+ * a copy is given as it stands at launch (service `applyConfigChanges`), so editing it never orphans a master.
  */
 export function masterKey(plan: JsonObject) {
+  const basis = { workflow_id: plan.workflow_id, synthetic: sampleOf(plan) };
+  return `v2.${createHash("sha256").update(JSON.stringify(stable(basis))).digest("hex").slice(0, 21)}`;
+}
+
+/** The key masters had before 2026-12-07 (the whole plan): a master built then still serves the same launch. */
+export function legacyMasterKey(plan: JsonObject) {
   const setup = object(plan.setup);
-  const synthetic = object(setup.synthetic);
+  const basis = { workflow_id: plan.workflow_id, incoming: plan.incoming, signup: plan.signup, setups: setup.setups || [], steps: setup.steps || [], synthetic: sampleOf(plan) };
+  return createHash("sha256").update(JSON.stringify(stable(basis))).digest("hex").slice(0, 24);
+}
+
+function sampleOf(plan: JsonObject) {
+  const synthetic = object(object(plan.setup).synthetic);
   const categories = object(synthetic.categories);
-  const sample = Object.keys(synthetic).length ? {
+  return Object.keys(synthetic).length ? {
     company: text(synthetic.company) || "roofing",
     categories: Object.keys(categories).filter((key) => categories[key] === true).sort(),
     profile: text(synthetic.profile) || DEFAULT_COMPANY_PROFILE,
     trades: tradeSelection(synthetic.trades)
   } : null;
-  const basis = { workflow_id: plan.workflow_id, incoming: plan.incoming, signup: plan.signup, setups: setup.setups || [], steps: setup.steps || [], synthetic: sample };
-  return createHash("sha256").update(JSON.stringify(stable(basis))).digest("hex").slice(0, 24);
 }
+
+/** The keys a master serving this plan may carry: today's, and the one before 2026-12-07. */
+export function planKeys(plan: JsonObject) { return [masterKey(plan), legacyMasterKey(plan)]; }
 
 /** A plan a master can serve: a Fully set up launch whose sample data builds a demo company. */
 export function copyable(plan: JsonObject) {
   return Object.values(object(object(object(plan.setup).synthetic).categories)).some((on) => on === true);
 }
 
-export type MasterTarget = { id: string; label: string; key: string; input: JsonObject };
+export type MasterTarget = { id: string; label: string; key: string; keys: string[]; input: JsonObject };
 
 /** What a master is kept for: the default Fully set up preset with every trade on. */
 export async function masterTargets(): Promise<MasterTarget[]> {
@@ -106,13 +119,13 @@ export async function masterTargets(): Promise<MasterTarget[]> {
   const input = { layer: "configured", preset_id: preset.id, setup: { synthetic: { company: "roofing", categories: {}, profile: DEFAULT_COMPANY_PROFILE, trades: tradeSelection({}) } } };
   const { plan } = await planLaunch(input);
   if (!copyable(plan as unknown as JsonObject)) return [];
-  return [{ id: preset.id, label: `${text(object(preset.data).title) || preset.id}, every trade`, key: masterKey(plan as unknown as JsonObject), input }];
+  return [{ id: preset.id, label: `${text(object(preset.data).title) || preset.id}, every trade`, key: masterKey(plan as unknown as JsonObject), keys: planKeys(plan as unknown as JsonObject), input }];
 }
 
 let version = "";
 /** How a run is started, resumed, watched and stopped, and the report corpus tools: none of it shapes the data, so a
  * change there does not rebuild the master. */
-const PLUMBING = new Set(["demo-history/index", "demo-history/status", "demo-history/worker", "demo-reports/cli", "demo-reports/build-corpus"]);
+const PLUMBING = new Set(["demo-history/index", "demo-history/status", "demo-history/worker", "demo-history/builder", "demo-history/builder-queue", "demo-reports/cli", "demo-reports/build-corpus"]);
 /** The demo generator's code that shapes the data (demo-company, demo-history, demo-payments, demo-reports, company
  * profiles; not PLUMBING): a change rebuilds the master. */
 export function generatorVersion() {
@@ -135,14 +148,14 @@ export function generatorVersion() {
 }
 
 /**
- * The configuration library kinds a new company is made from: the signup workflow (its switches and settings), the
- * capability and switch defaults, the Suite presets and the templates a company is given. An edit to any of them
- * rebuilds the master, so a switch turned on for the MVP is on in the next copy, not the day after. Kinds read live
- * (guided experiences, terminology, measurement definitions, prices) are left out: a master copied before an edit to
- * them already shows it.
+ * The configuration library kinds a new company's records are made from: the templates and libraries it is given. An
+ * edit to any of them rebuilds the master (the previous one is copied meanwhile). Left out: kinds read live (guided
+ * experiences, terminology, measurement definitions, prices), which a copy already shows, and the kinds a copy is
+ * given as they stand at launch (service `applyConfigChanges`: the signup workflow's switches and settings, the
+ * capability and switch defaults, the Suite presets), which reach the next copy at once. What the workflow writes only
+ * when a company is created (its terminology, role app options and setup steps) still waits for the overnight rebuild.
  */
-const SHAPING_KINDS = ["sandbox_configuration", "capability_defaults", "capability_preset", "capability_signup_preset", "app_flag_defaults",
-  "signup_suite_preset", "automation_rule_default", "document_template", "document_theme", "document_workflow", "scope_template",
+const SHAPING_KINDS = ["automation_rule_default", "document_template", "document_theme", "document_workflow", "scope_template",
   "pricebook_setup", "pricebook_template", "material_library", "form_template", "flow_template", "flow_launch_default",
   "project_overview_layout", "slot_defaults", "list_action", "feed_view_preset"];
 /** A fingerprint of the configuration in SHAPING_KINDS as it stands now. */
@@ -209,8 +222,8 @@ export async function masterStatus() {
 /** The master a launch with this plan copies: the newest ready one of the current generator, else the newest ready one. */
 export async function readyMaster(plan: JsonObject, masters?: MasterView[]) {
   if (env.isProduction || !copyable(plan)) return null;
-  const key = masterKey(plan);
-  return pickReady((masters || (await masterStatus()).masters).filter((entry) => entry.key === key));
+  const keys = planKeys(plan);
+  return pickReady((masters || (await masterStatus()).masters).filter((entry) => keys.includes(entry.key)));
 }
 
 function pickReady(masters: MasterView[]) {
@@ -228,7 +241,7 @@ export async function masterSummary() {
     last_sweep: doc.last_sweep || null,
     last_check: doc.last_check || null,
     targets: await Promise.all(targets.map(async (target) => {
-      const mine = masters.filter((entry) => entry.key === target.key);
+      const mine = masters.filter((entry) => target.keys.includes(entry.key));
       const ready = pickReady(mine);
       const building = mine.find((entry) => entry.state === "building" || entry.state === "stopped") || null;
       return { id: target.id, label: target.label, key: target.key,
@@ -248,9 +261,9 @@ export function copySupported() {
 export async function masterAvailability(plan: JsonObject) {
   if (!copyable(plan)) return null;
   const { masters } = await masterStatus();
-  const key = masterKey(plan);
+  const keys = planKeys(plan);
   const ready = copySupported() ? await readyMaster(plan, masters) : null;
-  return { ready: ready ? 1 : 0, building: masters.filter((entry) => entry.key === key && entry.state === "building").length, built_at: ready?.built_at || "" };
+  return { ready: ready ? 1 : 0, building: masters.filter((entry) => keys.includes(entry.key) && entry.state === "building").length, built_at: ready?.built_at || "" };
 }
 
 /** Is any Suite demo build going: a Fully set up launch still setting up, or any demo history running? */
@@ -323,7 +336,7 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
   const live = masters.filter((item) => item.state === "ready" || item.state === "building" || item.state === "stopped");
   // Retire masters a newer ready one replaced a while ago.
   for (const target of targets) {
-    const ready = live.filter((item) => item.key === target.key && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at));
+    const ready = live.filter((item) => target.keys.includes(item.key) && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at));
     const newest = ready[0];
     if (!newest) continue;
     const readySince = Date.parse(newest.finished_at || newest.built_at);
@@ -334,13 +347,16 @@ async function sweep(result: SweepResult, options: { force?: boolean; build?: (t
   const waiting = live.find((item) => item.state === "stopped");
   if (waiting) return result.resumed?.includes(waiting.id) ? result : { ...result, stopped: waiting.id };
   const due = targets.find((target) => {
-    const newest = live.filter((item) => item.key === target.key && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at))[0];
+    const newest = live.filter((item) => target.keys.includes(item.key) && item.state === "ready").sort((a, b) => Date.parse(b.built_at) - Date.parse(a.built_at))[0];
     return options.force || !newest || newest.version !== masterVersion() || Date.parse(newest.built_at) < lastRebuildTime();
   });
   if (!due) return { ...result, fresh: true };
   // The automatic sweep builds one at a time; Rebuild is a person choosing to build now, beside a launch that is building.
   if (copying && !options.force) return { ...result, waiting: "a copy of the master" };
-  const running = options.force ? "" : await anyBuildRunning();
+  // Other launches building their own demo company only make the master wait where histories run in the web process
+  // (no demo builder): there they share it, and a release stops them all. With a builder each runs on its own.
+  const { builderAlive } = await import("../development/demo-history/builder-queue.js");
+  const running = options.force || await builderAlive().catch(() => false) ? "" : await anyBuildRunning();
   if (running) return { ...result, waiting: running };
   const build = options.build || (async (chosen: MasterTarget) => {
     const { launch } = await import("./service.js");
@@ -369,7 +385,7 @@ export async function checkMasterCopy(instanceId = "", options: { wait?: boolean
   const { masters } = await masterStatus();
   let master = instanceId ? masters.find((entry) => entry.id === instanceId) : null;
   if (!master) {
-    for (const target of await masterTargets()) { master = pickReady(masters.filter((entry) => entry.key === target.key)); if (master) break; }
+    for (const target of await masterTargets()) { master = pickReady(masters.filter((entry) => target.keys.includes(entry.key))); if (master) break; }
   }
   if (!master?.org_id) throw new Error("There is no ready master to check.");
   if (checking) return { started: false, running: true, master: master.id };
