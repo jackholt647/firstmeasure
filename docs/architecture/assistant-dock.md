@@ -52,7 +52,9 @@ definitions may return `inline(context) -> {host, panel(), bounds()}` (contacts/
 `platform.assistant_window_tray` (off by default) keeps the old tray. A tab that draws the agent in its own workspace (the agentic document
 viewer, GP-577) registers it with `PlatformAssistant.dock.host`; while it is in the open tab the window's Agent button
 opens and closes that conversation (`dock.hostIn`, project-trays.js) and the window's own agent stays shut. Phones keep the agent bar. A guided setup's
-agentic workspace keeps its own side.
+agentic workspace keeps its own side. A dialog the open app shows over its tab (`role="dialog"` with `aria-modal="true"`) is above the column: the
+column steps out of its way while one is open and comes back when it closes (GP-607); an app's in-tab dialog needs only
+that markup.
 
 ## Comparing them live
 
