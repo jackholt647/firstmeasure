@@ -387,6 +387,11 @@
     .pb-row-identity{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}
     .pb-row-money{grid-template-columns:repeat(var(--pb-cols,3),minmax(0,1fr))}
     .pb-row-text{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pb-editor-scroll>.pb-details{flex:1 0 auto}
+    .pb-section-grow{flex:1 0 auto}
+    .pb-section-grow .pb-row-text{flex:1 0 auto;grid-auto-rows:minmax(0,1fr)}
+    .pb-section-grow .pb-row-text .pb-field{display:flex;flex-direction:column;min-height:0}
+    .pb-section-grow .pb-row-text textarea{flex:1 1 auto;min-height:110px;resize:none}
     .pb-row-money-4{grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.25fr) minmax(0,1.15fr)}
     .pb-global-block{display:flex;flex-direction:column;gap:12px}
     .pb-field{gap:4px;min-width:0}
@@ -2914,7 +2919,7 @@
           </div>
           <div class="pb-row pb-row-money${moneyRow.length > 3 ? ' pb-row-money-4' : ''}" style="--pb-cols:${Math.max(3, moneyRow.length)}">${moneyRow.join('')}</div>
         </section>
-        <section class="pb-section">
+        <section class="pb-section pb-section-grow">
           <div class="pb-section-head"><i class="fas fa-align-left"></i><div><h3>${T('pb_section_descriptions','Descriptions')}</h3></div></div>
           <div class="pb-row pb-row-text">
             <div class="pb-field"><label for="pbExternalDescription"><i class="fas fa-user"></i>${T('m_5e135f60489e3d','Customer description')}</label><textarea id="pbExternalDescription" placeholder="${T('pb_field_customer_description_placeholder','Shown on proposals and invoices')}">${String(escapeHtml(item.externalDescription || ''))}</textarea></div>
