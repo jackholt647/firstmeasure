@@ -608,7 +608,9 @@ button.cjl-todo-text{cursor:pointer}
         try { return await api().jobLayout(oid, pid, eventId(context)); }
         catch (error) {
           const status = Number(error?.status || 0);
-          if (error?.offline || wait === 1200 || !(status === 0 || status >= 500 || status === 401 || status === 403 || status === 429)) throw error;
+          // 409 offline_identity_mismatch, 401 and 403 are a sign-in being switched: asked again, never the old page.
+          const switching = status === 409 && clean(error?.data?.error) === 'offline_identity_mismatch';
+          if (error?.offline || wait === 1200 || !(switching || status === 0 || status >= 500 || status === 401 || status === 403 || status === 429)) throw error;
         }
       }
       return null;
@@ -909,7 +911,11 @@ button.cjl-todo-text{cursor:pointer}
         if (facts.todos === null) void loadFact('todos');
         await Promise.all([loadLayout().then(prefetchFacts), loadVisit()]);
         if (destroyed) return;
-        if (!arr(layoutAnswer?.layout?.tiles).length) throw new Error('empty layout');
+        if (!arr(layoutAnswer?.layout?.tiles).length) {
+          // A layout with nothing in it is no layout: the visit page as it was.
+          if (options.onUnavailable) { options.onUnavailable(); return; }
+          throw new Error(T('cjl_load_failed', 'Could not load this job.'));
+        }
         frame();
         renderTiles();
       } catch (error) {
@@ -917,7 +923,8 @@ button.cjl-todo-text{cursor:pointer}
         // No job layout here (an older server, or offline with none saved): the visit page as it was. A failure that
         // may pass shows its message under the header instead, never another page that a later answer replaces.
         if (!layoutAnswer && options.onUnavailable && layoutUnavailable(error)) { options.onUnavailable(); return; }
-        shell.innerHTML = `<div class="cjl-state"><div><i class="fa-solid fa-triangle-exclamation"></i><strong>${esc(error?.message || T('cjl_load_failed', 'Could not load this job.'))}</strong></div></div>`;
+        shell.innerHTML = `<div class="cjl-state"><div><i class="fa-solid fa-triangle-exclamation"></i><strong>${esc(error?.message || T('cjl_load_failed', 'Could not load this job.'))}</strong><button type="button" class="cjl-act primary" data-cjl-reload>${H('cjl_retry', 'Retry')}</button></div></div>`;
+        shell.querySelector('[data-cjl-reload]')?.addEventListener('click', () => { layoutAnswer = null; void load(); });
       }
     }
 

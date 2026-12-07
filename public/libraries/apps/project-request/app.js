@@ -8896,7 +8896,7 @@ window.PlatformCommerce.onReady(async function(){
   // device), so a job window opens with them instead of drawing every tab and then taking some away. Only a window with
   // the job view (project.crew_overview) uses it; an answer that names none is kept as such.
   const jobViewTabs = new Map();
-  const lastJobTabsKey = () => { const app = window.__APP || {}; const org = app.userOrgId || app.orgId; return org && app.userId ? `fm.job-view-tabs:${org}:${app.userId}` : ''; };
+  const lastJobTabsKey = () => { const app = window.__APP || {}; const org = app.userOrgId || app.orgId; return org && app.userId ? `fm.job-view-tabs.v1:${org}:${app.userId}` : ''; };
   let lastJobTabs = null;
   function rememberedJobTabs(){
     if (lastJobTabs) return lastJobTabs;

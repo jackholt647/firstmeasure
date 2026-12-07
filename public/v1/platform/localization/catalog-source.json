@@ -2118,6 +2118,7 @@
     "cjl_update_failed": "Could not update the visit.",
     "cjl_check_failed": "Could not update the checklist.",
     "cjl_load_failed": "Could not load this job.",
+    "cjl_retry": "Retry",
     "cjl_map": "Map",
     "cjl_arrived_button": "I've arrived",
     "cjl_from_here": "from where you are",
@@ -6147,7 +6148,12 @@
     "m_ef73c6750891ff": "New category column",
     "m_dfee3e11e94a69": "Photo required",
     "m_9f6ebb0a8f255f": " Require photos",
-    "m_f9d81dd2ac03d5": "Could not add the photo"
+    "m_f9d81dd2ac03d5": "Could not add the photo",
+    "m_272ede761be170": "Cost",
+    "m_6dedbad8dfec66": {
+      "message": "{v26} for {v27}",
+      "format": "icu"
+    }
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -15843,7 +15849,44 @@
     "m_0ce14becb3e688": "Forms and Workflows",
     "m_c0fdf0bcb06edc": "Website forms and workflows that capture leads and book work.",
     "m_6e6f9d1c57bf50": "Lead Import",
-    "m_ea949dd8138fa3": "The lead inbox and lead services that bring in new leads."
+    "m_ea949dd8138fa3": "The lead inbox and lead services that bring in new leads.",
+    "m_5f5c17f5ee6341": {
+      "message": "{v4}{v5} leads, {v6} call recordings{v7} · checked {v8}",
+      "format": "icu"
+    },
+    "m_49fb8526199c2e": "Tell Google when a lead is won or lost",
+    "m_073e906bfff162": "Connect with Google",
+    "m_2efec9e52b6d90": "Try with sample data",
+    "m_ceff4ba9732e31": "Sign in with the Google account that runs your Local Services ads, or your agency's manager account.",
+    "m_cb18286d46e2cd": {
+      "message": "Connecting a real Google account isn''t available on this server{v0}",
+      "format": "icu"
+    },
+    "m_95d01441b9f49d": "Add another account",
+    "m_d2da77452877dd": "Loading…",
+    "m_480ceeb49add27": "Get a new address",
+    "m_d48395d22967e3": "This branch has no lead inbox address yet.",
+    "m_cb3d02beaf959c": "Get a new lead inbox address? Providers sending to the old one will need the new address.",
+    "m_711c54c86ab542": "New inbox address",
+    "m_2b591341b1a176": "Get a new lead inbox address?",
+    "m_80b1f231fa3d3e": "Webhook",
+    "m_c98e4232a20f68": "Provider API",
+    "m_dec024a9fd5ee8": "This lead source isn't available.",
+    "m_1fb959b9682dd7": "← All sources",
+    "m_4574be1415a140": "Where your new leads come from. Each source sends leads straight into your pipeline.",
+    "m_1e378d3114b336": "Your sources",
+    "m_09b3d01a67bcb3": "Add a source",
+    "m_06813926be76e5": "Every source is set up.",
+    "m_a9edc174479eb8": "Google Local Services Ads",
+    "m_038348d4b046ee": "Lead inbox",
+    "m_2d8299f5ea5be7": {
+      "message": "Lead {v4} · {v5}{v6}",
+      "format": "icu"
+    },
+    "m_dbda035aace56a": "Create your own",
+    "m_19f0c0cb05501e": "Create a form",
+    "m_6132f8a9f6606d": " Agent",
+    "m_3b42ca89faff07": "Opening…"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -19593,7 +19636,11 @@
     "m_dc883c246fd468": "Assistant tabs",
     "navigate_again": "Go there",
     "m_e2fe4f0030a9bd": "Resize the conversation",
-    "m_f65eaf9633eade": "Resize the assistant"
+    "m_f65eaf9633eade": "Resize the assistant",
+    "m_f6be4945ed2669": {
+      "message": "Close {v4}",
+      "format": "icu"
+    }
   },
   "platform-banners": {
     "m_54fe29d1908de6": "Dismiss",
@@ -23155,7 +23202,10 @@
     "shopping_list_photo_type": "Take or choose a photo.",
     "shopping_list_photo_too_large": "This photo is too large. Try again with a smaller one.",
     "feedback_timing_unknown": "Only an automatic timing (when work is completed, after the final payment) can be limited to some kinds of work.",
-    "pricebook_item_formula": "The formula is empty."
+    "pricebook_item_formula": "The formula is empty.",
+    "flows_test_draft": "Changing a workflow in test mode needs company settings.",
+    "lead_sources_user": "Lead sources are read by a person.",
+    "visit_action_opens_tab": "This button opens a tab; it does not change the visit."
   },
   "notifications": {
     "document_greeting": {
