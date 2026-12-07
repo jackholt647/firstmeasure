@@ -346,9 +346,48 @@
           <strong>${escapeHtml(cleanText(feedback.title) || 'How did we do?')}</strong>
           <span>${escapeHtml(cleanText(feedback.body) || 'Tell us how everything went — it only takes a few seconds.')}</span>
         </div>
-        <a class="cp-feedback-btn" href="${escapeHtml(feedback.url)}" target="_blank" rel="noopener" data-feedback-open>${escapeHtml(cleanText(feedback.cta) || 'Leave feedback')}</a>
+        ${cleanText(feedback.app_url)
+          ? `<button type="button" class="cp-feedback-btn" data-feedback-open>${escapeHtml(cleanText(feedback.cta) || 'Leave feedback')}</button>`
+          : `<a class="cp-feedback-btn" href="${escapeHtml(feedback.url)}" target="_blank" rel="noopener" data-feedback-open>${escapeHtml(cleanText(feedback.cta) || 'Leave feedback')}</a>`}
       </section>
     `;
+  }
+  // The rating page in a window over the portal, so the customer rates without leaving it. The page tells the portal
+  // when the rating is in (firstmate:feedback-rated), and the portal reads its data again so the card and Next Steps
+  // show it is done.
+  function openFeedback(payload = activeProjectPayload()){
+    const feedback = payload.feedback && typeof payload.feedback === 'object' ? payload.feedback : null;
+    if (!feedback) return;
+    if (!cleanText(feedback.app_url)) { if (cleanText(feedback.url)) window.open(feedback.url, '_blank', 'noopener'); return; }
+    document.querySelector('.cp-feedback-modal')?.remove();
+    const node = document.createElement('div');
+    node.className = 'cp-modal cp-feedback-modal';
+    const title = cleanText(feedback.title) || 'How did we do?';
+    node.innerHTML = `
+      <div class="cp-feedback-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+        <button type="button" class="cp-icon-btn cp-close" data-close aria-label="${(globalThis.PlatformLanguage?.htmlText("customer-portal","m_3742924668fb10","Close") ?? "Close")}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <iframe src="${escapeHtml(feedback.app_url)}" title="${escapeHtml(title)}"></iframe>
+      </div>
+    `;
+    document.body.appendChild(node);
+    let rated = false;
+    const onMessage = (event) => {
+      if (event.source !== node.querySelector('iframe')?.contentWindow || event.data?.type !== 'firstmate:feedback-rated') return;
+      rated = true;
+      track('feedback_rated', {});
+      refreshPortalPayload().catch(() => {});
+    };
+    const keyHandler = (event) => { if (event.key === 'Escape') { event.preventDefault(); close(); } };
+    function close(){
+      node.remove();
+      window.removeEventListener('message', onMessage);
+      document.removeEventListener('keydown', keyHandler);
+      if (rated) refreshPortalPayload().catch(() => {});
+    }
+    window.addEventListener('message', onMessage);
+    document.addEventListener('keydown', keyHandler);
+    node.addEventListener('click', (event) => { if (event.target === node || event.target.closest('[data-close]')) close(); });
+    track('feedback_opened', {});
   }
   // The customer's own name is the friendliest label for a single-project
   // portal, but it distinguishes nothing when one contact has several projects
@@ -2986,6 +3025,24 @@
       pay: online
     };
   }
+  // The project's feedback request as a Next Steps item: shown once the organization sent it to the portal (its
+  // timing rule, an automation or a person; the server never makes one because the portal was opened).
+  function feedbackStep(payload = {}){
+    const feedback = payload.feedback && typeof payload.feedback === 'object' ? payload.feedback : null;
+    if (!feedback || !cleanText(feedback.url)) return null;
+    return {
+      id: 'feedback',
+      label: feedback.rated
+        ? (globalThis.PlatformLanguage?.text("customer-portal","cp_feedback_step_done","Feedback sent") ?? "Feedback sent")
+        : (globalThis.PlatformLanguage?.text("customer-portal","cp_feedback_step_open","Tell us how we did") ?? "Tell us how we did"),
+      detail: feedback.rated
+        ? (globalThis.PlatformLanguage?.text("customer-portal","cp_feedback_step_done_detail","Thank you for rating your project.") ?? "Thank you for rating your project.")
+        : (globalThis.PlatformLanguage?.text("customer-portal","cp_feedback_step_open_detail","Rate your project. It takes a few seconds.") ?? "Rate your project. It takes a few seconds."),
+      complete: feedback.rated === true,
+      disabled: feedback.rated === true,
+      feedback: true
+    };
+  }
   function overviewSteps(payload, orgName){
     const appointment = portalAppointment(payload);
     // The appointment step belongs to the Schedule tab: an organization that does
@@ -2998,6 +3055,15 @@
       tab: hasTab('schedule') ? 'schedule' : ''
     }] : [];
     const documentSteps = documentList(payload).flatMap((doc) => [documentStep(doc), paymentStep(doc, orgName)]).filter(Boolean);
+    const feedback = feedbackStep(payload);
+    if (feedback && !documentSteps.length) {
+      steps.push(feedback);
+      return steps;
+    }
+    if (feedback) {
+      steps.push(...documentSteps, feedback);
+      return steps;
+    }
     if (!documentSteps.length) {
       steps.push({
         id: 'clear',
@@ -3031,7 +3097,7 @@
         </div>
         <div class="cp-step-list">
           ${steps.map((step) => `
-            <button type="button" class="cp-step ${step.complete ? 'complete' : ''} ${step.id === firstOpen ? 'current' : ''}" data-step-id="${escapeHtml(step.id)}" data-step-target="${escapeHtml(step.tab || '')}" data-step-document="${escapeHtml(step.documentToken || '')}"${step.pay ? ' data-step-pay="1"' : ''} ${step.disabled ? 'disabled' : ''}>
+            <button type="button" class="cp-step ${step.complete ? 'complete' : ''} ${step.id === firstOpen ? 'current' : ''}" data-step-id="${escapeHtml(step.id)}" ${step.feedback ? 'data-step-feedback="1"' : `data-step-target="${escapeHtml(step.tab || '')}"`} data-step-document="${escapeHtml(step.documentToken || '')}"${step.pay ? ' data-step-pay="1"' : ''} ${step.disabled ? 'disabled' : ''}>
               <span class="cp-step-indicator" aria-hidden="true"></span>
               <span class="cp-step-copy">
                 <strong>${escapeHtml(step.label)}</strong>
@@ -3634,8 +3700,11 @@
     mount.querySelectorAll('[data-reschedule-confirm]').forEach((btn) => btn.addEventListener('click', () => confirmRescheduleSlot()));
     bindCustomerUploadControls(mount);
     bindPunchControls(mount);
-    mount.querySelectorAll('[data-feedback-open]').forEach((link) => {
-      link.addEventListener('click', () => track('feedback_opened', {}));
+    mount.querySelectorAll('[data-feedback-open], [data-step-feedback]').forEach((control) => {
+      control.addEventListener('click', () => {
+        if (control.tagName === 'A') { track('feedback_opened', {}); return; }
+        openFeedback(payload);
+      });
     });
     mount.querySelectorAll('[data-document-token]').forEach((btn) => {
       btn.addEventListener('click', () => {

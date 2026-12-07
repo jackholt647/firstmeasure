@@ -1192,8 +1192,11 @@ button, input { font: inherit; }
 .cp-feedback-btn {
   flex: 0 0 auto;
   border-radius: 11px;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
   background: var(--cp-primary);
-  color: #fff;
+  color: var(--cp-on-primary, #fff);
   font-weight: 800;
   font-size: 12.5px;
   padding: 11px 16px;
@@ -1202,6 +1205,22 @@ button, input { font: inherit; }
   transition: filter .15s ease;
 }
 .cp-feedback-btn:hover { filter: brightness(1.07); }
+/* The rating page in a window over the portal (openFeedback). */
+.cp-feedback-dialog {
+  position: relative;
+  width: min(460px, 100%);
+  height: min(720px, 92vh);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, .35);
+}
+.cp-feedback-dialog iframe { display: block; width: 100%; height: 100%; border: 0; }
+.cp-feedback-dialog .cp-close { position: absolute; top: 10px; right: 10px; z-index: 1; background: rgba(15, 23, 42, .06); color: #344054; }
+@media (max-width: 640px) {
+  .cp-feedback-modal { padding: 0; }
+  .cp-feedback-dialog { width: 100%; height: 100%; border-radius: 0; }
+}
 @media (max-width: 640px) {
   .cp-feedback-card { flex-direction: column; align-items: flex-start; gap: 10px; }
   .cp-feedback-btn { align-self: stretch; text-align: center; }

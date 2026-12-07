@@ -8920,9 +8920,11 @@ async function updateCustomerChecklistByVoice(request: FastifyRequest, portalUui
   };
 }
 
-// Surfaces the project's feedback / rating link inside the customer portal
-// when the Feedback System app is on and the org enabled the portal channel.
-// Preview sessions never create feedback request records.
+// Surfaces the project's feedback request inside the customer portal (its card
+// and a Next Steps item) once one was sent to the portal: by the organization's
+// timing rule (Feedback › Delivery), an automation or a person. Opening the
+// portal never creates or sends a request, so a customer is not asked to rate
+// work before the organization's own rule says it is time.
 async function customerPortalFeedbackLink(orgId: string, project: JsonObject, preview: boolean) {
   if (preview) return null;
   try {
@@ -8933,16 +8935,12 @@ async function customerPortalFeedbackLink(orgId: string, project: JsonObject, pr
     const feedbackService = await import("../feedback/service.js");
     const { settings } = await feedbackService.readFeedbackSettings(orgId, branchId);
     if (settings.enabled === false || asObject(settings.channels).portal !== true) return null;
-    const ensured = await feedbackService.ensureFeedbackRequest(orgId, {
-      project_id: cleanText(project.id),
-      branch_id: branchId,
-      source_key: `project:${cleanText(project.id)}`,
-      source: { type: "system", id: "customer_portal" }
-    });
-    const requestData = asObject(ensured.document.data);
+    const requestData = await feedbackService.portalFeedbackRequest(orgId, cleanText(project.id));
+    if (!requestData) return null;
     const messages = { ...asObject(settings.messages), ...asObject(requestData.message_overrides) };
     return {
       url: feedbackService.feedbackPublicUrl(cleanText(requestData.public_token)),
+      app_url: feedbackService.feedbackAppUrl(cleanText(requestData.public_token)),
       rated: Number(requestData.rating) > 0,
       title: cleanText(messages.portal_title) || "How did we do?",
       body: cleanText(messages.portal_body) || "Tell us how everything went — it only takes a few seconds.",
