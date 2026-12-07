@@ -264,8 +264,11 @@
     @media(max-width:900px){.fmcl-card.detail .fmcl-items{grid-template-columns:minmax(0,1fr)}}
     @media(max-width:760px){.fmcl-grid{grid-template-columns:1fr}.fmcl-card-actions{flex-wrap:wrap;position:relative}.fmcl-card-actions .fmcl-menu-wrap{position:static}.fmcl-assignment,.fmcl-customer{right:0;width:auto;box-sizing:border-box}.fmcl-assignment-top{justify-content:space-between}}
     .fmcl-btn.fmcl-settings-btn{width:38px;padding:0}
-    .fmcl-settings .fmcl-head-title>div{min-width:0;display:grid;gap:2px}.fmcl-settings .fmcl-head-title .fmcl-sub{margin:0}
-    .fmcl-set-back{width:36px;height:36px;flex:none}
+    /* Checklist settings in the shared settings window (GP-624): what they are and See Advanced Controls above the
+       defaults. The window's body scrolls, so the list of defaults sticks to its top. */
+    .fmcl-settings-window{--fmcl-control:36px;color:#101828}
+    .fmcl-settings{display:grid;gap:14px}
+    .fmcl-set-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.fmcl-set-intro .fmcl-sub{margin:0;color:#667085;font-size:12px;font-weight:750}
     .fmcl-set-hint{margin:0;color:#667085;font-size:11px;font-weight:750;line-height:1.45}
     .fmcl-set-defaults{display:grid;gap:8px;margin:0;padding:0;list-style:none}
     .fmcl-set-default{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid #eaecf0;border-radius:11px}.fmcl-set-default>i{width:30px;height:30px;border-radius:9px;background:#f2f4f7;color:#475467;display:grid;place-items:center;font-size:12px;flex:none}
@@ -315,10 +318,7 @@
     @media(max-width:760px){
       .fmcl-shell{--fmcl-control:40px}.fmcl-head{flex-wrap:nowrap;gap:8px;padding:10px 12px}.fmcl-head-title>i{width:32px;height:32px;font-size:14px}.fmcl-head-title strong{font-size:16px;white-space:nowrap}.fmcl-head:not(.has-list):has(>:where(.fmcl-head-actions,app-slot)>[data-fmcl-department]) .fmcl-head-title{display:none}
       .fmcl-head-actions{flex:1;min-width:0;flex-wrap:nowrap;justify-content:flex-end;gap:7px}.fmcl-head-actions .fmcl-btn{min-height:40px}.fmcl-head-actions .fmcl-settings-btn,.fmcl-head-actions .new-checklist,.fmcl-head-actions .new-audio{width:40px;flex:none}.fmcl-head-actions .new-audio{font-size:15px}
-      /* Checklist settings (GP-436): the title and subtitle shrink with an ellipsis and See Advanced Controls is its
-         icon, so the header never runs under the button. */
-      .fmcl-settings .fmcl-head-title{flex:1;min-width:0}.fmcl-settings .fmcl-head-title>i{flex:none}.fmcl-settings .fmcl-head-title strong,.fmcl-settings .fmcl-head-title .fmcl-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .fmcl-settings .fmcl-head-actions{flex:none}.fmcl-settings .fmcl-def-advanced{width:40px;padding:0;justify-content:center}.fmcl-settings .fmcl-def-advanced span{display:none}
+      .fmcl-settings-window{--fmcl-control:40px}
       .fmcl-head-actions [data-fmcl-department]{order:-1;flex:1 1 auto;min-width:0;max-width:100%;padding:0 8px;font-size:13px;font-weight:850;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
       .fmcl-tabs{margin:2px 12px 0;scrollbar-width:none}.fmcl-tabs::-webkit-scrollbar{display:none}.fmcl-tab{height:38px;padding:0 13px;border-radius:11px;font-size:13px}
       .fmcl-content{gap:12px;padding:12px 12px 18px}.fmcl-masonry-column{gap:12px}
@@ -483,7 +483,10 @@
     let swipeSuppressUntil = 0;
     let swipeSettleUntil = 0;
     let resizeTimer = 0;
-    let activeView = clean(Portal.navigation?.read?.()?.checklistView) || 'all';
+    // An old link to Checklist settings (checklistView=settings, the view it used to be) opens the settings window
+    // once the checklists are in (GP-624).
+    let settingsFromRoute = clean(Portal.navigation?.read?.()?.checklistView) === 'settings';
+    let activeView = settingsFromRoute ? 'all' : clean(Portal.navigation?.read?.()?.checklistView) || 'all';
     const noteState = {};
     const assignmentState = {};
     const customerState = {};
@@ -1142,15 +1145,16 @@
 
     // Checklist settings (GP-1, GP-72): the organization's default checklists, listed on the left and edited on the
     // right like a project checklist, without the ticking. Which stages each is added in is set in the Automations Hub
-    // ("See Advanced Controls"). Opened by the gear in the header, inside this tab (`checklistView=settings`); read
-    // and saved through the `checklist-defaults` provider and the `checklists.defaults.save` action.
+    // ("See Advanced Controls"). The gear in the header (on a phone, More) opens them in the one shared settings window
+    // over the tab (AppChrome.settingsModal, GP-624); closing it leaves the tab as it was. Read and saved through the
+    // `checklist-defaults` provider and the `checklists.defaults.save` action.
     const defaults = { loading:false, error:'', value:null, selected:'', focus:'', newType:'todo', pending:0, queue:Promise.resolve() };
     const canManageDefaults = () => data?.management === true || data?.permissions?.manage === true;
     const defaultsTarget = () => ({ scope:'project', organizationId:orgId(context), projectId:projectId(context) });
     const loadDefaults = async () => {
       defaults.loading = true;
       defaults.error = '';
-      if (activeView === 'settings' && data && !destroyed) render();
+      redrawSettings();
       try {
         const read = await window.PlatformAPI.publication.read(orgId(context), { provider:'checklist-defaults', export:'settings', target:defaultsTarget() });
         const result = read?.result || read;
@@ -1160,7 +1164,7 @@
         defaults.error = statusError(error, 'Checklist settings could not be loaded.');
       } finally {
         defaults.loading = false;
-        if (activeView === 'settings' && data && !destroyed) render();
+        redrawSettings();
       }
     };
     // Saves run one after another, each against the revision the last one returned; a failure reloads what is saved.
@@ -1183,7 +1187,7 @@
         defaults.pending = Math.max(0, defaults.pending - 1);
         showToast((globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"), statusError(error, 'Checklist settings were not saved.'), false);
         return loadDefaults();
-      }).finally(() => { if (activeView === 'settings' && !destroyed) render(); });
+      }).finally(() => redrawSettings());
       return defaults.queue;
     };
     const defaultLists = () => arr(defaults.value?.checklists);
@@ -1198,7 +1202,7 @@
       const entry = findDefault(key);
       if (!entry) return;
       Object.assign(entry, changes);
-      render();
+      redrawSettings();
       void saveDefaults({ update:{ key, ...changes } });
     };
     const changeItems = (key, change) => {
@@ -1229,16 +1233,39 @@
         if (token && windows?.accepts?.(token, window)) windows.close(token);
       } catch (_) { /* not in a project window */ }
     };
+    // The settings window (GP-624): its content is a `.fmcl-settings-window` layer in the window's body, drawn and bound
+    // by renderSettings; the tab under it is not redrawn while it is open.
+    let settingsWindow = null;
+    let settingsRoot = null;
+    const redrawSettings = () => { if (settingsRoot?.isConnected && !destroyed) renderSettings(); };
     const openSettings = () => {
-      activeView = 'settings';
-      render();
-      if (!defaults.value && !defaults.loading) void loadDefaults();
-      if (!Portal.navigation?.applying) Portal.navigation?.push?.({ checklistView:'settings' }, { source:'project-checklist-view', ownedKeys:['checklistView'] });
+      if (settingsWindow || destroyed || !canManageDefaults()) return;
+      const chrome = window.AppChrome;
+      if (typeof chrome?.settingsModal !== 'function') { showToast((globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"), 'Checklist settings could not be opened.', false); return; }
+      settingsWindow = chrome.settingsModal({
+        id:'checklist-settings',
+        title:(globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"),
+        render:(body) => {
+          settingsRoot = document.createElement('div');
+          settingsRoot.className = 'fmcl-settings-window';
+          settingsRoot.addEventListener('click', onTap, true);
+          body.append(settingsRoot);
+          renderSettings();
+          if (!defaults.value && !defaults.loading) void loadDefaults();
+          return { destroy(){ settingsRoot = null; } };
+        },
+        onClose:() => {
+          settingsWindow = null;
+          settingsRoot = null;
+          // A list made a default, or shopping lists turned off, shows in the tab now.
+          if (data && !destroyed) render();
+        }
+      });
     };
-    const closeSettings = () => {
-      activeView = 'all';
-      render();
-      if (!Portal.navigation?.applying) Portal.navigation?.push?.({ checklistView:null }, { source:'project-checklist-view', ownedKeys:['checklistView'] });
+    // A link to the settings view opens the window over the lists; the link is spent.
+    const openSettingsFromRoute = () => {
+      openSettings();
+      setTimeout(() => Portal.navigation?.replace?.({ checklistView:null }, { source:'project-checklist-view', ownedKeys:['checklistView'] }), 0);
     };
     const itemCount = (count) => count === 1 ? '1 item' : `${count} items`;
     const defaultMeta = (entry) => [itemCount(arr(entry.items).length), entry.signature_required ? 'Sign-off' : '', entry.customer && entry.customer !== 'none' ? 'Customer sees it' : ''].filter(Boolean).join(' · ');
@@ -1272,12 +1299,12 @@
     const settingsHtml = () => {
       const value = defaults.value;
       const advanced = hubAvailable() ? `<button class="fmcl-btn fmcl-def-advanced" type="button" data-fmcl-advanced aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_378fe929a360bf","Which stages of each pipeline add these checklists, and every other automation") ?? "Which stages of each pipeline add these checklists, and every other automation")}"><i class="fas fa-diagram-project" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}</span></button>` : '';
-      const head = `<header class="fmcl-head"><div class="fmcl-head-title"><button class="fmcl-icon-btn fmcl-set-back" type="button" data-fmcl-settings-close aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_f022d992b0b768","Back to checklists") ?? "Back to checklists")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_f022d992b0b768","Back to checklists") ?? "Back to checklists")}"><i class="fas fa-arrow-left"></i></button><i class="fas fa-sliders"></i><div><strong>${(globalThis.PlatformLanguage?.htmlText("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings")}</strong><p class="fmcl-sub">${(globalThis.PlatformLanguage?.htmlText("checklists","m_387824e7b68078","The checklists every new project starts with") ?? "The checklists every new project starts with")}</p></div></div><div class="fmcl-head-actions">${advanced}</div></header>`;
+      const head = `<div class="fmcl-set-intro"><p class="fmcl-sub">${(globalThis.PlatformLanguage?.htmlText("checklists","m_387824e7b68078","The checklists every new project starts with") ?? "The checklists every new project starts with")}</p>${advanced}</div>`;
       if (!value) {
         const body = defaults.error
           ? `<div class="fmcl-state"><div><i class="fas fa-triangle-exclamation" style="font-size:24px;color:#b42318"></i><strong>${esc(defaults.error)}</strong><button class="fmcl-btn" type="button" data-fmcl-settings-retry>${(globalThis.PlatformLanguage?.htmlText("checklists","m_ef39ad5e614a24","Try again") ?? "Try again")}</button></div></div>`
           : stateHtml('loading', 'Loading checklist settings');
-        return `<div class="fmcl-shell"><div class="fmcl-page fmcl-settings" data-fmcl-settings-panel>${head}<div class="fmcl-content">${body}</div></div></div>`;
+        return `<div class="fmcl-settings" data-fmcl-settings-panel>${head}${body}</div>`;
       }
       const lists = defaultLists();
       const openKey = openDefaultKey();
@@ -1292,10 +1319,10 @@
         : '';
       const side = `<aside class="fmcl-def-side"><div class="fmcl-def-side-head"><h3>${(globalThis.PlatformLanguage?.htmlText("checklists","m_248b0ab76b63a4","Default checklists") ?? "Default checklists")}</h3><button class="fmcl-btn primary" type="button" data-fmcl-def-new title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_b70354af94995d","Start a new default checklist") ?? "Start a new default checklist")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_05523fba86481f","New default checklist") ?? "New default checklist")}"><i class="fas fa-plus" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_96834d2fc9c9a5","New") ?? "New")}</span></button></div>${listHtml}${adopt}${shoppingSettingHtml(value)}</aside>`;
       const editor = `<div class="fmcl-def-editor">${open ? defaultEditorHtml(open) : (lists.length ? `<div class="fmcl-set-empty fmcl-def-none">${(globalThis.PlatformLanguage?.htmlText("checklists","m_a6e985d454b190","Pick a default checklist to edit it.") ?? "Pick a default checklist to edit it.")}</div>` : `<div class="fmcl-set-empty fmcl-def-none">${(globalThis.PlatformLanguage?.htmlText("checklists","m_f331b29f9416fd","Start a default checklist with New, or make one of this project's checklists a default.") ?? "Start a default checklist with New, or make one of this project's checklists a default.")}</div>`)}</div>`;
-      return `<div class="fmcl-shell"><div class="fmcl-page fmcl-settings" data-fmcl-settings-panel>${head}<div class="fmcl-content"><div class="fmcl-def ${findDefault(defaults.selected) ? 'showing-editor' : ''}">${side}${editor}</div></div></div></div>`;
+      return `<div class="fmcl-settings" data-fmcl-settings-panel>${head}<div class="fmcl-def ${findDefault(defaults.selected) ? 'showing-editor' : ''}">${side}${editor}</div></div>`;
     };
     const bindSettings = () => {
-      root.querySelector('[data-fmcl-settings-close]')?.addEventListener('click', closeSettings);
+      const root = settingsRoot;
       root.querySelector('[data-fmcl-settings-retry]')?.addEventListener('click', () => void loadDefaults());
       root.querySelector('[data-fmcl-advanced]')?.addEventListener('click', openAutomationsHub);
       root.querySelector('[data-fmcl-show-shopping]')?.addEventListener('click', (event) => {
@@ -1304,8 +1331,8 @@
         if (data) data.show_shopping_lists = on;
         void saveDefaults({ show_shopping_lists:on }, (value) => { if (data) data.show_shopping_lists = value.show_shopping_lists !== false; });
       });
-      root.querySelectorAll('[data-fmcl-def-open]').forEach((button) => button.addEventListener('click', () => { defaults.selected = clean(button.dataset.fmclDefOpen); render(); }));
-      root.querySelector('[data-fmcl-def-close]')?.addEventListener('click', () => { defaults.selected = ''; render(); });
+      root.querySelectorAll('[data-fmcl-def-open]').forEach((button) => button.addEventListener('click', () => { defaults.selected = clean(button.dataset.fmclDefOpen); redrawSettings(); }));
+      root.querySelector('[data-fmcl-def-close]')?.addEventListener('click', () => { defaults.selected = ''; redrawSettings(); });
       root.querySelector('[data-fmcl-def-new]')?.addEventListener('click', (event) => {
         const done = busy(event.currentTarget);
         void saveDefaults({ create:{ title:(globalThis.PlatformLanguage?.text("checklists","m_fe7779543e8858","Untitled checklist") ?? "Untitled checklist") } }, async (value) => {
@@ -1379,13 +1406,17 @@
     };
     // A save re-draws the page: what is being typed, and where, survives it.
     const renderSettings = () => {
+      const root = settingsRoot;
+      if (!root) return;
       const active = document.activeElement;
       const field = active && root.contains(active) ? active.getAttribute('data-fmcl-def-field') || (active.hasAttribute('data-fmcl-def-new-item') ? 'new-item' : '') : '';
       const typed = field ? { field, value:active.value, start:active.selectionStart, end:active.selectionEnd } : null;
-      const scroll = [...root.querySelectorAll('.fmcl-content, .fmcl-def-side, .fmcl-def-editor')].map((node) => node.scrollTop);
+      // The window's body is what scrolls.
+      const scroller = root.parentElement;
+      const scroll = scroller?.scrollTop || 0;
       root.innerHTML = settingsHtml();
       bindSettings();
-      [...root.querySelectorAll('.fmcl-content, .fmcl-def-side, .fmcl-def-editor')].forEach((node, index) => { node.scrollTop = scroll[index] || 0; });
+      if (scroller) scroller.scrollTop = scroll;
       const find = (name) => name === 'new-item' ? root.querySelector('[data-fmcl-def-new-item]') : root.querySelector(`[data-fmcl-def-field="${name}"]`);
       if (defaults.focus) {
         const node = find(defaults.focus);
@@ -1517,11 +1548,6 @@
     };
 
     const render = () => {
-      if (activeView === 'settings' && canManageDefaults()) {
-        tabsShownView = '';
-        renderSettings();
-        return;
-      }
       const lists = orderedChecklists();
       const deletedLists = deletedChecklists();
       // Deleted is a tab only while something is deleted; a stale or emptied Deleted view shows the lists (GP-455).
@@ -2308,8 +2334,8 @@
       try {
         data = projectId(context) && data?.draft !== true ? await window.CrewAPI.projects.checklists(orgId(context), projectId(context)) : draftData();
         keepChoices();
-        if (activeView === 'settings' && canManageDefaults() && !defaults.value && !defaults.loading) void loadDefaults();
         if (!destroyed) render();
+        if (settingsFromRoute) { settingsFromRoute = false; openSettingsFromRoute(); }
       } catch (error) {
         if (error?.status === 404 && clean(error?.data?.code || error?.data?.error) === 'project_not_found') { data = draftData(); if (!destroyed) render(); return; }
         if (!destroyed) root.innerHTML = `<div class="fmcl-shell">${stateHtml('error', statusError(error, 'Could not load checklists.'))}</div>`;
@@ -2320,9 +2346,9 @@
       apply:(route) => {
         if (clean(route.project) !== projectId(context) || route.projectTab !== 'checklists') return;
         const next = clean(route.checklistView) || 'all';
+        if (next === 'settings') { if (data) openSettingsFromRoute(); else settingsFromRoute = true; return; }
         if (next === activeView) return;
         activeView = next;
-        if (next === 'settings' && !defaults.value && !defaults.loading) void loadDefaults();
         if (data && !destroyed) render();
       }
     });
@@ -2345,7 +2371,7 @@
         // Crossing the phone width adds or removes the "All checklists" view.
         if (narrow() !== wasNarrow) {
           wasNarrow = narrow();
-          if (data && activeView !== 'settings') render();
+          if (data) render();
         }
         layoutChecklistGrid();
         window.requestAnimationFrame(() => { if (!destroyed) layoutChecklistGrid(); });

@@ -15,7 +15,7 @@ useBrowser();
 // ---- The project window's Money header: project.money.header.end (P37) -------------------------------------------
 const MONEY = {
   slot: 'project.money.header.end',
-  files: appFiles('libraries/apps/money/project.js', ['cleanText', 'escapeHtml', 'titleText', 'term', 'busyAttr', 'paymentsSetupPending', 'setUpPaymentsText', 'paymentsSetupPillHtml', 'paymentsSetupAlertHtml', 'toolbarHtml', 'css'],
+  files: appFiles('libraries/apps/money/project.js', ['cleanText', 'escapeHtml', 'titleText', 'term', 'workspaceText', 'settingsTitle', 'busyAttr', 'paymentsSetupPending', 'setUpPaymentsText', 'paymentsSetupPillHtml', 'paymentsSetupAlertHtml', 'toolbarHtml', 'css'],
     ['  function takePayment(event){', '  function bindShell(root){'], 'project.money.header.end'),
   exports: ['toolbarHtml', 'css', 'mountMoneySlot'],
   adopt: 'mountMoneySlot',
