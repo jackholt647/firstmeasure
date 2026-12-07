@@ -427,6 +427,32 @@
     .pb-tab-intro{margin:0;font-size:12px;font-weight:500;color:#667085;line-height:1.45}
     .pb-dimension-simple{padding-top:0!important;border-top:0!important}
     .pb-dimension-simple-head{display:flex;justify-content:flex-end}
+    .pb-color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+    .pb-color-card{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) 32px;grid-template-rows:32px;align-items:center;gap:8px;padding:8px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}
+    .pb-color-card.has-price{grid-template-rows:32px 30px}
+    .pb-color-card:hover,.pb-color-card:focus-within{border-color:#d0d5dd;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+    .pb-color-swatch{position:relative;width:32px;height:32px;border-radius:9px;background:var(--swatch);box-shadow:inset 0 0 0 1px rgba(15,23,42,.14);overflow:hidden;cursor:pointer;transition:box-shadow .15s ease}
+    .pb-color-swatch:hover{box-shadow:inset 0 0 0 1px rgba(15,23,42,.14),0 0 0 3px rgba(var(--primary-rgb,217,48,37),.15)}
+    .pb-color-swatch input{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;opacity:0;cursor:pointer}
+    .pb-color-name{min-width:0;height:32px;padding:0 8px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:12.5px;font-weight:600;color:#101828;outline:none;text-overflow:ellipsis}
+    .pb-color-name:hover{border-color:#e4e7ec;background:#f9fafb}
+    .pb-color-name:focus{border-color:rgba(var(--primary-rgb,217,48,37),.55);background:#fff;box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
+    .pb-color-image .pb-image-picker{width:32px;height:32px}
+    .pb-color-image .pb-image-crop-button{right:-5px;top:-5px;width:16px;height:16px;font-size:8px}
+    .pb-color-remove{position:absolute;top:-7px;right:-7px;z-index:4;width:20px;height:20px;display:grid;place-items:center;padding:0;border:1px solid #e4e7ec;border-radius:999px;background:#fff;color:#667085;font-size:9px;cursor:pointer;opacity:0;transition:opacity .15s ease,color .15s ease}
+    .pb-color-card:hover .pb-color-remove,.pb-color-card:focus-within .pb-color-remove{opacity:1}
+    .pb-color-remove:hover{color:#b42318;border-color:#fda29b}
+    .pb-color-remove:disabled{display:none}
+    @media (hover:none){.pb-color-remove{opacity:1}}
+    .pb-color-price{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+    .pb-color-price select,.pb-color-price input{width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid #d8dde5;border-radius:8px;background:#fff;font-size:11.5px;font-weight:500;color:#101828;outline:none}
+    .pb-color-price .pb-affix{height:30px;border-radius:8px}
+    .pb-color-price .pb-affix input{height:28px;border:0;padding-left:4px}
+    .pb-color-price select:focus,.pb-color-price>input:focus{border-color:rgba(var(--primary-rgb,217,48,37),.55);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}
+    .pb-image-picker{display:grid;place-items:center;width:32px;height:32px;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+    .pb-image-picker:hover{border-style:solid;background:rgba(var(--primary-rgb,217,48,37),.05)}
+    .pb-image-picker input{pointer-events:none}
+    .pb-override-image .pb-image-picker{width:48px;height:48px}
     .pb-empty-state{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 16px;text-align:center}
     .pb-empty-state strong{font-size:13.5px;font-weight:650;color:#101828}
     .pb-empty-state p{max-width:340px;margin:0 0 6px;font-size:12px;font-weight:500;color:#667085;line-height:1.45}
@@ -2999,10 +3025,48 @@
         <button type="button" class="pb-primary-button" data-pb-add-color-dimension><i class="fas fa-plus"></i> ${T('pb_colors_add','Add colors')}</button>
       </div>`;
     }
-    const intro = kind === 'color'
-      ? T('pb_colors_intro','The colors this item comes in. Open a color to change its swatch, photo or price.')
-      : T('pb_behaviors_intro','How long a quoted price holds. Pick one when the item goes on a proposal.');
-    return `<p class="pb-tab-intro">${intro}</p>${renderDimensionEditor(item, dimensions[index], index, { simple: true })}`;
+    if (kind === 'color') return renderColorCards(item, dimensions[index], index);
+    return `<p class="pb-tab-intro">${T('pb_behaviors_intro','How long a quoted price holds. Pick one when the item goes on a proposal.')}</p>${renderDimensionEditor(item, dimensions[index], index, { simple: true })}`;
+  }
+
+  // Colors tab: one compact card per color, edited in place (no expand/collapse). The controls carry the same data
+  // attributes as the dimension editor, so bindVariantEditor saves them.
+  function renderColorCards(item, dimension, dimensionIndex){
+    const T = (key, fallback) => (globalThis.PlatformLanguage?.htmlText("pricebook", key, fallback) ?? fallback);
+    const prices = showsPrices();
+    const operations = [
+      ['none', T('pb_color_price_same','Same price')],
+      ['add', T('pb_color_price_add','Add')],
+      ['multiply', T('pb_color_price_multiply','Multiply')],
+      ['divide', T('pb_color_price_divide','Divide')],
+      ['formula', T('pb_color_price_formula','Formula')],
+    ];
+    const skuToggle = pricebookSettings.skus
+      ? `<div class="pb-dimension-simple-head"><button type="button" class="pb-sku-state${dimension.affects_sku ? ' active' : ''}" data-pb-toggle-dimension-sku="${dimensionIndex}"><i class="fas fa-barcode"></i> ${dimension.affects_sku ? T('pb_sku_each_value','Own SKU for each') : T('pb_sku_shared','Shared SKU')}</button></div>`
+      : '';
+    const cards = dimension.values.map((value, valueIndex) => {
+      const adjustment = normalizeVariantAdjustment(value.adjustment);
+      const operation = adjustment.operation || 'none';
+      // Divide and formula are offered only where a color already uses them, so a stored rule is never lost.
+      const choices = operations.filter(([id]) => !['divide','formula'].includes(id) || id === operation);
+      const prefix = operation === 'add' ? '$' : operation === 'multiply' ? '×' : operation === 'divide' ? '÷' : '';
+      const amount = operation === 'none' ? ''
+        : operation === 'formula'
+          ? `<input class="pb-color-amount" data-pb-value-field="adjustment_value" type="text" value="${escapeHtml(adjustment.formula || '')}" placeholder="base * 1.2" aria-label="${T('m_f10e6b2e02d839','Formula')}">`
+          : `<label class="pb-color-amount pb-affix"><span>${prefix}</span><input data-pb-value-field="adjustment_value" type="number" step="0.01" value="${Number(adjustment.value || 0)}" aria-label="${T('m_2b8c3448fa87a1','Amount')}"></label>`;
+      return `<div class="pb-color-card${prices ? ' has-price' : ''}" data-pb-dimension-value="${valueIndex}">
+        <label class="pb-color-swatch" style="--swatch:${escapeHtml(value.hex || '#64748b')}" title="${T('m_d453ffba808085','Choose color')}"><input type="color" data-pb-value-field="hex" value="${escapeHtml(value.hex || '#64748b')}" aria-label="${T('m_d453ffba808085','Choose color')}"></label>
+        <input class="pb-color-name" data-pb-value-field="label" value="${escapeHtml(value.label)}" aria-label="${T('pb_color_name','Color name')}">
+        <div class="pb-color-image">${renderImageUpload(value.image, value.image_crop, 'data-pb-image-scope="value"')}</div>
+        <button type="button" class="pb-color-remove" data-pb-remove-value="${valueIndex}"${dimension.values.length <= 1 ? ' disabled' : ''} title="${T('m_f643f568915438','Remove')}" aria-label="${((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v0}`,{v0}) ?? `Remove ${v0}`)(escapeHtml(value.label))}"><i class="fas fa-xmark"></i></button>
+        ${prices ? `<div class="pb-color-price"><select data-pb-value-field="operation" aria-label="${T('m_2b4c8581905cea','Price adjustment')}">${choices.map(([id, label]) => `<option value="${id}"${id === operation ? ' selected' : ''}>${label}</option>`).join('')}</select>${amount}</div>` : ''}
+      </div>`;
+    }).join('');
+    return `<section class="pb-dimension pb-dimension-active pb-dimension-simple pb-color-editor" data-pb-dimension="${dimensionIndex}">
+      ${skuToggle}
+      <div class="pb-color-grid">${cards}</div>
+      <div class="pb-dimension-actions"><button type="button" class="pb-secondary-button" data-pb-add-value="${dimensionIndex}"><i class="fas fa-plus"></i> ${T('pb_colors_add_one','Add color')}</button></div>
+    </section>`;
   }
 
   function activeItemSummary(){
