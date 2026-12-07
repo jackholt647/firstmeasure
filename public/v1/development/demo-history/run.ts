@@ -109,6 +109,8 @@ async function buildDemoHistory(ctx: PlatformAuthContext, input: HistoryInput): 
   if (!input.repair) await run.step('payments.finish', () => payments.finish());
   // The time clock last, over the jobs just written: six weeks of one hourly group's shifts, their reviews, pay and pay runs.
   if (!input.repair) await run.step('timesheets', () => run.timesheets(plans));
+  // The salaried staff's past pay dates, paid, so the next run holds only the days since the last (salaries.ts).
+  if (!input.repair) await run.step('salaries', () => run.salaries());
   // Commission on the sales just written: each sold job's Estimator field, what the reps' rules say they earned, and
   // the commission schedule's past pay runs paid (commissions.ts). Only where commission pay is offered.
   if (!input.repair) await run.step('commissions', () => run.commissions(plans));
@@ -1036,6 +1038,12 @@ Here is invoice ${text(made.invoice_number)} for ${amount} (${inv.label}), due $
     const { writeDemoTimesheets } = await import('./timesheets.js');
     return writeDemoTimesheets({ ctx: this.ctx, now: this.now, zone: await this.timezone(), plans, company: this.company,
       projectId: (key) => demoProjectId(this.org, key, this.legacyIds), step: (name, run) => this.step(name, run) });
+  }
+
+  /** Salaries paid on every past pay date of their schedule (salaries.ts). Only with Payroll's pay runs on. */
+  async salaries() {
+    const { writeDemoSalaryRuns } = await import('./salaries.js');
+    return writeDemoSalaryRuns({ ctx: this.ctx, now: this.now, zone: await this.timezone(), company: this.company, step: (name, run) => this.step(name, run) });
   }
 
   /** Commission on the sold jobs, earned by the reps' own pay rules and paid in past pay runs (commissions.ts). */
