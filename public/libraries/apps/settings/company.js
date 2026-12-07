@@ -13396,9 +13396,32 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (key) node.textContent = window.Portal?.terminology?.get?.(key, node.textContent || key) || node.textContent;
     });
   });
-  window.addEventListener('fm:app-flags:updated', () => {
+  // The price book's own switches (pricebook/settings.ts writes these capabilities and refreshes the app flags). The
+  // price book redraws itself after a toggle, so when nothing else changed the Settings page is left as it is: the
+  // price book and its assistant stay mounted.
+  const PRICEBOOK_SETTING_FLAGS = [['materials','prices'],['materials','material_costs'],['materials','labor_costs'],['materials','labor_prices'],['materials','skus'],['pricebook','color_variants'],['pricebook','price_variants'],['pricebook','custom_variants']];
+  function flagsWithoutPricebookSettings(flags){
+    let copy;
+    try { copy = JSON.parse(JSON.stringify(flags || {})); } catch (error) { return ''; }
+    Object.values(copy).forEach((section) => {
+      if (!section || typeof section !== 'object' || Array.isArray(section)) return;
+      PRICEBOOK_SETTING_FLAGS.forEach(([group, flag]) => {
+        delete section[`${group}.${flag}`];
+        const entry = section[group];
+        if (Array.isArray(entry)) section[group] = entry.filter((value) => value !== flag);
+        else if (entry && typeof entry === 'object') delete entry[flag];
+      });
+    });
+    return JSON.stringify(copy);
+  }
+  let lastFlagsSignature = null;
+  window.addEventListener('fm:app-flags:updated', (event) => {
+    const signature = flagsWithoutPricebookSettings(event?.detail);
+    const onlyPricebookSettings = lastFlagsSignature !== null && signature === lastFlagsSignature;
+    lastFlagsSignature = signature;
     updateSidebarVisibility();
     const panel = document.getElementById('tab_company_settings');
+    if (onlyPricebookSettings && viewState.activeTab === 'pricebook' && panel?.dataset.companySettingsMounted) return;
     if (panel?.classList.contains('active')) {
       delete panel.dataset.companySettingsMounted;
       mount(panel);
