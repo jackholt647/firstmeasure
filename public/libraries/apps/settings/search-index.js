@@ -3600,7 +3600,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Accent",
@@ -3610,7 +3610,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Adjustments",
@@ -3620,7 +3620,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Advanced",
@@ -3630,7 +3630,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Answer key",
@@ -3640,7 +3640,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Ask for email",
@@ -3650,7 +3650,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Ask for name",
@@ -3660,7 +3660,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Ask for phone",
@@ -3670,7 +3670,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Availability",
@@ -3680,7 +3680,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Back",
@@ -3690,7 +3690,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Background",
@@ -3700,7 +3700,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Book up to",
@@ -3710,7 +3710,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Button label",
@@ -3720,7 +3720,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Button link",
@@ -3730,7 +3730,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Code",
@@ -3740,7 +3740,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Colors",
@@ -3750,7 +3750,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Confirmation email",
@@ -3760,7 +3760,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Copy",
@@ -3770,7 +3770,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Copy Open",
@@ -3780,7 +3780,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Corners",
@@ -3790,7 +3790,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Create your first form",
@@ -3800,7 +3800,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Currency",
@@ -3810,7 +3810,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Custom calculation",
@@ -3820,7 +3820,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Danger zone",
@@ -3830,7 +3830,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Description, minimum and when to offer it",
@@ -3840,7 +3840,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Disclaimer",
@@ -3850,7 +3850,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Earliest booking",
@@ -3860,7 +3860,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Embed on any website",
@@ -3870,7 +3870,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Fine print",
@@ -3880,7 +3880,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Flow",
@@ -3890,7 +3890,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Font",
@@ -3900,7 +3900,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Form name",
@@ -3910,7 +3910,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Forms",
@@ -3920,16 +3920,16 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
-      "title": "Forms and Leads",
-      "description": "Configure lead capture forms and inbound lead sources.",
+      "tab": "Forms and Workflows",
+      "title": "Forms and Workflows",
+      "description": "Website forms and workflows that capture leads and book work.",
       "view": "",
       "kind": "section",
       "selector": ""
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Header",
@@ -3939,7 +3939,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Header and shape",
@@ -3949,7 +3949,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Inside Sales",
@@ -3959,7 +3959,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Instant estimate",
@@ -3969,7 +3969,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Maximum",
@@ -3979,7 +3979,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Menu label",
@@ -3989,7 +3989,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Message",
@@ -3999,7 +3999,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Minimum",
@@ -4009,7 +4009,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Minimum price",
@@ -4019,7 +4019,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "New form",
@@ -4029,7 +4029,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Next",
@@ -4039,7 +4039,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "On your FirstMate website",
@@ -4049,7 +4049,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Opening line",
@@ -4059,7 +4059,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Options and prices",
@@ -4069,7 +4069,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Parameters (JSON)",
@@ -4079,7 +4079,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Presentation",
@@ -4089,7 +4089,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Priced by",
@@ -4099,7 +4099,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Progress",
@@ -4109,7 +4109,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "question",
       "source": "libraries/apps/settings/forms.js",
       "title": "Published,true",
@@ -4119,7 +4119,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Published,true",
@@ -4129,7 +4129,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Required",
@@ -4139,7 +4139,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Round to",
@@ -4149,7 +4149,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Sales Appointments",
@@ -4159,7 +4159,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Save to project field",
@@ -4169,7 +4169,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Send a confirmation email",
@@ -4179,7 +4179,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Share a link",
@@ -4189,7 +4189,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Show company logo",
@@ -4199,7 +4199,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Show in the New menu",
@@ -4209,7 +4209,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Shown as",
@@ -4219,7 +4219,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Staff entry",
@@ -4229,7 +4229,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Staff only (not on your website)",
@@ -4239,7 +4239,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Standard",
@@ -4249,7 +4249,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Steps",
@@ -4259,7 +4259,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Subject",
@@ -4269,7 +4269,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Submit",
@@ -4279,7 +4279,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Text",
@@ -4289,7 +4289,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Title",
@@ -4299,7 +4299,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Tracking",
@@ -4309,7 +4309,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Tracking key",
@@ -4319,7 +4319,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Typical size",
@@ -4329,7 +4329,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Unit",
@@ -4339,7 +4339,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "Waste %",
@@ -4349,7 +4349,7 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "What is priced",
@@ -4359,12 +4359,21 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "forms",
-      "tab": "Forms and Leads",
+      "tab": "Forms and Workflows",
       "view": "",
       "source": "libraries/apps/settings/forms.js",
       "title": "When someone submits",
       "description": "",
       "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "lead_import",
+      "tab": "Lead Import",
+      "title": "Lead Import",
+      "description": "The lead inbox and lead services that bring in new leads.",
+      "view": "",
+      "kind": "section",
       "selector": ""
     },
     {

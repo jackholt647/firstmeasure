@@ -58,11 +58,11 @@
 
   `;
     style.textContent += `
-    /* Lead intake uses the same bounded workspace as Connections. Settings marks the open category and lead pane on the
-       tab (data-cs-tab, .cs-lead-email: company.js), GP-446. */
-    #tab_company_settings.cs-lead-email[data-cs-tab=forms],#tab_company_settings.cs-lead-email[data-cs-tab=forms]>.cs-wrap,#tab_company_settings.cs-lead-email[data-cs-tab=forms] .cs-layout,#tab_company_settings.cs-lead-email[data-cs-tab=forms] .cs-main{height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
-    .cs-main>.cs-card:has(>#csPaneForms.active>#liPanelEmail.active){height:100%;min-height:0;overflow:hidden;padding:0}
-    #csPaneForms.active:has(>#liPanelEmail.active){display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}
+    /* Lead intake uses the same bounded workspace as Connections. Settings marks the open category on the tab
+       (data-cs-tab: company.js), GP-446; Lead Import is its own category since GP-588. */
+    #tab_company_settings[data-cs-tab=lead_import],#tab_company_settings[data-cs-tab=lead_import]>.cs-wrap,#tab_company_settings[data-cs-tab=lead_import] .cs-layout,#tab_company_settings[data-cs-tab=lead_import] .cs-main{height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
+    .cs-main>.cs-card:has(>#csPaneLeadImport.active){height:100%;min-height:0;overflow:hidden;padding:0}
+    #csPaneLeadImport.active{display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}
     #liPanelEmail.active{display:flex;flex:1;height:auto;min-height:0;overflow:hidden}
     #liPanelEmail>[data-lead-sources-panel]{flex:1;min-height:0;min-width:0}
     .il-root{display:flex;flex-direction:column}.il-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,44%);flex:1;min-height:0;overflow:hidden}
