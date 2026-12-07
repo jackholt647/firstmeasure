@@ -1,8 +1,9 @@
 /* public/libraries/apps/materials/settings.js
  * Operations settings (GP-15; it was Materials settings): one set of sub-tabs for the organization-wide Operations
  * settings, shown in two places with one implementation:
- *   open(options)               the modal behind the gear at the top right of a project's Operations tab: every sub-tab,
- *                               the one view of everything that affects Operations
+ *   open(options)               the gear at the top right of a project's Operations tab: every sub-tab, the one view of
+ *                               everything that affects Operations, in the shared settings window (AppChrome.settingsModal,
+ *                               GP-624)
  *   mountInline(host, options)  Settings › Material calculations (settings/company.js): only the sub-tabs that have no
  *                               Settings page of their own (GP-73). The price book and its suppliers are Settings ›
  *                               Pricebook, crews are People › Groups, and equipment is the Equipment app.
@@ -162,6 +163,10 @@
       .mts-head h2{flex:none;margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em;color:#101828;white-space:nowrap}
       .mts-tabs{position:relative;flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:2px;padding:3px;margin-left:6px;border-radius:12px;background:#f2f4f7;overflow-x:auto;scrollbar-width:none}.mts-tabs::-webkit-scrollbar{display:none}
       .mts-shell.is-inline .mts-tabs{margin-left:0}
+      /* In the shared settings window (GP-624): the body is the sub-tabs (and the agent) edge to edge. */
+      .fm-settings-modal-body.mts-window{display:flex;flex-direction:column;padding:0;overflow:hidden}
+      .mts-shell.is-framed{flex:1;min-height:0}.mts-shell.is-framed .mts-tabs{margin-left:0}
+      .mts-host.is-framed{flex:1;height:auto;min-height:0;border:0;border-radius:0}
       .mts-tab{position:relative;z-index:1;flex:none;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:#475467;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;transition:color .2s ease}
       .mts-shell.is-inline .mts-tab{height:34px;font-size:13px;padding:0 16px}
       .mts-tab:hover{color:#101828}.mts-tab[aria-selected="true"]{color:#101828}.mts-tab i{font-size:12px;width:14px;text-align:center;color:#98a2b3;transition:color .2s ease}.mts-tab[aria-selected="true"] i{color:var(--primary-readable,var(--primary,#d93025))}
@@ -633,16 +638,17 @@
 
   // ---- The shell: header with the sub-tabs and the panes. Used by the modal and by Settings, on their own (no agent) or
   // as the agentic flow's settings widget (`widget`: the sub-tabs only; the player has the title, close and agent).
-  function createShell(options, { inline, widget = false }){
+  function createShell(options, { inline, widget = false, framed = false }){
     injectStyles();
     const allowed = SECTIONS.filter((section) => sections(options).includes(section.id));
     if (!allowed.length) return null;
     const orgIdFn = typeof options.orgId === 'function' ? options.orgId : () => options.orgId;
     const ctx = { orgId:() => clean(orgIdFn()), orgIdText:() => clean(orgIdFn()), toast:options.toast || root.Portal?.ui?.showToast || (() => {}), categories:options.categories || null, projectId:clean(options.projectId) };
     const shell = document.createElement('section');
-    shell.className = `mts-shell ${widget ? 'is-widget' : inline ? 'is-inline' : 'mts-modal'}`;
-    shell.dataset.mtsShell = widget ? 'widget' : inline ? 'settings' : 'modal';
-    const own = !inline && !widget;
+    shell.className = `mts-shell ${widget ? 'is-widget' : inline ? 'is-inline' : framed ? 'is-framed' : 'mts-modal'}`;
+    shell.dataset.mtsShell = widget ? 'widget' : inline ? 'settings' : framed ? 'window' : 'modal';
+    // `framed`: in the shared settings window (GP-624), whose bar has the title and the X.
+    const own = !inline && !widget && !framed;
     if (own) { shell.setAttribute('role', 'dialog'); shell.setAttribute('aria-modal', 'true'); shell.setAttribute('aria-labelledby', 'mtsTitle'); }
     const title = t('materials_settings_title_operations', 'Operations settings');
     shell.innerHTML = `
@@ -725,7 +731,71 @@
   function open(options = {}){
     injectStyles();
     if (current) { current.select(options.section || current.active); return current; }
+    if (typeof root.AppChrome?.settingsModal === 'function') return openInWindow(options);
     return agentAvailable() ? openAgentic(options) : openAlone(options);
+  }
+
+  // The gear on a project's Operations tab opens these settings in the one shared settings window over the tab
+  // (AppChrome.settingsModal, GP-624): the title and the X in its bar, the sub-tabs (and with the assistant, the agent
+  // beside them) filling its body. Closing it leaves the tab as it was. openAgentic and openAlone, their own windows,
+  // are only for a page without AppChrome.
+  function openInWindow(options){
+    if (!sections(options).length) return null;
+    let mounted = null;
+    const state = { get active(){ return mounted?.active || ''; }, select:(id) => mounted?.select(id), close:() => modal.close() };
+    current = state;
+    const modal = root.AppChrome.settingsModal({
+      id:'materials-settings',
+      title:t('materials_settings_title_operations', 'Operations settings'),
+      render:(body) => {
+        body.classList.add('mts-window');
+        mounted = mountFramed(body, options);
+        if (!mounted) body.innerHTML = stateMarkup('fa-triangle-exclamation', t('materials_settings_failed', 'This setting could not load.'));
+        return { destroy(){ try { mounted?.destroy(); } catch (error) {} mounted = null; } };
+      },
+      // Escape in a calculation's dropdown closes the dropdown; on a phone it first steps the agent back, as the phone's
+      // back does.
+      canClose:(reason) => reason !== 'escape' || !(document.querySelector('.md-dd-pop') || mounted?.back?.()),
+      onClose:() => { if (current === state) current = null; options.onClose?.(); }
+    });
+    return state;
+  }
+
+  // The sub-tabs in the window's body: with the agent, the flow in the body with the sub-tabs as its settings widget (no
+  // header of its own on a desktop: the window has the title); without it, the sub-tabs alone.
+  function mountFramed(host, options){
+    if (!agentAvailable()) return mountFramedAlone(host, options);
+    const shellState = createShell(options, { inline:false, widget:true });
+    if (!shellState) return null;
+    const box = document.createElement('div');
+    box.className = 'mts-host is-framed';
+    box.dataset.mtsShell = 'window';
+    host.replaceChildren(box);
+    const onResize = () => shellState.placeInk(false);
+    root.addEventListener('resize', onResize);
+    let alone = null;
+    const played = playAgentic(box, options, shellState, { fallback:() => { alone = mountFramedAlone(host, options); } });
+    return {
+      get active(){ return alone ? alone.active : shellState.active; },
+      select:(id) => (alone ? alone.select(id) : shellState.select(id)),
+      back:() => !alone && played.back(),
+      destroy(){ root.removeEventListener('resize', onResize); if (alone) { alone.destroy(); return; } played.close(); host.replaceChildren(); }
+    };
+  }
+
+  function mountFramedAlone(host, options){
+    const shellState = createShell(options, { inline:false, framed:true });
+    if (!shellState) return null;
+    host.replaceChildren(shellState.shell);
+    const onResize = () => shellState.placeInk(false);
+    root.addEventListener('resize', onResize);
+    shellState.start(options.section);
+    requestAnimationFrame(() => shellState.placeInk(false));
+    return {
+      get active(){ return shellState.active; },
+      select:shellState.select,
+      destroy(){ root.removeEventListener('resize', onResize); shellState.destroy(); host.replaceChildren(); }
+    };
   }
 
   // With the agent: the flow in the player's window over the page, stacked with the platform's other windows (Escape on
