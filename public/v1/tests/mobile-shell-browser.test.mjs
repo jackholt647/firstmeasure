@@ -128,12 +128,12 @@ test('the phone top bar shows the open app icon and title, and apps can change t
   } finally { await browser.close(); }
 });
 
-test('the More menu opens at the top with separate actions and closes with motion', async () => {
+test('the More menu opens at the top as one flat list and closes with motion', async () => {
   const browser = await launch();
   try {
     for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
       const { context, page, errors } = await openShell(browser, viewport);
-      // A script that adds its own item lands in the tools group.
+      // A script that adds its own item lands at the end of the one list.
       await page.evaluate(() => {
         const item = document.createElement('button');
         item.type = 'button'; item.className = 'ptb-more-item'; item.dataset.devMobile = '';
@@ -151,7 +151,12 @@ test('the More menu opens at the top with separate actions and closes with motio
       const groups = await page.evaluate(() => [...document.querySelectorAll('#mobilePlatformMoreMenu [data-more-group]')]
         .filter((group) => getComputedStyle(group).display !== 'none')
         .map((group) => [...group.querySelectorAll('.ptb-more-item')].filter((item) => getComputedStyle(item).display !== 'none').map((item) => item.querySelector('span').textContent.trim())));
-      assert.deepEqual(groups, [['AI Assistant'], ['Messages'], ['Notifications'], ['Development']]);
+      // GP-602: one white list with dividers, no cards inside the sheet.
+      assert.deepEqual(groups, [['AI Assistant', 'Messages', 'Notifications', 'Development']]);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mobilePlatformMoreMenu .ptb-sheet > *')]
+        .filter((child) => getComputedStyle(child).display !== 'none' && !child.classList.contains('ptb-sheet-grip')).length), 1);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#mobilePlatformMoreMenu .ptb-more-item')]
+        .filter((item) => getComputedStyle(item).display !== 'none').map((item) => getComputedStyle(item, '::before').content !== 'none')), [false, true, true, true]);
       for (const item of await page.locator('#mobilePlatformMoreMenu .ptb-more-item:visible').all()) {
         const rect = await item.boundingBox();
         assert.ok(rect.height >= 43.5 && rect.width >= 210, `tap target ${JSON.stringify(rect)}`);

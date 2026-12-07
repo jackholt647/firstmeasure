@@ -125,6 +125,7 @@ html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-grip{background:var(--fm-bo
 html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-head{border-color:var(--fm-border)}
 html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-close{background:var(--fm-surface-3);color:var(--fm-text-2)}
 html[data-fm-theme="dark"] .mobile-topbar .ptb-sheet-group{background:var(--fm-surface)}
+html[data-fm-theme="dark"] .mobile-topbar #mobilePlatformMoreMenu .ptb-sheet{background:var(--fm-surface)}
 html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item{background:var(--fm-surface);color:var(--fm-text)}
 html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item:active{background:var(--fm-surface-3)}
 html[data-fm-theme="dark"] .mobile-topbar .ptb-more-item:not([hidden]) ~ .ptb-more-item:not([hidden])::before{background:var(--fm-border)}
