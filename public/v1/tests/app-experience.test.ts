@@ -221,7 +221,7 @@ test("seeded roles give each kind of work its apps and nothing else", async () =
   // The salesperson uses the one field app with a sales visit layout (docs/architecture/sales-app.md).
   const sales = allowedFor("salesperson");
   for (const id of ["portal.crew_overview", "portal.crew_schedule", "portal.crew_payouts", "project.crew_overview", "project.photos", "project.crew_signatures", "project.crew_payments"]) assert.ok(sales.has(id), id);
-  for (const id of ["portal.sales_overview", "portal.crew_receipts", "portal.crew_timesheets", "project.crew_materials", "project.crew_change_orders"]) assert.equal(sales.has(id), false, id);
+  for (const id of ["portal.sales_overview", "portal.sales_earnings", "portal.crew_receipts", "portal.crew_timesheets", "project.crew_materials", "project.crew_change_orders"]) assert.equal(sales.has(id), false, id);
 });
 
 test("crew roles have the project's Photos, keep their apps as given, and see Notes, the camera and the Agent (GP-563)", async () => {
