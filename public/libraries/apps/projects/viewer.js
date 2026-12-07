@@ -6310,12 +6310,18 @@
   function viewStorageKey(){
     return `${PROJECT_VIEW_STORAGE_PREFIX}:${String(window.__APP?.userOrgId || 'default')}:${String(window.__APP?.userId || window.Portal?.currentUser?.id || 'me')}`;
   }
+  // GP-589: with an order of their own (the view switch or More apps dragged), My Projects opens on the first view
+  // in it; the view last picked is remembered only until then.
+  function ownViewOrder(){
+    return (window.FirstMateLeftColumnPins?.subviewOrder?.(VIEWER_APP_ID) || []).some((id) => VIEW_MODES.has(id));
+  }
   function rememberedViewMode(){
+    if (ownViewOrder()) return '';
     try { const mode = String(localStorage.getItem(viewStorageKey()) || ''); return VIEW_MODES.has(mode) && !pinnedOutViewModes().has(mode) ? mode : ''; }
     catch (error) { return ''; }
   }
   function rememberViewMode(mode){
-    if (!VIEW_MODES.has(mode) || standaloneViewMode()) return;
+    if (!VIEW_MODES.has(mode) || standaloneViewMode() || ownViewOrder()) return;
     try { localStorage.setItem(viewStorageKey(), mode); } catch (error) {}
   }
   // My Projects' "Open on the map" app option (map_first, App experience) puts the map first and opens on it.
@@ -6329,6 +6335,10 @@
     const alone = standaloneViewMode();
     if (alone && viewAvailable(alone)) return alone;
     const out = pinnedOutViewModes();
+    if (ownViewOrder()) {
+      const first = viewButtonOrder().map(viewModeOfButton).find((mode) => viewAvailable(mode) && !out.has(mode));
+      if (first) return first;
+    }
     const preferred = mapFirst() ? 'map' : (stagesViewEnabled() ? 'stages' : 'tiles');
     return out.has(preferred) ? (VIEW_FALLBACK_ORDER.find((mode) => viewAvailable(mode) && !out.has(mode)) || preferred) : preferred;
   }
@@ -6356,11 +6366,13 @@
   }
   const VIEW_BUTTON_ORDER = ['vViewStages', 'vViewList', 'vViewTiles', 'vViewMap'];
   const MAP_FIRST_BUTTON_ORDER = ['vViewMap', 'vViewStages', 'vViewTiles', 'vViewList'];
-  // The switch's order: the person's own (dragged in More apps, GP-474), else Map first with map_first.
+  const viewModeOfButton = (id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id);
+  // The switch's order: the person's own (dragged in the switch, GP-589, or in More apps, GP-474), else Map first with
+  // map_first.
   function viewButtonOrder(){
     const base = mapFirst() ? MAP_FIRST_BUTTON_ORDER : VIEW_BUTTON_ORDER;
     const pins = window.FirstMateLeftColumnPins;
-    return pins?.orderSubviews ? pins.orderSubviews(VIEWER_APP_ID, base, (id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) : base;
+    return pins?.orderSubviews ? pins.orderSubviews(VIEWER_APP_ID, base, viewModeOfButton) : base;
   }
   function orderViewButtons(){
     const group = $('.v-view-switch', panelEl);
@@ -6484,7 +6496,7 @@
     registerHeaderSlotHandlers.done = slots;
     slots.handler('projects.set_view', {
       run:(ctx, item, event, option)=>{ if (option) setView(option.id, { history:'push', source:'projects-view', remember:true }); },
-      state:()=>({ value:viewMode, order:viewButtonOrder().map((id) => Object.keys(VIEW_OPTION_BUTTON_IDS).find((key) => VIEW_OPTION_BUTTON_IDS[key] === id)) }),
+      state:()=>({ value:viewMode, order:viewButtonOrder().map(viewModeOfButton) }),
       attributes:(ctx, item, option)=>(option ? { id:VIEW_OPTION_BUTTON_IDS[option.id] || null } : {})
     });
     slots.handler('projects.manage_view', {
@@ -8765,7 +8777,7 @@
         <div class="v-head" data-app-header>
           <div class="v-title"><i class="fas fa-folder-open" aria-hidden="true"></i><h1>${(globalThis.PlatformLanguage?.htmlText("projects","m_1a8d3340c06415","My Projects") ?? "My Projects")}</h1></div>
           <div class="v-actions">
-            <div class="v-view-switch" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_200131262770e4","Project view") ?? "Project view")}">
+            <div class="v-view-switch" role="group" data-app-subview-order aria-label="${(globalThis.PlatformLanguage?.htmlText("projects","m_200131262770e4","Project view") ?? "Project view")}">
             <button class="v-btn v-pill" id="vViewStages" aria-label="${String((globalThis.PlatformLanguage?.htmlText("projects","m_1fae2f2aa8a59c"," Stages") ?? " Stages")).trim()}" data-app-subview="portal.viewer:stages" hidden><i class="fas fa-table-columns"></i><span class="btn-label">${(globalThis.PlatformLanguage?.htmlText("projects","m_1fae2f2aa8a59c"," Stages") ?? " Stages")}</span></button>
             <button class="v-btn v-pill" id="vViewList" aria-label="${String((globalThis.PlatformLanguage?.htmlText("projects","m_d9f8d11bfbd0a9"," List") ?? " List")).trim()}" data-app-subview="portal.viewer:list"><i class="fas fa-list"></i><span class="btn-label">${(globalThis.PlatformLanguage?.htmlText("projects","m_d9f8d11bfbd0a9"," List") ?? " List")}</span></button>
             <button class="v-btn v-pill" id="vViewTiles" aria-label="${String((globalThis.PlatformLanguage?.htmlText("projects","m_073de0eb54464f"," Tiles") ?? " Tiles")).trim()}" data-app-subview="portal.viewer:tiles"><i class="fas fa-grip"></i><span class="btn-label">${(globalThis.PlatformLanguage?.htmlText("projects","m_073de0eb54464f"," Tiles") ?? " Tiles")}</span></button>

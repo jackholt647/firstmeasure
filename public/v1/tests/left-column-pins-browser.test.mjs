@@ -23,7 +23,7 @@ const indexStyles = [...index.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(
 
 const launch = () => chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
 
-const harness = ({ preferences = {}, flags = {}, patchFails = false } = {}) => `<!doctype html><html><head><meta charset="utf-8">
+const harness = ({ preferences = {}, flags = {}, patchFails = false, orderedSwitch = false } = {}) => `<!doctype html><html><head><meta charset="utf-8">
 <style>${indexStyles}\n${sidebarLinksCss}\n:root{--sidebar:250px;--sidebar-compact:48px}.sidebar{position:fixed;left:0;top:0;bottom:0;transition:none!important}.test-main{position:fixed;left:300px;top:20px}</style>
 </head><body>
 <aside class="sidebar apps-list-enabled" id="mainSidebar"><div class="sidebar-scroll"><div class="sidebar-panel active" id="sidebarAppsPanel"><div id="sidebarLinks"><div id="sidebarMainLinks">
@@ -31,8 +31,10 @@ const harness = ({ preferences = {}, flags = {}, patchFails = false } = {}) => `
   <div class="fm-link" data-tab="contacts"><div class="ic"><i class="fas fa-address-book"></i></div><div class="tx">My Contacts</div></div>
 </div></div></div></div></aside>
 <main class="test-main">
-  <div class="v-view-switch">
+  <div class="v-view-switch" role="group"${orderedSwitch ? ' data-app-subview-order' : ''} style="display:flex">
+    <button class="v-btn" id="vViewStages" data-app-subview="portal.viewer:stages" hidden>Stages</button>
     <button class="v-btn" id="vViewList" data-app-subview="portal.viewer:list">List</button>
+    <button class="v-btn" id="vViewTiles" data-app-subview="portal.viewer:tiles">Tiles</button>
     <button class="v-btn" id="vViewMap" data-app-subview="portal.viewer:map">Map</button>
   </div>
   <div id="overlayHost" style="position:relative;margin-top:40px"></div>
@@ -417,6 +419,53 @@ test('dragging a view button or an app tile onto the left column pins it', async
     assert.deepEqual(await page.evaluate(() => window.pinnedApps), ['portal.crm'], 'an app pins through the shell, like its overlay pin');
     await page.waitForFunction(() => !document.querySelector('.fm-pin-ghost'));
     assert.deepEqual(await sidebarOrder(page), ['viewer', 'portal.viewer:list', 'crm', 'contacts']);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a view switch that follows the person\'s order reorders sideways in place, and still pins from there (GP-589)', async () => {
+  const browser = await launch();
+  try {
+    const { context, page } = await openPage(browser, { flags: { 'apps.project_map': true }, orderedSwitch: true });
+    const buttons = () => page.$$eval('.v-view-switch > [data-app-subview]', (nodes) => nodes.map((node) => node.dataset.appSubview.split(':')[1]));
+    await page.evaluate(() => {
+      window.slid = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function(keyframes, options){
+        if (this.matches('[data-app-subview]')) window.slid.push([this.dataset.appSubview.split(':')[1], keyframes[0]?.transform || '']);
+        return animate.call(this, keyframes, options);
+      };
+    });
+    const list = await page.locator('#vViewList').boundingBox();
+    await dragTo(page, '#vViewTiles', list.x + 4, list.y + list.height / 2, { release: false });
+    assert.equal(await page.locator('.fm-pin-ghost').count(), 0, 'along its switch the button moves; it is not pinned');
+    assert.deepEqual(await buttons(), ['stages', 'tiles', 'list', 'map'], 'the button moves as it is dragged; a hidden view keeps its place');
+    assert.match(await page.getAttribute('#vViewTiles', 'style') || '', /translateX\(/, 'the dragged button stays under the pointer');
+    const slid = await page.evaluate(() => window.slid);
+    assert.ok(slid.some(([id, from]) => id === 'list' && /^translateX\(-?\d+px\)$/.test(from)), `the button it passes slides sideways: ${JSON.stringify(slid)}`);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.serverPrefs.app_subview_order);
+    assert.deepEqual(await page.evaluate(() => window.serverPrefs), { app_subview_order: { 'portal.viewer': ['stages', 'tiles', 'list', 'map'] } });
+    assert.equal(await page.evaluate(() => window.viewClicks), 0, 'a drag does not also switch the view');
+
+    // Leaving the switch for the left column turns the move into a pin, and the switch goes back as it was.
+    await dragTo(page, '#vViewList', 60, 200, { release: false });
+    assert.equal(await page.locator('.fm-pin-ghost').count(), 1);
+    assert.deepEqual(await buttons(), ['stages', 'tiles', 'list', 'map']);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.serverPrefs.left_column_pins?.includes('portal.viewer:list'));
+    assert.deepEqual(await page.evaluate(() => window.serverPrefs.app_subview_order), { 'portal.viewer': ['stages', 'tiles', 'list', 'map'] });
+
+    // Escape puts a moved button back.
+    const map = await page.locator('#vViewTiles').boundingBox();
+    await dragTo(page, '#vViewMap', map.x + 4, map.y + map.height / 2, { release: false });
+    assert.deepEqual(await buttons(), ['stages', 'map', 'tiles', 'list']);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector('.v-view-switch.is-reordering'));
+    assert.deepEqual(await buttons(), ['stages', 'tiles', 'list', 'map'], 'Escape cancels the move');
     await context.close();
   } finally {
     await browser.close();
