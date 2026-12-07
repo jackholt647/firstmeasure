@@ -332,6 +332,7 @@
       .fma-dock-col.fma-dock-away{opacity:0;transform:translateX(14px);pointer-events:none;}
       .fma-dock-col.fma-dock-away[data-side=left]{transform:translateX(-14px);}
       .fma-dock-col.fma-dock-resizing{transition:none;}
+      :is(.fma-dock-col,.fma-drawer.fma-docked)[data-fma-dock-covered]{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s ease,visibility 0s linear .16s;}
       .fma-dock-col>.fma-drawer,.fma-dock-col .fma-drawer.fma-embedded{flex:1;min-height:0;background:transparent;}
       .fma-dock-col .fma-head{border-bottom:0;background:transparent;}
       /* As the page's column (GP-348): no title, threads, pin or close bar; the window's Agent button opens and closes it. */
@@ -501,10 +502,20 @@
       }
       return list;
     }
+    // A dialog the open app shows over itself (role=dialog, aria-modal) is the top of that app: the column steps out of
+    // its way while it is open and comes back when it closes (GP-607: a Financials entry's details opened under it).
+    function dialogOver(panel){
+      for (const element of panel.querySelectorAll('[role="dialog"][aria-modal="true"]')) {
+        if (!drawer.contains(element) && element.getClientRects().length) return true;
+      }
+      return false;
+    }
     function place(){
       frame = 0;
       const panel = visible ? dockActivePanel() : null, panels = options.bounds?.() || panel;
       const show = visible && !!panel && !!panels;
+      const covered = show && dialogOver(panel);
+      if (drawer.hasAttribute('data-fma-dock-covered') !== covered) drawer.toggleAttribute('data-fma-dock-covered', covered);
       const side = dockSide();
       const w = Math.min(width, maxWidth());
       // Already beside this panel: what is new in it is the app's redraw, which takes its place at once (GP-570).
