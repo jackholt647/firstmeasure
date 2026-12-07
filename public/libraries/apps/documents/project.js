@@ -2990,7 +2990,13 @@
         .fmdx-pb-srow strong{color:#101828;font-weight:650;white-space:nowrap}
         .fmdx-pb-sedit{display:inline-flex;align-items:center;gap:7px;justify-self:start;color:var(--primary,#d93025);font-size:12.5px;font-weight:650}
         .fmdx-pb-saved.on{opacity:1}
-        .fmdx-pb-present{max-width:560px;margin:8px auto 0;display:grid;gap:14px}
+        .fmdx-pb-present{max-width:560px;margin:0 auto;display:grid;gap:12px}
+        .fmdx-pb-way{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:4px 12px;padding:14px 16px;border-radius:14px;box-shadow:inset 0 0 0 1px #e4e7ec}
+        .fmdx-pb-way-icon{grid-row:span 2;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025));font-size:14px}
+        .fmdx-pb-way-text{display:grid;gap:3px;min-width:0}
+        .fmdx-pb-way-text strong{font-size:14px;color:#101828}
+        .fmdx-pb-way-text small{font-size:12.5px;line-height:1.45;color:#667085}
+        .fmdx-pb-way .fmdx-pb-launch{grid-column:2;margin-top:8px}
         .fmdx-pb-present h3{margin:0;font-size:17px;color:#101828}
         .fmdx-pb-facts{display:grid;gap:4px;padding:14px 16px;background:#f9fafb;border-radius:14px}
         .fmdx-pb-facts div{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#344054}
@@ -3173,6 +3179,8 @@
           return { refresh: show, destroy(){ gone = true; } };
         }
       };
+      // Presenting (GP-613): the two ways a customer goes through the presentation, each its own card in one column from
+      // the top of the pane: here, full screen, or on their own from an emailed link (sendPresentation, asked here).
       const presentWidget = {
         mount(el){
           ensureProposalBuilderStyles();
@@ -3184,17 +3192,35 @@
             state.presentOptions = options;
             const can = canPresent(options);
             const total = proposalTotalCents(doc);
+            const contact = objectValue(projectContacts().find((entry) => entry.primary && entry.email) || projectContacts().find((entry) => entry.email));
+            const customer = firstText(contact.name, project().customer_name, project().name, project().title, pbText('pb_present_customer_none', 'This project\'s customer'));
+            const choice = (attr, icon, title, note, button, enabled) => `<div class="fmdx-pb-way">
+                <span class="fmdx-pb-way-icon"><i class="fas ${icon}" aria-hidden="true"></i></span>
+                <div class="fmdx-pb-way-text"><strong>${esc(title)}</strong><small>${esc(note)}</small></div>
+                <button type="button" class="fmdx-btn ${attr === 'data-pb-launch' ? 'primary ' : ''}fmdx-pb-launch" ${attr} ${enabled ? '' : 'disabled'}>${esc(button)}</button>
+              </div>`;
             el.innerHTML = `<div class="fmdx-pb-pane"><div class="fmdx-pb-present">
               <h3>${esc(firstText(doc.title, pbText('pb_proposal', 'Proposal')))}</h3>
               <div class="fmdx-pb-facts">
-                <div><span>${esc(pbText('pb_present_customer', 'For'))}</span><strong>${esc(firstText(project().customer_name, project().name, project().title, pbText('pb_present_customer_none', 'This project\'s customer')))}</strong></div>
+                <div><span>${esc(pbText('pb_present_customer', 'For'))}</span><strong>${esc(customer)}</strong></div>
                 ${total ? `<div><span>${esc(pbText('pb_present_total', 'Total'))}</span><strong>${esc(moneyFromCents(total))}</strong></div>` : ''}
                 <div><span>${esc(pbText('pb_present_choices', 'Customer choices'))}</span><strong>${esc(String(Number(objectValue(doc.params).customer_choice_count) || 0))}</strong></div>
               </div>
-              <p class="fmdx-pb-note" style="margin:0">${esc(can ? pbText('pb_present_note', 'The presentation opens full screen on the live prices of this draft. The customer can pick their options, sign and pay at the end.') : pbText('pb_present_unavailable', "This proposal's template has no presentation. Send it instead, or ask the agent."))}</p>
-              <button type="button" class="fmdx-btn primary fmdx-pb-launch" data-pb-launch ${can ? '' : 'disabled'}><i class="fas fa-chalkboard-user"></i> ${esc(pbText('pb_present_launch', 'Launch presentation'))}</button>
+              ${can ? `${choice('data-pb-launch', 'fa-chalkboard-user', pbText('pb_present_here', 'Present it now'), pbText('pb_present_note', 'The presentation opens full screen on the live prices of this draft. The customer can pick their options, sign and pay at the end.'), pbText('pb_present_launch', 'Launch presentation'), true)}
+              ${choice('data-pb-share', 'fa-envelope', pbText('pb_present_share', 'Email them a link'), cleanText(contact.email)
+                ? pbText('pb_present_share_note', '{name} goes through it on their own at {email}. You review their choices before a contract goes out.', { name: firstText(contact.name, contact.email), email: cleanText(contact.email) })
+                : pbText('pb_present_share_none', 'Add the customer\u2019s email to the project first.'), pbText('pb_present_share_go', 'Email link'), !!cleanText(contact.email))}`
+              : `<p class="fmdx-pb-note" style="margin:0">${esc(pbText('pb_present_unavailable', "This proposal's template has no presentation. Send it instead, or ask the agent."))}</p>`}
             </div></div>`;
             el.querySelector('[data-pb-launch]')?.addEventListener('click', () => { void openPresentation(); });
+            el.querySelector('[data-pb-share]')?.addEventListener('click', async (event) => {
+              const button = event.currentTarget;
+              button.disabled = true;
+              const sent = await sendPresentation({ confirmed: true });
+              if (gone || !button.isConnected) return;
+              button.disabled = sent;
+              if (sent) button.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i> ${esc(pbText('pb_present_share_done', 'Sent'))}`;
+            });
           };
           void show();
           return { refresh: show, destroy(){ gone = true; } };
@@ -6800,11 +6826,12 @@
       } catch (error) { showToast('Presentation', errorMessage(error, 'The presentation editor could not be opened.'), false); }
     }
     /** Email the customer a link to go through the presentation on their own. */
-    async function sendPresentation(){
+    async function sendPresentation(options = {}){
       const request = presentationRequest();
       const documentId = cleanText(state.doc?.id);
-      if (!documentId) return;
-      if (!window.confirm('Email the customer a link to this presentation? They can make their own choices; you review them before a contract goes out.')) return;
+      if (!documentId) return false;
+      // The proposal builder's Present card (GP-613) is the question itself: it asks nothing more.
+      if (options.confirmed !== true && !window.confirm('Email the customer a link to this presentation? They can make their own choices; you review them before a contract goes out.')) return false;
       try {
         await flushAllWrites();
         const read = (response) => objectValue(objectValue(response).presentation);
@@ -6812,11 +6839,12 @@
         let current = open ? read(await request(`/presentations/${encodeURIComponent(open.id)}`)) : read(await request('/presentations', 'POST', { documentId }));
         if (open) current = read(await request(`/presentations/${encodeURIComponent(open.id)}/evaluate`, 'POST', { expectedRevision: current.revision, refresh: true }));
         const contact = objectValue(projectContacts().find((entry) => entry.primary && entry.email) || projectContacts().find((entry) => entry.email));
-        if (!cleanText(contact.email)) { showToast('Presentation', 'Add the customer\u2019s email to the project first.', false); return; }
+        if (!cleanText(contact.email)) { showToast('Presentation', 'Add the customer\u2019s email to the project first.', false); return false; }
         const shared = objectValue(await request(`/presentations/${encodeURIComponent(current.id)}/shares`, 'POST', { expectedRevision: current.revision, access: 'choose', deliver: true, recipients: [{ name: firstText(contact.name, contact.email), email: cleanText(contact.email) }] }));
         const missed = undeliveredEmails(shared);
         showToast('Presentation', missed.length ? undeliveredText(missed) : `${firstText(contact.name, contact.email)} has been emailed a link.`, !missed.length);
-      } catch (error) { showToast('Presentation', errorMessage(error, 'The presentation could not be sent.'), false); }
+        return !missed.length;
+      } catch (error) { showToast('Presentation', errorMessage(error, 'The presentation could not be sent.'), false); return false; }
     }
     /** The company's colors as the variables slides use, for a deck opened before the document's theme has resolved. */
     function presentationColors(presentation){

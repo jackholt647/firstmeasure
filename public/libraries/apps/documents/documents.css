@@ -165,6 +165,24 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-modal.fmdx-send-modal.fmdx-send-done{width:min(560px,100%);height:auto;max-height:min(88dvh,860px);padding:22px;overflow:auto}
 .fmdx-send-error{margin-right:auto;font-size:12px;font-weight:900;color:#b42318;display:inline-flex;align-items:center;gap:6px}
 .fmdx-send-error[hidden]{display:none}
+/* Send in the agentic workflow's pane (GP-613, openSendModal's host): one column from the top of the pane, Email and
+   Preview as tabs, the pane the only scroll and Send kept in view at its foot. The dialog above is unchanged. */
+.fmdx-inline-wrap>.fmdx-modal.fmdx-send-modal{width:auto;max-width:600px;height:auto;min-height:100%;margin:0 auto;padding:0;gap:0;overflow:visible;display:flex;flex-direction:column}
+.fmdx-inline-wrap>.fmdx-send-modal>h2{padding:0;font-size:16px;gap:8px}
+.fmdx-inline-wrap>.fmdx-send-modal>h2 i{font-size:14px;color:var(--primary-readable,var(--fmdx-primary,#d93025))}
+.fmdx-inline-wrap>.fmdx-send-modal>.fmdx-modal-sub{margin:2px 0 0;padding:0}
+.fmdx-inline-wrap .fmdx-send{flex:1 0 auto;display:flex;flex-direction:column;margin-top:12px;border-top:0}
+.fmdx-inline-wrap .fmdx-send-tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:#f2f4f7;flex:none}
+.fmdx-inline-wrap .fmdx-send-tabs button{flex:1;min-height:34px;border:0;border-radius:9px;background:transparent;color:#475467;font:inherit;font-size:13px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}
+.fmdx-inline-wrap .fmdx-send-tabs button[aria-selected=true]{background:#fff;color:#111827;box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.fmdx-inline-wrap .fmdx-send-tabs button i{font-size:12px}
+.fmdx-inline-wrap>.fmdx-send-modal .fmdx-send>[data-send-pane]{flex:none;min-height:0;overflow:visible;padding:16px 0 8px;margin:0}
+.fmdx-inline-wrap .fmdx-send:not([data-tab=preview])>.fmdx-send-preview,.fmdx-inline-wrap .fmdx-send[data-tab=preview]>.fmdx-send-form{display:none}
+.fmdx-inline-wrap .fmdx-send-form{gap:16px;container-type:inline-size}
+.fmdx-inline-wrap .fmdx-send-preview{background:transparent;border-left:0}
+@container (max-width:420px){.fmdx-send-signer-fields{grid-template-columns:minmax(0,1fr)}}
+.fmdx-inline-wrap>.fmdx-send-modal>.fmdx-modal-foot{position:sticky;bottom:0;z-index:1;margin:0;padding:12px 0;border-top:1px solid #eef0f4;background:#fff}
+.fmdx-inline-wrap>.fmdx-modal.fmdx-send-modal.fmdx-send-done{max-width:520px;min-height:0;padding:8px 0 0}
 .fmdx-modal h2{margin:0;font-size:18px;font-weight:1000;padding-right:44px;display:flex;align-items:center;gap:10px}
 .fmdx-modal h2 i{color:var(--primary-readable,var(--fmdx-primary,#d93025))}
 .fmdx-modal-sub{margin:-8px 0 0;font-size:12px;font-weight:800;color:#667085}
