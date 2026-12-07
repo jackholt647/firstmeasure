@@ -1119,6 +1119,22 @@ test("Crew API centralizes access and isolates assigned field workflows", async 
       item.name === "Ice and water membrane" && item.metadata.source === "crew_manual"
     )));
 
+    // A set in the materials ledger (a signed document, the scope or measurement defaults) is what the office
+    // Materials column shows; the crew sees it too, read-only, and their additions still go to a project list (GP-594).
+    const { publishScopeMaterialArtifact } = await import("../materials/calculus.js");
+    await publishScopeMaterialArtifact(orgId, "crew_early", "gp594_scope", {
+      type: "materials_calculus", key: "gp594_roof", title: "Roof materials", bindings: {}, inputSchema: { type: "object", properties: {}, additionalProperties: false }, defaults: {},
+      source: "return {outputs:{lines:[],warnings:[]}};"
+    }, {}, [{ key: "shingles", product_id: "hdz", name: "HDZ shingles", quantity: 30, unit: "bundle" }]);
+    const withLedger = await foreman.client.request("GET", `${crewBase}/projects/crew_early/materials`);
+    assert.equal(withLedger.count, 2);
+    const ledgerList = withLedger.material_lists.find((list: Json) => list.title === "Roof materials");
+    assert.equal(ledgerList.read_only, true);
+    assert.deepEqual(ledgerList.current_items.map((item: Json) => [item.name, item.quantity, item.unit]), [["HDZ shingles", 30, "bundle"]]);
+    assert.deepEqual(ledgerList.orders, []);
+    const addedAfterLedger = await member.client.request("POST", `${crewBase}/projects/crew_early/materials/items`, { item: { description: "Drip edge", quantity: 1 } });
+    assert.notEqual(addedAfterLedger.material_list.id, ledgerList.id);
+
     const receiptText = "North Supply\nReceipt #CREW-100\nPurchase date 01/03/2030\nTotal $84.50\n";
     const uploaded = await member.client.request("POST", `/v1/payments/organizations/${orgId}/receipts`, {
       file_name: "crew-materials-receipt.txt",

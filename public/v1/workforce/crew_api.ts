@@ -13,6 +13,7 @@ import {
   listProjectMaterialLists,
   readMaterialList
 } from "../materials/storage.js";
+import { projectMaterialSetLists } from "../materials/calculus.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { appOptionEnabled, hasPermission, requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError, badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
@@ -2627,6 +2628,9 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
       })));
       return { ...list, orders: orderViews };
     }));
+    // The sets a signed document, the scope or measurement defaults made live in the materials ledger; the office
+    // Materials column shows them beside the project lists, so the crew sees the same lists (GP-594).
+    materialLists.push(...await projectMaterialSetLists(orgId, projectId));
     return { ok: true, material_lists: materialLists, count: materialLists.length };
   });
 
