@@ -35,3 +35,23 @@ test('the workspace takes the document background, the viewer grey for a locked 
   assert.match(css, /\.fmdx-editor-screen\[data-readonly=true\]>\.fmdx-agentic-viewer \.fmaf-ws \.fma-msg\.assistant\{/);
   assert.match(css, /\.fmdx-agentic-viewer \.fmaf-ws \.fma-ws-agent\{background:transparent\}/);
 });
+
+// GP-611 (Jack): the project window's Agent button turns the conversation off and on, so the document's top bar has
+// no Agent button of its own; a locked document opens at fit width; the page's shadow stays inside the fit-width margin
+// (a wide one was clipped at the stage's edges and read as a second grey); an editable document's canvas takes the
+// conversation's grey.
+test('the viewer has no Agent button of its own in the top bar', () => {
+  assert.doesNotMatch(project, /data-fmdx-viewer-agent/);
+  const render = between('function renderDocScreen(){', "root.querySelector('[data-fmdx-back]')");
+  assert.match(render, /const docAgent = !readOnly && !state\.viewerWanted && /);
+  assert.match(render, /\$\{String\(docAgent \? `<button[^`]*data-fmdx-agent-btn/);
+  const attach = between('function attachAgenticViewer(){', 'function placeAgenticViewer(');
+  assert.match(attach, /PlatformAssistant\?\.dock\?\.host\?\.\(host, \{[^}]*toggle: \(\) => setViewerChat\(/);
+});
+
+test('a locked document opens at fit width and the page shadow fits its margin', () => {
+  const readOnly = between('function mountReadOnlyCanvas(canvas){', 'async function currentSnapshot(');
+  assert.match(readOnly, /mountDocViewer\(canvas, \{ doc, initialZoom: 'width'/);
+  assert.match(css, /\.fmdx-viewer-stage \.fmdoc-page\{box-shadow:0 1px 3px rgba\(0,0,0,\.26\),0 6px 18px rgba\(0,0,0,\.2\);/);
+  assert.match(css, /\.fmdx-viewer-pane \.fmde-canvas\{background:var\(--fmdx-bg,#f8fafc\)\}/);
+});
