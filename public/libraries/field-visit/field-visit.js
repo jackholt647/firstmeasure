@@ -49,14 +49,14 @@
         data = await window.CrewAPI.projects.visitAction(orgId(context), projectId(context), step.id, { event_id:clean(data?.event?.id), ...(actionId ? { action_id:actionId } : {}), ...payload });
         options.onData?.(data);
         const notification = obj(data.notification);
-        if (notification.requested && notification.sent === false) window.PortalToast?.error?.(notification.error || 'The customer notification could not be sent.');
-        else if (notification.sent && !notification.already_processed) window.PortalToast?.success?.('The customer was notified.');
+        if (notification.requested && notification.sent === false) window.PlatformUI?.showToast?.(notification.error || 'The customer notification could not be sent.', '', false);
+        else if (notification.sent && !notification.already_processed) window.PlatformUI?.showToast?.('The customer was notified.', '', true);
         const next = arr(data?.workflow?.steps).findIndex((entry) => !entry.completed);
         if (next >= 0) active = next;
         render();
       } catch (error) {
         button.disabled = false;
-        window.PortalToast?.error?.(error?.message || 'Could not update the visit.');
+        window.PlatformUI?.showToast?.(error?.message || 'Could not update the visit.', '', false);
       }
     };
 
@@ -162,7 +162,7 @@
           await load(true);
         } catch (error) {
           button.disabled = false;
-          window.PortalToast?.error?.(error?.message || 'Could not update the checklist.');
+          window.PlatformUI?.showToast?.(error?.message || 'Could not update the checklist.', '', false);
         }
       }));
       const etaInput = root.querySelector('[data-visit-eta]');

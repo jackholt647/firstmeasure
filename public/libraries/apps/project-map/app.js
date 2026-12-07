@@ -1609,7 +1609,9 @@
     clearTimeout(state.initRetryTimer);
     state.initRetryTimer = 0;
     initMapOnce();
-    if (!state.map && attempt < 80) {
+    // Waits for the maps script while there is a map to draw; with no map element on the page (the field job window
+    // mounts this app without one) it stops after a few tries instead of polling for 12 s. Showing the map calls again.
+    if (!state.map && attempt < 80 && (attempt < 3 || resolveRoot()?.querySelector?.('#rMap'))) {
       state.initRetryTimer = setTimeout(() => initializeMapView(inputProject, attempt + 1), 150);
       return;
     }
