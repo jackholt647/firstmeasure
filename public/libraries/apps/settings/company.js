@@ -1412,6 +1412,8 @@
       { id:'payroll', allowed:canPayroll, icon:'fas fa-money-check-dollar', term:'payroll.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_45e0abb75231e4","Payroll") ?? "Payroll"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_208856d6358307","Configure pay schedules, assignments, and earnings.") ?? "Configure pay schedules, assignments, and earnings."), tabId:'csTabPayroll', paneId:'csPanePayroll' },
       { id:'reports', allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
       { id:'documents', allowed:canDocuments, icon:'fas fa-folder-open', term:'documents.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d5a227b68d5c47","Choose required project documents and defaults.") ?? "Choose required project documents and defaults."), tabId:'csTabDocuments', paneId:'csPaneDocuments' },
+      // Settings › Automations (docs/architecture/automations-app.md): every automation the organization has, with the assistant beside it.
+      { id:'automations', allowed:canCompany, icon:'fas fa-bolt', title:(globalThis.PlatformLanguage?.text("settings","automations_app_section","Automations") ?? "Automations"), subtitle:(globalThis.PlatformLanguage?.text("settings","automations_app_section_subtitle","Everything that happens automatically, in plain English, and the assistant to explain and change it.") ?? "Everything that happens automatically, in plain English, and the assistant to explain and change it."), tabId:'csTabAutomationsApp', paneId:'csPaneAutomationsApp' },
       { id:'configuration', allowed:canConfiguration, icon:'fas fa-sliders', term:'settings.configuration_tab', title:(globalThis.PlatformLanguage?.text("settings","m_ef47bee58d2566","Configuration") ?? "Configuration"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_7087081b1308e1","Manage shared settings, insights, and app access.") ?? "Manage shared settings, insights, and app access."), tabId:'csTabConfiguration', paneId:'csPaneConfiguration' },
       { id:'scheduling', allowed:canScheduling, icon:'fas fa-calendar-days', term:'scheduling.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_4249990706c50e","Scheduling") ?? "Scheduling"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_25f4aecc27c9a1","Appointment confirmations, availability, and assignment rules.") ?? "Appointment confirmations, availability, and assignment rules."), tabId:'csTabScheduling', paneId:'csPaneScheduling' },
       { id:'project_scopes', allowed:canScopeTemplates, parent:canConfiguration ? 'configuration' : '', icon:'fas fa-layer-group', title:(globalThis.PlatformLanguage?.text("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_eeffd1a4887236","Choose project scopes and configure each scope’s workflow, fields, resources, and automations.") ?? "Choose project scopes and configure each scope’s workflow, fields, resources, and automations."), tabId:'csTabScopeTemplates', paneId:'csPaneScopeTemplates' },
@@ -1438,7 +1440,7 @@
     if (viewState.activeTab === 'platform_billing') viewState.activeTab = 'billing';
     if (viewState.activeTab === 'storage') { viewState.activeTab = 'billing'; viewState.billingView = 'storage'; }
     if (viewState.activeTab === 'crm' || viewState.activeTab === 'custom_fields' || viewState.activeTab === 'terminology') viewState.activeTab = 'configuration';
-    if (['automations', 'scope_templates', 'scope_flags'].includes(viewState.activeTab)) viewState.activeTab = 'project_scopes';
+    if (['scope_templates', 'scope_flags'].includes(viewState.activeTab)) viewState.activeTab = 'project_scopes';
     if (viewState.activeTab === 'call_workflows') viewState.activeTab = 'calls';
     if (viewState.activeTab === 'users' || viewState.activeTab === 'crews') viewState.activeTab = 'people';
     const tabAllowed = (tab) => !!sectionFor(tab);
@@ -1457,15 +1459,11 @@
         normalized.settingsView = normalized.sub;
         normalized.sub = 'configuration';
       }
-      if (normalized.sub === 'automations') {
+      // Settings › Automations is its own section; an older link to one scope's automations opens that scope's own section.
+      if (normalized.sub === 'automations' && String(normalized.settingsEntity || '').startsWith('scope:')) {
         normalized.sub = 'project_scopes';
-        if (String(normalized.settingsEntity || '').startsWith('scope:')) {
-          normalized.settingsView = 'editor';
-          normalized.scopeTemplateView = 'automations';
-        } else {
-          normalized.settingsView = '';
-          normalized.settingsEntity = '';
-        }
+        normalized.settingsView = 'editor';
+        normalized.scopeTemplateView = 'automations';
       }
       if (normalized.sub === 'scope_templates' || normalized.sub === 'scope_flags') normalized.sub = 'project_scopes';
       // Users, Departments and Crews and Subcontractors became People; their links land on the matching People page.
@@ -1576,6 +1574,11 @@
       .cs-wrap{max-width:none;width:100%;margin:0;padding:0;box-sizing:border-box}
       .cs-wrap.pricebook-wide{max-width:none}
       .cs-wrap.materials-wide{max-width:none}
+      .cs-wrap.automations-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
+      .cs-wrap.automations-wide .cs-layout,.cs-wrap.automations-wide .cs-main,.cs-wrap.automations-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
+      .cs-wrap.automations-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
+      .cs-wrap.automations-wide #csPaneAutomationsApp.active{height:100%;min-height:560px;display:flex;flex-direction:column}
+      #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       .cs-wrap.materials-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
       .cs-wrap.pricebook-wide .cs-main>.cs-card{padding:0;overflow:hidden;display:flex;flex-direction:column}
       /* The price book fills the card, which the page already sizes to the window: nothing scrolls outside it. */
@@ -3760,7 +3763,7 @@
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
     const headerHtml = `
-      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'forms' ? 'forms-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')}">
+      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'forms' ? 'forms-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')}">
         <div class="cs-layout no-subtabs">
           <header class="cs-heading">
             <h2 class="cs-title" data-settings-title ${String(activeSection?.term ? `data-settings-terminology-key="${escapeHtml(activeSection.term)}"` : '')}>${String(escapeHtml(sectionTitle(activeSection)))}</h2>
@@ -9923,6 +9926,7 @@
       if (settingsWrap) settingsWrap.classList.toggle('forms-wide', which === 'forms');
       if (settingsWrap) settingsWrap.classList.toggle('materials-wide', which === 'materials');
       if (settingsWrap) settingsWrap.classList.toggle('notifications-wide', which === 'notifications');
+      if (settingsWrap) settingsWrap.classList.toggle('automations-wide', which === 'automations');
       panel.querySelectorAll('[data-settings-section]').forEach((button) => {
         const selected = navSelected(button.dataset.settingsSection, which);
         button.classList.toggle('active', selected);
@@ -9963,6 +9967,7 @@
       if (which === 'app_flags' && canAppFlags) renderAppFlags();
       if (which === 'pricebook' && canPricebook) renderPricebook();
       if (which === 'materials' && canMaterials) renderMaterialsSettings();
+      if (which === 'automations' && canCompany) void renderAutomationsApp();
       if (which === 'forms' && canForms) renderForms();
       if (which === 'lead_import' && canLeadImport) renderLeadImport();
       if (which === 'billing' && canBilling) renderBilling();
@@ -10886,6 +10891,21 @@
       });
     }
 
+    // Settings › Automations: the Automations app (apps/automations/app.js), mounted once; it waits until first opened.
+    let automationsAppHandle = null;
+    async function renderAutomationsApp(){
+      const host = panel.querySelector('#csPaneAutomationsApp');
+      if (!host || (automationsAppHandle && host.firstElementChild)) return;
+      automationsAppHandle = {};
+      try {
+        const library = window.FirstMateAutomations?.mount ? window.FirstMateAutomations : await (window.FirstMateEmbeddableApps?.need ? window.FirstMateEmbeddableApps.need('FirstMateAutomations') : null);
+        if (!library?.mount) throw new Error((globalThis.PlatformLanguage?.text("settings","automations_app_unavailable","Automations could not be loaded.") ?? "Automations could not be loaded."));
+        automationsAppHandle = library.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), toast:(message, ok) => showToast(message, '', ok !== false) });
+      } catch (error) {
+        automationsAppHandle = null;
+        host.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || '')}</div>`;
+      }
+    }
     // Settings › Material calculations: its Operations settings sub-tabs, mounted once into the page (materials/settings.js).
     let materialsSettingsHandle = null;
     function renderMaterialsSettings(){
@@ -13340,6 +13360,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canAppFlags && activeTab === 'app_flags') renderAppFlags();
       if (canPricebook && activeTab === 'pricebook') renderPricebook();
       if (canMaterials && activeTab === 'materials') renderMaterialsSettings();
+      if (canCompany && activeTab === 'automations') void renderAutomationsApp();
       if (canForms && activeTab === 'forms') renderForms();
       if (canLeadImport && activeTab === 'lead_import') renderLeadImport();
       if (canBilling) renderBilling();

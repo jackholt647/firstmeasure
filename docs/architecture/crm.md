@@ -441,10 +441,13 @@ The `opportunities` rows carry no automation counts
 
 ## Automations
 
-CRM settings › **Automations** (`public/libraries/apps/crm/automations.js`) is the one place
-to see and change what happens automatically. `FirstMateCrmAutomations.open({ template_id,
-stage_id })` goes there from anywhere in the CRM (a stage's menu on the board, a cadence in
-the drawer). It has no engine and no store: it reads the scope templates, intake routing,
+CRM settings › **Automations** is the Automations app ([automations app](automations-app.md))
+opened on the CRM's groups (new leads, the pipelines, contacts): the list, the detail and the
+assistant beside them. `FirstMateCrmAutomations.open({ template_id, stage_id })` goes there from
+anywhere in the CRM (a stage's menu on the board, a cadence in the drawer) and marks that stage.
+`public/libraries/apps/crm/automations.js` is the editor the app opens for the kinds the CRM
+makes (`mount(host, { editor, onClose })` opens one automation, or a new one, alone); its list,
+described below, is no longer mounted by the CRM. It has no engine and no store: it reads the scope templates, intake routing,
 the organization rules and the automation catalog, and saves through the routes Settings ›
 Project Scopes and the rules use, each with the revision it read (a conflict reloads).
 

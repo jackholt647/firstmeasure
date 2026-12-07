@@ -6,9 +6,11 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
-// The CRM's two automation screens in a browser, against the server: the Automation section of the lead
-// drawer (a cadence part-way) and CRM settings › Automations (new leads, all stages, a stage; a cadence made
-// and changed there). Set CRM_SCREENSHOTS to keep a screenshot of each.
+// The CRM's automation screens in a browser, against the server: the Automation section of the lead drawer (a
+// cadence part-way), CRM settings › Automations (the Automations app on the CRM's groups, docs/architecture/
+// automations-app.md; its own test is tests/automations-app-browser.test.mjs) and the CRM automation library it opens
+// (new leads, all stages, a stage; a cadence made and changed there; one automation opened alone in its editor).
+// Set CRM_SCREENSHOTS to keep a screenshot of each.
 // node --experimental-sqlite --import tsx --test tests/crm-automations-browser.test.mjs
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -132,15 +134,28 @@ async function shot(page, name) {
 const template = async () => (await inject('GET', templateUrl())).template;
 const crmAutomations = (definition) => definition.work_plan.root_nodes[0].children.map((stage) => [stage.id, stage.children.filter((child) => child.metadata?.crm_automation).map((child) => child.title)]);
 
-test('the lead drawer shows a cadence part-way, and CRM settings › Automations manages a pipeline', async () => {
+test('CRM settings › Automations is the Automations app, and the CRM automation library manages a pipeline', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
 
-    // ---- CRM settings › Automations, opened the way a stage's menu opens it ----
+    // ---- CRM settings › Automations, opened the way a stage's menu opens it: the Automations app ----
     await page.evaluate(() => window.FirstMateCrmAutomations.open({ template_id: 'quote_pipeline', stage_id: 'quote_stage' }));
-    await page.waitForSelector('.crm-am [data-am-stage="quote_stage"]', { timeout: 20000 });
+    await page.waitForSelector('.crm-content [data-settings-body] .fmau [data-fmau-list]', { timeout: 20000 });
     assert.equal(await page.locator('[data-settings-tab="automations"]').getAttribute('aria-selected'), 'true', 'a stage menu lands on the Automations tab');
+    assert.ok(await page.locator('.crm-content').evaluate((el) => el.classList.contains('crm-fill')), 'the app fills the settings panel');
+    await shot(page, 'automations-app');
+
+    // ---- The CRM automation library: the editor the app opens, and its list ----
+    await page.evaluate((org) => {
+      const host = document.createElement('div');
+      host.className = 'crm'; host.style.cssText = 'display:block;height:auto;min-height:0;overflow:auto';
+      document.querySelector('.crm-content').replaceChildren(host);
+      document.querySelector('.crm-content').classList.remove('crm-fill');
+      window.__amHost = host;
+      window.FirstMateCrmAutomations.mount(host, { orgId: org, branchId: 'default', target: { template_id: 'quote_pipeline', stage_id: 'quote_stage' }, toast(message, ok){ (window.__toasts ||= []).push([message, ok]); } });
+    }, orgId);
+    await page.waitForSelector('.crm-am [data-am-stage="quote_stage"]', { timeout: 20000 });
     assert.equal(await page.locator('[data-am-pipeline]').inputValue(), 'quote_pipeline');
     assert.ok(await page.locator('[data-am-stage="quote_stage"]').evaluate((el) => el.classList.contains('focus')), 'the stage asked for is marked');
     await shot(page, 'automations-manage');
@@ -151,11 +166,14 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
     assert.ok(await newLeads.locator('[data-am-rule]').count() >= 1, 'the lead.received rules are listed');
     assert.match(await newLeads.locator('[data-am-route="0"] .crm-am-row-words').innerText(), /^When the source type is missed call$/, 'a routing rule is said in words');
     await newLeads.locator('[data-am-default-dest]').selectOption('quote_pipeline');
-    await page.waitForFunction(() => document.querySelector('[data-am-default-dest]')?.value === 'quote_pipeline');
+    // The select holds its new value at once: wait for the save itself (its toast).
+    const saves = (n) => page.waitForFunction((count) => (window.__toasts || []).filter(([, ok]) => ok).length >= count, n);
+    await saves(1);
+    assert.equal(await page.locator('[data-am-default-dest]').inputValue(), 'quote_pipeline');
     let routing = (await inject('GET', `/v1/scopes/organizations/${orgId}/branches/default/intake-routing`)).routing;
     assert.deepEqual([routing.default_entry, routing.default_template_id], ['scope', 'quote_pipeline'], 'the default is saved through intake routing');
     await page.locator('[data-am-default-dest]').selectOption('');
-    await page.waitForFunction(() => document.querySelector('[data-am-default-dest]')?.value === '');
+    await saves(2);
     routing = (await inject('GET', `/v1/scopes/organizations/${orgId}/branches/default/intake-routing`)).routing;
     assert.equal(routing.default_entry, 'unscoped');
 
@@ -230,6 +248,43 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
     const own = rules.find((rule) => rule.id.startsWith('crm_new_lead_'));
     assert.deepEqual([own.event, own.title, own.actions[0].automation, own.actions[0].input.title], ['lead.received', 'Greet new leads', 'work.createTodo.v1', 'Say hello']);
 
+    // Editor only (how the Automations app opens one): the automation asked for, and onClose instead of the list.
+    const closed = await page.evaluate((org) => new Promise((resolve) => {
+      const host = document.createElement('div');
+      host.className = 'crm';
+      document.querySelector('.crm-content').replaceChildren(host);
+      window.FirstMateCrmAutomations.mount(host, { orgId: org, branchId: 'default', target: { template_id: 'quote_pipeline' }, toast(){}, editor: { automation_id: 'seeded', stage_id: 'quote_stage' }, onClose: resolve });
+      const wait = setInterval(() => {
+        const title = host.querySelector('[data-am-title]');
+        if (!title) return;
+        clearInterval(wait);
+        window.__editorTitle = title.value;
+        host.querySelector('[data-am-cancel]').click();
+      }, 50);
+    }), orgId);
+    assert.equal(await page.evaluate(() => window.__editorTitle), 'Quote follow-up', 'the editor opens on the automation asked for');
+    assert.deepEqual(closed, { saved: false }, 'Cancel closes it without drawing the list');
+
+    // The library's list in a narrow panel: the rows stack, by the section's own width.
+    await page.evaluate((org) => {
+      const host = document.createElement('div');
+      host.className = 'crm'; host.style.cssText = 'display:block;height:auto;min-height:0;overflow:auto';
+      document.querySelector('.crm-content').replaceChildren(host);
+      window.FirstMateCrmAutomations.mount(host, { orgId: org, branchId: 'default', target: { template_id: 'quote_pipeline' }, toast(){} });
+    }, orgId);
+    await page.waitForSelector('.crm-am .crm-am-row');
+    await page.setViewportSize({ width: 430, height: 900 });
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.crm-am-row')).flexDirection === 'column');
+    await shot(page, 'automations-manage-narrow');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+
+test('the lead drawer shows a cadence part-way, and leads to its stage automations', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
     // ---- The lead drawer ----
     await page.evaluate(() => document.querySelector('.crm-view-pick')?.click());
     await page.waitForFunction(() => document.querySelector('.crm')?.classList.contains('rail-open'));
@@ -260,14 +315,11 @@ test('the lead drawer shows a cadence part-way, and CRM settings › Automations
     assert.match(await page.locator('.crm-drawer [data-cadence] [data-step="s3"]').innerText(), /Not sent: the customer replied/);
     await shot(page, 'automations-drawer-replied');
 
-    // From the lead to its stage's automations.
+    // From the lead to its stage's automations: the Automations app.
     await page.locator('.crm-drawer [data-auto-manage]').first().click();
-    await page.waitForSelector('.crm-am [data-am-stage="quote_stage"].focus', { timeout: 20000 });
+    await page.waitForSelector('.crm-content [data-settings-body] .fmau', { timeout: 20000 });
+    assert.equal(await page.locator('[data-settings-tab="automations"]').getAttribute('aria-selected'), 'true');
 
-    // A narrow panel: the rows stack, by the section's own width.
-    await page.setViewportSize({ width: 430, height: 900 });
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.crm-am-row')).flexDirection === 'column');
-    await shot(page, 'automations-manage-narrow');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

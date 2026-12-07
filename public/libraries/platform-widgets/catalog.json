@@ -2536,5 +2536,112 @@
         "export": "run_readback"
       }
     ]
+  },
+  {
+    "id": "automations.inventory",
+    "version": "1",
+    "title": "Automations",
+    "description": "Every automation the organization has, in plain English, grouped by where it lives (new leads, each pipeline and its stages, contacts, the organization, flows, connections), with each one's code (A-7K3Q), title and description and whether it is on. Filter it with topic, text or missing (true lists the ones with no description). The person can tick automations; the selection is their codes.",
+    "app": "settings",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 320,
+      "minHeight": 420,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "enum": [
+            "messages",
+            "tasks",
+            "pipeline",
+            "notifications",
+            "payments",
+            "documents",
+            "feedback",
+            "other"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "missing": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "automations",
+        "export": "inventory"
+      }
+    ],
+    "actions": [],
+    "selection": {
+      "description": "The automations the person ticked, by their codes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "refs": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "string",
+              "pattern": "^A-[A-Z0-9]{4,12}$"
+            }
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "id": "automations.detail",
+    "version": "1",
+    "title": "Automation",
+    "description": "One automation by its code (ref, like A-7K3Q): what it does in plain English, its title and description (editable), whether it is on, where it lives and the declaration as stored.",
+    "app": "settings",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 320,
+      "minHeight": 420,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^A-[A-Z0-9]{4,12}$"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "automations",
+        "export": "inventory"
+      }
+    ],
+    "actions": []
   }
 ]
