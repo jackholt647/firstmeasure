@@ -54,6 +54,21 @@ header icon, badges) is the same in both. Brand-coloured **text or icons on a pa
 dark surfaces in dark (a yellow brand keeps its yellow in dark and is darkened in light). Never draw brand text
 with `--primary`, and never put white text on `--primary`: use `--on-primary` (a yellow brand takes dark text).
 
+| On a brand fill (`background: var(--primary)`, `--primary-dark`, a gradient of it) | Write |
+| --- | --- |
+| text, icons, a tick in a selected checkbox | `color: var(--on-primary,#fff)` |
+| translucent white (a spinner's track, a soft ring) | `rgba(var(--on-primary-rgb,255,255,255),.38)` |
+| a spinner's moving edge | `border-top-color: var(--on-primary,#fff)` |
+
+`index.php` `applyTheme` sets `--on-primary` (`#fff`, or `#111` when the brand's luminance is over 0.40) and
+`--on-primary-rgb` on `<html>` once; the project window is the same page in a frame, so it has them too. Nothing is
+computed per element. The `#fff` fallback keeps the default red, and pages without the portal (signup pages),
+unchanged. A fill of `--primary-readable` is already dark enough for white text and is not this rule. A colour the
+person picks for a scope, stage or course is not the brand; this rule covers only the brand. GP-583 moved every
+rule in `public/libraries` and `public/portal` over, and `tests/on-primary-guard.test.mjs` fails on a rule that
+fills with the brand and sets white text. A rule that only fills (a selected tick, a hover) and inherits white text
+from another rule is not caught: give it `color: var(--on-primary,#fff)` itself.
+
 ### Things that stay light
 
 A signature canvas, a document or PDF page, a photo, a map and anything printed stay as they are: they are the
