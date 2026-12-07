@@ -23,7 +23,7 @@
   const bookingScriptUrl = new URL('../appointment-booking/booking.js', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let bookingScriptLoading;
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261203-gp466', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261207-gp604', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   // The flow editor the large view shows a workflow in (global-assistant.md "Large view"), loaded on first use.
   const flowsScriptBase = new URL('../flows/', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
@@ -1460,50 +1460,46 @@
       .fma-large-pill:hover{filter:brightness(1.08);transform:translateY(-1px);}
       .fma-large-pill:focus-visible{outline:2px solid var(--primary,#175cd3);outline-offset:2px;}
       .fma-large-pill i{font-size:11px;}
-      .fma-large{position:fixed;inset:0;z-index:2147483250;display:flex;align-items:stretch;justify-content:center;padding:clamp(0px,2.4vw,28px);box-sizing:border-box;}
-      .fma-large-backdrop{position:absolute;inset:0;background:rgba(16,24,40,.45);opacity:0;transition:opacity .22s ease;}
-      .fma-large-dialog{position:relative;flex:1;max-width:1680px;min-width:0;display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 24px 64px rgba(16,24,40,.28);overflow:hidden;container-type:inline-size;container-name:fma-large;opacity:0;transform:translateY(10px) scale(.985);transition:opacity .22s ease,transform .26s cubic-bezier(.22,1,.36,1);}
-      .fma-large.is-open .fma-large-backdrop{opacity:1;}
-      .fma-large.is-open .fma-large-dialog{opacity:1;transform:none;}
-      .fma-large-head{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 10px 8px 16px;border-bottom:1px solid #eaecf0;box-sizing:border-box;}
-      .fma-large-name{flex:none;display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:650;color:#101828;}
-      .fma-large-name i{color:var(--primary-readable,var(--primary,#175cd3));}
-      .fma-large-tabs{flex:1;min-width:0;display:flex;justify-content:flex-end;gap:6px;overflow-x:auto;scrollbar-width:none;}
-      .fma-large-tab{flex:none;display:inline-flex;align-items:center;gap:6px;max-width:220px;min-height:30px;padding:4px 11px;border:1px solid #e4e7ec;border-radius:999px;background:#fff;color:#344054;font:inherit;font-size:12px;font-weight:600;cursor:pointer;}
-      .fma-large-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-      .fma-large-tab.is-active{border-color:transparent;background:color-mix(in srgb,var(--primary,#175cd3) 12%,#fff);color:var(--primary-readable,var(--primary,#175cd3));}
-      .fma-large-tools{flex:none;display:inline-flex;gap:4px;margin-left:auto;}
-      .fma-large-tabs:not(:empty)+.fma-large-tools{margin-left:6px;}
-      .fma-large-btn{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#475467;font-size:15px;cursor:pointer;}
-      .fma-large-btn:hover{background:#f2f4f7;color:#101828;}
-      .fma-large-btn:focus-visible{outline:2px solid var(--primary,#175cd3);outline-offset:1px;}
-      .fma-large-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(320px,34%) minmax(0,1fr);}
-      .fma-large-chat{min-width:0;min-height:0;display:flex;flex-direction:column;background:#f9fafb;border-right:1px solid #eaecf0;}
-      .fma-large-content{position:relative;min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column;background:#fff;}
-      .fma-large-content[data-kind=panel]{background:#f9fafb;}
-      .fma-large-flow{flex:1;min-height:0;display:flex;flex-direction:column;}
+      /* The large view is an agentic workflow (GP-604): the workflow library's frame (.fmaf, styles from flows/agentic.js),
+         its title top left and X top right with no line under them, and the workspace beside it with no line between: the
+         conversation centred while nothing is shown, sliding left when something opens on the right. */
+      .fma-large{position:fixed;inset:0;z-index:2147483250;display:flex;padding:16px;box-sizing:border-box;background:rgba(15,23,42,.42);opacity:0;transition:opacity .22s ease;}
+      .fma-large.is-open{opacity:1;}
+      .fma-large>.fma-large-dialog{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 40px 120px rgba(15,23,42,.32);overflow:hidden;transform:translateY(10px) scale(.98);transition:transform .32s cubic-bezier(.2,.8,.25,1);}
+      .fma-large.is-open>.fma-large-dialog{transform:none;}
+      .fma-large-head{flex:none;display:flex;align-items:center;min-width:0;}
+      .fma-large-tabs:empty{display:none;}
+      .fma-large-tab span{max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .fma-large-body{flex:1;min-height:0;display:flex;}
+      .fma-large-chat{background:#fff;}
+      .fma-large .fma-ws-content{position:relative;overflow:hidden;}
+      .fma-large-content{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;box-sizing:border-box;padding:12px 40px 40px 12px;}
+      .fma-large-flow{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #eaecf0;}
       .fma-large-flow>*{flex:1;min-height:0;}
-      .fma-large-panel{padding:24px;}
+      .fma-large-panel{padding:12px 0;}
       .fma-large-empty{margin:auto;max-width:340px;padding:32px 20px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:#667085;font-size:13px;line-height:1.45;}
       .fma-large-empty i{font-size:22px;color:#98a2b3;}
-      .fma-large-empty b{color:#101828;font-size:15px;font-weight:650;}
       .fma-large-empty.is-error i{color:#d92d20;}
       .fma-large .fma-drawer.fma-in-large,.fma-large .fma-drawer.fma-in-large[hidden]{position:relative!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;flex:1!important;min-height:0!important;margin:0!important;padding:0!important;transform:none!important;opacity:1!important;pointer-events:auto!important;display:flex!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;}
       .fma-large .fma-drawer.fma-in-large:after{display:none!important;}
       .fma-large .fma-drawer.fma-in-large .fma-dock-split{display:none!important;}
       .fma-large .fma-drawer.fma-in-large:not([data-voice=true]) .fma-head{display:none;}
       .fma-large .fma-drawer.fma-in-large :is(.fma-body,.fma-content,.fma-main,.fma-stage,.fma-msgs,.fma-composer){background:transparent;}
-      .fma-large .fma-drawer.fma-in-large .fma-msg.assistant{background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.07),0 1px 2px rgba(16,24,40,.04);}
+      .fma-large .fma-drawer.fma-in-large .fma-msg.assistant{background:#f2f4f7;box-shadow:none;}
       .fma-large .fma-drawer.fma-in-large[data-fma-opener-shown] .gx-faqs-wrap{display:none!important;}
-      .fma-large .fma-drawer.fma-in-large .fma-composer{padding-bottom:10px;}
-      @container fma-large (max-width:760px){
-        .fma-large-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,1fr);}
-        .fma-large-content{order:-1;border-bottom:1px solid #eaecf0;}
-        .fma-large-chat{border-right:0;}
-        .fma-large-name>span{display:none;}
-        .fma-large-panel{padding:14px;}
+      .fma-large .fma-drawer.fma-in-large .fma-composer{border-top:0;padding-bottom:16px;}
+      /* Narrow: what was shown on top, the conversation under it (never one side at a time, as a phone's workspace is). */
+      @media (max-width:900px){
+        .fma-large{padding:0;}
+        .fma-large>.fma-large-dialog{border-radius:0;}
+        .fma-large .fma-large-dialog .fma-ws.fma-large-ws{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"content" "chat";}
+        .fma-large .fma-large-dialog .fma-ws.fma-large-ws[data-content=empty]{grid-template-rows:0 minmax(0,1fr);}
+        .fma-large .fma-large-dialog .fma-ws.fma-large-ws>.fma-ws-chat{grid-area:chat;display:flex;}
+        .fma-large .fma-large-dialog .fma-ws.fma-large-ws>.fma-ws-content{grid-area:content;display:block;}
+        .fma-large .fma-large-dialog .fma-ws.fma-large-ws[data-content=empty]>.fma-ws-content{visibility:hidden;}
+        .fma-large-content{padding:8px 12px 12px;}
       }
-      @media (prefers-reduced-motion:reduce){.fma-large-backdrop,.fma-large-dialog,.fma-preview,.fma-large-pill{transition:none;}.fma-large-dialog{transform:none;}}
+      @media (prefers-reduced-motion:reduce){.fma-large,.fma-large-dialog,.fma-preview,.fma-large-pill{transition:none;}.fma-large>.fma-large-dialog{transform:none;}}
 
       /* Full workspace: centered conversation, or conversation on the right of the dashboard. */
       .fma-drawer[data-window=full] .fma-msgs,.fma-drawer[data-window=full] .fma-settings{padding-top:6px;padding-left:max(20px,calc((100% - 850px)/2));padding-right:max(20px,calc((100% - 850px)/2));}
@@ -3685,29 +3681,50 @@
     const target = ref ? largeTarget(ref, targets) : (opening ? targets.at(-1) : largeTarget(large.key, targets)) || null;
     void showLarge(target || null);
   }
+  /** The agentic workflow library's styles (flows/agentic.js), which the large view is drawn in (GP-604). */
+  function largeStyles(){
+    const view = document.defaultView || window;
+    const ready = () => typeof view.FirstMateAgenticFlow?.styles === 'function';
+    if (ready()) { view.FirstMateAgenticFlow.styles(); return; }
+    if (view.FirstMateAgenticFlow?.open) return;
+    const script = document.createElement('script'); script.src = agenticScriptUrl;
+    script.onload = () => { if (ready()) view.FirstMateAgenticFlow.styles(); };
+    document.head.append(script);
+  }
   function buildLarge(){
     const drawer = els.drawer;
+    largeStyles();
     const root = document.createElement('div');
     root.className = 'fma-large';
-    root.innerHTML = `<div class="fma-large-backdrop"></div>
-      <div class="fma-large-dialog" role="dialog" aria-modal="true" aria-label="${largeHtml('large_label', 'Assistant, full screen')}">
-        <header class="fma-large-head">
-          <span class="fma-large-name"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(state.assistantName || 'Assistant')}</span></span>
-          <nav class="fma-large-tabs" aria-label="${largeHtml('large_tabs', 'What the assistant built')}"></nav>
-          <span class="fma-large-tools">
-            <button type="button" class="fma-large-btn" data-large-dock title="${largeHtml('large_dock', 'Dock')}" aria-label="${largeHtml('large_dock_label', 'Dock the assistant')}"><i class="fas fa-table-columns" aria-hidden="true"></i></button>
-            <button type="button" class="fma-large-btn" data-large-close title="${largeHtml('large_close', 'Close')}" aria-label="${largeHtml('large_close_label', 'Close full screen')}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
-          </span>
+    const title = globalThis.PlatformLanguage?.text?.('platform-assistant', 'm_4aaef822b47692', 'FirstMate Assistant') ?? 'FirstMate Assistant';
+    // The agentic workflow's own header (flows/agentic.js open()): what it is top left, the things shown as its widget
+    // chips, X top right.
+    root.innerHTML = `<section class="fmaf is-host fma-large-dialog" role="dialog" aria-modal="true" aria-labelledby="fmaLargeTitle">
+        <header class="fmaf-head fma-large-head">
+          <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></span>
+          <div class="fmaf-titles"><h2 id="fmaLargeTitle">${esc(title)}</h2></div>
+          <span class="fmaf-break" aria-hidden="true"></span>
+          <div class="fmaf-chips fma-large-tabs" role="tablist" aria-label="${largeHtml('large_tabs', 'What the assistant built')}"></div>
+          <button type="button" class="fmaf-tool fmaf-close" data-large-close aria-label="${largeHtml('large_close_label', 'Close full screen')}" data-fm-tooltip="${largeHtml('large_close', 'Close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </header>
-        <div class="fma-large-body"><div class="fma-large-chat"></div><section class="fma-large-content"></section></div>
-      </div>`;
-    large = { root, home:drawer.parentElement, next:drawer.nextSibling, chat:root.querySelector('.fma-large-chat'), content:root.querySelector('.fma-large-content'),
+        <div class="fmaf-body fma-large-body"></div>
+      </section>`;
+    const content = document.createElement('section');
+    content.className = 'fma-large-content';
+    // The workspace every agentic workflow uses: nothing shown yet, the conversation alone and centred (GP-349).
+    const ws = createWorkspace(root.querySelector('.fma-large-body'), { side:'left', content, chatWidth:32, widthKey:'assistant-large', className:'fmaf-ws fma-large-ws', label:title });
+    ws.chat.classList.add('fma-large-chat');
+    ws.showChat(true);
+    ws.setContentEmpty(true);
+    large = { root, ws, home:drawer.parentElement, next:drawer.nextSibling, chat:ws.chat, content,
       tabs:root.querySelector('.fma-large-tabs'), key:'', editor:null, token:0 };
     document.body.append(root);
     drawer.classList.add('fma-in-large');
     large.chat.append(drawer);
+    // A panel is drawn at the width it gets once the conversation has slid aside.
+    if (typeof ResizeObserver === 'function') { large.resize = new ResizeObserver(() => fitPanels(content)); large.resize.observe(content); }
     root.addEventListener('click', (event) => {
-      if (event.target.closest('[data-large-dock],[data-large-close]')) { dockLarge(); return; }
+      if (event.target.closest('[data-large-close]')) { dockLarge(); return; }
       const tab = event.target.closest('[data-large-tab]');
       if (tab) openLarge(tab.dataset.largeTab);
     });
@@ -3743,6 +3760,7 @@
     disposeLargeContent();
     const { root, home, next } = large;
     large.unlisten?.();
+    large.resize?.disconnect();
     large = null;
     const drawer = els?.drawer;
     if (drawer) {
@@ -3760,7 +3778,7 @@
   function renderLargeTabs(){
     if (!large) return;
     const targets = largeTargets().slice(-6);
-    large.tabs.innerHTML = targets.length > 1 || (targets.length && !large.key) ? targets.map((target) => `<button type="button" class="fma-large-tab${target.key === large.key ? ' is-active' : ''}" data-large-tab="${esc(target.key)}"${target.key === large.key ? ' aria-current="true"' : ''}><i class="fas ${target.icon}" aria-hidden="true"></i><span>${esc(target.title)}</span></button>`).join('') : '';
+    large.tabs.innerHTML = targets.length > 1 || (targets.length && !large.key) ? targets.map((target) => `<button type="button" role="tab" class="fmaf-chip fma-large-tab${target.key === large.key ? ' is-active' : ''}" data-large-tab="${esc(target.key)}" aria-selected="${target.key === large.key}"><i class="fas ${target.icon}" aria-hidden="true"></i><span>${esc(target.title)}</span></button>`).join('') : '';
   }
   /** Loads the flow editor (and the player its Play button uses) into the document the large view is in. */
   function largeFlowEditor(){
@@ -3789,6 +3807,8 @@
     renderMessages({ keepScroll:true });
     const box = large.content;
     box.dataset.kind = target?.kind || 'empty';
+    // Nothing shown: the conversation alone, centred; something shown: it slides left and this opens on the right.
+    large.ws.setContentEmpty(!target);
     if (!target) {
       box.innerHTML = `<div class="fma-large-empty"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><b>${largeHtml('large_empty_title', 'Nothing to show yet')}</b><span>${largeHtml('large_empty', 'When the assistant builds something you can see, like a workflow or a form, it opens here.')}</span></div>`;
       return;
