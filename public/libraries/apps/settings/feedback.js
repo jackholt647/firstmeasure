@@ -62,7 +62,9 @@
     const style = document.createElement('style');
     style.id = 'fmFeedbackSettingsCss';
     style.textContent = `
-      .fb-root{color:#17212b;min-height:620px}.fb-root *{box-sizing:border-box}
+      /* Sized by the room the page gets, never the screen (layout-by-available-space): the docked assistant can take 400px
+         of a wide window. fbroot is the whole page, fbcol the settings column beside the preview. */
+      .fb-root{color:#17212b;container:fbroot/inline-size}.fb-root *{box-sizing:border-box}.fb-root>.fb-loading{min-height:620px}
       .fb-loading{display:grid;place-items:center;min-height:420px;color:#667085;font-size:12px;font-weight:850}
       .fb-error{border:1px solid #fecdca;border-radius:10px;background:#fef3f2;padding:14px;color:#b42318;font-size:12px;font-weight:800}
       .fb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
@@ -78,8 +80,8 @@
       .fb-segmented>button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
       .fb-segmented.fill{display:flex;width:100%}.fb-segmented.fill>button{flex:1 1 0}
       .fb-tabs{margin:16px 0}
-      .fb-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
-      .fb-col{display:grid;grid-template-columns:1fr;gap:14px;min-width:0;align-items:start}
+      .fb-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,36%,360px);gap:20px;align-items:start}
+      .fb-col{display:grid;grid-template-columns:1fr;gap:14px;min-width:0;align-items:start;container:fbcol/inline-size}
       .fb-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.04);padding:18px;min-width:0}
       .fb-card.wide{grid-column:1/-1}
       .fb-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
@@ -98,7 +100,6 @@
       .fb-pill.on{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.05);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.08)}
       .fb-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}.fb-choice{appearance:none;display:flex;align-items:center;gap:10px;border:1.5px solid #e4e7ec;border-radius:12px;background:#fff;padding:12px;text-align:left;color:#475467;cursor:pointer;transition:.14s ease}.fb-choice:hover{border-color:#cbd3dd;transform:translateY(-1px)}.fb-choice.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-choice .choice-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#f2f4f7;color:#667085;flex:0 0 auto}.fb-choice.on .choice-icon{background:var(--primary-readable,var(--primary,#d93025));color:#fff}.fb-choice b{display:block;font-size:12px;color:#101828}.fb-choice .check{margin-left:auto;color:var(--primary-readable,var(--primary,#d93025));font-size:12px}.fb-choice[aria-disabled=true]{cursor:not-allowed;background:#f9fafb;border-color:#eaecf0;color:#98a2b3}.fb-choice[aria-disabled=true]:hover{transform:none;border-color:#eaecf0}.fb-choice[aria-disabled=true] b{color:#98a2b3}.fb-choice[aria-disabled=true] .check{color:#98a2b3}
       .fb-trigger-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.fb-trigger{appearance:none;display:flex;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:12px;text-align:left;cursor:pointer;color:#475467}.fb-trigger:hover{border-color:#cbd3dd}.fb-trigger.on{border-color:var(--primary-readable,var(--primary,#d93025));background:rgba(var(--primary-rgb,217,48,37),.045);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.07)}.fb-trigger i{width:20px;text-align:center;color:#98a2b3}.fb-trigger.on i{color:var(--primary-readable,var(--primary,#d93025))}.fb-trigger b{display:block;color:#101828;font-size:12px}
-      .fb-scope-todo{display:flex;align-items:center;gap:9px;margin-top:12px;border:1px dashed #b2ccff;border-radius:10px;background:#f5f8ff;padding:10px 11px;color:#344054;font-size:10px;font-weight:750;line-height:1.5}.fb-scope-todo i{margin-top:2px;color:#4e5ba6}.fb-scope-todo strong{color:#3538cd}
       .fb-message-list{display:grid;gap:12px}.fb-message-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.04);padding:17px;transition:opacity .16s ease,background .16s ease}.fb-message-card.off{background:#f5f6f8;border-color:#e7eaee;box-shadow:none;opacity:.62}.fb-message-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.fb-message-title{display:flex;align-items:center;gap:9px}.fb-message-title .icon{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:#f2f4f7;color:#475467;font-size:11px}.fb-message-title b{font-size:12.5px;color:#101828}.fb-channel-state{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#ecfdf3;color:#067647;padding:4px 8px;font-size:8.5px;font-weight:950;text-transform:uppercase;letter-spacing:.04em}.fb-channel-state.off{background:#e9edf2;color:#667085}.fb-message-card.off input,.fb-message-card.off textarea,.fb-message-card.off button{cursor:not-allowed}
       .fb-message-tabs{margin:0 0 16px}.fb-message-card.off .fb-message-tabs button{cursor:pointer}
       .fb-mode{margin-top:12px}
@@ -119,12 +120,11 @@
       .fb-dest-add button{appearance:none;display:inline-flex;align-items:center;gap:7px;min-height:34px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;padding:0 11px;color:#475467;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
       .fb-dest-add button:hover{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025))}
       .fb-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
-      @media(max-width:640px){.fb-grid2{grid-template-columns:1fr}}
+      @container fbcol (max-width:520px){.fb-grid2{grid-template-columns:1fr}}
       .fb-empty{border:1px dashed #ccd4dd;border-radius:10px;padding:16px;text-align:center;color:#7b8794;font-size:11px;font-weight:800;margin-top:12px}
       /* Responses tab */
       .fb-resp-wrap{display:grid;gap:14px}
       .fb-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-      @media(max-width:900px){.fb-stats{grid-template-columns:repeat(2,1fr)}}
       .fb-stat{border:1px solid #e4e7ec;border-radius:13px;background:#fff;padding:14px 15px;box-shadow:0 1px 3px rgba(16,24,40,.04)}
       .fb-stat b{display:block;font-size:22px;letter-spacing:-.02em;color:#101828}
       .fb-stat b .max{color:#98a2b3;font-size:12px;font-weight:800}
@@ -143,7 +143,9 @@
       /* Responses rows: one list, a row per request (avatar, who + project + when, stars or where it stands, chips, comment) */
       .fb-resp-wrap{container-type:inline-size}
       .fb-stat b .max{display:inline;margin:0;font-size:12px;letter-spacing:0;text-transform:none}
-      @container (max-width:640px){.fb-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fb-stat{padding:10px 11px;border-radius:11px}.fb-stat b{font-size:18px}.fb-search{flex-basis:100%;min-width:0}}
+      @container (max-width:640px){.fb-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fb-stat{padding:10px 11px;border-radius:11px}.fb-stat b{font-size:18px}.fb-stat span{font-size:8.5px}.fb-search{flex-basis:100%;min-width:0}}
+      /* Beside the docked assistant there is still room for the five figures in one row. */
+      @container (min-width:480px) and (max-width:640px){.fb-stats{grid-template-columns:repeat(5,minmax(0,1fr))}.fb-stat{padding:10px 9px}}
       .fb-rows{container-type:inline-size;display:grid;border:1px solid #eaecf0;border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}
       .fb-rows>.fb-empty{margin:0;border:0;border-radius:0}
       .fb-row{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:13px 16px;border-top:1px solid #f2f4f7;cursor:pointer;outline:0;transition:background-color .14s ease;-webkit-tap-highlight-color:transparent}
@@ -199,7 +201,7 @@
       }
       /* The preview: one component on Delivery and Workflow. A sticky column the height of the page's visible area (set
          from the scroller, sizePreview), the phone filling it, the Text / Email / Portal switch under it. */
-      .fb-preview{position:sticky;top:var(--fb-sticky-top,24px);height:var(--fb-preview-h,720px);min-height:420px;display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0}
+      .fb-preview{position:sticky;top:var(--fb-sticky-top,24px);height:var(--fb-preview-h,720px);min-height:420px;display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0;container:fbpv/inline-size}
       .fb-phone{width:100%;flex:1 1 auto;min-height:0;max-height:820px;border:8px solid #17212b;border-radius:36px;background:#f7f8fa;overflow:hidden;box-shadow:0 18px 44px rgba(16,24,40,.18);display:flex;flex-direction:column}
       .fb-phone-notch{height:20px;background:#17212b;border-radius:0 0 12px 12px;width:46%;margin:0 auto;flex:0 0 auto}
       .fb-screen{flex:1;min-height:0;padding:18px 14px 22px;overflow:auto}
@@ -249,8 +251,8 @@
       .fb-btn.primary:hover{filter:brightness(1.06)}
       .fb-btn.primary:disabled{border-color:#e4e7ec;background:#e4e7ec;color:#98a2b3;cursor:default;filter:none}
       .fb-btn:not(.primary):hover{background:#f8fafc;color:#101828}
-      @media(max-width:760px){.fb-choice-grid{grid-template-columns:1fr}.fb-trigger-grid{grid-template-columns:1fr}}
-      @media(max-width:1080px){.fb-layout{grid-template-columns:1fr}.fb-preview{position:static;height:min(720px,calc(100vh - 120px));max-width:380px;margin:0 auto;width:100%}}
+      /* Too little room for the preview beside the settings: it goes under them, at a phone's size. */
+      @container fbroot (max-width:539px){.fb-layout{grid-template-columns:minmax(0,1fr)}.fb-preview{position:static;height:min(600px,calc(100vh - 140px));max-width:340px;margin:0 auto;width:100%}.fb-phone{border-width:6px;border-radius:28px}}
       /* (i) tips (hint): explanations live here, not in paragraphs (FM-548) */
       .fb-tip-host{position:relative}
       .fb-root .fb-hint{appearance:none;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;margin:-6px 0;padding:0;border:0;border-radius:99px;background:none;color:#98a2b3;font:inherit;font-size:13px;cursor:help;vertical-align:middle}
@@ -263,37 +265,40 @@
       .fb-head-copy h3 .fb-hint{font-size:15px}
       /* Phone (FM-548). In the portal tab the portal's phone header already names the app, so the app's own
          heading goes; each view's intro repeats its sub-tab; option notes give way to labels. */
-      @media(max-width:820px){
-        .fb-in-tab .fb-head{display:none}
-        .fb-root .fb-hint{width:34px;height:34px;margin:-10px -4px;font-size:15px}
-      }
-      @media(max-width:640px){
-        .fb-root{min-height:0}
+      @media(pointer:coarse){.fb-root .fb-hint{width:34px;height:34px;margin:-10px -4px;font-size:15px}}
+      /* A narrow page (a phone, or beside the docked assistant): tighter spacing, full-width switches. */
+      @container fbroot (max-width:600px){
         .fb-head-copy h3{font-size:19px;gap:9px}.fb-head-icon{width:32px;height:32px;border-radius:9px;font-size:13px}
         .fb-tabs{margin:12px 0}.fb-tabs>.fb-segmented{display:flex;width:100%}.fb-tabs>.fb-segmented>button{flex:1 1 0;padding:0 6px}
         .fb-layout,.fb-col,.fb-resp-wrap{gap:12px}
         .fb-resp-wrap{grid-template-columns:minmax(0,1fr)}
-        .fb-card,.fb-message-card{padding:14px;border-radius:12px}
-        .fb-trigger-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
-        .fb-trigger{padding:11px 10px;align-items:center}
-        .fb-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
-        .fb-choice{position:relative;flex-direction:column;justify-content:center;gap:7px;padding:12px 6px;text-align:center}
-        .fb-choice .check{position:absolute;top:6px;right:6px;margin:0}
-        .fb-scope-todo{padding:6px 6px 6px 11px}
-        .fb-message-tabs{margin:0 0 14px}
-        .fb-dest-fields{grid-template-columns:1fr}
-        .fb-mode{display:flex}.fb-mode>button{flex:1 1 0}
-        .fb-preview{max-width:340px;height:min(600px,calc(100vh - 140px))}
-        .fb-phone{border-width:6px;border-radius:28px}
         .fb-savebar{padding:9px 10px}.fb-savebar:not(.show){display:none}
         .fb-savebar span{font-size:11px}
         .fb-btn{padding:10px 12px}
-        .fb-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-        .fb-stat{padding:10px 11px;border-radius:11px}.fb-stat b{font-size:18px}.fb-stat span{font-size:8.5px}
-        .fb-search{flex-basis:100%;min-width:0}
         .fb-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}.fb-filters::-webkit-scrollbar{display:none}
         .fb-chip{flex:none;white-space:nowrap}
       }
+      /* A thin settings column: cards tighten, channels become tiles, fields and switches stack. */
+      @container fbcol (max-width:440px){
+        .fb-card,.fb-message-card{padding:14px;border-radius:12px}
+        .fb-card-head{flex-wrap:wrap}
+        .fb-trigger-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+        .fb-trigger{padding:11px 10px;align-items:center}
+        .fb-message-tabs{margin:0 0 14px}
+        .fb-segmented>button{padding:0 10px}
+        .fb-dest-fields{grid-template-columns:1fr}
+        .fb-mode{display:flex}.fb-mode>button{flex:1 1 0;padding:0 6px;white-space:normal}
+        .fb-threshold{gap:6px 10px}
+      }
+      /* Channels as tiles (icon over label) once three in a row no longer fit side by side. */
+      @container fbcol (max-width:520px){
+        .fb-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+        .fb-choice{position:relative;flex-direction:column;justify-content:center;gap:7px;padding:12px 6px;text-align:center}
+        .fb-choice .check{position:absolute;top:6px;right:6px;margin:0}
+      }
+      @container fbcol (max-width:300px){.fb-trigger-grid{grid-template-columns:1fr}}
+      /* A slim preview beside a thin page: the rating page's stars fit the phone. */
+      @container fbpv (max-width:280px){.fb-pv-stars{gap:2px}.fb-pv-star{font-size:19px}.fb-screen{padding:16px 10px 20px}}
     `;
     document.head.appendChild(style);
   }
@@ -569,7 +574,6 @@
       return `<div class="fb-card wide">
         <div class="fb-card-head fb-tip-host"><strong><i class="fas fa-clock"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4dcdaed478d0bf"," When should this be sent?") ?? " When should this be sent?")}${hint((globalThis.PlatformLanguage?.htmlText("settings","m_456f88328e8a58","Choose the event that makes the feedback request available. Each project receives one request, so repeat events will not send duplicates.") ?? "Choose the event that makes the feedback request available. Each project receives one request, so repeat events will not send duplicates."))}</strong><span data-feedback-timing-insight></span></div>
         <div class="fb-trigger-grid">${String(options.map((option) => `<button type="button" class="fb-trigger ${selected === option.key ? 'on' : ''}" data-fb-trigger="${option.key}"><i class="${option.icon}"></i><span><b>${option.label}</b></span></button>`).join(''))}</div>
-        <div class="fb-scope-todo fb-tip-host"><i class="fas fa-diagram-project"></i><span><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_479768d58a038e","Scope-aware timing is still being connected.") ?? "Scope-aware timing is still being connected.")}</strong></span>${hint((globalThis.PlatformLanguage?.htmlText("settings","m_75c3ffbc0df087"," Workflows and scope sets can already request feedback with the feedback automation action; their triggers are configured in the workflow, not with a button here. This list will later reflect the triggers available to this branch.") ?? " Workflows and scope sets can already request feedback with the feedback automation action; their triggers are configured in the workflow, not with a button here. This list will later reflect the triggers available to this branch."))}</div>
       </div>`;
     }
 

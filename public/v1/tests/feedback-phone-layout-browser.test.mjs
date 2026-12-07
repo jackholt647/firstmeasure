@@ -72,7 +72,7 @@ test('the Feedback tab: shared header, no intros or notes, channels by organizat
     await tip.click();
     assert.equal(await tip.locator('.fb-hint-tip').isVisible(), true, 'a tap opens a tip');
     assert.match(await tip.locator('.fb-hint-tip').textContent(), /Each project receives one request/);
-    await page.locator('.fb-scope-todo strong').click();
+    await page.locator('.fb-card-head strong').nth(1).click();
     assert.equal(await tip.locator('.fb-hint-tip').isVisible(), false, 'a tap elsewhere closes it');
     assert.equal(await page.locator('.fb-savebar').isVisible(), false, 'the hidden save bar takes no room');
 
