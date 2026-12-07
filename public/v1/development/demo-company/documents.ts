@@ -14,7 +14,7 @@ import type { PlatformAuthContext } from '../../platform/auth.js';
 import type { JsonObject } from '../../platform/storage.js';
 import type { DemoTrades } from './profile.js';
 
-export const DEMO_THEME_ID = 'thm_clean';
+export const DEMO_THEME_ID = 'thm_margin';
 export const DEMO_SCHEDULE_LABEL = '40/30/30';
 export const DEMO_PROPOSAL_NAME = 'Proposal';
 /** The per-trade proposals earlier demo companies had; a run archives them and unpins them. */

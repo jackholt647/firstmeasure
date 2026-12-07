@@ -90,7 +90,7 @@ registerDocumentType("invoice", {
   output_schema: {
     payment: { type: "payment", required_for: "completed" }
   },
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_invoice_default"]
 });
 
@@ -133,7 +133,7 @@ registerDocumentType("contract", {
     sig_customer: { type: "signature", required: true, signer: "customer" },
     sig_company: { type: "signature", required: false, signer: "internal" }
   },
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_roofing_paper_upload"]
 });
 
@@ -150,7 +150,7 @@ registerDocumentType("work_order", {
   output_schema: {
     sig_crew: { type: "signature", required: false, signer: "internal" }
   },
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_work_order_default"]
 });
 
@@ -173,7 +173,7 @@ registerDocumentType("completion_certificate", {
     sig_customer: { type: "signature", required: true, signer: "customer" },
     final_payment: { type: "payment", obligation: "final" }
   },
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   default_workflow_id: "wfl_roofing_completion_signoff",
   seeded_templates: ["tpl_roofing_completion_certificate"],
   behaviors: { on_signed: ["projects.recordCompletionSigned.v1", "payments.ensureReceivables.v1"] }
@@ -194,7 +194,7 @@ registerDocumentType("report", {
     notes: { type: "text", label: "Notes" }
   },
   output_schema: {},
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_money_report_default"]
 });
 
@@ -209,7 +209,7 @@ registerDocumentType("payroll_report", {
     rows: { type: "list", items: { type: "object" } }
   },
   output_schema: {},
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_payroll_report_default"]
 });
 
@@ -226,7 +226,7 @@ registerDocumentType("payment_receipt", {
     status: { type: "string" }
   },
   output_schema: {},
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_payment_receipt_default"]
 });
 
@@ -251,7 +251,7 @@ registerDocumentType("purchase_order", {
     terms: { type: "text", label: "Terms" }
   },
   output_schema: {},
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_purchase_order_default"],
   private: true
 });
@@ -267,7 +267,7 @@ registerDocumentType("shopping_list", {
     rows: { type: "list", items: { type: "object" } }
   },
   output_schema: {},
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_shopping_list_default"]
 });
 
@@ -287,14 +287,14 @@ registerDocumentType("checklist", {
     signed_on: { type: "string", label: "Signed on" }
   },
   output_schema: {},
-  default_theme_id: "thm_clean",
+  default_theme_id: "thm_margin",
   seeded_templates: ["tpl_checklist_default"]
 });
 
 registerDocumentType("scope_of_work", {
   label: "Scope of work", icon: "fa-list-check",
   param_schema: { project: { type: "entity", entity: "project" }, scope_items: { type: "list", items: { type: "pricebook_line" } } },
-  output_schema: {}, default_theme_id: "thm_clean"
+  output_schema: {}, default_theme_id: "thm_margin"
 });
 
 registerDocumentType("generic", {
@@ -307,5 +307,5 @@ registerDocumentType("generic", {
     body: { type: "text" }
   },
   output_schema: {},
-  default_theme_id: "thm_clean"
+  default_theme_id: "thm_margin"
 });

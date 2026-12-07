@@ -174,7 +174,7 @@ subcontractors and price book items when off.
 Settings are what finishing each setup writes, through its own writer: the
 price book setup (GAF and Owens Corning, Northeast) plus the company's prices and
 gutter and siding items, pay sheets per group and subcontractor, the document
-setup for proposal (Good / Better / Best, `thm_clean`, named "Proposal"), invoice,
+setup for proposal (Good / Better / Best, `thm_margin`, named "Proposal"), invoice,
 change order and completion certificate, a 40 / 30 / 30 schedule as the proposal
 delivery default and the proposal's default. There is one proposal for every
 trade: a job's proposal covers its trades through `scope_pieces`, never another
