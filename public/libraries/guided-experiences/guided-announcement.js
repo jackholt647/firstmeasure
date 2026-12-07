@@ -33,7 +33,7 @@
     .gxa-close svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round}
     .gxa-close:focus-visible,.gxa-try:focus-visible{outline:3px solid var(--primary,#d93025);outline-offset:2px}
     .gxa-foot{display:flex;justify-content:flex-end;padding:12px 16px;border-top:1px solid #eaecf0}
-    .gxa-try{min-height:42px;padding:0 20px;border:0;border-radius:9px;background:var(--primary,#d93025);color:#fff;font:700 14px Montserrat,Arial,sans-serif;cursor:pointer}
+    .gxa-try{min-height:42px;padding:0 20px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:700 14px Montserrat,Arial,sans-serif;cursor:pointer}
     @media(max-width:640px){.gxa-host{padding:0}.gxa-card{width:100%;height:100%;border-radius:0}}
     @media(prefers-reduced-motion:reduce){.gxa-host,.gxa-card{transition:none}}
   `;
