@@ -38,7 +38,7 @@ const materialsSlotSection = (() => {
   assert.ok(start > 0 && end > start, 'the slot section of project.js');
   return materialsSource.slice(start, end);
 })();
-return [materialsFn('css'), materialsFn('headerTargets'), materialsFn('renderResourceHeader'), materialsFn('renderPhoneTitle'), materialsFn('closeoutButton'), materialsFn('materialsSettingsButton'),
+return [materialsFn('css'), materialsFn('kindActions'), materialsFn('headerTargets'), materialsFn('renderResourceHeader'), materialsFn('renderPhoneTitle'), materialsFn('closeoutButton'), materialsFn('materialsSettingsButton'),
   materialsFn('scheduleJobButton'), materialsFn('workOrderActions'), materialsSlotSection].join('\n');
 }
 const OPERATIONS_STATES = {
@@ -122,7 +122,10 @@ test('Operations header (P25): items in each state, Closeout by its condition, o
   // buttons; everything else (the work order document, Regenerate, Category, Reserve Equipment, Schedule, Edit formulas,
   // Closeout and Settings) is in the More menu.
   // GP-413: the units toggle, New sublist (phone), then Send and Download on the right.
-  const rowFor = (width) => ['icon_toggles', ...(width === 'phone' ? ['new_sublist'] : []), 'order_materials', 'download', 'more'];
+  // GP-574: on a desktop Category and Schedule are in the row again (in More only on a phone-width header).
+  const phone = (width) => width === 'phone';
+  const rowFor = (width) => [...(phone(width) ? [] : ['new_category']), 'icon_toggles', ...(phone(width) ? ['new_sublist'] : []), 'order_materials', 'download', ...(phone(width) ? [] : ['schedule_job']), 'more'];
+  const inMore = (width, ids) => ids.filter((id) => phone(width) || !['new_category', 'schedule_job'].includes(id));
   const expected = {
     materials_only: [rowFor, ['new_category', 'regenerate', 'schedule_job', 'edit_formulas', 'settings']],
     work_order_to_generate: [rowFor, ['new_category', 'regenerate', 'work_order_generate', 'schedule_job', 'edit_formulas', 'closeout', 'settings']],
@@ -133,7 +136,7 @@ test('Operations header (P25): items in each state, Closeout by its condition, o
       const { context, page, errors } = await mountOperations({ slots: true, width, state });
       try {
         assert.deepEqual(await ids(page), row(width), `${state}/${width}: the row`);
-        assert.deepEqual(await menu(page), more, `${state}/${width}: the More menu`);
+        assert.deepEqual(await menu(page), inMore(width, more), `${state}/${width}: the More menu`);
         assert.equal(await page.locator('app-slot .mt-icon-toggles [data-mt-generate-materials]').count(), 0, `${state}: Regenerate left the units control`);
         assert.deepEqual(errors, []);
       } finally { await context.close(); }
@@ -143,14 +146,14 @@ test('Operations header (P25): items in each state, Closeout by its condition, o
     changes: { order_materials: { hidden: true }, closeout: { label: 'Wrap up', presentation: [] }, settings: { priority: 10 }, work_order_generate: { presentation: [] } } } };
   const { context, page, errors } = await mountOperations({ slots: true, width: 'desktop', state: 'work_order_to_generate', overlays });
   try {
-    assert.deepEqual(await ids(page), ['icon_toggles', 'work_order_generate', 'download', 'closeout', 'org:walkthrough', 'more'], 'added before More; hidden gone; taken out of More: back in the row');
-    assert.deepEqual(await menu(page), ['new_category', 'regenerate', 'schedule_job', 'edit_formulas', 'settings'], 'the gear stays last, in More');
+    assert.deepEqual(await ids(page), ['new_category', 'icon_toggles', 'work_order_generate', 'download', 'schedule_job', 'closeout', 'org:walkthrough', 'more'], 'added before More; hidden gone; taken out of More: back in the row');
+    assert.deepEqual(await menu(page), ['regenerate', 'edit_formulas', 'settings'], 'the gear stays last, in More');
     assert.equal(await page.locator('[data-mt-closeout]').innerText(), 'Wrap up');
     assert.equal(await page.getAttribute('[data-mt-closeout]', 'aria-label'), 'Wrap up');
-    for (const selector of ['[data-mt-work-order-generate]', '[data-mt-download]', '[data-mt-closeout]']) await page.click(selector);
-    for (const entry of ['new_category', 'regenerate', 'schedule_job', 'edit_formulas', 'settings']) { await page.click('[data-slot-more]'); await page.click(`[data-slot-menuitem="${entry}"]`); }
+    for (const selector of ['[data-mt-work-order-generate]', '[data-mt-download]', '[data-mt-closeout]', '[data-mt-new-category]', '[data-mt-schedule-job]']) await page.click(selector);
+    for (const entry of ['regenerate', 'edit_formulas', 'settings']) { await page.click('[data-slot-more]'); await page.click(`[data-slot-menuitem="${entry}"]`); }
     await page.waitForTimeout(50);
-    assert.deepEqual(await page.evaluate(() => window.calls), ['work_order:generate', 'download', 'closeout:flow', 'new_category', 'regenerate', 'schedule_job', 'edit_formulas', 'settings'], 'each click runs once, through the slot (Closeout plays its flow through the page)');
+    assert.deepEqual(await page.evaluate(() => window.calls), ['work_order:generate', 'download', 'closeout:flow', 'new_category', 'schedule_job', 'regenerate', 'edit_formulas', 'settings'], 'each click runs once, through the slot (Closeout plays its flow through the page)');
     const registered = await page.evaluate(() => window.AppSlots.registered());
     const bundle = 'libraries/apps/materials/project.js';
     assert.deepEqual(registeredBy(registered, bundle), declaredBy(bundle));

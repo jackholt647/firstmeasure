@@ -63,3 +63,31 @@ test('the header carries no animation state; its buttons move by transform and o
   assert.ok(keyframes.length >= 3, 'came, moved and went');
   for (const frames of keyframes) assert.deepEqual([...frames.matchAll(/([a-z][\w-]*)\s*:/gi)].map((match) => match[1]).filter((key) => !['opacity', 'transform'].includes(key)), [], frames);
 });
+
+// GP-574: on a desktop both lists are on screen, so each column heading sends or downloads its whole list (no picker),
+// and the header keeps New category and Schedule (in the ⋯ menu only on a phone-width header) and says Send.
+test('each column heading has a labelled Send and a Download for its whole list, desktop only', () => {
+  const heading = source.slice(source.indexOf('<h3 class="mt-resource-heading">'), source.indexOf('</h3>', source.indexOf('<h3 class="mt-resource-heading">')));
+  assert.match(heading, /<span class="mt-category-tools">\$\{renderColumnActions\(type\)\}<button type="button" data-mt-new-category-list=/);
+  const [send] = buttonsWith('data-mt-column-send="${kind}"'), [download] = buttonsWith('data-mt-column-download="${kind}"');
+  assert.match(send, /<span>\$\{done \? 'Sent' : 'Send'\}<\/span>/);
+  assert.match(download, /fa-download/);
+  assert.match(source, /\[data-mt-column-send\]'\)\.forEach\(button=>button\.onclick=\(\)=>sendKind\(button\.dataset\.mtColumnSend\)\)/);
+  assert.match(source, /await downloadKind\(button\.dataset\.mtColumnDownload\)/);
+  assert.match(source, /@media \(max-width:760px\)\{[^}]*\.mt-category-tools :is\(\.mt-column-send,\.mt-column-download\)\{display:none\}/);
+});
+
+test('the header keeps New category and Schedule on a desktop, and its Send says Send', () => {
+  for (const id of ['new_category', 'schedule_job']) {
+    const item = defaults.items.find((row) => row.id === id);
+    assert.ok((item.presentation || []).every((rule) => rule.show !== 'overflow' || rule.below <= 760), `${id} goes to the More menu only at phone widths`);
+  }
+  const [send] = buttonsWith('data-mt-order-all data-mt-send-kinds');
+  assert.match(send, /<span>\$\{sendDone\?'Sent':'Send'\}<\/span>/);
+});
+
+test('the header\'s Send and Download offer only the columns that are open, and ask only when there are two', () => {
+  const targets = source.slice(source.indexOf('function headerTargets(){'), source.indexOf('function renderColumnActions('));
+  assert.match(targets, /!state\.minimizedTypes\?\.has\(type\)/);
+  assert.match(source, /function chooseKind\(trigger, kinds, labels, run\)\{\n    if \(kinds\.length < 2\) \{ if \(kinds\[0\]\) run\(kinds\[0\]\); return; \}/);
+});
