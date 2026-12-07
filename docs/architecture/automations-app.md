@@ -111,7 +111,10 @@ An entry:
 - **`words`** is the English generated from the configuration alone,
   deterministically, from the catalog's action titles, the event labels and the
   condition contract. It is always present, so an entry with no title or
-  description is still readable.
+  description is still readable. It never shows machinery: a `{{placeholder}}` is said as words ("with the
+  notice's title", "[the customer's first name]"), an id the organization has a name for (scope template,
+  document template, flow) is its name, and a condition is a sentence (`PHRASES` in `automations/inventory.ts`
+  for the common ones, the field path in words otherwise).
 - **`revision`** is the revision of the store the declaration lives in (template version, rules module,
   contact or routing module, intake routing module, the flow's newest version, the connection object). A
   PATCH sends it back as `expected_revision`.
