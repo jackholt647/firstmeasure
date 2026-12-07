@@ -7876,7 +7876,13 @@
     "ts_reason_claimed": {
       "message": "Says they stopped at {time} (forgot to clock out)",
       "format": "icu"
-    }
+    },
+    "ts_stop_failed": "The end time could not be saved.",
+    "ts_fixed_needs_approval": "A fixed shift needs approving again; its pay follows the approval.",
+    "ts_stop_kept_toast": "The recorded time stands. They were told why.",
+    "approve": "Approve",
+    "clocked_out": "Clocked out",
+    "note_optional": "Note (optional)"
   },
   "photos": {
     "m_fc54001a0cc000": "Receipts",

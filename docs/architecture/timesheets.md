@@ -103,9 +103,11 @@ shows what is owed and links there.
 
 ## Forgotten clock-outs
 
-Shifts not clocked out on time are settled above the shift list, in *End times
-to decide*, and cannot be approved until they are. Rows carry `overnight`,
-`days_open`, `far_from_job` and `clock_out_review`. The rules, settings and
+Shifts not clocked out on time are settled in *End times to decide*, at the top
+of Needs approval (`apps/payroll/time-claims.js` in the view's claims slot,
+`FirstMatePayrollTimeClaims.mount`), and cannot be approved until they are; their
+`approval_status` is `clock_out_review`. Rows carry `overnight`, `days_open`,
+`far_from_job` and `clock_out_review`. The rules, settings and
 record are in [time clock edge cases](time-clock-edge-cases.md).
 
 ## Extending

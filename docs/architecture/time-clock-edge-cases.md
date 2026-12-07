@@ -80,7 +80,8 @@ anything less certain is no data. Both go to an approver with what location
 showed.
 
 **Otherwise an approver decides** (Payroll or Timesheets › Timesheets, *End
-times to decide*, above the shift list; `POST /timesheets/:id/clock-out-review`,
+times to decide* at the top of Needs approval, `apps/payroll/time-claims.js`;
+`POST /timesheets/:id/clock-out-review`,
 published `payroll.timesheet.clockOutDecide`): "Chris Field was clocked out at
 11:40 PM but says they stopped at 4:30 PM (forgot to clock out)", the person's
 note and what location showed, with *Approve 4:30 PM*, *Edit and approve* (any

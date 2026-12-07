@@ -182,6 +182,7 @@
   "libraries/apps/payroll/app.js",
   "libraries/apps/payroll/journey-map.js",
   "libraries/apps/payroll/my-pay.js",
+  "libraries/apps/payroll/time-claims.js",
   "libraries/apps/people/app-grid.js",
   "libraries/apps/people/branches.js",
   "libraries/apps/people/companies-page.js",
