@@ -1,7 +1,7 @@
 {
-  "files": 428,
+  "files": 429,
   "namespaces": 135,
-  "messages": 20064,
+  "messages": 20103,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -272,7 +272,7 @@
     {
       "file": "public/libraries/apps/crew/app.js",
       "namespace": "crew",
-      "references": 165,
+      "references": 162,
       "candidates": 0,
       "edits": 2
     },
@@ -504,8 +504,8 @@
       "file": "public/libraries/apps/materials/project.js",
       "namespace": "materials",
       "references": 167,
-      "candidates": 228,
-      "edits": 168
+      "candidates": 229,
+      "edits": 169
     },
     {
       "file": "public/libraries/apps/materials/rail-media.js",
@@ -951,7 +951,7 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1227,
+      "references": 1226,
       "candidates": 59,
       "edits": 29
     },
@@ -959,8 +959,8 @@
       "file": "public/libraries/apps/settings/connections.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 94,
-      "edits": 39
+      "candidates": 102,
+      "edits": 53
     },
     {
       "file": "public/libraries/apps/settings/contacts.js",
@@ -1000,7 +1000,7 @@
     {
       "file": "public/libraries/apps/settings/feedback.js",
       "namespace": "settings",
-      "references": 70,
+      "references": 65,
       "candidates": 0,
       "edits": 1
     },
@@ -1008,8 +1008,8 @@
       "file": "public/libraries/apps/settings/forms.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 118,
-      "edits": 56
+      "candidates": 116,
+      "edits": 55
     },
     {
       "file": "public/libraries/apps/settings/live_chat.js",
@@ -1092,8 +1092,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1388,
-      "edits": 1388
+      "candidates": 1350,
+      "edits": 1350
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -2601,6 +2601,13 @@
       "edits": 9
     },
     {
+      "file": "public/libraries/platform-widgets/lead-source-widgets.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
       "file": "public/libraries/platform-widgets/payroll-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
@@ -2666,7 +2673,7 @@
     {
       "file": "public/libraries/pricebook/firstmate-pricebook.js",
       "namespace": "pricebook",
-      "references": 226,
+      "references": 229,
       "candidates": 8,
       "edits": 8
     },
@@ -2995,7 +3002,7 @@
     {
       "file": "public/customer_portal/customer_portal.js",
       "namespace": "customer-portal",
-      "references": 200,
+      "references": 205,
       "candidates": 17,
       "edits": 15
     }
