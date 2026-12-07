@@ -894,6 +894,19 @@ opens) an agentic flow is one chat, never two sides to switch between:
 - The agent is told the layout (`layout: phone` in the navigation metadata) and never says where a widget is on the
   screen; fixed copy says "from the list", "in the measurements", never "on the right".
 
+**The agentic document viewer** (GP-577, Jack 2026-12-07). A document opened from the Docs tab to look at (not onto its
+steps, and not Generate Proposal's Edit manually) is the agentic flow `flow_template/document_view` on a desktop: the
+conversation about it on the left, on when it opens, and the whole document screen (its top bar, the viewer or the
+editor, History, Send) on the right as the host widget `preview` (`documents/project.js` `attachAgenticViewer`). The
+screen draws at once and moves into the widget when the player is ready (opener options `open: 'preview'`, shown at once
+whatever the opening asks, and `header: false`, the screen's top bar is the header; `setChatHidden` turns the
+conversation off and on). The screen's Agent button and the project window's (registered with
+`PlatformAssistant.dock.host`, found by `project-trays.js` with `dock.hostIn`) turn it off and on, so the window's agent
+never docks over the document. `documents/viewer-flow.ts` gives the agent the document every turn and its opening line
+and answers by kind and status; the shared document tools edit it. A viewer is registered with
+`registerAgenticDocumentViewer`: it is never remembered on a draft as its flow. Viewing a document holds the project
+window's details tray like a document flow (`syncDetailsTrayHold`). Run `tests/document-viewer-flow.test.ts`.
+
 **Dev mode** (GP-319). The dev console's **Agentic flows** section ([dev console](dev-console.md),
 `dev-console/sections/agentic-flows.js`) lists the flow open on the page first, then the organization's agentic flows
 and the library's (`flow_template` entries of kind `agentic`), and opens one in the agentic flow editor
