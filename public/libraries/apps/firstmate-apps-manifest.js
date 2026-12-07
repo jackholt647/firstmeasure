@@ -353,7 +353,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('project-overview/app.js', '20261207-review2')]
+      bundles: [versionedBundle('project-overview/app.js', '20261207-review3')]
     },
     {
       id: 'project.customer_portal',
