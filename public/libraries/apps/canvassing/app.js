@@ -37,7 +37,7 @@
       .canvassing-head p{margin:6px 0 0;color:#6b7280;font-size:13px;font-weight:750;line-height:1.35}
       .canvassing-actions{display:flex;gap:8px;margin-top:14px}
       .canvassing-actions button,.canvassing-btn{border:1px solid var(--border,#dadce0);background:#fff;border-radius:8px;padding:9px 11px;font-weight:950;cursor:pointer;color:#202124}
-      .canvassing-actions .primary,.canvassing-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+      .canvassing-actions .primary,.canvassing-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .canvassing-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 18px;border-bottom:1px solid var(--border,#dadce0)}
       .canvassing-stat{background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:10px}
       .canvassing-stat .num{font-size:20px;font-weight:1000;color:#111827}
