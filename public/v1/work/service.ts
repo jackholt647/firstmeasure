@@ -935,6 +935,10 @@ export async function projectWorkProjection(orgId: string, projectId: string) {
     plans,
     instances,
     active_instances: instances.filter((instance) => !["completed", "canceled"].includes(instance.status)),
+    // Flat lists of the project's scope templates and categories, for conditions on a project event (a feedback rule
+    // limited to some kinds of work reads them on the final payment, feedback/setup.ts).
+    template_ids: [...new Set(plans.map((plan) => cleanText(plan.template_id)).filter(Boolean))],
+    category_ids: [...new Set(plans.flatMap((plan) => asArray(asObject(plan.metadata).scope_category_ids).map(cleanText)).filter(Boolean))],
     lifecycle: projectLifecycleFacts(plans, project),
     active_phases: phases,
     active_stages: stages,

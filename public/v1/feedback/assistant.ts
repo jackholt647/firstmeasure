@@ -17,7 +17,7 @@ import { feedbackMessagePreview, feedbackRequestSummary } from "./service.js";
 import { readDocument } from "../platform/storage.js";
 import { eventAssignees } from "../scheduling/event-model.js";
 import { asArray, readFeedbackSettings, writeFeedbackSettings } from "./storage.js";
-import { FEEDBACK_TIMING_RULES, feedbackScheduleSchema, markFeedbackSetupDone, readFeedbackOverview, saveFeedbackSchedule, saveFeedbackTiming, saveReviewDestination } from "./setup.js";
+import { FEEDBACK_TIMING_RULES, feedbackScheduleSchema, markFeedbackSetupDone, readFeedbackOverview, saveFeedbackRuleLimit, saveFeedbackSchedule, saveFeedbackTiming, saveReviewDestination } from "./setup.js";
 import { companyIdentity, findReviewProfiles, rememberReviewSearch } from "./review-search.js";
 
 export const FEEDBACK_SETUP_FLOW_ID = "feedback_setup";
@@ -70,7 +70,9 @@ async function overview(run: AgentRun) {
   const review = asObject(value.review);
   return {
     enabled: value.enabled, set_up: value.set_up,
-    when: { timing: value.timing, in_words: value.timing_label, ...(value.schedule ? { schedule: value.schedule } : {}) },
+    when: { timing: value.timing, in_words: value.timing_label, ...(value.schedule ? { schedule: value.schedule } : {}),
+      ...(value.timing_rule ? { automation_rule: value.timing_rule } : {}) },
+    kinds_of_work: value.kinds_of_work,
     channels: value.channels,
     messages: value.messages,
     survey: value.survey,
@@ -121,6 +123,24 @@ export const feedbackTools: AgentTool[] = [
     await markFeedbackSetupDone(ctx);
     changed(run, "Changed when feedback requests go out.");
     return { ok: true, timing: now };
+  }),
+
+  tool("feedback_rule_limit_set", "Limit which projects the automatic feedback request runs for, by kind of work: the scope templates (template_ids) and/or scope categories (category_ids) from feedback_read's kinds_of_work; a project matching any of them is asked. Both empty (or all true) goes back to every project. timing: the automatic timing whose rule to change (project_completed or final_payment; default the one that is on). The limit is a condition on that organization rule and goes with it when the timing changes; on/off and when it runs do not change here (feedback_timing_set changes when).", {
+    timing: { type: "string", enum: ["project_completed", "final_payment"] },
+    template_ids: { type: "array", items: str },
+    category_ids: { type: "array", items: str },
+    all: { type: "boolean", description: "Every project again." }
+  }, [], "write", async (run, args) => {
+    const ctx = auth(run);
+    const current = (await readFeedbackOverview(ctx.orgId, branchOf(run))).timing;
+    const timing = cleanText(args.timing) || current;
+    if (!(timing in FEEDBACK_TIMING_RULES)) return toolError("Requests do not go out by themselves yet: choose when with feedback_timing_set first, then limit it.");
+    const list = (value: unknown) => Array.isArray(value) ? value.map(cleanText).filter(Boolean) : [];
+    const limit = args.all === true ? { template_ids: [], category_ids: [] } : { template_ids: list(args.template_ids), category_ids: list(args.category_ids) };
+    const rule = await saveFeedbackRuleLimit(ctx.orgId, branchOf(run), timing, limit, { authorUserId: ctx.userId });
+    await markFeedbackSetupDone(ctx);
+    changed(run, rule.applies_to === "all" ? "Feedback requests go out for every project again." : "Limited which projects are asked for feedback.");
+    return { ok: true, timing, automation_rule: rule };
   }),
 
   tool("feedback_settings_save", "Change Feedback settings; only what is given changes. enabled: feedback requests on or off. channels: the ways a request goes (sms, email, portal; at least one). messages: the wording of each (sms_text, email_subject, email_body, portal_title, portal_body, portal_cta; merge fields {{customer_first_name}}, {{customer_name}}, {{company_name}}, {{project_title}}, {{link}}; the text and email must keep {{link}}). survey: question, scale (3-10 stars), comment_prompt, low_comment_prompt (asked instead when the rating is low), thank_you. reviews: who is offered a public review (mode threshold: rating at least threshold; always: everyone; never: all feedback stays private), prompt (the ask) and low_note (what a low rater is told). remove_review_pages: review page URLs to take off. Add a review page with feedback_review_page_add.", {
@@ -273,8 +293,9 @@ export const feedbackTools: AgentTool[] = [
 ];
 
 export const feedbackInstructions = `## Customer feedback
-Feedback asks each customer once how the job went (a text, an email or a card in their portal); they rate it privately, and customers who rate high can be sent on to the company's public review pages. feedback_read shows every setting; feedback_timing_set chooses when requests go out (a timing, or a schedule in the person's own words when none fits); feedback_settings_save changes channels, messages, the survey and who is offered a public review; feedback_review_pages_find searches for the company's Google profile and other review pages, and feedback_review_page_add adds one; feedback_request_send asks one project's customer now; feedback_results reads what came back. Talk about it in plain words, never rule ids or JSON.
+Feedback asks each customer once how the job went (a text, an email or a card in their portal); they rate it privately, and customers who rate high can be sent on to the company's public review pages. feedback_read shows every setting; feedback_timing_set chooses when requests go out (a timing, or a schedule in the person's own words when none fits); feedback_rule_limit_set limits the automatic request to some kinds of work (scope templates or categories); feedback_settings_save changes channels, messages, the survey and who is offered a public review; feedback_review_pages_find searches for the company's Google profile and other review pages, and feedback_review_page_add adds one; feedback_request_send asks one project's customer now; feedback_results reads what came back. Talk about it in plain words, never rule ids or JSON.
 In the Feedback app (ui_context app portal.feedback) its sub-tab says what the person is looking at: Delivery (when requests go out, the channels and the message wording) and Workflow (the survey, who is offered a public review and where) are the settings, so read feedback_read and change them with the tools above; Responses is what came back, so answer from feedback_results (narrow by date or rating; it says who did each job). A change to a message keeps {{link}}; say what you changed in one line.
+Each automatic timing is an organization automation rule (when work is completed: a project's scope finishing; after the final payment). When the person says they want to change "this automation" (ui_context names the rule), read feedback_read, then make the change they ask for: which projects it runs for (feedback_rule_limit_set, naming kinds of work from kinds_of_work by their names), or when it runs (feedback_timing_set: another timing, or a schedule such as three days after the work is done). Ask what they want changed when they have not said.
 Asking a customer for a review (the project Overview's Ask for a review, or the person's words): call feedback_request_send for the project at once. When feedback is not set up it sends nothing and hands you the quick feedback setup in \`needs\`: run it in this conversation, one short question at a time (how the request looks, then who is sent on to a public review and where), saving each answer as you go; do not ask when requests go out, because this is one request, not an automation. Then call feedback_request_send again with setup_done true and say it is sent ("All right, I sent that."); when its answer carries automation_offer, offer the automation as it says.`;
 
 /**

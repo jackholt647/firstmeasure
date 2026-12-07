@@ -45,7 +45,12 @@ test('the Feedback tab: shared header, no intros or notes, channels by organizat
     await page.evaluate((settings) => {
       window.PlatformAPI = { request:async (path, options) => path.endsWith('/requests')
         ? { totals:{ sent:3, rated:2, average_rating:4.5, review_clicks:1 }, requests:[{ id:'r1', rating:5, contact:{ name:'Sarah Mitchell' }, project_title:'Roof replacement', comment:'Great crew', rated_at:'2026-11-01' }] }
-        : { settings:options?.method === 'PUT' ? options.body : settings, revision:1, available_channels:window.__available } };
+        : { settings:options?.method === 'PUT' ? options.body : { ...settings, delivery:{ trigger:window.__trigger || settings.delivery.trigger } }, revision:1, available_channels:window.__available,
+          timing_rules:{ timings:{
+            project_completed:{ rule_id:'platform_feedback_after_completion', event:'work.plan.completed', limit:{ template_ids:[], category_ids:[] }, applies_to:'all' },
+            final_payment:{ rule_id:'platform_feedback_after_final_payment', event:'payment.received', limit:{ template_ids:[], category_ids:[] }, applies_to:'all' },
+            crew_completed:{ rule_id:'platform_feedback_after_crew_closeout', event:'crew.checklist.completed', limit:{ template_ids:[], category_ids:[] }, applies_to:'all' } },
+            kinds_of_work:{ templates:[{ id:'roofing', name:'Roofing', category_ids:['production'] }, { id:'gutters', name:'Gutters', category_ids:['production'] }], categories:[{ id:'production', label:'Production' }] } } } };
     }, SETTINGS);
     await page.addScriptTag({ content:await readFile(new URL('../../libraries/app-runtime/app-slots.js', import.meta.url), 'utf8') });
     await page.addScriptTag({ content:await readFile(new URL('../../libraries/apps/settings/feedback.js', import.meta.url), 'utf8') });
@@ -62,19 +67,60 @@ test('the Feedback tab: shared header, no intros or notes, channels by organizat
     }
 
     await mounted(page, undefined, 'delivery');
-    assert.equal(await page.locator('.fb-root p').count(), 0, 'explanations are tips, not paragraphs');
-    assert.ok(await page.locator('.fb-card-head [data-fb-tip]').count() >= 2);
-    assert.deepEqual(await page.locator('.fb-trigger').evaluateAll((options) => options.map((option) => option.textContent.trim())),
-      ['When work is completed', 'After final payment', 'After crew closeout', 'Manually only'], 'timings are their labels alone');
-    assert.deepEqual(await page.locator('.fb-choice').evaluateAll((options) => options.map((option) => option.textContent.trim())),
-      ['Text message', 'Email', 'Customer portal'], 'channels are their labels alone');
-    const tip = page.locator('.fb-card-head [data-fb-tip]').first();
+    // Delivery asks two questions, with no tips or notes: when (the timing presets, one column, each an automation
+    // rule whose words show under the chosen one) and what each message says (one channel per tab).
+    assert.deepEqual((await page.locator('.fb-card-head strong').allTextContents()).map((words) => words.trim()), ['When should this be sent?', 'What should each message say?']);
+    assert.equal(await page.locator('.fb-root [data-fb-tip]').count(), 0, 'Delivery has no tips');
+    assert.deepEqual(await page.locator('.fb-rule-pick').evaluateAll((options) => options.map((option) => option.textContent.trim())),
+      ['Manually only', 'When work is completed', 'After final payment'], 'the timings, one column, no crew closeout');
+    const columns = await page.locator('.fb-rule').evaluateAll((rows) => new Set(rows.map((row) => Math.round(row.getBoundingClientRect().left))).size);
+    assert.equal(columns, 1);
+    assert.equal(await page.locator('.fb-root p').count(), 1, 'the only words are the chosen rule\'s');
+    assert.match(await page.locator('.fb-rule.on .fb-rule-text').textContent(), /every stage of its scope is done.*Runs for every project: Roofing and Gutters\./);
+    assert.equal(await page.locator('.fb-rule-details').count(), 0, 'details wait for More details');
+    await page.locator('[data-fb-rule-more]').click();
+    assert.match(await page.locator('.fb-rule-details').textContent(), /platform_feedback_after_completion/);
+    assert.match(await page.locator('.fb-rule-details').textContent(), /Text and Email/);
+    // Edit opens the in-page assistant with the rule in its message box.
+    await page.evaluate(() => { window.__opened = 0; window.__draft = ''; window.PlatformAssistant = { open(){ window.__opened += 1; }, setDraft(text){ window.__draft = text; } }; });
+    await page.locator('[data-fb-rule-edit]').click();
+    assert.equal(await page.evaluate(() => window.__opened), 1);
+    assert.match(await page.evaluate(() => window.__draft), /^I want to make some small changes to this automation: "When work is completed" \(automation rule platform_feedback_after_completion\)/);
+    // Picking a preset types its rule's words in; manual has no rule to edit.
+    await page.locator('[data-fb-trigger="final_payment"]').click();
+    assert.equal(await page.locator('.fb-rule.on [data-fb-trigger]').getAttribute('data-fb-trigger'), 'final_payment');
+    await page.waitForFunction(() => /final payment comes in\. Runs for every project/.test(document.querySelector('.fb-rule.on [data-fb-rule-text]')?.textContent || ''));
+    assert.match(await page.locator('.fb-rule.on .fb-sr').textContent(), /final payment comes in/, 'a screen reader gets the words at once');
+    await page.locator('[data-fb-trigger="manual"]').click();
+    assert.equal(await page.locator('[data-fb-rule-edit]').count(), 0);
+    assert.equal(await page.locator('.fb-savebar').isVisible(), true, 'a new timing waits for Save');
+    await page.locator('[data-fb-discard]').click();
+    // A company still on the crew closeout keeps seeing it, chosen, under the three.
+    await page.evaluate(() => { window.__trigger = 'crew_completed'; });
+    await mounted(page, undefined, 'delivery');
+    assert.deepEqual(await page.locator('.fb-rule-pick').allTextContents(), ['Manually only', 'When work is completed', 'After final payment', 'After crew closeout']);
+    assert.equal(await page.locator('.fb-rule.on [data-fb-trigger]').getAttribute('data-fb-trigger'), 'crew_completed');
+    await page.evaluate(() => { window.__trigger = ''; });
+    await mounted(page, undefined, 'delivery');
+    // Each channel is a tab holding its on/off and, while on, its message.
+    assert.deepEqual(await page.locator('.fb-message-tabs [data-fb-message-tab]').allTextContents(), ['Text', 'Email', 'Portal']);
+    assert.equal(await page.locator('[data-fb-input="sms"]').count(), 1);
+    await page.locator('[data-fb-channel-set="off"]').click();
+    assert.equal(await page.locator('[data-fb-input="sms"]').count(), 0, 'a channel switched off hides its message');
+    assert.equal(await page.locator('[data-fb-message-tab="sms"]').getAttribute('class'), 'is-off');
+    await page.locator('[data-fb-discard]').click();
+    // The tab is the channel the preview shows.
+    await page.locator('.fb-message-tabs [data-fb-message-tab="email"]').click();
+    assert.equal(await page.locator('[data-fb-preview] [data-fb-pv-screen]').getAttribute('data-fb-pv-screen'), 'email');
+    await page.locator('.fb-message-tabs [data-fb-message-tab="sms"]').click();
+    const tipHost = async () => { await mounted(page, undefined, 'workflow'); return page.locator('.fb-card-head [data-fb-tip]').first(); };
+    const tip = await tipHost();
     assert.equal(await tip.locator('.fb-hint-tip').isVisible(), false);
     await tip.click();
     assert.equal(await tip.locator('.fb-hint-tip').isVisible(), true, 'a tap opens a tip');
-    assert.match(await tip.locator('.fb-hint-tip').textContent(), /Each project receives one request/);
     await page.locator('.fb-card-head strong').nth(1).click();
     assert.equal(await tip.locator('.fb-hint-tip').isVisible(), false, 'a tap elsewhere closes it');
+    await mounted(page, undefined, 'delivery');
     assert.equal(await page.locator('.fb-savebar').isVisible(), false, 'the hidden save bar takes no room');
 
     // One preview on both views: the Text / Email / Portal switch (the platform segmented control), the phone, the steps.
@@ -129,16 +175,17 @@ test('the Feedback tab: shared header, no intros or notes, channels by organizat
     assert.equal(await page.locator('[data-fb-wf="how"]').count(), 0, 'no review ask: the how section goes');
     assert.deepEqual((await preview()).steps.map((step) => step.replace('*', '')), ['1 Customer portal', '2 Rating page', '3 Follow-up', '4 Thank you', '5 Lower rating'], 'never asking for a review ends on the thank-you or the private note');
 
-    // Channels the organization does not have are locked, with the reason as the tooltip; a tap does nothing.
+    // Channels the organization does not have stay as locked tabs, with the reason; nothing to switch on or edit.
     await mounted(page, undefined, 'delivery', { sms:false, email:true, portal:false });
-    const text = page.locator('[data-fb-channel="sms"]');
-    assert.equal(await text.getAttribute('aria-disabled'), 'true');
+    const text = page.locator('.fb-message-tabs [data-fb-message-tab="sms"]');
+    assert.equal(await text.getAttribute('class'), 'locked');
     assert.match(await text.getAttribute('data-fm-tooltip'), /Text messages are off/);
-    await text.click({ force:true });
-    assert.equal(await text.getAttribute('aria-pressed'), 'false');
+    await text.click();
+    assert.match(await page.locator('.fb-channel-locked').textContent(), /Text messages are off for your company/);
+    assert.equal(await page.locator('[data-fb-channel-set], [data-fb-input="sms"]').count(), 0, 'a locked channel cannot be switched on or edited');
     assert.equal(await page.locator('.fb-savebar').isVisible(), false, 'nothing changed');
-    assert.equal(await page.locator('[data-fb-channel="portal"]').getAttribute('aria-disabled'), 'true');
-    assert.equal(await page.locator('[data-fb-channel="email"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.fb-message-tabs [data-fb-message-tab="portal"]').getAttribute('class'), 'locked');
+    assert.equal(await page.locator('.fb-message-tabs [data-fb-message-tab="email"]').getAttribute('class'), 'is-on');
 
     // Inside Settings the app keeps its own heading (Settings decides what to show around it), and its views are the
     // `.fb-subtabs` row Settings lifts into its own sub-tab bar.
