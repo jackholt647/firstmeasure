@@ -204,6 +204,15 @@ test('a sample of the demo history is written through the writers with backdated
     // Every work order is priced: nothing waits for a figure the report does not have.
     const labor = ((await listProjectMaterialLists(ctx.orgId, p.id)) as any[]).filter(l => l.resource_type === 'labor');
     for (const list of labor) assert.ok(list.current_items?.every((i: any) => !i.metadata?.unresolved) && list.current_items.reduce((t: number, i: any) => t + Number(i.projected_total || 0), 0) > 0, JSON.stringify(list.current_items));
+    // The proposal's lines are the ones its line-items step builds, so a roof's materials are the whole roof, not
+    // only the shingles a one-line summary named.
+    const tags = (p.data as any).tags || [];
+    if (tags.includes('Replacement') && tags.includes('Roofing') && ['production', 'completed'].includes(String((p.data as any).demo_history?.stage))) {
+      const { projectScopeSets } = await import('../materials/calculus.js');
+      const ordered = ((await projectScopeSets(ctx.orgId, p.id)) as any[]).flatMap(s => s.lines || []).map((l: any) => String(l.name || l.product_id));
+      // Here the jobs have no measurement report (no eaves or ridges): the roof's area still orders more than shingles.
+      assert.ok(new Set(ordered).size >= 2 && ordered.some(name => /underlayment|feltbuster|tiger paw/i.test(name)), `${p.id} materials: ${JSON.stringify(ordered)}`);
+    }
   }
   // Signing is dated when the customer signed, and nothing the office did is dated after launch.
   const allEvents = await listEventRecords(ctx.orgId, { limit: 500 }) as any[];
