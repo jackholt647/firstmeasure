@@ -433,6 +433,7 @@
     .pb-dimension-simple{padding-top:0!important;border-top:0!important}
     .pb-dimension-simple-head{display:flex;justify-content:flex-end}
     .pb-color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+    .pb-dimension-actions.pb-color-empty{justify-content:center;padding:32px 0;border:1px dashed var(--fm-border,#d8dde5);border-radius:14px}
     .pb-color-card{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) 32px;grid-template-rows:32px;align-items:center;gap:8px;padding:8px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}
     .pb-color-card.has-price{grid-template-rows:32px 30px}
     .pb-color-card:hover,.pb-color-card:focus-within{border-color:#d0d5dd;box-shadow:0 1px 3px rgba(16,24,40,.06)}
@@ -1149,9 +1150,12 @@
     const fromDimension = colorDimension && Array.isArray(colorDimension.values) && colorDimension.values.length
       ? [{ id: 'color', label: cleanText(colorDimension.label) || 'Color', defaultValue: cleanText(objectValue(item.default_variant_selection || item.defaultVariantSelection).color), values: colorDimension.values }]
       : null;
+    // A color dimension with no values is an item whose colors were all removed: it offers no color option either,
+    // so a stored or preset color list does not bring one back.
+    const noColors = !!colorDimension && !(Array.isArray(colorDimension.values) && colorDimension.values.length);
     const optionDefinitions = normalizeOptionDefinitions(
       item.optionDefinitions || item.option_definitions || item.optionsSchema || item.options_schema || listed(item.options) || fromDimension || itemType.optionDefinitions || itemType.options || optionPreset
-    );
+    ).filter((definition) => !(noColors && definition.id === 'color'));
     const itemTypeId = slug(item.itemTypeId || item.item_type_id || itemType.id || override.itemTypeId || normalized.id, normalized.id);
     const variantId = slug(item.variantId || item.variant_id || variant.id || override.variantId || normalized.manufacturer || 'generic', 'generic');
     // 'unbranded' is the old name of the generic group: price books saved before GP-424 still say it.
@@ -2402,7 +2406,7 @@
                   <div class="pb-field pb-value-image"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_54eb8e1b237591","Image") ?? "Image")}</label>${renderImageUpload(value.image, value.image_crop, 'data-pb-image-scope="value"')}</div>
                   ${showAdjustment ? `<div class="pb-field pb-value-operation"><label>${(globalThis.PlatformLanguage?.htmlText("pricebook","m_2b4c8581905cea","Price adjustment") ?? "Price adjustment")}</label><select data-pb-value-field="operation" aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_a5c134422e313c","Price operation") ?? "Price operation")}">${[['none','Use base price'],['add','Add amount'],['multiply','Multiply'],['divide','Divide'],['formula','Formula']].map(([operation,label]) => `<option value="${operation}"${value.adjustment?.operation === operation ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
                   <div class="pb-field pb-value-amount"><label>${value.adjustment?.operation === 'formula' ? 'Formula' : 'Amount'}</label><input data-pb-value-field="adjustment_value" type="${value.adjustment?.operation === 'formula' ? 'text' : 'number'}" ${value.adjustment?.operation === 'formula' ? `value="${escapeHtml(value.adjustment?.formula || '')}" placeholder="base * 1.2"` : `step="0.01" value="${Number(value.adjustment?.value || 0)}"`} aria-label="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_121e5e9145c2a4","Adjustment") ?? "Adjustment")}"></div>` : ''}`}
-                <button type="button" class="pb-text-danger pb-value-remove" data-pb-remove-value="${valueIndex}"${dimension.values.length <= 1 ? ' disabled' : ''} title="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f643f568915438","Remove") ?? "Remove")}" aria-label="${((v11) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v11}`,{v11}) ?? `Remove ${v11}`)(escapeHtml(value.label))}"><i class="fas fa-trash"></i></button>
+                <button type="button" class="pb-text-danger pb-value-remove" data-pb-remove-value="${valueIndex}"${dimension.kind === 'pricing_policy' && dimension.values.length <= 1 ? ' disabled' : ''} title="${(globalThis.PlatformLanguage?.htmlText("pricebook","m_f643f568915438","Remove") ?? "Remove")}" aria-label="${((v11) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v11}`,{v11}) ?? `Remove ${v11}`)(escapeHtml(value.label))}"><i class="fas fa-trash"></i></button>
               </div>
             </details>`;
           }).join(''))}
@@ -2617,7 +2621,9 @@
         });
         row.querySelector('[data-pb-remove-value]')?.addEventListener('click', () => {
           const dimensions = clone(getItem(item.id)?.variantDimensions || []);
-          if ((dimensions[dimensionIndex]?.values?.length || 0) <= 1) return;
+          // An item needs no color or option; only Price behavior keeps one value.
+          if (!dimensions[dimensionIndex]) return;
+          if (dimensions[dimensionIndex].kind === 'pricing_policy' && dimensions[dimensionIndex].values.length <= 1) return;
           dimensions[dimensionIndex].values.splice(valueIndex, 1);
           patchVariantDimensions(item, dimensions);
         });
@@ -3063,14 +3069,14 @@
         <label class="pb-color-swatch" style="--swatch:${escapeHtml(value.hex || '#64748b')}" title="${T('m_d453ffba808085','Choose color')}"><input type="color" data-pb-value-field="hex" value="${escapeHtml(value.hex || '#64748b')}" aria-label="${T('m_d453ffba808085','Choose color')}"></label>
         <input class="pb-color-name" data-pb-value-field="label" value="${escapeHtml(value.label)}" aria-label="${T('pb_color_name','Color name')}">
         <div class="pb-color-image">${renderImageUpload(value.image, value.image_crop, 'data-pb-image-scope="value"')}</div>
-        <button type="button" class="pb-color-remove" data-pb-remove-value="${valueIndex}"${dimension.values.length <= 1 ? ' disabled' : ''} title="${T('m_f643f568915438','Remove')}" aria-label="${((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v0}`,{v0}) ?? `Remove ${v0}`)(escapeHtml(value.label))}"><i class="fas fa-xmark"></i></button>
+        <button type="button" class="pb-color-remove" data-pb-remove-value="${valueIndex}" title="${T('m_f643f568915438','Remove')}" aria-label="${((v0) => globalThis.PlatformLanguage?.htmlText("pricebook","m_ac692197f53f04",`Remove ${v0}`,{v0}) ?? `Remove ${v0}`)(escapeHtml(value.label))}"><i class="fas fa-xmark"></i></button>
         ${prices ? `<div class="pb-color-price"><select data-pb-value-field="operation" aria-label="${T('m_2b4c8581905cea','Price adjustment')}">${choices.map(([id, label]) => `<option value="${id}"${id === operation ? ' selected' : ''}>${label}</option>`).join('')}</select>${amount}</div>` : ''}
       </div>`;
     }).join('');
     return `<section class="pb-dimension pb-dimension-active pb-dimension-simple pb-color-editor" data-pb-dimension="${dimensionIndex}">
       ${skuToggle}
-      <div class="pb-color-grid">${cards}</div>
-      <div class="pb-dimension-actions"><button type="button" class="pb-secondary-button" data-pb-add-value="${dimensionIndex}"><i class="fas fa-plus"></i> ${T('pb_colors_add_one','Add color')}</button></div>
+      ${cards ? `<div class="pb-color-grid">${cards}</div>` : ''}
+      <div class="pb-dimension-actions${cards ? '' : ' pb-color-empty'}"><button type="button" class="${cards ? 'pb-secondary-button' : 'pb-primary-button'}" data-pb-add-value="${dimensionIndex}"><i class="fas fa-plus"></i> ${T('pb_colors_add_one','Add color')}</button></div>
     </section>`;
   }
 
