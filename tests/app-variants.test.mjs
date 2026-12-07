@@ -14,13 +14,16 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const root = path.resolve(import.meta.dirname, '..');
 const source = fs.readFileSync(path.join(root, 'public/libraries/app-runtime/firstmate-embeddable-apps.js'), 'utf8');
 
-function runtime({ dev = false, picks = {} } = {}){
+function runtime({ dev = false, picks = {}, preferences = null } = {}){
+  const session = new Map();
   const listeners = new Map();
   const events = [];
   const patches = [];
   const window = {
     location: { href: 'https://dev.1m8.ai/portal/', origin: 'https://dev.1m8.ai', hostname: 'dev.1m8.ai' },
-    Portal: { currentUser: { identity: { preferences: { app_variants: picks } } } },
+    Portal: { currentUser: { identity: { preferences: preferences || { app_variants: picks } } } },
+    sessionStorage: { getItem: (key) => session.get(key) ?? null, setItem: (key, value) => session.set(key, String(value)) },
+    frames: { length: 0 },
     PlatformAPI: { preferences: { patch: async (body) => {
       patches.push(JSON.parse(JSON.stringify(body)));
       const next = { ...window.Portal.currentUser.identity.preferences.app_variants };
@@ -45,7 +48,7 @@ function runtime({ dev = false, picks = {} } = {}){
   apps.registerApp({ id: 'project.money', title: 'Financials', order: 60, enabled, mount: () => ({ which: 'original' }) });
   apps.registerApp({ id: 'project.money', variant: 'a', mount: () => ({ which: 'a' }) });
   apps.registerApp({ id: 'project.money', variant: 'b', mount: () => ({ which: 'b' }) });
-  return { window, apps, events, patches, enabled };
+  return { window, apps, events, patches, enabled, session };
 }
 
 test('outside the development tools audience the control is the app, whatever was picked', async () => {
@@ -87,4 +90,19 @@ test('an app with one version has no marker', () => {
   apps.registerApp({ id: 'project.docs', mount(){} });
   assert.deepEqual(plain(apps.variants.list('project.docs')), []);
   assert.equal(apps.getApp('project.docs').variant, undefined);
+});
+
+test('each browser tab keeps its own pick, so two tabs show two versions side by side; a new tab starts from the last pick', async () => {
+  const preferences = { app_variants: {} };
+  const first = runtime({ dev: true, preferences });
+  const second = runtime({ dev: true, preferences });
+  await first.apps.variants.pick('project.money', 'a');
+  await second.apps.variants.pick('project.money', 'b');
+  assert.equal(first.apps.variants.picked('project.money'), 'a', 'the first tab keeps A');
+  assert.equal(second.apps.variants.picked('project.money'), 'b');
+  assert.equal(JSON.parse(first.session.get('fm-app-variants'))['project.money'], 'a');
+  const third = runtime({ dev: true, preferences: { app_variants: { 'project.money': 'b' } } });
+  assert.equal(third.apps.variants.picked('project.money'), 'b', 'a new tab starts from the saved pick');
+  await first.apps.variants.pick('project.money', 'original');
+  assert.equal(first.apps.variants.picked('project.money'), 'original', 'Original in this tab even while the saved pick differs elsewhere');
 });

@@ -1008,7 +1008,16 @@
   // `app_variants` in their preferences, followed only for the development tools audience (the dev console's: never
   // in demo mode or production). Everyone else always gets the control.
   const variantDefs = new Map();
-  const variantPicks = new Map();
+  // This browser tab's own picks (sessionStorage, shared by the tab's frames): two tabs can show two versions side by
+  // side. A pick is also saved to the person's preferences, which is where a new tab starts.
+  const VARIANT_TAB_KEY = 'fm-app-variants';
+  function tabVariantPicks(){
+    try { const value = JSON.parse(root.sessionStorage?.getItem(VARIANT_TAB_KEY) || '{}'); return value && typeof value === 'object' ? value : {}; }
+    catch (_) { return {}; }
+  }
+  function setTabVariantPick(id, variant){
+    try { root.sessionStorage?.setItem(VARIANT_TAB_KEY, JSON.stringify({ ...tabVariantPicks(), [id]:variant })); } catch (_) {}
+  }
   const VARIANT_INHERITED = ['enabled', 'visible', 'order', 'title', 'label', 'terminologyKey', 'icon', 'access', 'capability', 'surfaces', 'regions', 'requiresContext'];
   function declaredVariants(id){
     const list = manifests.get(cleanText(id))?.variants;
@@ -1036,7 +1045,8 @@
     const id = cleanText(appId);
     const list = declaredVariants(id);
     if (list.length < 2 || !variantsOn()) return controlVariantId(id);
-    const pick = variantPicks.has(id) ? variantPicks.get(id) : storedVariantPick(id);
+    const tabPick = cleanText(tabVariantPicks()[id]);
+    const pick = tabPick || storedVariantPick(id);
     return list.some((entry) => cleanText(entry.id) === pick) ? pick : controlVariantId(id);
   }
   /** Loads the picked version's files if needed and makes it the app. Resolves with the app, or null. */
@@ -1072,15 +1082,20 @@
     },
     picked: pickedVariant,
     enabled: variantsOn,
+    reconcile: reconcileVariants,
     /** Picks the version this person opens: shown at once here, saved to their preferences for every page. */
     async pick(appId, variantId){
       const id = cleanText(appId);
       const next = cleanText(variantId);
       if (!variantsOn() || !declaredVariants(id).some((entry) => cleanText(entry.id) === next)) return false;
-      variantPicks.set(id, next);
+      setTabVariantPick(id, next);
       await reconcileVariants();
       const app = await installVariant(id);
-      try { variantChannel?.postMessage({ appId:id, variant:next }); } catch (_) {}
+      // The other frames of this tab (the portal, project windows) follow; other tabs keep their own.
+      for (const win of tabFrames()) {
+        if (win === root) continue;
+        try { void win.FirstMateEmbeddableApps?.variants?.reconcile?.(); } catch (_) {}
+      }
       const prefs = root.PlatformAPI?.preferences;
       if (typeof prefs?.patch === 'function') {
         const control = next === controlVariantId(id);
@@ -1168,14 +1183,16 @@
     }));
     menu.querySelector('[aria-checked=true]')?.focus?.({ preventScroll:true });
   }
-  // A pick made in one frame (the portal or a project window) reaches every other one on this device.
-  const variantChannel = (() => { try { return new BroadcastChannel('fm-app-variants'); } catch (_) { return null; } })();
-  if (variantChannel) variantChannel.onmessage = (event) => {
-    const id = cleanText(event.data?.appId);
-    if (!id) return;
-    variantPicks.set(id, cleanText(event.data?.variant));
-    void reconcileVariants();
-  };
+  function tabFrames(){
+    const out = [];
+    const visit = (win, depth) => {
+      if (!win || depth > 4 || out.includes(win)) return;
+      out.push(win);
+      try { for (let i = 0; i < win.frames.length; i += 1) visit(win.frames[i], depth + 1); } catch (_) {}
+    };
+    try { visit(root.top || root, 0); } catch (_) { visit(root, 0); }
+    return out;
+  }
   // The dev console answers who is in the audience after the page starts: picks made earlier take effect then.
   for (const win of frameWindows()) {
     try { win.addEventListener('fm:dev-console:ready', () => { void reconcileVariants(); }); } catch (_) {}
