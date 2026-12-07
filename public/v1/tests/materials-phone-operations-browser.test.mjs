@@ -233,7 +233,8 @@ test('on a phone the rail is not mounted, scheduling opens the Schedule tab, and
 // calendar with a check, not a bare check.
 test('on a phone the workspace header is the total and icons; desktop keeps the labels', async () => {
   const header = source.slice(source.indexOf('<header class="mt-workspace-header">'), source.indexOf('</header>`;', source.indexOf('<header class="mt-workspace-header">')));
-  assert.match(header, /data-mt-new-category [^>]*aria-label="New category"><i class="fas fa-plus" aria-hidden="true"><\/i><span>Category<\/span><\/button>/, 'Category is an icon and a label the phone can hide');
+  // GP-576: New category is a plus alone everywhere (its tooltip and aria-label name it).
+  assert.match(header, /data-mt-new-category [^>]*aria-label="New category column"><i class="fas fa-plus" aria-hidden="true"><\/i><\/button>/, 'Category is a plus, with no label');
   const schedule = source.slice(source.indexOf('  function scheduleJobButton(){'), source.indexOf('  function startPlacing('));
   assert.match(schedule, /aria-label="\$\{done \? 'Scheduled' : 'Schedule this job'\}"/, 'the Schedule button names itself without its text');
   assert.match(schedule, /done \? 'fa-calendar-check'/, 'a scheduled job shows a calendar with a check');
@@ -242,7 +243,7 @@ test('on a phone the workspace header is the total and icons; desktop keeps the 
   const css = [rule('.mt-workspace-header{'), rule('.mt-projected-total{'), rule('.mt-workspace-actions .mt-schedule-job{'), rule('.mt-workspace-actions .mt-closeout{'), phoneCss].join('\n');
   const markup = (phone) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body style="margin:0"><div class="mt-app${phone ? ' mt-phone-lists' : ''}">
     <header class="mt-workspace-header"><div class="mt-projected-total"><span>Projected total</span><strong>$12,345.67</strong></div><div class="mt-collapsed-pills"></div><div class="mt-workspace-actions">
-    <button type="button" data-mt-new-category aria-label="New category"><i class="fas fa-plus" aria-hidden="true"></i><span>Category</span></button>
+    <button type="button" data-mt-new-category aria-label="New category column"><i class="fas fa-plus" aria-hidden="true"></i></button>
     <button type="button" class="mt-schedule-job is-done" data-mt-schedule-job aria-label="Scheduled"><i class="fas fa-calendar-check" aria-hidden="true"></i><span>Scheduled</span></button>
     <button type="button" class="mt-closeout" data-mt-closeout aria-label="Close out project"><i class="fas fa-flag-checkered" aria-hidden="true"></i><span>Closeout</span></button>
     </div></header></div></body></html>`;
@@ -257,10 +258,10 @@ test('on a phone the workspace header is the total and icons; desktop keeps the 
       });
     };
     const phone = await read(433, true);
-    assert.deepEqual([phone.label, phone.total, phone.texts], [false, true, [false, false, false]], 'a phone shows the figure and the icons alone');
+    assert.deepEqual([phone.label, phone.total, phone.texts], [false, true, [false, false]], 'a phone shows the figure and the icons alone');
     assert.ok(phone.widths.every((width) => width <= 40), `the icon buttons are square: ${phone.widths}`);
     const desktop = await read(1200, false);
-    assert.deepEqual([desktop.label, desktop.total, desktop.texts], [true, true, [true, true, true]], 'desktop keeps every label');
+    assert.deepEqual([desktop.label, desktop.total, desktop.texts], [true, true, [true, true]], 'desktop keeps every label');
   } finally { await browser.close(); }
 });
 
@@ -283,7 +284,7 @@ test('a header whose row does not fit turns compact: icons and the figure; wide 
     <header class="mt-workspace-header"><div class="mt-projected-total"><span>Projected total</span><strong>$12,345.67</strong></div><div class="mt-collapsed-pills">
     <button type="button" class="mt-setup-tab" data-mt-open-setup="labor" aria-label="Set up Labor"><i class="fas fa-helmet-safety"></i><span class="mt-setup-name"> Labor</span><span class="mt-setup-badge" aria-hidden="true"><i class="fas fa-screwdriver-wrench mt-setup-badge-icon"></i><span class="mt-setup-badge-text">Setup</span></span></button>
     <button type="button" data-mt-restore-type="equipment" aria-label="Show Equipment"><i class="fas fa-truck-pickup"></i><span class="mt-pill-name"> Equipment</span></button></div><div class="mt-workspace-actions">
-    <button type="button" data-mt-new-category aria-label="New category"><i class="fas fa-plus" aria-hidden="true"></i><span>Category</span></button>
+    <button type="button" data-mt-new-category aria-label="New category column"><i class="fas fa-plus" aria-hidden="true"></i></button>
     <button type="button" class="mt-schedule-job" data-mt-schedule-job aria-label="Schedule this job"><i class="fas fa-calendar-days" aria-hidden="true"></i><span>Schedule</span></button>
     <button type="button" class="mt-closeout" data-mt-closeout aria-label="Close out project"><i class="fas fa-flag-checkered" aria-hidden="true"></i><span>Closeout</span></button>
     </div></header></div><script>const materialRoot = () => document.querySelector('[data-materials-root]');\n${fit}</script></body></html>`;

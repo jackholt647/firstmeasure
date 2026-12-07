@@ -342,7 +342,9 @@
         try {
           const projectIdForShift = clean(obj(clock.metadata).project_id || clockRoot.querySelector('[data-clock-project]')?.value || (clockProjects.length === 1 ? projectIdOf(clockProjects[0]) : ''));
           // Every view of the clock (this card, the New button's time clock) follows fm:crew:time-updated.
-          const result = await window.CrewAPI.me.clock(orgId, action, { projectId:projectIdForShift, source:'today' });
+          const result = await window.CrewAPI.me.clock(orgId, action, { projectId:projectIdForShift, source:'today', clockedInAt:clean(clock.clock_in_at || clock.clocked_in_at) });
+          // Cancelled the "Did you forget to clock out?" question: nothing changed.
+          if (result?.cancelled) { button.disabled = false; return; }
           if (action === 'clock_out') crew.shiftSummaryModal(result);
         } catch (error) {
           crew.showToast((globalThis.PlatformLanguage?.text("crew","m_dbf79908eea881","Time clock") ?? "Time clock"), crew.statusError(error, 'Could not update your shift.'), false);

@@ -211,7 +211,7 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     app: "project.crew_overview",
     label: { key: "crew.slot_job_actions", fallback: "Job view buttons" },
     context: ["project"],
-    context_fields: { "project.id": { type: "string", label: { key: "crew.slot_ctx_project", fallback: "The job's project" } } },
+    context_fields: { "project.id": { type: "string", label: { key: "crew.slot_ctx_project", fallback: "The job's project" } }, "event.id": { type: "string", label: { key: "crew.slot_ctx_event", fallback: "The visit" } } },
     overlay: "organization"
   },
   {

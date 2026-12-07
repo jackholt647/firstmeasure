@@ -139,20 +139,20 @@ test("crew members hear about their own visits, shifts and a long day on the clo
   assert.match(which, /^\w{3}, \w{3} \d+ · \d+(:\d+)? ?([AP]M)?–\d+(:\d+)? [AP]M$/);
   assert.deepEqual(shiftNotes[0]!.frontend_action, { kind: "open_portal_tab", tab: "crew_timesheets" });
 
-  // ---- still clocked in long after a day's work ----
+  // ---- still clocked in long after a day's work (docs/architecture/time-clock-edge-cases.md has the rest) ----
   const { remindLongShifts } = await import("../workforce/crew_notifications.js");
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  // Hours only here: no automatic clock-out and no schedule rule, so the far-future sweeps below only remind.
+  await saveCapabilityValues(orgId, { "crew.clock_reminder_hours": 10, "crew.auto_clock_out_hours": 0, "crew.clock_reminder_after_schedule_minutes": 0 });
   await clock.performCrewTimeClockAction(orgId, otherId, "clock_in");
   assert.equal((await notes(otherId)).filter((note) => note.preference_key === "crew.clock_reminder").length, 0);
-  await remindLongShifts(Date.now() + 30 * 3600_000);
-  assert.equal((await notes(otherId)).filter((note) => note.preference_key === "crew.clock_reminder").length, 0, "off until hours are set (the default is library data)");
-  const { saveCapabilityValues } = await import("../platform/capabilities.js");
-  await saveCapabilityValues(orgId, { "crew.clock_reminder_hours": 10 });
   await remindLongShifts(Date.now() + 9 * 3600_000);
   assert.equal((await notes(otherId)).filter((note) => note.preference_key === "crew.clock_reminder").length, 0, "not before the organization's hours");
   await remindLongShifts(Date.now() + 11 * 3600_000);
   await remindLongShifts(Date.now() + 12 * 3600_000);
   const reminders = (await notes(otherId)).filter((note) => note.preference_key === "crew.clock_reminder");
-  assert.deepEqual(reminders.map((note) => note.title), ["Still clocked in?"], "one reminder per shift");
+  assert.deepEqual(reminders.map((note) => note.title), ["Did you forget to clock out?"], "one reminder per shift");
+  assert.match(String(reminders[0]!.body), /^You have been on the clock since \d+:\d+ [AP]M\. Tap to clock out, or say when you stopped\.$/);
   // An organization can change the hours or turn it off.
   await saveCapabilityValues(orgId, { "crew.clock_reminder_hours": 0 });
   await clock.performCrewTimeClockAction(orgId, otherId, "clock_out");

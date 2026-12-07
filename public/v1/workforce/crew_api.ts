@@ -41,6 +41,10 @@ import { isSalesTemplate } from "../scopes/categories.js";
 import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js";
 import { addProjectTravelTimes, travelConfigFromScheduling, travelLegMinutes, type TravelStop } from "../routing/travel_legs.js";
 import { crewJobKeys, crewJobLayoutFor, crewJobVisitContext, type CrewJobContext } from "../platform/overview/crew-job.js";
+import { platformVisitWorkflow } from "../platform/overview/visit-workflow.js";
+import { libraryEntries } from "../config-library/library.js";
+import { evaluateConditions } from "../work/conditions.js";
+import { VISIT_WORKFLOW_KIND, type LibraryVisitWorkflow } from "../config-library/kinds/visit_workflow.js";
 import { CREW_JOB_COLUMNS, CREW_JOB_STAGES, CREW_JOB_TILE_KINDS } from "../platform/overview/layout.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { createFollowUpTodo } from "../work/followups.js";
@@ -256,6 +260,33 @@ function managementAuthority(ctx: PlatformAuthContext) {
 
 function hasCrewPermission(actor: CrewActor, permission: string) {
   return actor.management || hasPermission(actor.ctx, permission);
+}
+
+/**
+ * What the clock should ask the person (docs/architecture/time-clock-edge-cases.md): `ask_stop` (and `ask_stop_at`) when
+ * the open shift has run past the organization's reminder hours (so a Clock out tap asks whether they stopped earlier), and
+ * `stop_questions`, their shifts the clock closed by itself that still wait for them to say when they stopped.
+ */
+async function stopQuestions(orgId: string, userId: string) {
+  try {
+    const { clockRules } = await import("./clock-out-review.js");
+    const rules = await clockRules(orgId);
+    const { listCrewTimeShifts } = await import("./crew_storage.js");
+    const recent = (await listCrewTimeShifts(orgId, { user_id: userId, from: new Date(Date.now() - 14 * 86_400_000).toISOString(), limit: 50 })).map(asObject);
+    const open = recent.find((shift) => cleanText(shift.status) === "active");
+    const started = Date.parse(cleanText(open?.clocked_in_at));
+    const askAt = open && Number.isFinite(started) && rules.reminder_hours > 0 ? started + rules.reminder_hours * 3600_000 : null;
+    return {
+      ask_stop: askAt !== null && Date.now() >= askAt,
+      // From when a Clock out tap asks first, so a page left open starts asking on time.
+      ask_stop_at: askAt === null ? "" : new Date(askAt).toISOString(),
+      stop_questions: recent.filter((shift) => { const review = asObject(shift.clock_out_review); return cleanText(review.status) === "open" && !cleanText(review.claimed_out_at); })
+        .map((shift) => ({ shift_id: cleanText(shift.id), clocked_in_at: cleanText(shift.clocked_in_at), recorded_out_at: cleanText(asObject(shift.clock_out_review).recorded_out_at), auto_clock_out_hours: Number(asObject(shift.clock_out_review).auto_clock_out_hours || 0) }))
+    };
+  } catch (error) {
+    console.error("time clock stop questions failed", error);
+    return { ask_stop: false, ask_stop_at: "", stop_questions: [] };
+  }
 }
 
 /** The time clock is an option of Today (docs/architecture/app-experience.md), not a permission. */
@@ -1408,6 +1439,8 @@ function visitWorkflowFromTemplate(templateValue: JsonObject, eventValue: JsonOb
   const eventType = cleanText(event.event_type_default_id || event.type_id || event.kind);
   const eventTypes = asArray(workflow.event_types).map(cleanText).filter(Boolean);
   if (eventTypes.length && !eventTypes.includes(eventType)) return null;
+  const when = asObject(workflow.when);
+  if (Object.keys(when).length && !evaluateConditions(when, { visit: crewJobVisitContext(event, [cleanText(template.id)]) }, { payloadFallback: false })) return null;
   return {
     ...workflow,
     id: cleanText(workflow.id || `${cleanText(template.id)}_visit`),
@@ -1429,94 +1462,8 @@ async function resolveVisitWorkflow(orgId: string, branchId: string, projectId: 
       if (workflow) return workflow;
     } catch { /* a deleted historical template cannot configure a visit */ }
   }
-  const eventType = cleanText(event.event_type_default_id || event.type_id || event.kind).toLowerCase();
-  const salesVisit = ["sales", "estimate", "consultation"].some((token) => eventType.includes(token));
-  // The appointment type can turn the on-my-way text off (FM-515, the appointment setup); the step stays.
-  const texts = asObject(asObject(event.appointment_configuration).customer_texts);
-  const onMyWayText = texts.on_my_way !== false;
-  const commonSteps: JsonObject[] = [
-    {
-      id: "en_route",
-      title: "On my way",
-      navigation_title: "En route",
-      kind: "status",
-      description: "Let the customer know you are headed to the appointment.",
-      action: {
-        label: "I'm on my way",
-        transition: "en_route",
-        ...(onMyWayText ? { notify: { channel: "sms", message: "Hi {{customer.name}}, {{technician.name}} is on the way to your appointment at {{project.address}}." } } : {})
-      }
-    },
-    {
-      id: "arrived",
-      title: "Arrive",
-      navigation_title: "Arrived",
-      kind: "status",
-      description: "Confirm that you have arrived and are ready to begin.",
-      action: { label: "I've arrived", transition: "arrived" }
-    }
-  ];
-  const steps = salesVisit
-    ? [
-        ...commonSteps,
-        {
-          id: "proposal",
-          title: "Prepare the customer workflow",
-          navigation_title: "Proposal",
-          kind: "workflow",
-          description: "Build or open the proposal, selections, payment, and authorization for this visit.",
-          target_tab: "crew_signatures"
-        },
-        {
-          id: "outcome",
-          title: "Record the visit outcome",
-          navigation_title: "Outcome",
-          kind: "outcome",
-          description: "Choose what needs to happen after this appointment.",
-          actions: [
-            { id: "sold", label: "Sold — work authorized", transition: "sold", icon: "fa-circle-check", tone: "success" },
-            { id: "follow_up", label: "Follow-up needed", transition: "follow_up", icon: "fa-phone", tone: "warning" },
-            { id: "no_sale", label: "No sale", transition: "no_sale", icon: "fa-circle-xmark", tone: "neutral" }
-          ]
-        },
-        {
-          id: "follow_up",
-          title: "Customer follow-up",
-          navigation_title: "Follow-up",
-          kind: "follow_up",
-          description: "This follow-up stays here until it is completed from your assigned to-do list.",
-          when: { step_id: "outcome", action_ids: ["follow_up"] }
-        },
-        {
-          id: "finish",
-          title: "Finish the visit",
-          navigation_title: "Done",
-          kind: "complete",
-          description: "Close the appointment after its customer workflow and next steps are recorded.",
-          action: { label: "Complete visit", transition: "completed" }
-        }
-      ]
-    : [
-        ...commonSteps,
-        {
-          id: "work",
-          title: "Complete the on-site work",
-          navigation_title: "Work",
-          kind: "status",
-          description: "Complete the work planned for this visit.",
-          action: { label: "Work complete", transition: "work_completed" }
-        },
-        { id: "payment", title: "Collect payment", navigation_title: "Payment", kind: "payment", description: "Collect any balance due for this visit.", target_tab: "crew_payments", requires: "payment_due" },
-        { id: "signoff", title: "Customer sign-off", navigation_title: "Sign", kind: "workflow", description: "Complete any required customer signature or closeout workflow.", target_tab: "crew_signatures", requires: "workflows" },
-        { id: "finish", title: "Finish the visit", navigation_title: "Done", kind: "complete", description: "Close the visit after all required work is finished.", action: { label: "Complete visit", transition: "completed" } }
-      ];
-  return {
-    id: salesVisit ? "default_sales_visit" : "default_field_visit",
-    title: salesVisit ? "Sales Visit" : "Project Visit",
-    generated_default: true,
-    event_types: eventType ? [eventType] : [],
-    steps
-  };
+  // No board has one: the platform's (config library visit_workflow, production and sales), chosen by the visit.
+  return platformVisitWorkflow(event, libraryEntries<LibraryVisitWorkflow>(VISIT_WORKFLOW_KIND), candidateIds);
 }
 
 /**
@@ -1926,7 +1873,7 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     past.sort((left, right) => cleanText(asObject(right.schedule).end_date).localeCompare(cleanText(asObject(left.schedule).end_date)));
     const today = tiles.filter((tile) => tile.overdue !== true);
     await addTodayTravel(orgId, today, stops, travelCache);
-    const clock = (await readCrewTimeClock(orgId, actor.ctx.userId));
+    const clock = { ...(await readCrewTimeClock(orgId, actor.ctx.userId)), ...(await stopQuestions(orgId, actor.ctx.userId)) };
     return {
       ok: true,
       date: targetDate,
@@ -2055,7 +2002,17 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/crew/me/time-clock", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const actor = await requireTimeClockActor(request, orgId);
-    return { ok: true, time_clock: (await readCrewTimeClock(orgId, actor.ctx.userId)) };
+    return { ok: true, time_clock: { ...(await readCrewTimeClock(orgId, actor.ctx.userId)), ...(await stopQuestions(orgId, actor.ctx.userId)) } };
+  });
+
+  // The person says when they stopped on a shift the clock already closed (docs/architecture/time-clock-edge-cases.md).
+  app.post("/organizations/:orgId/crew/me/time-clock/shifts/:shiftId/stopped-at", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const actor = await requireTimeClockActor(request, orgId, true);
+    const body = requestBody(request);
+    const { claimStop } = await import("./clock-out-review.js");
+    const shift = await claimStop(orgId, actor.ctx.userId, getParam(request.params, "shiftId"), { stopped_at: body.stopped_at, note: body.note });
+    return { ok: true, shift, time_clock: { ...(await readCrewTimeClock(orgId, actor.ctx.userId)), ...(await stopQuestions(orgId, actor.ctx.userId)) } };
   });
 
   app.post("/organizations/:orgId/crew/me/time-clock/actions", async (request) => {
@@ -2068,7 +2025,21 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
     // recorded at the time it was tapped there (crew_storage.ts deviceClockTime, docs/architecture/offline.md).
     const replayed = cleanText(request.headers["x-fm-offline-replay"]) === "1";
     const deviceOccurredAt = replayed ? cleanText(asObject(body.metadata).device_occurred_at) : "";
-    const result = (await performCrewTimeClockAction(orgId, actor.ctx.userId, body.action, clockActionMetadata(request, body.metadata), { deviceOccurredAt }));
+    const action = cleanText(body.action).toLowerCase();
+    const stoppedAt = cleanText(asObject(body.metadata).stopped_at);
+    let result: JsonObject;
+    try {
+      // Clocking out late with the time the work really stopped (docs/architecture/time-clock-edge-cases.md).
+      result = action === "clock_out" && stoppedAt
+        ? await (await import("./clock-out-review.js")).clockOutWithStop(orgId, actor.ctx.userId, { stopped_at: stoppedAt, note: asObject(body.metadata).stop_note }, clockActionMetadata(request, body.metadata), { deviceOccurredAt })
+        : (await performCrewTimeClockAction(orgId, actor.ctx.userId, body.action, clockActionMetadata(request, body.metadata), { deviceOccurredAt }));
+    } catch (error) {
+      // An offline clock-out that arrives after the clock closed the shift by itself is the person's real clock-out.
+      if (action !== "clock_out" || !deviceOccurredAt || asObject(error).code !== "time_clock_not_active") throw error;
+      const shift = await (await import("./clock-out-review.js")).lateDeviceClockOut(orgId, actor.ctx.userId, deviceOccurredAt);
+      if (!shift) throw error;
+      return { ok: true, action: "clock_out", event: null, active: false, current_shift: null, shift, clocked_out: true, late_after_auto_clock_out: true, tracking: await trackingStateFor(orgId, actor.ctx.userId).catch(() => null) };
+    }
     await emitTimeClockWorkEvent(orgId, actor.ctx.userId, cleanText(result.action), result);
     // What the phone's location tracker should do now (docs/architecture/assignee-tracking.md).
     const tracking = await trackingStateFor(orgId, actor.ctx.userId).catch(() => null);
@@ -2166,8 +2137,12 @@ export const registerCrewApi: FastifyPluginAsync = async (app) => {
       const { readRun } = await import("../flows/storage.js");
       const run = await readRun(orgId, runId);
       const source = asObject(run?.source);
+      // The flows store keeps a visit run's event as its subject (event_id), and step_id / action_id in its source.
+      const runRecord = asObject(run);
+      const runEvent = cleanText(source.event_id || runRecord.event_id || asObject(runRecord.subject).event_id);
+      const runProject = cleanText(source.project_id || runRecord.project_id || asObject(runRecord.subject).project_id);
       const ours = !!run && run.flow_id === cleanText(stepDo.flow_id) && run.started_by === cleanText(actor.ctx.userId) && cleanText(source.kind) === "visit"
-        && cleanText(source.event_id) === cleanText(event.id) && cleanText(source.step_id) === stepId && cleanText(source.project_id || run.project_id) === projectId;
+        && runEvent === cleanText(event.id) && cleanText(source.step_id) === stepId && runProject === projectId;
       if (!ours) throw badRequest("visit_flow_mismatch", "That flow was not started from this step of this visit.");
       if (run!.status !== "done") throw badRequest("visit_flow_open", "Finish this step's flow first.");
       doneFlow = { flow_id: run!.flow_id, flow_run_id: run!.id, flow_finished_at: cleanText(run!.finished_at) };

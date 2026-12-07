@@ -1,0 +1,13 @@
+{
+  "kind": "flow_launch_default",
+  "id": "operations.suppliers.setup",
+  "revision": 1,
+  "sha256": "28e9d838fac2241c0b0ed2decb7df7b65c51948081fc10a0f4a728e1f0c8fed3",
+  "title": "operations.suppliers.setup → flow:suppliers_setup",
+  "updated_at": "2026-12-07T17:49:49.329Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "candidate_id": "flow:suppliers_setup",
+    "note": "GP-575: the agent sets suppliers up with you; the guided setup is the other candidate."
+  }
+}

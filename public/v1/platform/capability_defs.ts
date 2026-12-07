@@ -919,9 +919,59 @@ const definitions: CapabilityDefinition[] = [
     parent: "crew.time_clock",
     type: "number",
     label: "Clock-Out Reminder Hours",
-    description: "Hours on the clock after which a person still clocked in gets one reminder to clock out; 0 turns it off.",
+    description: "Hours on the clock after which a person still clocked in is asked whether they forgot to clock out; 0 turns it off.",
     min: 0,
     step: 0.5
+  },
+  {
+    key: "crew.clock_reminder_after_schedule_minutes",
+    kind: "setting",
+    parent: "crew.time_clock",
+    type: "number",
+    label: "Ask After Scheduled End (Minutes)",
+    description: "Minutes after the end of a person's last scheduled visit of the day after which, still clocked in, they are asked whether they forgot to clock out; 0 turns it off.",
+    min: 0,
+    step: 5
+  },
+  {
+    key: "crew.auto_clock_out_hours",
+    kind: "setting",
+    parent: "crew.time_clock",
+    type: "number",
+    label: "Automatic Clock-Out Hours",
+    description: "Hours after clock-in at which a shift still open is closed by the clock and flagged for review, so the person can say when they stopped and an approver decides; 0 never closes a shift.",
+    min: 0,
+    step: 0.5
+  },
+  {
+    key: "crew.clock_out_claim_auto_accept",
+    kind: "setting",
+    parent: "crew.time_clock",
+    type: "select",
+    label: "Accept Claimed Stop Times",
+    description: "When someone says they stopped earlier than they clocked out: accept it without an approver when the location tracker shows them leaving the job at about that time, or always send it to an approver.",
+    // Unset is the first choice, the cautious one; the config library's default is "location".
+    options: [["never", "Always ask an approver"], ["location", "When location confirms it"]]
+  },
+  {
+    key: "crew.clock_out_claim_tolerance_minutes",
+    kind: "setting",
+    parent: "crew.time_clock",
+    type: "number",
+    label: "Location Match Window (Minutes)",
+    description: "How close to the claimed stop time the location tracker must show the person leaving the job for the claim to be accepted on its own.",
+    min: 1,
+    step: 1
+  },
+  {
+    key: "crew.far_from_job_meters",
+    kind: "setting",
+    parent: "crew.time_clock",
+    type: "number",
+    label: "Far From the Job (Meters)",
+    description: "A clock-in or clock-out recorded farther than this from the shift's project is marked on the timesheet. It never stops anyone clocking; 0 marks nothing.",
+    min: 0,
+    step: 50
   },
   {
     key: "crew.location_tracking",
