@@ -151,7 +151,8 @@
   // and the tabs in one bar, the X at its end; Escape and the backdrop close it, and the app stays as it was under it.
   // Either Settings itself on one category (settingsTab and params: Settings draws its title and tabs in the bar), or
   // the app's own settings: tabs [{ id, title, icon? }] and render(body, tabId, modal), which may return { destroy }.
-  // size 'small' is a form (a view's settings); 'large' (the default) is a whole app's settings.
+  // size 'small' is a form (a view's settings); 'large' (the default) is a whole app's settings. canClose(reason) may
+  // return false to keep it open (Escape closing a popover inside it first).
   const settingsModalCss = `
     .fm-settings-modal-backdrop{position:fixed;inset:0;z-index:2400;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.42)}
     .fm-settings-modal{position:relative;display:flex;flex-direction:column;width:min(1280px,96vw);height:min(860px,92vh);max-height:92vh;overflow:hidden;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border:1px solid rgba(15,23,42,.12);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit}
@@ -250,16 +251,17 @@
       if(previousFocus?.isConnected)previousFocus.focus?.({ preventScroll:true });
       options.onClose?.(modal);
     }
-    const onKey=(event)=>{ if(event.key==='Escape' && !registered && !event.defaultPrevented){ event.preventDefault(); close(); } };
+    const allowed=(reason)=>options.canClose?.(reason,modal)!==false;
+    const onKey=(event)=>{ if(event.key==='Escape' && !registered && !event.defaultPrevented && allowed('escape')){ event.preventDefault(); close(); } };
     back.addEventListener('click',(event)=>{
       if(event.target.closest('[data-settings-modal-close]'))return close();
       const tab=event.target.closest('[data-settings-modal-tab]');
       if(tab){ if(tab.dataset.settingsModalTab!==selected){ select(tab.dataset.settingsModalTab); options.onTab?.(selected,modal); } return; }
-      if(event.target===back && !registered)close();
+      if(event.target===back && !registered && allowed('backdrop'))close();
     });
     document.body.appendChild(back);
     settingsModalOpen=modal;
-    registered=window.Portal?.modals?.register?.(back,{ id:String(options.id || 'app-settings'), closeOnEscape:true, closeOnBackdrop:true, onClose:close }) || null;
+    registered=window.Portal?.modals?.register?.(back,{ id:String(options.id || 'app-settings'), closeOnEscape:true, closeOnBackdrop:true, closePredicate:(reason)=>reason==='programmatic' || allowed(reason), onClose:close }) || null;
     if(!registered)document.addEventListener('keydown',onKey,true);
     show();
     (back.querySelector('[data-settings-modal-tab][aria-selected="true"]') || back.querySelector('[data-settings-modal-close]'))?.focus({ preventScroll:true });
