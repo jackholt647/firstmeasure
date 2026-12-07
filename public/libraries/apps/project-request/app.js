@@ -1046,7 +1046,7 @@ window.PlatformCommerce.onReady(async function(){
     .r-overlay :is(.r-overview-details,.r-project-identity-popover) .r-contact-card::before{min-height:34px;display:flex;align-items:center;font-size:12px;margin-bottom:9px}
 
     .r-overview-details.has-initial-actions #rOrderMeasurements{display:none!important}
-    .r-overlay.firstmeasure-unordered-overview .r-overview-details :is(#rStepCustomer,.r-left-bottom,#rInlineNotesMount,#rCustomerPortalLinkMount,#rProjectCustomFields,#rWorkflowDock,#rAfterHours,#rProjectionCard,#rViewerSummary){display:none!important}
+    .r-overlay.firstmeasure-unordered-overview .r-overview-details :is(#rStepCustomer,.r-left-bottom,#rInlineNotesMount,#rCustomerPortalLinkMount,#rProjectCustomFields,#rWorkflowDock,#rAfterHours,#rProjectionCard){display:none!important}
     .r-overlay.firstmeasure-unordered-overview .r-overview-details #rStepAddress{border-top:0!important;padding-top:0!important}
     .r-overview-initial-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:12px 0}.r-overview-initial-actions .r-toggle-btn{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-width:0;min-height:40px;padding:9px 10px;border-radius:8px;text-align:left;white-space:normal;font-size:12px;line-height:1.35}.r-overview-initial-actions .r-toggle-btn i{display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;font-size:13px;line-height:1;color:inherit}.r-overview-initial-actions[hidden]{display:none!important}
     .r-workflow-project-picker[hidden]{display:none!important}
@@ -1100,13 +1100,8 @@ window.PlatformCommerce.onReady(async function(){
     .r-overlay.report-ordered .r-projection-card{display:none!important}
     .r-projection-card{display:none;padding:12px;border-radius:16px;background:#f8fafc;border:1px solid rgba(15,23,42,.08);font-size:12px;font-weight:850;color:#475467;line-height:1.45}
     .r-projection-card strong{display:block;color:#101828;font-size:13px;margin-bottom:4px}
-    .r-viewer-summary{display:none;flex-direction:column;gap:10px;padding:2px 0 0}
-    .r-viewer-summary.visible{display:flex;margin-top:-2px;margin-bottom:11px}
     .r-viewer-address{font-size:15px;font-weight:1000;line-height:1.35;color:#101828}
     .r-viewer-type-tag{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;padding:5px 8px;border-radius:999px;background:#f2f4f7;border:1px solid rgba(15,23,42,.08);font-size:10.5px;font-weight:1000;color:#344054}
-    .r-viewer-appt{display:flex;align-items:center;gap:8px;align-self:flex-start;max-width:100%;padding:8px 10px;border-radius:13px;background:rgba(var(--primary-rgb,217,48,37),.07);border:1px solid rgba(var(--primary-rgb,217,48,37),.16);color:#344054;font-size:11px;font-weight:950;line-height:1.35}
-    .r-viewer-appt i{color:var(--primary-readable,var(--primary,#d93025));flex-shrink:0}
-    .r-viewer-appt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .r-step.is-condensed #rStepTypeLabel{display:none}
     .r-overlay.report-ordered #rStepCustomer .r-label-optional{display:none}
     .r-overlay.report-ordered #rStepCustomer .r-step-body{gap:14px}
@@ -3527,7 +3522,6 @@ window.PlatformCommerce.onReady(async function(){
   }
   function refreshOverviewDetails(){
     renderProjectStageBar();
-    renderProjectViewerSummary();
     renderProjectTodoDock();
     renderCustomerPortalLink();
     renderAfterHoursNotice();
@@ -8089,7 +8083,6 @@ window.PlatformCommerce.onReady(async function(){
       renderPinInfo: () => renderPinInfo(),
       renderConfirm: () => renderConfirm(),
       renderWorkflowState: () => renderWorkflowState(),
-      renderProjectViewerSummary: () => renderProjectViewerSummary(),
       syncProjectViewerTabs: () => syncProjectViewerTabs(),
       revealProposalSection: () => revealProposalSection(),
       revealInLeftColumnIfBelow: (...args) => revealInLeftColumnIfBelow(...args),
@@ -9466,7 +9459,6 @@ window.PlatformCommerce.onReady(async function(){
   }
 
   function currentProjectSalesAppointment(...args){ return projectScheduleInvoke('currentProjectSalesAppointment', args) || null; }
-  function appointmentSummaryLabel(...args){ return projectScheduleInvoke('appointmentSummaryLabel', args) || ''; }
   function startAppointmentScheduling(...args){ return projectScheduleInvoke('startAppointmentScheduling', args); }
   function updateScheduleChoiceCard(...args){ return projectScheduleInvoke('updateScheduleChoiceCard', args); }
   function renderSchedulePanel(...args){ return projectScheduleInvoke('renderSchedulePanel', args); }
@@ -9475,29 +9467,6 @@ window.PlatformCommerce.onReady(async function(){
   function scheduleHasDraft(){ return !!projectScheduleInvoke('hasDraft', []); }
   function prepareScheduleFromEvent(...args){ return projectScheduleInvoke('prepareFromEvent', args); }
   function resetProjectScheduleApp(){ return projectScheduleInvoke('reset', []); }
-
-  function renderProjectViewerSummary(){
-    const summary = $('#rViewerSummary');
-    if (!summary) return;
-    const appointment = currentProjectSalesAppointment();
-    summary.classList.toggle('visible', !!appointment);
-    summary.innerHTML = `
-      ${appointment ? `<div class="r-viewer-appt"><i class="fas fa-calendar-check"></i><span>${escapeHtml(appointmentSummaryLabel(appointment))}</span></div>` : ''}
-    `;
-    return;
-    const contacts = collectContacts();
-    const primary = contacts[0] || {};
-    const contactLines = [
-      primary.name || '',
-      primary.email || '',
-      primary.phone || ''
-    ].filter(Boolean);
-    summary.innerHTML = `
-      <div class="r-viewer-item"><div class="r-viewer-k">${(globalThis.PlatformLanguage?.htmlText("project-request","m_53d803cdbe9ab1","Address") ?? "Address")}</div><div class="r-viewer-v">${String(escapeHtml(($('#rAddress')?.value || reportOrderState?.address || '—').trim() || '—'))}</div></div>
-      <div class="r-viewer-item"><div class="r-viewer-k">${(globalThis.PlatformLanguage?.htmlText("project-request","m_29f3cc51016963","Project Type") ?? "Project Type")}</div><div class="r-viewer-v">${String(escapeHtml(TYPE_META[selectedType]?.label || selectedType || '—'))}</div></div>
-      <div class="r-viewer-item"><div class="r-viewer-k">${(globalThis.PlatformLanguage?.htmlText("project-request","m_ae8e4953e07d70","Customer") ?? "Customer")}</div><div class="r-viewer-v">${String(contactLines.length ? contactLines.map(escapeHtml).join('<br>') : '—')}</div></div>
-    `;
-  }
 
   function projectNotesApi(){ return expandedPlatformEnabled() ? window.Portal?.ProjectNotes || null : null; }
   function legacyProjectNotesText(){
@@ -10703,25 +10672,21 @@ window.PlatformCommerce.onReady(async function(){
     if (card && hasReportOrdered()) {
       if (reportOrderIsCancelled()) {
         card.innerHTML = `<strong>${(globalThis.PlatformLanguage?.htmlText("project-request","m_aad3492084d297","Report canceled") ?? "Report canceled")}</strong>This report order was canceled. You can reorder it from the Reports tab.`;
-        renderProjectViewerSummary();
         updateModalTitle();
         return;
       }
       if (reportOrderIsRejected()) {
         card.innerHTML = `<strong>${(globalThis.PlatformLanguage?.htmlText("project-request","m_279b64bc569e57","Report rejected") ?? "Report rejected")}</strong>This report order was rejected. You can review it from the Reports tab.`;
-        renderProjectViewerSummary();
         updateModalTitle();
         return;
       }
       if (reportOrderIsStaleSubmitted()) {
         card.innerHTML = `<strong>${(globalThis.PlatformLanguage?.htmlText("project-request","m_539bb91daa77d5","Report not active") ?? "Report not active")}</strong>${globalThis.PlatformLanguage?.htmlText('project-request','stalled_order','This report order stalled before processing. You can reorder it from the Reports tab.') ?? 'This report order stalled before processing. You can reorder it from the Reports tab.'}`;
-        renderProjectViewerSummary();
         updateModalTitle();
         return;
       }
       if (!reportOrderIsActivelyPending() && !reportOrderIsCompleteLike()) {
         card.innerHTML = `<strong>${(globalThis.PlatformLanguage?.htmlText("project-request","m_539bb91daa77d5","Report not active") ?? "Report not active")}</strong>${globalThis.PlatformLanguage?.htmlText('project-request','inactive_order','This project does not have an active report order.') ?? 'This project does not have an active report order.'}`;
-        renderProjectViewerSummary();
         updateModalTitle();
         return;
       }
@@ -10742,7 +10707,6 @@ window.PlatformCommerce.onReady(async function(){
     } else if (card) {
       card.innerHTML = '';
     }
-    renderProjectViewerSummary();
     updateModalTitle();
   }
 
@@ -11703,7 +11667,6 @@ window.PlatformCommerce.onReady(async function(){
       if (e.target.matches('.r-contact-card [data-field="phone"]')) normalizeContactPhoneInput(e.target);
       if (e.target.matches('input, textarea, select')) queueAutosaveNotice();
       if (e.target.matches('#rProjectTitleInput, #rAddress, [data-field="name"], [data-field="phone"], [data-field="email"]')) updateModalTitle();
-      if (hasReportOrdered()) renderProjectViewerSummary();
       if (e.target.matches('[data-fm-cf-input]')) syncProjectCustomFieldValues();
       persistActiveBaseProject({ edited:isProjectFieldEdit(e.target) });
     }, { signal: projectFormListeners.signal });
@@ -11711,7 +11674,6 @@ window.PlatformCommerce.onReady(async function(){
       if(!e.target.closest('#rForm,#rProjectCustomFields,.r-project-identity-popover'))return;
       if (e.target.matches('input, textarea, select')) queueAutosaveNotice();
       if (e.target.matches('#rProjectTitleInput, #rAddress, [data-field="name"], [data-field="phone"], [data-field="email"]')) updateModalTitle();
-      if (hasReportOrdered()) renderProjectViewerSummary();
       if (e.target.matches('[data-fm-cf-input]')) syncProjectCustomFieldValues();
       persistActiveBaseProject({ edited:isProjectFieldEdit(e.target) });
     }, { signal: projectFormListeners.signal });
@@ -13547,7 +13509,7 @@ window.PlatformCommerce.onReady(async function(){
   let agenticOrderSection = '', agenticOrderObserver = null, agenticOrderTimer = 0, agenticOrderLast = '', agenticOrderRefs = 0;
   const agenticOrderListeners = new Set();
   const agenticOrderCss = `
-    #rOverlay.agentic-order .r-window-bar,#rOverlay.agentic-order .r-mobile-project-title,#rOverlay.agentic-order #rContactContextBar,#rOverlay.agentic-order .r-mobile-pager,#rOverlay.agentic-order #rMobileClose,#rOverlay.agentic-order .r-mobile-project-notes-launcher,#rOverlay.agentic-order .r-left-bottom,#rOverlay.agentic-order .r-bottom-notes,#rOverlay.agentic-order .r-group:has(>#rContactList),#rOverlay.agentic-order #rInlineNotesMount,#rOverlay.agentic-order #rCustomerPortalLinkMount,#rOverlay.agentic-order #rProjectCustomFields,#rOverlay.agentic-order #rWorkflowDock,#rOverlay.agentic-order #rProjectStageBar,#rOverlay.agentic-order .r-details-tray-head,#rOverlay.agentic-order .r-details-tray-handle,#rOverlay.agentic-order .r-project-tray-rail,#rOverlay.agentic-order .r-report-choice-row,#rOverlay.agentic-order .r-inline-label,#rOverlay.agentic-order #rViewerSummary,#rOverlay.agentic-order #rProjectionCard,#rOverlay.agentic-order .r-overview-map-toggle{display:none!important}
+    #rOverlay.agentic-order .r-window-bar,#rOverlay.agentic-order .r-mobile-project-title,#rOverlay.agentic-order #rContactContextBar,#rOverlay.agentic-order .r-mobile-pager,#rOverlay.agentic-order #rMobileClose,#rOverlay.agentic-order .r-mobile-project-notes-launcher,#rOverlay.agentic-order .r-left-bottom,#rOverlay.agentic-order .r-bottom-notes,#rOverlay.agentic-order .r-group:has(>#rContactList),#rOverlay.agentic-order #rInlineNotesMount,#rOverlay.agentic-order #rCustomerPortalLinkMount,#rOverlay.agentic-order #rProjectCustomFields,#rOverlay.agentic-order #rWorkflowDock,#rOverlay.agentic-order #rProjectStageBar,#rOverlay.agentic-order .r-details-tray-head,#rOverlay.agentic-order .r-details-tray-handle,#rOverlay.agentic-order .r-project-tray-rail,#rOverlay.agentic-order .r-report-choice-row,#rOverlay.agentic-order .r-inline-label,#rOverlay.agentic-order #rProjectionCard,#rOverlay.agentic-order .r-overview-map-toggle{display:none!important}
     #rOverlay.agentic-order,#rOverlay.agentic-order .r-win{background:transparent!important}
     #rOverlay.agentic-order .r-win{padding:0!important;border-radius:0!important;box-shadow:none!important}
     #rOverlay.agentic-order .r-project-body{position:absolute!important;inset:0!important;left:0!important;width:auto!important;height:auto!important;margin:0!important}
