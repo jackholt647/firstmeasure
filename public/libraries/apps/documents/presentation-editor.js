@@ -29,7 +29,7 @@
 .fmpeh-ask footer{display:flex;justify-content:flex-end;gap:8px}
 .fmpeh-ask button{height:34px;padding:0 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font:700 12.5px/1 inherit;cursor:pointer}
 .fmpeh-ask button.danger{color:#b42318;border-color:#fecdca}
-.fmpeh-ask button.primary{border-color:var(--primary,#2563eb);background:var(--primary,#2563eb);color:#fff}
+.fmpeh-ask button.primary{border-color:var(--primary,#2563eb);background:var(--primary,#2563eb);color:var(--on-primary,#fff)}
 `;
   function ensureStyles() {
     if (document.getElementById(STYLE_ID)) return;
