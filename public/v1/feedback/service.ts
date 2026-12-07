@@ -197,9 +197,11 @@ export async function sendFeedbackRequest(orgId: string, requestId: string, opti
 
   const configuredChannels = asObject(settings.channels);
   const requested = asArray(options.channels).map((entry) => cleanText(entry).toLowerCase()).filter(Boolean);
-  const useSms = (requested.length ? requested.includes("sms") : configuredChannels.sms !== false) && !!contact.phone;
-  const useEmail = (requested.length ? requested.includes("email") : configuredChannels.email !== false) && !!contact.email;
-  const usePortal = requested.length ? requested.includes("portal") : configuredChannels.portal === true;
+  // Only by a channel the organization has switched on (Text Messages, Email, Customer Portal; feedback/setup.ts).
+  const available = await (await import("./setup.js")).availableFeedbackChannels(orgId);
+  const useSms = available.sms && (requested.length ? requested.includes("sms") : configuredChannels.sms !== false) && !!contact.phone;
+  const useEmail = available.email && (requested.length ? requested.includes("email") : configuredChannels.email !== false) && !!contact.email;
+  const usePortal = available.portal && (requested.length ? requested.includes("portal") : configuredChannels.portal === true);
   if (!useSms && !useEmail && !usePortal) {
     return { skipped: true, reason: "no_reachable_channel", request_id: requestId };
   }
@@ -288,9 +290,10 @@ export async function feedbackMessagePreview(orgId: string, projectId: string, b
   const branding = await feedbackBranding(orgId, branch);
   const vars = { customer_name: contact.name || "there", customer_first_name: firstName(contact.name) || "there", company_name: branding.company_name, project_title: projectTitle(project), link: "[feedback link]" };
   const channels = asObject(settings.channels), messages = asObject(settings.messages);
+  const available = await (await import("./setup.js")).availableFeedbackChannels(orgId);
   return {
     customer: { name: contact.name, phone: contact.phone, email: contact.email },
-    channels: ["sms", "email", "portal"].filter((key) => key === "portal" ? channels.portal === true : channels[key] !== false),
+    channels: ["sms", "email", "portal"].filter((key) => available[key as "sms"] && (key === "portal" ? channels.portal === true : channels[key] !== false)),
     sms: mergeFields(cleanText(messages.sms_text), vars),
     email_subject: mergeFields(cleanText(messages.email_subject), vars),
     email_body: mergeFields(cleanText(messages.email_body), vars)

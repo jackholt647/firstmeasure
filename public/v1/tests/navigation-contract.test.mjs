@@ -75,18 +75,22 @@ test('Feedback mounts the shared settings workspace and restores its own nested 
   assert.ok(manifest.bundles.some((url) => url.includes('/settings/feedback.js')));
   navigation.registerSchema('feedbackView', { ...manifest.route.params.feedbackView, scopes:[{ tab:'feedback' }] });
 
-  const host = { style:{}, remove(){ this.removed = true; } };
+  // The app draws a shell: the shared header's host above the page's scroller (the host Feedback mounts in).
+  const elements = [];
+  const element = (tag) => { const node = { tag, style:{}, className:'', append(){}, remove(){ this.removed = true; } }; elements.push(node); return node; };
+  const byClass = (name) => elements.find((node) => node.className === name);
+  let host = null;
   let options;
   let visibleView;
   let mounts = 0;
   let destroyed = false;
   window.FirstMateFeedbackSettings = {
-    mount(element, config){ assert.equal(element, host); options = config; visibleView = config.initialView; mounts++; },
+    mount(element, config){ host = byClass('fm-feedback-host'); assert.equal(element, host); assert.equal(config.headerHost, byClass('fm-feedback-header')); options = config; visibleView = config.initialView; mounts++; },
     setView(element, next){ assert.equal(element, host); visibleView = next; },
     destroy(element){ assert.equal(element, host); destroyed = true; }
   };
   const appSource = await readFile(path.join(publicRoot, 'libraries/apps/feedback/app.js'), 'utf8');
-  vm.runInNewContext(appSource, { window, document:{ createElement:() => host } });
+  vm.runInNewContext(appSource, { window, document:{ createElement:element, getElementById:() => null, head:{ appendChild(){} } } });
   const controller = apps.get('portal.feedback').mount({ root:{ appendChild(){} }, orgId:'org-test', branchId:'branch-test' });
   assert.equal(options.orgId, 'org-test');
   assert.equal(options.branchId, 'branch-test');
@@ -110,7 +114,7 @@ test('Feedback mounts the shared settings workspace and restores its own nested 
   assert.equal(mounts, 1);
   controller.destroy();
   assert.equal(destroyed, true);
-  assert.equal(host.removed, true);
+  assert.equal(byClass('fm-feedback-app').removed, true);
 });
 
 test('legacy Calls URLs restore the central call lists without a duplicate history entry', () => {
