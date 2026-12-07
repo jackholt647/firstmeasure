@@ -61,6 +61,7 @@ function server(){
       const body = JSON.parse(request.postData() || '{}');
       patches.push({ ref: entry.ref, ...body });
       if (Number(body.revision) !== Number(entry.revision)) return json(409, { error: 'conflict' });
+      if ('enabled' in body && (['scope_trigger', 'flow_effect'].includes(entry.source) || entry.source_key.endsWith(':default'))) return json(400, { error: 'automation_switch_unsupported' });
       for (const key of ['title', 'description', 'enabled']) if (key in body) entry[key] = body[key];
       entry.missing = [!entry.title && 'title', !entry.description && 'description'].filter(Boolean);
       entry.revision += 1;
@@ -195,6 +196,13 @@ test('detail: the words, describe it, on and off, the raw declaration, and selec
     await page.locator('.fmau-row[data-ref="A-7K3Q"] [data-fmau-toggle]').click();
     await page.waitForFunction(() => document.querySelector('.fmau-row[data-ref="A-7K3Q"]')?.classList.contains('off'));
     assert.deepEqual(api.patches.at(-1), { ref: 'A-7K3Q', enabled: false, revision: 12 });
+
+    // No switch where the server has none: a trigger, a flow outcome and the routing default say On or Off instead.
+    for (const ref of ['A-Q5VE', 'A-P2XA', 'A-D9QF']) {
+      assert.equal(await page.locator(`.fmau-row[data-ref="${ref}"] [data-fmau-toggle]`).count(), 0, `${ref} has no switch`);
+      assert.match(await page.locator(`.fmau-row[data-ref="${ref}"] .fmau-state`).innerText(), /^(On|Off)$/);
+    }
+    assert.equal(await page.locator('.fmau-row[data-ref="A-6TJX"] [data-fmau-toggle]').count(), 1, 'a timer keeps its switch');
 
     // Selected into the conversation: a chip, and ui_context.selected_refs.
     await page.locator('.fmau-row[data-ref="A-7K3Q"] [data-fmau-select]').click();

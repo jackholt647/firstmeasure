@@ -162,6 +162,7 @@
 .fmau-desc{margin:0;color:var(--fm-text-2,#344054);line-height:1.45;overflow-wrap:anywhere}
 .fmau-desc.none{display:inline-flex;align-items:center;gap:6px;width:max-content;max-width:100%;padding:2px 8px;border-radius:99px;background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708);font-size:11.5px;font-weight:650}
 .fmau-words{margin:0;color:var(--fmau-muted);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.fmau-state{flex:0 0 auto;font-size:11.5px;font-weight:650;color:var(--fmau-muted);padding:2px 8px;border-radius:999px;border:1px solid var(--fm-border,#e5e7eb)}.fmau-state.on{color:var(--primary-readable,#1d4ed8)}
 .fmau-switch{position:relative;display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;cursor:pointer;color:var(--fmau-muted);font-size:11.5px;font-weight:650}
 .fmau-switch input{position:absolute;z-index:1;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
 .fmau-switch-track{position:relative;flex:none;width:32px;height:18px;border-radius:99px;background:var(--fm-border-strong,#d0d5dd);transition:background .16s}
@@ -281,6 +282,17 @@
   const switchHtml = (on, attrs, label) => `<label class="fmau-switch" title="${esc(label)}"><input type="checkbox" role="switch" ${attrs} ${on ? 'checked' : ''} aria-label="${esc(label)}"><span class="fmau-switch-track" aria-hidden="true"></span></label>`;
   const checkHtml = (on, attrs, label) => `<label class="fmau-check" title="${esc(label)}"><input type="checkbox" ${attrs} ${on ? 'checked' : ''} aria-label="${esc(label)}"><span aria-hidden="true"></span></label>`;
   const titleOf = (entry) => text(entry.title);
+  /** The server has no switch for triggers, flow outcomes, lead routing rules or the routing default (400 automation_switch_unsupported). */
+  const switchable = (entry) => {
+    const source = text(entry.source), edit = obj(entry.edit);
+    if (source === 'scope_trigger' || source === 'flow_effect') return false;
+    if (source === 'org_rule' && (edit.where === 'lead_routing' || text(edit.rule_id).startsWith('crm_routing_'))) return false;
+    if (source === 'intake_routing' && /(^|:)default$/.test(text(entry.source_key))) return false;
+    return true;
+  };
+  const stateHtml = (entry, attrs) => switchable(entry)
+    ? switchHtml(entry.enabled !== false, attrs, entry.enabled !== false ? L('turn_off', 'On: turn it off') : L('turn_on', 'Off: turn it on'))
+    : `<span class="fmau-state${entry.enabled !== false ? ' on' : ''}" title="${esc(L('no_switch', 'This one has no switch here: change it where it lives.'))}">${esc(entry.enabled !== false ? L('state_on', 'On') : L('state_off', 'Off'))}</span>`;
   const shortName = (entry) => titleOf(entry) || text(obj(entry.words).summary) || wordsLine(entry);
   /** A styled FirstMateSelectList over a hidden select; without the library the select stays (it is still styled). */
   function selectList(select, items, label){
@@ -436,7 +448,7 @@
       return `<div class="fmau-row${on ? '' : ' off'}${state.openRef === entry.ref ? ' open' : ''}" data-ref="${esc(entry.ref)}" tabindex="0" role="button" aria-label="${esc(`${entry.ref} ${title || L('no_title', 'No title')}`)}">
         ${assistantOn || options.selectable ? checkHtml(state.selected.has(entry.ref), 'data-fmau-select', assistantOn ? L('select_for_chat', 'Bring into the conversation') : L('select', 'Select')) : ''}
         <div class="fmau-row-main">
-          <div class="fmau-row-top"><span class="fmau-ref">${esc(entry.ref)}</span>${title ? `<span class="fmau-title">${esc(title)}</span>` : `<span class="fmau-title none">${esc(L('no_title', 'No title'))}</span>`}${switchHtml(on, 'data-fmau-toggle', on ? L('turn_off', 'On: turn it off') : L('turn_on', 'Off: turn it on'))}</div>
+          <div class="fmau-row-top"><span class="fmau-ref">${esc(entry.ref)}</span>${title ? `<span class="fmau-title">${esc(title)}</span>` : `<span class="fmau-title none">${esc(L('no_title', 'No title'))}</span>`}${stateHtml(entry, 'data-fmau-toggle')}</div>
           ${desc ? `<p class="fmau-desc">${esc(desc)}</p>` : `<p class="fmau-desc none"><i class="fas fa-circle-exclamation" aria-hidden="true"></i>${esc(L('no_description', 'No description'))}</p>`}
           <p class="fmau-words">${esc(wordsLine(entry))}</p>
         </div>
@@ -565,7 +577,7 @@
 
     // ---- On and off, title and description ----
     async function setEnabled(ref, on){
-      const entry = entryByRef(ref); if (!entry) return;
+      const entry = entryByRef(ref); if (!entry || !switchable(entry)) { renderList(); renderDetail(); return; }
       const before = entry.enabled;
       entry.enabled = on; renderList(); if (state.detail?.ref === ref) { state.detail.enabled = on; renderDetail(); }
       try { applySaved(await api.patch(ref, { enabled: on, revision: entry.revision })); toast(on ? L('turned_on', '{ref} is on.', { ref }) : L('turned_off', '{ref} is off.', { ref }), true); }
@@ -581,7 +593,8 @@
     }
     async function failed(error){
       const conflict = error?.status === 409;
-      toast(conflict ? L('conflict', 'Someone else changed this. It was reloaded; make the change again.') : (error?.message || L('save_failed', 'That could not be saved.')), false);
+      const unsupported = error?.code === 'automation_switch_unsupported' || error?.data?.error === 'automation_switch_unsupported' || /automation_switch_unsupported/.test(text(error?.message));
+      toast(conflict ? L('conflict', 'Someone else changed this. It was reloaded; make the change again.') : (unsupported ? L('no_switch', 'This one has no switch here: change it where it lives.') : error?.message || L('save_failed', 'That could not be saved.')), false);
       if (conflict) { await load(); if (state.openRef) await openEntry(state.openRef, { quiet: true }); }
       else { renderList(); renderDetail(); }
     }
@@ -631,7 +644,7 @@
       const canEdit = edit.where && edit.where !== 'rules';
       detail.innerHTML = `<div class="fmau-detail-head">
           ${options.only === 'detail' ? '' : `<button type="button" class="fmau-btn ghost small fmau-close" data-fmau-close><i class="fas fa-arrow-left fmau-narrow" aria-hidden="true"></i><span class="fmau-narrow">${esc(L('back', 'All automations'))}</span><i class="fas fa-xmark fmau-wide" aria-hidden="true"></i><span class="fmau-wide">${esc(L('close', 'Close'))}</span></button>`}
-          <span class="fmau-grow"></span><span class="fmau-ref">${esc(entry.ref)}</span>${switchHtml(on, 'data-fmau-detail-toggle', on ? L('turn_off', 'On: turn it off') : L('turn_on', 'Off: turn it on'))}
+          <span class="fmau-grow"></span><span class="fmau-ref">${esc(entry.ref)}</span>${stateHtml(entry, 'data-fmau-detail-toggle')}
         </div>
         <div class="fmau-detail-body">
           <h3 tabindex="-1" data-fmau-detail-title class="${title ? '' : 'none'}">${esc(title || L('no_title', 'No title'))}</h3>
@@ -728,7 +741,7 @@
     }
     function editEntry(entry){
       const edit = obj(entry.edit);
-      if (edit.where === 'crm_automation') return openCrmEditor({ ref: entry.ref, where: edit.rule_id ? 'new_leads' : 'stage', template_id: edit.template_id, stage_id: obj(entry.group).stage_id || '', automation_id: edit.automation_id, rule_id: edit.rule_id });
+      if (edit.where === 'crm_automation') return openCrmEditor({ ref: entry.ref, where: edit.rule_id ? 'new_leads' : 'stage', template_id: edit.template_id, stage_id: obj(entry.group).stage_id || '', automation_id: edit.crm_automation_id || edit.automation_id, rule_id: edit.rule_id });
       if (typeof options.openEditor === 'function' && options.openEditor(entry) !== false) return;
       if (defaultOpenEditor(entry)) return;
       if (surface) void askAssistant(L('ask_change_msg', 'I want to change {ref}. What can I change, and how?', { ref: entry.ref }), { send: false });
