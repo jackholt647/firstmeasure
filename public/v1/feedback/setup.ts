@@ -4,7 +4,8 @@ import { registerAction } from "../platform/publication/actions.js";
 import { registerDataProvider } from "../platform/publication/providers.js";
 import { backendImplementationDigest } from "../platform/publication/implementation.js";
 import type { AccessPolicy, JsonSchema, PublicationContext } from "../platform/publication/contracts.js";
-import { forbidden } from "../platform/errors.js";
+import { badRequest, forbidden } from "../platform/errors.js";
+import { isCapabilityEnabled } from "../platform/capabilities.js";
 import type { JsonObject } from "../platform/storage.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { readAutomationRules, saveAutomationRules } from "../work/rules.js";
@@ -128,16 +129,44 @@ export async function describeFeedbackTiming(orgId: string, branchId = "default"
   return { timing, label: labels[timing] || timing };
 }
 
-/** The feedback settings with `delivery.trigger` as the organization's rules have it. */
+/**
+ * The channels this organization can send a feedback request by: a text needs its Text Messages switch (`comms.sms`),
+ * an email its Email switch (`comms.email`), the portal card the Customer Portal (`platform.customer_portal`). The
+ * settings show only these, a save cannot switch another on, and a request never goes out by one that is off.
+ */
+export const FEEDBACK_CHANNEL_CAPABILITIES = { sms: "comms.sms", email: "comms.email", portal: "platform.customer_portal" } as const;
+export type FeedbackChannel = keyof typeof FEEDBACK_CHANNEL_CAPABILITIES;
+export async function availableFeedbackChannels(orgId: string): Promise<Record<FeedbackChannel, boolean>> {
+  const entries = await Promise.all((Object.entries(FEEDBACK_CHANNEL_CAPABILITIES) as [FeedbackChannel, string][])
+    .map(async ([channel, capability]) => [channel, await isCapabilityEnabled(orgId, capability).catch(() => false)] as const));
+  return Object.fromEntries(entries) as Record<FeedbackChannel, boolean>;
+}
+/** A channel as the settings hold it: text and email are on unless switched off, the portal only when switched on. */
+const channelOn = (channels: JsonObject, key: FeedbackChannel) => key === "portal" ? channels[key] === true : channels[key] !== false;
+function refuseUnavailable(channels: FeedbackChannel[], available: Record<FeedbackChannel, boolean>) {
+  const off = channels.filter((key) => !available[key]);
+  if (off.length) throw badRequest("feedback_channel_unavailable", `This organization cannot send feedback requests by ${off.join(", ")}: switch it on for the organization first.`, { channels: off });
+}
+
+/** The feedback settings with `delivery.trigger` as the organization's rules have it, and the channels it can use. */
 export async function readFeedbackSettingsWithTiming(orgId: string, branchId: string) {
   const result = await readFeedbackSettings(orgId, branchId);
   const delivery = asObject(result.settings.delivery);
   const settings: JsonObject = { ...result.settings, delivery: { ...delivery, trigger: await readFeedbackTiming(orgId, branchId, cleanText(delivery.trigger)) } };
-  return { ...result, settings };
+  return { ...result, settings, available_channels: await availableFeedbackChannels(orgId) };
 }
 
-/** Saves the feedback settings and, when they name a timing, the organization rules that carry it out. */
+/**
+ * Saves the feedback settings and, when they name a timing, the organization rules that carry it out. A save that
+ * switches on a channel the organization does not have is refused; one already on stays as it is stored (it does not
+ * send while its switch is off, and is back when the switch is).
+ */
 export async function writeFeedbackSettingsWithTiming(orgId: string, branchId: string, input: Record<string, unknown>, options: { authorUserId?: string } = {}) {
+  if (input.channels !== undefined) {
+    const stored = asObject((await readFeedbackSettings(orgId, branchId)).settings.channels), next = asObject(input.channels);
+    const turnedOn = (Object.keys(FEEDBACK_CHANNEL_CAPABILITIES) as FeedbackChannel[]).filter((key) => channelOn(next, key) && !channelOn(stored, key));
+    if (turnedOn.length) refuseUnavailable(turnedOn, await availableFeedbackChannels(orgId));
+  }
   const trigger = cleanText(asObject(input.delivery).trigger);
   // A schedule is not a stored setting: what is stored stays as it was.
   const delivery = trigger === "schedule" ? { ...asObject(input.delivery), trigger: "workflow" } : asObject(input.delivery);
@@ -190,6 +219,7 @@ function isUrl(value: string) {
 /** Finishes the setup: the timing (as organization rules), the channels, and where happy customers leave a review. */
 export async function applyFeedbackSetup(orgId: string, branchId: string, input: unknown, authorUserId: string) {
   const parsed = applyInputSchema.parse(input);
+  refuseUnavailable(parsed.channels, await availableFeedbackChannels(orgId));
   const { settings, revision } = await readFeedbackSettings(orgId, branchId);
   const review = asObject(settings.review);
   const destinations = asArray(review.destinations).map(asObject);
