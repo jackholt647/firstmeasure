@@ -61,7 +61,7 @@ export function ensureStyles() {
   .smm-status.error{color:#b42318}
   .smm-btn{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:6px 12px;font:inherit;color:#263349;cursor:pointer;transition:background .15s,border-color .15s}
   .smm-btn:hover{border-color:#98a2b3}
-  .smm-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:#fff}
+  .smm-btn.primary{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
   .smm-btn:disabled{opacity:.55;cursor:default}
   .smm-btn:focus-visible,.smm-more:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
   .smm-compare{width:100%;border-collapse:collapse}
