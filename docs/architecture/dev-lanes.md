@@ -103,6 +103,17 @@ Agents never push canonical or a lane branch, never SSH to activate a release,
 never write a per-task rollout script and never commit a rollout record
 (`deploy/digitalocean/development-*.md`; the router refuses them).
 
+**Every session submits its own work (2026-12-07).** A side session started
+by a coordinating session ships its finished work itself with `submit.mjs`
+and reports the release id; the coordinator does not collect children's
+branches, re-run the tests a child reported passing, or submit for it. The
+router already puts concurrent submissions in order and refuses conflicts.
+Wait for another session's commits to be live before submitting a branch
+stacked on them, unless the coordinator says to ship them together. The
+coordinator checks the combined result on dev. (This replaces the October
+rule that only the parent rolled out, which dates from per-task rollout
+scripts.)
+
 ### Checks: always on, or opt-in regression
 
 Jack's rule: a check runs on every submission only if its whole run takes a
