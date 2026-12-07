@@ -44,7 +44,7 @@
 .fmafb-stars{color:#f5a524;font-size:12.5px;font-weight:700}
 .fmafb-actions{display:flex;gap:6px;flex:none}
 .fmafb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;font:inherit;font-size:13px;font-weight:650;color:#344054;cursor:pointer;text-decoration:none;white-space:nowrap}
-.fmafb-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:#fff}
+.fmafb-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
 .fmafb-btn:disabled{opacity:.55;cursor:default}
 .fmafb-btn:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
 .fmafb-own{display:flex;gap:8px}
