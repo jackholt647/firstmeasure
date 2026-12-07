@@ -95,12 +95,12 @@ test('Communications, Financials and Payroll render declared tabs and scope thei
     assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),4);
     assert.equal(await page.locator('[data-app-header] [data-fn-action=refresh]').count(),0);
     await mount('portal.payroll');
-    // Every Payroll view this person may open, in one header; nothing else in it.
-    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),9);
+    // Payroll's tabs this person may open, in one header; nothing else in it. Review, Approvals, Earnings and History are inside Pay runs.
+    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),5);
     assert.equal(await page.locator('[data-app-header] h1').textContent(),'Payroll');
     await page.locator('[data-payroll-view=settings]').click();
     assert.equal(await page.locator('[data-payroll-settings-host]').textContent(),'Payroll settings content');
-    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),9);
+    assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),5);
     await page.evaluate(async()=>{window.handle.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),'portal.financials',{surface:'portal_tab',orgId:'test',permissions:{'*':true},entitlements:Object.fromEntries(['projects','cashflow','reconcile','payouts'].map(id=>['portal.financials.'+id,false]))});});
     assert.match(await page.locator('main').textContent(),/No accessible apps/);
     await mount('portal.chat');
