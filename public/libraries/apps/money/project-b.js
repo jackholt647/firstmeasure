@@ -26,7 +26,7 @@
   const BUILT_IN_CATEGORIES = ['labor', 'material_order', 'reimbursement', 'other'];
   const RECURRING_LIMIT = 36;
   // Modals holding a form are not redrawn by a background refresh, so what someone is typing survives it.
-  const FORM_MODALS = new Set(['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay']);
+  const FORM_MODALS = new Set(['take_payment', 'add_payment', 'add_expense', 'invoice', 'settings', 'autopay', 'reports']);
 
   const state = {
     context: null,
@@ -41,9 +41,6 @@
     events: [],
     invoices: [],
     invoiceSettings: { sales_tax_enabled:true, default_sales_tax_percent:0 },
-    reports: null,
-    reportTemplates: [],
-    reportGenerating: false,
     orgUsers: null,
     moneySettings: null,
     activeScheduleId: 'all',
@@ -1565,7 +1562,6 @@
     // Not ready last time: setup may have moved on since, so ask again.
     if (modal.type === 'take_payment' && state.paymentIntakeConfig?.config?.ready !== true) state.paymentIntakeConfig = null;
     state.modal = modal;
-    if (modal.type === 'reports' && state.reports === null) void loadReports();
     if (modal.type === 'settings') {
       state.modal.draft = moneyCategories().map((category) => ({ ...category }));
       state.modal.receipts = receiptSettings();
@@ -1776,28 +1772,11 @@
     return modalFrame({ title:term('generate_invoice'), icon:'fa-file-invoice-dollar', body, foot, size:'mnb-invoice-modal' });
   }
 
+  // Reports is the shared Reports view (money/reports.js, GP-625), mounted by bindModal with this tab's data.
   function reportsModalHtml(){
-    const docsApi = rootWindow.DocumentsAPI;
-    if (!docsApi) return modalFrame({ title:term('reports'), icon:'fa-chart-column', body:`<div class="mnb-alert error">Reports are unavailable. Refresh the portal to load them.</div>` });
-    const rows = Array.isArray(state.reports) ? state.reports : null;
-    const templates = Array.isArray(state.reportTemplates) ? state.reportTemplates : [];
-    const generate = canManageMoney()
-      ? `<form class="mnb-form" data-money-report-form>
-          <label class="wide"><span>${(globalThis.PlatformLanguage?.htmlText("money","m_587d96db750df7","Template") ?? "Template")}</span><select class="mnb-select" name="template_id">${templates.length
-            ? templates.map((template) => `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name || template.id)}</option>`).join('')
-            : `<option value="">${(globalThis.PlatformLanguage?.htmlText("money","m_393f42326e2feb","Job Cost Report") ?? "Job Cost Report")}</option>`}</select></label>
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("money","m_c313c42d1f7a10","From") ?? "From")}</span><input class="mnb-input" name="period_from" type="date"></label>
-          <label><span>${(globalThis.PlatformLanguage?.htmlText("money","m_6089f8623b0f11","Through") ?? "Through")}</span><input class="mnb-input" name="period_to" type="date"></label>
-          <div class="mnb-form-actions"><button type="submit" class="mnb-btn primary" ${busyAttr()} ${state.reportGenerating ? 'disabled' : ''}><i class="fas ${state.reportGenerating ? 'fa-circle-notch fa-spin' : 'fa-file-circle-plus'}"></i>${state.reportGenerating ? 'Generating…' : 'Generate'}</button></div>
-        </form>`
-      : '';
-    const list = rows === null
-      ? `<div class="mnb-state"><i class="fas fa-circle-notch fa-spin"></i><span>${(globalThis.PlatformLanguage?.htmlText("money","m_d2da77452877dd","Loading…") ?? "Loading…")}</span></div>`
-      : rows.length
-        ? `<div class="mnb-list">${rows.map((report) => `<div class="mnb-list-row"><span class="mnb-thumb" aria-hidden="true"><i class="fas fa-file-pdf"></i></span><div><strong>${escapeHtml(report.title || (globalThis.PlatformLanguage?.text("money","m_393f42326e2feb","Job Cost Report") ?? "Job Cost Report"))}</strong><small>${escapeHtml(dateTime(report.created_at) || '')}</small></div><a class="mnb-btn small icon" aria-label="${(globalThis.PlatformLanguage?.htmlText("money","m_4944e59816b60a","Download PDF") ?? "Download PDF")}" data-fm-tooltip="Download PDF" href="${escapeHtml(docsApi.documents.pdfUrl(orgId(), cleanText(report.id)))}" target="_blank" rel="noopener"><i class="fas fa-download"></i></a></div>`).join('')}</div>`
-        : `<div class="mnb-empty"><i class="fas fa-chart-column" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("money","m_205b9549fb94da","No reports yet.") ?? "No reports yet.")}</div>`;
-    const body = `${generate}<div class="mnb-section-label"><span>${(globalThis.PlatformLanguage?.htmlText("money","m_9981230aa8e5d7","Generated ") ?? "Generated ")}<i class="fas fa-circle-info mnb-help" tabindex="0" data-fm-tooltip="${escapeHtml("A report snapshots this project's financials (figures, expenses and payment history) as a PDF.")}"></i></span></div>${list}`;
-    return modalFrame({ title:term('reports'), icon:'fa-chart-column', body });
+    const reports = rootWindow.FirstMateMoneyReports;
+    if (!reports?.mount) return modalFrame({ title:term('reports'), icon:'fa-chart-column', body:`<div class="mnb-alert error">Reports are unavailable. Refresh the portal to load them.</div>` });
+    return modalFrame({ title:term('reports'), icon:'fa-chart-column', body:'<div data-money-reports></div>', size:`xwide ${reports.modalClass}` });
   }
 
   function settingsModalHtml(modal){
@@ -2231,12 +2210,8 @@
       if (state.receiptDrafts[cleanText(receiptForm.dataset.receiptId)]) markDirty();
       void loadReceiptPdf(layer);
     }
-    layer.querySelector('[data-money-report-form]')?.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (!manage || moneyMutationBusy()) return;
-      const data = new FormData(event.currentTarget);
-      void generateMoneyReport({ template_id:cleanText(data.get('template_id')), period_from:cleanText(data.get('period_from')), period_to:cleanText(data.get('period_to')) });
-    });
+    const reportsHost = layer.querySelector('[data-money-reports]');
+    if (reportsHost) rootWindow.FirstMateMoneyReports.mount(reportsHost, reportsContext());
     if (!manage) return;
     layer.querySelector('[data-money-payment-form]')?.addEventListener('submit', submitPayment);
     const expenseForm = layer.querySelector('[data-money-payable-form]');
@@ -2579,58 +2554,15 @@
     if (state.receiptReview) renderModal({ force:true });
   }
 
-  async function loadReports(){
-    const docsApi = rootWindow.DocumentsAPI;
-    if (!docsApi) return;
-    try {
-      const [result, templatesResult] = await Promise.all([
-        docsApi.documents.listForProject(orgId(), projectId(), { document_type:'report' }),
-        docsApi.templates.list(orgId(), { document_type:'report' }).catch(() => null)
-      ]);
-      state.reports = (result?.documents || result?.items || [])
-        .filter((doc) => cleanText(doc.document_type) === 'report')
-        .sort((a, b) => cleanText(b.created_at).localeCompare(cleanText(a.created_at)));
-      state.reportTemplates = (templatesResult?.templates || templatesResult?.items || [])
-        .filter((template) => cleanText(template.document_type) === 'report');
-    } catch {
-      state.reports = [];
-    }
-    if (state.modal?.type === 'reports') renderModal({ force:true });
-  }
-
-  async function generateMoneyReport(options = {}){
-    const docsApi = rootWindow.DocumentsAPI;
-    if (!docsApi || state.reportGenerating) return;
-    state.reportGenerating = true;
-    renderModal({ force:true });
-    try {
-      const templateId = cleanText(options.template_id);
-      const templateName = cleanText((state.reportTemplates || []).find((template) => cleanText(template.id) === templateId)?.name) || 'Job Cost Report';
-      const periodFrom = cleanText(options.period_from);
-      const periodTo = cleanText(options.period_to);
-      const periodLabel = periodFrom || periodTo ? ` (${periodFrom || 'start'} – ${periodTo || 'today'})` : '';
-      const title = `${templateName}${periodLabel} — ${new Date().toLocaleDateString(globalThis.PlatformLanguage?.formatLocale?.())}`;
-      const created = await docsApi.documents.createForProject(orgId(), projectId(), {
-        document_type:'report',
-        ...(templateId ? { template_id:templateId } : {}),
-        title,
-        params:{
-          report_title:`${templateName}${periodLabel}`,
-          ...(periodFrom ? { period_from:periodFrom } : {}),
-          ...(periodTo ? { period_to:periodTo } : {})
-        }
-      });
-      const documentId = cleanText(created?.document?.id);
-      if (documentId) await docsApi.documents.issue(orgId(), documentId, {});
-      showToast((globalThis.PlatformLanguage?.text("money","m_29988dc6646b5b","Report generated.") ?? "Report generated."), (globalThis.PlatformLanguage?.text("money","m_b4e54589824dc5","success") ?? "success"));
-      if (documentId) rootWindow.open?.(docsApi.documents.pdfUrl(orgId(), documentId), '_blank', 'noopener');
-    } catch (error) {
-      showToast(cleanText(error?.message) || 'Report generation failed.', (globalThis.PlatformLanguage?.text("money","m_7e784f9b5540ab","error") ?? "error"));
-    }
-    state.reportGenerating = false;
-    state.reports = null;
-    renderModal({ force:true });
-    void loadReports();
+  // What the shared Reports view reads: what this tab already loaded, so nothing is fetched twice.
+  function reportsContext(){
+    return {
+      orgId:orgId(),
+      projectId:projectId(),
+      canGenerate:canManageMoney(),
+      data:() => ({ summary:state.summary, events:state.events, invoices:state.invoices, labor:state.labor, categoryLabel }),
+      toast:(title, ok) => showToast(title, ok ? 'success' : 'error')
+    };
   }
 
   function findInvoice(id){
@@ -3743,7 +3675,6 @@
     state.events = [];
     state.invoices = [];
     state.invoiceSettings = { sales_tax_enabled:true, default_sales_tax_percent:0 };
-    state.reports = null;
     state.error = '';
     state.activeScheduleId = 'all';
     state.autopay = null;

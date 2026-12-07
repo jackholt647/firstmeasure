@@ -31,7 +31,7 @@
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
   // What the project Financials tab and each of its versions load besides its own file.
   // What Financials versions A, B and C share (GP-607): the Reports view and the Settings view.
-  const moneyVersionSharedBundles = () => [versionedBundle('money/reports.js', '20261207-gp607'), versionedBundle('money/settings.js', '20261207-gp607')];
+  const moneyVersionSharedBundles = () => [versionedBundle('money/reports.js', '20261207-gp625'), versionedBundle('money/settings.js', '20261207-gp607')];
   const moneyTabLibBundles = [gifDisplayBundle, versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../documents-api/documents-api.js', '20261119-gp69'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')];
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
@@ -322,9 +322,9 @@
       // One line each, so each version's author changes only their own.
       variants: [
         { id:'original', label:'Original' },
-        { id:'a', label:'A', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-a.js', '20261207-gp608')] },
-        { id:'b', label:'B', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-b.js', '20261207-gp609')] },
-        { id:'c', label:'C', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-c.js', '20261207-gp610')] }
+        { id:'a', label:'A', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-a.js', '20261207-gp625')] },
+        { id:'b', label:'B', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-b.js', '20261207-gp625')] },
+        { id:'c', label:'C', bundles:[...moneyTabLibBundles, ...moneyVersionSharedBundles(), versionedBundle('money/project-c.js', '20261207-gp625')] }
       ]
     },
     {
