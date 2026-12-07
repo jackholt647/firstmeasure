@@ -2972,7 +2972,7 @@
     "documents.studio": {"surface":"portal_tab","devices":["desktop"],"default_visible":true,"capabilities":["documents.templates_studio"]},
     "portal.app_studio": {"surface":"portal_tab","devices":["desktop"],"default_visible":true,"capabilities":["apps.studio"]},
     "portal.assistant": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.assistant"]},
-    "portal.automations_hub": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.projects"]},
+    "portal.automations_hub": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.automations_hub"]},
     "portal.canvassing": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["canvassing.app"]},
     "portal.channels": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.channels"]},
     "portal.chat": {"surface":"portal_tab","devices":["mobile","desktop"],"default_visible":true,"capabilities":["apps.comms"]},

@@ -40,6 +40,18 @@ test('the Financials header has the period controls, filters and its own setting
   assert.doesNotMatch(header, /subtitle:/, 'no date line under the title: the period controls already show it (GP-355)');
 });
 
+test('the Financials gear opens the shared settings window, not a dialog of its own or a view over the app (GP-621)', () => {
+  const header = app.slice(app.indexOf('    function headerHtml(){'), app.indexOf('    function projectNames('));
+  // The desktop gear is the header's plain icon button, like Filters beside it (no fn-btn padding).
+  assert.match(header, /<button type="button" class="fn-settings-btn" data-fn-settings aria-label=[^>]*"Financials settings"[^>]*><i class="fas fa-gear"><\/i><\/button>/);
+  const open = app.slice(app.indexOf('    function openSettings('), app.indexOf('    function bind(scope = root){'));
+  assert.match(open, /window\.AppChrome\.settingsModal\(\{ id:'financials-settings', size:'small',/);
+  assert.match(open, /body\.innerHTML = settingsFormHtml\(\);/);
+  assert.match(open, /onClose:\(\) => \{ state\.settingsModal = null; \}/);
+  assert.doesNotMatch(app, /settingsOpen|data-fn-settings-shade|settingsModalHtml/);
+  assert.match(app, /destroy\(\)\{ state\.settingsModal\?\.close\(\);/);
+});
+
 test('a project row names the customer or project and its address, never the record id', () => {
   const body = app.slice(app.indexOf('function projectNames(project = {}){'), app.indexOf('function profitabilityHtml('));
   const projectNames = new Function('clean', `${body.slice(0, body.lastIndexOf('}') + 1)}; return projectNames;`)((value) => String(value ?? '').trim());

@@ -190,10 +190,14 @@ by hand until the website sends it (a tracking token later).
   outcome and a lease), changed only through `mutatePlatformConfiguration`.
   Copies need PostgreSQL (`copySupported`); elsewhere every launch builds
   live.
-  - *Matching.* A launch's key (`masterKey`) is a hash of what its
-    organization is made of: workflow, incoming and signup data, setups,
-    steps, and the synthetic company, categories, profile and trades,
-    normalized so the Suite page's body and the bare preset agree.
+  - *Matching.* A launch's key (`masterKey`, `v2.` keys since 2026-12-07) is
+    a hash of what its records are made of: the signup workflow and the
+    synthetic company, categories, profile and trades, normalized so the
+    Suite page's body and the bare preset agree. Switches, settings,
+    variables, setups and steps are not in it: a copy is given them as they
+    stand at launch (*Configuration at launch*), so editing a preset never
+    orphans a master. A master built under the old key (the whole plan,
+    `legacyMasterKey`) still serves a launch whose old key it matches.
     Organization name, logo, colors and label are not in it. Only a launch
     whose key matches a ready master is copied; any other choice (other
     presets, trade mixes) is built live, and the summary beside Launch says
@@ -212,6 +216,21 @@ by hand until the website sends it (a tracking token later).
     /instances/:id/open` (which refuses a copy still being made and every
     master) and opens the portal. The copy's time is kept on the instance
     (`suite.copy.ms`, `rows`, `objects`, `seconds`).
+  - *Configuration at launch.* A master keeps the configuration it was built
+    from (`suite.master.config`, `launchConfigState`: the workflow's switches,
+    settings and scope flags as `workflowConfigState` computes them, the
+    preset's signup layer, its setups and steps), and a copy records the
+    launch's own (`suite.copy.config`). When the copy is made,
+    `applyConfigChanges` writes only what differs: changed switches, settings
+    and scope flags, offered apps and signup variables if they changed, and
+    the setups and steps the master did not run, as the owner. So what the
+    demo company turned on for itself stays, and a switch edited in the MVP
+    configuration is in the next copy about a minute later. What it did is
+    `suite.setup.config_changes`. Limits: a setting the configuration stops
+    naming keeps the master's value, and what a workflow writes only when a
+    company is created (terminology, role app options, its own setup steps)
+    waits for a rebuild. A master built before 2026-12-07 has no
+    configuration kept, and its copies are given nothing.
   - *Lead import.* Outside connections are never copied, so the synthetic
     category `lead_import` (a sample Google LSA account and a few email and
     API deliveries, `development/lead-import-samples.ts`) is left out of a
@@ -229,19 +248,31 @@ by hand until the website sends it (a tracking token later).
     demo-payments and demo-reports code and the company profiles, leaving out
     how a run is started, resumed and watched, which shapes no data), was
     built from other configuration (`configVersion`, a hash of the
-    configuration library kinds a new company is made from: the signup
-    workflow and its switches, capability and switch defaults, Suite presets
-    and templates; `masterVersion` is the two together), or it was built
-    before the last 03:00 America/New_York. So a switch turned on in the MVP
-    configuration reaches Fully set up copies about an hour later, once the
-    rebuild is ready. It builds only when no
-    other Suite demo build is running, through the ordinary Fully set up
-    launch (`launch(input, { master })`, about an hour). The previous master
+    configuration library kinds a new company's records are made from: the
+    templates and libraries it is given, not the kinds a copy is given at
+    launch; `masterVersion` is the two together), or it was built before the
+    last 03:00 America/New_York. Where no demo builder runs, it builds only
+    when no other Suite demo build is running; with one, beside them. It
+    builds through the ordinary Fully set up launch (`launch(input, {
+    master })`, about an hour). The previous master
     is copied meanwhile and retired 30 minutes after the new one is ready.
     Each sweep records what it did (`last_sweep`), so the Suite can say why
     nothing builds. A master is never opened and never written to after its
     build.
-  - *Stopped builds.* A dev release stops the build's worker part-way. The
+  - *The demo builder.* A release restarts the dev web service, and systemd
+    stops every process it forked, so histories forked by the web process
+    stopped at every release. Each dev web node runs
+    `firstmeasure-development-demo-builder` (`development/demo-history/
+    builder.ts`, installed and updated by
+    `tools/dev-push/host/install-demo-builder.sh` as root, with the web unit's
+    environment and `KillMode=process`). While one beats
+    (`builder-queue.ts`, platform configuration `demo_history_builder`), a web
+    process queues a history there instead of forking it; the builder forks
+    the worker from the release `current` names at that moment, and it
+    finishes on that code whatever is released. Restarting the builder leaves
+    its workers running; its own code changes only when it is restarted. A
+    node without a builder (a new pool node) forks as before.
+  - *Stopped builds.* Without a demo builder, a dev release stops the build's worker part-way. The
     master is then `stopped` (the card says "stopped at done/total by a
     release, resumes by itself"), and the sweep resumes it from its
     checkpoints itself, as the history sweep does for every launch. A run that

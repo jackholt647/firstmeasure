@@ -100,6 +100,7 @@ const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="vi
 <script src="/libraries/platform-terminology/platform-terminology.js"></script>
 <script src="/libraries/platform-api/platform-api.js"></script>
 <script src="/libraries/project-trays/project-trays.js"></script>
+<script src="/libraries/app-runtime/app-chrome.js"></script>
 <script src="/libraries/apps/crm/app.js?v=test"></script>
 </head><body><div id="main"></div><script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
 
@@ -141,12 +142,13 @@ test('CRM settings › Automations is the Automations app, and the CRM automatio
 
     // ---- CRM settings › Automations, opened the way a stage's menu opens it: the Automations app ----
     await page.evaluate(() => window.FirstMateCrmAutomations.open({ template_id: 'quote_pipeline', stage_id: 'quote_stage' }));
-    await page.waitForSelector('.crm-content [data-settings-body] .fmau [data-fmau-list]', { timeout: 20000 });
-    assert.equal(await page.locator('[data-settings-tab="automations"]').getAttribute('aria-selected'), 'true', 'a stage menu lands on the Automations tab');
-    assert.ok(await page.locator('.crm-content').evaluate((el) => el.classList.contains('crm-fill')), 'the app fills the settings panel');
+    await page.waitForSelector('.fm-settings-modal .fmau [data-fmau-list]', { timeout: 20000 });
+    assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="automations"]').getAttribute('aria-selected'), 'true', 'a stage menu lands on the Automations tab');
+    assert.ok(await page.locator('.fm-settings-modal .crm-settings-window > .crm-fill').count() === 1, 'the app fills the settings panel');
     await shot(page, 'automations-app');
 
     // ---- The CRM automation library: the editor the app opens, and its list ----
+    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
     await page.evaluate((org) => {
       const host = document.createElement('div');
       host.className = 'crm'; host.style.cssText = 'display:block;height:auto;min-height:0;overflow:auto';
@@ -317,8 +319,8 @@ test('the lead drawer shows a cadence part-way, and leads to its stage automatio
 
     // From the lead to its stage's automations: the Automations app.
     await page.locator('.crm-drawer [data-auto-manage]').first().click();
-    await page.waitForSelector('.crm-content [data-settings-body] .fmau', { timeout: 20000 });
-    assert.equal(await page.locator('[data-settings-tab="automations"]').getAttribute('aria-selected'), 'true');
+    await page.waitForSelector('.fm-settings-modal .fmau', { timeout: 20000 });
+    assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="automations"]').getAttribute('aria-selected'), 'true');
 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

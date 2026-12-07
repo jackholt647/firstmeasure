@@ -26,6 +26,7 @@ const scopeLibraryEntries = await Promise.all((await readdir(scopeLibraryDir)).f
   .map(async (file) => JSON.parse(await readFile(path.join(scopeLibraryDir, file), 'utf8'))));
 const scopePresetsSource = JSON.stringify(scopeLibraryEntries.map((entry) => entry.data));
 const companySettingsSource = await readSource('libraries/apps/settings/company.js');
+const appChromeSource = await readSource('libraries/app-runtime/app-chrome.js');
 const terminologyEditorSource = await readSource('libraries/platform-terminology/editor.js');
 const appsManifestSource = await readSource('libraries/apps/firstmate-apps-manifest.js');
 const capabilityDefsSource = await readSource('v1/platform/capability_defs.ts');
@@ -1608,11 +1609,12 @@ test('the event editor offers the organization\'s appointment types, and the gea
 });
 
 test('GP-603: Scheduling settings are tabs of setting rows in a window with no header of its own', () => {
+  // GP-617: the shared settings window every app's gear opens, Settings embedded with no header of its own.
   const open = schedulingSource.match(/function openSchedulingSettings\(\)\{[\s\S]*?\n  \}/)?.[0] || '';
-  assert.match(open, /headHtml:'',/);
-  assert.doesNotMatch(open, /dash-sub/);
-  assert.match(schedulingSource, /\$\{headHtml \? '' : 'dash-settings-modal-bare'\}/);
-  assert.match(schedulingSource, /\.dash-settings-modal-bare \.cs-wrap\.embedded-tab-only \.cs-layout\{[^}]*grid-template-areas:'title subtabs' 'content content'/);
+  assert.match(open, /window\.AppChrome\.settingsModal\(\{/);
+  assert.match(open, /settingsTab:'scheduling',/);
+  assert.doesNotMatch(open, /dash-sub|headHtml/);
+  assert.match(appChromeSource, /\.fm-settings-modal-bare \.cs-wrap\.embedded-tab-only \.cs-layout\{[^}]*grid-template-areas:'title subtabs' 'content content'/);
   const start = companySettingsSource.indexOf('    async function renderSchedulingSettings(){');
   const pane = companySettingsSource.slice(start, companySettingsSource.indexOf('    function callListsApiBase(){', start));
   // One tab strip in the shared Settings sub-tab form; each view is its own panel.
@@ -1806,4 +1808,28 @@ test('GP-516: the Scheduling rail places and stretches like the project window\'
   assert.match(schedulingSource, /\.dash-wait-item,\.dash-wait-item\.dash-bundle-item\{[^}]*border:1px dashed var\(--dash-wait-edge\);[^}]*background:var\(--dash-wait-light\)/);
   assert.match(schedulingSource, /\.dash-wait-item\.is-active,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-c\)/);
   assert.match(schedulingSource, /\.dash-wait-item\.is-along,[^{]*\{border:1px solid var\(--dash-wait-c\);background:var\(--dash-wait-mid\)/);
+});
+
+test('the project window appointment pill names an assignee stored only by id (GP-622)', async () => {
+  const start = projectScheduleSource.indexOf('  function eventAssignedLabel(event)');
+  const end = projectScheduleSource.indexOf('  // Read-only view of the project being scheduled.');
+  assert.ok(start >= 0 && end > start, 'eventAssignedLabel through appointmentSummaryLabel should be one block');
+  const renders = [];
+  const context = {
+    window: { PlatformScheduling: { loadBranchConfig: async () => ({}) } },
+    scheduleCachedUsers: [],
+    scheduleCachedConfig: null,
+    scheduleOrgId: () => 'org_1',
+    scheduleBranchId: () => 'default',
+    loadScheduleUsers: async () => [{ id: 'user_1', name: 'Dana Smith' }],
+    callHost: (name) => renders.push(name),
+    workAssigneesLabel: () => '',
+    eventWorkAssignees: () => []
+  };
+  vm.runInNewContext(`${projectScheduleSource.slice(start, end)}\nthis.label = appointmentSummaryLabel;`, context);
+  const event = { start_at: '2026-06-19T15:00:00Z', assigned_user_ids: ['user_1'] };
+  assert.match(context.label(event), /1 assignee$/, 'before the people load, the id cannot be named');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(renders, ['renderProjectViewerSummary'], 'the pill is drawn again once the people load');
+  assert.match(context.label(event), / - Dana Smith$/);
 });

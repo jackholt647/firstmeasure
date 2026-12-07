@@ -112,6 +112,19 @@ const definitions: CapabilityDefinition[] = [
     runtime_app_id: "projects"
   },
   {
+    // GP-618: the Automations Hub (GP-72, GP-110) was an experiment. Off unless an organization turns it on; no signup
+    // configuration has it. Its default is library data (capability_defaults/platform).
+    key: "apps.automations_hub",
+    kind: "app",
+    icon: "fa-diagram-project",
+    category: "Project Delivery",
+    label: "Automations Hub",
+    description: "A flowchart of every automation by pipeline and stage, in More apps.",
+    catalog_stub: "Automations by pipeline and stage.",
+    requires: ["apps.projects"],
+    runtime_app_id: "automations_hub"
+  },
+  {
     key: "platform.project_boards",
     kind: "feature",
     parent: "apps.projects",

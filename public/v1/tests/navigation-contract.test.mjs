@@ -497,14 +497,21 @@ test('Crew Schedule is the Scheduling calendar in its read-only crew mode (GP-56
   assert.match(scheduling, /if \(crewMode\) \{\n    \/\/ The crew tab is registered by crew\/app\.js[\s\S]*?return \{[\s\S]*?\n  \}\n  window\.addEventListener\('fm:scheduling:focus'[\s\S]*?syncSchedulingTab\(\)\.catch\(\(\) => null\);\n  return \{ mount \};/);
 });
 
-test('payroll settings stay inside the routed Payroll workspace', async () => {
+test('payroll settings open from Payroll\'s gear in the shared settings window', async () => {
   const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
   const payrollApp = await readFile(path.join(publicRoot, 'libraries/apps/payroll/app.js'), 'utf8');
   const payrollSettings = await readFile(path.join(publicRoot, 'libraries/apps/settings/payroll.js'), 'utf8');
   const companySettings = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
   assert.match(manifest, /payrollView:\{ default:'upcoming', values:\['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'\]/);
-  // Payroll settings are mounted once, as the Settings view of Payroll, with no header of their own there.
-  assert.match(payrollApp, /FirstMatePayrollSettings\.mount\(host, \{[^}]*routeTab:'payroll', embedded:true/);
+  // Payroll settings are mounted in one place, unrouted and with no header of their own; Payroll's header gear opens
+  // them in AppChrome.settingsModal, Settings is not one of Payroll's tabs, and an old payrollView 'settings' link opens
+  // the window and puts the view under it back in the route (GP-619).
+  assert.match(payrollApp, /FirstMatePayrollSettings\.mount\(host, \{[^}]*routeTab:'payroll', routed:false, scheduleId, embedded:true/);
+  assert.match(payrollApp, /AppChrome\?\.settingsModal\?\.\(\{ id:'payroll-settings'/);
+  assert.match(payrollApp, /class="fmp-settings-btn" data-payroll-settings aria-label="\$\{esc\(settingsLabel\)\}"[^`]*fa-gear/);
+  assert.doesNotMatch(payrollApp.slice(payrollApp.indexOf('const TABS = ['), payrollApp.indexOf('];', payrollApp.indexOf('const TABS = ['))), /'settings'/);
+  assert.match(payrollApp, /clean\(route\?\.payrollView\) !== 'settings'[\s\S]*navigation\?\.replace\?\.\(\{ tab:'payroll', payrollView:view \|\| null, settingsEntity:null \}/);
+  assert.match(payrollSettings, /const routed = options\.routed !== false/);
   assert.match(payrollApp, /navigate\?\.\(\{ tab:'payroll', payrollView:view \}/);
   assert.doesNotMatch(payrollApp, /window\.prompt|backOrClose\(\['payrollView'\]/);
   assert.doesNotMatch(companySettings, /FirstMatePayrollSettings\.mount/);

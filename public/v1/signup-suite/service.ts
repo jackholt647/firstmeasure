@@ -346,7 +346,7 @@ export async function launch(input: LaunchInput, options: LaunchOptions = {}) {
     const branding = await applyBranding(orgId, organization);
     const suite: JsonObject = { layer: launchLayer, preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: nowIso(),
       ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}), ...(Object.keys(branding).length ? { branding } : {}),
-      ...(options.master ? { master: { key: options.master.key, target: options.master.target, built_at: nowIso() } } : {}) };
+      ...(options.master ? { master: { key: options.master.key, target: options.master.target, built_at: nowIso(), config: await launchConfigState(plan) } } : {}) };
     await startSignup(orgId, { origin: "signup_suite", incoming: plan.incoming, source: { preset_id: presetId || null, launch_layer: launchLayer } });
     let redirect = created.redirect;
     let setupReport: JsonObject[] = [];
@@ -418,6 +418,7 @@ async function launchCopy(master: { id: string; org_id: string; built_at: string
   const suite: JsonObject = { layer: "configured", preset_id: presetId || null, chain: plan.chain, workflow_id: plan.workflow_id, launched_at: at,
     ...(named ? { name_asked: organization.name, name_suffixed: named.suffixed } : {}),
     copy: { master: master.id, master_org_id: master.org_id, master_built_at: master.built_at, version: master.version, owner_identity_id: ownerIdentityId,
+      config: await launchConfigState(plan), ...(Object.keys(object(object(object(masterRecord.suite).master).config)).length ? { master_config: object(object(object(masterRecord.suite).master).config) } : {}),
       ...(plan.setup.synthetic?.categories?.lead_import === true ? { seed: ["lead_import"] } : {}) },
     setup: { status: "running", started_at: at }, setup_report: [] };
   await sandboxStore.saveTestOrg({ schema_version: sandboxStore.schemaVersion, kind: "signup_sandbox_test_org", id: instanceId, org_id: orgId, org_name: orgName,
@@ -532,6 +533,9 @@ export async function resumeCopy(instanceId: string, options: { resumed?: boolea
     const branding = organization ? await applyBranding(orgId, organization) : {};
     // A copy of a master made before every app setup was finished: finished now, so nobody in it sees a Setup pill.
     await (await import("../development/demo-company/index.js")).installDemoAppSetups(orgId, "signup_suite_copy").catch((error) => console.warn("Signup Suite copy: app setups not marked finished", instanceId, error));
+    // The configuration edited since the master was built (switches, settings, presets): the copy gets it now.
+    const configChanges = await applyConfigChanges(orgId, String(record.identity_id), object(copy.master_config), object(copy.config))
+      .catch((error) => ({ error: String((error as Error).message || error).slice(0, 300) }) as JsonObject);
     // Outside connections are never copied (org-copy rules), so the master has no lead import: the copy seeds its own.
     const leadImport = Array.isArray(copy.seed) && copy.seed.includes("lead_import")
       ? await seedCopyLeadImport(orgId, String(record.identity_id)).catch((error) => ({ error: String((error as Error).message || error).slice(0, 300) })) : null;
@@ -540,10 +544,84 @@ export async function resumeCopy(instanceId: string, options: { resumed?: boolea
     if (!latest) { await deleteOrganizationData(orgId).catch(() => null); await forgetLaunchBranding(instanceId); return "failed"; }
     const startedAt = Date.parse(text(setup.started_at));
     await saveSetup(instanceId, (now) => ({ ...now, status: "complete", finished_at: nowIso() }), { ms: result.ms, rows: Object.values(result.rows).reduce((sum, n) => sum + n, 0), objects: result.objects, timings: result.timings,
-      seconds: Number.isFinite(startedAt) ? Math.round((Date.now() - startedAt) / 100) / 10 : 0, ...(Object.keys(branding).length ? { branding } : {}), ...(leadImport ? { lead_import: leadImport as unknown as JsonObject } : {}) });
+      seconds: Number.isFinite(startedAt) ? Math.round((Date.now() - startedAt) / 100) / 10 : 0, ...(Object.keys(branding).length ? { branding } : {}), ...(leadImport ? { lead_import: leadImport as unknown as JsonObject } : {}), config_changes: configChanges });
     await forgetLaunchBranding(instanceId);
     return "complete";
   } finally { await lock.release(); }
+}
+
+/**
+ * The configuration a launch gives a new organization, apart from its sample data: the workflow's switches, settings
+ * and scope flags (signup-sandbox `workflowConfigState`), the preset's signup layer, and its setups and setup steps.
+ * Kept on a master when it is built and on each copy when it is launched, so a copy gets what changed in between
+ * (`applyConfigChanges`) instead of waiting for a rebuild (docs/architecture/signup-journey.md, "Master company and
+ * copies").
+ */
+export async function launchConfigState(plan: Resolved): Promise<JsonObject> {
+  const { workflowConfigState } = await import("../signup-sandbox/service.js");
+  return { workflow: await workflowConfigState(plan.workflow_id), signup: plan.signup as unknown as JsonObject,
+    setups: plan.setup.setups as unknown as JsonObject[], steps: plan.setup.steps as unknown as JsonObject[] };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * Gives a copy what its launch's configuration (`after`) has that its master's (`before`) did not: every switch whose
+ * value changed, every setting and scope flag whose value changed, the offered apps and signup variables if they
+ * changed, and the setups and setup steps the master did not run. Only differences are written, so what the demo
+ * company itself turned on (apps its history writes into) stays. A setting the configuration no longer names keeps
+ * the master's value. Without the master's configuration (a master built before it was kept) nothing is changed.
+ * Returns what it changed.
+ */
+export async function applyConfigChanges(orgId: string, identityId: string, before: JsonObject, after: JsonObject): Promise<JsonObject> {
+  if (!Object.keys(before).length || !Object.keys(after).length) return { skipped: "the master predates configuration tracking" };
+  const report: JsonObject = {};
+  const flagsOf = (state: JsonObject) => ({ ...object(object(state.workflow).app_flags), ...object(object(state.signup).app_flags) });
+  const { valueCapabilities, saveCapabilityValues } = await import("../platform/capabilities.js");
+  const known = new Set(valueCapabilities().map((node) => node.key));
+  const beforeFlags = flagsOf(before), afterFlags = flagsOf(after);
+  const flags = Object.fromEntries(Object.entries(afterFlags).filter(([key, value]) => known.has(key) && !same(beforeFlags[key], value)));
+  if (Object.keys(flags).length) { await saveCapabilityValues(orgId, flags); report.app_flags = flags; }
+
+  const settingsOf = (state: JsonObject) => ({ ...object(object(state.workflow).settings), ...object(object(state.signup).settings) });
+  const beforeSettings = settingsOf(before), afterSettings = settingsOf(after);
+  const settings = Object.fromEntries(Object.entries(afterSettings).filter(([path, value]) => path !== "app_offers" && !same(beforeSettings[path], value)));
+  if (Object.keys(settings).length) { await mutateGlobal(orgId, (current) => ({ data: settingsPatch(object(object(current).data), settings) })); report.settings = Object.keys(settings); }
+
+  const offersOf = (state: JsonObject) => object(state.signup).app_offers ?? object(object(state.workflow).settings).app_offers;
+  if (!same(offersOf(before), offersOf(after)) && Array.isArray(offersOf(after))) {
+    const { offeredAppIds } = await import("../platform/app-experience/offers.js");
+    const offers = offeredAppIds(offersOf(after) as unknown[]);
+    await saveGlobal(orgId, { data: { app_offers: [...offers] } });
+    report.app_offers = [...offers];
+  }
+
+  const beforeScope = object(object(before.workflow).scope_flags), afterScope = object(object(after.workflow).scope_flags);
+  const scopeFlags = Object.fromEntries(Object.entries(afterScope).filter(([key, value]) => !same(beforeScope[key], value)));
+  if (Object.keys(scopeFlags).length) {
+    const { patchScopeFlags, readScopeFlagState } = await import("../scopes/storage.js");
+    const state = await readScopeFlagState(orgId);
+    await patchScopeFlags(orgId, { expected_revision: state.revision, flags: scopeFlags } as never);
+    report.scope_flags = scopeFlags;
+  }
+
+  const variables = object(object(after.signup).variables);
+  if (!same(object(object(before.signup).variables), variables) && Object.keys(variables).length) { await setSignupVariables(orgId, variables); report.variables = Object.keys(variables); }
+
+  // Setups and setup steps the master did not run, as the copy's owner.
+  const ran = (list: unknown) => new Set((Array.isArray(list) ? list : []).map((entry) => JSON.stringify(entry)));
+  const ranSetups = ran(before.setups), ranSteps = ran(before.steps);
+  const setups = (Array.isArray(after.setups) ? after.setups : []).filter((entry) => !ranSetups.has(JSON.stringify(entry)));
+  const steps = (Array.isArray(after.steps) ? after.steps : []).filter((entry) => !ranSteps.has(JSON.stringify(entry)));
+  if (setups.length || steps.length) {
+    const { listDocuments } = await import("../platform/storage.js");
+    const owner = (await listDocuments(orgId, "users")).find((user) => text(object(user.data).identity_id) === identityId);
+    if (!owner) throw new Error("The copy's owner was not found.");
+    const { backgroundAuthContext } = await import("../platform/auth.js");
+    const ctx = await backgroundAuthContext(orgId, String(owner.id));
+    report.setup = await runSetupLayer(ctx, { synthetic: undefined, setups, steps } as unknown as Resolved["setup"]) as unknown as JsonObject;
+  }
+  return Object.keys(report).length ? report : { unchanged: true };
 }
 
 /** A copy's sample lead import (development/lead-import-samples.ts), connected and polled as the copy's owner. */

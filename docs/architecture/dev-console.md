@@ -228,9 +228,11 @@ and access (`enabled`, `order`, `title`, ...) and brings its own code. Today: th
 (`project.money`): Original (`money/project.js`) and A, B, C (`money/project-a.js`, `-b.js`, `-c.js`).
 
 In **More apps**, the portal's and a window's Edit view, the tile of an app with versions carries a small dashed purple
-marker with the open version's name; it opens the list of versions, and picking one opens the app in it. The pick is
-the person's own (`app_variants` in `/me/preferences`, app id -> version id; the control is saved as no pick), reaches
-every frame on the device at once (`BroadcastChannel` `fm-app-variants`) and every page after. The runtime
+marker with the open version's name; it opens the list of versions, and picking one opens the app in it. A pick
+belongs to the browser tab it was made in (`sessionStorage` `fm-app-variants`, which the tab's frames share; the
+other frames of the tab follow at once), so two tabs can show two versions side by side. It is also saved as the
+person's own (`app_variants` in `/me/preferences`, app id -> version id; the control is saved as no pick), which is
+where a tab with no pick of its own starts. The runtime
 (`FirstMateEmbeddableApps.variants`: `list`, `picked`, `pick`, `marker`, `bind`) follows it only while
 `window.FirstMateDevConsole` is on the page (the top page, for a project window's frame): never in demo mode, on
 production or for anyone else, and a pick made before the console answered takes effect when it does
@@ -267,5 +269,5 @@ remembering, the phone tab and More entry, resizing across the project frame) an
 phone width, roll back, software layers and synthetic data at desktop and phone widths), `tests/dev-console-dock-browser.test.mjs` (docking: fixed
 layers, vw, media queries, matchMedia, innerWidth, a modal, a frame, folded, open,
 expanded, and a phone not docked), `tests/app-variants.test.mjs` (app versions: who follows a pick, what a version
-inherits, picking and saving), `public/v1/tests/setup-drivers-browser.test.mjs` (What drives setup: setups
+inherits, picking and saving, one pick per tab), `public/v1/tests/setup-drivers-browser.test.mjs` (What drives setup: setups
 folded by default with their lines to the title, opening one or all, desktop and phone).
