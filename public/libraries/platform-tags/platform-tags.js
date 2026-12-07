@@ -140,7 +140,7 @@
       .fm-mention-menu.visible{display:block}
       .fm-mention-option{width:100%;border:0;background:transparent;border-radius:9px;padding:8px 10px;display:flex;align-items:center;gap:9px;text-align:left;cursor:pointer;color:#101828}
       .fm-mention-option:hover,.fm-mention-option.active{background:rgba(var(--primary-rgb,217,48,37),.1)}
-      .fm-mention-avatar{width:28px;height:28px;border-radius:999px;background:var(--primary,#d93025);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex:0 0 auto}
+      .fm-mention-avatar{width:28px;height:28px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex:0 0 auto}
       .fm-mention-details{min-width:0;display:flex;flex-direction:column;gap:3px}
       .fm-mention-name{display:block;font-weight:800;font-size:13px;line-height:1.15}
       .fm-mention-email{display:block;font-size:11px;color:#667085;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
