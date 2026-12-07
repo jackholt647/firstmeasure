@@ -51,7 +51,9 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "documents.viewer_pdf", app: "portal.documents", description: "Download the document as a PDF.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
   { id: "documents.viewer_project", app: "portal.documents", description: "Open the document's project at its Docs tab.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
   { id: "documents.viewer_void", app: "portal.documents", description: "Void the document.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
-  { id: "documents.viewer_host_action", app: "portal.documents", description: "One of the viewer host's own actions (Invoices' invoice actions): the item is the host's action.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" }
+  { id: "documents.viewer_host_action", app: "portal.documents", description: "One of the viewer host's own actions (Invoices' invoice actions): the item is the host's action.", bundle: "libraries/doc-viewer/firstmate-doc-viewer.js" },
+  // Any slot (a "View dispo" button): input { flow_id } or { run_id }; the visit, project and contact come from the slot's context.
+  { id: "flows.run_view", app: "platform", injectable: true, description: "Show a finished flow run read-only (who, when, the outcome and every answer): input { run_id }, or { flow_id } for the latest finished run of that flow about the slot's visit, project or contact (flows.md \"Reading a run back\").", bundle: "libraries/app-runtime/app-slots.js" }
 ]);
 
 export const SLOT_CONTROLS: readonly SlotCodeDeclaration[] = Object.freeze([

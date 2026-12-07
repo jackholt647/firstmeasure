@@ -2452,5 +2452,55 @@
         "additionalProperties": false
       }
     }
+  },
+  {
+    "id": "flow.run_view",
+    "version": "1",
+    "title": "Finished workflow",
+    "description": "A finished workflow read back: the outcome, who did it and when, and its first answers, with View answers for every question and answer step by step (a bottom tray on a phone, a window on a computer). config: { flow_id } for that workflow's latest finished run about this project (event_id: one visit of it), or { run_id } for one run. Shows only to people who may see what the run is about.",
+    "app": "projects",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 220,
+      "minHeight": 160,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "flow_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "event_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "contact_id": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "empty_text": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "flows",
+        "export": "run_readback"
+      }
+    ]
   }
 ]

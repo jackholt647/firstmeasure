@@ -357,8 +357,9 @@ export const runSourceSchema = z.object({
   /** A test run (test mode): started from a draft button, every effect a dry run (runs.ts). */
   test: z.boolean().optional(),
   experience_id: z.string().trim().max(160).optional(),
-  /** `visit`: a visit stage's button (workforce/crew_api.ts): the step completes only once this run is done. */
+  /** The visit (an event of `project_id`) the run is about: a sales visit's disposition, a crew visit's wrap-up. */
   event_id: z.string().trim().max(160).optional(),
-  step_id: z.string().trim().max(180).optional(),
-  action_id: z.string().trim().max(180).optional()
+  /** `visit`: the job view's visit stage that started it (its step and the stage action), so a finished run maps back to its step. */
+  step_id: z.string().trim().max(160).optional(),
+  action_id: z.string().trim().max(160).optional()
 }).strict();
